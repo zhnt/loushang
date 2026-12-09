@@ -561,28 +561,31 @@ class NativeWorkerCandidateOperator:
             add_posix_worker_recovery_commands(actions)
         return parser
 
-    def run_coding(
-        self,
-        argv: Sequence[str] | None, *,
+    def bind_coding_command(
+        self, *,
         resolve_layout: Callable[[Path], CodingPluginLifecycleStateLayout],
         product_bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
-        actions: _NativeWorkerCandidateActions[_ProductT],
-    ) -> int:
-        """Bind the published Linux or Windows command to its native Product."""
+        read_actions: Callable[[], _NativeWorkerCandidateActions[_ProductT]],
+    ) -> Callable[[Sequence[str] | None], int]:
+        """Bind an installed entry point to the native operator and its original owners."""
         windows = self.native_platform == "windows-amd64"
-        return self.run(
-            argv,
-            program="loushang-worker-windows-candidate" if windows else "loushang-worker-native",
-            workspace_help="fenced Coding workspace", resolve_layout=resolve_layout,
-            product_bootstrap=product_bootstrap, actions=actions,
-            platform_unavailable=(
-                "windows_worker_candidate_platform_closed" if windows else "platform_unsupported"
-            ),
-            product_unavailable=(
-                "Windows Worker candidate Product is unavailable" if windows
-                else "Coding Worker native Product owner is unsupported"
-            ),
-        )
+
+        def main(argv: Sequence[str] | None = None) -> int:
+            return self.run(
+                argv,
+                program="loushang-worker-windows-candidate" if windows else "loushang-worker-native",
+                workspace_help="fenced Coding workspace", resolve_layout=resolve_layout,
+                product_bootstrap=product_bootstrap, actions=read_actions(),
+                platform_unavailable=(
+                    "windows_worker_candidate_platform_closed" if windows else "platform_unsupported"
+                ),
+                product_unavailable=(
+                    "Windows Worker candidate Product is unavailable" if windows
+                    else "Coding Worker native Product owner is unsupported"
+                ),
+            )
+
+        return main
 
     def run(
         self,
