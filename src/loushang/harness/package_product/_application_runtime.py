@@ -1681,6 +1681,7 @@ class FencedPackageRepairClient(
             workspace=self.workspace,
             runtime_version=self.runtime_version,
             runtime_protocol_epoch=self._runtime_protocol_epoch,
+            require_current_admission=self._assert_workspace_identity,
         )
 
     @classmethod
