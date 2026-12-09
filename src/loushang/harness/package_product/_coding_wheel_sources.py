@@ -284,6 +284,8 @@ class CodingWindowsExternalWorkerWheelCatalog(_CodingWindowsWorkerWheelSource):
     _source_files = _worker_source_files
 
 
+_PRODUCT_SOURCE_IDENTITY = "coding-product"
+
 CODING_PACKAGE_PRODUCT_POLICY_REVISION = "coding-product-package-policy:1"
 
 
@@ -318,7 +320,7 @@ def bind_coding_fenced_source_catalogs(
         authority_id="coding-product-local-source",
         max_transport_bytes=2 * 1024 * 1024,
         product_label="Coding",
-        identity_prefix="coding-product",
+        identity_prefix=_PRODUCT_SOURCE_IDENTITY,
         layout_type=CodingPluginLifecycleStateLayout,
         resolve_epoch=resolve_coding_package_epoch_layout,
         read_legacy_acceptance=reopen_coding_legacy_installed_local_acceptance,

@@ -26,6 +26,7 @@ from loushang.harness.package_product._coding_posix_private_deletion_journal imp
     CodingArchPrivateDataDeletionJournal,
 )
 from loushang.harness.package_product._coding_wheel_sources import (
+    _PRODUCT_SOURCE_IDENTITY,
     CodingExternalDataWheelCatalog,
 )
 from loushang.harness.resources.packages.product_epoch_guard import (
@@ -89,7 +90,7 @@ class CodingFencedProductManagementApplication(
     workspace_guard: Callable[[], None] | None = None
 
     _data_sources = CodingExternalDataWheelCatalog
-    _source_revision_prefix = "coding-product-source:"
+    _source_revision_prefix = f"{_PRODUCT_SOURCE_IDENTITY}-source:"
     _resolve_product_epoch = staticmethod(resolve_coding_package_epoch_layout)
     _open_product_state = staticmethod(open_coding_package_product_state)
     _bind_backup_retention = staticmethod(CodingArchPrivateDataBackupReadSource)
