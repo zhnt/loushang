@@ -155,8 +155,7 @@ class DeferredToolRegistrationSlot:
 
 
 class _PreparedCapabilityToolOwners(Protocol):
-    @property
-    def tool_owners(self) -> Mapping[str, object]: ...
+    def tool_owner_for(self, plugin_id: str) -> object | None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -182,7 +181,7 @@ def select_prepared_capability_tool_packs(
     if assembly is None:
         return selected
     for plugin_id, pack in packs.items():
-        owner = assembly.tool_owners.get(plugin_id)
+        owner = assembly.tool_owner_for(plugin_id)
         if owner is None:
             continue
         if not isinstance(owner, pack.owner_type):
