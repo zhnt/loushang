@@ -306,7 +306,7 @@ def source_guard():
     )
     spec = find_spec(code.__name__)
     assert spec is not None
-    assert spec.origin == f"sdk-facade://{code.__name__}"
+    assert spec.origin == "sdk-facade://loushang.coding.package.product_worker_windows_payload"
     from loushang.coding.package.product_worker_windows_receipt import (
         _WINDOWS_PREPARATION,
     )
