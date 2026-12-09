@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from loushang.apphost.integrations._foreground_client_control import (
         _ForegroundClientControl,
     )
-    from loushang.harnesstui.mux.shell import HostedMuxShellV1
+    from loushang.harnesstui.mux.launch import HostedMuxShellV1
 
 
 def _build_command(
