@@ -27,6 +27,7 @@ from loushang.hosting.service_windows import (
     WindowsServiceObserverV1,
     read_windows_service_startup,
 )
+from loushang.hosting.user_environment import load_user_environment
 
 from ._files import ManagedStorageError, PrivateManagedDirectory, _check_deadline
 from ._lifetime import _ChildLifetime
@@ -629,6 +630,7 @@ def run_managed_child_entry(
                 if error.code != "busy" or monotonic() >= deadline:
                     raise
                 sleep(0.01)  # Same admission and frozen budget, never a new owner.
+        load_user_environment()
         build_application = prepare_application(invocation, session_root, bootstrap, deadline)
         trace = None
         if invocation.trace_deadline_ms is not None:
