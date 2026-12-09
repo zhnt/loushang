@@ -1,5 +1,18 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Worker 收据的启动门和清理绑定归 Package Product（2026-12-09）
+
+POSIX 启动门、payload 和恢复日志绑定由原 Package Product 启动日志组件
+创建。Windows 清理证据和 native preparation 复用同一个 receipt owner，
+由原 Product 收据组件接线。Coding 提供各平台收据类型和 transcript 准入。
+原构造签名、旧导入和 pickle 记录身份前后相同。Coding 减 21 行，
+Harness 增 47 行，生产净增 26 行，Coding 归属合计 19,316 行。
+
+收据签发顺序、Transcript 发现、Windows 收据和两条平台结清相关的离线
+对照两边各 49 项通过。最终同组连同 C50 共 50 项通过，另外 C51/C54 两项
+原架构检查通过。C50 旧清单同步到已实际接管的 AppHost Canary，交付分支
+单独复测通过。Ruff 与 mypy 通过。Windows 原生验证和 P1–P4 完整验收待完成。
+
 ## Worker Provider 装配归 Harness Session（2026-12-09）
 
 POSIX 和 Windows 的 Worker 会话装配与显式查询继续使用同一个
