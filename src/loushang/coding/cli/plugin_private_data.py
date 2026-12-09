@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 import sys
 from collections.abc import Sequence
-from functools import partial
 from importlib.metadata import version
 
 from loushang.coding.package.private_data_backup_sdk import (
@@ -18,9 +17,7 @@ from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
 from loushang.harness.cli.package_lifecycle import (
     PrivateDataOperatorProfile,
     private_data_operator_platform,
-    run_posix_arch_private_data_action,
-    run_private_data_operator,
-    run_windows_private_data_action,
+    run_coding_arch_private_data_operator,
 )
 from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout,
@@ -48,12 +45,11 @@ _RECORD_INPUT = PrivateDataOperatorProfile(
     expiry_policy_revision=_EXPIRY_POLICY_REVISION,
     deletion_confirmation_prefix="arch-private-data:",
 )
-_DELETION_LABEL = "Coding private-data"
 _WINDOWS_ACTOR = "local-operator:windows-private-data-cli"
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    return run_private_data_operator(
+    return run_coding_arch_private_data_operator(
         argv,
         product_label="Coding",
         installation_name="Arch",
@@ -64,21 +60,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         open_windows=lambda workspace, layout: open_coding_windows_arch_backup_candidate_client(
             workspace, layout=layout, runtime_version=version("loushang")
         ),
-        run_posix_action=partial(
-            run_posix_arch_private_data_action, product_label="Coding",
-            product_bootstrap=_FRESH_BOOTSTRAP, records=_RECORD_INPUT,
-        ),
-        run_windows_action=partial(
-            run_windows_private_data_action,
-            records=_RECORD_INPUT,
-            read_confirmation_target=_read_windows_restore_plan,
-            actor_id=_WINDOWS_ACTOR,
-            label=_DELETION_LABEL,
-        ),
+        product_bootstrap=_FRESH_BOOTSTRAP,
+        records=_RECORD_INPUT,
+        windows_actor_id=_WINDOWS_ACTOR,
     )
-
-
-_read_windows_restore_plan = _RECORD_INPUT.read_windows_restore_confirmation_target
 
 
 if __name__ == "__main__":

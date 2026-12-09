@@ -94,6 +94,7 @@ def test_windows_restore_and_expiry_reads_use_read_product(
     from contextlib import contextmanager
 
     from loushang.coding.package import private_data_windows_backup_client as clients
+    from loushang.harness.cli.package_lifecycle import PrivateDataOperatorProfile
     from loushang.harness.package_product import _private_data_custody as custody
     from loushang.harness.workspace.paths import read_workspace_directory_identity
 
@@ -155,7 +156,7 @@ def test_windows_restore_and_expiry_reads_use_read_product(
     argument = "b" * 64
     if action == "restore-confirm-verify":
         monkeypatch.setattr(type(client), "_require_restore_plan", lambda *_: None)
-        monkeypatch.setattr(cli, "_read_windows_restore_plan", lambda _: plan)
+        monkeypatch.setattr(PrivateDataOperatorProfile, "read_windows_restore_confirmation_target", lambda *_: plan)
         argument = plan
     assert getattr(client, method)(argument, *extra[1:]) is plan
     assert cli.main((

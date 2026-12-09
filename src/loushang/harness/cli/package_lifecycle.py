@@ -430,7 +430,6 @@ _PrivateDataPlanT = TypeVar("_PrivateDataPlanT", bound=_PrivateDataPlan)
 _RestorePlanContra = TypeVar("_RestorePlanContra", bound=_PrivateDataPlan, contravariant=True)
 _ExpiryPlanContra = TypeVar("_ExpiryPlanContra", bound=_PrivateDataPlan, contravariant=True)
 _ExpiryConfirmationContra = TypeVar("_ExpiryConfirmationContra", contravariant=True)
-_LayoutT = TypeVar("_LayoutT")
 
 
 class _PrivateDataRestoreOutcome(Protocol):
@@ -463,8 +462,6 @@ class _PosixPrivateDataAccess(_PrivateDataAccess, Protocol):
         self, backup_id: str, confirmation_id: str, /
     ) -> _PrivateDataRecord: ...
 
-
-_WindowsPrivateDataAccessT = TypeVar("_WindowsPrivateDataAccessT", bound=_PrivateDataAccess)
 
 
 class _WindowsPrivateDataCommands(
@@ -511,18 +508,25 @@ def private_data_operator_platform(
     return None
 
 
-def run_private_data_operator(
+def run_coding_arch_private_data_operator(
     argv: Sequence[str] | None,
     *,
     product_label: str,
     installation_name: str,
     plugin_id: str,
     platform: Callable[[], Literal["posix", "windows"] | None],
-    resolve_layout: Callable[[Path], _LayoutT],
+    resolve_layout: Callable[[Path], CodingPluginLifecycleStateLayout],
     open_posix: Callable[[Path], _PosixPrivateDataAccess],
-    open_windows: Callable[[Path, _LayoutT], _WindowsPrivateDataAccessT],
-    run_posix_action: Callable[[Path, _LayoutT, Namespace], dict[str, object]],
-    run_windows_action: Callable[[_WindowsPrivateDataAccessT, Namespace], dict[str, object]],
+    open_windows: Callable[[Path, CodingPluginLifecycleStateLayout], _WindowsPrivateDataCommands[
+        CodingArchPrivateDataRestorePlanV1, CodingArchPrivateDataBackupExpiryPlanV1,
+        CodingArchPrivateDataBackupExpiryConfirmationV1,
+    ]],
+    product_bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
+    records: PrivateDataOperatorProfile[
+        CodingArchPrivateDataRestorePlanV1, CodingArchPrivateDataBackupExpiryPlanV1,
+        CodingArchPrivateDataBackupExpiryConfirmationV1,
+    ],
+    windows_actor_id: str,
 ) -> int:
     """Run the standalone private-data CLI with the Product's admitted clients."""
     label = f"{product_label} private-data"
@@ -545,7 +549,9 @@ def run_private_data_operator(
             windows = open_windows(workspace, resolve_layout(workspace))
             if args.action in PRIVATE_DATA_ACCESS_ACTIONS:
                 return run_private_data_access(windows, args)
-            return run_windows_action(windows, args)
+            return run_windows_private_data_action(
+                windows, args, records=records, actor_id=windows_actor_id, label=label,
+            )
         if args.action in PRIVATE_DATA_ACCESS_ACTIONS:
             return run_private_data_access(open_posix(workspace), args)
         if args.action in {"restore-confirm", "restore-confirm-verify"}:
@@ -554,7 +560,10 @@ def run_private_data_operator(
                 args, target=args.backup_id, confirm=posix.confirm_restore,
                 verify=posix.verify_restore_confirmation,
             )
-        return run_posix_action(workspace, resolve_layout(workspace), args)
+        return run_posix_arch_private_data_action(
+            workspace, resolve_layout(workspace), args,
+            product_label=product_label, product_bootstrap=product_bootstrap, records=records,
+        )
 
     return run_package_operator_command(
         args.workspace,
@@ -653,7 +662,6 @@ def run_windows_private_data_action(
     args: Namespace,
     *,
     records: PrivateDataOperatorProfile[_RestoreWireT, _ExpiryWireT, _RecordT],
-    read_confirmation_target: Callable[[Namespace], _RestoreWireT],
     actor_id: str,
     label: str,
 ) -> dict[str, object]:
@@ -661,7 +669,7 @@ def run_windows_private_data_action(
     action = args.action
     if action in {"restore-confirm", "restore-confirm-verify"}:
         return run_private_data_restore_confirmation(
-            args, target=read_confirmation_target(args),
+            args, target=records.read_windows_restore_confirmation_target(args),
             confirm=client.restore_confirm, verify=client.restore_confirm_verify,
         )
     if action == "restore":
