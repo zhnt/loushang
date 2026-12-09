@@ -78,8 +78,6 @@ from loushang.coding.package.worker_tool_identity import (
 )
 from loushang.coding.plugin_manager.binding import (
     CODING_WORKSPACE_PLUGIN_MANAGEMENT,
-    build_coding_plugin_management_cli_binding,
-    build_coding_plugin_management_cli_read_binding,
 )
 from loushang.coding.plugin_manager.explanation import (
     CodingPluginOperationExplanationError,
@@ -427,6 +425,10 @@ _reject_removed_legacy_resource_input, _parse_application_args = bind_cli_argume
 )
 
 
+_bind_plugin_management = partial(CODING_WORKSPACE_PLUGIN_MANAGEMENT.bind, read_only=False)
+_bind_plugin_management_read = partial(CODING_WORKSPACE_PLUGIN_MANAGEMENT.bind, read_only=True)
+
+
 def _coding_state_preparation_ports(
     workflow_runner: Any,
 ) -> AgentCliStatePreparationPorts[CliArgs]:
@@ -435,14 +437,14 @@ def _coding_state_preparation_ports(
         product_catalog_operation=lambda args: args.method_listing.requested,
         pre_runtime_operation=partial(_run_coding_pre_runtime_operation, workflow_runner=workflow_runner),
         build_registry=build_builtin_tool_registry,
-        build_plugin_management=build_coding_plugin_management_cli_binding,
-        build_plugin_management_read=build_coding_plugin_management_cli_read_binding,
+        build_plugin_management=_bind_plugin_management,
+        build_plugin_management_read=_bind_plugin_management_read,
     )
 
 
 _run_coding_pre_runtime_operation = partial(
     run_agent_cli_pre_runtime_operations,
-    open_plugin_management=build_coding_plugin_management_cli_read_binding,
+    open_plugin_management=_bind_plugin_management_read,
     package_routes=CODING_FENCED_CLI_ROUTES,
     format_error=_format_cli_error,
 )
