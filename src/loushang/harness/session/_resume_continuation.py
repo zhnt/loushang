@@ -1374,6 +1374,15 @@ class _ExternalCompositionEvidence(Protocol):
 
 class _PreparedSessionReceiptSources(Protocol):
     @property
+    def primary(self) -> _ManagedBaseRuntime | None: ...
+
+    @property
+    def capabilities(self) -> _PublishedCapabilityComposition | None: ...
+
+    @property
+    def workspace_witness(self) -> _SelectionWitness | None: ...
+
+    @property
     def base(self) -> _PreparedBaseSession | None: ...
 
     @property
@@ -1475,9 +1484,6 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
         *,
         plugins: _PreparedSessionReceiptSources,
         selection: ProductSessionSelection,
-        read_capabilities: Callable[[], _PublishedCapabilityComposition | None],
-        read_legacy_base: Callable[[], _ManagedBaseRuntime | None],
-        read_workspace_witness: Callable[[], _SelectionWitness | None],
         base_plugin_id: str,
         product_label: str,
         publish_access: Callable[[_PublishedCapabilityComposition], None] | None = None,
@@ -1486,9 +1492,9 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
         self._product_session_selection = selection
         self._receipt_base = plugins.base.compilation if plugins.base is not None else None
         self._receipt_external = plugins.external
-        self._read_prepared_capabilities = read_capabilities
-        self._read_prepared_legacy_base = read_legacy_base
-        self._read_workspace_witness = read_workspace_witness
+        self._coding_capability_plugin_assembly = plugins.capabilities
+        self._coding_base_plugin_assembly = plugins.primary
+        self.coding_product_workspace_witness = plugins.workspace_witness
         self._receipt_worker = plugins.worker
         self._desired_preflight_completed = False
         self._worker_turn_tool_lease = None
@@ -1507,8 +1513,8 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
             for entry in transcript.get_entries()
         )
         return self._bind_profile_owner_publications(
-            read_base=read_legacy_base,
-            read_capabilities=read_capabilities,
+            read_base=lambda: self._coding_base_plugin_assembly,
+            read_capabilities=lambda: self._coding_capability_plugin_assembly,
             base_plugin_id=base_plugin_id,
             product_label=product_label,
             publish_access=publish_access,
@@ -1524,8 +1530,8 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
 
     def _prepare_resource_refresh(self) -> None:
         self._session_plugin_restart.require_management_current(
-            self._read_prepared_capabilities(),
-            self._read_prepared_legacy_base(),
+            self._read_profile_capabilities(),
+            self._coding_base_plugin_assembly,
             record=self._record_runtime_diagnostic,
         )
         super()._prepare_resource_refresh()
@@ -1536,7 +1542,7 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
         )
 
     def _require_current_runtime_selection(self) -> None:
-        workspace = self._read_workspace_witness()
+        workspace = self.coding_product_workspace_witness
         if workspace is not None:
             workspace.assert_current()
         failure = partial(
@@ -1559,11 +1565,11 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
 
     def _claim_runtime_owners(self) -> None:
         claim_prepared_session_owners(
-            capabilities=self._read_prepared_capabilities(),
+            capabilities=self._read_profile_capabilities(),
             runtime_claim_id=(
                 self._runtime_claim_prefix + self.session_manager.get_header().conversation_id
             ),
-            read_legacy_base=self._read_prepared_legacy_base,
+            read_legacy_base=lambda: self._coding_base_plugin_assembly,
             has_deferred_capability=lambda: self._deferred_tool_slot is not None,
         )
 
@@ -1628,7 +1634,7 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
             plan_fingerprint=plan.fingerprint,
             base=self._receipt_base,
             external=external.product_composition if external is not None else None,
-            capability=self._read_prepared_capabilities(),
+            capability=self._read_profile_capabilities(),
             base_publication=self._base_owner_publication,
             capability_publication=self._capability_owner_publication,
             catalog_snapshot=(

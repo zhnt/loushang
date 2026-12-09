@@ -236,24 +236,18 @@ class AgentSession(
         )
         capability_plugin_assembly = plugins.capabilities
         self._lsp_access = None
-        self._coding_capability_plugin_assembly = capability_plugin_assembly
         tool_packs = select_prepared_capability_tool_packs(
             capability_plugin_assembly, self._capability_tool_packs,
         )
         self._coding_lsp_plugin_assembly = (
             capability_plugin_assembly if "coding.lsp.default" in tool_packs else None
         )
-        self._coding_base_plugin_assembly = plugins.primary
-        self.coding_product_workspace_witness = plugins.workspace_witness
         self._coding_session_manager = session_manager
         self._coding_composition_plan = coding_composition_plan
         owner_publication_hooks = self._bind_prepared_session_profile(
             session_manager,
             plugins=plugins,
             selection=product_selection,
-            read_capabilities=lambda: self._coding_capability_plugin_assembly,
-            read_legacy_base=lambda: self._coding_base_plugin_assembly,
-            read_workspace_witness=lambda: self.coding_product_workspace_witness,
             base_plugin_id="coding.base",
             product_label="Coding",
             publish_access=partial(
