@@ -9,6 +9,11 @@ from typing import TYPE_CHECKING
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     HostedCandidateConstruction,
 )
+from loushang.apphost.integrations._coding_hosted_history import (
+    CodingHostedCandidateBindingV1,
+    CodingHostedHistoryCandidateBindingV1,
+    CodingHostedResumeSourceV1,
+)
 from loushang.apphost.integrations._session_projection import (
     CodingHostedEventProjectionV1,
     CodingHostedSnapshotProjectionV1,
@@ -23,10 +28,7 @@ from loushang.coding.composition.bootstrap import (
     construct_coding_agent_session as create_agent_session,
 )
 from loushang.coding.hosted.catalog import (
-    CodingHostedCandidateBindingV1,
     CodingHostedCatalogError,
-    CodingHostedHistoryCandidateBindingV1,
-    CodingHostedResumeSourceV1,
     CodingHostedScopeV1,
     _Record,
 )
@@ -76,7 +78,7 @@ def _load_resume_binding() -> type[CodingDeferredHostedSessionV1]:
 class CodingRealHostedSessionFactoryV1(
     HostedCandidateConstruction[
         CodingHostedScopeV1, CodingHostedWorkspace, SessionManager, _Record,
-        CodingHostedHistoryBindingV1, CodingHostedResumeSourceV1,
+        CodingHostedHistoryBindingV1, CodingHostedResumeSourceV1[SessionManager],
         "CodingDeferredHostedSessionV1", AgentSession, CodingRealHostedSessionV1,
     ],
 ):

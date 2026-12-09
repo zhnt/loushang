@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from functools import partial
 
+from loushang.apphost.integrations._coding_hosted_history import (
+    CodingHostedResumeSourceV1,
+)
 from loushang.apphost.integrations._session_projection import (
     CodingHostedEventProjectionV1,
     CodingHostedSnapshotProjectionV1,
@@ -15,7 +18,6 @@ from loushang.apphost.integrations.session_control import (
 from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.hosted.catalog import (
     CodingHostedCatalogError,
-    CodingHostedResumeSourceV1,
 )
 from loushang.coding.hosted.session import CodingRealHostedSessionV1
 from loushang.coding.hosted_workspace import CodingHostedWorkspace
@@ -43,7 +45,7 @@ class CodingDeferredHostedSessionV1(
     _approval_action = "Resume approval"
     _approval_publish_rollback = False
     _event_type = CodingHostedEventProjectionV1
-    _source: CodingHostedResumeSourceV1
+    _source: CodingHostedResumeSourceV1[SessionManager]
     _hosted_workspace: CodingHostedWorkspace | None
     _closed_message = "coding_hosted_session_closed"
     _invalid_activation = CodingHostedCatalogError
