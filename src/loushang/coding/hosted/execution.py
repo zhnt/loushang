@@ -53,8 +53,6 @@ class CodingHostedExecutionSessionV1(
     _goal_construction_error = staticmethod(HostedSessionGoal._goal_construction_error)
 
     _execution_live_type = CodingRealHostedSessionV1
-    _execution_detached_type = CodingDeferredHostedSessionV1
-    _execution_product_label = "Coding"
 
     def __init__(
         self,

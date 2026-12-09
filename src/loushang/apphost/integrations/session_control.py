@@ -908,8 +908,6 @@ class _ExecutionSessionServiceAdapter(
     _session_commands_type: ClassVar[type[HostedSessionCommands[AgentProductSession]] | None] = None
 
     _execution_live_type: ClassVar[type[_LiveExecutionClaim]]
-    _execution_detached_type: ClassVar[type[_HostedExecutionBinding]]
-    _execution_product_label: ClassVar[str]
 
     @staticmethod
     def _load_lease_owner_type() -> type[_LeasedForegroundBindingMethods[SnapshotT, EventT]]:
@@ -925,8 +923,8 @@ class _ExecutionSessionServiceAdapter(
         owner: _HostedBinding[SnapshotT, EventT] | None = None,
     ) -> None:
         live_type = self._execution_live_type
-        if type(binding) not in {live_type, self._execution_detached_type}:
-            raise TypeError(f"execution requires a {self._execution_product_label} Product binding")
+        if type(binding) not in {live_type, self._detached_goal_type}:
+            raise TypeError(f"execution requires a {self._product_label} Product binding")
         live = cast(_LiveExecutionClaim, binding) if type(binding) is live_type else None
         source = cast(_HostedBinding[SnapshotT, EventT], binding)
         if owner is not None:
