@@ -102,7 +102,6 @@ class SelectedWorkerOperatorQuery(Generic[_TranscriptT, _PayloadT, _NativeT]):
     transcript_type: type[_TranscriptT]
     open_receipt_owner: Callable[..., _OperatorLaunchSource[_PayloadT, _NativeT]]
     session_inputs: WorkerSessionInputPreparation
-    session_inputs: WorkerSessionInputPreparation
     consumer_type: type[_WorkerSymbolFacetConsumer]
     clock: Callable[[], int] = lambda: int(time.time())
     eligibility_duration: int = 300
