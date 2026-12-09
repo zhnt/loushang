@@ -78,7 +78,6 @@ from loushang.coding.package.worker_tool_identity import (
     CODING_WORKER_QUERY_TOOL_NAME,
 )
 from loushang.coding.plugin_manager.binding import (
-    CODING_WORKSPACE_PLUGIN_MANAGEMENT,
     build_coding_plugin_management_cli_binding,
     build_coding_plugin_management_cli_read_binding,
 )
@@ -140,10 +139,8 @@ from loushang.harness.cli.application import (
     AgentCliEntryLaunch,
     bind_cli_argument_preflight,
     build_agent_cli_runtime,
-    cli_options_match_defaults,
     run_agent_cli_continuity_bootstrap,
     run_agent_cli_entry,
-    run_plugin_current_preview,
     run_standalone_plugin_management,
 )
 from loushang.harness.cli.host_operations import run_agent_cli_pre_runtime_operations
@@ -398,19 +395,12 @@ async def run_cli(
             workspace_unavailable="Coding management workspace is unavailable",
             client_error=CodingPluginManagementReadSdkError, product_id=CODING_PRODUCT_ID,
             discover=discover_coding_local_plugins,
-            options_match=lambda parsed, fields: cli_options_match_defaults(
-                parsed, parse_args([]), "cwd", *fields,
-            ),
+            parse_defaults=lambda: parse_args([]),
             explanation_error=CodingPluginOperationExplanationError,
-            repair=CODING_WORKSPACE_PLUGIN_MANAGEMENT.repair_desired,
-            preview=partial(
-                run_plugin_current_preview,
-                product_id=CODING_PRODUCT_ID,
-                choose_composition=resolve_cli_composition_choice,
-                describe_composition=lambda selected: resolve_coding_composition_set(selected).requested_preview(),
-                coded_errors=(CodingPluginManagementReadSdkError, CodingCurrentPreviewError),
-                settings_stale=lambda: CodingCurrentPreviewError(code="plugin_preview_settings_stale"),
-            ),
+            preview_error=CodingCurrentPreviewError,
+            choose_composition=resolve_cli_composition_choice,
+            describe_composition=lambda selected: resolve_coding_composition_set(selected).requested_preview(),
+            settings_stale=lambda: CodingCurrentPreviewError(code="plugin_preview_settings_stale"),
         ),
         root_commands=root_commands, build_launch=build_launch,
     )
