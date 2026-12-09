@@ -350,14 +350,26 @@ class _PreparedWorkerProviderMethods(
     _provider_error_type: ClassVar[type[RuntimeError]]
     _provider_error_prefix: ClassVar[str]
     _provider_fingerprint_namespace: ClassVar[bytes]
-    _provider_read_inputs: ClassVar[
-        Callable[
-            ..., tuple[CapabilityProviderCandidateEnvelope, CapabilityWorkerBindingV1]
-        ]
-    ]
+    _provider_receipt_owner_types: ClassVar[tuple[type[object], ...]]
+    _provider_capability_authority_type: ClassVar[type[_QueryAuthority]]
+    _provider_invalid_inputs: ClassVar[str]
     _provider_read_candidate: ClassVar[
         Callable[..., CapabilityProviderCandidateEnvelope]
     ]
+
+    @classmethod
+    def _provider_read_inputs(
+        cls, **inputs: Any,
+    ) -> tuple[CapabilityProviderCandidateEnvelope, CapabilityWorkerBindingV1]:
+        return _read_worker_provider_inputs(
+            **inputs,
+            receipt_owner_types=cls._provider_receipt_owner_types,
+            capability_authority_type=cls._provider_capability_authority_type,
+            read_candidate=cls._provider_read_candidate,
+            error_type=cls._provider_error_type,
+            error_prefix=cls._provider_error_prefix,
+            invalid_inputs=cls._provider_invalid_inputs,
+        )
 
     def commit_after_graph_publication(self) -> None:
         _commit_worker_provider(
@@ -859,24 +871,6 @@ for _graph_error, _graph_module in (
     )
 
 
-def bind_coding_worker_provider_input_reader(
-    *,
-    receipt_owner_types: tuple[type[object], ...],
-    capability_authority_type: type[_QueryAuthority],
-    read_candidate: Callable[..., CapabilityProviderCandidateEnvelope],
-) -> Callable[..., tuple[CapabilityProviderCandidateEnvelope, CapabilityWorkerBindingV1]]:
-    """Bind Coding's retained diagnostics to the shared Provider input reader."""
-    return partial(
-        _read_worker_provider_inputs,
-        receipt_owner_types=receipt_owner_types,
-        capability_authority_type=capability_authority_type,
-        read_candidate=read_candidate,
-        error_type=CodingWorkerProviderHostError,
-        error_prefix="coding_worker_provider",
-        invalid_inputs="Coding Worker Provider Host inputs are invalid",
-    )
-
-
 @dataclass(frozen=True, slots=True)
 class WorkerSessionInputPreparation:
     """Compile an exact Worker selection through one Product's Provider policy."""
@@ -884,8 +878,6 @@ class WorkerSessionInputPreparation:
     worker_composition: _WorkerSessionComposition
     provider_type: type[_PreparedWorkerProviderMethods[Any, Any, Any]]
     base_policy_type: type[_BasePolicyGuard]
-    receipt_owner_types: tuple[type[object], ...]
-    capability_authority_type: type[object]
     bind_authority: Callable[..., _QueryAuthority]
     facet_id: str = field(init=False)
     invalid_inputs_message: str
@@ -899,11 +891,8 @@ class WorkerSessionInputPreparation:
         cls,
         profile: WorkerSymbolQueryProfile,
         *,
-        read_candidate: Callable[..., CapabilityProviderCandidateEnvelope],
         provider_type: type[_PreparedWorkerProviderMethods[Any, Any, Any]],
         base_policy_type: type[_BasePolicyGuard],
-        receipt_owner_types: tuple[type[object], ...],
-        capability_authority_type: type[object],
         bind_authority: Callable[..., _QueryAuthority],
     ) -> Self:
         """Bind one selected Worker contract for composition and native preparation."""
@@ -915,7 +904,7 @@ class WorkerSessionInputPreparation:
             worker_composition=_WorkerSessionComposition.for_symbol_query(
                 profile,
                 product_id="coding",
-                read_candidate=read_candidate,
+                read_candidate=provider_type._provider_read_candidate,
                 error_type=CodingWorkerSessionCompositionError,
                 error_prefix="coding_worker",
                 invalid_composition_inputs="Coding Worker ordinary composition inputs are invalid",
@@ -924,8 +913,6 @@ class WorkerSessionInputPreparation:
             provider_type=provider_type,
             base_policy_type=base_policy_type,
             invalid_inputs_message="Coding Worker Session composition inputs are invalid",
-            receipt_owner_types=receipt_owner_types,
-            capability_authority_type=capability_authority_type,
             bind_authority=bind_authority,
         )
 
@@ -943,7 +930,7 @@ class WorkerSessionInputPreparation:
             OrdinaryWorkerSessionPreparation,
         )
 
-        posix_owner, windows_owner = self.receipt_owner_types
+        posix_owner, windows_owner = self.provider_type._provider_receipt_owner_types
         return OrdinaryWorkerSessionPreparation(
             composition=self.worker_composition,
             transcript_type=transcript_type,
@@ -1040,10 +1027,11 @@ class WorkerSessionInputPreparation:
         | None = None,
     ) -> SessionCapabilityCompositionInputs:
         """Rejoin exact Worker facts and compile the existing Session request."""
+        provider_type = self.provider_type
         if (
             not isinstance(resolved_providers, ResolvedCapabilityProviderSet)
             or not isinstance(provider_owner, CapabilityProviderOwnerAuthority)
-            or type(receipt_owner) not in self.receipt_owner_types
+            or type(receipt_owner) not in provider_type._provider_receipt_owner_types
             or (not isinstance(receipt, ProductWorkerActivationReceiptV1))
             or (not isinstance(worker_admission, CapabilityWorkerAdmissionV1))
             or (type(evaluated_at) is not int)
@@ -1052,7 +1040,7 @@ class WorkerSessionInputPreparation:
             or (
                 deferred_prepare is None
                 and (
-                    not isinstance(capability_authority, self.capability_authority_type)
+                    not isinstance(capability_authority, provider_type._provider_capability_authority_type)
                     or not isinstance(adapter, CapabilityQueryWorkerAdapter)
                     or (not callable(release_attempt))
                 )
@@ -1150,7 +1138,7 @@ class WorkerSessionInputPreparation:
             assert capability_authority is not None
             assert adapter is not None
             assert release_attempt is not None
-            return self.provider_type._prepare(
+            return provider_type._prepare(
                 resolved=resolved,
                 receipt_owner=receipt_owner,
                 receipt=receipt,
