@@ -913,6 +913,21 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
             session_discovery=session_discovery,
         )
 
+    def issue(self) -> ProductWorkerActivationReceiptV1 | None:
+        """Admit and persist one receipt under the same Product GC guard."""
+        with self._product.gc_gate.guard(require_write=True):
+            self._assert_receipt_issuance_current()
+            issuance = self._current_receipt_issuance()
+            return None if issuance is None else self._persist_issued_receipt(*issuance)
+
+    def _assert_receipt_issuance_current(self) -> None:
+        raise NotImplementedError
+
+    def _persist_issued_receipt(
+        self, policy: ProductWorkerActivationPolicyV1, decision: _OptInDecisionMethods,
+    ) -> ProductWorkerActivationReceiptV1:
+        raise NotImplementedError
+
     def _current_receipt_issuance(
         self,
     ) -> tuple[ProductWorkerActivationPolicyV1, _OptInDecisionMethods] | None:
@@ -1571,13 +1586,10 @@ class _PosixWorkerProductReceiptAuthority(
     def product_owner(self) -> PosixLocalWheelProductSessionOwner:
         return self._product
 
-    def issue(self) -> ProductWorkerActivationReceiptV1 | None:
-        """Return Current on absent opt-in; otherwise issue one durable receipt."""
+    def _assert_receipt_issuance_current(self) -> None:
+        self._product.assert_root_gc_authority_current()
 
-        with self._product.gc_gate.guard(require_write=True):
-            self._product.assert_root_gc_authority_current()
-            issuance = self._current_receipt_issuance()
-            return None if issuance is None else self._issue_recorded_receipt(*issuance)
+    _persist_issued_receipt = ReceiptHistory._issue_recorded_receipt
 
     @contextmanager
     def serialized_admission(self) -> Iterator[None]:
@@ -1916,26 +1928,21 @@ class _WindowsWorkerProductReceiptAuthority(
     def product_owner(self) -> WindowsLocalWheelProductSessionOwner:
         return self._product
 
-    def issue(self) -> ProductWorkerActivationReceiptV1 | None:
-        """Return Current on absent opt-in, otherwise persist exact authority."""
+    def _assert_receipt_issuance_current(self) -> None:
+        self._product.assert_session_runtime_current(self._runtime)
+        self._runtime.assert_selected_plugin_manifest_current(self._selected)
 
-        with self._product.gc_gate.guard(require_write=True):
-            self._product.assert_session_runtime_current(self._runtime)
-            self._runtime.assert_selected_plugin_manifest_current(self._selected)
-            issuance = self._current_receipt_issuance()
-            if issuance is None:
-                return None
-            policy, decision = issuance
-            with (
-                self._product.epoch_runtime.borrow_product_state_root_descriptor() as root
-            ):
-                receipt = self._journal.issue(
-                    directory_fd=root,
-                    policy=policy,
-                    opt_in_decision_digest=decision.decision_digest,
-                )
-            self._product.assert_session_runtime_current(self._runtime)
-            return receipt
+    def _persist_issued_receipt(
+        self, policy: ProductWorkerActivationPolicyV1, decision: _OptInDecisionMethods,
+    ) -> ProductWorkerActivationReceiptV1:
+        with self._product.epoch_runtime.borrow_product_state_root_descriptor() as root:
+            receipt = self._journal.issue(
+                directory_fd=root,
+                policy=policy,
+                opt_in_decision_digest=decision.decision_digest,
+            )
+        self._product.assert_session_runtime_current(self._runtime)
+        return receipt
 
     @contextmanager
     def serialized_admission(self) -> Iterator[None]:
