@@ -363,7 +363,8 @@ _WORKSPACE_SESSION = CatalogWorkspaceSessionProfile(
     defaults=CODING_SESSION_TOOL_DEFAULTS,
     bind_workspace=partial(
         bind_workspace_execution, allow_host_access=True,
-        authority_factory=CodingExecutionAuthority, bind_runtime=bind_coding_sandbox_runtime,
+        authority_factory=CodingExecutionAuthority,
+        bind_runtime=lambda **options: bind_coding_sandbox_runtime(**options),
         operations_factory=CodingWorkspaceOperations,
         provider_id="coding.workspace.standard", source_id=CODING_PRODUCT_ID,
         fingerprint_namespace="coding.workspace.standard.v1",
