@@ -27,9 +27,6 @@ from loushang.harness.package_product._coding_legacy_snapshot_member import (
     bind_coding_fresh_product_bootstrap,
 )
 from loushang.harness.package_product._coding_package_layout import (
-    CodingPluginLifecycleStateLayout,
-)
-from loushang.harness.package_product._coding_package_layout import (
     _workspace_scope_id as _workspace_scope_id,
 )
 from loushang.harness.package_product._coding_package_layout import (
@@ -204,7 +201,6 @@ class CodingProductWorkspaceWitnessV1(ProductWorkspaceWitness):
 
 _APPLICATION_OPENING = bind_fenced_application_opening(
     source_catalogs=_SOURCE_CATALOGS,
-    layout_type=CodingPluginLifecycleStateLayout,
     state_type=CodingPackageProductStateOwners,
     open_state=open_coding_package_product_state,
     bind_owner=CodingPosixLocalWheelProductRuntimeOwner,

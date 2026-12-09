@@ -144,7 +144,6 @@ class CodingFencedProductReadOnlyPreviewOwner(
     ) -> CodingFencedProductReadOnlyPreviewOwner:
         return open_fenced_product_manifest_reader(
             layout,
-            layout_type=CodingPluginLifecycleStateLayout,
             workspace_guard=workspace_guard,
             source_catalogs=_SOURCE_CATALOGS,
             include_worker_candidates=worker_candidates,

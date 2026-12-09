@@ -359,14 +359,16 @@ _ProductContraT = TypeVar(
 class _NativeWorkerCandidateActions(Generic[_ProductT]):
     product_type: type[_ProductT]
     execute: Callable[[_ProductT, Namespace], dict[str, object]]
-    observe_status: Callable[[CodingPluginLifecycleStateLayout, str], dict[str, object]] | None = None
+    open_status: Callable[
+        [CodingPluginLifecycleStateLayout, FencedProductSourceCatalogs],
+        AbstractContextManager[_CandidateStatusReader],
+    ] | None = None
 
 
 def bind_posix_candidate_actions(
     operator: NativeWorkerCandidateOperator,
     *,
     opt_in_owner: Callable[[PosixLocalWheelProductSessionOwner], _OptInAuthority],
-    source_catalogs: FencedProductSourceCatalogs,
     release_input: NativeWorkerReleaseInput,
     query: _WorkerQuery[PosixLocalWheelProductSessionOwner],
 ) -> _NativeWorkerCandidateActions[PosixLocalWheelProductSessionOwner]:
@@ -400,13 +402,9 @@ def bind_posix_candidate_actions(
         ),
         query=query,
     )
-    observe_status = partial(
-        operator.observe_candidate_status,
-        open_read=partial(
-            open_coding_product_worker_status_reader, source_catalogs=source_catalogs,
-        ),
+    return _NativeWorkerCandidateActions(
+        PosixLocalWheelProductSessionOwner, execute, open_coding_product_worker_status_reader,
     )
-    return _NativeWorkerCandidateActions(PosixLocalWheelProductSessionOwner, execute, observe_status)
 
 
 def bind_windows_candidate_actions(
@@ -565,8 +563,9 @@ class NativeWorkerCandidateOperator:
 
         def dispatch(workspace: Path) -> dict[str, object]:
             layout = resolve_layout(workspace)
-            if args.action == "candidate-status" and actions.observe_status is not None:
-                return actions.observe_status(layout, args.plugin_id)
+            if args.action == "candidate-status" and actions.open_status is not None:
+                with actions.open_status(layout, product_bootstrap.source_catalogs) as owner:
+                    return self.read_candidate_status(owner, args.plugin_id)
             if args.action != "candidate-capture":
                 application = product_bootstrap.open_installed_application(
                     layout, workspace=workspace, worker_candidates=True, windows_candidate=windows,
@@ -600,17 +599,6 @@ class NativeWorkerCandidateOperator:
             failure_reason=partial(package_operator_error_code, fallback=self.failure_code),
             compact=self.compact,
         )
-
-    def observe_candidate_status(
-        self,
-        layout: _LayoutT,
-        plugin_id: str,
-        *,
-        open_read: Callable[[_LayoutT], AbstractContextManager[_CandidateStatusReader]],
-    ) -> dict[str, object]:
-        """Hold the original read-only owner throughout status observation."""
-        with open_read(layout) as owner:
-            return self.read_candidate_status(owner, plugin_id)
 
     def read_candidate_status(
         self, owner: _CandidateStatusReader, plugin_id: str,
