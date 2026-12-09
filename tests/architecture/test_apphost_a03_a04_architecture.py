@@ -210,6 +210,9 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
             },
             "protocol": {"SessionIdentityV1"},
         },
+        APPHOST / "managed/command_line.py": {
+            "app_tunnel_record": {"provision_app_tunnel_record"},
+        },
     }
     hosted_contract_imports = {
         path: {
