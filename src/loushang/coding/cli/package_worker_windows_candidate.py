@@ -10,20 +10,10 @@ from loushang.coding.package.product_runtime import (
 from loushang.harness.cli.worker_candidate import (
     NativeWorkerCandidateCommandError,
     NativeWorkerCandidateOperator,
-    bind_windows_candidate_actions,
+    bind_coding_windows_candidate_actions,
 )
 from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout,
-)
-from loushang.harness.package_product._worker_product_authority import (
-    CodingWindowsWorkerProductOptInOwner,
-)
-from loushang.harness.package_product.product_worker_candidate import (
-    NativeWorkerReleaseInput,
-)
-
-_RELEASE_INPUT = NativeWorkerReleaseInput(
-    "Windows Worker backend Wheel", 64 * 1024 * 1024, "windows-amd64"
 )
 
 
@@ -56,11 +46,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
 
 
-_ACTIONS = bind_windows_candidate_actions(
-    _CANDIDATE_OPERATOR,
-    opt_in_owner=lambda product: CodingWindowsWorkerProductOptInOwner(product),
-    release_input=_RELEASE_INPUT,
-)
+_ACTIONS = bind_coding_windows_candidate_actions(_CANDIDATE_OPERATOR)
 _execute = _ACTIONS.execute
 
 
