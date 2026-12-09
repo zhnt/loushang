@@ -8687,10 +8687,7 @@ def _assert_posix_product_dependency_gc_after_install(
 ) -> None:
     from argparse import Namespace
 
-    from loushang.coding.cli.package_gc import (
-        _GC_OPERATOR,
-        _operation_identity,
-    )
+    from loushang.coding.cli.package_gc import _GC_OPERATOR
     from loushang.harness.package_product.product_gc_executor import (
         PackageProductGcExecutionError,
         PackageProductRootGcCommandV1,
@@ -8905,7 +8902,7 @@ def _assert_posix_product_dependency_gc_after_install(
         review_path.write_bytes(before_review_replay)
         repair_path = state_root / "dependency-gc-repairs.jsonl"
         repairs = PackageDependencyGcRepairJournal(repair_path)
-        repair_operation_id = _operation_identity(
+        repair_operation_id = _GC_OPERATOR.operation_identity(
             "dependency-repair",
             epoch_runtime.registry.store_id,
             review.review_id,
