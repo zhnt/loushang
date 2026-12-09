@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 from loushang.apphost.integrations._foreground_application import (
     _bind_hosted_execution_profile,
     _execution_port_selector,
@@ -26,11 +24,8 @@ from loushang.appservice.execution_service import (
 
 from ._session_commands import CodingHostedSessionCommands
 from .resume import CodingDeferredHostedSessionV1
-from .session import CodingHostedHistoryBindingV1, CodingRealHostedSessionV1
+from .session import CodingRealHostedSessionV1
 from .session_goal import HostedSessionGoal
-
-if TYPE_CHECKING:
-    from .application import _LeasedCodingHostedBinding
 
 
 class CodingHostedExecutionSessionV1(
@@ -62,12 +57,6 @@ class CodingHostedExecutionSessionV1(
     ) -> None:
         super().__init__(binding, owner=owner)
 
-    @staticmethod
-    def _load_lease_owner_type() -> type[_LeasedCodingHostedBinding]:
-        from .application import _LeasedCodingHostedBinding
-
-        return _LeasedCodingHostedBinding
-
     def _allows_interactive_goal(self) -> bool:
         return type(self) is CodingHostedExecutionSessionV1
 
@@ -87,11 +76,9 @@ def create_coding_execution_service_binding(
 
 
 _EXECUTION_PUBLICATION: _ForegroundExecutionPublication[
-    _LeasedCodingHostedBinding
+    CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1,
 ] = _ForegroundExecutionPublication(
-    history_type=CodingHostedHistoryBindingV1,
     execution_types=(CodingRealHostedSessionV1, CodingDeferredHostedSessionV1),
-    publish_history=lambda owner: CodingHostedSessionV1(owner, execution_submission=True),
     publish_execution=CodingHostedExecutionSessionV1,
 )
 

@@ -67,6 +67,7 @@ from loushang.apphost.integrations._canonical_transcript_identity import (
 )
 from loushang.apphost.integrations._session_projection import (
     CodingHostedEventProjectionV1,
+    CodingHostedHistoryBindingV1,
     CodingHostedSnapshotProjectionV1,
     _HostedDeferredPresentation,
     _HostedHistoryDisplay,
@@ -913,10 +914,6 @@ class _ExecutionSessionServiceAdapter(
 
     _execution_live_type: ClassVar[type[_LiveExecutionClaim]]
 
-    @staticmethod
-    def _load_lease_owner_type() -> type[_LeasedForegroundBindingMethods[SnapshotT, EventT]]:
-        raise NotImplementedError
-
     if TYPE_CHECKING:
         _product_binding: _ExecutionBindingT
 
@@ -932,7 +929,7 @@ class _ExecutionSessionServiceAdapter(
         live = cast(_LiveExecutionClaim, binding) if type(binding) is live_type else None
         source = cast(_HostedBinding[SnapshotT, EventT], binding)
         if owner is not None:
-            _require_execution_close_owner(source, owner, lease_owner_type=self._load_lease_owner_type())
+            _require_execution_close_owner(source, owner)
         self._product_binding = binding
         self._live_binding = live
         if live is not None:
@@ -1347,7 +1344,7 @@ def _foreground_selection_identity(
     return replace(original, scope=request.scope, scope_fingerprint=request.scope_fingerprint)
 
 
-class _LeasedForegroundBindingMethods(Generic[SnapshotT, EventT]):
+class _LeasedForegroundBinding(Generic[SnapshotT, EventT]):
     """Own the profile lease and the exact Session that it was issued for."""
 
     __slots__ = (
@@ -1453,11 +1450,6 @@ class _LeasedForegroundBindingMethods(Generic[SnapshotT, EventT]):
             self._runtime_closed = True
 
 
-LeasedBindingT = TypeVar(
-    "LeasedBindingT", bound=_LeasedForegroundBindingMethods[Any, Any]
-)
-
-
 class _ForegroundWorkspaceCatalog(Protocol):
     def admits(self, scope: HostedSessionDiscoveryScopeV1) -> bool: ...
 
@@ -1467,7 +1459,7 @@ class _ForegroundWorkspaceCatalog(Protocol):
 
 
 def _owns_execution_projection(
-    owner: _LeasedForegroundBindingMethods[Any, Any], binding: object,
+    owner: _LeasedForegroundBinding[Any, Any], binding: object,
 ) -> bool:
     """Check that the same admitted lease still owns the projected control."""
     proof = owner._execution_projection
@@ -1488,12 +1480,10 @@ def _owns_execution_projection(
 def _require_execution_close_owner(
     binding: _HostedBinding[SnapshotT, EventT],
     owner: _HostedBinding[SnapshotT, EventT],
-    *,
-    lease_owner_type: type[_LeasedForegroundBindingMethods[SnapshotT, EventT]] | None,
 ) -> None:
     lease = (
-        cast(_LeasedForegroundBindingMethods[SnapshotT, EventT], owner)
-        if type(owner) is lease_owner_type else None
+        cast(_LeasedForegroundBinding[SnapshotT, EventT], owner)
+        if type(owner) is _LeasedForegroundBinding else None
     )
     projected = lease is not None and _owns_execution_projection(lease, binding)
     if (
@@ -1505,16 +1495,20 @@ def _require_execution_close_owner(
 
 
 @dataclass(frozen=True, slots=True)
-class _ForegroundExecutionPublication(Generic[LeasedBindingT]):
+class _ForegroundExecutionPublication(Generic[SnapshotT, EventT]):
     """Publish the port appropriate to the Session held by the profile lease."""
 
-    history_type: type[object]
     execution_types: tuple[type[object], ...]
-    publish_history: Callable[[LeasedBindingT], HostedSessionPortV1]
     publish_execution: Callable[..., HostedSessionPortV1]
+    history_type: type[object] = CodingHostedHistoryBindingV1
+    publish_history: Callable[[_LeasedForegroundBinding[SnapshotT, EventT]], HostedSessionPortV1] = (
+        lambda owner: CodingHostedSessionV1(
+            cast(CodingHostedSessionBindingV1, owner), execution_submission=True,
+        )
+    )
 
     def publish(
-        self, binding: object, owner: LeasedBindingT, *, product_label: str,
+        self, binding: object, owner: _LeasedForegroundBinding[SnapshotT, EventT], *, product_label: str,
     ) -> HostedSessionPortV1:
         if type(binding) is self.history_type:
             return self.publish_history(owner)
@@ -1523,7 +1517,7 @@ class _ForegroundExecutionPublication(Generic[LeasedBindingT]):
         return self.publish_execution(binding, owner=owner)
 
 
-class _ForegroundSessionResolver(Generic[LeasedBindingT]):
+class _ForegroundSessionResolver(Generic[SnapshotT, EventT]):
     """Admit, attach and publish a foreground binding under one AppHost owner."""
 
     __slots__ = (
@@ -1535,18 +1529,17 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
     _product_label: str
     _candidate_limit: int
     _cleanup_error: str
-    _lease_owner_type: type[LeasedBindingT]
     _select_workspace_catalog: staticmethod[[object], _ForegroundWorkspaceCatalog | None]
     _require_managed_selection: staticmethod[
         [bool, object, str, tuple[HostedSessionDiscoveryScopeV1, ...] | None], None
     ]
     _method_type: ClassVar[type[object]]
-    _publish_session: staticmethod[[LeasedBindingT], HostedSessionPortV1]
+    _publish_session: staticmethod[[_LeasedForegroundBinding[SnapshotT, EventT]], HostedSessionPortV1]
     _load_scoped_work: staticmethod[
         [Literal["Goal", "Method"]], tuple[type[object], Callable[..., HostedSessionPortV1]]
     ]
-    _load_execution: staticmethod[[], _ForegroundExecutionPublication[LeasedBindingT]]
-    _managed_resolver_type: ClassVar[type[_ForegroundSessionResolver[Any]]]
+    _load_execution: staticmethod[[], _ForegroundExecutionPublication[SnapshotT, EventT]]
+    _managed_resolver_type: ClassVar[type[_ForegroundSessionResolver[Any, Any]]]
 
     def __init__(
         self,
@@ -1602,10 +1595,10 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
 
     def _seal_managed_execution(
         self,
-        owner: LeasedBindingT,
+        owner: _LeasedForegroundBinding[SnapshotT, EventT],
         request: SessionOpenSpecV1,
     ) -> None:
-        if type(owner) is not self._lease_owner_type:
+        if type(owner) is not _LeasedForegroundBinding:
             raise ValueError("invalid managed execution owner")
         original = owner._binding.identity
         if (
@@ -1640,7 +1633,7 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
     @asynccontextmanager
     async def _open_binding(
         self, request: SessionOpenSpecV1
-    ) -> AsyncIterator[LeasedBindingT]:
+    ) -> AsyncIterator[_LeasedForegroundBinding[SnapshotT, EventT]]:
         if type(request) is not SessionOpenSpecV1 or request.product_id != self._product_id:
             raise ValueError(f"{self._product_label} hosted open request is invalid")
         if not self.admits(request):
@@ -1689,7 +1682,7 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
             # The original execution owner retains the Session.
             await lease.close()
             raise ValueError(f"{self._product_label} Session already has an execution owner")
-        owner: LeasedBindingT | None = None
+        owner: _LeasedForegroundBinding[SnapshotT, EventT] | None = None
         try:
             binding = lease.profile_binding
             _validate_foreground_binding(binding, lease.binding_key, label=self._product_label)
@@ -1707,7 +1700,7 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
                 ):
                     raise ValueError("managed canonical identity mismatch")
                 identity = _foreground_selection_identity(original, request)
-            owner = self._lease_owner_type(
+            owner = _LeasedForegroundBinding[SnapshotT, EventT](
                 runtime=self._runtime, lease=lease, binding=binding, identity=identity
             )
             if not session_identity_matches_open(request, owner.identity):

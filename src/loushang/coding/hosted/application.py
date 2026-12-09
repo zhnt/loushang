@@ -39,7 +39,9 @@ from loushang.apphost.integrations.session_control import (
     CodingHostedSessionV1,
     _ForegroundExecutionPublication,
     _ForegroundSessionResolver,
-    _LeasedForegroundBindingMethods,
+)
+from loushang.apphost.integrations.session_control import (
+    _LeasedForegroundBinding as _LeasedCodingHostedBinding,  # noqa: F401 (legacy private name)
 )
 from loushang.apphost.integrations.session_product import (
     _ForegroundProductFactory,
@@ -170,16 +172,6 @@ class CodingHostedProfileFactoryV1(_ForegroundProfileFactory):
         self._profile_id = self._validated_profile_id(profile_id)
 
 
-class _LeasedCodingHostedBinding(
-    _LeasedForegroundBindingMethods[
-        CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1
-    ]
-):
-    """Give AppService exact profile-detach and binding-close authority."""
-
-    __slots__ = ()
-
-
 def _load_scoped_work(
     kind: Literal["Goal", "Method"],
 ) -> tuple[type[object], Callable[..., HostedSessionPortV1]]:
@@ -194,13 +186,17 @@ def _load_scoped_work(
     return CodingRealHostedSessionV1, CodingHostedMethodSessionV1
 
 
-def _load_execution_publisher() -> _ForegroundExecutionPublication[_LeasedCodingHostedBinding]:
+def _load_execution_publisher() -> _ForegroundExecutionPublication[
+    CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1,
+]:
     from loushang.coding.hosted.execution import _EXECUTION_PUBLICATION
 
     return _EXECUTION_PUBLICATION
 
 
-class CodingAppHostHostedSessionResolverV1(_ForegroundSessionResolver[_LeasedCodingHostedBinding]):
+class CodingAppHostHostedSessionResolverV1(
+    _ForegroundSessionResolver[CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1],
+):
     """Resolve G11 Session requests exclusively through canonical AppHost routes."""
 
     __slots__ = ()
@@ -209,7 +205,6 @@ class CodingAppHostHostedSessionResolverV1(_ForegroundSessionResolver[_LeasedCod
     _product_label = "Coding"
     _candidate_limit = CODING_HOSTED_APPLICATION_MAX_CANDIDATES
     _cleanup_error = "coding_foreground_cleanup_incomplete"
-    _lease_owner_type = _LeasedCodingHostedBinding
     _select_workspace_catalog = staticmethod(_MANAGED_CATALOG.workspace_catalog)
     _require_managed_selection = staticmethod(_require_managed_selection)
     _method_type = CodingHostedMethodV1
