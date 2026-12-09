@@ -35,7 +35,6 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 _ACTIONS = bind_coding_posix_candidate_actions(_CANDIDATE_OPERATOR, query=query_coding_product_worker)
-_execute = _ACTIONS.execute
 
 
 if __name__ == "__main__":

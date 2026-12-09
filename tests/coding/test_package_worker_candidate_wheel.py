@@ -118,7 +118,7 @@ from loushang.agent import Agent, synthetic_model_transport
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.model import Capabilities, Model
 from loushang.ai.types import AssistantMessage, TextPart, ToolCall, Usage, UserMessage
-from loushang.coding.cli.package_worker_native import _execute as execute_native_cli
+from loushang.coding.cli.package_worker_native import _ACTIONS as native_cli_actions
 from loushang.coding.composition.base_product import (
     compile_coding_base_product_selection,
     extend_coding_base_product_data_resources,
@@ -1329,7 +1329,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         product, wheel=native_wheel
                     ).review_id
                 )
-                assert execute_native_cli(
+                assert native_cli_actions.execute(
                     product,
                     Namespace(action="review", wheel=str(native_wheel_path)),
                 ) == {"nativeReleaseReview": review.to_dict()}
@@ -1345,7 +1345,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         wheel=native_wheel,
                     )
                 with pytest.raises(ValueError, match="review changed"):
-                    execute_native_cli(
+                    native_cli_actions.execute(
                         product,
                         Namespace(
                             action="approve",
@@ -1357,7 +1357,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     )
                 assert approval_owner.current() is None
                 assert (
-                    execute_native_cli(
+                    native_cli_actions.execute(
                         product,
                         Namespace(
                             action="approve",
@@ -1506,7 +1506,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     == native_reader.current_closure()
                 )
                 if native_mode == "installed-release":
-                    assert execute_native_cli(
+                    assert native_cli_actions.execute(
                         product,
                         Namespace(action="install", wheel=str(native_wheel_path)),
                     ) == {"nativeClosure": native_reader.current_closure().to_dict()}
@@ -1648,7 +1648,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
             assert receipt_owner.issue() is None
             if installed_native:
                 product_opt_in = CodingWorkerProductOptInOwner(product)
-                assert execute_native_cli(
+                assert native_cli_actions.execute(
                     product,
                     Namespace(action="candidate-status", plugin_id=_PLUGIN),
                 ) == {
@@ -1666,7 +1666,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                 assert missing.value.code == (
                     "coding_worker_opt_in_candidate_unavailable"
                 )
-                allowed_output = execute_native_cli(
+                allowed_output = native_cli_actions.execute(
                     product,
                     Namespace(
                         action="candidate-allow",
@@ -1708,7 +1708,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         assert observed.executable_digest == sha256(
                             executable.read_bytes()
                         ).hexdigest()
-                assert execute_native_cli(
+                assert native_cli_actions.execute(
                     product,
                     Namespace(action="candidate-status", plugin_id=_PLUGIN),
                 ) == {
@@ -4978,7 +4978,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
             assert receipt_owner.current_witness(receipt) == receipt.authority_witness
             if native_mode == "installed-release":
                 assert (
-                    execute_native_cli(
+                    native_cli_actions.execute(
                         product,
                         Namespace(
                             action="revoke",
@@ -4994,7 +4994,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     receipt_owner.current_witness(receipt) != receipt.authority_witness
                 )
                 assert (
-                    execute_native_cli(
+                    native_cli_actions.execute(
                         product,
                         Namespace(
                             action="approve",
@@ -5107,7 +5107,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                 assert stale_selection.value.code == (
                     "coding_worker_opt_in_selection_unavailable"
                 )
-                revoke_output = execute_native_cli(
+                revoke_output = native_cli_actions.execute(
                     product,
                     Namespace(
                         action="candidate-revoke",
@@ -5766,7 +5766,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         expected_review=replace(orphan_review, orphan_lease=None),
                     )
                 assert stale.value.code == "coding_worker_orphan_runtime_review_stale"
-                cli_review = execute_native_cli(
+                cli_review = native_cli_actions.execute(
                     recovered_product,
                     Namespace(
                         action="review-orphan-runtime",
@@ -5782,7 +5782,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     "leaseId": orphan_lease.lease_id,
                 }
                 with pytest.raises(CodingWorkerGatedRecoveryError) as stale_cli:
-                    execute_native_cli(
+                    native_cli_actions.execute(
                         recovered_product,
                         Namespace(
                             action="repair-orphan-runtime",
@@ -6707,7 +6707,7 @@ def test_registered_worker_crash_reopens_exact_orphan_before_effect(
         with pytest.raises(
             ValueError, match="coding_worker_registered_c5_recovery_incomplete"
         ):
-            execute_native_cli(
+            native_cli_actions.execute(
                 product,
                 Namespace(
                     action="recover-registered-no-effect",
@@ -6935,7 +6935,7 @@ def test_registered_worker_crash_reopens_exact_orphan_before_effect(
             gc.prepare()
         assert pending_gc.value.code == "plugin_package_gc_worker_history_unsettled"
         with patch.object(service_group_module, "_read_file", changed_boot_read):
-            cli_recovery = execute_native_cli(
+            cli_recovery = native_cli_actions.execute(
                 product,
                 Namespace(
                     action="recover-registered-no-effect",
@@ -7097,7 +7097,7 @@ def test_registered_worker_crash_reopens_exact_orphan_before_effect(
         ).prepare()
         with patch.object(service_group_module, "_read_file", changed_boot_read):
             assert (
-                execute_native_cli(
+                native_cli_actions.execute(
                     product,
                     Namespace(
                         action="recover-registered-no-effect",
@@ -7317,7 +7317,7 @@ def test_registered_worker_recovery_reopens_v2_active_history(
             return original_read(path, parent=parent, limit=limit)
 
         with patch.object(service_group_module, "_read_file", changed_boot_read):
-            recovered = execute_native_cli(
+            recovered = native_cli_actions.execute(
                 product,
                 Namespace(
                     action="recover-registered-no-effect",
