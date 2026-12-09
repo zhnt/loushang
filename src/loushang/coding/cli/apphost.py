@@ -51,10 +51,10 @@ async def _run_installed_canary(
     # composition. The exact command is the sole lazy activation edge.
     from loushang.apphost.integrations._coding_explicit_canary import (
         CodingAppHostCanaryRequestV1,
-        run_installed_coding_canary,
+        run_coding_apphost_canary,
     )
 
-    return await run_installed_coding_canary(
+    return await run_coding_apphost_canary(
         CodingAppHostCanaryRequestV1(operation=operation, cwd=cwd)
     )
 

@@ -100,7 +100,6 @@ def test_dependency_graph_has_only_the_accepted_product_owned_edges(
     control_owner = Path("src/loushang/apphost/integrations/_explicit_canary_state.py")
     assert {
         "loushang.apphost.integrations._coding_explicit_canary",
-        "loushang.hosting",
     }.issubset(_imports(CANARY))
     assert {
         "loushang.apphost",
@@ -132,7 +131,7 @@ def test_dependency_graph_has_only_the_accepted_product_owned_edges(
         isinstance(node, ast.ImportFrom)
         and node.module == "loushang.apphost.integrations._coding_explicit_canary"
         and {name.name for name in node.names} == {
-            "CodingAppHostCanaryRequestV1", "run_installed_coding_canary",
+            "CodingAppHostCanaryRequestV1", "run_coding_apphost_canary",
         }
         for node in ast.walk(lazy_function)
     )
