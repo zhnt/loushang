@@ -116,6 +116,7 @@ _PACKAGE_ALIASES = {
     'legacy_builtin_acceptance': 'loushang.harness.package_product._coding_legacy_builtin_acceptance',
     'legacy_disabled_review': 'loushang.harness.package_product._coding_legacy_disabled_review',
     'legacy_disabled_acceptance': 'loushang.harness.package_product._coding_legacy_disabled_acceptance',
+    'legacy_removed_acceptance': 'loushang.harness.package_product._coding_legacy_removed_acceptance',
     'legacy_removed_review': 'loushang.harness.package_product._coding_legacy_removed_review',
     'legacy_review': 'loushang.harness.package_product._coding_legacy_review',
     'legacy_local_acceptance': 'loushang.harness.package_product._coding_legacy_local_acceptance',
