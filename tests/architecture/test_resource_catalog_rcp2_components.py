@@ -342,7 +342,6 @@ def test_rcp4_plc5_product_composition_assembly_is_one_private_product_root() ->
         CODING_BASE_PLUGIN_PATH,
         CODING_CAPABILITY_PLUGIN_COMPOSITION_PATH,
         CODING_BASE_PRODUCT_COMPOSITION_PATH,
-        CODING_EXTERNAL_DATA_PRODUCT_COMPOSITION_PATH,
         CODING_SHADOW_ADAPTER_PATH,
         Path("src/loushang/coding/session/agent_session.py"),
         # Resume types its staged base Session using the same prepared input.
