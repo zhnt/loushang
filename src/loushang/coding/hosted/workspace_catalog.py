@@ -2,13 +2,9 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
-from loushang.ai.model import Model, ModelSelection
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     _WorkspaceTranscriptCatalogMethods,
 )
-from loushang.apphost.workspace_registry import HostWorkspaceRegistryPort
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.hosted.catalog import (
     CodingHostedCatalogError,
@@ -35,12 +31,6 @@ class CodingWorkspaceCatalog(
     _native_catalog_factory = CodingHostedSessionCatalogV1
     _managed_catalog_factory = CodingManagedSessionCatalogV1
     _preview_workspace_models = staticmethod(preview_workspace_models)
-
-    def __init__(
-        self, registry: HostWorkspaceRegistryPort, session_root: Path, store_state_root: Path,
-        *, model: Model | ModelSelection | None = None,
-    ):
-        super().__init__(registry, session_root, store_state_root, model=model)
 
     def runtime_workspace(self, scope: CodingHostedScopeV1) -> CodingHostedWorkspace:
         """Materialize a default and freeze the approved target identities."""

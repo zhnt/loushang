@@ -1710,25 +1710,36 @@ class _ManagedCanonicalTranscriptCatalogMethods(
 ):
     _shared_store_views = True
     _managed_continuity_domain: ClassVar[str]
+    _managed_scope_factory: ClassVar[_ManagedScopeFactory[CanonicalTranscriptScope]]
     _managed_legacy_fingerprint: Callable[[SessionScopeV1, Path, str], str]
 
     _root_initialization: bool
     _root_observed: threading.Event
 
-    def _prepare_managed_scopes(
-        self, *, session_root: Path, workspace: Path, initialize_session_root: bool,
-        store_state_root: Path | None, workspace_id: str | None, historical_origin: bool,
-        make_scope: _ManagedScopeFactory[_ManagedScopeT],
-    ) -> tuple[_ManagedScopeT, ...]:
+    def _initialize_managed_catalog(
+        self,
+        *,
+        session_root: Path,
+        workspace: Path,
+        initialize_session_root: bool = False,
+        store_state_root: Path | None = None,
+        workspace_id: str | None = None,
+        historical_origin: bool = False,
+    ) -> None:
+        """Bind both views and Writer admission to one observed physical store."""
         self._initialize_managed_store(
             store_state_root, initialize_session_root=initialize_session_root,
         )
-        return tuple(
-            make_scope(
+        scopes = tuple(
+            type(self)._managed_scope_factory(
                 scope, session_root, workspace,
                 workspace_id=workspace_id, historical_origin=historical_origin,
             )
             for scope in (SessionScopeV1.CWD, SessionScopeV1.USER_HOME)
+        )
+        self._initialize_catalog(
+            scopes, owned_transcripts=True, store_state_root=store_state_root,
+            store_root_observed=self._root_observed,
         )
 
     def _validate_scope_roots(self, scopes: tuple[CanonicalTranscriptScope, ...]) -> None:
