@@ -42,7 +42,6 @@ if TYPE_CHECKING:
     from loushang.harness.config.agent import SettingsManager
 
     from ._application_runtime import (
-        FencedOrdinaryProductApplication,
         _SessionManagerT,
     )
     from ._coding_legacy_records import (
@@ -139,7 +138,6 @@ def _project_local_adoption_receipt(
 def bind_coding_legacy_product_replay(
     *,
     open_settings: Callable[[Path], SettingsManager],
-    open_application: Callable[..., FencedOrdinaryProductApplication[_SessionManagerT]],
     bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _SessionManagerT],
 ) -> PosixLegacyProductReplay[
     CodingPluginLifecycleStateLayout, CodingLegacyLocalAdoptionReviewV1, CodingLegacyLocalAcceptanceV1,
@@ -161,13 +159,12 @@ def bind_coding_legacy_product_replay(
         read_coding_first_b_removed_local_acceptance,
     )
     from ._coding_legacy_source_evidence import _DATA_ADMISSION
-    from ._coding_package_layout import CodingPluginLifecycleStateLayout
 
     source_catalogs = bootstrap.source_catalogs
     local_adoptions = PosixLegacyLocalAdoptions(
         acceptance=_acceptance,
         open_settings=open_settings,
-        open_application=open_application,
+        open_application=bootstrap.open_application,
         consume_source=_consumption_protocol,
         source_admission=_DATA_ADMISSION,
         source_catalog=source_catalogs.legacy,
@@ -175,7 +172,6 @@ def bind_coding_legacy_product_replay(
         bootstrap_policy=bootstrap.policy,
         open_manifests=partial(
             open_fenced_product_settlement_reader,
-            layout_type=CodingPluginLifecycleStateLayout,
             source_catalogs=source_catalogs,
         ),
         policy_revision=source_catalogs.policy_revision,

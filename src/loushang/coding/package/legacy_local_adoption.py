@@ -18,14 +18,10 @@ from loushang.harness.package_product._coding_legacy_source_consumption import (
     CodingLegacyLocalInstallReceiptV1 as CodingLegacyLocalInstallReceiptV1,
 )
 
-from .product_runtime import (
-    _FRESH_BOOTSTRAP,
-    open_coding_fenced_product_application_owner,
-)
+from .product_runtime import _FRESH_BOOTSTRAP
 
 _PRODUCT_REPLAY = bind_coding_legacy_product_replay(
     open_settings=open_coding_workspace_settings,
-    open_application=open_coding_fenced_product_application_owner,
     bootstrap=_FRESH_BOOTSTRAP,
 )
 _LOCAL_ADOPTIONS = _PRODUCT_REPLAY.local_adoptions

@@ -300,7 +300,10 @@ def bind_coding_fenced_source_catalogs(
     from ._coding_legacy_local_acceptance import (
         reopen_coding_legacy_installed_local_acceptance,
     )
-    from ._coding_package_layout import resolve_coding_package_epoch_layout
+    from ._coding_package_layout import (
+        CodingPluginLifecycleStateLayout,
+        resolve_coding_package_epoch_layout,
+    )
 
     return FencedProductSourceCatalogs(
         legacy=CodingLegacyLocalBindingCatalog,
@@ -317,6 +320,7 @@ def bind_coding_fenced_source_catalogs(
         max_transport_bytes=2 * 1024 * 1024,
         product_label="Coding",
         identity_prefix="coding-product",
+        layout_type=CodingPluginLifecycleStateLayout,
         resolve_epoch=resolve_coding_package_epoch_layout,
         read_legacy_acceptance=reopen_coding_legacy_installed_local_acceptance,
     )
