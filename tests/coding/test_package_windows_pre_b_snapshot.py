@@ -49,7 +49,7 @@ from loushang.coding.cli.package_cutover import _load_cutover_operations
 from loushang.coding.cli.package_cutover import main as cutover_cli_main
 from loushang.coding.cli.package_gc import main as gc_cli_main
 from loushang.coding.cli.package_worker_windows_candidate import (
-    _ACTIONS as execute_windows_worker_candidate_command,
+    _ACTIONS as windows_worker_candidate_actions,
 )
 from loushang.coding.cli.package_worker_windows_candidate import (
     main as windows_worker_candidate_main,
@@ -5076,13 +5076,13 @@ finally:
                         and not crash_after_ordinary_query
                     ):
                         assert (
-                            execute_windows_worker_candidate_command(
+                            windows_worker_candidate_actions.execute(
                                 worker_product, Namespace(action="release-status")
                             )["approvalDecision"]
                             == approved.to_dict()
                         )
                         assert (
-                            execute_windows_worker_candidate_command(
+                            windows_worker_candidate_actions.execute(
                                 worker_product,
                                 Namespace(
                                     action="release-review", wheel=str(wheels[0])
@@ -5091,7 +5091,7 @@ finally:
                             == review.to_dict()
                         )
                         assert (
-                            execute_windows_worker_candidate_command(
+                            windows_worker_candidate_actions.execute(
                                 worker_product,
                                 Namespace(
                                     action="release-install",
@@ -5102,7 +5102,7 @@ finally:
                             == approved.generation
                         )
                         assert (
-                            execute_windows_worker_candidate_command(
+                            windows_worker_candidate_actions.execute(
                                 worker_product,
                                 Namespace(
                                     action="candidate-status", plugin_id="workerprobe"
@@ -5337,13 +5337,13 @@ finally:
                                     assert len(normal_attempts) == 1
                                     assert normal_attempts[0].attempt_id in {
                                         item["attemptId"]
-                                        for item in execute_windows_worker_candidate_command(
+                                        for item in windows_worker_candidate_actions.execute(
                                             worker_product,
                                             Namespace(action="list-attempts"),
                                         )["attempts"]
                                     }
                                     normal_review = (
-                                        execute_windows_worker_candidate_command(
+                                        windows_worker_candidate_actions.execute(
                                             worker_product,
                                             Namespace(
                                                 action="review-normal",
@@ -5354,7 +5354,7 @@ finally:
                                         )["normalStageReview"]
                                     )
                                     normal_retirement = (
-                                        execute_windows_worker_candidate_command(
+                                        windows_worker_candidate_actions.execute(
                                             worker_product,
                                             Namespace(
                                                 action="retire-normal",
@@ -5370,7 +5370,7 @@ finally:
                                         == normal_review["reviewId"]
                                     )
                                     assert (
-                                        execute_windows_worker_candidate_command(
+                                        windows_worker_candidate_actions.execute(
                                             worker_product,
                                             Namespace(
                                                 action="retire-normal",
@@ -5463,7 +5463,7 @@ finally:
                                     assert len(print_attempts) == 1
                                     print_attempt_id = print_attempts[0].attempt_id
                                     print_review = (
-                                        execute_windows_worker_candidate_command(
+                                        windows_worker_candidate_actions.execute(
                                             worker_product,
                                             Namespace(
                                                 action="review-normal",
@@ -5472,7 +5472,7 @@ finally:
                                         )["normalStageReview"]
                                     )
                                     print_retirement = (
-                                        execute_windows_worker_candidate_command(
+                                        windows_worker_candidate_actions.execute(
                                             worker_product,
                                             Namespace(
                                                 action="retire-normal",
@@ -8162,11 +8162,11 @@ def test_windows_worker_update_gc_keeps_selected_revision(
         for attempt in attempts:
             if attempt.payload_directory_identity is None:
                 continue
-            review = execute_windows_worker_candidate_command(
+            review = windows_worker_candidate_actions.execute(
                 product,
                 Namespace(action="review-normal", attempt_id=attempt.attempt_id),
             )["normalStageReview"]
-            result = execute_windows_worker_candidate_command(
+            result = windows_worker_candidate_actions.execute(
                 product,
                 Namespace(
                     action="retire-normal",
@@ -8226,12 +8226,12 @@ def test_windows_worker_update_gc_keeps_selected_revision(
             expected_inventory_revision=product.desired_state.snapshot().inventory_revision,
         )
         with pytest.raises(ValueError, match="update selection changed"):
-            execute_windows_worker_candidate_command(
+            windows_worker_candidate_actions.execute(
                 product,
                 Namespace(**{**vars(update_args), "expected_inventory_revision": 0}),
             )
         with pytest.raises(ValueError, match="opt-in must be revoked"):
-            execute_windows_worker_candidate_command(product, update_args)
+            windows_worker_candidate_actions.execute(product, update_args)
         opt_in_owner = CodingWindowsWorkerProductOptInOwner(product)
         allowed = opt_in_owner.current("workerprobe")
         assert allowed is not None and allowed.action == "allow"
@@ -8240,9 +8240,9 @@ def test_windows_worker_update_gc_keeps_selected_revision(
             operation_id="windows-worker-update-revoke-v1",
             expected_generation=allowed.generation,
         )
-        updated = execute_windows_worker_candidate_command(product, update_args)
+        updated = windows_worker_candidate_actions.execute(product, update_args)
         assert updated["candidateUpdate"]["alreadyUpdated"] is False
-        replayed = execute_windows_worker_candidate_command(product, update_args)
+        replayed = windows_worker_candidate_actions.execute(product, update_args)
         assert replayed["candidateUpdate"]["alreadyUpdated"] is True
         with pytest.raises(PackageProductRuntimeReadError):
             runtime.assert_selected_plugin_manifest_current(old_selected)
@@ -8396,7 +8396,7 @@ def test_windows_worker_update_gc_keeps_selected_revision(
             operation_id="windows-worker-disable-v2",
             expected_inventory_revision=product.desired_state.snapshot().inventory_revision,
         )
-        disabled = execute_windows_worker_candidate_command(product, disable_args)
+        disabled = windows_worker_candidate_actions.execute(product, disable_args)
         assert disabled["candidateManagementOperation"]["status"] == "terminal"
         remove_args = Namespace(
             action="candidate-remove",
@@ -8405,10 +8405,10 @@ def test_windows_worker_update_gc_keeps_selected_revision(
             operation_id="windows-worker-remove-v2",
             expected_inventory_revision=product.desired_state.snapshot().inventory_revision,
         )
-        removed = execute_windows_worker_candidate_command(product, remove_args)
+        removed = windows_worker_candidate_actions.execute(product, remove_args)
         assert removed["candidateManagementOperation"]["status"] == "terminal"
         assert removed["packageRetirement"] == "not_checked"
-        assert execute_windows_worker_candidate_command(product, remove_args) == removed
+        assert windows_worker_candidate_actions.execute(product, remove_args) == removed
         gc.prepare()
         (new_candidate,) = tuple(
             item
