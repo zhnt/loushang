@@ -210,6 +210,7 @@ class CodingAppHostHostedSessionResolverV1(_ForegroundSessionResolver[_LeasedCod
     _candidate_limit = CODING_HOSTED_APPLICATION_MAX_CANDIDATES
     _cleanup_error = "coding_foreground_cleanup_incomplete"
     _lease_owner_type = _LeasedCodingHostedBinding
+    _select_workspace_catalog = staticmethod(_MANAGED_CATALOG.workspace_catalog)
 
     _execution_claimed = staticmethod(_coding_execution_claimed)
 
@@ -238,8 +239,6 @@ class CodingAppHostHostedSessionResolverV1(_ForegroundSessionResolver[_LeasedCod
             managed_resolver_type=CodingAppHostHostedSessionResolverV1,
         )
 
-    def _workspace_catalog(self) -> CodingWorkspaceCatalog | None:
-        return _MANAGED_CATALOG.workspace_catalog(self._sessions)
 
 _FOREGROUND_BINDING: _ForegroundApplicationBinding[CodingForegroundHostedApplicationRequestV1] = _ForegroundApplicationBinding(
     product_id=CODING_PRODUCT_ID,

@@ -1538,6 +1538,7 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
     _candidate_limit: int
     _cleanup_error: str
     _lease_owner_type: type[LeasedBindingT]
+    _select_workspace_catalog: staticmethod[[object], _ForegroundWorkspaceCatalog | None]
 
     def __init__(
         self,
@@ -1591,9 +1592,6 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
         self._load_execution = load_execution if execution else None
         self._managed_resolver_type = managed_resolver_type
 
-    def _workspace_catalog(self) -> _ForegroundWorkspaceCatalog | None:
-        return None
-
     @staticmethod
     def _execution_claimed(binding: object) -> bool:
         raise NotImplementedError
@@ -1602,7 +1600,7 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
         scope = HostedSessionDiscoveryScopeV1(
             request.product_id, request.scope, request.scope_fingerprint,
         )
-        workspace_catalog = self._workspace_catalog()
+        workspace_catalog = self._select_workspace_catalog(self._sessions)
         if workspace_catalog is not None:
             return workspace_catalog.admits(scope)
         return self._scopes is None or scope in self._scopes
@@ -1656,7 +1654,7 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
             if request.session_id is not None or self._open_consumed:
                 raise HostedSessionResolutionErrorV1(HostedSessionResolutionFailureV1.UNAVAILABLE)
             self._open_consumed = True
-        workspace_catalog = self._workspace_catalog()
+        workspace_catalog = self._select_workspace_catalog(self._sessions)
         try:
             if request.session_id is None:
                 operation_id = self._operation_id()
