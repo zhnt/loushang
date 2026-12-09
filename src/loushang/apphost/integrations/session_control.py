@@ -247,13 +247,17 @@ if TYPE_CHECKING:
     from loushang.harnesswork.goal.tasks import TrustedReviewRecord
     from loushang.harnesswork.integrations.goal_store import DetachedGoalWorkFacts
     from loushang.harnesswork.integrations.planning import PlanningModelAllowance
+    from loushang.harnesswork.integrations.repository_task import RepositoryTaskInputs
     from loushang.harnesswork.integrations.session import (
         RuntimeEventListener,
         SessionWorkProfile,
         SessionWorkRuntime,
         SessionWorkTurn,
     )
-    from loushang.harnesswork.integrations.session_goal import _SessionGoalLifetime
+    from loushang.harnesswork.integrations.session_goal import (
+        _RepositoryGoalLifetime,
+        _SessionGoalLifetime,
+    )
     from loushang.harnesswork.runtime import WorkRuntime
     from loushang.harnesswork.types import WorkRun
 
@@ -1986,10 +1990,14 @@ class _HostedGoalAllowance(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class _HostedGoalCloseout:
-    read_initial_material: Callable[[], object]
-    current_inventory: Callable[[], object]
-    verify_current: Callable[..., Awaitable[object]]
-    request_review: Callable[[], Awaitable[ExecutionOutcomeV1 | None]]
+    task: RepositoryTaskInputs
+    reviewer: Callable[[Mapping[str, Any]], Awaitable[object]]
+    reviewer_id: str
+    record: TrustedReviewRecord
+
+
+def _hosted_goal_clock() -> float:
+    return time.monotonic()
 
 
 _GoalOwnerT = TypeVar("_GoalOwnerT", bound="_SessionGoalLifetime")
@@ -2002,8 +2010,7 @@ class _HostedGoalInvocation(ExecutionDeadline, Generic[_GoalOwnerT]):
         self, owner: _GoalOwnerT, session: AgentProductSession, execution_id: str,
         *, clock: Callable[[], float], cancel_requested: Callable[[], bool],
         goal_id: str, profile_id: str, limits: _HostedGoalRunLimits, allowance: PlanningModelAllowance,
-        tool_policy: PolicyEvaluator, query: Callable[[str], Awaitable[_GoalCloseoutView]],
-        provider_attempts: int,
+        tool_policy: PolicyEvaluator, provider_attempts: int,
         closeout: _HostedGoalCloseout | None,
     ) -> None:
         super().__init__(
@@ -2018,7 +2025,6 @@ class _HostedGoalInvocation(ExecutionDeadline, Generic[_GoalOwnerT]):
         self._limits = limits
         self._allowance = allowance
         self._tool_policy = tool_policy
-        self._query_goal = query
         self._provider_attempts = provider_attempts
         self._closeout = closeout
         self.task: asyncio.Task[ExecutionOutcomeV1] | None = None
@@ -2072,7 +2078,7 @@ class _HostedGoalInvocation(ExecutionDeadline, Generic[_GoalOwnerT]):
         closeout = self._closeout
         try:
             if closeout is not None:
-                closeout.read_initial_material()
+                closeout.task.read_files(closeout.task.allowed, closeout.task.config["workspace_start"])
                 self.checkpoint()
             await self.owner._initialize_borrowed(self.session, self._allowance, self._tool_policy)
             self.checkpoint()
@@ -2081,15 +2087,23 @@ class _HostedGoalInvocation(ExecutionDeadline, Generic[_GoalOwnerT]):
         finally:
             self.initializing = False
             self.initialization_failed = not self.initialized
+        query = cast(Callable[[str], Awaitable[_GoalCloseoutView]], cast(_HostedGoalReadOwner, self.owner).query)
         if closeout is not None:
+            owner = cast("_RepositoryGoalLifetime", self.owner)
             return await self._drive_verification_closeout(
-                self._limits.max_advances, query=self._query_goal, allowance=self._allowance,
-                current_inventory=closeout.current_inventory, verify_current=closeout.verify_current,
-                request_review=closeout.request_review,
+                self._limits.max_advances, query=query, allowance=self._allowance,
+                current_inventory=closeout.task.snapshot, verify_current=owner.verify_current,
+                request_review=partial(
+                    self._request_trusted_goal_review, self._limits.max_advances,
+                    read_material=cast(
+                        Callable[[], tuple[dict[str, Any], Mapping[str, Any]]],
+                        partial(owner.capture_review_request, self._goal_id),
+                    ),
+                    reviewer=closeout.reviewer, reviewer_id=closeout.reviewer_id, record=closeout.record,
+                    read_basis=owner.review_basis, submit_review=owner.submit_review,
+                ),
             )
-        return await self._drive_bounded_advances(
-            self._limits.max_advances, self._query_goal, self._allowance,
-        )
+        return await self._drive_bounded_advances(self._limits.max_advances, query, self._allowance)
 
     async def run(self, control: ExecutionControlV1) -> ExecutionOutcomeV1:
         return await self._run_with_deadline(
@@ -2443,9 +2457,12 @@ class _HostedScopedGoalExecution(Generic[_HostedGoalSessionOwnerT]):
         *,
         read_limits: Callable[[], tuple[_HostedGoalRunLimits, str]],
         execution_available: Callable[[], bool],
-        make_invocation: Callable[
-            [_HostedGoalSessionOwnerT, str, Callable[[], bool]], _HostedGoalInvocation[Any],
-        ],
+        session: AgentProductSession,
+        goal_id: str,
+        allowance: PlanningModelAllowance,
+        tool_policy: PolicyEvaluator,
+        provider_attempts: int,
+        closeout: _HostedGoalCloseout | None,
         work_projection: Callable[
             [], Callable[[MethodWorkObservationV1], MethodWorkObservationV1] | None,
         ],
@@ -2455,7 +2472,10 @@ class _HostedScopedGoalExecution(Generic[_HostedGoalSessionOwnerT]):
         self._goal_binding = token_hex(16)
         self._read_goal_limits = read_limits
         self._goal_execution_available = execution_available
-        self._make_goal_invocation = make_invocation
+        self._make_goal_invocation = partial(
+            _HostedGoalInvocation, session=session, goal_id=goal_id, allowance=allowance,
+            tool_policy=tool_policy, provider_attempts=provider_attempts, closeout=closeout,
+        )
         self._goal_work_projection = work_projection
 
     @property
@@ -2473,8 +2493,11 @@ class _HostedScopedGoalExecution(Generic[_HostedGoalSessionOwnerT]):
         if self._invocation is not None or not self._goal_execution_available():
             raise AppServiceError(AppErrorCodeV1.SESSION_UNAVAILABLE)
         assert self._goal is not None
+        limits, profile_id = self._read_goal_limits()
         invocation = self._make_goal_invocation(
-            self._goal, request.execution_id, lambda: self._guard.interrupt_requested,
+            cast("_SessionGoalLifetime", self._goal), execution_id=request.execution_id,
+            clock=lambda: _hosted_goal_clock(), cancel_requested=lambda: self._guard.interrupt_requested,
+            limits=limits, profile_id=profile_id,
         )
         self._guard.start(request, invocation)
         self._invocation = invocation

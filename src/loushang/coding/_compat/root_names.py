@@ -10,7 +10,6 @@ NAMES = {
     'loushang.coding._external_data_product_composition': 'loushang.coding.composition.external_data',
     'loushang.coding._hosted_execution_work': 'loushang.coding.hosted._execution_work',
     'loushang.coding._hosted_goal_config': 'loushang.coding.hosted._goal_config',
-    'loushang.coding._hosted_goal_work': 'loushang.coding.hosted._goal_work',
     'loushang.coding._hosted_method_config': 'loushang.coding.hosted._method_config',
     'loushang.coding._hosted_method_work': 'loushang.coding.hosted._method_work',
     'loushang.coding._hosted_repository_config': 'loushang.coding.hosted._repository_config',

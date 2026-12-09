@@ -5,6 +5,7 @@ from loushang.apphost.integrations._foreground_application import (
     _bind_hosted_execution_profile,
 )
 from loushang.apphost.integrations.session_control import (
+    _HostedGoalCloseout,
     _HostedScopedGoalExecution,
     project_private_goal_work,
 )
@@ -12,7 +13,6 @@ from loushang.appserver.method_work import MethodWorkObservationV1
 from loushang.appservice.execution_registry import ExecutionLimitsV1
 from loushang.coding.adapters.goal import CodingGoal
 from loushang.coding.hosted._goal_config import HostedGoalSetup
-from loushang.coding.hosted._goal_work import GoalInvocation
 from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
 from loushang.coding.hosted.session import CodingRealHostedSessionV1
 
@@ -27,16 +27,28 @@ class CodingHostedGoalSessionV1(
         super().__init__(binding, owner=owner)
         if setup.repository is not None:
             from loushang.coding.adapters._goal_repository import _RepositoryGoal
-            goal: CodingGoal = _RepositoryGoal(setup.config.workspace, setup.config.data_root)
+            from loushang.coding.adapters._goal_repository_review import (
+                REPOSITORY_REVIEW,
+            )
+            from loushang.coding.hosted._repository_config import (
+                CodingHostedRepositoryGoalV1,
+            )
+
+            config = setup.config
+            assert isinstance(config, CodingHostedRepositoryGoalV1) and config.reviewer is not None
+            goal: CodingGoal = _RepositoryGoal(config.workspace, config.data_root)
             goal._profile = setup.repository
+            closeout = _HostedGoalCloseout(
+                setup.repository.task, config.reviewer, config.reviewer_id, REPOSITORY_REVIEW,
+            )
         else:
             goal = CodingGoal(setup.config.workspace, setup.config.data_root)
+            closeout = None
         self._bind_scoped_goal(
             goal, read_limits=lambda: (setup.config, setup.profile_id),
             execution_available=lambda: binding.execution_available,
-            make_invocation=lambda owner, execution_id, cancelled: GoalInvocation(
-                owner, binding.control, setup, execution_id, cancelled,
-            ),
+            session=binding.control, goal_id=setup.goal_id, allowance=setup.allowance,
+            tool_policy=setup.policy, provider_attempts=1, closeout=closeout,
             work_projection=lambda: _repository_observation if setup.repository is not None else None,
         )
 
