@@ -52,22 +52,23 @@ class CodingHostedExecutionSessionV1(
     _session_commands_type = CodingHostedSessionCommands
     _goal_construction_error = staticmethod(HostedSessionGoal._goal_construction_error)
 
+    _execution_live_type = CodingRealHostedSessionV1
+    _execution_detached_type = CodingDeferredHostedSessionV1
+    _execution_product_label = "Coding"
+
     def __init__(
         self,
         binding: CodingRealHostedSessionV1 | CodingDeferredHostedSessionV1,
         *,
         owner: CodingHostedSessionBindingV1 | None = None,
     ) -> None:
-        if type(binding) not in {CodingRealHostedSessionV1, CodingDeferredHostedSessionV1}:
-            raise TypeError("execution requires a Coding Product binding")
-        if owner is not None:
-            from .application import _LeasedCodingHostedBinding
+        super().__init__(binding, owner=owner)
 
-        super().__init__(
-            binding, owner=owner,
-            live=binding if type(binding) is CodingRealHostedSessionV1 else None,
-            lease_owner_type=_LeasedCodingHostedBinding if owner is not None else None,
-        )
+    @staticmethod
+    def _load_lease_owner_type() -> type[_LeasedCodingHostedBinding]:
+        from .application import _LeasedCodingHostedBinding
+
+        return _LeasedCodingHostedBinding
 
     def _allows_interactive_goal(self) -> bool:
         return type(self) is CodingHostedExecutionSessionV1

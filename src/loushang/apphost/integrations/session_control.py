@@ -907,6 +907,14 @@ class _ExecutionSessionServiceAdapter(
     _detached_goal_type: ClassVar[type[_DetachedHostedGoal] | None] = None
     _session_commands_type: ClassVar[type[HostedSessionCommands[AgentProductSession]] | None] = None
 
+    _execution_live_type: ClassVar[type[_LiveExecutionClaim]]
+    _execution_detached_type: ClassVar[type[_HostedExecutionBinding]]
+    _execution_product_label: ClassVar[str]
+
+    @staticmethod
+    def _load_lease_owner_type() -> type[_LeasedForegroundBindingMethods[SnapshotT, EventT]]:
+        raise NotImplementedError
+
     if TYPE_CHECKING:
         _product_binding: _ExecutionBindingT
 
@@ -914,13 +922,15 @@ class _ExecutionSessionServiceAdapter(
         self,
         binding: _ExecutionBindingT,
         *,
-        owner: _HostedBinding[SnapshotT, EventT] | None,
-        live: _LiveExecutionClaim | None,
-        lease_owner_type: type[_LeasedForegroundBindingMethods[SnapshotT, EventT]] | None,
+        owner: _HostedBinding[SnapshotT, EventT] | None = None,
     ) -> None:
+        live_type = self._execution_live_type
+        if type(binding) not in {live_type, self._execution_detached_type}:
+            raise TypeError(f"execution requires a {self._execution_product_label} Product binding")
+        live = cast(_LiveExecutionClaim, binding) if type(binding) is live_type else None
         source = cast(_HostedBinding[SnapshotT, EventT], binding)
         if owner is not None:
-            _require_execution_close_owner(source, owner, lease_owner_type=lease_owner_type)
+            _require_execution_close_owner(source, owner, lease_owner_type=self._load_lease_owner_type())
         self._product_binding = binding
         self._live_binding = live
         if live is not None:
