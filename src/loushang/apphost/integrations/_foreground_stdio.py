@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import sys
 from collections.abc import Callable
+from functools import partial
+from typing import TYPE_CHECKING, Generic, TypeVar, Unpack
 
 from loushang.apphost.continuity import (
     HostedApplicationContinuityRuntimeV1,
@@ -16,6 +18,9 @@ from loushang.appserver.protocol import AppServiceError
 from loushang.appserver.stdio import InheritedStdioTransportV1
 
 from ._foreground_process import run_foreground_process
+
+if TYPE_CHECKING:
+    from ._continuity_preparation import _ContinuitySessionInputs
 
 
 def require_foreground_stdio_configuration(
@@ -30,29 +35,37 @@ def require_foreground_stdio_configuration(
     require_timeout(settlement_timeout)
 
 
-class _InheritedStdioForeground:
+_LaunchT = TypeVar("_LaunchT")
+
+
+class _InheritedStdioForeground(Generic[_LaunchT]):
     """Transfer a prepared application and inherited stdio to the foreground owner."""
 
     def __init__(
         self,
-        load_attempt: Callable[[], tuple[_ContinuityAttemptLifecycle, Callable[[], None]]],
+        launch: _LaunchT,
+        load_startup: Callable[[], tuple[Callable[..., _ContinuityAttemptLifecycle], Callable[[_LaunchT], None]]],
         *,
         connection_timeout: float,
         settlement_timeout: float,
         session_discovery: bool,
         session_execution: bool,
+        **session: Unpack[_ContinuitySessionInputs],
     ) -> None:
         require_foreground_stdio_configuration(
             session_discovery=session_discovery, session_execution=session_execution,
             connection_timeout=connection_timeout, settlement_timeout=settlement_timeout,
         )
-        attempt, prepare_session_roots = load_attempt()
-        self._attempt = attempt
+        make_attempt, prepare_session_roots = load_startup()
+        self._launch = launch
+        self._attempt = make_attempt(
+            launch, session_discovery=session_discovery, owned_transcripts=session_execution, **session,
+        )
         self._connection_timeout = connection_timeout
         self._settlement_timeout = settlement_timeout
         self._session_discovery = session_discovery
         self._session_execution = session_execution
-        self._prepare_session_roots = prepare_session_roots if session_execution else None
+        self._prepare_session_roots = partial(prepare_session_roots, launch) if session_execution else None
         self._application: HostedApplicationContinuityRuntimeV1 | None = None
         self._transport: InheritedStdioTransportV1 | None = None
         self._foreground: HostedForegroundRuntimeV1 | None = None
@@ -112,7 +125,7 @@ class _InheritedStdioForeground:
         self._settled = True
 
 
-def execute_foreground_stdio_command(command: _InheritedStdioForeground) -> int:
+def execute_foreground_stdio_command(command: _InheritedStdioForeground[_LaunchT]) -> int:
     """Transfer stdio and report settlement through the existing process owner."""
     input_fd, output_fd = sys.stdin.fileno(), sys.stdout.fileno()
     return run_foreground_process(

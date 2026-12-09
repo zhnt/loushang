@@ -41,7 +41,18 @@ def __getattr__(name: str) -> type[CodingHostedLaunchV1]:
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-class CodingHostedCommandV1(_InheritedStdioForeground):
+def _load_startup() -> tuple[
+    Callable[..., CodingHostedContinuityAttemptV1], Callable[[CodingHostedLaunchV1], None],
+]:
+    from loushang.coding.hosted.bootstrap import (
+        create_coding_hosted_attempt,
+        prepare_coding_hosted_session_roots,
+    )
+
+    return create_coding_hosted_attempt, prepare_coding_hosted_session_roots
+
+
+class CodingHostedCommandV1(_InheritedStdioForeground["CodingHostedLaunchV1"]):
     """Publish startup and shutdown ownership before acquiring the G13 lease.
 
     Model/transport and safe-tool overrides are trusted library test seams;
@@ -63,22 +74,9 @@ class CodingHostedCommandV1(_InheritedStdioForeground):
             CodingHostedProductRuntimeFactoryForSession | None
         ) = None,
     ) -> None:
-        def load_attempt() -> tuple[CodingHostedContinuityAttemptV1, Callable[[], None]]:
-            from loushang.coding.hosted.bootstrap import (
-                create_coding_hosted_attempt,
-                prepare_coding_hosted_session_roots,
-            )
-
-            self._launch = launch
-            attempt = create_coding_hosted_attempt(
-                launch, model=model, stream_fn=stream_fn, tools=tools,
-                session_discovery=session_discovery, owned_transcripts=session_execution,
-                package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
-            )
-            return attempt, lambda: prepare_coding_hosted_session_roots(self._launch)
-
         super().__init__(
-            load_attempt,
+            launch, _load_startup, model=model, stream_fn=stream_fn, tools=tools,
+            package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
             connection_timeout=connection_timeout,
             settlement_timeout=settlement_timeout,
             session_discovery=session_discovery,

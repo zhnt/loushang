@@ -12,7 +12,7 @@ from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from secrets import token_hex
-from typing import TYPE_CHECKING, Any, ClassVar, Protocol, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Protocol, TypeVar, Unpack, cast
 
 from loushang.appserver.app_tunnel_record import read_app_tunnel_record
 from loushang.appserver.local_record import (
@@ -51,6 +51,7 @@ from .managed.paths import (
 
 if TYPE_CHECKING:
     from .integrations._canonical_transcript_identity import CanonicalTranscriptScope
+    from .integrations._continuity_preparation import _ContinuitySessionInputs
     from .integrations._foreground_launch import _ScopedForegroundLaunch
     from .managed.bootstrap import (
         ManagedChildApplicationPreparation,
@@ -498,27 +499,32 @@ class _LocalApplicationStartup(_LocalStartup):
     _launch_type: ClassVar[type[_LocalLaunchFacts]]
     _invalid_launch: ClassVar[str]
 
-    def __init__(
+    _require_budget: ClassVar[Callable[[float], None]]
+
+    @staticmethod
+    def _load_attempt_factory() -> Callable[..., _ApplicationAttempt]:
+        raise NotImplementedError
+
+    def _initialize_local_application(
         self, launch: _LocalLaunchFacts, *, startup_timeout: float, settlement_timeout: float,
-        require_budget: Callable[[float], None],
-        load_attempt_factory: Callable[[], Callable[..., _ApplicationAttempt]],
-        attempt_options: dict[str, object],
+        capture_factory: ManagedOutputCaptureFactory | None = None,
+        **session: Unpack[_ContinuitySessionInputs],
     ) -> None:
         if type(launch) is not self._launch_type:
             raise TypeError(self._invalid_launch)
         for timeout in (startup_timeout, settlement_timeout):
-            require_budget(timeout)
+            self._require_budget(timeout)
         self._launch = launch
         self._managed_launch = cast(_ManagedLocalLaunch, launch) if self._uses_managed_launch else None
-        self._require_launch_budget = require_budget
+        self._output_capture_factory = capture_factory
         self._directory = LocalConnectionDirectoryV1(launch.connection_root)
-        make_attempt = load_attempt_factory()
+        make_attempt = self._load_attempt_factory()
         if self._managed_launch is None:
             self._attempt = make_attempt(
                 cast(_ExplicitLocalLaunch, launch).application,
                 session_discovery=launch.session_discovery,
                 owned_transcripts=True,
-                **attempt_options,
+                **session,
             )
         else:
             self._attempt = make_attempt(
@@ -526,7 +532,7 @@ class _LocalApplicationStartup(_LocalStartup):
                 session_discovery=launch.session_discovery,
                 managed_mux=self._managed_launch.managed_mux,
                 output_capture_factory=self._output_capture_factory,
-                **attempt_options,
+                **session,
             )
         super().__init__(startup_timeout, settlement_timeout)
         self._application: HostedApplicationContinuityRuntimeV1 | None = None
@@ -631,7 +637,7 @@ class _LocalApplicationStartup(_LocalStartup):
 
     async def close(self, *, retry_timeout: float | None = None) -> None:
         if retry_timeout is not None:
-            self._require_launch_budget(retry_timeout)
+            self._require_budget(retry_timeout)
         if not self._settled:
             self.fence()
             if self._deadline is None:

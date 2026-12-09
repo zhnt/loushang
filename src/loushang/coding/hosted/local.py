@@ -57,17 +57,15 @@ class CodingLocalCommandV1(_LocalApplicationStartup):
             CodingHostedProductRuntimeFactoryForSession | None
         ) = None,
     ) -> None:
-        super().__init__(
+        self._initialize_local_application(
             launch, startup_timeout=startup_timeout, settlement_timeout=settlement_timeout,
-            require_budget=_require_budget,
-            load_attempt_factory=self._load_attempt_factory,
-            attempt_options={
-                "model": model,
-                "stream_fn": stream_fn,
-                "tools": tools,
-                "package_product_runtime_factory_for_session": package_product_runtime_factory_for_session,
-            },
+            model=model, stream_fn=stream_fn, tools=tools,
+            package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
         )
+
+    _require_budget = staticmethod(partial(
+        _require_local_budget, exceeds_bound="Coding local budget exceeds profile bound",
+    ))
 
     _session_execution = True
 
@@ -77,9 +75,5 @@ class CodingLocalCommandV1(_LocalApplicationStartup):
 
     _startup_error_prefix = "coding_local"
 
-
-_require_budget = partial(
-    _require_local_budget, exceeds_bound="Coding local budget exceeds profile bound"
-)
 
 __all__ = ["CodingLocalLaunchV1", "CodingLocalCommandV1"]

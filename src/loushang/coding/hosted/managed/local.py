@@ -49,12 +49,11 @@ class CodingManagedLocalCommandV1(CodingLocalCommandV1):
                  package_product_runtime_factory_for_session: (
                      CodingHostedProductRuntimeFactoryForSession | None
                  ) = None) -> None:
-        self._output_capture_factory = output_capture_factory
-        super().__init__(launch, model=model, stream_fn=stream_fn, tools=tools,
-                         startup_timeout=startup_timeout, settlement_timeout=settlement_timeout,
-                         package_product_runtime_factory_for_session=(
-                             package_product_runtime_factory_for_session
-                         ))
+        self._initialize_local_application(
+            launch, startup_timeout=startup_timeout, settlement_timeout=settlement_timeout,
+            capture_factory=output_capture_factory, model=model, stream_fn=stream_fn, tools=tools,
+            package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
+        )
 
     _uses_managed_launch = True
 
