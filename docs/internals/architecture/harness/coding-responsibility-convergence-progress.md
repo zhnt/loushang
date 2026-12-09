@@ -1,5 +1,18 @@
 # COD-RESP-GOAL-002 执行记录
 
+## CLI Method 输入与 Work 投影归 HarnessWork（2026-12-09）
+
+CLI 已通过原 HarnessWork 输入准备组件解析 Method 选项和设置，随后以
+同一准备结果交给原 CLI turns 与 Session Work 投影。Coding 提供领域
+turn 准备器、Method 目录入口及错误呈现。Harness CLI 的输入 turn
+协议改为只读属性，与实际只读消费者及冻结 Method 记录一致。
+
+本段 Coding 减 10 行，HarnessWork 增 29 行，Harness 增 7 行，系统
+生产净增 26 行。最新归属 19,264 行，距 10,000 行目标 9,264 行。
+迁移前后各 50 项通过，另有原 CLI Prompt 输入架构检查 1 项通过。
+Ruff、mypy 均通过。待交付分支 758f006c3 的三个先前超时 GUI 节点在
+默认 5 秒时限下单独均通过，完整门槛独立重跑。
+
 ## 本地 Mux 服务命令归 AppHost（2026-12-09）
 
 现有 AppHost 前台启动组件接管服务参数校验、日志分派、systemd
