@@ -152,16 +152,25 @@ async def run_foreground_named_mux_application(
     home: Path,
     state: Path,
     *,
-    provision: Callable[[Path], ForegroundNamedMuxProvisioner],
-    build: Callable[[Path, Path, ForegroundNamedMuxProvisioner], _LocalApplicationStartup],
+    application_id: str,
+    endpoint: str,
+    session_root: Path,
+    make_application: Callable[..., _ManagedApplicationT],
+    make_launch: Callable[..., _ManagedLocalLaunchT],
+    make_command: Callable[[_ManagedLocalLaunchT], _LocalApplicationStartup],
 ) -> None:
-    """Prepare local roots, publish readiness, and fence the original Mux owner."""
+    """Prepare the launch and retain its named Mux owner through shutdown."""
     connections = state / "connections"
     for directory in (home, state, connections):
         prepare_private_directory_chain(directory)
     application = state / "application"
-    provisioner = provision(application)
-    command = build(application, connections, provisioner)
+    provisioner = ForegroundNamedMuxProvisioner(application, application_id=application_id)
+    launch = make_launch(
+        make_application(home, application, application_id, session_root),
+        connections, endpoint, session_discovery=True,
+        instance_id=provisioner.instance, managed_mux=provisioner.binding,
+    )
+    command = make_command(launch)
 
     def ready() -> None:
         publish_local_service_endpoint(state / "endpoint.json", {
@@ -442,10 +451,8 @@ class LegacyForegroundApplicationCutover:
 
 def _prepare_managed_local_child(
     *,
-    product_id: str,
     application_id: str,
     endpoint: str,
-    make_application: Callable[..., _ManagedApplicationT],
     make_launch: Callable[..., _ManagedLocalLaunchT],
     make_command: Callable[..., ManagedChildApplicationPortV1],
     legacy_root: Callable[[Path, Path], Path | None],
@@ -458,12 +465,11 @@ def _prepare_managed_local_child(
         bootstrap: ManagedChildBootstrapV1,
         deadline: float,
     ) -> Callable[[], ManagedChildApplicationPortV1]:
-        launch = _prepare_managed_local_launch(
-            invocation, product_id=product_id, application_id=application_id, endpoint=endpoint,
+        launch = make_launch(
+            invocation, application_id=application_id, endpoint=endpoint,
             session_root=session_root, session_discovery=True,
             store_state_root=Path(invocation.namespace.platform_home) / "state/session-stores",
             managed_mux=bootstrap.managed_mux_binding(application_id=application_id),
-            make_application=make_application, make_local_launch=make_launch,
         )
         if sys.platform == "darwin":
             legacy = legacy_root(launch.application.host_root, launch.application.application_root)
