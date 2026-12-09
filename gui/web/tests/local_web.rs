@@ -251,3 +251,68 @@ async fn ensure_starts_one_listener_for_concurrent_clients() {
     );
     assert_eq!(String::from_utf8(second.stdout).unwrap().trim(), url);
 }
+
+#[tokio::test]
+async fn managed_stop_leaves_manual_listener_running() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("host.json"), r#"{"web":{"port":0}}"#).unwrap();
+    let (_manual, url) = start(root.path()).await;
+    let result = tokio::process::Command::new(env!("CARGO_BIN_EXE_loushang-web"))
+        .arg("--managed-stop")
+        .env("LOUSHANG_HOME", root.path())
+        .output()
+        .await
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let reply: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(reply, json!({"state":"running","managed":false,"url":url}));
+}
+
+#[tokio::test]
+async fn managed_web_restarts_with_applied_settings_and_honors_auto_start() {
+    let root = tempfile::tempdir().unwrap();
+    let config = root.path().join("host.json");
+    std::fs::write(&config, r#"{"other":{"keep":true},"web":{"port":0}}"#).unwrap();
+    let command = |action: &str, payload: Option<&str>| {
+        let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_loushang-web"));
+        command.arg(action).env("LOUSHANG_HOME", root.path());
+        if let Some(payload) = payload {
+            command.arg(payload);
+        }
+        command.output()
+    };
+    let reply = |output: std::process::Output| -> Value {
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice(&output.stdout).unwrap()
+    };
+    let started = reply(command("--managed-start", None).await.unwrap());
+    assert_eq!(started["managed"], true);
+    let endpoint = root.path().join("state/web/endpoint.json");
+    let first: Value = serde_json::from_slice(&std::fs::read(&endpoint).unwrap()).unwrap();
+    let updated = command(
+        "--managed-apply",
+        Some(r#"{"bind":"127.0.0.1","port":0,"ensure":false}"#),
+    )
+    .await
+    .unwrap();
+    let status = command("--managed-status", None).await.unwrap();
+    let second: Value = serde_json::from_slice(&std::fs::read(&endpoint).unwrap()).unwrap();
+    let stopped = command("--managed-stop", None).await.unwrap();
+    let disabled = command("--managed-start", None).await.unwrap();
+    assert_eq!(reply(updated)["state"], "running");
+    assert_eq!(reply(status)["managed"], true);
+    assert_ne!(first["pid"], second["pid"]);
+    assert_eq!(reply(stopped)["state"], "not_running");
+    assert_eq!(reply(disabled)["state"], "not_running");
+    let saved: Value = serde_json::from_slice(&std::fs::read(config).unwrap()).unwrap();
+    assert_eq!(saved["other"]["keep"], true);
+    assert_eq!(saved["web"]["ensure"], false);
+}

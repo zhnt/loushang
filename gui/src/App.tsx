@@ -110,6 +110,7 @@ interface HarnessGuiProps {
   readonly client: HarnessClientUiPort | FixturePlaybackPort | null;
   readonly account?: OfflineAccount | null;
   readonly hostSettings?: ReactNode;
+  readonly webSettings?: ReactNode;
   readonly startLocalHost?: ReactNode;
   readonly projectNavigation?: ManagedProjectNavigation;
   readonly hostSettingsRequest?: number;
@@ -167,7 +168,7 @@ function waitingForFirstReply(session: SessionSnapshot, preview: FirstMessagePre
   return !finished && !session.messages.some((message) => message.role === "assistant" && message.content);
 }
 
-export function HarnessGui({ client: attachedClient, account, hostSettings, startLocalHost, hostSettingsRequest = 0, managedHostConnection, onConnectionChange, projectNavigation }: HarnessGuiProps) {
+export function HarnessGui({ client: attachedClient, account, hostSettings, webSettings, startLocalHost, hostSettingsRequest = 0, managedHostConnection, onConnectionChange, projectNavigation }: HarnessGuiProps) {
   const client = attachedClient ?? offlineClient;
   const { t } = useTranslation(["session", "workspace", "panels", "common"]);
   const fixture = fixturePlayback(client);
@@ -1312,7 +1313,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, star
           />
         ) : null}
       </main>
-      <SettingsDialog dialogRef={settingsDialog} hostSettings={hostSettings} hostRequest={hostSettingsRequest}
+      <SettingsDialog dialogRef={settingsDialog} hostSettings={hostSettings} webSettings={webSettings} hostRequest={hostSettingsRequest}
         markdown={markdown} onMarkdownChange={setMarkdown} />
       <TooltipLayer />
       </ContextMenuProvider>

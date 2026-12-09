@@ -872,3 +872,16 @@ summary.inspection-file-row:focus-visible,
 .session-tool-list small { margin-inline-start: 8px; }
 .session-tool-description { display: block; margin-top: 3px; font-size: 12px; }
 .session-controls-progress { margin-top: 16px; }
+
+.settings-preference input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 9px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+}
+.settings-preference input[type="checkbox"] { justify-self: end; }
+.web-settings-hint { color: var(--ink-secondary); font-size: 12px; line-height: 1.5; }

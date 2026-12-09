@@ -599,6 +599,22 @@ export default interface Resources {
     "undo": "Undo",
     "userAvatar": "User avatar",
     "view": "View",
+    "webSettings": {
+      "apply": "Apply",
+      "applying": "Applying…",
+      "bind": "Listen address",
+      "bindHint": "A local loopback address such as 127.0.0.1 or ::1.",
+      "busy": "AppHost is starting or stopping. Try again when it finishes.",
+      "ensure": "Start automatically with local AppHost",
+      "failed": "Could not apply the settings. Check the listen address and port, then try again.",
+      "manual": "Settings saved. Restart the manually started Web service to use the new settings.",
+      "port": "Port",
+      "portHint": "Defaults to 1422. Use 0 to assign a port automatically.",
+      "saved": "Web settings saved.",
+      "title": "Web",
+      "unavailable": "Could not read local Web settings.",
+      "warning": "Apply saves the settings and restarts the managed Web service. Browser connections will be interrupted. If the address changes, reopen Web at the new address."
+    },
     "whatsNew": "What’s new",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out"

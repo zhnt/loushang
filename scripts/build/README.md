@@ -49,7 +49,9 @@ Linux 和 macOS 可显式指定 `--arch x86_64` 或 `--arch aarch64`，须与构
 
 ### 安装与重新安装
 
-先退出 GUI、TUI 和 Web，再执行 `loushang-mux service stop`。更换文件前应确认这些进程已退出。用户配置、认证和 Session 数据独立于程序目录。升级和标准卸载会保留这些数据。NSIS 卸载时应保留默认的数据保留选项。
+Linux Full 包的 `loushang-mux service start` 在 AppHost 就绪后启动本机 Web，`service status` 同时显示 Web 状态和地址。桌面和 TUI 通过同一服务入口管理 AppHost。默认地址为 `http://127.0.0.1:1422`。可在桌面「设置 → Web」调整监听地址、端口及自动启动，应用时会重启受管 Web。
+
+先退出 GUI、TUI 和手动启动的 Web，再执行 `loushang-mux service stop` 停止 AppHost 和受管 Web。更换文件前应确认这些进程已退出。用户配置、认证和 Session 数据独立于程序目录。升级和标准卸载会保留这些数据。NSIS 卸载时应保留默认的数据保留选项。
 
 - **DEB** 用 `sudo apt install ./loushang_0.1.0_amd64.deb` 安装，用 `sudo apt install --reinstall ./loushang_0.1.0_amd64.deb` 同版本重装。卸载用 `sudo apt remove loushang`。缺失的 WebKitGTK 等由 APT 安装。此前的 `0.1.0+gui.<commit>` 预览包在 APT 中高于 `0.1.0`。如需覆盖旧预览包，先停服务，再显式使用 `apt install --allow-downgrades ./loushang_0.1.0_amd64.deb`。
 - **RPM** 选择本机架构的文件。例如 x86_64 用 `sudo dnf install ./loushang-0.1.0-1.fc43.x86_64.rpm` 安装，用 `sudo rpm -U --replacepkgs ./loushang-0.1.0-1.fc43.x86_64.rpm` 同版本重装。卸载用 `sudo dnf remove --no-autoremove loushang`。

@@ -266,7 +266,10 @@ fn configured_local_url(root: &Path) -> Option<Url> {
         "http"
     };
     let port = config.port.unwrap_or(1422);
-    parse_web_url(&format!("{scheme}://{bind}:{port}")).filter(|url| url.path() == "/")
+    let host = bind
+        .parse::<std::net::Ipv6Addr>()
+        .map_or_else(|_| bind.to_owned(), |ip| format!("[{ip}]"));
+    parse_web_url(&format!("{scheme}://{host}:{port}")).filter(|url| url.path() == "/")
 }
 
 #[cfg(test)]

@@ -118,6 +118,89 @@ fn backend(root: &Path) -> &'static Backend {
     BACKEND.get_or_init(|| Backend::new(root.to_owned()).with_service_management())
 }
 
+fn web_executable() -> Result<PathBuf> {
+    let name = if cfg!(windows) {
+        "loushang-web.exe"
+    } else {
+        "loushang-web"
+    };
+    let binary = std::env::current_exe()
+        .map_err(|_| SETTINGS_ERROR)?
+        .with_file_name(name);
+    let binary = std::env::var_os("LOUSHANG_GUI_WEB")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            if binary.is_file() {
+                binary
+            } else {
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../web/target/debug")
+                    .join(name)
+            }
+        });
+    Ok(binary)
+}
+
+fn frontend_service_lease(root: &Path) -> Result<rusqlite::Connection> {
+    let state = root.join("state");
+    let mut directory = std::fs::DirBuilder::new();
+    directory.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        directory.mode(0o700);
+    }
+    directory.create(&state).map_err(|_| SETTINGS_ERROR)?;
+    let lease = rusqlite::Connection::open(state.join("frontend-service.sqlite3"))
+        .map_err(|_| SETTINGS_ERROR)?;
+    lease
+        .busy_timeout(std::time::Duration::from_secs(1))
+        .map_err(|_| SETTINGS_ERROR)?;
+    lease
+        .execute_batch("BEGIN IMMEDIATE")
+        .map_err(|_| "service_busy")?;
+    Ok(lease)
+}
+
+#[tauri::command]
+pub(crate) async fn web_settings(app: AppHandle, settings: Option<Value>) -> Result<Value> {
+    let root = application_root(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let binary = web_executable()?;
+        let mut command = std::process::Command::new(binary);
+        command
+            .env("LOUSHANG_HOME", &root)
+            .stdin(std::process::Stdio::null());
+        let _lease;
+        if let Some(settings) = settings {
+            _lease = frontend_service_lease(&root)?;
+            let running = backend(&root)
+                .call(json!({"operation":"manage","action":"status"}))
+                .is_ok_and(|result| result["state"] == "running");
+            command.arg(if running {
+                "--managed-apply-running"
+            } else {
+                "--managed-apply"
+            });
+            command.arg(settings.to_string());
+        } else {
+            command.arg("--settings");
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x08000000);
+        }
+        let result = command.output().map_err(|_| "web_settings_unavailable")?;
+        if !result.status.success() {
+            return Err("web_settings_failed");
+        }
+        serde_json::from_slice(&result.stdout).map_err(|_| SETTINGS_ERROR)
+    })
+    .await
+    .map_err(|_| SETTINGS_ERROR)?
+}
+
 #[tauri::command]
 pub(crate) async fn pick_client_directory(
     app: AppHandle,
