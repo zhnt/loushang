@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from functools import partial
 from pathlib import Path as Path
 from typing import ClassVar
 
@@ -18,7 +17,6 @@ from loushang.apphost.integrations._coding_stdio_launch import (
 from loushang.apphost.local import (
     _failed as _failed,
 )
-from loushang.apphost.local import _require_budget as _require_local_budget
 from loushang.apphost.local_application import (
     _LocalApplicationStartup,
 )
@@ -63,9 +61,7 @@ class CodingLocalCommandV1(_LocalApplicationStartup):
             package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
         )
 
-    _require_budget = staticmethod(partial(
-        _require_local_budget, exceeds_bound="Coding local budget exceeds profile bound",
-    ))
+    _budget_exceeds_bound = "Coding local budget exceeds profile bound"
 
     _session_execution = True
 

@@ -35,7 +35,7 @@ from loushang.hosting.service_launchd import (
 from . import local
 from .application import HostedApplicationError
 from .continuity import HostedApplicationContinuityRuntimeV1
-from .local import _LocalStartup, _wait
+from .local import _LocalStartup, _require_budget, _wait
 from .managed._files import ManagedStorageError
 from .managed.contracts import ManagedContractError
 from .managed.invocation import (
@@ -499,7 +499,7 @@ class _LocalApplicationStartup(_LocalStartup):
     _launch_type: ClassVar[type[_LocalLaunchFacts]]
     _invalid_launch: ClassVar[str]
 
-    _require_budget: ClassVar[Callable[[float], None]]
+    _budget_exceeds_bound: ClassVar[str]
 
     @staticmethod
     def _load_attempt_factory() -> Callable[..., _ApplicationAttempt]:
@@ -512,10 +512,12 @@ class _LocalApplicationStartup(_LocalStartup):
     ) -> None:
         if type(launch) is not self._launch_type:
             raise TypeError(self._invalid_launch)
+        require_budget = partial(_require_budget, exceeds_bound=self._budget_exceeds_bound)
         for timeout in (startup_timeout, settlement_timeout):
-            self._require_budget(timeout)
+            require_budget(timeout)
         self._launch = launch
         self._managed_launch = cast(_ManagedLocalLaunch, launch) if self._uses_managed_launch else None
+        self._require_launch_budget = require_budget
         self._output_capture_factory = capture_factory
         self._directory = LocalConnectionDirectoryV1(launch.connection_root)
         make_attempt = self._load_attempt_factory()
@@ -637,7 +639,7 @@ class _LocalApplicationStartup(_LocalStartup):
 
     async def close(self, *, retry_timeout: float | None = None) -> None:
         if retry_timeout is not None:
-            self._require_budget(retry_timeout)
+            self._require_launch_budget(retry_timeout)
         if not self._settled:
             self.fence()
             if self._deadline is None:
