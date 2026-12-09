@@ -33,5 +33,5 @@ class CodingWorkspaceCatalog(
     _native_catalog_factory = CodingHostedSessionCatalogV1
     _managed_catalog_factory = CodingManagedSessionCatalogV1
     _open_workspace_services = staticmethod(create_hosted_services)
-    _runtime_workspace_type = CodingHostedWorkspace
+    _make_runtime_workspace = staticmethod(CodingHostedWorkspace)
     _runtime_workspace_error = CodingHostedCatalogError

@@ -2016,7 +2016,13 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
     _native_catalog_factory: Callable[[tuple[_HostedScopeT, ...]], WorkspaceCatalogT]
     _managed_catalog_factory: Callable[..., WorkspaceCatalogT]
     _open_workspace_services: Callable[[Path | None], BootstrapServices]
-    _runtime_workspace_type: type[_WorkspaceRuntimeT]
+    _make_runtime_workspace: staticmethod[
+        [
+            Path, Path, Path | None, Path | None, tuple[Path, ...], tuple[Path, ...],
+            Callable[[], tuple[Path, ...]], Callable[[], Path | None],
+        ],
+        _WorkspaceRuntimeT,
+    ]
     _runtime_workspace_error: ClassVar[type[Exception]]
 
     def __init__(
@@ -2126,7 +2132,7 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
         private_roots = tuple(
             path for path in (self._root, self._state, anchor.parent.parent) if path.is_dir()
         )
-        return type(self)._runtime_workspace_type(
+        return self._make_runtime_workspace(
             paths.project_cwd or anchor, anchor, legacy_origin, paths.project_cwd,
             paths.roots, private_roots, paths.current_roots, paths.current_default,
         )
