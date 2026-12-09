@@ -1528,9 +1528,7 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
 
     __slots__ = (
         "_runtime", "_sessions", "_profile_id", "_operation_id", "_scopes",
-        "_managed_selection", "_open_consumed", "_publish_session", "_scoped_work",
-        "_load_scoped_work",
-        "_load_execution", "_managed_resolver_type",
+        "_managed_selection", "_open_consumed", "_scoped_work", "_execution_enabled",
     )
 
     _product_id: str
@@ -1539,6 +1537,16 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
     _cleanup_error: str
     _lease_owner_type: type[LeasedBindingT]
     _select_workspace_catalog: staticmethod[[object], _ForegroundWorkspaceCatalog | None]
+    _require_managed_selection: staticmethod[
+        [bool, object, str, tuple[HostedSessionDiscoveryScopeV1, ...] | None], None
+    ]
+    _method_type: ClassVar[type[object]]
+    _publish_session: staticmethod[[LeasedBindingT], HostedSessionPortV1]
+    _load_scoped_work: staticmethod[
+        [Literal["Goal", "Method"]], tuple[type[object], Callable[..., HostedSessionPortV1]]
+    ]
+    _load_execution: staticmethod[[], _ForegroundExecutionPublication[LeasedBindingT]]
+    _managed_resolver_type: ClassVar[type[_ForegroundSessionResolver[Any]]]
 
     def __init__(
         self,
@@ -1549,19 +1557,9 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
         operation_id_factory: Callable[[], str],
         admitted_scopes: tuple[HostedSessionDiscoveryScopeV1, ...] | None,
         managed_selection: bool,
-        require_managed_selection: Callable[
-            [bool, object, str, tuple[HostedSessionDiscoveryScopeV1, ...] | None], None
-        ],
         execution: bool,
         method: object,
-        method_type: type[object],
         goal: object,
-        publish_session: Callable[[LeasedBindingT], HostedSessionPortV1],
-        load_scoped_work: Callable[
-            [Literal["Goal", "Method"]], tuple[type[object], Callable[..., HostedSessionPortV1]]
-        ],
-        load_execution: Callable[[], _ForegroundExecutionPublication[LeasedBindingT]],
-        managed_resolver_type: type[_ForegroundSessionResolver[LeasedBindingT]],
     ) -> None:
         from loushang.apphost.runtime import AppHostRuntimeV1
 
@@ -1570,10 +1568,10 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
         if not callable(operation_id_factory):
             raise TypeError(f"{self._product_label} hosted resolver operation factory is invalid")
         require_admitted_scopes(admitted_scopes, self._product_id)
-        require_managed_selection(managed_selection, sessions, profile_id, admitted_scopes)
+        self._require_managed_selection(managed_selection, sessions, profile_id, admitted_scopes)
         if type(execution) is not bool:
             raise TypeError(f"invalid {self._product_label} execution activation")
-        if method is not None and (type(method) is not method_type or not execution):
+        if method is not None and (type(method) is not self._method_type or not execution):
             raise ValueError("invalid hosted Method resolver configuration")
         self._runtime = runtime
         self._sessions = sessions
@@ -1582,15 +1580,12 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
         self._scopes = admitted_scopes
         self._managed_selection = managed_selection
         self._open_consumed = False
-        self._publish_session = publish_session
         self._scoped_work: tuple[Literal["Goal", "Method"], object] | None = None
         if goal is not None:
             self._scoped_work = ("Goal", goal)
         elif method is not None:
             self._scoped_work = ("Method", method)
-        self._load_scoped_work = load_scoped_work
-        self._load_execution = load_execution if execution else None
-        self._managed_resolver_type = managed_resolver_type
+        self._execution_enabled = execution
 
     @staticmethod
     def _execution_claimed(binding: object) -> bool:
@@ -1616,7 +1611,7 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
         if (
             type(self) is not self._managed_resolver_type
             or not self._managed_selection
-            or self._load_execution is None
+            or not self._execution_enabled
         ):
             raise ValueError("invalid managed execution projection")
         owner._seal_execution_projection(
@@ -1633,7 +1628,7 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
                 if type(binding) is not binding_type:
                     raise TypeError(f"hosted {kind} requires a fresh {self._product_label} Session")
                 return publish_work(binding, configuration, owner=owner)
-            if self._load_execution is not None:
+            if self._execution_enabled:
                 publication = self._load_execution()
                 if self._managed_selection:
                     self._seal_managed_execution(owner, request)
