@@ -145,7 +145,7 @@ for _source_type in (
     CodingConfiguredPluginSourceProjection,
 ):
     _restore_identity(
-        _source_type, __name__, "loushang.coding.plugin_manager.binding", _seen_coding_source_types,
+        _source_type, __name__, "loushang.coding.plugin_management_cli", _seen_coding_source_types,
     )
 
 
