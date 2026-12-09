@@ -2914,20 +2914,9 @@ def read_interactive_goal_recovery(directory: Path, session_id: str) -> Interact
     )
 
 
-_execution_sdk_seen: set[int] = set()
-for _execution_entry, _execution_module in (
-    (CodingExecutionWorkV1, "_hosted_execution_work"),
-    (current_coding_hosted_resume_subject, "_hosted_execution_work"),
-    (current_coding_hosted_resume_submission_id, "_hosted_execution_work"),
-    (_require_current_coding_hosted_resume_subject, "_hosted_execution_work"),
-    (MethodInvocation, "_hosted_method_work"),
-    (MethodPrompt, "_hosted_method_work"),
-    (_StepFailed, "_hosted_method_work"),
-    (read_interactive_goal_recovery, "appservice_adapter"),
-):
-    _restore_identity(
-        _execution_entry, __name__, f"loushang.coding.{_execution_module}", _execution_sdk_seen,
-    )
+_restore_identity(
+    read_interactive_goal_recovery, __name__, "loushang.coding.appservice_adapter", set(),
+)
 
 
 _HostedWriterT = TypeVar(

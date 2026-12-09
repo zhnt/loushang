@@ -84,31 +84,5 @@ def install() -> SdkModuleImports:
                 ), ("_UnverifiableChoice",)),),
                 postponed_annotations=True,
             ),
-            "loushang.coding.hosted._execution_work": SdkModuleFacade(
-                "Coding's explicit invocation result and retained Session settlement.",
-                (("loushang.apphost.integrations.session_control", (
-                    "CodingExecutionWorkV1", "ExecutionStatusV1", "HostedResumeSubjectControl",
-                    "HostedResumeSubjectScope", "current_coding_hosted_resume_subject",
-                    "current_coding_hosted_resume_submission_id",
-                    "_require_current_coding_hosted_resume_subject", "_HostedPromptExecutionWork",
-                    "ScopedAppServicePortV1", "SessionSnapshotRequestV1",
-                )),),
-                exports=(
-                    "CodingExecutionWorkV1", "ExecutionStatusV1", "HostedResumeSubjectControl",
-                    "HostedResumeSubjectScope", "current_coding_hosted_resume_subject",
-                    "current_coding_hosted_resume_submission_id", "ScopedAppServicePortV1",
-                    "SessionSnapshotRequestV1",
-                ),
-                postponed_annotations=True,
-            ),
-            "loushang.coding.hosted._method_work": SdkModuleFacade.with_compatibility_imports(
-                "Coding's prepared Method and nominal step bindings for Hosted Work.",
-                (("loushang.apphost.integrations.session_control", (
-                    "MethodInvocation", "MethodPrompt", "ExecutionOutcomeV1", "CodingExecutionWorkV1",
-                ), (
-                    "_StepFailed", "_HostedMethodInvocation", "_HostedMethodPrompt",
-                )),),
-                postponed_annotations=True,
-            ),
         },
     )
