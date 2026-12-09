@@ -1408,8 +1408,10 @@ def test_prompt_input_runtime_is_harness_owned_and_coding_adopts_it() -> None:
     agent_host_source = Path("src/loushang/harness/cli/agent_host.py").read_text(
         encoding="utf-8"
     )
+    work_cli_source = Path("src/loushang/harnesswork/cli.py").read_text(encoding="utf-8")
     assert "resolve_agent_prompt_input" in cli_source or (
-        "prepare_agent_cli_session_input" in cli_source
+        "prepare_work_cli_session_input(" in cli_source
+        and "prepare_agent_cli_session_input(" in work_cli_source
         and "resolve_agent_prompt_input" in agent_host_source
     )
     assert "_process_file_args" not in cli_source
@@ -1460,6 +1462,9 @@ def test_reusable_product_bindings_use_existing_shared_owners() -> None:
     coding_session = Path("src/loushang/coding/session/agent_session.py").read_text(
         encoding="utf-8"
     )
+    session_construction = Path(
+        "src/loushang/harness/session/bootstrap_construction.py"
+    ).read_text(encoding="utf-8")
     coding_runtime = Path(
         "src/loushang/coding/runtime/agent_session_runtime.py"
     ).read_text(encoding="utf-8")
@@ -1487,7 +1492,8 @@ def test_reusable_product_bindings_use_existing_shared_owners() -> None:
         assert duplicate not in coding_surfaces
     assert not Path("src/loushang/coding/policy/tui.py").exists()
     assert "async def _sleep_for_retry" not in coding_session
-    assert "sleep_for_retry" in coding_session
+    assert "initialize_prepared_agent_session(" in coding_session
+    assert "retry_sleep=sleep_for_retry" in session_construction
     assert "MissingSessionCwdIssue" not in coding_runtime
     assert "_coding_missing_cwd_error" not in coding_runtime
 
