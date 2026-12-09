@@ -179,45 +179,6 @@ PACKAGE_FACADES = {
         ),
         postponed_annotations=True,
     ),
-    'product_worker_windows_gc_history': SdkModuleFacade.from_owner(
-        'Coding-owned proof that retained Windows Worker history has no GC debt.',
-        _WINDOWS_WORKER_RETIREMENT,
-        ('CodingWindowsWorkerGcHistoryAuthority',),
-        postponed_annotations=True,
-    ),
-    'product_worker_windows_history_sources': SdkModuleFacade.from_owner(
-        'Coding entry for guarded Windows Worker history source capture.',
-        _PACKAGE_PRODUCT + '_coding_windows_worker_history_sources',
-        (
-            'CodingWindowsWorkerHistorySourceFileV1', 'CodingWindowsWorkerHistorySourceSnapshotV1',
-            'CodingWindowsWorkerHistorySettlementReviewV1', 'CodingWindowsWorkerHistorySemanticReadV1',
-            'capture_coding_windows_worker_history_sources', 'read_coding_windows_worker_history_semantics',
-            'review_coding_windows_worker_settled_history_sources',
-        ),
-        compatibility_names=(
-            'CodingWindowsWorkerOfflineRecoverySnapshotV1',
-            'CodingWindowsWorkerGcHistoryAuthority', 'WINDOWS_WORKER_BASE_STAGE_NAMES',
-            '_HISTORY_SOURCES',
-        ),
-    ),
-    'product_worker_windows_checkpoint': SdkModuleFacade.from_owner(
-        'Coding inputs to the shared Windows Worker checkpoint operation.',
-        _PACKAGE_PRODUCT + '_coding_windows_worker_checkpoint',
-        ('CodingWindowsWorkerHistoryCheckpointV1',),
-        compatibility_names=('CodingWindowsWorkerHistorySourceSnapshotV1',),
-    ),
-    'product_worker_windows_persisted_bases': SdkModuleFacade.from_owner(
-        'Coding entry for the shared Windows Worker retained history reader.',
-        _PACKAGE_PRODUCT + '_coding_windows_worker_persisted_bases',
-        ('CodingWindowsWorkerPersistedBasesV1',),
-        compatibility_names=(
-            'CodingWindowsWorkerC5SemanticBaseV1', 'CodingWindowsWorkerHistoryCheckpointV1',
-            'CodingWindowsWorkerLaunchIntentSemanticBaseV1',
-            'CodingWindowsWorkerOptInSemanticBaseV1', 'CodingWindowsWorkerNativeProvisioningSemanticBaseV1',
-            'CodingWindowsWorkerReceiptSemanticBaseV1', 'CodingWindowsWorkerSupervisorSemanticBaseV1',
-            '_PERSISTED_HISTORY',
-        ),
-    ),
     'product_worker_cleanup_evidence': SdkModuleFacade.with_compatibility_imports(
         'Product-owned Linux cleanup evidence for a C5 Worker attempt.',
         (
