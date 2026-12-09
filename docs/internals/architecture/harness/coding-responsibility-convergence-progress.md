@@ -1,5 +1,18 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Worker 平台准备由 Package 收据绑定器安装（2026-12-09）
+
+POSIX 绑定器将刚组装的启动门、原生证据和负载程序安装到原收据所有者，
+Windows 绑定器同样安装原清理证据与 Windows 准备记录。普通 Session 和
+操作员查询继续使用这一对收据类型。保留 Transcript 类型、产品政策、入口、
+持久记录与原生 gate 的精确类型检查。旧 Hosted Worker canary 仅找到测试
+调用，独立的 AppHost canary 仍由原 AppHost 实现执行。
+
+相对 `77318f850`，Coding 减 2 行，Harness 增 4 行，系统生产 Python
+净增 2 行。基线 74 项通过、28 项跳过，候选追加 Windows 清理证据和 Linux
+操作员查询验证后 79 项通过、28 项跳过。Ruff 和定向 mypy 通过。
+未运行 Windows 原生验证。Coding 归属 18,985 行。
+
 ## Hosted 发布、执行租约和关闭归原 AppHost（2026-12-09）
 
 现有 AppHost resolver 直接创建原租约所有者，并用同一对象校验受管投影、
