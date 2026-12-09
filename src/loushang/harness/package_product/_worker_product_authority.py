@@ -2663,4 +2663,5 @@ def bind_coding_windows_receipt_owner(
     preparation = bind_coding_windows_worker_preparation(
         evidence=CodingWindowsWorkerCleanupEvidenceAuthority, receipt_owner_type=receipt_owner,
     )
+    receipt_owner._preparation = preparation
     return CodingWindowsWorkerCleanupEvidenceAuthority, preparation

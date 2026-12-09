@@ -76,7 +76,6 @@ class CodingWorkerProductReceiptOwner(_CodingWorkerReceiptInputs, _CodingPosixWo
 _START_GATE, _PAYLOAD_CUSTODY, _POSIX_PREPARATION = (
     bind_coding_posix_receipt_owner(CodingWorkerProductReceiptOwner)
 )
-CodingWorkerProductReceiptOwner._preparation = _POSIX_PREPARATION
 
 if TYPE_CHECKING:
     from loushang.harness.package_product._posix_worker_journals import (

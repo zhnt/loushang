@@ -51,12 +51,14 @@ from ._worker_payload_records import (
 )
 from ._worker_product_authority import (
     PosixProductWorkerStartGate,
+    _CodingPosixWorkerReceiptCustody,
     _Gate,
     _GateReceiptAuthorityT,
     _PosixWorkerPreparationBindings,
 )
 from .product_local_wheel_runtime import PosixLocalWheelProductSessionOwner
 
+_PosixReceiptOwnerT = TypeVar("_PosixReceiptOwnerT", bound=_CodingPosixWorkerReceiptCustody)
 _GateRecordT = TypeVar("_GateRecordT", bound=_StartGateRecordMethods)
 
 
@@ -240,11 +242,11 @@ def bind_coding_posix_worker_preparation(
 
 
 def bind_coding_posix_receipt_owner(
-    receipt_owner: type[_GateReceiptAuthorityT],
-) -> tuple[type[CodingPosixProductWorkerStartGate[_GateReceiptAuthorityT]], CodingPosixPayloadProgram, _PosixWorkerPreparationBindings]:
+    receipt_owner: type[_PosixReceiptOwnerT],
+) -> tuple[type[CodingPosixProductWorkerStartGate[_PosixReceiptOwnerT]], CodingPosixPayloadProgram, _PosixWorkerPreparationBindings]:
     """Use one receipt owner for the gate, payload and recovery bindings."""
 
-    class CodingProductWorkerStartGate(CodingPosixProductWorkerStartGate[_GateReceiptAuthorityT]):
+    class CodingProductWorkerStartGate(CodingPosixProductWorkerStartGate[_PosixReceiptOwnerT]):
         """Single-use Product-held write authority for an exact gated H6 child."""
 
         _receipt_owner_type = receipt_owner
@@ -257,4 +259,5 @@ def bind_coding_posix_receipt_owner(
     payload, preparation = bind_coding_posix_worker_preparation(
         receipt_owner_type=receipt_owner, start_gate=CodingProductWorkerStartGate,
     )
+    receipt_owner._preparation = preparation
     return CodingProductWorkerStartGate, payload, preparation

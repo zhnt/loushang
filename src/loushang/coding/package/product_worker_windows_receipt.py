@@ -22,7 +22,6 @@ class CodingWindowsWorkerProductReceiptOwner(
 CodingWindowsWorkerCleanupEvidenceAuthority, _WINDOWS_PREPARATION = (
     bind_coding_windows_receipt_owner(CodingWindowsWorkerProductReceiptOwner)
 )
-CodingWindowsWorkerProductReceiptOwner._preparation = _WINDOWS_PREPARATION
 
 
 __all__ = [
