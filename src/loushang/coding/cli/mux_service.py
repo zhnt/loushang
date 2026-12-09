@@ -6,8 +6,16 @@ import argparse
 import sys as sys
 
 from loushang.apphost.integrations._foreground_launch import (
+    add_local_mux_service_arguments as register_arguments,
+)
+from loushang.apphost.integrations._foreground_launch import (
+    local_mux_notification_socket as foreground_notification_socket,
+)
+from loushang.apphost.integrations._foreground_launch import (
     run_installed_local_mux_service,
 )
+
+__all__ = ["foreground_notification_socket", "register_arguments", "run_command"]
 
 
 def _load_control():
