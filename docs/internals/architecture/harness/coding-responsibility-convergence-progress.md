@@ -1,5 +1,27 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Hosted 启动与 Resume Writer 交付候选（2026-12-09）
+
+已推送实现 `ef1bee7f8`，合并基准为 `f319a875a`。目录内 Python 实现 19,133 行，
+目录外 Coding 归属 456 行，合计 19,589 行。相对本批基准 Coding 减 1,371 行，
+Harness 增 636 行，AppHost 增 149 行，其他生产组件合计增 74 行，生产源码净减
+512 行。其中 Coding 的 `_compat` 净减 186 行，属于上面的 Coding 减量。
+距 10,000 行上限还有 9,589 行。
+
+普通会话和恢复继续使用原 Transcript Writer。首输入冻结、摘要、版本校验与查询由
+Harness Transcript 接管，`SessionManager.lookup_resume_input` 保留签名。Hosted
+终端与 stdio 的安装入口直接使用 AppHost 命令，Coding 的旧命令包装已退出。
+Managed 启动在 AppHost 的原命令实例接管输出捕获，原命令仍负责失败后的清理重试。
+显式 Canary 与原 Coding 兼容导入共用 AppHost 执行函数。Linux 安装版 Web 服务管理
+也由 AppHost 负责 SQLite 串行锁、子进程与启动停止顺序，Coding 提供安装路径和 CLI 呈现。
+
+恢复 Writer 的前后定向对照各 76 项通过。终端离线回归和冻结探针 31 项通过，
+stdio 12 项通过，Canary 10 项通过。Managed 实际输出捕获覆盖文本、二进制、容量
+拒绝和溢出，4 项均通过。Managed 的准入与清理重试两项在 `main` 和候选均通过。
+两边的执行注册表用例均在打开 Mux 成员时超时，尚未验证该用例后半段的执行和关闭。
+上一批 AppHost 全量为 3,220 通过、41 失败、23 跳过。以上结果按各自的提交和
+验证范围记账。最终候选仍待整批门槛、Windows 原生验证、P1–P4 验收和合并。
+
 ## 发布验证补丁：修正类型依赖与能力边界（2026-11-15）
 
 整分支本地检查先取得GUI127、AI937及Agent167通过，Coding4240过/24原skip/76
