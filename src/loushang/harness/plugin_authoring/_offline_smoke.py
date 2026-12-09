@@ -286,7 +286,12 @@ def smoke_authoring_extension(
     name_pattern: Pattern[str],
     source_directory: Path,
     bind_product: Callable[[Path, Path, str], tuple[_ProductSettingsT, Callable[[], object]]],
-    prove_tool: Callable[[Path, str, dict[str, object], _ProductSettingsT], Coroutine[object, object, None]],
+    offline_model: OfflineAuthoringModel,
+    transcript_type: type[_TranscriptT],
+    build_session: Callable[[Path, _TranscriptT, Model, _ProductSettingsT], _DisposableAuthoringSession],
+    arguments: dict[str, object],
+    expected_text: str | None,
+    session_label: str,
 ) -> dict[str, object]:
     """Exercise trusted Extension source in a disposable, offline Product."""
     report: dict[str, object] = {
@@ -327,7 +332,14 @@ def smoke_authoring_extension(
                 Path(scratch), workspace, sha256(source_bytes).hexdigest()
             )
             bootstrap()
-            asyncio.run(prove_tool(workspace, source.stem, report, settings))
+            asyncio.run(prove_offline_authoring_extension(
+                offline_model,
+                transcript_type,
+                lambda manager, model: build_session(workspace, manager, model, settings),
+                workspace=workspace, extension_name=source.stem, report=report,
+                tool_name=tool_name, arguments=arguments, expected_text=expected_text,
+                session_label=session_label,
+            ))
         except Exception as exc:
             stage = (
                 "tool_use"
