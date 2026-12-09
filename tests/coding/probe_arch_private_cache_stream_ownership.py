@@ -74,7 +74,7 @@ def test_cache_wrapper_failure_keeps_original_error_and_other_fd(
     namespace.name, namespace.fdopen = "nt", failed_stream
     try:
         with ExitStack() as stack:
-            for target in (coding, windows_snapshot_io, _file_consumption):
+            for target in (windows_snapshot_io, _file_consumption):
                 patch = stack.enter_context(monkeypatch.context())
                 patch.setattr(target, "os", namespace)
                 if target is _file_consumption:
@@ -204,7 +204,7 @@ def test_cache_publication_and_owned_temporary_cleanup(tmp_path, monkeypatch, fa
     namespace.name, namespace.fdopen = "nt", Stream
     namespace.fsync, namespace.replace = fsync, publish
     with ExitStack() as stack:
-        for target in (coding, windows_snapshot_io, _file_consumption):
+        for target in (windows_snapshot_io, _file_consumption):
             patch = stack.enter_context(monkeypatch.context())
             patch.setattr(target, "os", namespace)
             if target is _file_consumption:
