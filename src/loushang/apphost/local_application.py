@@ -521,10 +521,14 @@ class _LocalApplicationStartup(_LocalStartup):
         tools: list[ToolDefinition] | None = None,
         startup_timeout: float = 30.0,
         settlement_timeout: float = 30.0,
+        output_capture_factory: ManagedOutputCaptureFactory | None = None,
         package_product_runtime_factory_for_session: Callable[..., PackageProductRuntimeFactoryPort] | None = None,
     ) -> None:
+        if output_capture_factory is not None and not self._uses_managed_launch:
+            raise TypeError("output capture requires a managed local launch")
         self._initialize_local_application(
             launch, startup_timeout=startup_timeout, settlement_timeout=settlement_timeout,
+            capture_factory=output_capture_factory,
             model=model, stream_fn=stream_fn, tools=tools,
             package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
         )
