@@ -6,8 +6,6 @@ from collections.abc import Callable, Sequence
 from functools import partial
 from typing import TYPE_CHECKING
 
-from loushang.agent.types import StreamFn
-from loushang.ai.model import Model, ModelSelection
 from loushang.apphost.integrations._foreground_launch import (
     parse_foreground_stdio_launch,
     run_foreground_stdio_entry,
@@ -16,16 +14,12 @@ from loushang.apphost.integrations._foreground_stdio import (
     _InheritedStdioForeground,
     execute_foreground_stdio_command,
 )
-from loushang.harness.tools.core import ToolDefinition
 
 if TYPE_CHECKING:
     from loushang.coding.hosted.bootstrap import (
         CodingHostedLaunchV1 as CodingHostedLaunchV1,
     )
     from loushang.coding.hosted.continuity import CodingHostedContinuityAttemptV1
-    from loushang.coding.hosted.session import (
-        CodingHostedProductRuntimeFactoryForSession,
-    )
 
 
 def _load_launch() -> type[CodingHostedLaunchV1]:
@@ -53,24 +47,7 @@ def _load_startup() -> tuple[
     return create_coding_hosted_attempt, prepare_coding_hosted_session_roots
 
 
-def _build_stdio_command(
-    launch: CodingHostedLaunchV1,
-    *,
-    model: Model | ModelSelection | None = None,
-    stream_fn: StreamFn | None = None,
-    tools: list[ToolDefinition] | None = None,
-    connection_timeout: float = 10.0,
-    settlement_timeout: float = 60.0,
-    session_discovery: bool = False,
-    session_execution: bool = False,
-    package_product_runtime_factory_for_session: CodingHostedProductRuntimeFactoryForSession | None = None,
-) -> _InheritedStdioForeground[CodingHostedLaunchV1]:
-    return _InheritedStdioForeground(
-        launch, _load_startup, model=model, stream_fn=stream_fn, tools=tools,
-        package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
-        connection_timeout=connection_timeout, settlement_timeout=settlement_timeout,
-        session_discovery=session_discovery, session_execution=session_execution,
-    )
+_build_stdio_command = partial(_InheritedStdioForeground, _load_startup)
 
 
 def _parse_options(

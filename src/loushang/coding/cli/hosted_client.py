@@ -15,7 +15,6 @@ if TYPE_CHECKING:
     from loushang.apphost.integrations._foreground_client_control import (
         _ForegroundClientControl,
     )
-    from loushang.apphost.launcher import HostedForegroundClientV1
     from loushang.harnesstui.mux.shell import HostedMuxShellV1
 
 
@@ -25,19 +24,11 @@ def _build_command(
     from loushang.apphost.integrations._foreground_client_control import (
         _ForegroundClientControl,
     )
-
-    def bind_presentation(owner: HostedForegroundClientV1):
-        from loushang.harnesstui.mux.launch import (
-            bind_foreground_terminal_presentation,
-        )
-
-        return bind_foreground_terminal_presentation(
-            owner, product_id="coding", read_launch_scopes=lambda: launch.scopes,
-        )
+    from loushang.harnesstui.mux.launch import bind_foreground_terminal_presentation
 
     return _ForegroundClientControl.for_launch(
         launch, module="loushang.coding.cli.hosted", mux_name=mux_name, started_at=started_at,
-        bind_presentation=bind_presentation,
+        product_id="coding", bind_presentation=bind_foreground_terminal_presentation,
     )
 
 
