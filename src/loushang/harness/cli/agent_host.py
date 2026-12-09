@@ -8,7 +8,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
-from typing import Any, Generic, Protocol, TextIO, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Generic, Protocol, TextIO, TypeVar, cast
 
 from loushang.harness.cli.agent_args import (
     AgentCliArgs,
@@ -45,6 +45,9 @@ from loushang.harness.diagnostics.observability_runtime import (
 from loushang.harness.host.mode import ModeConfig, ModeName
 from loushang.harness.host.product_host import ProductHostLifecycle, stream_is_tty
 from loushang.harness.host.prompt_input import PromptInputPlan
+
+if TYPE_CHECKING:
+    from loushang.method import MethodDomainRuntime
 
 ArgsT = TypeVar("ArgsT", bound=AgentCliArgs)
 OperationArgsT = TypeVar("OperationArgsT", bound=AgentCliOperationArgs)
@@ -371,6 +374,40 @@ def prepare_agent_cli_session_input(
             follow_up,
         ),
         stderr=bootstrap.stderr,
+        format_error=format_error,
+        format_preparation_error=format_preparation_error,
+    )
+
+
+def prepare_method_cli_session_input(
+    context: CliSessionContext[OperationArgsT, AgentCliApplicationState[OperationArgsT], object, object],
+    *,
+    build_domain: Callable[[Path], MethodDomainRuntime],
+    project_plan_turns: Callable[
+        [Sequence[CliDomainPreparedTurn], Sequence[object] | None, tuple[str, ...]],
+        tuple[object, ...],
+    ],
+    format_error: Callable[[BaseException], str],
+    format_preparation_error: Callable[[BaseException], str],
+) -> CliPhaseResult[PreparedAgentCliHostInput]:
+    """Bind Method selection and prompt preparation to the current Session."""
+    from loushang.method import MethodDomainRequest, resolve_method_policy
+
+    args = context.args
+    cwd = context.bootstrap.project_root
+    domain = build_domain(cwd)
+    return prepare_agent_cli_session_input(
+        context,
+        prepare_turns=lambda user_input: domain.prepare_turns(MethodDomainRequest(
+            user_input=user_input,
+            cwd=cwd,
+            method_policy=resolve_method_policy(
+                explicit_method=args.method,
+                disabled=args.no_method,
+                settings_manager=context.state.settings_manager,
+            ),
+        )),
+        project_plan_turns=project_plan_turns,
         format_error=format_error,
         format_preparation_error=format_preparation_error,
     )

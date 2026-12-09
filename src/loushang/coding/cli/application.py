@@ -69,7 +69,6 @@ from loushang.coding.diagnostics.profile import (
 )
 from loushang.coding.domain import (
     CodingDomainApp,
-    CodingDomainRequest,
 )
 from loushang.coding.package.product_cli import (
     CODING_FENCED_CLI_ROUTES,
@@ -104,12 +103,8 @@ from loushang.harness.approval import (
 )
 from loushang.harness.cli import (
     AgentCliApplicationBinding,
-    AgentCliApplicationState,
     AgentCliHostRunners,
     AgentCliStatePreparationPorts,
-    CliPhaseResult,
-    CliSessionContext,
-    PreparedAgentCliHostInput,
     distribution_version,
     extract_machine_resource_argv,
     extract_multiagent_argv,
@@ -134,7 +129,7 @@ from loushang.harness.cli.agent_args import (
 )
 from loushang.harness.cli.agent_host import (
     bind_agent_cli_operation_host,
-    prepare_agent_cli_session_input,
+    prepare_method_cli_session_input,
 )
 from loushang.harness.cli.application import (
     AgentCliEntryLaunch,
@@ -184,7 +179,6 @@ from loushang.method import (
     MethodCompiler,
     MethodContext,
     MethodLoader,
-    resolve_method_policy,
 )
 
 
@@ -447,48 +441,22 @@ _run_coding_pre_runtime_operation = partial(
 )
 
 
-def _prepare_coding_host_input(
-    context: CliSessionContext[
-        CliArgs,
-        AgentCliApplicationState[CliArgs],
-        object,
-        object,
-    ],
-) -> CliPhaseResult[PreparedAgentCliHostInput]:
-    args = context.args
-    bootstrap = context.bootstrap
-    domain_app = CodingDomainApp(
-        cwd=bootstrap.project_root,
-        method_loader=_coding_method_loader(),
-    )
-    return prepare_agent_cli_session_input(
-        context,
-        prepare_turns=lambda user_input: domain_app.prepare_turns(
-            CodingDomainRequest(
-                user_input=user_input,
-                cwd=bootstrap.project_root,
-                method_policy=resolve_method_policy(
-                    explicit_method=args.method,
-                    disabled=args.no_method,
-                    settings_manager=context.state.settings_manager,
-                ),
-            )
-        ),
-        project_plan_turns=lambda turns, images, follow_up_messages: (
-            project_prepared_session_work_turns(
-                turns, images=images, follow_up_messages=follow_up_messages,
-            )
-        ),
-        format_error=_format_cli_error,
-        format_preparation_error=_format_method_cli_error,
-    )
-
-
 def _format_method_cli_error(error: BaseException) -> str:
     message = _format_cli_error(error)
     if message.startswith("method not found:"):
         return f"{message}\nRun 'loushang method list' to inspect available methods."
     return message
+
+
+_prepare_coding_host_input = partial(
+    prepare_method_cli_session_input,
+    build_domain=lambda cwd: CodingDomainApp(cwd=cwd, method_loader=_coding_method_loader()),
+    project_plan_turns=lambda turns, images, follow_up_messages: project_prepared_session_work_turns(
+        turns, images=images, follow_up_messages=follow_up_messages,
+    ),
+    format_error=_format_cli_error,
+    format_preparation_error=_format_method_cli_error,
+)
 
 
 def _coding_method_loader() -> MethodLoader:
