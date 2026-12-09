@@ -1,5 +1,16 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Worker Provider 与 Session 准备共用 Harness 装配（2026-12-09）
+
+提交 `853927a94` 让原 Worker Session 准备器直接绑定 Provider 类型，
+共用同一份候选准入、普通 Session 组合和平台准备输入。Coding 保留
+查询 Profile 和产品授权输入，旧 Provider Host 转发及两条导入退出。
+
+Coding 净减 25 行，Harness 净增 2 行，系统生产 Python 净减 23 行。
+保守计入 Harness 增量后，目录内 17,914 行，归属 18,528 行。
+Session 组合、Provider 交接和懒加载共 71 项通过，Ruff 与定向 mypy
+通过。原生 Worker 入口受既有 host-runtime 选择器排除，Windows 未复验。
+
 ## POSIX 与 Windows 私有数据接入原 Package 启动绑定（2026-12-09）
 
 提交 `0e8c84df2` 让私有数据 CLI 和两套原生客户端复用同一 Product
