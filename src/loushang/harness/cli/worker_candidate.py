@@ -473,6 +473,31 @@ class NativeWorkerCandidateOperator:
     ordinary_session_routing: str | None = None
     compact: bool = False
 
+    @classmethod
+    def coding_linux(
+        cls, error_type: Callable[[str, str], Exception],
+    ) -> NativeWorkerCandidateOperator:
+        return cls(
+            product_id="coding", native_platform="linux-x86_64", label="Coding Worker",
+            error_type=error_type, error_prefix="coding_worker",
+            not_directory="Coding workspace is not a directory",
+            refused="Coding Worker native command refused",
+            failure_code="coding_worker_native_command_unavailable",
+            ordinary_session_routing="python_sdk_explicit_linux", compact=True,
+        )
+
+    @classmethod
+    def coding_windows(
+        cls, error_type: Callable[[str, str], Exception],
+    ) -> NativeWorkerCandidateOperator:
+        return cls(
+            product_id="coding", native_platform="windows-amd64", label="Windows Worker",
+            error_type=error_type, error_prefix="windows_worker",
+            not_directory="Coding workspace must be a directory",
+            refused="Windows Worker candidate refused",
+            failure_code="windows_worker_candidate_recovery_unavailable",
+        )
+
     def command_parser(
         self, *, program: str, workspace_help: str
     ) -> tuple[ArgumentParser, _SubParsersAction[ArgumentParser]]:
@@ -535,6 +560,29 @@ class NativeWorkerCandidateOperator:
             actions.add_parser("repair-install", help="finish one complete staged install")
             add_posix_worker_recovery_commands(actions)
         return parser
+
+    def run_coding(
+        self,
+        argv: Sequence[str] | None, *,
+        resolve_layout: Callable[[Path], CodingPluginLifecycleStateLayout],
+        product_bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
+        actions: _NativeWorkerCandidateActions[_ProductT],
+    ) -> int:
+        """Bind the published Linux or Windows command to its native Product."""
+        windows = self.native_platform == "windows-amd64"
+        return self.run(
+            argv,
+            program="loushang-worker-windows-candidate" if windows else "loushang-worker-native",
+            workspace_help="fenced Coding workspace", resolve_layout=resolve_layout,
+            product_bootstrap=product_bootstrap, actions=actions,
+            platform_unavailable=(
+                "windows_worker_candidate_platform_closed" if windows else "platform_unsupported"
+            ),
+            product_unavailable=(
+                "Windows Worker candidate Product is unavailable" if windows
+                else "Coding Worker native Product owner is unsupported"
+            ),
+        )
 
     def run(
         self,

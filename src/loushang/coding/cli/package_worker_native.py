@@ -22,30 +22,15 @@ class CodingWorkerNativeCandidateCommandError(NativeWorkerCandidateCommandError)
     """A classified operator refusal for this native Product route."""
 
 
-_CANDIDATE_OPERATOR = NativeWorkerCandidateOperator(
-    product_id="coding",
-    native_platform="linux-x86_64",
-    label="Coding Worker",
-    error_type=CodingWorkerNativeCandidateCommandError,
-    error_prefix="coding_worker",
-    not_directory="Coding workspace is not a directory",
-    refused="Coding Worker native command refused",
-    failure_code="coding_worker_native_command_unavailable",
-    ordinary_session_routing="python_sdk_explicit_linux",
-    compact=True,
-)
+_CANDIDATE_OPERATOR = NativeWorkerCandidateOperator.coding_linux(CodingWorkerNativeCandidateCommandError)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    return _CANDIDATE_OPERATOR.run(
+    return _CANDIDATE_OPERATOR.run_coding(
         argv,
-        program="loushang-worker-native",
-        workspace_help="fenced Coding workspace",
         resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
         product_bootstrap=_FRESH_BOOTSTRAP,
         actions=_ACTIONS,
-        platform_unavailable="platform_unsupported",
-        product_unavailable="Coding Worker native Product owner is unsupported",
     )
 
 

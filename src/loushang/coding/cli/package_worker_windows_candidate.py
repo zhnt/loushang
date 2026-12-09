@@ -21,33 +21,19 @@ class WindowsWorkerCandidateCommandError(NativeWorkerCandidateCommandError):
     """A classified operator refusal for this native Product route."""
 
 
-_CANDIDATE_OPERATOR = NativeWorkerCandidateOperator(
-    product_id="coding",
-    native_platform="windows-amd64",
-    label="Windows Worker",
-    error_type=WindowsWorkerCandidateCommandError,
-    error_prefix="windows_worker",
-    not_directory="Coding workspace must be a directory",
-    refused="Windows Worker candidate refused",
-    failure_code="windows_worker_candidate_recovery_unavailable",
-)
+_CANDIDATE_OPERATOR = NativeWorkerCandidateOperator.coding_windows(WindowsWorkerCandidateCommandError)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    return _CANDIDATE_OPERATOR.run(
+    return _CANDIDATE_OPERATOR.run_coding(
         argv,
-        program="loushang-worker-windows-candidate",
-        workspace_help="fenced Coding workspace",
         resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
         product_bootstrap=_FRESH_BOOTSTRAP,
         actions=_ACTIONS,
-        platform_unavailable="windows_worker_candidate_platform_closed",
-        product_unavailable="Windows Worker candidate Product is unavailable",
     )
 
 
 _ACTIONS = bind_coding_windows_candidate_actions(_CANDIDATE_OPERATOR)
-_execute = _ACTIONS.execute
 
 
 if __name__ == "__main__":
