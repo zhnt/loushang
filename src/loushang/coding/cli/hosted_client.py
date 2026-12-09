@@ -32,7 +32,9 @@ class CodingHostedTuiCommandV1:
         )
 
         def bind_presentation(owner):
-            from loushang.harnesstui.mux.launch import bind_foreground_terminal_presentation
+            from loushang.harnesstui.mux.launch import (
+                bind_foreground_terminal_presentation,
+            )
 
             return bind_foreground_terminal_presentation(
                 owner, product_id="coding", read_launch_scopes=lambda: launch.scopes,

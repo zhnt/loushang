@@ -11,7 +11,6 @@ from loushang.appserver.client import AppServicePortV1, SessionDiscoveryPortV1
 from loushang.appserver.execution.client import ExecutionPortV1
 from loushang.appserver.protocol import MuxSelectorV1, MuxSpaceV1, SessionScopeV1
 
-
 _MuxScopes = tuple[tuple[SessionScopeV1, str], ...]
 
 
