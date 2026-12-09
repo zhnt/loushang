@@ -143,9 +143,6 @@ from loushang.coding.package.product_worker_capability import (
 from loushang.coding.package.product_worker_discovery import (
     CodingWorkerTranscriptDiscoveryReader,
 )
-from loushang.coding.package.product_worker_session_composition import (
-    _ORDINARY_WORKER,
-)
 from loushang.coding.package.product_worker_payload import (
     _PAYLOAD_CUSTODY,
     CodingWorkerPayloadDebtPlanV1,
@@ -162,10 +159,6 @@ from loushang.coding.package.product_worker_payload import (
     repair_coding_product_worker_unmarked_payload_debt,
     review_coding_product_worker_payload_recovery,
     review_coding_product_worker_unmarked_payload_debt,
-)
-from loushang.coding.package.product_worker_pending_host import (
-    CodingWorkerPendingHostError,
-    prepare_coding_product_worker_pending_session_inputs,
 )
 from loushang.coding.package.product_worker_policy import (
     _DERIVE_SELECTED_WORKER_POLICY,
@@ -200,6 +193,7 @@ from loushang.coding.package.product_worker_receipt import (
     CodingWorkerReceiptError,
 )
 from loushang.coding.package.product_worker_session_composition import (
+    _ORDINARY_WORKER,
     CodingProductWorkerOrdinarySessionBinding,
     CodingWorkerSessionCompositionError,
     compose_coding_product_worker_with_ordinary_session,
@@ -340,6 +334,7 @@ from loushang.harness.resources.plugins.declarations import (
 from loushang.harness.resources.plugins.engine import required_plugin_engine_features
 from loushang.harness.runtime import RuntimeProfileResolver
 from loushang.harness.session import AgentProductSession
+from loushang.harness.session._worker_provider import CodingWorkerPendingHostError
 from loushang.harness.session.bootstrap_construction import (
     CatalogPreparedSessionPlugins,
 )
@@ -3452,7 +3447,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         receipt=receipt,
                         attempt_id=deferred_attempt,
                     )
-                    deferred_worker_inputs = prepare_coding_product_worker_pending_session_inputs(
+                    deferred_worker_inputs = _ORDINARY_WORKER.posix.prepare(
                         resolved_providers=deferred_resolved,
                         provider_owner=deferred_owner,
                         receipt_owner=receipt_owner,
@@ -3601,7 +3596,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                             receipt=receipt,
                             attempt_id=failed_attempt,
                         )
-                        failed_inputs = prepare_coding_product_worker_pending_session_inputs(
+                        failed_inputs = _ORDINARY_WORKER.posix.prepare(
                             resolved_providers=deferred_resolved,
                             provider_owner=deferred_owner,
                             receipt_owner=receipt_owner,

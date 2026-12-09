@@ -71,11 +71,6 @@ _ORDINARY_WORKER = _WORKER_SESSION_INPUT_PREPARATION.bind_coding_ordinary(
     error_type=CodingWorkerOrdinaryBootstrapError,
     binding_type=CodingProductWorkerOrdinarySessionBinding,
 )
-_POSIX_PENDING, _WINDOWS_PENDING = _ORDINARY_WORKER.posix, _ORDINARY_WORKER.windows
-prepare_coding_product_worker_pending_session_inputs = _POSIX_PENDING.prepare
-prepare_coding_windows_product_worker_pending_session_inputs = _WINDOWS_PENDING.prepare
-_windows_recovery_required = _WINDOWS_PENDING.policy.recovery_required
-
 
 _OPERATOR_QUERY = bind_coding_worker_operator_query(
     ordinary=_ORDINARY_WORKER,

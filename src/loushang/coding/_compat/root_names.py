@@ -134,6 +134,8 @@ _PACKAGE_ALIASES = {
     'private_data_windows_backup_expiry_journal': 'loushang.harness.package_product._coding_windows_private_expiry_journal',
     'private_data_windows_backup_expiry_preview': 'loushang.harness.package_product._coding_windows_private_expiry_preview',
     'private_data_windows_backup_expiry_owner': 'loushang.harness.package_product._coding_windows_private_expiry',
+    'product_worker_pending_host': 'loushang.harness.session._worker_provider',
+    'product_worker_windows_pending_host': 'loushang.harness.session._worker_provider',
     'product_worker_windows_c5_base': 'loushang.harness.package_product._coding_windows_worker_c5_base',
     'product_worker_windows_desired_references': 'loushang.harness.package_product._coding_windows_worker_desired_references',
     'product_worker_windows_history_cutover_record': 'loushang.harness.package_product._coding_windows_worker_history_cutover_record',

@@ -23,10 +23,7 @@ from loushang.coding.package.product_worker_windows_activation_state_journal imp
 from loushang.coding.package.product_worker_windows_gc_history import (
     CodingWindowsWorkerGcHistoryAuthority,
 )
-from loushang.coding.package.product_worker_windows_pending_host import (
-    CodingWindowsWorkerPendingHostError,
-    _recovery_required,
-)
+from loushang.coding.package.product_worker_session_composition import _ORDINARY_WORKER
 from loushang.coding.package.product_worker_windows_recovery_inventory import (
     inspect_coding_windows_product_worker_offline_recovery,
 )
@@ -46,6 +43,9 @@ from loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine imp
     open_windows_regular_file_at,
     windows_flush_directory,
     windows_flush_file,
+)
+from loushang.harness.session._worker_provider import (
+    CodingWindowsWorkerPendingHostError,
 )
 from loushang.harness.worker.activation_state_journal import (
     WorkerActivationStateJournalError,
@@ -98,7 +98,7 @@ def test_windows_product_c5_state_reopens_and_refuses_complete_record_loss(
             assert journal.load() is None
             assert journal.load_with_presence_read_only() == (False, None)
             CodingWindowsWorkerActivationStateStore.require_recovered(
-                product, failure=_recovery_required,
+                product, failure=_ORDINARY_WORKER.windows.policy.recovery_required,
             )
             assert journal.retained_attempts_read_only() == ()
             assert not any(
@@ -121,7 +121,7 @@ def test_windows_product_c5_state_reopens_and_refuses_complete_record_loss(
             assert journal.load_with_presence_read_only() == (True, None)
             with pytest.raises(CodingWindowsWorkerPendingHostError) as existing_c5:
                 CodingWindowsWorkerActivationStateStore.require_recovered(
-                    product, failure=_recovery_required,
+                    product, failure=_ORDINARY_WORKER.windows.policy.recovery_required,
                 )
             assert existing_c5.value.code == (
                 "coding_worker_pending_c5_owner_requires_recovery"
