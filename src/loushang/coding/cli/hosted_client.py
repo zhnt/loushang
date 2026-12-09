@@ -11,7 +11,6 @@ if TYPE_CHECKING:
     from loushang.apphost.integrations._coding_stdio_launch import CodingHostedLaunchV1
 
 
-
 class CodingHostedTuiCommandV1:
     """Product launch intent, prefix-task fence and one terminal settlement.
 
@@ -31,14 +30,17 @@ class CodingHostedTuiCommandV1:
         from loushang.apphost.integrations._foreground_client_control import (
             _ForegroundClientControl,
         )
-        from loushang.harnesstui.mux.launch import bind_foreground_terminal_presentation
 
-        bind_shell, bind_terminal = bind_foreground_terminal_presentation(
-            product_id="coding", read_launch_scopes=lambda: launch.scopes,
-        )
+        def bind_presentation(owner):
+            from loushang.harnesstui.mux.launch import bind_foreground_terminal_presentation
+
+            return bind_foreground_terminal_presentation(
+                owner, product_id="coding", read_launch_scopes=lambda: launch.scopes,
+            )
+
         self._control = _ForegroundClientControl.for_launch(
             launch, module="loushang.coding.cli.hosted", mux_name=mux_name, started_at=started_at,
-            bind_shell=bind_shell, bind_terminal=bind_terminal,
+            bind_presentation=bind_presentation,
         )
 
     @property

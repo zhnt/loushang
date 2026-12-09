@@ -332,10 +332,13 @@ class _ForegroundClientControl(Generic[ShellT]):
         module: str,
         mux_name: str,
         started_at: float,
-        bind_shell: Callable[
-            [HostedForegroundClientV1], Callable[[type[MuxSelectorV1]], _ShellFactory[ShellT]]
+        bind_presentation: Callable[
+            [HostedForegroundClientV1],
+            tuple[
+                Callable[[type[MuxSelectorV1]], _ShellFactory[ShellT]],
+                Callable[[], _TerminalRunner[ShellT]],
+            ],
         ],
-        bind_terminal: Callable[[], _TerminalRunner[ShellT]],
     ) -> _ForegroundClientControl[ShellT]:
         """Bind one bounded process owner to its authoritative mux selector."""
         require_foreground_startup_remaining(started_at, now=time.monotonic())
@@ -354,7 +357,8 @@ class _ForegroundClientControl(Generic[ShellT]):
             request, host=create_process_host(max_processes=1), preparation=preparation,
             startup_timeout=remaining, profile=AppConnectionProfileV1.STDIO_DISCOVERY_EXECUTION,
         )
-        return cls(owner, selector, started_at, bind_shell(owner), bind_terminal)
+        bind_shell, bind_terminal = bind_presentation(owner)
+        return cls(owner, selector, started_at, bind_shell, bind_terminal)
 
     def __init__(
         self,

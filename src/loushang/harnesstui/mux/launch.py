@@ -5,14 +5,11 @@ from __future__ import annotations
 import sys
 from collections.abc import Awaitable, Callable
 from functools import partial
-from typing import TYPE_CHECKING, Protocol, TextIO
+from typing import Protocol, TextIO
 
 from loushang.appserver.client import AppServicePortV1, SessionDiscoveryPortV1
 from loushang.appserver.execution.client import ExecutionPortV1
 from loushang.appserver.protocol import MuxSelectorV1, MuxSpaceV1, SessionScopeV1
-
-if TYPE_CHECKING:
-    from .shell import HostedMuxShellV1
 
 
 _MuxScopes = tuple[tuple[SessionScopeV1, str], ...]
@@ -98,6 +95,7 @@ def bind_foreground_mux_presentation(
 
 
 def bind_foreground_terminal_presentation(
+    connection: _MuxShellConnection,
     *, product_id: str, read_launch_scopes: Callable[[], tuple[_ForegroundMuxScope, ...]],
 ):
     """Pair the original foreground shell with its lazily loaded terminal runner."""
@@ -106,10 +104,8 @@ def bind_foreground_terminal_presentation(
 
         return run_hosted_mux_shell
 
-    return partial(
-        bind_foreground_mux_presentation,
-        product_id=product_id,
-        read_launch_scopes=read_launch_scopes,
+    return bind_foreground_mux_presentation(
+        connection, product_id=product_id, read_launch_scopes=read_launch_scopes,
     ), bind_terminal
 
 
@@ -133,6 +129,7 @@ from .shell import HostedMuxShellV1  # noqa: E402
 __all__ = [
     "bind_foreground_mux_presentation",
     "bind_foreground_mux_shell",
+    "bind_foreground_terminal_presentation",
     "bind_local_mux_presentation",
     "bind_mux_connection_shell",
     "run_local_mux_terminal",
