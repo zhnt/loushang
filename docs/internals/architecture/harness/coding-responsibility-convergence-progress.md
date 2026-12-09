@@ -1,5 +1,17 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Workflow 执行绑定与 Hosted Work 私有导入退出（2026-12-09）
+
+Harness Scenario CLI 自行绑定原会话 Exec Service，Coding 提供 shell 参数和
+模型准备。CLI Workflow、取消、超时和 fake 路径对照前后各 8 项通过。
+Hosted Method/Execution 的两个旧私有模块及平铺别名退出，探针直连 AppHost
+原实现。对应的七个私有对象恢复 AppHost 模块身份，未改动持久数据格式。
+Hosted 执行、Method 与边界探针共 43 项通过。
+
+Coding 减 28 行，AppHost 减 11 行，Harness 增 4 行，生产净减 35 行。
+最新 Coding 归属 19,236 行，距目标 9,236 行。交付分支 758f006c3 完整
+本地检查仍停于 GUI，TypeScript 通过，Vitest 182 通过、4 个 5 秒超时。
+
 ## CLI Method 输入与 Work 投影归 HarnessWork（2026-12-09）
 
 CLI 已通过原 HarnessWork 输入准备组件解析 Method 选项和设置，随后以
