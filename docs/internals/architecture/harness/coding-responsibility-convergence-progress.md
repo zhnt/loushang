@@ -1,5 +1,18 @@
 # COD-RESP-GOAL-002 执行记录
 
+## 已安装 Plugin 的配置 Source 投影归 Harness（2026-12-09）
+
+Harness Plugin Management 的 configured_sources 同时持有配置读取、
+Source 投影类型、settings 协议和原错误。Coding 通过同一个投影对象为
+旧布局读取和已 fenced 管理入口提供配置证据，保留命令 Profile 与旧导出。
+三个对象的原签名、历史模块名及 pickle 往返核对通过。
+
+Coding 减 34 行，Harness 增 42 行，生产净增 8 行。目录内 18,746 行，
+另有目录外归属 456 行，合计 19,202 行。Plugin 管理与架构对照两边各
+63 通过、5 跳过；最终身份修正后直接受影响的 3 项通过。Ruff 和 mypy
+通过。交付候选 758f006c3 的四个 GUI 超时定点复测为 1 通过、3 超时，
+继续使用原 5 秒时限，未更改 GUI 代码或门槛。P1–P4 待完整验收。
+
 ## Workflow 执行绑定与 Hosted Work 私有导入退出（2026-12-09）
 
 Harness Scenario CLI 自行绑定原会话 Exec Service，Coding 提供 shell 参数和
