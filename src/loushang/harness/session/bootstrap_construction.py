@@ -202,7 +202,6 @@ if TYPE_CHECKING:
     from loushang.harness.approval import InteractiveApprovalResolver
     from loushang.harness.authorization import ExecutionProfileProvider
     from loushang.harness.capabilities.component_host import CapabilityComponentHost
-    from loushang.harness.capabilities.deferred_slot import DeferredCapabilitySlot
     from loushang.harness.capabilities.provider_binding import (
         CapabilityBundleProviderBinding,
     )
@@ -2677,7 +2676,9 @@ class DeferredCatalogPlugin(Generic[_DeferredGenerationT, _StartupSessionT]):
     generation: type[_DeferredGenerationT]
     state_directory: str
     capability_label: str
-    install: Callable[[_StartupSessionT, DeferredCapabilitySlot[_DeferredGenerationT], _Cleanup | None], None]
+    existing_owner: Callable[[_StartupSessionT], object | None]
+    duplicate_owner: str
+    invalid_declaration: str
 
 
 class CatalogSessionAgentInputs(TypedDict, Generic[AgentT]):
@@ -3491,7 +3492,14 @@ class SessionStartupCustody(
             runtime=runtime,
             management_cleanup=management_cleanup,
             retain_cleanup=session._retain_deferred_tool_cleanup,
-            install=lambda slot: deferred.install(session, slot, management_cleanup),
+            install=lambda slot: session._install_deferred_tool_slot(
+                slot,
+                capability_id=generation._capability.capability_id,
+                existing_owner=lambda: deferred.existing_owner(session),
+                management_cleanup=management_cleanup,
+                duplicate_owner=deferred.duplicate_owner,
+                invalid_declaration=deferred.invalid_declaration,
+            ),
         )
 
     def finish_root_session(

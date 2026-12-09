@@ -79,7 +79,6 @@ from loushang.coding.resources.tool_pack import (
 )
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.capabilities.deferred_slot import (
-    DeferredCapabilitySlot,
     PreparedDeferredCapability,
 )
 from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
@@ -205,21 +204,6 @@ class AgentSession(
 
     def _bind_deferred_tool_access(self, generation: PreparedDeferredCapability) -> None:
         self._lsp_access = cast(CodingDeferredLspGeneration, generation).access
-
-    def install_deferred_lsp_slot(
-        self,
-        slot: DeferredCapabilitySlot[CodingDeferredLspGeneration],
-        *,
-        management_cleanup: Callable[[], None] | None = None,
-    ) -> None:
-        self._install_deferred_tool_slot(
-            slot,
-            capability_id=CODING_LSP_SESSION_REQUIREMENT.capability,
-            existing_owner=lambda: self._coding_lsp_plugin_assembly,
-            management_cleanup=management_cleanup,
-            duplicate_owner="Coding LSP already has an owner",
-            invalid_declaration="deferred slot does not declare Coding LSP",
-        )
 
     def __init__(
         self,

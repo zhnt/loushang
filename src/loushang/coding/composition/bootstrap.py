@@ -555,9 +555,9 @@ def _create_agent_session(
         deferred=DeferredCatalogPlugin(
             generation=CodingDeferredLspGeneration,
             state_directory="deferred-lsp", capability_label="LSP",
-            install=lambda session, slot, cleanup: session.install_deferred_lsp_slot(
-                slot, management_cleanup=cleanup,
-            ),
+            existing_owner=lambda session: session._coding_lsp_plugin_assembly,
+            duplicate_owner="Coding LSP already has an owner",
+            invalid_declaration="deferred slot does not declare Coding LSP",
         ),
         approval_resolver=approval_resolver,
         runtime_builder=partial(
