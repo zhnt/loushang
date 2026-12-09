@@ -113,7 +113,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [_external_data_product_composition.py](../../../../src/loushang/coding/composition/external_data.py) | C06 | 235 | R/M | C06 其余根目录入口与策略 | d8ff1ffebf39 | 235 | d8ff1ffebf39 |
 | [_hosted_execution_work.py](../../../../src/loushang/apphost/integrations/session_control.py) | C02 | 133 | B | C02 托管与受管运行接入 | 0d4663c3d314 | 159 | bf96b8746e65 |
 | [_hosted_goal_config.py](../../../../src/loushang/coding/hosted/_goal_config.py) | C02 | 58 | B | C02 托管与受管运行接入 | 349bf3d60a48 | 58 | 349bf3d60a48 |
-| [_hosted_goal_work.py](../../../../src/loushang/coding/hosted/_goal_work.py) | C02 | 183 | B | C02 托管与受管运行接入 | a3e7095f4397 | 183 | a3e7095f4397 |
+| `_hosted_goal_work.py` | C02 | 183 | B | C02 托管与受管运行接入，现由 [AppHost](../../../../src/loushang/apphost/integrations/session_control.py) 承接 | a3e7095f4397 | 183 | a3e7095f4397 |
 | [_hosted_method_config.py](../../../../src/loushang/coding/hosted/_method_config.py) | C02 | 100 | B | C02 托管与受管运行接入 | 4da687adf6e0 | 100 | 4da687adf6e0 |
 | [_hosted_method_work.py](../../../../src/loushang/apphost/integrations/session_control.py) | C02 | 203 | B | C02 托管与受管运行接入 | 62e18f9b05e8 | 124 | fdf7fe211fef |
 | [_hosted_repository_config.py](../../../../src/loushang/coding/hosted/_repository_config.py) | C02 | 114 | B | C02 托管与受管运行接入 | 72cc176f4c99 | 114 | 72cc176f4c99 |

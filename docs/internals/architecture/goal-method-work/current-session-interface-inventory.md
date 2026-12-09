@@ -74,7 +74,7 @@ lmux：共享会话动作 → HostedConversationActionBinding → AppService
 | [PlanningCallAllowance](../../../../src/loushang/coding/adapters/_goal_planning_limits.py) | await前计数、当前operation归属、限额快照、原stream委托与prepared一致性 | planning/repair阶段集合、proposal.LIMITS、固定provider尝试与hosted字段 | 通用额度机制候选下沉Harness组合层；保留领域限额配置，不复制AI账本或传输层 |
 | [CodingGoal](../../../../src/loushang/coding/adapters/goal.py) | borrowed owner、Goal/Work/reader装配和清理的组合经验 | calculator校验、固定文件工具、替换hook限制、规划profile、Coding SDK构造 | 明确借用与拥有差异后提炼通用Session协同；不能将open或_initialize_borrowed直接当公共接口 |
 | [hosted_goal.py](../../../../src/loushang/coding/hosted/goal.py) | 原Goal/Work观察组合的输入事实与校验规则 | AppServer DTO、绑定ID、execution claim/guard适配、AppService错误映射 | 通用事实优先复用原HarnessWork查询；托管包装留原边界，不把AppService依赖倒灌Harness |
-| [_hosted_repository_work.py](../../../../src/loushang/coding/hosted/_repository_work.py) | checkpoint/阶段驱动调用的组合经验 | verify_current/review_material、仓库快照与冻结机械评审顺序 | 保留仓库业务驱动与策略，通过后续明确合同交给通用协同调用 |
+| [AppHost 托管 Goal 调用](../../../../src/loushang/apphost/integrations/session_control.py) | checkpoint/阶段驱动调用的组合经验 | verify_current/review_material、仓库快照与冻结机械评审顺序 | 保留仓库业务驱动与策略，通过后续明确合同交给通用协同调用 |
 | [SessionExecutionPolicy](../../../../src/loushang/coding/adapters/_goal_execution_context.py) | 复用Harness已有子Session factory/ForkTier/容量/清理 | Coding历史映射、文件工具限制与领域选择理由 | 已有下沉部分继续复用，不能为Goal再实现子Session创建/驱动/清理 |
 
 这些是按源码职责识别的提炼候选，不表示已完成迁移、已经证明独立可用或必须新增上述数量的组件。
