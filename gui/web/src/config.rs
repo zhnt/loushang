@@ -12,7 +12,13 @@ pub struct Config {
     pub port: u16,
     pub dist: Option<PathBuf>,
     pub manage_local: bool,
+    #[serde(default = "enabled")]
+    pub ensure: bool,
 }
+fn enabled() -> bool {
+    true
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -20,17 +26,21 @@ impl Default for Config {
             port: 1422,
             dist: None,
             manage_local: false,
+            ensure: true,
         }
     }
 }
 impl Config {
     pub fn read(root: &Path) -> Result<Self> {
-        let path = root.join("host.json");
-        if !path.exists() {
-            return Ok(Self::default());
-        }
-        let value: serde_json::Value = serde_json::from_slice(&std::fs::read(path)?)?;
-        let web = value.get("web").cloned().unwrap_or(serde_json::json!({}));
+        let document = document(root)?;
+        Self::from_web(
+            document
+                .get("web")
+                .cloned()
+                .unwrap_or(serde_json::json!({})),
+        )
+    }
+    fn from_web(web: serde_json::Value) -> Result<Self> {
         if web.get("certificate").is_some() || web.get("privateKey").is_some() {
             return Err("TLS deployment is outside the local Web interface".into());
         }
@@ -42,6 +52,49 @@ impl Config {
     }
     pub fn address(&self) -> SocketAddr {
         SocketAddr::new(self.bind, self.port)
+    }
+}
+fn document(root: &Path) -> Result<serde_json::Value> {
+    match std::fs::read(root.join("host.json")) {
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(serde_json::json!({})),
+        Err(error) => Err(error.into()),
+    }
+}
+
+#[derive(Deserialize, serde::Serialize)]
+pub struct Settings {
+    pub bind: IpAddr,
+    pub port: u16,
+    pub ensure: bool,
+}
+
+impl Settings {
+    pub fn read(root: &Path) -> Result<Self> {
+        let config = Config::read(root)?;
+        Ok(Self {
+            bind: config.bind,
+            port: config.port,
+            ensure: config.ensure,
+        })
+    }
+    pub fn save(&self, root: &Path) -> Result<()> {
+        use std::io::Write;
+        let mut document = document(root)?;
+        let fields = document.as_object_mut().ok_or("invalid host settings")?;
+        let web = fields.entry("web").or_insert_with(|| serde_json::json!({}));
+        let web_fields = web.as_object_mut().ok_or("invalid Web settings")?;
+        let serde_json::Value::Object(settings) = serde_json::to_value(self)? else {
+            return Err("invalid Web settings".into());
+        };
+        web_fields.extend(settings);
+        Config::from_web(web.clone())?;
+        let mut file = tempfile::NamedTempFile::new_in(root)?;
+        serde_json::to_writer(file.as_file_mut(), &document)?;
+        file.write_all(b"\n")?;
+        file.as_file().sync_all()?;
+        file.persist(root.join("host.json"))?;
+        Ok(())
     }
 }
 pub fn root() -> Result<PathBuf> {

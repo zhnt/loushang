@@ -8,7 +8,7 @@ import type {
 } from "./model";
 import { liveSelectionKey } from "./sessionSelection";
 
-export type DockTab = "environment" | "tasks" | "agents" | "review";
+export type DockTab = "environment" | "tasks" | "agents" | "review" | "attachments";
 
 type SessionView = Pick<LocalState, "selectedTaskId" | "selectedAgentRunId" | "dockTab" | "dockOpen" | "taskListOpen" | "transcriptScrollTop">;
 

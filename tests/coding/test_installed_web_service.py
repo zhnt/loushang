@@ -1,0 +1,49 @@
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+
+import pytest
+
+from loushang.coding.cli import _installed_web
+
+
+class ServiceError(RuntimeError):
+    pass
+
+
+def test_web_follows_host_transitions_and_rejects_stale_stop(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path))
+    calls = []
+
+    async def host(action, expected):
+        calls.append(("host", action, expected))
+        return {"state": "running" if action != "stop" else "not_running", "instanceId": "current"}
+
+    async def web(binary, action):
+        calls.append(("web", action))
+        return {"state": "unknown", "errorCode": "web_start_failed"} if action == "start" else {"state": "not_running"}
+
+    monkeypatch.setattr(_installed_web, "_web", web)
+
+    def control(action, expected=None):
+        return asyncio.run(_installed_web.control(
+            host, Path("/package/loushang-web"), action, expected,
+            instance_changed=ServiceError,
+        ))
+
+    assert control("start") == {
+        "state": "running", "instanceId": "current",
+        "web": {"state": "unknown", "errorCode": "web_start_failed"},
+    }
+    assert calls == [("host", "start", None), ("web", "start")]
+    calls.clear()
+    with pytest.raises(ServiceError, match="instance_changed"):
+        control("stop", "stale")
+    assert calls == [("host", "status", None)]
+    calls.clear()
+    control("restart", "current")
+    assert calls == [("host", "status", None), ("web", "stop"), ("host", "restart", "current"), ("web", "start")]
+    calls.clear()
+    control("stop")
+    assert calls == [("host", "status", None), ("web", "stop"), ("host", "stop", "current")]

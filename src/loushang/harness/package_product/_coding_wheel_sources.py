@@ -260,18 +260,19 @@ class CodingLegacyLocalBindingCatalog(
     _acceptance_type = CodingLegacyLocalAcceptanceV1
 
 
-# Exact v1 variants published by the provider declaration refactor in a06aec91e.
-# Fresh publication uses the original v1 files. Reopen retains the digest already
-# selected by the workspace's Product.
+# Both published v1 capability wheel identities share the same filename.
+# Reopen retains the exact digest already selected by the workspace's Product.
 _worker_source_files = ExactProductSourceFiles(
     "Coding",
     lambda: _MAX_WHEEL_BYTES,
     retained_identities={
         "coding_arch_default-1-py3-none-any.whl": (
-            5524, "539a12e96cb39388c6e30aa3fe0d8cc5c451973cb84f4a58a266a88a55706c87"
+            (5966, "b2f1a9292770bef279908652b21529c546703309883d395a31b548ffafaf81b7"),
+            (5524, "539a12e96cb39388c6e30aa3fe0d8cc5c451973cb84f4a58a266a88a55706c87"),
         ),
         "coding_lsp_default-1-py3-none-any.whl": (
-            5536, "30563a8c46adac6a6ede97108ccf79009d1bbbc0a75200bd044951187b1a11e5"
+            (5978, "4e3448f6c73608c36187350831137d65b99a15091b72b8eefe6874c53fd185d8"),
+            (5536, "30563a8c46adac6a6ede97108ccf79009d1bbbc0a75200bd044951187b1a11e5"),
         ),
     },
 )

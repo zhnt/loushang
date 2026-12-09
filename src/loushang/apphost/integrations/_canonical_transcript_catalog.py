@@ -2102,6 +2102,7 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
             ],
             _WorkspaceRuntimeT,
         ],
+        default_context_id: Callable[[], str],
         unavailable: type[Exception],
     ) -> _WorkspaceRuntimeT:
         """Resolve the admitted scope and freeze the workspace paths before handoff."""
@@ -2115,13 +2116,9 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
         if workspace is None:
             raise unavailable()
         paths = capture_workspace_runtime_paths(self.registry, workspace)
-        legacy_origin = next(iter(workspace.legacy_origins), None)
-        anchor_id = workspace.id
-        if workspace.default:
-            legacy_origin = scope.cwd if scope.cwd in workspace.legacy_origins else None
-            if legacy_origin is not None:
-                anchor_id = scope.fingerprint[:32]
-        anchor = self.registry.session_context(anchor_id)
+        legacy_origin = None if workspace.default else next(iter(workspace.legacy_origins), None)
+        context_id = default_context_id() if workspace.default else workspace.id
+        anchor = self.registry.session_context(context_id)
         private_roots = tuple(
             path for path in (self._root, self._state, anchor.parent.parent) if path.is_dir()
         )

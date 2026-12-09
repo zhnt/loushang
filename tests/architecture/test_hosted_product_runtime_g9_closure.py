@@ -663,6 +663,7 @@ def test_g9_4_retains_apphost_core_and_current_inventory_fences() -> None:
                 "loushang.hosting.contracts", "loushang.hosting.service_windows",
             },
             APPHOST / "managed/bootstrap.py": {
+                "loushang.hosting.user_environment",
                 "loushang.hosting.service_darwin",
                 "loushang.hosting.errors", "loushang.hosting.service",
                 "loushang.hosting.service_handoff", "loushang.hosting.service_windows",
@@ -688,8 +689,10 @@ def test_g9_4_retains_apphost_core_and_current_inventory_fences() -> None:
             APPHOST / "managed/connection.py": {"loushang.hosting.errors", "loushang.hosting.service"},
             APPHOST / "managed/coordinator.py": {"loushang.hosting.errors"},
             APPHOST / "integrations/_foreground_client_control.py": {
+                "loushang.hosting.user_environment",
                 "loushang.hosting.runtime",
             },
+            APPHOST / "integrations/_foreground_stdio.py": {"loushang.hosting.user_environment"},
             APPHOST / "managed/defaults.py": {
                 "loushang.hosting.errors",
                 "loushang.hosting.machine_identity",

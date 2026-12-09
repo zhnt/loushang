@@ -96,7 +96,7 @@ it("groups the reference menu entries and keeps unimplemented actions disabled",
   const user = userEvent.setup();
   render(<FrameMenu sidebarOpen onToggleSidebar={() => {}} />);
   for (const [menu, labels] of [
-    ["File", ["New window", "New temporary session", "New project…", "Open folder", "Settings", "Sign out"]],
+    ["File", ["New window", "New project…", "Open folder", "Settings", "Sign out"]],
     ["Edit", ["Undo", "Redo", "Cut", "Paste", "Delete"]],
     ["View", ["Toggle panel pinning", "Open terminal", "Find", "Zoom in", "Zoom out", "Actual size", "Toggle full screen"]],
     ["Help", ["Documentation", "What’s new", "Troubleshooting", "System status", "Feedback", "Task manager", "Start performance trace"]],

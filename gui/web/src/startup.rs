@@ -24,19 +24,30 @@ pub fn executable() -> Result<PathBuf> {
         .ok_or_else(|| "build the GUI Web binary first (gui/web/Cargo.toml)".into())
 }
 
-async fn probe(root: &Path, client: &reqwest::Client) -> Result<Option<String>> {
+async fn probe(
+    root: &Path,
+    client: &reqwest::Client,
+    expected_pid: Option<u32>,
+) -> Result<Option<String>> {
     let Ok(bytes) = std::fs::read(root.join("state/web/endpoint.json")) else {
         return Ok(None);
     };
     let value: serde_json::Value = serde_json::from_slice(&bytes)?;
+    if expected_pid.is_some_and(|pid| value["pid"] != pid) {
+        return Ok(None);
+    }
     let url = value["url"].as_str().ok_or("invalid endpoint")?;
     let parsed = url::Url::parse(url)?;
-    let config = config::Config::read(root)?;
-    if !local_endpoint(&parsed, config.bind) {
+    let address = parsed.host_str().and_then(|host| {
+        host.trim_matches(['[', ']'])
+            .parse::<std::net::IpAddr>()
+            .ok()
+    });
+    if !address.is_some_and(|bind| bind.is_loopback() && local_endpoint(&parsed, bind)) {
         return Err("invalid local endpoint".into());
     }
     let result = client
-        .post(format!("{url}/api/loushang"))
+        .post(parsed.join("/api/loushang")?)
         .header("X-Loushang-Client", "1")
         .json(&serde_json::json!({"operation":"environment"}))
         .send()
@@ -49,25 +60,28 @@ async fn probe(root: &Path, client: &reqwest::Client) -> Result<Option<String>> 
     }
     Ok(running.then(|| url.to_owned()))
 }
-fn client() -> Result<reqwest::Client> {
+pub(crate) fn client() -> Result<reqwest::Client> {
     Ok(reqwest::Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(3))
         .build()?)
 }
-fn startup_lock(state: &Path) -> Result<rusqlite::Connection> {
+pub(crate) fn startup_lock(state: &Path) -> Result<rusqlite::Connection> {
     let lock = rusqlite::Connection::open(state.join("startup.sqlite3"))?;
     lock.busy_timeout(Duration::from_secs(30))?;
     lock.execute_batch("BEGIN IMMEDIATE")?;
     Ok(lock)
 }
-fn spawn(root: &Path, state: &Path) -> Result<std::process::Child> {
+pub(crate) fn spawn(root: &Path, state: &Path, managed: bool) -> Result<std::process::Child> {
     let log = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(state.join("server.log"))?;
     let mut command = Command::new(executable()?);
+    if managed {
+        command.arg("--managed-serve");
+    }
     command
         .env("LOUSHANG_HOME", root)
         .stdin(Stdio::null())
@@ -85,7 +99,7 @@ fn spawn(root: &Path, state: &Path) -> Result<std::process::Child> {
     }
     Ok(command.spawn()?)
 }
-async fn wait_ready(
+pub(crate) async fn wait_ready(
     root: &Path,
     client: &reqwest::Client,
     child: &mut std::process::Child,
@@ -94,7 +108,7 @@ async fn wait_ready(
         if child.try_wait()?.is_some() {
             return Err("GUI Web startup failed; see state/web/server.log".into());
         }
-        if let Some(url) = probe(root, client).await? {
+        if let Some(url) = probe(root, client, Some(child.id())).await? {
             return Ok(url);
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -104,18 +118,18 @@ async fn wait_ready(
 pub async fn ensure(root: PathBuf) -> Result<String> {
     let client = client()?;
     let state = config::state(&root)?;
-    if let Some(url) = probe(&root, &client).await? {
+    if let Some(url) = probe(&root, &client, None).await? {
         return Ok(url);
     }
     let _lock = startup_lock(&state)?;
-    if let Some(url) = probe(&root, &client).await? {
+    if let Some(url) = probe(&root, &client, None).await? {
         return Ok(url);
     }
-    let mut child = spawn(&root, &state)?;
+    let mut child = spawn(&root, &state, false)?;
     wait_ready(&root, &client, &mut child).await
 }
 
-fn local_endpoint(url: &url::Url, bind: std::net::IpAddr) -> bool {
+pub(crate) fn local_endpoint(url: &url::Url, bind: std::net::IpAddr) -> bool {
     url.host_str().and_then(|host| {
         host.trim_matches(['[', ']'])
             .parse::<std::net::IpAddr>()

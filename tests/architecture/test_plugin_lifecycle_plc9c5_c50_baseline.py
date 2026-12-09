@@ -1202,6 +1202,7 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
     assert hosting_consumers - optional_shared_hosting_consumers == {
         APPHOST_ROOT / "managed/coordinator.py",
         APPHOST_ROOT / "integrations/_foreground_client_control.py",
+        APPHOST_ROOT / "integrations/_foreground_stdio.py",
         CODING_APPHOST_CANARY,
         APPHOST_ROOT / "launcher.py",
         APPHOST_ROOT / "local_application.py",
@@ -1224,6 +1225,10 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         APPHOST_ROOT / "managed/coordinator.py": {"errors": {"HostingError"}},
         APPHOST_ROOT / "integrations/_foreground_client_control.py": {
             "runtime": {"create_process_host"},
+            "user_environment": {"load_user_environment"},
+        },
+        APPHOST_ROOT / "integrations/_foreground_stdio.py": {
+            "user_environment": {"load_user_environment"},
         },
         APPHOST_ROOT / "local_application.py": {
             "foreground_service": {"foreground_stop_signals"},
@@ -1280,6 +1285,7 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
             "service": {"LinuxServiceObserverV1", "ServiceObserverV1"},
             "service_handoff": {"require_service_channel"},
             "service_windows": {"WindowsServiceObserverV1", "read_windows_service_startup"},
+            "user_environment": {"load_user_environment"},
         },
         APPHOST_ROOT / "managed/invocation.py": {
             "contracts": {

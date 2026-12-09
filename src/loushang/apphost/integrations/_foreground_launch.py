@@ -338,6 +338,7 @@ def run_local_mux_service_control(
     operation: str, expected: str | None, *, as_json: bool, platform: str, command_name: str,
     control: Callable[[str, str | None], Coroutine[object, object, dict[str, object]]],
     service_error: type[RuntimeError],
+    render: Callable[[dict[str, object]], None] | None = None,
 ) -> int:
     try:
         if platform in {"linux", "darwin", "win32"}:
@@ -352,6 +353,8 @@ def run_local_mux_service_control(
         print(json.dumps(reply, ensure_ascii=True))
     elif "errorCode" in reply:
         print(f"{command_name} service: {reply['errorCode']}", file=sys.stderr)
+    elif render is not None:
+        render(reply)
     else:
         print(reply["state"])
     return int("errorCode" in reply)

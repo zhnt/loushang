@@ -99,8 +99,13 @@ For a frontend-only deployment with a prestarted AppHost, set
 ```
 
 Both development surfaces use the same frontend. Vite proxies browser requests
-to the Rust Web listener on loopback. Tauri does not start this listener.
-AppHost keeps accepted executions when either frontend exits.
+to the Rust Web listener on loopback. The Tauri development hook builds the
+listener and browser assets for both `npm run dev` and `npm run tauri -- dev`.
+The tray's Open Web action starts the listener on demand.
+AppHost continues running by default when either frontend exits. Under
+**Settings → Host**, enable **Start and stop AppHost with the desktop app** to
+start the managed local service on desktop launch and stop it on quit.
+Closing a window to the tray keeps the app and service running.
 
 Storage below `LOUSHANG_HOME` (default `~/.loushang`) follows existing ownership:
 
@@ -110,6 +115,7 @@ Storage below `LOUSHANG_HOME` (default `~/.loushang`) follows existing ownership
 | `auth/<provider>-auth.json` | Existing model OAuth credentials; unchanged |
 | `coding/settings.json` | Existing Coding settings; unchanged |
 | `connections.json` | Saved desktop connection targets |
+| `gui.json` | Desktop preferences, including `appHostFollowsDesktop` (defaults to `false`) |
 | `host.json` | Local AppServer and standalone Web listener configuration |
 | `state/web/` | Shared adapter discovery, ownership locks and logs |
 | `data/client-preferences.sqlite3` | Shared frontend pins and last Workspace |
@@ -213,8 +219,11 @@ desktop must provide an AppIndicator-compatible host). If tray initialization
 fails, normal window closing remains available. The browser has no system tray.
 Host connection colors and service lifecycle are separate: green means
 connected, yellow connecting, red disconnected, and grey unknown. A checkmark
-identifies the selected Host. The Open Web action is disabled without a usable
-address and never appends credentials. Menu text follows the interface language.
+identifies the selected Host. For the local Host, Open Web starts or reuses the
+loopback listener and opens the actual address after it is ready. This explicit
+action works independently of the AppHost auto-start preference. For a remote
+Host, Open Web requires a configured URL. Neither action appends credentials.
+Menu text follows the interface language.
 Manage Hosts opens the saved Host list. Each Host opens a submenu with its
 service status and controls. A separator precedes Quit.
 Connected Hosts show their name and green dot without redundant status text;
@@ -256,8 +265,9 @@ gui/src-tauri/target/debug/harness-gui \
   --loushang-mux-name main
 ```
 
-For a debug build, start `npm run dev:web -- --mode desktop` in `gui/` first. Its configured
-WebView URL is `http://localhost:1420`. A standalone packaged build uses the
+When running a debug executable directly, start `npm run dev:desktop` in `gui/`
+first. Its configured WebView URL is `http://localhost:1420`. A standalone
+packaged build uses the
 embedded frontend. With explicit connection arguments, the Host and Mux must
 already exist through the managed management entry. Reconnect attaches the
 original Mux and reads its existing members.

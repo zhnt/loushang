@@ -10,6 +10,8 @@ import { sharedSettings, webRequest } from "./client/hostApi";
 import { clientDirectoryControls, createWebLiveClient, type WebLiveClient } from "./client/webLiveClient";
 import { useTrayHosts, selectTrayHost, type HostStatus, type HostAction as Action } from "./client/trayHosts";
 import { projectKey, TEMPORARY_WORKSPACE, workspaceName, type ManagedProjectNavigation, type ProjectChat, type ProjectDirectory } from "./client/projectDirectory";
+import { LocalAppHostSettings } from "./LocalAppHostSettings";
+import { WebSettings } from "./WebSettings";
 import { TrayHostDialog } from "./TrayHostDialog";
 import "./LocalHostGate.css";
 
@@ -466,8 +468,9 @@ export default function LocalHostGate() {
           </> : null}
         </div>
       </div>
+      {isTauri() && <LocalAppHostSettings />}
       {reason ? <p role="alert">{errorLabel} <code>{reason}</code></p> : null}
-      {trayError ? <p role="alert">{i18n.t("shell:tray.webError")}</p> : null}
+      {trayError ? <p role="alert">{i18n.t(trayError === "start_web_failed" ? "shell:tray.webStartError" : "shell:tray.webError")}</p> : null}
       <section className="local-host-card local-host-info" aria-labelledby="local-host-info-title">
         <h4 id="local-host-info-title">{t("localHost.identity")}</h4>
         {host.instanceId || host.serviceInstanceId || host.pid != null ? <dl className="detail-list">
@@ -494,6 +497,7 @@ export default function LocalHostGate() {
   </>;
   const requestConnection = connectionId.current;
   return <><HarnessGui client={client} account={account} hostSettings={hostSettings}
+    webSettings={isTauri() ? <WebSettings onApplied={() => { void refreshDirectory().catch(() => {}); }} /> : undefined}
     startLocalHost={canStart ? <button type="button" className="primary-button" disabled={busy} onClick={startHost}>{t("localHost.start")}</button> : null}
     hostSettingsRequest={hostSettingsRequest} onConnectionChange={client ? setConnection : undefined}
     managedHostConnection={busy ? { status: pendingAction.current === "stop" ? "disconnected" : "connecting" }

@@ -12,6 +12,7 @@
     "doctor": "node ../scripts/gui/run.mjs doctor",
     "bootstrap": "npm ci",
     "dev:web": "node ../scripts/gui/run.mjs dev-web",
+    "dev:desktop": "node ../scripts/gui/run.mjs dev-desktop",
     "dev": "node ../scripts/gui/run.mjs dev-native",
     "build:web": "node ../scripts/gui/run.mjs build-web",
     "test": "vitest run",

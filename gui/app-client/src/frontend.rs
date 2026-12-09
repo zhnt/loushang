@@ -105,6 +105,34 @@ impl Backend {
         self.dispatch(&request)
     }
 
+    /// Follow a native desktop's lifetime using the installation's local manager.
+    pub fn set_local_service_running(&self, running: bool) -> Result<()> {
+        let _request = self.requests.lock().map_err(|_| "host_unavailable")?;
+        let Some(manager) = self.manager.as_deref() else {
+            return Ok(());
+        };
+        if !self.allow_service_control
+            || self.tunnel.is_some()
+            || self.configured_record()?.is_some()
+        {
+            return Ok(());
+        }
+        let (action, expected) = if running {
+            ("start", "running")
+        } else {
+            ("stop", "not_running")
+        };
+        // The local CLI resolves the current instance under its service ownership checks.
+        let result = self.invoke_service(manager, action, None)?;
+        if let Some(code) = result["errorCode"].as_str() {
+            return Err(code.to_owned());
+        }
+        if result["state"] != expected {
+            return Err("management_unconfirmed".into());
+        }
+        Ok(())
+    }
+
     fn dispatch(&self, request: &Value) -> Result<Value> {
         let operation = field(request, "operation")?;
         match operation {
@@ -216,14 +244,10 @@ impl Backend {
                 }
                 shared
             } else {
-                let workspace = if path == TEMPORARY {
-                    None
-                } else {
-                    Some(open_workspace(target, path)?)
-                };
-                let mux = workspace
-                    .as_ref()
-                    .map_or_else(|| TEMPORARY_MUX.into(), workspace_mux_name);
+                // Reused attachments also handle create-chat. Bind the default
+                // Workspace for temporary chats so they have a creation scope.
+                let workspace = open_workspace(target, path)?;
+                let mux = workspace_mux_name(&workspace);
                 let epoch = {
                     let mut counter = self
                         .next_view_epoch
@@ -235,7 +259,7 @@ impl Backend {
                 Arc::new(View::open(
                     identity,
                     path.to_owned(),
-                    workspace,
+                    Some(workspace),
                     mux,
                     epoch,
                 )?)
@@ -304,6 +328,15 @@ impl Backend {
             "start" | "stop" | "restart" => return Err("service_managed_externally".into()),
             _ => return Err("invalid_request".into()),
         };
+        self.invoke_service(manager, action, instance)
+    }
+
+    fn invoke_service(
+        &self,
+        manager: &std::path::Path,
+        action: &str,
+        instance: Option<&str>,
+    ) -> Result<Value> {
         let error = |code: &str| json!({"state":"unknown", "errorCode":code, "manageable":self.allow_service_control});
         let reply = match service::invoke(manager, &self.root, action, instance) {
             Ok(reply) => reply,
@@ -711,6 +744,7 @@ fn workspace_mux_name(info: &WorkspaceInfo) -> String {
 }
 
 fn open_workspace(target: AppTarget<'_>, path: &str) -> Result<WorkspaceInfo> {
+    let path = if path == TEMPORARY { "default" } else { path };
     let operation = if workspace_id(path) {
         WorkspaceRequest::Logical {
             action: "open-workspace",
@@ -911,15 +945,10 @@ fn create_chat(backend: &Backend, target: AppTarget<'_>, request: &Value) -> Res
     let command = create_command(&json!({
         "title": title, "continuityId": request["continuityId"],
     }))?;
-    let workspace_path = optional_workspace_path(request)?;
-    let scope = match workspace_path {
-        Some(path) => open_workspace(target, path),
-        None => open_workspace(target, "default"),
-    };
-    let Ok(scope) = scope else {
+    let path = optional_workspace_path(request)?.unwrap_or(TEMPORARY);
+    let Ok(scope) = open_workspace(target, path) else {
         return Ok(json!({"accepted": false}));
     };
-    let path = workspace_path.unwrap_or(TEMPORARY);
     let mux = workspace_mux_name(&scope);
     let result = if let Some(view) = backend.attached_view(target, &mux)? {
         view.control(None, command)?
