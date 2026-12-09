@@ -1409,11 +1409,14 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
     repair_program: str
     gc_program: str
 
+    def resolve_layout(self, workspace: Path) -> _FencedCliLayoutT:
+        return self.management.resolve_layout(workspace)
+
     def require_workspace(self, workspace: Path, *, services: object | None) -> None:
         """Keep Wheel preflight read-only until the Product admits its storage."""
         from loushang.harness.config.agent import SettingsManager
 
-        layout = self.management.resolve_layout(workspace)
+        layout = self.resolve_layout(workspace)
         if not self.management.fenced_product_exists(layout):
             settings = getattr(services, "settings_manager", None)
             self.product_bootstrap.cutover.inputs.require_unopened(
