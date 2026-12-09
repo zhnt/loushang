@@ -258,6 +258,7 @@ from loushang.harness.resources.plugins.manifest import (
 )
 from loushang.harness.resources.plugins.selection import PluginSourceTrustSnapshotV1
 from loushang.harness.resources.theme_document import parse_theme_document_v1
+from loushang.harness.sdk_surface import _restore_identity
 
 
 @dataclass(frozen=True, slots=True)
@@ -2531,3 +2532,27 @@ class _ApplicationWorkerProductRuntimeFactory(_WorkerProductRuntimeFactorySelect
 
     def dispose_unbound_runtime(self) -> None:
         self.factory.dispose_unbound_runtime()
+
+
+@dataclass(slots=True)
+class CodingSessionOwnedProductRuntimeFactory(_SessionOwnedProductRuntimeFactory):
+    """Transfer the selected Coding Product with a single Session lease."""
+
+    _product_label = "Coding"
+
+
+@dataclass(frozen=True, slots=True)
+class CodingApplicationWorkerProductRuntimeFactory(_ApplicationWorkerProductRuntimeFactory):
+    """Borrow the native factory while the Coding application retains its selection."""
+
+    _product_label = "Coding"
+
+
+_seen_factory_identities: set[int] = set()
+for _factory in (
+    CodingSessionOwnedProductRuntimeFactory,
+    CodingApplicationWorkerProductRuntimeFactory,
+):
+    _restore_identity(
+        _factory, __name__, "loushang.coding.package.product_runtime", _seen_factory_identities,
+    )

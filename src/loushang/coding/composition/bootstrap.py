@@ -73,10 +73,8 @@ from loushang.coding.lsp._provider_api import (
 )
 from loushang.coding.lsp.discovery import bind_coding_lsp_discovery
 from loushang.coding.package.product_runtime import (
-    CodingApplicationWorkerProductRuntimeFactory,
     CodingFencedProductApplicationSelection,
     CodingProductWorkspaceWitnessV1,
-    CodingSessionOwnedProductRuntimeFactory,
 )
 from loushang.coding.package.product_worker_ordinary_error import (
     CodingWorkerOrdinaryBootstrapError,
@@ -131,6 +129,10 @@ from loushang.harness.extensions.context import SessionStartEvent
 from loushang.harness.multiagent import DelegatedExecutionProfile
 from loushang.harness.package_product._coding_package_layout import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout as resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product.product_local_wheel_runtime import (
+    CodingApplicationWorkerProductRuntimeFactory,
+    CodingSessionOwnedProductRuntimeFactory,
 )
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,

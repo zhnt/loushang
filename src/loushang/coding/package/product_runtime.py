@@ -72,15 +72,17 @@ from loushang.harness.package_product._plugin_bootstrap import (
     _PluginBootstrapPolicy,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductHostInputs as PosixLocalWheelProductHostInputs,
+    CodingApplicationWorkerProductRuntimeFactory as CodingApplicationWorkerProductRuntimeFactory,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
+    CodingSessionOwnedProductRuntimeFactory,
     PosixLocalWheelProductRuntimeFactory,  # noqa: F401 (constructor annotations)
     PosixLocalWheelProductSessionOwner,
     WindowsLocalWheelProductRuntimeFactory,  # noqa: F401 (constructor annotations)
     WindowsLocalWheelProductSessionOwner,
-    _ApplicationWorkerProductRuntimeFactory,
-    _SessionOwnedProductRuntimeFactory,
+)
+from loushang.harness.package_product.product_local_wheel_runtime import (
+    PosixLocalWheelProductHostInputs as PosixLocalWheelProductHostInputs,
 )
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
@@ -147,17 +149,6 @@ class CodingFencedProductApplicationOwner(FencedOrdinaryProductApplication[Sessi
     _runtime_id_prefix = _CODING_SESSION_RUNTIME_ID_PREFIX
 
 
-@dataclass(frozen=True, slots=True)
-class CodingApplicationWorkerProductRuntimeFactory(
-    _ApplicationWorkerProductRuntimeFactory
-):
-    """Expose one app-owned Product factory to an explicit Worker Session."""
-
-    _product_label = "Coding"
-
-    selection: CodingFencedProductApplicationSelection
-
-
 class CodingFencedProductApplicationSelection(
     FencedProductApplicationSelection[SessionManager, SettingsManager]
 ):
@@ -167,9 +158,7 @@ class CodingFencedProductApplicationSelection(
     _resume_epoch_domain = _RESUME_EPOCH_DOMAIN
     _session_manager_type = SessionManager
     _worker_factory = staticmethod(CodingApplicationWorkerProductRuntimeFactory)
-    _session_owned_factory = staticmethod(
-        lambda factory, selection: CodingSessionOwnedProductRuntimeFactory(factory, selection),
-    )
+    _session_owned_factory = staticmethod(CodingSessionOwnedProductRuntimeFactory)
 
     def resume_worker_effect_owner(self, workspace: Path) -> CodingResumeEffectOwnerV1:
         """Freeze the selected Product's original Worker C5 obligation."""
@@ -181,15 +170,6 @@ class CodingFencedProductApplicationSelection(
             _FRESH_BOOTSTRAP.select_session_workspace,
             resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
         )
-
-
-@dataclass(slots=True)
-class CodingSessionOwnedProductRuntimeFactory(_SessionOwnedProductRuntimeFactory):
-    """Transfer a one-Session Product owner to the runtime binding's disposal."""
-
-    _product_label = "Coding"
-
-    selection: CodingFencedProductApplicationSelection
 
 
 @dataclass(frozen=True, slots=True)
