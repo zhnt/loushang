@@ -24,12 +24,13 @@ from typing import Literal, cast
 
 import pytest
 from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-from loushang.coding.package.external_data_wheel import (
-    CodingExternalDataWheelCatalog,
-    CodingExternalDataWheelError,
-)
 from loushang.coding.package.pre_b_snapshot import (
     _FRESH_BOOTSTRAP,
+)
+from loushang.coding.plugin_manager.command_sdk import (
+    CodingPluginManagementCommandClientV1,
+    CodingPluginManagementCommandSdkError,
+    open_coding_plugin_management_command_client,
 )
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
@@ -58,11 +59,6 @@ from loushang.coding.package.product_runtime import (
 )
 from loushang.coding.plugin_manager.binding import (
     CODING_WORKSPACE_PLUGIN_MANAGEMENT,
-)
-from loushang.coding.plugin_manager.command_sdk import (
-    CodingPluginManagementCommandClientV1,
-    CodingPluginManagementCommandSdkError,
-    open_coding_plugin_management_command_client,
 )
 from loushang.coding.plugin_manager.explanation import (
     bind_coding_plugin_operation_explanation_query,
@@ -96,6 +92,10 @@ from loushang.harness.host.rpc.commands.package_repair import (
     PackageRepairRpcClientBinding,
 )
 from loushang.harness.journal import journal_file_lock
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingExternalDataWheelCatalog,
+    CodingExternalDataWheelError,
+)
 from loushang.harness.package_product.product_rebind_cleanup import (
     PackageProductRebindCleanupReadError,
 )

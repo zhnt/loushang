@@ -30,10 +30,6 @@ import loushang.coding.package.product_backup_types as backup_types_module
 import pytest
 from loushang.coding.package.cutover_backup import inspect_coding_package_cutover_backup
 from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-from loushang.coding.package.external_worker_wheel import (
-    CodingExternalWorkerWheelError,
-    CodingWindowsExternalWorkerWheelCatalog,
-)
 from loushang.coding.package.installation_private_data import (
     coding_arch_installation_private_data_root,
     inspect_coding_windows_arch_installation_root,
@@ -252,6 +248,10 @@ from loushang.coding.package.product_worker_windows_receipt import (
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingExternalWorkerWheelError,
+    CodingWindowsExternalWorkerWheelCatalog,
+)
 from loushang.harness.package_product._coding_windows_worker_retirement import (
     _recovery_program,
 )
@@ -4725,7 +4725,7 @@ def _exercise_windows_worker_wheel_transaction(
 import json
 import sys
 from pathlib import Path
-from loushang.coding.package.external_worker_wheel import CodingWindowsExternalWorkerWheelCatalog
+from loushang.harness.package_product._coding_wheel_sources import CodingWindowsExternalWorkerWheelCatalog
 from loushang.harness.resources.packages.product_windows_epoch_guard import PackageProductWindowsFencedRuntimeOwner
 
 owner = PackageProductWindowsFencedRuntimeOwner.open(

@@ -11,10 +11,6 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-from loushang.coding.package.legacy_binding_catalog import (
-    CodingLegacyBindingError,
-    CodingLegacyLocalBindingCatalog,
-)
 from loushang.coding.package.legacy_desired_evidence import (
     CodingLegacyDesiredError,
 )
@@ -76,6 +72,10 @@ from loushang.coding.package.product_runtime import (
 )
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingLegacyBindingError,
+    CodingLegacyLocalBindingCatalog,
+)
 from loushang.harness.package_product._legacy_inventory import (
     classify_legacy_installations,
     prove_removed_legacy_bindings,

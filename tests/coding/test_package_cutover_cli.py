@@ -13,20 +13,10 @@ from typing import Any, Literal
 from unittest.mock import patch
 
 import pytest
-
-from loushang.ai.model import Capabilities, Model
-from loushang.coding.cli.package_cutover import _load_cutover_operations
-from loushang.coding.cli.package_cutover import main as cutover_main
-from loushang.coding.composition.bootstrap import create_agent_session, create_services
-from loushang.coding.control.settings_store import (
-    default_global_settings_path,
-    default_project_settings_path,
-)
 from loushang.coding.package.epoch_layout import (
     resolve_coding_lifecycle_pre_b_members,
     resolve_coding_package_epoch_layout,
 )
-from loushang.coding.package.legacy_binding_catalog import CodingLegacyBindingError
 from loushang.coding.package.legacy_builtin_review import (
     CodingLegacyBuiltinOnlyReviewV1,
 )
@@ -39,12 +29,21 @@ from loushang.coding.package.legacy_review import CodingLegacyLocalAdoptionRevie
 from loushang.coding.package.pre_b_snapshot import (
     _SNAPSHOT_CUTOVER,
 )
+from loushang.coding.plugin_manager.lifecycle import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
+
+from loushang.ai.model import Capabilities, Model
+from loushang.coding.cli.package_cutover import _load_cutover_operations
+from loushang.coding.cli.package_cutover import main as cutover_main
+from loushang.coding.composition.bootstrap import create_agent_session, create_services
+from loushang.coding.control.settings_store import (
+    default_global_settings_path,
+    default_project_settings_path,
+)
 from loushang.coding.package.product_runtime import (
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     open_coding_fenced_product_application_owner,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.coding.resources.catalog import (
     CodingResourceCatalogAdmissionError,
@@ -57,6 +56,9 @@ from loushang.harness.package_product import (
     _legacy_local_migration as source_consumption_owner,
 )
 from loushang.harness.package_product import _plugin_bootstrap
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingLegacyBindingError,
+)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,
 )
@@ -3344,7 +3346,7 @@ def test_offline_local_skill_review_adoption_and_replay(
     assert capsys.readouterr().out == ""
     adoption = (*bad_adoption[:-1], review["reviewId"])
     with patch(
-        "loushang.coding.package.legacy_binding_catalog.CodingLegacyLocalBindingCatalog.publish_reviewed_source",
+        "loushang.harness.package_product._coding_wheel_sources.CodingLegacyLocalBindingCatalog.publish_reviewed_source",
         side_effect=RuntimeError("interrupted after acceptance"),
     ):
         assert cutover_main(adoption) == 1

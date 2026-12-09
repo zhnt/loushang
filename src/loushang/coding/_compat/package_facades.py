@@ -8,7 +8,6 @@ _LINUX_WORKER_HISTORY = _PACKAGE_PRODUCT + '_linux_worker_history'
 _LINUX_WORKER_RECOVERY = _PACKAGE_PRODUCT + '_linux_worker_recovery'
 _WINDOWS_WORKER_INVENTORY = _PACKAGE_PRODUCT + '_coding_windows_worker_recovery_inventory'
 _WINDOWS_WORKER_RETIREMENT = _PACKAGE_PRODUCT + '_coding_windows_worker_retirement'
-_WHEEL_SOURCES = _PACKAGE_PRODUCT + '_coding_wheel_sources'
 _PRIVATE_DATA_RECORDS = 'loushang.harness.plugin_management._arch_private_data_records'
 
 PACKAGE_FACADES = {
@@ -44,38 +43,6 @@ PACKAGE_FACADES = {
             ('loushang.harness.plugin_management.records', (), ('PluginPackageRevisionRefV1',)),
             ('loushang.coding.package.legacy_local_adoption', (), ('_LOCAL_ADOPTIONS',)),
         ),
-        postponed_annotations=True,
-    ),
-    'external_data_wheel': SdkModuleFacade.from_owner(
-        'Compatibility imports for data Wheel Sources.',
-        _WHEEL_SOURCES, (
-            'CodingExternalDataWheelBindingV1', 'CodingExternalDataWheelCatalog', 'CodingExternalDataWheelError',
-        ),
-        postponed_annotations=True,
-    ),
-    'external_worker_wheel': SdkModuleFacade.from_owner(
-        'Compatibility imports for Worker Wheel Sources.',
-        _WHEEL_SOURCES, (
-            'CodingExternalWorkerWheelBindingV1', 'CodingExternalWorkerWheelCatalog',
-            'CodingWindowsExternalWorkerWheelCatalog', 'CodingExternalWorkerWheelError',
-        ),
-        compatibility_names=(
-            '_CodingWorkerWheelSource', 'PackageProductLocalWorkerAdmissionV1',
-        ),
-        postponed_annotations=True,
-    ),
-    'legacy_binding_catalog': SdkModuleFacade.from_owner(
-        'Durable Source grants for reviewed legacy local Packages.',
-        _WHEEL_SOURCES, ('CodingLegacyBindingError', 'CodingLegacyLocalBindingCatalog', 'CodingLegacyLocalBindingV1'),
-        compatibility_names=(
-            'CodingLegacyLocalWheelCandidateV1', 'CodingLegacyLocalAcceptanceV1',
-            'LEGACY_SOURCE_WHEEL_FILENAME', 'trust_class_for_legacy_data_resource',
-        ),
-        postponed_annotations=True,
-    ),
-    'legacy_local_wheel': SdkModuleFacade.from_owner(
-        'Exact bytes reacquired from a legacy local Package.',
-        _WHEEL_SOURCES, ('CodingLegacyLocalWheelCandidateV1',),
         postponed_annotations=True,
     ),
     'product_worker_registered_recovery': SdkModuleFacade.from_owner(
@@ -418,15 +385,6 @@ PACKAGE_FACADES = {
         'Compatibility names for the shared Worker journal.\n\nWindows-private append-only custody for Product Worker receipts.\n',
         _WORKER_HISTORY + '_windows_record_journals',
         ('CodingWindowsWorkerReceiptJournal',),
-    ),
-    'external_dependency_wheel': SdkModuleFacade.from_owner(
-        'Compatibility imports for the dependency Wheel Source contracts.',
-        _WHEEL_SOURCES, (
-            'CodingExternalDependencyWheelBindingV1',
-            'CodingExternalDependencyWheelCatalog',
-            'CodingExternalDependencyWheelError',
-        ),
-        postponed_annotations=True,
     ),
     'private_data_windows_archive_snapshot': SdkModuleFacade.from_owner(
         'Bounded metadata for one immutable Windows Arch backup archive.',

@@ -32,9 +32,9 @@ import loushang.coding.package.product_backup_types as backup_types_module
 import loushang.coding.package.product_worker_activation_state_journal as activation_state_journal_module
 import loushang.coding.package.product_worker_history_retention as history_retention_module
 import loushang.coding.package.product_worker_opt_in as opt_in_journal_module
+import loushang.coding.package.product_worker_payload as worker_payload_module
 import loushang.coding.package.product_worker_start_gate_journal as gate_journal_module
 import pytest
-from loushang.coding.package.external_worker_wheel import CodingExternalWorkerWheelError
 from loushang.coding.package.pre_b_snapshot import (
     _FRESH_BOOTSTRAP,
 )
@@ -75,6 +75,23 @@ from loushang.coding.package.product_worker_opt_in_owner import (
     CodingWorkerProductOptInError,
     CodingWorkerProductOptInOwner,
 )
+from loushang.coding.package.product_worker_payload import (
+    _PAYLOAD_CUSTODY,
+    CodingWorkerPayloadDebtPlanV1,
+    CodingWorkerPayloadMaterializationError,
+    list_coding_product_worker_payload_debts,
+    open_coding_product_worker_supervisor_journal,
+    preview_coding_product_worker_empty_payload_debt,
+    preview_coding_product_worker_payload_debt,
+    reopen_coding_product_worker_empty_payload_repair,
+    reopen_coding_product_worker_payload_repair,
+    reopen_coding_product_worker_unmarked_payload_repair,
+    repair_coding_product_worker_empty_payload_debt,
+    repair_coding_product_worker_payload_debt,
+    repair_coding_product_worker_unmarked_payload_debt,
+    review_coding_product_worker_payload_recovery,
+    review_coding_product_worker_unmarked_payload_debt,
+)
 from loushang.coding.package.product_worker_posix_gc_history import (
     CodingPosixWorkerGcHistoryAuthority,
 )
@@ -89,6 +106,9 @@ from loushang.coding.package.product_worker_registered_recovery import (
     repair_coding_product_worker_registered_orphan,
     review_coding_product_worker_registered_orphan,
 )
+from loushang.coding.package.product_worker_start_gate import (
+    CodingProductWorkerStartGate,
+)
 from loushang.coding.package.product_worker_start_gate_journal import (
     CodingWorkerStartGateJournal,
     CodingWorkerStartGateJournalError,
@@ -102,7 +122,6 @@ from loushang.coding.plugin_manager.lifecycle import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
 
-import loushang.coding.package.product_worker_payload as worker_payload_module
 import loushang.coding.package.product_worker_receipt as receipt_journal_module
 import loushang.harness.package_product._linux_worker_history as history_proof_module
 import loushang.harness.package_product._linux_worker_native_release as native_release_custody_module
@@ -143,23 +162,6 @@ from loushang.coding.package.product_worker_capability import (
 from loushang.coding.package.product_worker_discovery import (
     CodingWorkerTranscriptDiscoveryReader,
 )
-from loushang.coding.package.product_worker_payload import (
-    _PAYLOAD_CUSTODY,
-    CodingWorkerPayloadDebtPlanV1,
-    CodingWorkerPayloadMaterializationError,
-    list_coding_product_worker_payload_debts,
-    open_coding_product_worker_supervisor_journal,
-    preview_coding_product_worker_empty_payload_debt,
-    preview_coding_product_worker_payload_debt,
-    reopen_coding_product_worker_empty_payload_repair,
-    reopen_coding_product_worker_payload_repair,
-    reopen_coding_product_worker_unmarked_payload_repair,
-    repair_coding_product_worker_empty_payload_debt,
-    repair_coding_product_worker_payload_debt,
-    repair_coding_product_worker_unmarked_payload_debt,
-    review_coding_product_worker_payload_recovery,
-    review_coding_product_worker_unmarked_payload_debt,
-)
 from loushang.coding.package.product_worker_policy import (
     _DERIVE_SELECTED_WORKER_POLICY,
     CodingWorkerNativeClosureReadError,
@@ -199,9 +201,6 @@ from loushang.coding.package.product_worker_session_composition import (
     compose_coding_product_worker_with_ordinary_session,
     prepare_coding_product_worker_session_inputs,
     validate_coding_product_worker_ordinary_session_inputs,
-)
-from loushang.coding.package.product_worker_start_gate import (
-    CodingProductWorkerStartGate,
 )
 from loushang.coding.package.product_worker_turn_tool import (
     CODING_WORKER_QUERY_TOOL_NAME,
@@ -261,6 +260,9 @@ from loushang.harness.environment import LocalHostEnvironmentProbe
 from loushang.harness.extensions.agent import ExtensionRunner
 from loushang.harness.extensions.context import ExtensionRuntimeBindings
 from loushang.harness.journal import JournalFileError
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingExternalWorkerWheelError,
+)
 from loushang.harness.package_product._linux_worker_history import (
     _PRODUCT_HISTORY_CUTOVER,
     _history_proof_bindings,
