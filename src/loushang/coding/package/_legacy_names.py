@@ -22,9 +22,6 @@ NAMES = frozenset(
         "product_worker_receipt",
         "product_worker_session_composition",
         "product_worker_turn_tool",
-        "product_worker_windows_cleanup_evidence",
-        "product_worker_windows_payload",
-        "product_worker_windows_provisioning",
         "product_worker_windows_receipt",
     )
 )

@@ -455,6 +455,29 @@ PACKAGE_FACADES = {
         _PACKAGE_PRODUCT + '_coding_windows_worker_retirement',
         ('CodingWindowsWorkerCrashStageReviewV1',),
     ),
+    'product_worker_windows_cleanup_evidence': SdkModuleFacade(
+        'Compatibility imports for the selected Windows Worker cleanup authority.',
+        (
+            (_WINDOWS_WORKER_INVENTORY, ('CodingWindowsWorkerLiveCleanupReviewV1',)),
+            ('loushang.coding.package.product_worker_windows_receipt', ('CodingWindowsWorkerCleanupEvidenceAuthority',)),
+        ),
+        exports=('CodingWindowsWorkerCleanupEvidenceAuthority', 'CodingWindowsWorkerLiveCleanupReviewV1'),
+    ),
+    'product_worker_windows_payload': SdkModuleFacade.with_compatibility_imports(
+        'Compatibility imports for Windows Worker payload preparation.',
+        (
+            (_PACKAGE_PRODUCT + '_worker_payload_records', (
+                'CodingWindowsProductWorkerPendingLaunchV1', 'CodingWindowsWorkerPayloadLeaseV1',
+                'CodingWindowsWorkerPayloadMaterializationError',
+            ), ()),
+            ('loushang.harness.worker.contracts', (), ('WorkerLaunchIdentityV1', 'WorkerRuntimeBindingV1')),
+            ('loushang.coding.package.product_worker_windows_receipt', (), ('_WINDOWS_PREPARATION',)),
+        ),
+    ),
+    'product_worker_windows_provisioning': SdkModuleFacade.from_owner(
+        'Public Coding import for the Windows Worker provisioning owner.',
+        _WINDOWS_WORKER_RETIREMENT, ('CodingWindowsProductWorkerProvisioningStateStore',),
+    ),
     'product_worker_windows_opt_in_journal': SdkModuleFacade.from_owner(
         'Compatibility names for the shared Worker journal.\n\nNative Windows custody for inert Coding Worker opt-in decisions.\n',
         _WORKER_HISTORY + '_windows_record_journals',
