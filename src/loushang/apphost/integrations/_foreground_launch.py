@@ -94,6 +94,8 @@ class _ScopedForegroundLaunch(_ForegroundLaunch, Protocol[_ScopeCo]):
 
 _LaunchT = TypeVar("_LaunchT", bound=_ForegroundLaunch)
 _CommandT = TypeVar("_CommandT")
+_LaunchT_contra = TypeVar("_LaunchT_contra", bound=_ForegroundLaunch, contravariant=True)
+_CommandT_co = TypeVar("_CommandT_co", covariant=True)
 _BuildLaunch = Callable[[Path, Path, str, Path, Path], _LaunchT]
 
 
@@ -167,11 +169,20 @@ def build_foreground_execution_child_request(
     )
 
 
+class _BuildStdioCommand(Protocol[_LaunchT_contra, _CommandT_co]):
+    def __call__(
+        self, launch: _LaunchT_contra, *, session_discovery: bool, session_execution: bool,
+    ) -> _CommandT_co: ...
+
+
 def run_foreground_stdio_entry(
-    launch: _LaunchT, *, describe: bool, discovery: bool, execution: bool,
-    build_command: Callable[[_LaunchT, bool, bool], _CommandT],
+    argv: Sequence[str] | None, *,
+    parse: Callable[[Sequence[str] | None], tuple[_LaunchT, bool, bool, bool]],
+    build_command: _BuildStdioCommand[_LaunchT, _CommandT],
     run_command: Callable[[_CommandT], int],
 ) -> int:
+    """Parse and run the explicit stdio route through its original process owner."""
+    launch, describe, discovery, execution = parse(argv)
     if describe:
         from loushang.appserver.protocol.connection_profile import (
             _stdio_connection_profile,
@@ -181,7 +192,9 @@ def run_foreground_stdio_entry(
         print(json.dumps(launch.describe(profile=profile), ensure_ascii=False, sort_keys=True))
         return 0
     try:
-        command = build_command(launch, discovery, execution)
+        command = build_command(
+            launch, session_discovery=discovery, session_execution=execution,
+        )
     except Exception:
         print("hosted_configuration_unavailable", file=sys.stderr)
         return 1

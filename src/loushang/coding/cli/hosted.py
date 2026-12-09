@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from functools import partial
 from typing import TYPE_CHECKING
 
 from loushang.agent.types import StreamFn
@@ -103,14 +104,9 @@ def parse_launch(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    launch, describe, discovery, execution = _parse_options(
-        argv, allow_discovery=True
-    )
     return run_foreground_stdio_entry(
-        launch, describe=describe, discovery=discovery, execution=execution,
-        build_command=lambda selected, discover, execute: _build_stdio_command(
-            selected, session_discovery=discover, session_execution=execute,
-        ),
+        argv, parse=partial(_parse_options, allow_discovery=True),
+        build_command=_build_stdio_command,
         run_command=execute_foreground_stdio_command,
     )
 
