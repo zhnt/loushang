@@ -59,6 +59,9 @@ if TYPE_CHECKING:
         PackageRemovalFailureEvidence,
         _ProductSessionIdentity,
     )
+    from loushang.harness.package_product._coding_legacy_snapshot_member import (
+        CodingPackagePreBCutover,
+    )
     from loushang.harness.package_product._coding_package_layout import (
         CodingPluginLifecycleStateLayout,
     )
@@ -140,9 +143,13 @@ class PackageCutoverOperations(Generic[_CutoverLayoutT, _CutoverSnapshotT, _Cuto
 
 def bind_coding_package_cutover_operations(
     *,
-    bootstrap: FreshProductBootstrap[_CutoverLayoutT, _CutoverSnapshotT, _CutoverSessionT],
+    bootstrap: FreshProductBootstrap[
+        CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _CutoverSessionT,
+    ],
     open_settings: Callable[[Path], SettingsManager],
-) -> PackageCutoverOperations[_CutoverLayoutT, _CutoverSnapshotT, _CutoverSessionT]:
+) -> PackageCutoverOperations[
+    CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _CutoverSessionT,
+]:
     """Use the same accepted routes for explicit commands and interrupted replay."""
     from loushang.harness.package_product._coding_legacy_builtin_review import (
         admit_coding_builtin_only_snapshot,
