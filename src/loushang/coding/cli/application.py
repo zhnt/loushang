@@ -356,7 +356,8 @@ async def run_cli(
             default_plain=run_agent_plain_mode,
             default_rpc=run_rpc_host,
         )
-        binding = AgentCliApplicationBinding.standard(
+        build_application = partial(
+            AgentCliApplicationBinding[CliArgs].standard,
             parse_args=_parse_application_args,
             launch_plan=_cli_launch_plan,
             state_ports=state_preparation_ports,
@@ -371,7 +372,6 @@ async def run_cli(
             compile_method=lambda method: MethodCompiler().compile(
                 method, context=MethodContext(domain="coding")
             ),
-            run_host=host_binding.bind(host_runners),
             host_lifecycle=host_lifecycle,
             services=services,
             pre_session_bootstrap=partial(
@@ -384,7 +384,7 @@ async def run_cli(
         )
 
         return host_binding.bind_entry_launch(
-            binding, host_runners, cwd=cwd,
+            build_application, host_runners, cwd=cwd,
             prepared_screen_runner=_prepared_screen_runner,
             screen_workspace=early_screen_project_root if tui_runner is run_coding_tui else None,
             load_screen_runner=_load_screen_runner,

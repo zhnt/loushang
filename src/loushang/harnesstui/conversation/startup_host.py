@@ -539,10 +539,8 @@ async def run_screen_first_agent_cli(
             stdout=cast(TextIO, output),
             stderr=cast(TextIO, errors),
         )
-        buffered_binding = replace(
-            binding,
-            host_lifecycle=buffered_lifecycle,
-            run_host=host_binding.bind(replace(host_runners, tui=attach_tui)),
+        buffered_binding = host_binding.bind_application_host(
+            binding, buffered_lifecycle, replace(host_runners, tui=attach_tui),
         )
         ports = build_agent_cli_application_ports(buffered_binding)
         runtime: object | None = None

@@ -2698,7 +2698,11 @@ def test_agent_product_host_bindings_use_existing_shared_owners() -> None:
     coding_work_source = Path("src/loushang/coding/adapters/harnesswork.py").read_text(
         encoding="utf-8"
     )
-    assert "host_binding.bind(host_runners)" in cli_source
+    harness_cli_host = Path("src/loushang/harness/cli/agent_host.py").read_text(
+        encoding="utf-8"
+    )
+    assert "host_binding.bind_entry_launch(" in cli_source
+    assert "build_application(run_host=self.bind(runners))" in harness_cli_host
     assert "run_agent_cli_session_host(" not in cli_source
     assert "run_keyword_cli_turns(" not in cli_source
     assert "run_coding_work_channel" in coding_work_source
