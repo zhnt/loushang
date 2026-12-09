@@ -1,13 +1,20 @@
-"""Compatibility binding for an explicitly selected Package Product Worker attempt."""
+"""Test assembly for the legacy explicit Package Product Worker attempt."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from functools import partial
-from typing import Protocol
 from typing import Literal as Literal
+from typing import Protocol
 
-from loushang.harness.sdk_surface import _restore_identity
+from loushang.harness.package_product._posix_worker_journals import (
+    CodingPosixProductWorkerStartGate,
+    CodingWorkerStartGateError,
+)
+from loushang.harness.package_product._worker_product_authority import (
+    _CodingPosixWorkerReceiptCustody,
+    coding_product_worker_session_fingerprint,
+)
 from loushang.harness.transcript.discovery import SessionDiscoveryMetadata
 from loushang.harness.worker import (
     CapabilityWorkerAuthorityV1,
@@ -37,22 +44,15 @@ from loushang.harness.worker._product_attempt_lifecycle import (
     _project_worker_attempt_status as _project_worker_attempt_status,
 )
 from loushang.harness.worker.product_activation import (
-    ProductWorkerActivationAuthorityPort,
-    ProductWorkerActivationPolicyV1,
-    ProductWorkerActivationReceiptV1,
-)
-
-from loushang.harness.worker.product_activation import (
     _POSIX_QUERY_CONTAINED_PROFILE_ID as CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
 )
 from loushang.harness.worker.product_activation import (
     _WINDOWS_LPAC_PROFILE_ID as CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
 )
-
-from ._posix_worker_journals import CodingPosixProductWorkerStartGate, CodingWorkerStartGateError
-from ._worker_product_authority import (
-    _CodingPosixWorkerReceiptCustody,
-    coding_product_worker_session_fingerprint,
+from loushang.harness.worker.product_activation import (
+    ProductWorkerActivationAuthorityPort,
+    ProductWorkerActivationPolicyV1,
+    ProductWorkerActivationReceiptV1,
 )
 
 CODING_PRODUCT_ID = "coding"
@@ -126,7 +126,8 @@ def bind_coding_product_worker_canary(
     containment_launcher_path: str | None = None,
     containment_launcher_sha256: str | None = None,
     containment_profile_sha256: str | None = None,
-    start_gate: CodingPosixProductWorkerStartGate[_CodingPosixWorkerReceiptCustody] | None = None,
+    start_gate: CodingPosixProductWorkerStartGate[_CodingPosixWorkerReceiptCustody]
+    | None = None,
     windows_lpac_plan: _WindowsLpacProductWorkerProfilePlan | None = None,
     windows_platform_imports: tuple[str, ...] | None = None,
     native_provisioning_state_store: object | None = None,
@@ -161,7 +162,9 @@ def _coding_start_gate_types(
     # The platform binding stores the exact gate constructor on the receipt owner.
     if isinstance(authority, _CodingPosixWorkerReceiptCustody):
         gate_type = authority._worker_preparation().start_gate
-        if isinstance(gate_type, type) and issubclass(gate_type, CodingPosixProductWorkerStartGate):
+        if isinstance(gate_type, type) and issubclass(
+            gate_type, CodingPosixProductWorkerStartGate
+        ):
             return gate_type, CodingWorkerStartGateError
     return None, CodingWorkerStartGateError
 
@@ -185,13 +188,3 @@ __all__ = [
     "bind_coding_product_worker_canary",
     "coding_product_worker_session_fingerprint",
 ]
-
-for _value in (
-    CodingProductWorkerCanary,
-    CodingProductWorkerCanaryDomainPort,
-    CodingProductWorkerCanaryError,
-    CodingProductWorkerCleanupPort,
-    CodingProductWorkerRecoveryPort,
-    bind_coding_product_worker_canary,
-):
-    _restore_identity(_value, __name__, "loushang.coding.hosted._worker_canary", set())

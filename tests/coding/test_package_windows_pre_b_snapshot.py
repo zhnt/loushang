@@ -24,45 +24,10 @@ from struct import pack_into
 from time import monotonic
 from unittest.mock import patch
 
-import pytest
-
 import loushang.coding.package.legacy_windows_receipt as windows_receipt_module
 import loushang.coding.package.private_data_windows_backup as windows_backup_module
 import loushang.coding.package.product_backup_types as backup_types_module
-import loushang.harness.plugin_management._installation_root_windows as windows_root_lineage
-import loushang.harness.plugin_management._private_data_backup_windows as windows_archive_action
-import loushang.harness.plugin_management._private_data_expiry_windows as windows_expiry_action
-import loushang.harness.resources.packages._private_tree_windows as windows_deletion_module
-import loushang.harness.resources.packages._private_tree_windows as windows_restore_tree_module
-import loushang.harness.worker.payload._windows_stage_io as windows_payload_io
-from loushang.agent import synthetic_model_transport
-from loushang.ai.event_stream.stream import AssistantMessageEventStream
-from loushang.ai.model import Capabilities, Model
-from loushang.ai.types import AssistantMessage, TextPart, ToolCall, Usage
-from loushang.coding.arch.cache import (
-    ImportFactCache,
-    ImportFactCacheNamespace,
-    ImportFactCacheSnapshot,
-    import_cache_root_id,
-)
-from loushang.coding.cli.package_cutover import _load_cutover_operations
-from loushang.coding.cli.package_cutover import main as cutover_cli_main
-from loushang.coding.cli.package_gc import main as gc_cli_main
-from loushang.coding.cli.package_worker_windows_candidate import (
-    _ACTIONS as windows_worker_candidate_actions,
-)
-from loushang.coding.cli.package_worker_windows_candidate import (
-    main as windows_worker_candidate_main,
-)
-from loushang.coding.cli.plugin_private_data import main as private_data_cli_main
-from loushang.coding.composition.bootstrap import (
-    create_agent_session,
-    create_agent_session_runtime,
-    create_services,
-)
-from loushang.coding.hosted._worker_canary import (
-    CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
-)
+import pytest
 from loushang.coding.package.cutover_backup import inspect_coding_package_cutover_backup
 from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
 from loushang.coding.package.external_worker_wheel import (
@@ -107,9 +72,6 @@ from loushang.coding.package.private_data_backup_records import backup_id, backu
 from loushang.coding.package.private_data_windows_backup import (
     CodingWindowsArchPrivateDataBackupOwner,
 )
-from loushang.coding.package.private_data_windows_backup_client import (
-    open_coding_windows_arch_backup_candidate_client,
-)
 from loushang.coding.package.private_data_windows_confirmation import (
     CodingWindowsArchPrivateDataConfirmationOwner,
 )
@@ -126,13 +88,6 @@ from loushang.coding.package.private_data_windows_preview import (
 from loushang.coding.package.private_data_windows_restore_preview import (
     CodingWindowsArchPrivateDataRestorePreview,
 )
-from loushang.coding.package.product_runtime import (
-    _APPLICATION_OPENING,
-    _SOURCE_CATALOGS,
-    CodingFencedProductApplicationSelection,
-    open_coding_fenced_product_application_owner,
-    open_coding_package_product_state,
-)
 from loushang.coding.package.product_worker_activation_state import (
     open_coding_windows_product_worker_activation_state_store,
 )
@@ -143,26 +98,6 @@ from loushang.coding.package.product_worker_native_approval import (
 from loushang.coding.package.product_worker_opt_in import CodingWorkerOptInJournalError
 from loushang.coding.package.product_worker_opt_in_owner import (
     CodingWorkerProductOptInError,
-)
-from loushang.coding.package.product_worker_ordinary_error import (
-    CodingWorkerOrdinaryBootstrapError,
-)
-from loushang.coding.package.product_worker_policy import (
-    CodingWorkerOptInV1,
-    coding_worker_session_scope_id,
-)
-from loushang.coding.package.product_worker_provider import (
-    CodingWorkerProviderCandidateError,
-    coding_worker_query_capability_provider,
-    prepare_coding_selected_worker_provider_candidate,
-)
-from loushang.coding.package.product_worker_query_consumer import (
-    CODING_WORKER_QUERY_DEFINITION,
-    bind_coding_worker_query_consumer,
-)
-from loushang.coding.package.product_worker_receipt import CodingWorkerReceiptError
-from loushang.coding.package.product_worker_turn_tool import (
-    CODING_WORKER_QUERY_TOOL_NAME,
 )
 from loushang.coding.package.product_worker_windows_activation_state_journal import (
     CodingWindowsWorkerActivationStateJournal,
@@ -222,9 +157,6 @@ from loushang.coding.package.product_worker_windows_payload import (
 from loushang.coding.package.product_worker_windows_provisioning import (
     CodingWindowsProductWorkerProvisioningStateStore,
 )
-from loushang.coding.package.product_worker_windows_receipt import (
-    CodingWindowsWorkerProductReceiptOwner,
-)
 from loushang.coding.package.product_worker_windows_receipt_journal import (
     CodingWindowsWorkerReceiptJournal,
 )
@@ -251,10 +183,78 @@ from loushang.coding.package.product_worker_windows_supervisor_journal import (
 from loushang.coding.plugin_manager.lifecycle import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
+
+import loushang.harness.plugin_management._installation_root_windows as windows_root_lineage
+import loushang.harness.plugin_management._private_data_backup_windows as windows_archive_action
+import loushang.harness.plugin_management._private_data_expiry_windows as windows_expiry_action
+import loushang.harness.resources.packages._private_tree_windows as windows_deletion_module
+import loushang.harness.resources.packages._private_tree_windows as windows_restore_tree_module
+import loushang.harness.worker.payload._windows_stage_io as windows_payload_io
+from loushang.agent import synthetic_model_transport
+from loushang.ai.event_stream.stream import AssistantMessageEventStream
+from loushang.ai.model import Capabilities, Model
+from loushang.ai.types import AssistantMessage, TextPart, ToolCall, Usage
+from loushang.coding.arch.cache import (
+    ImportFactCache,
+    ImportFactCacheNamespace,
+    ImportFactCacheSnapshot,
+    import_cache_root_id,
+)
+from loushang.coding.cli.package_cutover import _load_cutover_operations
+from loushang.coding.cli.package_cutover import main as cutover_cli_main
+from loushang.coding.cli.package_gc import main as gc_cli_main
+from loushang.coding.cli.package_worker_windows_candidate import (
+    _ACTIONS as windows_worker_candidate_actions,
+)
+from loushang.coding.cli.package_worker_windows_candidate import (
+    main as windows_worker_candidate_main,
+)
+from loushang.coding.cli.plugin_private_data import main as private_data_cli_main
+from loushang.coding.composition.bootstrap import (
+    create_agent_session,
+    create_agent_session_runtime,
+    create_services,
+)
+from loushang.coding.package.private_data_windows_backup_client import (
+    open_coding_windows_arch_backup_candidate_client,
+)
+from loushang.coding.package.product_runtime import (
+    _APPLICATION_OPENING,
+    _SOURCE_CATALOGS,
+    CodingFencedProductApplicationSelection,
+    open_coding_fenced_product_application_owner,
+    open_coding_package_product_state,
+)
+from loushang.coding.package.product_worker_ordinary_error import (
+    CodingWorkerOrdinaryBootstrapError,
+)
+from loushang.coding.package.product_worker_policy import (
+    CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
+    CodingWorkerOptInV1,
+    coding_worker_session_scope_id,
+)
+from loushang.coding.package.product_worker_provider import (
+    CodingWorkerProviderCandidateError,
+    coding_worker_query_capability_provider,
+    prepare_coding_selected_worker_provider_candidate,
+)
+from loushang.coding.package.product_worker_query_consumer import (
+    CODING_WORKER_QUERY_DEFINITION,
+    bind_coding_worker_query_consumer,
+)
+from loushang.coding.package.product_worker_receipt import CodingWorkerReceiptError
+from loushang.coding.package.product_worker_turn_tool import (
+    CODING_WORKER_QUERY_TOOL_NAME,
+)
+from loushang.coding.package.product_worker_windows_receipt import (
+    CodingWindowsWorkerProductReceiptOwner,
+)
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.config.agent import SettingsManager
-from loushang.harness.package_product._coding_windows_worker_retirement import _recovery_program
+from loushang.harness.package_product._coding_windows_worker_retirement import (
+    _recovery_program,
+)
 from loushang.harness.package_product.product_gc_executor import (
     PackageProductGcExecutionError,
     PackageProductRootGcCommandV1,
@@ -3901,6 +3901,7 @@ def _assert_windows_worker_retired_history_allows_gc(
     from loushang.coding.package.product_worker_windows_supervisor_base import (
         CodingWindowsWorkerSupervisorSemanticBaseV1,
     )
+
     from loushang.harness.package_product._coding_windows_worker_checkpoint import (
         _HISTORY_COMMANDS,
     )

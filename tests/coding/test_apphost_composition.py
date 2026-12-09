@@ -40,14 +40,14 @@ from loushang.apphost import (
     SessionIdentityEnvelopeV1,
     SessionIdentityProjectionV1,
 )
-from loushang.coding.hosted._worker_canary import (
-    CodingProductWorkerCanaryStatusV1,
-)
 from loushang.harness.worker import (
     ProductWorkerActivationPolicyV1,
     ProductWorkerActivationReceiptV1,
     WorkerHostingActivationV1,
     WorkerSessionOwnerRouter,
+)
+from loushang.harness.worker._coding_canary_status import (
+    CodingProductWorkerCanaryStatusV1,
 )
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationCoordinator,

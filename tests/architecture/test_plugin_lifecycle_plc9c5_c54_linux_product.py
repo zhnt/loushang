@@ -11,7 +11,7 @@ from tests.architecture._source_imports import (
     resolved_imports,
 )
 
-CANARY = Path('src/loushang/harness/package_product/_coding_worker_canary.py')
+CANARY = Path("tests/harness/worker/coding_canary_support.py")
 CANARY_LIFECYCLE = Path("src/loushang/harness/worker/_product_attempt_lifecycle.py")
 APPHOST_PRODUCT = Path('src/loushang/apphost/integrations/_coding_explicit_product.py')
 APPHOST_CANARY = Path('src/loushang/coding/hosted/canary.py')

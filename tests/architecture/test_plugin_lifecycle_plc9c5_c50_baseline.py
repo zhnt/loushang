@@ -34,7 +34,7 @@ HARNESS_ROOT = SOURCE_ROOT / "harness"
 WORKER_ROOT = HARNESS_ROOT / "worker"
 SANDBOX_RUNTIME = HARNESS_ROOT / "sandbox/runtime.py"
 CODING_ROOT = SOURCE_ROOT / "coding"
-CODING_CANARY = HARNESS_ROOT / 'package_product/_coding_worker_canary.py'
+CANARY_FIXTURE = Path("tests/harness/worker/coding_canary_support.py")
 CODING_APPHOST_PRODUCT = CODING_ROOT / 'hosted/product.py'
 CODING_APPHOST_CANARY = CODING_ROOT / 'hosted/canary.py'
 HOSTING_ROOT = SOURCE_ROOT / "hosting"
@@ -60,7 +60,7 @@ MAKEFILE = Path("Makefile")
 
 EXPECTED_CURRENT_SOURCE_PATHS = {
     'src/loushang/coding/composition/bootstrap.py',
-    'src/loushang/harness/package_product/_coding_worker_canary.py',
+    'src/loushang/harness/worker/_product_attempt_lifecycle.py',
     "src/loushang/coding/cli/application.py",
     'src/loushang/coding/session/manager.py',
     "src/loushang/harness/capabilities/component_host.py",
@@ -819,7 +819,8 @@ def test_c50_freezes_dependency_and_native_shape_decisions() -> None:
 def test_c50_guard_transitions_are_exact_through_c54() -> None:
     production_sources = tuple(SOURCE_ROOT.rglob("*.py"))
     source = "\n".join(_read(path) for path in production_sources)
-    assert source.count("def bind_coding_product_worker_canary(") == 1
+    assert "def bind_coding_product_worker_canary(" not in source
+    assert _read(CANARY_FIXTURE).count("def bind_coding_product_worker_canary(") == 1
     c51_source = _read(WORKER_ROOT / "product_activation.py")
     for token in (
         RESERVED_TRANSITION_TOKENS
@@ -828,7 +829,7 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
     ):
         assert token in c51_source
     assert "ProductWorkerNativeProfilePort" in _read(NATIVE_PROFILE_BRIDGE)
-    assert "def bind_coding_product_worker_canary(" in _read(CODING_CANARY)
+    assert "def _bind_product_worker_attempt(" in _read(WORKER_ROOT / "_product_attempt_lifecycle.py")
 
     composition_names = {
         "HostingManagedWorkerSessionAdapter",
@@ -1011,7 +1012,6 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
         - {HARNESS_ROOT / "package_product/_worker_product_authority.py"}
     ) == {
         SANDBOX_RUNTIME,
-        CODING_CANARY,
         HARNESS_ROOT / "cli/worker_candidate.py",
         HARNESS_ROOT / "package_product/product_worker_candidate.py",
         HARNESS_ROOT / "package_product/product_worker_wheel_admission.py",

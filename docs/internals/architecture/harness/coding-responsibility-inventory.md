@@ -129,7 +129,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [_plugins/coding_lsp_default/__init__.py](../../../../src/loushang/coding/_plugins/coding_lsp_default/__init__.py) | C22 | 1 | K | C22 内置 Plugin 内容 | a1c04e3ef742 | 1 | a1c04e3ef742 |
 | [_plugins/coding_lsp_default/definition.py](../../../../src/loushang/coding/_plugins/coding_lsp_default/definition.py) | C22 | 60 | K | C22 内置 Plugin 内容 | 40f1c97219d2 | 60 | 40f1c97219d2 |
 | [_product_capability_plugin_composition.py](../../../../src/loushang/coding/composition/product_capability_plugins.py) | C01 | 781 | M | A213两preparation完整中性capture/lineage/失败close/recheck归原PackageProduct；保领域体/3root入口 | d6b4d65c94c5 | 700 | 036256ea579d |
-| [_product_worker_canary.py](../../../../src/loushang/harness/package_product/_coding_worker_canary.py) | C05 | 1,323 | V | C05 显式 canary 与作者验证入口 | eab63edf23d0 | 854 | f47c7d90b1c9 |
+| [_product_worker_canary.py](../../../../src/loushang/harness/worker/_product_attempt_lifecycle.py) | C05 | 1,323 | V | C05 显式 canary 与作者验证入口 | eab63edf23d0 | 854 | f47c7d90b1c9 |
 | [_resource_catalog_adapter.py](../../../../src/loushang/coding/resources/catalog.py) | C01 | 1,094 | M | C01 启动、Plugin 与资源装配 | 2b8769dc3b26 | 445 | f18b7d57d369 |
 | `_resource_catalog_shadow.py` | C01 | 52 | C | C01 启动、Plugin 与资源装配 | e859f501846e | 52 | e859f501846e |
 | [_resume_cleanup.py](../../../../src/loushang/coding/resume/_cleanup.py) | C03 | 54 | M | C03 Resume 与 SessionManager | 03dd4945aceb | 54 | 03dd4945aceb |

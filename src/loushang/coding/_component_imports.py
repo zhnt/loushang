@@ -30,6 +30,20 @@ _ROUTES = {
 }
 
 
+_WORKER_CANARY_VALUES = SdkModuleFacade.with_compatibility_imports(
+    "Historical readiness and fingerprint values for the Worker canary.",
+    (
+        ("loushang.harness.worker._coding_canary_status",
+         ("CODING_PRODUCT_WORKER_CANARY_VERSION", "CodingProductWorkerCanaryStatusV1"),
+         ("CodingWorkerCanaryReadiness",)),
+        ("loushang.harness.package_product._worker_product_authority",
+         ("coding_product_worker_session_fingerprint",), ()),
+        ("loushang.coding.package.product_worker_policy",
+         ("CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID", "CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID"), ()),
+    ),
+)
+
+
 def install() -> SdkModuleImports:
     return install_sdk_module_imports(
         "loushang.coding",
@@ -37,6 +51,8 @@ def install() -> SdkModuleImports:
         source_aliases=_SOURCE_ALIASES,
         bootstrap_marker="_coding_import_bootstrap",
         facades={
+            "loushang.coding._product_worker_canary": _WORKER_CANARY_VALUES,
+            "loushang.coding.hosted._worker_canary": _WORKER_CANARY_VALUES,
             **{f"loushang.coding.package.{name}": facade for name, facade in PACKAGE_FACADES.items()},
             "loushang.coding.plugin_manager.lifecycle": PLUGIN_LIFECYCLE_FACADE,
             "loushang.coding.adapters._goal_store": SdkModuleFacade.from_owner(

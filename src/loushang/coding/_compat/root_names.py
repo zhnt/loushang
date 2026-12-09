@@ -171,8 +171,6 @@ _RESUME_ALIASES = {
 }
 
 ALIASES = {
-    'loushang.coding._product_worker_canary': 'loushang.harness.package_product._coding_worker_canary',
-    'loushang.coding.hosted._worker_canary': 'loushang.harness.package_product._coding_worker_canary',
     **{
         f"loushang.coding.lsp.{name}": f"loushang.harness.workspace.process._lsp_{name}"
         for name in (
