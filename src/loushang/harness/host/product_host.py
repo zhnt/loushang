@@ -13,7 +13,7 @@ import asyncio
 import inspect
 import io
 import sys
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import (
@@ -418,7 +418,9 @@ async def run_product_console_entry(
     return await load_runner()(argv)
 
 
-def run_product_console_main(argv: _ConsoleArgv | None, *, run: _ConsoleRunner) -> int:
+def run_product_console_main(
+    argv: _ConsoleArgv | None, *, run: Callable[[_ConsoleArgv], Coroutine[Any, Any, int]],
+) -> int:
     """Run the process entry and report an interrupted Product command consistently."""
     try:
         return asyncio.run(run(sys.argv[1:] if argv is None else argv))
