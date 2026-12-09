@@ -1419,6 +1419,10 @@ class _SessionGoalLifetime:
         self._ordinary_session = False
         self._ordinary_transport: StreamFn | None = None
         self.session_id = ""
+        self._session = cast("AgentProductSession", None)
+        self._policy = cast("_SessionGoalPolicy", None)
+        self._work = cast("WorkRuntime", None)
+        self._session_work = None
         self._sdk = None
         self._model_planning = False
         self._allowance: PlanningModelAllowance | None = None
@@ -1440,6 +1444,15 @@ class _SessionGoalLifetime:
         self._coordinator: SessionGoalCoordinator | None = None
         self._dependents_released = False
         self._verification_executor: VerificationExecutor | ScopedVerificationWork
+
+    @classmethod
+    def _stage_goal(
+        cls, workspace: Path, data_root: Path, *, profile: RepositoryGoalProfile | None,
+    ) -> Self:
+        """Choose the Goal policy before attaching a runtime or opening its journal."""
+        owner = cls(workspace, data_root)
+        owner._profile = profile
+        return owner
 
     async def _dispose_bound_goal_session(self) -> None:
         assert self._sdk is not None
@@ -1484,9 +1497,8 @@ class _SessionGoalLifetime:
         if model_planning and (stream_fn is not None or session_id is not None):
             raise GoalError("model planning requires a fresh Session and the standard AI stream")
 
-        owner = cls(workspace.resolve(), data_root.resolve())
+        owner = cls._stage_goal(workspace.resolve(), data_root.resolve(), profile=profile)
         owner._model_planning = model_planning
-        owner._profile = profile
         additional_tool_policy = tool_policy
         async with owner._guard_goal_construction(assembly.construction_error):
             planning_tool_policy = None
@@ -1559,12 +1571,14 @@ class _SessionGoalLifetime:
             raise GoalError("current Session Goal requires a persistent Transcript")
         directory = Path(manager.get_session_dir()).resolve()
         delegate = cls._read_ordinary_goal_transport(session)
-        owner = cls(Path(manager.get_cwd()).resolve(), resolve_session_blob_data_root(directory))
+        owner = cls._stage_goal(
+            Path(manager.get_cwd()).resolve(), resolve_session_blob_data_root(directory),
+            profile=profile,
+        )
         owner._journal_directory = directory
         owner._ordinary_session = True
         owner._session, owner.session_id = session, session.session_id
         owner._model_planning = True
-        owner._profile = profile
         owner._ordinary_transport = delegate
         owner._allowance = allowance_type.from_stream(
             delegate, total_limit=max_model_calls, max_output_tokens=max_output_tokens,

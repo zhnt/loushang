@@ -11,7 +11,6 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import partial
 from pathlib import Path
-from typing import Any
 
 from loushang.coding import create_agent_session_runtime
 from loushang.coding.adapters._goal_calculator import (
@@ -64,7 +63,6 @@ from loushang.harnesswork.integrations.goal_store import (
 from loushang.harnesswork.integrations.goal_store import (
     open_goal_transcript_reader as _open_goal_transcript_reader,
 )
-from loushang.harnesswork.integrations.session import SessionWorkRuntime
 from loushang.harnesswork.integrations.session_goal import (
     SessionGoalExecutionProfile,
     _GoalSessionAssembly,
@@ -204,13 +202,6 @@ class CodingGoal(_SessionGoalLifetime):
             tool_policy_evaluator=tool_policy_evaluator, model_planning=model_planning,
             transcript_retained_until=transcript_retained_until,
         )
-
-    def __init__(self, workspace: Path, data_root: Path):
-        super().__init__(workspace, data_root)
-        self._session: Any = None
-        self._policy: Any = None
-        self._work: Any = None
-        self._session_work: SessionWorkRuntime | None = None
 
     async def query(self, goal_id: str) -> CodingGoalView:
         return await self._observe_goal(goal_id, make_view=CodingGoalView)

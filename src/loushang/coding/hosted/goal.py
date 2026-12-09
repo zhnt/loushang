@@ -36,13 +36,16 @@ class CodingHostedGoalSessionV1(
 
             config = setup.config
             assert isinstance(config, CodingHostedRepositoryGoalV1) and config.reviewer is not None
-            goal: CodingGoal = _RepositoryGoal(config.workspace, config.data_root)
-            goal._profile = setup.repository
+            goal: CodingGoal = _RepositoryGoal._stage_goal(
+                config.workspace, config.data_root, profile=setup.repository,
+            )
             closeout = _HostedGoalCloseout(
                 setup.repository.task, config.reviewer, config.reviewer_id, REPOSITORY_REVIEW,
             )
         else:
-            goal = CodingGoal(setup.config.workspace, setup.config.data_root)
+            goal = CodingGoal._stage_goal(
+                setup.config.workspace, setup.config.data_root, profile=None,
+            )
             closeout = None
         self._bind_scoped_goal(
             goal, read_limits=lambda: (setup.config, setup.profile_id),
