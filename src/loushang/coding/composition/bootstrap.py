@@ -281,16 +281,6 @@ def audit_cwd_bound_services(
     )
 
 
-def _canonical_coding_composition_set(
-    plan: CodingCompositionSetPlan | None,
-) -> CodingCompositionSetPlan:
-    if plan is None:
-        return resolve_coding_composition_set()
-    return _COMPOSITION_STARTUP.require_canonical_plan(
-        plan, plan_type=CodingCompositionSetPlan, resolve=resolve_coding_composition_set,
-    )
-
-
 def _resolve_coding_kernel_prompt(plan: CodingCompositionSetPlan) -> str:
     if plan.kernel_prompt_revision != CODING_KERNEL_PROMPT_REVISION:
         raise ValueError("Unsupported Coding Kernel Prompt revision")
@@ -316,6 +306,15 @@ _PACKAGE_STARTUP = PackageStartupProfile(
     worker_failure=lambda reason: CodingWorkerOrdinaryBootstrapError(f"coding_worker_{reason}"),
     legacy_conflict=_package_product_legacy_conflict,
     composition_evidence=_COMPOSITION_STARTUP,
+    product_label="Coding", empty_set_id="coding-minimal", standard_set_id="coding-standard",
+    composition_type=CodingCompositionSetPlan,
+    resolve_composition=resolve_coding_composition_set,
+    infer_current=infer_coding_composition_set,
+    resolve_kernel_prompt=_resolve_coding_kernel_prompt,
+    capability_bindings=tuple(
+        (spec.plugin_id, spec.capability.capability_id) for spec in CODING_CAPABILITY_PLUGIN_SPECS
+    ),
+    read_mount=coding_capability_mount_mode,
     settings_changed=(
         "Coding composition settings changed before Session startup; retry with the current settings"
     ),
@@ -382,11 +381,10 @@ def _create_agent_session(
             session_manager, resume, worker_selected=worker_selected,
         ),
         resume=resume,
-        read_composition=lambda: _canonical_coding_composition_set(composition_set),
+        composition_plan=composition_set,
         composition_explicit=composition_set_explicit,
-        resolve_composition=resolve_coding_composition_set,
         services=services, load_services=create_services,
-        infer_current=infer_coding_composition_set if composition_choice_from_cli else None,
+        composition_choice_from_cli=composition_choice_from_cli,
         bind_composition=session_manager.bind_new_composition_plan,
         require_resume=None if resume is None else partial(resume.require, session_manager),
         source_policy=lambda: canonical_coding_resource_catalog_source_policy(resource_catalog_source_policy),
@@ -394,12 +392,6 @@ def _create_agent_session(
             lambda: canonical_coding_agent_invocation_product_profile(invocation_product_profile)
             if invocation_product_profile is not None else None
         ),
-        resolve_kernel_prompt=_resolve_coding_kernel_prompt,
-        capability_bindings=(
-            (spec.plugin_id, spec.capability.capability_id) for spec in CODING_CAPABILITY_PLUGIN_SPECS
-        ),
-        read_mount=coding_capability_mount_mode,
-        product_label="Coding", empty_set_id="coding-minimal", standard_set_id="coding-standard",
         authority=StartupWorkspaceAuthority(
             writable_workspace=sandbox_workspace_writable,
             delegated_execution_profile=delegated_execution_profile,
@@ -567,7 +559,7 @@ async def _create_resume_agent_session(
 
     return await _CodingResumeBootstrapAdmission.construct_candidate(
         session_manager, attempt_id=attempt_id,
-        resolve_composition=lambda: _canonical_coding_composition_set(composition_set),
+        resolve_composition=partial(_PACKAGE_STARTUP.canonical_plan, composition_set),
         current_admission=require_current_admission,
         admit_factory=partial(
             CodingFencedProductApplicationSelection.bind_resume_factory,
@@ -777,7 +769,7 @@ def _create_agent_session_runtime(
         require_invocation_profile=canonical_coding_agent_invocation_product_profile,
         resource_catalog_source_policy=resource_catalog_source_policy,
         sandbox_workspace_writable=sandbox_workspace_writable,
-        resolve_composition=lambda: _canonical_coding_composition_set(composition_set),
+        resolve_composition=partial(_PACKAGE_STARTUP.canonical_plan, composition_set),
         lsp_definitions=lsp_definitions, lsp_baseline_environment=lsp_baseline_environment,
         diagnostics_for=lambda fixed_services: fixed_services.diagnostics_service,
         persist=persist, use_owned_transcripts=lambda: sys.platform == "linux", platform_home=resolve_platform_home,

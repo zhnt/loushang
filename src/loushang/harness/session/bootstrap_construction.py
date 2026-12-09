@@ -2472,7 +2472,7 @@ class AdmittedWorkspaceStartup(
 
 
 @dataclass(frozen=True, slots=True)
-class PackageStartupProfile(Generic[_CatalogPolicyT]):
+class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
     """Admit the Package route and its authority before reading Plugin inputs."""
 
     base_plugin_id: str
@@ -2483,6 +2483,22 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
     legacy_conflict: Callable[[], Exception]
     composition_evidence: CompositionStartupEvidence
     settings_changed: str
+    product_label: str
+    empty_set_id: str
+    standard_set_id: str
+    composition_type: type[_StartupCompositionT]
+    resolve_composition: Callable[[str], _StartupCompositionT]
+    infer_current: Callable[[Mapping[str, CapabilityMountMode]], str]
+    resolve_kernel_prompt: Callable[[_StartupCompositionT], str]
+    capability_bindings: tuple[tuple[str, str], ...]
+    read_mount: Callable[[SettingsManager, str], CapabilityMountMode]
+
+    def canonical_plan(self, plan: _StartupCompositionT | None) -> _StartupCompositionT:
+        if plan is None:
+            return self.resolve_composition(self.standard_set_id)
+        return self.composition_evidence.require_canonical_plan(
+            plan, plan_type=self.composition_type, resolve=self.resolve_composition,
+        )
 
     @staticmethod
     def _require_catalog_request_shape(request: object) -> None:
@@ -2524,22 +2540,15 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
         *,
         verify_startup: Callable[[bool], None],
         resume: _ResumeStartupParticipation | None,
-        read_composition: Callable[[], _StartupCompositionT],
+        composition_plan: _StartupCompositionT | None,
         composition_explicit: bool,
-        resolve_composition: Callable[[str], _StartupCompositionT],
         services: BootstrapServices | None,
         load_services: Callable[[], BootstrapServices],
-        infer_current: Callable[[Mapping[str, CapabilityMountMode]], str] | None,
+        composition_choice_from_cli: bool,
         bind_composition: Callable[[_StartupCompositionT], _StartupCompositionT],
         require_resume: Callable[[_StartupCompositionT], _StartupCompositionT] | None,
         source_policy: Callable[[], _CatalogPolicyT],
         invocation_profile: Callable[[], _StartupInvocationT | None],
-        resolve_kernel_prompt: Callable[[_StartupCompositionT], str],
-        capability_bindings: Iterable[tuple[str, str]],
-        read_mount: Callable[[SettingsManager, str], CapabilityMountMode],
-        product_label: str,
-        empty_set_id: str,
-        standard_set_id: str,
         authority: StartupWorkspaceAuthority,
         factory: PackageProductRuntimeFactoryPort | None,
         worker_plugin_id: str | None,
@@ -2557,25 +2566,27 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
         policy = source_policy()
         tools_mode = normalize_no_tools(agent_inputs["no_tools"])
         composition, workspace_services = self.composition_evidence.prepare_workspace_startup_choice(
-            transcript, read_composition, explicit=composition_explicit, resolve=resolve_composition,
-            services=services, load_services=load_services, infer_current=infer_current,
+            transcript, partial(self.canonical_plan, composition_plan), explicit=composition_explicit,
+            resolve=self.resolve_composition,
+            services=services, load_services=load_services,
+            infer_current=self.infer_current if composition_choice_from_cli else None,
             settings_changed=self.settings_changed, bind=bind_composition, require_resume=require_resume,
         )
         invocation = invocation_profile()
         self._require_catalog_request_policy(
             custom_composition, source_policy=policy, composition_set_id=composition.set_id,
-            workspace_writable=authority.writable_workspace, invocation=invocation, product_label=product_label,
+            workspace_writable=authority.writable_workspace, invocation=invocation, product_label=self.product_label,
         )
-        kernel_prompt = resolve_kernel_prompt(composition)
+        kernel_prompt = self.resolve_kernel_prompt(composition)
         host = LocalHostEnvironmentProbe().detect()
         requested_plugins = frozenset(request.plugin_id for request in composition.plugin_requests)
-        if factory is not None and composition.set_id == empty_set_id and policy == self.standard_catalog:
+        if factory is not None and composition.set_id == self.empty_set_id and policy == self.standard_catalog:
             policy = self.empty_product_catalog
         with_base = factory is not None and self.base_plugin_id in requested_plugins
         worker = _OrdinaryWorkerStartup.admit(
             plugin_id=worker_plugin_id, query_tool=worker_query_tool,
             platform=platform, architecture=host.architecture,
-            standard_composition=composition.set_id == standard_set_id, no_tools=tools_mode, product_base_requested=with_base, factory=factory,
+            standard_composition=composition.set_id == self.standard_set_id, no_tools=tools_mode, product_base_requested=with_base, factory=factory,
             allowed_factory_types=self.worker_factories, transcript=transcript,
             failure=self.worker_failure,
         )
@@ -2602,7 +2613,7 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
             worker, legacy_disabled, factory, legacy_materializer, custom_composition,
         )
         mounts = WorkspaceCapabilityMounts.read(
-            capability_bindings, partial(read_mount, workspace_services.settings_manager),
+            self.capability_bindings, partial(self.read_mount, workspace_services.settings_manager),
         )
         return AdmittedWorkspaceStartup(
             packages, composition, invocation, workspace_services, host, tools_mode, kernel_prompt, mounts,
