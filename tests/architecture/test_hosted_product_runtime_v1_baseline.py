@@ -793,7 +793,19 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
             if path.name in {"method.py", "goal.py"} else set()
         )
     }
-    assert reverse_apphost_consumers - optional_execution_consumers - optional_work == {
+    installed_canary = {
+        path for path in reverse_apphost_consumers
+        if path == Path("src/loushang/coding/cli/apphost.py")
+        and {
+            name for name in resolved_imports(path)
+            if name == "loushang.apphost" or name.startswith("loushang.apphost.")
+        } <= {
+            "loushang.apphost.integrations._coding_explicit_canary",
+            "loushang.apphost.integrations._coding_explicit_canary.CodingAppHostCanaryRequestV1",
+            "loushang.apphost.integrations._coding_explicit_canary.run_coding_apphost_canary",
+        }
+    }
+    assert reverse_apphost_consumers - optional_execution_consumers - optional_work - installed_canary == {
         # G1: desktop composition over the existing managed lifecycle owners.
         Path('src/loushang/coding/hosted/managed/service.py'),
         Path('src/loushang/coding/hosted/macos_service.py'),
