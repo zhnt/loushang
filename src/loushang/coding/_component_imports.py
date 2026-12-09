@@ -39,6 +39,29 @@ def install() -> SdkModuleImports:
         facades={
             **{f"loushang.coding.package.{name}": facade for name, facade in PACKAGE_FACADES.items()},
             "loushang.coding.plugin_manager.lifecycle": PLUGIN_LIFECYCLE_FACADE,
+            "loushang.coding.adapters._goal_store": SdkModuleFacade.from_owner(
+                "Compatibility imports for the shared Goal store.",
+                "loushang.harnesswork.integrations.goal_store",
+                ("_GOAL_STORE_OWNER_ID", "GoalJournal", "goal_journal_path",
+                 "is_goal_journal_filename", "open_goal_transcript_reader"),
+                exports=("GoalJournal", "goal_journal_path", "is_goal_journal_filename",
+                         "open_goal_transcript_reader"),
+                postponed_annotations=True,
+            ),
+            "loushang.coding.session.continuity": SdkModuleFacade.from_owner(
+                "Coding SDK names for Harness Continuity.",
+                "loushang.harness.session._coding_continuity_lifetime",
+                ("CODING_CONTINUITY_IMPLEMENTATION", "CODING_CONTINUITY_IMPLEMENTATION_VERSION",
+                 "CODING_CONTINUITY_PROVIDER_ID", "CODING_EXPERIENCE_ID",
+                 "CodingContinuityComposition", "CodingContinuityActivationBridge",
+                 "CodingContinuityProvider", "ConflictedContinuityTargetError",
+                 "StaleContinuityTargetError", "bind_coding_continuity",
+                 "bind_coding_plugin_continuity", "get_coding_continuity_composition",
+                 "resolve_coding_continuity_history_source", "shutdown_coding_continuity",
+                 "supports_coding_continuity_secure_staging"),
+                compatibility_names=("CodingContinuityRuntimePort", "CodingPreparedSessionOperation",
+                                     "_CodingContinuityBindingReservation"),
+            ),
             "loushang.coding.resume.history": SdkModuleFacade.with_compatibility_imports(
                 "Compatibility imports for the historical transcript readers.",
                 (("loushang.harness.session._coding_resume_history", (
