@@ -94,7 +94,6 @@ _INSTALLED_FOREGROUND: _InstalledForegroundPreparation[
     make_candidate_validator=lambda: CodingHostedCandidateValidatorV1(),
     load_session_factory=lambda: CodingRealHostedSessionFactoryV1,
     load_services_factory=lambda: create_hosted_services,
-    workspace_environment=lambda workspaces: workspaces.runtime_workspace,
     load_default_execution=_load_coding_execution_factory,
     make_shutdown_budget=lambda: AppHostShutdownBudgetV1(10.0, 5.0),
     make_request=CodingForegroundHostedApplicationRequestV1,

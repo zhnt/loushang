@@ -1993,10 +1993,10 @@ class _WorkspaceSessionCatalogPort(SessionIdentityCatalogPortV1, Protocol):
 WorkspaceCatalogT = TypeVar("WorkspaceCatalogT", bound=_WorkspaceSessionCatalogPort)
 
 
-_WorkspaceRuntimeT = TypeVar("_WorkspaceRuntimeT")
+_WorkspaceRuntimeT = TypeVar("_WorkspaceRuntimeT", bound=HostedWorkspace)
 
 
-class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScopeT]):
+class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScopeT, _WorkspaceRuntimeT]):
     """Coordinate workspace registration and retained transcript catalogs.
 
     Products supply the concrete catalog and scope factories.
@@ -2016,6 +2016,8 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
     _native_catalog_factory: Callable[[tuple[_HostedScopeT, ...]], WorkspaceCatalogT]
     _managed_catalog_factory: Callable[..., WorkspaceCatalogT]
     _open_workspace_services: Callable[[Path | None], BootstrapServices]
+    _runtime_workspace_type: type[_WorkspaceRuntimeT]
+    _runtime_workspace_error: ClassVar[type[Exception]]
 
     def __init__(
         self, registry: HostWorkspaceRegistryPort, session_root: Path, store_state_root: Path,
@@ -2102,19 +2104,7 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
             and os.path.lexists(TranscriptStoreAdmission(root, state_root=self._state).witness_root)
         )
 
-    def _capture_runtime_workspace(
-        self,
-        scope: CanonicalTranscriptScope,
-        *,
-        construct: Callable[
-            [
-                Path, Path, Path | None, Path | None, tuple[Path, ...], tuple[Path, ...],
-                Callable[[], tuple[Path, ...]], Callable[[], Path | None],
-            ],
-            _WorkspaceRuntimeT,
-        ],
-        unavailable: type[Exception],
-    ) -> _WorkspaceRuntimeT:
+    def runtime_workspace(self, scope: _HostedScopeT) -> _WorkspaceRuntimeT:
         """Resolve the admitted scope and freeze the workspace paths before handoff."""
         workspace = next(
             (
@@ -2124,7 +2114,7 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
             None,
         )
         if workspace is None:
-            raise unavailable()
+            raise self._runtime_workspace_error()
         paths = capture_workspace_runtime_paths(self.registry, workspace)
         legacy_origin = next(iter(workspace.legacy_origins), None)
         anchor_id = workspace.id
@@ -2136,7 +2126,7 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
         private_roots = tuple(
             path for path in (self._root, self._state, anchor.parent.parent) if path.is_dir()
         )
-        return construct(
+        return type(self)._runtime_workspace_type(
             paths.project_cwd or anchor, anchor, legacy_origin, paths.project_cwd,
             paths.roots, private_roots, paths.current_roots, paths.current_default,
         )

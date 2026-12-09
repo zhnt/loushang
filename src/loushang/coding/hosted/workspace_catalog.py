@@ -17,7 +17,9 @@ from loushang.coding.hosted_workspace import CodingHostedWorkspace
 
 
 class CodingWorkspaceCatalog(
-    _WorkspaceTranscriptCatalogMethods[CodingHostedSessionCatalogV1, CodingHostedScopeV1]
+    _WorkspaceTranscriptCatalogMethods[
+        CodingHostedSessionCatalogV1, CodingHostedScopeV1, CodingHostedWorkspace,
+    ]
 ):
     """One AppHost identity catalog, with independently owned transcript stores.
 
@@ -31,9 +33,5 @@ class CodingWorkspaceCatalog(
     _native_catalog_factory = CodingHostedSessionCatalogV1
     _managed_catalog_factory = CodingManagedSessionCatalogV1
     _open_workspace_services = staticmethod(create_hosted_services)
-
-    def runtime_workspace(self, scope: CodingHostedScopeV1) -> CodingHostedWorkspace:
-        """Materialize a default and freeze the approved target identities."""
-        return self._capture_runtime_workspace(
-            scope, construct=CodingHostedWorkspace, unavailable=CodingHostedCatalogError,
-        )
+    _runtime_workspace_type = CodingHostedWorkspace
+    _runtime_workspace_error = CodingHostedCatalogError

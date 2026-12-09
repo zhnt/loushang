@@ -9,7 +9,7 @@ from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from secrets import token_hex
-from typing import TYPE_CHECKING, Generic, Literal, Protocol, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Generic, Literal, Protocol, Self, TypeVar, cast
 
 from loushang.appservice import HostedSessionPortV1, HostedSessionResolverV1
 from loushang.appservice.discovery_ports import (
@@ -138,6 +138,8 @@ def _foreground_discovery_scopes(
 
 
 class _LoadableForegroundWorkspaceCatalog(HostedWorkspacePort, Protocol):
+    def runtime_workspace(self, scope: Any) -> object: ...
+
     async def load(self) -> None: ...
 
     @classmethod
@@ -221,7 +223,6 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
     make_candidate_validator: Callable[[], ProductCandidateValidatorV1]
     load_session_factory: Callable[[], Callable[..., object]]
     load_services_factory: Callable[[], Callable[..., object]]
-    workspace_environment: Callable[[_WorkspaceCatalogT], Callable[..., object]]
     load_default_execution: Callable[[], _ExecutionFactory]
     make_shutdown_budget: Callable[[], AppHostShutdownBudgetV1]
     make_request: Callable[..., _InstalledRequestT]
@@ -287,7 +288,7 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
             admitted_scopes=admitted_scopes,
             session_factory=self.load_session_factory()(
                 services_factory=self.load_services_factory(),
-                workspace_environment=self.workspace_environment(workspaces) if workspaces is not None else None,
+                workspace_environment=workspaces.runtime_workspace if workspaces is not None else None,
                 model=model,
                 stream_fn=stream_fn,
                 tools=tools,
