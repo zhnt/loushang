@@ -74,9 +74,6 @@ from loushang.coding.domain import (
 from loushang.coding.package.product_cli import (
     CODING_FENCED_CLI_ROUTES,
 )
-from loushang.coding.package.product_runtime import (
-    _FRESH_INPUTS,
-)
 from loushang.coding.package.worker_tool_identity import (
     CODING_WORKER_QUERY_TOOL_NAME,
 )
@@ -150,9 +147,6 @@ from loushang.harness.cli.application import (
     run_standalone_plugin_management,
 )
 from loushang.harness.cli.host_operations import run_agent_cli_pre_runtime_operations
-from loushang.harness.cli.package_lifecycle import (
-    require_fenced_or_fresh_package_workspace,
-)
 from loushang.harness.cli.parser import (
     RootCommandRoute,
     package_mutation_option_requested,
@@ -162,10 +156,6 @@ from loushang.harness.cli.session_resolution import (
 )
 from loushang.harness.host.product_host import ProductHostLifecycle
 from loushang.harness.host.rpc import run_rpc_host
-from loushang.harness.package_product._coding_package_layout import (
-    coding_fenced_product_exists,
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.harness.policy_engine import PolicyEngine
 from loushang.harness.session._coding_continuity_lifetime import (
     shutdown_coding_continuity,
@@ -405,10 +395,7 @@ async def run_cli(
         reject_usage=_reject_removed_legacy_resource_input, parse_args=_parse_application_args,
         package_mutation_requested=package_mutation_option_requested,
         require_package_workspace=partial(
-            require_fenced_or_fresh_package_workspace, services=services,
-            resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
-            is_fenced=coding_fenced_product_exists,
-            require_fresh=_FRESH_INPUTS.require_unopened,
+            CODING_FENCED_CLI_ROUTES.require_workspace, services=services,
         ),
         management_requested=plugin_management_option_requested, management_help=help_text,
         run_management=partial(
@@ -469,8 +456,6 @@ def _coding_state_preparation_ports(
 _run_coding_pre_runtime_operation = partial(
     run_agent_cli_pre_runtime_operations,
     open_plugin_management=build_coding_plugin_management_cli_read_binding,
-    resolve_package_layout=resolve_coding_plugin_lifecycle_state_layout,
-    package_fenced=coding_fenced_product_exists,
     package_routes=CODING_FENCED_CLI_ROUTES,
     format_error=_format_cli_error,
 )

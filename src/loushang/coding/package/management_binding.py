@@ -24,9 +24,6 @@ from loushang.harness.package_product._coding_product_state import (
     open_coding_package_product_state,
 )
 from loushang.harness.plugin_management import PluginBackupRetentionProjectionSourcePort
-from loushang.harness.plugin_management.desired_command import (
-    PluginDesiredCommandAuthorityV1,
-)
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
@@ -43,10 +40,6 @@ _coding_cli_profile = partial(
     actor_id=CODING_CLI_MANAGEMENT_ACTOR_ID,
     policy_revision=CODING_CLI_MANAGEMENT_POLICY_REVISION,
 )
-
-
-def _coding_cli_desired_authority(scope_id: str) -> PluginDesiredCommandAuthorityV1:
-    return _coding_cli_profile(scope_id=scope_id).desired_authority()
 
 
 @dataclass(frozen=True, slots=True)

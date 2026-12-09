@@ -50,6 +50,7 @@ from loushang.harness.workspace.paths import require_workspace_directory
 
 if TYPE_CHECKING:
     from loushang.harness.cli.agent_args import AgentCliArgs
+    from loushang.harness.cli.plugin_management import PluginManagementCliProfile
     from loushang.harness.config.agent import SettingsManager
     from loushang.harness.package_product._application_runtime import (
         FencedOrdinaryProductApplication,
@@ -1093,26 +1094,6 @@ def preflight_product_package_wheels(
     return None
 
 
-def require_fenced_or_fresh_package_workspace(
-    workspace: Path,
-    *,
-    services: object | None,
-    resolve_layout: Callable[[Path], _FencedCliLayoutT],
-    is_fenced: Callable[[_FencedCliLayoutT], bool],
-    require_fresh: Callable[..., None],
-) -> None:
-    """Keep Wheel preflight read-only until the Product admits its storage."""
-    from loushang.harness.config.agent import SettingsManager
-
-    layout = resolve_layout(workspace)
-    if not is_fenced(layout):
-        settings = getattr(services, "settings_manager", None)
-        require_fresh(
-            layout, workspace=workspace,
-            settings_manager=settings if isinstance(settings, SettingsManager) else None,
-        )
-
-
 def accepts_fenced_package_cli_scope(action: str, scope: str, stderr: TextIO) -> bool:
     """An explicitly fenced CLI operation is scoped to its Product workspace."""
     if scope == "project":
@@ -1398,6 +1379,10 @@ def run_fenced_package_removals(
 _FencedCliLayoutT = TypeVar("_FencedCliLayoutT", bound="_FreshWorkspaceLayout")
 
 
+class _PackageManagementProfile(Protocol):
+    def __call__(self, *, scope_id: str) -> PluginManagementCliProfile: ...
+
+
 @dataclass(frozen=True, slots=True)
 class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
     """Bind one-shot CLI operations to an existing fenced Product owner."""
@@ -1405,7 +1390,9 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
     product_id: str
     product_bootstrap: FreshProductBootstrap[_FencedCliLayoutT, Any, Any]
     open_management: Callable[[_FencedCliLayoutT], FencedProductManagementApplication]
-    removal_authority: Callable[[str], PluginDesiredCommandAuthorityV1]
+    resolve_layout: Callable[[Path], _FencedCliLayoutT]
+    is_fenced: Callable[[_FencedCliLayoutT], bool]
+    management_profile: _PackageManagementProfile
     operation_prefix: str
     runtime_prefix: str
     removal_namespace: str
@@ -1414,18 +1401,29 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
     repair_program: str
     gc_program: str
 
+    def require_workspace(self, workspace: Path, *, services: object | None) -> None:
+        """Keep Wheel preflight read-only until the Product admits its storage."""
+        from loushang.harness.config.agent import SettingsManager
+
+        layout = self.resolve_layout(workspace)
+        if not self.is_fenced(layout):
+            settings = getattr(services, "settings_manager", None)
+            self.product_bootstrap.cutover.inputs.require_unopened(
+                layout, workspace=workspace,
+                settings_manager=settings if isinstance(settings, SettingsManager) else None,
+            )
+
     def run_selected(
         self,
         layout: _FencedCliLayoutT,
         args: AgentCliArgs,
         *,
-        is_fenced: Callable[[_FencedCliLayoutT], bool],
         workspace: Path,
         stdout: TextIO,
         stderr: TextIO,
     ) -> int | None:
         """Dispatch a selected fenced mutation before Session startup."""
-        if not is_fenced(layout):
+        if not self.is_fenced(layout):
             return None
         changes: tuple[tuple[Literal["install", "update"], tuple[str, ...]], ...] = (
             ("install", args.install_packages),
@@ -1473,7 +1471,7 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
         return run_fenced_package_removals(
             plugin_ids,
             application=self.open_management(layout),
-            authority=self.removal_authority(layout.scope_id),
+            authority=self.management_profile(scope_id=layout.scope_id).desired_authority(),
             max_attempts=self.removal_max_attempts,
             operation_id_for_revision=partial(self.removal_operation_id, layout.scope_id),
             output=self.output(workspace, stdout, stderr),

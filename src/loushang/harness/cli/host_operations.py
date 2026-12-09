@@ -188,14 +188,12 @@ async def run_agent_cli_pre_runtime_operations(
     context: AgentCliStatePreparationContext[_OperationArgsT],
     *,
     open_plugin_management: Callable[[Path, object | None], PluginManagementCliBinding],
-    resolve_package_layout: Callable[[Path], _FencedCliLayoutT],
-    package_fenced: Callable[[_FencedCliLayoutT], bool],
     package_routes: FencedPackageCliRoutes[_FencedCliLayoutT],
     workflow_runner: WorkflowCliRunner,
     format_error: Callable[[BaseException], str] = str,
 ) -> int | None:
     """Dispatch one-shot operations before acquiring a Session runtime."""
-    layout = resolve_package_layout(context.project_root)
+    layout = package_routes.resolve_layout(context.project_root)
     args = context.args
     if args.list_plugins and args.export is None:
         try:
@@ -208,7 +206,7 @@ async def run_agent_cli_pre_runtime_operations(
             context.stderr.write(f"Error: {error}\n")
             return 1
     package_result = package_routes.run_selected(
-        layout, args, is_fenced=package_fenced, workspace=context.project_root,
+        layout, args, workspace=context.project_root,
         stdout=context.stdout, stderr=context.stderr,
     )
     if package_result is not None:

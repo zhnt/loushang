@@ -6,11 +6,13 @@ from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.harness.cli.package_lifecycle import FencedPackageCliRoutes
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
+    resolve_coding_plugin_lifecycle_state_layout,
 )
 
 from .management_binding import (
-    _coding_cli_desired_authority,
+    _coding_cli_profile,
     _ProductCliOwner,
+    coding_fenced_product_exists,
 )
 from .product_runtime import _FRESH_BOOTSTRAP
 
@@ -23,7 +25,9 @@ CODING_FENCED_CLI_ROUTES: FencedPackageCliRoutes[CodingPluginLifecycleStateLayou
     product_id=CODING_PRODUCT_ID,
     product_bootstrap=_FRESH_BOOTSTRAP,
     open_management=_ProductCliOwner,
-    removal_authority=_coding_cli_desired_authority,
+    resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
+    is_fenced=coding_fenced_product_exists,
+    management_profile=_coding_cli_profile,
     operation_prefix=_PACKAGE_OPERATION_PREFIX,
     runtime_prefix=_PACKAGE_RUNTIME_PREFIX,
     removal_namespace=_REMOVAL_ID_DOMAIN,
