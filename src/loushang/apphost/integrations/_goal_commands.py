@@ -285,6 +285,8 @@ _HostedGoalSessionT = TypeVar("_HostedGoalSessionT", bound="AgentProductSession"
 class _HostedGoalAttachment(Generic[AttachedOwnerT, _HostedGoalSessionT]):
     """Own a Goal attachment from construction through same-owner close retry."""
 
+    _command_task_name: str
+
     if TYPE_CHECKING:
         @staticmethod
         def _goal_type() -> type[AttachedOwnerT]: ...
@@ -294,16 +296,17 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT, _HostedGoalSessionT]):
 
     def __init__(
         self,
-        *,
-        commands: HostedGoalCommands[AttachedOwnerT],
         session: _HostedGoalSessionT,
         identity: SessionIdentityV1,
         workspace: Path,
+        *,
         closing: Callable[[], bool],
         execution_idle: Callable[[], bool],
         title_pending: Callable[[], bool],
     ) -> None:
-        self._goal_commands = commands
+        self._goal_commands: HostedGoalCommands[AttachedOwnerT] = HostedGoalCommands(
+            review_owner_type=self._goal_type, error=GoalError, task_name=self._command_task_name,
+        )
         self._session = session
         self.identity = identity
         self._workspace = workspace

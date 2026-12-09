@@ -266,10 +266,7 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
             or consumer == Path('src/loushang/coding/hosted/_method_config.py')
             # COD-KD-HG-001: Goal values and shared safe Work projection.
             or consumer == Path('src/loushang/coding/hosted/goal.py')
-            or consumer in {
-                Path('src/loushang/coding/hosted/goal_commands.py'),
-                Path('src/loushang/coding/hosted/session_goal.py'),
-            }
+            or consumer == Path('src/loushang/coding/hosted/session_goal.py')
             or consumer == Path("src/loushang/coding/cli/hosted.py")
             or consumer == Path("src/loushang/coding/cli/hosted_client.py")
             or consumer == Path("src/loushang/coding/cli/mux.py")
