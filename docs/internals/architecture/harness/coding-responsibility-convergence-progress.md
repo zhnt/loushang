@@ -1,5 +1,21 @@
 # COD-RESP-GOAL-002 执行记录
 
+## CLI、RPC 与 TUI 共用原 Package 修复客户端（2026-12-09）
+
+提交 `6d871cf31` 将三个生产入口切到 Harness 原 fenced 修复客户端。
+Coding 提供启动配置，客户端从同一份 Product bootstrap 取得运行时版本、
+协议 epoch 和应用打开器。精确操作校验、工作区围栏、失败恢复和关闭
+继续由原 Package 所有者执行。两条旧 SDK 导入退出，CLI 命令与结果
+字段沿用原合同。
+
+Coding 目录减 79 行，Harness 净增 32 行，系统生产 Python 净减
+47 行。将 Harness 增量全部保守计入 Coding 归属后，目录内 18,043 行，
+目录外 578 行，合计 18,621 行，距 10,000 行还差 8,621 行。
+
+基线定向 11 项通过，候选扩展为 29 项通过，另有 5 项真实更新中断
+回放通过，覆盖 CLI、RPC、TUI、SDK 及启动恢复。Ruff、定向 mypy、
+文档和生成依赖检查通过。Windows 原生未复验。
+
 ## Fenced Package 安装、更新和卸载共用 Harness 管理绑定（2026-12-09）
 
 提交 `94deb0079` 将 Coding CLI 的前置准入和三组操作接到 Harness 现有
