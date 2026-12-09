@@ -80,6 +80,7 @@ _EXECUTION_PUBLICATION: _ForegroundExecutionPublication[
 ] = _ForegroundExecutionPublication(
     execution_types=(CodingRealHostedSessionV1, CodingDeferredHostedSessionV1),
     publish_execution=CodingHostedExecutionSessionV1,
+    select_execution=_select_coding_execution_port,
 )
 
 

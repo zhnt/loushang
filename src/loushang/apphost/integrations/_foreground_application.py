@@ -58,6 +58,7 @@ from ..contracts import (
     SessionIdentityCatalogPortV1,
 )
 from ..runtime import AppHostRuntimeV1
+from .session_control import _ForegroundExecutionPublication
 
 if TYPE_CHECKING:
     from loushang.agent.types import StreamFn
@@ -465,7 +466,7 @@ class _ForegroundApplicationInput:
         require_managed_selection: Callable[
             [bool, object, str, tuple[HostedSessionDiscoveryScopeV1, ...] | None], None
         ],
-        load_managed_execution_selector: Callable[[], object],
+        load_execution: Callable[[], _ForegroundExecutionPublication[Any, Any]],
     ) -> None:
         self._require_scoped_work_configuration(
             method=method, method_type=method_type, goal=goal, goal_type=goal_type,
@@ -477,7 +478,7 @@ class _ForegroundApplicationInput:
             raise ValueError("managed Session catalog must retain its shutdown owner")
         execution = self.execution
         if managed_selection and execution is not None:
-            select_execution = load_managed_execution_selector()
+            select_execution = load_execution().select_execution
             if (
                 type(execution) is not HostedExecutionServiceBindingV1
                 or execution.select_port is not select_execution

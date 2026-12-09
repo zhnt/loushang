@@ -275,17 +275,21 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     loader_imports = {
         imported for node in composition.body
         if isinstance(node, ast.FunctionDef) and node.name in {
-            "_load_managed_execution_selector", "_load_execution_publisher",
+            "_load_execution_publisher",
         }
         for imported in ast.walk(node)
         if isinstance(imported, ast.ImportFrom) and imported.module == "loushang.coding.hosted.execution"
     }
     assert {tuple(alias.name for alias in node.names) for node in execution_imports} == {
-        ("_select_coding_execution_port",),
         ("_EXECUTION_PUBLICATION",),
     }
-    assert len(execution_imports) == 2
+    assert len(execution_imports) == 1
     assert execution_imports == guarded_imports | loader_imports
+    owner = _read(Path("src/loushang/apphost/integrations/_foreground_application.py"))
+    assert "load_execution().select_execution" in owner
+    assert "select_execution=_select_coding_execution_port" in _read(
+        Path("src/loushang/coding/hosted/execution.py")
+    )
 
 
 def test_G11_HOSTED_PROFILE_depends_on_client_contract_not_service_or_product() -> None:

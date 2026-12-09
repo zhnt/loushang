@@ -1500,6 +1500,7 @@ class _ForegroundExecutionPublication(Generic[SnapshotT, EventT]):
 
     execution_types: tuple[type[object], ...]
     publish_execution: Callable[..., HostedSessionPortV1]
+    select_execution: Callable[[HostedSessionPortV1], object]
     history_type: type[object] = CodingHostedHistoryBindingV1
     publish_history: Callable[[_LeasedForegroundBinding[SnapshotT, EventT]], HostedSessionPortV1] = (
         lambda owner: CodingHostedSessionV1(
@@ -1535,9 +1536,8 @@ class _ForegroundSessionResolver(Generic[SnapshotT, EventT]):
     ]
     _method_type: ClassVar[type[object]]
     _publish_session: staticmethod[[_LeasedForegroundBinding[SnapshotT, EventT]], HostedSessionPortV1]
-    _load_scoped_work: staticmethod[
-        [Literal["Goal", "Method"]], tuple[type[object], Callable[..., HostedSessionPortV1]]
-    ]
+    _load_live_type: staticmethod[[], type[_LiveExecutionClaim]]
+    _load_work: staticmethod[[Literal["Goal", "Method"]], Callable[..., HostedSessionPortV1]]
     _load_execution: staticmethod[[], _ForegroundExecutionPublication[SnapshotT, EventT]]
     _managed_resolver_type: ClassVar[type[_ForegroundSessionResolver[Any, Any]]]
 
@@ -1580,9 +1580,9 @@ class _ForegroundSessionResolver(Generic[SnapshotT, EventT]):
             self._scoped_work = ("Method", method)
         self._execution_enabled = execution
 
-    @staticmethod
-    def _execution_claimed(binding: object) -> bool:
-        raise NotImplementedError
+    @classmethod
+    def execution_claimed(cls, binding: object) -> bool:
+        return type(binding) is cls._load_live_type() and cast(_LiveExecutionClaim, binding).execution_claimed
 
     def admits(self, request: SessionOpenSpecV1) -> bool:
         scope = HostedSessionDiscoveryScopeV1(
@@ -1617,10 +1617,11 @@ class _ForegroundSessionResolver(Generic[SnapshotT, EventT]):
             if self._scoped_work is not None:
                 kind, configuration = self._scoped_work
                 binding = owner._binding
-                binding_type, publish_work = self._load_scoped_work(kind)
-                if type(binding) is not binding_type:
+                live_type = self._load_live_type()
+                publish = self._load_work(kind)
+                if type(binding) is not live_type:
                     raise TypeError(f"hosted {kind} requires a fresh {self._product_label} Session")
-                return publish_work(binding, configuration, owner=owner)
+                return publish(binding, configuration, owner=owner)
             if self._execution_enabled:
                 publication = self._load_execution()
                 if self._managed_selection:
@@ -1678,7 +1679,7 @@ class _ForegroundSessionResolver(Generic[SnapshotT, EventT]):
         except BaseException:
             self._open_consumed = False
             raise
-        if self._execution_claimed(lease.profile_binding):
+        if self.execution_claimed(lease.profile_binding):
             # The original execution owner retains the Session.
             await lease.close()
             raise ValueError(f"{self._product_label} Session already has an execution owner")
