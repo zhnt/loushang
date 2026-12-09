@@ -691,6 +691,9 @@ _ExecutionBindingT = TypeVar("_ExecutionBindingT", bound=_HostedExecutionBinding
 
 class _LiveExecutionClaim(Protocol):
     @property
+    def execution_claimed(self) -> bool: ...
+
+    @property
     def goal_command_running(self) -> bool: ...
 
     def claim_execution(self, idle_for_goal: Callable[[], bool]) -> None: ...
