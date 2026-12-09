@@ -314,7 +314,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [package_private_data_backup_expiry_journal.py](../../../../src/loushang/coding/_compat/package_facades.py) | C08 | 365 | M | C08 插件私有数据生命周期 | 6a30e4025bcd | 190 | de96a7fc13d5 |
 | [package_private_data_backup_expiry_records.py](../../../../src/loushang/harness/package_product/_coding_private_retention.py) | C08 | 298 | M | C08 插件私有数据生命周期 | 4f3587739ef2 | 274 | a801a08a3bf1 |
 | [package_private_data_backup_records.py](../../../../src/loushang/harness/package_product/_coding_private_backup_records.py) | C08 | 115 | M | C08 插件私有数据生命周期 | d5b20131323e | 223 | 439eeef6636c |
-| [package_private_data_backup_sdk.py](../../../../src/loushang/coding/package/private_data_backup_sdk.py) | C08 | 338 | M | C08 插件私有数据生命周期 | 54d135a1e6f1 | 326 | ad1bec9668f9 |
+| [package_private_data_backup_sdk.py](../../../../src/loushang/harness/package_product/_coding_posix_private_sdk.py) | C08 | 338 | M | C08 插件私有数据生命周期 | 54d135a1e6f1 | 326 | ad1bec9668f9 |
 | [package_private_data_deletion_journal.py](../../../../src/loushang/harness/package_product/_coding_posix_private_deletion_journal.py) | C08 | 403 | M | C08 插件私有数据生命周期 | ab35480c5292 | 132 | 5ebeb8d87ff9 |
 | [package_private_data_deletion_owner.py](../../../../src/loushang/harness/package_product/_coding_posix_private_deletion.py) | C08 | 335 | M | C08 插件私有数据生命周期 | 128575d2bb6a | 167 | 27153a9126a6 |
 | [package_private_data_deletion_preview.py](../../../../src/loushang/harness/package_product/_coding_private_snapshot.py) | C08 | 360 | M | C08 插件私有数据生命周期 | 7ba10c207e55 | 158 | dda1cdf96e64 |
@@ -325,7 +325,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [package_private_data_restore_records.py](../../../../src/loushang/coding/_compat/package_facades.py) | C08 | 93 | M | C08 插件私有数据生命周期 | 23f5fb8d03a7 | 81 | c4e3b3002ffd |
 | [package_private_data_windows_archive_snapshot.py](../../../../src/loushang/coding/_compat/package_facades.py) | C08 | 254 | M | C08 插件私有数据生命周期 | 4c1ca1208e7b | 123 | bec6862c333f |
 | [package_private_data_windows_backup.py](../../../../src/loushang/harness/package_product/_coding_windows_private_archive.py) | C08 | 906 | M | A210完整GC/目录/历史证据读取归原PackageProduct；保DTO/构造/命名/hash薄绑定 | 6e8471c49953 | 231 | ff188c9b6840 |
-| [package_private_data_windows_backup_client.py](../../../../src/loushang/coding/package/private_data_windows_backup_client.py) | C08 | 344 | M | C08 插件私有数据生命周期 | 602a215d2e2d | 344 | 602a215d2e2d |
+| [package_private_data_windows_backup_client.py](../../../../src/loushang/harness/package_product/_coding_windows_private_sdk.py) | C08 | 344 | M | C08 插件私有数据生命周期 | 602a215d2e2d | 344 | 602a215d2e2d |
 | [package_private_data_windows_backup_expiry_journal.py](../../../../src/loushang/harness/package_product/_coding_windows_private_expiry_journal.py) | C08 | 427 | M | C08 插件私有数据生命周期 | 2f103b9d42fa | 314 | c81ff731f872 |
 | [package_private_data_windows_backup_expiry_owner.py](../../../../src/loushang/harness/package_product/_coding_windows_private_expiry.py) | C08 | 446 | M | C08 插件私有数据生命周期 | da3e5ffd2289 | 81 | 1bfcfe7f6a80 |
 | [package_private_data_windows_backup_expiry_preview.py](../../../../src/loushang/harness/package_product/_coding_windows_private_expiry_preview.py) | C08 | 178 | M | C08 插件私有数据生命周期 | 6c62ff896dab | 164 | 47ac46b1ce06 |

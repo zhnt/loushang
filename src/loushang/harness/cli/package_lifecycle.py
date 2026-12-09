@@ -610,7 +610,7 @@ def run_posix_arch_private_data_action(
         CodingArchPrivateDataDeletionJournal,
     )
     from loushang.harness.package_product._coding_posix_private_sdk import (
-        PosixArchPrivateDataSdkOperations,
+        CodingArchPrivateDataBackupClientV1,
     )
     from loushang.harness.package_product._private_data_custody import (
         hold_posix_private_data_product,
@@ -622,7 +622,7 @@ def run_posix_arch_private_data_action(
         bind_private_data_journals,
     )
 
-    sdk = PosixArchPrivateDataSdkOperations
+    sdk = CodingArchPrivateDataBackupClientV1
     label = f"{product_label} private-data"
     with hold_posix_private_data_product(
         product_bootstrap.open_installed_application(layout, workspace=workspace),

@@ -211,15 +211,13 @@ from loushang.coding.composition.bootstrap import (
     create_agent_session_runtime,
     create_services,
 )
-from loushang.coding.package.private_data_windows_backup_client import (
-    open_coding_windows_arch_backup_candidate_client,
-)
 from loushang.coding.package.product_runtime import (
     _APPLICATION_OPENING,
     _SOURCE_CATALOGS,
     CodingFencedProductApplicationSelection,
     open_coding_fenced_product_application_owner,
     open_coding_package_product_state,
+    open_coding_windows_arch_backup_candidate_client,
 )
 from loushang.coding.package.product_worker_ordinary_error import (
     CodingWorkerOrdinaryBootstrapError,

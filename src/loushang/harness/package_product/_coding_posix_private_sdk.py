@@ -1,7 +1,9 @@
 """Bind the POSIX Arch private-data SDK to the Package owners."""
 
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Self
+from typing import Self
 
 from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataBackupExpiryConfirmationV1,
@@ -13,9 +15,13 @@ from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataRestoreResultV1,
 )
 
-from ._application_runtime import open_workspace_product_client
+from ._application_runtime import (
+    FencedOrdinaryProductApplication,
+    open_workspace_product_client,
+)
 from ._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
+    coding_fenced_product_exists,
     matches_coding_workspace_layout,
     resolve_coding_plugin_lifecycle_state_layout,
 )
@@ -30,7 +36,14 @@ from ._coding_private_installation import coding_arch_workspace_installation_key
 from ._private_data_custody import PosixPrivateDataSdkOperations
 
 
-class PosixArchPrivateDataSdkOperations(
+class CodingArchPrivateDataBackupSdkError(RuntimeError):
+    def __init__(self, message: str, *, code: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+@dataclass(frozen=True, slots=True)
+class CodingArchPrivateDataBackupClientV1(
     PosixPrivateDataSdkOperations[
         CodingPluginLifecycleStateLayout,
         CodingArchPrivateDataBackupReceiptV1,
@@ -42,13 +55,19 @@ class PosixArchPrivateDataSdkOperations(
         CodingArchPrivateDataBackupExpiryReceiptV1,
     ],
 ):
-    __slots__ = ()
+    layout: CodingPluginLifecycleStateLayout
+    _application_opener: Callable[..., FencedOrdinaryProductApplication] = field(kw_only=True, repr=False, compare=False)
+    _expiry_policy_revision = "coding-arch-backup-expiry-sdk:1"
+    _fenced_product_exists = staticmethod(lambda layout: coding_fenced_product_exists(layout))
 
-    if TYPE_CHECKING:
-        def __init__(
-            self, workspace: Path, layout: CodingPluginLifecycleStateLayout,
-            workspace_identity: tuple[int, int],
-        ) -> None: ...
+    @staticmethod
+    def _workspace_change_error() -> CodingArchPrivateDataBackupSdkError:
+        return CodingArchPrivateDataBackupSdkError(
+            "Coding Arch backup workspace changed", code="coding_arch_backup_workspace_changed",
+        )
+
+    def _open_application(self, layout: CodingPluginLifecycleStateLayout, *, workspace: Path) -> FencedOrdinaryProductApplication:
+        return self._application_opener(layout, workspace=workspace)
 
     _backup_owner = CodingArchPrivateDataBackupOwner
     _installation_label = "Coding Arch"
@@ -62,11 +81,16 @@ class PosixArchPrivateDataSdkOperations(
     _open_reader = staticmethod(lambda **options: CodingArchPrivateDataReadOwner.open(**options))
 
     @classmethod
-    def _bind_backup_workspace(cls, workspace: str | Path) -> Self:
+    def open_workspace(
+        cls, workspace: str | Path, *,
+        open_application: Callable[..., FencedOrdinaryProductApplication],
+    ) -> Self:
         """Pin the original POSIX workspace for the offline Arch operations."""
         return open_workspace_product_client(
             workspace,
             resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
-            make_client=cls,
+            make_client=lambda root, layout, identity: cls(
+                root, layout, identity, _application_opener=open_application,
+            ),
             unavailable=lambda: ValueError("Coding Arch backup workspace is unavailable"),
         )

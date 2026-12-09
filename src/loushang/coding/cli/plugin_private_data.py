@@ -7,13 +7,11 @@ import sys
 from collections.abc import Sequence
 from importlib.metadata import version
 
-from loushang.coding.package.private_data_backup_sdk import (
+from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     open_coding_arch_private_data_backup_client,
-)
-from loushang.coding.package.private_data_windows_backup_client import (
     open_coding_windows_arch_backup_candidate_client,
 )
-from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
 from loushang.harness.cli.package_lifecycle import (
     PrivateDataOperatorProfile,
     private_data_operator_platform,

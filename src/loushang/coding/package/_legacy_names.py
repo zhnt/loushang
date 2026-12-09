@@ -3,8 +3,6 @@
 NAMES = frozenset(
     (
         "builtin_wheel",
-        "private_data_backup_sdk",
-        "private_data_windows_backup_client",
         "product_preview",
         "product_revisions",
         "product_runtime",

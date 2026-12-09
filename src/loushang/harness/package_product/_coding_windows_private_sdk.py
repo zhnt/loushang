@@ -1,8 +1,9 @@
 """Bind the Windows Arch private-data SDK to the Package owners."""
 
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Self
+from typing import Any, Self
 
 from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataBackupExpiryConfirmationV1,
@@ -14,11 +15,16 @@ from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataRestoreResultV1,
 )
 
-from ._application_runtime import open_workspace_product_client
+from ._application_runtime import (
+    FencedOrdinaryProductApplication,
+    FencedProductSourceCatalogs,
+    open_workspace_product_client,
+)
 from ._coding_backup_topology import _TOPOLOGY, _require_arch_backup_kind
 from ._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
     _workspace_scope_id,
+    coding_fenced_product_exists,
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from ._coding_private_installation import coding_arch_workspace_installation_key
@@ -41,7 +47,8 @@ from ._coding_windows_private_restore_preview import (
 from ._private_data_custody import WindowsPrivateDataSdkOperations
 
 
-class WindowsArchPrivateDataSdkOperations(
+@dataclass(frozen=True, slots=True)
+class CodingWindowsArchBackupCandidateClientV1(
     WindowsPrivateDataSdkOperations[
         CodingPluginLifecycleStateLayout,
         CodingArchPrivateDataBackupReceiptV1,
@@ -53,13 +60,13 @@ class WindowsArchPrivateDataSdkOperations(
         CodingArchPrivateDataBackupExpiryReceiptV1,
     ],
 ):
-    __slots__ = ()
+    layout: CodingPluginLifecycleStateLayout
+    runtime_version: str
+    runtime_protocol_epoch: int
+    _source_catalogs: FencedProductSourceCatalogs[CodingPluginLifecycleStateLayout, Any, Any] = field(kw_only=True, repr=False, compare=False)
+    _open_application: Callable[..., FencedOrdinaryProductApplication] = field(kw_only=True, repr=False, compare=False)
 
-    if TYPE_CHECKING:
-        def __init__(
-            self, workspace: Path, layout: CodingPluginLifecycleStateLayout,
-            workspace_identity: tuple[int, int], runtime_version: str, runtime_protocol_epoch: int,
-        ) -> None: ...
+    _fenced_product_exists = staticmethod(lambda layout: coding_fenced_product_exists(layout))
 
     _label = "Windows Coding Arch"
     _backup_owner = CodingWindowsArchPrivateDataBackupOwner
@@ -84,12 +91,14 @@ class WindowsArchPrivateDataSdkOperations(
         return ValueError("Windows Coding Arch backup workspace changed")
 
     @classmethod
-    def _bind_candidate_workspace(
+    def open_workspace(
         cls, workspace: str | Path, *,
         layout: CodingPluginLifecycleStateLayout | None,
         runtime_version: str | None,
         runtime_protocol_epoch: int,
         installed_version: Callable[[], str],
+        source_catalogs: FencedProductSourceCatalogs[CodingPluginLifecycleStateLayout, Any, Any],
+        open_application: Callable[..., FencedOrdinaryProductApplication],
     ) -> Self:
         """Pin the original workspace before checking its native Product contract."""
         return open_workspace_product_client(
@@ -97,6 +106,7 @@ class WindowsArchPrivateDataSdkOperations(
             resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
             make_client=lambda root, resolved, identity: cls(
                 root, resolved, identity, runtime_version or installed_version(), runtime_protocol_epoch,
+                _source_catalogs=source_catalogs, _open_application=open_application,
             ),
             unavailable=lambda: ValueError("Windows Coding Arch backup workspace is unavailable"),
         )

@@ -93,8 +93,9 @@ def test_windows_restore_and_expiry_reads_use_read_product(
 ) -> None:
     from contextlib import contextmanager
 
-    from loushang.coding.package import private_data_windows_backup_client as clients
+    from loushang.coding.package.product_runtime import _SOURCE_CATALOGS
     from loushang.harness.cli.package_lifecycle import PrivateDataOperatorProfile
+    from loushang.harness.package_product import _coding_windows_private_sdk as clients
     from loushang.harness.package_product import _private_data_custody as custody
     from loushang.harness.workspace.paths import read_workspace_directory_identity
 
@@ -106,6 +107,7 @@ def test_windows_restore_and_expiry_reads_use_read_product(
         ("workspace", tmp_path), ("layout", layout), ("workspace_identity", identity),
     ):
         object.__setattr__(client, name, value)
+    object.__setattr__(client, "_source_catalogs", _SOURCE_CATALOGS)
     product = object()
     plan = SimpleNamespace(to_dict=lambda: {"plan": action}, fingerprint="exact-proof")
     observed = []
@@ -116,7 +118,7 @@ def test_windows_restore_and_expiry_reads_use_read_product(
     ):
         assert checked_layout is layout and workspace == tmp_path
         assert workspace_scope is clients._workspace_scope_id
-        assert source_catalogs is clients._SOURCE_CATALOGS and topology is clients._TOPOLOGY
+        assert source_catalogs is _SOURCE_CATALOGS and topology is clients._TOPOLOGY
         observed.append("enter")
         try:
             yield product
@@ -148,7 +150,7 @@ def test_windows_restore_and_expiry_reads_use_read_product(
     monkeypatch.setattr(cli, "open_coding_windows_arch_backup_candidate_client", lambda *a, **kw: client)
     monkeypatch.setattr(cli, "version", lambda _: "2.0.0")
     monkeypatch.setattr(clients, "coding_fenced_product_exists", lambda _: True)
-    monkeypatch.setattr(clients, "open_coding_fenced_product_application_owner", refuse_write)
+    object.__setattr__(client, "_open_application", refuse_write)
     monkeypatch.setattr(custody, "hold_windows_private_data_read_product", hold_read_product)
     monkeypatch.setattr(type(client), "_restore_preview_owner", staticmethod(construct))
     monkeypatch.setattr(type(client), "_expiry_preview_owner", staticmethod(construct))

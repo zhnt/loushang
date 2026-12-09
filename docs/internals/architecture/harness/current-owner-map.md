@@ -5358,7 +5358,7 @@ platform acceptance remain open.
 ### Offline private-data SDK command scope
 
 In `e2ce8c39e` and `b7a7134d4`, the original
-[Coding POSIX backup client](../../../../src/loushang/coding/package/private_data_backup_sdk.py)
+[Coding POSIX backup client](../../../../src/loushang/harness/package_product/_coding_posix_private_sdk.py)
 and its CLI callers enter
 [Package Product SDK custody](../../../../src/loushang/harness/package_product/_private_data_custody.py)
 for offline command admission and Installation binding. Custody checks the
@@ -5973,7 +5973,7 @@ In `d433a9e96` and `270d098f4`, the existing
 [Package Product custody](../../../../src/loushang/harness/package_product/_private_data_custody.py)
 owns the POSIX Installation archive operations for both the original
 [Coding CLI](../../../../src/loushang/coding/cli/plugin_private_data.py)
-and [SDK](../../../../src/loushang/coding/package/private_data_backup_sdk.py).
+and [SDK](../../../../src/loushang/harness/package_product/_coding_posix_private_sdk.py).
 The same Installation binding and offline Product fence now enclose backup
 retention, snapshot and verification, restore preview and publication,
 restore confirmation and reopening, and archive expiry and recovery.
@@ -6130,7 +6130,7 @@ In `9a640e800`, the original
 [Package Product custody](../../../../src/loushang/harness/package_product/_private_data_custody.py)
 took over Windows restore, confirmation and expiry transaction admission.
 The existing Coding private-data CLI and
-[SDK](../../../../src/loushang/coding/package/private_data_windows_backup_client.py)
+[SDK](../../../../src/loushang/harness/package_product/_coding_windows_private_sdk.py)
 continue to submit the same plans and confirmations. Package Product
 enters the same native restore scope, yields the expiry transaction over
 that original restore owner and descriptor, and releases the borrow
@@ -6362,7 +6362,7 @@ P1–P4 acceptance and final attribution review remain open.
 ### Windows private-data SDK command ownership
 
 In `29c068b73`, the installed private-data CLI and the direct
-[Coding Windows candidate client](../../../../src/loushang/coding/package/private_data_windows_backup_client.py)
+[Coding Windows candidate client](../../../../src/loushang/harness/package_product/_coding_windows_private_sdk.py)
 run the same thirteen backup, status, deletion, restore and expiry
 operations through the existing
 [Harness Package Product private-data owner](../../../../src/loushang/harness/package_product/_private_data_custody.py).
@@ -6395,7 +6395,7 @@ attribution review remain open.
 ### POSIX private-data SDK and read ownership
 
 In `547b11db1`, the installed private-data command and the direct
-[Coding backup client](../../../../src/loushang/coding/package/private_data_backup_sdk.py)
+[Coding backup client](../../../../src/loushang/harness/package_product/_coding_posix_private_sdk.py)
 now dispatch their SDK operations in the existing
 [Harness Package Product private-data owner](../../../../src/loushang/harness/package_product/_private_data_custody.py).
 Harness applies the same submitted-plan checks and uses the original
@@ -11031,7 +11031,7 @@ epoch, checks the Product state and transfers custody to the reader. Coding
 binds its original Installation roots, archive policy, record types and SDK
 entry signatures.
 [Backup source and read custody](../../../../src/loushang/harness/package_product/_private_data_custody.py)
-[Coding SDK](../../../../src/loushang/coding/package/private_data_backup_sdk.py)
+[Coding SDK](../../../../src/loushang/harness/package_product/_coding_posix_private_sdk.py)
 
 The baseline and candidate each passed 94 targeted Linux cases covering
 partial state, missing read locks, workspace replacement, interrupted deletion

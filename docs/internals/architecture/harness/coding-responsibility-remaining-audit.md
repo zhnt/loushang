@@ -902,8 +902,8 @@ Harness Plugin Management 用现有的快照、归档和日志实现持有持久
 组件。Windows 原生事务沿用已绑定的 Product offline gate、状态句柄和原锁序。
 Coding 提供安装范围、产品准入以及预览和执行的绑定。
 [私有数据记录与日志](../../../../src/loushang/harness/plugin_management/_arch_private_data_records.py)
-[POSIX SDK](../../../../src/loushang/coding/package/private_data_backup_sdk.py)
-[Windows SDK](../../../../src/loushang/coding/package/private_data_windows_backup_client.py)
+[POSIX SDK](../../../../src/loushang/harness/package_product/_coding_posix_private_sdk.py)
+[Windows SDK](../../../../src/loushang/harness/package_product/_coding_windows_private_sdk.py)
 
 相对 `055443c52`，迁移和兼容调整后 Coding 净减 310 行，Harness 增 462 行，
 系统生产 Python 净增 152 行。原路径兼容使用同一对象，两个 SDK 的生产代码
