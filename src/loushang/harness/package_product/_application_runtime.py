@@ -1642,7 +1642,7 @@ class FencedPackageRepairClient(
     _installed_version: ClassVar[Callable[[], str]]
 
     @staticmethod
-    def _resolve_layout(workspace: Path) -> _SourceLayoutT:
+    def _resolve_layout(workspace: Path, /) -> _SourceLayoutT:
         raise NotImplementedError
 
     @classmethod
