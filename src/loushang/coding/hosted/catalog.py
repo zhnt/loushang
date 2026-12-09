@@ -217,7 +217,7 @@ class CodingHostedSessionCatalogV1(
 class _NativeResumeCatalog(CodingHostedSessionCatalogV1):
     """One canonical owner for create, detached opens, and shutdown."""
 
-    open_candidate = CodingHostedSessionCatalogV1._open_existing_history
+    _open_candidates_as_history = True
 
 
 __all__ = [

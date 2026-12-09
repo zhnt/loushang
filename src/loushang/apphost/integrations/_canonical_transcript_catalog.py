@@ -1565,6 +1565,7 @@ class _CanonicalResumeHistoryCatalog(
 ):
     """Open detached history and transfer the original Writer through its Catalog."""
 
+    _open_candidates_as_history: ClassVar[bool] = False
     _history_policy: _HostedHistoryReadPolicy[HistoryT, BindingT]
     _history_header: Callable[[ConversationHeader], HeaderProjectionT]
     _candidate_type: Callable[[RecordT, RecordBindingT, type[RuntimeError], int], CandidateT]
@@ -1592,6 +1593,11 @@ class _CanonicalResumeHistoryCatalog(
 
     def _maximum_transcript_bytes(self) -> int:
         return self._history_policy.max_bytes
+
+    async def open_candidate(self, reference: SessionCandidateRefV1) -> CandidateT:
+        if self._open_candidates_as_history:
+            return await self._open_existing_history(reference)
+        return await super().open_candidate(reference)
 
     async def _open_existing_history(self, reference: SessionCandidateRefV1) -> CandidateT:
         return await self.open_history_candidate(
@@ -1975,9 +1981,7 @@ class _WorkspaceSessionCatalogPort(SessionIdentityCatalogPortV1, Protocol):
     ) -> HostedSessionDiscoverySnapshotV1: ...
     def _catalog_error_class(self) -> type[RuntimeError]: ...
     def _maximum_transcript_bytes(self) -> int: ...
-    async def open_history_candidate(
-        self, reference: SessionCandidateRefV1, *, max_bytes: int,
-    ) -> SessionCandidateLeaseV1: ...
+    async def _open_existing_history(self, reference: SessionCandidateRefV1) -> SessionCandidateLeaseV1: ...
     async def preview_history_snapshot(
         self, reference: SessionCandidateRefV1, *, max_bytes: int
     ) -> _ResumeWriterHistory: ...
@@ -2139,15 +2143,6 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
         return construct(
             paths.project_cwd or anchor, anchor, legacy_origin, paths.project_cwd,
             paths.roots, private_roots, paths.current_roots, paths.current_default,
-        )
-
-    async def _open_workspace_candidate(
-        self, catalog: WorkspaceCatalogT, reference: SessionCandidateRefV1,
-    ) -> SessionCandidateLeaseV1:
-        if self._native_workspace_transcripts:
-            return await catalog.open_candidate(reference)
-        return await catalog.open_history_candidate(
-            reference, max_bytes=catalog._maximum_transcript_bytes(),
         )
 
     async def _inspect_workspace(
@@ -2532,7 +2527,9 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
 
     async def open_candidate(self, reference):
         catalog = self._for_reference(reference)
-        return await self._open_workspace_candidate(catalog, reference)
+        if self._native_workspace_transcripts:
+            return await catalog.open_candidate(reference)
+        return await catalog._open_existing_history(reference)
 
     async def find_created_candidate(self, request):
         return await self._for_create(request).find_created_candidate(request)
