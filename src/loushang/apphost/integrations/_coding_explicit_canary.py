@@ -163,6 +163,15 @@ async def run_explicit_coding_canary(
     )
 
 
+async def run_installed_coding_canary(
+    request: CodingAppHostCanaryRequestV1,
+) -> CodingAppHostCanaryReportV1:
+    """Choose the original process host for the installed explicit command."""
+    from loushang.hosting import create_process_host
+
+    return await run_explicit_coding_canary(request, process_host_factory=create_process_host)
+
+
 __all__ = [
     "CODING_APPHOST_CANARY_MAX_PROTOCOL_BYTES",
     "CODING_APPHOST_CANARY_MAX_TRANSITIONS",
