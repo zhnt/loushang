@@ -6,6 +6,7 @@ import json
 from argparse import ArgumentParser
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from typing import Protocol
 
 from loushang.harness.cli.plugin_management import is_plugin_terminal_string_list
 from loushang.harness.plugin_management.current_preview import (
@@ -74,13 +75,20 @@ def render_plugin_preview(preview: dict[str, object]) -> str:
     return " | ".join(parts)
 
 
+class _WorkspacePluginSupportClient(Protocol):
+    def support_status(
+        self, *, correlation_id: str, composition_set_id: str,
+    ) -> dict[str, object]: ...
+
+
 def run_plugin_support_status_command(
     argv: Sequence[str] | None,
     *,
     program: str,
     description: str,
     default_composition: str,
-    read_status: Callable[[Path, str], dict[str, object]],
+    open_client: Callable[[Path], _WorkspacePluginSupportClient],
+    correlation_id: str,
 ) -> int:
     """Read one workspace's existing Plugin evidence and emit the operator result."""
     parser = ArgumentParser(prog=program, description=description)
@@ -88,7 +96,9 @@ def run_plugin_support_status_command(
     parser.add_argument("--composition-set", default=default_composition)
     args = parser.parse_args(argv)
     try:
-        document = read_status(Path(args.workspace), args.composition_set)
+        document = open_client(Path(args.workspace)).support_status(
+            correlation_id=correlation_id, composition_set_id=args.composition_set,
+        )
     except (OSError, RuntimeError, ValueError) as exc:
         parser.exit(1, f"Error: {getattr(exc, 'code', 'plugin_support_unavailable')}\n")
     print(json.dumps(document, ensure_ascii=False, sort_keys=True))
