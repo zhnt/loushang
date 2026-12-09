@@ -976,6 +976,7 @@ def test_run_coding_tui_does_not_treat_direct_base_binding_as_configured(
         bind_coding_continuity,
         shutdown_coding_continuity,
     )
+
     from loushang.coding.ui import mode
 
     session = _Session()

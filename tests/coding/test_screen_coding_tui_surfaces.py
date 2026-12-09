@@ -5,13 +5,14 @@ from collections.abc import Callable
 from contextlib import suppress
 from types import SimpleNamespace
 
-from loushang.ai import Model
-from loushang.ai.errors import UnsupportedCapabilityError
-from loushang.ai.model import Capabilities, ModelSelection, OpenAICompletionsConfig
 from loushang.coding.session.continuity import (
     bind_coding_continuity,
     shutdown_coding_continuity,
 )
+
+from loushang.ai import Model
+from loushang.ai.errors import UnsupportedCapabilityError
+from loushang.ai.model import Capabilities, ModelSelection, OpenAICompletionsConfig
 from loushang.coding.ui.screen_app import ScreenCodingTuiApp
 from loushang.coding.ui.screen_surfaces import ScreenSurfaceManager
 from loushang.harness.multiagent import (
