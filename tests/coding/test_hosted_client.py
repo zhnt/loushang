@@ -80,6 +80,29 @@ def test_G17_ADMISSION_request_preserves_venv_and_uses_isolated_fixed_child(tmp_
     assert request.cwd == str(tmp_path)
 
 
+def test_installed_entry_runs_the_apphost_command_owner(tmp_path, monkeypatch):
+    from loushang.apphost import launcher
+    from loushang.apphost.integrations import _foreground_client_control as control
+    from loushang.hosting import runtime
+
+    class Tty(StringIO):
+        def isatty(self):
+            return True
+
+    def execute(command, output):
+        assert type(command) is control._ForegroundClientControl
+        assert output is sys.stdout
+        return 0
+
+    monkeypatch.setattr(sys, "stdin", Tty())
+    monkeypatch.setattr(sys, "stdout", Tty())
+    monkeypatch.setattr(runtime, "create_process_host", lambda **_options: object())
+    monkeypatch.setattr(launcher, "HostedForegroundClientV1", lambda *_args, **_options: object())
+    monkeypatch.setattr(control, "execute_foreground_command", execute)
+
+    assert main(_argv(tmp_path)) == 0
+
+
 @pytest.mark.parametrize("field", ["argv", "cwd", "effective_environment", "streams"])
 def test_G17_ADMISSION_preparation_rejects_changed_complete_request(tmp_path, field):
     from loushang.hosting.contracts import ProcessStderrMode
