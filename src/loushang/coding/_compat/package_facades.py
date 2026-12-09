@@ -12,22 +12,6 @@ _WHEEL_SOURCES = _PACKAGE_PRODUCT + '_coding_wheel_sources'
 _PRIVATE_DATA_RECORDS = 'loushang.harness.plugin_management._arch_private_data_records'
 
 PACKAGE_FACADES = {
-    'arch_private_cache': SdkModuleFacade.from_owner(
-        'Compatibility import for the first-party Arch private cache writer.',
-        'loushang.harness.resources.packages.plugin_lifecycle.windows_snapshot_io',
-        ('write_coding_arch_private_windows_snapshot',),
-    ),
-    'legacy_data_trust': SdkModuleFacade(
-        'Compatibility imports for the Package data Wheel trust policy.',
-        (
-            (_WHEEL_SOURCES, ('CodingLegacyDataResourceKind', 'trust_class_for_legacy_data_resource')),
-            ('loushang.harness.resources.packages.product_local_wheel_policy', (
-                'EXTERNAL_DATA_RESOURCE_OWNERS', 'EXTERNAL_DATA_TRUST_CLASSES',
-                'EXTERNAL_DATA_TRUST_CLASSES_ORDERED', 'LEGACY_LOCAL_DATA_OWNER_BY_TRUST_CLASS',
-                'LEGACY_LOCAL_DATA_TRUST_CLASSES', 'permits_external_data_owner',
-            )),
-        ),
-    ),
     'pre_b_snapshot': SdkModuleFacade.with_compatibility_imports(
         'Compatibility imports for Package snapshot and first-fence setup.',
         (

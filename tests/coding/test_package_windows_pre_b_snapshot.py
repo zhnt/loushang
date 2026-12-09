@@ -63,9 +63,6 @@ from loushang.coding.composition.bootstrap import (
 from loushang.coding.hosted._worker_canary import (
     CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
 )
-from loushang.coding.package.arch_private_cache import (
-    write_coding_arch_private_windows_snapshot,
-)
 from loushang.coding.package.cutover_backup import inspect_coding_package_cutover_backup
 from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
 from loushang.coding.package.external_worker_wheel import (
@@ -313,6 +310,9 @@ from loushang.harness.resources.packages.plugin_lifecycle.windows_pre_fence_regi
 from loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine import (
     open_windows_directory,
     open_windows_regular_file_at,
+)
+from loushang.harness.resources.packages.plugin_lifecycle.windows_snapshot_io import (
+    write_coding_arch_private_windows_snapshot,
 )
 from loushang.harness.resources.packages.product_contract import (
     PackageProductLifecycleIntentV1,

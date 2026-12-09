@@ -346,7 +346,6 @@ for _legacy_name, _values in {
         CodingExternalWorkerWheelCatalog,
         CodingWindowsExternalWorkerWheelCatalog,
     ),
-    "legacy_data_trust": (trust_class_for_legacy_data_resource,),
     "legacy_local_wheel": (CodingLegacyLocalWheelCandidateV1,),
     "legacy_binding_catalog": (
         CodingLegacyBindingError,
