@@ -43,15 +43,8 @@ _WORKER_SESSION_INPUT_PREPARATION = WorkerSessionInputPreparation.for_coding_sym
 _WORKER_SESSION_COMPOSITION = _WORKER_SESSION_INPUT_PREPARATION.worker_composition
 prepare_coding_product_worker_session_inputs = _WORKER_SESSION_INPUT_PREPARATION.prepare
 
-
-compose_coding_product_worker_with_ordinary_session = (
-    _WORKER_SESSION_COMPOSITION.compose
-)
-
-
-validate_coding_product_worker_ordinary_session_inputs = (
-    _WORKER_SESSION_COMPOSITION.validate
-)
+compose_coding_product_worker_with_ordinary_session = _WORKER_SESSION_COMPOSITION.compose
+validate_coding_product_worker_ordinary_session_inputs = _WORKER_SESSION_COMPOSITION.validate
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,7 +67,6 @@ _ORDINARY_WORKER = _WORKER_SESSION_INPUT_PREPARATION.bind_coding_ordinary(
 
 _OPERATOR_QUERY = bind_coding_worker_operator_query(
     ordinary=_ORDINARY_WORKER,
-    session_inputs=_WORKER_SESSION_INPUT_PREPARATION,
     consumer_type=CodingWorkerQueryCapabilityConsumer,
 )
 query_coding_product_worker = _OPERATOR_QUERY.query

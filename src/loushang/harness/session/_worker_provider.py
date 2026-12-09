@@ -932,7 +932,7 @@ class WorkerSessionInputPreparation:
 
         posix_owner, windows_owner = self.provider_type._provider_receipt_owner_types
         return OrdinaryWorkerSessionPreparation(
-            composition=self.worker_composition,
+            session_inputs=self,
             transcript_type=transcript_type,
             ordinary_type=ordinary_type,
             posix=self.bind_pending(receipt_owner_type=posix_owner),
