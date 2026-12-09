@@ -1,5 +1,17 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Worker 历史入口直连现有所有者（2026-12-09）
+
+Worker 激活基线、checkpoint anchor、删除账本、保留历史读取和退役预览的
+五组旧导入直接解析到 Harness Worker History 原模块。原平铺和组件路径仍可
+读取相同对象，原导出顺序、历史值的 nominal identity 与 pickle 保留。实际
+读写、锁和退役仍由原所有者执行。源码清单删除相应的虚拟 Coding 实现项。
+
+Coding 减 36 行、Harness 增 36 行，生产 Python 总量持平。基于候选
+`7448cdaa2`，本地 Coding 归属 19,108 行。保存格式、pickle、实际读取、
+退役和原架构回归共 964 项通过，另核对五组两条旧路径都返回同一 Harness 对象。
+该批在独立分支，未计入已推送交付候选。
+
 ## Package 精确修复归原 fenced 应用（2026-12-09）
 
 CLI、RPC 与 TUI 复用本地修复客户端。它固定工作区并在打开 fenced
