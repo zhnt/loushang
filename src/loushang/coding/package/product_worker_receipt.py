@@ -6,7 +6,7 @@ Capability publication, and public Worker authoring remain separate gates.
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.package_product._coding_worker_installed_native import (
@@ -16,8 +16,7 @@ from loushang.harness.package_product._coding_worker_installed_native import (
     CodingWorkerNativeLaunchMaterialV1 as CodingWorkerNativeLaunchMaterialV1,
 )
 from loushang.harness.package_product._posix_worker_journals import (
-    CodingPosixProductWorkerStartGate,
-    bind_coding_posix_worker_preparation,
+    bind_coding_posix_receipt_owner,
 )
 from loushang.harness.package_product._worker_history_access import (
     _CodingReceiptHistory as _CodingReceiptHistory,
@@ -30,7 +29,6 @@ from loushang.harness.package_product._worker_product_authority import (
     ProductSessionDiscoveryReadPort,
     _CodingPosixWorkerReceiptCustody,
 )
-from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.history._receipts import (
     CodingWorkerReceiptError,
     CodingWorkerReceiptRecordV1,
@@ -75,22 +73,19 @@ class CodingWorkerProductReceiptOwner(_CodingWorkerReceiptInputs, _CodingPosixWo
     """Issue and recheck through the original POSIX Product authority."""
 
 
-class CodingProductWorkerStartGate(CodingPosixProductWorkerStartGate[CodingWorkerProductReceiptOwner]):
-    """Single-use Product-held write authority for an exact gated H6 child."""
-
-    _receipt_owner_type = CodingWorkerProductReceiptOwner
-
-
-_restore_identity(
-    CodingProductWorkerStartGate, __name__,
-    "loushang.coding.package.product_worker_start_gate", set(),
-)
-
-_PAYLOAD_CUSTODY, _POSIX_PREPARATION = bind_coding_posix_worker_preparation(
-    receipt_owner_type=CodingWorkerProductReceiptOwner,
-    start_gate=CodingProductWorkerStartGate,
+_START_GATE, _PAYLOAD_CUSTODY, _POSIX_PREPARATION = (
+    bind_coding_posix_receipt_owner(CodingWorkerProductReceiptOwner)
 )
 CodingWorkerProductReceiptOwner._preparation = _POSIX_PREPARATION
+
+if TYPE_CHECKING:
+    from loushang.harness.package_product._posix_worker_journals import (
+        CodingPosixProductWorkerStartGate,
+    )
+
+    CodingProductWorkerStartGate = CodingPosixProductWorkerStartGate[CodingWorkerProductReceiptOwner]
+else:
+    CodingProductWorkerStartGate = _START_GATE
 
 
 __all__ = [

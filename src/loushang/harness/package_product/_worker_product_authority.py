@@ -184,6 +184,7 @@ if TYPE_CHECKING:
     from ._coding_windows_worker_recovery_inventory import (
         CodingWindowsWorkerRecoveryAttemptV1,
     )
+    from ._coding_windows_worker_retirement import _CodingWindowsWorkerCleanupEvidence
     from ._worker_payload_records import (
         CodingWindowsProductWorkerPendingLaunchV1,
         CodingWindowsWorkerPayloadLeaseV1,
@@ -2638,3 +2639,28 @@ class _CodingWindowsWorkerReceiptCustody(
     _backend_type = CodingWindowsWorkerInstalledBackendV1
 
     __init__ = _WindowsWorkerProductReceiptAuthority._initialize_receipt_owner
+
+
+_WindowsReceiptOwnerT = TypeVar("_WindowsReceiptOwnerT", bound=_CodingWindowsWorkerReceiptCustody)
+
+
+def bind_coding_windows_receipt_owner(
+    receipt_owner: type[_WindowsReceiptOwnerT],
+) -> tuple[type[_CodingWindowsWorkerCleanupEvidence[_WindowsReceiptOwnerT]], _WindowsWorkerPreparationBindings]:
+    """Use the same receipt owner for cleanup evidence and native preparation."""
+    from ._coding_windows_worker_retirement import _CodingWindowsWorkerCleanupEvidence
+
+    class CodingWindowsWorkerCleanupEvidenceAuthority(
+        _CodingWindowsWorkerCleanupEvidence[_WindowsReceiptOwnerT],
+    ):
+        _cleanup_receipt_owner_type = receipt_owner
+
+    CodingWindowsWorkerCleanupEvidenceAuthority.__qualname__ = "CodingWindowsWorkerCleanupEvidenceAuthority"
+    _restore_identity(
+        CodingWindowsWorkerCleanupEvidenceAuthority, __name__,
+        "loushang.coding.package.product_worker_windows_cleanup_evidence", set(),
+    )
+    preparation = bind_coding_windows_worker_preparation(
+        evidence=CodingWindowsWorkerCleanupEvidenceAuthority, receipt_owner_type=receipt_owner,
+    )
+    return CodingWindowsWorkerCleanupEvidenceAuthority, preparation

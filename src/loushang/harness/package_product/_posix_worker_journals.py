@@ -237,3 +237,24 @@ def bind_coding_posix_worker_preparation(
         payload=payload,
         start_gate=start_gate,
     )
+
+
+def bind_coding_posix_receipt_owner(
+    receipt_owner: type[_GateReceiptAuthorityT],
+) -> tuple[type[CodingPosixProductWorkerStartGate[_GateReceiptAuthorityT]], CodingPosixPayloadProgram, _PosixWorkerPreparationBindings]:
+    """Use one receipt owner for the gate, payload and recovery bindings."""
+
+    class CodingProductWorkerStartGate(CodingPosixProductWorkerStartGate[_GateReceiptAuthorityT]):
+        """Single-use Product-held write authority for an exact gated H6 child."""
+
+        _receipt_owner_type = receipt_owner
+
+    CodingProductWorkerStartGate.__qualname__ = "CodingProductWorkerStartGate"
+    _restore_identity(
+        CodingProductWorkerStartGate, __name__,
+        "loushang.coding.package.product_worker_start_gate", set(),
+    )
+    payload, preparation = bind_coding_posix_worker_preparation(
+        receipt_owner_type=receipt_owner, start_gate=CodingProductWorkerStartGate,
+    )
+    return CodingProductWorkerStartGate, payload, preparation
