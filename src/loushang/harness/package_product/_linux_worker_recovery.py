@@ -60,6 +60,9 @@ from loushang.harness.worker.history._start_gate import (
     OrphanGatedRecoveryReviewMethods,
     _StartGateRecordMethods,
 )
+from loushang.harness.worker.history._start_gate import (
+    CodingWorkerStartGateRecordV1 as CodingWorkerStartGateRecordV1,
+)
 from loushang.harness.worker.journal import (
     WorkerAttemptRecordV1,
     WorkerSupervisorJournal,
@@ -81,6 +84,9 @@ from loushang.harness.worker.payload._storage import (
     _DIR_FLAGS,
     REGISTERED_REPAIR_PREFIX,
     PayloadStorage,
+)
+from loushang.harness.worker.payload._storage import (
+    registered_payload_repair_names as registered_payload_repair_names,
 )
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationCoordinator,
@@ -113,6 +119,15 @@ from ._worker_payload_records import (
     CodingWorkerRegisteredOrphanReviewV1,
     CodingWorkerRegisteredPayloadRepairIntentV1,
     CodingWorkerRegisteredRecoveryError,
+)
+from ._worker_payload_records import (
+    CodingWorkerRegisteredPayloadRepairError as CodingWorkerRegisteredPayloadRepairError,
+)
+from ._worker_payload_records import (
+    decode_registered_payload_repair_record as decode_registered_payload_repair_record,
+)
+from ._worker_payload_records import (
+    registered_payload_repair_matches_no_effect_closure as registered_payload_repair_matches_no_effect_closure,
 )
 from ._worker_product_authority import (
     ClosedProductWorkerCrashRecoveryAuthority,
