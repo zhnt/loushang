@@ -61,11 +61,6 @@ def _release_verifier() -> _LinuxNativeReleaseVerifier[CodingWorkerNativeClosure
     )
 
 
-_restore_identity(
-    CodingWorkerNativeClosureReadError, __name__,
-    "loushang.coding.package_product_worker_policy", set(),
-)
-
 
 _seen_exports: set[int] = set()
 for _export in (

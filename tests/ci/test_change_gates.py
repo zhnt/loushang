@@ -669,7 +669,6 @@ class ScopeTests(unittest.TestCase):
             "src/loushang/coding/package/product_worker_native_release.py",
             "src/loushang/harness/package_product/_coding_worker_native_release.py",
             "src/loushang/harness/package_product/_coding_worker_windows_installed_backend.py",
-            "src/loushang/coding/package/product_worker_policy.py",
             "src/loushang/plugin/_coding_local_worker_wheel.py",
             "src/loushang/coding/package/product_worker_windows_gc_history.py",
             "src/loushang/coding/package/product_worker_windows_opt_in_owner.py",

@@ -159,14 +159,6 @@ from loushang.coding.package.product_worker_capability import (
     CodingProductWorkerCapabilityAuthority,
     CodingWorkerCapabilityBindingError,
 )
-from loushang.coding.package.product_worker_policy import (
-    _DERIVE_SELECTED_WORKER_POLICY,
-    CodingWorkerNativeClosureReadError,
-    CodingWorkerNativeClosureV1,
-    CodingWorkerOptInV1,
-    CodingWorkerPolicySelectionError,
-    coding_worker_session_scope_id,
-)
 from loushang.coding.package.product_worker_provider import (
     CodingWorkerBaseCompositionPolicyBinding,
     CodingWorkerProviderCandidateError,
@@ -260,12 +252,20 @@ from loushang.harness.journal import JournalFileError
 from loushang.harness.package_product._coding_wheel_sources import (
     CodingExternalWorkerWheelError,
 )
+from loushang.harness.package_product._coding_worker_native_release import (
+    CodingWorkerNativeClosureReadError,
+)
 from loushang.harness.package_product._linux_worker_history import (
     _PRODUCT_HISTORY_CUTOVER,
     _history_proof_bindings,
 )
 from loushang.harness.package_product._worker_payload_records import (
     _CODING_PAYLOAD_STORAGE,
+)
+from loushang.harness.package_product._worker_product_authority import (
+    _DERIVE_SELECTED_WORKER_POLICY,
+    CodingWorkerPolicySelectionError,
+    coding_worker_session_scope_id,
 )
 from loushang.harness.package_product.product_gc_executor import (
     PackageProductGcExecutionError,
@@ -397,6 +397,10 @@ from loushang.harness.worker.product_activation import (
     WorkerCleanupSettlementV1,
     _AttemptKey,
     _initial_state,
+)
+from loushang.harness.worker.product_facts import (
+    CodingWorkerNativeClosureV1,
+    CodingWorkerOptInV1,
 )
 from loushang.harness.worker.supervisor import WorkerSupervisor, WorkerSupervisorError
 from loushang.hosting import ChildSessionRequest

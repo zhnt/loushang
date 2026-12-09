@@ -8,15 +8,15 @@ from pathlib import Path
 import pytest
 
 from loushang.ai.types import AssistantMessage, ToolCall, Usage
-from loushang.coding.package.product_worker_policy import (
-    CodingWorkerPolicySelectionError,
-)
 from loushang.coding.package.product_worker_receipt import (
     _WORKER_TRANSCRIPT_DISCOVERY as CodingWorkerTranscriptDiscoveryReader,
 )
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.conversation import ConversationHeader
 from loushang.harness.conversation.jsonl_codec import ConversationJsonlRecordCodec
+from loushang.harness.package_product._worker_product_authority import (
+    CodingWorkerPolicySelectionError,
+)
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
 )

@@ -303,10 +303,6 @@ def coding_worker_session_scope_id(session_id: str) -> str:
     )
 
 
-_restore_identity(
-    coding_worker_session_scope_id, __name__, "loushang.coding.package_product_worker_policy", set()
-)
-
 
 def worker_session_discovery_fingerprint(
     discovery: SessionDiscoveryMetadata, *, domain: str, label: str,
@@ -523,8 +519,6 @@ def coding_product_worker_session_fingerprint(
         discovery, domain="loushang.coding-product-worker-session/v1", label="Coding",
     )
 
-
-_restore_identity(CodingWorkerPolicySelectionError, __name__, "loushang.coding.package_product_worker_policy", set())
 
 # Keep the original pickle path, which still exports this same callable.
 coding_product_worker_session_fingerprint.__module__ = (

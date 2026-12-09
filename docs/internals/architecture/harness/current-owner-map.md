@@ -11911,7 +11911,7 @@ record consolidation needs the same evidence for each family before
 counting any source as removable.
 [Registered review](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py)
 [Gated review](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py)
-[Opt-in](../../../../src/loushang/coding/package/product_worker_policy.py)
+[Opt-in](../../../../src/loushang/harness/package_product/_worker_product_authority.py)
 [Fixed review value probe](../../../../tests/coding/probe_worker_registered_recovery_values.py)
 
 A same-name base-class scan located 130 Coding/Harness class pairs with 311
@@ -11971,7 +11971,7 @@ bindings. The exclusive recovery, history and journal operations
 continue to go through their existing owners.
 [Registered review](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py)
 [Gated review](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py)
-[Opt-in](../../../../src/loushang/coding/package/product_worker_policy.py)
+[Opt-in](../../../../src/loushang/harness/package_product/_worker_product_authority.py)
 
 On Linux, the same 197 targeted nodes had 196 passes and one existing
 failure against a historical internal API reflection fixture on both

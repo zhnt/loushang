@@ -7,9 +7,7 @@ from hashlib import sha256
 from typing import Literal
 
 import pytest
-
 from loushang.coding.package.product_worker_opt_in import CodingWorkerOptInDecisionV1
-from loushang.coding.package.product_worker_policy import CodingWorkerOptInV1
 from loushang.coding.package.product_worker_windows_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
 )
@@ -24,6 +22,8 @@ from loushang.coding.package.product_worker_windows_opt_in_base import (
 from loushang.coding.package.product_worker_windows_recovery_inventory import (
     CodingWindowsWorkerOfflineRecoverySnapshotV1,
 )
+
+from loushang.harness.worker.product_facts import CodingWorkerOptInV1
 
 
 def _opt_in(revision: int, *, kill: int) -> CodingWorkerOptInV1:

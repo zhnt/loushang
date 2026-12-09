@@ -222,11 +222,6 @@ from loushang.coding.package.product_runtime import (
 from loushang.coding.package.product_worker_ordinary_error import (
     CodingWorkerOrdinaryBootstrapError,
 )
-from loushang.coding.package.product_worker_policy import (
-    CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
-    CodingWorkerOptInV1,
-    coding_worker_session_scope_id,
-)
 from loushang.coding.package.product_worker_provider import (
     CodingWorkerProviderCandidateError,
     coding_worker_query_capability_provider,
@@ -252,6 +247,9 @@ from loushang.harness.package_product._coding_wheel_sources import (
 )
 from loushang.harness.package_product._coding_windows_worker_retirement import (
     _recovery_program,
+)
+from loushang.harness.package_product._worker_product_authority import (
+    coding_worker_session_scope_id,
 )
 from loushang.harness.package_product.product_gc_executor import (
     PackageProductGcExecutionError,
@@ -348,10 +346,14 @@ from loushang.harness.worker.hosting_adapter import (
     HostingManagedWorkerSessionAdapter,
 )
 from loushang.harness.worker.product_activation import (
+    _WINDOWS_LPAC_PROFILE_ID as CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
+)
+from loushang.harness.worker.product_activation import (
     WorkerCleanupSettlementV2,
     _AttemptKey,
     _initial_state,
 )
+from loushang.harness.worker.product_facts import CodingWorkerOptInV1
 from loushang.hosting._windows_lpac_runtime import (
     _create_windows_lpac_child_session_host,
 )

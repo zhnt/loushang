@@ -15,6 +15,9 @@ from loushang.harness.package_product._coding_worker_installed_native import (
 from loushang.harness.package_product._coding_worker_installed_native import (
     CodingWorkerNativeLaunchMaterialV1 as CodingWorkerNativeLaunchMaterialV1,
 )
+from loushang.harness.package_product._coding_worker_native_release import (
+    CodingWorkerNativeClosureReadError as CodingWorkerNativeClosureReadError,
+)
 from loushang.harness.package_product._posix_worker_journals import (
     bind_coding_posix_receipt_owner,
 )
@@ -42,13 +45,6 @@ from loushang.harness.worker.product_facts import (
 )
 from loushang.harness.worker.product_facts import (
     CodingWorkerOptInV1 as CodingWorkerOptInV1,
-)
-
-from .product_worker_policy import (
-    CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID as CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
-)
-from .product_worker_policy import (
-    CodingWorkerNativeClosureReadError as CodingWorkerNativeClosureReadError,
 )
 
 

@@ -38,8 +38,9 @@ _WORKER_CANARY_VALUES = SdkModuleFacade.with_compatibility_imports(
          ("CodingWorkerCanaryReadiness",)),
         ("loushang.harness.package_product._worker_product_authority",
          ("coding_product_worker_session_fingerprint",), ()),
-        ("loushang.coding.package.product_worker_policy",
-         ("CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID", "CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID"), ()),
+        ("loushang.harness.worker.product_activation",
+         (("_POSIX_QUERY_CONTAINED_PROFILE_ID", "CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID"),
+          ("_WINDOWS_LPAC_PROFILE_ID", "CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID")), ()),
     ),
 )
 

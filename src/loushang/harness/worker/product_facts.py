@@ -13,7 +13,6 @@ from loushang.harness.resources.packages.plugin_lifecycle._record_schema import 
     RecordSchema,
 )
 
-from .history._base_codec import retain_history_value_identity
 from .product_activation import (
     _POSIX_QUERY_CONTAINED_PROFILE_ID,
     _WINDOWS_LPAC_PROFILE_ID,
@@ -192,11 +191,3 @@ CodingWorkerNativeClosureV1._record_schema = RecordSchema.for_dataclass(
 
 # The policy type is also visible in the historical records' annotations.
 _ProductWorkerFactPolicy.__module__ = "loushang.harness.package_product.product_worker_candidate"
-
-
-retain_history_value_identity(
-    __name__,
-    "product_worker_policy",
-    CodingWorkerOptInV1,
-    CodingWorkerNativeClosureV1,
-)

@@ -8,7 +8,6 @@ NAMES = frozenset(
         "product_runtime",
         "product_worker_capability",
         "product_worker_ordinary_error",
-        "product_worker_policy",
         "product_worker_provider",
         "product_worker_query_consumer",
         "product_worker_receipt",
