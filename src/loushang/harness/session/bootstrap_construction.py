@@ -285,6 +285,12 @@ if TYPE_CHECKING:
     from loushang.harness.transcript import CompactionPreparation, CompactionResult
     from loushang.harness.workspace.exec import ExecCaptureFactory
     from loushang.harness.workspace.operations import ToolOperations
+    from loushang.harness.workspace.process._lsp_model import LspServerDefinition
+    from loushang.harness.workspace.process.language_server_discovery import (
+        LspCatalogSnapshot,
+        WorkspaceLanguageServerDiscovery,
+        _BuildSessionConfiguration,
+    )
 
 
 class _RootOwnedResourceHandles(Protocol):
@@ -2106,6 +2112,9 @@ class _StartupInvocationProfile(_BasePluginStartupProfile, Protocol):
     @property
     def include_configured_resource_plugins(self) -> bool: ...
 
+    @property
+    def include_lsp_provider(self) -> bool: ...
+
 
 _CatalogDataT = TypeVar("_CatalogDataT", bound=_CatalogDataCompilation)
 _ConfigurationT = TypeVar("_ConfigurationT")
@@ -2278,12 +2287,6 @@ class PackageStartupSelection(Generic[_CatalogPolicyT, _MaterializerT]):
 _StartupInvocationT = TypeVar("_StartupInvocationT", bound=_StartupInvocationProfile)
 
 
-class _ConfigureStartupCapability(Protocol[_WorkspaceConfigurationCo]):
-    def __call__(
-        self, *, eager: bool, enabled: bool,
-    ) -> tuple[Callable[[], _WorkspaceConfigurationCo], Callable[[], _WorkspaceConfigurationCo]]: ...
-
-
 @dataclass(frozen=True, slots=True)
 class AdmittedWorkspaceStartup(
     Generic[_CatalogPolicyT, _MaterializerT, _StartupCompositionT, _StartupInvocationT, _CatalogTranscriptT],
@@ -2303,11 +2306,14 @@ class AdmittedWorkspaceStartup(
     def prepare_workspace(
         self,
         *,
-        excluded: Collection[str],
-        may_defer: Collection[str],
         changed_participation: Callable[[tuple[str, ...]], Exception],
         configuration_plugin_id: str,
-        configure_capability: _ConfigureStartupCapability[_ConfigurationT],
+        bind_language_servers: Callable[..., WorkspaceLanguageServerDiscovery[LspServerDefinition, LspCatalogSnapshot]],
+        configure_language_servers: _BuildSessionConfiguration[LspServerDefinition, _ConfigurationT],
+        lsp_definitions: Iterable[LspServerDefinition],
+        lsp_baseline_environment: Mapping[str, str] | None,
+        lsp_reader_override: object | None,
+        workspace_reader_error: str,
         registry: WorkspaceToolRegistry | None,
         tools: list[ToolDefinition] | None,
         allowed_tools: Sequence[str] | ToolSelection | None,
@@ -2325,12 +2331,18 @@ class AdmittedWorkspaceStartup(
 
         packages = self.packages
         session, resume = self.session_manager, self.resume
+        discovery = bind_language_servers(
+            workspace=session.get_cwd, settings_manager=self.services.settings_manager,
+            baseline_environment=lsp_baseline_environment, explicit_definitions=lsp_definitions,
+        )
         hosted_workspace = session._hosted_workspace
         has_workspace_tools = hosted_workspace is None or bool(hosted_workspace.roots)
         history = session.get_entries()
         restore_history = bool(history)
         capabilities = select_workspace_capability_startup(
-            requested=packages.requested_plugins, modes=self.mounts.plugin_modes(), excluded=excluded, may_defer=may_defer,
+            requested=packages.requested_plugins, modes=self.mounts.plugin_modes(),
+            excluded=(configuration_plugin_id,) if self.invocation is not None and not self.invocation.include_lsp_provider else (),
+            may_defer=(configuration_plugin_id,),
             allow_workspace_tools=has_workspace_tools and self.no_tools != "all",
             legacy_disabled=packages.legacy_disabled, has_history=restore_history,
             read_startup=lambda: self.composition_evidence.read_receipt(history),
@@ -2341,9 +2353,11 @@ class AdmittedWorkspaceStartup(
                 worker_selected=packages.worker is not None,
                 changed=changed_participation,
             )
-        configure_initial, configure_deferred = configure_capability(
+        configure_initial, configure_deferred = discovery.bind_configurations(
+            configure_language_servers, read_definitions=lambda catalog: catalog.definitions,
             eager=configuration_plugin_id in capabilities.eager,
             enabled=configuration_plugin_id in capabilities.enabled,
+            reader_override=lsp_reader_override, workspace_reader_error=workspace_reader_error,
         )
         startup_tools = prepare_root_session_startup_tools(
             registry=registry, tools=tools, allowed_tools=allowed_tools, no_tools=self.no_tools,

@@ -407,11 +407,6 @@ def _create_agent_session(
         delegated_profile=delegated_execution_profile, allowed_tools=allowed_tool_names, approval=approval_resolver,
     )
     workspace_services = admission.services
-    resolved_invocation_profile = admission.invocation
-    lsp_discovery = bind_coding_lsp_discovery(
-        workspace=session_manager.get_cwd, settings_manager=workspace_services.settings_manager,
-        baseline_environment=lsp_baseline_environment, explicit_definitions=lsp_definitions,
-    )
     def load_subagent_profile(host: HostEnvironment):
         from loushang.coding.session.multiagent import (
             coding_agent_types,
@@ -422,18 +417,14 @@ def _create_agent_session(
             coding_multiagent_system_prompt, host_environment=host,
         )
 
-    lsp_plugin_id = "coding.lsp.default"
     startup = admission.prepare_workspace(
-        excluded=(lsp_plugin_id,)
-        if resolved_invocation_profile is not None and not resolved_invocation_profile.include_lsp_provider else (),
-        may_defer=(lsp_plugin_id,),
         changed_participation=CodingResourceCatalogAdmissionError,
-        configuration_plugin_id=lsp_plugin_id,
-        configure_capability=partial(
-            lsp_discovery.bind_configurations, CodingLspPluginConfigV1.from_runtime_inputs,
-            read_definitions=lambda catalog: catalog.definitions,
-            reader_override=lsp_read_text, workspace_reader_error="Coding LSP reads only through harness.workspace",
-        ),
+        configuration_plugin_id="coding.lsp.default",
+        bind_language_servers=bind_coding_lsp_discovery,
+        configure_language_servers=CodingLspPluginConfigV1.from_runtime_inputs,
+        lsp_definitions=lsp_definitions, lsp_baseline_environment=lsp_baseline_environment,
+        lsp_reader_override=lsp_read_text,
+        workspace_reader_error="Coding LSP reads only through harness.workspace",
         registry=tool_registry, tools=tools, allowed_tools=allowed_tool_names,
         append_system_prompt=append_system_prompt,
         load_subagents=load_subagent_profile if enable_multiagent else None,
