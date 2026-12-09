@@ -170,12 +170,14 @@ from loushang.harness.session.bootstrap_construction import (
 )
 from loushang.harness.session.bootstrap_construction import (
     CatalogCapabilityStartup,
+    CatalogSessionAgentInputs,
     CatalogWorkspaceSessionProfile,
     DeferredCatalogPlugin,
     FencedCatalogPreparation,
     LegacyCatalogPreparation,
     PackageStartupProfile,
     SessionStartupCustody,
+    StartupWorkspaceAuthority,
     _OrdinaryWorkerPreparer,
     bind_workspace_execution,
 )
@@ -374,7 +376,6 @@ def _create_agent_session(
     use_default_model: bool = True,
     _resume_bootstrap_admission: _CodingResumeBootstrapAdmission | None = None,
 ) -> AgentSession:
-    session_options = dict(locals())
     resume = _resume_bootstrap_admission
     admission = _PACKAGE_STARTUP.select(
         session_manager,
@@ -400,13 +401,18 @@ def _create_agent_session(
         ),
         read_mount=coding_capability_mount_mode,
         product_label="Coding", empty_set_id="coding-minimal", standard_set_id="coding-standard",
-        workspace_writable=sandbox_workspace_writable, factory=package_product_runtime_factory,
+        authority=StartupWorkspaceAuthority(
+            writable_workspace=sandbox_workspace_writable,
+            delegated_execution_profile=delegated_execution_profile,
+            approval_resolver=approval_resolver, policy_evaluator=tool_policy_evaluator,
+        ),
+        factory=package_product_runtime_factory,
         worker_plugin_id=worker_candidate_plugin_id, worker_query_tool=worker_query_turn_tool,
         platform=sys.platform, no_tools=no_tools, legacy_materializer=package_materializer,
         custom_composition=initial_resource_catalog_product_composition_assembly,
-        delegated_profile=delegated_execution_profile, allowed_tools=allowed_tool_names, approval=approval_resolver,
+        allowed_tools=allowed_tool_names,
     )
-    workspace_services = admission.services
+
     def load_subagent_profile(host: HostEnvironment):
         from loushang.coding.session.multiagent import (
             coding_agent_types,
@@ -490,11 +496,9 @@ def _create_agent_session(
         product_base_type=CodingBaseProductSessionAssembly,
         defaults=CODING_SESSION_TOOL_DEFAULTS,
         bind_workspace=partial(
-            bind_workspace_execution, writable_workspace=sandbox_workspace_writable,
-            allow_host_access=True, delegated_execution_profile=delegated_execution_profile,
+            bind_workspace_execution, allow_host_access=True,
             authority_factory=CodingExecutionAuthority, bind_runtime=bind_coding_sandbox_runtime,
-            operations_factory=CodingWorkspaceOperations, policy_evaluator=tool_policy_evaluator,
-            approval_resolver=approval_resolver,
+            operations_factory=CodingWorkspaceOperations,
             provider_id="coding.workspace.standard", source_id=CODING_PRODUCT_ID,
             fingerprint_namespace="coding.workspace.standard.v1",
         ),
@@ -516,14 +520,16 @@ def _create_agent_session(
         )
         from loushang.coding.workspace.worktree import CodingGitWorktreeLeasePort
 
-        return (
-            CodingSubagentFactory, install_coding_multiagent_session,
-            lambda cwd: CodingGitWorktreeLeasePort(cwd=cwd, exec_service=workspace_services.exec_service),
-        )
+        return CodingSubagentFactory, install_coding_multiagent_session, CodingGitWorktreeLeasePort
 
     result = initial_catalog.construct_startup(
         _CODING_AGENT_PRODUCT_CONSTRUCTION,
-        session_options=session_options,
+        agent_inputs=CatalogSessionAgentInputs(
+            extension_flag_values=extension_flag_values, explicit_system_prompt=system_prompt,
+            model=model, use_default_model=use_default_model, thinking_level=thinking_level,
+            allowed_tool_names=allowed_tool_names, active_tool_names=active_tool_names,
+            no_tools=no_tools, stream_fn=stream_fn, agent_factory=agent_factory,
+        ),
         workspace=workspace_profile,
         deferred=DeferredCatalogPlugin(
             generation=CodingDeferredLspGeneration,
@@ -532,10 +538,8 @@ def _create_agent_session(
             duplicate_owner="Coding LSP already has an owner",
             invalid_declaration="deferred slot does not declare Coding LSP",
         ),
-        approval_resolver=approval_resolver,
         runtime_builder=partial(
             _create_agent_session_runtime, stream_fn=stream_fn, agent_factory=agent_factory,
-            tool_policy_evaluator=tool_policy_evaluator, composition_set=startup.composition,
         ),
         load_subagents=load_subagent_bindings,
         blocked_image_placeholder="Image reading is disabled.",
