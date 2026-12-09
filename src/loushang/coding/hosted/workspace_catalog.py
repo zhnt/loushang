@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from functools import cache
-from hashlib import sha256
 
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     _WorkspaceTranscriptCatalogMethods,
@@ -24,11 +23,7 @@ def _default_chat_context_id() -> str:
     """Use a private runtime context for this exact built-in package set."""
     from loushang.coding.package.builtin_wheel import _INSTALLED_WHEELS
 
-    generation = sha256(b"coding.default-chat-runtime/v1")
-    generation.update(sha256(_INSTALLED_WHEELS.build_base()).digest())
-    for plugin_id in sorted(_INSTALLED_WHEELS.capabilities):
-        generation.update(sha256(_INSTALLED_WHEELS.build_capability(plugin_id)).digest())
-    return generation.hexdigest()[:32]
+    return _INSTALLED_WHEELS.generation_id(b"coding.default-chat-runtime/v1")
 
 
 class CodingWorkspaceCatalog(

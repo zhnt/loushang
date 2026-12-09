@@ -452,6 +452,14 @@ class InstalledProductWheelInventory:
             self._capability(plugin_id), recipe=self.recipe
         )
 
+    def generation_id(self, namespace: bytes) -> str:
+        """Identify the exact installed base and capability Wheel bytes."""
+        generation = sha256(namespace)
+        generation.update(sha256(self.build_base()).digest())
+        for plugin_id in sorted(self.capabilities):
+            generation.update(sha256(self.build_capability(plugin_id)).digest())
+        return generation.hexdigest()[:32]
+
     def matches_digest(self, plugin_id: str, artifact_digest: str) -> bool:
         spec = self.base if plugin_id == self.base.plugin_id else self._capability(plugin_id)
         return self.files.matches_installed_wheel_digest(
