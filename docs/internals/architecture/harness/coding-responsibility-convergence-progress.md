@@ -1,5 +1,19 @@
 # COD-RESP-GOAL-002 执行记录
 
+## 原 Session 构造所有者接管已准入工作区的交付（2026-12-09）
+
+普通新建、恢复与 Hosted 的共用构造入口将已准入记录交给 Harness
+SessionStartupCustody。Harness 依原顺序准备工作区、选择启动参与者、绑定
+工具和资源，交给已有构造与回滚。Catalog 的标准及禁用 Base 策略从
+Package 准入记录读取。Coding 保留公开签名、领域配置及产品准入策略。
+
+相对 `9f4ce880b`，Coding 减 6 行，Harness 增 51 行，生产净增 45 行。
+Coding 目录内 18,549 行，目录外 456 行，归属 19,005 行。本次合并启动
+编排入口，原构造与恢复机制已在 Harness，未发现可成块删除的第二套执行体。
+固定基线定向 101 项通过，最终候选加跑 Hosted 后 132 项通过、1 项跳过。
+检查覆盖 Package 路线拒绝、构造失败释放、Catalog 发布回滚、已有历史恢复
+与 Hosted 关闭。Ruff 和定向 mypy 通过。
+
 ## Plugin 管理与 Package CLI 共用工作区装配（2026-12-09）
 
 CLI、SDK、TUI 和 RPC 共用既有 Harness CLI 管理绑定。Package CLI 从同一份
