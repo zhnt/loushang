@@ -287,7 +287,7 @@ def test_explicit_worker_route_requires_materialized_transcript_before_product_s
         create_agent_session,
         create_agent_session_runtime,
     )
-    from loushang.coding.package.product_worker_ordinary_bootstrap import (
+    from loushang.coding.package.product_worker_ordinary_error import (
         CodingWorkerOrdinaryBootstrapError,
     )
     from loushang.coding.session.manager import SessionManager

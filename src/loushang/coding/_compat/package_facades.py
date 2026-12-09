@@ -791,14 +791,6 @@ PACKAGE_FACADES = {
         ),
         postponed_annotations=True,
     ),
-    'product_worker_ordinary_bootstrap': SdkModuleFacade.with_compatibility_imports(
-        'Explicit Product selection of one Worker for an ordinary Coding Session.',
-        (
-            ('loushang.coding.package.product_worker_ordinary_error', ('CodingWorkerOrdinaryBootstrapError',), ()),
-            ('loushang.coding.package.product_worker_session_composition', (), ('_ORDINARY_WORKER',)),
-        ),
-        postponed_annotations=True,
-    ),
     'product_worker_pending_host': SdkModuleFacade.with_compatibility_imports(
         'Start a selected Linux Worker only during async graph preparation.',
         (
