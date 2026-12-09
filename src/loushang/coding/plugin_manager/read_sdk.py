@@ -10,14 +10,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
-from loushang.coding.plugin_manager.binding import (
-    CODING_WORKSPACE_PLUGIN_MANAGEMENT,
-)
 from loushang.coding.plugin_manager.explanation import (
     CodingPluginOperationExplanationQuery,
 )
 from loushang.coding.plugin_manager.preview import (
     CodingCurrentPreviewQuery,
+)
+from loushang.harness.cli._coding_plugin_management import (
+    CODING_WORKSPACE_PLUGIN_MANAGEMENT,
 )
 from loushang.harness.cli.plugin_management import (
     WorkspacePluginManagementReadClient,

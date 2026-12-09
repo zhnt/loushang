@@ -12,7 +12,9 @@ from pathlib import Path
 from typing import Literal
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
-from loushang.coding.plugin_manager.binding import CODING_WORKSPACE_PLUGIN_MANAGEMENT
+from loushang.harness.cli._coding_plugin_management import (
+    CODING_WORKSPACE_PLUGIN_MANAGEMENT,
+)
 from loushang.harness.cli.plugin_management import (
     WorkspacePluginManagementCommandClient,
 )

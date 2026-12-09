@@ -3,19 +3,17 @@
 from __future__ import annotations
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
+from loushang.harness.cli._coding_plugin_management import (
+    CODING_WORKSPACE_PLUGIN_MANAGEMENT,
+)
 from loushang.harness.cli.package_lifecycle import FencedPackageCliRoutes
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
-    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product._coding_product_state import (
     CodingFencedProductManagementApplication,
 )
 
-from .management_binding import (
-    _coding_cli_profile,
-    coding_fenced_product_exists,
-)
 from .product_runtime import _FRESH_BOOTSTRAP
 
 _PACKAGE_OPERATION_PREFIX = "coding-external-"
@@ -27,9 +25,7 @@ CODING_FENCED_CLI_ROUTES: FencedPackageCliRoutes[CodingPluginLifecycleStateLayou
     product_id=CODING_PRODUCT_ID,
     product_bootstrap=_FRESH_BOOTSTRAP,
     open_management=CodingFencedProductManagementApplication,
-    resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
-    is_fenced=coding_fenced_product_exists,
-    management_profile=_coding_cli_profile,
+    management=CODING_WORKSPACE_PLUGIN_MANAGEMENT,
     operation_prefix=_PACKAGE_OPERATION_PREFIX,
     runtime_prefix=_PACKAGE_RUNTIME_PREFIX,
     removal_namespace=_REMOVAL_ID_DOMAIN,

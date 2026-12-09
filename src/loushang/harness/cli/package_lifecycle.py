@@ -50,7 +50,7 @@ from loushang.harness.workspace.paths import require_workspace_directory
 
 if TYPE_CHECKING:
     from loushang.harness.cli.agent_args import AgentCliArgs
-    from loushang.harness.cli.plugin_management import PluginManagementCliProfile
+    from loushang.harness.cli.plugin_management import WorkspacePluginManagementCli
     from loushang.harness.config.agent import SettingsManager
     from loushang.harness.package_product._application_runtime import (
         FencedOrdinaryProductApplication,
@@ -1393,10 +1393,6 @@ def run_fenced_package_removals(
 _FencedCliLayoutT = TypeVar("_FencedCliLayoutT", bound="_FreshWorkspaceLayout")
 
 
-class _PackageManagementProfile(Protocol):
-    def __call__(self, *, scope_id: str) -> PluginManagementCliProfile: ...
-
-
 @dataclass(frozen=True, slots=True)
 class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
     """Bind one-shot CLI operations to an existing fenced Product owner."""
@@ -1404,9 +1400,7 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
     product_id: str
     product_bootstrap: FreshProductBootstrap[_FencedCliLayoutT, Any, Any]
     open_management: Callable[[_FencedCliLayoutT], FencedProductManagementApplication]
-    resolve_layout: Callable[[Path], _FencedCliLayoutT]
-    is_fenced: Callable[[_FencedCliLayoutT], bool]
-    management_profile: _PackageManagementProfile
+    management: WorkspacePluginManagementCli[_FencedCliLayoutT]
     operation_prefix: str
     runtime_prefix: str
     removal_namespace: str
@@ -1419,8 +1413,8 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
         """Keep Wheel preflight read-only until the Product admits its storage."""
         from loushang.harness.config.agent import SettingsManager
 
-        layout = self.resolve_layout(workspace)
-        if not self.is_fenced(layout):
+        layout = self.management.resolve_layout(workspace)
+        if not self.management.fenced_product_exists(layout):
             settings = getattr(services, "settings_manager", None)
             self.product_bootstrap.cutover.inputs.require_unopened(
                 layout, workspace=workspace,
@@ -1437,7 +1431,7 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
         stderr: TextIO,
     ) -> int | None:
         """Dispatch a selected fenced mutation before Session startup."""
-        if not self.is_fenced(layout):
+        if not self.management.fenced_product_exists(layout):
             return None
         changes: tuple[tuple[Literal["install", "update"], tuple[str, ...]], ...] = (
             ("install", args.install_packages),
@@ -1485,7 +1479,7 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
         return run_fenced_package_removals(
             plugin_ids,
             application=self.open_management(layout),
-            authority=self.management_profile(scope_id=layout.scope_id).desired_authority(),
+            authority=self.management.make_profile(layout).desired_authority(),
             max_attempts=self.removal_max_attempts,
             operation_id_for_revision=partial(self.removal_operation_id, layout.scope_id),
             output=self.output(workspace, stdout, stderr),

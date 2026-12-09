@@ -76,9 +76,6 @@ from loushang.coding.package.product_cli import (
 from loushang.coding.package.worker_tool_identity import (
     CODING_WORKER_QUERY_TOOL_NAME,
 )
-from loushang.coding.plugin_manager.binding import (
-    CODING_WORKSPACE_PLUGIN_MANAGEMENT,
-)
 from loushang.coding.plugin_manager.explanation import (
     CodingPluginOperationExplanationError,
 )
@@ -114,6 +111,9 @@ from loushang.harness.cli import (
 )
 from loushang.harness.cli import (
     format_cli_error as _format_cli_error,
+)
+from loushang.harness.cli._coding_plugin_management import (
+    CODING_WORKSPACE_PLUGIN_MANAGEMENT,
 )
 from loushang.harness.cli.agent_args import (
     build_agent_cli_tool_registry,

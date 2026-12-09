@@ -29,7 +29,7 @@ from loushang.coding.plugin_manager.lifecycle import (
 )
 
 import loushang.coding.cli.application as application_module
-import loushang.coding.plugin_manager.binding as cli_module
+import loushang.harness.cli._coding_plugin_management as cli_module
 from loushang.coding.cli.application import run_cli
 from loushang.coding.cli.args import (
     current_preview_option_requested,
