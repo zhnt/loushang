@@ -3,12 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from functools import partial
 from typing import TYPE_CHECKING
-
-from loushang.apphost.integrations._foreground_launch import (
-    run_foreground_terminal_entry,
-)
 
 if TYPE_CHECKING:
     from loushang.apphost.integrations._coding_stdio_launch import CodingHostedLaunchV1
@@ -38,16 +33,17 @@ def _load_launch() -> type[CodingHostedLaunchV1]:
     return CodingHostedLaunchV1
 
 
-_run_terminal = partial(
-    run_foreground_terminal_entry,
-    program="loushang-hosted-tui",
-    description="Explicit foreground Coding TUI; exit ends its application, never backgrounds it.",
-    default_application_id="coding.default", load_launch=_load_launch,
-)
-
-
 def main(argv: Sequence[str] | None = None) -> int:
-    return _run_terminal(argv, build_command=_build_command)
+    from loushang.apphost.integrations._foreground_launch import (
+        run_foreground_terminal_entry,
+    )
+
+    return run_foreground_terminal_entry(
+        argv,
+        program="loushang-hosted-tui",
+        description="Explicit foreground Coding TUI; exit ends its application, never backgrounds it.",
+        default_application_id="coding.default", load_launch=_load_launch, build_command=_build_command,
+    )
 
 
 if __name__ == "__main__":
