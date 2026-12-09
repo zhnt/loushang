@@ -368,9 +368,7 @@ def construct_direct_agent_session(
     worker_plugin_id: str | None,
     worker_failure: Callable[[], Exception],
     read_builder: Callable[[], Callable[..., _OrdinarySessionT]],
-    options: Mapping[str, object],
-    composition_id: str | None,
-    resolve_composition: Callable[[str | None], _CompositionT],
+    read_options: Callable[[], Mapping[str, object]],
 ) -> _OrdinarySessionT:
     """Retain the direct Package lease through composition resolution and Session delivery."""
     return construct_ordinary_agent_session(
@@ -384,12 +382,7 @@ def construct_direct_agent_session(
             windows_candidate=read_windows_candidate(),
         ),
         read_builder=read_builder,
-        read_options=lambda: {
-            **options,
-            "composition_set": resolve_composition(composition_id),
-            "composition_set_explicit": composition_id is not None,
-            "sandbox_workspace_writable": True,
-        },
+        read_options=read_options,
     )
 
 

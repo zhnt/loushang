@@ -2493,6 +2493,25 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
     capability_bindings: tuple[tuple[str, str], ...]
     read_mount: Callable[[SettingsManager, str], CapabilityMountMode]
 
+    def public_startup_options(
+        self,
+        options: Mapping[str, object],
+        *,
+        composition_id: str | None,
+        composition_explicit: bool | None = None,
+    ) -> dict[str, Any]:
+        """Normalize public Session and runtime inputs with the same Product defaults."""
+        return {
+            **options,
+            "composition_set": self.resolve_composition(
+                self.standard_set_id if composition_id is None else composition_id
+            ),
+            "composition_set_explicit": (
+                composition_id is not None if composition_explicit is None else composition_explicit
+            ),
+            "sandbox_workspace_writable": True,
+        }
+
     def canonical_plan(self, plan: _StartupCompositionT | None) -> _StartupCompositionT:
         if plan is None:
             return self.resolve_composition(self.standard_set_id)

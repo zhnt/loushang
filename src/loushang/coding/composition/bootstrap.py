@@ -610,16 +610,16 @@ def create_agent_session(
     lsp_baseline_environment: Mapping[str, str] | None = None,
     lsp_read_text: WorkspaceTextReader | None = None,
 ) -> AgentSession:
+    startup_options = locals().copy()
     return construct_direct_agent_session(
         session_manager, supplied_factory=package_product_runtime_factory,
         read_factory_acquirer=lambda: CodingFencedProductApplicationSelection.acquire_direct_factory_for_session,
         services=services, read_windows_candidate=lambda: sys.platform == "win32",
         worker_plugin_id=worker_candidate_plugin_id,
         worker_failure=partial(CodingWorkerOrdinaryBootstrapError, "coding_worker_ordinary_transcript_not_materialized"),
-        read_builder=lambda: _create_agent_session, options=locals(),
-        composition_id=composition_set,
-        resolve_composition=lambda choice: resolve_coding_composition_set(
-            "coding-standard" if choice is None else choice,
+        read_builder=lambda: _create_agent_session,
+        read_options=partial(
+            _PACKAGE_STARTUP.public_startup_options, startup_options, composition_id=composition_set,
         ),
     )
 
@@ -836,19 +836,9 @@ def create_agent_session_runtime(
     lsp_baseline_environment: Mapping[str, str] | None = None,
     lsp_read_text: WorkspaceTextReader | None = None,
 ) -> AgentSessionRuntime:
-    options = dict(locals())
-    options.update(
-        composition_set=resolve_coding_composition_set(
-            "coding-standard" if composition_set is None else composition_set
-        ),
-        composition_set_explicit=(
-            composition_set is not None
-            if composition_set_explicit is None
-            else composition_set_explicit
-        ),
-        sandbox_workspace_writable=True,
-    )
-    return _create_agent_session_runtime(**options)
+    return _create_agent_session_runtime(**_PACKAGE_STARTUP.public_startup_options(
+        locals(), composition_id=composition_set, composition_explicit=composition_set_explicit,
+    ))
 
 
 # Component entry names borrow the existing operations and retain old identities.
