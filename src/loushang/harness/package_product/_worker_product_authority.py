@@ -229,7 +229,6 @@ def bind_coding_windows_worker_preparation(
     *,
     evidence: Callable[..., _Evidence],
     receipt_owner_type: type[object],
-    payload_limits: Callable[[], tuple[int, int]],
 ) -> _WindowsWorkerPreparationBindings:
     """Bind the full Windows attempt to its original Product history owners."""
     from ._coding_windows_worker_activation_state_journal import (
@@ -246,7 +245,7 @@ def bind_coding_windows_worker_preparation(
     )
 
     payload = bind_coding_windows_payload(
-        receipt_owner_type=receipt_owner_type, histories=_HISTORY_INVENTORY, limits=payload_limits,
+        receipt_owner_type=receipt_owner_type, histories=_HISTORY_INVENTORY,
     )
     return _WindowsWorkerPreparationBindings(
         open_state=CodingWindowsWorkerActivationStateStore,

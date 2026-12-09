@@ -260,11 +260,18 @@ def bind_coding_windows_worker_crash_recovery(
     )
 
 
+_MAX_PAYLOAD_BYTES = 16 * 1024 * 1024
+_MAX_RETAINED_ATTEMPTS = 1024
+
+
+def _payload_limits() -> tuple[int, int]:
+    return _MAX_PAYLOAD_BYTES, _MAX_RETAINED_ATTEMPTS
+
+
 def bind_coding_windows_payload(
     *,
     receipt_owner_type: type[object],
     histories: _CodingWindowsWorkerHistories,
-    limits: Callable[[], tuple[int, int]],
 ) -> WindowsProductWorkerPayload[
     CodingWindowsWorkerPayloadLeaseV1,
     CodingWindowsProductWorkerPendingLaunchV1,
@@ -279,7 +286,7 @@ def bind_coding_windows_payload(
         lease_type=CodingWindowsWorkerPayloadLeaseV1,
         pending_type=CodingWindowsProductWorkerPendingLaunchV1,
         histories=histories,
-        limits=limits,
+        limits=_payload_limits,
         error_type=CodingWindowsWorkerPayloadMaterializationError,
         error_prefix="coding_worker_payload",
         stale_errors=(

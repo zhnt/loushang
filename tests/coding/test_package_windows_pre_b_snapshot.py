@@ -7150,7 +7150,8 @@ from pathlib import Path
 from unittest.mock import patch
 from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
-import loushang.coding.package.product_worker_windows_payload as payload_module
+import loushang.harness.package_product._coding_windows_worker_recovery_inventory as payload_inventory
+import loushang.harness.worker.payload._windows_stage_io as payload_io
 from loushang.harness.worker.payload._windows_stage_retirement import WindowsStageRetirement
 from loushang.coding.package.product_worker_windows_payload import CodingWindowsWorkerPayloadMaterializationError, _WINDOWS_PREPARATION
 from loushang.coding.package.product_worker_windows_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError, _HISTORY_INVENTORY, inspect_coding_windows_product_worker_offline_recovery
@@ -7237,7 +7238,7 @@ try:
     else:
         raise AssertionError("Retired attempt ID was reused")
     assert not (product.state_root / ("worker-payload-" + "a" * 32)).exists()
-    with patch.object(payload_module, "_MAX_RETAINED_ATTEMPTS", len(after_retirement)):
+    with patch.object(payload_inventory, "_MAX_RETAINED_ATTEMPTS", len(after_retirement)):
         try:
             _WINDOWS_PREPARATION.payload.materialize(
                 receipt_owner=receipt_owner, receipt=receipt, attempt_id="b" * 32,
@@ -7248,7 +7249,7 @@ try:
             raise AssertionError("Bounded inventory allowed another attempt")
     assert not (product.state_root / ("worker-payload-" + "b" * 32)).exists()
     with patch.object(
-        payload_module,
+        payload_io,
         "windows_flush_file",
         side_effect=OSError("injected partial payload write interruption"),
     ):

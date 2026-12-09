@@ -21,7 +21,6 @@ NAMES = frozenset(
         "product_worker_query_consumer",
         "product_worker_receipt",
         "product_worker_session_composition",
-        "product_worker_start_gate",
         "product_worker_turn_tool",
         "product_worker_windows_cleanup_evidence",
         "product_worker_windows_payload",

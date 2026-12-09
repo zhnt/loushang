@@ -819,6 +819,19 @@ PACKAGE_FACADES = {
         ),
         postponed_annotations=True,
     ),
+    'product_worker_start_gate': SdkModuleFacade.with_compatibility_imports(
+        'Historical import for the Linux Worker start gate.',
+        (
+            (_PACKAGE_PRODUCT + '_posix_worker_journals', ('CodingWorkerStartGateError',), ('CodingWorkerStartGateJournal',)),
+            (_PACKAGE_PRODUCT + '_worker_product_authority', (), ('PosixProductWorkerStartGate',)),
+            ('loushang.harness.worker.contracts', (), ('ManagedWorkerLaunchRequestV1',)),
+            ('loushang.harness.worker.product_activation', (), ('ProductWorkerActivationReceiptV1',)),
+            ('loushang.coding.package.product_worker_receipt', ('CodingProductWorkerStartGate',), (
+                'CodingWorkerProductReceiptOwner', '_PAYLOAD_CUSTODY', '_POSIX_PREPARATION',
+            )),
+        ),
+        postponed_annotations=True,
+    ),
     'product_worker_start_gate_recovery': SdkModuleFacade(
         'Read-only Product recovery review for one gated Linux Worker attempt.\n\nThe review correlates durable Product and Supervisor histories with the exact\ninstalled native closure and a fresh Hosting group observation. It never\nchanges attempt state or grants payload-deletion authority.\n',
         (

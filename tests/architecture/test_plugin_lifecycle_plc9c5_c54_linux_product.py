@@ -32,6 +32,7 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.product_facts",
     },
     CODING_ROOT / "package/product_worker_receipt.py": {
+        "loushang.harness.worker.contracts",
         "loushang.harness.worker.history._receipts",
         "loushang.harness.worker.product_activation",
         "loushang.harness.worker.product_facts",

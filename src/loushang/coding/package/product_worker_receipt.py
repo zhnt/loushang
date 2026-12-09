@@ -15,6 +15,10 @@ from loushang.harness.package_product._coding_worker_installed_native import (
 from loushang.harness.package_product._coding_worker_installed_native import (
     CodingWorkerNativeLaunchMaterialV1 as CodingWorkerNativeLaunchMaterialV1,
 )
+from loushang.harness.package_product._posix_worker_journals import (
+    CodingPosixProductWorkerStartGate,
+    bind_coding_posix_worker_preparation,
+)
 from loushang.harness.package_product._worker_history_access import (
     _CodingReceiptHistory as _CodingReceiptHistory,
 )
@@ -27,6 +31,8 @@ from loushang.harness.package_product._worker_product_authority import (
     _CodingPosixWorkerReceiptCustody,
     _PosixWorkerPreparationBindings,
 )
+from loushang.harness.sdk_surface import _restore_identity
+from loushang.harness.worker.contracts import ManagedWorkerLaunchRequestV1
 from loushang.harness.worker.history._receipts import (
     CodingWorkerReceiptError,
     CodingWorkerReceiptRecordV1,
@@ -75,9 +81,43 @@ class CodingWorkerProductReceiptOwner(_CodingWorkerReceiptInputs, _CodingPosixWo
     """Issue and recheck through the original POSIX Product authority."""
 
     def _worker_preparation(self) -> _PosixWorkerPreparationBindings:
-        from .product_worker_start_gate import _POSIX_PREPARATION
-
         return _POSIX_PREPARATION
+
+
+class CodingProductWorkerStartGate(CodingPosixProductWorkerStartGate[CodingWorkerProductReceiptOwner]):
+    """Single-use Product-held write authority for an exact gated H6 child."""
+
+    _receipt_owner_type = CodingWorkerProductReceiptOwner
+
+    def __init__(
+        self,
+        *,
+        receipt_owner: CodingWorkerProductReceiptOwner,
+        receipt: ProductWorkerActivationReceiptV1,
+        worker_request: ManagedWorkerLaunchRequestV1,
+        attempt_id: str,
+    ) -> None:
+        super().__init__(
+            receipt_owner=receipt_owner,
+            receipt=receipt,
+            worker_request=worker_request,
+            attempt_id=attempt_id,
+        )
+
+    @property
+    def receipt_owner(self) -> CodingWorkerProductReceiptOwner:
+        return super().receipt_owner
+
+
+_restore_identity(
+    CodingProductWorkerStartGate, __name__,
+    "loushang.coding.package.product_worker_start_gate", set(),
+)
+
+_PAYLOAD_CUSTODY, _POSIX_PREPARATION = bind_coding_posix_worker_preparation(
+    receipt_owner_type=CodingWorkerProductReceiptOwner,
+    start_gate=CodingProductWorkerStartGate,
+)
 
 
 __all__ = [

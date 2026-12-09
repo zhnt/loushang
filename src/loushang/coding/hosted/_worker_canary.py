@@ -53,7 +53,7 @@ from loushang.harness.worker.product_activation import (
 )
 
 if TYPE_CHECKING:
-    from loushang.coding.package.product_worker_start_gate import (
+    from loushang.coding.package.product_worker_receipt import (
         CodingProductWorkerStartGate,
     )
 
@@ -156,8 +156,10 @@ def bind_coding_product_worker_canary(
 
 
 def _coding_start_gate_types() -> tuple[type[CodingProductWorkerStartGate], type[RuntimeError]]:
-    from loushang.coding.package.product_worker_start_gate import (
+    from loushang.coding.package.product_worker_receipt import (
         CodingProductWorkerStartGate,
+    )
+    from loushang.harness.package_product._posix_worker_journals import (
         CodingWorkerStartGateError,
     )
 

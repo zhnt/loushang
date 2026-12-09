@@ -49,7 +49,12 @@ from ._worker_payload_records import (
     CodingWorkerPayloadRecoveryReviewV1,
     CodingWorkerUnmarkedPayloadDebtReviewV1,
 )
-from ._worker_product_authority import _Gate, _PosixWorkerPreparationBindings
+from ._worker_product_authority import (
+    PosixProductWorkerStartGate,
+    _Gate,
+    _GateReceiptAuthorityT,
+    _PosixWorkerPreparationBindings,
+)
 from .product_local_wheel_runtime import PosixLocalWheelProductSessionOwner
 
 _GateRecordT = TypeVar("_GateRecordT", bound=_StartGateRecordMethods)
@@ -192,6 +197,25 @@ reopen_coding_product_worker_unmarked_payload_repair = _CODING_PAYLOAD_RECOVERY.
 reopen_coding_product_worker_empty_payload_repair = _CODING_PAYLOAD_RECOVERY.reopen_empty
 list_coding_product_worker_payload_debts = _CODING_PAYLOAD_RECOVERY.list_complete
 reopen_coding_product_worker_payload_repair = _CODING_PAYLOAD_RECOVERY.reopen_complete
+
+
+class CodingWorkerStartGateError(WorkerOperationError):
+    pass
+
+
+_restore_identity(
+    CodingWorkerStartGateError, __name__,
+    "loushang.coding.package.product_worker_start_gate", set(),
+)
+
+
+class CodingPosixProductWorkerStartGate(PosixProductWorkerStartGate[_GateReceiptAuthorityT]):
+    """Bind the coding start gate to the same Product journal as offline recovery."""
+
+    _error_type = CodingWorkerStartGateError
+    _error_prefix = "coding_worker_start_gate"
+    _journal_type = staticmethod(CodingWorkerStartGateJournal)
+    _receipt_owner_required = "Coding Worker receipt owner is required"
 
 
 def bind_coding_posix_worker_preparation(
