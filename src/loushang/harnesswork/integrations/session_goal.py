@@ -62,6 +62,7 @@ from loushang.harnesswork.goal.contracts import (
     NextWorkPolicy,
     PolicyStop,
     WorkCandidate,
+    goal_assessment_validity,
 )
 from loushang.harnesswork.goal.controller import GoalController
 from loushang.harnesswork.goal.records import (
@@ -1303,6 +1304,19 @@ class _InteractiveTaskPolicy(Protocol):
 _GoalResultT = TypeVar("_GoalResultT")
 
 
+def project_goal_view(
+    make_view: Callable[[GoalState, str, str, bool], _GoalResultT],
+    state: GoalState,
+    assessment: GoalAssessment,
+    *,
+    unresolved: bool = False,
+    busy: bool = False,
+) -> _GoalResultT:
+    """Use the same validity rules for live and detached Goal observations."""
+    validity = goal_assessment_validity(state, assessment, unresolved=unresolved, busy=busy)
+    return make_view(state, validity, assessment.reason, unresolved)
+
+
 class _GoalSessionRuntime(Protocol):
     async def create_session(self, *, cwd: str) -> AgentProductSession: ...
 
@@ -1345,6 +1359,7 @@ class _GoalSessionAssembly:
     runtime_factory: Callable[[Any, Any], _GoalSessionRuntimeFactory]
     system_prompt: Callable[[bool], str | None]
     construction_error: Callable[[_SessionGoalLifetime, BaseException], BaseException]
+    load_delegation: Callable[[], Callable[..., SessionGoalDelegation]]
 
 
 class _SessionGoalLifetime:
@@ -1410,13 +1425,6 @@ class _SessionGoalLifetime:
     async def _dispose_goal_runtime(self) -> None:
         assert self._sdk is not None
         await self._sdk.dispose_session_runtime()
-
-    def _new_goal_delegation(
-        self, profile: Any, blobs: SessionBlobStore, reader: TranscriptSourceReader,
-        source_identity: str, approval_resolver: object,
-        additional_tool_policy: PolicyEvaluator | None,
-    ) -> SessionGoalDelegation:
-        raise NotImplementedError
 
     def _planning_policy_id(self) -> str:
         if self._profile is not None:
@@ -1686,8 +1694,8 @@ class _SessionGoalLifetime:
         if use_delegation:
             assert self._source_reader is not None
             identity = await self._source_reader.inspect_identity()
-            self._delegation = self._new_goal_delegation(
-                profile, blobs, self._source_reader, identity.store_identity,
+            self._delegation = assembly.load_delegation()(
+                self, profile, blobs, self._source_reader, identity.store_identity,
                 approval_resolver, additional_tool_policy,
             )
         executor = assembly.verification_type(
@@ -1918,20 +1926,21 @@ class _SessionGoalLifetime:
         self,
         goal_id: str,
         *,
-        closing: Callable[[GoalState], _GoalResultT],
-        project: Callable[[GoalState, GoalAssessment, GoalFacts], _GoalResultT],
+        make_view: Callable[[GoalState, str, str, bool], _GoalResultT],
     ) -> _GoalResultT:
         core = self.controller
         state = core.query(goal_id)
         if self._closing or self._closed or core.fenced:
-            return closing(state)
+            return make_view(state, "not_checked", "closing_or_fenced", False)
 
         async def assess() -> _GoalResultT:
             facts = core.facts()
             assessment = await self._policy.assess(
                 GoalBasis(core.header, state, core.history.sequence), facts
             )
-            return project(state, assessment, facts)
+            return project_goal_view(
+                make_view, state, assessment, unresolved=facts.unresolved, busy=facts.busy,
+            )
 
         return await self._observations.invoke(assess)
 
