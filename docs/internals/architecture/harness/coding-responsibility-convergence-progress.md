@@ -1,5 +1,20 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Hosted 执行准入与发布复用 AppHost 的绑定（2026-12-09）
+
+前台和受管入口的执行能力准入使用 AppHost 发布对象中的同一个选择器。
+原 Resolver 对借用 Profile 与发布路径使用同一精确 live Session 声明检查，
+并且在原租约事务内检查并发布 scoped Goal 或 Method。Coding 保留选择的
+类型、入口签名及产品准入。租约关闭、Runtime 关闭与重试沿原顺序。
+
+本地代码提交 `bbbcc0391` 与 `8f03e4abd` 合计使 Coding 减 10 行、
+AppHost 增 5 行、全系统生产 Python 减 5 行。Coding 目录内 18,347 行，
+另计 456 行后为 18,803 行，离 10,000 行还差 8,803 行。
+
+隔离并核对安装来源后的定向回归通过 98 项，含受管重开、构造失败后的原
+租约释放、固定 Method、交互 Goal 与 G11 架构。Ruff、定向 mypy 和生成
+依赖检查通过。原生 Windows 未复验。
+
 ## 无生产调用的 Worker canary 绑定退出（2026-12-09）
 
 提交 `4caa4406c` 退役仅由测试装配调用的旧 Worker canary 绑定。
