@@ -1410,8 +1410,7 @@ def test_prompt_input_runtime_is_harness_owned_and_coding_adopts_it() -> None:
     )
     work_cli_source = Path("src/loushang/harnesswork/cli.py").read_text(encoding="utf-8")
     assert "resolve_agent_prompt_input" in cli_source or (
-        "prepare_method_work_cli_session_input(" in cli_source
-        and "prepare_work_cli_session_input(" in work_cli_source
+        "prepare_work_cli_session_input(" in cli_source
         and "prepare_agent_cli_session_input(" in work_cli_source
         and "resolve_agent_prompt_input" in agent_host_source
     )
