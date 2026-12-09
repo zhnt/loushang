@@ -266,57 +266,6 @@ PACKAGE_FACADES = {
         ),
         postponed_annotations=True,
     ),
-    'product_worker_history_retention': SdkModuleFacade.from_owner(
-        'Read-only Product evidence for one Linux Worker history-retention decision.',
-        _LINUX_WORKER_HISTORY,
-        (
-            'CodingWorkerAttemptReferenceV1', 'CodingWorkerHistoryRetentionReviewV1',
-            'review_coding_product_worker_history_retention',
-            'CodingWorkerBackupReferenceObservationV1', 'CodingProductWorkerRetainedAttemptV1',
-            'CodingWorkerOptInDecisionV1', 'CodingWorkerReceiptRecordV1', 'GatedGroupStatus',
-            'CodingWorkerHistoryStreamSnapshotV1', 'CodingWorkerStartGateRecordV1',
-            'WorkerAttemptRecordV1', 'PosixLocalWheelProductSessionOwner',
-            'PluginPackageRevisionRefV1',
-        ),
-        exports=(
-            'CodingWorkerAttemptReferenceV1', 'CodingWorkerHistoryRetentionReviewV1',
-            'review_coding_product_worker_history_retention',
-        ),
-        postponed_annotations=True,
-    ),
-    'product_worker_posix_gc_history': SdkModuleFacade.from_owner(
-        'Read-only Linux Worker history proof for Product Package GC.',
-        _LINUX_WORKER_HISTORY,
-        ('CodingPosixWorkerGcHistoryAuthority',),
-        postponed_annotations=True,
-    ),
-    'product_worker_history_checkpoint': SdkModuleFacade.from_owner(
-        'Durable Linux Product Worker history checkpoint, without pruning authority.',
-        _LINUX_WORKER_HISTORY,
-        (
-            'CodingWorkerHistoryCheckpointError', 'CodingWorkerHistoryCheckpointV1',
-            'publish_coding_product_worker_history_checkpoint',
-            'read_coding_product_worker_history_checkpoints_under_gc_guard',
-            'read_coding_worker_checkpoint_writer_fence',
-            'repair_coding_product_worker_history_checkpoint_append',
-            'rollback_coding_product_worker_history_checkpoint_tail',
-        ),
-        compatibility_names=('CodingWorkerHistoryStreamSnapshotV1',),
-        postponed_annotations=True,
-    ),
-    'product_worker_history_preflight_v2': SdkModuleFacade.from_owner(
-        'Read-only Product custody check before Worker history V2 publication.',
-        _LINUX_WORKER_HISTORY,
-        (
-            'PosixProductHistoryCommands', 'WorkerOperationError',
-            'CodingWorkerProductCutoverIndexV2', 'CodingWorkerV2PreparationIntent',
-            'CodingWorkerPreparedProductCutoverV2', 'HistoryPublication',
-            'CodingWorkerHistoryRetentionReviewV1',
-            'CodingWorkerCutoverPreflightError', 'CodingWorkerV2OwnerCommitError',
-            'CodingWorkerV2RetirementError', 'CodingWorkerV2SealError',
-        ),
-        postponed_annotations=True,
-    ),
     'private_data_backup': SdkModuleFacade.with_compatibility_imports(
         "Supply Coding's writer admission to the POSIX backup owner.",
         (
