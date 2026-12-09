@@ -82,6 +82,31 @@ def test_help_does_not_resolve_namespace(tmp_path, monkeypatch, capsys):
     assert not list(tmp_path.iterdir())
 
 
+def test_provision_tunnel_retains_original_credential_on_duplicate(tmp_path, monkeypatch, capsys):
+    from loushang.apphost.managed import defaults
+    from loushang.appserver.app_tunnel_record import read_app_tunnel_record
+
+    platform = tmp_path / "platform"
+    platform.mkdir(mode=0o700)
+    monkeypatch.setenv("LOUSHANG_HOME", str(platform))
+    monkeypatch.setattr(defaults, "linux_machine_key", lambda **kwargs: "a" * 32)
+
+    assert lmux.main(["server", "provision-tunnel", "--port", "41234"]) == 0
+    path = Path(capsys.readouterr().out.strip())
+    original = path.read_bytes()
+    record = read_app_tunnel_record(platform)
+    assert record is not None
+    assert (record.product_id, record.application_id, record.port) == (
+        "coding", "coding.default", 41234,
+    )
+
+    with pytest.raises(SystemExit) as duplicate:
+        lmux.main(["server", "provision-tunnel", "--port", "41235"])
+    assert duplicate.value.code == 2
+    assert "app tunnel directory already exists" in capsys.readouterr().err
+    assert path.read_bytes() == original
+
+
 @pytest.mark.parametrize("args", [[], ["new", "-s", "dev"], ["attach"], ["attach", "-t", "dev"]])
 def test_interactive_commands_reject_non_tty_before_default_lookup(tmp_path, monkeypatch, args):
     from loushang.apphost.managed import defaults
