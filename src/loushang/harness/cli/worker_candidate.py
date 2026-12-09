@@ -370,6 +370,7 @@ def bind_coding_posix_candidate_actions(
     query: _WorkerQuery[PosixLocalWheelProductSessionOwner],
 ) -> _NativeWorkerCandidateActions[PosixLocalWheelProductSessionOwner]:
     """Use one operator for offline recovery, native release and read-only status."""
+    from loushang.harness.package_product import _worker_product_authority
     from loushang.harness.package_product._coding_product_state import (
         open_coding_product_worker_status_reader,
     )
@@ -385,12 +386,9 @@ def bind_coding_posix_candidate_actions(
     from loushang.harness.package_product._posix_worker_journals import (
         _CODING_GATED_RECOVERY,
     )
-    from loushang.harness.package_product._worker_product_authority import (
-        CodingWorkerProductOptInOwner,
-    )
 
     execute = operator.bind_product_actions(
-        opt_in_owner=CodingWorkerProductOptInOwner,
+        opt_in_owner=lambda product: _worker_product_authority.CodingWorkerProductOptInOwner(product),
         recover=partial(
             execute_posix_worker_recovery_action,
             gated_recovery=_CODING_GATED_RECOVERY, registered_recovery=_REGISTERED_RECOVERY,
@@ -414,6 +412,7 @@ def bind_coding_windows_candidate_actions(
     operator: NativeWorkerCandidateOperator,
 ) -> _NativeWorkerCandidateActions[WindowsLocalWheelProductSessionOwner]:
     """Join the original Windows release, recovery and candidate authorities."""
+    from loushang.harness.package_product import _worker_product_authority
     from loushang.harness.package_product._coding_windows_worker_retirement import (
         _NORMAL_STAGE_RETIREMENT,
         _RECOVER_CRASH,
@@ -424,12 +423,9 @@ def bind_coding_windows_candidate_actions(
     from loushang.harness.package_product._coding_worker_windows_native_approval_owner import (
         CodingWindowsWorkerNativeApprovalOwner,
     )
-    from loushang.harness.package_product._worker_product_authority import (
-        CodingWindowsWorkerProductOptInOwner,
-    )
 
     execute = operator.bind_product_actions(
-        opt_in_owner=CodingWindowsWorkerProductOptInOwner,
+        opt_in_owner=lambda product: _worker_product_authority.CodingWindowsWorkerProductOptInOwner(product),
         recover=partial(
             execute_windows_worker_recovery_action,
             recover_crash=_RECOVER_CRASH,

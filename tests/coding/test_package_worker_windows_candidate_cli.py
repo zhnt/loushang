@@ -13,6 +13,7 @@ import pytest
 
 import loushang.coding.cli.package_worker_windows_candidate as cli
 from loushang.harness.cli import worker_candidate
+from loushang.harness.package_product import _worker_product_authority
 from loushang.harness.resources.packages.plugin_lifecycle.journal import (
     PackageLifecycleJournal,
 )
@@ -132,7 +133,7 @@ def test_windows_worker_update_reports_required_opt_in_revocation(
         patch.object(cli, "resolve_coding_plugin_lifecycle_state_layout"),
         patch.object(cli, "_ACTIONS", replace(cli._ACTIONS, product_type=type(product))),
         patch.object(type(cli._FRESH_BOOTSTRAP), "open_installed_application", return_value=application),
-        patch.object(cli, "CodingWindowsWorkerProductOptInOwner") as opt_in,
+        patch.object(_worker_product_authority, "CodingWindowsWorkerProductOptInOwner") as opt_in,
         patch.object(PackageLifecycleJournal, "request", return_value=None),
         patch.object(
             worker_candidate,
