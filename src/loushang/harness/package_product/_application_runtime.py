@@ -1612,7 +1612,6 @@ def hold_fenced_application_product(
 
 
 _WorkspaceProductClientT = TypeVar("_WorkspaceProductClientT")
-_RepairClientT = TypeVar("_RepairClientT")
 
 
 def open_workspace_product_client(
@@ -1625,28 +1624,6 @@ def open_workspace_product_client(
     """Pin the directory before resolving the layout or constructing the offline client."""
     root, identity = resolve_workspace_directory_identity(workspace, unavailable=unavailable)
     return make_client(root, layout or resolve_layout(root), identity)
-
-
-def open_workspace_package_repair_client(
-    workspace: str | Path, *,
-    resolve_layout: Callable[[Path], _SourceLayoutT],
-    make_client: Callable[[Path, _SourceLayoutT, tuple[int, int], str], _RepairClientT],
-    runtime_version: str | None,
-    installed_version: Callable[[], str],
-    error_type: type[RuntimeError],
-) -> _RepairClientT:
-    """Bind the offline repair client to an exact POSIX workspace."""
-    if os.name != "posix":
-        raise error_type("package_repair_posix_only")
-    return open_workspace_product_client(
-        workspace,
-        resolve_layout=resolve_layout,
-        make_client=lambda root, layout, identity: make_client(
-            root, layout, identity,
-            runtime_version if runtime_version is not None else installed_version(),
-        ),
-        unavailable=lambda: error_type("package_repair_workspace_not_directory"),
-    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -1662,6 +1639,26 @@ class FencedPackageRepairClient(
     _error_type: ClassVar[type[RuntimeError]]
     _open_application: ClassVar[Callable[..., FencedOrdinaryProductApplication[Any]]]
     _runtime_protocol_epoch: ClassVar[int]
+    _installed_version: ClassVar[Callable[[], str]]
+
+    @staticmethod
+    def _resolve_layout(workspace: Path) -> _SourceLayoutT:
+        raise NotImplementedError
+
+    @classmethod
+    def _bind_workspace(cls, workspace: str | Path, *, runtime_version: str | None) -> Self:
+        """Pin the POSIX workspace before constructing its Product repair client."""
+        if os.name != "posix":
+            raise cls._error_type("package_repair_posix_only")
+        return open_workspace_product_client(
+            workspace,
+            resolve_layout=cls._resolve_layout,
+            make_client=lambda root, layout, identity: cls(
+                root, layout, identity,
+                runtime_version if runtime_version is not None else cls._installed_version(),
+            ),
+            unavailable=lambda: cls._error_type("package_repair_workspace_not_directory"),
+        )
 
     @property
     def _result_type(self) -> type[_RepairResultT]:

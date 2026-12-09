@@ -18,7 +18,6 @@ from loushang.harness.package_product._application_runtime import (
 )
 from loushang.harness.package_product._application_runtime import (
     FencedPackageRepairClient,
-    open_workspace_package_repair_client,
 )
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
@@ -58,6 +57,8 @@ class CodingPackageRepairClientV1(
     _result_type = CodingPackageRepairResultV1
     _error_type = CodingPackageRepairError
     _runtime_protocol_epoch = CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH
+    _resolve_layout = staticmethod(resolve_coding_plugin_lifecycle_state_layout)
+    _installed_version = staticmethod(lambda: version("loushang"))
     _open_application = staticmethod(
         lambda layout, **options: open_coding_fenced_product_application_owner(layout, **options)
     )
@@ -78,10 +79,8 @@ class CodingPackageRepairClientV1(
 def open_coding_package_repair_client(
     workspace: str | Path, *, runtime_version: str | None = None
 ) -> CodingPackageRepairClientV1:
-    return open_workspace_package_repair_client(
-        workspace, resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
-        make_client=CodingPackageRepairClientV1, runtime_version=runtime_version,
-        installed_version=lambda: version("loushang"), error_type=CodingPackageRepairError,
+    return CodingPackageRepairClientV1._bind_workspace(
+        workspace, runtime_version=runtime_version,
     )
 
 
