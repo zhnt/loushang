@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from loushang.coding.interaction.model_selection import ensure_usable_session_model
-from loushang.harness.scenario.cli import bind_workflow_command_runner, run_workflow_cli
+from loushang.harness.scenario.cli import run_workflow_cli
 
 
 async def run_prompt_steps_workflow(
@@ -32,7 +32,7 @@ async def run_prompt_steps_workflow(
         default_step_timeout_s=default_step_timeout_s,
         output_mode=output_mode,
         prepare_agent_session=ensure_usable_session_model,
-        command_runner=bind_workflow_command_runner(session, command_prefix=("/bin/sh", "-c")),
+        command_prefix=("/bin/sh", "-c"),
     )
 
 
