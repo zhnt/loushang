@@ -9,8 +9,6 @@ Embedded writer behavior.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     _CanonicalTranscriptCandidate,
     _ManagedCanonicalTranscriptCatalogMethods,
@@ -42,15 +40,5 @@ class CodingManagedSessionCatalogV1(
 
     def _maximum_store_observations(self) -> int:
         return _MAX_STORE_OBSERVATIONS
-
-    def __init__(self, *, session_root: Path, workspace: Path, initialize_session_root: bool = False,
-                 store_state_root: Path | None = None, workspace_id: str | None = None,
-                 historical_origin: bool = False) -> None:
-        self._initialize_managed_catalog(
-            session_root=session_root, workspace=workspace,
-            initialize_session_root=initialize_session_root, store_state_root=store_state_root,
-            workspace_id=workspace_id, historical_origin=historical_origin,
-        )
-
 
 __all__ = ["CodingManagedSessionCatalogV1"]

@@ -1721,7 +1721,7 @@ class _ManagedCanonicalTranscriptCatalogMethods(
     _root_initialization: bool
     _root_observed: threading.Event
 
-    def _initialize_managed_catalog(
+    def __init__(
         self,
         *,
         session_root: Path,
