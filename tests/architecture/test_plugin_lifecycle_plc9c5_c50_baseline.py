@@ -910,6 +910,7 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
             f"{worker}.product_activation._ActivationStateStore",
         },
         HARNESS_ROOT / "package_product/_posix_worker_snapshots.py": {
+            f"{worker}.history._snapshot.CODING_WORKER_HISTORY_STREAM_STEMS",
             f"{worker}.history._read_v2",
             f"{worker}.history._read_v2._CODING_HISTORY_READER",
             f"{worker}.history._snapshot.CodingWorkerHistoryStreamSnapshotV1",
