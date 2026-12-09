@@ -29,7 +29,6 @@ from loushang.harness.package_product._worker_product_authority import (
     ProductNativeClosureReadPort,
     ProductSessionDiscoveryReadPort,
     _CodingPosixWorkerReceiptCustody,
-    _PosixWorkerPreparationBindings,
 )
 from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.history._receipts import (
@@ -75,9 +74,6 @@ class _CodingWorkerReceiptInputs:
 class CodingWorkerProductReceiptOwner(_CodingWorkerReceiptInputs, _CodingPosixWorkerReceiptCustody):
     """Issue and recheck through the original POSIX Product authority."""
 
-    def _worker_preparation(self) -> _PosixWorkerPreparationBindings:
-        return _POSIX_PREPARATION
-
 
 class CodingProductWorkerStartGate(CodingPosixProductWorkerStartGate[CodingWorkerProductReceiptOwner]):
     """Single-use Product-held write authority for an exact gated H6 child."""
@@ -94,6 +90,7 @@ _PAYLOAD_CUSTODY, _POSIX_PREPARATION = bind_coding_posix_worker_preparation(
     receipt_owner_type=CodingWorkerProductReceiptOwner,
     start_gate=CodingProductWorkerStartGate,
 )
+CodingWorkerProductReceiptOwner._preparation = _POSIX_PREPARATION
 
 
 __all__ = [
