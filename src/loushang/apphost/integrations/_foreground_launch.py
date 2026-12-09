@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import os
 import re
 import subprocess
 import sys
@@ -384,6 +385,60 @@ def run_local_mux_service_control(
     else:
         print(reply["state"])
     return int("errorCode" in reply)
+
+
+def local_mux_notification_socket(parser: ArgumentParser, args: Namespace) -> str | None:
+    return admit_local_mux_notification(
+        parser, args, platform=sys.platform,
+        take_socket=lambda: take_systemd_notification_socket(os.environ, platform=sys.platform),
+    )
+
+
+def run_installed_local_mux_service(
+    parser: ArgumentParser, args: Namespace, *,
+    command_name: str,
+    load_control: Callable[[], tuple[
+        Callable[[str, str | None], Coroutine[object, object, dict[str, object]]],
+        type[RuntimeError],
+    ]],
+    find_web: Callable[[], Path | None],
+    stream_logs: Callable[..., int],
+) -> int:
+    """Dispatch the installed service and optional Web frontend through AppHost."""
+    def logs() -> int:
+        if sys.platform in {"linux", "darwin"}:
+            return stream_logs(stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr)
+        print(f"{command_name} service: logs_unavailable", file=sys.stderr)
+        return 1
+
+    def control(operation: str, expected: str | None, as_json: bool) -> int:
+        from ..managed.coordinator import control_installed_web_service
+
+        host, service_error = load_control()
+        binary = find_web()
+
+        async def transition(action: str, instance: str | None) -> dict[str, object]:
+            if binary is None:
+                return await host(action, instance)
+            return await control_installed_web_service(
+                host, binary, action, instance, instance_changed=service_error,
+            )
+
+        return run_local_mux_service_control(
+            operation, expected, as_json=as_json, platform=sys.platform,
+            command_name=command_name, control=transition, service_error=service_error,
+            render=_render_installed_web_status if binary is not None and not as_json else None,
+        )
+
+    return run_local_mux_service_entry(parser, args, logs=logs, control=control)
+
+
+def _render_installed_web_status(reply: dict[str, object]) -> None:
+    web = reply.get("web")
+    print(reply["state"])
+    if isinstance(web, dict):
+        details = web.get("errorCode") or web.get("url")
+        print(f"Web: {web['state']}" + (f" ({details})" if details else ""))
 
 
 def _validate_application_launch_roots(
