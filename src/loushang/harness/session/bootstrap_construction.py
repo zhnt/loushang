@@ -2279,7 +2279,6 @@ class CatalogSessionAgentInputs(TypedDict, Generic[AgentT]):
     agent_factory: Callable[..., AgentT]
 
 
-
 @dataclass(frozen=True, slots=True, kw_only=True)
 class StartupWorkspaceAuthority:
     """Use the same authority for Package admission and the prepared session."""
@@ -2309,6 +2308,8 @@ class CatalogWorkspaceStartup(
     tools: RootSessionStartupTools
     materializer: _MaterializerT | None
     session_id: str
+    start_event: SessionStartEvent | None
+    output_capture_factory: ExecCaptureFactory | None
     host: HostEnvironment
     kernel_prompt: str
     resume: _ResumeStartupParticipation | None = field(repr=False)
@@ -2400,6 +2401,8 @@ class AdmittedWorkspaceStartup(
         registry: WorkspaceToolRegistry | None,
         tools: list[ToolDefinition] | None,
         append_system_prompt: Sequence[str] | None,
+        session_start_event: SessionStartEvent | None,
+        output_capture_factory: ExecCaptureFactory | None,
         load_subagents: Callable[
             [HostEnvironment], tuple[AgentTypeRegistry, Callable[[AgentTypeRegistry], str]]
         ] | None,
@@ -2462,8 +2465,9 @@ class AdmittedWorkspaceStartup(
             ),
             None if self.invocation is None else self.invocation.include_configured_resource_plugins,
             startup_tools,
-            materializer, session_id, self.host, self.kernel_prompt,
-            resume, session, self.services, workspace_witness, self.authority, self.agent_inputs,
+            materializer, session_id, session_start_event, output_capture_factory, self.host,
+            self.kernel_prompt, resume, session, self.services, workspace_witness, self.authority,
+            self.agent_inputs,
         )
 
 
@@ -3346,9 +3350,10 @@ class SessionStartupCustody(
         AgentProductSessionCompletion[_StartupSessionT],
     ]:
         """Combine the configured Agent and the staged Catalog on their original owners."""
-        manager = self.session_manager
-        authority = self.workspace_startup.authority
-        agent_inputs = self.workspace_startup.agent_inputs
+        startup = self.workspace_startup
+        manager = startup.session_manager
+        authority = startup.authority
+        agent_inputs = startup.agent_inputs
         allowed_tools = agent_inputs["allowed_tool_names"]
         requested_active_tools = agent_inputs["active_tool_names"]
         has_model_override = agent_inputs["model"] is not None
@@ -3380,7 +3385,9 @@ class SessionStartupCustody(
                     workspace=workspace, bootstrap=bootstrap,
                 )
                 return workspace_profile.session_type(
-                    agent=agent, resource_bundle=bundle,
+                    agent=agent, session_manager=manager, resource_bundle=bundle,
+                    session_start_event=startup.start_event,
+                    output_capture_factory=startup.output_capture_factory,
                     extension_runner=extension_runner, tool_registry=registry,
                     base_prompt=base_prompt, package_product_lifecycle=lifecycle,
                     package_product_inventory=inventory,

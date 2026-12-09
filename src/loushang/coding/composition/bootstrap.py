@@ -438,6 +438,7 @@ def _create_agent_session(
         workspace_reader_error="Coding LSP reads only through harness.workspace",
         registry=tool_registry, tools=tools,
         append_system_prompt=append_system_prompt,
+        session_start_event=session_start_event, output_capture_factory=output_capture_factory,
         load_subagents=load_subagent_profile if enable_multiagent else None,
         materializer_type=PackageMaterializer,
         workspace_witness_type=CodingProductWorkspaceWitnessV1,
@@ -509,11 +510,7 @@ def _create_agent_session(
         ),
         load_worker_preparer=load_worker_preparer,
         make_worker_tool=make_worker_tool,
-        session_type=partial(
-            AgentSession, session_manager=session_manager, session_start_event=session_start_event,
-            output_capture_factory=output_capture_factory,
-            coding_composition_plan=startup.composition,
-        ),
+        session_type=partial(AgentSession, coding_composition_plan=startup.composition),
     )
 
     def load_subagent_bindings():
