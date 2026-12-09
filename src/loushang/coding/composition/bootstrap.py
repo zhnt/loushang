@@ -340,6 +340,40 @@ def _load_root_multiagent_startup():
     return _ROOT_MULTIAGENT_STARTUP
 
 
+def _load_worker_preparer() -> _OrdinaryWorkerPreparer[
+    CodingBaseProductSessionAssembly, SessionManager, CodingProductWorkerOrdinarySessionBinding
+]:
+    from loushang.coding.package.product_worker_session_composition import (
+        _ORDINARY_WORKER,
+    )
+
+    return _ORDINARY_WORKER.prepare
+
+
+def _make_worker_tool(plugin_id: str) -> CodingWorkerTurnToolBinding:
+    from loushang.coding.package.product_worker_turn_tool import (
+        CodingWorkerTurnToolBinding,
+    )
+
+    return CodingWorkerTurnToolBinding(plugin_id)
+
+
+_WORKSPACE_SESSION = CatalogWorkspaceSessionProfile(
+    product_base_type=CodingBaseProductSessionAssembly,
+    defaults=CODING_SESSION_TOOL_DEFAULTS,
+    bind_workspace=partial(
+        bind_workspace_execution, allow_host_access=True,
+        authority_factory=CodingExecutionAuthority, bind_runtime=bind_coding_sandbox_runtime,
+        operations_factory=CodingWorkspaceOperations,
+        provider_id="coding.workspace.standard", source_id=CODING_PRODUCT_ID,
+        fingerprint_namespace="coding.workspace.standard.v1",
+    ),
+    load_worker_preparer=_load_worker_preparer,
+    make_worker_tool=_make_worker_tool,
+    session_type=AgentSession, composition_argument="coding_composition_plan",
+)
+
+
 def _create_agent_session(
     *,
     session_manager: SessionManager,
@@ -413,8 +447,10 @@ def _create_agent_session(
         ),
     )
 
-    startup = admission.prepare_workspace(
-        changed_participation=CodingResourceCatalogAdmissionError,
+    return SessionStartupCustody.from_admission(
+        admission,
+        construction=_CODING_AGENT_PRODUCT_CONSTRUCTION,
+        workspace=_WORKSPACE_SESSION,
         configuration_plugin_id="coding.lsp.default",
         bind_language_servers=bind_coding_lsp_discovery,
         configure_language_servers=CodingLspPluginConfigV1.from_runtime_inputs,
@@ -427,15 +463,10 @@ def _create_agent_session(
         load_multiagent=_load_root_multiagent_startup if enable_multiagent else None,
         materializer_type=PackageMaterializer,
         workspace_witness_type=CodingProductWorkspaceWitnessV1,
-    )
-    initial_catalog = SessionStartupCustody(
         product_id=CODING_PRODUCT_ID,
         product_label="Coding",
         admission_failure=CodingResourceCatalogAdmissionError,
-        workspace_startup=startup,
         exact_tool_names=_RESERVED_CODING_EXACT_TOOL_NAMES,
-        disabled_source_policy=CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY,
-        initial_data_source_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
         legacy_packages=_PACKAGE_COMPILER,
         prepare_legacy_base=prepare_coding_base_plugin_session,
         bind_catalog_adapter=build_coding_initial_resource_catalog_adapter,
@@ -465,42 +496,6 @@ def _create_agent_session(
             ),
             legacy_private_path=Path("private-data", "coding-arch-default"),
         ),
-    )
-
-    def load_worker_preparer() -> _OrdinaryWorkerPreparer[
-        CodingBaseProductSessionAssembly, SessionManager, CodingProductWorkerOrdinarySessionBinding
-    ]:
-        from loushang.coding.package.product_worker_session_composition import (
-            _ORDINARY_WORKER,
-        )
-
-        return _ORDINARY_WORKER.prepare
-
-    def make_worker_tool(plugin_id: str) -> CodingWorkerTurnToolBinding:
-        from loushang.coding.package.product_worker_turn_tool import (
-            CodingWorkerTurnToolBinding,
-        )
-
-        return CodingWorkerTurnToolBinding(plugin_id)
-
-    workspace_profile = CatalogWorkspaceSessionProfile(
-        product_base_type=CodingBaseProductSessionAssembly,
-        defaults=CODING_SESSION_TOOL_DEFAULTS,
-        bind_workspace=partial(
-            bind_workspace_execution, allow_host_access=True,
-            authority_factory=CodingExecutionAuthority, bind_runtime=bind_coding_sandbox_runtime,
-            operations_factory=CodingWorkspaceOperations,
-            provider_id="coding.workspace.standard", source_id=CODING_PRODUCT_ID,
-            fingerprint_namespace="coding.workspace.standard.v1",
-        ),
-        load_worker_preparer=load_worker_preparer,
-        make_worker_tool=make_worker_tool,
-        session_type=AgentSession, composition_argument="coding_composition_plan",
-    )
-
-    result = initial_catalog.construct_startup(
-        _CODING_AGENT_PRODUCT_CONSTRUCTION,
-        workspace=workspace_profile,
         deferred=DeferredCatalogPlugin(
             generation=CodingDeferredLspGeneration,
             state_directory="deferred-lsp", capability_label="LSP",
@@ -512,7 +507,6 @@ def _create_agent_session(
         blocked_image_placeholder="Image reading is disabled.",
         read_failure_custodian=coding_capability_plugin_failure_custodian,
     )
-    return result.session
 
 
 async def _create_resume_agent_session(

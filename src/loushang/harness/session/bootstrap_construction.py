@@ -2174,7 +2174,6 @@ class _StartupInvocationProfile(_BasePluginStartupProfile, Protocol):
 
 
 _CatalogDataT = TypeVar("_CatalogDataT", bound=_CatalogDataCompilation)
-_ConfigurationT = TypeVar("_ConfigurationT")
 _WorkspaceConfigurationCo = TypeVar("_WorkspaceConfigurationCo", covariant=True)
 _CatalogPolicyT = TypeVar("_CatalogPolicyT", bound=_CatalogSourcePolicy)
 _DeferredGenerationT = TypeVar(
@@ -2347,6 +2346,8 @@ class _ResumeStartupParticipation(Protocol):
 @dataclass(frozen=True, slots=True)
 class PackageStartupSelection(Generic[_CatalogPolicyT, _MaterializerT]):
     source_policy: _CatalogPolicyT
+    standard_source_policy: _CatalogPolicyT
+    empty_product_source_policy: _CatalogPolicyT
     requested_plugins: frozenset[str]
     base_plugin_id: str | None
     worker: _OrdinaryWorkerStartup | None
@@ -2389,88 +2390,6 @@ class AdmittedWorkspaceStartup(
     composition_evidence: CompositionStartupEvidence
     authority: StartupWorkspaceAuthority = field(repr=False)
     agent_inputs: CatalogSessionAgentInputs[AgentT] = field(repr=False)
-
-    def prepare_workspace(
-        self,
-        *,
-        changed_participation: Callable[[tuple[str, ...]], Exception],
-        configuration_plugin_id: str,
-        bind_language_servers: Callable[..., WorkspaceLanguageServerDiscovery[LspServerDefinition, LspCatalogSnapshot]],
-        configure_language_servers: _BuildSessionConfiguration[LspServerDefinition, _ConfigurationT],
-        lsp_definitions: Iterable[LspServerDefinition],
-        lsp_baseline_environment: Mapping[str, str] | None,
-        lsp_reader_override: object | None,
-        workspace_reader_error: str,
-        registry: WorkspaceToolRegistry | None,
-        tools: list[ToolDefinition] | None,
-        append_system_prompt: Sequence[str] | None,
-        session_start_event: SessionStartEvent | None,
-        output_capture_factory: ExecCaptureFactory | None,
-        load_multiagent: Callable[[], RootMultiagentStartup[Any]] | None,
-        materializer_type: type[_MaterializerT],
-        workspace_witness_type: type[ProductWorkspaceWitness],
-    ) -> CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, _ConfigurationT, _CatalogTranscriptT, _StartupCompositionT, AgentT]:
-        """Prepare the workspace from the same admission that selected its Package route."""
-        from loushang.harness.session.product_composition_assembly import (
-            BasePluginContributionSelection,
-        )
-
-        multiagent = load_multiagent() if load_multiagent is not None else None
-        packages = self.packages
-        session, resume = self.session_manager, self.resume
-        discovery = bind_language_servers(
-            workspace=session.get_cwd, settings_manager=self.services.settings_manager,
-            baseline_environment=lsp_baseline_environment, explicit_definitions=lsp_definitions,
-        )
-        hosted_workspace = session._hosted_workspace
-        has_workspace_tools = hosted_workspace is None or bool(hosted_workspace.roots)
-        history = session.get_entries()
-        restore_history = bool(history)
-        capabilities = select_workspace_capability_startup(
-            requested=packages.requested_plugins, modes=self.mounts.plugin_modes(),
-            excluded=(configuration_plugin_id,) if self.invocation is not None and not self.invocation.include_lsp_provider else (),
-            may_defer=(configuration_plugin_id,),
-            allow_workspace_tools=has_workspace_tools and self.no_tools != "all",
-            legacy_disabled=packages.legacy_disabled, has_history=restore_history,
-            read_startup=lambda: self.composition_evidence.read_receipt(history),
-        )
-        if resume is not None:
-            resume.require_startup_participation(
-                plugins_selected=bool(capabilities.eager),
-                worker_selected=packages.worker is not None,
-                changed=changed_participation,
-            )
-        configure_initial, configure_deferred = discovery.bind_configurations(
-            configure_language_servers, read_definitions=lambda catalog: catalog.definitions,
-            eager=configuration_plugin_id in capabilities.eager,
-            enabled=configuration_plugin_id in capabilities.enabled,
-            reader_override=lsp_reader_override, workspace_reader_error=workspace_reader_error,
-        )
-        startup_tools = prepare_root_session_startup_tools(
-            registry=registry, tools=tools, allowed_tools=self.agent_inputs["allowed_tool_names"],
-            no_tools=self.no_tools,
-            capability_plugins_enabled=bool(capabilities.enabled),
-            append_system_prompt=append_system_prompt,
-            load_subagents=partial(multiagent.prepare_tools, self.host) if multiagent is not None else None,
-        )
-        materializer = packages.resolve_materializer(session, materializer_type=materializer_type)
-        session_id = session.get_header().conversation_id
-        workspace_witness = bind_product_workspace_witness(
-            packages.factory, session_id=session_id, witness=workspace_witness_type,
-            product_label=workspace_witness_type._product_label,
-        )
-        return CatalogWorkspaceStartup(
-            self.composition, packages, capabilities, self.mounts, restore_history,
-            configuration_plugin_id, configure_initial, configure_deferred,
-            BasePluginContributionSelection.startup_options(
-                allow_base_tools=self.no_tools is None, profile=self.invocation,
-            ),
-            None if self.invocation is None else self.invocation.include_configured_resource_plugins,
-            startup_tools,
-            materializer, session_id, session_start_event, output_capture_factory, self.host,
-            self.kernel_prompt, resume, session, self.services, workspace_witness, self.authority,
-            self.agent_inputs, multiagent,
-        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -2632,7 +2551,8 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
         elif settings.package_roots or settings.plugin_sources:
             raise self.legacy_conflict()
         packages = PackageStartupSelection(
-            policy, requested_plugins, self.base_plugin_id if with_base else None,
+            policy, self.standard_catalog, self.empty_product_catalog,
+            requested_plugins, self.base_plugin_id if with_base else None,
             worker, legacy_disabled, factory, legacy_materializer, custom_composition,
         )
         mounts = WorkspaceCapabilityMounts.read(
@@ -2887,8 +2807,6 @@ class SessionStartupCustody(
         _CatalogPolicyT, _MaterializerT, _StartupConfigurationT, _CatalogTranscriptT, _StartupCompositionT, AgentT,
     ] = field(repr=False)
     exact_tool_names: frozenset[str]
-    disabled_source_policy: _CatalogPolicyT
-    initial_data_source_policy: _CatalogPolicyT
     clock: Callable[[], int] = lambda: time.time_ns() // 1_000_000
     capability_startup: CatalogCapabilityStartup[_StartupConfigurationT]
     fenced: FencedCatalogPreparation[
@@ -2919,6 +2837,139 @@ class SessionStartupCustody(
     _constructed_session: AgentProductSession | None = field(
         default=None, init=False, repr=False
     )
+
+    @classmethod
+    def from_admission(
+        cls,
+        admission: AdmittedWorkspaceStartup[
+            _CatalogPolicyT, _MaterializerT, _StartupCompositionT, _StartupInvocationT, _CatalogTranscriptT, AgentT,
+        ],
+        *,
+        construction: AgentProductConstructionBinding[AgentT, _StartupSessionT, StandardExtensionT],
+        workspace: CatalogWorkspaceSessionProfile[
+            _ProductBaseAssemblyT, _CatalogTranscriptT, _CatalogWorkerT, _CatalogWorkerToolT, _StartupSessionT,
+        ],
+        deferred: DeferredCatalogPlugin[_DeferredGenerationT, _StartupSessionT],
+        product_id: str,
+        product_label: str,
+        admission_failure: type[ResourceCatalogAdmissionError],
+        exact_tool_names: frozenset[str],
+        capability_startup: CatalogCapabilityStartup[_StartupConfigurationT],
+        fenced: FencedCatalogPreparation[
+            _StartupCompositionT, _CatalogBaseT, _CatalogDataT, _StartupConfigurationT, _CatalogPreparationT,
+        ],
+        legacy: LegacyCatalogPreparation[_StartupRequestT],
+        prepare_managed: Callable[
+            [CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object, _CatalogTranscriptT, _StartupCompositionT, AgentT], Callable[[], int]],
+            _ManagedCatalogStartup[
+                _CatalogSeedSourceT, _StartupRequestT, _StartupConfigurationT, _CatalogPreparationT,
+            ] | None,
+        ],
+        legacy_packages: CatalogPackageCompiler,
+        prepare_legacy_base: LegacyCatalogBasePreparer[_CatalogSeedSourceT, _LegacyCatalogBaseT],
+        bind_catalog_adapter: Callable[..., InitialResourceCatalogProductAdapter],
+        runtime_builder: Callable[..., ChildSessionRuntime],
+        blocked_image_placeholder: str,
+        read_failure_custodian: Callable[[BaseException], _PreparationFailureCleanup | None],
+        configuration_plugin_id: str,
+        bind_language_servers: Callable[..., WorkspaceLanguageServerDiscovery[LspServerDefinition, LspCatalogSnapshot]],
+        configure_language_servers: _BuildSessionConfiguration[LspServerDefinition, _StartupConfigurationT],
+        lsp_definitions: Iterable[LspServerDefinition],
+        lsp_baseline_environment: Mapping[str, str] | None,
+        lsp_reader_override: object | None,
+        workspace_reader_error: str,
+        registry: WorkspaceToolRegistry | None,
+        tools: list[ToolDefinition] | None,
+        append_system_prompt: Sequence[str] | None,
+        session_start_event: SessionStartEvent | None,
+        output_capture_factory: ExecCaptureFactory | None,
+        load_multiagent: Callable[[], RootMultiagentStartup[Any]] | None,
+        materializer_type: type[_MaterializerT],
+        workspace_witness_type: type[ProductWorkspaceWitness],
+    ) -> _StartupSessionT:
+        """Prepare and deliver a workspace through the original Catalog and cleanup owner."""
+        from loushang.harness.session.product_composition_assembly import (
+            BasePluginContributionSelection,
+        )
+
+        multiagent = load_multiagent() if load_multiagent is not None else None
+        packages = admission.packages
+        session, resume = admission.session_manager, admission.resume
+        discovery = bind_language_servers(
+            workspace=session.get_cwd, settings_manager=admission.services.settings_manager,
+            baseline_environment=lsp_baseline_environment, explicit_definitions=lsp_definitions,
+        )
+        hosted_workspace = session._hosted_workspace
+        has_workspace_tools = hosted_workspace is None or bool(hosted_workspace.roots)
+        history = session.get_entries()
+        restore_history = bool(history)
+        capabilities = select_workspace_capability_startup(
+            requested=packages.requested_plugins, modes=admission.mounts.plugin_modes(),
+            excluded=(configuration_plugin_id,) if admission.invocation is not None and not admission.invocation.include_lsp_provider else (),
+            may_defer=(configuration_plugin_id,),
+            allow_workspace_tools=has_workspace_tools and admission.no_tools != "all",
+            legacy_disabled=packages.legacy_disabled, has_history=restore_history,
+            read_startup=lambda: admission.composition_evidence.read_receipt(history),
+        )
+        if resume is not None:
+            resume.require_startup_participation(
+                plugins_selected=bool(capabilities.eager),
+                worker_selected=packages.worker is not None,
+                changed=admission_failure,
+            )
+        configure_initial, configure_deferred = discovery.bind_configurations(
+            configure_language_servers, read_definitions=lambda catalog: catalog.definitions,
+            eager=configuration_plugin_id in capabilities.eager,
+            enabled=configuration_plugin_id in capabilities.enabled,
+            reader_override=lsp_reader_override, workspace_reader_error=workspace_reader_error,
+        )
+        startup_tools = prepare_root_session_startup_tools(
+            registry=registry, tools=tools, allowed_tools=admission.agent_inputs["allowed_tool_names"],
+            no_tools=admission.no_tools,
+            capability_plugins_enabled=bool(capabilities.enabled),
+            append_system_prompt=append_system_prompt,
+            load_subagents=partial(multiagent.prepare_tools, admission.host) if multiagent is not None else None,
+        )
+        materializer = packages.resolve_materializer(session, materializer_type=materializer_type)
+        session_id = session.get_header().conversation_id
+        workspace_witness = bind_product_workspace_witness(
+            packages.factory, session_id=session_id, witness=workspace_witness_type,
+            product_label=workspace_witness_type._product_label,
+        )
+        workspace_startup = CatalogWorkspaceStartup(
+            admission.composition, packages, capabilities, admission.mounts, restore_history,
+            configuration_plugin_id, configure_initial, configure_deferred,
+            BasePluginContributionSelection.startup_options(
+                allow_base_tools=admission.no_tools is None, profile=admission.invocation,
+            ),
+            None if admission.invocation is None else admission.invocation.include_configured_resource_plugins,
+            startup_tools,
+            materializer, session_id, session_start_event, output_capture_factory, admission.host,
+            admission.kernel_prompt, resume, session, admission.services, workspace_witness, admission.authority,
+            admission.agent_inputs, multiagent,
+        )
+        custody = cls(
+            product_id=product_id,
+            product_label=product_label,
+            admission_failure=admission_failure,
+            workspace_startup=workspace_startup,
+            exact_tool_names=exact_tool_names,
+            capability_startup=capability_startup,
+            fenced=fenced,
+            legacy=legacy,
+            prepare_managed=prepare_managed,
+            legacy_packages=legacy_packages,
+            prepare_legacy_base=prepare_legacy_base,
+            bind_catalog_adapter=bind_catalog_adapter,
+        )
+        return custody.construct_startup(
+            construction,
+            workspace=workspace,
+            deferred=deferred,
+            runtime_builder=runtime_builder,
+            blocked_image_placeholder=blocked_image_placeholder,
+            read_failure_custodian=read_failure_custodian,
+        ).session
 
     @property
     def session_id(self) -> str:
@@ -3108,7 +3159,7 @@ class SessionStartupCustody(
         bundle = self.prepare_initial_catalog(
             self._build_fenced_catalog_adapter(
                 receipt, base, external, evaluated_at if base is not None else None,
-                enabled_data_policy=self.initial_data_source_policy,
+                enabled_data_policy=self.workspace_startup.packages.standard_source_policy,
             ),
             cwd=cwd,
         )
@@ -3288,7 +3339,7 @@ class SessionStartupCustody(
             policy = (
                 (enabled_data_policy or policy)
                 if disabled_composition is not None
-                else self.disabled_source_policy
+                else self.workspace_startup.packages.empty_product_source_policy
             )
         return self.build_adapter(
             receipt,
