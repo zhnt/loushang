@@ -483,6 +483,47 @@
                 "output": 0.6,
                 "cacheRead": 0.015
               }
+            },
+            "MiniMax-M4": {
+              "displayName": "MiniMax M4",
+              "family": "MiniMax-M4",
+              "capabilities": {
+                "contextWindow": 1000000,
+                "input": [
+                  "text",
+                  "image"
+                ],
+                "output": [
+                  "text"
+                ],
+                "reasoning": true,
+                "stream": true,
+                "toolUse": true,
+                "structuredOutput": false,
+                "attachment": false,
+                "temperature": false,
+                "reasoningEfforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ],
+                "reasoningRequired": true
+              },
+              "adapter": {
+                "thinkingMode": "adaptive"
+              },
+              "defaults": {
+                "reasoningEffort": "max",
+                "maxTokens": 32000
+              },
+              "pricing": {
+                "currency": "USD",
+                "input": 0.8,
+                "output": 3.1,
+                "cacheRead": 0.05
+              }
             }
           }
         }

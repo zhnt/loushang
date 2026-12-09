@@ -110,9 +110,10 @@ def test_current_chat_models_send_the_documented_effort(
         assert "thinking" not in payload
 
 
-def test_minimax_flash_sends_selected_effort_through_messages_adapter() -> None:
+@pytest.mark.parametrize("model_id", ["MiniMax-M3.1-Flash", "MiniMax-M4"])
+def test_minimax_sends_selected_effort_through_messages_adapter(model_id: str) -> None:
     model = load_builtin_model_registry().get_model(
-        "minimax", "anthropic-messages", "MiniMax-M3.1-Flash"
+        "minimax", "anthropic-messages", model_id
     )
     request = resolve_request_for_model(
         model,
