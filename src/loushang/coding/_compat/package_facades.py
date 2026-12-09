@@ -117,42 +117,6 @@ PACKAGE_FACADES = {
         ),
         postponed_annotations=True,
     ),
-    'product_worker_windows_crash_recovery': SdkModuleFacade.from_owner(
-        'Recover a retained Windows Worker crash attempt.',
-        _WINDOWS_WORKER_RETIREMENT, ('recover_coding_windows_product_worker_crash_attempt',),
-        postponed_annotations=True,
-    ),
-    'product_worker_windows_crash_cleanup_review': SdkModuleFacade(
-        'Review retained Windows Worker crash cleanup evidence.',
-        (
-            (_WINDOWS_WORKER_INVENTORY, (
-                'CodingWindowsWorkerCrashCleanupReviewError', 'CodingWindowsWorkerCrashCleanupReviewV1',
-            )),
-            (_WINDOWS_WORKER_RETIREMENT, ('review_coding_windows_product_worker_crash_cleanup',)),
-        ),
-        postponed_annotations=True,
-    ),
-    'product_worker_windows_crash_lease_repair': SdkModuleFacade(
-        'Review and repair a settled Windows Worker crash lease.',
-        (
-            (_WINDOWS_WORKER_INVENTORY, (
-                'CodingWindowsWorkerCrashLeaseRepairReviewV1',
-            )),
-            (_WINDOWS_WORKER_RETIREMENT, (
-                'repair_coding_windows_product_worker_crash_orphan_runtime',
-                'review_coding_windows_product_worker_crash_lease_repair',
-            )),
-        ),
-        postponed_annotations=True,
-    ),
-    'product_worker_windows_crash_native_settlement': SdkModuleFacade.from_owner(
-        'Settle native cleanup for a retained Windows Worker crash.',
-        _WINDOWS_WORKER_RETIREMENT, (
-            'CodingWindowsWorkerCrashNativeSettlementV1', 'settle_coding_windows_product_worker_crash_native',
-        ),
-        compatibility_names=('CodingWindowsWorkerCrashCleanupReviewV1',),
-        postponed_annotations=True,
-    ),
     'product_worker_windows_partial_stage_review': SdkModuleFacade.from_owner(
         'Review an unlaunched Windows Worker stage.',
         _WINDOWS_WORKER_RETIREMENT, (
