@@ -219,6 +219,9 @@ if TYPE_CHECKING:
     from loushang.harness.package_product._coding_package_layout import (
         CodingPluginLifecycleStateLayout,
     )
+    from loushang.harness.package_product._selected_plugin_revisions import (
+        ProductSessionSelection,
+    )
     from loushang.harness.permissions import PermissionProfileSnapshot
     from loushang.harness.policy import PolicyEvaluator
     from loushang.harness.resource_catalog._loader_inputs import (
@@ -252,6 +255,9 @@ if TYPE_CHECKING:
         _CompactionAgent,
     )
     from loushang.harness.session.multiagent import SessionSubagentFactory
+    from loushang.harness.session.plugin_lifecycle._publication import (
+        _OwnerPublicationHooks,
+    )
     from loushang.harness.session.product_composition_assembly import (
         CatalogPackageCompiler,
         ProductCompositionAssemblyRequest,
@@ -273,8 +279,8 @@ if TYPE_CHECKING:
     )
     from loushang.harness.session.tool_owner_binding import (
         DeferredToolRegistrationSlot,
-        PreparedCapabilityToolPacks,
         PreparedOwnerBindings,
+        SessionCapabilityToolPack,
         _BindBasePacks,
         _DeferredSessionCapabilityGeneration,
     )
@@ -1424,16 +1430,48 @@ class _PreparedAgentSessionInitializer(Protocol):
     def __call__(self, **inputs: Unpack[PreparedAgentSessionInitialization]) -> None: ...
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PreparedSessionPluginTypes:
+    capability: type[_PublishedCapabilityComposition]
+    legacy_base: type[object]
+    legacy_session: type[object]
+    product_base: type[object]
+    worker: Callable[[], type[_WorkerOrdinarySessionBindingMethods]]
+    workspace_witness: type[ProductWorkspaceWitness]
+
+
+_PreparedCatalogPluginsContra = TypeVar("_PreparedCatalogPluginsContra", contravariant=True)
+_PreparedManagerContra = TypeVar(
+    "_PreparedManagerContra", bound=_PreparedSessionManager, contravariant=True,
+)
+_PreparedManagerT = TypeVar("_PreparedManagerT", bound=_PreparedSessionManager)
+
+
+class _BindPreparedOwnerPublications(Protocol[_PreparedManagerContra, _PreparedCatalogPluginsContra]):
+    def __call__(
+        self, session_manager: _PreparedManagerContra, /, *,
+        plugins: _PreparedCatalogPluginsContra, selection: ProductSessionSelection,
+    ) -> tuple[_OwnerPublicationHooks, ...]: ...
+
+
 def initialize_prepared_agent_session(
     session: AgentProductSession,
     initialize: _PreparedAgentSessionInitializer,
     *,
     agent: _CompactionAgent,
-    session_manager: _PreparedSessionManager,
+    session_manager: _PreparedManagerT,
     construction_options: PreparedAgentSessionOptions,
     plugins: CatalogPreparedSessionPlugins[
         _CatalogSeedSourceT, _CapabilityAssemblyT, _LegacyBaseAssemblyT,
         _ProductBaseAssemblyT, _CatalogWorkerT, _CatalogWorkerToolT, _CatalogDataT,
+    ] | None,
+    plugin_types: PreparedSessionPluginTypes,
+    prepare_product_access: Callable[[_CapabilityAssemblyT | None, Collection[str]], None],
+    bind_owner_publications: _BindPreparedOwnerPublications[
+        _PreparedManagerT, CatalogPreparedSessionPlugins[
+            _CatalogSeedSourceT, _CapabilityAssemblyT, _LegacyBaseAssemblyT,
+            _ProductBaseAssemblyT, _CatalogWorkerT, _CatalogWorkerToolT, _CatalogDataT,
+        ]
     ],
     profile: ResolvedRuntimeProfile,
     resolve_extensions: Callable[[Iterable[LoadedExtension]], SessionExtensionProfileResolution],
@@ -1443,21 +1481,37 @@ def initialize_prepared_agent_session(
     prepare_extensions: Callable[[ResolvedRuntimeProfile], ExtensionDeclarationPreflight],
     bind_base_packs: _BindBasePacks,
     base_slot: type[DeferredToolRegistrationSlot],
-    capability_packs: PreparedCapabilityToolPacks,
+    capability_packs: Mapping[str, SessionCapabilityToolPack],
     product_id: str,
     product_label: str,
 ) -> None:
     """Initialize the admitted graph and registrations under their startup guard."""
+    from loushang.harness.session.changelog import read_changelog_for_cwd
     from loushang.harness.session.composition import (
         ConfiguredSessionCompaction,
+        sleep_for_retry,
     )
     from loushang.harness.session.product_composition_assembly import (
+        admit_prepared_product_session,
         select_prepared_session_inputs,
     )
     from loushang.harness.session.tool_owner_binding import (
         prepare_catalog_owner_bindings,
+        select_prepared_capability_tool_packs,
     )
 
+    if plugins is None:
+        plugins = CatalogPreparedSessionPlugins()
+    selection: ProductSessionSelection = admit_prepared_product_session(
+        plugins=plugins, capability_type=plugin_types.capability,
+        legacy_base_type=plugin_types.legacy_base, legacy_session_type=plugin_types.legacy_session,
+        product_base_type=plugin_types.product_base, worker_type=plugin_types.worker,
+        session_manager=session_manager, construction_options=construction_options,
+        workspace_witness_type=plugin_types.workspace_witness, product_id=product_id, product_label=product_label,
+    )
+    selected_packs = select_prepared_capability_tool_packs(plugins.capabilities, capability_packs)
+    prepare_product_access(plugins.capabilities, selected_packs.keys())
+    publication_hooks = bind_owner_publications(session_manager, plugins=plugins, selection=selection)
     options = construction_options
     extension_runner = options.get("extension_runner")
     sandbox = options.get("sandbox_runtime")
@@ -1470,7 +1524,8 @@ def initialize_prepared_agent_session(
     shared_options.setdefault("allowed_tool_names", ToolSelection.ALL)
     initialize = partial(
         cast(Callable[..., None], initialize), agent=agent, session_manager=session_manager,
-        **shared_options,
+        get_changelog=read_changelog_for_cwd, retry_sleep=sleep_for_retry,
+        owner_publication_hooks=publication_hooks, **shared_options,
     )
     base_preparation, capabilities = plugins.primary, plugins.capabilities
     legacy_base, product_base, worker = plugins.legacy, plugins.base, plugins.worker
@@ -1482,7 +1537,7 @@ def initialize_prepared_agent_session(
             has_catalog_bootstrap=options.get("initial_resource_catalog_bootstrap") is not None,
             bind_base_packs=bind_base_packs,
             base_slot=base_slot,
-            capability_packs=capability_packs,
+            capability_packs=selected_packs,
             settings=options.get("settings_manager"),
             diagnostics=options.get("diagnostics_service"),
             product_label=product_label,
