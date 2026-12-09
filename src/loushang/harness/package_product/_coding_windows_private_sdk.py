@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 from pathlib import Path
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
 from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataBackupExpiryConfirmationV1,
@@ -55,6 +55,12 @@ class WindowsArchPrivateDataSdkOperations(
 ):
     __slots__ = ()
 
+    if TYPE_CHECKING:
+        def __init__(
+            self, workspace: Path, layout: CodingPluginLifecycleStateLayout,
+            workspace_identity: tuple[int, int], runtime_version: str, runtime_protocol_epoch: int,
+        ) -> None: ...
+
     _label = "Windows Coding Arch"
     _backup_owner = CodingWindowsArchPrivateDataBackupOwner
     _workspace_scope = staticmethod(_workspace_scope_id)
@@ -72,7 +78,6 @@ class WindowsArchPrivateDataSdkOperations(
     _layout_type = CodingPluginLifecycleStateLayout
     _resolve_layout = staticmethod(resolve_coding_plugin_lifecycle_state_layout)
     _installation_key_for_scope = staticmethod(coding_arch_workspace_installation_key)
-
 
     @staticmethod
     def _workspace_change_error() -> ValueError:
