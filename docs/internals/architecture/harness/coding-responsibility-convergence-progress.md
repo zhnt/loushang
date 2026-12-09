@@ -1,5 +1,16 @@
 # COD-RESP-GOAL-002 执行记录
 
+## 删除 Arch 缓存和旧数据 Wheel 信任的兼容入口（2026-12-09）
+
+删除两个没有生产调用方的 Coding Package 导入入口。Arch 缓存故障探针
+及 Windows 测试直连现有 Harness 缓存写入者。旧数据 Wheel 信任仍由原
+Harness Package 来源策略提供，删除其旧导入身份声明。持久格式无变化。
+
+Coding 减 16 行，Harness 减 1 行，生产净减 17 行。目录内 18,730 行，
+另有目录外归属 456 行，总计 19,186 行。相同定向用例前后各 18 通过、
+49 个 Windows 原生跳过。仓库脚本刷新了依赖图，记录前序 Method CLI
+输入切换引入的 HarnessWork 到 Method 的直接依赖。P1–P4 仍待验收。
+
 ## 已安装 Plugin 的配置 Source 投影归 Harness（2026-12-09）
 
 Harness Plugin Management 的 configured_sources 同时持有配置读取、
