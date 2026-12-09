@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -52,7 +51,7 @@ class CodingCurrentPreviewError(RuntimeError):
 
 
 @dataclass(frozen=True, slots=True)
-class CodingCurrentPreviewQuery(_FencedProductPreviewQuery):
+class CodingCurrentPreviewQuery(_FencedProductPreviewQuery[CodingPluginLifecycleStateLayout]):
     workspace: Path
     layout: CodingPluginLifecycleStateLayout
     workspace_guard: Callable[[], None] | None = None
@@ -60,23 +59,14 @@ class CodingCurrentPreviewQuery(_FencedProductPreviewQuery):
     _preview_product_id = CODING_PRODUCT_ID
     _preview_settings = _PREVIEW_SETTINGS
 
-    def _preview_error(self, code: str) -> CodingCurrentPreviewError:
-        return CodingCurrentPreviewError(code=code)
-
-    def _preview_scope_id(self) -> str:
-        return self.layout.scope_id
-
-    def _require_preview_fence(self) -> None:
-        if not coding_fenced_product_exists(self.layout):
-            raise CodingCurrentPreviewError(code="plugin_preview_product_not_fenced")
-
-    def _require_preview_composition(self, composition_set_id: str) -> None:
-        resolve_coding_composition_set(composition_set_id)
-
-    def _open_preview_owner(self) -> AbstractContextManager[CodingFencedProductReadOnlyPreviewOwner]:
-        return CodingFencedProductReadOnlyPreviewOwner.open(
-            self.layout, workspace_guard=self.workspace_guard
+    _preview_error = staticmethod(lambda code: CodingCurrentPreviewError(code=code))
+    _preview_is_fenced = staticmethod(lambda layout: coding_fenced_product_exists(layout))
+    _require_preview_composition = staticmethod(lambda set_id: resolve_coding_composition_set(set_id))
+    _preview_owner = staticmethod(
+        lambda layout, *, workspace_guard: CodingFencedProductReadOnlyPreviewOwner.open(
+            layout, workspace_guard=workspace_guard,
         )
+    )
 
 
 def bind_coding_current_preview_query(

@@ -15,7 +15,7 @@ from dataclasses import dataclass, field, replace
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Literal, Protocol, TypeVar
+from typing import TYPE_CHECKING, ClassVar, Generic, Literal, Protocol, TypeVar
 
 from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
 from loushang.harness.plugin_management.records import (
@@ -302,26 +302,31 @@ class _PreviewSettings(Protocol):
     def disabled_skills(self, workspace: Path) -> tuple[tuple[str, ...], str]: ...
 
 
-class _FencedProductPreviewQuery:
+class _PreviewLayout(Protocol):
+    @property
+    def scope_id(self) -> str: ...
+
+
+_PreviewLayoutT = TypeVar("_PreviewLayoutT", bound=_PreviewLayout)
+
+
+class _FencedProductPreviewQuery(Generic[_PreviewLayoutT]):
     """Read fenced Product evidence and compare its Settings before publication."""
 
     __slots__ = ()
     workspace: Path
+    layout: _PreviewLayoutT
     workspace_guard: Callable[[], None] | None
     _preview_product_id: ClassVar[str]
     _preview_settings: ClassVar[_PreviewSettings]
-
-    def _preview_error(self, code: str) -> RuntimeError:
-        raise NotImplementedError
-
-    def _preview_scope_id(self) -> str:
-        raise NotImplementedError
+    _preview_error: ClassVar[staticmethod[[str], RuntimeError]]
+    _preview_is_fenced: ClassVar[staticmethod[[_PreviewLayoutT], bool]]
+    _require_preview_composition: ClassVar[staticmethod[[str], object]]
+    _preview_owner: ClassVar[staticmethod[..., AbstractContextManager[_PreviewOwner]]]
 
     def _require_preview_fence(self) -> None:
-        raise NotImplementedError
-
-    def _require_preview_composition(self, composition_set_id: str) -> None:
-        raise NotImplementedError
+        if not self._preview_is_fenced(self.layout):
+            raise self._preview_error("plugin_preview_product_not_fenced")
 
     def configured_capabilities(self) -> dict[str, str]:
         """Read composition inference inputs under the same bounded settings policy."""
@@ -332,7 +337,7 @@ class _FencedProductPreviewQuery:
         return dict(capabilities)
 
     def _open_preview_owner(self) -> AbstractContextManager[_PreviewOwner]:
-        raise NotImplementedError
+        return self._preview_owner(self.layout, workspace_guard=self.workspace_guard)
 
     @contextmanager
     def _map_preview_error(
@@ -370,7 +375,7 @@ class _FencedProductPreviewQuery:
                 raise TypeError("Plugin current preview requires a typed request")
             if (
                 request.product_id != self._preview_product_id
-                or request.scope_id != self._preview_scope_id()
+                or request.scope_id != self.layout.scope_id
             ):
                 raise self._preview_error("plugin_preview_scope_mismatch")
             self._require_preview_fence()
