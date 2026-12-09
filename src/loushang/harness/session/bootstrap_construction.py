@@ -133,6 +133,7 @@ from loushang.harness.session._cleanup import (
     retain_session_construction_failure,
     run_cleanup_steps,
 )
+from loushang.harness.session._resume_continuation import _ResumeBootstrapWriter
 from loushang.harness.session.bootstrap_configuration import (
     CatalogBootstrapProjectionPreparer,
     ExtensionFlagValues,
@@ -237,6 +238,7 @@ if TYPE_CHECKING:
         InitialSessionResourceCatalogBootstrap,
     )
     from loushang.harness.sandbox.runtime import SandboxExecutionRuntime
+    from loushang.harness.session._resume_continuation import ResumeBootstrapAdmission
     from loushang.harness.session.agent_product import (
         AgentProductSession,
         FooterDataPort,
@@ -2492,6 +2494,7 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
     resolve_kernel_prompt: Callable[[_StartupCompositionT], str]
     capability_bindings: tuple[tuple[str, str], ...]
     read_mount: Callable[[SettingsManager, str], CapabilityMountMode]
+    resume_admission: type[ResumeBootstrapAdmission[_StartupCompositionT, Any, Any]]
 
     def public_startup_options(
         self,
@@ -2557,15 +2560,13 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
         self,
         transcript: _CatalogTranscriptT,
         *,
-        verify_startup: Callable[[bool], None],
-        resume: _ResumeStartupParticipation | None,
+        resume: ResumeBootstrapAdmission[_StartupCompositionT, Any, Any] | None,
         composition_plan: _StartupCompositionT | None,
         composition_explicit: bool,
         services: BootstrapServices | None,
         load_services: Callable[[], BootstrapServices],
         composition_choice_from_cli: bool,
         bind_composition: Callable[[_StartupCompositionT], _StartupCompositionT],
-        require_resume: Callable[[_StartupCompositionT], _StartupCompositionT] | None,
         source_policy: Callable[[], _CatalogPolicyT],
         invocation_profile: Callable[[], _StartupInvocationT | None],
         authority: StartupWorkspaceAuthority,
@@ -2580,7 +2581,9 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
         _CatalogPolicyT, _MaterializerT, _StartupCompositionT, _StartupInvocationT, _CatalogTranscriptT, AgentT,
     ]:
         """Resolve the workspace and admit the Package route before Plugin preparation."""
-        verify_startup(worker_plugin_id is not None)
+        self.resume_admission.require_startup_inputs(
+            transcript, resume, worker_selected=worker_plugin_id is not None,
+        )
         self._require_catalog_request_shape(custom_composition)
         policy = source_policy()
         tools_mode = normalize_no_tools(agent_inputs["no_tools"])
@@ -2589,7 +2592,8 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
             resolve=self.resolve_composition,
             services=services, load_services=load_services,
             infer_current=self.infer_current if composition_choice_from_cli else None,
-            settings_changed=self.settings_changed, bind=bind_composition, require_resume=require_resume,
+            settings_changed=self.settings_changed, bind=bind_composition,
+            require_resume=None if resume is None else partial(resume.require, transcript),
         )
         invocation = invocation_profile()
         self._require_catalog_request_policy(
@@ -2763,7 +2767,9 @@ class FencedCatalogPreparation(
     ]
 
 
-class _CatalogStartupSession(_ManagedStartupSession, _WorkerStartupTranscript, Protocol):
+class _CatalogStartupSession(
+    _ManagedStartupSession, _WorkerStartupTranscript, _ResumeBootstrapWriter[Any], Protocol,
+):
     @property
     def _hosted_workspace(self) -> _AttachedWorkspaceExecutionRoots | None: ...
 
