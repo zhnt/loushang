@@ -172,6 +172,7 @@ class SessionCapabilityApprovalIssuer:
     _label: ClassVar[str]
     _error_prefix: ClassVar[str]
     _ttl_ms: ClassVar[int]
+    _actor_id: ClassVar[str]
 
     @classmethod
     def for_selection(
@@ -202,7 +203,21 @@ class SessionCapabilityApprovalIssuer:
         )
 
     def _authorization(self) -> PluginApprovalAuthorizationV1:
-        raise NotImplementedError
+        return PluginApprovalAuthorizationV1.direct(
+            actor_id=self._actor_id, source=self.approval_source,
+        )
+
+    @classmethod
+    def initial_recovery(
+        cls, issuer: object, *, default_source: str,
+    ) -> tuple[PluginApprovalAuthorizationV1, frozenset[str]] | None:
+        """Recover only the original selected issuer and default authorization source."""
+        if not isinstance(issuer, cls) or issuer.approval_source != default_source:
+            return None
+        return (
+            PluginApprovalAuthorizationV1.direct(actor_id=cls._actor_id, source=default_source),
+            issuer.plugin_ids,
+        )
 
     def _reject(self, message: str, code: str) -> RuntimeError:
         raise NotImplementedError

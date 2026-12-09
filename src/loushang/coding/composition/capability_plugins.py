@@ -43,9 +43,6 @@ from loushang.harness.approval.plugin_activation import (
     PluginActivationJournalError as PluginActivationJournalError,
 )
 from loushang.harness.approval.plugin_execution import (
-    PluginApprovalAuthorizationV1,
-)
-from loushang.harness.approval.plugin_execution import (
     PluginExecutionJournalError as PluginExecutionJournalError,
 )
 from loushang.harness.capabilities.component_host import (
@@ -222,9 +219,7 @@ class _CodingDefaultCapabilityPluginApprovalOwner(SessionCapabilityApprovalIssue
     _label = "Coding Capability"
     _error_prefix = "coding_capability"
     _ttl_ms = _DEFAULT_APPROVAL_TTL_MS
-
-    def _authorization(self) -> PluginApprovalAuthorizationV1:
-        return _default_approval_authorization(self.approval_source)
+    _actor_id = _DEFAULT_APPROVAL_ACTOR_ID
 
     def _reject(self, message: str, code: str) -> RuntimeError:
         return CodingCapabilityPluginCompositionError(message, code=code)
@@ -330,27 +325,6 @@ _MANAGED_ASSEMBLY_ERRORS = _ManagedPluginErrors(
 )
 
 
-def _initial_approval_recovery(
-    approval_owner: object,
-) -> tuple[PluginApprovalAuthorizationV1, frozenset[str]] | None:
-    if (
-        isinstance(approval_owner, _CodingDefaultCapabilityPluginApprovalOwner)
-        and approval_owner.approval_source == _DEFAULT_APPROVAL_SOURCE
-    ):
-        return (
-            _default_approval_authorization(_DEFAULT_APPROVAL_SOURCE),
-            approval_owner.plugin_ids,
-        )
-    return None
-
-
-def _default_approval_authorization(source: str) -> PluginApprovalAuthorizationV1:
-    return PluginApprovalAuthorizationV1.direct(
-        actor_id=_DEFAULT_APPROVAL_ACTOR_ID,
-        source=source,
-    )
-
-
 _CAPABILITY_WORKSPACE: CapabilityWorkspacePlanPolicy[
     CodingCapabilityPluginCompositionAssembly, CodingCapabilityPluginCompositionRequest,
     CodingResumePluginParents, CodingCapabilityPluginCompositionPreparation,
@@ -375,7 +349,10 @@ _CAPABILITY_WORKSPACE: CapabilityWorkspacePlanPolicy[
     declaration_host=lambda: PluginDeclarationHost,
     resume_parent_type=CodingResumePluginParents,
     invalid_resume_parents="Coding Resume requires original Plugin parent lookups",
-    initial_approval_recovery=_initial_approval_recovery,
+    initial_approval_recovery=partial(
+        _CodingDefaultCapabilityPluginApprovalOwner.initial_recovery,
+        default_source=_DEFAULT_APPROVAL_SOURCE,
+    ),
     catalog_policy=_CATALOG_OWNER_POLICY,
     reject_catalog=CodingResourceCatalogAdmissionError,
     authority_source_trust_class=_SOURCE_TRUST_CLASS,
