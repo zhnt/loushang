@@ -1,5 +1,19 @@
 # COD-RESP-GOAL-002 执行记录
 
+## 无生产调用的 Worker canary 绑定退出（2026-12-09）
+
+提交 `4caa4406c` 退役仅由测试装配调用的旧 Worker canary 绑定。
+Harness Worker 继续持有启动、清理和恢复生命周期。测试装配随原断言移至测试目录。
+两个旧模块名继续解析状态类型、指纹和平台常量，未保留旧执行入口。
+
+相对 `8ee07053d`，Coding 目录增加 14 行，Harness 生产减少 197 行，
+系统生产 Python 净减 183 行。Coding 目录内 18,357 行，另计目录外 456 行，
+归属共 18,813 行。此处的 183 行来自测试专用生产接线退役。
+
+本地定向回归 117 项通过、70 项跳过、7 项按选择器排除。
+两个全新进程按不同顺序导入旧模块并核对保留符号和全部 pickle 协议。
+Ruff 与文档检查通过，原生 Windows 未复验。
+
 ## Package 接管旧 Hosted Worker canary 绑定（2026-12-09）
 
 旧 Hosted Worker canary 只有测试调用。现由原 Harness Package Product
