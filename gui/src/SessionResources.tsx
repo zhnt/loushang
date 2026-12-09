@@ -5,7 +5,7 @@ import { UiIcon } from "./UiIcon";
 import type { HarnessClientUiPort } from "./client/model";
 import { listResources, readResource } from "./client/sessionResources";
 
-export function AttachmentImage({ blob, label }: { blob: Blob; label: string }) {
+export function AttachmentImage({ blob, label, showLabel }: { blob: Blob; label: string; showLabel?: boolean }) {
   const { t } = useTranslation("session");
   const dialog = useRef<HTMLDialogElement>(null);
   const [url, setUrl] = useState("");
@@ -20,6 +20,7 @@ export function AttachmentImage({ blob, label }: { blob: Blob; label: string }) 
     <button type="button" className="attachment-thumb" aria-label={t("attachments.preview", { name: label })} data-tooltip={label}
       onClick={() => dialog.current?.showModal()}>
       <img src={url} alt={label} width={64} height={64} />
+      {showLabel ? <span>{label}</span> : null}
     </button>
     <dialog ref={dialog} className="frame-dialog" aria-label={label}>
       <div className="settings-header">
@@ -95,10 +96,12 @@ function WebTextAttachment({ blob, label, children }: AttachmentTextProps) {
   </>;
 }
 
-type StoredProps = { client: HarnessClientUiPort; sessionId: string; id: string; allowRevoke?: boolean };
-export function StoredResource({ client, sessionId, id, allowRevoke }: StoredProps) {
+type StoredProps = {
+  client: HarnessClientUiPort; sessionId: string; id: string;
+  sharingStopped?: boolean; onSharingStopped?: () => void;
+};
+export function StoredResource({ client, sessionId, id, sharingStopped, onSharingStopped }: StoredProps) {
   const { t } = useTranslation("session");
-  const [revoked, setRevoked] = useState(false);
   const [result, setResult] = useState<Awaited<ReturnType<typeof readResource>> | "unavailable" | null>(null);
   useEffect(() => {
     const cancellation = new AbortController();
@@ -113,26 +116,29 @@ export function StoredResource({ client, sessionId, id, allowRevoke }: StoredPro
   if (!result) return null;
   if (!result.blob) return <span className="attachment-item">
     <AttachmentLabel label={result.resource.name ?? t("attachments.file")} folder={result.resource.kind === "directory"} />
-    {allowRevoke && result.resource.source === "client_reference" && client.revokeClientDirectory && !revoked ? <button
+    {onSharingStopped && result.resource.source === "client_reference" && !sharingStopped ? <small>{t("attachments.readOnly")}</small> : null}
+    {onSharingStopped && result.resource.source === "client_reference" && client.revokeClientDirectory && !sharingStopped ? <button
       type="button" className="icon-button" data-tooltip={t("attachments.stopSharing")} aria-label={t("attachments.stopSharing")}
-      onClick={() => { void client.revokeClientDirectory?.(id).then(() => setRevoked(true)).catch(() => {}); }}>
+      onClick={() => { void client.revokeClientDirectory?.(id).then((removed) => { if (removed) onSharingStopped(); }).catch(() => {}); }}>
       <UiIcon name="close" />
     </button> : null}
-    {revoked ? <span role="status">{t("attachments.sharingStopped")}</span> : null}
+    {sharingStopped ? <span role="status">{t("attachments.sharingStopped")}</span> : null}
   </span>;
-  return result.resource.mediaType === "text/plain"
-    ? <AttachmentText blob={result.blob} label={result.resource.name ?? t("attachments.file")} />
-    : <AttachmentImage blob={result.blob} label={t("attachments.image")} />;
+  const image = result.resource.mediaType !== "text/plain";
+  const label = result.resource.name ?? t(image ? "attachments.image" : "attachments.file");
+  return image
+    ? <AttachmentImage blob={result.blob} label={label} showLabel={Boolean(onSharingStopped)} />
+    : <AttachmentText blob={result.blob} label={label}>
+        {onSharingStopped ? <UiIcon name="file" /> : null}<span>{label}</span>
+      </AttachmentText>;
 }
 
-export function SessionResources({ client, sessionId, version }: Omit<StoredProps, "id"> & { version: string }) {
-  const { t } = useTranslation("session");
-  const [open, setOpen] = useState(false);
-  const [ids, setIds] = useState<readonly string[] | null>(null);
+export function useSessionResources(client: HarnessClientUiPort | undefined, sessionId: string, version: string) {
+  const [ids, setIds] = useState<readonly string[]>([]);
   const [failed, setFailed] = useState(false);
-
+  const [stoppedIds, setStoppedIds] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
-    if (!open) return;
+    if (!client) return;
     let active = true;
     setFailed(false);
     void listResources(client, sessionId).then(
@@ -142,14 +148,22 @@ export function SessionResources({ client, sessionId, version }: Omit<StoredProp
       () => { if (active) setFailed(true); },
     );
     return () => { active = false; };
-  }, [client, sessionId, version, open]);
+  }, [client, sessionId, version]);
+  return {
+    ids, failed, stoppedIds,
+    markSharingStopped: (id: string) => setStoppedIds((current) => new Set([...current, id])),
+  };
+}
 
-  return <details className="project-navigation" onToggle={(event) => setOpen(event.currentTarget.open)}>
-    <summary className="section-label">{t("attachments.sessionResources")}</summary>
-    {open ? <div className="attachment-list">
-      {failed ? <span role="status">{t("attachments.unavailable")}</span>
-        : ids?.length ? ids.map((id) => <StoredResource key={id} allowRevoke client={client} sessionId={sessionId} id={id} />)
-        : ids ? <span>{t("attachments.empty")}</span> : null}
-    </div> : null}
-  </details>;
+export function SessionResources({ client, sessionId, resources }: {
+  client: HarnessClientUiPort; sessionId: string; resources: ReturnType<typeof useSessionResources>;
+}) {
+  const { t } = useTranslation("session");
+  return <section className="dock-attachments" aria-label={t("attachments.sessionResources")}>
+    {resources.failed ? <p role="status">{t("attachments.unavailable")}</p> : null}
+    <ul>{resources.ids.map((id) => <li key={id}>
+      <StoredResource client={client} sessionId={sessionId} id={id}
+        sharingStopped={resources.stoppedIds.has(id)} onSharingStopped={() => resources.markSharingStopped(id)} />
+    </li>)}</ul>
+  </section>;
 }

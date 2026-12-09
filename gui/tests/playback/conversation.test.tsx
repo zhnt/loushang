@@ -34,6 +34,46 @@ async function clickGoalAction() {
 }
 
 describe("GUI-B1 Workspace / Task / Review fixture", () => {
+  it.each([false, true])("shows the right-hand attachments tab only when the session has attachments (%s)", async (hasAttachments) => {
+    const snapshot = projectNativeInitialSnapshot(liveSnapshot());
+    const resource = {
+      id: "b".repeat(64), kind: "directory", source: "client_reference",
+      name: "notes", mediaType: "application/json", sizeBytes: 0,
+    } as const;
+    const sessionResource = vi.fn(async () => ({ resources: hasAttachments ? [resource] : [], data: "" }));
+    const revokeClientDirectory = vi.fn().mockResolvedValue(true);
+    const client: HarnessClientUiPort = {
+      snapshot: async () => snapshot,
+      subscribe: () => () => {},
+      submitText: async ({ submissionId }) => ({ accepted: false, submissionId }),
+      interrupt: async () => ({ accepted: false }),
+      sessionResource,
+      revokeClientDirectory,
+    };
+    const { container } = render(<HarnessGui client={client} />);
+    const dockOpen = await screen.findByRole("button", { name: "Open Work Dock" });
+    const dock = container.querySelector(".work-dock") as HTMLElement;
+    if (dock.hidden) fireEvent.click(dockOpen);
+    await waitFor(() => expect(dock).toBeVisible());
+    await waitFor(() => expect(sessionResource).toHaveBeenCalledWith(snapshot.sessions[0].id, expect.objectContaining({ action: "list" })));
+    const sidebar = container.querySelector(".session-rail") as HTMLElement;
+    expect(within(sidebar).queryByText("Attachments")).not.toBeInTheDocument();
+    if (!hasAttachments) {
+      expect(within(dock).queryByRole("button", { name: "Attachments" })).not.toBeInTheDocument();
+      return;
+    }
+    fireEvent.click(await within(dock).findByRole("button", { name: "Attachments" }));
+    expect(await within(dock).findByText("notes")).toBeVisible();
+    expect(within(dock).getByText("Read-only sharing")).toBeVisible();
+    fireEvent.click(within(dock).getByRole("button", { name: "Stop sharing" }));
+    expect(revokeClientDirectory).toHaveBeenCalledWith(resource.id);
+    expect(await within(dock).findByText("Sharing stopped")).toBeVisible();
+    fireEvent.click(within(dock).getByRole("button", { name: "Environment" }));
+    fireEvent.click(within(dock).getByRole("button", { name: "Attachments" }));
+    expect(await within(dock).findByText("Sharing stopped")).toBeVisible();
+
+  });
+
   it("reveals a temporary Session artifact directly without reading its preview", async () => {
     const raw = liveSnapshot();
     raw.sessions[0].source.source.records[1].text = "已完成：index.html";

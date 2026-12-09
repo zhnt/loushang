@@ -10,7 +10,7 @@ import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useR
 import "./App.css";
 import type { OfflineAccount } from "./client/offlineAccount";
 import { MessageComposer } from "./MessageComposer";
-import { SessionResources, StoredResource } from "./SessionResources";
+import { SessionResources, StoredResource, useSessionResources } from "./SessionResources";
 import { uploadAttachments, type AttachmentDraft } from "./client/sessionResources";
 import { ExecutionPanel } from "./ExecutionPanel";
 import { GoalProgress } from "./GoalProgress";
@@ -144,6 +144,7 @@ const dockTabs = [
   { id: "environment", label: "workspace:environment.title" },
   { id: "tasks", label: "panels:dock.tasks" },
   { id: "review", label: "panels:changes.review" },
+  { id: "attachments", label: "session:attachments.sessionResources" },
   { id: "agents", label: "panels:dock.agents" },
 ] as const;
 
@@ -1054,10 +1055,6 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
           hiddenSessions={hiddenSessions}
           projectNavigation={navigation}
           projectTitles={{ ...knownTitles, ...liveTitles }}
-          sessionResources={selected && connected && selectionReady && client.sessionResource
-            ? <SessionResources key={operationScope} client={client} sessionId={selected.id}
-                version={selected.messages.filter((message) => message.resourceIds?.length).slice(-1)[0]?.id ?? ""} />
-            : null}
         />
         <div className="sidebar-resizer" role="separator" aria-label={t("panels:layout.sidebarWidth")} aria-orientation="vertical" tabIndex={0}
           aria-valuemin={200} aria-valuemax={420} aria-valuenow={sidebarWidth}
@@ -1274,6 +1271,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
             open={rightVisible} tab={dockTab}
             state={state} session={selected} workspacePath={workspacePath} temporaryWorkspace={temporaryWorkspace} selectedDocument={selectedDocument}
             inspectWorkspace={inspectWorkspace} openWorkspacePath={openWorkspacePath}
+            resourceClient={connected && selectionReady && client.sessionResource ? client : undefined}
             executionPanel={{
               stale: !fixture && !goalEpoch,
               hasInteractiveGoal: Boolean(canControlGoal),
@@ -1335,10 +1333,9 @@ interface SidebarProps {
   readonly activeSessionId: string | null;
   readonly projectNavigation?: ProjectNavigationProps;
   readonly projectTitles: Readonly<Record<string, string>>;
-  readonly sessionResources?: React.ReactNode;
 }
 
-function Sidebar({ state, account, managedLocal, onSelect, onToggleWorkspace, onNewSession, newSessionEnabled, hiddenSessions, onToggleSidebar, onSettings, activeSessionId, projectNavigation, projectTitles, sessionResources }: SidebarProps) {
+function Sidebar({ state, account, managedLocal, onSelect, onToggleWorkspace, onNewSession, newSessionEnabled, hiddenSessions, onToggleSidebar, onSettings, activeSessionId, projectNavigation, projectTitles }: SidebarProps) {
   const { t } = useTranslation(["session", "workspace", "panels", "common"]);
   const { t: shellText } = useTranslation("shell");
   const preferencesKey = sidebarPreferencesKey(state.remote.source);
@@ -1371,7 +1368,6 @@ function Sidebar({ state, account, managedLocal, onSelect, onToggleWorkspace, on
         : <SessionNavigation key={preferencesKey} preferencesKey={preferencesKey} state={state} activeSessionId={activeSessionId} hiddenSessions={hiddenSessions}
             projectTitles={projectTitles} onSelect={onSelect} onToggleWorkspace={onToggleWorkspace} />}
 
-      {sessionResources}
       </div>
       <AccountMenu account={account} onSettings={onSettings} />
     </aside>
@@ -1666,6 +1662,7 @@ function QuickLook({ document, onClose, onOpenReview }: {
 
 interface WorkDockProps {
   readonly open: boolean;
+  readonly resourceClient?: HarnessClientUiPort;
   readonly workspacePath?: string;
   readonly temporaryWorkspace?: boolean;
   readonly inspectWorkspace?: (review: boolean) => Promise<Inspection>;
@@ -1685,9 +1682,13 @@ interface WorkDockProps {
 
 function WorkDock(props: WorkDockProps) {
   const { t } = useTranslation(["session", "workspace", "panels", "common"]);
-  const { open, tab, state, session, selectedDocument, executionPanel,
+  const { open, tab: requestedTab, state, session, selectedDocument, executionPanel, resourceClient,
     onClose, onTab, onSelectDocument, onSelectTask, onSelectAgent } = props;
-  const facet = tab === "environment" ? "workspace" : tab === "review" ? "changes" : tab;
+  const resourceVersion = session.messages.filter((message) => message.resourceIds?.length).slice(-1)[0]?.id ?? "";
+  const resources = useSessionResources(open ? resourceClient : undefined, session.id, resourceVersion);
+  const hasAttachments = Boolean(resourceClient && resources.ids.length);
+  const tab = requestedTab === "attachments" && !hasAttachments ? "environment" : requestedTab;
+  const facet = tab === "environment" || tab === "attachments" ? "workspace" : tab === "review" ? "changes" : tab;
   const available = hasCapability(state, facet);
   const live = state.remote.source.kind === "live";
   const [inspectionRefresh, setInspectionRefresh] = useState(0);
@@ -1712,9 +1713,10 @@ function WorkDock(props: WorkDockProps) {
         </div>
       </header>
       <nav className="dock-tabs" aria-label={t("panels:dock.panels")}>
-        {dockTabs.filter((item) => item.id !== "agents" || agentsAvailable).map((item) => (
+        {dockTabs.filter((item) => (item.id !== "agents" || agentsAvailable)
+          && (item.id !== "attachments" || hasAttachments)).map((item) => (
           <button type="button" key={item.id} aria-pressed={tab === item.id} onClick={() => onTab(item.id)}>
-            {t(item.label)}
+            <span>{t(item.label)}</span>
           </button>
         ))}
       </nav>
@@ -1728,7 +1730,9 @@ function WorkDock(props: WorkDockProps) {
                 onSelectTask={onSelectTask} onSelectAgent={onSelectAgent} />
             </> : null} />
         </div>
-        {tab === "tasks" ? null : tab === "environment" && live ? <>
+        {tab === "tasks" ? null : tab === "attachments" && resourceClient
+          ? open && <SessionResources client={resourceClient} sessionId={session.id} resources={resources} />
+          : tab === "environment" && live ? <>
           <LiveContextPanel state={state} session={session} workspacePath={props.workspacePath}
             temporary={props.temporaryWorkspace} openPath={props.openWorkspacePath}>
             {open && props.inspectWorkspace && <WorkspaceInspection key={session.id} load={props.inspectWorkspace} review={false} workspacePath={props.workspacePath}
@@ -1820,7 +1824,7 @@ function LiveContextPanel({ state, session, workspacePath: path, temporary, open
       {!workspace && !path && !temporary ? <UnavailablePanel label={t("workspace:capability.workspace")} /> : null}
       {children}
       <details className="environment-technical">
-        <summary>{t("workspace:environment.technical")}<UiIcon name="chevron-down" /></summary>
+        <summary>{t("workspace:environment.technical")}</summary>
         <dl className="inspection-fields">
           <div><dt>{t("workspace:live.product")}</dt><dd>{session.context.project}</dd></div>
           <div><dt>{t("workspace:live.scope")}</dt><dd>{session.context.scope ?? unavailable}</dd></div>

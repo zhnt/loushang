@@ -80,6 +80,16 @@ for (const sample of [
       }
       await expect(page.locator(".project-label")).toHaveCSS("font-weight", "500");
       await expect(page.locator(".environment-technical dd code").first()).toHaveText("typography");
+      const disclosure = page.locator(".environment-technical > summary");
+      await expect(disclosure).toHaveCSS("list-style-type", "none");
+      const arrow = () => disclosure.evaluate((element) => getComputedStyle(element, "::after").transform);
+      const closedArrow = await arrow();
+      expect(closedArrow).not.toBe("none");
+      await disclosure.click();
+      await expect(page.locator(".environment-technical")).toHaveAttribute("open", "");
+      expect(await arrow()).not.toBe(closedArrow);
+      await disclosure.click();
+
       const rows = await Promise.all([zh, en, mixed].map((label) => label.boundingBox()));
       expect(new Set(rows.map((row) => row?.height)).size).toBe(1);
       const section = page.locator(".project-navigation .section-label").first();
