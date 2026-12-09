@@ -6,18 +6,20 @@ import asyncio
 import json
 import os
 import sys
+import time
 from dataclasses import replace
 from io import StringIO
 from types import SimpleNamespace
 
 import pytest
 
+from loushang.apphost.integrations import _foreground_client_control as control
 from loushang.apphost.integrations._foreground_client_control import _LaunchPreparation
 from loushang.apphost.integrations._foreground_launch import (
     build_foreground_execution_child_request,
 )
 from loushang.coding.cli.hosted_client import (
-    CodingHostedTuiCommandV1,
+    _build_command,
     main,
 )
 from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
@@ -71,7 +73,7 @@ def test_G17_ADMISSION_request_preserves_venv_and_uses_isolated_fixed_child(tmp_
 
     monkeypatch.setattr(launcher, "HostedForegroundClientV1", record_request)
     monkeypatch.setattr(runtime, "create_process_host", lambda **_options: object())
-    CodingHostedTuiCommandV1(_launch(tmp_path))
+    _build_command(_launch(tmp_path), "main", time.monotonic())
     (request,) = requests
     assert request.argv[:4] == (
         sys.executable, "-I", "-m", "loushang.coding.cli.hosted"
@@ -82,7 +84,6 @@ def test_G17_ADMISSION_request_preserves_venv_and_uses_isolated_fixed_child(tmp_
 
 def test_installed_entry_runs_the_apphost_command_owner(tmp_path, monkeypatch):
     from loushang.apphost import launcher
-    from loushang.apphost.integrations import _foreground_client_control as control
     from loushang.hosting import runtime
 
     class Tty(StringIO):
@@ -141,7 +142,7 @@ def test_G17_COMMAND_budget_exhausted_before_construction_cannot_start_host(tmp_
         _foreground_client_control, "build_foreground_execution_child_request", unexpected_request,
     )
     with pytest.raises(TimeoutError):
-        CodingHostedTuiCommandV1(_launch(tmp_path), started_at=time.monotonic() - 31)
+        _build_command(_launch(tmp_path), "main", time.monotonic() - 31)
 
 
 def _foreground_control(command):
@@ -202,7 +203,7 @@ def _fake_command(tmp_path, monkeypatch, *, read_error=None, create_error=None):
     monkeypatch.setattr(runtime, "create_process_host", lambda **kwargs: object())
     monkeypatch.setattr(shell, "HostedMuxShellV1", Shell)
     monkeypatch.setattr(terminal, "run_hosted_mux_shell", run_terminal)
-    return CodingHostedTuiCommandV1(_launch(tmp_path)), calls
+    return _build_command(_launch(tmp_path), "main", time.monotonic()), calls
 
 
 @pytest.mark.parametrize("missing", [False, True])
@@ -342,7 +343,7 @@ def test_G17_COMMAND_real_child_ignores_workspace_and_pythonpath_shadow(tmp_path
     monkeypatch.setattr(terminal, "run_hosted_mux_shell", fake_terminal)
 
     async def scenario():
-        command = CodingHostedTuiCommandV1(_launch(tmp_path))
+        command = _build_command(_launch(tmp_path), "main", time.monotonic())
         try:
             assert await command.run(stdin=StringIO(), stdout=StringIO()) == 0
         except BaseException as error:
@@ -427,7 +428,6 @@ def test_G17_COMMAND_deferred_import_failure_is_pathless(tmp_path, monkeypatch, 
 
 
 def test_G17_RECLAIM_outer_runner_keeps_existing_cleanup_alive_even_with_stdin_eof(monkeypatch, capsys):
-    from loushang.coding.cli import hosted_client
 
     events = []
 
@@ -450,8 +450,8 @@ def test_G17_RECLAIM_outer_runner_keeps_existing_cleanup_alive_even_with_stdin_e
         raise AssertionError("must not abandon physical owner")
 
     monkeypatch.setattr(sys, "stdin", StringIO())
-    monkeypatch.setattr(hosted_client.os, "_exit", forbidden_exit)
-    assert hosted_client._execute(Command(), StringIO()) == 1
+    monkeypatch.setattr(control.os, "_exit", forbidden_exit)
+    assert control.execute_foreground_command(Command(), StringIO()) == 1
     assert events == ["physical-reclaimed"]
     output = capsys.readouterr().err
     assert "controller retained" in output and "private" not in output
@@ -461,7 +461,6 @@ def test_G17_RECLAIM_outer_runner_keeps_existing_cleanup_alive_even_with_stdin_e
 def test_G17_RECLAIM_control_c_is_explicit_retry_not_owner_abandonment(monkeypatch, second_signal):
     import signal
 
-    from loushang.coding.cli import hosted_client
 
     events = []
 
@@ -499,8 +498,8 @@ def test_G17_RECLAIM_control_c_is_explicit_retry_not_owner_abandonment(monkeypat
     sink = InterruptingSink()
     previous = signal.getsignal(signal.SIGINT)
     monkeypatch.setattr(sys, "stderr", sink)
-    monkeypatch.setattr(hosted_client.os, "_exit", lambda code: pytest.fail("abandoned owner"))
-    assert hosted_client._execute(command, StringIO()) == 1
+    monkeypatch.setattr(control.os, "_exit", lambda code: pytest.fail("abandoned owner"))
+    assert control.execute_foreground_command(command, StringIO()) == 1
     assert events == [("retry", 20), ("retry", 20)]
     assert sink.signals == (2 if second_signal == "output" else 1)
     assert "controller retained" in sink.getvalue()
@@ -509,7 +508,6 @@ def test_G17_RECLAIM_control_c_is_explicit_retry_not_owner_abandonment(monkeypat
 
 @pytest.mark.parametrize("failure", [BrokenPipeError, ValueError])
 def test_G17_RECLAIM_failed_diagnostic_sink_cannot_discard_owner(monkeypatch, failure):
-    from loushang.coding.cli import hosted_client
 
     class Command:
         cleanup_pending = process_cleanup_pending = True
@@ -530,9 +528,9 @@ def test_G17_RECLAIM_failed_diagnostic_sink_cannot_discard_owner(monkeypatch, fa
             raise failure("diagnostic unavailable")
 
     monkeypatch.setattr(sys, "stderr", Sink())
-    monkeypatch.setattr(hosted_client.os, "_exit", lambda code: pytest.fail("abandoned owner"))
+    monkeypatch.setattr(control.os, "_exit", lambda code: pytest.fail("abandoned owner"))
     command = Command()
-    assert hosted_client._execute(command, StringIO()) == 1
+    assert control.execute_foreground_command(command, StringIO()) == 1
     assert not command.process_cleanup_pending
 
 

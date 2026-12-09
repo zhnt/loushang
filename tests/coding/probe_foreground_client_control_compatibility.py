@@ -255,15 +255,14 @@ def observe(case, monkeypatch):
                 trace.append(["clock.read", value])
                 return value
 
-        options = (
-            {} if case != "constructor-shell-import-failure" else {"started_at": 1000.0}
-        )
         if ctor_case:
             with monkeypatch.context() as clock_patch:
                 clock_patch.setattr(code.time, "monotonic", clock)
-                command = code.CodingHostedTuiCommandV1(launch, **options)
+                command = code._build_command(
+                    launch, "main", 1000.0 if case == "constructor-shell-import-failure" else code.time.monotonic(),
+                )
         else:
-            command = code.CodingHostedTuiCommandV1(launch, **options)
+            command = code._build_command(launch, "main", code.time.monotonic())
         return command
 
     if ctor_case:
