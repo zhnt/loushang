@@ -28,6 +28,7 @@ from loushang.harness.package_product._worker_product_authority import (
     ProductNativeClosureReadPort,
     ProductSessionDiscoveryReadPort,
     _CodingPosixWorkerReceiptCustody,
+    bind_worker_transcript_discovery,
 )
 from loushang.harness.worker.history._receipts import (
     CodingWorkerReceiptError,
@@ -43,7 +44,6 @@ from loushang.harness.worker.product_facts import (
     CodingWorkerOptInV1 as CodingWorkerOptInV1,
 )
 
-from .product_worker_discovery import CodingWorkerTranscriptDiscoveryReader
 from .product_worker_policy import (
     CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID as CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
 )
@@ -62,11 +62,14 @@ class CodingWorkerSessionDiscoveryReadPort(ProductSessionDiscoveryReadPort, Prot
     """Product-bound resumed Session discovery, rechecked for each witness."""
 
 
+_WORKER_TRANSCRIPT_DISCOVERY = bind_worker_transcript_discovery(SessionManager)
+
+
 class _CodingWorkerReceiptInputs:
     """Exact Coding transcript owner and Product policy for the receipt machine."""
 
     _receipt_session_type = staticmethod(lambda: SessionManager)
-    _receipt_discovery_type = staticmethod(lambda: CodingWorkerTranscriptDiscoveryReader)
+    _receipt_discovery_type = staticmethod(lambda: _WORKER_TRANSCRIPT_DISCOVERY)
 
 
 class CodingWorkerProductReceiptOwner(_CodingWorkerReceiptInputs, _CodingPosixWorkerReceiptCustody):

@@ -159,9 +159,6 @@ from loushang.coding.package.product_worker_capability import (
     CodingProductWorkerCapabilityAuthority,
     CodingWorkerCapabilityBindingError,
 )
-from loushang.coding.package.product_worker_discovery import (
-    CodingWorkerTranscriptDiscoveryReader,
-)
 from loushang.coding.package.product_worker_policy import (
     _DERIVE_SELECTED_WORKER_POLICY,
     CodingWorkerNativeClosureReadError,
@@ -185,6 +182,9 @@ from loushang.coding.package.product_worker_query_consumer import (
     bind_coding_worker_query_consumer,
     bind_coding_worker_query_facet_owner,
     coding_worker_query_owner_authority,
+)
+from loushang.coding.package.product_worker_receipt import (
+    _WORKER_TRANSCRIPT_DISCOVERY as CodingWorkerTranscriptDiscoveryReader,
 )
 from loushang.coding.package.product_worker_receipt import (
     CodingWorkerProductReceiptOwner,

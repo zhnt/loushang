@@ -555,6 +555,14 @@ class _CodingWorkerTranscriptDiscovery(
         return CodingWorkerPolicySelectionError(f"coding_worker_{suffix}")
 
 
+def bind_worker_transcript_discovery(session_type: type[_AttachedSessionT]) -> type[_CodingWorkerTranscriptDiscovery[_AttachedSessionT]]:
+    """Bind the original transcript type for both detached and attached receipt reads."""
+    class WorkerTranscriptDiscovery(_CodingWorkerTranscriptDiscovery[_AttachedSessionT]):
+        _attached_session_type = session_type
+
+    return WorkerTranscriptDiscovery
+
+
 class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
     _product: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner
     _runtime: PackageProductRuntimeBindingV1
