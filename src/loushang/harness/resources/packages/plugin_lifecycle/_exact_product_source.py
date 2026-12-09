@@ -107,7 +107,7 @@ class ExactProductSourceFiles:
         product: str,
         maximum_bytes: Callable[[], int],
         *,
-        retained_identities: Mapping[str, tuple[int, str]] | None = None,
+        retained_identities: Mapping[str, tuple[tuple[int, str], ...]] | None = None,
     ) -> None:
         self._product = product
         self._maximum_bytes = maximum_bytes
@@ -270,7 +270,7 @@ class ExactProductSourceFiles:
     ) -> bytes:
         """Return the observed bytes only if they match an exact Product identity."""
         member = os.fstat(descriptor)
-        retained = self._retained_identities.get(filename)
+        retained = self._retained_identities.get(filename, ())
         length = member.st_size
         if (
             not stat.S_ISREG(member.st_mode)
@@ -281,15 +281,14 @@ class ExactProductSourceFiles:
             )
             or (
                 length != len(body)
-                and (retained is None or length != retained[0] or length > self._maximum_bytes())
+                and (length > self._maximum_bytes() or not any(size == length for size, _ in retained))
             )
         ):
             raise ValueError(f"{self._product} {label} Product Wheel changed on disk")
         observed = os.read(descriptor, length + 1)
         if observed != body and (
-            retained is None
-            or len(observed) != length
-            or (length, sha256(observed).hexdigest()) != retained
+            len(observed) != length
+            or (length, sha256(observed).hexdigest()) not in retained
         ):
             raise ValueError(f"{self._product} {label} Product Wheel changed on disk")
         return observed
@@ -319,9 +318,9 @@ class ExactProductSourceFiles:
         """Check a verified Product capture against the installed Wheel identities."""
         if artifact_digest == sha256(self.build_installed_wheel(spec, recipe=recipe)).hexdigest():
             return True
-        retained = self._retained_identities.get(spec.filename)
-        return retained is not None and (
-            artifact_digest == retained[1] and 0 < retained[0] <= self._maximum_bytes()
+        return any(
+            artifact_digest == digest and 0 < size <= self._maximum_bytes()
+            for size, digest in self._retained_identities.get(spec.filename, ())
         )
 
     def bind_installed_wheel(
