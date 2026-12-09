@@ -252,7 +252,7 @@ def bind_coding_posix_receipt_owner(
     CodingProductWorkerStartGate.__qualname__ = "CodingProductWorkerStartGate"
     _restore_identity(
         CodingProductWorkerStartGate, __name__,
-        "loushang.coding.package.product_worker_start_gate", set(),
+        "loushang.coding.package_product_worker_start_gate", set(),
     )
     payload, preparation = bind_coding_posix_worker_preparation(
         receipt_owner_type=receipt_owner, start_gate=CodingProductWorkerStartGate,

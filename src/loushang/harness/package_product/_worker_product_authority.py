@@ -2658,7 +2658,7 @@ def bind_coding_windows_receipt_owner(
     CodingWindowsWorkerCleanupEvidenceAuthority.__qualname__ = "CodingWindowsWorkerCleanupEvidenceAuthority"
     _restore_identity(
         CodingWindowsWorkerCleanupEvidenceAuthority, __name__,
-        "loushang.coding.package.product_worker_windows_cleanup_evidence", set(),
+        "loushang.coding.package_product_worker_windows_cleanup_evidence", set(),
     )
     preparation = bind_coding_windows_worker_preparation(
         evidence=CodingWindowsWorkerCleanupEvidenceAuthority, receipt_owner_type=receipt_owner,
