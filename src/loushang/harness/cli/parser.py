@@ -67,6 +67,16 @@ class RaisingArgumentParser(ArgumentParser):
             return 0
         return namespace
 
+def command_usage_parser(
+    *, program: str, description: str, usage_error: type[CliCommandUsageError],
+) -> RaisingArgumentParser:
+    """Construct a parser whose subcommands use the same usage error contract."""
+    class CommandParser(RaisingArgumentParser):
+        usage_error_type = usage_error
+
+    return CommandParser(prog=program, add_help=False, description=description)
+
+
 def add_text_json_output(parser: ArgumentParser) -> None:
     parser.add_argument(
         "--format", choices=("text", "json"), default="text", dest="output_format"
