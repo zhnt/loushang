@@ -350,6 +350,49 @@ def construct_ordinary_agent_session(
         return build_session_with_factory(read_builder(), manager, factory, read_options())
 
 
+class _AcquireDirectSessionFactory(Protocol[_BorrowingManagerT, _BorrowingSettingsT]):
+    def __call__(
+        self, manager: _BorrowingManagerT, /, *,
+        read_settings: Callable[[], _BorrowingSettingsT | None],
+        worker_candidates: bool, windows_candidate: bool,
+    ) -> PackageProductRuntimeFactoryPort | None: ...
+
+
+def construct_direct_agent_session(
+    manager: _OrdinaryManagerT,
+    *,
+    supplied_factory: PackageProductRuntimeFactoryPort | None,
+    read_factory_acquirer: Callable[[], _AcquireDirectSessionFactory[_OrdinaryManagerT, SettingsManager]],
+    services: BootstrapServices | None,
+    read_windows_candidate: Callable[[], bool],
+    worker_plugin_id: str | None,
+    worker_failure: Callable[[], Exception],
+    read_builder: Callable[[], Callable[..., _OrdinarySessionT]],
+    options: Mapping[str, object],
+    composition_id: str | None,
+    resolve_composition: Callable[[str | None], _CompositionT],
+) -> _OrdinarySessionT:
+    """Retain the direct Package lease through composition resolution and Session delivery."""
+    return construct_ordinary_agent_session(
+        manager,
+        require_writer=manager.require_no_unsettled_resume_activation,
+        supplied_factory=supplied_factory,
+        worker=(worker_plugin_id, worker_failure) if worker_plugin_id is not None else None,
+        acquire_factory=lambda: read_factory_acquirer()(
+            manager, read_settings=lambda: None if services is None else services.settings_manager,
+            worker_candidates=worker_plugin_id is not None,
+            windows_candidate=read_windows_candidate(),
+        ),
+        read_builder=read_builder,
+        read_options=lambda: {
+            **options,
+            "composition_set": resolve_composition(composition_id),
+            "composition_set_explicit": composition_id is not None,
+            "sandbox_workspace_writable": True,
+        },
+    )
+
+
 def _require_ordinary_worker_runtime_selection(
     plugin_id: str | None, *, persistent: bool, failure: Callable[[], Exception],
 ) -> None:

@@ -185,7 +185,7 @@ from loushang.harness.session.bootstrap_construction import (
 )
 from loushang.harness.session.bootstrap_services import (
     build_ordinary_agent_product_session_runtime,
-    construct_ordinary_agent_session,
+    construct_direct_agent_session,
     construct_standard_agent_session_result,
 )
 from loushang.harness.session.extension_profiles import (
@@ -610,30 +610,17 @@ def create_agent_session(
     lsp_baseline_environment: Mapping[str, str] | None = None,
     lsp_read_text: WorkspaceTextReader | None = None,
 ) -> AgentSession:
-    options = dict(locals())
-    return construct_ordinary_agent_session(
-        session_manager,
-        require_writer=session_manager.require_no_unsettled_resume_activation,
-        supplied_factory=package_product_runtime_factory,
-        worker=(
-            worker_candidate_plugin_id,
-            partial(CodingWorkerOrdinaryBootstrapError, "coding_worker_ordinary_transcript_not_materialized"),
-        ) if worker_candidate_plugin_id is not None else None,
-        acquire_factory=lambda: CodingFencedProductApplicationSelection.acquire_direct_factory_for_session(
-            session_manager,
-            read_settings=lambda: None if services is None else services.settings_manager,
-            worker_candidates=worker_candidate_plugin_id is not None,
-            windows_candidate=sys.platform == "win32",
+    return construct_direct_agent_session(
+        session_manager, supplied_factory=package_product_runtime_factory,
+        read_factory_acquirer=lambda: CodingFencedProductApplicationSelection.acquire_direct_factory_for_session,
+        services=services, read_windows_candidate=lambda: sys.platform == "win32",
+        worker_plugin_id=worker_candidate_plugin_id,
+        worker_failure=partial(CodingWorkerOrdinaryBootstrapError, "coding_worker_ordinary_transcript_not_materialized"),
+        read_builder=lambda: _create_agent_session, options=locals(),
+        composition_id=composition_set,
+        resolve_composition=lambda choice: resolve_coding_composition_set(
+            "coding-standard" if choice is None else choice,
         ),
-        read_builder=lambda: _create_agent_session,
-        read_options=lambda: {
-            **options,
-            "composition_set": resolve_coding_composition_set(
-                "coding-standard" if composition_set is None else composition_set
-            ),
-            "composition_set_explicit": composition_set is not None,
-            "sandbox_workspace_writable": True,
-        },
     )
 
 
