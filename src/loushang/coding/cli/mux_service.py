@@ -51,6 +51,7 @@ def _logs() -> int:
 
 
 def control_local(operation: str, expected: str | None, *, as_json: bool) -> int:
+    from loushang.apphost.managed.coordinator import control_installed_web_service
     from loushang.coding.hosted.managed.service import (
         ServiceControlError,
         control_managed_service,
@@ -62,7 +63,7 @@ def control_local(operation: str, expected: str | None, *, as_json: bool) -> int
     async def control(action: str, instance: str | None) -> dict[str, object]:
         if binary is None:
             return await control_managed_service(action, instance)
-        return await _installed_web.control(
+        return await control_installed_web_service(
             control_managed_service, binary, action, instance,
             instance_changed=ServiceControlError,
         )

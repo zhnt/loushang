@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding.cli import _installed_web
+from loushang.apphost.managed import coordinator
 
 
 class ServiceError(RuntimeError):
@@ -24,10 +24,10 @@ def test_web_follows_host_transitions_and_rejects_stale_stop(tmp_path, monkeypat
         calls.append(("web", action))
         return {"state": "unknown", "errorCode": "web_start_failed"} if action == "start" else {"state": "not_running"}
 
-    monkeypatch.setattr(_installed_web, "_web", web)
+    monkeypatch.setattr(coordinator, "_run_installed_web", web)
 
     def control(action, expected=None):
-        return asyncio.run(_installed_web.control(
+        return asyncio.run(coordinator.control_installed_web_service(
             host, Path("/package/loushang-web"), action, expected,
             instance_changed=ServiceError,
         ))
