@@ -1,7 +1,3 @@
-pub(crate) fn safe_web_url(value: &str) -> bool {
-    parse_web_url(value).is_some()
-}
-
 pub(crate) fn parse_web_url(value: &str) -> Option<tauri::Url> {
     parse_external_url(value).filter(|url| url.query().is_none() && url.fragment().is_none())
 }
@@ -33,19 +29,19 @@ pub(crate) async fn open_web_link(url: String) -> Result<(), &'static str> {
 }
 
 #[cfg(target_os = "linux")]
-fn launch_web_url(url: &tauri::Url) -> Result<(), &'static str> {
+pub(crate) fn launch_web_url(url: &tauri::Url) -> Result<(), &'static str> {
     use gtk::gio;
     gio::AppInfo::launch_default_for_uri(url.as_str(), None::<&gio::AppLaunchContext>)
         .map_err(|_| "open_failed")
 }
 
 #[cfg(target_os = "windows")]
-fn launch_web_url(url: &tauri::Url) -> Result<(), &'static str> {
+pub(crate) fn launch_web_url(url: &tauri::Url) -> Result<(), &'static str> {
     crate::client_settings::open_in_desktop(std::path::Path::new(url.as_str()))
 }
 
 #[cfg(target_os = "macos")]
-fn launch_web_url(url: &tauri::Url) -> Result<(), &'static str> {
+pub(crate) fn launch_web_url(url: &tauri::Url) -> Result<(), &'static str> {
     if std::process::Command::new("open")
         .arg(url.as_str())
         .status()
@@ -58,7 +54,7 @@ fn launch_web_url(url: &tauri::Url) -> Result<(), &'static str> {
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-fn launch_web_url(_url: &tauri::Url) -> Result<(), &'static str> {
+pub(crate) fn launch_web_url(_url: &tauri::Url) -> Result<(), &'static str> {
     Err("operation_unavailable")
 }
 
@@ -68,7 +64,7 @@ mod tests {
     #[test]
     fn browser_links_are_web_only_and_never_carry_credentials() {
         for url in ["https://host.example/app", "http://127.0.0.1:8080/"] {
-            assert!(safe_web_url(url));
+            assert!(parse_web_url(url).is_some());
         }
         for url in [
             "file:///tmp/a",
@@ -80,7 +76,7 @@ mod tests {
             "https://host/#secret",
             "--help",
         ] {
-            assert!(!safe_web_url(url));
+            assert!(parse_web_url(url).is_none());
         }
     }
 

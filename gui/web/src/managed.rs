@@ -116,7 +116,9 @@ pub async fn control(
     let _lock = startup::startup_lock(&state)?;
     let current = listener(root, &client).await?;
     match action {
-        "start" if current.is_none() && config::Config::read(root)?.ensure => {
+        "start" | "open"
+            if current.is_none() && (action == "open" || config::Config::read(root)?.ensure) =>
+        {
             start(root, &state, &client).await
         }
         "stop" if stop(root, &client, current.as_ref()).await? => Ok(status(None)),

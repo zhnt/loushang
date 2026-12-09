@@ -470,7 +470,7 @@ export default function LocalHostGate() {
       </div>
       {isTauri() && <LocalAppHostSettings />}
       {reason ? <p role="alert">{errorLabel} <code>{reason}</code></p> : null}
-      {trayError ? <p role="alert">{i18n.t("shell:tray.webError")}</p> : null}
+      {trayError ? <p role="alert">{i18n.t(trayError === "start_web_failed" ? "shell:tray.webStartError" : "shell:tray.webError")}</p> : null}
       <section className="local-host-card local-host-info" aria-labelledby="local-host-info-title">
         <h4 id="local-host-info-title">{t("localHost.identity")}</h4>
         {host.instanceId || host.serviceInstanceId || host.pid != null ? <dl className="detail-list">

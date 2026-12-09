@@ -47,6 +47,7 @@ export function trayProjection(model: TrayModel, revision: number) {
     quitLabel: shell.quitApp.replace("{{appName}}", () => appName), enableLabel: text.enableLabel, infoLabel: text.infoLabel,
     reconnectLabel: text.reconnectLabel, stopLabel: text.stopLabel,
     restartLabel: (chinese ? zhWorkspace : enWorkspace).localHost.restart,
+    webLocal: current?.id === "local",
     webUrl: current?.webUrl ?? null,
     hosts: model.hosts.map((host) => ({
       id: host.id, label: `${host.name}${host.selected ? " ✓" : ""} · ${text[host.connection]}`,

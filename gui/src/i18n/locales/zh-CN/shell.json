@@ -120,6 +120,7 @@
     "user": "用户",
     "localHost": "本机",
     "webError": "无法打开 Web 页面，请检查系统默认浏览器。",
+    "webStartError": "无法启动本机 Web 服务，请检查 Web 设置中的监听地址和端口。",
     "webAddress": "Web 地址"
   },
   "webSettings": {

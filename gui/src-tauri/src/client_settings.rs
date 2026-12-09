@@ -162,15 +162,24 @@ fn frontend_service_lease(root: &Path) -> Result<rusqlite::Connection> {
     Ok(lease)
 }
 
+pub(crate) fn web_command(root: &Path) -> Result<std::process::Command> {
+    let mut command = std::process::Command::new(web_executable()?);
+    command
+        .env("LOUSHANG_HOME", root)
+        .stdin(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+    }
+    Ok(command)
+}
+
 #[tauri::command]
 pub(crate) async fn web_settings(app: AppHandle, settings: Option<Value>) -> Result<Value> {
     let root = application_root(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let binary = web_executable()?;
-        let mut command = std::process::Command::new(binary);
-        command
-            .env("LOUSHANG_HOME", &root)
-            .stdin(std::process::Stdio::null());
+        let mut command = web_command(&root)?;
         let _lease;
         if let Some(settings) = settings {
             _lease = frontend_service_lease(&root)?;
@@ -185,11 +194,6 @@ pub(crate) async fn web_settings(app: AppHandle, settings: Option<Value>) -> Res
             command.arg(settings.to_string());
         } else {
             command.arg("--settings");
-        }
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            command.creation_flags(0x08000000);
         }
         let result = command.output().map_err(|_| "web_settings_unavailable")?;
         if !result.status.success() {

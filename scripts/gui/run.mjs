@@ -131,17 +131,25 @@ function prepareDevMux() {
 }
 
 function runNative(command) {
-  if (command === "dev") prepareDevMux();
   const webManifest = path.join(guiDir, "web", "Cargo.toml");
+  const webBinary = process.platform === "win32" ? "loushang-web.exe" : "loushang-web";
+  if (command === "dev") {
+    prepareDevMux();
+    if (!childEnv.LOUSHANG_GUI_WEB) {
+      const target = path.join(guiDir, "web", "target");
+      run(cargo, ["build", "--locked", "--manifest-path", webManifest, "--target-dir", target]);
+      childEnv.LOUSHANG_GUI_WEB = path.join(target, "debug", webBinary);
+    }
+    buildWeb();
+  }
   if (command === "build") run(cargo, ["build", "--locked", "--manifest-path", webManifest, "--release"]);
   const args = ["exec", "--", "tauri", command];
   if (command === "build") args.push("--no-bundle", "--", "--locked");
   runNpm(args);
   if (command === "build") {
-    const name = process.platform === "win32" ? "loushang-web.exe" : "loushang-web";
     const destination = path.join(guiDir, "src-tauri", "target", "release");
     mkdirSync(destination, { recursive: true });
-    copyFileSync(path.join(guiDir, "web", "target", "release", name), path.join(destination, name));
+    copyFileSync(path.join(guiDir, "web", "target", "release", webBinary), path.join(destination, webBinary));
   }
 }
 

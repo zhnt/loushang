@@ -21,7 +21,7 @@ async fn run() -> Result<()> {
         [flag, rest @ ..] if flag.starts_with("--managed-") => {
             let action = flag.trim_start_matches("--managed-");
             let settings = match (action, rest) {
-                ("start" | "stop" | "status", []) => None,
+                ("start" | "open" | "stop" | "status", []) => None,
                 ("apply" | "apply-running", [json]) => Some(serde_json::from_str(json)?),
                 _ => return Err("invalid Web management arguments".into()),
             };

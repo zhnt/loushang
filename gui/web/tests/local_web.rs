@@ -315,4 +315,13 @@ async fn managed_web_restarts_with_applied_settings_and_honors_auto_start() {
     let saved: Value = serde_json::from_slice(&std::fs::read(config).unwrap()).unwrap();
     assert_eq!(saved["other"]["keep"], true);
     assert_eq!(saved["web"]["ensure"], false);
+
+    let opened = command("--managed-open", None).await.unwrap();
+    let reopened = command("--managed-open", None).await.unwrap();
+    let stopped = command("--managed-stop", None).await.unwrap();
+    let opened = reply(opened);
+    assert_eq!(opened["state"], "running");
+    assert_eq!(opened["managed"], true);
+    assert_eq!(opened["url"], reply(reopened)["url"]);
+    assert_eq!(reply(stopped)["state"], "not_running");
 }

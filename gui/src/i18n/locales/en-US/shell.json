@@ -120,6 +120,7 @@
     "user": "User",
     "localHost": "Local Host",
     "webError": "Unable to open the Web page. Check your default browser.",
+    "webStartError": "Could not start the local Web service. Check the listening address and port in Web settings.",
     "webAddress": "Web address"
   },
   "webSettings": {

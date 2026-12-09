@@ -592,7 +592,8 @@ export default interface Resources {
       "user": "User",
       "webAddress": "Web address",
       "webError": "Unable to open the Web page. Check your default browser.",
-      "webLabel": "Open Web"
+      "webLabel": "Open Web",
+      "webStartError": "Could not start the local Web service. Check the listening address and port in Web settings."
     },
     "troubleshooting": "Troubleshooting",
     "undo": "Undo",
