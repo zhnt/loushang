@@ -414,6 +414,14 @@ class WorkspacePluginManagementCli(Generic[_WorkspaceLayoutT]):
             return bind_plugin_management_cli_read(profile, owner)
         return bind_plugin_management_cli_commands(profile, owner)
 
+    def open_fenced_ports(
+        self,
+        layout: _WorkspaceLayoutT,
+        require_current: Callable[[], None],
+    ) -> PluginManagementApplicationPorts:
+        """Bind the same workspace guard to the epoch ports for every transport."""
+        return self.bind_fenced_owner(layout, require_current).bind_ports()
+
     def repair_desired(
         self,
         client: _AdmittedManagementWorkspace[_WorkspaceLayoutT],
@@ -427,7 +435,7 @@ class WorkspacePluginManagementCli(Generic[_WorkspaceLayoutT]):
             raise PluginDesiredCommandRepairError(
                 self.repair_not_fenced, code=self.repair_not_fenced,
             )
-        ports = self.bind_fenced_owner(layout, require_current).bind_ports()
+        ports = self.open_fenced_ports(layout, require_current)
         return resume_plugin_desired_operation(
             ports, self.make_profile(layout).desired_authority(),
             operation_id=operation_id, correlation_id="cli:repair-plugin-desired-operation",
@@ -461,9 +469,7 @@ class _WorkspacePluginManagementOwner(Generic[_WorkspaceLayoutT]):
         return self.operations.fenced_product_exists(self.layout)
 
     def open_fenced_ports(self) -> PluginManagementApplicationPorts:
-        return self.operations.bind_fenced_owner(
-            self.layout, self.require_current,
-        ).bind_ports()
+        return self.operations.open_fenced_ports(self.layout, self.require_current)
 
     def legacy_state_exists(self) -> bool:
         self._check_observed_workspace()
@@ -510,7 +516,7 @@ class _WorkspacePluginManagementClient(_BoundWorkspaceProductDirectory[_Workspac
         require_current = self._assert_workspace_identity
         with WorkspaceOperationGuard(require_current):
             self._admit_fenced_management_ports()
-            yield self._management_cli.bind_fenced_owner(self.layout, require_current).bind_ports()
+            yield self._management_cli.open_fenced_ports(self.layout, require_current)
 
 
 class _WorkspacePreviewOwner(Protocol):

@@ -343,27 +343,6 @@ class FencedProductSourceCatalogs(Generic[_SourceLayoutT, WindowsRecordT, Legacy
         ).project_policy_group(policy, trust_classes=self.legacy_trust_classes)
         return expected_data == observed_data and expected_legacy == observed_legacy
 
-    def bind_management_sources(
-        self,
-        runtime: PackageProductPosixFencedRuntimeOwner,
-        desired_state: PluginDesiredStateLedger,
-        *,
-        lifecycle: _SourceLayoutT,
-        read_only: bool,
-    ) -> PluginSourceProjectionSourcePort:
-        roots = fenced_source_catalog_roots(
-            runtime,
-            scope_id=lifecycle.scope_id,
-            no_namespace="Fenced Product Source namespace is unavailable",
-            read_only=read_only,
-            require_existing_source=True,
-        )
-        return _ManagementDataSourceProjection(
-            self.data.for_roots(roots, read_only=read_only),
-            desired_state,
-            f"{self.identity_prefix}-source:",
-        )
-
     def compose_policy(
         self,
         runtime: _FencedRuntime,
@@ -692,27 +671,46 @@ class _OpenProductManagementState(Protocol[_ManagementLayoutContra]):
     ) -> _FencedSessionState: ...
 
 
-class FencedProductManagementApplication(Generic[_SourceLayoutT], ABC):
+class FencedProductManagementApplication(Generic[_SourceLayoutT]):
     """Scope each management or Package observation to its POSIX Product epoch."""
 
     __slots__ = ()
     layout: _SourceLayoutT
     workspace_guard: Callable[[], None] | None
-    _source_catalogs: FencedProductSourceCatalogs[_SourceLayoutT, Any, Any]
+    _data_sources: type[_DataWheelSourceCatalog]
+    _source_revision_prefix: str
+    _resolve_product_epoch: staticmethod[[_SourceLayoutT], LegacyProductEpochLayout]
     _open_product_state: _OpenProductManagementState[_SourceLayoutT]
-
-    def _resolve_epoch(self) -> LegacyProductEpochLayout:
-        return self._source_catalogs.resolve_epoch(self.layout)
 
     def _open_epoch(self, *, read_only: bool) -> PackageProductPosixFencedRuntimeOwner:
         return PackageProductPosixFencedRuntimeOwner.open(
-            **self._resolve_epoch().fenced_runtime_open_kwargs(), read_only=read_only
+            **self._resolve_product_epoch(self.layout).fenced_runtime_open_kwargs(), read_only=read_only
         )
 
-    @abstractmethod
-    def _backup_retention(
-        self, runtime: PackageProductPosixFencedRuntimeOwner
-    ) -> PluginBackupRetentionProjectionSourcePort: ...
+    _bind_backup_retention: staticmethod[
+        [_SourceLayoutT, PackageProductPosixFencedRuntimeOwner],
+        PluginBackupRetentionProjectionSourcePort,
+    ]
+
+    def _bind_management_sources(
+        self,
+        runtime: PackageProductPosixFencedRuntimeOwner,
+        desired_state: PluginDesiredStateLedger,
+        *,
+        read_only: bool,
+    ) -> PluginSourceProjectionSourcePort:
+        roots = fenced_source_catalog_roots(
+            runtime,
+            scope_id=self.layout.scope_id,
+            no_namespace="Fenced Product Source namespace is unavailable",
+            read_only=read_only,
+            require_existing_source=True,
+        )
+        return _ManagementDataSourceProjection(
+            self._data_sources.for_roots(roots, read_only=read_only),
+            desired_state,
+            self._source_revision_prefix,
+        )
 
     def assert_workspace_current(self) -> None:
         if self.workspace_guard is not None:
@@ -741,10 +739,8 @@ class FencedProductManagementApplication(Generic[_SourceLayoutT], ABC):
                     desired_state=desired,
                     operations=management,
                     retirement=management.retirement_projection,
-                    source=self._source_catalogs.bind_management_sources(
-                        runtime, desired, lifecycle=self.layout, read_only=read_only,
-                    ),
-                    backup_retention=self._backup_retention(runtime),
+                    source=self._bind_management_sources(runtime, desired, read_only=read_only),
+                    backup_retention=self._bind_backup_retention(self.layout, runtime),
                 ),
             )
             runtime.assert_current()

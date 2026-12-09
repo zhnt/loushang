@@ -8,10 +8,12 @@ from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
     resolve_coding_plugin_lifecycle_state_layout,
 )
+from loushang.harness.package_product._coding_product_state import (
+    CodingFencedProductManagementApplication,
+)
 
 from .management_binding import (
     _coding_cli_profile,
-    _ProductCliOwner,
     coding_fenced_product_exists,
 )
 from .product_runtime import _FRESH_BOOTSTRAP
@@ -24,7 +26,7 @@ _REMOVAL_ID_DOMAIN = "coding:uninstall:"
 CODING_FENCED_CLI_ROUTES: FencedPackageCliRoutes[CodingPluginLifecycleStateLayout] = FencedPackageCliRoutes(
     product_id=CODING_PRODUCT_ID,
     product_bootstrap=_FRESH_BOOTSTRAP,
-    open_management=_ProductCliOwner,
+    open_management=CodingFencedProductManagementApplication,
     resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
     is_fenced=coding_fenced_product_exists,
     management_profile=_coding_cli_profile,

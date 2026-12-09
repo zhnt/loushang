@@ -9,7 +9,6 @@ from typing import Protocol, runtime_checkable
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.package.management_binding import (
     _coding_cli_profile,
-    _ProductCliOwner,
 )
 from loushang.harness.cli.plugin_management import (
     PluginManagementCliBinding,
@@ -22,6 +21,9 @@ from loushang.harness.package_product._coding_package_layout import (
 )
 from loushang.harness.package_product._coding_plugin_enablement import (
     bind_coding_plugin_enablement_compatibility,
+)
+from loushang.harness.package_product._coding_product_state import (
+    CodingFencedProductManagementApplication,
 )
 from loushang.harness.plugin_management.configured_sources import (
     ConfiguredPluginSourceProjection,
@@ -72,7 +74,7 @@ CODING_WORKSPACE_PLUGIN_MANAGEMENT = WorkspacePluginManagementCli(
     ),
     make_profile=lambda layout: _coding_cli_profile(scope_id=layout.scope_id),
     fenced_product_exists=lambda layout: coding_fenced_product_exists(layout),
-    bind_fenced_owner=_ProductCliOwner,
+    bind_fenced_owner=CodingFencedProductManagementApplication,
     open_legacy_read=lambda layout, source: build_coding_plugin_management_application(
         layout, source=source, read_only=True,
     ),

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from functools import partial
 
 from loushang.harness.package_product._application_runtime import (
+    FencedProductManagementApplication,
     FencedProductStateOwners,
     open_fenced_product_management_state,
     open_fenced_product_worker_reader,
@@ -18,8 +19,14 @@ from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
     resolve_coding_package_epoch_layout,
 )
+from loushang.harness.package_product._coding_posix_private_archive import (
+    CodingArchPrivateDataBackupReadSource,
+)
 from loushang.harness.package_product._coding_posix_private_deletion_journal import (
     CodingArchPrivateDataDeletionJournal,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingExternalDataWheelCatalog,
 )
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
@@ -70,6 +77,22 @@ def open_coding_package_product_state(
         require_current_admission=require_current_admission,
         product_label="Coding",
     )
+
+
+@dataclass(frozen=True, slots=True)
+class CodingFencedProductManagementApplication(
+    FencedProductManagementApplication[CodingPluginLifecycleStateLayout]
+):
+    """Own the installed Coding epoch used by Package and Plugin operations."""
+
+    layout: CodingPluginLifecycleStateLayout
+    workspace_guard: Callable[[], None] | None = None
+
+    _data_sources = CodingExternalDataWheelCatalog
+    _source_revision_prefix = "coding-product-source:"
+    _resolve_product_epoch = staticmethod(resolve_coding_package_epoch_layout)
+    _open_product_state = staticmethod(open_coding_package_product_state)
+    _bind_backup_retention = staticmethod(CodingArchPrivateDataBackupReadSource)
 
 
 _restore_identity(
