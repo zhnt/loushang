@@ -1,5 +1,18 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Plugin 管理与 Package CLI 共用工作区装配（2026-12-09）
+
+CLI、SDK、TUI 和 RPC 共用既有 Harness CLI 管理绑定。Package CLI 从同一份
+绑定取得工作区布局、围栏判断和 CLI 操作身份。既有 Package Product 所有者
+继续打开、恢复并释放原 epoch。保留 Coding SDK 的公开类型和入口，以及
+Package CLI 运行前调度所用的布局方法。Coding 原两处装配只保留兼容导出。
+
+Coding 减 58 行，Harness 增 61 行，系统生产 Python 增 3 行。当前 Coding
+目录内 18,555 行，目录外 456 行，合计 19,011 行。基线与候选的同组回归
+各 119 通过、5 跳过，其中 5 项从真实入口验证安装、更新、卸载、共享 Desired
+状态、工作区替换和中断恢复。补回原布局入口后候选整组通过。Ruff、定向 mypy
+和依赖图检查通过。
+
 ## Worker 历史入口直连现有所有者（2026-12-09）
 
 Worker 激活基线、checkpoint anchor、删除账本、保留历史读取和退役预览的
