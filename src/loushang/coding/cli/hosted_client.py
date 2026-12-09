@@ -4,18 +4,12 @@ from __future__ import annotations
 
 import os as os
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, TextIO
 
 if TYPE_CHECKING:
     from loushang.apphost.integrations._coding_stdio_launch import CodingHostedLaunchV1
-    from loushang.apphost.integrations._foreground_client_control import (
-        _ShellFactory,
-        _TerminalRunner,
-    )
-    from loushang.apphost.launcher import HostedForegroundClientV1
-    from loushang.appserver.protocol import MuxSelectorV1
-    from loushang.harnesstui.mux.shell import HostedMuxShellV1
+
 
 
 class CodingHostedTuiCommandV1:
@@ -37,20 +31,14 @@ class CodingHostedTuiCommandV1:
         from loushang.apphost.integrations._foreground_client_control import (
             _ForegroundClientControl,
         )
+        from loushang.harnesstui.mux.launch import bind_foreground_terminal_presentation
 
-        def bind_shell(owner: HostedForegroundClientV1) -> Callable[
-            [type[MuxSelectorV1]], _ShellFactory[HostedMuxShellV1]
-        ]:
-            # Keep terminal presentation admission after construction of the process owner.
-            from loushang.harnesstui.mux.launch import bind_foreground_mux_presentation
-
-            return bind_foreground_mux_presentation(
-                owner, product_id="coding", read_launch_scopes=lambda: launch.scopes,
-            )
-
+        bind_shell, bind_terminal = bind_foreground_terminal_presentation(
+            product_id="coding", read_launch_scopes=lambda: launch.scopes,
+        )
         self._control = _ForegroundClientControl.for_launch(
             launch, module="loushang.coding.cli.hosted", mux_name=mux_name, started_at=started_at,
-            bind_shell=bind_shell, bind_terminal=_bind_terminal_runner,
+            bind_shell=bind_shell, bind_terminal=bind_terminal,
         )
 
     @property
@@ -66,12 +54,6 @@ class CodingHostedTuiCommandV1:
 
     async def close(self, *, retry_timeout: float | None = None) -> None:
         await self._control.close(retry_timeout=retry_timeout)
-
-
-def _bind_terminal_runner() -> _TerminalRunner[HostedMuxShellV1]:
-    from loushang.harnesstui.mux.terminal import run_hosted_mux_shell
-
-    return run_hosted_mux_shell
 
 
 def _execute(command: CodingHostedTuiCommandV1, output: TextIO) -> int:

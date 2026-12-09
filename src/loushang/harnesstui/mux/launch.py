@@ -5,11 +5,15 @@ from __future__ import annotations
 import sys
 from collections.abc import Awaitable, Callable
 from functools import partial
-from typing import Protocol, TextIO
+from typing import TYPE_CHECKING, Protocol, TextIO
 
 from loushang.appserver.client import AppServicePortV1, SessionDiscoveryPortV1
 from loushang.appserver.execution.client import ExecutionPortV1
 from loushang.appserver.protocol import MuxSelectorV1, MuxSpaceV1, SessionScopeV1
+
+if TYPE_CHECKING:
+    from .shell import HostedMuxShellV1
+
 
 _MuxScopes = tuple[tuple[SessionScopeV1, str], ...]
 
@@ -91,6 +95,22 @@ def bind_foreground_mux_presentation(
         read_scopes=lambda: tuple((scope.scope, scope.fingerprint) for scope in read_launch_scopes()),
         read_execution=lambda: connection.execution_client,
     )
+
+
+def bind_foreground_terminal_presentation(
+    *, product_id: str, read_launch_scopes: Callable[[], tuple[_ForegroundMuxScope, ...]],
+):
+    """Pair the original foreground shell with its lazily loaded terminal runner."""
+    def bind_terminal():
+        from .terminal import run_hosted_mux_shell
+
+        return run_hosted_mux_shell
+
+    return partial(
+        bind_foreground_mux_presentation,
+        product_id=product_id,
+        read_launch_scopes=read_launch_scopes,
+    ), bind_terminal
 
 
 def bind_local_mux_presentation(*, product_id: str) -> tuple[
