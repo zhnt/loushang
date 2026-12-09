@@ -49,7 +49,7 @@ from loushang.coding.cli.package_cutover import _load_cutover_operations
 from loushang.coding.cli.package_cutover import main as cutover_cli_main
 from loushang.coding.cli.package_gc import main as gc_cli_main
 from loushang.coding.cli.package_worker_windows_candidate import (
-    _execute as execute_windows_worker_candidate_command,
+    _ACTIONS as execute_windows_worker_candidate_command,
 )
 from loushang.coding.cli.package_worker_windows_candidate import (
     main as windows_worker_candidate_main,
