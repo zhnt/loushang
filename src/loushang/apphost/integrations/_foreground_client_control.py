@@ -426,9 +426,7 @@ class _ForegroundClientControl(Generic[ShellT]):
         # No await between the close fence and publication of the UI owner.
         self._shell = make_shell(client, selected, discovery)
 
-    async def run(
-        self, public_owner: _Command, *, stdin: TextIO, stdout: TextIO
-    ) -> int:
+    async def run(self, *, stdin: TextIO, stdout: TextIO) -> int:
         run_hosted_mux_shell = self._bind_terminal()
 
         if self._startup is not None or self._closing:
@@ -448,11 +446,11 @@ class _ForegroundClientControl(Generic[ShellT]):
                 self._shell,
                 stdin=stdin,
                 stdout=stdout,
-                settlement=public_owner.close,
+                settlement=self.close,
                 startup_deadline=deadline,
             )
         finally:
-            await public_owner.close()
+            await self.close()
         facts = self._owner.diagnostics
         return status or int(facts.forced_exit or facts.exit_code != 0)
 
