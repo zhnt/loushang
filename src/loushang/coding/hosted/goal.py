@@ -47,7 +47,7 @@ class CodingHostedGoalSessionV1(
         self._bind_scoped_goal(
             goal, read_limits=lambda: (setup.config, setup.profile_id),
             execution_available=lambda: binding.execution_available,
-            session=binding.control, goal_id=setup.goal_id, allowance=setup.allowance,
+            session=binding._command_session(), goal_id=setup.goal_id, allowance=setup.allowance,
             tool_policy=setup.policy, provider_attempts=1, closeout=closeout,
             work_projection=lambda: _repository_observation if setup.repository is not None else None,
         )
