@@ -1900,12 +1900,16 @@ class ProductBasePluginPolicy:
     def compile_store_plan(
         self,
         selected: PackageProductSelectedPluginManifestV1,
+        composition_set: object,
         *,
-        composition: object,
         installation_key: PluginInstallationKeyV1,
         session_id: str,
         host_environment: HostEnvironment,
-        contributions: BasePluginContributionSelection,
+        include_tool_contribution: bool = True,
+        include_tool_claim_prompt: bool = True,
+        include_skill_contribution: bool = True,
+        include_command_contribution: bool = True,
+        contribution_type: type[BasePluginContributionSelection],
         untrusted: Callable[[], Exception],
         mismatch: Callable[[], Exception],
         incomplete: Callable[[], Exception],
@@ -1922,7 +1926,7 @@ class ProductBasePluginPolicy:
         label = f"{self.product_label} base"
         if not isinstance(selected, PackageProductSelectedPluginManifestV1):
             raise TypeError(f"{label} requires Product-selected Plugin evidence")
-        plan = self.require_composition(composition, f"{label} requires a composition-set plan")
+        plan = self.require_composition(composition_set, f"{label} requires a composition-set plan")
         if not isinstance(host_environment, HostEnvironment):
             raise TypeError(f"{label} requires a host environment")
         if not isinstance(installation_key, PluginInstallationKeyV1):
@@ -1941,6 +1945,10 @@ class ProductBasePluginPolicy:
         base_revision = (
             f"{self.selected_store_revision_namespace}:{plan.set_id}:{plan.fingerprint}:"
             f"{selected.snapshot.committed_record.committed_set.set_id}"
+        )
+        contributions = contribution_type(
+            include_tool_contribution, include_tool_claim_prompt,
+            include_skill_contribution, include_command_contribution,
         )
         return self.compile_plan(
             reservations, source_trust, selected.snapshot.instance_revision_ref,
@@ -3389,14 +3397,24 @@ class StoreBaseSessionCompilation(ABC, Generic[_BodyT]):
 
     @classmethod
     def from_selected_store(
-        cls, policy: ProductBasePluginPolicy, selected: PackageProductSelectedPluginManifestV1,
-        *, prepare_plan: Callable[[], tuple[PluginSelectionPlanV2, str | None, tuple[str, ...]]],
+        cls, selected: PackageProductSelectedPluginManifestV1, composition_set: object,
+        *, installation_key: PluginInstallationKeyV1, session_id: str,
         host_environment: HostEnvironment, evaluated_at: int,
+        include_tool_contribution: bool = True, include_tool_claim_prompt: bool = True,
+        include_skill_contribution: bool = True, include_command_contribution: bool = True,
+        policy: ProductBasePluginPolicy,
+        prepare_plan: Callable[..., tuple[PluginSelectionPlanV2, str | None, tuple[str, ...]]],
         prepare_candidate: SelectedProductDataCandidatePreparer,
         incomplete: Callable[[], Exception], capture_bodies: _CaptureResourceBodies[_BodyT],
     ) -> Self:
         """Keep the admitted plan and its captured resources in one Store compilation."""
-        plan, tool_contribution_id, tool_names = prepare_plan()
+        plan, tool_contribution_id, tool_names = prepare_plan(
+            selected, composition_set, installation_key=installation_key, session_id=session_id,
+            host_environment=host_environment, include_tool_contribution=include_tool_contribution,
+            include_tool_claim_prompt=include_tool_claim_prompt,
+            include_skill_contribution=include_skill_contribution,
+            include_command_contribution=include_command_contribution,
+        )
         composition, owners, bodies = policy.compile_store_resources(
             selected, plan, evaluated_at=evaluated_at, prepare_candidate=prepare_candidate,
             incomplete=incomplete, capture_bodies=capture_bodies,
@@ -4419,11 +4437,10 @@ class ProductDataResourcePolicy:
 
     def compile_standalone(
         self, selected: tuple[PackageProductSelectedPluginManifestV1, ...],
-        read_context: Callable[[str], StandaloneProductDataSelection],
         *,
         composition_set: object,
-        composition_type: type,
-        product_label: str,
+        base_policy: ProductBasePluginPolicy,
+        policy_revision_prefix: str,
         session_id: str,
         evaluated_at: int,
         capture_bodies: _CaptureResourceBodies[_BodyT],
@@ -4438,14 +4455,18 @@ class ProductDataResourcePolicy:
             raise ValueError("Product external data selections must be sorted and nonempty")
         if len({item.manifest.name for item in selected}) != len(selected):
             raise ValueError("Product external data Plugin identity is duplicated")
-        if not isinstance(composition_set, composition_type):
-            raise TypeError(f"{product_label} composition set is required")
+        label = base_policy.product_label
+        composition = base_policy.require_composition(composition_set, f"{label} composition set is required")
         if not isinstance(session_id, str) or not session_id.strip():
-            raise ValueError(f"{product_label} Product Session id is invalid")
+            raise ValueError(f"{label} Product Session id is invalid")
         if type(evaluated_at) is not int or evaluated_at < 0:
-            raise ValueError(f"{product_label} Product evaluation time is invalid")
+            raise ValueError(f"{label} Product evaluation time is invalid")
+        context = StandaloneProductDataSelection(
+            product_id=base_policy.product_id, scope_id=f"session:{session_id.strip()}",
+            policy_revision_prefix=f"{policy_revision_prefix}:{composition.set_id}:{composition.fingerprint}",
+        )
         _, compilation, _ = self.compile(
-            selected, lambda: read_context(f"session:{session_id.strip()}"),
+            selected, lambda: context,
             standalone=True, evaluated_at=evaluated_at,
         )
         bodies = capture_bodies(None, compilation, external_selected=selected)

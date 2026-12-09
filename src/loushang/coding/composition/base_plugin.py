@@ -7,7 +7,6 @@ from collections.abc import Set as Set
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from loushang.coding.composition.base_owners import (
     CodingBaseCommandOwner,
@@ -31,10 +30,6 @@ from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentPr
 from loushang.harness.plugin_management.assembly import (
     _ManagedPluginErrors,
 )
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-from loushang.harness.resources.plugins.selection import (
-    PluginSelectionPlanV2,
-)
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     CodingPluginLifecycle,
     CodingPluginManagementChange,
@@ -52,11 +47,6 @@ from loushang.harness.session.product_composition_assembly import (
     ProductContributionOwnerBinding as ProductContributionOwnerBinding,
 )
 from loushang.harness.tools.workspace.factory import ToolsOptions
-
-if TYPE_CHECKING:
-    from loushang.harness.package_product.product_local_wheel_runtime import (
-        PackageProductSelectedPluginManifestV1,
-    )
 
 _PLUGIN_ID = "coding.base"
 _SOURCE_TRUST_CLASS = "host-equivalent-local"
@@ -278,41 +268,22 @@ def build_coding_base_plugin_owners(
     )
 
 
-def prepare_coding_base_product_plan(
-    selected: PackageProductSelectedPluginManifestV1,
-    composition_set: CodingCompositionSetPlan,
-    *,
-    installation_key: PluginInstallationKeyV1,
-    session_id: str,
-    host_environment: HostEnvironment,
-    include_tool_contribution: bool = True,
-    include_tool_claim_prompt: bool = True,
-    include_skill_contribution: bool = True,
-    include_command_contribution: bool = True,
-) -> tuple[PluginSelectionPlanV2, str | None, tuple[str, ...]]:
-    """Build an inert Coding plan from one Product-selected data-only root."""
-
-    return _BASE_PLUGIN.compile_store_plan(
-        selected,
-        composition=composition_set,
-        installation_key=installation_key, session_id=session_id, host_environment=host_environment,
-        contributions=_BaseContributions(
-            include_tool_contribution, include_tool_claim_prompt,
-            include_skill_contribution, include_command_contribution,
-        ),
-        untrusted=lambda: CodingBasePluginAssemblyError(
-            "Selected Coding base has no Product source trust decision",
-            code="coding_base_product_source_untrusted",
-        ),
-        mismatch=lambda: CodingBasePluginAssemblyError(
-            "Selected Coding base Product evidence is not admissible",
-            code="coding_base_product_selection_mismatch",
-        ),
-        incomplete=lambda: CodingBasePluginAssemblyError(
-            "Selected Coding base Product contributions are incomplete",
-            code="coding_base_product_selection_mismatch",
-        ),
-    )
+prepare_coding_base_product_plan = partial(
+    _BASE_PLUGIN.compile_store_plan,
+    contribution_type=_BaseContributions,
+    untrusted=partial(
+        CodingBasePluginAssemblyError, "Selected Coding base has no Product source trust decision",
+        code="coding_base_product_source_untrusted",
+    ),
+    mismatch=partial(
+        CodingBasePluginAssemblyError, "Selected Coding base Product evidence is not admissible",
+        code="coding_base_product_selection_mismatch",
+    ),
+    incomplete=partial(
+        CodingBasePluginAssemblyError, "Selected Coding base Product contributions are incomplete",
+        code="coding_base_product_selection_mismatch",
+    ),
+)
 
 
 __all__ = [
