@@ -232,11 +232,15 @@ class _ProductContinuityAttempt(_ContinuityAttemptLifecycle, Generic[ForegroundT
     _request: _ProductContinuityRequest[ForegroundT]
     _product_factory: _ForegroundProductOwner
     _foreground_binding: _ForegroundApplicationBinding[ForegroundT]
+    _request_type: type[_ProductContinuityRequest[ForegroundT]]
+    _invalid_request: ClassVar[str]
     _prefix_cleanup_error: ClassVar[str]
 
-    def _initialize_product_continuity_state(
+    def __init__(
         self, request: _ProductContinuityRequest[ForegroundT],
     ) -> None:
+        if type(request) is not self._request_type:
+            raise TypeError(self._invalid_request)
         self._request = request
         self._product_factory = self._foreground_binding.make_product_factory(request.foreground)
         self._catalog: AppHostCatalogV1 | None = None
