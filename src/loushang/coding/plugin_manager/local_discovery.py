@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-from loushang.coding.package.product_preview import (
-    CodingFencedProductReadOnlyPreviewOwner as CodingFencedProductReadOnlyPreviewOwner,
-)
 from loushang.coding.plugin_manager.preview import (
     _capture_disabled_skills as _capture_disabled_skills,
 )
@@ -63,7 +60,6 @@ def discover_coding_local_plugins(
         max_rows=_MAX_ROWS,
         resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
         fenced_product_exists=coding_fenced_product_exists,
-        open_preview_owner=CodingFencedProductReadOnlyPreviewOwner.open,
         artifact_kinds=frozenset({"skill", "prompt"}),
         validate_artifact=validate_coding_data_wheel,
         capture_settings=_capture_disabled_skills,

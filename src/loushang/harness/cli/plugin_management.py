@@ -35,6 +35,7 @@ from loushang.harness.plugin_management import (
 from loushang.harness.plugin_management.application import (
     PluginSourceProjectionSourcePort,
 )
+from loushang.harness.plugin_management.current_preview import _LocalDiscoveryPreview
 from loushang.harness.plugin_management.desired_command import (
     PluginDesiredActionV1,
     PluginDesiredCommandAuthorityV1,
@@ -523,7 +524,7 @@ class _WorkspacePluginManagementClient(_BoundWorkspaceProductDirectory[_Workspac
             yield self._management_cli.open_fenced_ports(self.layout, require_current)
 
 
-class _WorkspacePreviewOwner(Protocol):
+class _WorkspacePreviewOwner(_LocalDiscoveryPreview, Protocol):
     def preview_current(
         self, request: PluginCurrentPreviewRequestV1,
     ) -> PluginCurrentCompositionPreviewV1: ...

@@ -352,6 +352,20 @@ class _FencedProductPreviewQuery(Generic[_PreviewLayoutT]):
         with self._map_preview_error(error_code):
             return self._preview_settings.disabled_skills(self.workspace)
 
+    def read_inert_kinds(
+        self, revisions: Mapping[str, PluginPackageRevisionRefV1], *,
+        artifact_kinds: frozenset[str],
+        validate_artifact: Callable[[str | Path], Mapping[str, object]],
+    ) -> tuple[dict[str, tuple[str, ...]], dict[str, str], dict[str, str]]:
+        """Classify installed data under this query's read-only workspace and epoch."""
+        with WorkspaceOperationGuard(self.workspace_guard), self._open_preview_owner() as owner:
+            result = read_inert_data_kinds(
+                owner.policy.bindings, revisions,
+                artifact_kinds=artifact_kinds, validate_artifact=validate_artifact,
+            )
+            owner.epoch_runtime.assert_current()
+            return result
+
     def owner_revisions(self) -> tuple[str, str, str]:
         """Read Product policy, authority, and Skill settings without composing."""
         with WorkspaceOperationGuard(self.workspace_guard):
@@ -615,15 +629,6 @@ _LocalDiscoveryLayoutT = TypeVar("_LocalDiscoveryLayoutT")
 _LocalDiscoveryLayoutCo = TypeVar("_LocalDiscoveryLayoutCo", covariant=True)
 
 
-_LocalDiscoveryLayoutContra = TypeVar("_LocalDiscoveryLayoutContra", contravariant=True)
-
-
-class _OpenDiscoveryPreviewOwner(Protocol[_LocalDiscoveryLayoutContra]):
-    def __call__(
-        self, layout: _LocalDiscoveryLayoutContra, /, *, workspace_guard: Callable[[], None],
-    ) -> AbstractContextManager[_PreviewOwner]: ...
-
-
 class _LocalDiscoveryReader(Protocol[_LocalDiscoveryLayoutCo]):
     @property
     def workspace(self) -> Path: ...
@@ -638,7 +643,17 @@ class _LocalDiscoveryReader(Protocol[_LocalDiscoveryLayoutCo]):
 
     def support_status(self, *, correlation_id: str) -> dict[str, object]: ...
 
+    def bind_preview(self) -> _LocalDiscoveryPreview: ...
+
     def assert_workspace_current(self) -> None: ...
+
+
+class _LocalDiscoveryPreview(Protocol):
+    def read_inert_kinds(
+        self, revisions: Mapping[str, PluginPackageRevisionRefV1], *,
+        artifact_kinds: frozenset[str],
+        validate_artifact: Callable[[str | Path], Mapping[str, object]],
+    ) -> tuple[dict[str, tuple[str, ...]], dict[str, str], dict[str, str]]: ...
 
 
 _ReadInertKinds = Callable[
@@ -1060,7 +1075,6 @@ def discover_local_plugins(
     max_rows: int,
     resolve_layout: Callable[[Path], _LocalDiscoveryLayoutT],
     fenced_product_exists: Callable[[_LocalDiscoveryLayoutT], bool],
-    open_preview_owner: _OpenDiscoveryPreviewOwner[_LocalDiscoveryLayoutT],
     artifact_kinds: frozenset[str],
     validate_artifact: Callable[[str | Path], Mapping[str, object]],
     capture_settings: Callable[[Path], tuple[tuple[str, ...], str]],
@@ -1088,14 +1102,9 @@ def discover_local_plugins(
         if fenced_product_exists(layout):
             discovery.read_installations(
                 client, product_id=product_id,
-                read_inert_kinds=partial(
-                    read_fenced_inert_data_kinds,
-                    open_owner=lambda: open_preview_owner(
-                        client.layout, workspace_guard=client.assert_workspace_current,
-                    ),
-                    artifact_kinds=artifact_kinds,
-                    validate_artifact=validate_artifact,
-                ),
+                read_inert_kinds=lambda revisions: client.bind_preview().read_inert_kinds(
+                    revisions, artifact_kinds=artifact_kinds, validate_artifact=validate_artifact,
+                ) if revisions else ({}, {}, {}),
             )
         else:
             discovery.diagnostics.add("local_discovery_product_not_fenced")
@@ -1140,25 +1149,6 @@ def discover_local_plugins(
         product_id=product_id, scope_id=client.scope_id,
         query=query, kind=kind, source=source, limit=limit,
     )
-
-
-def read_fenced_inert_data_kinds(
-    revisions: Mapping[str, PluginPackageRevisionRefV1],
-    *,
-    open_owner: Callable[[], AbstractContextManager[_PreviewOwner]],
-    artifact_kinds: frozenset[str],
-    validate_artifact: Callable[[str | Path], Mapping[str, object]],
-) -> tuple[dict[str, tuple[str, ...]], dict[str, str], dict[str, str]]:
-    """Classify installed data while the original read-only epoch is current."""
-    if not revisions:
-        return {}, {}, {}
-    with open_owner() as owner:
-        result = read_inert_data_kinds(
-            owner.policy.bindings, revisions,
-            artifact_kinds=artifact_kinds, validate_artifact=validate_artifact,
-        )
-        owner.epoch_runtime.assert_current()
-        return result
 
 
 def read_inert_data_kinds(
