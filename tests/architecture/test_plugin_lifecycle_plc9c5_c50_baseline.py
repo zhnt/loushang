@@ -1197,11 +1197,16 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         if imported.startswith("loushang.hosting")
     } <= {"loushang.hosting.contracts", "loushang.hosting.contracts.ProcessLaunchRequest"}:
         optional_shared_hosting_consumers.add(foreground_launch)
+    canary_owner = APPHOST_ROOT / "integrations/_coding_explicit_canary.py"
+    if {
+        imported for imported in _imports_containing(canary_owner, "hosting")
+        if imported.startswith("loushang.hosting")
+    } <= {"loushang.hosting", "loushang.hosting.create_process_host"}:
+        optional_shared_hosting_consumers.update((canary_owner, CODING_APPHOST_CANARY))
     assert hosting_consumers - optional_shared_hosting_consumers == {
         APPHOST_ROOT / "managed/coordinator.py",
         APPHOST_ROOT / "integrations/_foreground_client_control.py",
         APPHOST_ROOT / "integrations/_foreground_stdio.py",
-        CODING_APPHOST_CANARY,
         APPHOST_ROOT / "launcher.py",
         APPHOST_ROOT / "local_application.py",
         APPHOST_ROOT / "managed/handoff.py",
