@@ -26,7 +26,7 @@ from loushang.coding.resume.activation_plan import (
     SessionActivationPlanV1,
 )
 from loushang.coding.session.agent_session import AgentSession
-from loushang.coding.session.manager import _RESUME_WRITER_CAPABILITIES, SessionManager
+from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval._plugin_resume_parents import (
     prepare_coding_product_approval_state_root as prepare_coding_product_approval_state_root,
 )
@@ -70,6 +70,9 @@ from loushang.harness.transcript._coding_resume_input_lookup import (
 from loushang.harness.transcript._coding_resume_input_lookup import (
     coding_resume_input_record_digest as coding_resume_input_record_digest,
 )
+from loushang.harness.transcript._resume_continuation import (
+    CODING_RESUME_WRITER_CAPABILITIES,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,7 +96,7 @@ _CONTINUATION = ResumeContinuationBinding(
         writer_type=SessionManager,
         plan_type=SessionActivationPlanV1,
         plugin_parents=CodingResumePluginParents,
-        required_capabilities=_RESUME_WRITER_CAPABILITIES,
+        required_capabilities=CODING_RESUME_WRITER_CAPABILITIES,
     ),
     require_selection=CodingFencedProductApplicationSelection.require_resume_selection,
     resolve_composition=resolve_coding_composition_set,

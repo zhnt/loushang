@@ -13,6 +13,7 @@ from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.transcript._coding_resume_attempt import (
     _V1_ATTEMPT_RECORDS,
     CodingActivationAttemptV1,
+    CodingResumeRecoveryRequired,
 )
 from loushang.harness.transcript._coding_resume_attempt import (
     CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE as CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE,
@@ -45,7 +46,9 @@ from loushang.harness.transcript._coding_resume_binding import (
 from loushang.harness.transcript._coding_resume_binding import (
     _V1_INPUT_RECORDS,
     CodingRuntimeBindingV1,
+    coding_user_input_digest,
     coding_user_payload_digest,
+    freeze_coding_user_input,
     inspect_coding_runtime_binding,
 )
 from loushang.harness.transcript._coding_resume_binding import (
@@ -73,10 +76,20 @@ from loushang.harness.transcript._coding_resume_binding_v2 import (
 from loushang.harness.transcript._coding_resume_binding_v2 import (
     validate_coding_resume_v2_user_record as validate_coding_resume_v2_user_record,
 )
+from loushang.harness.transcript._coding_resume_input_lookup import (
+    CodingResumeInputLookupQueryV1,
+    CodingResumeInputLookupResultV1,
+    coding_resume_input_record_digest,
+)
+from loushang.harness.transcript._resume_continuation import (
+    PlanT,
+    _ResumeContinuationTranscript,
+)
 from loushang.harness.transcript._resume_records import (
     _ResumeRecordCodec,
     find_legacy_bound_input,
 )
+from loushang.harness.transcript.product_session import BindingInputT, ProductBindingT
 from loushang.harness.transcript.types import AgentTranscriptRecord
 
 
@@ -111,6 +124,42 @@ _RESUME_RECORDS = _ResumeRecordCodec(
     encode_history=_encoded,
     make_projection=CodingActivationAttemptProjectionV2,
 )
+
+
+class _CodingResumeMessages:
+    freeze_input = staticmethod(freeze_coding_user_input)
+    input_digest = staticmethod(coding_user_input_digest)
+    record_digest = staticmethod(coding_resume_input_record_digest)
+
+
+CODING_RESUME_WRITER_CAPABILITIES = frozenset({"coding.resume-continuation/v2"})
+
+
+class _CodingResumeTranscript(
+    _ResumeContinuationTranscript[
+        BindingInputT, ProductBindingT,
+        CodingActivationAttemptV1, CodingRuntimeBindingV1 | CodingRuntimeBindingV2, PlanT,
+    ],
+):
+    """Keep the deployed Resume input encoding, Writer checks and lookup together."""
+
+    _resume_messages = _CodingResumeMessages()
+    _resume_records = _RESUME_RECORDS
+    _resume_recovery_error = CodingResumeRecoveryRequired
+    _resume_label = "Coding Resume"
+    _resume_writer_capabilities = CODING_RESUME_WRITER_CAPABILITIES
+
+    async def lookup_resume_input(
+        self, query: CodingResumeInputLookupQueryV1,
+    ) -> CodingResumeInputLookupResultV1:
+        """Observe an exact logical input through the current Transcript authority.
+
+        Ancestry includes records outside model context. Only an exact staged
+        record can prove absence. Callers hold current read authorization.
+        """
+        return await self._lookup_resume_input(
+            query, query_type=CodingResumeInputLookupQueryV1, result=CodingResumeInputLookupResultV1,
+        )
 
 
 def project_coding_activation_attempt_path_v2(
