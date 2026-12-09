@@ -156,6 +156,7 @@ from loushang.harness.cli.session_resolution import (
 )
 from loushang.harness.host.product_host import ProductHostLifecycle
 from loushang.harness.host.rpc import run_rpc_host
+from loushang.harness.host.rpc.runtime import run_product_rpc_host
 from loushang.harness.policy_engine import PolicyEngine
 from loushang.harness.session._coding_continuity_lifetime import (
     shutdown_coding_continuity,
@@ -197,23 +198,16 @@ def build_default_services(project_root: Path) -> BootstrapServices:
     )
 
 
-async def _run_coding_rpc_host(
-    *,
-    runtime: object,
-    stdin: TextIO,
-    stdout: TextIO,
-    stderr: TextIO,
-    render_tool_events: bool = False,
-) -> int:
+def _open_plugin_rpc_scope():
     from loushang.coding.plugin_manager.rpc_scope import CodingPluginRpcSessionScope
-    from loushang.harness.host.rpc.runtime import run_product_rpc_host
 
-    return await run_product_rpc_host(
-        runtime=runtime, stdin=stdin, stdout=stdout, stderr=stderr,
-        render_tool_events=render_tool_events,
-        scope=CodingPluginRpcSessionScope(),
-        enable_package_repair=os.name == "posix",
-    )
+    return CodingPluginRpcSessionScope()
+
+
+_run_coding_rpc_host = partial(
+    run_product_rpc_host, open_scope=_open_plugin_rpc_scope,
+    package_repair_enabled=lambda: os.name == "posix",
+)
 
 
 def build_builtin_tool_registry(
