@@ -871,6 +871,31 @@ for _graph_error, _graph_module in (
     )
 
 
+def bind_coding_worker_provider_host(
+    *,
+    receipt_owner_types: tuple[type[object], ...],
+    capability_authority_type: type[_QueryAuthorityT],
+    read_candidate: Callable[..., CapabilityProviderCandidateEnvelope],
+) -> type[_PreparedWorkerProviderMethods[Any, _QueryAuthorityT, Any]]:
+    """Bind the Coding profile to the original Session graph and release owner."""
+
+    @dataclass(frozen=True, slots=True)
+    class CodingPreparedWorkerProvider(_PreparedWorkerProviderMethods[Any, _QueryAuthorityT, Any]):
+        _provider_error_type = CodingWorkerProviderHostError
+        _provider_error_prefix = "coding_worker_provider"
+        _provider_fingerprint_namespace = b"loushang.coding-worker-provider-binding/v1\x00"
+        _provider_receipt_owner_types = receipt_owner_types
+        _provider_capability_authority_type = capability_authority_type
+        _provider_invalid_inputs = "Coding Worker Provider Host inputs are invalid"
+        _provider_read_candidate = staticmethod(read_candidate)
+
+    CodingPreparedWorkerProvider.__qualname__ = "CodingPreparedWorkerProvider"
+    _restore_identity(
+        CodingPreparedWorkerProvider, __name__, "loushang.coding.package_product_worker_provider_host", set(),
+    )
+    return CodingPreparedWorkerProvider
+
+
 @dataclass(frozen=True, slots=True)
 class WorkerSessionInputPreparation:
     """Compile an exact Worker selection through one Product's Provider policy."""
