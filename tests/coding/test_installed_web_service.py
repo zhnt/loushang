@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from pathlib import Path
 
 import pytest
 
 from loushang.apphost.managed import coordinator
+from loushang.coding.cli import _installed_web, mux_service
+from loushang.coding.cli.mux import main
+from loushang.coding.hosted.managed import service
 
 
 class ServiceError(RuntimeError):
@@ -47,3 +51,25 @@ def test_web_follows_host_transitions_and_rejects_stale_stop(tmp_path, monkeypat
     calls.clear()
     control("stop")
     assert calls == [("host", "status", None), ("web", "stop"), ("host", "stop", "current")]
+
+
+def test_installed_web_status_runs_through_mux_service_cli(monkeypatch, capsys):
+    binary = Path("/package/loushang-web")
+
+    async def host(operation, expected):
+        assert (operation, expected) == ("status", None)
+        return {"state": "running", "instanceId": "current"}
+
+    async def web(executable, operation):
+        assert (executable, operation) == (binary, "status")
+        return {"state": "running"}
+
+    monkeypatch.setattr(mux_service.sys, "platform", "linux")
+    monkeypatch.setattr(_installed_web, "executable", lambda: binary)
+    monkeypatch.setattr(service, "control_managed_service", host)
+    monkeypatch.setattr(coordinator, "_run_installed_web", web)
+
+    assert main(["service", "status", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "state": "running", "instanceId": "current", "web": {"state": "running"},
+    }
