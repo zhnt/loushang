@@ -3,8 +3,10 @@
 NAMES = {
     'loushang.coding._apphost_canary_control': 'loushang.coding.hosted._canary_control',
     'loushang.coding._base_plugin': 'loushang.coding.composition.base_plugin',
+    'loushang.coding._base_plugin_owners': 'loushang.coding.composition.base_owners',
     'loushang.coding._base_product_composition': 'loushang.coding.composition.base_product',
     'loushang.coding._capability_plugin_composition': 'loushang.coding.composition.capability_plugins',
+    'loushang.coding._capability_plugin_specs': 'loushang.coding.composition.capability_specs',
     'loushang.coding._external_data_product_composition': 'loushang.coding.composition.external_data',
     'loushang.coding._hosted_execution_work': 'loushang.coding.hosted._execution_work',
     'loushang.coding._hosted_goal_config': 'loushang.coding.hosted._goal_config',
@@ -12,8 +14,11 @@ NAMES = {
     'loushang.coding._hosted_method_config': 'loushang.coding.hosted._method_config',
     'loushang.coding._hosted_method_work': 'loushang.coding.hosted._method_work',
     'loushang.coding._hosted_repository_config': 'loushang.coding.hosted._repository_config',
+    'loushang.coding._invocation_product_profile': 'loushang.coding.composition.invocation_profile',
     'loushang.coding._product_capability_plugin_composition': 'loushang.coding.composition.product_capability_plugins',
     'loushang.coding._product_worker_canary': 'loushang.coding.hosted._worker_canary',
+    'loushang.coding._resource_catalog_adapter': 'loushang.coding.resources.catalog',
+    'loushang.coding._resume_cleanup': 'loushang.coding.resume._cleanup',
     'loushang.coding._tool_authority': 'loushang.coding.resources.tool_authority',
     'loushang.coding.agent_invocation': 'loushang.coding.adapters.agent_invocation',
     'loushang.coding.app_tunnel': 'loushang.coding.hosted.tunnel',
@@ -112,7 +117,6 @@ _PACKAGE_ALIASES = {
     'legacy_disabled_review': 'loushang.harness.package_product._coding_legacy_disabled_review',
     'legacy_disabled_acceptance': 'loushang.harness.package_product._coding_legacy_disabled_acceptance',
     'legacy_removed_review': 'loushang.harness.package_product._coding_legacy_removed_review',
-    'legacy_removed_acceptance': 'loushang.harness.package_product._coding_legacy_removed_acceptance',
     'legacy_review': 'loushang.harness.package_product._coding_legacy_review',
     'legacy_local_acceptance': 'loushang.harness.package_product._coding_legacy_local_acceptance',
     'legacy_source_consumption': 'loushang.harness.package_product._coding_legacy_source_consumption',
@@ -146,7 +150,6 @@ _PACKAGE_ALIASES = {
     'product_worker_windows_supervisor_journal': 'loushang.harness.package_product._coding_windows_worker_supervisor_journal',
     'product_worker_windows_payload_inventory': 'loushang.harness.package_product._coding_windows_worker_payload_inventory',
     'legacy_windows_receipt': 'loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt',
-    'product_worker_windows_base_files': 'loushang.harness.worker.history._windows_base_names',
 }
 
 _RESUME_ALIASES = {
