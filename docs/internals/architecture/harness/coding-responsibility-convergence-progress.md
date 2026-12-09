@@ -88,6 +88,11 @@ turn 准备器、Method 目录入口及错误呈现。Harness CLI 的输入 turn
 Ruff、mypy 均通过。待交付分支 758f006c3 的三个先前超时 GUI 节点在
 默认 5 秒时限下单独均通过，完整门槛独立重跑。
 
+交付复核恢复了 Method 产品策略的原边界。Coding 解析 Method 选项、设置和
+领域请求；HarnessWork 继续接管已准备输入到 Session Work 的投影。
+相对此前候选 Coding 增 10 行、HarnessWork 减 29 行，生产净减 19 行。
+原架构断言仍禁止 Work 反向依赖 Method 产品层。
+
 ## 本地 Mux 服务命令归 AppHost（2026-12-09）
 
 现有 AppHost 前台启动组件接管服务参数校验、日志分派、systemd
