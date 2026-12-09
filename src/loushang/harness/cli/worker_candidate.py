@@ -367,7 +367,7 @@ class _NativeWorkerCandidateActions(Generic[_ProductT]):
 def bind_coding_posix_candidate_actions(
     operator: NativeWorkerCandidateOperator,
     *,
-    query: _WorkerQuery[PosixLocalWheelProductSessionOwner],
+    load_query: Callable[[], _WorkerQuery[PosixLocalWheelProductSessionOwner]],
 ) -> _NativeWorkerCandidateActions[PosixLocalWheelProductSessionOwner]:
     """Use one operator for offline recovery, native release and read-only status."""
     from loushang.harness.package_product import _worker_product_authority
@@ -401,7 +401,7 @@ def bind_coding_posix_candidate_actions(
             custody=_PRODUCT_NATIVE_RELEASE,
             open_approval=CodingWorkerNativeApprovalJournal, label=operator.label,
         ),
-        query=query,
+        load_query=load_query,
     )
     return _NativeWorkerCandidateActions(
         PosixLocalWheelProductSessionOwner, execute, open_coding_product_worker_status_reader,
@@ -662,7 +662,7 @@ class NativeWorkerCandidateOperator:
         opt_in_owner: Callable[[_ProductT], _OptInAuthority],
         recover: Callable[[_ProductT, Namespace], dict[str, object] | None],
         release: Callable[[_ProductT, Namespace], dict[str, object]],
-        query: _WorkerQuery[_ProductT] | None = None,
+        load_query: Callable[[], _WorkerQuery[_ProductT]] | None = None,
     ) -> Callable[[_ProductT, Namespace], dict[str, object]]:
         """Dispatch candidate, Session query, recovery and release under the Product lease."""
 
@@ -672,8 +672,8 @@ class NativeWorkerCandidateOperator:
             )
             if result is not None:
                 return result
-            if query is not None and args.action == "query":
-                answer = asyncio.run(query(
+            if load_query is not None and args.action == "query":
+                answer = asyncio.run(load_query()(
                     product=product,
                     workspace=product.workspace,
                     plugin_id=args.plugin_id,

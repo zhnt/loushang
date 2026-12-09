@@ -5,9 +5,6 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
-from loushang.coding.package.product_worker_session_composition import (
-    query_coding_product_worker,
-)
 from loushang.harness.cli.worker_candidate import (
     NativeWorkerCandidateCommandError,
     NativeWorkerCandidateOperator,
@@ -34,7 +31,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
 
 
-_ACTIONS = bind_coding_posix_candidate_actions(_CANDIDATE_OPERATOR, query=query_coding_product_worker)
+def _load_query():
+    from loushang.coding.package.product_worker_session_composition import (
+        query_coding_product_worker,
+    )
+
+    return query_coding_product_worker
+
+
+_ACTIONS = bind_coding_posix_candidate_actions(_CANDIDATE_OPERATOR, load_query=_load_query)
 
 
 if __name__ == "__main__":
