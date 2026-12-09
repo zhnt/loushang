@@ -171,7 +171,7 @@ from loushang.harnesstui.conversation.agent_binding import (
 )
 from loushang.harnesswork import create_work_event_log
 from loushang.harnesswork.cli import (
-    prepare_work_cli_session_input,
+    prepare_method_work_cli_session_input,
     run_cli_work_log_inspection,
 )
 from loushang.harnesswork.integrations.session import (
@@ -181,9 +181,7 @@ from loushang.harnesswork.integrations.session import (
 from loushang.method import (
     MethodCompiler,
     MethodContext,
-    MethodDomainRequest,
     MethodLoader,
-    resolve_method_policy,
 )
 
 
@@ -462,17 +460,9 @@ def _prepare_coding_host_input(
 ) -> CliPhaseResult[PreparedAgentCliHostInput]:
     cwd = context.bootstrap.project_root
     domain = CodingDomainApp(cwd=cwd, method_loader=_coding_method_loader())
-    return prepare_work_cli_session_input(
+    return prepare_method_work_cli_session_input(
         context,
-        prepare_turns=lambda text: domain.prepare_turns(MethodDomainRequest(
-            user_input=text,
-            cwd=cwd,
-            method_policy=resolve_method_policy(
-                explicit_method=context.args.method,
-                disabled=context.args.no_method,
-                settings_manager=context.state.settings_manager,
-            ),
-        )),
+        prepare_turns=domain.prepare_turns,
         format_error=_format_cli_error,
         format_preparation_error=_format_method_cli_error,
     )

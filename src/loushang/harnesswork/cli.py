@@ -21,6 +21,7 @@ if TYPE_CHECKING:
         CliSessionContext,
     )
     from loushang.harness.cli.turns import CliDomainPreparedTurn
+    from loushang.method import MethodDomainRequest
 
 
 class WorkLogInspectionError(RuntimeError):
@@ -53,6 +54,34 @@ def prepare_work_cli_session_input(
         ),
         format_error=format_error,
         format_preparation_error=format_preparation_error,
+    )
+
+
+def prepare_method_work_cli_session_input(
+    context: CliSessionContext[
+        _OperationArgsT, AgentCliApplicationState[_OperationArgsT], object, object
+    ],
+    *,
+    prepare_turns: Callable[[MethodDomainRequest], Sequence[CliDomainPreparedTurn]],
+    format_error: Callable[[BaseException], str],
+    format_preparation_error: Callable[[BaseException], str],
+) -> CliPhaseResult[PreparedAgentCliHostInput]:
+    """Resolve CLI Method policy and project the resulting turns to Session Work."""
+    from loushang.method import MethodDomainRequest, resolve_method_policy
+
+    def prepare(text: str) -> Sequence[CliDomainPreparedTurn]:
+        return prepare_turns(MethodDomainRequest(
+            user_input=text, cwd=context.bootstrap.project_root,
+            method_policy=resolve_method_policy(
+                explicit_method=context.args.method,
+                disabled=context.args.no_method,
+                settings_manager=context.state.settings_manager,
+            ),
+        ))
+
+    return prepare_work_cli_session_input(
+        context, prepare_turns=prepare,
+        format_error=format_error, format_preparation_error=format_preparation_error,
     )
 
 
