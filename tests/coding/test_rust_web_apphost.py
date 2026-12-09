@@ -124,6 +124,17 @@ def test_rust_web_reconnect_preserves_managed_executions(tmp_path):
             scratch = call(endpoint, "workspace", action="create-chat", title="Temporary")
             assert scratch["workspace"] == "@temporary"
             assert len(snapshot(endpoint, "@temporary")["sessions"]) == 1
+            # A second GUI view can keep this Mux attachment alive while
+            # the frontend creating the next chat releases its own view.
+            scratch = call(endpoint, "workspace", action="create-chat", title="Second temporary chat")
+            assert scratch.get("workspace") == "@temporary", scratch
+            temporary = snapshot(endpoint, "@temporary")
+            assert len(temporary["sessions"]) == 2
+            reply = live(endpoint, "@temporary", "submit", input={
+                "sessionId": scratch["sessionId"], "submissionId": "temporary-first",
+                "serviceInstanceId": temporary["serviceInstanceId"], "text": "Temporary conversation",
+            })
+            assert reply["accepted"], reply
 
             for path in workspaces:
                 call(endpoint, "workspace", action="register", path=str(path))

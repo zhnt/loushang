@@ -56,8 +56,28 @@ def control_local(operation: str, expected: str | None, *, as_json: bool) -> int
         control_managed_service,
     )
 
+    from . import _installed_web
+
+    binary = _installed_web.executable()
+    async def control(action: str, instance: str | None) -> dict[str, object]:
+        if binary is None:
+            return await control_managed_service(action, instance)
+        return await _installed_web.control(
+            control_managed_service, binary, action, instance,
+            instance_changed=ServiceControlError,
+        )
+
     return run_local_mux_service_control(
         operation, expected, as_json=as_json, platform=sys.platform,
-        command_name="loushang-mux", control=control_managed_service,
+        command_name="loushang-mux", control=control,
         service_error=ServiceControlError,
+        render=_render_status if binary is not None and not as_json else None,
     )
+
+
+def _render_status(reply: dict[str, object]) -> None:
+    web = reply.get("web")
+    print(reply["state"])
+    if isinstance(web, dict):
+        details = web.get("errorCode") or web.get("url")
+        print(f"Web: {web['state']}" + (f" ({details})" if details else ""))

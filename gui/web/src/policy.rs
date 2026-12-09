@@ -19,7 +19,12 @@ pub fn allowed<T>(request: &Request<T>, address: SocketAddr) -> bool {
     }
 }
 fn valid_target(target: &url::Url, address: SocketAddr) -> bool {
-    matches!(target.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
+    (target.host_str() == Some("localhost")
+        || target.host().is_some_and(|host| match host {
+            url::Host::Ipv4(ip) => address.ip() == std::net::IpAddr::V4(ip),
+            url::Host::Ipv6(ip) => address.ip() == std::net::IpAddr::V6(ip),
+            url::Host::Domain(_) => false,
+        }))
         && target.port_or_known_default() == Some(address.port())
         && target.username().is_empty()
         && target.password().is_none()

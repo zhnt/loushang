@@ -65,7 +65,6 @@
   "userAvatar": "User avatar",
   "actionUnavailable": "Currently unavailable",
   "newWindow": "New window",
-  "temporarySession": "New temporary session",
   "newProject": "New project…",
   "openFolder": "Open folder",
   "settings": "Settings",
@@ -121,6 +120,23 @@
     "user": "User",
     "localHost": "Local Host",
     "webError": "Unable to open the Web page. Check your default browser.",
+    "webStartError": "Could not start the local Web service. Check the listening address and port in Web settings.",
     "webAddress": "Web address"
+  },
+  "webSettings": {
+    "busy": "AppHost is starting or stopping. Try again when it finishes.",
+    "title": "Web",
+    "bind": "Listen address",
+    "bindHint": "A local loopback address such as 127.0.0.1 or ::1.",
+    "port": "Port",
+    "portHint": "Defaults to 1422. Use 0 to assign a port automatically.",
+    "ensure": "Start automatically with local AppHost",
+    "warning": "Apply saves the settings and restarts the managed Web service. Browser connections will be interrupted. If the address changes, reopen Web at the new address.",
+    "apply": "Apply",
+    "applying": "Applying…",
+    "saved": "Web settings saved.",
+    "manual": "Settings saved. Restart the manually started Web service to use the new settings.",
+    "failed": "Could not apply the settings. Check the listen address and port, then try again.",
+    "unavailable": "Could not read local Web settings."
   }
 }

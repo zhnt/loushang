@@ -170,6 +170,7 @@ def test_dependency_graph_has_only_the_accepted_product_owned_edges(
                     "loushang.hosting.contracts", "loushang.hosting.service_windows",
                 },
                 Path("src/loushang/apphost/managed/bootstrap.py"): {
+                    "loushang.hosting.user_environment",
                     "loushang.hosting.service_darwin",
                     "loushang.hosting.errors", "loushang.hosting.service",
                     "loushang.hosting.service_handoff", "loushang.hosting.service_windows",
@@ -186,8 +187,10 @@ def test_dependency_graph_has_only_the_accepted_product_owned_edges(
                 },
                 Path("src/loushang/apphost/managed/coordinator.py"): {"loushang.hosting.errors"},
                 Path("src/loushang/apphost/integrations/_foreground_client_control.py"): {
+                    "loushang.hosting.user_environment",
                     "loushang.hosting.runtime",
                 },
+                Path("src/loushang/apphost/integrations/_foreground_stdio.py"): {"loushang.hosting.user_environment"},
                 Path("src/loushang/apphost/managed/defaults.py"): {
                     "loushang.hosting.errors", "loushang.hosting.machine_identity",
                 },

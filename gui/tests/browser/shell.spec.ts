@@ -29,8 +29,12 @@ async function simulateDesktop(page: Page, managed = false) {
           if (command === "plugin:event|listen") return 1;
           if (command === "fixture_bridge_handshake") throw new Error("Fixture bridge disabled");
           if (managed && command === "offline_account") return { name: "desktop-user", id: previewAccountId };
+          if (managed && command === "web_settings") return args && "settings" in (args as object)
+            ? { state: "running", managed: true, url: "http://127.0.0.1:1423" }
+            : { bind: "127.0.0.1", port: 1422, ensure: true };
           if (managed && command === "client_settings") {
-            const { request } = args as { request: { operation: string } };
+            const { request } = args as { request: { operation: string; request?: { operation: string; action: string } } };
+            if (request.request?.operation === "workspace" && request.request.action === "navigation") return { projects: [], temporarySessions: [] };
             if (request.operation === "connections/list") return {
               selectedId: "local",
               connections: [{ id: "local", name: "Local", kind: "local", selected: true, workspace: "/preview" }],
@@ -375,4 +379,24 @@ test("composer rewraps a draft when its parent narrows without a resize observer
   await input.fill("");
   await expect.poll(height).toBe(empty);
   expect(resizeErrors).toEqual([]);
+});
+
+
+test("desktop Web settings fit a narrow window and show the restart warning", async ({ page }, info) => {
+  await page.setViewportSize({ width: 620, height: 680 });
+  await simulateDesktop(page, true);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await dialog.getByRole("button", { name: "Web", exact: true }).click();
+  await expect(dialog.getByLabel("Listen address")).toHaveValue("127.0.0.1");
+  await dialog.getByLabel("Port", { exact: true }).fill("1423");
+  const apply = dialog.getByRole("button", { name: "Apply", exact: true });
+  await expect(apply).toHaveAccessibleDescription(/Browser connections will be interrupted/);
+  await apply.focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByRole("status")).toContainText("http://127.0.0.1:1423");
+  expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await dialog.screenshot({ path: info.outputPath("web-settings.png") });
 });

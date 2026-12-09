@@ -1,5 +1,6 @@
 //! Native presentation only. Host actions are routed to the existing GUI owner.
-use crate::web_link::safe_web_url;
+use crate::client_settings::{application_root, web_command};
+use crate::web_link::{launch_web_url, parse_web_url};
 use crate::windows::{activate, show_main_window, MAIN};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::Mutex};
@@ -39,6 +40,7 @@ pub struct TrayProjection {
     stop_label: String,
     restart_label: String,
     web_url: Option<String>,
+    web_local: bool,
     hosts: Vec<TrayHost>,
 }
 
@@ -59,27 +61,44 @@ struct TrayState {
     quit: MenuItem<tauri::Wry>,
     host_section: Mutex<Vec<MenuItemKind<tauri::Wry>>>,
     actions: Mutex<HashMap<String, HostAction>>,
-    web_url: Mutex<Option<String>>,
+    web_target: Mutex<Option<WebTarget>>,
+}
+
+#[derive(Clone)]
+enum WebTarget {
+    Local,
+    Remote(tauri::Url),
+}
+
+fn local_web_url(app: &AppHandle) -> Option<tauri::Url> {
+    let root = application_root(app).ok()?;
+    let result = web_command(&root)
+        .ok()?
+        .arg("--managed-open")
+        .output()
+        .ok()?;
+    if !result.status.success() {
+        return None;
+    }
+    let state: serde_json::Value = serde_json::from_slice(&result.stdout).ok()?;
+    parse_web_url(state["url"].as_str()?)
 }
 
 fn open_web(app: &AppHandle) {
-    let url = app.state::<TrayState>().web_url.lock().unwrap().clone();
-    let Some(url) = url.filter(|value| safe_web_url(value)) else {
+    let target = app.state::<TrayState>().web_target.lock().unwrap().clone();
+    let Some(target) = target else {
         return;
     };
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        #[cfg(target_os = "linux")]
-        let result = std::process::Command::new("xdg-open").arg(&url).status();
-        #[cfg(target_os = "macos")]
-        let result = std::process::Command::new("open").arg(&url).status();
-        #[cfg(target_os = "windows")]
-        let result = std::process::Command::new("rundll32.exe")
-            .args(["url.dll,FileProtocolHandler", &url])
-            .status();
-        if !result.is_ok_and(|status| status.success()) {
+        let url = match target {
+            WebTarget::Local => local_web_url(&app).ok_or("start_web_failed"),
+            WebTarget::Remote(url) => Ok(url),
+        };
+        if let Err(error) = url.and_then(|url| launch_web_url(&url).map_err(|_| "open_web_failed"))
+        {
             show_main_window(&app);
-            let _ = app.emit_to(MAIN, "gui://tray-error", "open_web_failed");
+            let _ = app.emit_to(MAIN, "gui://tray-error", error);
         }
     });
 }
@@ -93,9 +112,17 @@ fn apply(app: &AppHandle, projection: TrayProjection) -> tauri::Result<()> {
     state
         .quit
         .set_text(projection.quit_label.replace('&', "&&"))?;
-    let web_url = projection.web_url.filter(|value| safe_web_url(value));
-    state.web.set_enabled(web_url.is_some())?;
-    *state.web_url.lock().unwrap() = web_url;
+    let web_target = if projection.web_local {
+        Some(WebTarget::Local)
+    } else {
+        projection
+            .web_url
+            .as_deref()
+            .and_then(parse_web_url)
+            .map(WebTarget::Remote)
+    };
+    state.web.set_enabled(web_target.is_some())?;
+    *state.web_target.lock().unwrap() = web_target;
     let hosts = Submenu::new(app, projection.manage_label, !projection.hosts.is_empty())?;
     let mut actions = HashMap::new();
     for (index, host) in projection.hosts.iter().enumerate() {
@@ -256,7 +283,7 @@ pub fn setup(app: &App) -> tauri::Result<()> {
         quit: quit.clone(),
         host_section: Mutex::new(vec![hosts.kind(), quit_separator.kind(), quit.kind()]),
         actions: Mutex::default(),
-        web_url: Mutex::default(),
+        web_target: Mutex::default(),
     });
     if let Some(window) = app.get_webview_window(MAIN) {
         let handle = window.clone();

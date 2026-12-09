@@ -270,6 +270,9 @@ def run_local_mux_entry(
             if args.describe:
                 emit_local_mux_value(describe(), output)
                 return 0
+            from loushang.hosting.user_environment import load_user_environment
+
+            load_user_environment()
             command = create_command()
 
             def ready() -> None:

@@ -7,13 +7,38 @@ async fn main() {
     }
 }
 async fn run() -> Result<()> {
-    let (dist, ensure) = arguments(std::env::args().skip(1))?;
     let root = config::root()?;
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    match args.as_slice() {
+        [flag] if flag == "--managed-serve" => return loushang_web::serve(root, None, true).await,
+        [flag] if flag == "--settings" => {
+            println!(
+                "{}",
+                serde_json::to_string(&config::Settings::read(&root)?)?
+            );
+            return Ok(());
+        }
+        [flag, rest @ ..] if flag.starts_with("--managed-") => {
+            let action = flag.trim_start_matches("--managed-");
+            let settings = match (action, rest) {
+                ("start" | "open" | "stop" | "status", []) => None,
+                ("apply" | "apply-running", [json]) => Some(serde_json::from_str(json)?),
+                _ => return Err("invalid Web management arguments".into()),
+            };
+            println!(
+                "{}",
+                loushang_web::managed::control(&root, action, settings).await?
+            );
+            return Ok(());
+        }
+        _ => {}
+    }
+    let (dist, ensure) = arguments(args.into_iter())?;
     if ensure {
         println!("{}", loushang_web::ensure(root).await?);
         Ok(())
     } else {
-        loushang_web::serve(root, dist).await
+        loushang_web::serve(root, dist, false).await
     }
 }
 fn arguments(mut args: impl Iterator<Item = String>) -> Result<(Option<std::path::PathBuf>, bool)> {

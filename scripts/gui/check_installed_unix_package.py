@@ -107,10 +107,13 @@ def verify_gui(binary: Path, cwd: Path, env: dict, evidence: Path, linux: bool) 
 
 
 def session_round_trip(web: Path, state: Path, cwd: Path, env: dict,
-                       evidence: Path, phase: str, register: bool, instance: str) -> dict:
-    endpoint = state / "state/web/endpoint.json"
-    endpoint.unlink(missing_ok=True)
+                       evidence: Path, phase: str, register: bool, instance: str,
+                       managed_url: str | None = None) -> dict:
     with (evidence / f"web-{phase}.log").open("w") as log:
+        if managed_url is not None:
+            return web_session_round_trip(managed_url, phase, register, instance)
+        endpoint = state / "state/web/endpoint.json"
+        endpoint.unlink(missing_ok=True)
         process = subprocess.Popen([str(web)], cwd=cwd, env=env, stdout=log, stderr=log)
         try:
             deadline = monotonic() + 30
@@ -118,41 +121,42 @@ def session_round_trip(web: Path, state: Path, cwd: Path, env: dict,
                 sleep(0.1)
             assert endpoint.is_file(), "Web did not publish its endpoint"
             url = json.loads(endpoint.read_text())["url"]
-
-            def call(operation: str, **fields: object) -> dict:
-                request = Request(
-                    f"{url}/api/loushang",
-                    data=json.dumps({"operation": operation, **fields}).encode(),
-                    headers={"X-Loushang-Client": "1", "Content-Type": "application/json"},
-                )
-                try:
-                    with urlopen(request, timeout=45) as response:
-                        return json.load(response)["result"]
-                except HTTPError as error:
-                    raise RuntimeError(
-                        f"{operation}/{fields.get('action')}: HTTP {error.code} "
-                        f"{error.read().decode(errors='replace')}"
-                    ) from error
-
-            with urlopen(url, timeout=10) as page:
-                assert "text/html" in page.headers["Content-Type"] and b"<html" in page.read()
-            connected = call("manage", action="connect")
-            assert connected["state"] == "running" and connected["instanceId"] == instance, connected
-            workspace = "default"
-            if register:
-                created = call("workspace", action="create-chat", path=workspace,
-                               title="Installer acceptance Session")
-                assert created["sessionId"], created
-            view = str(uuid4())
-            snap = call("live", action="snapshot", workspace=str(workspace), viewId=view)
-            identity = snap["sessions"][0]["executions"]["identity"]
-            call("live", action="close", workspace=str(workspace), viewId=view)
-            call("shutdown-adapter")
-            assert process.wait(timeout=15) == 0
-            print(f"PASS: installed Web connected to AppHost ({phase})")
-            return identity
+            return web_session_round_trip(url, phase, register, instance)
         finally:
             stop_process(process)
+
+
+def web_session_round_trip(url: str, phase: str, register: bool, instance: str) -> dict:
+    def call(operation: str, **fields: object) -> dict:
+        request = Request(
+            f"{url}/api/loushang",
+            data=json.dumps({"operation": operation, **fields}).encode(),
+            headers={"X-Loushang-Client": "1", "Content-Type": "application/json"},
+        )
+        try:
+            with urlopen(request, timeout=45) as response:
+                return json.load(response)["result"]
+        except HTTPError as error:
+            raise RuntimeError(
+                f"{operation}/{fields.get('action')}: HTTP {error.code} "
+                f"{error.read().decode(errors='replace')}"
+            ) from error
+
+    with urlopen(url, timeout=10) as page:
+        assert "text/html" in page.headers["Content-Type"] and b"<html" in page.read()
+    connected = call("manage", action="connect")
+    assert connected["state"] == "running" and connected["instanceId"] == instance, connected
+    workspace = "default"
+    if register:
+        created = call("workspace", action="create-chat", path=workspace,
+                       title="Installer acceptance Session")
+        assert created["sessionId"], created
+    view = str(uuid4())
+    snap = call("live", action="snapshot", workspace=str(workspace), viewId=view)
+    identity = snap["sessions"][0]["executions"]["identity"]
+    call("live", action="close", workspace=str(workspace), viewId=view)
+    print(f"PASS: installed Web connected to AppHost ({phase})")
+    return identity
 
 
 def verify_elf_payload(resources: Path, arch: str, programs: tuple[Path, ...]) -> None:
@@ -300,16 +304,21 @@ def verify(args: argparse.Namespace) -> None:
                     host = service("start")
                     assert host["state"] == "running", host
                     instance = host["instanceId"]
-                    assert service("start")["instanceId"] == instance
+                    repeated = service("start")
+                    assert repeated["instanceId"] == instance
+                    if linux:
+                        assert host["web"]["managed"] and repeated["web"] == host["web"], repeated
                     identity = session_round_trip(web, state, cwd, env, evidence, phase,
-                                                  register=phase == "clean", instance=instance)
+                                                  register=phase == "clean", instance=instance,
+                                                  managed_url=host["web"]["url"] if linux else None)
                     assert service("status")["instanceId"] == instance
                     if phase == "clean":
                         expected_identity = identity
                         restarted = service("restart", "--instance", instance)
                         assert restarted["state"] == "running" and restarted["instanceId"] != instance, restarted
                         restored = session_round_trip(web, state, cwd, env, evidence, "restart",
-                                                      register=False, instance=restarted["instanceId"])
+                                                      register=False, instance=restarted["instanceId"],
+                                                      managed_url=restarted["web"]["url"] if linux else None)
                         assert restored == identity, (restored, identity)
                         print("PASS: AppHost instance reuse and Session restoration after restart")
                     else:
@@ -319,6 +328,8 @@ def verify(args: argparse.Namespace) -> None:
                 finally:
                     stopped = service("stop")
                     assert stopped["state"] == "not_running", stopped
+                    if linux:
+                        assert stopped["web"]["state"] == "not_running", stopped
                 print(f"PASS: {phase} install, CLI and AppHost lifecycle")
                 if phase == "clean":
                     run("sudo", "-n", "rm", resources / "web/index.html")

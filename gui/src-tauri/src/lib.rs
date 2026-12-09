@@ -2,6 +2,7 @@ mod client_settings;
 mod connection_directory;
 mod connection_lifecycle;
 mod live_bridge;
+mod local_apphost;
 mod offline_account;
 mod project_folder;
 #[cfg(desktop)]
@@ -13,7 +14,10 @@ mod windows;
 mod read_worker;
 
 use connection_lifecycle::{ConnectionLifecycle, ExitAction};
-use std::sync::Arc;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
 use tauri::Manager;
 
 #[tauri::command]
@@ -80,6 +84,8 @@ fn fixture_bridge_handshake(app: tauri::AppHandle) -> Result<FixtureBridgeReceip
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let mut startup = None;
+    let mut exit_finished: Option<Arc<AtomicBool>> = None;
     let builder = tauri::Builder::default();
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -106,6 +112,8 @@ pub fn run() {
         client_settings::open_text_attachment,
         fixture_bridge_handshake,
         client_settings::client_settings,
+        client_settings::web_settings,
+        local_apphost::local_apphost_settings,
         offline_account::offline_account,
         live_bridge::live_connection_available,
         live_bridge::live_submit_text,
@@ -141,6 +149,8 @@ pub fn run() {
         client_settings::pick_client_directory,
         client_settings::open_text_attachment,
         client_settings::client_settings,
+        client_settings::web_settings,
+        local_apphost::local_apphost_settings,
         offline_account::offline_account,
         live_bridge::live_connection_available,
         live_bridge::live_submit_text,
@@ -178,29 +188,69 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
-        .run(|app, event| {
+        .run(move |app, event| {
+            if matches!(event, tauri::RunEvent::Ready) {
+                startup = local_apphost::enabled_root(app).map(|root| {
+                    tauri::async_runtime::spawn_blocking(move || {
+                        local_apphost::set_running(&root, true)
+                    })
+                });
+            }
             #[cfg(target_os = "macos")]
             if matches!(event, tauri::RunEvent::Reopen { .. }) {
                 windows::activate(app);
             }
             if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
-                let owner = app.state::<Arc<ConnectionLifecycle>>().inner().clone();
-                match owner.begin_exit() {
-                    ExitAction::Ready => (),
-                    ExitAction::Pending => api.prevent_exit(),
-                    ExitAction::Join(worker) => {
+                if let Some(finished) = &exit_finished {
+                    if !finished.load(Ordering::Acquire) {
                         api.prevent_exit();
-                        let app = app.clone();
-                        tauri::async_runtime::spawn_blocking(move || {
-                            owner.finish_exit(worker.wait());
-                            let failed = owner.cleanup_failed();
-                            if failed {
-                                eprintln!("GUI connection cleanup failed; ownership release is unconfirmed");
-                            }
-                            app.exit(if failed { 1 } else { code.unwrap_or(0) });
-                        });
                     }
+                    return;
                 }
+                let owner = app.state::<Arc<ConnectionLifecycle>>().inner().clone();
+                let reader = match owner.begin_exit() {
+                    ExitAction::Ready => None,
+                    ExitAction::Join(worker) => Some(worker),
+                    ExitAction::Pending => {
+                        api.prevent_exit();
+                        return;
+                    }
+                };
+                let stop_root = local_apphost::enabled_root(app);
+                if startup.is_none() && reader.is_none() && stop_root.is_none() {
+                    return;
+                }
+                api.prevent_exit();
+                let app = app.clone();
+                let startup = startup.take();
+                let finished = Arc::new(AtomicBool::new(false));
+                exit_finished = Some(finished.clone());
+                tauri::async_runtime::spawn(async move {
+                    if let Some(worker) = startup {
+                        let _ = worker.await;
+                    }
+                    let cleanup = tauri::async_runtime::spawn_blocking(move || {
+                        if let Some(worker) = reader {
+                            owner.finish_exit(worker.wait());
+                        }
+                        let stopped =
+                            stop_root.is_none_or(|root| local_apphost::set_running(&root, false));
+                        if owner.cleanup_failed() {
+                            eprintln!(
+                                "GUI connection cleanup failed; ownership release is unconfirmed"
+                            );
+                            return false;
+                        }
+                        stopped
+                    })
+                    .await;
+                    finished.store(true, Ordering::Release);
+                    app.exit(if matches!(cleanup, Ok(true)) {
+                        code.unwrap_or(0)
+                    } else {
+                        1
+                    });
+                });
             }
         });
 }

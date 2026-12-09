@@ -1,6 +1,7 @@
 use loushang_app_client::frontend::Backend;
 pub mod config;
 mod http;
+pub mod managed;
 pub mod policy;
 mod startup;
 use hyper::{server::conn::http1, service::service_fn};
@@ -15,14 +16,14 @@ use tokio::{
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
 pub type Result<T> = std::result::Result<T, Error>;
 
-pub async fn serve(root: PathBuf, dist: Option<PathBuf>) -> Result<()> {
+pub async fn serve(root: PathBuf, dist: Option<PathBuf>, managed: bool) -> Result<()> {
     let (state, _lease) = owner(&root)?;
     let config = config::Config::read(&root)?;
     let listener = TcpListener::bind(config.address()).await?;
     let address = listener.local_addr()?;
     let assets = assets(dist.or(config.dist))?;
     let backend = Backend::new(root);
-    let backend = if config.manage_local {
+    let backend = if config.manage_local && !managed {
         backend.with_service_management()
     } else {
         backend.with_service_discovery()
@@ -33,6 +34,7 @@ pub async fn serve(root: PathBuf, dist: Option<PathBuf>) -> Result<()> {
         dist: assets,
         backend,
         stop,
+        management_token: managed.then(|| self::managed::own(&state)).transpose()?,
     });
     publish(&state, address)?;
     accept(listener, stopped, service.clone()).await?;
@@ -64,6 +66,7 @@ async fn accept(
             }
         }
     }
+    drop(listener);
     while workers.join_next().await.is_some() {}
     Ok(())
 }

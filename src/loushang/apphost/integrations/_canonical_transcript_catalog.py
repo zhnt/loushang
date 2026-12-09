@@ -2024,6 +2024,7 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
         _WorkspaceRuntimeT,
     ]
     _runtime_workspace_error: ClassVar[type[Exception]]
+    _default_runtime_context_id: staticmethod[[], str]
 
     def __init__(
         self, registry: HostWorkspaceRegistryPort, session_root: Path, store_state_root: Path,
@@ -2122,13 +2123,9 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
         if workspace is None:
             raise self._runtime_workspace_error()
         paths = capture_workspace_runtime_paths(self.registry, workspace)
-        legacy_origin = next(iter(workspace.legacy_origins), None)
-        anchor_id = workspace.id
-        if workspace.default:
-            legacy_origin = scope.cwd if scope.cwd in workspace.legacy_origins else None
-            if legacy_origin is not None:
-                anchor_id = scope.fingerprint[:32]
-        anchor = self.registry.session_context(anchor_id)
+        legacy_origin = None if workspace.default else next(iter(workspace.legacy_origins), None)
+        context_id = self._default_runtime_context_id() if workspace.default else workspace.id
+        anchor = self.registry.session_context(context_id)
         private_roots = tuple(
             path for path in (self._root, self._state, anchor.parent.parent) if path.is_dir()
         )

@@ -49,12 +49,16 @@ Linux 和 macOS 可显式指定 `--arch x86_64` 或 `--arch aarch64`，须与构
 
 ### 安装与重新安装
 
-先退出 GUI、TUI 和 Web，再执行 `loushang-mux service stop`。更换文件前应确认这些进程已退出。用户配置、认证和 Session 数据独立于程序目录。升级和标准卸载会保留这些数据。NSIS 卸载时应保留默认的数据保留选项。
+Linux Full 包的 `loushang-mux service start` 在 AppHost 就绪后启动本机 Web，`service status` 同时显示 Web 状态和地址。桌面和 TUI 通过同一服务入口管理 AppHost。默认地址为 `http://127.0.0.1:1422`。可在桌面「设置 → Web」调整监听地址、端口及自动启动，应用时会重启受管 Web。
+
+先退出 GUI、TUI 和手动启动的 Web，再执行 `loushang-mux service stop` 停止 AppHost 和受管 Web。更换文件前应确认这些进程已退出。用户配置、认证和 Session 数据独立于程序目录。升级和标准卸载会保留这些数据。NSIS 卸载时应保留默认的数据保留选项。
 
 - **DEB** 用 `sudo apt install ./loushang_0.1.0_amd64.deb` 安装，用 `sudo apt install --reinstall ./loushang_0.1.0_amd64.deb` 同版本重装。卸载用 `sudo apt remove loushang`。缺失的 WebKitGTK 等由 APT 安装。此前的 `0.1.0+gui.<commit>` 预览包在 APT 中高于 `0.1.0`。如需覆盖旧预览包，先停服务，再显式使用 `apt install --allow-downgrades ./loushang_0.1.0_amd64.deb`。
 - **RPM** 选择本机架构的文件。例如 x86_64 用 `sudo dnf install ./loushang-0.1.0-1.fc43.x86_64.rpm` 安装，用 `sudo rpm -U --replacepkgs ./loushang-0.1.0-1.fc43.x86_64.rpm` 同版本重装。卸载用 `sudo dnf remove --no-autoremove loushang`。
 - **Windows** 同一格式重复运行安装器，MSI 可在提升权限的终端用 `msiexec /i loushang-0.1.0-x64.msi REINSTALL=ALL REINSTALLMODE=amus` 强制刷新同版本文件。NSIS 默认安装到当前用户目录，MSI 默认安装到 Program Files。卸载可在 Windows「已安装的应用」中选择 Loushang，也可对 MSI 使用 `msiexec /x .\loushang-0.1.0-x64.msi`。更换格式前先卸载现有版本，两种安装器均会阻止静默覆盖同一套程序。缺少 WebView2 时安装器会从微软下载。离线机器可先安装[微软 Evergreen Standalone Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download-section)。未签名的 Loushang 安装器可能触发 SmartScreen。
 - **macOS** 用安装器打开 PKG，或执行 `sudo installer -pkg ./loushang-0.1.0-x64.pkg -target /`。同版本重装重复此步骤。应用使用 ad-hoc 签名，PKG 未签名及公证，受 Gatekeeper 与管理策略限制。卸载时先停进程，再删除 `/Applications/loushang-gui.app` 及指向其 `Contents/MacOS` 的 `/usr/local/bin/loushang{,-gui,-web,-mux,-host}` 链接，最后执行 `sudo pkgutil --forget ai.loushang.full`。参见[安装验收](../gui/macos-package.md)。
+
+AppHost 启动时继承当前环境，再补读用户导出的变量。Linux 和 macOS 使用用户的登录 shell，Windows 读取当前用户的环境变量配置。启动进程已经传入的值优先。修改补读的变量后，重启 AppHost 即可重新加载，无需重开 GUI。
 
 从旧 Linux 安装版升级前，先用旧版 `loushang-mux service stop`，并执行
 `systemctl --user disable --now loushang-host.service`。升级移除旧 unit 后执行
