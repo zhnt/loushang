@@ -795,7 +795,6 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         )
     }
     assert reverse_apphost_consumers - optional_execution_consumers - optional_work == {
-        Path('src/loushang/coding/hosted/client_settings.py'),
         # G1: desktop composition over the existing managed lifecycle owners.
         Path('src/loushang/coding/hosted/managed/service.py'),
         Path('src/loushang/coding/hosted/macos_service.py'),

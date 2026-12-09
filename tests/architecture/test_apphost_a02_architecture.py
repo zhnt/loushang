@@ -234,7 +234,6 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
         - legacy_projection_consumers - fixed_work_consumers
     )
     assert expected_consumers == {
-        Path('src/loushang/coding/hosted/client_settings.py'),
         # G1: desktop composition over the existing managed lifecycle owners.
         Path('src/loushang/coding/hosted/managed/service.py'),
         Path('src/loushang/coding/hosted/macos_service.py'),

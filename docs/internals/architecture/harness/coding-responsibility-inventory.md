@@ -534,7 +534,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 
 | [app_tunnel.py](../../../../src/loushang/coding/hosted/tunnel.py) | C02 | — | M | 托管凭据产品政策；通用凭据存储复用AppHost | — | 64 | ecfdc75a5acc |
 | [workspace_catalog.py](../../../../src/loushang/coding/hosted/workspace_catalog.py) | C02 | — | M | A202完整集合协调归原AppHost；保实际类、旧store/Windows构造、open政策和薄回复 | — | 196 | 2ac5257fa7ce |
-| [client_settings.py](../../../../src/loushang/coding/hosted/client_settings.py) | C02 | — | M | A203完整共享连接流程归原AppHost；保请求分派/平台/临时工作区政策和五公开reexports | — | 66 | 55b7f88d0fd5 |
+| `client_settings.py`（旧入口已移除，现由[共享组件](../../../../src/loushang/apphost/client_preferences.py)负责） | C02 | — | M | A203完整共享连接流程归原AppHost；保请求分派/平台/临时工作区政策和五公开reexports | — | 66 | 55b7f88d0fd5 |
 | [cli/mux_service.py](../../../../src/loushang/coding/cli/mux_service.py) | C11 | — | M | systemd/journalctl CLI入口；平台控制与通知寿命待处置 | — | 171 | 7f8f0df7a90b |
 
 | `hosted_execution_goal.py`（已删除） | C02 | — | M | [Coding 执行绑定](../../../../src/loushang/coding/hosted/execution.py)直接接入[原 AppHost Goal 执行](../../../../src/loushang/apphost/integrations/session_control.py)。产品仍提供 Goal 构造错误类型。未计入 C07 迁移收益 | — | 119 | 93552456d292 |
@@ -544,7 +544,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [hosted_models.py](../../../../src/loushang/coding/hosted/models.py) | C02 | — | M | 上游 PR #900 新增的托管 Goal/模型/用户选择产品接入；未计入 C07 迁移收益 | — | 53 | b1e9ec024858 |
 | [hosted_session_goal.py](../../../../src/loushang/coding/hosted/session_goal.py) | C02 | — | M | 上游 PR #900 新增的托管 Goal/模型/用户选择产品接入；未计入 C07 迁移收益 | — | 261 | e07db9c02940 |
 | [hosted_user_choice.py](../../../../src/loushang/apphost/integrations/user_choice.py) | C02 | — | M | 上游 PR #900 新增的托管 Goal/模型/用户选择产品接入；未计入 C07 迁移收益 | — | 255 | 097763d27d2e |
-| [workspace_inspection.py](../../../../src/loushang/coding/workspace/inspection.py) | C06 | — | M | 上游 PR #900 新增的工作区检查与预览产品策略；未计入 C07 迁移收益 | — | 196 | 72ccd23a1e93 |
+| `workspace_inspection.py`（旧入口已移除，现由[共享组件](../../../../src/loushang/harness/workspace/inspection.py)负责） | C06 | — | M | 上游 PR #900 新增的工作区检查与预览产品策略；未计入 C07 迁移收益 | — | 196 | 72ccd23a1e93 |
 
 ## 当前分组计量与剩余处置
 
