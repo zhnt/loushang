@@ -18,7 +18,6 @@ CLI_TOGGLES = Path("src/loushang/harness/cli/resource_toggles.py")
 CLI_PROFILE = Path("src/loushang/harness/cli/profile.py")
 CODING_BINDING = Path("src/loushang/coding/plugin_manager/binding.py")
 CODING_COMPATIBILITY = Path("src/loushang/harness/package_product/_coding_plugin_enablement.py")
-CODING_BOOTSTRAP = Path('src/loushang/coding/composition/bootstrap.py')
 CODING_CONTINUITY = Path('src/loushang/coding/composition/continuity.py')
 INSTALLED_CONTINUITY = Path(
     "src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py"
@@ -278,15 +277,15 @@ def test_plc9a1_documents_and_tests_the_compatibility_floor() -> None:
 
 def test_plc9a1_all_durable_coding_callers_bind_the_fence() -> None:
     binding = _source(CODING_BINDING)
-    bootstrap = _source(CODING_BOOTSTRAP)
+    bootstrap = _source(Path("src/loushang/harness/session/bootstrap_construction.py"))
     continuity = _source(CODING_CONTINUITY)
-    managed = _source(CODING_BOOTSTRAP.with_name("managed_plugin_preparation.py"))
     lifetime = _source(Path("src/loushang/harness/continuity/_binding_lifetime.py"))
 
     assert "bind_coding_plugin_enablement_compatibility(" in binding
-    assert "session_plugin_lifecycle_layout(session_manager)" in bootstrap
-    assert "resolve=resolve_coding_plugin_lifecycle_state_layout" in managed
+    assert "self.session_manager, resolve=resolve_coding_plugin_lifecycle_state_layout" in bootstrap
+    assert "self._plugin_lifecycle_layout(), self.services.settings_manager" in bootstrap
     assert "bind_coding_plugin_enablement_compatibility(" in bootstrap
+    assert "self._plugin_lifecycle_layout(), product_runtime, session_id=self.session_id" in bootstrap
     assert "await bind_configured_continuity(" in continuity
     assert "hold_installed_continuity_runtime(" not in continuity
     installed = _source(INSTALLED_CONTINUITY)

@@ -216,6 +216,9 @@ if TYPE_CHECKING:
         DelegatedExecutionProfile,
         WorkspaceLeasePort,
     )
+    from loushang.harness.package_product._coding_package_layout import (
+        CodingPluginLifecycleStateLayout,
+    )
     from loushang.harness.permissions import PermissionProfileSnapshot
     from loushang.harness.policy import PolicyEvaluator
     from loushang.harness.resource_catalog._loader_inputs import (
@@ -2061,10 +2064,6 @@ class _CatalogSeedSource(_DirectSessionBasePreparation, _WorkspaceToolBase, Prot
 
 
 
-class _StartupEnablementCompatibility(Protocol):
-    def reconcile(self) -> None: ...
-
-
 _CatalogSeedSourceT = TypeVar("_CatalogSeedSourceT", bound=_CatalogSeedSource)
 
 
@@ -2579,14 +2578,12 @@ class _PreparedWorkspaceBase(Protocol[_WorkspaceAssemblyCo]):
 class CatalogCapabilityStartup(Generic[_StartupConfigurationT]):
     """Configure selected capabilities using the original Catalog's state roots."""
 
-    persistent_root: Callable[[], Path]
     temporary_prefix: str
     private_plugin_id: str
     private_directory: str
     private_capability_label: str
     configure_private: Callable[[str, Path], _StartupConfigurationT]
     legacy_private_path: Path
-    prepare_fenced_private_root: Callable[[PackageProductRuntimeBindingV1], Path]
 
 
 _CatalogPluginCapabilityT = TypeVar("_CatalogPluginCapabilityT")
@@ -2720,7 +2717,6 @@ class LegacyCatalogPreparation(Generic[_StartupRequestT]):
     default_revision: str
     make_request: _ManagedRequestFactory[_StartupRequestT]
     management_disabled: Callable[[Exception], bool]
-    open_compatibility: Callable[[], _StartupEnablementCompatibility | None]
 
 
 @dataclass(slots=True, kw_only=True)
@@ -2792,6 +2788,22 @@ class SessionStartupCustody(
     def base_assembly(self) -> _CatalogSeedSourceT | None:
         return self.managed.primary if self.managed is not None else None
 
+    def _persistent_capability_root(self) -> Path:
+        from loushang.harness.approval._plugin_resume_parents import (
+            _coding_capability_plugin_state_root,
+        )
+
+        return _coding_capability_plugin_state_root(self.session_manager, session_id=self.session_id)
+
+    def _plugin_lifecycle_layout(self) -> CodingPluginLifecycleStateLayout:
+        from loushang.harness.package_product._coding_package_layout import (
+            resolve_coding_plugin_lifecycle_state_layout,
+        )
+
+        return resolve_session_plugin_lifecycle_layout(
+            self.session_manager, resolve=resolve_coding_plugin_lifecycle_state_layout,
+        )
+
     def _prepare_capability_roots(self, plugin_ids: Collection[str], *, fenced: bool) -> Path:
         roots = self.capability_startup
         prefix = roots.temporary_prefix + ("product-" if fenced else "")
@@ -2803,7 +2815,7 @@ class SessionStartupCustody(
                 if not persistent and roots.private_plugin_id in plugin_ids
                 else None
             ),
-            persistent_root=roots.persistent_root,
+            persistent_root=self._persistent_capability_root,
         )
 
     def _configure_startup_capabilities(
@@ -2827,7 +2839,13 @@ class SessionStartupCustody(
             elif product_runtime is None:
                 private_root = state_root / profile.legacy_private_path
             else:
-                private_root = profile.prepare_fenced_private_root(product_runtime)
+                from loushang.harness.package_product._coding_private_installation import (
+                    prepare_coding_product_arch_private_data_root,
+                )
+
+                private_root = prepare_coding_product_arch_private_data_root(
+                    self._plugin_lifecycle_layout(), product_runtime, session_id=self.session_id,
+                )
             configurations[private_id] = profile.configure_private(cwd, private_root)
         return configurations
 
@@ -3021,7 +3039,6 @@ class SessionStartupCustody(
         prepare_capabilities: Callable[
             [ProductPluginPlanSeed | None], _CatalogPreparationT | None
         ] | None,
-        open_compatibility: Callable[[], _StartupEnablementCompatibility | None],
     ) -> ResourceBundle:
         """Settle the selected legacy Plugin plan before staging its Catalog."""
         try:
@@ -3032,7 +3049,13 @@ class SessionStartupCustody(
             composition = self._compile_legacy_composition(
                 receipt, evaluated_at, refresh=False, prepare_capabilities=prepare_capabilities,
             )
-            compatibility = open_compatibility()
+            from loushang.harness.package_product._coding_plugin_enablement import (
+                bind_coding_plugin_enablement_compatibility,
+            )
+
+            compatibility = bind_coding_plugin_enablement_compatibility(
+                self._plugin_lifecycle_layout(), self.services.settings_manager,
+            )
             if compatibility is not None:
                 compatibility.reconcile()
             if composition is not None:
@@ -3448,7 +3471,7 @@ class SessionStartupCustody(
             state_root = custody.prepare_roots(
                 state_prefix=None if self.session_manager.persist else f"{roots.temporary_prefix}{state_directory}-",
                 private_prefix=None,
-                persistent_root=lambda: roots.persistent_root() / state_directory,
+                persistent_root=lambda: self._persistent_capability_root() / state_directory,
             )
             try:
                 configuration = startup.configure_deferred()
@@ -3596,7 +3619,6 @@ class SessionStartupCustody(
                 catalog_authoritative=True,
                 prepare_catalog_bootstrap_projection=partial(
                     self.prepare_legacy_catalog, prepare_capabilities=prepare_capabilities,
-                    open_compatibility=self.legacy.open_compatibility,
                 ),
                 prepare_package_product_catalog_bootstrap_projection=prepare_fenced,
                 package_product_catalog_failure=(

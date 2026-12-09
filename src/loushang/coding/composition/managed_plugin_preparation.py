@@ -23,7 +23,6 @@ from loushang.harness.package_product._coding_package_layout import (
 from loushang.harness.session.bootstrap_construction import (
     ManagedPluginStartup,
     prepare_managed_plugin_startup,
-    resolve_session_plugin_lifecycle_layout,
 )
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     CodingPluginLifecycle,
@@ -43,12 +42,6 @@ ManagedPluginPreparation = ManagedPluginStartup[
     CodingCapabilityPluginCompositionRequest, CodingCapabilityPluginConfig,
     CodingCapabilityPluginCompositionPreparation,
 ]
-
-
-session_plugin_lifecycle_layout = partial(
-    resolve_session_plugin_lifecycle_layout,
-    resolve=resolve_coding_plugin_lifecycle_state_layout,
-)
 
 
 prepare_managed_plugins = partial(

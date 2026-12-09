@@ -42,7 +42,6 @@ from loushang.coding.composition.invocation_profile import (
 )
 from loushang.coding.composition.managed_plugin_preparation import (
     prepare_managed_plugins,
-    session_plugin_lifecycle_layout,
 )
 from loushang.coding.composition.plan import (
     CODING_CAPABILITY_PROFILE,
@@ -133,12 +132,6 @@ from loushang.harness.extensions.context import SessionStartEvent
 from loushang.harness.multiagent import DelegatedExecutionProfile
 from loushang.harness.package_product._coding_package_layout import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout as resolve_ephemeral_coding_plugin_lifecycle_state_layout,
-)
-from loushang.harness.package_product._coding_plugin_enablement import (
-    bind_coding_plugin_enablement_compatibility,
-)
-from loushang.harness.package_product._coding_private_installation import (
-    prepare_coding_product_arch_private_data_root,
 )
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,
@@ -447,8 +440,6 @@ def _create_agent_session(
         materializer_type=PackageMaterializer,
         workspace_witness_type=CodingProductWorkspaceWitnessV1,
     )
-    session_id = startup.session_id
-
     initial_catalog = SessionStartupCustody(
         product_id=CODING_PRODUCT_ID,
         product_label="Coding",
@@ -467,9 +458,6 @@ def _create_agent_session(
                 isinstance(error, CodingCapabilityPluginCompositionError)
                 and error.code == "coding_capability_plugins_management_disabled"
             ),
-            open_compatibility=lambda: bind_coding_plugin_enablement_compatibility(
-                session_plugin_lifecycle_layout(session_manager), workspace_services.settings_manager,
-            ),
         ),
         fenced=FencedCatalogPreparation(
             resources=_FENCED_RESOURCE_COMPILERS,
@@ -480,9 +468,6 @@ def _create_agent_session(
             prepare_primary=prepare_managed_coding_base_plugin_assembly,
         ),
         capability_startup=CatalogCapabilityStartup(
-            persistent_root=partial(
-                _coding_capability_plugin_state_root, session_manager, session_id=session_id,
-            ),
             temporary_prefix="loushang-coding-",
             private_plugin_id="coding.arch.default",
             private_directory="arch-private",
@@ -491,9 +476,6 @@ def _create_agent_session(
                 workspace_root=cwd, private_data_root=root,
             ),
             legacy_private_path=Path("private-data", "coding-arch-default"),
-            prepare_fenced_private_root=lambda runtime: prepare_coding_product_arch_private_data_root(
-                session_plugin_lifecycle_layout(session_manager), runtime, session_id=session_id,
-            ),
         ),
     )
 
