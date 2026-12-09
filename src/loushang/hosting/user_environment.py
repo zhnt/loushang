@@ -8,6 +8,7 @@ import signal
 import subprocess
 import sys
 from contextlib import suppress
+from importlib import import_module
 from pathlib import Path
 from tempfile import TemporaryFile
 
@@ -89,10 +90,9 @@ def _decode_environment(raw: bytes) -> dict[str, str]:
 
 
 def _windows_user_environment() -> dict[str, str]:
-    import winreg
-
     values: dict[str, str] = {}
     try:
+        winreg = import_module("winreg")
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
             for index in range(winreg.QueryInfoKey(key)[1]):
                 name, value, kind = winreg.EnumValue(key, index)
@@ -100,6 +100,6 @@ def _windows_user_environment() -> dict[str, str]:
                     values[name] = winreg.ExpandEnvironmentStrings(value)
                 elif kind == winreg.REG_SZ:
                     values[name] = value
-    except OSError:
+    except (ImportError, OSError):
         return {}
     return values

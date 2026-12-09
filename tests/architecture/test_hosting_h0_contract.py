@@ -54,6 +54,7 @@ OPTIONAL_MANAGED_SERVICE_MODULES = {
     HOSTING_ROOT / "service_handoff.py",
     HOSTING_ROOT / "service_launchd.py",
     HOSTING_ROOT / "service_process.py",
+    HOSTING_ROOT / "user_environment.py",
 }
 FORBIDDEN_PUBLIC_TERMS = {
     "Approval",
