@@ -216,14 +216,10 @@ impl Backend {
                 }
                 shared
             } else {
-                let workspace = if path == TEMPORARY {
-                    None
-                } else {
-                    Some(open_workspace(target, path)?)
-                };
-                let mux = workspace
-                    .as_ref()
-                    .map_or_else(|| TEMPORARY_MUX.into(), workspace_mux_name);
+                // Reused attachments also handle create-chat. Bind the default
+                // Workspace for temporary chats so they have a creation scope.
+                let workspace = open_workspace(target, path)?;
+                let mux = workspace_mux_name(&workspace);
                 let epoch = {
                     let mut counter = self
                         .next_view_epoch
@@ -235,7 +231,7 @@ impl Backend {
                 Arc::new(View::open(
                     identity,
                     path.to_owned(),
-                    workspace,
+                    Some(workspace),
                     mux,
                     epoch,
                 )?)
@@ -711,6 +707,7 @@ fn workspace_mux_name(info: &WorkspaceInfo) -> String {
 }
 
 fn open_workspace(target: AppTarget<'_>, path: &str) -> Result<WorkspaceInfo> {
+    let path = if path == TEMPORARY { "default" } else { path };
     let operation = if workspace_id(path) {
         WorkspaceRequest::Logical {
             action: "open-workspace",
@@ -911,15 +908,10 @@ fn create_chat(backend: &Backend, target: AppTarget<'_>, request: &Value) -> Res
     let command = create_command(&json!({
         "title": title, "continuityId": request["continuityId"],
     }))?;
-    let workspace_path = optional_workspace_path(request)?;
-    let scope = match workspace_path {
-        Some(path) => open_workspace(target, path),
-        None => open_workspace(target, "default"),
-    };
-    let Ok(scope) = scope else {
+    let path = optional_workspace_path(request)?.unwrap_or(TEMPORARY);
+    let Ok(scope) = open_workspace(target, path) else {
         return Ok(json!({"accepted": false}));
     };
-    let path = workspace_path.unwrap_or(TEMPORARY);
     let mux = workspace_mux_name(&scope);
     let result = if let Some(view) = backend.attached_view(target, &mux)? {
         view.control(None, command)?
