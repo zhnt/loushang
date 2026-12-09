@@ -124,21 +124,17 @@ fn web_executable() -> Result<PathBuf> {
     } else {
         "loushang-web"
     };
-    let binary = std::env::current_exe()
+    if let Some(binary) = std::env::var_os("LOUSHANG_GUI_WEB").filter(|path| !path.is_empty()) {
+        return Ok(binary.into());
+    }
+    if tauri::is_dev() {
+        return Ok(Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../web/target/debug")
+            .join(name));
+    }
+    Ok(std::env::current_exe()
         .map_err(|_| SETTINGS_ERROR)?
-        .with_file_name(name);
-    let binary = std::env::var_os("LOUSHANG_GUI_WEB")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            if binary.is_file() {
-                binary
-            } else {
-                Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../web/target/debug")
-                    .join(name)
-            }
-        });
-    Ok(binary)
+        .with_file_name(name))
 }
 
 fn frontend_service_lease(root: &Path) -> Result<rusqlite::Connection> {

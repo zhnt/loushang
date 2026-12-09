@@ -99,9 +99,9 @@ For a frontend-only deployment with a prestarted AppHost, set
 ```
 
 Both development surfaces use the same frontend. Vite proxies browser requests
-to the Rust Web listener on loopback. In native development, `npm run dev`
-builds the listener and browser assets. The tray's Open Web action starts the
-listener on demand.
+to the Rust Web listener on loopback. The Tauri development hook builds the
+listener and browser assets for both `npm run dev` and `npm run tauri -- dev`.
+The tray's Open Web action starts the listener on demand.
 AppHost continues running by default when either frontend exits. Under
 **Settings → Host**, enable **Start and stop AppHost with the desktop app** to
 start the managed local service on desktop launch and stop it on quit.
@@ -265,8 +265,9 @@ gui/src-tauri/target/debug/harness-gui \
   --loushang-mux-name main
 ```
 
-For a debug build, start `npm run dev:web -- --mode desktop` in `gui/` first. Its configured
-WebView URL is `http://localhost:1420`. A standalone packaged build uses the
+When running a debug executable directly, start `npm run dev:desktop` in `gui/`
+first. Its configured WebView URL is `http://localhost:1420`. A standalone
+packaged build uses the
 embedded frontend. With explicit connection arguments, the Host and Mux must
 already exist through the managed management entry. Reconnect attaches the
 original Mux and reads its existing members.

@@ -7,6 +7,7 @@ const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const projectDir = path.resolve(scriptDir, "..", "..");
 const guiDir = path.join(projectDir, "gui");
 const manifest = path.join(guiDir, "src-tauri", "Cargo.toml");
+const webManifest = path.join(guiDir, "web", "Cargo.toml");
 const cargo = rustTool("cargo");
 const rustc = rustTool("rustc");
 const npmEntry = process.env.npm_execpath;
@@ -130,23 +131,23 @@ function prepareDevMux() {
   }
 }
 
-function runNative(command) {
-  const webManifest = path.join(guiDir, "web", "Cargo.toml");
-  const webBinary = process.platform === "win32" ? "loushang-web.exe" : "loushang-web";
-  if (command === "dev") {
-    prepareDevMux();
-    if (!childEnv.LOUSHANG_GUI_WEB) {
-      const target = path.join(guiDir, "web", "target");
-      run(cargo, ["build", "--locked", "--manifest-path", webManifest, "--target-dir", target]);
-      childEnv.LOUSHANG_GUI_WEB = path.join(target, "debug", webBinary);
-    }
-    buildWeb();
+function prepareDevWeb() {
+  if (!childEnv.LOUSHANG_GUI_WEB) {
+    // This is the development binary the Tauri bridge looks up in this checkout.
+    const target = path.join(guiDir, "web", "target");
+    run(cargo, ["build", "--locked", "--manifest-path", webManifest, "--target-dir", target]);
   }
+  buildWeb();
+}
+
+function runNative(command) {
+  if (command === "dev") prepareDevMux();
   if (command === "build") run(cargo, ["build", "--locked", "--manifest-path", webManifest, "--release"]);
   const args = ["exec", "--", "tauri", command];
   if (command === "build") args.push("--no-bundle", "--", "--locked");
   runNpm(args);
   if (command === "build") {
+    const webBinary = process.platform === "win32" ? "loushang-web.exe" : "loushang-web";
     const destination = path.join(guiDir, "src-tauri", "target", "release");
     mkdirSync(destination, { recursive: true });
     copyFileSync(path.join(guiDir, "web", "target", "release", webBinary), path.join(destination, webBinary));
@@ -179,9 +180,11 @@ try {
     check();
   } else if (mode === "check-full") {
     checkFull();
-  } else if (mode === "dev-web") {
+  } else if (mode === "dev-web" || mode === "dev-desktop") {
     prepareDevMux();
-    runNpm(["exec", "--", "vite", ...process.argv.slice(3)]);
+    const desktop = mode === "dev-desktop";
+    if (desktop) prepareDevWeb();
+    runNpm(["exec", "--", "vite", ...(desktop ? ["--mode", "desktop"] : []), ...process.argv.slice(3)]);
   } else if (mode === "dev-native") {
     runNative("dev");
   } else if (mode === "build-native") {
