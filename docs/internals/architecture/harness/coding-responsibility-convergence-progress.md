@@ -1,5 +1,22 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Plugin RPC 与 TUI 直接打开原 fenced 命令客户端（2026-12-09）
+
+提交 `868f05cf3` 将 Desired 命令 SDK 归入 Harness 中已有的 Coding
+插件管理绑定。RPC 和 TUI 直接打开同一个 fenced 客户端，继续使用各自的
+actor、policy revision、工作区见证和围栏。SDK 平面与组件路径由既有加载器
+公开同一对象，保留四个导出的签名、名义归属及全部 pickle 协议。
+
+退出 Coding 命令 SDK 文件 82 行，Coding 兼容声明增加 8 行，Harness
+增加 65 行，系统生产 Python 净减 9 行。Coding 目录内 18,273 行。
+沿用目录外 456 行并保守全计本批 Harness 接收的 65 行产品及兼容绑定，
+Coding 归属 18,794 行，距 10,000 行还有 8,794 行。
+
+相同定向组迁移前后各 87 项通过、5 项跳过、91 项排除。覆盖 CLI 预览与
+说明、RPC 工作区更换拒绝、TUI 以及 fenced SDK 重试与拒绝。早期读端
+试改出现 6 项失败，已撤回后按原组复验。Ruff、旧路径对照、文档与生成
+依赖检查通过。原生 Windows 未复验。
+
 ## Hosted 执行准入与发布复用 AppHost 的绑定（2026-12-09）
 
 前台和受管入口的执行能力准入使用 AppHost 发布对象中的同一个选择器。
