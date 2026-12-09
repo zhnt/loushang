@@ -400,14 +400,14 @@ class _FencedProductPreviewQuery(Generic[_PreviewLayoutT]):
                         disabled_skills=disabled_skills,
                     )
             _, after_revision = self._disabled_skill_settings("plugin_preview_settings_unavailable")
-        gaps = set(preview.evidence_gaps)
-        if settings_revision != after_revision:
-            gaps.add("stale_snapshot")
-        return replace(
-            preview,
-            disabled_skill_settings_revision=settings_revision,
-            evidence_gaps=tuple(sorted(gaps)),
-        )
+            gaps = set(preview.evidence_gaps)
+            if settings_revision != after_revision:
+                gaps.add("stale_snapshot")
+            return replace(
+                preview,
+                disabled_skill_settings_revision=settings_revision,
+                evidence_gaps=tuple(sorted(gaps)),
+            )
 
 
 def project_current_selection_evidence(
