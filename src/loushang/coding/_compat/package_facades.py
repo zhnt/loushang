@@ -606,10 +606,9 @@ PACKAGE_FACADES = {
             (_PACKAGE_PRODUCT + '_coding_worker_installed_native', ('CodingWorkerNativeLaunchMaterialV1',), ()),
             ('loushang.harness.worker.contracts', ('WorkerLaunchIdentityV1', 'WorkerRuntimeBindingV1'), ()),
             ('loushang.harness.worker.journal', ('WorkerAttemptRecordV1',), ()),
-            ('loushang.coding.package.product_worker_receipt', ('CodingWorkerProductReceiptOwner',), ()),
-            ('loushang.coding.package.product_worker_start_gate', ('CodingProductWorkerStartGate',), (
-                '_PAYLOAD_CUSTODY', '_POSIX_PREPARATION',
-            )),
+            ('loushang.coding.package.product_worker_receipt', (
+                'CodingWorkerProductReceiptOwner', 'CodingProductWorkerStartGate',
+            ), ('_PAYLOAD_CUSTODY', '_POSIX_PREPARATION')),
         ),
         postponed_annotations=True,
     ),
