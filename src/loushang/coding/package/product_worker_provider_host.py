@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from loushang.harness.session._worker_provider import (
     CodingWorkerProviderHostError,
     _PreparedWorkerProviderMethods,
-    bind_coding_worker_provider_input_reader,
 )
 
 from .product_worker_capability import CodingProductWorkerCapabilityAuthority
@@ -17,12 +16,6 @@ from .product_worker_provider import (
 )
 from .product_worker_receipt import CodingWorkerProductReceiptOwner
 from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
-
-_read_coding_worker_provider_inputs = bind_coding_worker_provider_input_reader(
-    receipt_owner_types=CodingWorkerBaseCompositionPolicyBinding._base_receipt_owner_types,
-    capability_authority_type=CodingProductWorkerCapabilityAuthority,
-    read_candidate=prepare_coding_selected_worker_provider_candidate,
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,7 +29,9 @@ class CodingPreparedWorkerProvider(
     _provider_error_type = CodingWorkerProviderHostError
     _provider_error_prefix = "coding_worker_provider"
     _provider_fingerprint_namespace = b"loushang.coding-worker-provider-binding/v1\x00"
-    _provider_read_inputs = staticmethod(_read_coding_worker_provider_inputs)
+    _provider_receipt_owner_types = CodingWorkerBaseCompositionPolicyBinding._base_receipt_owner_types
+    _provider_capability_authority_type = CodingProductWorkerCapabilityAuthority
+    _provider_invalid_inputs = "Coding Worker Provider Host inputs are invalid"
     _provider_read_candidate = staticmethod(
         prepare_coding_selected_worker_provider_candidate
     )

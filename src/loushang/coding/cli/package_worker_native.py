@@ -4,10 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from loushang.coding.package.product_runtime import (
-    _FRESH_BOOTSTRAP,
-    _SOURCE_CATALOGS,
-)
+from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
 from loushang.coding.package.product_worker_session_composition import (
     query_coding_product_worker,
 )
@@ -65,7 +62,6 @@ def main(argv: Sequence[str] | None = None) -> int:
 _ACTIONS = bind_posix_candidate_actions(
     _CANDIDATE_OPERATOR,
     opt_in_owner=lambda product: CodingWorkerProductOptInOwner(product),
-    source_catalogs=_SOURCE_CATALOGS,
     release_input=_RELEASE_INPUT,
     query=query_coding_product_worker,
 )

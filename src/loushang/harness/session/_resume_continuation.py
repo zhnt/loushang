@@ -439,7 +439,16 @@ class _ActivationPlanHistory(_ActivationPlanSource, Protocol):
     def pending_activation_record_id(self) -> str | None: ...
 
 
+class _ResumeCompositionHeader(Protocol):
+    @property
+    def product_identity(self) -> str: ...
+    @property
+    def composition(self) -> _ResumeCompositionOrigin | None: ...
+
+
 class _ResumeComparisonHistory(Protocol):
+    @property
+    def header_preview(self) -> _ResumeCompositionHeader: ...
     @property
     def provenance_conflict(self) -> bool: ...
     @property
@@ -450,36 +459,57 @@ class _ResumeComparisonHistory(Protocol):
     def activation_status(self) -> str: ...
 
 
-def compare_resume_composition_evidence(
+def compare_resume_composition(
     history: _ResumeComparisonHistory,
+    current: _ResumeCompositionT,
     *,
-    identity_verified: bool,
-    origin: _ResumeCompositionOrigin | None,
-    candidate_set: str,
-    candidate_fingerprint: str,
-) -> tuple[
-    Literal["same", "changed", "legacy_unknown", "unavailable"],
-    tuple[str, ...],
-    tuple[str, ...],
-]:
-    """Classify bounded transcript evidence in the order required for planning."""
-    if not identity_verified:
-        return "unavailable", (), ("history.identity_unverified",)
-    if history.provenance_conflict:
-        return "unavailable", (), ("history.provenance_conflict",)
-    if history.selected_ancestry_digest is None:
-        return "unavailable", (), ("history.ancestry_invalid",)
-    if history.binding_status in {"unknown_version", "invalid"}:
-        return "unavailable", (), (f"history.binding_{history.binding_status}",)
-    if history.activation_status != "none":
-        return "unavailable", (), (f"history.activation_{history.activation_status}",)
-    if origin is None:
-        return "legacy_unknown", ("composition.origin_unknown",), ()
-    if origin.set_id != candidate_set:
-        return "changed", ("composition.set_changed",), ()
-    if origin.plan_fingerprint != candidate_fingerprint:
-        return "changed", ("composition.definition_changed",), ()
-    return "same", (), ()
+    history_type: type[_ResumeComparisonHistory],
+    composition_type: type[_ResumeCompositionT],
+    resolve: Callable[[str], _ResumeCompositionT],
+    product_id: str,
+    label: str,
+    make_comparison: Callable[..., _PlanComparisonT],
+) -> _PlanComparisonT:
+    """Compare a registered Product choice with bounded read-only history."""
+    if not isinstance(history, history_type):
+        raise TypeError(f"{label} comparison requires a history preview")
+    if not isinstance(current, composition_type) or resolve(current.set_id) != current:
+        raise ValueError(f"{label} comparison requires a canonical current set")
+    header = history.header_preview
+    origin = header.composition
+    candidate_set, candidate_fingerprint = current.set_id, current.fingerprint
+    reason = None
+    if header.product_identity != product_id:
+        reason = "history.identity_unverified"
+    elif history.provenance_conflict:
+        reason = "history.provenance_conflict"
+    elif history.selected_ancestry_digest is None:
+        reason = "history.ancestry_invalid"
+    elif history.binding_status in {"unknown_version", "invalid"}:
+        reason = f"history.binding_{history.binding_status}"
+    elif history.activation_status != "none":
+        reason = f"history.activation_{history.activation_status}"
+
+    status: Literal["same", "changed", "legacy_unknown", "unavailable"]
+    difference_codes: tuple[str, ...] = ()
+    if reason is not None:
+        status = "unavailable"
+    elif origin is None:
+        status, difference_codes = "legacy_unknown", ("composition.origin_unknown",)
+    elif origin.set_id != candidate_set:
+        status, difference_codes = "changed", ("composition.set_changed",)
+    elif origin.plan_fingerprint != candidate_fingerprint:
+        status, difference_codes = "changed", ("composition.definition_changed",)
+    else:
+        status = "same"
+    return make_comparison(
+        status=status,
+        origin=origin,
+        candidate_set_id=candidate_set,
+        candidate_fingerprint=candidate_fingerprint,
+        difference_codes=difference_codes,
+        reason_codes=() if reason is None else (reason,),
+    )
 
 
 class _ActivationPlanIdentity(TypedDict):

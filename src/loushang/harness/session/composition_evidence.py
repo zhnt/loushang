@@ -15,6 +15,7 @@ from typing import (
     Generic,
     Literal,
     Protocol,
+    Self,
     TypeGuard,
     TypeVar,
     cast,
@@ -185,6 +186,19 @@ class _CompositionSetPlanRecord(Generic[_CompositionSetIdT, _CompositionPluginRe
             raise ValueError(f"Unsupported {self._product_label} composition-set plan version")
         object.__setattr__(self, "composition_chain", chain)
         object.__setattr__(self, "plugin_requests", requests)
+
+    @classmethod
+    def resolve_catalog_plan(
+        cls, set_id: str, plans: Mapping[_CompositionSetIdT, Self],
+    ) -> Self:
+        if not isinstance(set_id, str):
+            raise TypeError(f"{cls._product_label} composition set id must be a string")
+        if set_id != set_id.strip():
+            raise ValueError(f"Unsupported {cls._product_label} composition set: {set_id!r}")
+        try:
+            return plans[cast(_CompositionSetIdT, set_id)]
+        except KeyError as exc:
+            raise ValueError(f"Unsupported {cls._product_label} composition set: {set_id!r}") from exc
 
     @property
     def fingerprint(self) -> str:

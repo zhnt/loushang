@@ -32,7 +32,6 @@ from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJourn
 
 open_coding_product_worker_status_reader = partial(
     open_fenced_product_worker_reader,
-    layout_type=CodingPluginLifecycleStateLayout,
     journal=CodingWorkerOptInJournal,
 )
 

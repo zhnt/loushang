@@ -314,6 +314,7 @@ class FencedProductSourceCatalogs(Generic[_SourceLayoutT, WindowsRecordT, Legacy
     max_transport_bytes: int
     product_label: str
     identity_prefix: str
+    layout_type: type[_SourceLayoutT]
     resolve_epoch: Callable[[_SourceLayoutT], LegacyProductEpochLayout]
     read_legacy_acceptance: Callable[..., LegacyAcceptanceT | None]
 
@@ -1175,7 +1176,6 @@ _ManifestPreviewT = TypeVar("_ManifestPreviewT", bound=_FencedProductManifestCus
 def open_fenced_product_manifest_reader(
     lifecycle: _SourceLayoutT,
     *,
-    layout_type: type[_SourceLayoutT],
     workspace_guard: Callable[[], None] | None,
     source_catalogs: FencedProductSourceCatalogs[_SourceLayoutT, WindowsRecordT, LegacyAcceptanceT],
     include_worker_candidates: bool,
@@ -1185,7 +1185,7 @@ def open_fenced_product_manifest_reader(
     if workspace_guard is not None:
         workspace_guard()
     _require_product_layout(
-        lifecycle, layout_type=layout_type, label=f"{source_catalogs.product_label} Plugin",
+        lifecycle, layout_type=source_catalogs.layout_type, label=f"{source_catalogs.product_label} Plugin",
     )
     epoch = source_catalogs.resolve_epoch(lifecycle)
     scope_id = lifecycle.scope_id
@@ -1219,13 +1219,11 @@ def open_fenced_product_manifest_reader(
 def open_fenced_product_settlement_reader(
     lifecycle: _SourceLayoutT,
     *,
-    layout_type: type[_SourceLayoutT],
     source_catalogs: FencedProductSourceCatalogs[_SourceLayoutT, WindowsRecordT, LegacyAcceptanceT],
 ) -> _FencedProductManifestCustody:
     """Open the original read-only manifest lease for local adoption settlement."""
     return open_fenced_product_manifest_reader(
         lifecycle,
-        layout_type=layout_type,
         workspace_guard=None,
         source_catalogs=source_catalogs,
         include_worker_candidates=False,
@@ -1235,15 +1233,13 @@ def open_fenced_product_settlement_reader(
 
 def open_fenced_product_worker_reader(
     lifecycle: _SourceLayoutT,
-    *,
-    layout_type: type[_SourceLayoutT],
     source_catalogs: FencedProductSourceCatalogs[_SourceLayoutT, WindowsRecordT, LegacyAcceptanceT],
+    *,
     journal: Callable[..., _ReadOnlyOptIn[_OptInDecisionT]],
 ) -> FencedProductManifestPreview[_SelectedWorkerEvidence, _OptInDecisionT]:
     """Hold selected Worker and opt-in evidence under the same read-only epoch."""
     return open_fenced_product_manifest_reader(
         lifecycle,
-        layout_type=layout_type,
         workspace_guard=None,
         source_catalogs=source_catalogs,
         include_worker_candidates=True,
@@ -1258,7 +1254,6 @@ def bind_fenced_product_session_owner(
     epoch_runtime: _FencedRuntime,
     state: _FencedSessionState,
     *,
-    layout_type: type[_SourceLayoutT],
     state_type: type[_FencedSessionState],
     bind_owner: Callable[[_ProductSessionOwner], _ApplicationRuntimeT],
     workspace: Path,
@@ -1274,7 +1269,7 @@ def bind_fenced_product_session_owner(
     """Validate one fenced workspace and transfer its admitted Session owner."""
     product_label = source_catalogs.product_label
     _require_product_open_inputs(
-        lifecycle, epoch_runtime, layout_type=layout_type, product_label=product_label,
+        lifecycle, epoch_runtime, layout_type=source_catalogs.layout_type, product_label=product_label,
     )
     if not isinstance(state, state_type):
         raise TypeError(f"{product_label} Package Product state owners are required")
@@ -1840,7 +1835,6 @@ _FencedApplicationStateT = TypeVar("_FencedApplicationStateT", bound=_FencedSess
 def bind_fenced_application_opening(
     *,
     source_catalogs: FencedProductSourceCatalogs[_SourceLayoutT, WindowsRecordT, LegacyAcceptanceT],
-    layout_type: type[_SourceLayoutT],
     state_type: type[_FencedApplicationStateT],
     open_state: _OpenFencedApplicationState[_SourceLayoutT, _FencedApplicationStateT],
     bind_owner: Callable[[_ProductSessionOwner], _ApplicationRuntimeT],
@@ -1856,7 +1850,7 @@ def bind_fenced_application_opening(
         resolve_layout=source_catalogs.resolve_epoch, open_state=open_state,
         bind_runtime=partial(
             bind_fenced_product_session_owner,
-            layout_type=layout_type, state_type=state_type, bind_owner=bind_owner,
+            state_type=state_type, bind_owner=bind_owner,
             workspace_scope=workspace_scope, source_catalogs=source_catalogs,
             actor_id=actor_id, desired_policy_revision=desired_policy_revision,
         ),
