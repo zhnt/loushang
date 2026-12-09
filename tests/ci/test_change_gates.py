@@ -167,7 +167,7 @@ class ScopeTests(unittest.TestCase):
 
     def test_existing_cross_package_support_paths_keep_their_owner(self):
         self.assertIn(
-            "harness", self.selected("src/loushang/coding/hosted/_worker_canary.py")
+            "harness", self.selected("src/loushang/foundation/runtime_scope.py")
         )
         self.assertIn(
             "appservice", self.selected("src/loushang/coding/hosted/service_adapter.py")
