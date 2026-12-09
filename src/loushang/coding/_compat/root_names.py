@@ -20,7 +20,6 @@ NAMES = {
     'loushang.coding._resume_cleanup': 'loushang.coding.resume._cleanup',
     'loushang.coding._tool_authority': 'loushang.coding.resources.tool_authority',
     'loushang.coding.agent_invocation': 'loushang.coding.adapters.agent_invocation',
-    'loushang.coding.app_tunnel': 'loushang.coding.hosted.tunnel',
     'loushang.coding.apphost_canary': 'loushang.coding.hosted.canary',
     'loushang.coding.appservice_adapter': 'loushang.coding.hosted.service_adapter',
     'loushang.coding.bootstrap': 'loushang.coding.composition.bootstrap',

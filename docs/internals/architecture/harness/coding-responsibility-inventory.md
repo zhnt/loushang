@@ -532,7 +532,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [_worker_preparation_inputs.py](../../../../src/loushang/coding/package/product_worker_session_composition.py) | C07 | — | M | Worker准备的Coding准入与配置；剩余须按场景复核 | — | 348 | 290a23d3566b |
 | [managed_service.py](../../../../src/loushang/coding/hosted/managed/service.py) | C02 | — | B | A156完整准入/控制/清理归原AppHost；保身份、时限、延迟factory及公开错误薄适配 | — | 75 | f2c519480049 |
 
-| [app_tunnel.py](../../../../src/loushang/coding/hosted/tunnel.py) | C02 | — | M | 托管凭据产品政策；通用凭据存储复用AppHost | — | 64 | ecfdc75a5acc |
+| `app_tunnel.py` | C02 | — | M | 托管凭据产品政策；通用凭据存储复用AppHost | — | 64 | ecfdc75a5acc |
 | [workspace_catalog.py](../../../../src/loushang/coding/hosted/workspace_catalog.py) | C02 | — | M | A202完整集合协调归原AppHost；保实际类、旧store/Windows构造、open政策和薄回复 | — | 196 | 2ac5257fa7ce |
 | `client_settings.py`（旧入口已移除，现由[共享组件](../../../../src/loushang/apphost/client_preferences.py)负责） | C02 | — | M | A203完整共享连接流程归原AppHost；保请求分派/平台/临时工作区政策和五公开reexports | — | 66 | 55b7f88d0fd5 |
 | [cli/mux_service.py](../../../../src/loushang/coding/cli/mux_service.py) | C11 | — | M | systemd/journalctl CLI入口；平台控制与通知寿命待处置 | — | 171 | 7f8f0df7a90b |
