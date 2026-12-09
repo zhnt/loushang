@@ -31,7 +31,7 @@ def _load_query():
 _ACTIONS = bind_coding_posix_candidate_actions(_CANDIDATE_OPERATOR, load_query=_load_query)
 
 main = _CANDIDATE_OPERATOR.bind_coding_command(
-    resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
+    resolve_layout=lambda workspace: resolve_coding_plugin_lifecycle_state_layout(workspace),
     product_bootstrap=_FRESH_BOOTSTRAP,
     read_actions=lambda: _ACTIONS,
 )
