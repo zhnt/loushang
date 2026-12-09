@@ -408,9 +408,14 @@ def _create_agent_session(
         ),
         factory=package_product_runtime_factory,
         worker_plugin_id=worker_candidate_plugin_id, worker_query_tool=worker_query_turn_tool,
-        platform=sys.platform, no_tools=no_tools, legacy_materializer=package_materializer,
+        platform=sys.platform, legacy_materializer=package_materializer,
         custom_composition=initial_resource_catalog_product_composition_assembly,
-        allowed_tools=allowed_tool_names,
+        agent_inputs=CatalogSessionAgentInputs(
+            extension_flag_values=extension_flag_values, explicit_system_prompt=system_prompt,
+            model=model, use_default_model=use_default_model, thinking_level=thinking_level,
+            allowed_tool_names=allowed_tool_names, active_tool_names=active_tool_names,
+            no_tools=no_tools, stream_fn=stream_fn, agent_factory=agent_factory,
+        ),
     )
 
     def load_subagent_profile(host: HostEnvironment):
@@ -431,7 +436,7 @@ def _create_agent_session(
         lsp_definitions=lsp_definitions, lsp_baseline_environment=lsp_baseline_environment,
         lsp_reader_override=lsp_read_text,
         workspace_reader_error="Coding LSP reads only through harness.workspace",
-        registry=tool_registry, tools=tools, allowed_tools=allowed_tool_names,
+        registry=tool_registry, tools=tools,
         append_system_prompt=append_system_prompt,
         load_subagents=load_subagent_profile if enable_multiagent else None,
         materializer_type=PackageMaterializer,
@@ -524,12 +529,6 @@ def _create_agent_session(
 
     result = initial_catalog.construct_startup(
         _CODING_AGENT_PRODUCT_CONSTRUCTION,
-        agent_inputs=CatalogSessionAgentInputs(
-            extension_flag_values=extension_flag_values, explicit_system_prompt=system_prompt,
-            model=model, use_default_model=use_default_model, thinking_level=thinking_level,
-            allowed_tool_names=allowed_tool_names, active_tool_names=active_tool_names,
-            no_tools=no_tools, stream_fn=stream_fn, agent_factory=agent_factory,
-        ),
         workspace=workspace_profile,
         deferred=DeferredCatalogPlugin(
             generation=CodingDeferredLspGeneration,

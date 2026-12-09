@@ -1855,7 +1855,7 @@ class ManagedPrimaryPreparation(
 
 
 def prepare_managed_plugin_startup(
-    startup: CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object, _CatalogTranscriptT, _StartupCompositionT],
+    startup: CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object, _CatalogTranscriptT, _StartupCompositionT, Any],
     clock: Callable[[], int],
     *,
     resolve_persistent_layout: _ResolvePersistentPluginLayout[_LayoutT],
@@ -2211,6 +2211,20 @@ class _OrdinaryWorkerStartup:
 _CatalogTranscriptT = TypeVar("_CatalogTranscriptT", bound="_CatalogStartupSession")
 
 
+class CatalogSessionAgentInputs(TypedDict, Generic[AgentT]):
+    extension_flag_values: ExtensionFlagValues | None
+    explicit_system_prompt: str | None
+    model: Model | ModelSelection | None
+    use_default_model: bool
+    thinking_level: object | None
+    allowed_tool_names: list[str] | ToolSelection | None
+    active_tool_names: list[str] | None
+    no_tools: NoToolsMode | bool | None
+    stream_fn: Callable[..., object] | None
+    agent_factory: Callable[..., AgentT]
+
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class StartupWorkspaceAuthority:
     """Use the same authority for Package admission and the prepared session."""
@@ -2223,7 +2237,7 @@ class StartupWorkspaceAuthority:
 
 @dataclass(frozen=True, slots=True)
 class CatalogWorkspaceStartup(
-    Generic[_CatalogPolicyT, _MaterializerT, _WorkspaceConfigurationCo, _CatalogTranscriptT, _StartupCompositionT],
+    Generic[_CatalogPolicyT, _MaterializerT, _WorkspaceConfigurationCo, _CatalogTranscriptT, _StartupCompositionT, AgentT],
 ):
     """Inputs selected from one workspace and transcript observation."""
 
@@ -2247,6 +2261,7 @@ class CatalogWorkspaceStartup(
     services: BootstrapServices = field(repr=False)
     workspace_witness: ProductWorkspaceWitness | None = field(repr=False)
     authority: StartupWorkspaceAuthority = field(repr=False)
+    agent_inputs: CatalogSessionAgentInputs[AgentT] = field(repr=False)
 
     @property
     def plugin_resume_parents(self) -> object | None:
@@ -2300,7 +2315,7 @@ _StartupInvocationT = TypeVar("_StartupInvocationT", bound=_StartupInvocationPro
 
 @dataclass(frozen=True, slots=True)
 class AdmittedWorkspaceStartup(
-    Generic[_CatalogPolicyT, _MaterializerT, _StartupCompositionT, _StartupInvocationT, _CatalogTranscriptT],
+    Generic[_CatalogPolicyT, _MaterializerT, _StartupCompositionT, _StartupInvocationT, _CatalogTranscriptT, AgentT],
 ):
     packages: PackageStartupSelection[_CatalogPolicyT, _MaterializerT]
     composition: _StartupCompositionT
@@ -2314,6 +2329,7 @@ class AdmittedWorkspaceStartup(
     resume: _ResumeStartupParticipation | None = field(repr=False)
     composition_evidence: CompositionStartupEvidence
     authority: StartupWorkspaceAuthority = field(repr=False)
+    agent_inputs: CatalogSessionAgentInputs[AgentT] = field(repr=False)
 
     def prepare_workspace(
         self,
@@ -2328,14 +2344,13 @@ class AdmittedWorkspaceStartup(
         workspace_reader_error: str,
         registry: WorkspaceToolRegistry | None,
         tools: list[ToolDefinition] | None,
-        allowed_tools: Sequence[str] | ToolSelection | None,
         append_system_prompt: Sequence[str] | None,
         load_subagents: Callable[
             [HostEnvironment], tuple[AgentTypeRegistry, Callable[[AgentTypeRegistry], str]]
         ] | None,
         materializer_type: type[_MaterializerT],
         workspace_witness_type: type[ProductWorkspaceWitness],
-    ) -> CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, _ConfigurationT, _CatalogTranscriptT, _StartupCompositionT]:
+    ) -> CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, _ConfigurationT, _CatalogTranscriptT, _StartupCompositionT, AgentT]:
         """Prepare the workspace from the same admission that selected its Package route."""
         from loushang.harness.session.product_composition_assembly import (
             BasePluginContributionSelection,
@@ -2372,7 +2387,8 @@ class AdmittedWorkspaceStartup(
             reader_override=lsp_reader_override, workspace_reader_error=workspace_reader_error,
         )
         startup_tools = prepare_root_session_startup_tools(
-            registry=registry, tools=tools, allowed_tools=allowed_tools, no_tools=self.no_tools,
+            registry=registry, tools=tools, allowed_tools=self.agent_inputs["allowed_tool_names"],
+            no_tools=self.no_tools,
             capability_plugins_enabled=bool(capabilities.enabled),
             append_system_prompt=append_system_prompt,
             load_subagents=partial(load_subagents, self.host) if load_subagents is not None else None,
@@ -2392,7 +2408,7 @@ class AdmittedWorkspaceStartup(
             None if self.invocation is None else self.invocation.include_configured_resource_plugins,
             startup_tools,
             materializer, session_id, self.host, self.kernel_prompt,
-            resume, session, self.services, workspace_witness, self.authority,
+            resume, session, self.services, workspace_witness, self.authority, self.agent_inputs,
         )
 
 
@@ -2470,18 +2486,17 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
         worker_plugin_id: str | None,
         worker_query_tool: bool,
         platform: str,
-        no_tools: NoToolsMode | bool | None,
+        agent_inputs: CatalogSessionAgentInputs[AgentT],
         legacy_materializer: _MaterializerT | None,
         custom_composition: ProductCompositionAssemblyRequest | None,
-        allowed_tools: Sequence[str] | ToolSelection | None,
     ) -> AdmittedWorkspaceStartup[
-        _CatalogPolicyT, _MaterializerT, _StartupCompositionT, _StartupInvocationT, _CatalogTranscriptT,
+        _CatalogPolicyT, _MaterializerT, _StartupCompositionT, _StartupInvocationT, _CatalogTranscriptT, AgentT,
     ]:
         """Resolve the workspace and admit the Package route before Plugin preparation."""
         verify_startup(worker_plugin_id is not None)
         self._require_catalog_request_shape(custom_composition)
         policy = source_policy()
-        tools_mode = normalize_no_tools(no_tools)
+        tools_mode = normalize_no_tools(agent_inputs["no_tools"])
         composition, workspace_services = self.composition_evidence.prepare_workspace_startup_choice(
             transcript, read_composition, explicit=composition_explicit, resolve=resolve_composition,
             services=services, load_services=load_services, infer_current=infer_current,
@@ -2515,7 +2530,7 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
         ):
             raise self.legacy_conflict()
         require_delegated_startup_authority(
-            authority.delegated_execution_profile, allowed_tools, authority.approval_resolver,
+            authority.delegated_execution_profile, agent_inputs["allowed_tool_names"], authority.approval_resolver,
         )
         settings = workspace_services.settings_manager.get_settings()
         legacy_disabled: frozenset[str] = frozenset()
@@ -2532,7 +2547,7 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
         )
         return AdmittedWorkspaceStartup(
             packages, composition, invocation, workspace_services, host, tools_mode, kernel_prompt, mounts,
-            transcript, resume, self.composition_evidence, authority,
+            transcript, resume, self.composition_evidence, authority, agent_inputs,
         )
 
 
@@ -2712,19 +2727,6 @@ class _RootWorkspaceLeaseFactory(Protocol):
     def __call__(self, *, cwd: str, exec_service: ExecService | None) -> WorkspaceLeasePort: ...
 
 
-class CatalogSessionAgentInputs(TypedDict, Generic[AgentT]):
-    extension_flag_values: ExtensionFlagValues | None
-    explicit_system_prompt: str | None
-    model: Model | ModelSelection | None
-    use_default_model: bool
-    thinking_level: object | None
-    allowed_tool_names: list[str] | ToolSelection | None
-    active_tool_names: list[str] | None
-    no_tools: NoToolsMode | bool | None
-    stream_fn: Callable[..., object] | None
-    agent_factory: Callable[..., AgentT]
-
-
 class _CatalogSessionArguments(TypedDict):
     """Session inputs derived from the original Catalog and workspace owners."""
 
@@ -2760,7 +2762,7 @@ class SessionStartupCustody(
         _CatalogPreparationT, _CatalogPolicyT, _CatalogBaseT, _CatalogDataT,
         _CatalogSeedSourceT, _LegacyCatalogBaseT,
         _StartupRequestT, _StartupConfigurationT, _MaterializerT,
-        _CatalogTranscriptT, _StartupCompositionT,
+        _CatalogTranscriptT, _StartupCompositionT, AgentT,
     ],
 ):
     """Hand prepared Catalog and Plugin owners to one original Session."""
@@ -2770,7 +2772,7 @@ class SessionStartupCustody(
     host_boot_id: str = _SESSION_PLUGIN_HOST_BOOT_ID
     admission_failure: type[ResourceCatalogAdmissionError]
     workspace_startup: CatalogWorkspaceStartup[
-        _CatalogPolicyT, _MaterializerT, _StartupConfigurationT, _CatalogTranscriptT, _StartupCompositionT,
+        _CatalogPolicyT, _MaterializerT, _StartupConfigurationT, _CatalogTranscriptT, _StartupCompositionT, AgentT,
     ] = field(repr=False)
     exact_tool_names: frozenset[str]
     disabled_source_policy: _CatalogPolicyT
@@ -2782,7 +2784,7 @@ class SessionStartupCustody(
     ]
     legacy: LegacyCatalogPreparation[_StartupRequestT]
     prepare_managed: Callable[
-        [CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object, _CatalogTranscriptT, _StartupCompositionT], Callable[[], int]],
+        [CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object, _CatalogTranscriptT, _StartupCompositionT, AgentT], Callable[[], int]],
         _ManagedCatalogStartup[
             _CatalogSeedSourceT, _StartupRequestT, _StartupConfigurationT, _CatalogPreparationT,
         ] | None,
@@ -3280,7 +3282,6 @@ class SessionStartupCustody(
         workspace_profile: CatalogWorkspaceSessionProfile[
             _ProductBaseAssemblyT, _CatalogTranscriptT, _CatalogWorkerT, _CatalogWorkerToolT, _StartupSessionT,
         ],
-        agent_inputs: CatalogSessionAgentInputs[AgentT],
         finish: Callable[[_StartupSessionT, CapabilityBundleProviderBinding], None],
     ) -> Callable[
         [StagedResourceCompositionCandidate, LegacySideQuestionBinding | None, AgentT,
@@ -3292,6 +3293,7 @@ class SessionStartupCustody(
         """Combine the configured Agent and the staged Catalog on their original owners."""
         manager = self.session_manager
         authority = self.workspace_startup.authority
+        agent_inputs = self.workspace_startup.agent_inputs
         allowed_tools = agent_inputs["allowed_tool_names"]
         requested_active_tools = agent_inputs["active_tool_names"]
         has_model_override = agent_inputs["model"] is not None
@@ -3608,7 +3610,6 @@ class SessionStartupCustody(
         self,
         construction: AgentProductConstructionBinding[AgentT, _StartupSessionT, StandardExtensionT],
         *,
-        agent_inputs: CatalogSessionAgentInputs[AgentT],
         workspace: CatalogWorkspaceSessionProfile[
             _ProductBaseAssemblyT, _CatalogTranscriptT, _CatalogWorkerT, _CatalogWorkerToolT, _StartupSessionT,
         ],
@@ -3623,7 +3624,7 @@ class SessionStartupCustody(
     ) -> AgentProductConstructionResult[_StartupSessionT, StandardExtensionT]:
         """Construct and publish through this Catalog's original rollback custody."""
         session_factory = self.bind_catalog_workspace_session(
-            workspace_profile=workspace, agent_inputs=agent_inputs,
+            workspace_profile=workspace,
             finish=partial(self.install_deferred_workspace_plugin, deferred=deferred),
         )
         startup = self.workspace_startup
@@ -3646,7 +3647,7 @@ class SessionStartupCustody(
             )
 
             return construct(
-                **agent_inputs,
+                **startup.agent_inputs,
                 session_factory=session_factory,
                 session_id=self.session_id,
                 package_product_workspace=session_manager.package_product_workspace(),
