@@ -14,6 +14,7 @@ from base64 import urlsafe_b64encode
 from collections.abc import AsyncIterator
 from contextlib import contextmanager, redirect_stdout, suppress
 from dataclasses import replace
+from functools import partial
 from hashlib import sha256
 from importlib.metadata import version
 from io import StringIO
@@ -22,6 +23,19 @@ from types import SimpleNamespace
 from typing import Literal, cast
 
 import pytest
+from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
+from loushang.coding.package.external_data_wheel import (
+    CodingExternalDataWheelCatalog,
+    CodingExternalDataWheelError,
+)
+from loushang.coding.package.pre_b_snapshot import (
+    _FRESH_BOOTSTRAP,
+)
+from loushang.coding.plugin_manager.lifecycle import (
+    CodingPluginLifecycleStateLayout,
+    resolve_coding_plugin_lifecycle_state_layout,
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
 
 from loushang.ai.api_registry import get_default_api_registry
 from loushang.ai.json_codec import serialize_message
@@ -32,15 +46,7 @@ from loushang.coding.cli.application import run_cli
 from loushang.coding.cli.package_repair import main as package_repair_main
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
 from loushang.coding.package import product_repair as repair_sdk
-from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-from loushang.coding.package.external_data_wheel import (
-    CodingExternalDataWheelCatalog,
-    CodingExternalDataWheelError,
-)
 from loushang.coding.package.management_binding import _ProductCliOwner
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-)
 from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner,
 )
@@ -51,8 +57,7 @@ from loushang.coding.package.product_runtime import (
     open_coding_fenced_product_application_owner,
 )
 from loushang.coding.plugin_manager.binding import (
-    build_coding_plugin_management_cli_binding,
-    build_coding_plugin_management_cli_read_binding,
+    CODING_WORKSPACE_PLUGIN_MANAGEMENT,
 )
 from loushang.coding.plugin_manager.command_sdk import (
     CodingPluginManagementCommandClientV1,
@@ -61,11 +66,6 @@ from loushang.coding.plugin_manager.command_sdk import (
 )
 from loushang.coding.plugin_manager.explanation import (
     bind_coding_plugin_operation_explanation_query,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    CodingPluginLifecycleStateLayout,
-    resolve_coding_plugin_lifecycle_state_layout,
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
 from loushang.coding.plugin_manager.preview import (
     CodingCurrentPreviewError,
@@ -92,7 +92,9 @@ from loushang.harness.cli.resource_toggles import (
 )
 from loushang.harness.config.agent import ControlConfig, SettingsManager
 from loushang.harness.host.rpc import RpcHost
-from loushang.harness.host.rpc.commands.package_repair import PackageRepairRpcClientBinding
+from loushang.harness.host.rpc.commands.package_repair import (
+    PackageRepairRpcClientBinding,
+)
 from loushang.harness.journal import journal_file_lock
 from loushang.harness.package_product.product_rebind_cleanup import (
     PackageProductRebindCleanupReadError,
@@ -237,6 +239,9 @@ from loushang.plugin import (
 )
 from loushang.plugin.__main__ import main as plugin_cli_main
 from loushang.tui import LoushangWelcomePanel, RenderConstraints
+
+bind_plugin_management = partial(CODING_WORKSPACE_PLUGIN_MANAGEMENT.bind, read_only=False)
+bind_plugin_management_read = partial(CODING_WORKSPACE_PLUGIN_MANAGEMENT.bind, read_only=True)
 
 
 def _data_wheel(
@@ -3512,7 +3517,7 @@ def test_external_data_wheel_product_admits_skill_and_rejects_unsupported_shape(
         owner.close()
 
     if not rejected:
-        binding = build_coding_plugin_management_cli_read_binding(workspace, settings)
+        binding = bind_plugin_management_read(workspace, settings)
         assert binding.fresh_product
         with pytest.raises(PermissionError, match="read binding"):
             binding.ports.commands.submit(
@@ -3521,7 +3526,7 @@ def test_external_data_wheel_product_admits_skill_and_rejects_unsupported_shape(
         listing = list_plugin_records(binding)
         record = next(item for item in listing if item["name"] == "reviewpack")
         assert record["desiredState"] == "installed_disabled"
-        command = build_coding_plugin_management_cli_binding(workspace, settings)
+        command = bind_plugin_management(workspace, settings)
         apply_resource_toggles(
             None,
             ResourceToggleRequest(enable_plugins=("reviewpack",)),
@@ -3581,7 +3586,7 @@ def test_external_data_wheel_installs_through_real_coding_cli(
         + install_receipt["record"]["operationId"]
     )
     listing = list_plugin_records(
-        build_coding_plugin_management_cli_read_binding(workspace, settings)
+        bind_plugin_management_read(workspace, settings)
     )
     assert (
         next(item for item in listing if item["name"] == "reviewpack")["desiredState"]
@@ -3606,7 +3611,7 @@ def test_external_data_wheel_installs_through_real_coding_cli(
     )
     operation = PluginOperationExplanationProjector(
         package_operations=PackageLifecycleJournal(lifecycle_path),
-        management_commands=build_coding_plugin_management_cli_read_binding(
+        management_commands=bind_plugin_management_read(
             workspace, settings
         ).ports.commands,
         handoffs=PackageRetentionHandoffJournal(
@@ -3620,7 +3625,7 @@ def test_external_data_wheel_installs_through_real_coding_cli(
     assert operation.handoff_evidence == "settled"
     assert operation.handoff_receipt_id is not None
     assert "package_product_handoff" not in operation.evidence_gaps
-    management_commands = build_coding_plugin_management_cli_read_binding(
+    management_commands = bind_plugin_management_read(
         workspace, settings
     ).ports.commands
     original = management_commands.operation(
@@ -3781,7 +3786,7 @@ def test_external_data_wheel_installs_through_real_coding_cli(
         == 0
     ), stderr.getvalue()
     listed = list_plugin_records(
-        build_coding_plugin_management_cli_read_binding(workspace, settings)
+        bind_plugin_management_read(workspace, settings)
     )
     current = next(item for item in listed if item["name"] == "reviewpack")
     assert (current["version"], current["desiredState"]) == ("2", "installed_enabled")
@@ -3844,7 +3849,7 @@ def test_external_data_wheel_installs_through_real_coding_cli(
         == 0
     ), stderr.getvalue()
     listing = list_plugin_records(
-        build_coding_plugin_management_cli_read_binding(workspace, settings)
+        bind_plugin_management_read(workspace, settings)
     )
     assert (
         next(item for item in listing if item["name"] == "reviewpack")["desiredState"]

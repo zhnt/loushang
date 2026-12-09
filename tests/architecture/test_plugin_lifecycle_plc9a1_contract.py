@@ -70,7 +70,7 @@ def test_plc9a1_contract_and_new_owner_sites_are_indexed() -> None:
         "package_product/_coding_plugin_enablement.py::"
         "CodingPluginEnablementCompatibilityWriter" in inventory
     )
-    assert "build_coding_plugin_management_cli_binding" in inventory
+    assert "WorkspacePluginManagementCli.bind" in inventory
     assert "bootstrap.py::_create_agent_session" in inventory
     assert "composition/continuity.py::bind_coding_configured_continuity" in inventory
 

@@ -11,7 +11,6 @@ from loushang.coding.package.management_binding import (
     _coding_cli_profile,
 )
 from loushang.harness.cli.plugin_management import (
-    PluginManagementCliBinding,
     WorkspacePluginManagementCli,
 )
 from loushang.harness.package_product._coding_package_layout import (
@@ -89,30 +88,8 @@ CODING_WORKSPACE_PLUGIN_MANAGEMENT = WorkspacePluginManagementCli(
 )
 
 
-def build_coding_plugin_management_cli_binding(
-    cwd: str | Path,
-    settings_manager: object | None,
-) -> PluginManagementCliBinding:
-    return CODING_WORKSPACE_PLUGIN_MANAGEMENT.bind(cwd, settings_manager, read_only=False)
-
-
-def build_coding_plugin_management_cli_read_binding(
-    cwd: str | Path,
-    settings_manager: object | None,
-    *,
-    workspace_identity: tuple[int, int] | None = None,
-) -> PluginManagementCliBinding:
-    """Bind CLI listing without startup recovery or compatibility publication."""
-
-    return CODING_WORKSPACE_PLUGIN_MANAGEMENT.bind(
-        cwd, settings_manager, read_only=True, expected_workspace_identity=workspace_identity,
-    )
-
-
 __all__ = [
     "CodingConfiguredPluginSourceProjection",
     "CodingConfiguredPluginSourceSettingsPort",
     "CodingPluginManagementCliError",
-    "build_coding_plugin_management_cli_binding",
-    "build_coding_plugin_management_cli_read_binding",
 ]

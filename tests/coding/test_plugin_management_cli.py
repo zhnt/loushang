@@ -9,17 +9,27 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, replace
+from functools import partial
 from io import StringIO
 from pathlib import Path
 from threading import Barrier, Event, Thread, current_thread
 from types import SimpleNamespace
 from typing import cast
 
+import loushang.coding.plugin_manager.lifecycle as lifecycle_module
 import pytest
+from loushang.coding.plugin_manager.enablement_compatibility import (
+    CodingPluginEnablementCompatibilityError,
+    bind_coding_plugin_enablement_compatibility,
+)
+from loushang.coding.plugin_manager.lifecycle import (
+    CodingPluginLifecycleError,
+    build_coding_plugin_lifecycle,
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 
 import loushang.coding.cli.application as application_module
 import loushang.coding.plugin_manager.binding as cli_module
-import loushang.coding.plugin_manager.lifecycle as lifecycle_module
 from loushang.coding.cli.application import run_cli
 from loushang.coding.cli.args import (
     current_preview_option_requested,
@@ -28,21 +38,11 @@ from loushang.coding.cli.args import (
 )
 from loushang.coding.control import SettingsManager
 from loushang.coding.plugin_manager.binding import (
+    CODING_WORKSPACE_PLUGIN_MANAGEMENT,
     CodingPluginManagementCliError,
-    build_coding_plugin_management_cli_binding,
-    build_coding_plugin_management_cli_read_binding,
-)
-from loushang.coding.plugin_manager.enablement_compatibility import (
-    CodingPluginEnablementCompatibilityError,
-    bind_coding_plugin_enablement_compatibility,
 )
 from loushang.coding.plugin_manager.explanation import (
     CodingPluginOperationExplanationError,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    CodingPluginLifecycleError,
-    build_coding_plugin_lifecycle,
-    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.coding.plugin_manager.preview import (
     CodingCurrentPreviewError,
@@ -83,6 +83,9 @@ from loushang.harness.resources.packages import (
 from loushang.harness.resources.packages.plugin_lifecycle import (
     windows_quarantine as windows_pin_module,
 )
+
+bind_plugin_management = partial(CODING_WORKSPACE_PLUGIN_MANAGEMENT.bind, read_only=False)
+bind_plugin_management_read = partial(CODING_WORKSPACE_PLUGIN_MANAGEMENT.bind, read_only=True)
 
 
 @dataclass(frozen=True)
@@ -197,7 +200,7 @@ def test_legacy_management_read_binding_preserves_partial_journal_tail(
 
     with pytest.raises(RuntimeError, match=expected_error):
         list_plugin_records(
-            build_coding_plugin_management_cli_read_binding(
+            bind_plugin_management_read(
                 workspace, _SettingsManager(_Settings())
             )
         )
@@ -216,7 +219,7 @@ def test_management_read_binding_does_not_create_absent_workspace_state(
         sorted(str(path.relative_to(tmp_path)) for path in tmp_path.rglob("*"))
     )
 
-    binding = build_coding_plugin_management_cli_read_binding(
+    binding = bind_plugin_management_read(
         workspace, _SettingsManager(_Settings())
     )
     assert list_plugin_records(binding) == []
@@ -633,7 +636,7 @@ def test_management_explanation_of_absent_workspace_is_read_only(
     before = tuple(
         sorted(str(path.relative_to(tmp_path)) for path in tmp_path.rglob("*"))
     )
-    binding = build_coding_plugin_management_cli_read_binding(
+    binding = bind_plugin_management_read(
         workspace, _SettingsManager(_Settings())
     )
     result = PluginManagementExplanationProjector(
@@ -670,7 +673,7 @@ def test_management_read_binding_does_not_create_missing_owner_locks(
 
     assert (
         list_plugin_records(
-            build_coding_plugin_management_cli_read_binding(
+            bind_plugin_management_read(
                 workspace, _SettingsManager(_Settings())
             )
         )
@@ -688,7 +691,7 @@ def test_management_read_binding_does_not_create_missing_owner_locks(
     )
     with pytest.raises(RuntimeError):
         list_plugin_records(
-            build_coding_plugin_management_cli_read_binding(
+            bind_plugin_management_read(
                 workspace, _SettingsManager(_Settings())
             )
         )
@@ -721,7 +724,7 @@ def test_management_cli_failure_releases_its_process_registration(
         cli_module, "bind_coding_plugin_enablement_compatibility", fail_compatibility
     )
     with pytest.raises(RuntimeError, match="injected compatibility failure"):
-        build_coding_plugin_management_cli_binding(
+        bind_plugin_management(
             workspace, _SettingsManager(_Settings())
         )
     with _legacy_runtime._PROCESS_STARTUP_LEASES_LOCK:
@@ -740,7 +743,7 @@ def test_coding_management_cli_projects_relative_sources_from_workspace(
         json.dumps({"name": "debug-pack", "version": "1.2.3"}),
         encoding="utf-8",
     )
-    binding = build_coding_plugin_management_cli_binding(
+    binding = bind_plugin_management(
         workspace,
         _SettingsManager(_Settings(plugin_sources=("plugins/debug-pack",))),
     )
@@ -792,7 +795,7 @@ def test_coding_management_read_binding_exposes_real_owner_skew(
         lifecycle.release_owned_process_startup_lease()
 
     [record] = list_plugin_records(
-        build_coding_plugin_management_cli_read_binding(
+        bind_plugin_management_read(
             workspace, _SettingsManager(_Settings())
         )
     )
@@ -818,7 +821,7 @@ def test_management_binding_expands_tilde_before_workspace_identity(
     monkeypatch.setenv("HOME", str(user_home))
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "loushang-home"))
 
-    binding = build_coding_plugin_management_cli_binding(
+    binding = bind_plugin_management(
         "~/workspace",
         _SettingsManager(_Settings()),
     )
@@ -860,7 +863,7 @@ def test_coding_management_cli_writes_only_derived_legacy_compatibility(
     result = apply_resource_toggles(
         settings,
         ResourceToggleRequest(enable_plugins=("managed-pack",)),
-        plugin_management=build_coding_plugin_management_cli_binding(
+        plugin_management=bind_plugin_management(
             workspace,
             settings,
         ),
@@ -900,7 +903,7 @@ def test_binding_repairs_compatibility_and_fences_all_legacy_mutators(
     finally:
         lifecycle.release_owned_process_startup_lease()
 
-    build_coding_plugin_management_cli_binding(workspace, settings)
+    bind_plugin_management(workspace, settings)
 
     assert settings.get_settings().disabled_plugins == ()
     assert "disabled_plugins" not in settings.get_session_settings()
@@ -1682,7 +1685,7 @@ def test_compatibility_failure_preserves_canonical_commit_and_restart_repairs(
     finally:
         lifecycle.release_owned_process_startup_lease()
     settings.fail_publication = False
-    binding = build_coding_plugin_management_cli_binding(workspace, settings)
+    binding = bind_plugin_management(workspace, settings)
     settings.fail_publication = True
 
     with pytest.raises(ResourceToggleError) as raised:
@@ -1701,7 +1704,7 @@ def test_compatibility_failure_preserves_canonical_commit_and_restart_repairs(
     assert settings.get_settings().disabled_plugins == ("managed-pack",)
 
     settings.fail_publication = False
-    build_coding_plugin_management_cli_binding(workspace, settings)
+    bind_plugin_management(workspace, settings)
     assert settings.get_settings().disabled_plugins == ()
 
 
@@ -1737,7 +1740,7 @@ def test_existing_receipt_rejects_non_fence_settings_owner(
     )
 
     with pytest.raises(CodingPluginEnablementCompatibilityError) as rejected:
-        build_coding_plugin_management_cli_binding(workspace, settings)
+        bind_plugin_management(workspace, settings)
 
     assert rejected.value.code == "coding_plugin_compatibility_fence_unavailable"
 
@@ -2048,19 +2051,19 @@ def test_management_binding_is_workspace_scoped_and_restart_stable(
         lifecycle.release_owned_process_startup_lease()
 
     first_records = list_plugin_records(
-        build_coding_plugin_management_cli_binding(
+        bind_plugin_management(
             first,
             _SettingsManager(_Settings()),
         )
     )
     second_records = list_plugin_records(
-        build_coding_plugin_management_cli_binding(
+        bind_plugin_management(
             second,
             _SettingsManager(_Settings()),
         )
     )
     restarted_records = list_plugin_records(
-        build_coding_plugin_management_cli_binding(
+        bind_plugin_management(
             first,
             _SettingsManager(_Settings()),
         )
@@ -2099,7 +2102,7 @@ def test_management_binding_is_home_scoped_for_the_same_workspace(
     finally:
         lifecycle.release_owned_process_startup_lease()
     first_records = list_plugin_records(
-        build_coding_plugin_management_cli_binding(
+        bind_plugin_management(
             workspace,
             _SettingsManager(_Settings()),
         )
@@ -2108,7 +2111,7 @@ def test_management_binding_is_home_scoped_for_the_same_workspace(
     monkeypatch.setenv("LOUSHANG_HOME", str(second_home))
     second_layout = resolve_coding_plugin_lifecycle_state_layout(workspace)
     second_records = list_plugin_records(
-        build_coding_plugin_management_cli_binding(
+        bind_plugin_management(
             workspace,
             _SettingsManager(_Settings()),
         )
@@ -2116,7 +2119,7 @@ def test_management_binding_is_home_scoped_for_the_same_workspace(
 
     monkeypatch.setenv("LOUSHANG_HOME", str(first_home))
     restarted_records = list_plugin_records(
-        build_coding_plugin_management_cli_binding(
+        bind_plugin_management(
             workspace,
             _SettingsManager(_Settings()),
         )
