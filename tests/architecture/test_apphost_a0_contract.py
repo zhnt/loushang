@@ -438,7 +438,19 @@ def test_a0_1_has_only_the_reviewed_g8_through_g17_consumers() -> None:
             f"{module}.{symbol}" for module, symbols in shared_work[relative].items() for symbol in symbols
         }
     }
-    assert consumers - optional_execution - optional_work == {
+    installed_canary = {
+        path for path in consumers
+        if path == Path("src/loushang/coding/cli/apphost.py")
+        and {
+            name for name in _resolved_imports(path)
+            if name == "loushang.apphost" or name.startswith("loushang.apphost.")
+        } <= {
+            "loushang.apphost.integrations._coding_explicit_canary",
+            "loushang.apphost.integrations._coding_explicit_canary.CodingAppHostCanaryRequestV1",
+            "loushang.apphost.integrations._coding_explicit_canary.run_coding_apphost_canary",
+        }
+    }
+    assert consumers - optional_execution - optional_work - installed_canary == {
         # G1: desktop composition over the existing managed lifecycle owners.
         Path('src/loushang/coding/hosted/managed/service.py'),
         Path('src/loushang/coding/hosted/macos_service.py'),

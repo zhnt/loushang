@@ -229,7 +229,19 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
         apphost_consumers - optional_execution_consumers
         - legacy_projection_consumers - fixed_work_consumers
     )
-    assert expected_consumers == {
+    installed_canary = {
+        path for path in apphost_consumers
+        if path == Path("src/loushang/coding/cli/apphost.py")
+        and {
+            name for name in resolved_imports(path)
+            if name == "loushang.apphost" or name.startswith("loushang.apphost.")
+        } <= {
+            "loushang.apphost.integrations._coding_explicit_canary",
+            "loushang.apphost.integrations._coding_explicit_canary.CodingAppHostCanaryRequestV1",
+            "loushang.apphost.integrations._coding_explicit_canary.run_coding_apphost_canary",
+        }
+    }
+    assert expected_consumers - installed_canary == {
         # G1: desktop composition over the existing managed lifecycle owners.
         Path('src/loushang/coding/hosted/managed/service.py'),
         Path('src/loushang/coding/hosted/macos_service.py'),
