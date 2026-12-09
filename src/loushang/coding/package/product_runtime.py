@@ -44,6 +44,9 @@ from loushang.harness.package_product._coding_product_state import (
 from loushang.harness.package_product._coding_product_state import (
     open_coding_package_product_state as open_coding_package_product_state,
 )
+from loushang.harness.package_product._coding_product_state import (
+    open_coding_package_repair_client as _open_repair_client,
+)
 from loushang.harness.package_product._coding_wheel_sources import (
     CODING_PACKAGE_PRODUCT_POLICY_REVISION as CODING_PACKAGE_PRODUCT_POLICY_REVISION,
 )
@@ -202,6 +205,12 @@ _FRESH_BOOTSTRAP = bind_coding_fresh_product_bootstrap(
     open_application=lambda *args, **kwargs: open_coding_fenced_product_application_owner(
         *args, **kwargs,
     ),
+)
+open_coding_package_repair_client = partial(
+    _open_repair_client,
+    installed_version=lambda: _FRESH_BOOTSTRAP.read_installed_version(),
+    runtime_protocol_epoch=_FRESH_BOOTSTRAP.runtime_protocol_epoch,
+    open_application=_FRESH_BOOTSTRAP.open_application,
 )
 _SNAPSHOT_CUTOVER = _FRESH_BOOTSTRAP.cutover
 _FRESH_INPUTS = _SNAPSHOT_CUTOVER.inputs

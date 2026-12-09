@@ -105,7 +105,6 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
     inspect_windows_product_private_directory_identity,
 )
 from loushang.harness.resume_effects import _NativeOwnerT
-from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.package_candidate import WorkerPackageCandidateV1
 from loushang.harness.workspace.paths import (
     WorkspaceOperationGuard,
@@ -1648,25 +1647,29 @@ class FencedPackageRepairClient(
     runtime_version: str
     _max_source_bytes: ClassVar[int]
     _error_type: ClassVar[type[RuntimeError]]
-    _open_application: ClassVar[Callable[..., FencedOrdinaryProductApplication[Any]]]
-    _runtime_protocol_epoch: ClassVar[int]
-    _installed_version: ClassVar[Callable[[], str]]
-
-    @staticmethod
-    def _resolve_layout(workspace: Path, /) -> _SourceLayoutT:
-        raise NotImplementedError
+    _open_application: Callable[..., FencedOrdinaryProductApplication[Any]] = field(kw_only=True, repr=False, compare=False)
+    _runtime_protocol_epoch: int = field(kw_only=True, repr=False, compare=False)
 
     @classmethod
-    def _bind_workspace(cls, workspace: str | Path, *, runtime_version: str | None) -> Self:
+    def open_workspace(
+        cls, workspace: str | Path, *,
+        runtime_version: str | None,
+        resolve_layout: Callable[[Path], _SourceLayoutT],
+        installed_version: Callable[[], str],
+        runtime_protocol_epoch: int,
+        open_application: Callable[..., FencedOrdinaryProductApplication[Any]],
+    ) -> Self:
         """Pin the POSIX workspace before constructing its Product repair client."""
         if os.name != "posix":
             raise cls._error_type("package_repair_posix_only")
         return open_workspace_product_client(
             workspace,
-            resolve_layout=cls._resolve_layout,
+            resolve_layout=resolve_layout,
             make_client=lambda root, layout, identity: cls(
                 root, layout, identity,
-                runtime_version if runtime_version is not None else cls._installed_version(),
+                runtime_version if runtime_version is not None else installed_version(),
+                _open_application=open_application,
+                _runtime_protocol_epoch=runtime_protocol_epoch,
             ),
             unavailable=lambda: cls._error_type("package_repair_workspace_not_directory"),
         )
@@ -1725,12 +1728,6 @@ class CodingPackageRepairError(RuntimeError):
 @dataclass(frozen=True, slots=True)
 class CodingPackageRepairResultV1(PackageRepairResultV1):
     """Package repair evidence exposed by the Coding management SDK."""
-
-
-for _repair_sdk_record in (CodingPackageRepairError, CodingPackageRepairResultV1):
-    _restore_identity(
-        _repair_sdk_record, __name__, "loushang.coding.package_product_repair", set(),
-    )
 
 
 def repair_ordinary_product_runtime_leases(

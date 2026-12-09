@@ -13,16 +13,16 @@ from loushang.coding.plugin_manager.lifecycle import (
     resolve_coding_plugin_lifecycle_state_layout,
 )
 
-from loushang.coding.package import product_repair
-from loushang.coding.package.product_repair import (
-    CodingPackageRepairError,
-    open_coding_package_repair_client,
-)
+from loushang.coding.package import product_runtime as product_repair
 from loushang.coding.package.product_runtime import (
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     open_coding_fenced_product_application_owner,
+    open_coding_package_repair_client,
 )
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._application_runtime import (
+    CodingPackageRepairError,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductRuntimeFactory,
 )

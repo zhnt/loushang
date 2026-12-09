@@ -12975,7 +12975,7 @@ signatures. The Coding terminal wrapper and its historical private import
 alias have exited.
 [Harness operator](../../../../src/loushang/harness/cli/package_lifecycle.py)
 [Harness fenced repair client](../../../../src/loushang/harness/package_product/_application_runtime.py)
-[Coding SDK binding](../../../../src/loushang/coding/package/product_repair.py)
+[Coding SDK binding](../../../../src/loushang/harness/package_product/_coding_product_state.py)
 
 The same 22 Linux cases passed before and after. Existing recovery cases
 covered interruption after Desired publication, exact-operation rejection,

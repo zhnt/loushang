@@ -6,11 +6,10 @@ from functools import partial
 from pathlib import Path
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
-from loushang.coding.package.product_repair import (
-    CodingPackageRepairResultV1,
+from loushang.coding.package.product_runtime import (
+    CodingProductWorkspaceWitnessV1,
     open_coding_package_repair_client,
 )
-from loushang.coding.package.product_runtime import CodingProductWorkspaceWitnessV1
 from loushang.coding.plugin_manager.read_sdk import (
     CodingPluginManagementReadClientV1,
     CodingPluginManagementReadSdkError,
@@ -26,6 +25,9 @@ from loushang.harness.host.rpc.commands.package_repair import (
     PackageRepairRpcClientBinding,
 )
 from loushang.harness.host.rpc.routing import RpcWorkspaceManagementScope
+from loushang.harness.package_product._application_runtime import (
+    CodingPackageRepairResultV1,
+)
 from loushang.harness.plugin_management.current_preview import (
     PluginCurrentPreviewQueryPort,
 )

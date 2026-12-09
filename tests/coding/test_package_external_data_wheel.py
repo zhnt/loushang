@@ -46,15 +46,15 @@ from loushang.ai.provider.protocol import ProviderRequest
 from loushang.coding.cli.application import run_cli
 from loushang.coding.cli.package_repair import main as package_repair_main
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
-from loushang.coding.package import product_repair as repair_sdk
+from loushang.coding.package import product_runtime as repair_sdk
 from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner,
 )
-from loushang.coding.package.product_repair import open_coding_package_repair_client
 from loushang.coding.package.product_runtime import (
     _SOURCE_CATALOGS,
     CodingFencedProductApplicationSelection,
     open_coding_fenced_product_application_owner,
+    open_coding_package_repair_client,
 )
 from loushang.coding.plugin_manager.binding import (
     CODING_WORKSPACE_PLUGIN_MANAGEMENT,
@@ -1067,7 +1067,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
         return
 
     if scenario == "sdk_retryable":
-        from loushang.coding.package.product_repair import (
+        from loushang.coding.package.product_runtime import (
             open_coding_package_repair_client,
         )
 
@@ -1095,7 +1095,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
         return
 
     if scenario == "rpc_retryable":
-        from loushang.coding.package.product_repair import (
+        from loushang.coding.package.product_runtime import (
             open_coding_package_repair_client,
         )
 
@@ -1184,7 +1184,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
         from loushang.harnesstui.conversation.intents import PromptIntent
 
         monkeypatch.setattr(
-            "loushang.coding.package_product_repair.version",
+            "loushang.coding.package.product_runtime.version",
             lambda _name: "2.0.0",
         )
         lifecycle_path = product.state_root / "lifecycle.jsonl"
@@ -1743,7 +1743,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
         )
         try:
             if scenario.startswith("rpc_"):
-                from loushang.coding.package.product_repair import (
+                from loushang.coding.package.product_runtime import (
                     open_coding_package_repair_client,
                 )
 
@@ -1807,7 +1807,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                 from loushang.harnesstui.conversation.intents import PromptIntent
 
                 monkeypatch.setattr(
-                    "loushang.coding.package_product_repair.version",
+                    "loushang.coding.package.product_runtime.version",
                     lambda _name: "2.0.0",
                 )
                 controller = build_coding_ui_controller(
@@ -2128,7 +2128,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                                 workspace, settings, tmp_path / f"{scenario}-sessions"
                             )
                             if scenario == "transaction_pinned_stage_rpc_crash":
-                                from loushang.coding.package.product_repair import (
+                                from loushang.coding.package.product_runtime import (
                                     open_coding_package_repair_client,
                                 )
 
@@ -2221,7 +2221,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                                 )
 
                                 monkeypatch.setattr(
-                                    "loushang.coding.package_product_repair.version",
+                                    "loushang.coding.package.product_runtime.version",
                                     lambda _name: "2.0.0",
                                 )
                                 controller = build_coding_ui_controller(
@@ -2747,7 +2747,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                             assert_published_repair_committed()
                             return
                         if scenario == "transaction_pinned_published_rpc_crash":
-                            from loushang.coding.package.product_repair import (
+                            from loushang.coding.package.product_runtime import (
                                 open_coding_package_repair_client,
                             )
 
@@ -2849,7 +2849,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                             )
 
                             monkeypatch.setattr(
-                                "loushang.coding.package_product_repair.version",
+                                "loushang.coding.package.product_runtime.version",
                                 lambda _name: "2.0.0",
                             )
                             before_wrong_action = lifecycle_path.read_bytes()

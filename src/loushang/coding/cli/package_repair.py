@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from importlib.metadata import version
 
-from loushang.coding.package.product_repair import (
+from loushang.coding.package.product_runtime import (
     open_coding_package_repair_client,
 )
 from loushang.harness.cli.package_lifecycle import run_package_repair_operator

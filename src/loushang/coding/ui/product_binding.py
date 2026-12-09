@@ -9,10 +9,7 @@ from typing import Any, TextIO
 
 from loushang.ai.types import ImagePart
 from loushang.coding.diagnostics.debug_status import debug_status_text
-from loushang.coding.package.product_repair import (
-    CodingPackageRepairResultV1,
-    open_coding_package_repair_client,
-)
+from loushang.coding.package.product_runtime import open_coding_package_repair_client
 from loushang.coding.plugin_manager.operation_guidance import (
     coding_desired_repair_command,
 )
@@ -35,6 +32,9 @@ from loushang.harness.cli.plugin_preview import (
 )
 from loushang.harness.conversation import CommandExecutionRecord
 from loushang.harness.host.types import HostActionResult
+from loushang.harness.package_product._application_runtime import (
+    CodingPackageRepairResultV1,
+)
 from loushang.harness.session import (
     SessionOperationAvailability,
     SessionOperationResolver,
