@@ -231,7 +231,7 @@ def test_managed_goal_uses_original_session_and_tool_policy(tmp_path, blocked, m
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Managed-owned transcript fixture")
-@pytest.mark.parametrize("failure", ["attach", "create"])
+@pytest.mark.parametrize("failure", ["attach", "finalize_attachment", "create"])
 def test_failed_goal_construction_keeps_cleanup_owner(tmp_path, monkeypatch, failure):
     async def scenario():
         async with _managed(tmp_path) as (_, client, _, address, hosted, adapter, _):
@@ -244,6 +244,9 @@ def test_failed_goal_construction_keeps_cleanup_owner(tmp_path, monkeypatch, fai
             async def fail_construction(*args, **kwargs):
                 raise GoalError("construction failed")
 
+            def fail_attachment_finalization(owner):
+                raise GoalError("attachment finalization failed")
+
             async def close_with_failure(owner):
                 if broken:
                     raise OSError("Goal cleanup failed")
@@ -252,6 +255,8 @@ def test_failed_goal_construction_keeps_cleanup_owner(tmp_path, monkeypatch, fai
             monkeypatch.setattr(InteractiveGoal, "close", close_with_failure)
             if failure == "attach":
                 monkeypatch.setattr(InteractiveGoal, "_assemble_session", fail_construction)
+            elif failure == "finalize_attachment":
+                monkeypatch.setattr(InteractiveGoal, "_finalize_attached_goal", fail_attachment_finalization)
             else:
                 monkeypatch.setattr(InteractiveGoal, "create_task", fail_construction)
             try:
