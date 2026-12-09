@@ -11,16 +11,16 @@ from loushang.coding.package.product_repair import (
     open_coding_package_repair_client,
 )
 from loushang.coding.package.product_runtime import CodingProductWorkspaceWitnessV1
-from loushang.coding.plugin_manager.command_sdk import (
-    CodingPluginManagementCommandClientV1,
-    open_coding_plugin_management_command_client,
-)
 from loushang.coding.plugin_manager.read_sdk import (
     CodingPluginManagementReadClientV1,
     CodingPluginManagementReadSdkError,
 )
 from loushang.coding.plugin_manager.read_sdk import (
     open_coding_plugin_management_read_client as open_coding_plugin_management_read_client,
+)
+from loushang.harness.cli._coding_plugin_management import (
+    CodingPluginManagementCommandClientV1,
+    open_coding_plugin_management_command_client,
 )
 from loushang.harness.host.rpc.commands.package_repair import (
     PackageRepairRpcClientBinding,

@@ -3,7 +3,7 @@
 状态：本批有界接受；完整Coding重构仍partial。2026-11-14。
 
 原[read SDK](../../../../../src/loushang/coding/plugin_manager/read_sdk.py)、
-[command SDK](../../../../../src/loushang/coding/plugin_manager/command_sdk.py)、
+[command SDK](../../../../../src/loushang/harness/cli/_coding_plugin_management.py)、
 [backup SDK](../../../../../src/loushang/coding/package/private_data_backup_sdk.py)三份18行guard，
 以及[private read owner](../../../../../src/loushang/harness/package_product/_coding_posix_private_read.py)的12行函数，
 共66方法span，是同一完整程序的四个生产实现。原[Workspace路径组件](../../../../../src/loushang/harness/workspace/paths.py)

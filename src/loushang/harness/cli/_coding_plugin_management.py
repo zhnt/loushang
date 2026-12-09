@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from functools import partial
+from pathlib import Path
+from typing import Literal
 
 from loushang.harness.cli.plugin_management import (
     PluginManagementCliProfile,
     WorkspacePluginManagementCli,
+    WorkspacePluginManagementCommandClient,
 )
 from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
     coding_fenced_product_exists,
     matches_coding_workspace_layout,
     resolve_coding_plugin_lifecycle_state_layout,
@@ -23,6 +28,7 @@ from loushang.harness.plugin_management.configured_sources import (
     CodingConfiguredPluginSourceProjection,
     CodingPluginManagementCliError,
 )
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     build_coding_plugin_management_application,
 )
@@ -62,3 +68,62 @@ CODING_WORKSPACE_PLUGIN_MANAGEMENT = WorkspacePluginManagementCli(
     ),
     repair_not_fenced="coding_product_not_fenced",
 )
+
+
+class CodingPluginManagementCommandSdkError(RuntimeError):
+    def __init__(self, message: str, *, code: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+@dataclass(frozen=True, slots=True)
+class CodingPluginManagementCommandClientV1(
+    WorkspacePluginManagementCommandClient[CodingPluginLifecycleStateLayout],
+):
+    layout: CodingPluginLifecycleStateLayout
+    owner_profile: Literal["sdk", "tui"] = "sdk"
+
+    _product_id = "coding"
+    _product_label = "Coding"
+    _actor_profiles = {
+        "sdk": ("coding:sdk", "coding-plugin-management-sdk-v1"),
+        "tui": ("coding:tui", "coding-plugin-management-tui-v1"),
+    }
+
+    _management_cli = CODING_WORKSPACE_PLUGIN_MANAGEMENT
+
+    @staticmethod
+    def _workspace_change_error() -> CodingPluginManagementCommandSdkError:
+        return CodingPluginManagementCommandSdkError("Coding management workspace changed", code="coding_management_workspace_changed")
+
+    @classmethod
+    def _unfenced_error(cls) -> CodingPluginManagementCommandSdkError:
+        return CodingPluginManagementCommandSdkError(
+            "Coding Plugin Product is not fenced",
+            code="coding_product_not_fenced",
+        )
+
+
+def open_coding_plugin_management_command_client(
+    workspace: str | Path,
+) -> CodingPluginManagementCommandClientV1:
+    return CodingPluginManagementCommandClientV1._open_workspace(workspace, owner_profile="sdk")
+
+
+def open_coding_plugin_management_tui_command_client(
+    workspace: str | Path,
+) -> CodingPluginManagementCommandClientV1:
+    """Bind the local TUI actor to the same fenced Product command owner."""
+
+    return CodingPluginManagementCommandClientV1._open_workspace(workspace, owner_profile="tui")
+
+
+_command_sdk_identity = "loushang.coding.plugin_management_command_sdk"
+_command_sdk_seen: set[int] = set()
+for _command_sdk_value in (
+    CodingPluginManagementCommandClientV1,
+    CodingPluginManagementCommandSdkError,
+    open_coding_plugin_management_command_client,
+    open_coding_plugin_management_tui_command_client,
+):
+    _restore_identity(_command_sdk_value, __name__, _command_sdk_identity, _command_sdk_seen)

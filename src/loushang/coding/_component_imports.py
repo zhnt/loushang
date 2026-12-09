@@ -55,6 +55,14 @@ def install() -> SdkModuleImports:
             "loushang.coding.hosted._worker_canary": _WORKER_CANARY_VALUES,
             **{f"loushang.coding.package.{name}": facade for name, facade in PACKAGE_FACADES.items()},
             "loushang.coding.plugin_manager.lifecycle": PLUGIN_LIFECYCLE_FACADE,
+            "loushang.coding.plugin_manager.command_sdk": SdkModuleFacade.from_owner(
+                "Coding SDK names for the fenced Plugin command client.",
+                "loushang.harness.cli._coding_plugin_management",
+                ("CodingPluginManagementCommandClientV1", "CodingPluginManagementCommandSdkError",
+                 "open_coding_plugin_management_command_client", "open_coding_plugin_management_tui_command_client"),
+                compatibility_names=("CODING_WORKSPACE_PLUGIN_MANAGEMENT", "CodingPluginLifecycleStateLayout",
+                                     "resolve_coding_plugin_lifecycle_state_layout"),
+            ),
             "loushang.coding.adapters._goal_store": SdkModuleFacade.from_owner(
                 "Compatibility imports for the shared Goal store.",
                 "loushang.harnesswork.integrations.goal_store",

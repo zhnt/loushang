@@ -6,7 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
-from loushang.coding.plugin_manager.command_sdk import (
+from loushang.harness.cli._coding_plugin_management import (
     open_coding_plugin_management_tui_command_client,
 )
 from loushang.harness.cli.plugin_management import (
