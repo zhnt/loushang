@@ -176,10 +176,6 @@ from loushang.coding.package.product_worker_provider import (
     coding_worker_query_capability_provider,
     prepare_coding_selected_worker_provider_candidate,
 )
-from loushang.coding.package.product_worker_provider_host import (
-    CodingWorkerProviderHostError,
-    prepare_coding_worker_provider_binding,
-)
 from loushang.coding.package.product_worker_query_consumer import (
     CODING_WORKER_QUERY_CAPABILITY_ID,
     CODING_WORKER_QUERY_DEFINITION,
@@ -196,6 +192,7 @@ from loushang.coding.package.product_worker_receipt import (
 )
 from loushang.coding.package.product_worker_session_composition import (
     _ORDINARY_WORKER,
+    _WORKER_SESSION_INPUT_PREPARATION,
     CodingProductWorkerOrdinarySessionBinding,
     CodingWorkerSessionCompositionError,
     compose_coding_product_worker_with_ordinary_session,
@@ -336,7 +333,10 @@ from loushang.harness.resources.plugins.declarations import (
 from loushang.harness.resources.plugins.engine import required_plugin_engine_features
 from loushang.harness.runtime import RuntimeProfileResolver
 from loushang.harness.session import AgentProductSession
-from loushang.harness.session._worker_provider import CodingWorkerPendingHostError
+from loushang.harness.session._worker_provider import (
+    CodingWorkerPendingHostError,
+    CodingWorkerProviderHostError,
+)
 from loushang.harness.session.bootstrap_construction import (
     CatalogPreparedSessionPlugins,
 )
@@ -2315,7 +2315,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                     with pytest.raises(
                                         CodingWorkerProviderHostError
                                     ) as foreign_attempt:
-                                        prepare_coding_worker_provider_binding(
+                                        _WORKER_SESSION_INPUT_PREPARATION.provider_type._prepare(
                                             resolved=resolved_providers.entries[0],
                                             receipt_owner=receipt_owner,
                                             receipt=receipt,
@@ -2335,7 +2335,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                     with pytest.raises(
                                         CodingWorkerProviderHostError
                                     ) as expired_admission:
-                                        prepare_coding_worker_provider_binding(
+                                        _WORKER_SESSION_INPUT_PREPARATION.provider_type._prepare(
                                             resolved=resolved_providers.entries[0],
                                             receipt_owner=receipt_owner,
                                             receipt=receipt,

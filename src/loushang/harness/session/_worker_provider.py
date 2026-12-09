@@ -864,7 +864,6 @@ for _graph_error, _graph_module in (
     (CodingWorkerPendingHostError, "pending_host"),
     (CodingWindowsWorkerPendingHostError, "windows_pending_host"),
     (CodingWorkerSessionCompositionError, "session_composition"),
-    (CodingWorkerProviderHostError, "provider_host"),
 ):
     _restore_identity(
         _graph_error, __name__, f"loushang.coding.package_product_worker_{_graph_module}", set(),
@@ -889,10 +888,6 @@ def bind_coding_worker_provider_host(
         _provider_invalid_inputs = "Coding Worker Provider Host inputs are invalid"
         _provider_read_candidate = staticmethod(read_candidate)
 
-    CodingPreparedWorkerProvider.__qualname__ = "CodingPreparedWorkerProvider"
-    _restore_identity(
-        CodingPreparedWorkerProvider, __name__, "loushang.coding.package_product_worker_provider_host", set(),
-    )
     return CodingPreparedWorkerProvider
 
 
@@ -916,7 +911,9 @@ class WorkerSessionInputPreparation:
         cls,
         profile: WorkerSymbolQueryProfile,
         *,
-        provider_type: type[_PreparedWorkerProviderMethods[Any, Any, Any]],
+        receipt_owner_types: tuple[type[object], ...],
+        capability_authority_type: type[_QueryAuthorityT],
+        read_candidate: Callable[..., CapabilityProviderCandidateEnvelope],
         base_policy_type: type[_BasePolicyGuard],
         bind_authority: Callable[..., _QueryAuthority],
     ) -> Self:
@@ -925,6 +922,11 @@ class WorkerSessionInputPreparation:
             _WorkerSessionComposition,
         )
 
+        provider_type = bind_coding_worker_provider_host(
+            receipt_owner_types=receipt_owner_types,
+            capability_authority_type=capability_authority_type,
+            read_candidate=read_candidate,
+        )
         return cls(
             worker_composition=_WorkerSessionComposition.for_symbol_query(
                 profile,

@@ -27,8 +27,10 @@ from loushang.harness.session.product_composition_assembly import (
 
 from .product_worker_capability import CodingProductWorkerCapabilityAuthority
 from .product_worker_ordinary_error import CodingWorkerOrdinaryBootstrapError
-from .product_worker_provider import CodingWorkerBaseCompositionPolicyBinding
-from .product_worker_provider_host import CodingPreparedWorkerProvider
+from .product_worker_provider import (
+    CodingWorkerBaseCompositionPolicyBinding,
+    prepare_coding_selected_worker_provider_candidate,
+)
 from .product_worker_query_consumer import (
     _CODING_WORKER_QUERY_PROFILE,
     CodingWorkerQueryCapabilityConsumer,
@@ -36,7 +38,9 @@ from .product_worker_query_consumer import (
 
 _WORKER_SESSION_INPUT_PREPARATION = WorkerSessionInputPreparation.for_coding_symbol_query(
     _CODING_WORKER_QUERY_PROFILE,
-    provider_type=CodingPreparedWorkerProvider,
+    receipt_owner_types=CodingWorkerBaseCompositionPolicyBinding._base_receipt_owner_types,
+    capability_authority_type=CodingProductWorkerCapabilityAuthority,
+    read_candidate=prepare_coding_selected_worker_provider_candidate,
     base_policy_type=CodingWorkerBaseCompositionPolicyBinding,
     bind_authority=CodingProductWorkerCapabilityAuthority._bind_query_authority,
 )
