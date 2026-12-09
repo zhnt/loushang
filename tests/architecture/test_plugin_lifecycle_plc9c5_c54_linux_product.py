@@ -114,14 +114,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     CODING_ROOT / "package/product_worker_windows_orphan_review.py": {
         "loushang.harness.worker.history._receipts",
     },
-    CODING_ROOT / "package/product_worker_no_effect_archive_v2.py": {
-        "loushang.harness.worker.history._activation",
-        "loushang.harness.worker.history._no_effect",
-        "loushang.harness.worker.history._opt_in",
-        "loushang.harness.worker.history._preparation",
-        "loushang.harness.worker.history._receipts",
-        "loushang.harness.worker.history._start_gate",
-    },
     CODING_ROOT / "package/product_worker_opt_in.py": {
         "loushang.harness.worker.history._opt_in",
         "loushang.harness.worker.history._opt_in_store",

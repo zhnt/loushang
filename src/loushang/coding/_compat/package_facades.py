@@ -305,25 +305,6 @@ PACKAGE_FACADES = {
             ), ()),
         ),
     ),
-    'product_worker_no_effect_archive_v2': SdkModuleFacade.with_compatibility_imports(
-        'Compatibility exports for the shared Worker history owner.',
-        (
-            (_WORKER_HISTORY + '_activation', (), ('CodingProductWorkerRetainedAttemptV1',)),
-            (
-                _WORKER_HISTORY + '_no_effect',
-                ('CodingWorkerNoEffectArchiveV2', 'CodingWorkerNoEffectProofV2'),
-                (),
-            ),
-            (_WORKER_HISTORY + '_opt_in', (), ('CodingWorkerOptInDecisionV1',)),
-            (
-                _WORKER_HISTORY + '_preparation',
-                ('read_bound_coding_worker_no_effect_archive_v2',),
-                (),
-            ),
-            (_WORKER_HISTORY + '_receipts', (), ('CodingWorkerReceiptRecordV1',)),
-            (_WORKER_HISTORY + '_start_gate', (), ('CodingWorkerStartGateRecordV1',)),
-        ),
-    ),
     'product_worker_opt_in_base_v2': SdkModuleFacade.from_owner(
         'Compatibility exports for the Worker opt-in V2 history types.',
         _WORKER_HISTORY + '_opt_in',
