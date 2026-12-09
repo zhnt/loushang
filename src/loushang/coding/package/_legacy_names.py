@@ -2,9 +2,7 @@
 
 NAMES = frozenset(
     (
-        "arch_private_cache",
         "builtin_wheel",
-        "legacy_data_trust",
         "legacy_local_adoption",
         "private_data_backup_sdk",
         "private_data_windows_backup_client",
