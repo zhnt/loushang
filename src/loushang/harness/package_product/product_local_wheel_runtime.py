@@ -2554,5 +2554,5 @@ for _factory in (
     CodingApplicationWorkerProductRuntimeFactory,
 ):
     _restore_identity(
-        _factory, __name__, "loushang.coding.package.product_runtime", _seen_factory_identities,
+        _factory, __name__, "loushang.coding.package_product_runtime", _seen_factory_identities,
     )
