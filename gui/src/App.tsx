@@ -1076,7 +1076,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
 
         {conversationOpen || managedHostConnection || (attachedClient && !fixture) ? <SessionHeader
           title={conversationOpen ? conversationTitle : undefined}
-          contextLabel={workspaceContext === TEMPORARY_WORKSPACE ? t("workspace:sidebar.temporaryChats")
+          contextLabel={workspaceContext === TEMPORARY_WORKSPACE ? t("workspace:sidebar.chats")
             : selected ? projectContext : undefined}
           sessionReady={Boolean(selected)}
           connection={displayedConnection}
@@ -1137,7 +1137,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
                     ); })}
                     {selected.pendingApprovals?.map((approval) => (
                       <ToolApproval key={approval.interactionId} approval={approval} anchorId={`${interactionId}-${approval.interactionId}`}
-                        scope={projectContext ?? (workspaceContext === TEMPORARY_WORKSPACE ? t("workspace:sidebar.temporaryChats") : undefined)}
+                        scope={projectContext ?? (workspaceContext === TEMPORARY_WORKSPACE ? t("workspace:sidebar.chats") : undefined)}
                         enabled={connected && selectionReady && !syncing && Boolean(client.respondInteraction)}
                         onRespond={(outcome) => {
                           if (approval.sessionId === selected.id) {
@@ -1810,7 +1810,7 @@ function LiveContextPanel({ state, session, workspacePath: path, temporary, open
     <section className="workspace-environment" aria-label={t("workspace:live.context")}>
       <div className="workspace-location">
         <strong className="workspace-location-label">
-          {temporary ? t("workspace:sidebar.temporaryChats") : workspace?.title ?? (path ? workspaceName(path) : unavailable)}
+          {temporary ? t("workspace:sidebar.chats") : workspace?.title ?? (path ? workspaceName(path) : unavailable)}
         </strong>
         {root && <CopyButton icon text={root} feedbackMs={1600}
           label={t("common:clipboard.copyValue", { label: t("workspace:environment.root") })} />}

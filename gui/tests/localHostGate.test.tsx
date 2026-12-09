@@ -504,6 +504,7 @@ describe("local managed Host presentation", () => {
     render(<LocalHostGate />);
     const projects = within(screen.getByRole("region", { name: "Projects" }));
     const chats = within(screen.getByRole("region", { name: "Chats" }));
+    expect(chats.getByRole("heading", { name: "Chats" })).toBeVisible();
     fireEvent.click(await projects.findByRole("button", { name: "Project B chat" }));
     expect(native.create).toHaveBeenCalledWith("/previous", "local");
     expect(projects.getByRole("button", { name: "Project A chat" })).toBeVisible();
