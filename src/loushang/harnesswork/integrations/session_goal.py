@@ -1549,7 +1549,11 @@ class _SessionGoalLifetime:
                     policy_id=owner._planning_policy_id(), create=True, planning_tool_policy=policy,
                 ),
             )
+            owner._finalize_attached_goal()
             return owner
+
+    def _finalize_attached_goal(self) -> None:
+        """Complete attachment-specific state before releasing construction custody."""
 
     async def _initialize_borrowed(
         self, session: AgentProductSession, allowance: PlanningModelAllowance,
@@ -2132,6 +2136,16 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
 
     _allowances: dict[str, PlanningModelAllowance]
     _task_allowance_type: ClassVar[type[PlanningModelAllowance]]
+    _task_profile: ClassVar[object]
+
+    @classmethod
+    def require_session_tools(cls, session, workspace: Path) -> None:
+        cls._read_ordinary_goal_transport(session)
+        cls._goal_execution_profile.require_session(session, workspace, True, ordinary=True)
+
+    @classmethod
+    async def attach(cls, *, session, **limits):
+        return await cls._attach(session=session, profile=cls._task_profile, **limits)
 
     @staticmethod
     def _select_task_method(explicit: str | None, settings_manager: object) -> str | None:
@@ -2141,7 +2155,7 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
     def _task_policy(self) -> _InteractiveTaskPolicy:
         return cast(_InteractiveTaskPolicy, self._policy)
 
-    def _initialize_task_history(self) -> None:
+    def _finalize_attached_goal(self) -> None:
         self._allowances = {}
         self._task_policy._facts = self.controller.facts
 
