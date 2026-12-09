@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -27,11 +26,7 @@ from loushang.coding.plugin_manager.ui import (
     format_coding_plugin_support_status as _format_coding_plugin_support_status,
 )
 from loushang.foundation.observability import get_log
-from loushang.harness.cli.package_lifecycle import (
-    execute_package_repair_terminal_command,
-)
 from loushang.harness.cli.plugin_explanation import render_plugin_operation_explanation
-from loushang.harness.cli.plugin_listing import render_plugin_management_list
 from loushang.harness.cli.plugin_management import (
     bind_workspace_plugin_terminal_dispatch,
 )
@@ -97,17 +92,15 @@ def build_coding_ui_controller(
             open_read_client=lambda workspace: open_coding_plugin_management_read_client(workspace),
             correlation_prefix="coding:tui:plugins",
             preview=(plugin_preview, _format_coding_plugin_preview),
-            inventory=(plugin_management_snapshot, _format_coding_plugin_management_list),
+            inventory=plugin_management_snapshot,
+            desired_repair_hint=coding_desired_repair_command,
             support=(plugin_support_status, _format_coding_plugin_support_status),
             explain=plugin_operation_explanation,
             command=plugin_command,
             repair_package=plugin_package_repair_command,
             execute_command=lambda workspace, text: execute_coding_plugin_management_ui_command(workspace, text),
-            execute_package_repair=partial(
-                execute_package_repair_terminal_command,
-                open_client=open_coding_package_repair_client,
-                result_type=CodingPackageRepairResultV1,
-            ),
+            open_package_repair_client=open_coding_package_repair_client,
+            package_repair_result=CodingPackageRepairResultV1,
         )
 
         def read_goal_command(text: str) -> Callable[[object, str], Awaitable[HostActionResult]] | None:
@@ -156,10 +149,6 @@ def build_coding_session_operation_resolver(
         session=session, runtime=runtime, availability=availability,
     )
     return resolver
-
-
-def _format_coding_plugin_management_list(document: dict[str, object]) -> str:
-    return render_plugin_management_list(document, repair_command=coding_desired_repair_command)
 
 
 def build_screen_coding_action_host(
