@@ -345,7 +345,6 @@ class _OptInAuthority(Protocol):
     ) -> _WorkerCandidateRecord: ...
 
 
-_LayoutT = TypeVar("_LayoutT")
 _ProductT = TypeVar(
     "_ProductT", PosixLocalWheelProductSessionOwner, WindowsLocalWheelProductSessionOwner
 )
