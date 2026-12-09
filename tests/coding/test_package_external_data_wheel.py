@@ -47,7 +47,6 @@ from loushang.coding.cli.application import run_cli
 from loushang.coding.cli.package_repair import main as package_repair_main
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
 from loushang.coding.package import product_repair as repair_sdk
-from loushang.coding.package.management_binding import _ProductCliOwner
 from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner,
 )
@@ -92,6 +91,9 @@ from loushang.harness.host.rpc.commands.package_repair import (
     PackageRepairRpcClientBinding,
 )
 from loushang.harness.journal import journal_file_lock
+from loushang.harness.package_product._coding_product_state import (
+    CodingFencedProductManagementApplication as _ProductCliOwner,
+)
 from loushang.harness.package_product._coding_wheel_sources import (
     CodingExternalDataWheelCatalog,
     CodingExternalDataWheelError,
@@ -6375,8 +6377,6 @@ def test_management_command_sdk_refuses_workspace_replaced_during_owner_binding(
 def test_management_command_sdk_refuses_workspace_replaced_after_product_open(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import loushang.coding.package.management_binding as management_cli_module
-
     workspace, layout, _settings = _p2_workspace(tmp_path, monkeypatch)
     client = open_coding_plugin_management_command_client(workspace)
     before = client.snapshot(
@@ -6396,7 +6396,7 @@ def test_management_command_sdk_refuses_workspace_replaced_after_product_open(
         name: (state_root / name).read_bytes() if (state_root / name).exists() else None
         for name in names
     }
-    original_open = management_cli_module._ProductCliOwner.open
+    original_open = _ProductCliOwner.open
 
     def replace_after_product_open(self: object, *, read_only: bool):
         opened = original_open(self, read_only=read_only)
@@ -6407,7 +6407,7 @@ def test_management_command_sdk_refuses_workspace_replaced_after_product_open(
 
     with monkeypatch.context() as patch:
         patch.setattr(
-            management_cli_module._ProductCliOwner,
+            _ProductCliOwner,
             "open",
             replace_after_product_open,
         )

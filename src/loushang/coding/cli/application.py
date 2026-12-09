@@ -70,9 +70,7 @@ from loushang.coding.diagnostics.profile import (
 from loushang.coding.domain import (
     CodingDomainApp,
 )
-from loushang.coding.package.product_cli import (
-    CODING_FENCED_CLI_ROUTES,
-)
+from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
 from loushang.coding.package.worker_tool_identity import (
     CODING_WORKER_QUERY_TOOL_NAME,
 )
@@ -114,6 +112,7 @@ from loushang.harness.cli import (
 )
 from loushang.harness.cli._coding_plugin_management import (
     CODING_WORKSPACE_PLUGIN_MANAGEMENT,
+    bind_coding_fenced_package_cli_routes,
 )
 from loushang.harness.cli.agent_args import (
     build_agent_cli_tool_registry,
@@ -386,7 +385,7 @@ async def run_cli(
         reject_usage=_reject_removed_legacy_resource_input, parse_args=_parse_application_args,
         package_mutation_requested=package_mutation_option_requested,
         require_package_workspace=partial(
-            CODING_FENCED_CLI_ROUTES.require_workspace, services=services,
+            _CODING_FENCED_CLI_ROUTES.require_workspace, services=services,
         ),
         management_requested=plugin_management_option_requested, management_help=help_text,
         run_management=partial(
@@ -442,10 +441,13 @@ def _coding_state_preparation_ports(
     )
 
 
+_CODING_FENCED_CLI_ROUTES = bind_coding_fenced_package_cli_routes(product_bootstrap=_FRESH_BOOTSTRAP)
+
+
 _run_coding_pre_runtime_operation = partial(
     run_agent_cli_pre_runtime_operations,
     open_plugin_management=_bind_plugin_management_read,
-    package_routes=CODING_FENCED_CLI_ROUTES,
+    package_routes=_CODING_FENCED_CLI_ROUTES,
     format_error=_format_cli_error,
 )
 

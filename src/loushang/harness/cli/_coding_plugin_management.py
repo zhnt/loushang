@@ -7,6 +7,7 @@ from functools import partial
 from pathlib import Path
 from typing import Literal
 
+from loushang.harness.cli.package_lifecycle import FencedPackageCliRoutes
 from loushang.harness.cli.plugin_management import (
     PluginManagementCliProfile,
     WorkspacePluginManagementCli,
@@ -67,6 +68,21 @@ CODING_WORKSPACE_PLUGIN_MANAGEMENT = WorkspacePluginManagementCli(
         "Coding management workspace changed", code="coding_management_workspace_changed",
     ),
     repair_not_fenced="coding_product_not_fenced",
+)
+
+
+bind_coding_fenced_package_cli_routes = partial(
+    FencedPackageCliRoutes[CodingPluginLifecycleStateLayout],
+    product_id="coding",
+    open_management=CodingFencedProductManagementApplication,
+    management=CODING_WORKSPACE_PLUGIN_MANAGEMENT,
+    operation_prefix="coding-external-",
+    runtime_prefix="coding-external-cli:",
+    removal_namespace="coding:uninstall:",
+    removal_max_attempts=32,
+    program="loushang",
+    repair_program="loushang-package-repair",
+    gc_program="loushang-package-gc",
 )
 
 

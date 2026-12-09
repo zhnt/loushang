@@ -7,13 +7,10 @@ import shutil
 from pathlib import Path
 
 import pytest
-
-import loushang.harness.plugin_management.private_data_backup as expiry_module
 from loushang.coding.package.installation_private_data import (
     coding_arch_installation_private_data_root,
     prepare_coding_product_arch_private_data_root,
 )
-from loushang.coding.package.management_binding import _ProductCliOwner
 from loushang.coding.package.pre_b_snapshot import (
     _FRESH_BOOTSTRAP,
 )
@@ -47,15 +44,20 @@ from loushang.coding.package.private_data_restore_confirmation import (
 from loushang.coding.package.private_data_restore_journal import (
     CodingArchPrivateDataRestoreJournal,
 )
+from loushang.coding.plugin_manager.lifecycle import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
+
+import loushang.harness.plugin_management.private_data_backup as expiry_module
 from loushang.coding.package.product_runtime import (
     open_coding_fenced_product_application_owner,
     open_coding_package_product_state,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_product_state import (
+    CodingFencedProductManagementApplication as _ProductCliOwner,
+)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,
 )

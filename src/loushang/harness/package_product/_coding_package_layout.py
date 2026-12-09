@@ -175,12 +175,6 @@ def coding_fenced_product_exists(layout: CodingPluginLifecycleStateLayout) -> bo
     )
 
 
-# Preserve the deployed callable/pickle route after moving its implementation.
-coding_fenced_product_exists.__module__ = (
-    "loushang.coding.package_product_management_cli"
-)
-
-
 _seen_exports: set[int] = set()
 for _export in (
     CodingPluginLifecycleError,

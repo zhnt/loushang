@@ -65,7 +65,6 @@ NAMES = {
 # Flat CLI entry points bind directly to the current management owners.
 OWNERS = {
     'loushang.coding.plugin_management_cli': 'loushang.coding.plugin_manager.binding',
-    'loushang.coding.package_product_management_cli': 'loushang.coding.package.management_binding',
 }
 
 # Published component paths remain aliases; nominal IDs stay at original roots.
@@ -194,7 +193,6 @@ ALIASES = {
     'loushang.coding._plugin_owner_generations': 'loushang.harness.session.plugin_lifecycle._coding_owner_generations',
     'loushang.coding.adapters._goal_driver': 'loushang.harnesswork.integrations._calculator_verifier',
     'loushang.coding.plugin_manager.cli': 'loushang.coding.plugin_manager.binding',
-    'loushang.coding.package.product_management_cli': 'loushang.coding.package.management_binding',
     'loushang.coding.package_product_worker_history_segments': 'loushang.harness.worker._segmented_history',
     'loushang.coding.package_product_worker_history_v2_names': 'loushang.harness.worker.history._v2_names',
     'loushang.coding.package_product_worker_windows_provisioning_journal': 'loushang.harness.worker._windows_provisioning_journal',
