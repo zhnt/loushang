@@ -12,7 +12,7 @@ from loushang.coding.hosted.catalog import (
     CodingHostedSessionCatalogV1,
 )
 from loushang.coding.hosted.managed.catalog import CodingManagedSessionCatalogV1
-from loushang.coding.hosted.models import preview_workspace_models
+from loushang.coding.hosted.models import create_hosted_services
 from loushang.coding.hosted_workspace import CodingHostedWorkspace
 
 
@@ -30,7 +30,7 @@ class CodingWorkspaceCatalog(
     _workspace_scope_factory = CodingHostedScopeV1
     _native_catalog_factory = CodingHostedSessionCatalogV1
     _managed_catalog_factory = CodingManagedSessionCatalogV1
-    _preview_workspace_models = staticmethod(preview_workspace_models)
+    _open_workspace_services = staticmethod(create_hosted_services)
 
     def runtime_workspace(self, scope: CodingHostedScopeV1) -> CodingHostedWorkspace:
         """Materialize a default and freeze the approved target identities."""

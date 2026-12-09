@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from loushang.harness.config.agent import SettingsManager
     from loushang.harness.model_catalog import ModelCatalog
     from loushang.harness.resources.loader import ResourceLoader
+    from loushang.harness.session.bootstrap_services import BootstrapServices
 
 ModelBuilder = Callable[[ModelSelection], Model]
 ModelLookup = Callable[[str], ModelSelection | None]
@@ -123,6 +124,20 @@ def preview_workspace_model_catalog(
     if active is not None:
         choices.append(active)
     return active, choices, settings.thinking_level
+
+
+def preview_workspace_models_from_services(
+    workspace: Path | None,
+    explicit: Model | ModelSelection | None,
+    *,
+    open_services: Callable[[Path | None], BootstrapServices],
+) -> tuple[Model | None, list[Model], ThinkingLevel | None]:
+    """Resolve a workspace preview using the same services as Session startup."""
+    services = open_services(workspace)
+    return preview_workspace_model_catalog(
+        catalog=services.model_registry, loader=services.resource_loader,
+        settings_manager=services.settings_manager, workspace=workspace, explicit=explicit,
+    )
 
 
 def resolve_recorded_session_model(

@@ -116,7 +116,6 @@ if TYPE_CHECKING:
     from loushang.apphost.integrations.resource_access import HostedResourceAccess
     from loushang.apphost.integrations.session_control import SessionModelsV1
     from loushang.apphost.workspace_registry import HostWorkspaceRegistryPort
-    from loushang.foundation.reasoning import ThinkingLevel
     from loushang.harness.approval import InteractiveApprovalResolver
     from loushang.harness.capabilities.tools import ToolSelection
     from loushang.harness.config.agent import SettingsManager
@@ -2016,10 +2015,7 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
     _workspace_scope_factory: Callable[..., _HostedScopeT]
     _native_catalog_factory: Callable[[tuple[_HostedScopeT, ...]], WorkspaceCatalogT]
     _managed_catalog_factory: Callable[..., WorkspaceCatalogT]
-    _preview_workspace_models: Callable[
-        [Path | None, Model | ModelSelection | None],
-        tuple[Model | None, list[Model], ThinkingLevel | None],
-    ]
+    _open_workspace_services: Callable[[Path | None], BootstrapServices]
 
     def __init__(
         self, registry: HostWorkspaceRegistryPort, session_root: Path, store_state_root: Path,
@@ -2317,6 +2313,9 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
         from loushang.apphost.integrations.session_control import (
             project_workspace_models,
         )
+        from loushang.harness.session.model_resolution import (
+            preview_workspace_models_from_services,
+        )
 
         if self._closed:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
@@ -2326,7 +2325,8 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
             if link is not None:
                 workspace = link.path
         active, choices, default_level = await settled_io(
-            self._preview_workspace_models, workspace, self._model,
+            preview_workspace_models_from_services, workspace, self._model,
+            open_services=self._open_workspace_services,
         )
         return project_workspace_models(active, choices, default_level, model_id=model_id)
 
