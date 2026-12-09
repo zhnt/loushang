@@ -5,7 +5,6 @@ NAMES = {
     'loushang.coding._base_plugin': 'loushang.coding.composition.base_plugin',
     'loushang.coding._capability_plugin_composition': 'loushang.coding.composition.capability_plugins',
     'loushang.coding._product_capability_plugin_composition': 'loushang.coding.composition.product_capability_plugins',
-    'loushang.coding._product_worker_canary': 'loushang.coding.hosted._worker_canary',
     'loushang.coding.agent_invocation': 'loushang.coding.adapters.agent_invocation',
     'loushang.coding.apphost_canary': 'loushang.coding.hosted.canary',
     'loushang.coding.appservice_adapter': 'loushang.coding.hosted.service_adapter',
@@ -172,6 +171,8 @@ _RESUME_ALIASES = {
 }
 
 ALIASES = {
+    'loushang.coding._product_worker_canary': 'loushang.harness.package_product._coding_worker_canary',
+    'loushang.coding.hosted._worker_canary': 'loushang.harness.package_product._coding_worker_canary',
     **{
         f"loushang.coding.lsp.{name}": f"loushang.harness.workspace.process._lsp_{name}"
         for name in (

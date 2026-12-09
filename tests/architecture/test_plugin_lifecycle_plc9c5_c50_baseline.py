@@ -34,7 +34,7 @@ HARNESS_ROOT = SOURCE_ROOT / "harness"
 WORKER_ROOT = HARNESS_ROOT / "worker"
 SANDBOX_RUNTIME = HARNESS_ROOT / "sandbox/runtime.py"
 CODING_ROOT = SOURCE_ROOT / "coding"
-CODING_CANARY = CODING_ROOT / 'hosted/_worker_canary.py'
+CODING_CANARY = HARNESS_ROOT / 'package_product/_coding_worker_canary.py'
 CODING_APPHOST_PRODUCT = CODING_ROOT / 'hosted/product.py'
 CODING_APPHOST_CANARY = CODING_ROOT / 'hosted/canary.py'
 HOSTING_ROOT = SOURCE_ROOT / "hosting"
@@ -60,7 +60,7 @@ MAKEFILE = Path("Makefile")
 
 EXPECTED_CURRENT_SOURCE_PATHS = {
     'src/loushang/coding/composition/bootstrap.py',
-    'src/loushang/coding/hosted/_worker_canary.py',
+    'src/loushang/harness/package_product/_coding_worker_canary.py',
     "src/loushang/coding/cli/application.py",
     'src/loushang/coding/session/manager.py',
     "src/loushang/harness/capabilities/component_host.py",
@@ -1011,6 +1011,7 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
         - {HARNESS_ROOT / "package_product/_worker_product_authority.py"}
     ) == {
         SANDBOX_RUNTIME,
+        CODING_CANARY,
         HARNESS_ROOT / "cli/worker_candidate.py",
         HARNESS_ROOT / "package_product/product_worker_candidate.py",
         HARNESS_ROOT / "package_product/product_worker_wheel_admission.py",
@@ -1144,7 +1145,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
     assert (
         coding_worker_consumers | retired_package_consumers
     ) - optional_initial_seal - optional_retirement_proofs - retired_resume_consumer == {
-        CODING_CANARY,
         CODING_ROOT / "package/product_preview.py",
         CODING_ROOT / "package/product_runtime.py",
         CODING_ROOT / "package/product_worker_capability.py",

@@ -132,7 +132,7 @@ CURRENT_SOURCE_SEAMS = (
     APPSERVICE_SOURCE / "client_scope.py",
     HARNESS_SOURCE / "machine_resources/control_plane.py",
     Path("src/loushang/coding/cli/__main__.py"),
-    Path('src/loushang/coding/hosted/_worker_canary.py'),
+    Path('src/loushang/harness/package_product/_coding_worker_canary.py'),
     Path('src/loushang/coding/hosted/canary.py'),
     Path('src/loushang/apphost/integrations/_coding_explicit_composition.py'),
     Path('src/loushang/apphost/integrations/_coding_explicit_product.py'),

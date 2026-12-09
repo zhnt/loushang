@@ -6267,7 +6267,7 @@ the final attribution review remain open.
 In `34426712a`, the existing
 [Worker attempt lifecycle](../../../../src/loushang/harness/worker/_product_attempt_lifecycle.py)
 classifies missing, disabled, degraded and selected routes at the
-[Coding Canary entry](../../../../src/loushang/coding/hosted/_worker_canary.py).
+[Coding Canary entry](../../../../src/loushang/harness/package_product/_coding_worker_canary.py).
 Only the selected route checks the caller's Product Session evidence and
 rechecks the original locator through Transcript discovery. It then resolves
 the admitted start-gate types and binds the same POSIX or Windows native

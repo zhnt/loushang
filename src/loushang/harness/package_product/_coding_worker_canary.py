@@ -1,23 +1,13 @@
-"""Explicit Coding Product composition for one contained local Plugin Worker.
-
-The Product owns selection and readiness.  Harness owns Worker lifecycle and
-native-profile capabilities, while Hosting owns every process, endpoint, and
-platform resource.  This module joins those already-authorized capabilities;
-it never imports Hosting or manufactures native material.
-"""
+"""Compatibility binding for an explicitly selected Package Product Worker attempt."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Protocol
+from functools import partial
+from typing import Protocol
 from typing import Literal as Literal
 
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
-from loushang.coding.package.product_worker_policy import (
-    CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
-    CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
-    coding_product_worker_session_fingerprint,
-)
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.transcript.discovery import SessionDiscoveryMetadata
 from loushang.harness.worker import (
     CapabilityWorkerAuthorityV1,
@@ -52,10 +42,20 @@ from loushang.harness.worker.product_activation import (
     ProductWorkerActivationReceiptV1,
 )
 
-if TYPE_CHECKING:
-    from loushang.coding.package.product_worker_receipt import (
-        CodingProductWorkerStartGate,
-    )
+from loushang.harness.worker.product_activation import (
+    _POSIX_QUERY_CONTAINED_PROFILE_ID as CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
+)
+from loushang.harness.worker.product_activation import (
+    _WINDOWS_LPAC_PROFILE_ID as CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
+)
+
+from ._posix_worker_journals import CodingPosixProductWorkerStartGate, CodingWorkerStartGateError
+from ._worker_product_authority import (
+    _CodingPosixWorkerReceiptCustody,
+    coding_product_worker_session_fingerprint,
+)
+
+CODING_PRODUCT_ID = "coding"
 
 CODING_PRODUCT_WORKER_CANARY_ENTRYPOINTS = ("cli", "product", "tui")
 CODING_PRODUCT_WORKER_NATIVE_PROFILE_IDS = (
@@ -126,7 +126,7 @@ def bind_coding_product_worker_canary(
     containment_launcher_path: str | None = None,
     containment_launcher_sha256: str | None = None,
     containment_profile_sha256: str | None = None,
-    start_gate: CodingProductWorkerStartGate | None = None,
+    start_gate: CodingPosixProductWorkerStartGate[_CodingPosixWorkerReceiptCustody] | None = None,
     windows_lpac_plan: _WindowsLpacProductWorkerProfilePlan | None = None,
     windows_platform_imports: tuple[str, ...] | None = None,
     native_provisioning_state_store: object | None = None,
@@ -151,19 +151,19 @@ def bind_coding_product_worker_canary(
         windows_profile_id=CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
         failure=_canary_native_failure,
         error_code_prefix="coding_",
-        start_gate_types=_coding_start_gate_types,
+        start_gate_types=partial(_coding_start_gate_types, authority),
     )
 
 
-def _coding_start_gate_types() -> tuple[type[CodingProductWorkerStartGate], type[RuntimeError]]:
-    from loushang.coding.package.product_worker_receipt import (
-        CodingProductWorkerStartGate,
-    )
-    from loushang.harness.package_product._posix_worker_journals import (
-        CodingWorkerStartGateError,
-    )
-
-    return CodingProductWorkerStartGate, CodingWorkerStartGateError
+def _coding_start_gate_types(
+    authority: ProductWorkerActivationAuthorityPort | None,
+) -> tuple[type[CodingPosixProductWorkerStartGate] | None, type[RuntimeError]]:
+    # The platform binding stores the exact gate constructor on the receipt owner.
+    if isinstance(authority, _CodingPosixWorkerReceiptCustody):
+        gate_type = authority._worker_preparation().start_gate
+        if isinstance(gate_type, type) and issubclass(gate_type, CodingPosixProductWorkerStartGate):
+            return gate_type, CodingWorkerStartGateError
+    return None, CodingWorkerStartGateError
 
 
 def _canary_native_failure(message: str, code: str) -> CodingProductWorkerCanaryError:
@@ -185,3 +185,13 @@ __all__ = [
     "bind_coding_product_worker_canary",
     "coding_product_worker_session_fingerprint",
 ]
+
+for _value in (
+    CodingProductWorkerCanary,
+    CodingProductWorkerCanaryDomainPort,
+    CodingProductWorkerCanaryError,
+    CodingProductWorkerCleanupPort,
+    CodingProductWorkerRecoveryPort,
+    bind_coding_product_worker_canary,
+):
+    _restore_identity(_value, __name__, "loushang.coding.hosted._worker_canary", set())
