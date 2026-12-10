@@ -1,5 +1,15 @@
 # COD-RESP-GOAL-002 执行记录
 
+## AppHost 直接构造 scoped 和 managed Session 目录
+
+提交 `3f55c8b3d` 删除两个 Coding 目录构造转发器。AppHost 直接负责
+scope 校验、共享物理目录观察、Writer 准入及后续目录清理。Coding 注入
+工作区类型、转录管理器、产品 Header 和 Goal 日志过滤。调用参数沿用。
+
+Coding 减 35 行，AppHost 增 22 行，生产 Python 净减 13 行。
+按现有目录外归属口径，候选为 17,634 行，距目标 7,634 行。
+同一组 Hosted 与 Managed 目录迁前 79 项通过。
+
 ## Worker 历史五个旧 Coding 导入入口退役
 
 提交 `2f0df919f` 移除 prepared cutover、opt-in、receipt、start gate
@@ -14,6 +24,8 @@ Harness 减 23 行，生产 Python 净减 141 行。按原目录外归属口径�
 迁前定向 974 项通过。迁后同组与架构约束首轮 989 项通过，
 余一项的冻结准备意图缺少测试专用导入映射。补齐后全量冻结值与发布
 轨迹共 947 项通过，含发布重试、中断和丢失确认。
+同组历史及架构复测 990 项通过。两套更早的整条证明与注册恢复探针
+在 main 和候选失败用例一致，共 88 项。冻结摘要未重录。
 
 ## SDK、CLI 和子代理共用 Harness 的 Session Runtime 构造
 
