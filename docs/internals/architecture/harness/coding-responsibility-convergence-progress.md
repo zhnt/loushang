@@ -17,6 +17,11 @@ AppHost 增 18 行，生产 Python 净增 9 行。候选 Coding 归属 17,248 �
 provisioning 旧导入。检查了仓库源码、文档和冻结记录，并确认原 owner 的
 规范导入正常。本批候选 Coding 归属降至 17,246 行，生产 Python 净增 7 行。
 
+冷读保留原 Reader 并重试关闭的测试与规划重放检查共 3 项通过，
+迁移涉及的 4 个源文件定向类型检查通过。独立 main 的原生产入口
+捕获到完整 verifier stderr，确认受保护测试子进程触发任务原有的
+20 秒时限。完整行为对照以同配置候选结果为准。
+
 ## Transcript 摘要文件证据与 Resource Catalog 准入
 
 提交 `c84fe65dc`、`3a408f67b` 将工作区文件证据配置交给 Harness Transcript。
