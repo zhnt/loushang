@@ -11,8 +11,7 @@ DESIGN = Path("docs/internals/architecture/apphost/installed-explicit-canary-g10
 INVENTORY = Path(
     "docs/internals/architecture/apphost/hosted-product-g9-entrypoint-inventory.json"
 )
-CANARY = Path('src/loushang/coding/hosted/canary.py')
-CONTROL = Path('src/loushang/coding/hosted/_canary_control.py')
+CANARY = Path('src/loushang/apphost/integrations/_coding_explicit_canary.py')
 CLI_ADAPTER = Path("src/loushang/coding/cli/apphost.py")
 CLI_ROOT = Path("src/loushang/coding/cli/application.py")
 MACHINE_RESOURCES = Path("src/loushang/harness/machine_resources/control_plane.py")
@@ -98,9 +97,6 @@ def test_dependency_graph_has_only_the_accepted_product_owned_edges(
     del _case
     canary_owner = Path("src/loushang/apphost/integrations/_coding_explicit_canary.py")
     control_owner = Path("src/loushang/apphost/integrations/_explicit_canary_state.py")
-    assert {
-        "loushang.apphost.integrations._coding_explicit_canary",
-    }.issubset(_imports(CANARY))
     assert {
         "loushang.apphost",
         "loushang.apphost.integrations._explicit_canary_state",

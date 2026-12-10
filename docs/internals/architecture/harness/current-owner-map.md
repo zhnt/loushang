@@ -5095,7 +5095,7 @@ The component scan found 109 directed internal edges.
 ### Explicit Hosted Worker composition and settlement
 
 In `fab393e3f`, the
-[explicit Hosted Worker canary](../../../../src/loushang/coding/hosted/canary.py)
+[explicit Hosted Worker canary](../../../../src/loushang/apphost/integrations/_coding_explicit_canary.py)
 continues to create the Coding composition through its existing factory.
 [AppHost ownership](../../../../src/loushang/apphost/_ownership.py) validates
 the request identifiers and ports, derives the admitted Profile identifiers,
@@ -6016,7 +6016,7 @@ for the entire ephemeral candidate lifetime. In `dc74ac939`, AppHost took
 over allocating the static Session identity, preparing the admission sources
 and borrowed Profile, attaching the candidate, and settling it. It reuses
 the existing static catalog, Profile lease and ordered close path. The
-[Coding canary](../../../../src/loushang/coding/hosted/canary.py) supplies
+[Coding canary](../../../../src/loushang/apphost/integrations/_coding_explicit_canary.py) supplies
 the product identifiers, policy selection, shutdown budget and report.
 The durable selection journal still gates the entire operation.
 
@@ -9623,7 +9623,7 @@ joins the original selection journal to the existing Worker probe run and
 temporary Resume Session owner. It opens the probe for the admitted
 generation, binds the existing completion and failure reports, and reuses
 the lease, Session and composition settlement path. The former Coding
-`_run_native_canary` orchestration exited. The [installed Coding entry](../../../../src/loushang/coding/hosted/canary.py)
+`_run_native_canary` orchestration exited. The [installed Coding entry](../../../../src/loushang/apphost/integrations/_coding_explicit_canary.py)
 supplies its native Worker policy, control journal, composition binding,
 and report contract. The selection journal still covers the whole run.
 
@@ -12090,7 +12090,7 @@ uses the configured Product and that Session's identity to create the
 probe policy and receipt. The Session catalog and receipt take the locator
 revision from the same probe configuration. The shared Worker owner keeps
 process probe settlement and reporting, using the original Hosting adapter.
-[Installed Coding entry](../../../../src/loushang/coding/hosted/canary.py)
+[Installed Coding entry](../../../../src/loushang/apphost/integrations/_coding_explicit_canary.py)
 [AppHost native canary selection](../../../../src/loushang/apphost/integrations/session_product.py)
 [Harness Worker probe](../../../../src/loushang/harness/worker/_product_attempt_lifecycle.py)
 

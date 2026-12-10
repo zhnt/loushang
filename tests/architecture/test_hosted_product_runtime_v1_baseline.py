@@ -133,7 +133,7 @@ CURRENT_SOURCE_SEAMS = (
     HARNESS_SOURCE / "machine_resources/control_plane.py",
     Path("src/loushang/coding/cli/__main__.py"),
     Path('src/loushang/harness/worker/_product_attempt_lifecycle.py'),
-    Path('src/loushang/coding/hosted/canary.py'),
+    Path('src/loushang/apphost/integrations/_coding_explicit_canary.py'),
     Path('src/loushang/apphost/integrations/_coding_explicit_composition.py'),
     Path('src/loushang/apphost/integrations/_coding_explicit_product.py'),
     Path('src/loushang/coding/hosted/application.py'),
@@ -812,8 +812,6 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         # G1: desktop composition over the existing managed lifecycle owners.
         Path('src/loushang/coding/hosted/managed/service.py'),
         Path('src/loushang/coding/hosted/macos_service.py'),
-        Path('src/loushang/coding/hosted/canary.py'),
-        Path('src/loushang/coding/hosted/_canary_control.py'),
         Path('src/loushang/coding/hosted/service_adapter.py'),
         Path('src/loushang/coding/resume/permission_confirmation.py'),
         Path('src/loushang/coding/hosted/application.py'),

@@ -140,7 +140,7 @@
       "importsAppService": false,
       "omissionOwner": null,
       "packagingBinding": "project.scripts.loushang",
-      "source": "src/loushang/coding/hosted/canary.py",
+      "source": "src/loushang/apphost/integrations/_coding_explicit_canary.py",
       "supportStatus": "installed-subcommand",
       "surface": "canary"
     },

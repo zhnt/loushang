@@ -176,25 +176,9 @@ class CodingAppHostSettlementReportV1:
         )
 
 
-for _legacy_module, _values in (
-    (
-        "loushang.coding._apphost_canary_control",
-        (
-            CodingAppHostCanaryControlError,
-            CodingAppHostCanaryControlRecordV1,
-            CodingAppHostCanaryControlSnapshotV1,
-            CodingAppHostCanaryControlJournal,
-            _encode_record,
-        ),
-    ),
-    (
-        "loushang.coding.apphost_composition",
-        (CodingAppHostRollbackLatchV1, CodingAppHostSettlementReportV1),
-    ),
-):
-    _seen: set[int] = set()
-    for _value in _values:
-        _restore_identity(_value, __name__, _legacy_module, _seen)
+_seen: set[int] = set()
+for _value in (CodingAppHostRollbackLatchV1, CodingAppHostSettlementReportV1):
+    _restore_identity(_value, __name__, "loushang.coding.apphost_composition", _seen)
 
 
 def default_coding_apphost_canary_control_path(
@@ -203,11 +187,3 @@ def default_coding_apphost_canary_control_path(
 ) -> Path:
     paths = platform_paths or resolve_platform_paths()
     return paths.state / "products" / "coding" / "apphost-explicit-canary-control.jsonl"
-
-
-_restore_identity(
-    default_coding_apphost_canary_control_path,
-    __name__,
-    "loushang.coding._apphost_canary_control",
-    set(),
-)

@@ -4,8 +4,6 @@ from pathlib import Path
 
 G10_PRODUCT_SLICE = frozenset(
     {
-        'hosted/_canary_control.py',
-        'hosted/canary.py',
         "cli/apphost.py",
     }
 )

@@ -123,7 +123,7 @@ lease, or factory.
 | Linux/Windows Coding Product canary | `src/loushang/harness/worker/_product_attempt_lifecycle.py` | C5.4/C5.5c Worker lifecycle exercised by the test assembly; joins Coding Product/Session evidence to the real lifecycle coordinator, exact native-profile friend, Worker health, Capability publication, normal close, rollback, and recovery; omission remains Current and unlisted profiles remain closed |
 | Coding/AppHost G8 Product join | `src/loushang/apphost/integrations/_coding_explicit_product.py` | default-dark Product-owned adapter from AppHost's public factory/runtime contracts to one exact canary receipt and attempt; adopts before inspection, recovers before effect, shares one attempt per AppHost binding, and exposes only frozen profile facts |
 | Coding/AppHost G9 composition | `src/loushang/apphost/integrations/_coding_explicit_composition.py` | sole explicit installed composition owner over the AppHost public facade and G8 adapter; privately retains the raw runtime, fences admission before rollback, latches future attempts, drains exact bindings, and retains retryable cleanup debt; existing bootstrap/CLI/TUI paths do not import it and omission remains Current |
-| Coding/AppHost G10 installed canary | `src/loushang/coding/hosted/canary.py` | exact default-dark `loushang apphost canary` consumer of the G9 composition; uses Product-owned durable control, one ephemeral Session identity, a short-lived native Hosting child, bounded reports, and no same-attempt fallback; ordinary CLI/TUI/SDK omission remains Current |
+| Coding/AppHost G10 installed canary | `src/loushang/apphost/integrations/_coding_explicit_canary.py` | exact default-dark `loushang apphost canary` consumer of the G9 composition; uses Product-owned durable control, one ephemeral Session identity, a short-lived native Hosting child, bounded reports, and no same-attempt fallback; ordinary CLI/TUI/SDK omission remains Current |
 | Coding/AppHost G12 foreground hosted edge | `src/loushang/coding/hosted/application.py` | explicit uninstalled Product composition over a foreground Coding Session factory, canonical AppHost create/resume routing, AppService and AppClient; imports no Hosting or Harnesstui and leaves ordinary CLI/TUI/SDK omission Current |
 
 The separate [optional Product execution contract](../../appservice/execution-contract.md)
@@ -205,7 +205,7 @@ The inventory records, rather than relaxes, these Current fences:
   evidence implement G9.1--G9.2 without changing omission; G9.3 records the
   accepted `RETAIN` decision and explicit unmet deletion gaps; G9.4 promotes
   the capability to `main` default-dark on the retained exact head; and
-- `src/loushang/coding/hosted/canary.py` plus the G10 manifest retain the exact
+- `src/loushang/apphost/integrations/_coding_explicit_canary.py` plus the G10 manifest retain the exact
   installed one-shot native canary, durable rollback, bounded report, and
   separate Linux/Windows evidence without changing omission; and
 - Hosting imports no Harness, Product, AppHost, AppServer, or AppService

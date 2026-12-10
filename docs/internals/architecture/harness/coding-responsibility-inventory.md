@@ -103,7 +103,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | --- | --- | ---: | --- | --- | --- | ---: | --- |
 | [__init__.py](../../../../src/loushang/coding/__init__.py) | C06 | 196 | R/M | C06 其余根目录入口与策略 | d153befdc62a | 196 | d153befdc62a |
 | [_apphost_canary_child.py](../../../../src/loushang/harness/_worker_probe_child.py) | C05 | 26 | V | C05 显式 canary 与作者验证入口 | b4d9235284d2 | 26 | b4d9235284d2 |
-| [_apphost_canary_control.py](../../../../src/loushang/coding/hosted/_canary_control.py) | C05 | 567 | V | C05 显式 canary 与作者验证入口 | a19ad5ec64ae | 419 | 797380586c2b |
+| [_apphost_canary_control.py](../../../../src/loushang/apphost/integrations/_explicit_canary_state.py) | C05 | 567 | V | C05 显式 canary 与作者验证入口 | a19ad5ec64ae | 419 | 797380586c2b |
 | [_base_plugin.py](../../../../src/loushang/coding/composition/base_plugin.py) | C01 | 1,082 | M | A211完整managed选择/重放/lease/失败交接归原PM；保准入/领域plan/profile/薄构造 | 6a5ae1acb805 | 977 | 16b4cf4cb31f |
 | [_base_plugin_owners.py](../../../../src/loushang/coding/composition/base_owners.py) | C01 | 554 | M | C01 启动、Plugin 与资源装配 | 73c87bc511e3 | 522 | 0efabd880955 |
 | [_base_product_composition.py](../../../../src/loushang/coding/composition/base_product.py) | C01 | 747 | M | C01 启动、Plugin 与资源装配 | c9dc3724f32b | 618 | 21d4f06324e3 |
@@ -161,7 +161,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [adapters/harnesswork.py](../../../../src/loushang/coding/adapters/harnesswork.py) | C12 | 105 | M | C12 Goal/Work/证据适配 | c43b30887df2 | 105 | c43b30887df2 |
 | [adapters/interactive_goal.py](../../../../src/loushang/coding/adapters/interactive_goal.py) | C12 | 672 | M | C12 Goal/Work/证据适配 | 6865ef185846 | 645 | 42ca2578936c |
 | [agent_invocation.py](../../../../src/loushang/coding/adapters/agent_invocation.py) | C06 | 281 | R/M | C06 其余根目录入口与策略 | 45486aa4b4c8 | 281 | 45486aa4b4c8 |
-| [apphost_canary.py](../../../../src/loushang/coding/hosted/canary.py) | C05 | 1,012 | V | C05 显式 canary 与作者验证入口 | 002123d7d46b | 1,012 | 002123d7d46b |
+| [apphost_canary.py](../../../../src/loushang/apphost/integrations/_coding_explicit_canary.py) | C05 | 1,012 | V | C05 显式 canary 与作者验证入口 | 002123d7d46b | 1,012 | 002123d7d46b |
 | [apphost_composition.py](../../../../src/loushang/apphost/integrations/_coding_explicit_composition.py) | C02 | 583 | B | C02 托管与受管运行接入 | 2531999d9cf0 | 566 | 4d1083d814c4 |
 | [apphost_product.py](../../../../src/loushang/apphost/integrations/_coding_explicit_product.py) | C02 | 484 | B | C02 托管与受管运行接入 | 712657197d86 | 484 | 712657197d86 |
 | [appservice_adapter.py](../../../../src/loushang/coding/hosted/service_adapter.py) | C02 | 470 | B | C02 托管与受管运行接入 | dbd6fc69114a | 230 | 98d7ba4573c1 |

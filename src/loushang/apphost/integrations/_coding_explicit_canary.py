@@ -43,7 +43,6 @@ from loushang.apphost.integrations.session_product import (
 from loushang.apphost.integrations.session_product import (
     AppHostCanaryState as CodingAppHostCanaryState,
 )
-from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker._coding_canary_status import (
     CodingProductWorkerCanaryStatusV1,
 )
@@ -176,12 +175,3 @@ __all__ = [
     "CodingAppHostCanaryReportV1",
     "CodingAppHostCanaryRequestV1",
 ]
-
-
-_seen: set[int] = set()
-for _value in (
-    CodingAppHostCanaryError,
-    CodingAppHostCanaryRequestV1,
-    CodingAppHostCanaryReportV1,
-):
-    _restore_identity(_value, __name__, "loushang.coding.apphost_canary", _seen)

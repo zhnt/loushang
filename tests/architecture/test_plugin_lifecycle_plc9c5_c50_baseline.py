@@ -36,7 +36,6 @@ SANDBOX_RUNTIME = HARNESS_ROOT / "sandbox/runtime.py"
 CODING_ROOT = SOURCE_ROOT / "coding"
 CANARY_FIXTURE = Path("tests/harness/worker/coding_canary_support.py")
 CODING_APPHOST_PRODUCT = CODING_ROOT / 'hosted/product.py'
-CODING_APPHOST_CANARY = CODING_ROOT / 'hosted/canary.py'
 HOSTING_ROOT = SOURCE_ROOT / "hosting"
 APPHOST_ROOT = SOURCE_ROOT / "apphost"
 AUTHOR_ROOT = SOURCE_ROOT / "plugin"
@@ -1170,14 +1169,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         if imported.startswith("loushang.hosting")
     } <= {"loushang.hosting", "loushang.hosting.create_process_host"}:
         optional_shared_hosting_consumers.add(canary_owner)
-    if {
-        imported for imported in _imports_containing(CODING_APPHOST_CANARY, "hosting")
-        if imported.startswith("loushang.hosting")
-    } <= {
-        "loushang.hosting", "loushang.hosting.create_process_host",
-        "loushang.hosting.process_probe", "loushang.hosting.process_probe.ProcessHostFactory",
-    }:
-        optional_shared_hosting_consumers.add(CODING_APPHOST_CANARY)
     assert hosting_consumers - optional_shared_hosting_consumers == {
         APPHOST_ROOT / "managed/coordinator.py",
         APPHOST_ROOT / "integrations/_foreground_client_control.py",

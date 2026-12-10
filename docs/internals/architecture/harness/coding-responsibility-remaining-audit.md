@@ -676,7 +676,7 @@ CLI 平台选择仍使用原 Profile 和公开入口。
 [显式产品接管](../../../../src/loushang/apphost/integrations/_coding_explicit_product.py)
 [显式 runtime 构造与回滚](../../../../src/loushang/apphost/integrations/_coding_explicit_composition.py)
 [canary 执行](../../../../src/loushang/apphost/integrations/_coding_explicit_canary.py)
-[原 CLI 绑定](../../../../src/loushang/coding/hosted/canary.py)
+[原 CLI 绑定](../../../../src/loushang/apphost/integrations/_coding_explicit_canary.py)
 
 31 项 SDK 公开入口对照一致，包括固定字段、适用的 pickle 往返、
 可解析注解和默认进程工厂。两侧 51 项非 live 合同用例通过。原生 CLI
@@ -880,7 +880,7 @@ Ruff、定向 mypy、文档和仓库依赖图检查通过。Windows 发布证据
 结清报告。Coding 提供默认持久路径、产品准入、Hosting Profile 和公开入口。
 历史记录、错误代码、读写顺序及类型身份沿用原合同。
 [AppHost 选用与结清记录](../../../../src/loushang/apphost/integrations/_explicit_canary_state.py)
-[显式 canary 生产入口](../../../../src/loushang/coding/hosted/canary.py)
+[显式 canary 生产入口](../../../../src/loushang/apphost/integrations/_coding_explicit_canary.py)
 
 冷加载 AppHost 后核对两条 Coding 导入路径，8 个对象的类型身份、签名、
 运行时注解和 pickle 往返与迁移前一致。基线和候选各通过 32 项控制、

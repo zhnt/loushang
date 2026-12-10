@@ -14,7 +14,6 @@ from tests.architecture._source_imports import (
 CANARY = Path("tests/harness/worker/coding_canary_support.py")
 CANARY_LIFECYCLE = Path("src/loushang/harness/worker/_product_attempt_lifecycle.py")
 APPHOST_PRODUCT = Path('src/loushang/apphost/integrations/_coding_explicit_product.py')
-APPHOST_CANARY = Path('src/loushang/coding/hosted/canary.py')
 CODING_ROOT = Path("src/loushang/coding")
 WORKER_ROOT = Path("src/loushang/harness/worker")
 HOSTING_ROOT = Path("src/loushang/hosting")
