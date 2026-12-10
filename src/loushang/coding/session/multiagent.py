@@ -8,7 +8,6 @@ from pathlib import Path
 from loushang.ai.model import Model, ModelSelection
 from loushang.coding.prompt.defaults import CODING_KERNEL_SYSTEM_PROMPT
 from loushang.coding.resources.tool_authority import CODING_EXACT_OWNER_TOOL_NAMES
-from loushang.coding.resources.tool_pack import coding_platform_tool_names
 from loushang.coding.runtime import AgentSessionRuntime
 from loushang.coding.session import AgentSession
 from loushang.coding.workspace.worktree import CodingGitWorktreeLeasePort
@@ -34,6 +33,7 @@ from loushang.harness.session.subagent import (
     SubagentConstruction as SubagentConstruction,
 )
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
+from loushang.harness.tools.workspace.selection import platform_tool_names
 
 _RuntimeBuilder = Callable[..., AgentSessionRuntime]
 _DefaultModelProvider = Callable[[], Model | ModelSelection | None]
@@ -212,7 +212,7 @@ def coding_multiagent_system_prompt(
     type_lines = "\n".join(
         f"- `{spec.name}`: {role_descriptions.get(spec.name, 'bounded Coding task')}; "
         "tools: "
-        f"{', '.join(coding_platform_tool_names(spec.allowed_tools, resolved_host_environment)) or 'none'}; "
+        f"{', '.join(platform_tool_names(spec.allowed_tools, resolved_host_environment)) or 'none'}; "
         f"maximum open children: {spec.maximum_children}"
         for spec in agent_types.values()
     )

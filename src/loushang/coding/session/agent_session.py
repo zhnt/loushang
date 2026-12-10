@@ -70,9 +70,6 @@ from loushang.coding.resources.tool_pack import CODING_SESSION_TOOL_DEFAULTS
 from loushang.coding.resources.tool_pack import (
     coding_default_active_tool_names as coding_default_active_tool_names,
 )
-from loushang.coding.resources.tool_pack import (
-    coding_platform_tool_names as coding_platform_tool_names,
-)
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.capabilities.deferred_slot import (
     PreparedDeferredCapability,
