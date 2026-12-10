@@ -32,6 +32,7 @@ export function SessionControls({
   const { sessionId, serviceInstanceId, connectionEpoch } = scope;
   const [revision, setRevision] = useState(0);
   const [read, setRead] = useState<{ revision: number; executionKey?: string; data?: SessionCommandData; error?: string }>();
+  const [draftName, setDraftName] = useState<string>();
   const [checking, setChecking] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [interrupting, setInterrupting] = useState(false);
@@ -92,6 +93,7 @@ export function SessionControls({
         const reason = state.status === "failed"
           ? reply?.data?.message ?? state.outcome?.errorCode ?? "operation_unavailable"
           : undefined;
+        if (operation.action === "rename" && state.status === "succeeded") setDraftName(undefined);
         setFeedback({ kind: state.status, reason });
         setRevision((value) => value + 1);
       } catch {
@@ -155,7 +157,9 @@ export function SessionControls({
   const canApply = canMutate && !operation && Boolean(data);
   const title = t(page === "tools" ? "sessionControls.tools" : "sessionControls.info");
   const pendingLabel = operation?.action === "compact"
-    ? t("sessionControls.compact") : t("sessionControls.tools");
+    ? t("sessionControls.compact") : operation?.action === "rename" ? t("sessionControls.rename") : t("sessionControls.tools");
+  const name = draftName?.trim() ?? "";
+  const canRename = canApply && name !== "" && name !== info?.session_name && [...name].length <= 256;
 
   return <dialog ref={dialog} className="frame-dialog session-controls" aria-label={title}
     onClose={onClose} onCancel={(event) => { event.preventDefault(); onClose(); }}>
@@ -187,7 +191,21 @@ export function SessionControls({
     </> : null}
     {page === "info" && info ? <>
       <dl>
-        {info.session_name ? <><dt>{t("sessionControls.name")}</dt><dd>{info.session_name}</dd></> : null}
+        <dt>{t("sessionControls.name")}</dt>
+        <dd>{draftName === undefined ? <div className="session-name">
+          <span>{info.session_name}</span>
+          <button type="button" className="secondary-button" disabled={!canApply}
+            onClick={() => setDraftName(info.session_name ?? "")}>{t("sessionControls.rename")}</button>
+        </div> : <form className="session-name" onSubmit={(event) => {
+          event.preventDefault();
+          if (canRename) void mutate({ action: "rename", name });
+        }}>
+          <input autoFocus aria-label={t("sessionControls.name")} value={draftName} disabled={!canApply}
+            onChange={(event) => setDraftName(event.target.value)} />
+          <button type="submit" className="secondary-button" disabled={!canRename}>{t("sessionControls.save")}</button>
+          <button type="button" className="secondary-button" disabled={Boolean(operation)}
+            onClick={() => setDraftName(undefined)}>{t("sessionControls.cancel")}</button>
+        </form>}</dd>
         <dt>{t("sessionControls.identity")}</dt><dd><code>{info.session_id}</code></dd>
         {typeof context?.tokens === "number" ? <>
           <dt>{t("sessionControls.context")}</dt>

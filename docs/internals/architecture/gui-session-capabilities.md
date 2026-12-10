@@ -5,7 +5,7 @@
 | 模型与推理档位 | `/model`、`/models` | `/model`、`/models`，包括 `--thinking` | 输入框的 ModelPicker | Hosted 与 GUI 均走 `session/models`、`session/model/select`，由当前 Session 的模型选择能力生效 |
 | 新建 | `/new` | `/new <scope>` 打开 Mux 成员 | 侧栏新会话，草稿首次发送时提交 | AppService 和 Coding 生命周期管理当前实例。GUI 还处理已注册工作区和临时会话 |
 | 删除 | `/delete` | `/close --yes` 关闭 Mux 成员 | 侧栏会话菜单「删除会话」 | GUI 走工作区会话删除，包含记录清理。Hosted 的关闭成员具有独立语义 |
-| 重命名 | `/rename` 或直接给名称 | `/rename [name]`，写入会话元数据 | 展示 Host 确认的标题，暂无手动重命名菜单 | 标准命令及 Coding Session 元数据。本轮记录 GUI 的入口差异 |
+| 重命名 | `/rename` 或直接给名称 | `/rename [name]`，写入会话元数据 | 「＋ → 工具 → 会话信息 → 重命名」，保存后回读 Host 确认的名称 | 通过 `session/command_submit` 提交 `rename`，由 Coding Session 写入元数据 |
 | 工具管理 | `/tools` 及其子操作 | `/tools` 读取，变更走受控提交 | 「＋ → 工具 → 管理工具」 | 标准工具命令、Session ToolController 和 ToolActivation。GUI 展示已注册、允许与活动状态，并支持开关和恢复默认 |
 | 手动压缩 | `/compact [instructions]` | `/compact [instructions]` | 「＋ → 工具 → 会话信息 → 压缩上下文」 | 同一 Session Compaction。GUI 提交默认压缩，复用 Hosted 的 Execution Guard、Registry、中断及对账 |
 | 会话信息 | `/session` | `/session` | 「＋ → 工具 → 会话信息」 | Session 检查能力提供名称、身份、上下文 Token 和活动工具数。模型仍在 ModelPicker 显示 |
@@ -21,9 +21,30 @@ Hosted 命令清单与特殊路由详见 [Hosted Session Commands](hosted-sessio
 React 提供具体业务操作和会话作用域。Native 的 Tauri invoke 和 Rust Web 的 live action 分别核对连接 epoch 与 Host 实例，再交给同一 Rust AppClient。AppClient 从当前 Attachment 的成员映射生成控制请求，AppServer 和 AppService 在访问 Coding Session 前复核成员、控制代际和实例。
 
 - 会话信息和工具清单使用 `session/command_read`。裸 `tools` 是只读形式，活动集合变更仍由标准工具命令处理。工具说明使用现有 ToolDefinition 说明的有界投影。执行许可仍由运行时策略与审批决定。
-- 工具变更和压缩使用 `session/command_submit`。GUI 生成一次 Submission ID，并在当前窗口内按 Host、Mux 与会话保存未收敛提交。查询使用 `execution/find_submission` 和 `session/command_result`。会话或连接切换后，旧响应随原面板失效。同一 Host 重连后，重新打开面板可以沿原 ID 查询。未确认结果继续保留对应 ID，查询会话操作时不会重发。
+- 重命名、工具变更和压缩使用 `session/command_submit`。GUI 生成一次 Submission ID，并在当前窗口内按 Host、Mux 与会话保存未收敛提交。查询使用 `execution/find_submission` 和 `session/command_result`。会话或连接切换后，旧响应随原面板失效。同一 Host 重连后，重新打开面板可以沿原 ID 查询。未确认结果继续保留对应 ID，查询会话操作时不会重发。
 - 压缩停止使用 `execution/interrupt` 并指向已对账的 Execution ID。终态以 Registry 为准。GUI 随后读最新会话或工具状态，失败反馈保留结果或执行错误码。
 - 入口依赖带 Hosted Session Command 的 AppHost。Hosted 会话运行时随普通会话输入启动或恢复。尚未启动的会话，以及未提供对应能力的会话，会收到后端的不可用反馈。未确认提交的窗口内状态随窗口关闭结束。
+
+### Web 会话重命名
+
+在已连接的视图中，向 `POST /api/loushang` 发送以下请求。示例中的工作空间、视图、服务实例、连接代次和会话 ID 须来自当前连接，每次新提交使用唯一的 `submissionId`。
+
+```json
+{
+  "operation": "live",
+  "action": "session-operation",
+  "workspace": "<workspace>",
+  "viewId": "<viewId>",
+  "input": {
+    "serviceInstanceId": "<serviceInstanceId>",
+    "connectionEpoch": "<connectionEpoch>",
+    "sessionId": "<sessionId>",
+    "operation": { "action": "rename", "submissionId": "<submissionId>", "name": "项目进度" }
+  }
+}
+```
+
+请求头包含 `Content-Type: application/json` 和 `X-Loushang-Client: 1`。名称去除首尾空白后须为 1 至 256 个字符，不能包含控制字符。收到 `executionId` 表示已受理。将 `input.operation` 换为 `{"action":"lookup","submissionId":"<submissionId>"}` 查询终态。成功后用 `{"action":"info"}` 回读 `result.data.session.session_name`。标题变化不会替换会话或使当前连接失效。
 
 ## 后续动态入口
 

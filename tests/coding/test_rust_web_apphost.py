@@ -229,6 +229,14 @@ def test_rust_web_reconnect_preserves_managed_executions(tmp_path):
                     assert "data" in response, response
                     info = response["data"]["session"]
                     assert info["session_id"] == session_a
+                    assert operate(endpoint, path, address, "rename", submissionId="empty-title",
+                                   name="   ") == {"error": "invalid_request"}
+                    submitted = operate(endpoint, path, address, "rename", submissionId="gui-rename", name="  项目进度  ")
+                    assert "executionId" in submitted, submitted
+                    renamed = settle(endpoint, path, address, "gui-rename")
+                    assert renamed["state"]["status"] == "succeeded"
+                    assert operate(endpoint, path, address, "info")["data"]["session"]["session_name"] == "项目进度"
+                    assert snapshot(endpoint, path)["sessions"][0]["source"]["source"]["title"] == "项目进度"
                     before = operate(endpoint, path, address, "tools")["data"]
                     tool = next(item for item in before["available_tools"] if item["name"] == "workspace_probe")
                     assert tool["allowed"] and tool["active"] and tool["description"]
@@ -261,6 +269,11 @@ def test_rust_web_reconnect_preserves_managed_executions(tmp_path):
                     for item in snapshot(endpoint, path)["sessions"]
                 }
                 assert restored == set(expected)
+                if path == workspaces[0]:
+                    titles = {item["source"]["source"]["identity"]["sessionId"]: item["source"]["source"]["title"]
+                              for item in snapshot(endpoint, path)["sessions"]}
+                    assert titles[session_a] == "项目进度"
+                    assert titles[session_b] != "项目进度"
                 assert len((path / "effects.jsonl").read_text().splitlines()) == 2
     finally:
         (home / "release").touch()

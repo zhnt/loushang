@@ -93,6 +93,10 @@ pub enum InteractiveGoalReviewDecision {
 pub enum SessionOperation {
     Info,
     Tools,
+    Rename {
+        submission_id: String,
+        name: String,
+    },
     SetTool {
         submission_id: String,
         name: String,

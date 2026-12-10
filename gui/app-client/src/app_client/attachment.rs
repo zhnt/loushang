@@ -64,7 +64,7 @@ struct Mux {
     members: Vec<Member>,
 }
 impl Mux {
-    fn matches(&self, current: &Self) -> Result<(), ()> {
+    fn refresh_titles(&mut self, current: Self) -> Result<bool, ()> {
         if self.mux_space_id != current.mux_space_id
             || self.name != current.name
             || self.revision.get() != current.revision.get()
@@ -72,12 +72,23 @@ impl Mux {
         {
             return Err(());
         }
+        let mut changed = false;
         for (before, after) in self.members.iter().zip(&current.members) {
-            if before.value()? != after.value()? {
+            changed |= before.title != after.title;
+            // A Host-projected title can change without changing membership.
+            let before = before.value()?;
+            let after = after.value()?;
+            if before["memberId"] != after["memberId"]
+                || before["position"] != after["position"]
+                || before["session"] != after["session"]
+            {
                 return Err(());
             }
         }
-        Ok(())
+        if changed {
+            *self = current;
+        }
+        Ok(changed)
     }
 
     fn bridge_value(&self) -> Result<Value, ()> {
@@ -215,10 +226,10 @@ fn take_request_id(next: &mut u64) -> Result<String, ()> {
 
 fn membership_barrier<R: Read, W: Write>(
     channel: &mut Channel<R, W>,
-    expected: &Mux,
+    expected: &mut Mux,
     next_id: &mut u64,
     attempt: &super::connection_epoch::Attempt,
-) -> Result<(), ()> {
+) -> Result<bool, ()> {
     let id = take_request_id(next_id)?;
     let response = request(
         channel,
@@ -230,7 +241,7 @@ fn membership_barrier<R: Read, W: Write>(
         return Err(());
     }
     let current: Mux = serde_json::from_str(response.result.get()).map_err(|_| ())?;
-    attempt.apply(|| expected.matches(&current))
+    attempt.apply(|| expected.refresh_titles(current))
 }
 
 /// Owns validated attachment authority and per-member read state, not the socket.
@@ -240,6 +251,7 @@ pub(crate) struct ReadSession {
     instance: String,
     next_id: u64,
     readers: Option<Vec<EventReader>>,
+    titles_changed: bool,
     closed: bool,
     default_template: Option<SessionTemplate>,
 }
@@ -335,6 +347,7 @@ impl ReadSession {
             instance: instance.to_owned(),
             next_id: 2,
             readers: None,
+            titles_changed: false,
             closed: false,
             default_template: workspace_scope
                 .map(|workspace| {
@@ -421,9 +434,9 @@ impl ReadSession {
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             self.fill_approval_gaps(channel, &mut readers, &attached_cursors)?;
-            membership_barrier(
+            self.titles_changed = membership_barrier(
                 channel,
-                &self.attachment.mux_space,
+                &mut self.attachment.mux_space,
                 &mut self.next_id,
                 attempt,
             )?;
@@ -545,8 +558,10 @@ impl ReadSession {
             if stop.map(|s| s.requested()).transpose()?.unwrap_or(false) {
                 return Ok(None);
             }
-            let has_events = members.iter().any(|member| !member.events.is_empty());
-            let sessions = if has_events {
+            // Automatic titles can arrive after the last execution event.
+            let refresh =
+                self.titles_changed || members.iter().any(|member| !member.events.is_empty());
+            let sessions = if refresh {
                 let snapshots = self.read_snapshots(channel, attempt)?;
                 if snapshots.len() != next.len() {
                     return Err(());
@@ -563,15 +578,15 @@ impl ReadSession {
             } else {
                 Vec::new()
             };
-            membership_barrier(
+            self.titles_changed = membership_barrier(
                 channel,
-                &self.attachment.mux_space,
+                &mut self.attachment.mux_space,
                 &mut self.next_id,
                 attempt,
             )?;
             attempt.apply(|| {
                 self.readers = Some(next);
-                Ok(has_events.then_some(PollRound { members, sessions }))
+                Ok(refresh.then_some(PollRound { members, sessions }))
             })
         })();
         if result.is_err() {
@@ -944,6 +959,19 @@ impl ControlAuthority {
         let (name, args, submission_id) = match operation {
             SessionOperation::Info => ("session", String::new(), None),
             SessionOperation::Tools => ("tools", String::new(), None),
+            SessionOperation::Rename {
+                submission_id,
+                name,
+            } => {
+                let name = name.trim();
+                if name.is_empty()
+                    || name.chars().count() > 256
+                    || name.chars().any(char::is_control)
+                {
+                    return Ok(json!({"error": "invalid_request"}));
+                }
+                ("rename", name.to_owned(), Some(submission_id))
+            }
             SessionOperation::SetTool {
                 submission_id,
                 name,
@@ -1881,9 +1909,21 @@ mod tests {
     }
 
     #[test]
-    fn created_session_is_identified_from_the_validated_mux_result() {
+    fn title_changes_refresh_once_without_allowing_member_replacement() {
+        let raw = sample_mux();
+        let read = || serde_json::from_str::<Mux>(raw.get()).unwrap();
+        let mut mux = read();
+        mux.members[0].title = "Draft".into();
+        assert_eq!(mux.refresh_titles(read()), Ok(true));
+        assert_eq!(mux.refresh_titles(read()), Ok(false));
+        let mut replaced = read();
+        replaced.members[0].member_id = "other".into();
+        assert!(mux.refresh_titles(replaced).is_err());
+    }
+
+    fn sample_mux() -> Box<RawValue> {
         let fingerprint = "a".repeat(64);
-        let raw = RawValue::from_string(
+        RawValue::from_string(
             json!({
                 "muxSpaceId": "mux-1",
                 "name": "gui",
@@ -1903,7 +1943,12 @@ mod tests {
             })
             .to_string(),
         )
-        .unwrap();
+        .unwrap()
+    }
+
+    #[test]
+    fn created_session_is_identified_from_the_validated_mux_result() {
+        let raw = sample_mux();
         match decode_create_result("mux", &raw, "gui", "continuity-1", "coding").unwrap() {
             CreateSessionResult::Accepted(session_id) => assert_eq!(session_id, "session-1"),
             CreateSessionResult::Rejected(code) => panic!("unexpected rejection: {code}"),

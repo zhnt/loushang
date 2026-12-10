@@ -890,6 +890,8 @@ summary.inspection-file-row:focus-visible,
   overflow-wrap: anywhere;
 }
 .session-controls header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.session-name { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.session-name input { flex: 1 1 140px; min-width: 0; padding: 6px 8px; color: var(--ink); background: var(--paper); border: 1px solid var(--line-strong); border-radius: 6px; }
 .session-controls h2 { margin: 0; }
 .session-controls > .secondary-button { float: none; }
 .session-controls [role="alert"] { color: var(--red); }

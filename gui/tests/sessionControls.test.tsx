@@ -102,3 +102,28 @@ test("recovers compaction by the original ID after switching attachment and sess
     ["session-a", "submissionId" in submit[1] && submit[1].submissionId]]);
   expect(pending.size).toBe(0);
 });
+
+test("renames a session once and displays the name returned by the host", async () => {
+  let name = "Canonical name";
+  const request = vi.fn<SessionOperationPort>(async (_, operation) => {
+    if (operation.action === "info") return { data: { ...info, session: { ...info.session!, session_name: name } } };
+    if (operation.action === "rename") return { executionId: "rename-1" };
+    if (operation.action === "lookup") {
+      name = "Confirmed title";
+      return { state: { executionId: "rename-1", status: "succeeded", interruptRequested: false, outcome: null } };
+    }
+    throw new Error("unexpected operation");
+  });
+  render(<SessionControls page="info" scope={scope} request={request} pending={new Map()}
+    pendingKey="host-a" canMutate onClose={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Rename" }));
+  const input = screen.getByRole("textbox", { name: "Name" });
+  expect(input).toHaveValue("Canonical name");
+  fireEvent.change(input, { target: { value: "  " } });
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  fireEvent.change(input, { target: { value: "  New title  " } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Confirmed title")).toBeVisible();
+  expect(request).toHaveBeenCalledWith(scope, { action: "rename", name: "New title", submissionId: expect.any(String) });
+  expect(request.mock.calls.map(([, op]) => op.action)).toEqual(["info", "rename", "lookup", "info"]);
+});

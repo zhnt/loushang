@@ -5,6 +5,7 @@ export interface SessionOperationScope {
 }
 
 export type SessionMutation =
+  | { readonly action: "rename"; readonly name: string }
   | { readonly action: "setTool"; readonly name: string; readonly active: boolean }
   | { readonly action: "resetTools" }
   | { readonly action: "compact" };

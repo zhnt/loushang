@@ -428,6 +428,7 @@ export default interface Resources {
     "sessionControls": {
       "activeTools": "Active tools",
       "allowed": "Allowed",
+      "cancel": "Cancel",
       "check": "Check result",
       "checking": "Checking {{operation}}…",
       "close": "Close",
@@ -447,8 +448,10 @@ export default interface Resources {
       "pending": "{{operation}} in progress…",
       "readFailed": "Could not load session data ({{reason}}).",
       "refresh": "Reload",
+      "rename": "Rename",
       "reset": "Restore default tools",
       "running": "In progress",
+      "save": "Save",
       "stop": "Stop compaction",
       "submitting": "Submitting {{operation}}…",
       "succeeded": "Session operation completed.",
