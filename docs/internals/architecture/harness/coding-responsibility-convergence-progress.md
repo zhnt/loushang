@@ -1,5 +1,21 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Goal 规划 Work 及报告发布绑定
+
+`6e1a6c3cf` 将计算器、Repository 和交互式 Goal 的规划与修复 Work
+直接接到 HarnessWork 的原 Session 占用、证据发布与释放实现。Coding
+继续提供任务范围、提示词、模型额度及用于读写旧证据的 Profile。
+原 Work 角色、报告封装、文件名和发布时序保持不变。删除私有模块
+`coding.adapters._goal_planning_work`，其测试调用改为从真实所有者进入。
+
+原冻结夹具的 29 个顺序用例在新所有者全部通过。另有迁移前对照
+33 项通过，包含发布确认失败和历史夹具源路径检查。终端和 Hosted
+生产入口的候选回归另行核验。
+
+本批 Coding −60、HarnessWork +13、全系统生产 Python −47，
+没有新增兼容转发。累计候选 Coding 归属 16,069 行，比主线少 858 行，
+距离 10,000 行还差 6,069 行。
+
 ## 显式 AppHost Canary 运行与控制旧入口退出
 
 `cf5d07d57` 删除两份旧 Coding 转发模块和两个扁平别名。显式
