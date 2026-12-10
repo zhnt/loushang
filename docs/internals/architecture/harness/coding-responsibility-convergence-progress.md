@@ -9,7 +9,8 @@ Ruff 与 mypy 通过。Coding 增 1 行，AppHost 增 4 行。
 Hosted 与终端附着失败时，HarnessWork 统一识别需保留的 Goal 所有者，
 由原入口持有该所有者供关闭重试。Coding 原错误类型继续保留。
 源码 `79791f7c4` 的构造失败、清理和 SDK 兼容回归共 13 项通过，
-Ruff 与 mypy 通过。Coding 减 4 行，AppHost 减 1 行，HarnessWork
+终端 `/goal` 和会话控制补充回归 11 项通过，Ruff 与 mypy 通过。
+Coding 减 4 行，AppHost 减 1 行，HarnessWork
 增 4 行，生产 Python 净减 1 行。候选归属 15,366 行，距目标 5,366 行。
 该源码已提交[远端 Quality](https://github.com/zhnt/loushang/actions/runs/48653045418)。
 
