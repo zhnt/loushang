@@ -234,6 +234,10 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     assert [(node.module, [alias.name for alias in node.names])
             for node in apphost_imports] == [
         (
+            "loushang.apphost.integrations._session_commands",
+            ["HostedLanguageServerCommands"],
+        ),
+        (
             "loushang.apphost.integrations._session_projection",
             ["CodingHostedEventProjectionV1", "CodingHostedSnapshotProjectionV1"],
         ),
