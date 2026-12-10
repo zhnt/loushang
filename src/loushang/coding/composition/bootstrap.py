@@ -340,23 +340,20 @@ def _load_worker_preparer() -> _OrdinaryWorkerPreparer[
 
 
 def _make_worker_tool(plugin_id: str) -> WorkerSymbolQueryToolExecution:
-    from loushang.coding.package.product_worker_query_consumer import (
-        _CODING_WORKER_QUERY_PROFILE,
-    )
     from loushang.coding.package.worker_tool_identity import (
         CODING_WORKER_QUERY_TOOL_NAME,
     )
     from loushang.harness.session.agent_product import WorkerSymbolQueryToolExecution
 
-    return WorkerSymbolQueryToolExecution(
+    return WorkerSymbolQueryToolExecution.for_consumer(
         plugin_id,
+        load_consumer=AgentSession._load_worker_query_consumer,
         product_label="Coding",
         name=CODING_WORKER_QUERY_TOOL_NAME,
         description=(
             "Query one symbol through the explicitly selected read-only "
             "Coding Worker Provider."
         ),
-        query_profile=_CODING_WORKER_QUERY_PROFILE,
     )
 
 

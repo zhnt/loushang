@@ -339,6 +339,18 @@ class WorkerSymbolQueryToolExecution:
 
     __slots__ = ("plugin_id", "_session", "_product_label", "_name", "_description", "_query_profile")
 
+    @classmethod
+    def for_consumer(
+        cls, plugin_id: str, *,
+        load_consumer: Callable[[], type[_WorkerSymbolFacetConsumer]],
+        product_label: str, name: str, description: str,
+    ) -> WorkerSymbolQueryToolExecution:
+        """Use the selected Session consumer's validation contract for its Tool."""
+        return cls(
+            plugin_id, product_label=product_label, name=name, description=description,
+            query_profile=load_consumer()._query_profile,
+        )
+
     def __init__(
         self,
         plugin_id: str,
