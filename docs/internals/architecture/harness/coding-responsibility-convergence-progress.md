@@ -132,6 +132,17 @@ Harness 的准入操作。两个组件路径与对应扁平路径已退役。三
 `a03707f53` 的候选 Coding 减少 332 行，生产 Python 净减 287 行。
 候选归属 16,595 行，距 10,000 行尚有 6,595 行。
 
+## Windows Worker orphan 审阅旧入口退役
+
+审阅记录类型从现有 Harness Package Product inventory 导入；两处原生测试
+替身也切到实际读取 Windows Job 状态的恢复 owner。两条旧导入已退出，
+当前类型的 pickle 往返通过。旧模块名下的 pickle 随路径退役。
+相同定向组迁前、迁后各 60 项通过，原生 Windows 仍待验证。
+
+本片 Coding −9、Harness −5，生产 Python 净减 14 行。累计候选较
+`a03707f53` 的 Coding 减少 341 行，生产 Python 净减 301 行。
+候选归属 16,586 行，距 10,000 行尚有 6,586 行。
+
 ## Hosted Goal、命令宿主与 Worker 查询交付候选
 
 本轮以合并后的 `463c571b4` 为批次基线。已推送候选 `ffe5e82e2`
