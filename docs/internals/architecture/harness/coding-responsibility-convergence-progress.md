@@ -1,5 +1,13 @@
 # COD-RESP-GOAL-002 执行记录
 
+## 前台 Mux 原生接管入口退出测试适配
+
+提交 `1dcd962b0` 删除仅测试使用的 Coding 命名 Mux 子类。前台启动
+与测试统一使用现有 AppHost provisioner，保留工作区和命名 Mux 重启
+记录。Coding 与生产 Python 均净减 10 行。候选 Coding 归属 17,433 行。
+候选 8 项通过。迁前 7 项通过，一项重启用例的子进程收到 SIGTERM
+后以 -15 退出。生产启动和信号处理路径在这次变更中沿用。
+
 ## Coding Session 和包清单共用 Harness 默认库存
 
 提交 `6dabf2751` 移除不影响库存的 Coding profile 转发和测试专用列表
@@ -16,6 +24,8 @@ Coding 与全系统生产 Python 均净减 36 行，Harness 无增量。
 Harness `ProductSelectedRevisions`，由其捕获、重检、关闭。
 Coding 减 59 行，Harness 无增量，生产 Python 净减 59 行。
 候选 Coding 归属 17,479 行，距 10,000 行上限还有 7,479 行。
+冻结探针迁前和迁后失败清单一致，共 41 项，未重录。候选新增的
+28 个真实 POSIX Store 组合参数全部通过。
 
 ## Plugin RPC 的 Desired State 和 Package 修复客户端归原组件
 
@@ -30,6 +40,7 @@ CLI/TUI 命令沿用。目录替换错误使用 Harness 模块名，冻结探针
 当前候选 Coding 归属 17,538 行，较 main 减 249 行。
 本地发现及冻结探针迁前 253 项通过，迁后加入支持状态共 269 项通过。
 RPC 工作区替换、命令与中断恢复两侧各 5 项通过。
+三处 RPC 绑定的定向 mypy 通过。
 
 ## LSP 整组旧子模块与闲置声明 Codec 退役
 
