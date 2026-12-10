@@ -743,6 +743,7 @@ class RepositoryGoalProfile:
     """Retain one frozen task and rebuild its original Work authority for reads."""
 
     policy_id: str
+    system_prompt: str
     _execution_policy_type: Callable[[], type]
     _read_repository_limits: Callable[..., dict[str, int]]
     _make_repository_tool_policy: Callable[..., WorkScopeToolPolicy]
