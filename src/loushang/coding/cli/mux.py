@@ -36,17 +36,14 @@ def _prepare_foreground(
     session_discovery: bool,
 ) -> tuple[Callable[[], dict[str, object]], Callable[[], _LocalApplicationStartup]]:
     from loushang.apphost.integrations._coding_launch import (
-        CodingHostedLaunchV1,
-        CodingLocalLaunchV1,
+        prepare_coding_foreground_local_mux,
     )
 
     from ..hosted.local import CodingLocalCommandV1
 
-    launch = CodingLocalLaunchV1(
-        CodingHostedLaunchV1(*resolve_launch()), root, endpoint,
-        session_discovery=session_discovery,
+    return prepare_coding_foreground_local_mux(
+        resolve_launch, root, endpoint, session_discovery, make_command=CodingLocalCommandV1,
     )
-    return launch.describe, lambda: CodingLocalCommandV1(launch)
 
 
 _parser = partial(

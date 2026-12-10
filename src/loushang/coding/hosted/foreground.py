@@ -6,31 +6,19 @@ continuity lease owns its Mux history.
 
 from __future__ import annotations
 
-import argparse
-import asyncio
 from pathlib import Path
 
-from loushang.apphost.integrations._coding_launch import (
-    CodingManagedApplicationLaunchV1,
-    CodingManagedLocalLaunchV1,
-)
-from loushang.apphost.local_application import run_foreground_named_mux_application
+from loushang.apphost.integrations._coding_launch import run_coding_foreground_named_mux
+from loushang.apphost.local_application import run_foreground_named_mux_entry
 from loushang.coding.hosted.managed.local import CodingManagedLocalCommandV1
-from loushang.foundation.platform_paths import resolve_platform_home
 
 
 async def run_host(home: Path) -> None:
-    await run_foreground_named_mux_application(
-        home, home / "state/macos-host",
-        application_id="coding.default", endpoint="workspace", session_root=home / "data/sessions",
-        make_application=CodingManagedApplicationLaunchV1,
-        make_launch=CodingManagedLocalLaunchV1, make_command=CodingManagedLocalCommandV1,
-    )
+    await run_coding_foreground_named_mux(home, make_command=CodingManagedLocalCommandV1)
 
 
 def main() -> None:
-    argparse.ArgumentParser(description=__doc__).parse_args()
-    asyncio.run(run_host(resolve_platform_home()))
+    run_foreground_named_mux_entry(description=__doc__, run_host=run_host)
 
 
 if __name__ == "__main__":
