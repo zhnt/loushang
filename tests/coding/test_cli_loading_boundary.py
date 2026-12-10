@@ -115,10 +115,7 @@ assert 'loushang.harnesstui.conversation.host' not in sys.modules
 def test_canonical_version_never_loads_application(tmp_path, invocation):
     _probe(
         tmp_path,
-        _BLOCK_APPLICATION.replace(
-            "'loushang.coding',", "'loushang.harness', 'loushang.harness.host', "
-            "'loushang.harness.host.product_host', 'loushang.coding',",
-        )
+        _BLOCK_APPLICATION
         + f"""
 def version(name):
     assert name == 'loushang'
@@ -149,10 +146,7 @@ assert 'loushang.coding.cli.application' not in sys.modules
 def test_metadata_fallback_errors_and_interrupt_policy(tmp_path, failure):
     _probe(
         tmp_path,
-        _BLOCK_APPLICATION.replace(
-            "'loushang.coding',", "'loushang.harness', 'loushang.harness.host', "
-            "'loushang.harness.host.product_host', 'loushang.coding',",
-        )
+        _BLOCK_APPLICATION
         + f"""
 import loushang.coding.cli.__main__ as entry
 marker = (importlib.metadata.PackageNotFoundError('loushang') if {failure!r} == 'missing'

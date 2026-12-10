@@ -392,12 +392,8 @@ async def run_product_console_entry(
     direct_screen_forms: tuple[tuple[str, ...], ...],
     load_routes: Callable[[], tuple[_EarlyCommand, _EarlyScreenWorkspace]],
     load_screen: Callable[[], _EarlyScreenRun],
-    distribution: str | None = None,
 ) -> int:
     """Dispatch early Product commands and screens before loading the application."""
-    if distribution is not None and tuple(argv) == ("--version",):
-        sys.stdout.write(f"{distribution_version(distribution)}\n")
-        return 0
     if application_module not in sys.modules:
         status = await run_early_product_host(
             tuple(argv), direct_screen_forms=direct_screen_forms,
@@ -406,30 +402,6 @@ async def run_product_console_entry(
         if status is not None:
             return status
     return await load_runner()(argv)
-
-
-def distribution_version(distribution: str, *, fallback: str = "0.1.0") -> str:
-    """Resolve an installed distribution version with a source-tree fallback."""
-    from importlib.metadata import PackageNotFoundError, version
-
-    try:
-        return version(distribution)
-    except PackageNotFoundError:
-        return fallback
-
-
-def run_product_console_main(
-    argv: _ConsoleArgv | None, *, run: _ConsoleRunner,
-) -> int:
-    """Own the synchronous console boundary and its interrupt exit."""
-    async def run_entry() -> int:
-        return await run(sys.argv[1:] if argv is None else argv)
-
-    try:
-        return asyncio.run(run_entry())
-    except KeyboardInterrupt:
-        sys.stderr.write("Interrupted.\n")
-        return 130
 
 
 __all__ = [
