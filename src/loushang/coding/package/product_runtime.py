@@ -201,7 +201,6 @@ open_coding_windows_arch_backup_candidate_client = partial(
     open_application=_FRESH_BOOTSTRAP.open_application,
 )
 _SNAPSHOT_CUTOVER = _FRESH_BOOTSTRAP.cutover
-_FRESH_INPUTS = _SNAPSHOT_CUTOVER.inputs
 bind_disposable_coding_product_bootstrap = partial(
     _FRESH_BOOTSTRAP.bind_disposable_workspace,
     layout_for=resolve_coding_plugin_lifecycle_state_layout,

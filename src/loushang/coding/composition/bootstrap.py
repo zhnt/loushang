@@ -75,6 +75,7 @@ from loushang.coding.package.product_runtime import (
 from loushang.coding.package.product_worker_ordinary_error import (
     CodingWorkerOrdinaryBootstrapError,
 )
+from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOOL_NAME
 from loushang.coding.prompt.defaults import (
     CODING_KERNEL_SYSTEM_PROMPT,
     DEFAULT_CODING_SYSTEM_PROMPT,
@@ -159,6 +160,7 @@ from loushang.harness.session._cleanup import (
 from loushang.harness.session._resume_continuation import (
     ResumeBootstrapAdmission,
 )
+from loushang.harness.session.agent_product import WorkerSymbolQueryToolExecution
 from loushang.harness.session.bootstrap_construction import (
     _SESSION_PLUGIN_HOST_BOOT_ID as _CODING_PLUGIN_HOST_BOOT_ID,  # noqa: F401 (legacy identity)
 )
@@ -209,7 +211,6 @@ if TYPE_CHECKING:
     from loushang.coding.package.product_worker_session_composition import (
         CodingProductWorkerOrdinarySessionBinding,
     )
-    from loushang.harness.session.agent_product import WorkerSymbolQueryToolExecution
 
 
 AgentFactory = Callable[..., Agent]
@@ -339,22 +340,13 @@ def _load_worker_preparer() -> _OrdinaryWorkerPreparer[
     return _ORDINARY_WORKER.prepare
 
 
-def _make_worker_tool(plugin_id: str) -> WorkerSymbolQueryToolExecution:
-    from loushang.coding.package.worker_tool_identity import (
-        CODING_WORKER_QUERY_TOOL_NAME,
-    )
-    from loushang.harness.session.agent_product import WorkerSymbolQueryToolExecution
-
-    return WorkerSymbolQueryToolExecution.for_consumer(
-        plugin_id,
-        load_consumer=AgentSession._load_worker_query_consumer,
-        product_label="Coding",
-        name=CODING_WORKER_QUERY_TOOL_NAME,
-        description=(
-            "Query one symbol through the explicitly selected read-only "
-            "Coding Worker Provider."
-        ),
-    )
+_make_worker_tool = partial(
+    WorkerSymbolQueryToolExecution.for_consumer,
+    load_consumer=AgentSession._load_worker_query_consumer,
+    product_label="Coding",
+    name=CODING_WORKER_QUERY_TOOL_NAME,
+    description="Query one symbol through the explicitly selected read-only Coding Worker Provider.",
+)
 
 
 _WORKSPACE_SESSION = CatalogWorkspaceSessionProfile(

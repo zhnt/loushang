@@ -35,9 +35,7 @@ class CodingWorkerSessionDiscoveryReadPort(ProductSessionDiscoveryReadPort, Prot
 
 _WORKER_TRANSCRIPT_DISCOVERY = _WORKER_RECEIPTS.discovery
 CodingWorkerProductReceiptOwner = _WORKER_RECEIPTS.posix_owner
-_START_GATE = _WORKER_RECEIPTS.posix_start_gate
 _PAYLOAD_CUSTODY = _WORKER_RECEIPTS.posix_payload
-_POSIX_PREPARATION = _WORKER_RECEIPTS.posix_preparation
 
 if TYPE_CHECKING:
     from loushang.harness.package_product._posix_worker_journals import (
@@ -49,7 +47,7 @@ if TYPE_CHECKING:
 
     CodingProductWorkerStartGate = CodingPosixProductWorkerStartGate[_CodingPosixWorkerReceiptCustody]
 else:
-    CodingProductWorkerStartGate = _START_GATE
+    CodingProductWorkerStartGate = _WORKER_RECEIPTS.posix_start_gate
 
 
 __all__ = [
