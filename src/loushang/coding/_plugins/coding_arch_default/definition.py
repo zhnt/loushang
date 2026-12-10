@@ -8,10 +8,6 @@ from loushang.coding.arch._provider_api import (
     create_coding_arch_provider,
     dispose_coding_arch_provider,
 )
-from loushang.harness.capabilities.provider_binding import (
-    CapabilityBundleValue,
-    CapabilityProviderContext,
-)
 from loushang.plugin import (
     CapabilityProviderSpec,
     PluginDefinitionBuilder,
@@ -21,16 +17,9 @@ from loushang.plugin import (
 CONTRIBUTION_ID = "coding-arch-default"
 
 
-def create_provider(context: CapabilityProviderContext) -> CapabilityBundleValue:
-    """Delegate activation to the exact-version private Product adapter."""
-
-    return create_coding_arch_provider(context)
-
-
-def dispose_provider(value: CapabilityBundleValue) -> None:
-    """Delegate disposal to the exact-version private Product adapter."""
-
-    dispose_coding_arch_provider(value)
+# The Component Host resolves these names from the verified module.
+create_provider = create_coding_arch_provider
+dispose_provider = dispose_coding_arch_provider
 
 
 @plugin_definition
