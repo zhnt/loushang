@@ -1,5 +1,14 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Arch 与 LSP 内置 Plugin 生命周期
+
+原 Component Host 仍从已验证 Plugin revision 解析 `definition.py:create_provider`
+和 `definition.py:dispose_provider`，两个符号均直接绑定到原 Provider 工厂和
+释放器。删除四个转发函数，保留 Provider 声明和既有 owner 校验。
+迁前定向 31 项通过，迁后 108 项通过，覆盖已发布内置 Plugin、精确 generation
+退休、失败后清理重试及恢复。Coding 与生产 Python 各净减 22 行，Harness 无增量。
+组合候选 Coding 归属为 15,238 行，距 10,000 行上限差 5,238 行。
+
 ## Resume 原审批复核
 
 Harness Session 持有已确认权限的复核，包括原入口、当前策略、执行范围和原
