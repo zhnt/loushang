@@ -8,9 +8,7 @@ from typing import ClassVar, Protocol
 from loushang.coding.resources.tool_pack import (
     _WINDOWS_BUILTIN_TOOL_PACK_ID,
     CODING_BUILTIN_TOOL_PACK,
-)
-from loushang.coding.resources.tool_pack import (
-    create_coding_builtin_tool_definitions as create_coding_builtin_tool_definitions,
+    CODING_WORKSPACE_TOOL_PROFILE,
 )
 from loushang.harness.session.commands.catalog import STANDARD_SESSION_COMMANDS
 from loushang.harness.session.tool_owner_binding import (
@@ -19,8 +17,6 @@ from loushang.harness.session.tool_owner_binding import (
     _StandardCommandPackOwner,
     _WorkspaceToolPackOwner,
 )
-from loushang.harness.tools.core import ToolDefinition
-from loushang.harness.tools.workspace.factory import ToolsOptions
 from loushang.harness.tools.workspace.selection import workspace_tool_pack_identities
 
 _PLUGIN_ID = "coding.base"
@@ -62,9 +58,7 @@ class CodingBaseToolOwner(_WorkspaceToolPackOwner):
     _generation_family = _TOOL_GENERATION
     _disposal_error = staticmethod(lambda: _generation_disposal_error("tool"))
     _tool_packs = _TOOL_PACK_IDENTITIES
-
-    def _tool_definitions(self, options: ToolsOptions) -> list[ToolDefinition]:
-        return create_coding_builtin_tool_definitions(options=options)
+    _tool_profile = CODING_WORKSPACE_TOOL_PROFILE
 
 
 @dataclass(slots=True)

@@ -2016,7 +2016,7 @@ def test_cli_base_tool_owner_uses_settings_without_direct_registry_publication(
 ) -> None:
     import asyncio
 
-    import loushang.coding.composition.base_owners as base_owners
+    import loushang.harness.session.tool_owner_binding as tool_owner_binding
     from loushang.coding.cli import application as cli_main
     from loushang.coding.composition.bootstrap import (
         create_agent_session,
@@ -2026,15 +2026,15 @@ def test_cli_base_tool_owner_uses_settings_without_direct_registry_publication(
     from loushang.coding.session.manager import SessionManager
 
     captured: dict[str, object] = {}
-    create_definitions = base_owners.create_coding_builtin_tool_definitions
+    create_definitions = tool_owner_binding.create_builtin_workspace_tool_definitions
 
-    def capture_definitions(*, options=None):
+    def capture_definitions(profile, *, options=None):
         captured["options"] = options
-        return create_definitions(options=options)
+        return create_definitions(profile, options=options)
 
     monkeypatch.setattr(
-        base_owners,
-        "create_coding_builtin_tool_definitions",
+        tool_owner_binding,
+        "create_builtin_workspace_tool_definitions",
         capture_definitions,
     )
     manager = SettingsManager(

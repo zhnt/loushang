@@ -56,7 +56,10 @@ from loushang.harness.runtime.registration import (
 )
 from loushang.harness.tools.core import ToolDefinition, project_tool_definition
 from loushang.harness.tools.workspace.bash import BashOperations
-from loushang.harness.tools.workspace.factory import ToolsOptions
+from loushang.harness.tools.workspace.factory import ToolsOptions, WorkspaceToolProfile
+from loushang.harness.tools.workspace.selection import (
+    create_builtin_workspace_tool_definitions,
+)
 from loushang.harness.workspace.exec import AuthorizedProcessExecBackend, ExecService
 from loushang.harness.workspace.generation_bindings import GenerationBoundOperationSet
 from loushang.harness.workspace.operations import (
@@ -596,6 +599,7 @@ class _WorkspaceToolPackOwner(_StandardPackOwner):
     scope_id: str = ""
     _bound: bool = field(default=False, init=False, repr=False)
     _tool_packs: ClassVar[Mapping[str, tuple[str, ...]]]
+    _tool_profile: ClassVar[WorkspaceToolProfile]
     _requirement: ClassVar[CapabilityRequirement] = replace(
         WORKSPACE_SESSION_COMPOSITION_REQUIREMENT,
         facets=tuple(sorted(WORKSPACE_SESSION_COMPOSITION_REQUIREMENT.facets)),
@@ -683,7 +687,7 @@ class _WorkspaceToolPackOwner(_StandardPackOwner):
         return identities
 
     def _tool_definitions(self, options: ToolsOptions) -> list[ToolDefinition]:
-        raise NotImplementedError
+        return create_builtin_workspace_tool_definitions(self._tool_profile, options=options)
 
 
 @dataclass(slots=True)
