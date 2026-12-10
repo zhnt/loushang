@@ -58,7 +58,7 @@ from ..contracts import (
     SessionIdentityCatalogPortV1,
 )
 from ..runtime import AppHostRuntimeV1
-from .session_control import _ForegroundExecutionPublication
+from .session_control import _execution_port_selector, _ForegroundExecutionPublication
 
 if TYPE_CHECKING:
     from loushang.agent.types import StreamFn
@@ -72,18 +72,6 @@ if TYPE_CHECKING:
 
     from ..local_application import _ManagedApplicationLaunch
     from ._canonical_transcript_identity import CanonicalTranscriptScope
-
-
-_ExecutionPortT = TypeVar("_ExecutionPortT", bound=HostedExecutionPortV1)
-
-
-def _execution_port_selector(
-    port_type: type[_ExecutionPortT],
-) -> Callable[[HostedSessionPortV1], _ExecutionPortT | None]:
-    def select(port: HostedSessionPortV1) -> _ExecutionPortT | None:
-        return port if isinstance(port, port_type) else None
-
-    return select
 
 
 def _bind_hosted_execution_profile(

@@ -4,10 +4,6 @@ from __future__ import annotations
 
 from functools import partial
 
-from loushang.apphost.integrations._foreground_application import (
-    _bind_hosted_execution_profile,
-    _execution_port_selector,
-)
 from loushang.apphost.integrations._session_commands import HostedLanguageServerCommands
 from loushang.apphost.integrations._session_projection import (
     CodingHostedEventProjectionV1,
@@ -67,16 +63,13 @@ class CodingHostedExecutionSessionV1(
         return type(self) is CodingHostedExecutionSessionV1
 
 
-_select_coding_execution_port = _execution_port_selector(CodingHostedExecutionSessionV1)
-
-
 def create_coding_execution_service_binding(
     application_id: str, *, service_instance_id: str | None = None,
     limits: ExecutionLimitsV1 = ExecutionLimitsV1(),
 ) -> HostedExecutionServiceBindingV1:
     """Explicit composition selection; create a fresh value per application instance."""
-    return _bind_hosted_execution_profile(
-        application_id, _select_coding_execution_port,
+    return _EXECUTION_PUBLICATION.bind_service(
+        application_id,
         service_instance_id=service_instance_id, limits=limits,
     )
 
@@ -86,7 +79,6 @@ _EXECUTION_PUBLICATION: _ForegroundExecutionPublication[
 ] = _ForegroundExecutionPublication(
     execution_types=(CodingRealHostedSessionV1, CodingDeferredHostedSessionV1),
     publish_execution=CodingHostedExecutionSessionV1,
-    select_execution=_select_coding_execution_port,
 )
 
 

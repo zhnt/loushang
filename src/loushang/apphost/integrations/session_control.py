@@ -19,7 +19,7 @@ from collections.abc import (
     Sequence,
 )
 from contextlib import asynccontextmanager, suppress
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from functools import partial
 from hashlib import sha256
@@ -160,6 +160,9 @@ from loushang.appservice.execution_guard import (
     ExecutionGuardV1,
     ExecutionWorkV1,
 )
+from loushang.appservice.execution_ports import HostedExecutionPortV1
+from loushang.appservice.execution_registry import ExecutionLimitsV1
+from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
 from loushang.appservice.ports import (
     HostedSessionResolutionErrorV1,
     HostedSessionResolutionFailureV1,
@@ -1496,19 +1499,43 @@ def _require_execution_close_owner(
         raise ValueError("execution close owner must own the exact Product binding")
 
 
+_ExecutionPortT = TypeVar("_ExecutionPortT", bound=HostedExecutionPortV1)
+
+
+def _execution_port_selector(
+    port_type: type[_ExecutionPortT],
+) -> Callable[[HostedSessionPortV1], _ExecutionPortT | None]:
+    def select(port: HostedSessionPortV1) -> _ExecutionPortT | None:
+        return port if isinstance(port, port_type) else None
+
+    return select
+
+
 @dataclass(frozen=True, slots=True)
 class _ForegroundExecutionPublication(Generic[SnapshotT, EventT]):
     """Publish the port appropriate to the Session held by the profile lease."""
 
     execution_types: tuple[type[object], ...]
-    publish_execution: Callable[..., HostedSessionPortV1]
-    select_execution: Callable[[HostedSessionPortV1], object]
+    publish_execution: type[HostedExecutionPortV1]
+    select_execution: Callable[[HostedSessionPortV1], HostedExecutionPortV1 | None] = field(init=False)
     history_type: type[object] = CodingHostedHistoryBindingV1
     publish_history: Callable[[_LeasedForegroundBinding[SnapshotT, EventT]], HostedSessionPortV1] = (
         lambda owner: CodingHostedSessionV1(
             cast(CodingHostedSessionBindingV1, owner), execution_submission=True,
         )
     )
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "select_execution", _execution_port_selector(self.publish_execution))
+
+    def bind_service(
+        self, application_id: str, *, service_instance_id: str | None,
+        limits: ExecutionLimitsV1,
+    ) -> HostedExecutionServiceBindingV1:
+        return HostedExecutionServiceBindingV1._for_profile(
+            application_id, self.select_execution, service_instance_id=service_instance_id,
+            limits=limits,
+        )
 
     def publish(
         self, binding: object, owner: _LeasedForegroundBinding[SnapshotT, EventT], *, product_label: str,

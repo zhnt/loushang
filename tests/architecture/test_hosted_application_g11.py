@@ -234,10 +234,6 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     assert [(node.module, [alias.name for alias in node.names])
             for node in apphost_imports] == [
         (
-            "loushang.apphost.integrations._foreground_application",
-            ["_bind_hosted_execution_profile", "_execution_port_selector"],
-        ),
-        (
             "loushang.apphost.integrations._session_projection",
             ["CodingHostedEventProjectionV1", "CodingHostedSnapshotProjectionV1"],
         ),
@@ -283,9 +279,10 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     assert execution_imports == guarded_imports | loader_imports
     owner = _read(Path("src/loushang/apphost/integrations/_foreground_application.py"))
     assert "load_execution().select_execution" in owner
-    assert "select_execution=_select_coding_execution_port" in _read(
-        Path("src/loushang/coding/hosted/execution.py")
-    )
+    publication = _read(APPHOST_CONTROL)
+    assert '_execution_port_selector(self.publish_execution)' in publication
+    assert 'application_id, self.select_execution, service_instance_id=' in publication
+    assert 'return _EXECUTION_PUBLICATION.bind_service(' in ast.unparse(execution_source)
 
 
 def test_G11_HOSTED_PROFILE_depends_on_client_contract_not_service_or_product() -> None:
