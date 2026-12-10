@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from functools import partial
 
 from loushang.ai.model import ModelSelection, normalize_model_selection
 from loushang.harness.session.model_selection import (
     ModelSelectionApplyResult,
     apply_session_model_selection,
+    ensure_usable_session_model,
     iter_available_model_details,
     iter_available_model_selections,
 )
@@ -39,6 +41,15 @@ async def preferred_model_candidates(
         return [preferred_selection]
     candidates: list[object] = list(selections)
     return candidates
+
+
+async def ensure_preferred_session_model(
+    session: object, *, preferred_models: Sequence[PreferredModel],
+) -> ModelSelection | None:
+    """Select a usable model with the caller's preferred identities."""
+    return await ensure_usable_session_model(
+        session, candidates=partial(preferred_model_candidates, preferred_models=preferred_models),
+    )
 
 
 async def available_model_details(session: object) -> list[object]:
@@ -143,6 +154,7 @@ def _preferred_selection(preferred: PreferredModel) -> ModelSelection:
 __all__ = [
     "PreferredModel",
     "available_model_details",
+    "ensure_preferred_session_model",
     "preferred_model_candidates",
     "preferred_model_details",
     "preferred_model_selection",
