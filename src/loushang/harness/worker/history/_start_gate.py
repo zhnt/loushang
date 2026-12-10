@@ -574,7 +574,6 @@ class CodingWorkerStartGateRecordV1(_StartGateRecordMethods):
     pass
 
 
-
 @history_record
 class CodingWorkerStartGateReplayV2(_StartGateReplayFields):
     current_records: tuple[CodingWorkerStartGateRecordV1, ...]
@@ -594,3 +593,4 @@ retain_history_value_identity(
     CodingWorkerStartGateReplayV2,
     CodingWorkerStartGateSemanticBaseV2,
 )
+CodingWorkerStartGateRecordV1.__module__ = __name__
