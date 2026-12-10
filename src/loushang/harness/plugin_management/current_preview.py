@@ -1044,9 +1044,6 @@ class _NativeFallbackAuthorityError(RuntimeError):
     """A declared root changed identity or crossed its path boundary."""
 
 
-_NativeFallbackAuthorityError.__module__ = "loushang.coding.plugin_local_discovery"
-
-
 read_local_native_fallback_metadata = partial(
     _discover_native_fallback_metadata,
     name_pattern=re.compile(r"[a-z][a-z0-9-]{0,127}\Z"),
