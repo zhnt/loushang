@@ -1,5 +1,15 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Continuity 与 Resume 历史导入
+
+两组旧扁平路径和组件路径直接指向原 Harness Session 模块，撤除 Coding
+生成的两个中转模块。原公开导出顺序与 Python 序列化身份保留。迁前迁后
+同组各 41 项通过、1 项原有跳过，两个 Harness 模块还分别验证了 15 和 8
+个导出的身份，公开可调用对象通过 pickle 往返。
+
+相对 `344814afb`，Coding 减 25 行、Harness 增 31 行，生产 Python
+净增 6 行，增量为接收模块显式导出清单。
+
 ## Hosted 模型服务
 
 Hosted Session 启动与 AppHost Catalog 的模型发现直接使用同一现有
