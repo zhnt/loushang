@@ -1,4 +1,5 @@
 import type { ResourceRefV1, ResourceV1, SessionResourceQueryV1, SessionResourceResultV1 } from "../../contracts/generated/bridge";
+import { sha256 } from "@noble/hashes/sha2.js";
 import type { HarnessClientUiPort } from "./model";
 
 export interface ClientDirectoryDraft {
@@ -66,7 +67,9 @@ export async function uploadAttachments(client: HarnessClientUiPort, sessionId: 
     if (!supportedAttachment(file)) throw new Error("resource_unavailable");
     const image = supportedImage(file);
     const bytes = await file.arrayBuffer();
-    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    const digest = crypto.subtle
+      ? new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))
+      : sha256(new Uint8Array(bytes));
     const id = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
     if (refs.some((ref) => ref.id === id)) continue;
     for (let offset = 0; offset < bytes.byteLength; offset += chunkSize) {

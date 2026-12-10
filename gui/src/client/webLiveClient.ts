@@ -1,3 +1,4 @@
+import { randomId } from "./randomId";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { platform } from "@tauri-apps/plugin-os";
 import { validateGoalProgress } from "../../contracts/goalProgress";
@@ -68,7 +69,7 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
   const refresh = (): Promise<ClientSnapshot> => {
     if (suspended) return Promise.reject(new Error("connection_suspended"));
     const serial = generation;
-    const id = viewId ??= crypto.randomUUID();
+    const id = viewId ??= randomId();
     running ??= Promise.resolve(closing).then(() => {
       if (viewId !== id) throw new Error("connection_changed");
       return call<unknown>("snapshot");

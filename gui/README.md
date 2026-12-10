@@ -138,7 +138,14 @@ cargo run --locked --manifest-path gui/web/Cargo.toml -- --dist gui/dist
 ```
 
 The default listener is `127.0.0.1:1422`, accessible only from this machine.
-Open it directly; no login or token is required. The browser reads and writes
+Set `web.bind` in `host.json` or use **Settings → Web** to listen on a local
+interface IP or on all IPv4 interfaces with `0.0.0.0`. Apply restarts a managed
+listener. After editing the file directly, restart Web to load the new value.
+For a wildcard listener, the desktop opens a loopback URL and other devices
+use the server's interface IP and Web port.
+
+Anyone who can reach the listener can use its workspaces and sessions without
+signing in. Use non-loopback bindings only on trusted networks. The browser reads and writes
 shared configuration through the Host API. Files are stored in the Host machine's
 `~/.loushang`. Provider
 credentials and private AppHost records never enter the browser. Closing the
@@ -147,7 +154,8 @@ server releases its connections without stopping managed Hosts.
 When the local management command is available, Web discovers and connects to
 the running default AppHost. In a source checkout, set `LOUSHANG_MUX` to the
 absolute path of the installed management command. Start, stop and restart
-require opting in with `web.manageLocal` for this loopback listener.
+require a local connection and opting in with `web.manageLocal` for a
+standalone listener.
 
 Optional `host.json`:
 
@@ -155,8 +163,8 @@ Optional `host.json`:
 {"web":{"bind":"127.0.0.1","port":1422,"dist":"/absolute/path/to/gui/dist","manageLocal":true}}
 ```
 
-The current delivery covers local Web access. Remote deployment and account
-login are deferred; see the [open design questions](../docs/internals/architecture/gui-web-config-open-questions.md).
+Account login and authenticated remote deployment are deferred. See the
+[open design questions](../docs/internals/architecture/gui-web-config-open-questions.md).
 
 ## Application branding
 

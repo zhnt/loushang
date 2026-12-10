@@ -1,3 +1,4 @@
+import { randomId } from "./client/randomId";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -105,7 +106,7 @@ export function SessionControls({
 
   async function mutate(mutation: SessionMutation) {
     if (!canMutate || pending.has(pendingKey)) return;
-    const id = crypto.randomUUID();
+    const id = randomId();
     const receipt = { action: mutation.action, id };
     pending.set(pendingKey, receipt);
     setSubmitting(true);

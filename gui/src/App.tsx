@@ -1,3 +1,4 @@
+import { randomId } from "./client/randomId";
 import { i18n } from "./i18n";
 import { appName } from "./branding";
 import { useTranslation } from "react-i18next";
@@ -677,7 +678,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
     }
     const submissionId = fixture
       ? `gui-fixture-submission-${submissionCounter.current++}`
-      : `gui-${crypto.randomUUID()}`;
+      : `gui-${randomId()}`;
     const instanceId = state.remote.source.kind === "live" ? state.remote.source.serviceInstanceId : undefined;
     const pending = { id: submissionId, text, instanceId, hadImages: images.length > 0 };
     controlPendingRef.current = true;

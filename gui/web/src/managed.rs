@@ -1,7 +1,7 @@
 use crate::{config, startup, Result};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{net::IpAddr, path::Path, time::Duration};
+use std::{path::Path, time::Duration};
 
 #[derive(Deserialize)]
 struct Endpoint {
@@ -29,13 +29,9 @@ async fn listener(root: &Path, client: &reqwest::Client) -> Result<Option<Listen
         Err(error) => return Err(error.into()),
     };
     let record: Endpoint = serde_json::from_slice(&bytes)?;
-    let url = url::Url::parse(&record.url)?;
-    let bind = url
-        .host_str()
-        .and_then(|host| host.trim_matches(['[', ']']).parse::<IpAddr>().ok());
-    if !bind.is_some_and(|ip| ip.is_loopback() && startup::local_endpoint(&url, ip)) {
-        return Err("invalid local Web address".into());
-    }
+    let Some(url) = startup::local_endpoint(&record.url)? else {
+        return Ok(None);
+    };
     let token = std::fs::read_to_string(state.join("managed-token")).ok();
     let check = send(
         client,

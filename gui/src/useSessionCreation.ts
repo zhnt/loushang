@@ -1,3 +1,4 @@
+import { randomId } from "./client/randomId";
 import { useEffect, useState } from "react";
 import { uploadAttachments, type AttachmentDraft } from "./client/sessionResources";
 import type { ClientSnapshot, DraftBinding, HarnessClientUiPort, SessionModels, SessionSnapshot, SubmitReceipt, ThinkingLevel } from "./client/model";
@@ -103,7 +104,7 @@ class SessionCreation {
     const previous = this.drafts.get(target.key) ?? startupDraft;
     if (startupDraft && startupDraft.target.key !== target.key) this.drafts.delete(startupDraft.target.key);
     this.save(previous ? { ...previous, target, visible: true } : {
-      id: `gui-draft-${crypto.randomUUID()}`, target, text: "", visible: true, status: "ready",
+      id: `gui-draft-${randomId()}`, target, text: "", visible: true, status: "ready",
     });
   }
 
@@ -263,7 +264,7 @@ async function confirmFirstModel(
 }
 
 async function sendDraft(client: HarnessClientUiPort, sessionId: string, text: string, files: readonly AttachmentDraft[]): Promise<SubmitReceipt> {
-  const submissionId = `gui-${crypto.randomUUID()}`;
+  const submissionId = `gui-${randomId()}`;
   let resourceRefs;
   try {
     resourceRefs = files.length ? await uploadAttachments(client, sessionId, files) : [];

@@ -299,15 +299,40 @@ async fn managed_web_restarts_with_applied_settings_and_honors_auto_start() {
     let first: Value = serde_json::from_slice(&std::fs::read(&endpoint).unwrap()).unwrap();
     let updated = command(
         "--managed-apply",
-        Some(r#"{"bind":"127.0.0.1","port":0,"ensure":false}"#),
+        Some(r#"{"bind":"0.0.0.0","port":0,"ensure":false}"#),
     )
     .await
     .unwrap();
+    let updated = reply(updated);
+    let url = updated["url"].as_str().unwrap();
+    assert!(url.starts_with("http://127.0.0.1:"));
+    let port = url::Url::parse(url).unwrap().port().unwrap();
+    #[cfg(target_os = "linux")]
+    let wildcard_url = format!("http://127.0.0.2:{port}");
+    #[cfg(not(target_os = "linux"))]
+    let wildcard_url = format!("http://127.0.0.1:{port}");
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .unwrap();
+    assert_eq!(
+        client
+            .post(format!("{wildcard_url}/api/loushang"))
+            .header("X-Loushang-Client", "1")
+            .header("Origin", &wildcard_url)
+            .json(&json!({"operation":"environment"}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
     let status = command("--managed-status", None).await.unwrap();
     let second: Value = serde_json::from_slice(&std::fs::read(&endpoint).unwrap()).unwrap();
     let stopped = command("--managed-stop", None).await.unwrap();
     let disabled = command("--managed-start", None).await.unwrap();
-    assert_eq!(reply(updated)["state"], "running");
+    assert_eq!(updated["state"], "running");
     assert_eq!(reply(status)["managed"], true);
     assert_ne!(first["pid"], second["pid"]);
     assert_eq!(reply(stopped)["state"], "not_running");
@@ -315,6 +340,7 @@ async fn managed_web_restarts_with_applied_settings_and_honors_auto_start() {
     let saved: Value = serde_json::from_slice(&std::fs::read(config).unwrap()).unwrap();
     assert_eq!(saved["other"]["keep"], true);
     assert_eq!(saved["web"]["ensure"], false);
+    assert_eq!(saved["web"]["bind"], "0.0.0.0");
 
     let opened = command("--managed-open", None).await.unwrap();
     let reopened = command("--managed-open", None).await.unwrap();

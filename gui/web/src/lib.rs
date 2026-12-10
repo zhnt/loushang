@@ -7,7 +7,12 @@ mod startup;
 use hyper::{server::conn::http1, service::service_fn};
 use hyper_util::rt::TokioIo;
 pub use startup::ensure;
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
+    path::PathBuf,
+    sync::Arc,
+    time::Duration,
+};
 use tokio::{
     net::TcpListener,
     sync::{watch, Semaphore},
@@ -20,7 +25,7 @@ pub async fn serve(root: PathBuf, dist: Option<PathBuf>, managed: bool) -> Resul
     let (state, _lease) = owner(&root)?;
     let config = config::Config::read(&root)?;
     let listener = TcpListener::bind(config.address()).await?;
-    let address = listener.local_addr()?;
+    let address = local_access_address(listener.local_addr()?);
     let assets = assets(dist.or(config.dist))?;
     let backend = Backend::new(root);
     let backend = if config.manage_local && !managed {
@@ -30,7 +35,6 @@ pub async fn serve(root: PathBuf, dist: Option<PathBuf>, managed: bool) -> Resul
     };
     let (stop, stopped) = watch::channel(false);
     let service = Arc::new(http::Service {
-        address,
         dist: assets,
         backend,
         stop,
@@ -39,6 +43,15 @@ pub async fn serve(root: PathBuf, dist: Option<PathBuf>, managed: bool) -> Resul
     publish(&state, address)?;
     accept(listener, stopped, service.clone()).await?;
     Ok(())
+}
+
+fn local_access_address(mut address: SocketAddr) -> SocketAddr {
+    match address.ip() {
+        IpAddr::V4(ip) if ip.is_unspecified() => address.set_ip(Ipv4Addr::LOCALHOST.into()),
+        IpAddr::V6(ip) if ip.is_unspecified() => address.set_ip(Ipv6Addr::LOCALHOST.into()),
+        _ => {}
+    }
+    address
 }
 
 async fn accept(
@@ -54,13 +67,14 @@ async fn accept(
             _ = tokio::signal::ctrl_c() => break,
             Some(_) = workers.join_next(), if !workers.is_empty() => {},
             accepted = listener.accept() => {
-                let (stream, _) = accepted?;
+                let (stream, peer) = accepted?;
                 let Ok(permit) = slots.clone().try_acquire_owned() else { continue; };
+                let local = stream.local_addr()?;
                 let service = service.clone();
                 workers.spawn(async move {
                     let _permit = permit;
                     let connection = http1::Builder::new().keep_alive(false)
-                        .serve_connection(TokioIo::new(stream), service_fn(move |request| service.clone().handle(request)));
+                        .serve_connection(TokioIo::new(stream), service_fn(move |request| service.clone().handle(request, local, peer)));
                     let _ = tokio::time::timeout(Duration::from_secs(110), connection).await;
                 });
             }
