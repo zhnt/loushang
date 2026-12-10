@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
-from pathlib import Path
-from typing import Any, TextIO
+from collections.abc import Sequence
+from functools import partial
 
 from loushang.coding.composition.capabilities import (
     CODING_LSP_CAPABILITY,
@@ -14,7 +13,6 @@ from loushang.coding.lsp.discovery import bind_coding_lsp_discovery
 from loushang.harness.cli.language_server import run_language_server_report
 from loushang.harness.cli.parser import (
     CliCommandUsageError,
-    command_usage_parser,
     extract_root_command,
 )
 
@@ -26,35 +24,19 @@ class LspCliUsageError(CliCommandUsageError):
 def extract_lsp_argv(argv: Sequence[str]) -> tuple[str, ...] | None:
     return extract_root_command(argv, "lsp")
 
-
-async def run_coding_lsp_command(
-    argv: Sequence[str],
-    *,
-    stdin: TextIO,
-    stdout: TextIO,
-    stderr: TextIO,
-    cwd: str | Path | None = None,
-    services: Any | None = None,
-    build_services: Callable[[Path], Any],
-) -> int:
-    """Inspect Product configuration without constructing a session or process."""
-
-    del stdin
-    return run_language_server_report(
-        argv, stdout=stdout, stderr=stderr, cwd=cwd, services=services,
-        build_services=build_services,
-        read_mount_mode=coding_capability_mount_mode,
-        bind_discovery=bind_coding_lsp_discovery,
-        parser=command_usage_parser(
-            program="loushang lsp", usage_error=LspCliUsageError,
-            description="Inspect Coding LSP configuration without starting a server.",
-        ),
-        capability=CODING_LSP_CAPABILITY,
-        missing_message=(
-            "Doctor: no language server is available; install a Product "
-            "default or configure .loushang/lsp.json.\n"
-        ),
-    )
+run_coding_lsp_command = partial(
+    run_language_server_report,
+    usage_error=LspCliUsageError,
+    read_mount_mode=coding_capability_mount_mode,
+    bind_discovery=bind_coding_lsp_discovery,
+    program="loushang lsp",
+    description="Inspect Coding LSP configuration without starting a server.",
+    capability=CODING_LSP_CAPABILITY,
+    missing_message=(
+        "Doctor: no language server is available; install a Product "
+        "default or configure .loushang/lsp.json.\n"
+    ),
+)
 
 
 __all__ = [
