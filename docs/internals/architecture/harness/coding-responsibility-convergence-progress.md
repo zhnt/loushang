@@ -1,5 +1,19 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Hosted Goal 启动与 Plugin 旧导入退役
+
+Calculator 与 Repository Goal 采用原 AppHost 启动操作的同一条路径。
+工作区与记录根准入先于产品任务准备、策略构造和前台发布。
+原 Repository 配置的独立准备入口仍先校验根目录。
+迁前 73 项通过；第一次切换后同组加架构共 102 项通过；
+最终直接绑定后，实际 Calculator、Repository 入口和架构共 33 项通过。
+该切片 Coding 增 6 行、AppHost 增 8 行，生产 Python 净增 14 行。
+
+Plugin 的四条中间组件导入退役。保留两个原始平面 SDK 导入及其序列化
+身份，并把 CLI、TUI 回归导入切向 Harness 原实现。生产 Python 净减
+13 行，另删 25 行类型存根，Harness 无增量。定向回归 81 项通过、
+5 项跳过，原公开类型的 pickle 往返及依赖文档校验通过。
+
 ## Hosted 固定 Method 与记录重放
 
 原公开 Hosted Method 入口仍由 AppHost 冻结描述符并约束 Work 回合，
