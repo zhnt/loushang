@@ -1,5 +1,17 @@
 # COD-RESP-GOAL-002 执行记录
 
+## LSP 整组旧子模块与闲置声明 Codec 退役
+
+提交 `51ba82195`、`46ad3f077`、`88857be66` 删除 12 条旧子模块路由、
+Coding 入口的重复导入和已无运行时调用者的 Codec。生产声明读取仍用
+Harness 的配置 Codec，进程及会话生命周期仍由原 Workspace 组件持有。
+Coding 包入口保留模型、查询、工具和项目配置导出。指向已退役子模块的
+Python pickle 随旧导入退出，冻结探针仅按新限定名比较结果。
+
+本项 Coding 减 57 行，Harness 减 48 行，生产 Python 净减 105 行。
+当前候选 Coding 归属 17,558 行，距目标 7,558 行。
+迁前 LSP 与进程冻结探针 41 项通过。
+
 ## Arch 私有缓存持久化由 Harness Provider 选择
 
 提交 `75113a1c8` 将 Windows 私有缓存写入绑定归入现有 Import Graph
@@ -9,7 +21,8 @@ Provider，继续使用 Package 的 ACL、原子替换和失败清理。Coding
 
 启动后的 Package 权限清单经源码重扫为 142 个位置、162 次引用。
 此前旧批失败的 Worker Capability 目录与 Session Work／RPC 架构
-断言各 2 项通过。
+断言各 2 项通过。Arch Provider、私有缓存流与 Package 内核边界共
+29 项通过，定向类型检查通过。
 
 ## HarnessTUI 接管屏幕 Session 启动
 
