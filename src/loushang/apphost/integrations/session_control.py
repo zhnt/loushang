@@ -2391,7 +2391,36 @@ class _HostedClosableGoal(_HostedGoalReadOwner, Protocol):
 _HostedGoalSessionOwnerT = TypeVar("_HostedGoalSessionOwnerT", bound=_HostedClosableGoal)
 
 
-def project_private_goal_work(
+_HostedGoalLimitsT = TypeVar("_HostedGoalLimitsT", bound="_HostedGoalRunLimits")
+
+
+class _HostedGoalSetup(Generic[_HostedGoalLimitsT]):
+    """Prepare the allowed stream and tool policy on the original Goal session."""
+
+    def __init__(
+        self,
+        config: _HostedGoalLimitsT,
+        *,
+        repository: RepositoryGoalProfile | None,
+        workspace: Path,
+        goal_id: str,
+        profile_id: str,
+        make_allowance: type[PlanningModelAllowance],
+        make_tool_policy: Callable[[Path], PolicyEvaluator],
+    ) -> None:
+        self.config = config
+        self.repository = repository
+        self.goal_id = goal_id
+        self.profile_id = profile_id
+        self.allowance = make_allowance(
+            total_limit=config.max_model_calls, max_output_tokens=config.max_output_tokens,
+        )
+        self.policy = (
+            repository.tool_policy(workspace) if repository is not None else make_tool_policy(workspace)
+        )
+
+
+def _project_private_goal_work(
     observed: MethodWorkObservationV1, *, visible_steps: Collection[str],
 ) -> MethodWorkObservationV1:
     """Expose configured step names without publishing private plan identifiers."""
@@ -2423,19 +2452,16 @@ class _HostedScopedGoalExecution(Generic[_HostedGoalSessionOwnerT]):
 
         def _require_open(self) -> None: ...
 
-    def _private_goal_content_title(self) -> str | None:
-        return None
-
     async def snapshot(self):
         parent = cast("_ExecutionSessionServiceAdapter[Any, Any, Any]", super())
         snapshot = await parent.snapshot()
-        title = self._private_goal_content_title()
+        title = self._goal_private_title
         return replace(snapshot, title=title, records=()) if title is not None else snapshot
 
     async def snapshot_execution(self):
         parent = cast("_ExecutionSessionServiceAdapter[Any, Any, Any]", super())
         snapshot = await parent.snapshot_execution()
-        title = self._private_goal_content_title()
+        title = self._goal_private_title
         if title is None:
             return snapshot
         return replace(
@@ -2445,7 +2471,7 @@ class _HostedScopedGoalExecution(Generic[_HostedGoalSessionOwnerT]):
 
     async def _on_runtime_event(self, event: RuntimeEvent[object]) -> None:
         # Goal execution status continues through the guard's own event authority.
-        if self._private_goal_content_title() is None:
+        if self._goal_private_title is None:
             parent = cast("_ExecutionSessionServiceAdapter[Any, Any, Any]", super())
             await parent._on_runtime_event(event)
 
@@ -2455,21 +2481,17 @@ class _HostedScopedGoalExecution(Generic[_HostedGoalSessionOwnerT]):
         workspace: Path,
         data_root: Path,
         goal_type: type[_HostedGoalSessionOwnerT],
-        repository: RepositoryGoalProfile | None,
+        setup: _HostedGoalSetup[_HostedGoalLimitsT],
         review: tuple[
             Callable[[Mapping[str, Any]], Awaitable[object]], str, TrustedReviewRecord,
         ] | None = None,
-        read_limits: Callable[[], tuple[_HostedGoalRunLimits, str]],
         execution_available: Callable[[], bool],
         session: AgentProductSession,
-        goal_id: str,
-        allowance: PlanningModelAllowance,
-        tool_policy: PolicyEvaluator,
         provider_attempts: int,
-        work_projection: Callable[
-            [], Callable[[MethodWorkObservationV1], MethodWorkObservationV1] | None,
-        ],
+        private_title: str | None = None,
+        visible_steps: Collection[str] | None = None,
     ) -> None:
+        repository = setup.repository
         goal = goal_type._stage_goal(workspace, data_root, profile=repository)
         closeout = None
         if repository is not None:
@@ -2478,18 +2500,23 @@ class _HostedScopedGoalExecution(Generic[_HostedGoalSessionOwnerT]):
         self._goal: _HostedGoalSessionOwnerT | None = goal
         self._invocation: _HostedGoalInvocation[Any] | None = None
         self._goal_binding = token_hex(16)
-        self._read_goal_limits = read_limits
+        self._goal_limits = setup.config
+        self._goal_profile_id = setup.profile_id
+        self._goal_private_title = private_title
         self._goal_execution_available = execution_available
         self._make_goal_invocation = partial(
-            _HostedGoalInvocation, session=session, goal_id=goal_id, allowance=allowance,
-            tool_policy=tool_policy, provider_attempts=provider_attempts, closeout=closeout,
+            _HostedGoalInvocation, session=session, goal_id=setup.goal_id, allowance=setup.allowance,
+            tool_policy=setup.policy, provider_attempts=provider_attempts, closeout=closeout,
         )
-        self._goal_work_projection = work_projection
+        self._goal_work_projection = (
+            partial(_project_private_goal_work, visible_steps=visible_steps)
+            if visible_steps is not None else None
+        )
 
     @property
     def goal_capability(self):
         self._require_open()
-        limits, profile_id = self._read_goal_limits()
+        limits, profile_id = self._goal_limits, self._goal_profile_id
         return GoalCapabilityV1(
             self._goal_binding, limits.max_advances, limits.max_model_calls,
             limits.max_output_tokens, limits.deadline_seconds, profile=profile_id,
@@ -2501,7 +2528,7 @@ class _HostedScopedGoalExecution(Generic[_HostedGoalSessionOwnerT]):
         if self._invocation is not None or not self._goal_execution_available():
             raise AppServiceError(AppErrorCodeV1.SESSION_UNAVAILABLE)
         assert self._goal is not None
-        limits, profile_id = self._read_goal_limits()
+        limits, profile_id = self._goal_limits, self._goal_profile_id
         invocation = self._make_goal_invocation(
             cast("_SessionGoalLifetime", self._goal), execution_id=request.execution_id,
             clock=lambda: _hosted_goal_clock(), cancel_requested=lambda: self._guard.interrupt_requested,
@@ -2521,7 +2548,7 @@ class _HostedScopedGoalExecution(Generic[_HostedGoalSessionOwnerT]):
         return await self._observe_goal_details(
             self._goal, self._invocation, execution_id,
             progress=progress, require_open=self._require_open,
-            project_work=self._goal_work_projection(),
+            project_work=self._goal_work_projection,
         )
 
     async def _dispose_execution_resources(self) -> None:

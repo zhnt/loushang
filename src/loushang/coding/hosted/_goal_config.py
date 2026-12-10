@@ -9,6 +9,7 @@ from loushang.apphost.integrations._foreground_launch import (
     validate_foreground_goal_deadline,
     validate_foreground_goal_roots,
 )
+from loushang.apphost.integrations.session_control import _HostedGoalSetup
 from loushang.coding.adapters._goal_planning_limits import PlanningCallAllowance
 from loushang.coding.adapters._goal_planning_work import PlanningToolPolicy
 
@@ -36,11 +37,11 @@ class CodingHostedGoalV1:
         validate_foreground_goal_roots(self.workspace, self.data_root, launch)
 
 
-class HostedGoalSetup:
+class HostedGoalSetup(_HostedGoalSetup[CodingHostedGoalV1]):
     def __init__(self, config: CodingHostedGoalV1, *, repository=None) -> None:
-        self.config = config
-        self.repository = repository
-        self.goal_id = "repository" if repository is not None else "calculator"
-        self.profile_id = "repository-closeout" if repository is not None else "calculator"
-        self.allowance = PlanningCallAllowance(total_limit=config.max_model_calls, max_output_tokens=config.max_output_tokens)
-        self.policy = repository.tool_policy(config.workspace) if repository is not None else PlanningToolPolicy(config.workspace)
+        super().__init__(
+            config, repository=repository, workspace=config.workspace,
+            goal_id="repository" if repository is not None else "calculator",
+            profile_id="repository-closeout" if repository is not None else "calculator",
+            make_allowance=PlanningCallAllowance, make_tool_policy=PlanningToolPolicy,
+        )
