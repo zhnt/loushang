@@ -12,14 +12,14 @@ import pytest
 from loushang.coding.package.product_worker_activation_history import (
     CodingProductWorkerRetainedAttemptV1,
 )
-from loushang.coding.package.product_worker_windows_history_sources import (
-    CodingWindowsWorkerHistorySourceFileV1,
-    CodingWindowsWorkerHistorySourceSnapshotV1,
-)
 from loushang.coding.package.product_worker_windows_recovery_inventory import (
     CodingWindowsWorkerRecoveryAttemptV1,
 )
 
+from loushang.harness.package_product._coding_windows_worker_history_sources import (
+    CodingWindowsWorkerHistorySourceFileV1,
+    CodingWindowsWorkerHistorySourceSnapshotV1,
+)
 from loushang.harness.worker.history._windows_recovery import (
     require_windows_worker_c5_gc_history as _require_c5_gc_history,
 )
@@ -98,12 +98,6 @@ def test_windows_worker_history_source_capture_is_private_and_fail_closed(
     from loushang.coding.package.pre_b_snapshot import (
         _FRESH_BOOTSTRAP,
     )
-    from loushang.coding.package.product_worker_windows_history_sources import (
-        CodingWindowsWorkerHistorySemanticReadV1,
-        capture_coding_windows_worker_history_sources,
-        read_coding_windows_worker_history_semantics,
-        review_coding_windows_worker_settled_history_sources,
-    )
 
     from loushang.coding.package.product_runtime import (
         open_coding_fenced_product_application_owner,
@@ -115,6 +109,12 @@ def test_windows_worker_history_source_capture_is_private_and_fail_closed(
     )
     from loushang.harness.package_product._coding_windows_worker_checkpoint import (
         _HISTORY_COMMANDS,
+    )
+    from loushang.harness.package_product._coding_windows_worker_history_sources import (
+        CodingWindowsWorkerHistorySemanticReadV1,
+        capture_coding_windows_worker_history_sources,
+        read_coding_windows_worker_history_semantics,
+        review_coding_windows_worker_settled_history_sources,
     )
     from loushang.harness.package_product.product_runtime import (
         PackageProductRuntimeRequestV1,

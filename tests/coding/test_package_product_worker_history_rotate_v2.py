@@ -12,9 +12,6 @@ import pytest
 from loushang.coding.package.pre_b_snapshot import (
     _FRESH_BOOTSTRAP,
 )
-from loushang.coding.package.product_worker_history_preflight_v2 import (
-    CodingWorkerV2SealError,
-)
 from loushang.coding.package.product_worker_history_stream_snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
 )
@@ -29,6 +26,7 @@ from loushang.harness.package_product._coding_package_layout import (
 )
 from loushang.harness.package_product._linux_worker_history import (
     _PRODUCT_HISTORY_CUTOVER,
+    CodingWorkerV2SealError,
 )
 from loushang.harness.worker._segmented_history import (
     CodingWorkerHistorySegmentError,

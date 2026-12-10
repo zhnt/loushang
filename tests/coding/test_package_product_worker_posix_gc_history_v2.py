@@ -16,12 +16,10 @@ from loushang.coding.package.product_worker_history_deletion_v2 import (
 from loushang.coding.package.product_worker_history_read_v2 import (
     CodingWorkerV2ReadError,
 )
-from loushang.coding.package.product_worker_posix_gc_history import (
-    CodingPosixWorkerGcHistoryAuthority,
-)
 
 from loushang.harness.package_product._linux_worker_history import (
     _PRODUCT_HISTORY_CUTOVER,
+    CodingPosixWorkerGcHistoryAuthority,
     _history_proof_bindings,
     require_committed_v2_history,
 )

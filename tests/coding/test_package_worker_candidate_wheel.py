@@ -92,9 +92,6 @@ from loushang.coding.package.product_worker_payload import (
     review_coding_product_worker_payload_recovery,
     review_coding_product_worker_unmarked_payload_debt,
 )
-from loushang.coding.package.product_worker_posix_gc_history import (
-    CodingPosixWorkerGcHistoryAuthority,
-)
 from loushang.coding.package.product_worker_registered_c5_settlement import (
     settle_coding_product_worker_registered_c5,
 )
@@ -248,6 +245,7 @@ from loushang.harness.package_product._coding_worker_native_release import (
 )
 from loushang.harness.package_product._linux_worker_history import (
     _PRODUCT_HISTORY_CUTOVER,
+    CodingPosixWorkerGcHistoryAuthority,
     _history_proof_bindings,
 )
 from loushang.harness.package_product._worker_payload_records import (

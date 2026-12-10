@@ -47,12 +47,12 @@ from loushang.coding.package.product_worker_supervisor_journal import (
 )
 
 from loushang.coding.package import product_worker_history_retention as code
-from loushang.coding.package import product_worker_posix_gc_history as gc_code
 from loushang.coding.package import product_worker_start_gate_recovery as gated_code
 from loushang.coding.package.product_worker_receipt import (
     CodingWorkerReceiptRecordV1,
 )
 from loushang.harness.journal import _rooted_io
+from loushang.harness.package_product import _linux_worker_history as gc_code
 from loushang.harness.package_product._linux_worker_history import (
     _history_proof_bindings,
     prepare_history_cutover_under_guard,
@@ -767,6 +767,7 @@ def observe(name, base, patch):
             from loushang.coding.package.product_worker_payload import (
                 CodingWorkerPayloadDebtPlanV1,
             )
+
             from loushang.harness.resources.packages.plugin_lifecycle.records import (
                 canonical_json_bytes,
             )
@@ -790,12 +791,11 @@ def observe(name, base, patch):
             "repair-registered-mismatch",
             "repair-registered-duplicate",
         }:
-            from loushang.coding.package.product_worker_registered_payload_repair import (
-                CodingWorkerRegisteredPayloadRepairIntentV1,
-            )
-
             from loushang.coding.package.product_worker_payload import (
                 CodingWorkerPayloadDebtPlanV1,
+            )
+            from loushang.coding.package.product_worker_registered_payload_repair import (
+                CodingWorkerRegisteredPayloadRepairIntentV1,
             )
 
             value = CodingWorkerPayloadDebtPlanV1(
@@ -932,15 +932,13 @@ def observe(name, base, patch):
             from loushang.coding.package.product_worker_history_deletion_v2 import (
                 CodingWorkerV2DeletionLedger,
             )
-            from loushang.coding.package.product_worker_history_preflight_v2 import (
-                CodingWorkerCutoverPreflightError,
-            )
             from loushang.coding.package.product_worker_history_prepared_v2 import (
                 CodingWorkerPreparedProductCutoverV2,
             )
 
             from loushang.harness.package_product._linux_worker_history import (
                 _PRODUCT_HISTORY_CUTOVER,
+                CodingWorkerCutoverPreflightError,
             )
             from loushang.harness.resources.packages.plugin_lifecycle.records import (
                 canonical_json_bytes,

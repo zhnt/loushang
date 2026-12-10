@@ -113,9 +113,6 @@ from loushang.coding.package.product_worker_windows_crash_native_settlement impo
 from loushang.coding.package.product_worker_windows_crash_recovery import (
     recover_coding_windows_product_worker_crash_attempt,
 )
-from loushang.coding.package.product_worker_windows_gc_history import (
-    CodingWindowsWorkerGcHistoryAuthority,
-)
 from loushang.coding.package.product_worker_windows_installed_backend import (
     CodingWindowsWorkerInstalledBackendError,
     CodingWindowsWorkerInstalledBackendReader,
@@ -243,6 +240,7 @@ from loushang.harness.package_product._coding_windows_private_archive import (
     CodingWindowsArchPrivateDataBackupOwner,
 )
 from loushang.harness.package_product._coding_windows_worker_retirement import (
+    CodingWindowsWorkerGcHistoryAuthority,
     _recovery_program,
 )
 from loushang.harness.package_product._worker_product_authority import (
@@ -3873,20 +3871,6 @@ def _assert_windows_worker_retired_history_allows_gc(
     from loushang.coding.package.product_worker_windows_desired_references import (
         CodingWindowsWorkerDesiredReferenceReviewV1,
     )
-    from loushang.coding.package.product_worker_windows_history_cutover_record import (
-        WINDOWS_WORKER_HISTORY_CUTOVER_NAME,
-        CodingWindowsWorkerHistoryCutoverRecordV1,
-    )
-    from loushang.coding.package.product_worker_windows_history_join import (
-        CodingWindowsWorkerHistorySemanticJoinV1,
-    )
-    from loushang.coding.package.product_worker_windows_history_preparation import (
-        CodingWindowsWorkerHistoryPreparationV1,
-    )
-    from loushang.coding.package.product_worker_windows_history_sources import (
-        read_coding_windows_worker_history_semantics,
-        review_coding_windows_worker_settled_history_sources,
-    )
     from loushang.coding.package.product_worker_windows_launch_intent_base import (
         CodingWindowsWorkerLaunchIntentSemanticBaseV1,
     )
@@ -3902,6 +3886,20 @@ def _assert_windows_worker_retired_history_allows_gc(
 
     from loushang.harness.package_product._coding_windows_worker_checkpoint import (
         _HISTORY_COMMANDS,
+    )
+    from loushang.harness.package_product._coding_windows_worker_history_cutover_record import (
+        WINDOWS_WORKER_HISTORY_CUTOVER_NAME,
+        CodingWindowsWorkerHistoryCutoverRecordV1,
+    )
+    from loushang.harness.package_product._coding_windows_worker_history_join import (
+        CodingWindowsWorkerHistorySemanticJoinV1,
+    )
+    from loushang.harness.package_product._coding_windows_worker_history_preparation import (
+        CodingWindowsWorkerHistoryPreparationV1,
+    )
+    from loushang.harness.package_product._coding_windows_worker_history_sources import (
+        read_coding_windows_worker_history_semantics,
+        review_coding_windows_worker_settled_history_sources,
     )
 
     workspace = tmp_path / "workspace"

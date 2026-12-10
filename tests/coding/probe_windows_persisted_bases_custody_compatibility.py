@@ -14,26 +14,26 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import loushang.coding.package.legacy_windows_receipt as receipt_module
-import loushang.coding.package.product_worker_windows_history_cutover_record as cutover_module
 import loushang.coding.package.product_worker_windows_persisted_bases as code
 import pytest
 from loushang.coding.package.product_backup_types import (
     CodingWorkerBackupReferenceObservationV1,
 )
-from loushang.coding.package.product_worker_windows_history_join import (
-    CodingWindowsWorkerHistorySemanticJoinV1,
-)
-from loushang.coding.package.product_worker_windows_history_preparation import (
-    CodingWindowsWorkerHistoryPreparationV1,
-)
 from loushang.coding.package.product_worker_windows_package_references import (
     CodingWindowsWorkerPackageReferenceReviewV1,
 )
 
+import loushang.harness.package_product._coding_windows_worker_history_cutover_record as cutover_module
 import loushang.harness.package_product._coding_windows_worker_persisted_bases as retained_owner
 import loushang.harness.package_product._windows_worker_history as history
 import loushang.harness.package_product._worker_windows_attempt as core
 import loushang.harness.resources.packages._private_receipts_windows as receipt_io_module
+from loushang.harness.package_product._coding_windows_worker_history_join import (
+    CodingWindowsWorkerHistorySemanticJoinV1,
+)
+from loushang.harness.package_product._coding_windows_worker_history_preparation import (
+    CodingWindowsWorkerHistoryPreparationV1,
+)
 from loushang.harness.package_product._windows_worker_references import (
     windows_worker_desired_history_digest as _coding_windows_worker_desired_history_digest,
 )

@@ -15,9 +15,6 @@ from loushang.coding.package.product_worker_activation_state import (
 from loushang.coding.package.product_worker_windows_activation_state_journal import (
     CodingWindowsWorkerActivationStateJournal,
 )
-from loushang.coding.package.product_worker_windows_gc_history import (
-    CodingWindowsWorkerGcHistoryAuthority,
-)
 from loushang.coding.package.product_worker_windows_recovery_inventory import (
     inspect_coding_windows_product_worker_offline_recovery,
 )
@@ -32,6 +29,9 @@ from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._coding_package_layout import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_windows_worker_retirement import (
+    CodingWindowsWorkerGcHistoryAuthority,
 )
 from loushang.harness.package_product.product_gc_executor import (
     PackageProductGcExecutionError,

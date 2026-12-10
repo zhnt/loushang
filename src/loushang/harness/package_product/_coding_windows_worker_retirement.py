@@ -425,9 +425,3 @@ for _legacy_module, _records in (
     _seen: set[int] = set()
     for _record in _records:
         _restore_identity(_record, __name__, _legacy, _seen)
-
-
-_restore_identity(
-    CodingWindowsWorkerGcHistoryAuthority, __name__,
-    "loushang.coding.package_product_worker_windows_gc_history", set(),
-)
