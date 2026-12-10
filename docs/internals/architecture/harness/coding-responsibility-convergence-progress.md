@@ -1,5 +1,13 @@
 # COD-RESP-GOAL-002 执行记录
 
+## 离线作者证明的会话回收
+
+Extension 和 Plugin Wheel 的离线证明都使用 Harness 的同一个 Session
+所有者。若产品工厂构造会话失败，Harness 现在释放尚未交付的 Transcript，
+仍由原报告返回构造失败。使用原 Extension 命令注入构造失败，验证构造和
+清理各执行一次。Coding 退出仅剩的无消费者证明转发。相对 `308b9a228`，
+Coding 减 14 行、Harness 增 9 行，生产 Python 净减 5 行。
+
 ## Worker 回执所有者构造
 
 POSIX 的回执、启动闸门与载荷恢复由现有 Harness Package Product 工厂
