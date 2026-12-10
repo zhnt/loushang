@@ -22,12 +22,6 @@ NAMES = {
     'loushang.coding.tool_pack': 'loushang.coding.resources.tool_pack',
 }
 
-# Flat CLI entry points bind directly to the current management owners.
-OWNERS = {
-    'loushang.coding.plugin_management_cli': 'loushang.coding.plugin_manager.binding',
-    'loushang.coding.plugin_management_command_sdk': 'loushang.coding.plugin_manager.command_sdk',
-}
-
 # Published component paths remain aliases; nominal IDs stay at original roots.
 _PACKAGE_ALIASES = {
     'product_worker_no_effect_archive_v2': 'loushang.harness.worker.history._preparation',

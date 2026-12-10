@@ -24,7 +24,7 @@ from typing import Literal, cast
 
 import pytest
 from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-from loushang.coding.plugin_manager.command_sdk import (
+from loushang.coding.plugin_management_command_sdk import (
     CodingPluginManagementCommandClientV1,
     CodingPluginManagementCommandSdkError,
     open_coding_plugin_management_command_client,
@@ -49,9 +49,6 @@ from loushang.coding.package.product_runtime import (
     open_coding_fenced_product_application_owner,
     open_coding_package_repair_client,
 )
-from loushang.coding.plugin_manager.binding import (
-    CODING_WORKSPACE_PLUGIN_MANAGEMENT,
-)
 from loushang.coding.plugin_manager.preview import (
     CodingCurrentPreviewError,
     CodingCurrentPreviewQuery,
@@ -69,6 +66,9 @@ from loushang.coding.session.manager import SessionManager
 from loushang.coding.ui import mode as coding_tui_mode
 from loushang.coding.ui.plugin_theme import select_coding_plugin_theme
 from loushang.harness.capabilities.consumer_requirements import ProductCompositionError
+from loushang.harness.cli._coding_plugin_management import (
+    CODING_WORKSPACE_PLUGIN_MANAGEMENT,
+)
 from loushang.harness.cli.plugin_listing import list_plugin_records
 from loushang.harness.cli.resource_toggles import (
     ResourceToggleRequest,
