@@ -1,5 +1,18 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Plugin 管理旧模块
+
+CLI 与终端旧入口沿已安装的 SDK 导入器引用 Harness CLI 和 Plugin Management
+的原对象。删除两份物理 Python 转发模块，共 26 行。导入声明净增 14 行，
+生产 Python 净减 12 行。为保留静态导入补充 22 行类型声明。冷进程验证旧
+路径引用同一个模块，导出顺序和存量类型的 pickle 往返保持。文档检查 9 项通过。
+
+当前候选 `0104fc44d` 比 main 少 1,268 行生产 Coding Python。目录内
+14,884 行，目录外归属 775 行，归属合计 15,659 行，距目标 5,659 行。
+[前一生产树的 Quality](https://github.com/zhnt/loushang/actions/runs/48611658453)
+已通过，[当前生产树的 Quality](https://github.com/zhnt/loushang/actions/runs/48613874469)
+已派发。
+
 ## LSP 公开函数身份与旧启动类型
 
 目录快照和两个公开发现函数分别服从原 pickle 身份。直接绑定 Harness 实例
