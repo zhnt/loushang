@@ -58,10 +58,15 @@ from ..contracts import (
     SessionIdentityCatalogPortV1,
 )
 from ..runtime import AppHostRuntimeV1
+from ._foreground_launch import (
+    _ForegroundGoalLaunch,
+    validate_foreground_goal_roots,
+)
 from .session_control import (
     _execution_port_selector,
     _ForegroundExecutionPublication,
     _HostedGoalSetup,
+    _HostedScopedGoalConfig,
 )
 
 if TYPE_CHECKING:
@@ -200,7 +205,7 @@ class _ManagedForegroundCatalogPolicy(Generic[_WorkspaceCatalogT]):
             await catalog.load()
 
 
-class _ScopedForegroundLaunch(Protocol):
+class _ScopedForegroundLaunch(_ForegroundGoalLaunch, Protocol):
     @property
     def application_id(self) -> str: ...
 
@@ -309,19 +314,24 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
         self,
         launch: _ScopedLaunchT,
         *,
-        setup: _HostedGoalSetup,
+        config: _HostedScopedGoalConfig,
+        prepare: Callable[[], _HostedGoalSetup],
         execution: _ExecutionFactory,
         model: Model | ModelSelection | None,
         execution_profile: SessionGoalExecutionProfile,
-        system_prompt: str,
+        default_system_prompt: str,
     ) -> HostedApplicationRuntimeV1:
-        """Publish a Goal application using its own budget and workspace policy."""
+        """Admit the Goal's roots before preparing it or opening the application."""
+        validate_foreground_goal_roots(config.workspace, config.data_root, launch)
+        setup = prepare()
         return await self.open_scoped(
             launch, goal=setup, execution=execution, model=model,
             stream_fn=setup.allowance.stream, tool_policy=setup.policy,
             active_tools=list(execution_profile.file_tools),
             allowed_tools=[*execution_profile.file_tools, execution_profile.command_tool],
-            system_prompt=system_prompt,
+            system_prompt=(
+                setup.repository.system_prompt if setup.repository is not None else default_system_prompt
+            ),
         )
 
     async def open_scoped(

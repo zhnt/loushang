@@ -573,12 +573,10 @@ def admit_foreground_repository_task(
     *,
     workspace: Path,
     data_root: Path,
-    validate_roots: Callable[[], None],
     open_task: Callable[[], _ForegroundRepositoryTaskT],
     prepare_repair_turn: Callable[[Path, Path, Callable[[], str]], object | None],
 ) -> _ForegroundRepositoryTaskT:
     """Confirm frozen task data and its repair turn before opening the application."""
-    validate_roots()
     task = open_task()
     task.require_hosted_environment(
         workspace=workspace, data_root=data_root,

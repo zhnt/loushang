@@ -52,9 +52,12 @@ class CodingHostedRepositoryGoalV1(CodingHostedGoalV1):
             raise ValueError("explicit manifest required")
 
     def prepare(self, launch):
+        self.validate_roots(launch)
+        return self._prepare_for_admitted_launch(launch)
+
+    def _prepare_for_admitted_launch(self, launch):
         task = admit_foreground_repository_task(
             launch, workspace=self.workspace, data_root=self.data_root,
-            validate_roots=lambda: self.validate_roots(launch),
             open_task=lambda: HostedRepositoryTask(self.manifest, self.expected_sha256),
             prepare_repair_turn=RepositoryDomain.prepare_repair_turn,
         )
