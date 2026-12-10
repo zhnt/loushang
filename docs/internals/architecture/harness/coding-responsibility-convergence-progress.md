@@ -1,5 +1,17 @@
 # COD-RESP-GOAL-002 执行记录
 
+## 显式 AppHost Canary 运行与控制旧入口退出
+
+`cf5d07d57` 删除两份旧 Coding 转发模块和两个扁平别名。显式
+`loushang apphost canary` 延续原来对 AppHost 原生执行和控制日志的直接
+调用，控制文件、记录编码和锁均由原 AppHost 所有者维护。当前 AppHost
+类型通过 pickle 往返，使用旧 Python 模块名编码的 pickle 随旧入口退出。
+
+使用工作树内安装脚本，迁前同组 27 项通过。迁后包含同组及受影响的架构
+检查共 74 项通过，包括原生子进程、回滚互斥、控制日志与取消清理。
+Coding 减 72 行、AppHost 减 34 行，生产 Python 净减 106 行。
+候选归属 16,162 行，距 10,000 行还差 6,162 行。
+
 ## Session 清理私有转发退出
 
 `4414b6fee` 删除 `coding._cleanup`，现有测试直接调用 Harness Session
