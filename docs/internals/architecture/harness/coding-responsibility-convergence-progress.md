@@ -1,5 +1,18 @@
 # COD-RESP-GOAL-002 执行记录
 
+## 已安装 CLI 控制台
+
+Harness 的现有 Product Host 负责控制台从取参数到退出的完整流程，
+包括独立版本查询、冷启动分派和中断退出。普通 CLI 的版本操作复用同一
+版本查询。Coding 保留原入口、早期路由加载、应用注入点及中断文案。
+
+迁前和 `db19193e5` 迁后各通过同组 23 项用例。真实模块 `--version`
+命令、Ruff 和定向 mypy 通过。Coding 减 20 行，Harness 净增 31 行，
+生产 Python 净增 11 行。候选归属 15,364 行，距目标 5,364 行。
+
+前序 `2e4b5c7bc` 的[独立 Quality](https://github.com/zhnt/loushang/actions/runs/48633354535)
+在 macOS 作业重跑后成功，覆盖该次运行的源码树。
+
 ## 终端 Session 与工作区命令
 
 普通和恢复终端都由 HarnessTUI 控制器使用当前 Session 绑定本地命令。
