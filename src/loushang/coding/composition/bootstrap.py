@@ -596,7 +596,7 @@ _RUNTIME_STARTUP = OrdinaryAgentProductRuntimeBinding[
     use_owned_transcripts=lambda: sys.platform == "linux",
     platform_home=resolve_platform_home,
     new_session_metadata=composition_header_metadata,
-    session_cwd=SessionManager.get_cwd,
+    session_cwd=lambda manager: manager.get_cwd(),
     settings_for=lambda services: services.settings_manager,
 )
 _create_agent_session_runtime = _RUNTIME_STARTUP.build
