@@ -1,5 +1,17 @@
 # COD-RESP-GOAL-002 执行记录
 
+## CLI 与 TUI 的 Continuity 启动和重试共用 Harness 绑定
+
+合并基线为 `c866a3d64`。提交 `782316aec` 让 CLI、TUI 和显式
+重试直接调用原 Harness Session Plugin 生命周期组件。既有组件继续
+持有配置读取、批准、发布及失败清理。Coding 提供产品政策、工作区
+类型及安装证据解析，公开调用参数沿用。
+
+Coding 目录减 42 行至 16,970，Harness 增 39 行，全系统生产 Python
+净减 3 行。目录外已有 Coding 归属沿用 775 行，当前归属 17,745 行。
+这部分减量来自两条转发路径和装配成本，未发现第二份生命周期实现。
+迁前 40 项通过，迁后含 CLI 和 TUI 扩展入口共 43 项通过。
+
 ## Goal 冷读直连 HarnessWork 并修复交付文档（2026-12-10）
 
 提交 `56ca35121` 将独立 Goal、当前 Session 和仓库 Goal 的冷读
