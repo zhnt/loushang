@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import platform
 import sys
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace as replace
 from functools import partial
 from pathlib import Path
@@ -126,8 +126,6 @@ from loushang.harness.cli.agent_host import (
     bind_agent_cli_operation_host,
 )
 from loushang.harness.cli.application import (
-    AgentCliApplicationState,
-    CliSessionContext,
     bind_cli_argument_preflight,
     build_agent_cli_runtime,
     run_agent_cli_continuity_bootstrap,
@@ -142,7 +140,6 @@ from loushang.harness.cli.parser import (
 from loushang.harness.cli.session_resolution import (
     configure_agent_cli_session_discovery as configure_agent_cli_session_discovery,
 )
-from loushang.harness.host.product_host import ProductHostLifecycle
 from loushang.harness.host.rpc import run_rpc_host
 from loushang.harness.host.rpc.runtime import run_product_rpc_host
 from loushang.harness.policy_engine import PolicyEngine
@@ -343,38 +340,31 @@ async def run_cli(
         default_rpc=run_rpc_host,
     )
 
-    def build_application(
-        *, host_lifecycle: ProductHostLifecycle,
-        run_host: Callable[
-            [CliSessionContext[CliArgs, AgentCliApplicationState[CliArgs], object, object]],
-            Awaitable[int],
-        ],
-    ) -> AgentCliApplicationBinding[CliArgs]:
-        return AgentCliApplicationBinding[CliArgs].standard(
-            parse_args=_parse_application_args,
-            launch_plan=_cli_launch_plan,
-            state_ports=_coding_state_preparation_ports(workflow_runner),
-            runtime_builder=runtime_builder,
-            format_help=_help_text,
-            package_version=lambda: distribution_version("loushang"),
-            runtime_identity=lambda project_root: coding_runtime_identity(cwd=project_root),
-            format_runtime_identity=format_coding_runtime_identity_text,
-            validated_operation=partial(run_cli_work_log_inspection, format_error=_format_cli_error),
-            source_resolver=coding_diagnostic_source,
-            discover_methods=lambda cwd: _coding_method_loader().discover_methods(cwd),
-            compile_method=lambda method: MethodCompiler().compile(
-                method, context=MethodContext(domain="coding")
-            ),
-            services=services,
-            pre_session_bootstrap=partial(
-                run_agent_cli_continuity_bootstrap,
-                open_composition=bind_coding_configured_continuity,
-                shutdown_continuity=shutdown_coding_continuity,
-                run_picker=continuity_runner,
-                cleanup_label="Coding Continuity bootstrap cleanup",
-            ),
-            host_lifecycle=host_lifecycle, run_host=run_host,
-        )
+    build_application: Callable[..., AgentCliApplicationBinding[CliArgs]] = partial(
+        AgentCliApplicationBinding[CliArgs].standard,
+        parse_args=_parse_application_args,
+        launch_plan=_cli_launch_plan,
+        state_ports=_coding_state_preparation_ports(workflow_runner),
+        runtime_builder=runtime_builder,
+        format_help=_help_text,
+        package_version=lambda: distribution_version("loushang"),
+        runtime_identity=lambda project_root: coding_runtime_identity(cwd=project_root),
+        format_runtime_identity=format_coding_runtime_identity_text,
+        validated_operation=partial(run_cli_work_log_inspection, format_error=_format_cli_error),
+        source_resolver=coding_diagnostic_source,
+        discover_methods=lambda cwd: _coding_method_loader().discover_methods(cwd),
+        compile_method=lambda method: MethodCompiler().compile(
+            method, context=MethodContext(domain="coding")
+        ),
+        services=services,
+        pre_session_bootstrap=partial(
+            run_agent_cli_continuity_bootstrap,
+            open_composition=bind_coding_configured_continuity,
+            shutdown_continuity=shutdown_coding_continuity,
+            run_picker=continuity_runner,
+            cleanup_label="Coding Continuity bootstrap cleanup",
+        ),
+    )
 
     build_launch = bind_agent_cli_entry_host(
         build_host=build_host, build_application=build_application, build_runners=build_runners,
