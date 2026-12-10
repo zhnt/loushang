@@ -1,5 +1,16 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Arch 私有缓存持久化由 Harness Provider 选择
+
+提交 `75113a1c8` 将 Windows 私有缓存写入绑定归入现有 Import Graph
+Provider，继续使用 Package 的 ACL、原子替换和失败清理。Coding
+提供分析配置和 Workspace 能力要求。Coding 减 4 行，Harness 增 6 行，
+生产 Python 净增 2 行。候选 Coding 归属 17,615 行。
+
+启动后的 Package 权限清单经源码重扫为 142 个位置、162 次引用。
+此前旧批失败的 Worker Capability 目录与 Session Work／RPC 架构
+断言各 2 项通过。
+
 ## HarnessTUI 接管屏幕 Session 启动
 
 提交 `730803de1` 将启动视图、Continuity 获取、补全回退、控制绑定和
@@ -8,7 +19,8 @@
 
 本项 Coding 减 15 行，HarnessTUI 减 29 行，生产 Python 净减 44 行。
 候选 Coding 归属 17,619 行，较合并 main 减 168 行。
-迁前生产入口定向 19 项通过。
+迁前生产入口定向 19 项通过，迁后含导入边界共 62 项通过，
+定向类型检查通过。
 
 ## AppHost 直接构造 scoped 和 managed Session 目录
 
