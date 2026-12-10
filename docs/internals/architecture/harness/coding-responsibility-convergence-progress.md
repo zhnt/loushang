@@ -1,5 +1,16 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Worker 查询与回合 Tool
+
+Harness Session 的 Worker Tool 从同一个 Session 消费者类型读取查询
+契约。Coding 原来独立读取契约的路径退出，仍提供选用策略、Tool 名称
+和说明。原 Session 继续绑定选中的代际并持有 Tool 生命周期。
+
+迁前、迁后同组 3 项通过，覆盖查询转发、参数拒绝和选用准入。候选
+`d4c98b59b` 的 Linux Worker 架构守卫 7 项通过，Ruff 和定向 mypy
+通过。Coding 减 3 行，Harness 增 12 行，生产 Python 净增 9 行。
+候选 Coding 归属 15,361 行，距目标 5,361 行。较广启动回归另行核对。
+
 ## 已安装 CLI 控制台
 
 Harness 的现有 Product Host 负责控制台从取参数到退出的完整流程，
