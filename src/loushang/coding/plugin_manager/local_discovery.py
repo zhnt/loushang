@@ -25,7 +25,6 @@ from loushang.harness.package_product._coding_package_layout import (
 from loushang.harness.plugin_management.current_preview import (
     LocalKind,
     LocalSource,
-    blocked_local_plugin_discovery,
     discover_local_plugins,
 )
 from loushang.harness.plugin_management.current_preview import (
@@ -70,14 +69,7 @@ def discover_coding_local_plugins(
     )
 
 
-def blocked_coding_local_discovery(code: str) -> dict[str, object]:
-    """Return the versioned fail-closed response for a boundary refusal."""
-
-    return blocked_local_plugin_discovery(_PRODUCT_ID, code)
-
-
 __all__ = [
-    "blocked_coding_local_discovery",
     "discover_coding_local_plugins",
     "format_coding_local_discovery",
 ]
