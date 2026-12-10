@@ -7,8 +7,7 @@ how the Coding product selects and configures that reusable capability.
 
 from __future__ import annotations
 
-from dataclasses import replace
-from typing import Any, cast
+from typing import Any
 
 from loushang.agent.types import AgentTool
 from loushang.harness.capabilities.tool_profiles import DefaultToolProfileSnapshot
@@ -24,6 +23,7 @@ from loushang.harness.tools.workspace.factory import (
     create_profiled_workspace_tool_definition,
     create_profiled_workspace_tool_definitions,
     create_profiled_workspace_tools,
+    workspace_tool_copy,
 )
 from loushang.harness.tools.workspace.selection import (
     platform_tool_names,
@@ -65,7 +65,7 @@ CODING_SESSION_TOOL_DEFAULTS = DefaultToolProfileSnapshot(
 )
 
 # File tools keep their Harness-owned argument descriptions and prompt snippets.
-_CODING_TOOL_TEXT: dict[ToolName, tuple[str, str]] = {
+_CODING_TOOL_TEXT: dict[str, tuple[str, str]] = {
     "bash": (
         "Execute a shell command through the coding exec service.",
         "- bash: Execute shell commands. Prefer a single command string; use cwd for the working directory.",
@@ -77,26 +77,12 @@ _CODING_TOOL_TEXT: dict[ToolName, tuple[str, str]] = {
 }
 
 
-def _decorate_coding_tool_definition(
-    definition: ToolDefinition,
-) -> ToolDefinition:
-    tool_text = _CODING_TOOL_TEXT.get(cast(ToolName, definition.name))
-    if tool_text is None:
-        return definition
-    description, prompt_snippet = tool_text
-    return replace(
-        definition,
-        description=description,
-        prompt_snippet=prompt_snippet,
-    )
-
-
 CODING_WORKSPACE_TOOL_PROFILE = WorkspaceToolProfile(
     profile_id="coding.workspace",
     tool_names=CODING_TOOL_NAMES,
     builtin_tool_names=CODING_BUILTIN_TOOL_NAMES,
     pack_id="coding.builtin",
-    decorate_definition=_decorate_coding_tool_definition,
+    decorate_definition=workspace_tool_copy(_CODING_TOOL_TEXT),
 )
 CODING_BUILTIN_TOOL_PACK = ToolPackDefinition(
     name=CODING_WORKSPACE_TOOL_PROFILE.pack_id,
