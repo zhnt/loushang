@@ -115,7 +115,6 @@ compatibility_modules = {{
     'loushang.coding._compat.root_names',
     'loushang.coding.package',
     'loushang.coding.package._legacy_names',
-    'loushang.coding.plugin_manager',
     'loushang.harness',
     'loushang.harness.sdk_surface',
 }}
