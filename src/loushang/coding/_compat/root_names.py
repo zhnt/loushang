@@ -49,8 +49,6 @@ _PACKAGE_ALIASES = {
     'private_data_restore': 'loushang.harness.package_product._coding_posix_private_restore',
     'private_data_backup_expiry': 'loushang.harness.package_product._coding_posix_private_expiry',
     'private_data_deletion_journal': 'loushang.harness.package_product._coding_posix_private_deletion_journal',
-    'private_data_deletion_owner': 'loushang.harness.package_product._coding_posix_private_deletion',
-    'private_data_read_owner': 'loushang.harness.package_product._coding_posix_private_read',
     'product_worker_installed_native': 'loushang.harness.package_product._coding_worker_installed_native',
     'product_worker_native_approval': 'loushang.harness.package_product._coding_worker_native_approval',
     'product_worker_native_release': 'loushang.harness.package_product._coding_worker_native_release',
