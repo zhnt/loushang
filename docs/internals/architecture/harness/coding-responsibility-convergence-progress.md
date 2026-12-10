@@ -1,5 +1,17 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Hosted LSP 命令工厂与 Plugin SDK 导入
+
+真实 Hosted 命令从 Session Execution 直接构造 AppHost 原命令适配器。
+Coding 提供命令名与禁用文案，删除独立子类模块。AppHost 继续负责命令
+准入、读取、执行、取消与结果投影。迁前迁后同组各 6 项通过，三份原架构
+检查共 29 项通过。此项 Coding 减 6、AppHost 增 4，系统净减 2 行。
+Plugin 旧命令 SDK 合并到已有兼容表，冷导入测试 17 项及四个公开对象
+pickle 身份通过。该项 Coding 和系统净减 10 行。
+
+组合候选 `1a33f9a4e` 相对 main 减少 Coding 1,268 行、全仓生产
+Python 1,082 行。Coding 归属 15,659 行，距目标 5,659 行。
+
 ## 固定候选的 SDK 与生产代码核算
 
 组合回归 39 项通过，1 项失败。唯一失败是 SDK 冷进程超过 60 秒。
