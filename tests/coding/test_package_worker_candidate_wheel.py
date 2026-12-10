@@ -29,11 +29,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import loushang.coding.package.product_backup_types as backup_types_module
-import loushang.coding.package.product_worker_activation_state_journal as activation_state_journal_module
 import loushang.coding.package.product_worker_history_retention as history_retention_module
 import loushang.coding.package.product_worker_opt_in as opt_in_journal_module
 import loushang.coding.package.product_worker_payload as worker_payload_module
-import loushang.coding.package.product_worker_start_gate_journal as gate_journal_module
 import pytest
 from loushang.coding.package.pre_b_snapshot import (
     _FRESH_BOOTSTRAP,
@@ -106,10 +104,6 @@ from loushang.coding.package.product_worker_registered_recovery import (
 from loushang.coding.package.product_worker_start_gate import (
     CodingProductWorkerStartGate,
 )
-from loushang.coding.package.product_worker_start_gate_journal import (
-    CodingWorkerStartGateJournal,
-    CodingWorkerStartGateJournalError,
-)
 from loushang.coding.package.product_worker_start_gate_recovery import (
     _GATED_RECOVERY,
     CodingWorkerGatedRecoveryError,
@@ -119,9 +113,11 @@ import loushang.coding.package.product_worker_receipt as receipt_journal_module
 import loushang.harness.package_product._linux_worker_history as history_proof_module
 import loushang.harness.package_product._linux_worker_native_release as native_release_custody_module
 import loushang.harness.package_product._linux_worker_recovery as gated_recovery_core
+import loushang.harness.package_product._posix_worker_journals as gate_journal_module
 import loushang.harness.package_product.product_local_wheel_runtime as local_wheel_runtime_module
 import loushang.harness.package_product.product_root_gc_runtime as root_gc_module
 import loushang.harness.session.composition_evidence as composition_evidence_module
+import loushang.harness.worker.history._activation_store as activation_state_journal_module
 import loushang.harness.worker.history._checkpoint_commands as checkpoint_commands_module
 import loushang.harness.worker.history._checkpoint_history as checkpoint_history_module
 import loushang.harness.worker.history._retention as retention_owner
@@ -247,6 +243,10 @@ from loushang.harness.package_product._linux_worker_history import (
     _PRODUCT_HISTORY_CUTOVER,
     CodingPosixWorkerGcHistoryAuthority,
     _history_proof_bindings,
+)
+from loushang.harness.package_product._posix_worker_journals import (
+    CodingWorkerStartGateJournal,
+    CodingWorkerStartGateJournalError,
 )
 from loushang.harness.package_product._worker_payload_records import (
     _CODING_PAYLOAD_STORAGE,

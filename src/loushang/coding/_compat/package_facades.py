@@ -117,22 +117,6 @@ PACKAGE_FACADES = {
         ),
         postponed_annotations=True,
     ),
-    'product_worker_activation_history': SdkModuleFacade.from_owner(
-        'Compatibility exports for the Worker history types.',
-        _WORKER_HISTORY + '_activation',
-        (
-            'CodingProductWorkerRetainedAttemptV1',
-            'project_coding_worker_retained_attempts',
-            ('decode_activation_history', 'decode_coding_worker_activation_history'),
-            ('validate_activation_attempt_history', 'validate_coding_worker_activation_attempt_history'),
-        ),
-        exports=(
-            'CodingProductWorkerRetainedAttemptV1',
-            'decode_coding_worker_activation_history',
-            'project_coding_worker_retained_attempts',
-            'validate_coding_worker_activation_attempt_history',
-        ),
-    ),
     'product_worker_activation_state': SdkModuleFacade(
         'Compatibility entry points for the POSIX and Windows C5 CAS stores.',
         (
@@ -150,19 +134,6 @@ PACKAGE_FACADES = {
             'CodingWindowsWorkerActivationStateStore',
             'open_coding_product_worker_activation_state_store',
             'open_coding_windows_product_worker_activation_state_store',
-        ),
-    ),
-    'product_worker_activation_state_journal': SdkModuleFacade(
-        'Compatibility names for the shared Worker journal.\n\nCoding-compatible entry point for shared segmented C5 state storage.\n',
-        (
-            (_WORKER_HISTORY + '_activation', ('CodingProductWorkerRetainedAttemptV1',)),
-            (_WORKER_HISTORY + '_activation_store', (
-                'CodingProductWorkerActivationStateJournal',
-            )),
-        ),
-        exports=(
-            'CodingProductWorkerActivationStateJournal',
-            'CodingProductWorkerRetainedAttemptV1',
         ),
     ),
     'product_worker_history_prepared_v2': SdkModuleFacade.with_compatibility_imports(
@@ -238,11 +209,6 @@ PACKAGE_FACADES = {
             ('loushang.harness.worker.journal', (), ('WorkerAttemptRecordV1',)),
         ),
     ),
-    'product_worker_supervisor_journal': SdkModuleFacade.from_owner(
-        'Compatibility names for the shared Worker journal.\n\nCoding policy and access binding for the shared rooted Worker Supervisor.\n',
-        _PACKAGE_PRODUCT + '_posix_worker_journals',
-        ('CodingProductWorkerSupervisorJournal',),
-    ),
     'product_worker_windows_crash_stage_review': SdkModuleFacade.from_owner(
         'Published Windows Worker crash-stage review contract.',
         _PACKAGE_PRODUCT + '_coding_windows_worker_retirement',
@@ -314,16 +280,6 @@ PACKAGE_FACADES = {
             'CodingWorkerOptInJournal',
             'CodingWorkerOptInJournalError',
             'CodingWorkerOptInRetentionProjectionV1',
-        ),
-    ),
-    'product_worker_start_gate_journal': SdkModuleFacade(
-        'Compatibility names for the shared Worker journal.\n\nProduct-fixed intent and native-identity history for gated Linux Workers.\n',
-        (
-            (_PACKAGE_PRODUCT + '_posix_worker_journals', (
-                'CodingWorkerStartGateJournal',
-                'CodingWorkerStartGateJournalError',
-            )),
-            (_WORKER_HISTORY + '_start_gate', ('CodingWorkerStartGateRecordV1',)),
         ),
     ),
     'product_worker_windows_stage_retirement': SdkModuleFacade(

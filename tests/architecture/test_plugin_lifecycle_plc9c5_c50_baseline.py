@@ -1139,7 +1139,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
     retired_resume_consumer = {CODING_ROOT / "resume/continuation.py"}
     # These Product bindings may drop their last direct Worker re-export.
     retired_package_consumers = {
-        CODING_ROOT / "package/product_worker_supervisor_journal.py",
         CODING_ROOT / "package/product_worker_windows_provisioning.py",
     }
     assert (
@@ -1147,15 +1146,11 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
     ) - optional_initial_seal - optional_retirement_proofs - retired_resume_consumer == {
         CODING_ROOT / "package/product_preview.py",
         CODING_ROOT / "package/product_runtime.py",
-        CODING_ROOT / "package/product_worker_activation_state_journal.py",
-        CODING_ROOT / "package/product_worker_activation_history.py",
         CODING_ROOT / "package/product_worker_history_prepared_v2.py",
         CODING_ROOT / "package/product_worker_payload.py",
         CODING_ROOT / "package/product_worker_query_consumer.py",
         CODING_ROOT / "package/product_worker_receipt.py",
         CODING_ROOT / "package/product_worker_start_gate.py",
-        CODING_ROOT / "package/product_worker_start_gate_journal.py",
-        CODING_ROOT / "package/product_worker_supervisor_journal.py",
         CODING_ROOT / "package/product_worker_supervisor_base_v2.py",
         CODING_ROOT / "package/product_worker_start_gate_recovery.py",
         CODING_ROOT / "package/product_worker_windows_provisioning.py",

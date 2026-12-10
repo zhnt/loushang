@@ -23,9 +23,6 @@ from types import SimpleNamespace as NS
 
 import pytest
 from loushang.coding.package.product_backup_types import _topology_bytes
-from loushang.coding.package.product_worker_activation_state_journal import (
-    CodingProductWorkerActivationStateJournal,
-)
 from loushang.coding.package.product_worker_installed_native import (
     CodingProductInstalledWorkerReleaseReader,
 )
@@ -34,12 +31,6 @@ from loushang.coding.package.product_worker_native_release import (
 )
 from loushang.coding.package.product_worker_payload import (
     CodingWorkerPayloadDebtPlanV1,
-)
-from loushang.coding.package.product_worker_start_gate_journal import (
-    CodingWorkerStartGateJournal,
-)
-from loushang.coding.package.product_worker_supervisor_journal import (
-    CodingProductWorkerSupervisorJournal,
 )
 
 from loushang.coding.package import product_worker_activation_state as activation
@@ -58,6 +49,10 @@ from loushang.harness.package_product import _linux_worker_history as history
 from loushang.harness.package_product._linux_worker_recovery import (
     RegisteredCleanupEvidenceAuthority,
     _expected_intent,
+)
+from loushang.harness.package_product._posix_worker_journals import (
+    CodingProductWorkerSupervisorJournal,
+    CodingWorkerStartGateJournal,
 )
 from loushang.harness.package_product._worker_payload_records import (
     _CODING_PAYLOAD_STORAGE,
@@ -78,6 +73,9 @@ from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
 from loushang.harness.worker.gated_start import WorkerNativeProcessIdentityV1
+from loushang.harness.worker.history._activation_store import (
+    CodingProductWorkerActivationStateJournal,
+)
 from loushang.harness.worker.history._opt_in import opt_in_line
 from loushang.harness.worker.history._receipts import receipt_line
 from loushang.harness.worker.payload._repair import RepairJournal

@@ -145,15 +145,6 @@ class CodingWorkerStartGateJournal(PosixProductStartGateJournal[CodingWorkerStar
     _retained_history_reader = _CODING_HISTORY_READER
 
 
-_restore_identity(
-    CodingWorkerStartGateJournal, __name__, "loushang.coding.package_product_worker_start_gate_journal", set(),
-)
-
-_restore_identity(
-    CodingWorkerStartGateJournalError, __name__,
-    "loushang.coding.package_product_worker_start_gate_journal", set(),
-)
-
 
 class CodingProductWorkerSupervisorJournal(PosixProductSupervisorJournal):
     """Bind the Coding Supervisor to its original five-stream history reader."""
@@ -162,10 +153,6 @@ class CodingProductWorkerSupervisorJournal(PosixProductSupervisorJournal):
     _product_label = "Coding"
     _retained_history_reader = _CODING_HISTORY_READER
 
-
-_restore_identity(
-    CodingProductWorkerSupervisorJournal, __name__, "loushang.coding.package_product_worker_supervisor_journal", set(),
-)
 
 
 CodingPosixPayloadProgram = PosixProductWorkerPayloadCustody[

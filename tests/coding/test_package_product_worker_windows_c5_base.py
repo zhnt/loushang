@@ -6,9 +6,6 @@ from dataclasses import replace
 from hashlib import sha256
 
 import pytest
-from loushang.coding.package.product_worker_activation_history import (
-    project_coding_worker_retained_attempts,
-)
 from loushang.coding.package.product_worker_windows_activation_state_journal import (
     _head_bytes,
 )
@@ -30,6 +27,9 @@ from loushang.harness.package_product._coding_windows_worker_history_sources imp
 from loushang.harness.worker.activation_state_journal import (
     _canonical_json_bytes,
     _StateRecord,
+)
+from loushang.harness.worker.history._activation import (
+    project_coding_worker_retained_attempts,
 )
 from loushang.harness.worker.product_activation import (
     WorkerCleanupSettlementV1,

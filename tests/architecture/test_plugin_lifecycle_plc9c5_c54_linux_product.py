@@ -36,14 +36,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     CODING_ROOT / 'resume/continuation.py': {
         "loushang.harness.worker.activation_state_journal"
     },
-    CODING_ROOT / "package/product_worker_activation_state_journal.py": {
-        "loushang.harness.worker.activation_state_journal",
-        "loushang.harness.worker.history._activation",
-        "loushang.harness.worker.history._activation_store",
-    },
-    CODING_ROOT / "package/product_worker_activation_history.py": {
-        "loushang.harness.worker.history._activation",
-    },
     CODING_ROOT / "package/product_worker_history_prepared_v2.py": {
         "loushang.harness.worker.history._cutover",
         "loushang.harness.worker.history._no_effect",
@@ -53,14 +45,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     CODING_ROOT / "package/product_worker_start_gate.py": {
         "loushang.harness.worker.contracts",
         "loushang.harness.worker.product_activation",
-    },
-    CODING_ROOT / "package/product_worker_start_gate_journal.py": {
-        "loushang.harness.worker.gated_start",
-        "loushang.harness.worker.history._start_gate",
-        "loushang.harness.worker.history._start_gate_store",
-    },
-    CODING_ROOT / "package/product_worker_supervisor_journal.py": {
-        "loushang.harness.worker.history._rooted_supervisor",
     },
     CODING_ROOT / "package/product_worker_supervisor_base_v2.py": {
         "loushang.harness.worker.history._supervisor",
@@ -303,7 +287,6 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
     # Older trees re-exported the journal through Resume without using it.
     retired_resume_consumer = {CODING_ROOT / "resume/continuation.py"}
     retired_package_consumers = {
-        CODING_ROOT / "package/product_worker_supervisor_journal.py",
         CODING_ROOT / "package/product_worker_windows_provisioning.py",
     }
     assert (
@@ -338,16 +321,6 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
             "loushang.harness.worker.activation_state_journal",
         },
         "continuation.py": {"loushang.harness.worker.activation_state_journal"},
-        "product_worker_activation_state_journal.py": {
-            "loushang.harness.worker.activation_state_journal",
-        },
-        "product_worker_start_gate_journal.py": {
-            "loushang.harness.worker.gated_start",
-            "loushang.harness.worker.history._start_gate_store",
-        },
-        "product_worker_supervisor_journal.py": {
-            "loushang.harness.worker.history._rooted_supervisor",
-        },
         "product_worker_windows_provisioning_base.py": {
             "loushang.harness.worker._windows_provisioning_journal",
         },

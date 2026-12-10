@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import pytest
 
-from loushang.coding.package.product_worker_activation_history import (
-    decode_coding_worker_activation_history,
-    project_coding_worker_retained_attempts,
-)
 from loushang.harness.worker.activation_state_journal import (
     WorkerActivationStateJournalError,
     _canonical_json_bytes,
     _StateRecord,
+)
+from loushang.harness.worker.history._activation import (
+    decode_activation_history as decode_coding_worker_activation_history,
+)
+from loushang.harness.worker.history._activation import (
+    project_coding_worker_retained_attempts,
 )
 from loushang.harness.worker.product_activation import (
     WorkerCleanupSettlementV1,

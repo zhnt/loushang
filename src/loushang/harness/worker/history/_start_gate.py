@@ -574,12 +574,6 @@ class CodingWorkerStartGateRecordV1(_StartGateRecordMethods):
     pass
 
 
-retain_history_value_identity(
-    __name__,
-    "product_worker_start_gate_journal",
-    CodingWorkerStartGateRecordV1,
-)
-
 
 @history_record
 class CodingWorkerStartGateReplayV2(_StartGateReplayFields):

@@ -13,9 +13,6 @@ import sys
 from pathlib import Path
 
 import pytest
-from loushang.coding.package.product_worker_activation_history import (
-    CodingProductWorkerRetainedAttemptV1,
-)
 from loushang.coding.package.product_worker_history_checkpoint import (
     CodingWorkerHistoryCheckpointV1,
 )
@@ -27,10 +24,24 @@ from loushang.coding.package.product_worker_supervisor_base_v2 import (
     CodingWorkerSupervisorSemanticBaseV2,
 )
 
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1,
+)
+
 _FIXTURE = Path(__file__).with_name("fixtures") / "worker_history_public_values_v1.json"
 _FAILURES = json.loads(
     _FIXTURE.with_name("worker_history_record_failures_v1.json").read_text()
 )
+
+
+_RETIRED_HISTORY_MODULES = {
+    "loushang.coding.package_product_worker_activation_history": "loushang.harness.worker.history._activation",
+    "loushang.coding.package_product_worker_start_gate_journal": "loushang.harness.worker.history._start_gate",
+}
+
+
+def _history_value_module(module: str) -> str:
+    return _RETIRED_HISTORY_MODULES.get(module, module)
 
 
 @pytest.fixture(scope="module")
@@ -92,7 +103,7 @@ def samples(observations):
         if recipe is None:
             if name.startswith("composite_"):
                 cls = getattr(
-                    importlib.import_module(observation["module"]), observation["name"]
+                    importlib.import_module(_history_value_module(observation["module"])), observation["name"]
                 )
                 if observation["bytes"] is not None:
                     result[name] = cls.from_bytes(bytes.fromhex(observation["bytes"]))
@@ -103,7 +114,7 @@ def samples(observations):
                     result[name] = dataclasses.replace(value)
             continue
         cls = getattr(
-            importlib.import_module(observation["module"]), observation["name"]
+            importlib.import_module(_history_value_module(observation["module"])), observation["name"]
         )
         if recipe["mode"] == "record":
             value = cls.from_dict(observation["dict"])
@@ -147,7 +158,7 @@ def test_original_public_value_contract(name, samples, observations):
     value = samples[name]
     expected = observations["values"][name]
     cls = type(value)
-    assert cls.__module__ == expected["module"]
+    assert cls.__module__ == _history_value_module(expected["module"])
     assert cls.__name__ == expected["name"]
     assert str(inspect.signature(cls)) == expected["signature"]
     assert cls.__annotations__ == expected["annotations"]
@@ -177,11 +188,13 @@ def test_original_public_value_contract(name, samples, observations):
         assert value.to_bytes() == bytes.fromhex(expected["bytes"])
     for protocol, raw in expected["pickle"].items():
         # Fixtures contain only locally constructed inert original-source values.
+        retired_module = expected["module"] if expected["module"] in _RETIRED_HISTORY_MODULES else None
         if name == "composite_intent":
-            # Preparation intents kept their wire format when this pickle path retired.
+            retired_module = "loushang.coding.package_product_worker_history_stage_v2"
+        if retired_module is not None:
             with pytest.raises(ModuleNotFoundError) as removed:
                 pickle.loads(bytes.fromhex(raw))
-            assert removed.value.name == "loushang.coding.package_product_worker_history_stage_v2"
+            assert removed.value.name == retired_module
         else:
             loaded = pickle.loads(bytes.fromhex(raw))
             assert type(loaded) is cls
@@ -394,7 +407,7 @@ def _base_wire_parameters():
         for spec in json.loads(_FIXTURE.with_name(name).read_text())["values"].values():
             if "wire" not in spec:
                 continue
-            cls = getattr(importlib.import_module(spec["module"]), spec["name"])
+            cls = getattr(importlib.import_module(_history_value_module(spec["module"])), spec["name"])
             cases = dict(_base_wire_cases(spec["wire"]))
             assert set(cases) == set(spec["outcomes"])
             for label, raw in cases.items():

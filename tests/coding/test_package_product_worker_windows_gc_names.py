@@ -9,9 +9,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from loushang.coding.package.product_worker_activation_history import (
-    CodingProductWorkerRetainedAttemptV1,
-)
 from loushang.coding.package.product_worker_windows_recovery_inventory import (
     CodingWindowsWorkerRecoveryAttemptV1,
 )
@@ -19,6 +16,9 @@ from loushang.coding.package.product_worker_windows_recovery_inventory import (
 from loushang.harness.package_product._coding_windows_worker_history_sources import (
     CodingWindowsWorkerHistorySourceFileV1,
     CodingWindowsWorkerHistorySourceSnapshotV1,
+)
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1,
 )
 from loushang.harness.worker.history._windows_recovery import (
     require_windows_worker_c5_gc_history as _require_c5_gc_history,

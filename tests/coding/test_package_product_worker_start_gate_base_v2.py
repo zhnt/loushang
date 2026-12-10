@@ -6,7 +6,6 @@ from dataclasses import replace
 from hashlib import sha256
 
 import pytest
-
 from loushang.coding.package.product_worker_history_checkpoint import (
     CodingWorkerHistoryCheckpointV1,
 )
@@ -26,9 +25,7 @@ from loushang.coding.package.product_worker_history_stream_snapshot import (
 from loushang.coding.package.product_worker_start_gate_base_v2 import (
     CodingWorkerStartGateSemanticBaseV2,
 )
-from loushang.coding.package.product_worker_start_gate_journal import (
-    CodingWorkerStartGateRecordV1,
-)
+
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
@@ -38,6 +35,9 @@ from loushang.harness.worker._segmented_history import (
     CodingWorkerSegmentManifestV1,
 )
 from loushang.harness.worker.gated_start import WorkerNativeProcessIdentityV1
+from loushang.harness.worker.history._start_gate import (
+    CodingWorkerStartGateRecordV1,
+)
 
 
 def _record(
