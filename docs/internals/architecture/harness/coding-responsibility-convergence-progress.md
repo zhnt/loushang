@@ -1,5 +1,19 @@
 # COD-RESP-GOAL-002 执行记录
 
+## P1–P4 候选验收证据
+
+对 `e8320311c` 使用独立的锁定环境和现有离线 selector 跑 Linux 生产入口，
+74 项通过、1 项跳过。覆盖 Worker 选用查询、跨进程重开和空阶段恢复，
+Session 首次续接与审批失效、Hosted Goal 权限及异常清理、Workflow 场景和
+Plugin 终端命令的重试边界。该组是代表性回归，整项验收仍待完成。
+
+较早的叠加生产提交 `8f56609db` 的 [Windows 续接报告](https://github.com/zhnt/loushang/actions/runs/48565415412/job/149219084557)
+两项通过，覆盖会话工具持久化、续接与关闭，以及终端取消后的输入和退出。
+同一提交的 [Windows 定向报告](https://github.com/zhnt/loushang/actions/runs/48565415412/job/149219086847)
+为 50 项通过、10 项跳过。直接和 Hosted Worker 崩溃后重开、清理后重启、
+Host 崩溃重开以及原生 C5 结清均在跳过项中，Windows Worker 原生闭环仍需
+独立证据。
+
 ## POSIX 私有数据执行类旧入口退役
 
 `485dc5948` 退役删除与只读查询执行类的 Coding 扁平路径和子包路径。
