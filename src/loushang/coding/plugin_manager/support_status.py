@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from functools import partial
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.plugin_manager.operation_guidance import (
@@ -16,23 +17,12 @@ from loushang.harness.plugin_management.support_evidence import (
     project_plugin_support_evidence,
 )
 
-
-def project_coding_plugin_support_status(
-    management: dict[str, object],
-    preview: dict[str, object],
-    *,
-    correlation_id: str,
-) -> dict[str, object]:
-    """Join existing owner reads without claiming a live Session consumer."""
-
-    return project_plugin_support_evidence(
-        management,
-        preview,
-        correlation_id=correlation_id,
-        product_id=CODING_PRODUCT_ID,
-        product_label="Coding",
-        repair_command=coding_desired_repair_command,
-    )
+project_coding_plugin_support_status = partial(
+    project_plugin_support_evidence,
+    product_id=CODING_PRODUCT_ID,
+    product_label="Coding",
+    repair_command=coding_desired_repair_command,
+)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
