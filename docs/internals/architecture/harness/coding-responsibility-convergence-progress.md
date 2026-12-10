@@ -1,5 +1,22 @@
 # COD-RESP-GOAL-002 执行记录
 
+## 退役 Plugin 生命周期旧导入组（2026-12-10）
+
+提交 `839d21b4c` 删除旧 `coding.plugin_manager.lifecycle` 门面和
+`coding._plugin_lifecycle` 别名。生产调用已经直连 Harness Session
+Plugin Lifecycle、Package Product 布局与准入所有者。本批将测试和
+子进程探针也切到这些定义。移除旧 Python 模块身份，当前三种类型的
+pickle 往返通过，已有引用旧模块路径的 pickle 随旧入口退役。
+事务、租约、持久文件格式与旧目录数据恢复代码沿用既有实现。
+
+Coding 减 90 行，Harness 减 47 行，生产 Python 净减 137 行。
+目录内 17,550 行，沿用目录外 726 行的保守归属账，总计 18,276 行，
+较固定基线少 41,191 行，距 10,000 行还差 8,276 行。
+
+受影响测试共收集 1,320 项，另有 24 项按原选择器排除。定向布局、
+准入、登记和清理用例 7 项通过，Ruff 通过。迁前组合回归为 109 通过、
+9 失败、5 跳过。
+
 ## CLI Channel、Prompt 和 Session Work 共用执行入口（2026-12-10）
 
 提交 `f2b40c0c1` 切换 CLI Channel、Prompt 和普通启动的 Work 构造。
