@@ -9,15 +9,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from loushang.harness.approval import (
-    ApprovalConfirmation,
-    InteractiveApprovalResolver,
-)
-from loushang.harness.authorization import EffectiveExecutionProfile
 from loushang.harness.session._resume_continuation import (
     NativeResumePolicy as NativeResumePolicy,
 )
 from loushang.harness.session._resume_continuation import (
+    ResumePermissionConfirmation,
     ResumePermissionRequestBuilder,
 )
 from loushang.harness.transcript._coding_resume_attempt import CodingActivationAttemptV1
@@ -71,38 +67,12 @@ coding_resume_permission_request = _PERMISSION_APPROVAL.request
 
 
 @dataclass(frozen=True, slots=True)
-class CodingResumePermissionConfirmation:
-    """Borrow an exact native confirmation; never persist it as authority."""
+class CodingResumePermissionConfirmation(
+    ResumePermissionConfirmation[
+        CodingActivationAttemptV1, "HostedResumeSubjectScope", "HostedResumeSubjectControl",
+    ],
+):
+    """Coding binding for the original native Resume approval."""
 
-    attempt: CodingActivationAttemptV1
-    actor_id: str
-    expansion_codes: tuple[str, ...]
-    owner: InteractiveApprovalResolver
-    confirmation: ApprovalConfirmation
-    execution_profile: EffectiveExecutionProfile | None = None
-    baseline_execution_profile: EffectiveExecutionProfile | None = None
-    policy_evaluator: NativeResumePolicy | None = None
-    hosted_subject_scope: HostedResumeSubjectScope | None = None
-    hosted_subject_control: HostedResumeSubjectControl | None = None
     embedded_subject_root: AgentSessionRuntime | None = None
-
-    def require_current(
-        self, attempt: CodingActivationAttemptV1,
-        *, current_execution_profile: EffectiveExecutionProfile | None = None,
-        current_policy_evaluator: NativeResumePolicy | None = None,
-    ) -> None:
-        _PERMISSION_APPROVAL.require_current_confirmation(
-            self.confirmation, self.owner,
-            attempt=attempt,
-            confirmed_attempt=self.attempt,
-            actor_id=self.actor_id,
-            expansion_codes=self.expansion_codes,
-            hosted_subject_scope=self.hosted_subject_scope,
-            hosted_subject_control=self.hosted_subject_control,
-            embedded_subject_root=self.embedded_subject_root,
-            current_execution_profile=current_execution_profile,
-            execution_profile=self.execution_profile,
-            baseline_execution_profile=self.baseline_execution_profile,
-            current_policy_evaluator=current_policy_evaluator,
-            policy_evaluator=self.policy_evaluator,
-        )
+    _approval_builder = _PERMISSION_APPROVAL

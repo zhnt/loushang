@@ -1183,6 +1183,50 @@ class ResumePermissionRequestBuilder(Generic[IntentT, _HostedApprovalScopeT, _Ho
 
 
 @dataclass(frozen=True, slots=True)
+class ResumePermissionConfirmation(Generic[IntentT, _HostedApprovalScopeT, _HostedApprovalControlT]):
+    """Borrow an exact native confirmation; never persist it as authority."""
+
+    attempt: IntentT
+    actor_id: str
+    expansion_codes: tuple[str, ...]
+    owner: InteractiveApprovalResolver
+    confirmation: ApprovalConfirmation
+    execution_profile: EffectiveExecutionProfile | None = None
+    baseline_execution_profile: EffectiveExecutionProfile | None = None
+    policy_evaluator: NativeResumePolicy | None = None
+    hosted_subject_scope: _HostedApprovalScopeT | None = None
+    hosted_subject_control: _HostedApprovalControlT | None = None
+    embedded_subject_root: _EmbeddedResumeApprovalSubject | None = None
+
+    @property
+    def _approval_builder(self) -> ResumePermissionRequestBuilder[
+        IntentT, _HostedApprovalScopeT, _HostedApprovalControlT,
+    ]:
+        raise NotImplementedError
+
+    def require_current(
+        self, attempt: IntentT,
+        *, current_execution_profile: EffectiveExecutionProfile | None = None,
+        current_policy_evaluator: NativeResumePolicy | None = None,
+    ) -> None:
+        self._approval_builder.require_current_confirmation(
+            self.confirmation, self.owner,
+            attempt=attempt,
+            confirmed_attempt=self.attempt,
+            actor_id=self.actor_id,
+            expansion_codes=self.expansion_codes,
+            hosted_subject_scope=self.hosted_subject_scope,
+            hosted_subject_control=self.hosted_subject_control,
+            embedded_subject_root=self.embedded_subject_root,
+            current_execution_profile=current_execution_profile,
+            execution_profile=self.execution_profile,
+            baseline_execution_profile=self.baseline_execution_profile,
+            current_policy_evaluator=current_policy_evaluator,
+            policy_evaluator=self.policy_evaluator,
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class _ResumeRuntimeCandidate(Generic[IntentT]):
     attempt: IntentT
     consumer: object
