@@ -11,7 +11,7 @@ from loushang.apphost.integrations._foreground_launch import (
 )
 from loushang.apphost.integrations.session_control import _HostedGoalSetup
 from loushang.coding.adapters._goal_planning_limits import PlanningCallAllowance
-from loushang.coding.adapters._goal_planning_work import PlanningToolPolicy
+from loushang.coding.adapters._goal_planning_shared import PlanningToolPolicy
 
 
 @dataclass(frozen=True, slots=True)

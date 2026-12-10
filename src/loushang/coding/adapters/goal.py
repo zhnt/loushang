@@ -112,7 +112,7 @@ def _read_planning_policy():
 
 
 def _default_planning_tool_policy():
-    from ._goal_planning_work import PlanningToolPolicy
+    from ._goal_planning_shared import PlanningToolPolicy
 
     return PlanningToolPolicy
 

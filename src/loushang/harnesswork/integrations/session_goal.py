@@ -266,8 +266,8 @@ class _InteractiveTaskReportWork:
     async def execute(self, operation, context):
         await publish_final_inventory_report(
             self, operation, context, observe=self.policy._observe_inventory,
-            publish=lambda value: self.policy._publish_task_report(
-                self.policy.blobs, operation, context, value, role="task_report",
+            publish=lambda value: self.policy._publish_operation_report(
+                operation, context, value, role="task_report",
             ),
         )
 
@@ -897,8 +897,8 @@ class _RepositoryWorkReport:
         await publish_workspace_change_report(
             self, operation, context, observe=lambda: self.policy.task.snapshot(),
             read_targets=read_targets,
-            publish=lambda report: self.policy._publish_repository_report(
-                self.policy.blobs, operation, context, report, role="repository_report",
+            publish=lambda report: self.policy._publish_operation_report(
+                operation, context, report, role="repository_report",
             ),
         )
 
@@ -918,8 +918,8 @@ class _RepositoryReviewWork(SnapshotReviewWork):
         return self.policy.task.snapshot()
 
     def _publish_report(self, operation, context, value, *, role):
-        self.policy._publish_repository_report(
-            self.policy.blobs, operation, context, value, role=role,
+        self.policy._publish_operation_report(
+            operation, context, value, role=role,
         )
 
 

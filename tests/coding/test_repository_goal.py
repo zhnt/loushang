@@ -1056,13 +1056,13 @@ def test_review_failure_never_becomes_approval(tmp_path, monkeypatch, fault):
                 findings=[],
             )
             if fault == "publish_failed":
-                original = owner._policy._publish_repository_report
+                original = owner._policy._publish_operation_report
 
                 def failed(*a, **kw):
                     original(*a, **kw)
                     raise OSError("append acknowledgement unknown")
 
-                monkeypatch.setattr(type(owner._policy), "_publish_repository_report", staticmethod(failed))
+                monkeypatch.setattr(owner._policy, "_publish_operation_report", failed)
                 await owner.submit_review("g", **args)
                 assert owner.controller.query("g").status != "completed"
                 assert (await owner.query("g")).validity == "unknown"

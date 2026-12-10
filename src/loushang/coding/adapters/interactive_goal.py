@@ -32,7 +32,6 @@ from loushang.method.runtime import resolve_method_policy
 
 from ._goal_planning_limits import PlanningCallAllowance
 from ._goal_planning_shared import BatchPlanningPolicy
-from ._goal_planning_work import publish_report
 from ._goal_proposal import ProposalRejected, parse_proposal
 from ._verification_work import (
     inspect_verification,
@@ -68,7 +67,6 @@ class _Domain(InteractiveTaskWork):
     _prepare_task_verification = staticmethod(prepare_coding_verification_command)
     _inspect_task_verification = staticmethod(inspect_verification)
     _create_task_turn_executor = staticmethod(_create_coding_turn_executor)
-    _publish_task_report = staticmethod(publish_report)
     _prepare_task_method = staticmethod(CodingDomainApp().prepare_selected_turns)
 
     @staticmethod

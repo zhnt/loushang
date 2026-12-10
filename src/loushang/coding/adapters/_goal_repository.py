@@ -39,8 +39,7 @@ from loushang.harnesswork.integrations.verification import (
 )
 
 from ._goal_calculator import put, read
-from ._goal_planning_shared import BatchPlanningPolicy
-from ._goal_planning_work import PlanningToolPolicy, publish_report
+from ._goal_planning_shared import BatchPlanningPolicy, PlanningToolPolicy
 from ._goal_proposal import LIMITS as DEFAULT_LIMITS
 from ._goal_proposal import Action, ProposalRejected, _strings, parse_proposal
 from ._goal_repository_review import REPOSITORY_REVIEW
@@ -185,7 +184,6 @@ class RepositoryDomain(RepositoryCloseoutPolicy):
     _inspect_repository_verification = staticmethod(inspect_verification)
     _prepare_repository_verification = staticmethod(prepare_coding_repository_check)
     _new_repository_turn_executor = staticmethod(_create_coding_turn_executor)
-    _publish_repository_report = staticmethod(publish_report)
     _prepare_recorded_repository_method = staticmethod(CodingDomainApp().prepare_recorded_turns)
 
     @staticmethod

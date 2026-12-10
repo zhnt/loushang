@@ -146,7 +146,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [adapters/_goal_planning_limits.py](../../../../src/loushang/coding/adapters/_goal_planning_limits.py) | C12 | 99 | M | C12 Goal/Work/证据适配 | 6361118f9e51 | 99 | 6361118f9e51 |
 | [adapters/_goal_planning_response.py](../../../../src/loushang/coding/adapters/_goal_planning_response.py) | C12 | 45 | M | C12 Goal/Work/证据适配 | 7cdacc26a57b | 45 | 7cdacc26a57b |
 | [adapters/_goal_planning_shared.py](../../../../src/loushang/coding/adapters/_goal_planning_shared.py) | C12 | 162 | M | C12 Goal/Work/证据适配 | ef707defac27 | 162 | ef707defac27 |
-| [adapters/_goal_planning_work.py](../../../../src/loushang/coding/adapters/_goal_planning_work.py) | C12 | 237 | M | C12 Goal/Work/证据适配 | 35d41406b91d | 196 | 028fb43095cb |
+| `adapters/_goal_planning_work.py`（已退役） | C12 | 237 | M | C12 Goal/Work/证据适配 | 35d41406b91d | 196 | 028fb43095cb |
 | [adapters/_goal_proposal.py](../../../../src/loushang/coding/adapters/_goal_proposal.py) | C12 | 220 | M | C12 Goal/Work/证据适配 | e48b5eaef6cc | 220 | e48b5eaef6cc |
 | [adapters/_goal_repository.py](../../../../src/loushang/coding/adapters/_goal_repository.py) | C12 | 1,423 | M | C12 Goal/Work/证据适配 | 945099f58eab | 1,423 | 945099f58eab |
 | [adapters/_goal_repository_driver.py](../../../../src/loushang/harnesswork/integrations/_repository_verifier.py) | C12 | 155 | M | C12 Goal/Work/证据适配，原私有驱动入口已退出 | e4e6774a9f1e | 155 | e4e6774a9f1e |

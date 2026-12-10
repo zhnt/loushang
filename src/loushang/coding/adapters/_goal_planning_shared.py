@@ -4,12 +4,12 @@ from __future__ import annotations
 from loushang.harnesswork.integrations import _calculator_verifier as driver
 from loushang.harnesswork.integrations.planning import (
     SessionBatchPlanningPolicy,
+    WorkScopeToolPolicy,
     trusted_planning_material,
 )
 
 from ._goal_calculator import put, read
 from ._goal_planning_response import RESPONSE_PROOF
-from ._goal_planning_work import ScopedSessionWork
 from ._goal_proposal import (
     LIMITS,
     ProposalRejected,
@@ -18,6 +18,12 @@ from ._goal_proposal import (
 )
 from ._work_evidence import EVIDENCE_CODEC
 from .harnesswork import CODING_WORK_PROFILE, project_coding_runtime_event
+
+
+class PlanningToolPolicy(WorkScopeToolPolicy):
+    """Use the Coding calculator fixture's default write boundary."""
+
+    default_write_names = ("calculator.py",)
 
 
 def planning_prompt(operation_id, content):
@@ -37,17 +43,7 @@ class BatchPlanningPolicy(SessionBatchPlanningPolicy):
     _write_planning_blob = staticmethod(put)
     _read_planning_manifest = staticmethod(read)
     _evidence_codec = EVIDENCE_CODEC
-    _scoped_work_type = ScopedSessionWork
     _planning_response_proof = RESPONSE_PROOF
-
-    def planning_material(self, snapshot):
-        return {}
-
-    def planning_session_id(self):
-        return self.session.session_id
-
-    def planning_input_pending(self):
-        return self.session.pending_message_count
 
     def planning_context(self, basis):
         snapshot, source, tests, code = self._current_inputs(basis)

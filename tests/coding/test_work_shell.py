@@ -2131,12 +2131,14 @@ def test_goal_planning_work_uses_original_runtime_and_publishes_bound_evidence(
     tmp_path, monkeypatch
 ):
     from loushang.coding.adapters import _goal_planning_limits as limits
-    from loushang.coding.adapters._goal_planning_work import (
-        PlanningToolPolicy,
-        PlanningWork,
-        ScopedSessionWork,
+    from loushang.coding.adapters._goal_calculator import put
+    from loushang.coding.adapters._goal_planning_response import RESPONSE_PROOF
+    from loushang.coding.adapters._goal_planning_shared import PlanningToolPolicy
+    from loushang.coding.adapters._goal_proposal import ProposalRejected, parse_proposal
+    from loushang.coding.adapters._work_evidence import (
+        EVIDENCE_CODEC,
+        project_work_evidence,
     )
-    from loushang.coding.adapters._work_evidence import project_work_evidence
     from loushang.coding.adapters.harnesswork import (
         CODING_WORK_PROFILE,
         project_coding_runtime_event,
@@ -2147,6 +2149,10 @@ def test_goal_planning_work_uses_original_runtime_and_publishes_bound_evidence(
         WorkRunSpec,
         WorkRuntime,
         WorkStepSpec,
+    )
+    from loushang.harnesswork.integrations.planning import (
+        PlanningWork,
+        ScopedSessionWork,
     )
     from loushang.harnesswork.integrations.session import SessionTurnExecutor
     from loushang.harnesswork.ports import WorkExecutionBinding
@@ -2225,6 +2231,11 @@ def test_goal_planning_work_uses_original_runtime_and_publishes_bound_evidence(
             prompt=prompt,
             input_ref={},
             known_evidence=(),
+            parser=parse_proposal,
+            response_proof=RESPONSE_PROOF,
+            write_blob=put,
+            evidence=EVIDENCE_CODEC,
+            rejection_error=ProposalRejected,
         )
 
         class Resolver:
@@ -2267,10 +2278,7 @@ def test_goal_planning_original_work_cancel_retains_scope_until_idle(
         PlanningCallAllowance,
         PlanningCallLimit,
     )
-    from loushang.coding.adapters._goal_planning_work import (
-        PlanningToolPolicy,
-        ScopedSessionWork,
-    )
+    from loushang.coding.adapters._goal_planning_shared import PlanningToolPolicy
     from loushang.coding.adapters.harnesswork import (
         CODING_WORK_PROFILE,
         project_coding_runtime_event,
@@ -2281,6 +2289,7 @@ def test_goal_planning_original_work_cancel_retains_scope_until_idle(
         WorkRuntime,
         WorkStepSpec,
     )
+    from loushang.harnesswork.integrations.planning import ScopedSessionWork
     from loushang.harnesswork.integrations.session import SessionTurnExecutor
     from loushang.harnesswork.ports import WorkExecutionBinding
 
@@ -2379,7 +2388,7 @@ def test_goal_planning_original_work_cancel_retains_scope_until_idle(
 def test_goal_planning_tool_scope_uses_resolved_effects_and_preserves_caller_denial(
     tmp_path,
 ):
-    from loushang.coding.adapters._goal_planning_work import PlanningToolPolicy
+    from loushang.coding.adapters._goal_planning_shared import PlanningToolPolicy
     from loushang.harness.effects import FilesystemEffect, ProcessEffect
     from loushang.harness.policy import (
         PathPolicySubject,
@@ -2440,7 +2449,7 @@ def test_goal_planning_tool_scope_uses_resolved_effects_and_preserves_caller_den
 def test_goal_verification_reservation_failure_releases_tool_scope(tmp_path):
     from types import SimpleNamespace
 
-    from loushang.coding.adapters._goal_planning_work import PlanningToolPolicy
+    from loushang.coding.adapters._goal_planning_shared import PlanningToolPolicy
     from loushang.harnesswork.integrations.verification import ScopedVerificationWork
 
     def reserve():
@@ -3993,10 +4002,8 @@ def test_goal_query_outer_finally_can_join_same_close_without_deadlock(tmp_path)
 @pytest.mark.parametrize("execution", [None, lambda: None])
 def test_goal_model_work_without_execution_binding_cannot_enter_allowance_or_session(tmp_path, execution):
     from loushang.coding.adapters._goal_planning_limits import PlanningCallAllowance
-    from loushang.coding.adapters._goal_planning_work import (
-        PlanningToolPolicy,
-        ScopedSessionWork,
-    )
+    from loushang.coding.adapters._goal_planning_shared import PlanningToolPolicy
+    from loushang.harnesswork.integrations.planning import ScopedSessionWork
 
     async def scenario():
         allowance = PlanningCallAllowance()
