@@ -486,13 +486,6 @@ def read_bound_coding_worker_no_effect_archive_v2(
     )
 
 
-retain_history_value_identity(
-    __name__,
-    "product_worker_history_prepared_v2",
-    CodingWorkerV2PreparationError,
-    CodingWorkerV2PreparationIntent,
-)
-
 
 retain_history_value_identity(
     __name__,

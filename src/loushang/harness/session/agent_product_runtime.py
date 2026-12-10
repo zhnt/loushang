@@ -1026,87 +1026,6 @@ class AgentProductSessionRuntime(
         if current_session is not None:
             prepare_current_agent_session(current_session, self)
 
-    def _initialize_application_runtime(
-        self,
-        *,
-        product_id: str,
-        product_label: str,
-        session_dir: Path,
-        session_factory: Callable[..., SessionT],
-        persist: bool,
-        new_session_header_metadata: Mapping[str, JSONValue] | None,
-        diagnostics_service: DiagnosticsService | None,
-        auto_refresh_session_index: bool,
-        session_index_refresh_interval: float,
-        session_index_flush_delay: float,
-        materialize_new_transcript: bool,
-        owned_transcripts: bool,
-        enroll_legacy_shared_store: bool,
-        store_state_root: Path | None,
-        current_session: SessionT | None,
-        legacy_manager: type[TranscriptT],
-        product_selection: _SessionRuntimeSelectionOwner | None,
-        product_selection_type: type[_SessionRuntimeSelectionOwner],
-        start_planning: Callable[[], None],
-    ) -> None:
-        """Initialize the admitted transcript, planning and child-session lifecycle."""
-        from loushang.harness.session.multiagent import (
-            compose_multiagent_before_release,
-        )
-        from loushang.harness.transcript.session_factory import (
-            AgentTranscriptSessionFactory,
-        )
-
-        AgentTranscriptSessionFactory.require_ownership_flags(
-            owned_transcripts, enroll_legacy_shared_store,
-        )
-        if type(materialize_new_transcript) is not bool:
-            raise TypeError(f"{product_label} transcript materialization must be explicit")
-        if materialize_new_transcript and not persist:
-            raise ValueError(f"{product_label} Worker transcript materialization requires persistence")
-        AgentTranscriptSessionFactory.require_application_store(
-            owned_transcripts, store_state_root, current_session=current_session,
-            enroll_legacy_shared_store=enroll_legacy_shared_store,
-        )
-        if product_selection is not None and not isinstance(product_selection, product_selection_type):
-            raise TypeError(f"{product_label} Product owner selection is invalid")
-        transcript_template = legacy_manager._session_factory() if owned_transcripts else None
-        factory = (
-            transcript_template._for_layout(
-                owned_product_id=product_id,
-                store_state_root=store_state_root,
-                enroll_legacy_shared_store=enroll_legacy_shared_store,
-            )
-            if transcript_template is not None else None
-        )
-        self._owned_transcript_factory = factory
-        self._product_owner_selection = product_selection
-        self._initialize_session_history_reads()
-        start_planning()
-        transcript_type = legacy_manager
-        if self._owned_transcript_factory is not None:
-            assert transcript_template is not None
-            transcript_type = legacy_manager._bind_application_session_type(
-                self._owned_transcript_factory, template=transcript_template,
-            )
-        AgentProductSessionRuntime.__init__(
-            self,
-            transcript_session_type=transcript_type,
-            session_dir=session_dir,
-            session_factory=session_factory,
-            persist=persist,
-            materialize_new_transcript=materialize_new_transcript,
-            new_session_header_metadata=new_session_header_metadata,
-            current_session=current_session,
-            diagnostics_service=diagnostics_service,
-            before_release=compose_multiagent_before_release(
-                resolve_runtime=lambda session: getattr(session, "multiagent_runtime", None),
-            ),
-            auto_refresh_session_index=auto_refresh_session_index,
-            session_index_refresh_interval=session_index_refresh_interval,
-            session_index_flush_delay=session_index_flush_delay,
-        )
-
     async def _dispose_session_runtime_dependencies(
         self,
         shutdown_continuity: Callable[[object], Awaitable[None]],
@@ -1711,6 +1630,105 @@ class AgentProductSessionRuntime(
                 "session_file": session_file_from_session(typed_session),
                 "target_session_file": event.target_session_file,
             },
+        )
+
+
+class _ApplicationAgentRuntime(AgentProductSessionRuntime[SessionT, TranscriptT]):
+    """Own application startup and its dependent runtime shutdown."""
+
+    _application_product_id: ClassVar[str]
+    _application_product_label: ClassVar[str]
+    _application_transcript_type: type[TranscriptT]
+    _application_selection_type: ClassVar[type[_SessionRuntimeSelectionOwner]]
+    _shutdown_application_continuity: Callable[[object], Awaitable[None]]
+
+    def _start_application_resume_planning(self) -> None:
+        raise NotImplementedError
+
+    async def dispose_session_runtime(
+        self, *, metadata: dict[str, object] | None = None,
+    ) -> None:
+        await self._dispose_session_runtime_dependencies(
+            self._shutdown_application_continuity, metadata=metadata,
+        )
+
+    def __init__(
+        self,
+        *,
+        session_dir: Path,
+        session_factory: Callable[..., SessionT],
+        persist: bool = True,
+        materialize_new_transcript: bool = False,
+        new_session_header_metadata: dict[str, JSONValue] | None = None,
+        current_session: SessionT | None = None,
+        diagnostics_service: DiagnosticsService | None = None,
+        auto_refresh_session_index: bool = False,
+        session_index_refresh_interval: float = 0.5,
+        session_index_flush_delay: float = 0.25,
+        owned_transcripts: bool = False,
+        store_state_root: Path | None = None,
+        enroll_legacy_shared_store: bool = False,
+        product_owner_selection: _SessionRuntimeSelectionOwner | None = None,
+    ) -> None:
+        """Initialize the admitted transcript, planning and child-session lifecycle."""
+        from loushang.harness.session.multiagent import (
+            compose_multiagent_before_release,
+        )
+        from loushang.harness.transcript.session_factory import (
+            AgentTranscriptSessionFactory,
+        )
+
+        product_selection = product_owner_selection
+        product_label = self._application_product_label
+        legacy_manager = self._application_transcript_type
+        AgentTranscriptSessionFactory.require_ownership_flags(
+            owned_transcripts, enroll_legacy_shared_store,
+        )
+        if type(materialize_new_transcript) is not bool:
+            raise TypeError(f"{product_label} transcript materialization must be explicit")
+        if materialize_new_transcript and not persist:
+            raise ValueError(f"{product_label} Worker transcript materialization requires persistence")
+        AgentTranscriptSessionFactory.require_application_store(
+            owned_transcripts, store_state_root, current_session=current_session,
+            enroll_legacy_shared_store=enroll_legacy_shared_store,
+        )
+        if product_selection is not None and not isinstance(product_selection, self._application_selection_type):
+            raise TypeError(f"{product_label} Product owner selection is invalid")
+        transcript_template = legacy_manager._session_factory() if owned_transcripts else None
+        factory = (
+            transcript_template._for_layout(
+                owned_product_id=self._application_product_id,
+                store_state_root=store_state_root,
+                enroll_legacy_shared_store=enroll_legacy_shared_store,
+            )
+            if transcript_template is not None else None
+        )
+        self._owned_transcript_factory = factory
+        self._product_owner_selection = product_selection
+        self._initialize_session_history_reads()
+        self._start_application_resume_planning()
+        transcript_type = legacy_manager
+        if self._owned_transcript_factory is not None:
+            assert transcript_template is not None
+            transcript_type = legacy_manager._bind_application_session_type(
+                self._owned_transcript_factory, template=transcript_template,
+            )
+        AgentProductSessionRuntime.__init__(
+            self,
+            transcript_session_type=transcript_type,
+            session_dir=session_dir,
+            session_factory=session_factory,
+            persist=persist,
+            materialize_new_transcript=materialize_new_transcript,
+            new_session_header_metadata=new_session_header_metadata,
+            current_session=current_session,
+            diagnostics_service=diagnostics_service,
+            before_release=compose_multiagent_before_release(
+                resolve_runtime=lambda session: getattr(session, "multiagent_runtime", None),
+            ),
+            auto_refresh_session_index=auto_refresh_session_index,
+            session_index_refresh_interval=session_index_refresh_interval,
+            session_index_flush_delay=session_index_flush_delay,
         )
 
 

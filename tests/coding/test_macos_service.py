@@ -12,7 +12,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.apphost.local_application import import_foreground_continuity
+from loushang.apphost.local_application import (
+    ForegroundNamedMuxProvisioner,
+    import_foreground_continuity,
+)
 from loushang.apphost.managed._files import ManagedStorageError
 from loushang.apphost.managed.registry import ManagedMuxReservationV1
 from loushang.appservice import (
@@ -21,7 +24,6 @@ from loushang.appservice import (
 )
 from loushang.appservice.continuity_file import JsonFileApplicationContinuityStoreV1
 from loushang.coding.hosted import macos_service
-from loushang.coding.hosted.foreground import NamedMuxProvisioner
 from loushang.coding.hosted.managed.service import ServiceControlError
 from tests.apphost.test_managed_mux_recovery import owners as _owners
 from tests.apphost.test_managed_mux_recovery import recovery, successor
@@ -165,7 +167,7 @@ def test_migrates_real_foreground_mux_receipt_and_restores_it_on_restart(owners,
     app_id = "coding.default"
 
     async def run():
-        provisioner = NamedMuxProvisioner(root)
+        provisioner = ForegroundNamedMuxProvisioner(root, application_id=app_id)
         original = await store.acquire(application_id=app_id, owner_epoch="foreground")
         foreground = await create_appservice_recovery_attempt(AppServiceRecoveryRequestV1(
             "coding", _Resolver([]), original, managed_mux=provisioner.binding,

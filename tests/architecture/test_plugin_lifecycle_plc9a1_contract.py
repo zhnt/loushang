@@ -286,7 +286,8 @@ def test_plc9a1_all_durable_coding_callers_bind_the_fence() -> None:
     assert "self._plugin_lifecycle_layout(), self.services.settings_manager" in bootstrap
     assert "bind_coding_plugin_enablement_compatibility(" in bootstrap
     assert "self._plugin_lifecycle_layout(), product_runtime, session_id=self.session_id" in bootstrap
-    assert "await bind_configured_continuity(" in continuity
+    assert "bind_coding_configured_continuity = _CONFIGURED_CONTINUITY.bind" in continuity
+    assert "retry_coding_continuity_bootstrap = _CONFIGURED_CONTINUITY.retry" in continuity
     assert "hold_installed_continuity_runtime(" not in continuity
     installed = _source(INSTALLED_CONTINUITY)
     startup = installed.split("async def bind_installed_continuity(", 1)[1].split(
@@ -303,7 +304,9 @@ def test_plc9a1_all_durable_coding_callers_bind_the_fence() -> None:
     assert installed.count("reconcile_compatibility()") == 2
     # PLC9B reads an existing composition early to hold the startup lease;
     # compatibility still reconciles before any cached composition can return.
-    configured = installed.split("async def bind_configured_continuity(", 1)[1]
+    configured = installed.split("class ConfiguredContinuityStartup:", 1)[1].split(
+        "    async def retry(", 1
+    )[0]
     assert "await bind_installed_continuity(" in configured
     assert configured.index("_prepare_legacy_continuity_startup(") < configured.index(
         "if existing is not None or not sources:"

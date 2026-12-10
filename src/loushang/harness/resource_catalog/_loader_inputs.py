@@ -8,7 +8,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Generic, Protocol, TypeVar
+from typing import ClassVar, Generic, Protocol, TypeVar
 
 from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionCompilation,
@@ -52,6 +52,31 @@ class _CatalogSourcePolicy(Protocol):
     def include_package_resources(self) -> bool: ...
     @property
     def include_embedded_resources(self) -> bool: ...
+
+
+@dataclass(frozen=True, slots=True)
+class CatalogSourcePolicy:
+    """Validate the source classes admitted by a Product policy."""
+
+    policy_id: str
+    product_policy_revision: str
+    include_native_resources: bool
+    include_package_resources: bool
+    include_embedded_resources: bool
+
+    _policy_label: ClassVar[str] = "Resource Catalog source policy"
+
+    def __post_init__(self) -> None:
+        if any(
+            not isinstance(value, str) or not value.strip()
+            for value in (self.policy_id, self.product_policy_revision)
+        ):
+            raise ValueError(f"{self._policy_label} is invalid")
+        if any(not isinstance(value, bool) for value in (
+            self.include_native_resources, self.include_package_resources,
+            self.include_embedded_resources,
+        )):
+            raise TypeError(f"{self._policy_label} flags must be bools")
 
 
 _SourcePolicyT = TypeVar("_SourcePolicyT", bound=_CatalogSourcePolicy)

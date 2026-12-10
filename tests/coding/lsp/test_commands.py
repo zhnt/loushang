@@ -4,7 +4,7 @@ import asyncio
 from pathlib import Path
 
 from loushang.coding.lsp.commands import execute_lsp_session_command
-from loushang.coding.lsp.status import (
+from loushang.harness.workspace.process._lsp_status import (
     LspServerRuntimeStatus,
     LspSessionStatus,
 )

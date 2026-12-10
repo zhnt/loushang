@@ -20,9 +20,11 @@ import pytest
 
 from loushang.coding.composition import dependency_grants as grants
 from loushang.coding.package import builtin_wheel as wheels
-from loushang.coding.package import product_revisions as revisions
+from loushang.harness.package_product._selected_plugin_revisions import (
+    ProductSelectedRevisionHandle,
+)
 
-MODULES = (wheels, revisions, grants)
+MODULES = (wheels, grants)
 CASES = (
     "reflection",
     "artifact-base",
@@ -213,7 +215,7 @@ def _handle(root_relative="pkg"):
         manifest=SimpleNamespace(root_relative_path=PurePosixPath(root_relative)),
         verified_manifest=verified,
     )
-    handle = revisions._ProductSelectedRevisionHandle(witness, selected)
+    handle = ProductSelectedRevisionHandle(witness, selected)
     return witness, handle
 
 
@@ -400,6 +402,7 @@ def test_original_product_revision_values(case):
     if case == "reflection":
         # Retired test adapters. The legacy value fixture remains frozen.
         result = dict(expected["result"])
+        result.pop("loushang.coding.package_product_revisions")
         key = "loushang.coding.package_builtin_wheel"
         retired = {
             "coding_base_product_local_wheel_policy",

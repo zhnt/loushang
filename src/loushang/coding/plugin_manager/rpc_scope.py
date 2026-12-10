@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from functools import partial
-from pathlib import Path
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.package.product_runtime import (
@@ -18,38 +17,26 @@ from loushang.coding.plugin_manager.read_sdk import (
     open_coding_plugin_management_read_client as open_coding_plugin_management_read_client,
 )
 from loushang.harness.cli._coding_plugin_management import (
-    CodingPluginManagementCommandClientV1,
     open_coding_plugin_management_command_client,
 )
 from loushang.harness.host.rpc.commands.package_repair import (
     PackageRepairRpcClientBinding,
 )
 from loushang.harness.host.rpc.routing import RpcWorkspaceManagementScope
-from loushang.harness.package_product._application_runtime import (
-    CodingPackageRepairResultV1,
-)
 from loushang.harness.plugin_management.desired_command import (
     WorkspacePluginDesiredRpcClient,
 )
 
-
-def _open_desired_rpc_client(
-    workspace: Path,
-) -> WorkspacePluginDesiredRpcClient[CodingPluginManagementCommandClientV1]:
-    return WorkspacePluginDesiredRpcClient(
-        local=open_coding_plugin_management_command_client(workspace),
-        product_id=CODING_PRODUCT_ID,
-        actor_id="coding:rpc",
-        policy_revision="coding-plugin-management-rpc-v1",
-    )
-
-
-def _open_repair_rpc_client(
-    workspace: Path,
-) -> PackageRepairRpcClientBinding[CodingPackageRepairResultV1]:
-    return PackageRepairRpcClientBinding(
-        local=open_coding_package_repair_client(workspace), product_id=CODING_PRODUCT_ID,
-    )
+_open_desired_rpc_client = WorkspacePluginDesiredRpcClient.bind_workspace_opener(
+    lambda workspace: open_coding_plugin_management_command_client(workspace),
+    product_id=CODING_PRODUCT_ID,
+    actor_id="coding:rpc",
+    policy_revision="coding-plugin-management-rpc-v1",
+)
+_open_repair_rpc_client = PackageRepairRpcClientBinding.bind_workspace_opener(
+    lambda workspace: open_coding_package_repair_client(workspace),
+    product_id=CODING_PRODUCT_ID,
+)
 
 
 open_coding_plugin_rpc_session_scope = partial(

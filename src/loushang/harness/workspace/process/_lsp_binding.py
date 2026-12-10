@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
-from loushang.harness.sdk_surface import _restore_module_identities
 from loushang.harness.workspace.process._lsp_catalog import LspCatalog
 from loushang.harness.workspace.process._lsp_diagnostics import (
     DiagnosticInbox,
@@ -127,6 +126,3 @@ class CodingLspBinding(
 
 
 __all__ = ["CodingLspBinding"]
-
-
-_restore_module_identities(globals(), __name__, "loushang.coding.lsp.binding")

@@ -166,7 +166,7 @@ def bind_import_graph_provider_bundle(
     label: str,
     workspace_requirement: CapabilityRequirement,
     read_config: Callable[[object], _ImportGraphConfig],
-    private_writer: Callable[[Path, bytes], None],
+    private_writer: Callable[[Path, bytes], None] | None = None,
 ) -> CapabilityBundleValue:
     """Bind the read-only Workspace facets and retain one lazy graph owner."""
     provider_label = f"{label} Provider"
@@ -183,6 +183,12 @@ def bind_import_graph_provider_bundle(
         ),
         label=provider_label,
     )
+    if private_writer is None:
+        from loushang.harness.resources.packages.plugin_lifecycle.windows_snapshot_io import (
+            write_coding_arch_private_windows_snapshot,
+        )
+
+        private_writer = write_coding_arch_private_windows_snapshot
     cache = ImportFactCache(
         config.private_data_root / f"import-facts-v{config.private_state_schema_version}.json",
         max_bytes=config.private_state_quota_bytes, private_writer=private_writer,

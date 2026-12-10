@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Generic, TypeVar
 
 from loushang.apphost import SessionCandidateRefV1
@@ -18,8 +20,10 @@ from loushang.apphost.integrations._canonical_transcript_catalog import (
     _HostedHistoryReadPolicy,
 )
 from loushang.apphost.integrations._coding_hosted_identity import (
+    _HOSTED_IDENTITY,
     CODING_HOSTED_COMPATIBILITY_ID,
     CodingHostedCatalogError,
+    CodingHostedScopeV1,
     _Record,
 )
 from loushang.apphost.integrations._session_projection import (
@@ -67,6 +71,20 @@ class _CodingHostedHistoryCatalog(
 
     _history_policy = _HOSTED_HISTORY
     _history_header = staticmethod(inspect_coding_resume_header)
+    _hosted_identity = _HOSTED_IDENTITY
+    _hosted_record_type = _Record
+    _scope_type = CodingHostedScopeV1
+    _catalog_candidate_limit = 256
+    _catalog_discovery_budget = 32 * 1024 * 1024
+
+    def __init__(
+        self, scopes: tuple[CodingHostedScopeV1, ...], *, owned_transcripts: bool = False,
+        store_state_root: Path | None = None, store_root_observed: threading.Event | None = None,
+    ) -> None:
+        self._initialize_catalog(
+            scopes, owned_transcripts=owned_transcripts, store_state_root=store_state_root,
+            store_root_observed=store_root_observed,
+        )
 
     async def preview_resume_model_outcome(
         self, reference: SessionCandidateRefV1, query: CodingResumeInputLookupQueryV1,

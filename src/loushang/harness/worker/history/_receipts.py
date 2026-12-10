@@ -467,11 +467,3 @@ class CodingWorkerReceiptReplayV2(_ReceiptReplayFields):
 class CodingWorkerReceiptSemanticBaseV2(_ReceiptBaseMethods):
     _replay_type = CodingWorkerReceiptReplayV2
     _decode_segment = staticmethod(_parse_coding_receipt_segment)
-
-
-retain_history_value_identity(
-    __name__,
-    "product_worker_receipt_base_v2",
-    CodingWorkerReceiptReplayV2,
-    CodingWorkerReceiptSemanticBaseV2,
-)

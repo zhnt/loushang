@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from loushang.coding.composition.dependency_grants import (
@@ -14,9 +13,6 @@ from loushang.harness.resources.loader import (
     ProfiledResourceLoader,
     ResourceLoaderProfile,
 )
-from loushang.harness.resources.packages.catalog import (
-    summarize_profiled_package_resources,
-)
 from loushang.harness.resources.packages.materializer import (
     PackageMaterializer as PackageMaterializer,
 )
@@ -26,11 +22,7 @@ from loushang.harness.resources.packages.materializer import (
 from loushang.harness.resources.packages.materializer import (
     ProfiledPackageMaterializer,
 )
-from loushang.harness.resources.packages.projection import (
-    collect_projected_package_entries,
-)
-from loushang.harness.resources.packages.source import PackageSourceConfig
-from loushang.harness.resources.types import PackageResourceSummary, ResourceBundle
+from loushang.harness.resources.types import ResourceBundle
 
 BUILT_IN_RESOURCE_PACKAGE = "loushang.coding.resources"
 CODING_CONTEXT_FILE_NAMES = (*DEFAULT_CONTEXT_FILE_NAMES, "CLAUDE.md", "CLAUDE.MD")
@@ -79,36 +71,10 @@ class CodingPackageMaterializer(ProfiledPackageMaterializer):
     )
 
 
-def summarize_coding_package_root(
-    package_root: Path,
-    cwd: Path,
-    package_source: PackageSourceConfig | None,
-) -> PackageResourceSummary:
-    """Summarize package resources with Coding's loader profile."""
-
-    return summarize_profiled_package_resources(
-        package_root,
-        cwd,
-        package_source,
-        profile=CODING_RESOURCE_PROFILE,
-    )
-
-
-def collect_coding_package_entries(**kwargs: Any) -> list[dict[str, object]]:
-    """Collect projected package entries with Coding's resource profile."""
-
-    return collect_projected_package_entries(
-        **kwargs,
-        summary_provider=summarize_coding_package_root,
-    )
-
-
 __all__ = [
     "BUILT_IN_RESOURCE_PACKAGE",
     "CODING_CONTEXT_FILE_NAMES",
     "CODING_RESOURCE_PROFILE",
     "CodingPackageMaterializer",
     "CodingResourceLoader",
-    "collect_coding_package_entries",
-    "summarize_coding_package_root",
 ]

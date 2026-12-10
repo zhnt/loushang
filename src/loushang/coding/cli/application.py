@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import platform
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import replace as replace
 from functools import partial
 from pathlib import Path
@@ -123,11 +123,11 @@ from loushang.harness.cli.agent_args import (
 )
 from loushang.harness.cli.agent_host import (
     PreparedAgentCliHostInput,
+    bind_agent_cli_entry_host,
     bind_agent_cli_operation_host,
 )
 from loushang.harness.cli.application import (
     AgentCliApplicationState,
-    AgentCliEntryLaunch,
     CliPhaseResult,
     CliSessionContext,
     bind_cli_argument_preflight,
@@ -318,37 +318,43 @@ async def run_cli(
             ),
         )
 
-    def build_launch(host_lifecycle: ProductHostLifecycle) -> AgentCliEntryLaunch[CliArgs]:
-        state_preparation_ports = _coding_state_preparation_ports(workflow_runner)
-        host_binding = bind_agent_cli_operation_host(
-            open_work_log=create_work_event_log,
-            build_work_runtime=partial(build_cli_session_work, open_work=create_coding_work_runtime),
-            bind_plain_work_port=cast(Callable[[object], object], SessionWorkHostPort),
-            prepare_host_input=_prepare_coding_host_input,
-            source_resolver=coding_diagnostic_source,
-        )
-        host_runners = AgentCliHostRunners(
-            run_turns=host_lifecycle.run_turns,
-            mode=mode_runner,
-            prompt=prompt_runner,
-            workflow=workflow_runner,
-            plain=print_runner,
-            rpc=rpc_runner,
-            product_rpc=_run_coding_rpc_host,
-            channel=channel_runner,
-            tui=tui_runner,
-            prompt_plan=run_prompt_plan_command,
-            plain_plan=run_agent_plain_plan_mode,
-            default_mode=run_agent_mode,
-            default_prompt=run_prompt_command,
-            default_plain=run_agent_plain_mode,
-            default_rpc=run_rpc_host,
-        )
-        build_application = partial(
-            AgentCliApplicationBinding[CliArgs].standard,
+    build_host = partial(
+        bind_agent_cli_operation_host,
+        open_work_log=create_work_event_log,
+        build_work_runtime=partial(build_cli_session_work, open_work=create_coding_work_runtime),
+        bind_plain_work_port=cast(Callable[[object], object], SessionWorkHostPort),
+        prepare_host_input=_prepare_coding_host_input,
+        source_resolver=coding_diagnostic_source,
+    )
+    build_runners = partial(
+        AgentCliHostRunners,
+        mode=mode_runner,
+        prompt=prompt_runner,
+        workflow=workflow_runner,
+        plain=print_runner,
+        rpc=rpc_runner,
+        product_rpc=_run_coding_rpc_host,
+        channel=channel_runner,
+        tui=tui_runner,
+        prompt_plan=run_prompt_plan_command,
+        plain_plan=run_agent_plain_plan_mode,
+        default_mode=run_agent_mode,
+        default_prompt=run_prompt_command,
+        default_plain=run_agent_plain_mode,
+        default_rpc=run_rpc_host,
+    )
+
+    def build_application(
+        *, host_lifecycle: ProductHostLifecycle,
+        run_host: Callable[
+            [CliSessionContext[CliArgs, AgentCliApplicationState[CliArgs], object, object]],
+            Awaitable[int],
+        ],
+    ) -> AgentCliApplicationBinding[CliArgs]:
+        return AgentCliApplicationBinding[CliArgs].standard(
             parse_args=_parse_application_args,
             launch_plan=_cli_launch_plan,
-            state_ports=state_preparation_ports,
+            state_ports=_coding_state_preparation_ports(workflow_runner),
             runtime_builder=runtime_builder,
             format_help=_help_text,
             package_version=lambda: distribution_version("loushang"),
@@ -360,7 +366,6 @@ async def run_cli(
             compile_method=lambda method: MethodCompiler().compile(
                 method, context=MethodContext(domain="coding")
             ),
-            host_lifecycle=host_lifecycle,
             services=services,
             pre_session_bootstrap=partial(
                 run_agent_cli_continuity_bootstrap,
@@ -369,14 +374,15 @@ async def run_cli(
                 run_picker=continuity_runner,
                 cleanup_label="Coding Continuity bootstrap cleanup",
             ),
+            host_lifecycle=host_lifecycle, run_host=run_host,
         )
 
-        return host_binding.bind_entry_launch(
-            build_application, host_runners, cwd=cwd,
-            prepared_screen_runner=_prepared_screen_runner,
-            screen_workspace=early_screen_project_root if tui_runner is run_coding_tui else None,
-            load_screen_runner=_load_screen_runner,
-        )
+    build_launch = bind_agent_cli_entry_host(
+        build_host=build_host, build_application=build_application, build_runners=build_runners,
+        cwd=cwd, prepared_screen_runner=_prepared_screen_runner,
+        screen_workspace=early_screen_project_root if tui_runner is run_coding_tui else None,
+        load_screen_runner=_load_screen_runner,
+    )
 
     return await run_agent_cli_entry(
         argv, stdin=stdin, stdout=stdout, stderr=stderr, cwd=cwd,

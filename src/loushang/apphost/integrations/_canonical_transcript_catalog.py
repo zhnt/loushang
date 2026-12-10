@@ -1717,11 +1717,12 @@ class _ManagedCanonicalTranscriptCatalogMethods(
     _managed_continuity_domain: ClassVar[str]
     _managed_scope_factory: ClassVar[_ManagedScopeFactory[CanonicalTranscriptScope]]
     _managed_legacy_fingerprint: Callable[[SessionScopeV1, Path, str], str]
+    _managed_store_observation_limit: ClassVar[int] = 8
 
     _root_initialization: bool
     _root_observed: threading.Event
 
-    def _initialize_managed_catalog(
+    def __init__(
         self,
         *,
         session_root: Path,
@@ -1746,6 +1747,9 @@ class _ManagedCanonicalTranscriptCatalogMethods(
             scopes, owned_transcripts=True, store_state_root=store_state_root,
             store_root_observed=self._root_observed,
         )
+
+    def _maximum_store_observations(self) -> int:
+        return self._managed_store_observation_limit
 
     def _validate_scope_roots(self, scopes: tuple[CanonicalTranscriptScope, ...]) -> None:
         if len({scope.session_dir for scope in scopes}) != 1 or len({scope.cwd for scope in scopes}) != 1:

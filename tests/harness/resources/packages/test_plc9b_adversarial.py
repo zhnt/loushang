@@ -4259,6 +4259,7 @@ def _exercise_posix_local_wheel_product_composition(
         coding_plugin_distribution_evidence_resolver,
     )
     from loushang.coding.composition.product_capability_plugins import (
+        _SELECTED_REVISIONS,
         prepare_coding_fenced_capabilities,
     )
     from loushang.coding.composition.sets import resolve_coding_composition_set
@@ -4268,10 +4269,6 @@ def _exercise_posix_local_wheel_product_composition(
         _INSTALLED_WHEELS,
         CODING_BASE_PRODUCT_WHEEL_FILENAME,
         build_coding_base_product_wheel,
-    )
-    from loushang.coding.package.product_revisions import (
-        open_coding_product_builtin_resolution,
-        open_coding_product_capability_resolution,
     )
     from loushang.coding.package.product_runtime import (
         _APPLICATION_OPENING,
@@ -7647,16 +7644,18 @@ def _exercise_posix_local_wheel_product_composition(
                     reopened_builtin = compose_builtin_product(reopened_state)
                     try:
                         product_capabilities = (
-                            open_coding_product_capability_resolution(
+                            _SELECTED_REVISIONS.open_composition(
                                 reopened_builtin,
-                                plugin_ids=(
+                                (
                                     "coding.lsp.default",
                                     "coding.arch.default",
                                 ),
+                                include_base=False,
                             )
                         )
-                        builtin_revisions = open_coding_product_builtin_resolution(
-                            reopened_builtin
+                        builtin_revisions = _SELECTED_REVISIONS.open_composition(
+                            reopened_builtin, ("coding.arch.default", "coding.lsp.default"),
+                            include_base=True,
                         )
                         try:
                             assert {

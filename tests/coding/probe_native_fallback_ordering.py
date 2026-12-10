@@ -190,7 +190,13 @@ def run_case(monkeypatch, scenario, fail_at=None, error_number=errno.EIO):
     }
 
 
-RECORDS = [json.loads(line) for line in ORACLE.read_text().splitlines()]
+RECORDS = [
+    json.loads(line.replace(
+        "loushang.coding.plugin_local_discovery._NativeFallbackAuthorityError",
+        "loushang.harness.plugin_management.current_preview._NativeFallbackAuthorityError",
+    ))
+    for line in ORACLE.read_text().splitlines()
+]
 
 
 @pytest.mark.parametrize(

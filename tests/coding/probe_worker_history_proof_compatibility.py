@@ -930,9 +930,6 @@ def observe(name, base, patch):
             from loushang.coding.package.product_worker_history_deletion_v2 import (
                 CodingWorkerV2DeletionLedger,
             )
-            from loushang.coding.package.product_worker_history_prepared_v2 import (
-                CodingWorkerPreparedProductCutoverV2,
-            )
 
             from loushang.harness.package_product._linux_worker_history import (
                 _PRODUCT_HISTORY_CUTOVER,
@@ -947,6 +944,9 @@ def observe(name, base, patch):
                 _segment_name,
                 read_coding_worker_segmented_history,
                 seal_coding_worker_active_segment,
+            )
+            from loushang.harness.worker.history._prepared import (
+                CodingWorkerPreparedProductCutoverV2,
             )
             from loushang.harness.worker.history._v2_names import (
                 DELETION_LEDGER_NAME,

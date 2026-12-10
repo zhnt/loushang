@@ -136,78 +136,17 @@ PACKAGE_FACADES = {
             'open_coding_windows_product_worker_activation_state_store',
         ),
     ),
-    'product_worker_history_prepared_v2': SdkModuleFacade.with_compatibility_imports(
-        'Compatibility exports for the shared Worker history owner.',
-        (
-            (_WORKER_HISTORY + '_cutover', (), (
-                'CodingWorkerProductCutoverIndexV2', 'CodingWorkerStreamCutoverV2',
-            )),
-            (_WORKER_HISTORY + '_no_effect', (), ('CodingWorkerNoEffectArchiveV2',)),
-            (_WORKER_HISTORY + '_preparation', (), (
-                'CodingWorkerV2PreparationError', 'CodingWorkerV2PreparationIntent',
-            )),
-            (_WORKER_HISTORY + '_prepared', (
-                'CodingWorkerPreparedProductCutoverV2', 'CodingWorkerTypedBasesV2',
-                'require_coding_worker_v2_retained_reference_closure',
-            ), ()),
-        ),
-    ),
-    'product_worker_opt_in_base_v2': SdkModuleFacade.from_owner(
-        'Compatibility exports for the Worker opt-in V2 history types.',
-        _WORKER_HISTORY + '_opt_in',
-        (
-            'CodingWorkerOptInDecisionV1',
-            'CodingWorkerOptInReplayV2',
-            'CodingWorkerOptInSemanticBaseV2',
-        ),
-        exports=('CodingWorkerOptInReplayV2', 'CodingWorkerOptInSemanticBaseV2'),
-    ),
     'product_worker_opt_in_owner': SdkModuleFacade.from_owner(
         'Compatibility exports for the shared POSIX Worker opt-in owner.',
         _PACKAGE_PRODUCT + '_worker_product_authority',
         ('CodingWorkerProductOptInError', 'CodingWorkerProductOptInOwner'),
         compatibility_names=('_CodingWorkerOptInPolicy',),
     ),
-    'product_worker_receipt_base_v2': SdkModuleFacade.from_owner(
-        'Compatibility exports for the Worker history types.',
-        _WORKER_HISTORY + '_receipts',
-        (
-            'CodingWorkerReceiptRecordV1',
-            'CodingWorkerReceiptReplayV2',
-            'CodingWorkerReceiptSemanticBaseV2',
-        ),
-        exports=('CodingWorkerReceiptReplayV2', 'CodingWorkerReceiptSemanticBaseV2'),
-    ),
     'product_worker_resume': SdkModuleFacade.from_owner(
         'Compatibility exports for Worker Resume settlement.',
         'loushang.harness.session._worker_provider',
         ('CodingWorkerResumeParentError', 'CodingWorkerResumeSettlementBinding'),
         compatibility_names=('_parent_failure', '_require_coding_worker_resume_settlement'),
-    ),
-    'product_worker_start_gate_base_v2': SdkModuleFacade.from_owner(
-        'Compatibility exports for the Worker history types.',
-        _WORKER_HISTORY + '_start_gate',
-        (
-            'CodingWorkerStartGateRecordV1',
-            'CodingWorkerStartGateReplayV2',
-            'CodingWorkerStartGateSemanticBaseV2',
-        ),
-        exports=('CodingWorkerStartGateReplayV2', 'CodingWorkerStartGateSemanticBaseV2'),
-    ),
-    'product_worker_supervisor_base_v2': SdkModuleFacade.with_compatibility_imports(
-        'Compatibility exports for the Worker history types.',
-        (
-            (
-                _WORKER_HISTORY + '_supervisor',
-                (
-                    'CodingWorkerSupervisorKeyBaseV2',
-                    'CodingWorkerSupervisorReplayV2',
-                    'CodingWorkerSupervisorSemanticBaseV2',
-                ),
-                (),
-            ),
-            ('loushang.harness.worker.journal', (), ('WorkerAttemptRecordV1',)),
-        ),
     ),
     'product_worker_windows_crash_stage_review': SdkModuleFacade.from_owner(
         'Published Windows Worker crash-stage review contract.',

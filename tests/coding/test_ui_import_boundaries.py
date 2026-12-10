@@ -427,13 +427,11 @@ def test_mode_is_only_the_coding_tui_composition_root() -> None:
     for token in (
         "build_screen_coding_action_host",
         "AgentScreenSessionBinding",
-        "AgentPlainConversationApplicationBinding",
+        "AgentTerminalApplication",
         "ScreenSurfaceManager",
         "run_action_host_conversation_screen",
         "CODING_SCREEN_RUN_PROFILE",
         "build_plain_coding_tui_app",
-        "TuiLaunchProfile",
-        "run_tui_launch_shell",
     ):
         assert token in source
 
@@ -600,8 +598,14 @@ def test_generic_tui_launch_shell_does_not_own_product_or_harness_policy() -> No
     ):
         assert token not in shared
 
-    assert "TuiLaunchProfile" in coding
-    assert "run_tui_launch_shell" in coding
+    agent_application = Path(
+        "src/loushang/harnesstui/conversation/agent_application.py"
+    ).read_text(encoding="utf-8")
+    assert "AgentTerminalApplication(" in coding
+    assert "run_tui_launch_shell(" not in coding
+    assert "profile=TuiLaunchProfile(run_screen, run_plain, self.error_prefix)" in agent_application
+    assert "AgentScreenSessionBinding.run_startup(" in agent_application
+    assert "AgentPlainConversationApplicationBinding.run_startup(" in agent_application
     assert 'error_prefix="■ Error: "' in coding
 
 

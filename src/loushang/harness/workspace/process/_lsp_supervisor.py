@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
-from loushang.harness.sdk_surface import _restore_module_identities
 from loushang.harness.workspace.process._lsp_catalog import LspCatalog
 from loushang.harness.workspace.process._lsp_client import LspClient
 from loushang.harness.workspace.process._lsp_diagnostics import DiagnosticInbox
@@ -99,6 +98,3 @@ class LspServerSupervisor(
 
 
 __all__ = ["LspRuntimeHandle", "LspServerSupervisor"]
-
-
-_restore_module_identities(globals(), __name__, "loushang.coding.lsp.supervisor")

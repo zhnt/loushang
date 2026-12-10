@@ -5,7 +5,6 @@ NAMES = {
     'loushang.coding._base_plugin': 'loushang.coding.composition.base_plugin',
     'loushang.coding._capability_plugin_composition': 'loushang.coding.composition.capability_plugins',
     'loushang.coding._product_capability_plugin_composition': 'loushang.coding.composition.product_capability_plugins',
-    'loushang.coding.agent_invocation': 'loushang.coding.adapters.agent_invocation',
     'loushang.coding.apphost_canary': 'loushang.coding.hosted.canary',
     'loushang.coding.appservice_adapter': 'loushang.coding.hosted.service_adapter',
     'loushang.coding.bootstrap': 'loushang.coding.composition.bootstrap',
@@ -14,52 +13,25 @@ NAMES = {
     'loushang.coding.composition_sets': 'loushang.coding.composition.sets',
     'loushang.coding.continuity': 'loushang.coding.session.continuity',
     'loushang.coding.continuity_bootstrap': 'loushang.coding.composition.continuity',
-    'loushang.coding.embedded_resume': 'loushang.coding.resume.embedded',
-    'loushang.coding.extension_author': 'loushang.coding.authoring.extension',
-    'loushang.coding.foreground_host': 'loushang.coding.hosted.foreground',
     'loushang.coding.hosted_application': 'loushang.coding.hosted.application',
     'loushang.coding.hosted_bootstrap': 'loushang.coding.hosted.bootstrap',
     'loushang.coding.hosted_catalog': 'loushang.coding.hosted.catalog',
     'loushang.coding.hosted_continuity': 'loushang.coding.hosted.continuity',
     'loushang.coding.hosted_execution': 'loushang.coding.hosted.execution',
-    'loushang.coding.hosted_goal': 'loushang.coding.hosted.goal',
     'loushang.coding.hosted_goal_application': 'loushang.coding.hosted.goal_application',
-    'loushang.coding.hosted_local': 'loushang.coding.hosted.local',
-    'loushang.coding.hosted_method': 'loushang.coding.hosted.method',
-    'loushang.coding.hosted_method_application': 'loushang.coding.hosted.method_application',
-    'loushang.coding.hosted_models': 'loushang.coding.hosted.models',
-    'loushang.coding.hosted_resume': 'loushang.coding.hosted.resume',
     'loushang.coding.hosted_session': 'loushang.coding.hosted.session',
-    'loushang.coding.hosted_session_goal': 'loushang.coding.hosted.session_goal',
     'loushang.coding.hosted_user_choice': 'loushang.coding.hosted.user_choice',
-    'loushang.coding.macos_service': 'loushang.coding.hosted.macos_service',
     'loushang.coding.managed_bootstrap': 'loushang.coding.hosted.managed.bootstrap',
     'loushang.coding.managed_catalog': 'loushang.coding.hosted.managed.catalog',
     'loushang.coding.managed_local': 'loushang.coding.hosted.managed.local',
     'loushang.coding.managed_process': 'loushang.coding.hosted.managed.process',
-    'loushang.coding.managed_service': 'loushang.coding.hosted.managed.service',
-    'loushang.coding.model_reasoning': 'loushang.coding.interaction.reasoning',
-    'loushang.coding.model_reasoning_tui': 'loushang.coding.presentation.tui.reasoning',
-    'loushang.coding.model_selection': 'loushang.coding.interaction.model_selection',
     'loushang.coding.model_selection_tui': 'loushang.coding.presentation.tui.model_selection',
-    'loushang.coding.multiagent': 'loushang.coding.session.multiagent',
-    'loushang.coding.plugin_author_smoke': 'loushang.coding.authoring.plugin_smoke',
     'loushang.coding.plugin_dependency_grants': 'loushang.coding.composition.dependency_grants',
     'loushang.coding.product_plan': 'loushang.coding.composition.plan',
-    'loushang.coding.prompt_command': 'loushang.coding.cli.prompt',
     'loushang.coding.resource_runtime': 'loushang.coding.resources.runtime',
-    'loushang.coding.resume_activation_plan': 'loushang.coding.resume.activation_plan',
-    'loushang.coding.resume_composition_comparison': 'loushang.coding.resume.composition_comparison',
-    'loushang.coding.resume_continuation': 'loushang.coding.resume.continuation',
     'loushang.coding.resume_history': 'loushang.coding.resume.history',
-    'loushang.coding.resume_permission_confirmation': 'loushang.coding.resume.permission_confirmation',
-    'loushang.coding.runtime_capability_admission': 'loushang.coding.composition.runtime_admission',
-    'loushang.coding.sandbox': 'loushang.coding.control.sandbox',
     'loushang.coding.session_manager': 'loushang.coding.session.manager',
     'loushang.coding.tool_pack': 'loushang.coding.resources.tool_pack',
-    'loushang.coding.workspace_catalog': 'loushang.coding.hosted.workspace_catalog',
-    'loushang.coding.workspace_operations': 'loushang.coding.workspace.operations',
-    'loushang.coding.worktree': 'loushang.coding.workspace.worktree',
 }
 
 # Flat CLI entry points bind directly to the current management owners.
@@ -163,13 +135,6 @@ _RESUME_ALIASES = {
 }
 
 ALIASES = {
-    **{
-        f"loushang.coding.lsp.{name}": f"loushang.harness.workspace.process._lsp_{name}"
-        for name in (
-            "model", "positions", "status", "selector", "catalog", "client",
-            "documents", "supervisor", "ports", "diagnostics", "binding", "runtime",
-        )
-    },
     **{
         f"loushang.coding.{component}{separator}{name}": target
         for component, routes in (("package", _PACKAGE_ALIASES), ("resume", _RESUME_ALIASES))

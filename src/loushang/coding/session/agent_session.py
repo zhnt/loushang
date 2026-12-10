@@ -66,7 +66,6 @@ from loushang.coding.lsp.commands import (
 )
 from loushang.coding.package.product_runtime import CodingProductWorkspaceWitnessV1
 from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOOL_NAME
-from loushang.coding.resources.runtime import summarize_coding_package_root
 from loushang.coding.resources.tool_pack import (
     CODING_BUILTIN_TOOL_NAMES as CODING_BUILTIN_TOOL_NAMES,
 )
@@ -231,7 +230,6 @@ class AgentSession(
                     entries, **options
                 ),
                 copy_to_clipboard=_copy_to_clipboard,
-                package_summary_provider=summarize_coding_package_root,
             ),
             agent=agent,
             session_manager=session_manager,

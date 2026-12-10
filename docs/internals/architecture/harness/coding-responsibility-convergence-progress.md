@@ -1,5 +1,196 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Transcript 摘要文件证据与 Resource Catalog 准入
+
+提交 `c84fe65dc`、`3a408f67b` 将工作区文件证据配置交给 Harness Transcript。
+Compaction 和 Branch 从原入口复用同一个共享运行时。原提示词、Profile、
+工具动作和输出字段沿用，Coding 保留原导出。
+
+提交 `48cb24453` 让 Harness Catalog 校验来源策略记录。Coding 保留三个
+准入 Profile 和类型身份。已核对构造签名、字段、序列化往返与错误文本。
+本轮 Coding 净减 47 行，Harness 增 50 行，生产 Python 净增 3 行。
+候选 Coding 归属 17,270 行，较已合并 main 减 517 行，较基线减 42,197 行。
+
+## CLI Session host 接线与旧模块路径
+
+提交 `757f3ced7`、`67e92782b`、`5d3653274` 让现有 Harness Agent CLI host
+在预检通过后接好应用、终端流、会话 runner 和预备界面。Coding 提供
+命令、Method 和产品输入。保留原 `--version` 冷启动和中断路径，定向
+会话 host、架构和冷加载检查共 17 项通过。
+另有 42 项接线与恢复检查、55 项 CLI 路线和定向 mypy 通过。较广的迁前
+CLI 回归 300 项通过，3 个冷导入子进程触发既有 60 秒时限。
+
+提交 `8ba8c515a` 删除 17 条无仓库调用方、文档和冻结记录引用的扁平导入，
+并逐项核对规范路径可解析。相对 `da37af04a`，Coding 净减 11 行，
+Harness 增 34 行，全系统生产 Python 增 23 行。候选 Coding 归属
+17,317 行，较已合并 `c866a3d64` 减 470 行，距 10,000 行还差 7,317 行。
+
+## 终端会话启动归 HarnessTUI，Hosted 旧导入退役
+
+提交 `5e302f1d4` 让 Coding CLI 的现有 `run_coding_tui` 入口直连
+HarnessTUI 的 Agent 会话应用。共享组件选择屏幕或纯文本，调用原会话
+准备和运行机制，并沿用 Continuity 和 Approval 清理。Coding 提供主题、
+命令、界面配置和纯文本呈现工厂。Coding 减 55 行，HarnessTUI 增 71 行，
+生产 Python 净增 16 行。迁前迁后同组 40 项通过，扩展至外部 Wheel 场景
+共 46 项通过，覆盖主题切换、会话恢复、审批拒绝和失败清理。既有架构检查
+2 项通过，定向 mypy 通过。
+
+提交 `e799770b2` 退役无仓库调用方和格式引用的 11 条 Hosted 扁平导入。
+逐条核对原路由已退出，规范组件路径可解析。仍由文档或冻结身份使用的
+Hosted 别名继续保留。Coding 和生产 Python 各再减 11 行。
+既有 Hosted 启动、执行、服务及 SDK 惰性导入共 50 项通过。
+候选目录内 16,553 行，加目录外归属 775 行共 17,328 行，较已合并
+`c866a3d64` 减 459 行，较固定基线 `5d88cb405` 减 42,139 行。
+
+## Harness Session 接管应用运行时的构造和释放
+
+提交 `a43b45861`、`95a309daa` 将 Coding 会话运行时的依赖初始化和释放入口
+归入 Harness Session。Coding 提供产品选择、Transcript 类型、恢复计划槽位和
+Continuity 关闭绑定。生产入口保留 `AgentSessionRuntime`，构造与释放由 Harness
+执行。Coding 净减 39 行，Harness 净增 18 行，生产 Python 净减 21 行。
+候选 Coding 归属 17,394 行。迁前迁后同组各 5 项通过，覆盖会话创建、
+切换、释放与 bootstrap，既有归属检查和定向 mypy 通过。
+
+## 前台 Mux 原生接管入口退出测试适配
+
+提交 `1dcd962b0` 删除仅测试使用的 Coding 命名 Mux 子类。前台启动
+与测试统一使用现有 AppHost provisioner，保留工作区和命名 Mux 重启
+记录。Coding 与生产 Python 均净减 10 行。候选 Coding 归属 17,433 行。
+候选 8 项通过。迁前 7 项通过，一项重启用例的子进程收到 SIGTERM
+后以 -15 退出。生产启动和信号处理路径在这次变更中沿用。
+
+## Coding Session 和包清单共用 Harness 默认库存
+
+提交 `6dabf2751` 移除不影响库存的 Coding profile 转发和测试专用列表
+入口。生产 `AgentSession` 使用原 `PackageCatalogBuilder` 默认摘要。
+过滤、已安装状态、清单错误和版本冲突仍由既有目录与投影组件处理。
+Coding 与全系统生产 Python 均净减 36 行，Harness 无增量。
+候选 Coding 归属 17,443 行。独立 main 的生产 Session 与目录投影
+13 项通过，迁后同组及架构共 14 项通过。
+
+## 已选 Package revision 只走 Store 捕获组件
+
+提交 `d8fb0d29c` 删除无生产调用的两个 Coding revision 开启入口
+及空句柄子类。Plugin 启动将产品批准、Wheel 和资源选用规则交给现有
+Harness `ProductSelectedRevisions`，由其捕获、重检、关闭。
+Coding 减 59 行，Harness 无增量，生产 Python 净减 59 行。
+候选 Coding 归属 17,479 行，距 10,000 行上限还有 7,479 行。
+冻结探针迁前和迁后失败清单一致，共 41 项，未重录。候选新增的
+28 个真实 POSIX Store 组合参数全部通过。
+
+## Plugin RPC 的 Desired State 和 Package 修复客户端归原组件
+
+提交 `854625183` 让 Harness 的命令客户端在各自组件绑定 workspace
+工厂。RPC 仍透过现有会话 witness 校验原 workspace identity。
+Coding 提供客户端工厂、actor 和策略版本。Coding 减 13 行，
+Harness 增 28 行，生产 Python 净增 15 行。
+
+提交 `a111d6389` 删除七个 Plugin 管理旧平面导入。子包入口和
+CLI/TUI 命令沿用。目录替换错误使用 Harness 模块名，冻结探针保留
+原拒绝顺序和清理观察。Coding 减 7 行，Harness 减 3 行。
+当前候选 Coding 归属 17,538 行，较 main 减 249 行。
+本地发现及冻结探针迁前 253 项通过，迁后加入支持状态共 269 项通过。
+RPC 工作区替换、命令与中断恢复两侧各 5 项通过。
+三处 RPC 绑定的定向 mypy 通过。
+
+## LSP 整组旧子模块与闲置声明 Codec 退役
+
+提交 `51ba82195`、`46ad3f077`、`88857be66` 删除 12 条旧子模块路由、
+Coding 入口的重复导入和已无运行时调用者的 Codec。生产声明读取仍用
+Harness 的配置 Codec，进程及会话生命周期仍由原 Workspace 组件持有。
+Coding 包入口保留模型、查询、工具和项目配置导出。指向已退役子模块的
+Python pickle 随旧导入退出，冻结探针仅按新限定名比较结果。
+
+本项 Coding 减 57 行，Harness 减 48 行，生产 Python 净减 105 行。
+当前候选 Coding 归属 17,558 行，距目标 7,558 行。
+迁前 LSP 与进程冻结探针 41 项通过。迁后移除包初始化中的旧动态导入，
+同组加 11 项真实 Session 启动用例，共 52 项通过。
+
+## Arch 私有缓存持久化由 Harness Provider 选择
+
+提交 `75113a1c8` 将 Windows 私有缓存写入绑定归入现有 Import Graph
+Provider，继续使用 Package 的 ACL、原子替换和失败清理。Coding
+提供分析配置和 Workspace 能力要求。Coding 减 4 行，Harness 增 6 行，
+生产 Python 净增 2 行。候选 Coding 归属 17,615 行。
+
+启动后的 Package 权限清单经源码重扫为 142 个位置、162 次引用。
+此前旧批失败的 Worker Capability 目录与 Session Work／RPC 架构
+断言各 2 项通过。Arch Provider、私有缓存流与 Package 内核边界共
+29 项通过，定向类型检查通过。
+
+## HarnessTUI 接管屏幕 Session 启动
+
+提交 `730803de1` 将启动视图、Continuity 获取、补全回退、控制绑定和
+失败清理串入原 HarnessTUI Session 绑定。Coding 提供主题、控制、
+命令与展示 Profile。初次启动与替换 Session 共用补全回退。
+
+本项 Coding 减 15 行，HarnessTUI 减 29 行，生产 Python 净减 44 行。
+候选 Coding 归属 17,619 行，较合并 main 减 168 行。
+迁前生产入口定向 19 项通过，迁后含导入边界共 62 项通过，
+定向类型检查通过。
+
+## AppHost 直接构造 scoped 和 managed Session 目录
+
+提交 `3f55c8b3d` 删除两个 Coding 目录构造转发器。AppHost 直接负责
+scope 校验、共享物理目录观察、Writer 准入及后续目录清理。Coding 注入
+转录管理器、产品 Header 和 Goal 日志过滤。
+
+Coding 减 35 行，AppHost 增 22 行，生产 Python 净减 13 行。
+按现有目录外归属口径，候选为 17,634 行，距目标 7,634 行。
+同一组 Hosted 与 Managed 目录迁前、迁后各 79 项通过，两个公开
+构造器的参数签名一致，构造实现位于 AppHost。
+AppHost 相关架构检查 35 项通过。额外的冻结反射探针在 main 和候选均失败，
+两者的差异是目录构造方法的限定名随实现切换到 AppHost。
+
+## Worker 历史五个旧 Coding 导入入口退役
+
+提交 `2f0df919f` 移除 prepared cutover、opt-in、receipt、start gate
+和 supervisor 的旧 Coding 模块。生产读写与恢复沿用原 Harness 历史组件。
+旧 Python 导入和依赖旧模块名的 pickle 随之退役。冻结样本仍保留，
+探针用 Harness 类型验证现有序列化、字段、拒绝顺序和当前 pickle 往返。
+
+本项 Coding 减 61 行，Harness 减 48 行，生产 Python 净减 109 行，
+全部来自旧路由和类型身份适配。候选相对 main 累计 Coding 减 118 行，
+Harness 减 23 行，生产 Python 净减 141 行。按原目录外归属口径，
+候选 Coding 归属 17,669 行，距 10,000 行上限还有 7,669 行。
+迁前定向 974 项通过。迁后同组与架构约束首轮 989 项通过，
+余一项的冻结准备意图缺少测试专用导入映射。补齐后全量冻结值与发布
+轨迹共 947 项通过，含发布重试、中断和丢失确认。
+同组历史及架构复测 990 项通过。两套更早的整条证明与注册恢复探针
+在 main 和候选失败用例一致，共 88 项。冻结摘要未重录。
+
+## SDK、CLI 和子代理共用 Harness 的 Session Runtime 构造
+
+提交 `dcaeb40c4` 和 `3a3f19761` 将普通及委托 Runtime 的默认服务、
+Invocation Profile、Worker 准入、资源借用和 Transcript 交接归入既有
+Harness Session 构造组件。Coding 绑定产品选择、错误类型和依赖入口。
+SDK 公开签名、SessionManager 工作目录的动态分派和错误代码沿用。
+
+本项 Coding 减 15 行，Harness 增 12 行，生产 Python 净减 3 行。
+叠加下方 Continuity 后，相对 main 的 Coding 减量为 57 行，Harness
+增 25 行，全系统净减 32 行。Coding 目录内剩 16,955 行，按现有目录外
+归属 775 行合计为 17,730 行，距 10,000 行上限还有 7,730 行。
+
+Ruff 和定向 mypy 已通过。迁前与迁后相同的 13 项定向检查各通过
+12 项，剩余同一项均在 `/tmp` 追加 Package 日志时遇到磁盘配额。
+使用工作区临时目录汇总的复测有 12 项通过，剩余一项触发目录安全校验。
+将该项切换到磁盘 `/var/tmp` 独立复测通过，覆盖真实 Session 创建、
+全局和旧来源发现、以及恢复。整批与原生验证待完成。
+
+## CLI 与 TUI 的 Continuity 启动和重试共用 Harness 绑定
+
+合并基线为 `c866a3d64`。提交 `782316aec` 让 CLI、TUI 和显式
+重试直接调用原 Harness Session Plugin 生命周期组件。既有组件继续
+持有配置读取、批准、发布及失败清理。提交 `d6871735a` 将原流程并入
+该绑定，删除中间转发。Coding 提供产品政策、工作区类型及安装证据
+解析，公开调用参数沿用。
+
+Coding 目录减 42 行至 16,970，Harness 增 13 行，全系统生产 Python
+净减 29 行。目录外已有 Coding 归属沿用 775 行，当前归属 17,745 行。
+这部分减量来自两条转发路径和装配成本，未发现第二份生命周期实现。
+迁前 40 项通过，迁后含 CLI 和 TUI 扩展入口共 43 项通过。合并原流程
+后，Continuity 与两组架构回归共 53 项通过，定向 mypy 通过。
+
 ## Goal 冷读直连 HarnessWork 并修复交付文档（2026-12-10）
 
 提交 `56ca35121` 将独立 Goal、当前 Session 和仓库 Goal 的冷读

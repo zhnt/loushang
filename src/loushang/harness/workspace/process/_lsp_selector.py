@@ -5,7 +5,6 @@ from __future__ import annotations
 import inspect as inspect
 from pathlib import Path
 
-from loushang.harness.sdk_surface import _restore_module_identities
 from loushang.harness.workspace.process._lsp_catalog import LspCatalog
 from loushang.harness.workspace.process._lsp_model import (
     LspInvalidInputError,
@@ -50,6 +49,3 @@ class LspSelector(LanguageServerSelector[LspServerDefinition, LspServerSelection
 
 
 __all__ = ["LspSelector"]
-
-
-_restore_module_identities(globals(), __name__, "loushang.coding.lsp.selector")

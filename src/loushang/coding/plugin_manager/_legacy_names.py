@@ -2,12 +2,5 @@
 
 NAMES = {
     "plugin_enablement_compatibility": "enablement_compatibility",
-    "plugin_local_discovery": "local_discovery",
     "plugin_management_command_sdk": "command_sdk",
-    "plugin_management_explanation": "explanation",
-    "plugin_management_preview": "preview",
-    "plugin_management_read_sdk": "read_sdk",
-    "plugin_management_ui": "ui",
-    "plugin_operation_guidance": "operation_guidance",
-    "plugin_support_status": "support_status",
 }

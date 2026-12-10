@@ -4939,7 +4939,7 @@ def test_external_theme_wheel_reaches_selected_catalog_and_visible_tui_fallback(
         )
         assert (
             asyncio.run(
-                coding_tui_mode._run_screen_interactive_tui(
+                coding_tui_mode.run_coding_tui(
                     runtime=runtime,
                     session=session,
                     stdin=TtyStringIO(),

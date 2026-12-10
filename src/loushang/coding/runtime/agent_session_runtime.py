@@ -15,11 +15,9 @@ from loushang.coding.resume._cleanup import (
 )
 from loushang.coding.session import AgentSession
 from loushang.coding.session.manager import SessionManager
-from loushang.foundation.json import JSONValue
-from loushang.harness.diagnostics.service import DiagnosticsService
-from loushang.harness.session import AgentProductSessionRuntime
 from loushang.harness.session._coding_resume_history import CodingResumeHistoryPreview
 from loushang.harness.session.agent_product_runtime import (
+    _ApplicationAgentRuntime,
     _CodingRuntimeResumeHistory,
     _ConfiguredSessionResumePlanning,
     _PreparedAgentProductResume,
@@ -61,7 +59,7 @@ class CodingRuntimePreparedResume(_PreparedAgentProductResume[AgentSession]):
 
 
 class AgentSessionRuntime(
-    AgentProductSessionRuntime[AgentSession, SessionManager],
+    _ApplicationAgentRuntime[AgentSession, SessionManager],
     _CodingRuntimeResumeHistory,
     _ConfiguredSessionResumePlanning[
         "SessionActivationPlanV1", CodingResumeHistoryPreview,
@@ -86,45 +84,21 @@ class AgentSessionRuntime(
 
         return CodingCompositionSetPlan
 
-    def __init__(
-        self,
-        *,
-        session_dir: Path,
-        session_factory: SessionFactory,
-        persist: bool = True,
-        materialize_new_transcript: bool = False,
-        new_session_header_metadata: dict[str, JSONValue] | None = None,
-        current_session: AgentSession | None = None,
-        diagnostics_service: DiagnosticsService | None = None,
-        auto_refresh_session_index: bool = False,
-        session_index_refresh_interval: float = 0.5,
-        session_index_flush_delay: float = 0.25,
-        owned_transcripts: bool = False,
-        store_state_root: Path | None = None,
-        enroll_legacy_shared_store: bool = False,
-        product_owner_selection: CodingFencedProductApplicationSelection | None = None,
-    ) -> None:
-        self._initialize_application_runtime(
-            product_id=CODING_PRODUCT_ID,
-            product_label="Coding",
-            session_dir=session_dir,
-            session_factory=session_factory,
-            persist=persist,
-            materialize_new_transcript=materialize_new_transcript,
-            new_session_header_metadata=new_session_header_metadata,
-            owned_transcripts=owned_transcripts,
-            enroll_legacy_shared_store=enroll_legacy_shared_store,
-            store_state_root=store_state_root,
-            current_session=current_session,
-            legacy_manager=SessionManager,
-            product_selection=product_owner_selection,
-            product_selection_type=CodingFencedProductApplicationSelection,
-            start_planning=lambda: self._initialize_application_planning(ResumePlanningSlot()),
-            diagnostics_service=diagnostics_service,
-            auto_refresh_session_index=auto_refresh_session_index,
-            session_index_refresh_interval=session_index_refresh_interval,
-            session_index_flush_delay=session_index_flush_delay,
+    _application_product_id = CODING_PRODUCT_ID
+    _application_product_label = "Coding"
+    _application_transcript_type = SessionManager
+    _application_selection_type = CodingFencedProductApplicationSelection
+
+    def _start_application_resume_planning(self) -> None:
+        self._initialize_application_planning(ResumePlanningSlot())
+
+    @staticmethod
+    async def _shutdown_application_continuity(runtime: object) -> None:
+        from loushang.harness.session._coding_continuity_lifetime import (
+            shutdown_coding_continuity,
         )
+
+        await shutdown_coding_continuity(runtime)
 
     def embedded_resume_worker_effect_owner(
         self, workspace: Path
@@ -159,16 +133,3 @@ class AgentSessionRuntime(
         )
 
         return CodingResumeRecoveryRequired(reason_code)
-
-    async def dispose_session_runtime(
-        self,
-        *,
-        metadata: dict[str, object] | None = None,
-    ) -> None:
-        from loushang.harness.session._coding_continuity_lifetime import (
-            shutdown_coding_continuity,
-        )
-
-        await self._dispose_session_runtime_dependencies(
-            shutdown_coding_continuity, metadata=metadata
-        )

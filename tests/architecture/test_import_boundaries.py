@@ -1437,8 +1437,8 @@ def test_package_projection_is_harness_owned_and_product_free() -> None:
     assert "serialize_package_materialization_record" in projection_source
     assert "collect_projected_package_entries" in projection_source
     assert "summarize_profiled_package_resources" in catalog_source
-    assert "summarize_coding_package_root" in coding_resources
-    assert "summarize_profiled_package_resources" in coding_resources
+    assert "summarize_coding_package_root" not in coding_resources
+    assert "summarize_profiled_package_resources" not in coding_resources
     assert "discover_resources" not in coding_resources
     assert not Path("src/loushang/coding/package_projection.py").exists()
 
@@ -1595,8 +1595,10 @@ def test_harness_product_host_stdio_and_shutdown_helpers_are_neutral() -> None:
         "run_agent_cli_entry" in cli_source
         and "ProductHostLifecycle.resolve" in application_source
     )
-    assert "host_lifecycle.run_turns" in cli_source
-    assert "host_lifecycle=host_lifecycle" in cli_source
+    agent_host_source = Path("src/loushang/harness/cli/agent_host.py").read_text(encoding="utf-8")
+    assert "bind_agent_cli_entry_host(" in cli_source
+    assert "build_runners(run_turns=lifecycle.run_turns)" in agent_host_source
+    assert "partial(build_application, host_lifecycle=lifecycle)" in agent_host_source
     assert "binding.host_lifecycle.output_guard" in application_source
     assert not Path("src/loushang/coding/platform/output_guard.py").exists()
 
@@ -2719,7 +2721,7 @@ def test_agent_product_host_bindings_use_existing_shared_owners() -> None:
     harness_cli_host = Path("src/loushang/harness/cli/agent_host.py").read_text(
         encoding="utf-8"
     )
-    assert "host_binding.bind_entry_launch(" in cli_source
+    assert "bind_agent_cli_entry_host(" in cli_source
     assert "build_application(run_host=self.bind(runners))" in harness_cli_host
     assert "run_agent_cli_session_host(" not in cli_source
     assert "run_keyword_cli_turns(" not in cli_source
@@ -3096,6 +3098,12 @@ def test_harness_agent_transcript_file_store_is_documented() -> None:
 
 
 def test_harness_agent_transcript_catalog_is_documented_and_adopted() -> None:
+    from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
+    from loushang.harness.session.agent_product_runtime import (
+        AgentProductSessionRuntime,
+        _ApplicationAgentRuntime,
+    )
+
     design_path = Path(
         "docs/internals/architecture/harness/agent-transcript-catalog-boundary.md"
     )
@@ -3149,7 +3157,9 @@ def test_harness_agent_transcript_catalog_is_documented_and_adopted() -> None:
         "src/loushang/coding/runtime/agent_session_runtime.py"
     ).read_text(encoding="utf-8")
     assert "class AgentSessionRuntime(" in runtime_source
-    assert "AgentProductSessionRuntime[AgentSession, SessionManager]" in runtime_source
+    assert issubclass(AgentSessionRuntime, AgentProductSessionRuntime)
+    assert AgentSessionRuntime.__init__ is _ApplicationAgentRuntime.__init__
+    assert AgentSessionRuntime.dispose_session_runtime is _ApplicationAgentRuntime.dispose_session_runtime
     assert "build_agent_product_session_runtime_ports(" not in runtime_source
     assert "ProductSessionRuntimePorts(" not in runtime_source
     assert "ProductTranscriptSessionBinding(" not in runtime_source
@@ -5100,7 +5110,7 @@ def test_harness_product_runtime_core_is_documented_and_adopted() -> None:
             "loushang.harness.runtime.RuntimeBindingState",
         },
         Path("src/loushang/coding/runtime/agent_session_runtime.py"): {
-            "loushang.harness.session.AgentProductSessionRuntime",
+            "loushang.harness.session.agent_product_runtime._ApplicationAgentRuntime",
         },
     }
     missing: list[str] = []
@@ -5158,7 +5168,7 @@ def test_host_turn_session_orchestration_core_is_documented_and_adopted() -> Non
             "loushang.harness.session.lifecycle.SessionLifecycleRuntime",
         },
         Path("src/loushang/coding/runtime/agent_session_runtime.py"): {
-            "loushang.harness.session.AgentProductSessionRuntime",
+            "loushang.harness.session.agent_product_runtime._ApplicationAgentRuntime",
         },
         Path("src/loushang/harness/extensions/session_runtime.py"): {
             "loushang.harness.extensions.lifecycle.ExtensionRuntimeCoordinator",
@@ -5273,7 +5283,7 @@ def test_session_lifecycle_runtime_is_documented_neutral_and_adopted() -> None:
     imports = set(
         _absolute_imports(Path("src/loushang/coding/runtime/agent_session_runtime.py"))
     )
-    assert "loushang.harness.session.AgentProductSessionRuntime" in imports
+    assert "loushang.harness.session.agent_product_runtime._ApplicationAgentRuntime" in imports
     assert "loushang.harness.runtime.SessionOperationCoordinator" not in imports
 
 
