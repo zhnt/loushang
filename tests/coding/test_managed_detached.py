@@ -48,6 +48,12 @@ from .test_managed_process_entry import _same_control_operation
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux detached Product")
 
 
+@pytest.fixture
+def tmp_path(standalone_workspace: Path) -> Path:
+    """Use a private workspace for native Managed storage admission."""
+    return standalone_workspace
+
+
 @pytest.mark.parametrize("exit_mode,controller_failure,late_birth,stop_signal,canonical", [
     ("normal", False, False, None, False), ("abrupt", False, False, None, False),
     ("normal", True, False, None, False), ("normal", False, True, None, False),
