@@ -4,11 +4,12 @@
 
 提交 `3f55c8b3d` 删除两个 Coding 目录构造转发器。AppHost 直接负责
 scope 校验、共享物理目录观察、Writer 准入及后续目录清理。Coding 注入
-工作区类型、转录管理器、产品 Header 和 Goal 日志过滤。调用参数沿用。
+转录管理器、产品 Header 和 Goal 日志过滤。
 
 Coding 减 35 行，AppHost 增 22 行，生产 Python 净减 13 行。
 按现有目录外归属口径，候选为 17,634 行，距目标 7,634 行。
-同一组 Hosted 与 Managed 目录迁前 79 项通过。
+同一组 Hosted 与 Managed 目录迁前、迁后各 79 项通过，两个公开
+构造器的参数签名一致，构造实现位于 AppHost。
 
 ## Worker 历史五个旧 Coding 导入入口退役
 
