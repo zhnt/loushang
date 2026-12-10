@@ -11,7 +11,9 @@ CLI 和 Hosted 模型发现共用 Coding 的工作区设置装配，原 Harness 
 `4bffaa20d` 的远端 Quality 有 55 项通过、6 项跳过，包含 Windows 原生
 Worker、AppHost 和 GUI。对 `f23e778b0` 与候选运行相同的 46 项本地
 CLI/Hosted 入口用例，两边各 40 项通过，共有相同的 6 项超时，涉及冷启动
-探针、托管模型恢复和跨平台续接。此组本地结果仍登记为失败。
+探针、托管模型恢复和跨平台续接。六项在候选单进程复测时通过四项；
+托管模型恢复的 managed/deferred 两项在候选与迁前版本均在同一最终执行
+断言收到 `session_unavailable`。本地整批仍未通过。
 
 相对 `f23e778b0`，Coding 净减 16 行、Harness 增加 9 行，生产源码净减
 7 行。相对 `a03707f53`，叠加候选 Coding 减少 676 行，系统净减 629 行。
