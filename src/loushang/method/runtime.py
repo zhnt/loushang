@@ -144,6 +144,16 @@ class MethodDomainRuntime:
         policy = MethodPolicy.explicit(selection) if selection else MethodPolicy.off()
         return self.prepare_turns(MethodDomainRequest(prompt, workspace, method_policy=policy))
 
+    def prepare_configured_turns(
+        self, prompt: str, workspace: Path, *, explicit_method: str | None,
+        disabled: bool, settings_manager: object | None,
+    ) -> tuple[MethodDomainPreparedTurn, ...]:
+        policy = resolve_method_policy(
+            explicit_method=explicit_method, disabled=disabled,
+            settings_manager=settings_manager,
+        )
+        return self.prepare_turns(MethodDomainRequest(prompt, workspace, method_policy=policy))
+
     def prepare_recorded_turns(
         self, record: Path, workspace: Path, make_prompt: Callable[[], str],
     ) -> tuple[MethodDomainPreparedTurn, ...]:

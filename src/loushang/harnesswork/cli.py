@@ -56,6 +56,38 @@ def prepare_work_cli_session_input(
     )
 
 
+class _ConfiguredMethodDomain(Protocol):
+    def prepare_configured_turns(
+        self, prompt: str, workspace: Path, *, explicit_method: str | None,
+        disabled: bool, settings_manager: object | None,
+    ) -> Sequence[CliDomainPreparedTurn]: ...
+
+
+def prepare_method_work_cli_input(
+    context: CliSessionContext[
+        _OperationArgsT, AgentCliApplicationState[_OperationArgsT], object, object
+    ],
+    *,
+    make_domain: Callable[[Path], _ConfiguredMethodDomain],
+    format_error: Callable[[BaseException], str],
+    format_preparation_error: Callable[[BaseException], str],
+) -> CliPhaseResult[PreparedAgentCliHostInput]:
+    """Prepare configured Method input for the existing CLI and Session Work hosts."""
+    workspace = context.bootstrap.project_root
+    domain = make_domain(workspace)
+
+    def prepare_turns(prompt: str) -> Sequence[CliDomainPreparedTurn]:
+        return domain.prepare_configured_turns(
+            prompt, workspace, explicit_method=context.args.method,
+            disabled=context.args.no_method, settings_manager=context.state.settings_manager,
+        )
+
+    return prepare_work_cli_session_input(
+        context, prepare_turns=prepare_turns,
+        format_error=format_error, format_preparation_error=format_preparation_error,
+    )
+
+
 def inspect_work_log(
     raw_path: str | Path,
     *,
