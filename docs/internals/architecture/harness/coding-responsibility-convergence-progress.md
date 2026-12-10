@@ -1,5 +1,18 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Worker Package 专用导入门面退出
+
+POSIX 启动门禁、恢复、opt-in、Payload 修复及 Windows Payload、恢复
+清单改走已有所有者。最后一组 POSIX Payload 入口退出后，删除了 Coding 的
+专用 Package 门面。旧 Python 身份保存的 pickle 随对应导入退役。
+Worker 原有记录格式、执行权威及锁仍由同一 Harness 组件维护。
+
+本地迁前、迁后相同选择分别为 POSIX 门禁各 1 项、opt-in 各 10 项、
+Windows Payload 与恢复各 47 项通过。C50 精确边界检查通过。
+真实 Windows 原生验证单列，ConPTY 等待会话打开曾有一次远端超时。
+整个 Worker 候选相对 `92eecad7a` 减少 Coding 170 行、
+Harness 91 行，生产 Python 合计净减 261 行。叠加候选归属 16,386 行。
+
 ## Worker 清理、Provisioning 和激活状态入口收敛
 
 Linux 清理证据和 Windows Provisioning 调用直接使用原 Harness Package
