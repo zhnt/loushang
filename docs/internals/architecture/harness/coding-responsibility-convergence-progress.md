@@ -31,7 +31,7 @@ C51 原架构契约共 39 项通过。六个旧导入均不可解析，五个被
 | Worker、Plugin 旧入口及身份适配退役 | −23 | −16 | 0 | 0 | −39 |
 | 终端输入资源与直接历史屏 | −85 | 0 | 0 | +64 | −21 |
 | 旧 Hosted、模型选择与产品计划导入 | −5 | 0 | 0 | 0 | −5 |
-| 合计 | −145 | +11 | +25 | +64 | −45 |
+| 合计（进入 CLI Method 批次前） | −145 | +11 | +25 | +64 | −45 |
 
 五个仅在文档中仍指向旧扁平路径的导入已退役；实际导入确认新路径可用。
 Calculator、Repository Goal、Method 共 68 项原入口回归通过。尝试在 AppHost
@@ -40,6 +40,19 @@ Calculator、Repository Goal、Method 共 68 项原入口回归通过。尝试�
 
 候选 Coding 目录 16,007 行，加目录外 Coding 归属 775 行，共 16,782 行。
 距 10,000 行尚有 6,782 行。P1–P4 整体验收仍未完成。
+
+## CLI Method 选择、回合准备与 Work 投影
+
+实际 Coding CLI 入口以现有 Method domain profile 绑定
+`harnesswork.cli.prepare_work_cli_session_input`。HarnessWork 沿用 Method
+的 loader 和策略优先级，读取显式选择或设置、运行回合准备，再把同一批
+回合投影到 CLI 与 Session Work。Coding 的 `_prepare_coding_host_input`
+执行体退出，保留产品 Profile、错误文案和 Method 目录展示。迁前迁后同组
+各 51 项通过，两端定向类型检查通过；前批 SDK 与延迟导入共 31 项通过。
+
+本片 Coding −22、HarnessWork +14，生产 Python 系统 −8。
+累计相对 `a03707f53` 的候选 Coding −167，生产 Python 系统 −53。
+候选 Coding 归属 16,760 行，距 10,000 行尚有 6,760 行。
 
 ## Hosted Goal、命令宿主与 Worker 查询交付候选
 
