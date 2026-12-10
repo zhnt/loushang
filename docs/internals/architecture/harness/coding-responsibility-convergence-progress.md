@@ -1,5 +1,21 @@
 # COD-RESP-GOAL-002 执行记录
 
+## SDK、CLI 和子代理共用 Harness 的 Session Runtime 构造
+
+提交 `dcaeb40c4` 和 `3a3f19761` 将普通及委托 Runtime 的默认服务、
+Invocation Profile、Worker 准入、资源借用和 Transcript 交接归入既有
+Harness Session 构造组件。Coding 绑定产品选择、错误类型和依赖入口。
+SDK 公开签名、SessionManager 工作目录的动态分派和错误代码沿用。
+
+本项 Coding 减 15 行，Harness 增 12 行，生产 Python 净减 3 行。
+叠加下方 Continuity 后，相对 main 的 Coding 减量为 57 行，Harness
+增 25 行，全系统净减 32 行。Coding 目录内剩 16,955 行，按现有目录外
+归属 775 行合计为 17,730 行，距 10,000 行上限还有 7,730 行。
+
+Ruff 和定向 mypy 已通过。迁前与迁后相同的 13 项定向检查各通过
+12 项，剩余同一项均在 `/tmp` 追加 Package 日志时遇到磁盘配额。
+迁后已改用独立磁盘临时目录复测。此候选已推送，整批与原生验证待完成。
+
 ## CLI 与 TUI 的 Continuity 启动和重试共用 Harness 绑定
 
 合并基线为 `c866a3d64`。提交 `782316aec` 让 CLI、TUI 和显式
