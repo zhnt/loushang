@@ -51,6 +51,7 @@ from loushang.harnesswork.integrations.fixed_verification_goal import (
 from loushang.harnesswork.integrations.goal_store import (
     JsonlGoalRecordStore,
     inspect_cold_goal,
+    open_goal_transcript_reader,
 )
 from loushang.harnesswork.integrations.session import (
     SessionTurnExecutor,
@@ -59,6 +60,7 @@ from loushang.harnesswork.integrations.session import (
 )
 from loushang.harnesswork.integrations.session_goal import (
     CheckedGoalReportWork,
+    RepositoryCloseoutPolicy,
     build_goal_report_candidate,
     publish_goal_operation_report,
 )
@@ -715,6 +717,14 @@ class SessionBatchPlanningPolicy(BatchPlanningPolicy):
         )
 
 
+class RepositorySourceCleanupError(RuntimeError):
+    """Retain the original cold reader for the caller to retry its close."""
+
+    def __init__(self, owner: TranscriptSourceReader, error: BaseException):
+        super().__init__("repository source reader cleanup pending")
+        self.owner, self.error = owner, error
+
+
 class RepositoryGoalProfile:
     """Retain one frozen task and rebuild its original Work authority for reads."""
 
@@ -725,8 +735,6 @@ class RepositoryGoalProfile:
     _write_repository_task: Callable[..., Mapping[str, object]]
     _repository_view_type: Callable[..., Any]
     _render_repository_view: Callable[..., Any]
-    _open_repository_reader: Callable[[Path, str], TranscriptSourceReader]
-    _repository_read_cleanup_error: Callable[[TranscriptSourceReader, BaseException], BaseException]
 
     def policy(self, **kwargs):
         raise NotImplementedError
@@ -793,12 +801,17 @@ class RepositoryGoalProfile:
             history=history, blobs=blobs, event_log=log,
             session_values={"pending_message_count": 0},
             transcript_unavailable=transcript_unavailable,
-            source=(self._open_repository_reader, self._repository_read_cleanup_error),
+            source=(open_goal_transcript_reader, RepositorySourceCleanupError),
         )
 
 
 class RepositoryBatchPlanningPolicy(SessionBatchPlanningPolicy):
     """Reserve and consume the repository closeout phases before model planning."""
+
+    _observations = SessionBatchPlanningPolicy._project_observations
+    _planning_call_failure = RepositoryCloseoutPolicy._planning_call_failure
+    _observation_runs = RepositoryCloseoutPolicy._observation_runs
+    _observed_work = RepositoryCloseoutPolicy._observed_work
 
     def _planning_remaining(self, basis, batches):
         remaining = super()._planning_remaining(basis, batches)
