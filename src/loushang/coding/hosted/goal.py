@@ -5,7 +5,6 @@ from loushang.apphost.integrations._foreground_application import (
     _bind_hosted_execution_profile,
 )
 from loushang.apphost.integrations.session_control import (
-    _HostedGoalCloseout,
     _HostedScopedGoalExecution,
     project_private_goal_work,
 )
@@ -25,6 +24,9 @@ class CodingHostedGoalSessionV1(
             raise TypeError("hosted Goal requires fresh Coding binding and fixed setup")
         self._setup = setup
         super().__init__(binding, owner=owner)
+        config = setup.config
+        goal_type: type[CodingGoal] = CodingGoal
+        review = None
         if setup.repository is not None:
             from loushang.coding.adapters._goal_repository import _RepositoryGoal
             from loushang.coding.adapters._goal_repository_review import (
@@ -34,24 +36,16 @@ class CodingHostedGoalSessionV1(
                 CodingHostedRepositoryGoalV1,
             )
 
-            config = setup.config
             assert isinstance(config, CodingHostedRepositoryGoalV1) and config.reviewer is not None
-            goal: CodingGoal = _RepositoryGoal._stage_goal(
-                config.workspace, config.data_root, profile=setup.repository,
-            )
-            closeout = _HostedGoalCloseout(
-                setup.repository.task, config.reviewer, config.reviewer_id, REPOSITORY_REVIEW,
-            )
-        else:
-            goal = CodingGoal._stage_goal(
-                setup.config.workspace, setup.config.data_root, profile=None,
-            )
-            closeout = None
-        self._bind_scoped_goal(
-            goal, read_limits=lambda: (setup.config, setup.profile_id),
+            goal_type = _RepositoryGoal
+            review = (config.reviewer, config.reviewer_id, REPOSITORY_REVIEW)
+        self._stage_scoped_goal(
+            workspace=config.workspace, data_root=config.data_root, goal_type=goal_type,
+            repository=setup.repository, review=review,
+            read_limits=lambda: (setup.config, setup.profile_id),
             execution_available=lambda: binding.execution_available,
             session=binding._command_session(), goal_id=setup.goal_id, allowance=setup.allowance,
-            tool_policy=setup.policy, provider_attempts=1, closeout=closeout,
+            tool_policy=setup.policy, provider_attempts=1,
             work_projection=lambda: _repository_observation if setup.repository is not None else None,
         )
 

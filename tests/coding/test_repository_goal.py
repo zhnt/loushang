@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -33,6 +34,55 @@ from loushang.harnesswork.integrations import _repository_verifier as driver
 @pytest.fixture
 def tmp_path(standalone_workspace: Path) -> Path:
     return standalone_workspace
+
+
+def test_repository_cold_read_retains_reader_when_close_fails(tmp_path, monkeypatch):
+    from loushang.coding.adapters._goal_repository import (
+        RepositoryProfile,
+        RepositorySourceCleanupError,
+    )
+    from loushang.harnesswork.integrations import planning
+
+    class Reader:
+        attempts = 0
+
+        def close(self):
+            self.attempts += 1
+            if self.attempts == 1:
+                raise close_error
+
+    reader = Reader()
+    close_error = OSError("close interrupted")
+    read_error = ValueError("read interrupted")
+    task = task_package(tmp_path)
+    profile = RepositoryProfile(task)
+    transcript = tmp_path / "retained.jsonl"
+    history = SimpleNamespace(header=SimpleNamespace(session_id="retained"))
+    state = SimpleNamespace()
+    basis = SimpleNamespace(header=SimpleNamespace(policy_id=profile.policy_id), goal=state)
+
+    def open_reader(session_file, session_id):
+        assert (session_file, session_id) == (transcript, "retained")
+        return reader
+
+    def assess_now(basis, facts):
+        assert policy.source_reader is reader
+        raise read_error
+
+    policy = SimpleNamespace(assess_now=assess_now)
+    monkeypatch.setattr(profile, "policy", lambda **kwargs: policy)
+    monkeypatch.setattr(planning, "open_goal_transcript_reader", open_reader)
+    monkeypatch.setattr(planning, "read_planning_transcript",
+                        lambda *args: SimpleNamespace(session_file=transcript))
+
+    with pytest.raises(RepositorySourceCleanupError) as caught:
+        profile.inspect(task.root, tmp_path, history, basis, None, None, None)
+    assert caught.value.owner is reader
+    assert caught.value.error is close_error
+    assert caught.value.__cause__ is close_error
+    assert close_error.__context__ is read_error
+    caught.value.owner.close()
+    assert reader.attempts == 2
 
 
 def task_package(tmp_path, *, initial="VALUE = 1\n"):

@@ -247,7 +247,10 @@ if TYPE_CHECKING:
     from loushang.harnesswork.goal.records import GoalState
     from loushang.harnesswork.goal.tasks import TrustedReviewRecord
     from loushang.harnesswork.integrations.goal_store import DetachedGoalWorkFacts
-    from loushang.harnesswork.integrations.planning import PlanningModelAllowance
+    from loushang.harnesswork.integrations.planning import (
+        PlanningModelAllowance,
+        RepositoryGoalProfile,
+    )
     from loushang.harnesswork.integrations.repository_task import RepositoryTaskInputs
     from loushang.harnesswork.integrations.session import (
         RuntimeEventListener,
@@ -2377,6 +2380,11 @@ class _HostedGoalInvocation(ExecutionDeadline, Generic[_GoalOwnerT]):
 
 
 class _HostedClosableGoal(_HostedGoalReadOwner, Protocol):
+    @classmethod
+    def _stage_goal(
+        cls, workspace: Path, data_root: Path, *, profile: RepositoryGoalProfile | None,
+    ) -> Self: ...
+
     async def close(self) -> None: ...
 
 
@@ -2441,10 +2449,16 @@ class _HostedScopedGoalExecution(Generic[_HostedGoalSessionOwnerT]):
             parent = cast("_ExecutionSessionServiceAdapter[Any, Any, Any]", super())
             await parent._on_runtime_event(event)
 
-    def _bind_scoped_goal(
+    def _stage_scoped_goal(
         self,
-        goal: _HostedGoalSessionOwnerT,
         *,
+        workspace: Path,
+        data_root: Path,
+        goal_type: type[_HostedGoalSessionOwnerT],
+        repository: RepositoryGoalProfile | None,
+        review: tuple[
+            Callable[[Mapping[str, Any]], Awaitable[object]], str, TrustedReviewRecord,
+        ] | None = None,
         read_limits: Callable[[], tuple[_HostedGoalRunLimits, str]],
         execution_available: Callable[[], bool],
         session: AgentProductSession,
@@ -2452,11 +2466,15 @@ class _HostedScopedGoalExecution(Generic[_HostedGoalSessionOwnerT]):
         allowance: PlanningModelAllowance,
         tool_policy: PolicyEvaluator,
         provider_attempts: int,
-        closeout: _HostedGoalCloseout | None,
         work_projection: Callable[
             [], Callable[[MethodWorkObservationV1], MethodWorkObservationV1] | None,
         ],
     ) -> None:
+        goal = goal_type._stage_goal(workspace, data_root, profile=repository)
+        closeout = None
+        if repository is not None:
+            assert review is not None
+            closeout = _HostedGoalCloseout(repository.task, *review)
         self._goal: _HostedGoalSessionOwnerT | None = goal
         self._invocation: _HostedGoalInvocation[Any] | None = None
         self._goal_binding = token_hex(16)

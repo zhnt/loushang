@@ -19,11 +19,13 @@ from loushang.harnesswork.goal.tasks import (
 from loushang.harnesswork.goal.tasks import (
     host_verification_request as _host_request,  # noqa: F401
 )
-from loushang.harnesswork.integrations.goal_store import open_goal_transcript_reader
 from loushang.harnesswork.integrations.planning import (
     RepositoryBatchPlanningPolicy,
     RepositoryGoalProfile,
     trusted_planning_material,
+)
+from loushang.harnesswork.integrations.planning import (
+    RepositorySourceCleanupError as RepositorySourceCleanupError,
 )
 from loushang.harnesswork.integrations.repository_task import (
     read_repository_planning_limits,
@@ -162,12 +164,6 @@ class RepositoryProfile(RepositoryGoalProfile):
     _write_repository_task = staticmethod(put)
     _repository_view_type = CodingGoalView
     _render_repository_view = staticmethod(_view)
-    _open_repository_reader = staticmethod(open_goal_transcript_reader)
-
-    @staticmethod
-    def _repository_read_cleanup_error(owner, error):
-        return RepositorySourceCleanupError(owner, error)
-
     @staticmethod
     def _execution_policy_type() -> type:
         from ._goal_execution_context import SessionExecutionPolicy
@@ -176,14 +172,6 @@ class RepositoryProfile(RepositoryGoalProfile):
 
     def policy(self, **kwargs):
         return RepositoryPolicy(task=self.task, **kwargs)
-
-
-class RepositorySourceCleanupError(RuntimeError):
-    """Retain the independent cold reader; retry owner.close() on this object."""
-
-    def __init__(self, owner, error):
-        super().__init__("repository source reader cleanup pending")
-        self.owner, self.error = owner, error
 
 
 class RepositoryDomain(RepositoryCloseoutPolicy):
@@ -267,13 +255,9 @@ class RepositoryDomain(RepositoryCloseoutPolicy):
 
 class RepositoryPolicy(RepositoryBatchPlanningPolicy, BatchPlanningPolicy, RepositoryDomain):
     limits = LIMITS
-    _observations = BatchPlanningPolicy._project_observations
     parse_proposal = staticmethod(parse_repository_proposal)
     make_prompt = staticmethod(prompt)
     planning_material = RepositoryDomain.planning_material
-    _planning_call_failure = RepositoryDomain._planning_call_failure
-    _observation_runs = RepositoryDomain._observation_runs
-    _observed_work = RepositoryDomain._observed_work
 
 
 class _RepositoryGoal(_RepositoryGoalLifetime, CodingGoal):
