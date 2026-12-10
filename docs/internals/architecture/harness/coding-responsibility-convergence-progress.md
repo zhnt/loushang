@@ -9,6 +9,14 @@
 较固定基线少 43,233 行，距 10,000 行还差 6,234 行。自已合并
 `a03707f53` 起累计 Coding 减 693 行，全系统生产 Python 减 656 行。
 
+## 叠加候选远端复核
+
+`608faa59d` 的 [Change-aware Quality](https://github.com/zhnt/loushang/actions/runs/48568809977)
+终态通过，共 55 项成功、6 项跳过，包含 macOS 安装与 Resume 续接。本次
+补齐了上一轮两个 macOS 作业未启动就被平台终止的证据缺口。对当前候选
+的后续生产源码差异仅为私有清理转发退出，已由单独的原入口对照验证。
+Windows Worker 闭环仍按原有独立证据边界登记。
+
 ## 固定 Git 基线的生产 Python 成本
 
 按提交树逐文件统计 `src/**/*.py` 的物理行。Coding 归属继续包括已记录的
