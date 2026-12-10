@@ -6,7 +6,7 @@ import inspect
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
-from typing import ClassVar, NotRequired, TypedDict, cast
+from typing import ClassVar, NotRequired, Protocol, TypedDict, cast
 
 from loushang.harness.tools.authoring import (
     FilesystemActionAdapter,
@@ -51,10 +51,34 @@ class BoundaryRuleInput(TypedDict):
     rule_id: NotRequired[str]
 
 
+class ImportGraphInspectionRuntime(Protocol):
+    """Bounded query port shared by local and workspace capability runtimes."""
+
+    def inspect(
+        self,
+        *,
+        workspace: str | Path,
+        root: str = ".",
+        package_prefix: str | None = None,
+        language: str = "auto",
+        granularity: str = "module",
+        imports: str = "eager",
+        query: str = "summary",
+        source: str | None = None,
+        target: str | None = None,
+        limit: int = 100,
+        excludes: list[str] | None = None,
+        boundary_rules: list[BoundaryRuleInput] | None = None,
+        refresh_cache: bool = False,
+        signal: object | None = None,
+    ) -> dict[str, object] | Awaitable[dict[str, object]]: ...
+
+
+@dataclass
 class _LocalImportGraphInspection:
     """Run a bounded query through a caller-owned local analyzer."""
 
-    analyzer: ImportGraphAnalyzer
+    analyzer: ImportGraphAnalyzer = field(default_factory=ImportGraphAnalyzer)
     _root_escape_message: ClassVar[str]
 
     def inspect(
