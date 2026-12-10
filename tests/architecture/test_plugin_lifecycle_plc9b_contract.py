@@ -2259,6 +2259,12 @@ def test_plc9b1_owner_kernel_stays_internal_dark_and_capability_free() -> None:
                     "compatibility_record",
                 },
             })
+        elif path == Path("src/loushang/harness/capabilities/import_graph_provider.py"):
+            _require_package_kernel_imports(path, {
+                "loushang.harness.resources.packages.plugin_lifecycle.windows_snapshot_io": {
+                    "write_coding_arch_private_windows_snapshot",
+                },
+            })
         elif path.is_relative_to(Path("src/loushang/coding")):
             assert (
                 path.parent == Path("src/loushang/coding/package")

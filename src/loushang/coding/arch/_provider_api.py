@@ -40,9 +40,6 @@ from loushang.harness.capabilities.workspace_contracts import (
 from loushang.harness.plugin_authoring.capability_provider import (
     PLUGIN_PROVIDER_SELECTION_RULE,
 )
-from loushang.harness.resources.packages.plugin_lifecycle.windows_snapshot_io import (
-    write_coding_arch_private_windows_snapshot,
-)
 
 CODING_ARCH_PLUGIN_CONFIG_VERSION = 1
 CODING_ARCH_PRIVATE_STATE_SCHEMA_VERSION = 1
@@ -189,7 +186,6 @@ def create_coding_arch_provider(
         label="Coding Arch",
         workspace_requirement=CODING_ARCH_WORKSPACE_REQUIREMENT,
         read_config=CodingArchPluginConfigV1.from_mapping,
-        private_writer=write_coding_arch_private_windows_snapshot,
     )
 
 
