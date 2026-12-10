@@ -327,6 +327,27 @@ async def run_active_session_work_channel(
     work_event_log: EventLogBackend | None = None,
     work_runtime: SessionWorkRuntime | None = None,
 ) -> int:
+    return await _run_profiled_session_work_channel(
+        profile, build_work_runtime, runtime=runtime, stdin=stdin, stdout=stdout,
+        stderr=stderr, event_view=event_view, event_select=event_select,
+        work_event_log=work_event_log, work_runtime=work_runtime,
+    )
+
+
+async def _run_profiled_session_work_channel(
+    profile: SessionWorkChannelProfile,
+    build_work_runtime: _SessionWorkFactory | SessionWorkProfile,
+    /,
+    *,
+    runtime: object,
+    stdin: TextIO,
+    stdout: TextIO,
+    stderr: TextIO | None = None,
+    event_view: JsonEventView = "full",
+    event_select: Sequence[str] | str | None = None,
+    work_event_log: EventLogBackend | None = None,
+    work_runtime: SessionWorkRuntime | None = None,
+) -> int:
     """Run the Channel against the active Session and its selected Work backend."""
     session = cast(SessionWorkChannelSession, require_active_session_control(runtime))
     event_log = work_event_log or InMemoryEventLogBackend()

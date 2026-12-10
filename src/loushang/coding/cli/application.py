@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any, TextIO, cast
 
 from loushang.ai.model.registry import get_default_model_registry
 from loushang.coding.adapters.harnesswork import (
-    _CODING_WORK_RUNTIME,
+    create_coding_work_runtime,
     run_coding_work_channel,
 )
 from loushang.coding.cli.apphost import (
@@ -324,7 +324,7 @@ async def run_cli(
         state_preparation_ports = _coding_state_preparation_ports(workflow_runner)
         host_binding = bind_agent_cli_operation_host(
             open_work_log=create_work_event_log,
-            build_work_runtime=partial(build_cli_session_work, open_work=_CODING_WORK_RUNTIME),
+            build_work_runtime=partial(build_cli_session_work, open_work=create_coding_work_runtime),
             bind_plain_work_port=cast(Callable[[object], object], SessionWorkHostPort),
             prepare_host_input=_prepare_coding_host_input,
             source_resolver=coding_diagnostic_source,
