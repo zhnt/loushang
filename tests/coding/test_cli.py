@@ -1793,6 +1793,7 @@ def test_delegate_agent_command_reaches_real_cli_dispatch_without_legacy_flags(
     standalone_workspace: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from loushang.ai.model import ModelSelection
     from loushang.coding.adapters.agent_invocation import (
         CodingCliAgentInvocationAdapter,
     )
@@ -1806,6 +1807,7 @@ def test_delegate_agent_command_reaches_real_cli_dispatch_without_legacy_flags(
 
     workspace = standalone_workspace / "workspace"
     workspace.mkdir()
+    (workspace / "AGENTS.md").write_text("Local review guidance.\n", encoding="utf-8")
     project_settings = workspace / ".loushang" / "settings.json"
     project_settings.parent.mkdir()
     project_settings.write_text(
@@ -1831,6 +1833,21 @@ def test_delegate_agent_command_reaches_real_cli_dispatch_without_legacy_flags(
     executable = standalone_workspace / "loushang"
     executable.write_text("#!/bin/sh\n", encoding="utf-8")
     executable.chmod(0o755)
+    selection = ModelSelection("faux", "anthropic-messages", "faux-model")
+    catalog_path = project_settings.parent / "models" / "faux.json"
+    catalog_path.parent.mkdir()
+    catalog_path.write_text(
+        json.dumps({"providers": {"faux": {"endpoints": {
+            "anthropic-messages": {
+                "api": "anthropic-messages",
+                "baseUrl": "https://models.example.invalid",
+                "models": {"faux-model": {
+                    "displayName": "Faux", "capabilities": {"input": ["text"], "stream": True},
+                }},
+            },
+        }}}}),
+        encoding="utf-8",
+    )
     prepared = CodingCliAgentInvocationAdapter(
         workspace_root=workspace,
         parent_allowed_tools=("read", "grep"),
@@ -1841,7 +1858,7 @@ def test_delegate_agent_command_reaches_real_cli_dispatch_without_legacy_flags(
             task="review the parser",
         ),
         default_cwd=str(workspace),
-        model=None,
+        model=selection,
     )
     monkeypatch.setenv("LOUSHANG_HOME", str(standalone_workspace / "user-home"))
     captured_args = []
@@ -1855,6 +1872,7 @@ def test_delegate_agent_command_reaches_real_cli_dispatch_without_legacy_flags(
         session = kwargs["session"]
         captured_sessions.append(session)
         await session.prepare_model_call_runtime()
+        assert session.get_model_selection() == selection
         assert session.get_active_tool_names() == ["read", "grep"]
         assert {item.name for item in session.get_all_tools()} == {"read", "grep"}
         assert session.resource_bundle is not None
@@ -1893,7 +1911,7 @@ def test_delegate_agent_command_reaches_real_cli_dispatch_without_legacy_flags(
             print_runner=print_runner,
         )
 
-        assert exit_code == 0
+        assert exit_code == 0, stderr.getvalue()
         assert stderr.getvalue() == ""
 
     asyncio.run(scenario())
