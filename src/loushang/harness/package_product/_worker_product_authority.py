@@ -2399,8 +2399,6 @@ class CodingWindowsWorkerProductOptInOwner(
     _backend_type = CodingWindowsWorkerInstalledBackendV1
 
 
-for _opt_in_export in (CodingWorkerProductOptInError, _CodingWorkerOptInPolicy, CodingWorkerProductOptInOwner):
-    _restore_identity(_opt_in_export, __name__, "loushang.coding.package_product_worker_opt_in_owner", set())
 _restore_identity(
     CodingWindowsWorkerProductOptInOwner, __name__,
     "loushang.coding.package_product_worker_windows_opt_in_owner", set(),
@@ -2708,10 +2706,7 @@ def bind_coding_windows_receipt_owner(
         _cleanup_receipt_owner_type = receipt_owner
 
     CodingWindowsWorkerCleanupEvidenceAuthority.__qualname__ = "CodingWindowsWorkerCleanupEvidenceAuthority"
-    _restore_identity(
-        CodingWindowsWorkerCleanupEvidenceAuthority, __name__,
-        "loushang.coding.package_product_worker_windows_cleanup_evidence", set(),
-    )
+    CodingWindowsWorkerCleanupEvidenceAuthority.__module__ = receipt_owner.__module__
     preparation = bind_coding_windows_worker_preparation(
         evidence=CodingWindowsWorkerCleanupEvidenceAuthority, receipt_owner_type=receipt_owner,
     )

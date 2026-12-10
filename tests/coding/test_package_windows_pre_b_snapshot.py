@@ -88,17 +88,11 @@ from loushang.coding.package.product_worker_native_approval import (
     CodingWorkerNativeReleaseApprovalV1,
 )
 from loushang.coding.package.product_worker_opt_in import CodingWorkerOptInJournalError
-from loushang.coding.package.product_worker_opt_in_owner import (
-    CodingWorkerProductOptInError,
-)
 from loushang.coding.package.product_worker_windows_activation_state_journal import (
     CodingWindowsWorkerActivationStateJournal,
 )
 from loushang.coding.package.product_worker_windows_backend_release import (
     review_coding_windows_worker_backend_release,
-)
-from loushang.coding.package.product_worker_windows_cleanup_evidence import (
-    CodingWindowsWorkerCleanupEvidenceAuthority,
 )
 from loushang.coding.package.product_worker_windows_crash_cleanup_review import (
     review_coding_windows_product_worker_crash_cleanup,
@@ -223,6 +217,7 @@ from loushang.coding.package.product_worker_session_composition import (
     _CODING_BASE_POLICY,
 )
 from loushang.coding.package.product_worker_windows_receipt import (
+    CodingWindowsWorkerCleanupEvidenceAuthority,
     CodingWindowsWorkerProductReceiptOwner,
 )
 from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOOL_NAME
@@ -244,6 +239,7 @@ from loushang.harness.package_product._coding_windows_worker_retirement import (
     _recovery_program,
 )
 from loushang.harness.package_product._worker_product_authority import (
+    CodingWorkerProductOptInError,
     CodingWorkerProviderCandidateError,
     coding_worker_session_scope_id,
 )

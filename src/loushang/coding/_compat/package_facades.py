@@ -136,30 +136,10 @@ PACKAGE_FACADES = {
             'open_coding_windows_product_worker_activation_state_store',
         ),
     ),
-    'product_worker_opt_in_owner': SdkModuleFacade.from_owner(
-        'Compatibility exports for the shared POSIX Worker opt-in owner.',
-        _PACKAGE_PRODUCT + '_worker_product_authority',
-        ('CodingWorkerProductOptInError', 'CodingWorkerProductOptInOwner'),
-        compatibility_names=('_CodingWorkerOptInPolicy',),
-    ),
-    'product_worker_resume': SdkModuleFacade.from_owner(
-        'Compatibility exports for Worker Resume settlement.',
-        'loushang.harness.session._worker_provider',
-        ('CodingWorkerResumeParentError', 'CodingWorkerResumeSettlementBinding'),
-        compatibility_names=('_parent_failure', '_require_coding_worker_resume_settlement'),
-    ),
     'product_worker_windows_crash_stage_review': SdkModuleFacade.from_owner(
         'Published Windows Worker crash-stage review contract.',
         _PACKAGE_PRODUCT + '_coding_windows_worker_retirement',
         ('CodingWindowsWorkerCrashStageReviewV1',),
-    ),
-    'product_worker_windows_cleanup_evidence': SdkModuleFacade(
-        'Compatibility imports for the selected Windows Worker cleanup authority.',
-        (
-            (_WINDOWS_WORKER_INVENTORY, ('CodingWindowsWorkerLiveCleanupReviewV1',)),
-            ('loushang.coding.package.product_worker_windows_receipt', ('CodingWindowsWorkerCleanupEvidenceAuthority',)),
-        ),
-        exports=('CodingWindowsWorkerCleanupEvidenceAuthority', 'CodingWindowsWorkerLiveCleanupReviewV1'),
     ),
     'product_worker_windows_payload': SdkModuleFacade.with_compatibility_imports(
         'Compatibility imports for Windows Worker payload preparation.',

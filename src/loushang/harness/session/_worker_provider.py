@@ -739,17 +739,6 @@ def _require_coding_worker_resume_settlement(
     )
 
 
-for _settlement_export in (
-    CodingWorkerResumeParentError,
-    CodingWorkerResumeSettlementBinding,
-    _parent_failure,
-    _require_coding_worker_resume_settlement,
-):
-    _restore_identity(
-        _settlement_export, __name__, "loushang.coding.package_product_worker_resume", set(),
-    )
-
-
 _ResumeSettlementT = TypeVar("_ResumeSettlementT", bound=_WorkerResumeSettlementMethods)
 _PendingLaunchT = TypeVar("_PendingLaunchT", bound=_PendingPayload)
 

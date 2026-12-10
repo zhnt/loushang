@@ -69,10 +69,6 @@ from loushang.coding.package.product_worker_native_release import (
     CodingWorkerNativeReleaseError,
 )
 from loushang.coding.package.product_worker_opt_in import CodingWorkerOptInJournal
-from loushang.coding.package.product_worker_opt_in_owner import (
-    CodingWorkerProductOptInError,
-    CodingWorkerProductOptInOwner,
-)
 from loushang.coding.package.product_worker_payload import (
     _PAYLOAD_CUSTODY,
     CodingWorkerPayloadDebtPlanV1,
@@ -255,6 +251,8 @@ from loushang.harness.package_product._worker_product_authority import (
     _DERIVE_SELECTED_WORKER_POLICY,
     CodingWorkerCapabilityBindingError,
     CodingWorkerPolicySelectionError,
+    CodingWorkerProductOptInError,
+    CodingWorkerProductOptInOwner,
     CodingWorkerProviderCandidateError,
     coding_worker_session_scope_id,
 )
