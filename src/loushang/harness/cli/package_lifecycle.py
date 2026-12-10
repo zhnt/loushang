@@ -877,11 +877,16 @@ class _PackageRepairOperatorClient(Protocol):
     def perform(self, action: PackageRepairActionV1, operation_id: str) -> _PackageRepairOperatorResult: ...
 
 
+class _InstalledPackageRepairClientOpener(Protocol):
+    def __call__(self, workspace: str, /, *, runtime_version: str) -> _PackageRepairOperatorClient: ...
+
+
 def run_package_repair_operator(
     argv: Sequence[str] | None,
     *,
     product_label: str,
-    open_client: Callable[[str], _PackageRepairOperatorClient],
+    open_client: _InstalledPackageRepairClientOpener,
+    installed_version: Callable[[], str],
 ) -> int:
     """Parse explicit repair actions and report the exact operation result."""
     parser = ArgumentParser(prog="loushang-package-repair")
@@ -905,7 +910,8 @@ def run_package_repair_operator(
         action.add_argument("operation_id", help="exact Package operation ID")
     args = parser.parse_args(argv)
     try:
-        result = open_client(args.workspace).perform(args.action, args.operation_id)
+        client = open_client(args.workspace, runtime_version=installed_version())
+        result = client.perform(args.action, args.operation_id)
     except (OSError, RuntimeError, ValueError, PackageNotFoundError) as error:
         reason = package_operator_error_code(error, fallback="package_repair_unavailable")
         sys.stderr.write(f"{product_label} Package repair refused: {reason}\n")

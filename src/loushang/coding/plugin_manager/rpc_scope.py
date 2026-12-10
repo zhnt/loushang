@@ -28,13 +28,13 @@ from loushang.harness.plugin_management.desired_command import (
 )
 
 _open_desired_rpc_client = WorkspacePluginDesiredRpcClient.bind_workspace_opener(
-    lambda workspace: open_coding_plugin_management_command_client(workspace),
+    open_coding_plugin_management_command_client,
     product_id=CODING_PRODUCT_ID,
     actor_id="coding:rpc",
     policy_revision="coding-plugin-management-rpc-v1",
 )
 _open_repair_rpc_client = PackageRepairRpcClientBinding.bind_workspace_opener(
-    lambda workspace: open_coding_package_repair_client(workspace),
+    open_coding_package_repair_client,
     product_id=CODING_PRODUCT_ID,
 )
 
