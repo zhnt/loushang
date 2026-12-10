@@ -1511,12 +1511,16 @@ def _execution_port_selector(
     return select
 
 
+class _ForegroundExecutionSessionPort(HostedSessionPortV1, HostedExecutionPortV1, Protocol):
+    pass
+
+
 @dataclass(frozen=True, slots=True)
 class _ForegroundExecutionPublication(Generic[SnapshotT, EventT]):
     """Publish the port appropriate to the Session held by the profile lease."""
 
     execution_types: tuple[type[object], ...]
-    publish_execution: type[HostedExecutionPortV1]
+    publish_execution: type[_ForegroundExecutionSessionPort]
     select_execution: Callable[[HostedSessionPortV1], HostedExecutionPortV1 | None] = field(init=False)
     history_type: type[object] = CodingHostedHistoryBindingV1
     publish_history: Callable[[_LeasedForegroundBinding[SnapshotT, EventT]], HostedSessionPortV1] = (
