@@ -1,5 +1,14 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Harness Session 接管应用运行时的构造和释放
+
+提交 `a43b45861`、`95a309daa` 将 Coding 会话运行时的依赖初始化和释放入口
+归入 Harness Session。Coding 提供产品选择、Transcript 类型、恢复计划槽位和
+Continuity 关闭绑定。生产入口保留 `AgentSessionRuntime`，构造与释放由 Harness
+执行。Coding 净减 39 行，Harness 净增 18 行，生产 Python 净减 21 行。
+候选 Coding 归属 17,394 行。迁前迁后同组各 5 项通过，覆盖会话创建、
+切换、释放与 bootstrap，既有归属检查和定向 mypy 通过。
+
 ## 前台 Mux 原生接管入口退出测试适配
 
 提交 `1dcd962b0` 删除仅测试使用的 Coding 命名 Mux 子类。前台启动
