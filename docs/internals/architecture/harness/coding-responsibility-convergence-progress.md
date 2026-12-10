@@ -1,5 +1,15 @@
 # COD-RESP-GOAL-002 执行记录
 
+## HarnessTUI 接管屏幕 Session 启动
+
+提交 `730803de1` 将启动视图、Continuity 获取、补全回退、控制绑定和
+失败清理串入原 HarnessTUI Session 绑定。Coding 提供主题、控制、
+命令与展示 Profile。初次启动与替换 Session 共用补全回退。
+
+本项 Coding 减 15 行，HarnessTUI 减 29 行，生产 Python 净减 44 行。
+候选 Coding 归属 17,619 行，较合并 main 减 168 行。
+迁前生产入口定向 19 项通过。
+
 ## AppHost 直接构造 scoped 和 managed Session 目录
 
 提交 `3f55c8b3d` 删除两个 Coding 目录构造转发器。AppHost 直接负责
