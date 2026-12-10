@@ -33,11 +33,6 @@ from loushang.harness.host.types import HostActionResult
 from loushang.harness.package_product._application_runtime import (
     CodingPackageRepairResultV1,
 )
-from loushang.harness.session import (
-    SessionOperationAvailability,
-    SessionOperationResolver,
-)
-from loushang.harness.session.operations import _bind_session_operations
 from loushang.harnesstui.conversation.controller import (
     ConversationUiController,
     _build_session_conversation_ui_controller,
@@ -116,20 +111,6 @@ def build_coding_ui_controller(
     )
 
 
-def build_coding_session_operation_resolver(
-    *,
-    session: Any,
-    runtime: Any | None = None,
-    availability: SessionOperationAvailability | None = None,
-) -> SessionOperationResolver:
-    """Bind Coding to an explicit dynamic or fixed Session operation mode."""
-
-    _, resolver = _bind_session_operations(
-        session=session, runtime=runtime, availability=availability,
-    )
-    return resolver
-
-
 def bind_coding_screen_debug(
     *,
     current_session: Callable[[], object],
@@ -153,6 +134,5 @@ def bind_coding_screen_debug(
 
 __all__ = [
     "bind_coding_screen_debug",
-    "build_coding_session_operation_resolver",
     "build_coding_ui_controller",
 ]
