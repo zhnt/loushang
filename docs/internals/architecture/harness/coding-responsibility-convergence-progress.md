@@ -1,5 +1,17 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Worker 候选准入与查询授权共用收据所有者（2026-12-10）
+
+提交 `9cfa73eee` 在原 Harness Package 所有者一次绑定 Worker Provider
+候选及查询授权。POSIX 与 Windows 的精确收据类型由同一个输入提供，
+Coding 保留 Base 类型、查询 Profile 与 Session 入口。
+旧两份装配模块及其导入退出。
+
+Coding 减 109 行，Harness 增 50 行，全系统生产 Python 减 59 行。
+将 Harness 增量全计入 Coding 归属后，目录内 17,743 行、目录外
+672 行，合计 18,415 行。定向回归 110 项、Ruff 和 mypy 通过。
+Windows 原生未复验。此批保留在独立后续分支。
+
 ## Worker 策略值及原生事实直连 Harness 所有者（2026-12-10）
 
 提交 `a47940717` 将收据与 canary 读取直接接到既有 Harness 定义，
