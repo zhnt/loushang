@@ -15,7 +15,6 @@ from loushang.harness.package_product._posix_worker_journals import (
 from loushang.harness.package_product._worker_product_authority import (
     ProductNativeClosureReadPort,
     ProductSessionDiscoveryReadPort,
-    _CodingPosixWorkerReceiptCustody,
     bind_worker_transcript_discovery,
 )
 from loushang.harness.worker.history._receipts import (
@@ -38,24 +37,19 @@ class CodingWorkerSessionDiscoveryReadPort(ProductSessionDiscoveryReadPort, Prot
 
 
 _WORKER_TRANSCRIPT_DISCOVERY = bind_worker_transcript_discovery(SessionManager)
-
-
-class CodingWorkerProductReceiptOwner(_CodingPosixWorkerReceiptCustody):
-    """Issue and recheck through the original POSIX Product authority."""
-
-    _receipt_discovery = _WORKER_TRANSCRIPT_DISCOVERY
-
-
-_START_GATE, _PAYLOAD_CUSTODY, _POSIX_PREPARATION = (
-    bind_coding_posix_receipt_owner(CodingWorkerProductReceiptOwner)
-)
+(
+    CodingWorkerProductReceiptOwner, _START_GATE, _PAYLOAD_CUSTODY, _POSIX_PREPARATION,
+) = bind_coding_posix_receipt_owner(_WORKER_TRANSCRIPT_DISCOVERY, module=__name__)
 
 if TYPE_CHECKING:
     from loushang.harness.package_product._posix_worker_journals import (
         CodingPosixProductWorkerStartGate,
     )
+    from loushang.harness.package_product._worker_product_authority import (
+        _CodingPosixWorkerReceiptCustody,
+    )
 
-    CodingProductWorkerStartGate = CodingPosixProductWorkerStartGate[CodingWorkerProductReceiptOwner]
+    CodingProductWorkerStartGate = CodingPosixProductWorkerStartGate[_CodingPosixWorkerReceiptCustody]
 else:
     CodingProductWorkerStartGate = _START_GATE
 

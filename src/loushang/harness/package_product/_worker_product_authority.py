@@ -2672,17 +2672,25 @@ class _CodingWindowsWorkerReceiptCustody(
     __init__ = _WindowsWorkerProductReceiptAuthority._initialize_receipt_owner
 
 
-_WindowsReceiptOwnerT = TypeVar("_WindowsReceiptOwnerT", bound=_CodingWindowsWorkerReceiptCustody)
-
-
 def bind_coding_windows_receipt_owner(
-    receipt_owner: type[_WindowsReceiptOwnerT],
-) -> tuple[type[_CodingWindowsWorkerCleanupEvidence[_WindowsReceiptOwnerT]], _WindowsWorkerPreparationBindings]:
-    """Use the same receipt owner for cleanup evidence and native preparation."""
+    discovery: type[_CodingWorkerTranscriptDiscovery], *, module: str,
+) -> tuple[
+    type[_CodingWindowsWorkerReceiptCustody],
+    type[_CodingWindowsWorkerCleanupEvidence[_CodingWindowsWorkerReceiptCustody]],
+    _WindowsWorkerPreparationBindings,
+]:
+    """Join the receipt, cleanup evidence, and native preparation to one transcript type."""
     from ._coding_windows_worker_retirement import _CodingWindowsWorkerCleanupEvidence
 
+    class CodingWindowsWorkerProductReceiptOwner(_CodingWindowsWorkerReceiptCustody):
+        _receipt_discovery = discovery
+
+    receipt_owner = CodingWindowsWorkerProductReceiptOwner
+    receipt_owner.__qualname__ = receipt_owner.__name__
+    receipt_owner.__module__ = module
+
     class CodingWindowsWorkerCleanupEvidenceAuthority(
-        _CodingWindowsWorkerCleanupEvidence[_WindowsReceiptOwnerT],
+        _CodingWindowsWorkerCleanupEvidence[_CodingWindowsWorkerReceiptCustody],
     ):
         _cleanup_receipt_owner_type = receipt_owner
 
@@ -2692,4 +2700,4 @@ def bind_coding_windows_receipt_owner(
         evidence=CodingWindowsWorkerCleanupEvidenceAuthority, receipt_owner_type=receipt_owner,
     )
     receipt_owner._preparation = preparation
-    return CodingWindowsWorkerCleanupEvidenceAuthority, preparation
+    return receipt_owner, CodingWindowsWorkerCleanupEvidenceAuthority, preparation
