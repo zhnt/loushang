@@ -843,8 +843,8 @@ def test_hosted_goal_cold_projection_preserves_original_journals(tmp_path, monke
     from loushang.apphost.integrations.session_control import (
         read_interactive_goal_recovery,
     )
-    from loushang.coding.adapters._goal_store import goal_journal_path
     from loushang.harnesswork.integrations import goal_store
+    from loushang.harnesswork.integrations.goal_store import goal_journal_path
 
     async def scenario():
         async with _managed(tmp_path) as (_, client, _, address, hosted, adapter, session_id):

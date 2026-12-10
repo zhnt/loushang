@@ -3335,10 +3335,10 @@ def test_goal_cold_journal_close_failure_returns_original_owner(
 
     import loushang.harnesswork.integrations.goal_store as core_source_module
     from loushang.coding.adapters import _goal_work_sources as module
-    from loushang.coding.adapters._goal_store import GoalJournal
     from loushang.coding.adapters.goal import GoalWorkSourceCleanupError
     from loushang.harness.journal._directory_lease import DirectoryWriterError
     from loushang.harnesswork.goal import GoalHeader
+    from loushang.harnesswork.integrations.goal_store import GoalJournal
 
     root = tmp_path / "sessions"
     root.mkdir(mode=0o700)
@@ -3524,9 +3524,9 @@ def test_real_sdk_initial_failure_persistence_and_read_only_reopen(
 
 
 def test_goal_writer_excludes_second_product_owner_and_rejects_bad_tail(tmp_path):
-    from loushang.coding.adapters._goal_store import GoalJournal
     from loushang.harness.journal._directory_lease import DirectoryWriterError
     from loushang.harnesswork.goal import GoalHeader
+    from loushang.harnesswork.integrations.goal_store import GoalJournal
 
     root = tmp_path.resolve()
     header = GoalHeader("s", "s", "test")

@@ -10,7 +10,6 @@ import pytest
 
 from loushang.coding.adapters._goal_planning_response import verify_response
 from loushang.coding.adapters._goal_proposal import ProposalRejected
-from loushang.coding.adapters._goal_store import GoalJournal, goal_journal_path
 from loushang.harness.conversation.jsonl_codec import ConversationJsonlRecordCodec
 from loushang.harness.transcript.codecs import create_agent_transcript_payload_registry
 from loushang.harness.transcript.model_input import rebuild_model_input
@@ -24,6 +23,7 @@ from loushang.harnesswork.goal.records import (
     encode_record,
     replay,
 )
+from loushang.harnesswork.integrations.goal_store import GoalJournal, goal_journal_path
 
 FIXTURES = Path(__file__).parent / "fixtures" / "goal_refactor_v1"
 

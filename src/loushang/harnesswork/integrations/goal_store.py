@@ -291,8 +291,6 @@ class GoalWorkSourceCleanupError(GoalError):
 
 
 for _legacy_goal_member, _legacy_goal_module in (
-    (GoalJournal, "loushang.coding.adapters._goal_store"),
-    (open_goal_transcript_reader, "loushang.coding.adapters._goal_store"),
     (GoalWorkSourceView, "loushang.coding.adapters._goal_work_sources"),
     (GoalWorkSourceCleanupError, "loushang.coding.adapters._goal_work_sources"),
 ):

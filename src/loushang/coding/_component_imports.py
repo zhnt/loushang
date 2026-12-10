@@ -60,15 +60,6 @@ def install() -> SdkModuleImports:
                 compatibility_names=("CODING_WORKSPACE_PLUGIN_MANAGEMENT", "CodingPluginLifecycleStateLayout",
                                      "resolve_coding_plugin_lifecycle_state_layout"),
             ),
-            "loushang.coding.adapters._goal_store": SdkModuleFacade.from_owner(
-                "Compatibility imports for the shared Goal store.",
-                "loushang.harnesswork.integrations.goal_store",
-                ("_GOAL_STORE_OWNER_ID", "GoalJournal", "goal_journal_path",
-                 "is_goal_journal_filename", "open_goal_transcript_reader"),
-                exports=("GoalJournal", "goal_journal_path", "is_goal_journal_filename",
-                         "open_goal_transcript_reader"),
-                postponed_annotations=True,
-            ),
             "loushang.coding.session.continuity": SdkModuleFacade.from_owner(
                 "Coding SDK names for Harness Continuity.",
                 "loushang.harness.session._coding_continuity_lifetime",
