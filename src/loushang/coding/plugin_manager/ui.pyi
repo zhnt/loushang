@@ -1,5 +1,3 @@
-"""Compatibility imports for the local Plugin terminal commands."""
-
 from loushang.harness.cli._coding_plugin_management import (
     CodingPluginUiCommandClient as CodingPluginUiCommandClient,
 )

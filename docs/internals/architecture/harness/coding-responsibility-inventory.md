@@ -463,14 +463,14 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [plugin_dependency_grants.py](../../../../src/loushang/coding/composition/dependency_grants.py) | C01 | 98 | K | C01 启动、Plugin 与资源装配 | 2a98643f66b4 | 106 | 08d6d2e724ea |
 | [plugin_enablement_compatibility.py](../../../../src/loushang/harness/package_product/_coding_plugin_enablement.py) | C01 | 317 | K/R | A173完整兼容cache/issuer/逐请求发布authority归Config；Code保领域capture/guard及薄profile | c4be279ad128 | 159 | d5e87bc8d497 |
 | [plugin_local_discovery.py](../../../../src/loushang/coding/plugin_manager/local_discovery.py) | C01 | 669 | M | C01 启动、Plugin 与资源装配 | 6d30b2520bb1 | 559 | 6edcff87f3de |
-| [plugin_management_cli.py](../../../../src/loushang/coding/plugin_manager/binding.py) | C06 | 282 | R/M | C06 其余根目录入口与策略 | b59458d089c7 | 282 | b59458d089c7 |
+| [plugin_management_cli.py](../../../../src/loushang/harness/cli/_coding_plugin_management.py) | C06 | 282 | R/M | C06 其余根目录入口与策略 | b59458d089c7 | 282 | b59458d089c7 |
 | [plugin_management_command_rpc.py](../../../../src/loushang/harness/plugin_management/desired_command.py) | C06 | 92 | R/M | C06 其余根目录入口与策略 | a07e5767300a | 92 | a07e5767300a |
 | [plugin_management_command_sdk.py](../../../../src/loushang/harness/cli/_coding_plugin_management.py) | C06 | 226 | R/M | C06 其余根目录入口与策略 | fbcec2b38b99 | 218 | f9cfa07ef953 |
 | [plugin_management_explanation.py](../../../../src/loushang/coding/plugin_manager/explanation.py) | C06 | 125 | R/M | C06 其余根目录入口与策略 | e9f5874f1930 | 125 | e9f5874f1930 |
 | [plugin_management_preview.py](../../../../src/loushang/coding/plugin_manager/preview.py) | C06 | 239 | R/M | C06 其余根目录入口与策略 | f84e343151a7 | 239 | f84e343151a7 |
 | [plugin_management_read_sdk.py](../../../../src/loushang/coding/plugin_manager/read_sdk.py) | C06 | 283 | R/M | C06 其余根目录入口与策略 | 6cb1deeb3501 | 275 | 74464232eec0 |
 | [plugin_management_rpc_scope.py](../../../../src/loushang/coding/plugin_manager/rpc_scope.py) | C06 | 132 | R/M | C06 其余根目录入口与策略 | 2e73c9317ce5 | 132 | 2e73c9317ce5 |
-| [plugin_management_ui.py](../../../../src/loushang/coding/plugin_manager/ui.py) | C06 | 292 | R/M | C06 其余根目录入口与策略 | d884a1817b7a | 292 | d884a1817b7a |
+| [plugin_management_ui.py](../../../../src/loushang/harness/cli/_coding_plugin_management.py) | C06 | 292 | R/M | C06 其余根目录入口与策略 | d884a1817b7a | 292 | d884a1817b7a |
 | [plugin_operation_guidance.py](../../../../src/loushang/coding/plugin_manager/operation_guidance.py) | C06 | 67 | R/M | C06 其余根目录入口与策略 | b4705c93566c | 67 | b4705c93566c |
 | [plugin_support_status.py](../../../../src/loushang/coding/plugin_manager/support_status.py) | C06 | 330 | R/M | C06 其余根目录入口与策略 | 21ef1ee7edbc | 330 | 21ef1ee7edbc |
 | [presentation/__init__.py](../../../../src/loushang/coding/presentation/__init__.py) | C23 | 1 | R/K | C23 呈现适配 | 8f7042fea533 | 1 | 8f7042fea533 |

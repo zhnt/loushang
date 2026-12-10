@@ -12852,7 +12852,7 @@ workspace guard. For CLI Desired State recovery it resolves the workspace
 layout, checks the fence, and replays only the original CLI authority.
 Coding still supplies its scope, actor, policy, and backup retention reader.
 [Harness management entry](../../../../src/loushang/harness/cli/plugin_management.py)
-[Coding CLI identity and repair binding](../../../../src/loushang/coding/plugin_manager/binding.py)
+[Coding CLI identity and repair binding](../../../../src/loushang/harness/cli/_coding_plugin_management.py)
 [Fenced Product application](../../../../src/loushang/harness/package_product/_application_runtime.py)
 
 Seven old forwards for management-port construction, operation explanation,

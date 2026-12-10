@@ -35,6 +35,20 @@ def install() -> SdkModuleImports:
         source_aliases=_SOURCE_ALIASES,
         bootstrap_marker="_coding_import_bootstrap",
         facades={
+            "loushang.coding.plugin_manager.binding": SdkModuleFacade.with_compatibility_imports(
+                "Compatibility exports for Coding Plugin management bindings.",
+                (
+                    ("loushang.harness.cli._coding_plugin_management", (), ("CODING_WORKSPACE_PLUGIN_MANAGEMENT",)),
+                    ("loushang.harness.plugin_management.configured_sources",
+                     ("CodingConfiguredPluginSourceProjection", "CodingConfiguredPluginSourceSettingsPort",
+                      "CodingPluginManagementCliError"), ()),
+                ),
+            ),
+            "loushang.coding.plugin_manager.ui": SdkModuleFacade.from_owner(
+                "Compatibility imports for the local Plugin terminal commands.",
+                "loushang.harness.cli._coding_plugin_management",
+                ("execute_coding_plugin_management_ui_command",), compatibility_names=("CodingPluginUiCommandClient",),
+            ),
             "loushang.coding.plugin_manager.command_sdk": SdkModuleFacade.from_owner(
                 "Coding SDK names for the fenced Plugin command client.",
                 "loushang.harness.cli._coding_plugin_management",
