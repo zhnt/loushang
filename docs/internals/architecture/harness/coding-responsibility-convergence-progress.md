@@ -1,5 +1,17 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Worker 清理、Provisioning 和激活状态入口收敛
+
+Linux 清理证据和 Windows Provisioning 调用直接使用原 Harness Package
+Product 所有者。两平台激活状态的调用分别切换到现有 CAS 存储。
+六条旧 Python 导入退出，当前六个符号已通过 pickle 往返。以旧模块身份
+保存的 pickle 会受影响。Worker 状态记录、锁、回执及存储执行沿用原实现。
+
+清理与 Provisioning 的相同定向组迁前、迁后各 3 项通过。激活状态迁后
+选择 1 项通过、1 项跳过，Windows 原生验证由现有远端路线执行。
+相对 `92eecad7a`，Coding 净减 33 行，Harness 净减 32 行，
+生产 Python 净减 65 行。候选 Coding 归属为 16,523 行。
+
 ## 普通屏与历史屏共用动作宿主
 
 普通屏的 `run_coding_tui` 和历史屏的 `build_coding_resume_history_screen`
