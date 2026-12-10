@@ -25,7 +25,7 @@ if TYPE_CHECKING:
         CliSessionContext,
     )
     from loushang.harness.cli.turns import CliDomainPreparedTurn
-    from loushang.harness.diagnostics import ProblemSourceResolver
+    from loushang.harness.diagnostics.observability_runtime import ProblemSourceResolver
     from loushang.harnesswork.integrations.session import _OpenPromptWork
 
 
