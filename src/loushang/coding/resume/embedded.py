@@ -26,7 +26,6 @@ from loushang.harness.approval import InteractiveApprovalResolver
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.session._coding_resume_history import (
     CodingResumeHistoryPreview,
-    CodingResumeRecentPage,
 )
 from loushang.harness.session.approval_interaction import (
     _RootResumeApprovalPresentation,
@@ -38,15 +37,6 @@ from loushang.harnesstui.conversation.agent_binding import (
     agent_image_parts_from_prompt_attachments,
 )
 from loushang.harnesstui.conversation.control import ConversationTextAction
-
-
-@dataclass(slots=True)
-class EmbeddedResumeStartup:
-    """History-first CLI state retained before an executable Session exists."""
-
-    target: str | Path
-    history: CodingResumeHistoryPreview | CodingResumeRecentPage
-    model: Model | ModelSelection | None = None
 
 
 @dataclass(slots=True)
@@ -122,5 +112,4 @@ class EmbeddedResumeInputCoordinator:
 __all__ = [
     "EmbeddedResumeApprovalInteraction",
     "EmbeddedResumeInputCoordinator",
-    "EmbeddedResumeStartup",
 ]
