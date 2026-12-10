@@ -54,6 +54,18 @@ Calculator、Repository Goal、Method 共 68 项原入口回归通过。尝试�
 累计相对 `a03707f53` 的候选 Coding −167，生产 Python 系统 −53。
 候选 Coding 归属 16,760 行，距 10,000 行尚有 6,760 行。
 
+## Session 启动与 SDK 使用同一工作区服务审计
+
+普通 Session 启动配置与 Coding SDK 的手动审计都调用原 Harness Session
+`cwd_audit`。Harness 负责把设置目录和资源包解析为同一套路径输入，
+再调用原校验，启动链继续由原端口记录诊断。Coding 保留 SDK 签名。
+迁前、迁后同组各 15 项通过，Harness 两个生产源定向类型检查通过。
+前一片 CLI 冷启动及架构定向共 34 项通过。
+
+本片 Coding −7、Harness +11、生产 Python 净增 4 行。
+累计候选较 `a03707f53` 的 Coding 减少 174 行，生产 Python 净减 49 行。
+候选归属 16,753 行，距 10,000 行尚有 6,753 行。
+
 ## Hosted Goal、命令宿主与 Worker 查询交付候选
 
 本轮以合并后的 `463c571b4` 为批次基线。已推送候选 `ffe5e82e2`
