@@ -177,6 +177,7 @@ class RepositoryDomain(RepositoryCloseoutPolicy):
     """Coding vocabulary and Method bindings for repository Work."""
 
     _repository_domain = "coding"
+    _repository_repair_heading = "Implement the admitted action.\n"
     _repository_phase_budget = _CLOSEOUT_BUDGET
     _repository_review = REPOSITORY_REVIEW
     _read_repository_blob = staticmethod(read)
@@ -197,65 +198,33 @@ class RepositoryDomain(RepositoryCloseoutPolicy):
 
         return observe_delegation(self, batch, run, reports)
 
-    def _repository_repair_prompt(self, proposal, evidence):
-        return (
-            "Implement the admitted action.\n"
-            + canonical(
-                {
-                    "proposal": proposal.data(),
-                    "material": self.task.material(),
-                    "evidence": evidence,
-                    **(self.allowance.model_budget() if self.allowance is not None else {}),
-                }
-            )
-        )
-
-    def planning_material(self, snapshot):
-        material = {
-            "acceptance": self.task.config["requirements"],
-            "allowed_files": self.task.allowed,
-            "inspect_files": self.task.config["inspect_files"],
-            # Persist guidance in new inputs: changing prompt() would invalidate
-            # provenance checks that reconstruct prompts for historical batches.
-            "response_guidance": (
-                "Return a compact, complete JSON object with all required keys. "
-                "Use at most one short sentence each for rationale and change_reason; "
-                "use an empty change_reason when the route has not changed. "
-                "Do not repeat requirements, file contents or implementation code. "
-                "Keep remaining_route short; one selected action is sufficient "
-                "when no later action needs to be proposed. "
-                "evidence_refs may contain only exact id values from the top-level "
-                "evidence array in this input. If that array is empty, return "
-                "evidence_refs: []. The Trusted planning operation and input sha256 "
-                "identify this request, not evidence; never cite them as evidence. "
-                "requirement_ids identify requirements, and expected_evidence names "
-                "future outputs; neither supplies evidence_refs."
-            ),
-        }
-        if "inspect_intents" in self.limits:
-            material["host_closeout"] = {
-                "model_actions": ["inspect", "implement", "stop"],
-                "work_routes": [
-                    ["planning", "repair", "verification", "review"],
-                    [
-                        "planning",
-                        "inspect",
-                        "planning",
-                        "repair",
-                        "verification",
-                        "review",
-                    ],
-                ],
-                "instruction": "Work routes describe phases, not proposal action names. Use only model_actions in next_action and remaining_route. Phase slots also require sufficient total remaining Work/command budget; listed routes are not execution grants. Inspect only if needed and affordable; implementation receives the full allowed source. After one implement Work, the host selects full verification and independent review.",
-            }
-        return material
-
 
 class RepositoryPolicy(RepositoryBatchPlanningPolicy, BatchPlanningPolicy, RepositoryDomain):
     limits = LIMITS
     parse_proposal = staticmethod(parse_repository_proposal)
     make_prompt = staticmethod(prompt)
-    planning_material = RepositoryDomain.planning_material
+    # This text is stored in new inputs so older proofs can still replay.
+    _repository_response_guidance = (
+        "Return a compact, complete JSON object with all required keys. "
+        "Use at most one short sentence each for rationale and change_reason; "
+        "use an empty change_reason when the route has not changed. "
+        "Do not repeat requirements, file contents or implementation code. "
+        "Keep remaining_route short; one selected action is sufficient "
+        "when no later action needs to be proposed. "
+        "evidence_refs may contain only exact id values from the top-level "
+        "evidence array in this input. If that array is empty, return "
+        "evidence_refs: []. The Trusted planning operation and input sha256 "
+        "identify this request, not evidence; never cite them as evidence. "
+        "requirement_ids identify requirements, and expected_evidence names "
+        "future outputs; neither supplies evidence_refs."
+    )
+    _repository_closeout_instruction = (
+        "Work routes describe phases, not proposal action names. Use only model_actions "
+        "in next_action and remaining_route. Phase slots also require sufficient total "
+        "remaining Work/command budget; listed routes are not execution grants. Inspect "
+        "only if needed and affordable; implementation receives the full allowed source. "
+        "After one implement Work, the host selects full verification and independent review."
+    )
 
 
 class _RepositoryGoal(_RepositoryGoalLifetime, CodingGoal):

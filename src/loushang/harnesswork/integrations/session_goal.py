@@ -930,6 +930,7 @@ class RepositoryCloseoutPolicy:
     _repository_review: ClassVar[TrustedReviewRecord]
     _read_repository_blob: Callable[[SessionBlobStore, object], bytes]
     _repository_domain: ClassVar[str]
+    _repository_repair_heading: ClassVar[str]
     _prepare_recorded_repository_method: Callable[
         [Path, Path, Callable[[], str]], Sequence[PreparedSessionWorkTurn]
     ]
@@ -1032,6 +1033,16 @@ class RepositoryCloseoutPolicy:
             task_path.parent / "method.json", workspace, make_prompt,
         )
         return cls.project_repair_turn(turns)
+
+    def _repository_repair_prompt(self, proposal, evidence):
+        return self._repository_repair_heading + canonical(
+            {
+                "proposal": proposal.data(),
+                "material": self.task.material(),
+                "evidence": evidence,
+                **(self.allowance.model_budget() if self.allowance is not None else {}),
+            }
+        )
 
     def _implementation(self, basis, proposal, snapshot, source, tests, code, evidence):
         action = proposal.action

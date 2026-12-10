@@ -823,10 +823,31 @@ class RepositoryGoalProfile:
 class RepositoryBatchPlanningPolicy(SessionBatchPlanningPolicy):
     """Reserve and consume the repository closeout phases before model planning."""
 
+    _repository_response_guidance: str
+    _repository_closeout_instruction: str
+
     _observations = SessionBatchPlanningPolicy._project_observations
     _planning_call_failure = RepositoryCloseoutPolicy._planning_call_failure
     _observation_runs = RepositoryCloseoutPolicy._observation_runs
     _observed_work = RepositoryCloseoutPolicy._observed_work
+
+    def planning_material(self, snapshot):
+        material = {
+            "acceptance": self.task.config["requirements"],
+            "allowed_files": self.task.allowed,
+            "inspect_files": self.task.config["inspect_files"],
+            "response_guidance": self._repository_response_guidance,
+        }
+        if "inspect_intents" in self.limits:
+            material["host_closeout"] = {
+                "model_actions": ["inspect", "implement", "stop"],
+                "work_routes": [
+                    ["planning", "repair", "verification", "review"],
+                    ["planning", "inspect", "planning", "repair", "verification", "review"],
+                ],
+                "instruction": self._repository_closeout_instruction,
+            }
+        return material
 
     def _planning_remaining(self, basis, batches):
         remaining = super()._planning_remaining(basis, batches)
