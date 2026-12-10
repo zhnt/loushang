@@ -217,9 +217,7 @@ if TYPE_CHECKING:
     from loushang.coding.package.product_worker_session_composition import (
         CodingProductWorkerOrdinarySessionBinding,
     )
-    from loushang.coding.package.product_worker_turn_tool import (
-        CodingWorkerTurnToolBinding,
-    )
+    from loushang.harness.session.agent_product import WorkerSymbolQueryToolExecution
 
 
 AgentFactory = Callable[..., Agent]
@@ -350,12 +348,25 @@ def _load_worker_preparer() -> _OrdinaryWorkerPreparer[
     return _ORDINARY_WORKER.prepare
 
 
-def _make_worker_tool(plugin_id: str) -> CodingWorkerTurnToolBinding:
-    from loushang.coding.package.product_worker_turn_tool import (
-        CodingWorkerTurnToolBinding,
+def _make_worker_tool(plugin_id: str) -> WorkerSymbolQueryToolExecution:
+    from loushang.coding.package.product_worker_query_consumer import (
+        _CODING_WORKER_QUERY_PROFILE,
     )
+    from loushang.coding.package.worker_tool_identity import (
+        CODING_WORKER_QUERY_TOOL_NAME,
+    )
+    from loushang.harness.session.agent_product import WorkerSymbolQueryToolExecution
 
-    return CodingWorkerTurnToolBinding(plugin_id)
+    return WorkerSymbolQueryToolExecution(
+        plugin_id,
+        product_label="Coding",
+        name=CODING_WORKER_QUERY_TOOL_NAME,
+        description=(
+            "Query one symbol through the explicitly selected read-only "
+            "Coding Worker Provider."
+        ),
+        query_profile=_CODING_WORKER_QUERY_PROFILE,
+    )
 
 
 _WORKSPACE_SESSION = CatalogWorkspaceSessionProfile(

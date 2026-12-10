@@ -139,6 +139,7 @@ from loushang.coding.composition.base_product import (
     extend_coding_base_product_data_resources,
 )
 from loushang.coding.composition.bootstrap import (
+    _make_worker_tool,
     create_agent_session,
     create_agent_session_runtime,
     create_services,
@@ -180,10 +181,7 @@ from loushang.coding.package.product_worker_session_composition import (
     prepare_coding_product_worker_session_inputs,
     validate_coding_product_worker_ordinary_session_inputs,
 )
-from loushang.coding.package.product_worker_turn_tool import (
-    CODING_WORKER_QUERY_TOOL_NAME,
-    CodingWorkerTurnToolBinding,
-)
+from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOOL_NAME
 from loushang.coding.resources.catalog import (
     build_coding_initial_resource_catalog_adapter,
 )
@@ -4003,7 +4001,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                 )
                                 with pytest.raises(ValueError, match="reserved for the Product owner"):
                                     direct_session.register_runtime_tools(
-                                        [CodingWorkerTurnToolBinding(_PLUGIN).definition()]
+                                        [_make_worker_tool(_PLUGIN).definition()]
                                     )
                                 await direct_session.prepare_model_call_runtime()
                                 assert await direct_session.query_worker_symbol(

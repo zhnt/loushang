@@ -8,11 +8,8 @@ import pytest
 from loushang.ai.types import ToolCall
 from loushang.coding.cli.application import default_runtime_builder
 from loushang.coding.cli.args import parse_args
-from loushang.coding.composition.bootstrap import create_services
-from loushang.coding.package.product_worker_turn_tool import (
-    CODING_WORKER_QUERY_TOOL_NAME,
-    CodingWorkerTurnToolBinding,
-)
+from loushang.coding.composition.bootstrap import _make_worker_tool, create_services
+from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOOL_NAME
 from loushang.harness.tools.execution import DirectToolContext
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 
@@ -26,7 +23,7 @@ def test_worker_turn_tool_uses_only_bound_read_only_query() -> None:
             self.symbols.append(symbol)
             return "Review symbol"
 
-    binding = CodingWorkerTurnToolBinding("reviewworker")
+    binding = _make_worker_tool("reviewworker")
     assert binding.definition().name == CODING_WORKER_QUERY_TOOL_NAME
     context = DirectToolContext(tool_call_id="query-1")
 

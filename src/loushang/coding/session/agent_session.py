@@ -137,9 +137,7 @@ if TYPE_CHECKING:
     from loushang.coding.package.product_worker_session_composition import (
         CodingProductWorkerOrdinarySessionBinding,
     )
-    from loushang.coding.package.product_worker_turn_tool import (
-        CodingWorkerTurnToolBinding,
-    )
+    from loushang.harness.session.agent_product import WorkerSymbolQueryToolExecution
 
 SessionEventListener = Callable[[AgentSessionEvent], Awaitable[None] | None]
 # project_runtime_event_to_session_event remains an external migration label.
@@ -218,7 +216,7 @@ class AgentSession(
         _catalog_plugin_inputs: CatalogPreparedSessionPlugins[
             CodingBasePluginAssembly, CodingCapabilityPluginCompositionAssembly,
             CodingBasePluginSessionAssembly, CodingBaseProductSessionAssembly,
-            CodingProductWorkerOrdinarySessionBinding, CodingWorkerTurnToolBinding,
+            CodingProductWorkerOrdinarySessionBinding, WorkerSymbolQueryToolExecution,
             CodingExternalDataProductCompilation,
         ] | None = None,
         **construction_options: Unpack[PreparedAgentSessionOptions],

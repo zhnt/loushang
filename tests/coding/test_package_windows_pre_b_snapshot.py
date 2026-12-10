@@ -228,12 +228,10 @@ from loushang.coding.package.product_worker_receipt import CodingWorkerReceiptEr
 from loushang.coding.package.product_worker_session_composition import (
     _CODING_BASE_POLICY,
 )
-from loushang.coding.package.product_worker_turn_tool import (
-    CODING_WORKER_QUERY_TOOL_NAME,
-)
 from loushang.coding.package.product_worker_windows_receipt import (
     CodingWindowsWorkerProductReceiptOwner,
 )
+from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOOL_NAME
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.config.agent import SettingsManager

@@ -10,7 +10,6 @@ NAMES = frozenset(
         "product_worker_query_consumer",
         "product_worker_receipt",
         "product_worker_session_composition",
-        "product_worker_turn_tool",
         "product_worker_windows_receipt",
     )
 )

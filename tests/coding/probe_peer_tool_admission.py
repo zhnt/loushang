@@ -12,9 +12,7 @@ from loushang.harness.tools.authoring import direct_tool
 def test_peer_tool_admission_preflights_batch_and_extension_registration(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.coding import SessionManager
-    from loushang.coding.package.product_worker_turn_tool import (
-        CodingWorkerTurnToolBinding,
-    )
+    from loushang.coding.composition.bootstrap import _make_worker_tool
     from loushang.coding.session import AgentSession
     from loushang.harness.runtime.registration import RegistrationOwner
     from loushang.harness.tools.core import tool
@@ -34,7 +32,7 @@ def test_peer_tool_admission_preflights_batch_and_extension_registration(tmp_pat
         active_tool_names=[],
     )
     allowed = direct_tool(peer_tool)
-    reserved = CodingWorkerTurnToolBinding("testworker").definition()
+    reserved = _make_worker_tool("testworker").definition()
     with pytest.raises(ValueError, match="reserved for the Product owner"):
         session.register_runtime_tools(iter((allowed, reserved)), activate=True)
     assert registry.list_definitions() == []

@@ -337,14 +337,23 @@ class _WorkerSymbolQuery(Protocol):
 class WorkerSymbolQueryToolExecution:
     """Execute a selected Worker Tool exclusively through its bound Session."""
 
-    __slots__ = ("_session",)
-    plugin_id: str
-    _session: _WorkerQuerySession | None
-    _product_label: ClassVar[str]
-    _name: ClassVar[str]
-    _description: ClassVar[str]
+    __slots__ = ("plugin_id", "_session", "_product_label", "_name", "_description", "_query_profile")
 
-    _query_profile: ClassVar[WorkerSymbolQueryProfile]
+    def __init__(
+        self,
+        plugin_id: str,
+        *,
+        product_label: str,
+        name: str,
+        description: str,
+        query_profile: WorkerSymbolQueryProfile,
+    ) -> None:
+        self.plugin_id = plugin_id
+        self._session: _WorkerQuerySession | None = None
+        self._product_label = product_label
+        self._name = name
+        self._description = description
+        self._query_profile = query_profile
 
     def bind_session(self, session: _WorkerQuerySession) -> None:
         if self._session is not None:
