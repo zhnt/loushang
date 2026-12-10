@@ -1,5 +1,15 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Hosted 固定 Method 与记录重放
+
+原公开 Hosted Method 入口仍由 AppHost 冻结描述符并约束 Work 回合，
+固定描述符的选择、编译和回合准备统一进入 Method 的
+`MethodDomainRuntime.prepare_fixed_turns`。已记录 Method 的重放也走该入口。
+旧固定加载器和 Coding 的回合准备执行体退出，Coding 保留领域 Profile
+和配置类型。此次 Coding 减 14 行，AppHost 减 10 行，Method 增 6 行，
+生产 Python 净减 18 行。迁前 16 项 Hosted Method 通过；迁后同组、
+Method 和架构共 82 项通过，另有定向类型和生成依赖校验通过。
+
 ## 候选 `6152eb4db` 的验收状态
 
 Coding 目录内有 14,590 行，既有目录外归属口径另计 775 行，合计
