@@ -9,11 +9,9 @@ from typing import TYPE_CHECKING, Literal, Protocol
 
 from loushang.apphost import (
     AdmissionGenerationSourceV1,  # noqa: F401 (foreground request annotation)
-    AppHostRuntimeV1,
     AppHostShutdownBudgetV1,  # noqa: F401 (foreground request annotation)
     ProductCandidateValidatorV1,  # noqa: F401 (foreground request annotation)
     SessionBindingKeyV1,
-    SessionIdentityCatalogPortV1,
 )
 from loushang.apphost import (
     OpenedProductCandidateV1 as OpenedProductCandidateV1,
@@ -50,7 +48,6 @@ from loushang.apphost.integrations.session_product import (
 from loushang.appservice import HostedSessionPortV1
 from loushang.appservice.discovery_ports import (
     HostedSessionDiscoveryBindingV1,  # noqa: F401 (foreground request annotation)
-    HostedSessionDiscoveryScopeV1,
 )
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
 from loushang.appservice.ports import HostedWorkspacePort as HostedWorkspacePort
@@ -144,9 +141,6 @@ class CodingForegroundProductFactoryV1(_ForegroundProductFactory[CodingHostedSes
     _product_id = CODING_PRODUCT_ID
     _product_label = "Coding"
 
-    def __init__(self, factory: CodingForegroundSessionFactoryV1, *, session_owner: CodingHostedSessionOwnerV1 | None = None) -> None:
-        super().__init__(factory, session_owner=session_owner)
-
 
 def _live_session_type() -> type[CodingRealHostedSessionV1]:
     from loushang.coding.hosted.session import CodingRealHostedSessionV1
@@ -190,26 +184,6 @@ class CodingAppHostHostedSessionResolverV1(
     _load_live_type = staticmethod(_live_session_type)
     _load_work = staticmethod(_load_scoped_work)
     _load_execution = staticmethod(_load_execution_publisher)
-
-    def __init__(
-        self,
-        *,
-        runtime: AppHostRuntimeV1,
-        sessions: SessionIdentityCatalogPortV1,
-        profile_id: str,
-        operation_id_factory: Callable[[], str],
-        admitted_scopes: tuple[HostedSessionDiscoveryScopeV1, ...] | None = None,
-        execution: bool = False,
-        method: CodingHostedMethodV1 | None = None,
-        goal: HostedGoalSetup | None = None,
-        managed_selection: bool = False,
-    ) -> None:
-        super().__init__(
-            runtime=runtime, sessions=sessions, profile_id=profile_id,
-            operation_id_factory=operation_id_factory, admitted_scopes=admitted_scopes,
-            managed_selection=managed_selection, execution=execution, method=method, goal=goal,
-        )
-
 
 CodingAppHostHostedSessionResolverV1._managed_resolver_type = CodingAppHostHostedSessionResolverV1
 

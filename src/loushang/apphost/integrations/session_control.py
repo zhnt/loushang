@@ -1551,11 +1551,11 @@ class _ForegroundSessionResolver(Generic[SnapshotT, EventT]):
         sessions: SessionIdentityCatalogPortV1,
         profile_id: str,
         operation_id_factory: Callable[[], str],
-        admitted_scopes: tuple[HostedSessionDiscoveryScopeV1, ...] | None,
-        managed_selection: bool,
-        execution: bool,
-        method: object,
-        goal: object,
+        admitted_scopes: tuple[HostedSessionDiscoveryScopeV1, ...] | None = None,
+        execution: bool = False,
+        method: object = None,
+        goal: object = None,
+        managed_selection: bool = False,
     ) -> None:
         from loushang.apphost.runtime import AppHostRuntimeV1
 
