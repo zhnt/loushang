@@ -1,5 +1,17 @@
 # COD-RESP-GOAL-002 执行记录
 
+## 前台本地 Mux 启动
+
+`coding.hosted.foreground` 与 `loushang-mux serve` 将前台运行和启动事实
+装配交给现有 AppHost 所有者。Coding 提供已安装命令的产品工厂。描述与
+实际启动共用已准入的 launch，命令创建仍延迟到实际启动，命名 Mux 的
+发布、停止和重启恢复继续走原生命周期。
+
+迁前 12 项通过。源码 `faa4912cb` 上组合回归 46 项通过，一项前台重启
+测试在并行检查期间触发 20 秒启动时限，单独复跑通过。Ruff 与定向
+mypy 通过。Coding 减 15 行，AppHost 增 41 行，兼容入口保留，生产
+Python 净增 26 行。候选归属 15,392 行，距目标 5,392 行。
+
 ## Hosted stdio 启动参数
 
 已安装 Hosted stdio 命令通过 AppHost 的 Coding 启动事实模块解析和准入
