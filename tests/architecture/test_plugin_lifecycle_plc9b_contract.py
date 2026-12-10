@@ -836,10 +836,10 @@ def test_plc9b_effect_inventory_freezes_owner_and_bypass_capabilities() -> None:
     documented = _documented_effect_counts()
     actual = _package_effect_scope_counts()
 
-    assert len(documented) == 145
-    assert sum(documented.values()) == 165
+    assert len(documented) == 142
+    assert sum(documented.values()) == 162
     assert actual == documented
-    assert "145 effect/capability rows\nwith 165 occurrences" in inventory
+    assert "142 effect/capability rows\nwith 162 occurrences" in inventory
     for required in (
         (
             PACKAGE_OPERATIONS,
