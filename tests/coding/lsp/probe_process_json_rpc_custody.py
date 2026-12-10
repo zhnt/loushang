@@ -13,8 +13,8 @@ from types import MappingProxyType, SimpleNamespace
 
 import pytest
 
-from loushang.coding.lsp.client import LspClient
 from loushang.harness.workspace.process import ProcessExit
+from loushang.harness.workspace.process._lsp_client import LspClient
 
 EXPECTED = (
     Path(__file__).resolve().parents[1]
