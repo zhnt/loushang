@@ -43,32 +43,5 @@ def install() -> SdkModuleImports:
                 compatibility_names=("CODING_WORKSPACE_PLUGIN_MANAGEMENT", "CodingPluginLifecycleStateLayout",
                                      "resolve_coding_plugin_lifecycle_state_layout"),
             ),
-            "loushang.coding.session.continuity": SdkModuleFacade.from_owner(
-                "Coding SDK names for Harness Continuity.",
-                "loushang.harness.session._coding_continuity_lifetime",
-                ("CODING_CONTINUITY_IMPLEMENTATION", "CODING_CONTINUITY_IMPLEMENTATION_VERSION",
-                 "CODING_CONTINUITY_PROVIDER_ID", "CODING_EXPERIENCE_ID",
-                 "CodingContinuityComposition", "CodingContinuityActivationBridge",
-                 "CodingContinuityProvider", "ConflictedContinuityTargetError",
-                 "StaleContinuityTargetError", "bind_coding_continuity",
-                 "bind_coding_plugin_continuity", "get_coding_continuity_composition",
-                 "resolve_coding_continuity_history_source", "shutdown_coding_continuity",
-                 "supports_coding_continuity_secure_staging"),
-                compatibility_names=("CodingContinuityRuntimePort", "CodingPreparedSessionOperation",
-                                     "_CodingContinuityBindingReservation"),
-            ),
-            "loushang.coding.resume.history": SdkModuleFacade.with_compatibility_imports(
-                "Compatibility imports for the historical transcript readers.",
-                (("loushang.harness.session._coding_resume_history", (
-                    "CodingResumeHeaderPreview", "CodingResumeHistoryPreview", "CodingResumeRecentPage",
-                    "MAX_CODING_RESUME_HISTORY_BYTES", "inspect_coding_resume_header",
-                    "read_coding_resume_header", "read_coding_resume_recent_page", "read_coding_resume_snapshot",
-                ), (
-                    "CodingCompositionProvenanceV1", "CodingActivationAttemptV1", "CodingRuntimeBindingV1",
-                    "CodingRuntimeBindingV2", "project_coding_activation_attempt_path_v2",
-                    "Path", "Literal", "ConversationHeader",
-                )),),
-                postponed_annotations=True,
-            ),
         },
     )

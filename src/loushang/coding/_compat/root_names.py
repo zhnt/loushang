@@ -8,7 +8,6 @@ NAMES = {
     'loushang.coding.capabilities': 'loushang.coding.composition.capabilities',
     'loushang.coding.composition_provenance': 'loushang.coding.composition.provenance',
     'loushang.coding.composition_sets': 'loushang.coding.composition.sets',
-    'loushang.coding.continuity': 'loushang.coding.session.continuity',
     'loushang.coding.continuity_bootstrap': 'loushang.coding.composition.continuity',
     'loushang.coding.hosted_bootstrap': 'loushang.coding.hosted.bootstrap',
     'loushang.coding.hosted_catalog': 'loushang.coding.hosted.catalog',
@@ -19,7 +18,6 @@ NAMES = {
     'loushang.coding.managed_process': 'loushang.coding.hosted.managed.process',
     'loushang.coding.plugin_dependency_grants': 'loushang.coding.composition.dependency_grants',
     'loushang.coding.resource_runtime': 'loushang.coding.resources.runtime',
-    'loushang.coding.resume_history': 'loushang.coding.resume.history',
     'loushang.coding.session_manager': 'loushang.coding.session.manager',
     'loushang.coding.tool_pack': 'loushang.coding.resources.tool_pack',
 }
@@ -122,6 +120,10 @@ ALIASES = {
         for name, target in routes.items()
         for separator in (".", "_")
     },
+    'loushang.coding.continuity': 'loushang.harness.session._coding_continuity_lifetime',
+    'loushang.coding.session.continuity': 'loushang.harness.session._coding_continuity_lifetime',
+    'loushang.coding.resume_history': 'loushang.harness.session._coding_resume_history',
+    'loushang.coding.resume.history': 'loushang.harness.session._coding_resume_history',
     'loushang.coding.plugin_manager.enablement_compatibility': 'loushang.harness.package_product._coding_plugin_enablement',
     'loushang.coding.plugin_enablement_compatibility': 'loushang.harness.package_product._coding_plugin_enablement',
     'loushang.coding.apphost_product': 'loushang.apphost.integrations._coding_explicit_product',
