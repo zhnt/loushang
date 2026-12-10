@@ -1351,11 +1351,11 @@ def validate_recovery_seed(root, scope_name, *, opaque_input=False):
     """
     from loushang.ai.types import UserMessage
     from loushang.apphost import SessionCreateRequestV1
-    from loushang.appservice.continuity import decode_application_continuity_record
-    from loushang.coding.hosted.catalog import (
+    from loushang.apphost.integrations._coding_hosted_identity import (
         _HOSTED_IDENTITY,
         CODING_HOSTED_COMPATIBILITY_ID,
     )
+    from loushang.appservice.continuity import decode_application_continuity_record
     from loushang.harness.conversation.stores.file import (
         _build_store_head,
         _encode_store_head,
