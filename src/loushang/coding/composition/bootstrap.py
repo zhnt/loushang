@@ -694,7 +694,7 @@ _create_agent_session: Callable[..., AgentSession] = partial(
         ),
         prepare_managed=partial(
             prepare_managed_plugins,
-            prepare_primary=prepare_managed_coding_base_plugin_assembly,
+            prepare_primary=lambda *args, **kwargs: prepare_managed_coding_base_plugin_assembly(*args, **kwargs),
         ),
         capability_startup=CatalogCapabilityStartup(
             temporary_prefix="loushang-coding-",
