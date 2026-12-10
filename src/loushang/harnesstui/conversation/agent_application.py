@@ -161,6 +161,9 @@ from loushang.tui.transcript import DisplayRecord
 
 if TYPE_CHECKING:
     from loushang.harness.session import AgentProductSession
+    from loushang.harness.session.transcript_lifecycle import (
+        ResolvedDiscoveredSessionFile,
+    )
     from loushang.harness.transcript.types import AgentTranscriptRecord
 
 Cleanup = Callable[[], None]
@@ -1348,6 +1351,8 @@ class _ResumeRuntime(Protocol[_HistoryCo]):
     @property
     def current_session(self) -> AgentProductSession | None: ...
 
+    def resolve_discovered_session_source(self, session_ref: str | Path) -> ResolvedDiscoveredSessionFile: ...
+
     async def dispose_session_runtime(self) -> None: ...
 
     async def preview_resume_history(self, session_id: str | Path) -> _HistoryCo: ...
@@ -1377,8 +1382,6 @@ def resume_recovery_message(status: str, *, saved_input: bool) -> str:
 class ResumeHistoryActions(Generic[_PreparedT, _HistoryT, _QueryT]):
     """Own display transition and cleanup around a Product's native Resume."""
 
-    _live: ConversationActionHost
-
     def __init__(
         self,
         *,
@@ -1392,6 +1395,7 @@ class ResumeHistoryActions(Generic[_PreparedT, _HistoryT, _QueryT]):
         observe_outcome: Callable[[_HistoryT, _QueryT], _ResumeOutcome],
         stderr: TextIO,
         events: RebindableEventSource,
+        build_live: Callable[[], ConversationActionHost],
     ) -> None:
         self._runtime = runtime
         self._target = target
@@ -1416,6 +1420,7 @@ class ResumeHistoryActions(Generic[_PreparedT, _HistoryT, _QueryT]):
             stderr=stderr,
             traceback_policy=ConversationTracebackPolicy(False),
         )
+        self._live = build_live()
 
     def _can_prepare_input(self) -> bool:
         if self._history is None:
@@ -1607,15 +1612,50 @@ class ResumeHistoryActions(Generic[_PreparedT, _HistoryT, _QueryT]):
             self._task.cancel()
 
 
+class _RecentResumeRecords(Protocol):
+    @property
+    def records(self) -> tuple[AgentTranscriptRecord, ...]: ...
+
+
 def prepare_resume_history_screen(
     *,
+    runtime: _ResumeRuntime[_HistoryT],
+    session_ref: str | Path,
+    history: _HistoryT | _RecentResumeRecords,
+    history_type: type[_HistoryT],
+    query_type: type[_QueryT],
+    observe_outcome: Callable[[_HistoryT, _QueryT], _ResumeOutcome],
     app: ScreenConversationApp,
-    actions: ResumeHistoryActions[_PreparedT, _HistoryT, _QueryT],
+    prepare_input: Callable[
+        [ConversationTextAction, Callable[[_QueryT], None]], Awaitable[_PreparedT]
+    ] | None,
     surface: PreparedScreenSurfacePort,
-    events: RebindableEventSource,
+    stderr: TextIO,
     profile: ConversationScreenRunProfile,
     approval_interaction: SessionApprovalInteractionPort | None,
+    build_live: Callable[[], ConversationActionHost],
+    selected_session_error: str,
 ) -> PreparedScreenConversationRun:
+    """Prepare one history-to-live transition on an unselected application runtime."""
+
+    if runtime.current_session is not None:
+        raise ValueError(selected_session_error)
+    target = runtime.resolve_discovered_session_source(session_ref).path
+    events = RebindableEventSource(None)
+    actions = ResumeHistoryActions(
+        runtime=runtime,
+        target=target,
+        history=history if isinstance(history, history_type) else None,
+        recent_records=history.records,
+        app=app,
+        prepare_input=prepare_input,
+        query_type=query_type,
+        observe_outcome=observe_outcome,
+        stderr=stderr,
+        events=events,
+        build_live=build_live,
+    )
+
     def bind() -> Callable[[], None]:
         approval_cleanup = bind_agent_screen_approval_presenter(
             approval_interaction,
