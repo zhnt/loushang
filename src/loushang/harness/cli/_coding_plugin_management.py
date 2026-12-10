@@ -46,7 +46,6 @@ CODING_CLI_MANAGEMENT_POLICY_REVISION = "coding-plugin-management-cli-v1"
 
 _coding_cli_profile = partial(
     PluginManagementCliProfile,
-    PluginTerminalCommandClient,
     product_id="coding",
     installation_scope="workspace",
     actor_id=CODING_CLI_MANAGEMENT_ACTOR_ID,
