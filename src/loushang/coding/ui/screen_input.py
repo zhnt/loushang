@@ -1,8 +1,13 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from functools import partial
 
 from loushang.foundation.observability import get_log
+from loushang.harness.diagnostics.observability_runtime import (
+    log_runtime_sweep,
+    runtime_scope_log_context,
+)
 from loushang.harnesstui.conversation.host import (
     ConversationScreenRunProfile,
     ConversationScreenRuntimeProfile,
@@ -45,7 +50,8 @@ build_screen_input_router = bind_clipboard_image_input_router(
 
 
 _RUNTIME_PROFILE = ConversationScreenRuntimeProfile.with_clipboard_input(
-    policy=_SCREEN_INPUT_POLICY, logger=log,
+    policy=_SCREEN_INPUT_POLICY, observe_sweep=partial(log_runtime_sweep, log),
+    context_factory=runtime_scope_log_context,
 )
 build_runtime_screen_input_router = _RUNTIME_PROFILE.input_router_factory
 

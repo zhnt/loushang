@@ -65,7 +65,7 @@ from loushang.coding.diagnostics.profile import (
     format_coding_runtime_identity_text,
 )
 from loushang.coding.domain import (
-    CODING_METHOD_DOMAIN_PROFILE,
+    CodingDomainApp,
 )
 from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
 from loushang.coding.package.worker_tool_identity import (
@@ -122,10 +122,14 @@ from loushang.harness.cli.agent_args import (
     prepare_agent_cli_runtime_options as prepare_agent_cli_runtime_options,
 )
 from loushang.harness.cli.agent_host import (
+    PreparedAgentCliHostInput,
     bind_agent_cli_entry_host,
     bind_agent_cli_operation_host,
 )
 from loushang.harness.cli.application import (
+    AgentCliApplicationState,
+    CliPhaseResult,
+    CliSessionContext,
     bind_cli_argument_preflight,
     build_agent_cli_runtime,
     run_agent_cli_continuity_bootstrap,
@@ -172,7 +176,9 @@ from loushang.harnesswork.integrations.session import (
 from loushang.method import (
     MethodCompiler,
     MethodContext,
+    MethodDomainRequest,
     MethodLoader,
+    resolve_method_policy,
 )
 
 
@@ -316,10 +322,7 @@ async def run_cli(
         open_work_log=create_work_event_log,
         build_work_runtime=partial(build_cli_session_work, open_work=create_coding_work_runtime),
         bind_plain_work_port=cast(Callable[[object], object], SessionWorkHostPort),
-        prepare_host_input=partial(
-            prepare_work_cli_session_input, method_profile=CODING_METHOD_DOMAIN_PROFILE,
-            format_error=_format_cli_error, format_preparation_error=_format_method_cli_error,
-        ),
+        prepare_host_input=_prepare_coding_host_input,
         source_resolver=coding_diagnostic_source,
     )
     build_runners = partial(
@@ -450,6 +453,27 @@ def _format_method_cli_error(error: BaseException) -> str:
     if message.startswith("method not found:"):
         return f"{message}\nRun 'loushang method list' to inspect available methods."
     return message
+
+
+def _prepare_coding_host_input(
+    context: CliSessionContext[CliArgs, AgentCliApplicationState[CliArgs], object, object],
+) -> CliPhaseResult[PreparedAgentCliHostInput]:
+    cwd = context.bootstrap.project_root
+    domain = CodingDomainApp(cwd=cwd, method_loader=_coding_method_loader())
+    return prepare_work_cli_session_input(
+        context,
+        prepare_turns=lambda text: domain.prepare_turns(MethodDomainRequest(
+            user_input=text,
+            cwd=cwd,
+            method_policy=resolve_method_policy(
+                explicit_method=context.args.method,
+                disabled=context.args.no_method,
+                settings_manager=context.state.settings_manager,
+            ),
+        )),
+        format_error=_format_cli_error,
+        format_preparation_error=_format_method_cli_error,
+    )
 
 
 def _coding_method_loader() -> MethodLoader:

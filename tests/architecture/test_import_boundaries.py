@@ -5301,6 +5301,9 @@ def test_coding_session_lifecycle_consumers_use_operation_results() -> None:
     cli_source = Path("src/loushang/coding/cli/application.py").read_text(
         encoding="utf-8"
     )
+    cli_host_source = Path("src/loushang/harness/cli/agent_host.py").read_text(
+        encoding="utf-8"
+    )
 
     assert "fork_session_with_result" not in runtime_source
     assert "entry_id: str, options: object | None = None" not in runtime_source
@@ -5313,7 +5316,9 @@ def test_coding_session_lifecycle_consumers_use_operation_results() -> None:
     assert "_clone_from_builtin" not in session_source
     assert "_import_from_builtin" not in session_source
     assert "SessionRpcOperationBinding" in rpc_source
-    assert "ProductHostLifecycle" in cli_source
+    assert "bind_agent_cli_entry_host" in cli_source
+    assert "lifecycle: ProductHostLifecycle" in cli_host_source
+    assert "host_lifecycle=lifecycle" in cli_host_source
     assert "require_session_operation_session" not in cli_source
 
 

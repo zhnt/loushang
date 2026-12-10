@@ -1,5 +1,18 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Managed 候选交付复核
+
+交付复核确认 Method 选择仍由 Coding 绑定，HarnessWork 继续负责已准备
+回合的 Work 投影。保留现有依赖守卫。运行作用域的日志上下文及清理报告
+归 Harness Diagnostics，HarnessTUI 通过原运行配置绑定回调。
+能力投影用例随生产实现切换到 HarnessTUI。CLI 生命周期守卫检查原
+Harness 宿主实际交给应用工厂的生命周期。
+
+最终候选相对 `a03707f53` 的生产 Python 变化为 Coding −311 行、
+Harness −48 行、AppHost +25 行、HarnessTUI +57 行，系统合计 −277 行。
+Coding 目录内 15,841 行，加目录外归属 775 行，共 16,616 行，距目标
+还差 6,616 行。以下各分片记录保留当时的候选统计。
+
 ## Managed 启动、Plugin 修复提示、Worker 旧入口与终端候选
 
 以已合并的 `a03707f53` 为批次基线。原 Coding Managed 入口将启动请求、

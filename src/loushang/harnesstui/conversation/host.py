@@ -9,7 +9,6 @@ from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Generic, TextIO, TypeVar
 
-from loushang.foundation.observability import ObservabilityLog, log_context
 from loushang.foundation.runtime_scope import (
     DEFAULT_RUNTIME_SWEEP_POLICY,
     RuntimeScope,
@@ -364,23 +363,17 @@ class ConversationScreenRuntimeProfile:
 
     @classmethod
     def with_clipboard_input(
-        cls, *, policy: ConversationInputPolicy, logger: ObservabilityLog,
+        cls, *, policy: ConversationInputPolicy, observe_sweep: RuntimeSweepObserver,
+        context_factory: RuntimeScopeContextFactory,
     ) -> ConversationScreenRuntimeProfile:
         """Bind clipboard drafts and runtime diagnostics to the same run scope."""
-
-        def observe_sweep(report: RuntimeSweepReport) -> None:
-            logger.debug_event(
-                "runtime", "sweep",
-                inspected=report.inspected, active=report.active, removed=report.removed,
-                removed_bytes=report.removed_bytes, skipped=report.skipped, failed=report.failed,
-            )
 
         return cls(
             input_router_factory=lambda scope: bind_clipboard_image_input_router(
                 policy=policy, runtime_scope=scope,
             ),
             observe_sweep=observe_sweep,
-            context_factory=lambda scope: log_context(run_id=scope.run_id),
+            context_factory=context_factory,
         )
 
 
