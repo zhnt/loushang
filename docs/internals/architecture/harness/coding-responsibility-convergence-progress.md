@@ -1,5 +1,17 @@
 # COD-RESP-GOAL-002 执行记录
 
+## CLI Method 输入交接
+
+普通命令、打印模式和显式提示走同一个 HarnessWork 输入入口。它从原
+CLI 上下文读取 Method 选项和配置，交给 Method Runtime 解析并准备
+回合，再复用 HarnessWork 的 Work 投影。Coding 提供领域工厂和错误
+提示。未指定、配置默认、明确关闭、无效 Method 和多步执行均沿原入口。
+
+同一组 CLI 用例迁前迁后各 17 项通过，两项既有架构检查、Ruff 和
+三个生产文件的 mypy 通过。相对 `c8359545a`，Coding 减 19 行，
+HarnessWork 增 32 行，Method 增 10 行，生产 Python 净增 23 行。
+候选归属 15,429 行，较 main 减 1,498 行，距目标差 5,429 行。
+
 ## 组合候选远端验证与生产成本
 
 组合候选 `f9756f207` 的[独立 Quality](https://github.com/zhnt/loushang/actions/runs/48630883913)
