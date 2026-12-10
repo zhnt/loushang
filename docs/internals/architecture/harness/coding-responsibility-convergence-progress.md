@@ -93,6 +93,17 @@ Windows 原生平台结果仍待交付时验证。
 累计候选较 `a03707f53` 的 Coding 减少 245 行，生产 Python 净减
 145 行。候选归属 16,682 行，距 10,000 行尚有 6,682 行。
 
+## Worker 查询与 Windows 日志入口收敛
+
+Linux 查询使用当前 Worker Session composition 和 Harness 的 operator query。
+Windows opt-in 和 receipt 使用现有 Worker History 日志与 Package Product 权威。
+四组组件和扁平旧路径共八条已退役，原工作流及持久记录格式继续使用现行实现。
+已验证四个当前类型的 pickle 往返；以退役模块名保存的 pickle 不在该验证范围。
+
+本片 Coding −25、Harness −24，生产 Python 系统净减 49 行。
+累计候选较 `a03707f53` 的 Coding 减少 270 行，生产 Python 净减
+194 行。候选归属 16,657 行，距 10,000 行尚有 6,657 行。
+
 ## Hosted Goal、命令宿主与 Worker 查询交付候选
 
 本轮以合并后的 `463c571b4` 为批次基线。已推送候选 `ffe5e82e2`
