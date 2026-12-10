@@ -1,5 +1,23 @@
 # COD-RESP-GOAL-002 执行记录
 
+## 组合候选交付验证
+
+LSP 之前的固定生产树 `ad5ed2506` 的两项 macOS 任务首次调度被取消，
+两项均无 runner 和已执行步骤。仅重试失败任务后，独立 Quality 总门槛通过。
+含 LSP 迁移的 `116ef5fda` 已单独派发相同 Quality。
+[前批 Quality](https://github.com/zhnt/loushang/actions/runs/48606532460) ·
+[含 LSP 的 Quality](https://github.com/zhnt/loushang/actions/runs/48611658453)
+
+原本地正式检查在 GUI 阶段退出。保持 5 秒用例时限和检查范围，仅将 Vitest
+worker 改为 1 后再跑，候选通过 173 项、失败 13 项。相同 GUI 源树和相同
+执行设置的 main 在其中三个文件通过 25 项、失败 14 项，复现了 Host 停启
+保留草稿、桌面布局与面板恢复等超时。两次正式检查均未通过。用现有仓库脚本
+继续收集最新候选的其他已选本地检查。
+
+Worker 原生 CLI 的操作、历史和恢复已由现有 Harness 组件执行。Hosted
+Method 和两类 Goal 试验会重复装配 AppHost 已持有的应用发布链。Embedded
+首输入试验会扩大 Session 的转发接口。两项试验均撤回，仅保留原行为验证。
+
 ## LSP 发现与会话重载
 
 生产 CLI 的状态和诊断命令、Session 的首次发现和按需配置重载均复用
