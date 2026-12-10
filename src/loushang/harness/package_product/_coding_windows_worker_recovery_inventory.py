@@ -220,11 +220,6 @@ for _value in (
 ):
     _restore_identity(_value, __name__, "loushang.coding.package_product_worker_windows_recovery_inventory", _seen)
 
-_restore_identity(
-    CodingWindowsWorkerOrphanRuntimeReviewV1, __name__, "loushang.coding.package_product_worker_windows_orphan_review", _seen
-)
-
-
 for _crash_export, _legacy_module in (
     (CodingWindowsWorkerLiveCleanupReviewV1, "cleanup_evidence"),
     (CodingWindowsWorkerCrashCleanupReviewError, "crash_cleanup_review"),

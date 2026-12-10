@@ -84,15 +84,6 @@ PACKAGE_FACADES = {
         'Public Coding import for the Windows Worker provisioning owner.',
         _WINDOWS_WORKER_RETIREMENT, ('CodingWindowsProductWorkerProvisioningStateStore',),
     ),
-    'product_worker_windows_orphan_review': SdkModuleFacade.with_compatibility_imports(
-        'Published Windows Worker orphan review identity.',
-        (
-            (_PACKAGE_PRODUCT + '_coding_windows_worker_recovery_inventory', (
-                'CodingWindowsWorkerOrphanRuntimeReviewV1',
-            ), ('CodingWindowsWorkerRecoveryAttemptV1',)),
-            (_WORKER_HISTORY + '_receipts', (), ('CodingWorkerReceiptRecordV1',)),
-        ),
-    ),
     'product_worker_opt_in': SdkModuleFacade(
         docstring='Compatibility names for the shared Worker journal.\n\nDurable, default-dark Coding Product decisions for local Worker candidates.\n',
         imports=(

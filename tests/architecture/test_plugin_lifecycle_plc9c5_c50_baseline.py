@@ -1153,7 +1153,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "package/product_worker_start_gate_recovery.py",
         CODING_ROOT / "package/product_worker_windows_provisioning.py",
         CODING_ROOT / "package/product_worker_windows_payload.py",
-        CODING_ROOT / "package/product_worker_windows_orphan_review.py",
         CODING_ROOT / "package/product_worker_opt_in.py",
         CODING_ROOT / "package/product_worker_ordinary_error.py",
     }

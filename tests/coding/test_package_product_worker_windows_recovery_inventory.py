@@ -3,16 +3,16 @@ from __future__ import annotations
 from dataclasses import replace
 
 import pytest
-
-from loushang.coding.package.product_worker_windows_orphan_review import (
-    CodingWindowsWorkerOrphanRuntimeReviewV1,
-)
 from loushang.coding.package.product_worker_windows_recovery_inventory import (
     CodingWindowsWorkerRecoveryAdmissionError,
     CodingWindowsWorkerRecoveryAttemptV1,
     require_coding_windows_worker_current_attempt,
     require_coding_windows_worker_native_release_attempt,
     require_coding_windows_worker_terminal_cleanup_attempt,
+)
+
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    CodingWindowsWorkerOrphanRuntimeReviewV1,
 )
 
 _ATTEMPT = "7" * 32

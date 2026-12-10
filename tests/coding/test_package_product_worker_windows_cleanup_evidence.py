@@ -8,9 +8,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from loushang.coding.package.product_worker_windows_orphan_review import (
-    CodingWindowsWorkerOrphanRuntimeReviewV1,
-)
 from loushang.coding.package.product_worker_windows_recovery_inventory import (
     CodingWindowsWorkerRecoveryAttemptV1,
 )
@@ -21,6 +18,7 @@ from loushang.coding.package.product_worker_windows_receipt import (
 )
 from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
     CodingWindowsWorkerLiveCleanupReviewV1,
+    CodingWindowsWorkerOrphanRuntimeReviewV1,
 )
 from loushang.harness.worker._native_profile_bridge import (
     _WindowsNativeContainmentSettlementWitness,

@@ -65,9 +65,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.contracts",
         "loushang.harness.worker.journal",
     },
-    CODING_ROOT / "package/product_worker_windows_orphan_review.py": {
-        "loushang.harness.worker.history._receipts",
-    },
     CODING_ROOT / "package/product_worker_opt_in.py": {
         "loushang.harness.worker.history._opt_in",
         "loushang.harness.worker.history._opt_in_store",

@@ -3493,7 +3493,7 @@ module["_exercise_windows_worker_wheel_transaction"](
             )
             assert retired.attempt_id == attempt_id
             with patch(
-                "loushang.coding.package_product_worker_windows_orphan_review.observe_windows_worker_job_absent",
+                "loushang.harness.package_product._windows_worker_recovery.observe_windows_worker_job_absent",
                 return_value=False,
             ):
                 with pytest.raises(ValueError, match="incomplete"):
@@ -6081,7 +6081,7 @@ finally:
                             witness=native_witness, **facts
                         )
                         with patch(
-                            "loushang.coding.package_product_worker_windows_orphan_review.observe_windows_worker_job_absent",
+                            "loushang.harness.package_product._windows_worker_recovery.observe_windows_worker_job_absent",
                             return_value=False,
                         ):
                             assert not evidence.verify_tree_settlement(

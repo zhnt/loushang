@@ -14,10 +14,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.package import product_worker_windows_orphan_review as orphan
 from loushang.coding.package import product_worker_windows_payload_inventory as payload
 from loushang.coding.package import (
     product_worker_windows_recovery_inventory as recovery,
+)
+from loushang.harness.package_product import (
+    _coding_windows_worker_recovery_inventory as orphan,
 )
 from loushang.harness.package_product import (
     _coding_windows_worker_retirement as retirement,
