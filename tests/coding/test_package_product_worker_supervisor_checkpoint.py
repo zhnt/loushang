@@ -7,7 +7,6 @@ import sys
 from pathlib import Path
 
 import pytest
-
 from loushang.coding.package.product_worker_history_checkpoint import (
     CodingWorkerHistoryCheckpointV1,
 )
@@ -19,10 +18,11 @@ from loushang.coding.package.product_worker_history_stream_snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
     CodingWorkerHistoryStreamSnapshotV1,
 )
-from loushang.coding.package.product_worker_payload import (
+
+from loushang.harness.journal._rooted_io import RootedFileIO
+from loushang.harness.package_product._posix_worker_journals import (
     open_coding_product_worker_supervisor_journal,
 )
-from loushang.harness.journal._rooted_io import RootedFileIO
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )

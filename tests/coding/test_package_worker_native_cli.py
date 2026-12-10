@@ -14,12 +14,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from loushang.coding.package.product_worker_payload import (
-    CodingWorkerPayloadDebtPlanV1,
-    open_coding_product_worker_supervisor_journal,
-    repair_coding_product_worker_unmarked_payload_debt,
-    review_coding_product_worker_unmarked_payload_debt,
-)
 
 import loushang.harness.session._worker_operator_query as operator_query
 from loushang.ai.types import UserMessage
@@ -45,8 +39,14 @@ from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout,
 )
+from loushang.harness.package_product._posix_worker_journals import (
+    open_coding_product_worker_supervisor_journal,
+    repair_coding_product_worker_unmarked_payload_debt,
+    review_coding_product_worker_unmarked_payload_debt,
+)
 from loushang.harness.package_product._worker_payload_records import (
     _CODING_PAYLOAD_STORAGE,
+    CodingWorkerPayloadDebtPlanV1,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,

@@ -8,7 +8,6 @@ from loushang.harness.sdk_surface import (
     install_sdk_module_imports,
 )
 
-from ._compat.package_facades import PACKAGE_FACADES
 from ._compat.root_names import ALIASES as _SOURCE_ALIASES
 from ._compat.root_names import NAMES as _ROOT_NAMES
 from ._compat.root_names import OWNERS as _CURRENT_OWNERS
@@ -19,7 +18,7 @@ _ROUTES = {
     **_ROOT_NAMES,
     **{
         f"loushang.coding.package_{name}": f"loushang.coding.package.{name}"
-        for name in (*_PACKAGE_NAMES, *PACKAGE_FACADES)
+        for name in _PACKAGE_NAMES
     },
     **{
         f"loushang.coding.{old}": f"loushang.coding.plugin_manager.{new}"
@@ -53,7 +52,6 @@ def install() -> SdkModuleImports:
         facades={
             "loushang.coding._product_worker_canary": _WORKER_CANARY_VALUES,
             "loushang.coding.hosted._worker_canary": _WORKER_CANARY_VALUES,
-            **{f"loushang.coding.package.{name}": facade for name, facade in PACKAGE_FACADES.items()},
             "loushang.coding.plugin_manager.command_sdk": SdkModuleFacade.from_owner(
                 "Coding SDK names for the fenced Plugin command client.",
                 "loushang.harness.cli._coding_plugin_management",

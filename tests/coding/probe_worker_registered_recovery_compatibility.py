@@ -29,9 +29,6 @@ from loushang.coding.package.product_worker_installed_native import (
 from loushang.coding.package.product_worker_native_release import (
     CodingWorkerNativeReleaseError,
 )
-from loushang.coding.package.product_worker_payload import (
-    CodingWorkerPayloadDebtPlanV1,
-)
 
 from loushang.coding.package import product_worker_crash_c5_settlement as crash
 from loushang.coding.package import (
@@ -56,6 +53,7 @@ from loushang.harness.package_product._posix_worker_journals import (
 )
 from loushang.harness.package_product._worker_payload_records import (
     _CODING_PAYLOAD_STORAGE,
+    CodingWorkerPayloadDebtPlanV1,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,

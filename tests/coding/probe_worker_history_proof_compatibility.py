@@ -728,7 +728,7 @@ def observe(name, base, patch):
             for f in root.glob("worker-activation-state*"):
                 f.unlink()
         if case == "repair-empty":
-            from loushang.coding.package.product_worker_payload import (
+            from loushang.harness.package_product._worker_payload_records import (
                 CodingWorkerEmptyPayloadDebtPlanV1,
             )
 
@@ -741,7 +741,7 @@ def observe(name, base, patch):
         if case in {"repair-bad", "repair-stage"}:
             (root / f"worker-empty-repair-{ATTEMPT}.json").write_bytes(b"{}")
         if case == "repair-unmarked":
-            from loushang.coding.package.product_worker_payload import (
+            from loushang.harness.package_product._worker_payload_records import (
                 CodingWorkerUnmarkedPayloadDebtReviewV1,
                 CodingWorkerUnmarkedPayloadMemberV1,
             )
@@ -762,10 +762,9 @@ def observe(name, base, patch):
             finally:
                 os.close(fd)
         if case == "repair-complete":
-            from loushang.coding.package.product_worker_payload import (
+            from loushang.harness.package_product._worker_payload_records import (
                 CodingWorkerPayloadDebtPlanV1,
             )
-
             from loushang.harness.resources.packages.plugin_lifecycle.records import (
                 canonical_json_bytes,
             )
@@ -789,12 +788,11 @@ def observe(name, base, patch):
             "repair-registered-mismatch",
             "repair-registered-duplicate",
         }:
-            from loushang.coding.package.product_worker_payload import (
-                CodingWorkerPayloadDebtPlanV1,
-            )
-
             from loushang.harness.package_product._linux_worker_recovery import (
                 CodingWorkerRegisteredPayloadRepairIntentV1,
+            )
+            from loushang.harness.package_product._worker_payload_records import (
+                CodingWorkerPayloadDebtPlanV1,
             )
 
             value = CodingWorkerPayloadDebtPlanV1(

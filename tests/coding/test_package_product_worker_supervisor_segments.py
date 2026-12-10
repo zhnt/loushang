@@ -6,9 +6,6 @@ import sys
 from pathlib import Path
 
 import pytest
-from loushang.coding.package.product_worker_payload import (
-    open_coding_product_worker_supervisor_journal,
-)
 
 from loushang.coding.package.product_runtime import (
     _FRESH_BOOTSTRAP,
@@ -21,6 +18,7 @@ from loushang.harness.package_product._coding_package_layout import (
 )
 from loushang.harness.package_product._posix_worker_journals import (
     CodingProductWorkerSupervisorJournal,
+    open_coding_product_worker_supervisor_journal,
 )
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationError,
