@@ -1,5 +1,16 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Hosted Goal 启动装配
+
+计算器 Goal 和仓库 Goal 的现有入口把各自的 Setup 交给 AppHost，
+由 AppHost 从同一 Setup 绑定模型调用额度及工作区工具策略，再经原
+Scoped 发布流程准备客户端作用域。Coding 继续提供工作区准入、提示词
+和工具清单。公开入口和关闭责任沿用原接口。
+
+迁前 38 项通过。源码 `34e010036` 的 Ruff 和四文件 mypy 通过，
+迁后同组回归仍在运行。Coding 净变动 0 行，AppHost 增 22 行，
+HarnessWork 增 1 行类型声明，生产 Python 净增 23 行。
+
 ## Worker 查询与回合 Tool
 
 Harness Session 的 Worker Tool 从同一个 Session 消费者类型读取查询
@@ -24,8 +35,10 @@ Harness 的现有 Product Host 负责控制台从取参数到退出的完整流�
 异步路由仍需保留。`beb5c5bf3` 已回退该切片，其 20 行减量撤销。
 当前候选 Coding 归属 15,381 行，距目标 5,381 行。
 回退后，同一组 10 项冷启动合同全部通过。两份完整测试文件本地共
-62 项通过，另 3 项 Python 冷导入探针达到 60 秒时限；单独复跑待确认。
-回退后的源码树已提交[远端 Quality](https://github.com/zhnt/loushang/actions/runs/48646277460)。
+62 项通过，另 3 项 Python 冷导入探针在两次运行都达到 60 秒时限；
+已在 `main` 用原时限复现其中的应用函数身份探针超时。回退源码的
+[远端 Quality](https://github.com/zhnt/loushang/actions/runs/48646277460) 全部通过，
+包含此前失败的两组集成作业。
 
 前序 `2e4b5c7bc` 的[独立 Quality](https://github.com/zhnt/loushang/actions/runs/48633354535)
 在 macOS 作业重跑后成功，覆盖该次运行的源码树。
