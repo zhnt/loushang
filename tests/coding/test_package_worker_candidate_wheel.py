@@ -3908,14 +3908,13 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                 ]
                             )
                             worker_turn_calls = 0
+                            build_cli_runtime = application.create_agent_session_runtime_with_product_policy
                             with monkeypatch.context() as cli_builder_patch:
                                 cli_builder_patch.setattr(
                                     application,
-                                    "create_agent_session_runtime",
-                                    lambda **kwargs: create_agent_session_runtime(
-                                        model=direct_model,
-                                        stream_fn=worker_turn_stream,
-                                        **kwargs,
+                                    "create_agent_session_runtime_with_product_policy",
+                                    lambda **kwargs: build_cli_runtime(
+                                        **{**kwargs, "model": direct_model, "stream_fn": worker_turn_stream},
                                     ),
                                 )
                                 cli_runtime = application.default_runtime_builder(
