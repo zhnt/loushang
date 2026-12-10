@@ -1122,7 +1122,8 @@ def test_shared_catalog_interactions_do_not_own_coding_policy_or_copy() -> None:
         assert token not in model_adapter
     assert "loushang.coding" not in model_binding
     assert "select_session_model_preference as select_available_model" in model_adapter
-    assert command_adapter.count("select_session_model_preference as select_available_model") == 2
+    assert command_adapter.count("select_session_model_preference as select_available_model") == 1
+    assert "select_session_model_preference" in agent_bindings
     assert "ConversationCommandCatalog" in command_catalog
     assert "ConversationCommandCatalog" in agent_bindings
     assert "ConversationCommandCatalog" not in command_adapter

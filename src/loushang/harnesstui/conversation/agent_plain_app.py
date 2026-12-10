@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Protocol, TextIO
 
 from loushang.harness.commands import CommandDef, CommandEffect
+from loushang.harness.events.recording_policy import is_cancelled_error_message
 from loushang.harness.session import SessionOperationResolver
 from loushang.harnesstui.commands.catalog import (
     ConversationCommandCatalog,
@@ -38,6 +39,11 @@ from loushang.harnesstui.conversation.info import (
     ConversationLocalActionRegistry,
     ConversationLocalActionResult,
     InfoPanelPresenter,
+    bind_conversation_hotkeys,
+)
+from loushang.harnesstui.conversation.input_policy import (
+    DEFAULT_CONVERSATION_INPUT_POLICY,
+    ConversationInputPolicy,
 )
 from loushang.harnesstui.conversation.intents import (
     AbortIntent,
@@ -73,6 +79,7 @@ from loushang.harnesstui.conversation.session_view import (
 )
 from loushang.harnesstui.selection.binding import (
     format_available_session_models,
+    select_session_model_preference,
 )
 from loushang.harnesstui.selection.interaction import ModelInteractionChooser
 from loushang.tui import CompletionProvider
@@ -144,12 +151,13 @@ def build_agent_plain_conversation_ports(
     now: Callable[[], float],
     controller: PlainConversationController[ConversationIntent],
     get_operations: SessionOperationResolver,
-    select_model: Callable[[str, ModelInteractionChooser | None], Awaitable[str]],
-    hotkeys: Callable[[], str],
+    select_model: Callable[[str, ModelInteractionChooser | None], Awaitable[str]] | None = None,
+    hotkeys: Callable[[], str] | None = None,
+    input_policy: ConversationInputPolicy = DEFAULT_CONVERSATION_INPUT_POLICY,
     debug_status: Callable[[Path, tuple[str, ...]], str],
     enable_debug: Callable[..., Path],
     disable_debug: Callable[[], None],
-    suppress_cancelled_error: Callable[[str | None], bool],
+    suppress_cancelled_error: Callable[[str | None], bool] = is_cancelled_error_message,
     settings_manager: object | None = None,
     completion_provider: CompletionProvider | None = None,
     model_palette_chooser: ModelInteractionChooser | None = None,
@@ -182,12 +190,16 @@ def build_agent_plain_conversation_ports(
         get_operations=get_operations,
         command_effect=catalog.effect_for_route,
         snapshot_commands=snapshot_commands,
-        select_model=select_model,
+        select_model=select_model if select_model is not None else (
+            lambda query, chooser: select_session_model_preference(session, query=query, choose=chooser)
+        ),
         format_models=lambda query: format_available_session_models(
             session,
             query=query,
         ),
-        hotkeys=hotkeys,
+        hotkeys=hotkeys if hotkeys is not None else bind_conversation_hotkeys(
+            lambda: session, policy=input_policy,
+        ),
         debug_status=debug_status,
         enable_debug=enable_debug,
         disable_debug=disable_debug,

@@ -10,7 +10,6 @@ from loushang.coding.ui.product_binding import (
     build_coding_ui_controller,
 )
 from loushang.coding.ui.screen_input import CODING_CONVERSATION_INPUT_POLICY
-from loushang.harness.events.recording_policy import is_cancelled_error_message
 from loushang.harnesstui.commands.interaction import CommandPaletteChooser
 from loushang.harnesstui.conversation.agent_plain_app import (
     build_agent_plain_conversation_app,
@@ -19,15 +18,9 @@ from loushang.harnesstui.conversation.agent_plain_app import (
 from loushang.harnesstui.conversation.history import (
     bind_command_record_presenter,
 )
-from loushang.harnesstui.conversation.info import (
-    InfoPanelPresenter,
-    bind_conversation_hotkeys,
-)
+from loushang.harnesstui.conversation.info import InfoPanelPresenter
 from loushang.harnesstui.conversation.plain_app import PlainConversationApp
 from loushang.harnesstui.conversation.run_context import StableEmit, TraceFn
-from loushang.harnesstui.selection.binding import (
-    select_session_model_preference as select_available_model,
-)
 from loushang.harnesstui.selection.interaction import ModelInteractionChooser
 from loushang.tui import CompletionProvider
 
@@ -73,12 +66,7 @@ def build_plain_coding_tui_app(
             now=now,
             controller=controller,
             get_operations=controller.get_operations,
-            select_model=lambda query, chooser: select_available_model(
-                session,
-                query=query,
-                choose=chooser,
-            ),
-            hotkeys=bind_conversation_hotkeys(lambda: session, policy=CODING_CONVERSATION_INPUT_POLICY),
+            input_policy=CODING_CONVERSATION_INPUT_POLICY,
             debug_status=lambda debug_path, scopes: debug_status_text(
                 debug_path,
                 scopes=scopes,
@@ -86,7 +74,6 @@ def build_plain_coding_tui_app(
             ),
             enable_debug=enable_debug,
             disable_debug=disable_debug,
-            suppress_cancelled_error=is_cancelled_error_message,
             completion_provider=completion_provider,
             model_palette_chooser=model_palette_chooser,
             command_palette_chooser=command_palette_chooser,
