@@ -1,5 +1,18 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Repository Goal 托管装配与历史证据
+
+以合并后的 `463c571b4` 为批次基线。原 Hosted 入口保留任务准入、产品
+Goal 类型、评审策略和公开投影。AppHost 的 `_HostedScopedGoalExecution`
+从这些输入构造待挂载的 Goal 和评审绑定，随后沿同一执行守卫、原 Session
+和结清路径运行。独立的 Repository Goal 冷读仍从原入口打开原记录，Reader
+的打开、关闭及保留原 Owner 供重试由 HarnessWork Planning 一处负责。
+规划重放复用原 Work 投影、失败识别及评审证据校验。
+
+提交 `2da4f0ce4` 使 Coding 净减 22 行、HarnessWork 增 13 行、
+AppHost 增 18 行，生产 Python 净增 9 行。候选 Coding 归属 17,248 行。
+冻结 Goal 契约与定向架构检查 12 项通过。
+
 ## Transcript 摘要文件证据与 Resource Catalog 准入
 
 提交 `c84fe65dc`、`3a408f67b` 将工作区文件证据配置交给 Harness Transcript。
