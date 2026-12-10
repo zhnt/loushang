@@ -19,9 +19,6 @@ from loushang.coding.plugin_manager.read_sdk import (
 from loushang.coding.plugin_manager.ui import (
     execute_coding_plugin_management_ui_command,
 )
-from loushang.coding.plugin_manager.ui import (
-    format_coding_plugin_support_status as _format_coding_plugin_support_status,
-)
 from loushang.foundation.observability import get_log
 from loushang.harness.cli.plugin_explanation import render_plugin_operation_explanation
 from loushang.harness.cli.plugin_management import (
@@ -29,6 +26,9 @@ from loushang.harness.cli.plugin_management import (
 )
 from loushang.harness.cli.plugin_preview import (
     render_plugin_preview as _format_coding_plugin_preview,
+)
+from loushang.harness.cli.plugin_preview import (
+    render_plugin_support_status as _format_coding_plugin_support_status,
 )
 from loushang.harness.conversation import CommandExecutionRecord
 from loushang.harness.host.types import HostActionResult

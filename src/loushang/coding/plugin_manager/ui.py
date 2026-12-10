@@ -13,7 +13,6 @@ from loushang.harness.cli.plugin_management import (
     PluginTerminalCommandClient,
     execute_plugin_management_terminal_command,
 )
-from loushang.harness.cli.plugin_preview import render_plugin_support_status
 from loushang.harness.host.types import HostActionResult
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
@@ -36,10 +35,6 @@ def execute_coding_plugin_management_ui_command(
     return execute_plugin_management_terminal_command(
         workspace, text, open_client=open_client, product_id="coding"
     )
-
-
-def format_coding_plugin_support_status(document: dict[str, object]) -> str:
-    return render_plugin_support_status(document)
 
 
 __all__ = ["execute_coding_plugin_management_ui_command"]
