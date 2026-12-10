@@ -11,9 +11,8 @@ from loushang.coding.interaction.sdk_warmup import CodingSdkWarmup
 from loushang.coding.ui.completion import coding_inline_completion_provider
 from loushang.coding.ui.plugin_theme import apply_coding_plugin_theme_to_screen
 from loushang.coding.ui.product_binding import (
-    ScreenCodingDebugBinding,
+    bind_coding_screen_debug,
     build_coding_ui_controller,
-    build_screen_coding_action_host,
 )
 from loushang.coding.ui.screen_app import ScreenCodingTuiApp
 from loushang.coding.ui.screen_input import CODING_SCREEN_RUN_PROFILE
@@ -28,6 +27,9 @@ from loushang.harnesstui.conversation.agent_application import (
     AgentScreenSessionBinding,
     AgentTerminalApplication,
     handle_agent_screen_approval,
+)
+from loushang.harnesstui.conversation.agent_binding import (
+    build_agent_screen_action_host,
 )
 from loushang.harnesstui.conversation.application_host import ActionHostScreenRunner
 from loushang.harnesstui.conversation.host import (
@@ -95,12 +97,12 @@ def _bind_screen_controls(
     )
 
     sdk_warmup = CodingSdkWarmup.attach(app=app, session_provider=binding.current_session)
-    action_host = build_screen_coding_action_host(
+    action_host = build_agent_screen_action_host(
         presenter=app,
         controller=controller,
         stderr=stderr,
         verbose=verbose,
-        debug=ScreenCodingDebugBinding(
+        debug=bind_coding_screen_debug(
             current_session=binding.current_session,
             current_cwd=lambda: app.state.cwd,
             enable=observability_runtime.enable_session_debug,

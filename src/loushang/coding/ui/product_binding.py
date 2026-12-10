@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, TextIO
+from typing import Any
 
-from loushang.ai.types import ImagePart
 from loushang.coding.diagnostics.debug_status import debug_status_text
 from loushang.coding.package.product_runtime import open_coding_package_repair_client
 from loushang.coding.plugin_manager.operation_guidance import (
@@ -40,34 +38,15 @@ from loushang.harness.session import (
     SessionOperationResolver,
 )
 from loushang.harness.session.operations import _bind_session_operations
-from loushang.harnesstui.conversation.action_presentation import (
-    ConversationActionPresentationPort,
-    PresentedConversationActionHost,
-    build_standard_presented_conversation_action_host,
-)
-from loushang.harnesstui.conversation.agent_binding import (
-    agent_image_parts_from_prompt_attachments,
-)
 from loushang.harnesstui.conversation.controller import (
     ConversationUiController,
     _build_session_conversation_ui_controller,
     bind_local_session_command_dispatch,
 )
-from loushang.harnesstui.conversation.debug_action import bind_screen_debug_action
-from loushang.harnesstui.conversation.intents import ConversationIntent
+from loushang.harnesstui.conversation.debug_action import ScreenDebugActions
 
 _LOG = get_log(__name__).bind(component="CodingUiController")
 _format_coding_plugin_operation_explanation = render_plugin_operation_explanation
-
-@dataclass(frozen=True, slots=True)
-class ScreenCodingDebugBinding:
-    """Late-bound Product effects for the Native screen ``/debug`` command."""
-
-    current_session: Callable[[], object]
-    current_cwd: Callable[[], str]
-    enable: Callable[..., Path]
-    disable: Callable[[], None]
-
 
 def build_coding_ui_controller(
     *,
@@ -151,47 +130,29 @@ def build_coding_session_operation_resolver(
     return resolver
 
 
-def build_screen_coding_action_host(
+def bind_coding_screen_debug(
     *,
-    presenter: ConversationActionPresentationPort,
-    controller: ConversationUiController,
-    stderr: TextIO,
-    verbose: bool,
-    debug: ScreenCodingDebugBinding | None = None,
-) -> PresentedConversationActionHost[
-    ConversationIntent,
-    tuple[ImagePart, ...] | None,
-]:
-    dispatch_intent: Callable[[ConversationIntent], Awaitable[HostActionResult]] = controller.dispatch
-    if debug is not None:
-        dispatch_intent = bind_screen_debug_action(
-            controller.dispatch,
-            enable=lambda scopes: debug.enable(session=debug.current_session(), scopes=scopes),
-            disable=debug.disable,
-            enabled_status=lambda path, scopes: debug_status_text(
-                path, scopes=scopes, cwd=debug.current_cwd(),
-            ),
-            disabled_status="Debug logging disabled.",
-            on_error=lambda error, message: _LOG.problem(
-                "coding_ui_debug_failed", source="tui", message=message,
-                recoverable=True, exc=error,
-            ),
-            verbose=verbose,
-        )
-
-    return build_standard_presented_conversation_action_host(
-        presenter=presenter,
-        controller=controller,
-        stderr=stderr,
-        verbose=verbose,
-        attachments=agent_image_parts_from_prompt_attachments,
-        dispatch_intent=dispatch_intent,
+    current_session: Callable[[], object],
+    current_cwd: Callable[[], str],
+    enable: Callable[..., Path],
+    disable: Callable[[], None],
+) -> ScreenDebugActions[Path]:
+    """Supply current Coding Session diagnostics and status copy for /debug."""
+    return ScreenDebugActions(
+        enable=lambda scopes: enable(session=current_session(), scopes=scopes),
+        disable=disable,
+        enabled_status=lambda path, scopes: debug_status_text(
+            path, scopes=scopes, cwd=current_cwd(),
+        ),
+        on_error=lambda error, message: _LOG.problem(
+            "coding_ui_debug_failed", source="tui", message=message,
+            recoverable=True, exc=error,
+        ),
     )
 
 
 __all__ = [
+    "bind_coding_screen_debug",
     "build_coding_session_operation_resolver",
     "build_coding_ui_controller",
-    "build_screen_coding_action_host",
-    "ScreenCodingDebugBinding",
 ]

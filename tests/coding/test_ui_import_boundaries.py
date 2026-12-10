@@ -425,7 +425,7 @@ def test_mode_is_only_the_coding_tui_composition_root() -> None:
         assert token not in source
 
     for token in (
-        "build_screen_coding_action_host",
+        "build_agent_screen_action_host",
         "AgentScreenSessionBinding",
         "AgentTerminalApplication",
         "ScreenSurfaceManager",
@@ -920,7 +920,7 @@ def test_shared_conversation_interaction_separates_product_and_clipboard_policy(
     clipboard_policy = Path(
         "src/loushang/harnesstui/conversation/clipboard_policy.py"
     ).read_text(encoding="utf-8")
-    product_binding = Path("src/loushang/coding/ui/product_binding.py").read_text(
+    agent_binding = Path("src/loushang/harnesstui/conversation/agent_binding.py").read_text(
         encoding="utf-8"
     )
 
@@ -933,7 +933,8 @@ def test_shared_conversation_interaction_separates_product_and_clipboard_policy(
     )
     assert "Operation aborted" in screen_input
     assert "ImagePart" not in screen_input
-    assert "ImagePart" in product_binding
+    assert "ImagePart" in agent_binding
+    assert "def build_agent_screen_action_host" in agent_binding
     assert '".loushang" / "clipboard"' not in screen_input
     assert "RuntimeScope" in clipboard_policy
     assert 'scope.drafts / "clipboard"' in clipboard_policy
