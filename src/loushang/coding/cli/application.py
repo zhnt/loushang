@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import platform
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import replace as replace
 from functools import partial
 from pathlib import Path
@@ -144,6 +144,7 @@ from loushang.harness.cli.parser import (
 from loushang.harness.cli.session_resolution import (
     configure_agent_cli_session_discovery as configure_agent_cli_session_discovery,
 )
+from loushang.harness.host.product_host import ProductHostLifecycle
 from loushang.harness.host.rpc import run_rpc_host
 from loushang.harness.host.rpc.runtime import run_product_rpc_host
 from loushang.harness.policy_engine import PolicyEngine
@@ -343,7 +344,13 @@ async def run_cli(
         default_rpc=run_rpc_host,
     )
 
-    def build_application(**host_options: Any) -> AgentCliApplicationBinding[CliArgs]:
+    def build_application(
+        *, host_lifecycle: ProductHostLifecycle,
+        run_host: Callable[
+            [CliSessionContext[CliArgs, AgentCliApplicationState[CliArgs], object, object]],
+            Awaitable[int],
+        ],
+    ) -> AgentCliApplicationBinding[CliArgs]:
         return AgentCliApplicationBinding[CliArgs].standard(
             parse_args=_parse_application_args,
             launch_plan=_cli_launch_plan,
@@ -367,7 +374,7 @@ async def run_cli(
                 run_picker=continuity_runner,
                 cleanup_label="Coding Continuity bootstrap cleanup",
             ),
-            **host_options,
+            host_lifecycle=host_lifecycle, run_host=run_host,
         )
 
     build_launch = bind_agent_cli_entry_host(

@@ -120,6 +120,17 @@ class _BuildApplication(Protocol[ArgsT]):
     ) -> AgentCliApplicationBinding[ArgsT]: ...
 
 
+class _BuildApplicationForHost(Protocol[ArgsT]):
+    def __call__(
+        self, *,
+        host_lifecycle: ProductHostLifecycle,
+        run_host: Callable[
+            [CliSessionContext[ArgsT, AgentCliApplicationState[ArgsT], object, object]],
+            Awaitable[int],
+        ],
+    ) -> AgentCliApplicationBinding[ArgsT]: ...
+
+
 def agent_cli_session_observability(
     args: AgentCliArgs, session: object, project_root: Path, mode: str, *,
     source_resolver: ProblemSourceResolver,
@@ -216,7 +227,7 @@ class AgentCliSessionHostBinding(Generic[ArgsT, StateT]):
 def bind_agent_cli_entry_host(
     *,
     build_host: Callable[[], AgentCliSessionHostBinding[ArgsT, AgentCliApplicationState[ArgsT]]],
-    build_application: Callable[..., AgentCliApplicationBinding[ArgsT]],
+    build_application: _BuildApplicationForHost[ArgsT],
     build_runners: Callable[..., AgentCliHostRunners],
     cwd: str | Path | None,
     prepared_screen_runner: Callable[..., Awaitable[int]] | None,
