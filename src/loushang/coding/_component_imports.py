@@ -28,21 +28,6 @@ _ROUTES = {
 }
 
 
-_WORKER_CANARY_VALUES = SdkModuleFacade.with_compatibility_imports(
-    "Historical readiness and fingerprint values for the Worker canary.",
-    (
-        ("loushang.harness.worker._coding_canary_status",
-         ("CODING_PRODUCT_WORKER_CANARY_VERSION", "CodingProductWorkerCanaryStatusV1"),
-         ("CodingWorkerCanaryReadiness",)),
-        ("loushang.harness.package_product._worker_product_authority",
-         ("coding_product_worker_session_fingerprint",), ()),
-        ("loushang.harness.worker.product_activation",
-         (("_POSIX_QUERY_CONTAINED_PROFILE_ID", "CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID"),
-          ("_WINDOWS_LPAC_PROFILE_ID", "CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID")), ()),
-    ),
-)
-
-
 def install() -> SdkModuleImports:
     return install_sdk_module_imports(
         "loushang.coding",
@@ -50,8 +35,6 @@ def install() -> SdkModuleImports:
         source_aliases=_SOURCE_ALIASES,
         bootstrap_marker="_coding_import_bootstrap",
         facades={
-            "loushang.coding._product_worker_canary": _WORKER_CANARY_VALUES,
-            "loushang.coding.hosted._worker_canary": _WORKER_CANARY_VALUES,
             "loushang.coding.plugin_manager.command_sdk": SdkModuleFacade.from_owner(
                 "Coding SDK names for the fenced Plugin command client.",
                 "loushang.harness.cli._coding_plugin_management",

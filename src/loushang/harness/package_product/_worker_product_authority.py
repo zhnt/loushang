@@ -521,12 +521,6 @@ def coding_product_worker_session_fingerprint(
     )
 
 
-# Keep the original pickle path, which still exports this same callable.
-coding_product_worker_session_fingerprint.__module__ = (
-    "loushang.coding._product_worker_canary"
-)
-
-
 @dataclass(frozen=True, slots=True)
 class CodingWorkerSelectedPayloadV1(ProductWorkerSelectedPayloadFacts):
     """Fresh Product Store bytes for one receipt; no executable authority."""
