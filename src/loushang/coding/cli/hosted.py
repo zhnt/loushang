@@ -6,9 +6,6 @@ from collections.abc import Callable, Sequence
 from functools import partial
 from typing import TYPE_CHECKING
 
-from loushang.apphost.integrations._coding_stdio_launch import (
-    parse_coding_stdio_options as _parse_options,
-)
 from loushang.apphost.integrations._foreground_launch import run_foreground_stdio_entry
 from loushang.apphost.integrations._foreground_stdio import (
     _InheritedStdioForeground,
@@ -48,6 +45,16 @@ def _load_startup() -> tuple[
 
 
 _build_stdio_command = partial(_InheritedStdioForeground, _load_startup)
+
+
+def _parse_options(
+    argv: Sequence[str] | None, *, allow_discovery: bool,
+) -> tuple[CodingHostedLaunchV1, bool, bool, bool]:
+    from loushang.apphost.integrations._coding_stdio_launch import (
+        parse_coding_stdio_options,
+    )
+
+    return parse_coding_stdio_options(argv, allow_discovery=allow_discovery)
 
 
 def parse_launch(
