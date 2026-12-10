@@ -6,15 +6,15 @@ installed Coding code, not a transport, process owner or installed command.
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Callable
 from importlib.metadata import version
 from pathlib import Path as Path
 from typing import TYPE_CHECKING
 
-from loushang.agent.types import StreamFn
-from loushang.ai.model import Model, ModelSelection
 from loushang.apphost import AppHostShutdownBudgetV1
+from loushang.apphost.integrations._coding_launch import (
+    CodingManagedApplicationLaunchV1,
+)
 from loushang.apphost.integrations._coding_stdio_launch import (
     CodingHostedLaunchV1 as CodingHostedLaunchV1,
 )
@@ -36,6 +36,7 @@ from loushang.coding.hosted.application import (
 from loushang.coding.hosted.catalog import (
     CODING_HOSTED_COMPATIBILITY_ID,
     CodingHostedCandidateValidatorV1,
+    CodingHostedScopeV1,
     CodingHostedSessionCatalogV1,
     _NativeResumeCatalog,
 )
@@ -45,37 +46,11 @@ from loushang.coding.hosted.continuity import (
     create_coding_hosted_continuity_attempt,
 )
 from loushang.coding.hosted.models import create_hosted_services
-from loushang.coding.hosted.session import (
-    CodingHostedProductRuntimeFactoryForSession,
-    CodingRealHostedSessionFactoryV1,
-)
-from loushang.harness.tools.core import ToolDefinition
+from loushang.coding.hosted.session import CodingRealHostedSessionFactoryV1
 
 if TYPE_CHECKING:
     from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
     from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
-
-
-def create_coding_hosted_attempt(
-    launch: CodingHostedLaunchV1,
-    *,
-    model: Model | ModelSelection | None = None,
-    stream_fn: StreamFn | None = None,
-    tools: list[ToolDefinition] | None = None,
-    session_discovery: bool = False,
-    owned_transcripts: bool = False,
-    package_product_runtime_factory_for_session: (
-        CodingHostedProductRuntimeFactoryForSession | None
-    ) = None,
-) -> CodingHostedContinuityAttemptV1:
-    """Bind real Coding/G13 once; test seams never enter command-line input."""
-    return _INSTALLED_CONTINUITY.scoped(
-        launch, session_discovery=session_discovery,
-        owned_transcripts=owned_transcripts, native_writer=sys.platform == "linux",
-        catalog=CodingHostedSessionCatalogV1, detached_catalog=_NativeResumeCatalog,
-        model=model, stream_fn=stream_fn, tools=tools,
-        package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
-    )
 
 
 def _load_coding_execution_factory() -> Callable[[str], HostedExecutionServiceBindingV1]:
@@ -102,15 +77,24 @@ _INSTALLED_FOREGROUND: _InstalledForegroundPreparation[
     open_foreground=create_coding_foreground_hosted_application,
     prepare_session_roots=prepare_coding_hosted_session_roots,
 )
-_INSTALLED_CONTINUITY = _InstalledContinuityLaunch[
+_INSTALLED_CONTINUITY: _InstalledContinuityLaunch[
     CodingForegroundHostedApplicationRequestV1,
     CodingHostedContinuityRequestV1,
     CodingHostedContinuityAttemptV1,
-](
+    CodingHostedScopeV1,
+    CodingWorkspaceCatalog,
+] = _InstalledContinuityLaunch(
     foreground=_INSTALLED_FOREGROUND,
     make_request=CodingHostedContinuityRequestV1,
     make_attempt=create_coding_hosted_continuity_attempt,
+    catalog=CodingHostedSessionCatalogV1,
+    detached_catalog=_NativeResumeCatalog,
+    managed_launch_type=CodingManagedApplicationLaunchV1,
+    managed_policy=_MANAGED_CATALOG,
 )
+
+create_coding_hosted_attempt = _INSTALLED_CONTINUITY.scoped
+create_coding_managed_attempt = _INSTALLED_CONTINUITY.managed
 
 _coding_foreground_request = _INSTALLED_FOREGROUND.request
 open_scoped_coding_work_application = _INSTALLED_FOREGROUND.open_scoped

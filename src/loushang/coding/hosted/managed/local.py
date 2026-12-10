@@ -24,11 +24,11 @@ from loushang.appserver.local_record import (
 from loushang.appservice.managed_mux import (
     ManagedMuxServiceBindingV1 as ManagedMuxServiceBindingV1,
 )
-from loushang.coding.hosted.continuity import CodingHostedContinuityAttemptV1
-from loushang.coding.hosted.local import CodingLocalCommandV1
-from loushang.coding.hosted.managed.bootstrap import (
+from loushang.coding.hosted.bootstrap import (
     create_coding_managed_attempt,
 )
+from loushang.coding.hosted.continuity import CodingHostedContinuityAttemptV1
+from loushang.coding.hosted.local import CodingLocalCommandV1
 
 
 class CodingManagedLocalCommandV1(CodingLocalCommandV1):
