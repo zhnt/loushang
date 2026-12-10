@@ -14,6 +14,15 @@ Plugin 终端命令的重试边界。该组是代表性回归，整项验收仍�
 Host 崩溃重开以及原生 C5 结清均在跳过项中，Windows Worker 原生闭环仍需
 独立证据。
 
+对 `a8b391739` 的显式 Embedded 历史屏与协调器回归另有 53 项通过。
+默认 CLI 在 Harness 中配置 Root 的审批及规划输入；显式历史屏使用调用方
+注入的当前准入和首条输入准备器，随后由 HarnessTUI 消费同一个生命周期。
+Hosted 由 AppHost 串行持有首次输入与关闭，Embedded 由 Harness Session
+持有当前 Root；两条路复用 `prepare_first_resume_input` 和
+`ResumeContinuationBinding`。显式历史屏和 Embedded 协调器仍作为已有
+契约保留。静态生产引用缺失不足以将两条入口标成死代码，现有用例覆盖
+只读显示、首次输入、取消以及订阅失败后的清理。
+
 ## POSIX 私有数据执行类旧入口退役
 
 `485dc5948` 退役删除与只读查询执行类的 Coding 扁平路径和子包路径。
@@ -46,8 +55,8 @@ Harness CLI 运行准备直接调用原 Worker 查询准入，统一平台检查
 
 CLI 和 Hosted 模型发现共用 Coding 的工作区设置装配，原 Harness services
 构造继续持有默认模型注册表、资源加载、诊断和 Exec 服务。
-`4bffaa20d` 的远端 Quality 有 55 项通过、6 项跳过，包含 Windows 原生
-Worker、AppHost 和 GUI。对 `f23e778b0` 与候选运行相同的 46 项本地
+`4bffaa20d` 的远端 Quality 有 55 项通过、6 项跳过，包含 Windows 定向
+作业、AppHost 和 GUI。对 `f23e778b0` 与候选运行相同的 46 项本地
 CLI/Hosted 入口用例，两边各 40 项通过，共有相同的 6 项超时，涉及冷启动
 探针、托管模型恢复和跨平台续接。六项在候选单进程复测时通过四项；
 托管模型恢复的 managed/deferred 两项在候选与迁前版本均在同一最终执行
