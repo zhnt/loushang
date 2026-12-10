@@ -1,5 +1,21 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Package 修复入口与 Workspace Tool 文案
+
+Package repair 的 CLI 和 RPC 直接绑定原共享修复客户端。CLI 的版本查询在原
+Harness 命令操作中执行，解析后才读取版本，读取失败先于工作区准入。
+迁前 12 项，迁后 23 项通过，覆盖已中断 handoff 的修复、终端和 RPC。
+Coding 减 2 行，Harness 增 6 行，全仓生产 Python 增 4 行。
+
+Workspace Tool 的描述和提示字段由原 Harness 工厂应用，Coding 保留 Bash 与
+PowerShell 的文案。工具 Profile、公开工厂签名和执行绑定保持原样。定向工具与
+架构 125 项通过，Linux 和模拟 Windows 的名称、参数和文案对照通过。
+Coding 减 14 行，Harness 增 16 行，全仓生产 Python 增 2 行。
+
+Compaction、Branch 和 turn-prefix 已由 Harness Transcript 执行，评估使用 Harness
+Context。Coding 的 331 行目录包含 Profile、提示词和绑定，计入 Coding 归属。
+当前组合候选的 Coding 归属为 15,317 行，距目标差 5,317 行。
+
 ## Worker Query 工具构造
 
 Coding 的 Session 启动直接绑定 Harness 的 Worker Query 工具工厂。
