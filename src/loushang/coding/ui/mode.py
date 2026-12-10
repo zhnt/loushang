@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import time
 from functools import partial
-from pathlib import Path
 from typing import Any, TextIO
 
 from loushang.coding.composition.continuity import (
@@ -88,29 +86,23 @@ async def _run_screen_interactive_tui(
     startup_app: ScreenCodingTuiApp | None = None,
     prepared_screen_runner: ActionHostScreenRunner | None = None,
 ) -> int:
-    binding, snapshot, acquire_continuity = await AgentScreenSessionBinding.prepare_startup(
+    return await AgentScreenSessionBinding.run_startup(
         runtime=runtime, session=session,
         load_startup=partial(load_coding_tui_startup_view, runtime=runtime, session=session),
         get_continuity=get_coding_configured_continuity_composition,
         bind_continuity=bind_coding_configured_continuity,
         default_session_directory=lambda: resolve_platform_paths().data / "sessions",
-    )
-    return await binding.run(
-        startup=snapshot,
-        startup_app=startup_app,
-        app_type=ScreenCodingTuiApp,
-        acquire_continuity=acquire_continuity,
+        startup_app=startup_app, app_type=ScreenCodingTuiApp,
         build_controls=partial(
-            _bind_screen_controls, binding=binding, runtime=runtime, session=session,
-            stderr=stderr, verbose=verbose, cwd=snapshot.cwd,
+            _bind_screen_controls, runtime=runtime, session=session,
+            stderr=stderr, verbose=verbose,
         ),
         present=apply_coding_plugin_theme_to_screen,
-        load_completion=_load_screen_completion,
+        completion_provider=coding_inline_completion_provider,
         profile=screen_run_profile,
         trace=_trace,
         stdin=stdin,
         stdout=stdout,
-        now=time.monotonic,
         screen_runner=prepared_screen_runner or run_action_host_conversation_screen,
         product_id="coding",
         clipboard_declared=screen_run_profile is CODING_SCREEN_RUN_PROFILE,
@@ -120,15 +112,15 @@ async def _run_screen_interactive_tui(
 
 
 def _bind_screen_controls(
+    binding: AgentScreenSessionBinding,
+    cwd: str,
     app: ScreenCodingTuiApp,
     continuity_reference: StableContinuityReference,
     *,
-    binding: AgentScreenSessionBinding,
     runtime: Any,
     session: Any,
     stderr: TextIO,
     verbose: bool,
-    cwd: str,
 ) -> AgentScreenControls[ScreenSurfaceManager]:
     controller = build_coding_ui_controller(
         runtime=runtime,
@@ -220,10 +212,3 @@ async def _run_plain_tui(
 
 def _trace(name: str, **data: Any) -> None:
     log.debug_event("tui", name, **data)
-
-
-async def _load_screen_completion(session: object, cwd: str) -> object:
-    return await AgentScreenSessionBinding.load_completion(
-        session, base_path=Path(cwd), load=coding_inline_completion_provider,
-        report=partial(_report_rebind_problem, "completion_provider_failed"),
-    )
