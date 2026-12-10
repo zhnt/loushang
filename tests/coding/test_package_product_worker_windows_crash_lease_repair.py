@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-import loushang.coding.package.product_worker_windows_crash_lease_repair as repair
+import loushang.harness.package_product._coding_windows_worker_retirement as repair
 import loushang.harness.package_product._windows_worker_recovery as recovery
 
 
