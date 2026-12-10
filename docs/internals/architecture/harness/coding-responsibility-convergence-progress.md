@@ -1,5 +1,17 @@
 # COD-RESP-GOAL-002 执行记录
 
+## 组合候选交付账
+
+固定候选 `ad5ed2506` 相对已合并 `a03707f53`，Coding 净减 1,208
+行，Harness 净减 27 行、AppHost 净减 14 行、HarnessTUI 增 189 行、
+HarnessWork 增 11 行，全仓生产 Python 净减 1,049 行。Coding 目录
+14,944 行，目录外归属 775 行，归属合计 15,719 行，距目标 5,719 行。
+分批的兼容和接收成本见下文。
+
+固定候选的 [独立 Quality](https://github.com/zhnt/loushang/actions/runs/48606532460)
+已派发，正式本地变更检查在同一生产树运行。较早 `253cef31b` 的
+Linux targeted-4 原始 JUnit 中，Managed detached 九项全过。
+
 ## Continuity 与 Resume 历史导入
 
 两组旧扁平路径和组件路径直接指向原 Harness Session 模块，撤除 Coding
