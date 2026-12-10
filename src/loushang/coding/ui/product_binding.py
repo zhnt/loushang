@@ -14,10 +14,10 @@ from loushang.coding.plugin_manager.operation_guidance import (
 from loushang.coding.plugin_manager.read_sdk import (
     open_coding_plugin_management_read_client,
 )
-from loushang.coding.plugin_manager.ui import (
+from loushang.foundation.observability import get_log
+from loushang.harness.cli._coding_plugin_management import (
     execute_coding_plugin_management_ui_command,
 )
-from loushang.foundation.observability import get_log
 from loushang.harness.cli.plugin_explanation import render_plugin_operation_explanation
 from loushang.harness.cli.plugin_management import (
     bind_workspace_plugin_terminal_dispatch,

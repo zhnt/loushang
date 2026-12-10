@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Protocol
 
 from loushang.harness.cli.package_lifecycle import FencedPackageCliRoutes
 from loushang.harness.cli.plugin_management import (
     PluginManagementCliProfile,
+    PluginTerminalCommandClient,
     WorkspacePluginManagementCli,
     WorkspacePluginManagementCommandClient,
+    execute_plugin_management_terminal_command,
 )
+from loushang.harness.host.types import HostActionResult
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
     coding_fenced_product_exists,
@@ -42,6 +46,7 @@ CODING_CLI_MANAGEMENT_POLICY_REVISION = "coding-plugin-management-cli-v1"
 
 _coding_cli_profile = partial(
     PluginManagementCliProfile,
+    PluginTerminalCommandClient,
     product_id="coding",
     installation_scope="workspace",
     actor_id=CODING_CLI_MANAGEMENT_ACTOR_ID,
@@ -132,6 +137,25 @@ def open_coding_plugin_management_tui_command_client(
     """Bind the local TUI actor to the same fenced Product command owner."""
 
     return CodingPluginManagementCommandClientV1._open_workspace(workspace, owner_profile="tui")
+
+
+class CodingPluginUiCommandClient(PluginTerminalCommandClient, Protocol):
+    @property
+    def layout(self) -> CodingPluginLifecycleStateLayout: ...
+
+
+def execute_coding_plugin_management_ui_command(
+    workspace: str | Path,
+    text: str,
+    *,
+    open_client: Callable[[str | Path], CodingPluginUiCommandClient] = (
+        open_coding_plugin_management_tui_command_client
+    ),
+) -> HostActionResult:
+    return execute_plugin_management_terminal_command(
+        workspace, text, open_client=open_client, product_id="coding"
+    )
+
 
 
 _command_sdk_identity = "loushang.coding.plugin_management_command_sdk"
