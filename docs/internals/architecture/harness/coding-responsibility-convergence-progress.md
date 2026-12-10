@@ -32,6 +32,12 @@ Resume Plugin 的两个恢复错误码由原审批 Journal 的结清操作生成
 Hosted 身份对象。`d7205982b` 将探针接到 AppHost 原对象，测试文件
 整组复跑 252 项通过、4 项跳过。断言与生产源码没有变动。
 
+同一退役私有路径也出现在 Hosted Catalog 冻结探针。`1dd8fabdc`
+将该探针接到 AppHost 原对象，保留冻结期望。候选和 `main`
+使用同一探针均为 24 项通过、7 项失败；失败用例相同，涉及反射、
+作用域 source ID、Resume 来源和值、三种规范 Transcript 路线。
+这些历史差异仍需独立核查，未计为本批行为等价证据。
+
 ## Goal 工具策略与附着失败清理
 
 Hosted Goal 使用 SDK 已有的执行 Profile 来构造文件和命令工具清单。
