@@ -50,6 +50,7 @@ from loushang.harness.worker._coding_canary_status import (
 from loushang.harness.worker._product_attempt_lifecycle import (
     _NativeWorkerProbeAttempt,
 )
+from loushang.hosting import create_process_host
 
 CODING_PRODUCT_ID = "coding"
 
@@ -109,10 +110,10 @@ class _NativeCanaryAttempt(_NativeWorkerProbeAttempt[CodingProductWorkerCanarySt
     _attempt_fingerprint_domain = b"loushang-apphost-canary-attempt/v1"
 
 
-async def run_explicit_coding_canary(
+async def run_coding_apphost_canary(
     request: CodingAppHostCanaryRequestV1,
     *,
-    process_host_factory: ProcessHostFactory,
+    process_host_factory: ProcessHostFactory = create_process_host,
 ) -> CodingAppHostCanaryReportV1:
     """Execute one explicit control operation or settled native canary run."""
 
@@ -161,6 +162,9 @@ async def run_explicit_coding_canary(
         binding_type=CodingAppHostProductBindingV1,
         error=lambda code: CodingAppHostCanaryError(code=code),
     )
+
+
+run_explicit_coding_canary = run_coding_apphost_canary
 
 
 __all__ = [

@@ -67,6 +67,7 @@ from loushang.apphost.integrations._canonical_transcript_identity import (
 )
 from loushang.apphost.integrations._session_projection import (
     CodingHostedEventProjectionV1,
+    CodingHostedHistoryBindingV1,
     CodingHostedSnapshotProjectionV1,
     _HostedDeferredPresentation,
     _HostedHistoryDisplay,
@@ -247,13 +248,17 @@ if TYPE_CHECKING:
     from loushang.harnesswork.goal.tasks import TrustedReviewRecord
     from loushang.harnesswork.integrations.goal_store import DetachedGoalWorkFacts
     from loushang.harnesswork.integrations.planning import PlanningModelAllowance
+    from loushang.harnesswork.integrations.repository_task import RepositoryTaskInputs
     from loushang.harnesswork.integrations.session import (
         RuntimeEventListener,
         SessionWorkProfile,
         SessionWorkRuntime,
         SessionWorkTurn,
     )
-    from loushang.harnesswork.integrations.session_goal import _SessionGoalLifetime
+    from loushang.harnesswork.integrations.session_goal import (
+        _RepositoryGoalLifetime,
+        _SessionGoalLifetime,
+    )
     from loushang.harnesswork.runtime import WorkRuntime
     from loushang.harnesswork.types import WorkRun
 
@@ -686,6 +691,9 @@ _ExecutionBindingT = TypeVar("_ExecutionBindingT", bound=_HostedExecutionBinding
 
 class _LiveExecutionClaim(Protocol):
     @property
+    def execution_claimed(self) -> bool: ...
+
+    @property
     def goal_command_running(self) -> bool: ...
 
     def claim_execution(self, idle_for_goal: Callable[[], bool]) -> None: ...
@@ -907,6 +915,8 @@ class _ExecutionSessionServiceAdapter(
     _detached_goal_type: ClassVar[type[_DetachedHostedGoal] | None] = None
     _session_commands_type: ClassVar[type[HostedSessionCommands[AgentProductSession]] | None] = None
 
+    _execution_live_type: ClassVar[type[_LiveExecutionClaim]]
+
     if TYPE_CHECKING:
         _product_binding: _ExecutionBindingT
 
@@ -914,13 +924,15 @@ class _ExecutionSessionServiceAdapter(
         self,
         binding: _ExecutionBindingT,
         *,
-        owner: _HostedBinding[SnapshotT, EventT] | None,
-        live: _LiveExecutionClaim | None,
-        lease_owner_type: type[_LeasedForegroundBindingMethods[SnapshotT, EventT]] | None,
+        owner: _HostedBinding[SnapshotT, EventT] | None = None,
     ) -> None:
+        live_type = self._execution_live_type
+        if type(binding) not in {live_type, self._detached_goal_type}:
+            raise TypeError(f"execution requires a {self._product_label} Product binding")
+        live = cast(_LiveExecutionClaim, binding) if type(binding) is live_type else None
         source = cast(_HostedBinding[SnapshotT, EventT], binding)
         if owner is not None:
-            _require_execution_close_owner(source, owner, lease_owner_type=lease_owner_type)
+            _require_execution_close_owner(source, owner)
         self._product_binding = binding
         self._live_binding = live
         if live is not None:
@@ -1335,7 +1347,7 @@ def _foreground_selection_identity(
     return replace(original, scope=request.scope, scope_fingerprint=request.scope_fingerprint)
 
 
-class _LeasedForegroundBindingMethods(Generic[SnapshotT, EventT]):
+class _LeasedForegroundBinding(Generic[SnapshotT, EventT]):
     """Own the profile lease and the exact Session that it was issued for."""
 
     __slots__ = (
@@ -1441,11 +1453,6 @@ class _LeasedForegroundBindingMethods(Generic[SnapshotT, EventT]):
             self._runtime_closed = True
 
 
-LeasedBindingT = TypeVar(
-    "LeasedBindingT", bound=_LeasedForegroundBindingMethods[Any, Any]
-)
-
-
 class _ForegroundWorkspaceCatalog(Protocol):
     def admits(self, scope: HostedSessionDiscoveryScopeV1) -> bool: ...
 
@@ -1455,7 +1462,7 @@ class _ForegroundWorkspaceCatalog(Protocol):
 
 
 def _owns_execution_projection(
-    owner: _LeasedForegroundBindingMethods[Any, Any], binding: object,
+    owner: _LeasedForegroundBinding[Any, Any], binding: object,
 ) -> bool:
     """Check that the same admitted lease still owns the projected control."""
     proof = owner._execution_projection
@@ -1476,12 +1483,10 @@ def _owns_execution_projection(
 def _require_execution_close_owner(
     binding: _HostedBinding[SnapshotT, EventT],
     owner: _HostedBinding[SnapshotT, EventT],
-    *,
-    lease_owner_type: type[_LeasedForegroundBindingMethods[SnapshotT, EventT]] | None,
 ) -> None:
     lease = (
-        cast(_LeasedForegroundBindingMethods[SnapshotT, EventT], owner)
-        if type(owner) is lease_owner_type else None
+        cast(_LeasedForegroundBinding[SnapshotT, EventT], owner)
+        if type(owner) is _LeasedForegroundBinding else None
     )
     projected = lease is not None and _owns_execution_projection(lease, binding)
     if (
@@ -1493,16 +1498,21 @@ def _require_execution_close_owner(
 
 
 @dataclass(frozen=True, slots=True)
-class _ForegroundExecutionPublication(Generic[LeasedBindingT]):
+class _ForegroundExecutionPublication(Generic[SnapshotT, EventT]):
     """Publish the port appropriate to the Session held by the profile lease."""
 
-    history_type: type[object]
     execution_types: tuple[type[object], ...]
-    publish_history: Callable[[LeasedBindingT], HostedSessionPortV1]
     publish_execution: Callable[..., HostedSessionPortV1]
+    select_execution: Callable[[HostedSessionPortV1], object]
+    history_type: type[object] = CodingHostedHistoryBindingV1
+    publish_history: Callable[[_LeasedForegroundBinding[SnapshotT, EventT]], HostedSessionPortV1] = (
+        lambda owner: CodingHostedSessionV1(
+            cast(CodingHostedSessionBindingV1, owner), execution_submission=True,
+        )
+    )
 
     def publish(
-        self, binding: object, owner: LeasedBindingT, *, product_label: str,
+        self, binding: object, owner: _LeasedForegroundBinding[SnapshotT, EventT], *, product_label: str,
     ) -> HostedSessionPortV1:
         if type(binding) is self.history_type:
             return self.publish_history(owner)
@@ -1511,21 +1521,28 @@ class _ForegroundExecutionPublication(Generic[LeasedBindingT]):
         return self.publish_execution(binding, owner=owner)
 
 
-class _ForegroundSessionResolver(Generic[LeasedBindingT]):
+class _ForegroundSessionResolver(Generic[SnapshotT, EventT]):
     """Admit, attach and publish a foreground binding under one AppHost owner."""
 
     __slots__ = (
         "_runtime", "_sessions", "_profile_id", "_operation_id", "_scopes",
-        "_managed_selection", "_open_consumed", "_publish_session", "_scoped_work",
-        "_load_scoped_work",
-        "_load_execution", "_managed_resolver_type",
+        "_managed_selection", "_open_consumed", "_scoped_work", "_execution_enabled",
     )
 
     _product_id: str
     _product_label: str
     _candidate_limit: int
     _cleanup_error: str
-    _lease_owner_type: type[LeasedBindingT]
+    _select_workspace_catalog: staticmethod[[object], _ForegroundWorkspaceCatalog | None]
+    _require_managed_selection: staticmethod[
+        [bool, object, str, tuple[HostedSessionDiscoveryScopeV1, ...] | None], None
+    ]
+    _method_type: ClassVar[type[object]]
+    _publish_session: staticmethod[[_LeasedForegroundBinding[SnapshotT, EventT]], HostedSessionPortV1]
+    _load_live_type: staticmethod[[], type[_LiveExecutionClaim]]
+    _load_work: staticmethod[[Literal["Goal", "Method"]], Callable[..., HostedSessionPortV1]]
+    _load_execution: staticmethod[[], _ForegroundExecutionPublication[SnapshotT, EventT]]
+    _managed_resolver_type: ClassVar[type[_ForegroundSessionResolver[Any, Any]]]
 
     def __init__(
         self,
@@ -1534,21 +1551,11 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
         sessions: SessionIdentityCatalogPortV1,
         profile_id: str,
         operation_id_factory: Callable[[], str],
-        admitted_scopes: tuple[HostedSessionDiscoveryScopeV1, ...] | None,
-        managed_selection: bool,
-        require_managed_selection: Callable[
-            [bool, object, str, tuple[HostedSessionDiscoveryScopeV1, ...] | None], None
-        ],
-        execution: bool,
-        method: object,
-        method_type: type[object],
-        goal: object,
-        publish_session: Callable[[LeasedBindingT], HostedSessionPortV1],
-        load_scoped_work: Callable[
-            [Literal["Goal", "Method"]], tuple[type[object], Callable[..., HostedSessionPortV1]]
-        ],
-        load_execution: Callable[[], _ForegroundExecutionPublication[LeasedBindingT]],
-        managed_resolver_type: type[_ForegroundSessionResolver[LeasedBindingT]],
+        admitted_scopes: tuple[HostedSessionDiscoveryScopeV1, ...] | None = None,
+        execution: bool = False,
+        method: object = None,
+        goal: object = None,
+        managed_selection: bool = False,
     ) -> None:
         from loushang.apphost.runtime import AppHostRuntimeV1
 
@@ -1557,10 +1564,10 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
         if not callable(operation_id_factory):
             raise TypeError(f"{self._product_label} hosted resolver operation factory is invalid")
         require_admitted_scopes(admitted_scopes, self._product_id)
-        require_managed_selection(managed_selection, sessions, profile_id, admitted_scopes)
+        self._require_managed_selection(managed_selection, sessions, profile_id, admitted_scopes)
         if type(execution) is not bool:
             raise TypeError(f"invalid {self._product_label} execution activation")
-        if method is not None and (type(method) is not method_type or not execution):
+        if method is not None and (type(method) is not self._method_type or not execution):
             raise ValueError("invalid hosted Method resolver configuration")
         self._runtime = runtime
         self._sessions = sessions
@@ -1569,44 +1576,38 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
         self._scopes = admitted_scopes
         self._managed_selection = managed_selection
         self._open_consumed = False
-        self._publish_session = publish_session
         self._scoped_work: tuple[Literal["Goal", "Method"], object] | None = None
         if goal is not None:
             self._scoped_work = ("Goal", goal)
         elif method is not None:
             self._scoped_work = ("Method", method)
-        self._load_scoped_work = load_scoped_work
-        self._load_execution = load_execution if execution else None
-        self._managed_resolver_type = managed_resolver_type
+        self._execution_enabled = execution
 
-    def _workspace_catalog(self) -> _ForegroundWorkspaceCatalog | None:
-        return None
-
-    @staticmethod
-    def _execution_claimed(binding: object) -> bool:
-        raise NotImplementedError
+    @classmethod
+    def execution_claimed(cls, binding: object) -> bool:
+        return type(binding) is cls._load_live_type() and cast(_LiveExecutionClaim, binding).execution_claimed
 
     def admits(self, request: SessionOpenSpecV1) -> bool:
         scope = HostedSessionDiscoveryScopeV1(
             request.product_id, request.scope, request.scope_fingerprint,
         )
-        workspace_catalog = self._workspace_catalog()
+        workspace_catalog = self._select_workspace_catalog(self._sessions)
         if workspace_catalog is not None:
             return workspace_catalog.admits(scope)
         return self._scopes is None or scope in self._scopes
 
     def _seal_managed_execution(
         self,
-        owner: LeasedBindingT,
+        owner: _LeasedForegroundBinding[SnapshotT, EventT],
         request: SessionOpenSpecV1,
     ) -> None:
-        if type(owner) is not self._lease_owner_type:
+        if type(owner) is not _LeasedForegroundBinding:
             raise ValueError("invalid managed execution owner")
         original = owner._binding.identity
         if (
             type(self) is not self._managed_resolver_type
             or not self._managed_selection
-            or self._load_execution is None
+            or not self._execution_enabled
         ):
             raise ValueError("invalid managed execution projection")
         owner._seal_execution_projection(
@@ -1619,11 +1620,12 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
             if self._scoped_work is not None:
                 kind, configuration = self._scoped_work
                 binding = owner._binding
-                binding_type, publish_work = self._load_scoped_work(kind)
-                if type(binding) is not binding_type:
+                live_type = self._load_live_type()
+                publish = self._load_work(kind)
+                if type(binding) is not live_type:
                     raise TypeError(f"hosted {kind} requires a fresh {self._product_label} Session")
-                return publish_work(binding, configuration, owner=owner)
-            if self._load_execution is not None:
+                return publish(binding, configuration, owner=owner)
+            if self._execution_enabled:
                 publication = self._load_execution()
                 if self._managed_selection:
                     self._seal_managed_execution(owner, request)
@@ -1635,7 +1637,7 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
     @asynccontextmanager
     async def _open_binding(
         self, request: SessionOpenSpecV1
-    ) -> AsyncIterator[LeasedBindingT]:
+    ) -> AsyncIterator[_LeasedForegroundBinding[SnapshotT, EventT]]:
         if type(request) is not SessionOpenSpecV1 or request.product_id != self._product_id:
             raise ValueError(f"{self._product_label} hosted open request is invalid")
         if not self.admits(request):
@@ -1644,7 +1646,7 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
             if request.session_id is not None or self._open_consumed:
                 raise HostedSessionResolutionErrorV1(HostedSessionResolutionFailureV1.UNAVAILABLE)
             self._open_consumed = True
-        workspace_catalog = self._workspace_catalog()
+        workspace_catalog = self._select_workspace_catalog(self._sessions)
         try:
             if request.session_id is None:
                 operation_id = self._operation_id()
@@ -1680,11 +1682,11 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
         except BaseException:
             self._open_consumed = False
             raise
-        if self._execution_claimed(lease.profile_binding):
+        if self.execution_claimed(lease.profile_binding):
             # The original execution owner retains the Session.
             await lease.close()
             raise ValueError(f"{self._product_label} Session already has an execution owner")
-        owner: LeasedBindingT | None = None
+        owner: _LeasedForegroundBinding[SnapshotT, EventT] | None = None
         try:
             binding = lease.profile_binding
             _validate_foreground_binding(binding, lease.binding_key, label=self._product_label)
@@ -1702,7 +1704,7 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
                 ):
                     raise ValueError("managed canonical identity mismatch")
                 identity = _foreground_selection_identity(original, request)
-            owner = self._lease_owner_type(
+            owner = _LeasedForegroundBinding[SnapshotT, EventT](
                 runtime=self._runtime, lease=lease, binding=binding, identity=identity
             )
             if not session_identity_matches_open(request, owner.identity):
@@ -1978,10 +1980,14 @@ class _HostedGoalAllowance(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class _HostedGoalCloseout:
-    read_initial_material: Callable[[], object]
-    current_inventory: Callable[[], object]
-    verify_current: Callable[..., Awaitable[object]]
-    request_review: Callable[[], Awaitable[ExecutionOutcomeV1 | None]]
+    task: RepositoryTaskInputs
+    reviewer: Callable[[Mapping[str, Any]], Awaitable[object]]
+    reviewer_id: str
+    record: TrustedReviewRecord
+
+
+def _hosted_goal_clock() -> float:
+    return time.monotonic()
 
 
 _GoalOwnerT = TypeVar("_GoalOwnerT", bound="_SessionGoalLifetime")
@@ -1994,8 +2000,7 @@ class _HostedGoalInvocation(ExecutionDeadline, Generic[_GoalOwnerT]):
         self, owner: _GoalOwnerT, session: AgentProductSession, execution_id: str,
         *, clock: Callable[[], float], cancel_requested: Callable[[], bool],
         goal_id: str, profile_id: str, limits: _HostedGoalRunLimits, allowance: PlanningModelAllowance,
-        tool_policy: PolicyEvaluator, query: Callable[[str], Awaitable[_GoalCloseoutView]],
-        provider_attempts: int,
+        tool_policy: PolicyEvaluator, provider_attempts: int,
         closeout: _HostedGoalCloseout | None,
     ) -> None:
         super().__init__(
@@ -2010,7 +2015,6 @@ class _HostedGoalInvocation(ExecutionDeadline, Generic[_GoalOwnerT]):
         self._limits = limits
         self._allowance = allowance
         self._tool_policy = tool_policy
-        self._query_goal = query
         self._provider_attempts = provider_attempts
         self._closeout = closeout
         self.task: asyncio.Task[ExecutionOutcomeV1] | None = None
@@ -2064,7 +2068,7 @@ class _HostedGoalInvocation(ExecutionDeadline, Generic[_GoalOwnerT]):
         closeout = self._closeout
         try:
             if closeout is not None:
-                closeout.read_initial_material()
+                closeout.task.read_files(closeout.task.allowed, closeout.task.config["workspace_start"])
                 self.checkpoint()
             await self.owner._initialize_borrowed(self.session, self._allowance, self._tool_policy)
             self.checkpoint()
@@ -2073,15 +2077,23 @@ class _HostedGoalInvocation(ExecutionDeadline, Generic[_GoalOwnerT]):
         finally:
             self.initializing = False
             self.initialization_failed = not self.initialized
+        query = cast(Callable[[str], Awaitable[_GoalCloseoutView]], cast(_HostedGoalReadOwner, self.owner).query)
         if closeout is not None:
+            owner = cast("_RepositoryGoalLifetime", self.owner)
             return await self._drive_verification_closeout(
-                self._limits.max_advances, query=self._query_goal, allowance=self._allowance,
-                current_inventory=closeout.current_inventory, verify_current=closeout.verify_current,
-                request_review=closeout.request_review,
+                self._limits.max_advances, query=query, allowance=self._allowance,
+                current_inventory=closeout.task.snapshot, verify_current=owner.verify_current,
+                request_review=partial(
+                    self._request_trusted_goal_review, self._limits.max_advances,
+                    read_material=cast(
+                        Callable[[], tuple[dict[str, Any], Mapping[str, Any]]],
+                        partial(owner.capture_review_request, self._goal_id),
+                    ),
+                    reviewer=closeout.reviewer, reviewer_id=closeout.reviewer_id, record=closeout.record,
+                    read_basis=owner.review_basis, submit_review=owner.submit_review,
+                ),
             )
-        return await self._drive_bounded_advances(
-            self._limits.max_advances, self._query_goal, self._allowance,
-        )
+        return await self._drive_bounded_advances(self._limits.max_advances, query, self._allowance)
 
     async def run(self, control: ExecutionControlV1) -> ExecutionOutcomeV1:
         return await self._run_with_deadline(
@@ -2435,9 +2447,12 @@ class _HostedScopedGoalExecution(Generic[_HostedGoalSessionOwnerT]):
         *,
         read_limits: Callable[[], tuple[_HostedGoalRunLimits, str]],
         execution_available: Callable[[], bool],
-        make_invocation: Callable[
-            [_HostedGoalSessionOwnerT, str, Callable[[], bool]], _HostedGoalInvocation[Any],
-        ],
+        session: AgentProductSession,
+        goal_id: str,
+        allowance: PlanningModelAllowance,
+        tool_policy: PolicyEvaluator,
+        provider_attempts: int,
+        closeout: _HostedGoalCloseout | None,
         work_projection: Callable[
             [], Callable[[MethodWorkObservationV1], MethodWorkObservationV1] | None,
         ],
@@ -2447,7 +2462,10 @@ class _HostedScopedGoalExecution(Generic[_HostedGoalSessionOwnerT]):
         self._goal_binding = token_hex(16)
         self._read_goal_limits = read_limits
         self._goal_execution_available = execution_available
-        self._make_goal_invocation = make_invocation
+        self._make_goal_invocation = partial(
+            _HostedGoalInvocation, session=session, goal_id=goal_id, allowance=allowance,
+            tool_policy=tool_policy, provider_attempts=provider_attempts, closeout=closeout,
+        )
         self._goal_work_projection = work_projection
 
     @property
@@ -2465,8 +2483,11 @@ class _HostedScopedGoalExecution(Generic[_HostedGoalSessionOwnerT]):
         if self._invocation is not None or not self._goal_execution_available():
             raise AppServiceError(AppErrorCodeV1.SESSION_UNAVAILABLE)
         assert self._goal is not None
+        limits, profile_id = self._read_goal_limits()
         invocation = self._make_goal_invocation(
-            self._goal, request.execution_id, lambda: self._guard.interrupt_requested,
+            cast("_SessionGoalLifetime", self._goal), execution_id=request.execution_id,
+            clock=lambda: _hosted_goal_clock(), cancel_requested=lambda: self._guard.interrupt_requested,
+            limits=limits, profile_id=profile_id,
         )
         self._guard.start(request, invocation)
         self._invocation = invocation
@@ -2890,20 +2911,9 @@ def read_interactive_goal_recovery(directory: Path, session_id: str) -> Interact
     )
 
 
-_execution_sdk_seen: set[int] = set()
-for _execution_entry, _execution_module in (
-    (CodingExecutionWorkV1, "_hosted_execution_work"),
-    (current_coding_hosted_resume_subject, "_hosted_execution_work"),
-    (current_coding_hosted_resume_submission_id, "_hosted_execution_work"),
-    (_require_current_coding_hosted_resume_subject, "_hosted_execution_work"),
-    (MethodInvocation, "_hosted_method_work"),
-    (MethodPrompt, "_hosted_method_work"),
-    (_StepFailed, "_hosted_method_work"),
-    (read_interactive_goal_recovery, "appservice_adapter"),
-):
-    _restore_identity(
-        _execution_entry, __name__, f"loushang.coding.{_execution_module}", _execution_sdk_seen,
-    )
+_restore_identity(
+    read_interactive_goal_recovery, __name__, "loushang.coding.appservice_adapter", set(),
+)
 
 
 _HostedWriterT = TypeVar(
@@ -2915,9 +2925,6 @@ _HostedResumePlanT = TypeVar("_HostedResumePlanT", bound="_RecordedActivationPla
 _HostedResumePolicyT = TypeVar("_HostedResumePolicyT")
 _HostedCommittedResumeT = TypeVar(
     "_HostedCommittedResumeT", bound="_PublishedResumeInput[_ResumeContinuationSession[Any]]",
-)
-_HostedResumeResultT = TypeVar(
-    "_HostedResumeResultT", bound="_PublishedResumeInput[_ResumeContinuationSession[Any]]",
 )
 _HostedResumeSessionT = TypeVar("_HostedResumeSessionT", bound="_ResumeContinuationSession[Any]")
 
@@ -3396,20 +3403,19 @@ class _HostedResumeProductSelection(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
-class _HostedResumeActivation(Generic[_HostedResumeSessionT, _HostedBindingT, _HostedResumeResultT]):
+class _HostedResumeActivation(Generic[_HostedResumeSessionT, _HostedBindingT]):
     """Product hooks used by the original AppHost first-input transaction."""
 
     prepare_first_input: Callable[..., Awaitable[_PublishedResumeInput[_HostedResumeSessionT]]]
     prepare_continuation: Callable[..., Awaitable[_PublishedResumeInput[_HostedResumeSessionT]]]
     project: _ProjectHostedWritable[_HostedResumeSessionT, _HostedBindingT]
-    build_result: Callable[[_HostedResumeSessionT, str, str], _HostedResumeResultT]
 
 
 class _HostedDeferredSession(
     _HostedDeferredPresentation[SnapshotT, EventT],
     Generic[
         SnapshotT, EventT, _HostedLiveBindingT, _HostedWriterT, _HostedResumePlanT,
-        _HostedResumeSessionT, _HostedResumeResultT,
+        _HostedResumeSessionT,
     ],
 ):
     """Keep detached presentation, planning and the live control in one binding."""
@@ -3417,21 +3423,24 @@ class _HostedDeferredSession(
     _source: _HostedDetachedSource[_HostedWriterT, SnapshotT]
     _control: _DeferredSessionControl[_HostedLiveBindingT, _HostedWriterT]
     _planning: _HostedDetachedPlanning[_HostedResumePlanT]
+    _closed_message: ClassVar[str]
+    _invalid_activation: ClassVar[type[RuntimeError]]
+    _planning_slot: staticmethod[[], _SessionPlanningSlot[_HostedResumePlanT, Any, Any, Any]]
+    _planning_configuration: Callable[..., _SessionPlanningConfiguration[Any, Any, _HostedResumePlanT]]
+    _read_composition: staticmethod[[], object]
+    _planning_subject_namespace: ClassVar[str]
+    _recovery_error: Callable[[str], RuntimeError]
 
-    def _start_detached_session(
-        self, *, source: _HostedDetachedSource[_HostedWriterT, SnapshotT],
-        services: BootstrapServices, workspace: HostedWorkspace | None,
-        tools: list[ToolDefinition] | None, resource_tools: bool,
-        user_choice_enabled: bool, workspace_policy: PolicyEvaluator | None,
+    def __init__(
+        self, source: _HostedDetachedSource[_HostedWriterT, SnapshotT], *,
+        services: BootstrapServices, model: Model | ModelSelection | None,
         stream_fn: StreamFn | None, output_capture_factory: ExecCaptureFactory | None,
+        tools: list[ToolDefinition] | None,
         product_owner_selection: _HostedResumeProductSelection,
-        initial_model: Model | ModelSelection | None,
-        closed_message: str, invalid_activation: type[RuntimeError],
-        planning_slot: Callable[[], _SessionPlanningSlot[_HostedResumePlanT, Any, Any, Any]],
-        planning_configuration: Callable[..., _SessionPlanningConfiguration[Any, Any, _HostedResumePlanT]],
-        read_composition: Callable[[], object],
-        planning_subject_namespace: str,
-        recovery_error: Callable[[str], RuntimeError],
+        hosted_workspace: HostedWorkspace | None = None,
+        workspace_policy: PolicyEvaluator | None = None,
+        user_choice_enabled: bool = False,
+        resource_tools: bool = False,
     ) -> None:
         """Bind presentation, planning and control to the same detached source."""
         from loushang.harness.session.agent_product_runtime import (
@@ -3441,37 +3450,39 @@ class _HostedDeferredSession(
         self._source = source
         self.identity = source.record.identity
         self._services = services
-        self._hosted_workspace = workspace
+        self._hosted_workspace = hosted_workspace
         self._workspace_policy = workspace_policy
         self._user_choice_enabled = user_choice_enabled
         self._stream_fn = stream_fn
         self._output_capture_factory = output_capture_factory
         self._product_owner_selection = product_owner_selection
-        self._workspace = workspace.cwd if workspace is not None else source.record.scope.cwd
+        self._workspace = (
+            hosted_workspace.cwd if hosted_workspace is not None else source.record.scope.cwd
+        )
         self._start_detached_presentation(
-            self.identity, source.record.scope.session_dir, workspace=workspace,
+            self.identity, source.record.scope.session_dir, workspace=hosted_workspace,
             read_history=self._resource_history_records, tools=tools, resource_tools=resource_tools,
         )
         self._control = _DeferredSessionControl(
             source=source, settings_manager=services.settings_manager, model_catalog=services.model_registry,
-            initial_model=initial_model,
+            initial_model=model,
             read_plan=lambda: self._current_plan(),
-            closed_message=closed_message, invalid_activation=invalid_activation,
+            closed_message=self._closed_message, invalid_activation=self._invalid_activation,
         )
 
         self._planning = DetachedResumePlanning(
-            slot_factory=planning_slot,
+            slot_factory=self._planning_slot,
             require_source=lambda: self._source.require_current_source(),
             read_history=lambda: self._source.history,
             read_policy=self._resume_policy,
-            configuration=lambda policy: planning_configuration(
-                current_composition=read_composition(),
+            configuration=lambda policy: self._planning_configuration(
+                current_composition=self._read_composition(),
                 workspace_root=self._workspace,
                 resource_loader=self._services.resource_loader,
-                subject_digest=partial(self._control.plan_subject_digest, planning_subject_namespace),
+                subject_digest=partial(self._control.plan_subject_digest, self._planning_subject_namespace),
                 policy_digest=lambda: policy.configuration_fingerprint(),
             ),
-            recovery_error=recovery_error,
+            recovery_error=self._recovery_error,
         )
 
     async def start_background_planning(self) -> None:
@@ -3486,7 +3497,7 @@ class _HostedDeferredSession(
 
     @staticmethod
     def _load_resume_activation() -> _HostedResumeActivation[
-        _HostedResumeSessionT, _HostedLiveBindingT, _HostedResumeResultT,
+        _HostedResumeSessionT, _HostedLiveBindingT,
     ]:
         raise NotImplementedError
 
@@ -3515,7 +3526,7 @@ class _HostedDeferredSession(
         submission_id: str,
         images: list[ImagePart] | None = None,
         input_metadata: Mapping[str, JSONValue] | None = None,
-    ) -> _HostedResumeResultT:
+    ) -> _PublishedResumeInput[_HostedResumeSessionT]:
         """Carry the original Hosted tool and approval bindings into first-input publication."""
         activation = self._load_resume_activation()
         prepare = partial(
@@ -3545,7 +3556,7 @@ class _HostedDeferredSession(
                 read_settings=read_settings,
             )
 
-        continuation = await self._control.activate_resume_input(
+        return await self._control.activate_resume_input(
             text, scope=scope, subject_control=subject_control,
             subject_digest=subject_digest, submission_id=submission_id,
             read_policy=self._resume_policy, read_plan=self._current_plan,
@@ -3558,9 +3569,6 @@ class _HostedDeferredSession(
                 workspace=self._workspace, resource_access=self._resource_access,
                 user_choice_enabled=self._user_choice_enabled,
             ),
-        )
-        return activation.build_result(
-            continuation.session, continuation.attempt_id, continuation.input_record_id,
         )
 
     def _approval_dispatcher(self) -> Callable[[RuntimeEvent[object]], Awaitable[None]]:

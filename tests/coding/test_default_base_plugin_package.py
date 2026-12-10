@@ -8,9 +8,9 @@ import pytest
 
 from loushang.ai.types import ToolCall
 from loushang.coding.composition.base_plugin import (
+    _BIND_BASE_REGISTRATIONS,
     CodingBasePluginAssembly,
     CodingBasePluginAssemblyError,
-    build_coding_base_plugin_owners,
     coding_base_plugin_root,
     prepare_coding_base_plugin_session,
     prepare_managed_coding_base_plugin_assembly,
@@ -499,9 +499,9 @@ async def _windows_tool_owner_stages_commits_and_executes_only_captured_shell(
             source_id="windows-owner-test",
         )
         session_assembly = preparation.bind_workspace(workspace_binding)
-        owners = build_coding_base_plugin_owners(
+        owners = _BIND_BASE_REGISTRATIONS(
             assembly,
-            session_assembly.plugin_assembly,
+            published=session_assembly.plugin_assembly,
             clock=lambda: 10,
             tool_options=ToolsOptions(
                 host_environment=environment,

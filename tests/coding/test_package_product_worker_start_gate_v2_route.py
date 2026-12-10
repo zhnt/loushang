@@ -13,12 +13,12 @@ from loushang.coding.package.product_worker_history_deletion_v2 import (
 from loushang.coding.package.product_worker_history_read_v2 import (
     read_coding_worker_v2_retained_history,
 )
-from loushang.coding.package.product_worker_start_gate_journal import (
+
+from loushang.harness.journal import DURABLE_LOCKED_JOURNAL
+from loushang.harness.package_product._posix_worker_journals import (
     CodingWorkerStartGateJournal,
     CodingWorkerStartGateJournalError,
 )
-
-from loushang.harness.journal import DURABLE_LOCKED_JOURNAL
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
 )

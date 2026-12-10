@@ -487,7 +487,7 @@ def test_unbound_attempt_stops_model_preparation_before_runtime_effects(tmp_path
         try:
             await _append_test_activation_attempt(manager)
             session = object.__new__(PreparationSentinel)
-            session._coding_session_manager = manager
+            session.session_manager = manager
             with pytest.raises(CodingResumeRecoveryRequired):
                 await session.prepare_model_call_runtime()
             assert len(manager.get_entries()) == 1
@@ -924,7 +924,7 @@ def test_staged_resume_first_input_uses_the_session_append_path(tmp_path) -> Non
             from loushang.coding.session import AgentSession
 
             inert = object.__new__(AgentSession)
-            inert._coding_session_manager = manager
+            inert.session_manager = manager
             # Each boundary fails before it can reach extension hooks, shell
             # services, or compaction setup; the inert binding has none of them.
             with pytest.raises(CodingResumeRecoveryRequired, match="runtime.publication_pending"):

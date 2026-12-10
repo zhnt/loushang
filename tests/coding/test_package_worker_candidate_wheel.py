@@ -29,12 +29,10 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import loushang.coding.package.product_backup_types as backup_types_module
-import loushang.coding.package.product_worker_activation_state_journal as activation_state_journal_module
 import loushang.coding.package.product_worker_history_retention as history_retention_module
 import loushang.coding.package.product_worker_opt_in as opt_in_journal_module
-import loushang.coding.package.product_worker_start_gate_journal as gate_journal_module
+import loushang.coding.package.product_worker_payload as worker_payload_module
 import pytest
-from loushang.coding.package.external_worker_wheel import CodingExternalWorkerWheelError
 from loushang.coding.package.pre_b_snapshot import (
     _FRESH_BOOTSTRAP,
 )
@@ -75,77 +73,6 @@ from loushang.coding.package.product_worker_opt_in_owner import (
     CodingWorkerProductOptInError,
     CodingWorkerProductOptInOwner,
 )
-from loushang.coding.package.product_worker_posix_gc_history import (
-    CodingPosixWorkerGcHistoryAuthority,
-)
-from loushang.coding.package.product_worker_registered_c5_settlement import (
-    settle_coding_product_worker_registered_c5,
-)
-from loushang.coding.package.product_worker_registered_payload_repair import (
-    read_coding_product_worker_registered_payload_repair_intent,
-    repair_coding_product_worker_registered_payload_debt,
-)
-from loushang.coding.package.product_worker_registered_recovery import (
-    repair_coding_product_worker_registered_orphan,
-    review_coding_product_worker_registered_orphan,
-)
-from loushang.coding.package.product_worker_start_gate_journal import (
-    CodingWorkerStartGateJournal,
-    CodingWorkerStartGateJournalError,
-)
-from loushang.coding.package.product_worker_start_gate_recovery import (
-    _GATED_RECOVERY,
-    CodingWorkerGatedRecoveryError,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
-)
-
-import loushang.coding.package.product_worker_payload as worker_payload_module
-import loushang.coding.package.product_worker_receipt as receipt_journal_module
-import loushang.harness.package_product._linux_worker_history as history_proof_module
-import loushang.harness.package_product._linux_worker_native_release as native_release_custody_module
-import loushang.harness.package_product._linux_worker_recovery as gated_recovery_core
-import loushang.harness.package_product.product_local_wheel_runtime as local_wheel_runtime_module
-import loushang.harness.package_product.product_root_gc_runtime as root_gc_module
-import loushang.harness.session.composition_evidence as composition_evidence_module
-import loushang.harness.worker.history._checkpoint_commands as checkpoint_commands_module
-import loushang.harness.worker.history._checkpoint_history as checkpoint_history_module
-import loushang.harness.worker.history._retention as retention_owner
-import loushang.hosting.service_group as service_group_module
-from loushang.agent import Agent, synthetic_model_transport
-from loushang.ai.event_stream.stream import AssistantMessageEventStream
-from loushang.ai.model import Capabilities, Model
-from loushang.ai.types import AssistantMessage, TextPart, ToolCall, Usage, UserMessage
-from loushang.coding.cli.package_worker_native import _execute as execute_native_cli
-from loushang.coding.composition.base_product import (
-    compile_coding_base_product_selection,
-    extend_coding_base_product_data_resources,
-)
-from loushang.coding.composition.bootstrap import (
-    create_agent_session,
-    create_agent_session_runtime,
-    create_services,
-)
-from loushang.coding.composition.sets import resolve_coding_composition_set
-from loushang.coding.package.product_preview import (
-    CodingFencedProductReadOnlyPreviewOwner,
-)
-from loushang.coding.package.product_runtime import (
-    _SOURCE_CATALOGS,
-    open_coding_fenced_product_application_owner,
-)
-from loushang.coding.package.product_worker_capability import (
-    CodingProductWorkerCapabilityAuthority,
-    CodingWorkerCapabilityBindingError,
-)
-from loushang.coding.package.product_worker_discovery import (
-    CodingWorkerTranscriptDiscoveryReader,
-)
-from loushang.coding.package.product_worker_ordinary_bootstrap import (
-    _ORDINARY_WORKER,
-)
 from loushang.coding.package.product_worker_payload import (
     _PAYLOAD_CUSTODY,
     CodingWorkerPayloadDebtPlanV1,
@@ -163,29 +90,63 @@ from loushang.coding.package.product_worker_payload import (
     review_coding_product_worker_payload_recovery,
     review_coding_product_worker_unmarked_payload_debt,
 )
-from loushang.coding.package.product_worker_pending_host import (
-    CodingWorkerPendingHostError,
-    prepare_coding_product_worker_pending_session_inputs,
+from loushang.coding.package.product_worker_registered_c5_settlement import (
+    settle_coding_product_worker_registered_c5,
 )
-from loushang.coding.package.product_worker_policy import (
-    _DERIVE_SELECTED_WORKER_POLICY,
-    CodingWorkerNativeClosureReadError,
-    CodingWorkerNativeClosureV1,
-    CodingWorkerOptInV1,
-    CodingWorkerPolicySelectionError,
-    coding_worker_session_scope_id,
+from loushang.coding.package.product_worker_registered_payload_repair import (
+    read_coding_product_worker_registered_payload_repair_intent,
+    repair_coding_product_worker_registered_payload_debt,
 )
-from loushang.coding.package.product_worker_provider import (
-    CodingWorkerBaseCompositionPolicyBinding,
-    CodingWorkerProviderCandidateError,
-    coding_worker_query_capability_provider,
-    prepare_coding_selected_worker_provider_candidate,
+from loushang.coding.package.product_worker_registered_recovery import (
+    repair_coding_product_worker_registered_orphan,
+    review_coding_product_worker_registered_orphan,
 )
-from loushang.coding.package.product_worker_provider_host import (
-    CodingWorkerProviderHostError,
-    prepare_coding_worker_provider_binding,
+from loushang.coding.package.product_worker_start_gate import (
+    CodingProductWorkerStartGate,
+)
+from loushang.coding.package.product_worker_start_gate_recovery import (
+    _GATED_RECOVERY,
+    CodingWorkerGatedRecoveryError,
+)
+
+import loushang.coding.package.product_worker_receipt as receipt_journal_module
+import loushang.harness.package_product._linux_worker_history as history_proof_module
+import loushang.harness.package_product._linux_worker_native_release as native_release_custody_module
+import loushang.harness.package_product._linux_worker_recovery as gated_recovery_core
+import loushang.harness.package_product._posix_worker_journals as gate_journal_module
+import loushang.harness.package_product.product_local_wheel_runtime as local_wheel_runtime_module
+import loushang.harness.package_product.product_root_gc_runtime as root_gc_module
+import loushang.harness.session.composition_evidence as composition_evidence_module
+import loushang.harness.worker.history._activation_store as activation_state_journal_module
+import loushang.harness.worker.history._checkpoint_commands as checkpoint_commands_module
+import loushang.harness.worker.history._checkpoint_history as checkpoint_history_module
+import loushang.harness.worker.history._retention as retention_owner
+import loushang.hosting.service_group as service_group_module
+from loushang.agent import Agent, synthetic_model_transport
+from loushang.ai.event_stream.stream import AssistantMessageEventStream
+from loushang.ai.model import Capabilities, Model
+from loushang.ai.types import AssistantMessage, TextPart, ToolCall, Usage, UserMessage
+from loushang.coding.cli.package_worker_native import _ACTIONS as native_cli_actions
+from loushang.coding.composition.base_product import (
+    compile_coding_base_product_selection,
+    extend_coding_base_product_data_resources,
+)
+from loushang.coding.composition.bootstrap import (
+    _make_worker_tool,
+    create_agent_session,
+    create_agent_session_runtime,
+    create_services,
+)
+from loushang.coding.composition.sets import resolve_coding_composition_set
+from loushang.coding.package.product_preview import (
+    CodingFencedProductReadOnlyPreviewOwner,
+)
+from loushang.coding.package.product_runtime import (
+    _SOURCE_CATALOGS,
+    open_coding_fenced_product_application_owner,
 )
 from loushang.coding.package.product_worker_query_consumer import (
+    _CODING_WORKER_QUERY_PROFILE,
     CODING_WORKER_QUERY_CAPABILITY_ID,
     CODING_WORKER_QUERY_DEFINITION,
     CODING_WORKER_QUERY_FACET_ID,
@@ -196,23 +157,24 @@ from loushang.coding.package.product_worker_query_consumer import (
     coding_worker_query_owner_authority,
 )
 from loushang.coding.package.product_worker_receipt import (
+    _WORKER_TRANSCRIPT_DISCOVERY as CodingWorkerTranscriptDiscoveryReader,
+)
+from loushang.coding.package.product_worker_receipt import (
     CodingWorkerProductReceiptOwner,
     CodingWorkerReceiptError,
 )
 from loushang.coding.package.product_worker_session_composition import (
+    _CODING_BASE_POLICY,
+    _CODING_QUERY_AUTHORITY,
+    _ORDINARY_WORKER,
+    _WORKER_SESSION_INPUT_PREPARATION,
     CodingProductWorkerOrdinarySessionBinding,
     CodingWorkerSessionCompositionError,
     compose_coding_product_worker_with_ordinary_session,
     prepare_coding_product_worker_session_inputs,
     validate_coding_product_worker_ordinary_session_inputs,
 )
-from loushang.coding.package.product_worker_start_gate import (
-    CodingProductWorkerStartGate,
-)
-from loushang.coding.package.product_worker_turn_tool import (
-    CODING_WORKER_QUERY_TOOL_NAME,
-    CodingWorkerTurnToolBinding,
-)
+from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOOL_NAME
 from loushang.coding.resources.catalog import (
     build_coding_initial_resource_catalog_adapter,
 )
@@ -267,12 +229,34 @@ from loushang.harness.environment import LocalHostEnvironmentProbe
 from loushang.harness.extensions.agent import ExtensionRunner
 from loushang.harness.extensions.context import ExtensionRuntimeBindings
 from loushang.harness.journal import JournalFileError
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingExternalWorkerWheelError,
+)
+from loushang.harness.package_product._coding_worker_native_release import (
+    CodingWorkerNativeClosureReadError,
+)
 from loushang.harness.package_product._linux_worker_history import (
     _PRODUCT_HISTORY_CUTOVER,
+    CodingPosixWorkerGcHistoryAuthority,
     _history_proof_bindings,
+)
+from loushang.harness.package_product._posix_worker_journals import (
+    CodingWorkerStartGateJournal,
+    CodingWorkerStartGateJournalError,
 )
 from loushang.harness.package_product._worker_payload_records import (
     _CODING_PAYLOAD_STORAGE,
+)
+from loushang.harness.package_product._worker_product_authority import (
+    _DERIVE_SELECTED_WORKER_POLICY,
+    CodingWorkerCapabilityBindingError,
+    CodingWorkerPolicySelectionError,
+    CodingWorkerProviderCandidateError,
+    coding_worker_session_scope_id,
 )
 from loushang.harness.package_product.product_gc_executor import (
     PackageProductGcExecutionError,
@@ -340,6 +324,10 @@ from loushang.harness.resources.plugins.declarations import (
 from loushang.harness.resources.plugins.engine import required_plugin_engine_features
 from loushang.harness.runtime import RuntimeProfileResolver
 from loushang.harness.session import AgentProductSession
+from loushang.harness.session._worker_provider import (
+    CodingWorkerPendingHostError,
+    CodingWorkerProviderHostError,
+)
 from loushang.harness.session.bootstrap_construction import (
     CatalogPreparedSessionPlugins,
 )
@@ -400,6 +388,10 @@ from loushang.harness.worker.product_activation import (
     WorkerCleanupSettlementV1,
     _AttemptKey,
     _initial_state,
+)
+from loushang.harness.worker.product_facts import (
+    CodingWorkerNativeClosureV1,
+    CodingWorkerOptInV1,
 )
 from loushang.harness.worker.supervisor import WorkerSupervisor, WorkerSupervisorError
 from loushang.hosting import ChildSessionRequest
@@ -1334,7 +1326,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         product, wheel=native_wheel
                     ).review_id
                 )
-                assert execute_native_cli(
+                assert native_cli_actions.execute(
                     product,
                     Namespace(action="review", wheel=str(native_wheel_path)),
                 ) == {"nativeReleaseReview": review.to_dict()}
@@ -1350,7 +1342,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         wheel=native_wheel,
                     )
                 with pytest.raises(ValueError, match="review changed"):
-                    execute_native_cli(
+                    native_cli_actions.execute(
                         product,
                         Namespace(
                             action="approve",
@@ -1362,7 +1354,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     )
                 assert approval_owner.current() is None
                 assert (
-                    execute_native_cli(
+                    native_cli_actions.execute(
                         product,
                         Namespace(
                             action="approve",
@@ -1511,7 +1503,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     == native_reader.current_closure()
                 )
                 if native_mode == "installed-release":
-                    assert execute_native_cli(
+                    assert native_cli_actions.execute(
                         product,
                         Namespace(action="install", wheel=str(native_wheel_path)),
                     ) == {"nativeClosure": native_reader.current_closure().to_dict()}
@@ -1653,7 +1645,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
             assert receipt_owner.issue() is None
             if installed_native:
                 product_opt_in = CodingWorkerProductOptInOwner(product)
-                assert execute_native_cli(
+                assert native_cli_actions.execute(
                     product,
                     Namespace(action="candidate-status", plugin_id=_PLUGIN),
                 ) == {
@@ -1671,7 +1663,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                 assert missing.value.code == (
                     "coding_worker_opt_in_candidate_unavailable"
                 )
-                allowed_output = execute_native_cli(
+                allowed_output = native_cli_actions.execute(
                     product,
                     Namespace(
                         action="candidate-allow",
@@ -1713,7 +1705,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         assert observed.executable_digest == sha256(
                             executable.read_bytes()
                         ).hexdigest()
-                assert execute_native_cli(
+                assert native_cli_actions.execute(
                     product,
                     Namespace(action="candidate-status", plugin_id=_PLUGIN),
                 ) == {
@@ -2173,7 +2165,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                 with pytest.raises(
                                     CodingWorkerCapabilityBindingError
                                 ) as wrong_owner:
-                                    CodingProductWorkerCapabilityAuthority(
+                                    _CODING_QUERY_AUTHORITY(
                                         receipt_owner=receipt_owner,
                                         receipt=receipt,
                                         request=worker_request,
@@ -2186,7 +2178,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                     "coding_worker_capability_identity_mismatch"
                                 )
                                 current_authority = (
-                                    CodingProductWorkerCapabilityAuthority(
+                                    _CODING_QUERY_AUTHORITY(
                                         receipt_owner=receipt_owner,
                                         receipt=receipt,
                                         request=worker_request,
@@ -2227,7 +2219,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                     with pytest.raises(
                                         CodingWorkerProviderCandidateError
                                     ) as foreign_source:
-                                        prepare_coding_selected_worker_provider_candidate(
+                                        _CODING_BASE_POLICY._prepare_candidate(
                                             receipt_owner=receipt_owner,
                                             receipt=receipt,
                                             definition=hover_definition,
@@ -2239,7 +2231,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                     assert foreign_source.value.code == (
                                         "coding_worker_provider_selection_mismatch"
                                     )
-                                    provider_candidate = prepare_coding_selected_worker_provider_candidate(
+                                    provider_candidate = _CODING_BASE_POLICY._prepare_candidate(
                                         receipt_owner=receipt_owner,
                                         receipt=receipt,
                                         definition=hover_definition,
@@ -2318,7 +2310,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                     with pytest.raises(
                                         CodingWorkerProviderHostError
                                     ) as foreign_attempt:
-                                        prepare_coding_worker_provider_binding(
+                                        _WORKER_SESSION_INPUT_PREPARATION.provider_type._prepare(
                                             resolved=resolved_providers.entries[0],
                                             receipt_owner=receipt_owner,
                                             receipt=receipt,
@@ -2338,7 +2330,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                     with pytest.raises(
                                         CodingWorkerProviderHostError
                                     ) as expired_admission:
-                                        prepare_coding_worker_provider_binding(
+                                        _WORKER_SESSION_INPUT_PREPARATION.provider_type._prepare(
                                             resolved=resolved_providers.entries[0],
                                             receipt_owner=receipt_owner,
                                             receipt=receipt,
@@ -2723,14 +2715,14 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                                     workspace_binding=workspace_binding,
                                                 )
                                             base_policy_binding = (
-                                                CodingWorkerBaseCompositionPolicyBinding(
+                                                _CODING_BASE_POLICY(
                                                     base=compiled_base,
                                                     receipt_owner=receipt_owner,
                                                     receipt=receipt,
                                                 )
                                             )
                                             base_candidate = (
-                                                prepare_coding_selected_worker_provider_candidate(
+                                                _CODING_BASE_POLICY._prepare_candidate(
                                                     receipt_owner=receipt_owner,
                                                     receipt=receipt,
                                                     definition=hover_definition,
@@ -3403,14 +3395,14 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     compiled_base = extend_coding_base_product_data_resources(
                         compiled_base, (selected_data,), evaluated_at=150
                     )
-                    base_policy = CodingWorkerBaseCompositionPolicyBinding(
+                    base_policy = _CODING_BASE_POLICY(
                         base=compiled_base,
                         receipt_owner=receipt_owner,
                         receipt=receipt,
                     )
                     deferred_owner = coding_worker_query_owner_authority()
-                    deferred_provider = coding_worker_query_capability_provider(_PLUGIN)
-                    deferred_candidate = prepare_coding_selected_worker_provider_candidate(
+                    deferred_provider = _CODING_WORKER_QUERY_PROFILE.provider(_PLUGIN)
+                    deferred_candidate = _CODING_BASE_POLICY._prepare_candidate(
                         receipt_owner=receipt_owner,
                         receipt=receipt,
                         definition=CODING_WORKER_QUERY_DEFINITION,
@@ -3452,7 +3444,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         receipt=receipt,
                         attempt_id=deferred_attempt,
                     )
-                    deferred_worker_inputs = prepare_coding_product_worker_pending_session_inputs(
+                    deferred_worker_inputs = _ORDINARY_WORKER.posix.prepare(
                         resolved_providers=deferred_resolved,
                         provider_owner=deferred_owner,
                         receipt_owner=receipt_owner,
@@ -3601,7 +3593,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                             receipt=receipt,
                             attempt_id=failed_attempt,
                         )
-                        failed_inputs = prepare_coding_product_worker_pending_session_inputs(
+                        failed_inputs = _ORDINARY_WORKER.posix.prepare(
                             resolved_providers=deferred_resolved,
                             provider_owner=deferred_owner,
                             receipt_owner=receipt_owner,
@@ -3916,14 +3908,13 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                 ]
                             )
                             worker_turn_calls = 0
+                            build_cli_runtime = application.create_agent_session_runtime_with_product_policy
                             with monkeypatch.context() as cli_builder_patch:
                                 cli_builder_patch.setattr(
                                     application,
-                                    "create_agent_session_runtime",
-                                    lambda **kwargs: create_agent_session_runtime(
-                                        model=direct_model,
-                                        stream_fn=worker_turn_stream,
-                                        **kwargs,
+                                    "create_agent_session_runtime_with_product_policy",
+                                    lambda **kwargs: build_cli_runtime(
+                                        **{**kwargs, "model": direct_model, "stream_fn": worker_turn_stream},
                                     ),
                                 )
                                 cli_runtime = application.default_runtime_builder(
@@ -4007,7 +3998,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                 )
                                 with pytest.raises(ValueError, match="reserved for the Product owner"):
                                     direct_session.register_runtime_tools(
-                                        [CodingWorkerTurnToolBinding(_PLUGIN).definition()]
+                                        [_make_worker_tool(_PLUGIN).definition()]
                                     )
                                 await direct_session.prepare_model_call_runtime()
                                 assert await direct_session.query_worker_symbol(
@@ -4983,7 +4974,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
             assert receipt_owner.current_witness(receipt) == receipt.authority_witness
             if native_mode == "installed-release":
                 assert (
-                    execute_native_cli(
+                    native_cli_actions.execute(
                         product,
                         Namespace(
                             action="revoke",
@@ -4999,7 +4990,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     receipt_owner.current_witness(receipt) != receipt.authority_witness
                 )
                 assert (
-                    execute_native_cli(
+                    native_cli_actions.execute(
                         product,
                         Namespace(
                             action="approve",
@@ -5112,7 +5103,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                 assert stale_selection.value.code == (
                     "coding_worker_opt_in_selection_unavailable"
                 )
-                revoke_output = execute_native_cli(
+                revoke_output = native_cli_actions.execute(
                     product,
                     Namespace(
                         action="candidate-revoke",
@@ -5771,7 +5762,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         expected_review=replace(orphan_review, orphan_lease=None),
                     )
                 assert stale.value.code == "coding_worker_orphan_runtime_review_stale"
-                cli_review = execute_native_cli(
+                cli_review = native_cli_actions.execute(
                     recovered_product,
                     Namespace(
                         action="review-orphan-runtime",
@@ -5787,7 +5778,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     "leaseId": orphan_lease.lease_id,
                 }
                 with pytest.raises(CodingWorkerGatedRecoveryError) as stale_cli:
-                    execute_native_cli(
+                    native_cli_actions.execute(
                         recovered_product,
                         Namespace(
                             action="repair-orphan-runtime",
@@ -6712,7 +6703,7 @@ def test_registered_worker_crash_reopens_exact_orphan_before_effect(
         with pytest.raises(
             ValueError, match="coding_worker_registered_c5_recovery_incomplete"
         ):
-            execute_native_cli(
+            native_cli_actions.execute(
                 product,
                 Namespace(
                     action="recover-registered-no-effect",
@@ -6940,7 +6931,7 @@ def test_registered_worker_crash_reopens_exact_orphan_before_effect(
             gc.prepare()
         assert pending_gc.value.code == "plugin_package_gc_worker_history_unsettled"
         with patch.object(service_group_module, "_read_file", changed_boot_read):
-            cli_recovery = execute_native_cli(
+            cli_recovery = native_cli_actions.execute(
                 product,
                 Namespace(
                     action="recover-registered-no-effect",
@@ -7102,7 +7093,7 @@ def test_registered_worker_crash_reopens_exact_orphan_before_effect(
         ).prepare()
         with patch.object(service_group_module, "_read_file", changed_boot_read):
             assert (
-                execute_native_cli(
+                native_cli_actions.execute(
                     product,
                     Namespace(
                         action="recover-registered-no-effect",
@@ -7322,7 +7313,7 @@ def test_registered_worker_recovery_reopens_v2_active_history(
             return original_read(path, parent=parent, limit=limit)
 
         with patch.object(service_group_module, "_read_file", changed_boot_read):
-            recovered = execute_native_cli(
+            recovered = native_cli_actions.execute(
                 product,
                 Namespace(
                     action="recover-registered-no-effect",

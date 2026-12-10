@@ -220,3 +220,9 @@ retain_history_value_identity(
     CodingWorkerActivationReplayV2,
     CodingWorkerActivationSemanticBaseV2,
 )
+
+
+__all__ = [
+    "CodingWorkerActivationReplayV2",
+    "CodingWorkerActivationSemanticBaseV2",
+]

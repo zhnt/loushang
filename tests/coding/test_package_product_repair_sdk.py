@@ -6,29 +6,32 @@ from importlib.metadata import version
 from pathlib import Path
 
 import pytest
-
-from loushang.coding.package import product_repair
 from loushang.coding.package.pre_b_snapshot import (
     _FRESH_BOOTSTRAP,
 )
-from loushang.coding.package.product_repair import (
-    CodingPackageRepairError,
-    open_coding_package_repair_client,
-)
+
+from loushang.coding.package import product_runtime as product_repair
 from loushang.coding.package.product_runtime import (
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     open_coding_fenced_product_application_owner,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
+    open_coding_package_repair_client,
 )
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._application_runtime import (
+    CodingPackageRepairError,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductRuntimeFactory,
 )
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
     PackageProductRuntimeRequestV1,
+)
+from loushang.harness.resources.packages.product_epoch_guard import (
+    PackageProductPosixFencedRuntimeOwner,
 )
 
 
@@ -105,6 +108,36 @@ def test_package_repair_client_refuses_workspace_replaced_after_product_open(
         client.perform("repair-retryable", "operation:missing")
     assert changed.value.code == "package_repair_workspace_changed"
     assert list(workspace.iterdir()) == []
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX Package repair SDK")
+def test_package_repair_refuses_workspace_replaced_before_management_replay(
+    fenced_workspace: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace = fenced_workspace
+    client = open_coding_package_repair_client(workspace)
+    original_prepare = PackageProductPosixFencedRuntimeOwner.prepare_product_state_root
+    before_replay: dict[Path, bytes] = {}
+
+    def replace_during_open(runtime: PackageProductPosixFencedRuntimeOwner) -> Path:
+        state_root = original_prepare(runtime)
+        if not before_replay:
+            operations = state_root / "management-operations.jsonl"
+            content = operations.read_bytes() + b'{"partial":'
+            operations.write_bytes(content)
+            before_replay[operations] = content
+            workspace.rename(tmp_path / "moved-workspace")
+            workspace.mkdir(mode=0o700)
+        return state_root
+
+    monkeypatch.setattr(
+        PackageProductPosixFencedRuntimeOwner, "prepare_product_state_root", replace_during_open,
+    )
+    with pytest.raises(CodingPackageRepairError) as changed:
+        client.perform("repair-retryable", "operation:missing")
+    assert changed.value.code == "package_repair_workspace_changed"
+    assert before_replay and all(path.read_bytes() == data for path, data in before_replay.items())
+    assert not list(workspace.iterdir())
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX Package repair SDK")

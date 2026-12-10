@@ -10,13 +10,13 @@ from typing import Any
 
 import pytest
 
-from loushang.coding.package.product_worker_activation_state_journal import (
-    CodingProductWorkerActivationStateJournal,
-)
 from loushang.harness.worker.activation_state_journal import (
     WorkerActivationStateJournalError,
     _canonical_json_bytes,
     _StateRecord,
+)
+from loushang.harness.worker.history._activation_store import (
+    CodingProductWorkerActivationStateJournal,
 )
 from loushang.harness.worker.product_activation import (
     WorkerCleanupSettlementV1,

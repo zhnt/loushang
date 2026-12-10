@@ -13,18 +13,21 @@ from importlib.metadata import version
 from pathlib import Path
 from types import SimpleNamespace
 
+import loushang.coding.package.product_worker_operator_query as operator_query
 import pytest
 from loushang.coding.package.pre_b_snapshot import (
     _FRESH_BOOTSTRAP,
 )
-from loushang.coding.package.product_worker_activation_state_journal import (
-    CodingProductWorkerActivationStateJournal,
+from loushang.coding.package.product_worker_operator_query import (
+    query_coding_product_worker,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
+from loushang.coding.package.product_worker_payload import (
+    CodingWorkerPayloadDebtPlanV1,
+    open_coding_product_worker_supervisor_journal,
+    repair_coding_product_worker_unmarked_payload_debt,
+    review_coding_product_worker_unmarked_payload_debt,
 )
 
-import loushang.coding.package.product_worker_operator_query as operator_query
 from loushang.ai.types import UserMessage
 from loushang.coding.cli.package_worker_native import (
     _CANDIDATE_OPERATOR,
@@ -36,20 +39,14 @@ from loushang.coding.package.product_runtime import (
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     open_coding_fenced_product_application_owner,
 )
-from loushang.coding.package.product_worker_operator_query import (
-    query_coding_product_worker,
-)
-from loushang.coding.package.product_worker_payload import (
-    CodingWorkerPayloadDebtPlanV1,
-    open_coding_product_worker_supervisor_journal,
-    repair_coding_product_worker_unmarked_payload_debt,
-    review_coding_product_worker_unmarked_payload_debt,
-)
 from loushang.coding.package.product_worker_receipt import (
     CodingWorkerProductReceiptOwner,
 )
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.package_product._worker_payload_records import (
     _CODING_PAYLOAD_STORAGE,
 )
@@ -67,6 +64,9 @@ from loushang.harness.resources.packages.plugin_lifecycle.store_settlements impo
 )
 from loushang.harness.session import AgentProductSession
 from loushang.harness.worker.contracts import WorkerLaunchIdentityV1
+from loushang.harness.worker.history._activation_store import (
+    CodingProductWorkerActivationStateJournal,
+)
 
 _ROOT = Path(__file__).resolve().parents[2]
 _BUILDER = _ROOT / "scripts/dev/build_posix_containment_launcher.py"

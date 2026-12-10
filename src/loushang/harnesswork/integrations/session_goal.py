@@ -62,6 +62,7 @@ from loushang.harnesswork.goal.contracts import (
     NextWorkPolicy,
     PolicyStop,
     WorkCandidate,
+    goal_assessment_validity,
 )
 from loushang.harnesswork.goal.controller import GoalController
 from loushang.harnesswork.goal.records import (
@@ -128,8 +129,14 @@ if TYPE_CHECKING:
     from loushang.harnesswork.integrations.agent_session import StreamFn
     from loushang.harnesswork.integrations.delegation import SessionGoalDelegation
     from loushang.harnesswork.integrations.evidence import WorkEvidenceCodec
+    from loushang.harnesswork.integrations.fixed_verification_goal import (
+        FixedVerificationGoalPolicy,
+    )
     from loushang.harnesswork.integrations.goal_store import JsonlGoalRecordStore
-    from loushang.harnesswork.integrations.planning import PlanningModelAllowance
+    from loushang.harnesswork.integrations.planning import (
+        PlanningModelAllowance,
+        RepositoryGoalProfile,
+    )
     from loushang.harnesswork.integrations.session import SessionPromptPort
     from loushang.harnesswork.integrations.transcript import WorkTranscriptSource
     from loushang.harnesswork.integrations.verification import _VerificationSession
@@ -1303,6 +1310,19 @@ class _InteractiveTaskPolicy(Protocol):
 _GoalResultT = TypeVar("_GoalResultT")
 
 
+def project_goal_view(
+    make_view: Callable[[GoalState, str, str, bool], _GoalResultT],
+    state: GoalState,
+    assessment: GoalAssessment,
+    *,
+    unresolved: bool = False,
+    busy: bool = False,
+) -> _GoalResultT:
+    """Use the same validity rules for live and detached Goal observations."""
+    validity = goal_assessment_validity(state, assessment, unresolved=unresolved, busy=busy)
+    return make_view(state, validity, assessment.reason, unresolved)
+
+
 class _GoalSessionRuntime(Protocol):
     async def create_session(self, *, cwd: str) -> AgentProductSession: ...
 
@@ -1332,7 +1352,7 @@ class _GoalSessionAssembly:
     open_reader: Callable[[Path, str], TranscriptSourceReader]
     transcript_namespace: str
     verification_type: type[VerificationExecutor]
-    fixed_policy: Callable[..., _SessionGoalPolicy]
+    fixed_policy: type[FixedVerificationGoalPolicy]
     planning_policy: Callable[[], Callable[..., _SessionGoalPolicy]]
     planning_contract: Callable[[], tuple[str, Mapping[str, int]]]
     planning_tool_policy: Callable[[], Callable[[Path], PolicyEvaluator]]
@@ -1345,6 +1365,24 @@ class _GoalSessionAssembly:
     runtime_factory: Callable[[Any, Any], _GoalSessionRuntimeFactory]
     system_prompt: Callable[[bool], str | None]
     construction_error: Callable[[_SessionGoalLifetime, BaseException], BaseException]
+    load_delegation: Callable[[], Callable[..., SessionGoalDelegation]]
+
+    def inspect(
+        self, *, workspace: Path, data_root: Path, session_id: str, goal_id: str,
+        make_view: Callable[[GoalState, str, str, bool], _GoalResultT],
+        apply_trace: Callable[[_GoalResultT, dict[str, object]], _GoalResultT],
+        profile: RepositoryGoalProfile | None = None, session_directory: Path | None = None,
+    ) -> _GoalResultT:
+        """Reopen history using the same store and policy as the writable Goal."""
+        from loushang.harnesswork.integrations.planning import inspect_profile_goal
+
+        return inspect_profile_goal(
+            workspace=workspace, data_root=data_root, session_id=session_id, goal_id=goal_id,
+            session_directory=session_directory, profile=profile, fixed_policy=self.fixed_policy,
+            read_planning_contract=self.planning_contract, read_planning_policy=self.planning_policy,
+            new_read_only_store=partial(self.store_type, read_only=True), make_view=make_view,
+            project_assessment=partial(project_goal_view, make_view), apply_trace=apply_trace,
+        )
 
 
 class _SessionGoalLifetime:
@@ -1381,6 +1419,10 @@ class _SessionGoalLifetime:
         self._ordinary_session = False
         self._ordinary_transport: StreamFn | None = None
         self.session_id = ""
+        self._session = cast("AgentProductSession", None)
+        self._policy = cast("_SessionGoalPolicy", None)
+        self._work = cast("WorkRuntime", None)
+        self._session_work = None
         self._sdk = None
         self._model_planning = False
         self._allowance: PlanningModelAllowance | None = None
@@ -1403,6 +1445,15 @@ class _SessionGoalLifetime:
         self._dependents_released = False
         self._verification_executor: VerificationExecutor | ScopedVerificationWork
 
+    @classmethod
+    def _stage_goal(
+        cls, workspace: Path, data_root: Path, *, profile: RepositoryGoalProfile | None,
+    ) -> Self:
+        """Choose the Goal policy before attaching a runtime or opening its journal."""
+        owner = cls(workspace, data_root)
+        owner._profile = profile
+        return owner
+
     async def _dispose_bound_goal_session(self) -> None:
         assert self._sdk is not None
         await self._sdk.dispose_bound_session(self._session)
@@ -1410,13 +1461,6 @@ class _SessionGoalLifetime:
     async def _dispose_goal_runtime(self) -> None:
         assert self._sdk is not None
         await self._sdk.dispose_session_runtime()
-
-    def _new_goal_delegation(
-        self, profile: Any, blobs: SessionBlobStore, reader: TranscriptSourceReader,
-        source_identity: str, approval_resolver: object,
-        additional_tool_policy: PolicyEvaluator | None,
-    ) -> SessionGoalDelegation:
-        raise NotImplementedError
 
     def _planning_policy_id(self) -> str:
         if self._profile is not None:
@@ -1453,9 +1497,8 @@ class _SessionGoalLifetime:
         if model_planning and (stream_fn is not None or session_id is not None):
             raise GoalError("model planning requires a fresh Session and the standard AI stream")
 
-        owner = cls(workspace.resolve(), data_root.resolve())
+        owner = cls._stage_goal(workspace.resolve(), data_root.resolve(), profile=profile)
         owner._model_planning = model_planning
-        owner._profile = profile
         additional_tool_policy = tool_policy
         async with owner._guard_goal_construction(assembly.construction_error):
             planning_tool_policy = None
@@ -1528,12 +1571,14 @@ class _SessionGoalLifetime:
             raise GoalError("current Session Goal requires a persistent Transcript")
         directory = Path(manager.get_session_dir()).resolve()
         delegate = cls._read_ordinary_goal_transport(session)
-        owner = cls(Path(manager.get_cwd()).resolve(), resolve_session_blob_data_root(directory))
+        owner = cls._stage_goal(
+            Path(manager.get_cwd()).resolve(), resolve_session_blob_data_root(directory),
+            profile=profile,
+        )
         owner._journal_directory = directory
         owner._ordinary_session = True
         owner._session, owner.session_id = session, session.session_id
         owner._model_planning = True
-        owner._profile = profile
         owner._ordinary_transport = delegate
         owner._allowance = allowance_type.from_stream(
             delegate, total_limit=max_model_calls, max_output_tokens=max_output_tokens,
@@ -1549,7 +1594,11 @@ class _SessionGoalLifetime:
                     policy_id=owner._planning_policy_id(), create=True, planning_tool_policy=policy,
                 ),
             )
+            owner._finalize_attached_goal()
             return owner
+
+    def _finalize_attached_goal(self) -> None:
+        """Complete attachment-specific state before releasing construction custody."""
 
     async def _initialize_borrowed(
         self, session: AgentProductSession, allowance: PlanningModelAllowance,
@@ -1682,8 +1731,8 @@ class _SessionGoalLifetime:
         if use_delegation:
             assert self._source_reader is not None
             identity = await self._source_reader.inspect_identity()
-            self._delegation = self._new_goal_delegation(
-                profile, blobs, self._source_reader, identity.store_identity,
+            self._delegation = assembly.load_delegation()(
+                self, profile, blobs, self._source_reader, identity.store_identity,
                 approval_resolver, additional_tool_policy,
             )
         executor = assembly.verification_type(
@@ -1696,7 +1745,7 @@ class _SessionGoalLifetime:
                 executor, policy=planning_tool_policy, session=self._session,
                 execution=self._current_execution,
             )
-        policy_factory = assembly.fixed_policy
+        policy_factory: Callable[..., _SessionGoalPolicy] = assembly.fixed_policy
         if self._model_planning:
             default_policy = assembly.planning_policy()
             policy_factory = profile.policy if profile is not None else default_policy
@@ -1914,20 +1963,21 @@ class _SessionGoalLifetime:
         self,
         goal_id: str,
         *,
-        closing: Callable[[GoalState], _GoalResultT],
-        project: Callable[[GoalState, GoalAssessment, GoalFacts], _GoalResultT],
+        make_view: Callable[[GoalState, str, str, bool], _GoalResultT],
     ) -> _GoalResultT:
         core = self.controller
         state = core.query(goal_id)
         if self._closing or self._closed or core.fenced:
-            return closing(state)
+            return make_view(state, "not_checked", "closing_or_fenced", False)
 
         async def assess() -> _GoalResultT:
             facts = core.facts()
             assessment = await self._policy.assess(
                 GoalBasis(core.header, state, core.history.sequence), facts
             )
-            return project(state, assessment, facts)
+            return project_goal_view(
+                make_view, state, assessment, unresolved=facts.unresolved, busy=facts.busy,
+            )
 
         return await self._observations.invoke(assess)
 
@@ -2132,6 +2182,16 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
 
     _allowances: dict[str, PlanningModelAllowance]
     _task_allowance_type: ClassVar[type[PlanningModelAllowance]]
+    _task_profile: ClassVar[object]
+
+    @classmethod
+    def require_session_tools(cls, session, workspace: Path) -> None:
+        cls._read_ordinary_goal_transport(session)
+        cls._goal_execution_profile.require_session(session, workspace, True, ordinary=True)
+
+    @classmethod
+    async def attach(cls, *, session, **limits):
+        return await cls._attach(session=session, profile=cls._task_profile, **limits)
 
     @staticmethod
     def _select_task_method(explicit: str | None, settings_manager: object) -> str | None:
@@ -2141,7 +2201,7 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
     def _task_policy(self) -> _InteractiveTaskPolicy:
         return cast(_InteractiveTaskPolicy, self._policy)
 
-    def _initialize_task_history(self) -> None:
+    def _finalize_attached_goal(self) -> None:
         self._allowances = {}
         self._task_policy._facts = self.controller.facts
 

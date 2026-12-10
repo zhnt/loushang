@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import sys
+import time
 from io import StringIO
 from pathlib import Path
 
-from loushang.coding.cli.hosted_client import CodingHostedTuiCommandV1, _execute
+from loushang.apphost.integrations._foreground_client_control import (
+    execute_foreground_command,
+)
+from loushang.coding.cli.hosted_client import _build_command
 from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
 from loushang.harnesstui.mux import terminal
 from loushang.hosting import runtime
@@ -75,7 +79,7 @@ terminal.run_hosted_mux_shell = simulated_terminal
 launch = CodingHostedLaunchV1(
     root, root / "application", "coding.default", root / "cwd", root / "home"
 )
-command = CodingHostedTuiCommandV1(launch)
+command = _build_command(launch, "main", time.monotonic())
 getattr(command, "_control", command)._owner._close_timeout = 0.1
 getattr(command, "_control", command)._owner._graceful_timeout = 0.02
-raise SystemExit(_execute(command, StringIO()))
+raise SystemExit(execute_foreground_command(command, StringIO()))

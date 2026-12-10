@@ -51,12 +51,14 @@ from ._worker_payload_records import (
 )
 from ._worker_product_authority import (
     PosixProductWorkerStartGate,
+    _CodingPosixWorkerReceiptCustody,
     _Gate,
     _GateReceiptAuthorityT,
     _PosixWorkerPreparationBindings,
 )
 from .product_local_wheel_runtime import PosixLocalWheelProductSessionOwner
 
+_PosixReceiptOwnerT = TypeVar("_PosixReceiptOwnerT", bound=_CodingPosixWorkerReceiptCustody)
 _GateRecordT = TypeVar("_GateRecordT", bound=_StartGateRecordMethods)
 
 
@@ -143,15 +145,6 @@ class CodingWorkerStartGateJournal(PosixProductStartGateJournal[CodingWorkerStar
     _retained_history_reader = _CODING_HISTORY_READER
 
 
-_restore_identity(
-    CodingWorkerStartGateJournal, __name__, "loushang.coding.package_product_worker_start_gate_journal", set(),
-)
-
-_restore_identity(
-    CodingWorkerStartGateJournalError, __name__,
-    "loushang.coding.package_product_worker_start_gate_journal", set(),
-)
-
 
 class CodingProductWorkerSupervisorJournal(PosixProductSupervisorJournal):
     """Bind the Coding Supervisor to its original five-stream history reader."""
@@ -160,10 +153,6 @@ class CodingProductWorkerSupervisorJournal(PosixProductSupervisorJournal):
     _product_label = "Coding"
     _retained_history_reader = _CODING_HISTORY_READER
 
-
-_restore_identity(
-    CodingProductWorkerSupervisorJournal, __name__, "loushang.coding.package_product_worker_supervisor_journal", set(),
-)
 
 
 CodingPosixPayloadProgram = PosixProductWorkerPayloadCustody[
@@ -237,3 +226,25 @@ def bind_coding_posix_worker_preparation(
         payload=payload,
         start_gate=start_gate,
     )
+
+
+def bind_coding_posix_receipt_owner(
+    receipt_owner: type[_PosixReceiptOwnerT],
+) -> tuple[type[CodingPosixProductWorkerStartGate[_PosixReceiptOwnerT]], CodingPosixPayloadProgram, _PosixWorkerPreparationBindings]:
+    """Use one receipt owner for the gate, payload and recovery bindings."""
+
+    class CodingProductWorkerStartGate(CodingPosixProductWorkerStartGate[_PosixReceiptOwnerT]):
+        """Single-use Product-held write authority for an exact gated H6 child."""
+
+        _receipt_owner_type = receipt_owner
+
+    CodingProductWorkerStartGate.__qualname__ = "CodingProductWorkerStartGate"
+    _restore_identity(
+        CodingProductWorkerStartGate, __name__,
+        "loushang.coding.package_product_worker_start_gate", set(),
+    )
+    payload, preparation = bind_coding_posix_worker_preparation(
+        receipt_owner_type=receipt_owner, start_gate=CodingProductWorkerStartGate,
+    )
+    receipt_owner._preparation = preparation
+    return CodingProductWorkerStartGate, payload, preparation

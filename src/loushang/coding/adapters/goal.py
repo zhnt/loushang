@@ -11,7 +11,6 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import partial
 from pathlib import Path
-from typing import Any
 
 from loushang.coding import create_agent_session_runtime
 from loushang.coding.adapters._goal_calculator import (
@@ -41,7 +40,6 @@ from loushang.harness.transcript.source_reader import (
 )
 from loushang.harnesswork.goal import GoalState
 from loushang.harnesswork.goal.contracts import GoalFacts as GoalFacts
-from loushang.harnesswork.goal.contracts import goal_assessment_validity
 from loushang.harnesswork.goal.records import replay as replay
 from loushang.harnesswork.integrations.goal_store import (
     GoalJournal,
@@ -65,12 +63,11 @@ from loushang.harnesswork.integrations.goal_store import (
 from loushang.harnesswork.integrations.goal_store import (
     open_goal_transcript_reader as _open_goal_transcript_reader,
 )
-from loushang.harnesswork.integrations.planning import inspect_profile_goal
-from loushang.harnesswork.integrations.session import SessionWorkRuntime
 from loushang.harnesswork.integrations.session_goal import (
     SessionGoalExecutionProfile,
     _GoalSessionAssembly,
     _SessionGoalLifetime,
+    project_goal_view,
 )
 from loushang.harnesswork.integrations.session_goal import (
     SessionGoalPrompt as SessionGoalPrompt,
@@ -91,9 +88,7 @@ class CodingGoalView:
     planning: dict[str, object] | None = None
 
 
-def _view(state, assessment, *, unresolved=False, busy=False) -> CodingGoalView:
-    validity = goal_assessment_validity(state, assessment, unresolved=unresolved, busy=busy)
-    return CodingGoalView(state, validity, assessment.reason, unresolved)
+_view = partial(project_goal_view, CodingGoalView)
 
 
 class GoalConstructionError(RuntimeError):
@@ -133,6 +128,12 @@ def _planning_allowance_type():
     from ._goal_planning_limits import PlanningCallAllowance
 
     return PlanningCallAllowance
+
+
+def _load_delegation():
+    from ._goal_delegation import DelegatedSessions
+
+    return DelegatedSessions
 
 
 def _standalone_goal_system_prompt(model_planning: bool) -> str:
@@ -184,6 +185,7 @@ class CodingGoal(_SessionGoalLifetime):
         ),
         system_prompt=_standalone_goal_system_prompt,
         construction_error=GoalConstructionError,
+        load_delegation=_load_delegation,
     )
 
     @classmethod
@@ -201,54 +203,25 @@ class CodingGoal(_SessionGoalLifetime):
             transcript_retained_until=transcript_retained_until,
         )
 
-    def __init__(self, workspace: Path, data_root: Path):
-        super().__init__(workspace, data_root)
-        self._session: Any = None
-        self._policy: Any = None
-        self._work: Any = None
-        self._session_work: SessionWorkRuntime | None = None
-
-    def _new_goal_delegation(
-        self, profile, blobs, reader, source_identity, approval_resolver,
-        additional_tool_policy,
-    ):
-        from ._goal_delegation import DelegatedSessions
-
-        return DelegatedSessions(
-            self, profile, blobs, reader, source_identity, approval_resolver,
-            additional_tool_policy,
-        )
-
     async def query(self, goal_id: str) -> CodingGoalView:
-        return await self._observe_goal(
-            goal_id,
-            closing=lambda state: CodingGoalView(state, "not_checked", "closing_or_fenced"),
-            project=lambda state, assessment, facts: _view(
-                state, assessment, unresolved=facts.unresolved, busy=facts.busy
-            ),
-        )
+        return await self._observe_goal(goal_id, make_view=CodingGoalView)
 
+
+_inspect_goal = partial(
+    CodingGoal._goal_assembly.inspect,
+    make_view=CodingGoalView,
+    apply_trace=lambda view, trace: replace(view, planning=trace),
+)
 
 
 def inspect_goal(
     *, workspace: Path, data_root: Path, session_id: str, goal_id: str
 ) -> CodingGoalView:
     return _inspect_goal(
-        workspace=workspace, data_root=data_root, session_id=session_id, goal_id=goal_id
+        workspace=workspace, data_root=data_root, session_id=session_id, goal_id=goal_id,
     )
 
 
 def inspect_session_goal(*, session, goal_id: str) -> CodingGoalView:
     """Read Goal history at the original Session authority without advancing."""
     return inspect_goal_in_session(session=session, goal_id=goal_id, inspect=_inspect_goal)
-
-
-def _inspect_goal(*, workspace, data_root, session_id, goal_id, profile=None, session_directory=None):
-    """Cold read without creating a model Session, dispatching or writing events."""
-    return inspect_profile_goal(
-        workspace=workspace, data_root=data_root, session_id=session_id, goal_id=goal_id,
-        session_directory=session_directory, profile=profile, fixed_policy=CalculatorPolicy,
-        read_planning_contract=_read_planning_contract, read_planning_policy=_read_planning_policy,
-        new_read_only_store=partial(GoalJournal, read_only=True), make_view=CodingGoalView,
-        project_assessment=_view, apply_trace=lambda view, trace: replace(view, planning=trace),
-    )

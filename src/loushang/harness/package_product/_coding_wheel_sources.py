@@ -44,7 +44,6 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWorkerAdmissionV1 as PackageProductLocalWorkerAdmissionV1,
 )
-from loushang.harness.sdk_surface import _restore_identity
 
 from ._coding_legacy_installation_inventory import _BUILTINS as _BUILTIN_PLUGIN_IDS
 from ._coding_legacy_records import (
@@ -285,6 +284,8 @@ class CodingWindowsExternalWorkerWheelCatalog(_CodingWindowsWorkerWheelSource):
     _source_files = _worker_source_files
 
 
+_PRODUCT_SOURCE_IDENTITY = "coding-product"
+
 CODING_PACKAGE_PRODUCT_POLICY_REVISION = "coding-product-package-policy:1"
 
 
@@ -319,40 +320,8 @@ def bind_coding_fenced_source_catalogs(
         authority_id="coding-product-local-source",
         max_transport_bytes=2 * 1024 * 1024,
         product_label="Coding",
-        identity_prefix="coding-product",
+        identity_prefix=_PRODUCT_SOURCE_IDENTITY,
         layout_type=CodingPluginLifecycleStateLayout,
         resolve_epoch=resolve_coding_package_epoch_layout,
         read_legacy_acceptance=reopen_coding_legacy_installed_local_acceptance,
     )
-
-
-for _legacy_name, _values in {
-    "external_data_wheel": (
-        CodingExternalDataWheelError,
-        CodingExternalDataWheelBindingV1,
-        CodingExternalDataWheelCatalog,
-    ),
-    "external_dependency_wheel": (
-        CodingExternalDependencyWheelError,
-        CodingExternalDependencyWheelBindingV1,
-        CodingExternalDependencyWheelCatalog,
-    ),
-    "external_worker_wheel": (
-        CodingExternalWorkerWheelError,
-        CodingExternalWorkerWheelBindingV1,
-        _CodingWorkerWheelSource,
-        CodingExternalWorkerWheelCatalog,
-        CodingWindowsExternalWorkerWheelCatalog,
-    ),
-    "legacy_data_trust": (trust_class_for_legacy_data_resource,),
-    "legacy_local_wheel": (CodingLegacyLocalWheelCandidateV1,),
-    "legacy_binding_catalog": (
-        CodingLegacyBindingError,
-        CodingLegacyLocalBindingV1,
-        CodingLegacyLocalBindingCatalog,
-    ),
-}.items():
-    _legacy_module = f"loushang.coding.package_{_legacy_name}"
-    _seen: set[int] = set()
-    for _value in _values:
-        _restore_identity(_value, __name__, _legacy_module, _seen)

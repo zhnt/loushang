@@ -9,12 +9,6 @@ from loushang.harness.cli.package_gc import PackageGcOperator
 from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout,
 )
-from loushang.harness.package_product._coding_windows_worker_retirement import (
-    CodingWindowsWorkerGcHistoryAuthority,
-)
-from loushang.harness.package_product._linux_worker_history import (
-    CodingPosixWorkerGcHistoryAuthority,
-)
 
 _WINDOWS_CANDIDATE_ROUTE_ADMITTED = True
 _GC_OPERATOR = PackageGcOperator(
@@ -23,7 +17,6 @@ _GC_OPERATOR = PackageGcOperator(
     operation_domain=b"loushang.coding-package-root-gc/v1",
     operation_prefix="coding-package-gc",
 )
-_operation_identity = _GC_OPERATOR.operation_identity
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -33,8 +26,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         admit_windows_candidate=_WINDOWS_CANDIDATE_ROUTE_ADMITTED,
         resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
         product_bootstrap=_FRESH_BOOTSTRAP,
-        posix_history=CodingPosixWorkerGcHistoryAuthority,
-        windows_history=CodingWindowsWorkerGcHistoryAuthority,
     )
 
 

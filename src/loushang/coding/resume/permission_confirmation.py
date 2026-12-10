@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING
 
 from loushang.harness.approval import (
     ApprovalConfirmation,
-    ApprovalRequest,
     InteractiveApprovalResolver,
 )
 from loushang.harness.authorization import EffectiveExecutionProfile
@@ -68,35 +67,7 @@ _PERMISSION_APPROVAL: ResumePermissionRequestBuilder[
 )
 
 
-def coding_resume_permission_request(
-    attempt: CodingActivationAttemptV1, *, actor_id: str,
-    expansion_codes: tuple[str, ...], action_id: str | None = None,
-    execution_profile: EffectiveExecutionProfile | None = None,
-    baseline_execution_profile: EffectiveExecutionProfile | None = None,
-    policy_evaluator: NativeResumePolicy | None = None,
-    hosted_subject_scope: HostedResumeSubjectScope | None = None,
-    hosted_subject_control: HostedResumeSubjectControl | None = None,
-    embedded_subject_root: AgentSessionRuntime | None = None,
-) -> ApprovalRequest:
-    """Bind owner-observed expansion to this exact subject, target and candidate.
-
-    Expansion classification and current subject/policy verification belong to
-    their original owners. Unknown authority must be represented explicitly,
-    rather than treating configuration or historical receipts as confirmation.
-    """
-
-    return _PERMISSION_APPROVAL.request(
-        attempt,
-        actor_id=actor_id,
-        action_id=action_id,
-        expansion_codes=expansion_codes,
-        execution_profile=execution_profile,
-        baseline_execution_profile=baseline_execution_profile,
-        policy_evaluator=policy_evaluator,
-        hosted_subject_scope=hosted_subject_scope,
-        hosted_subject_control=hosted_subject_control,
-        embedded_subject_root=embedded_subject_root,
-    )
+coding_resume_permission_request = _PERMISSION_APPROVAL.request
 
 
 @dataclass(frozen=True, slots=True)

@@ -15,14 +15,12 @@ from loushang.coding.package.product_worker_history_prepared_v2 import (
     CodingWorkerV2PreparationError,
     CodingWorkerV2PreparationIntent,
 )
-from loushang.coding.package.product_worker_posix_gc_history import (
-    CodingPosixWorkerGcHistoryAuthority,
-)
 
 from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
 from loushang.harness.package_product import _linux_worker_history as history_owner
 from loushang.harness.package_product._linux_worker_history import (
     _PRODUCT_HISTORY_CUTOVER,
+    CodingPosixWorkerGcHistoryAuthority,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,

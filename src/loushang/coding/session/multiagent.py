@@ -11,6 +11,7 @@ from loushang.coding.resources.tool_authority import CODING_EXACT_OWNER_TOOL_NAM
 from loushang.coding.resources.tool_pack import coding_platform_tool_names
 from loushang.coding.runtime import AgentSessionRuntime
 from loushang.coding.session import AgentSession
+from loushang.coding.workspace.worktree import CodingGitWorktreeLeasePort
 from loushang.harness.approval import InteractiveApprovalResolver
 from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentProbe
 from loushang.harness.multiagent import (
@@ -20,6 +21,7 @@ from loushang.harness.multiagent import (
 )
 from loushang.harness.sandbox.authorization import workspace_execution_profile
 from loushang.harness.session import BootstrapServices
+from loushang.harness.session.bootstrap_construction import RootMultiagentStartup
 from loushang.harness.session.multiagent import (
     SessionMultiAgentRuntime,
     SessionSubagentFactory,
@@ -322,6 +324,15 @@ def coding_agent_type_system_prompt(agent_type: str) -> str:
     if role_prompt is None:
         raise ValueError(f"Coding has no system prompt for agent type {agent_type!r}")
     return f"{CODING_KERNEL_SYSTEM_PROMPT}\n\n{role_prompt}"
+
+
+_ROOT_MULTIAGENT_STARTUP = RootMultiagentStartup(
+    agent_types=coding_agent_types,
+    describe_tools=coding_multiagent_system_prompt,
+    create_factory=CodingSubagentFactory,
+    install=install_coding_multiagent_session,
+    open_workspace_lease_port=CodingGitWorktreeLeasePort,
+)
 
 
 __all__ = [

@@ -9,6 +9,7 @@ from loushang.coding.plugin_manager.operation_guidance import (
 )
 from loushang.coding.plugin_manager.read_sdk import (
     CodingPluginManagementReadClientV1,
+    CodingPluginManagementReadSdkError,
 )
 from loushang.coding.plugin_manager.support_status import (
     project_coding_plugin_support_status,
@@ -304,6 +305,10 @@ def test_read_sdk_rechecks_non_desired_owner_revisions(
 
     class FakeRead:
         workspace = Path("/inert")
+        _project_support_status = staticmethod(project_coding_plugin_support_status)
+
+        def _require_read_scope(self) -> None:
+            pass
 
         def management_snapshot(self, **_kwargs: object) -> dict[str, object]:
             return management
@@ -326,14 +331,25 @@ def test_read_sdk_rechecks_non_desired_owner_revisions(
     assert status["installations"][0]["productSelection"] == "stale_evidence"
 
 
-def test_read_sdk_detects_management_operation_drift_without_desired_change() -> None:
+@pytest.mark.parametrize("workspace_changed", (False, True))
+def test_read_sdk_detects_management_operation_drift_without_desired_change(
+    workspace_changed: bool,
+) -> None:
     management, preview = _owner_documents()
     before = {**management, "ownerRevisions": {"desiredState": 2, "operations": 3}}
     after = {**management, "ownerRevisions": {"desiredState": 2, "operations": 4}}
 
     class FakeRead:
         workspace = Path("/inert")
+        _project_support_status = staticmethod(project_coding_plugin_support_status)
         calls = 0
+        scope_changed = False
+
+        def _require_read_scope(self) -> None:
+            if self.scope_changed:
+                raise CodingPluginManagementReadSdkError(
+                    "Coding management workspace changed", code="coding_management_workspace_changed",
+                )
 
         def management_snapshot(self, **_kwargs: object) -> dict[str, object]:
             self.calls += 1
@@ -343,14 +359,27 @@ def test_read_sdk_detects_management_operation_drift_without_desired_change() ->
             return preview
 
         def bind_preview(self):
-            return FakeOwner()
+            return FakeOwner(self)
 
     class FakeOwner:
+        def __init__(self, reader: FakeRead) -> None:
+            self.reader = reader
+
         def owner_revisions(self) -> tuple[str, str, str]:
+            self.reader.scope_changed = workspace_changed
             return ("policy:old", "authority:old", "settings:old")
 
+    reader = FakeRead()
+    if workspace_changed:
+        with pytest.raises(CodingPluginManagementReadSdkError) as error:
+            CodingPluginManagementReadClientV1.support_status(
+                reader, correlation_id="test:management-drift",
+            )
+        assert error.value.code == "coding_management_workspace_changed"
+        return
+
     status = CodingPluginManagementReadClientV1.support_status(
-        FakeRead(), correlation_id="test:management-drift"
+        reader, correlation_id="test:management-drift"
     )
     assert status["snapshotStatus"] == "stale_evidence"
     assert "management_owner_drift" in status["evidenceGaps"]

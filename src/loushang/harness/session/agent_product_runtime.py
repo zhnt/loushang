@@ -50,7 +50,6 @@ from loushang.harness.session.lifecycle import (
     SessionLifecycleDecision,
     SessionLifecycleHooks,
     SessionLifecycleTransition,
-    _RetainedResultT,
 )
 from loushang.harness.session.product_runtime import (
     ProductSessionRuntime,
@@ -74,17 +73,30 @@ from loushang.harness.transcript.session_catalog import (
 )
 
 if TYPE_CHECKING:
+    from loushang.agent.types import ThinkingLevel
+    from loushang.ai.model import Model, ModelSelection
+    from loushang.ai.types import ImagePart
     from loushang.harness.config.agent import SettingsManager
+    from loushang.harness.policy import PolicyEvaluator
     from loushang.harness.resources.loader import ResourceLoader
     from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
     from loushang.harness.session._resume_continuation import (
         ResumeContinuationCleanupFailure,
+        _ActivationOwnerRef,
         _ActivationSourcePlan,
         _DisplayedResumeHistory,
         _PublishedResumeInput,
         _RecordedActivationPlan,
         _ResumeCleanupSession,
         _ResumeContinuationSession,
+    )
+    from loushang.harness.session.bootstrap_services import BootstrapServices
+    from loushang.harness.session.bootstrap_utils import NoToolsMode
+    from loushang.harness.transcript._coding_resume_attempt import (
+        CodingActivationAttemptV1,
+    )
+    from loushang.harness.transcript._coding_resume_input_lookup import (
+        CodingResumeInputLookupQueryV1,
     )
     from loushang.harness.transcript._resume_continuation import (
         _ResumeIntentRead,
@@ -956,6 +968,7 @@ class AgentProductSessionRuntime(
     _resume_view_label: ClassVar[str] = "Session Resume"
     _embedded_resume_label: ClassVar[str] = "Embedded Resume"
     _embedded_resume_subject_domain: ClassVar[bytes] = b"loushang.session.embedded-resume-subject/v1\0"
+    _resume_continuation_cleanup_error: ClassVar[type[ResumeContinuationCleanupFailure]]
     _resume_history_type: ClassVar[type[_DisplayedResumeHistory] | None] = None
     _owned_transcript_factory: (
         AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding]
@@ -1426,24 +1439,49 @@ class AgentProductSessionRuntime(
         current_view()
         return current_view
 
-    async def _prepare_application_resume(
+    @staticmethod
+    def _load_resume_continuation() -> Callable[..., Awaitable[_PublishedResumeInput[_ResumeContinuationSession[Any]]]]:
+        raise NotImplementedError
+
+    def _new_retained_resume(
         self,
-        session_ref: str | Path,
+        operation: PreparedSessionLifecycleOperation[SessionT, str],
+        continuation: _PublishedResumeInput[_ResumeContinuationSession[Any]],
+    ) -> _PreparedAgentProductResume[SessionT]:
+        return _PreparedAgentProductResume(self, operation, continuation)
+
+    async def prepare_resume_continuation(
+        self,
         *,
-        plan: _ActivationSourcePlan,
-        require_current_admission: Callable[[_EmbeddedAttemptT], None],
-        recovery_required: Callable[[str], RuntimeError],
-        prepare: Callable[..., Awaitable[_ContinuationT]],
-        preparation_options: Mapping[str, object],
-        session_of: Callable[[_ContinuationT], SessionT],
-        cleanup_error: type[ResumeContinuationCleanupFailure],
-        deliver: Callable[
-            [PreparedSessionLifecycleOperation[SessionT, str], _ContinuationT],
-            _RetainedResultT,
+        session_file: str | Path,
+        plan: _RecordedActivationPlan,
+        current_owner_inputs: Sequence[_ActivationOwnerRef],
+        attempt: CodingActivationAttemptV1,
+        input_record_id: str,
+        text: str,
+        created_at: datetime,
+        require_current_admission: Callable[[CodingActivationAttemptV1], None],
+        require_current_epoch_settlement: Callable[
+            [CodingActivationAttemptV1, Mapping[str, object]], None
         ],
-    ) -> _RetainedResultT:
-        """Retain the exact resumed Session until the original slot delivers it."""
-        current_view = self._prepare_resume_history_view(session_ref, plan)
+        images: list[ImagePart] | None = None,
+        services: BootstrapServices | None = None,
+        model: Model | ModelSelection | None = None,
+        thinking_level: ThinkingLevel | None = None,
+        no_tools: NoToolsMode | bool | None = None,
+        approval_resolver: InteractiveApprovalResolver | None = None,
+        tool_policy_evaluator: PolicyEvaluator | None = None,
+        observe_input_identity: Callable[[CodingResumeInputLookupQueryV1], None]
+        | None = None,
+        worker_candidates: bool = False,
+        worker_candidate_plugin_id: str | None = None,
+    ) -> _PreparedAgentProductResume[SessionT]:
+        """Retain the admitted candidate and its committed first input for delivery."""
+        options = dict(locals())
+        del options["self"]
+        prepare = self._load_resume_continuation()
+        cleanup_error = self._resume_continuation_cleanup_error
+        current_view = self._prepare_resume_history_view(session_file, plan)
         selection = self._product_owner_selection
         if self._owned_transcript_factory is None or selection is None:
             raise RuntimeError(
@@ -1453,13 +1491,13 @@ class AgentProductSessionRuntime(
         self.lifecycle.require_retained_preparation_idle(error_prefix=prefix)
         admit_current = self._bind_embedded_resume_admission(
             selection, plan=plan, require_current_admission=require_current_admission,
-            recovery_required=recovery_required,
+            recovery_required=self._resume_delivery_error,
         )
         previous = self.current_session
         operation: PreparedSessionLifecycleOperation[SessionT, str] | None = None
-        prepared_value: tuple[SessionT, _ContinuationT] | None = None
+        prepared_value: tuple[SessionT, _PublishedResumeInput[_ResumeContinuationSession[Any]]] | None = None
 
-        def admit(attempt: _EmbeddedAttemptT) -> None:
+        def admit(attempt: CodingActivationAttemptV1) -> None:
             if self._resume_history_closed:
                 raise RuntimeError(f"{prefix}_root_closed")
             if operation is None or not operation.consumed:
@@ -1478,12 +1516,12 @@ class AgentProductSessionRuntime(
             if current is not previous:
                 raise RuntimeError(f"{prefix}_active_session_changed")
             continuation = await prepare(**{
-                **preparation_options,
+                **options,
                 "manager_type": self._transcript_session_type,
                 "product_owner_selection": selection,
                 "require_current_admission": admit,
             })
-            prepared_value = session_of(continuation), continuation
+            prepared_value = cast(SessionT, continuation.session), continuation
             session = cast("_ResumeCleanupSession", prepared_value[0])
             async with cleanup_error.guard_candidate_handoff(session):
                 session.set_extension_runtime_host(self)
@@ -1496,10 +1534,14 @@ class AgentProductSessionRuntime(
             operation = prepared
             assert prepared_value is not None
 
+        def deliver(prepared: PreparedSessionLifecycleOperation[SessionT, str]) -> _PreparedAgentProductResume[SessionT]:
+            assert prepared_value is not None
+            return self._new_retained_resume(prepared, prepared_value[1])
+
         return await self.lifecycle.prepare_retained_candidate(
             lambda: SessionLifecycleTransition(
                 reason="resume",
-                target_session_ref=str(session_ref),
+                target_session_ref=str(session_file),
                 metadata={
                     "activate_extensions": False,
                     "emit_before_transition": False,
@@ -1509,9 +1551,7 @@ class AgentProductSessionRuntime(
             build,
             cleanup_error_type=cleanup_error,
             bind_operation=bind_operation,
-            result_factory=lambda prepared: deliver(
-                prepared, cast("tuple[SessionT, _ContinuationT]", prepared_value)[1]
-            ),
+            result_factory=deliver,
         )
 
     @staticmethod

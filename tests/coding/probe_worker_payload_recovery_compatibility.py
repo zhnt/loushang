@@ -23,15 +23,13 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 
 import pytest
-from loushang.coding.package.product_worker_supervisor_journal import (
-    CodingProductWorkerSupervisorJournal,
-)
 
 from loushang.coding.package import product_worker_payload as code
 from loushang.harness.package_product import _linux_worker_recovery as payload_custody
 from loushang.harness.package_product import _posix_worker_journals
 from loushang.harness.package_product._posix_worker_journals import (
     _CODING_PAYLOAD_RECOVERY,
+    CodingProductWorkerSupervisorJournal,
 )
 from loushang.harness.package_product._worker_payload_records import (
     _CODING_PAYLOAD_STORAGE,

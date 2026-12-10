@@ -50,6 +50,7 @@ from loushang.harness.workspace.paths import require_workspace_directory
 
 if TYPE_CHECKING:
     from loushang.harness.cli.agent_args import AgentCliArgs
+    from loushang.harness.cli.plugin_management import WorkspacePluginManagementCli
     from loushang.harness.config.agent import SettingsManager
     from loushang.harness.package_product._application_runtime import (
         FencedOrdinaryProductApplication,
@@ -58,11 +59,13 @@ if TYPE_CHECKING:
         PackageRemovalFailureEvidence,
         _ProductSessionIdentity,
     )
+    from loushang.harness.package_product._coding_legacy_snapshot_member import (
+        CodingPackagePreBCutover,
+    )
     from loushang.harness.package_product._coding_package_layout import (
         CodingPluginLifecycleStateLayout,
     )
     from loushang.harness.package_product._legacy_local_migration import (
-        PosixLegacyProductReplay,
         _FirstAcceptanceRecord,
     )
     from loushang.harness.package_product._legacy_runtime import (
@@ -140,10 +143,13 @@ class PackageCutoverOperations(Generic[_CutoverLayoutT, _CutoverSnapshotT, _Cuto
 
 def bind_coding_package_cutover_operations(
     *,
-    bootstrap: FreshProductBootstrap[_CutoverLayoutT, _CutoverSnapshotT, _CutoverSessionT],
+    bootstrap: FreshProductBootstrap[
+        CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _CutoverSessionT,
+    ],
     open_settings: Callable[[Path], SettingsManager],
-    replay: PosixLegacyProductReplay[Any, Any, Any, _LocalAdoptionReceipt],
-) -> PackageCutoverOperations[_CutoverLayoutT, _CutoverSnapshotT, _CutoverSessionT]:
+) -> PackageCutoverOperations[
+    CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _CutoverSessionT,
+]:
     """Use the same accepted routes for explicit commands and interrupted replay."""
     from loushang.harness.package_product._coding_legacy_builtin_review import (
         admit_coding_builtin_only_snapshot,
@@ -159,11 +165,15 @@ def bind_coding_package_cutover_operations(
     from loushang.harness.package_product._coding_legacy_review import (
         review_coding_legacy_installed_local_source,
     )
+    from loushang.harness.package_product._coding_legacy_source_consumption import (
+        bind_coding_legacy_product_replay,
+    )
     from loushang.harness.package_product._coding_legacy_source_evidence import (
         _DATA_ADMISSION,
         admit_coding_single_legacy_skill_snapshot,
     )
 
+    replay = bind_coding_legacy_product_replay(bootstrap=bootstrap, open_settings=open_settings)
     return PackageCutoverOperations(
         bootstrap=bootstrap,
         open_settings=open_settings,
@@ -221,7 +231,6 @@ def run_package_cutover_operator(
     label: str,
     resolve_layout: Callable[[Path], _CutoverLayoutT],
     runtime_version: Callable[[], str],
-    resource_kinds: tuple[tuple[str, str], ...],
     admit_windows_candidate: bool,
     windows_review_kinds: frozenset[str],
     inspect_backup: Callable[[_CutoverLayoutT], _CutoverReview],
@@ -230,6 +239,13 @@ def run_package_cutover_operator(
     ],
 ) -> int:
     """Dispatch a read-only inspection or open the selected cutover owner."""
+    from loushang.harness.resources.packages.product_local_wheel_policy import (
+        LEGACY_DATA_TRUST_CLASS_BY_RESOURCE_KIND,
+    )
+
+    resource_kinds = tuple(
+        (kind, kind.title()) for kind in LEGACY_DATA_TRUST_CLASS_BY_RESOURCE_KIND
+    )
     parser = ArgumentParser(prog=program)
     parser.add_argument("--workspace", default=".", help=f"existing {label} workspace")
     parser.add_argument("--windows-candidate", action="store_true", help=SUPPRESS)
@@ -429,7 +445,6 @@ _PrivateDataPlanT = TypeVar("_PrivateDataPlanT", bound=_PrivateDataPlan)
 _RestorePlanContra = TypeVar("_RestorePlanContra", bound=_PrivateDataPlan, contravariant=True)
 _ExpiryPlanContra = TypeVar("_ExpiryPlanContra", bound=_PrivateDataPlan, contravariant=True)
 _ExpiryConfirmationContra = TypeVar("_ExpiryConfirmationContra", contravariant=True)
-_LayoutT = TypeVar("_LayoutT")
 
 
 class _PrivateDataRestoreOutcome(Protocol):
@@ -462,8 +477,6 @@ class _PosixPrivateDataAccess(_PrivateDataAccess, Protocol):
         self, backup_id: str, confirmation_id: str, /
     ) -> _PrivateDataRecord: ...
 
-
-_WindowsPrivateDataAccessT = TypeVar("_WindowsPrivateDataAccessT", bound=_PrivateDataAccess)
 
 
 class _WindowsPrivateDataCommands(
@@ -510,18 +523,25 @@ def private_data_operator_platform(
     return None
 
 
-def run_private_data_operator(
+def run_coding_arch_private_data_operator(
     argv: Sequence[str] | None,
     *,
     product_label: str,
     installation_name: str,
     plugin_id: str,
     platform: Callable[[], Literal["posix", "windows"] | None],
-    resolve_layout: Callable[[Path], _LayoutT],
+    resolve_layout: Callable[[Path], CodingPluginLifecycleStateLayout],
     open_posix: Callable[[Path], _PosixPrivateDataAccess],
-    open_windows: Callable[[Path, _LayoutT], _WindowsPrivateDataAccessT],
-    run_posix_action: Callable[[Path, _LayoutT, Namespace], dict[str, object]],
-    run_windows_action: Callable[[_WindowsPrivateDataAccessT, Namespace], dict[str, object]],
+    open_windows: Callable[[Path, CodingPluginLifecycleStateLayout], _WindowsPrivateDataCommands[
+        CodingArchPrivateDataRestorePlanV1, CodingArchPrivateDataBackupExpiryPlanV1,
+        CodingArchPrivateDataBackupExpiryConfirmationV1,
+    ]],
+    product_bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
+    records: PrivateDataOperatorProfile[
+        CodingArchPrivateDataRestorePlanV1, CodingArchPrivateDataBackupExpiryPlanV1,
+        CodingArchPrivateDataBackupExpiryConfirmationV1,
+    ],
+    windows_actor_id: str,
 ) -> int:
     """Run the standalone private-data CLI with the Product's admitted clients."""
     label = f"{product_label} private-data"
@@ -544,7 +564,9 @@ def run_private_data_operator(
             windows = open_windows(workspace, resolve_layout(workspace))
             if args.action in PRIVATE_DATA_ACCESS_ACTIONS:
                 return run_private_data_access(windows, args)
-            return run_windows_action(windows, args)
+            return run_windows_private_data_action(
+                windows, args, records=records, actor_id=windows_actor_id, label=label,
+            )
         if args.action in PRIVATE_DATA_ACCESS_ACTIONS:
             return run_private_data_access(open_posix(workspace), args)
         if args.action in {"restore-confirm", "restore-confirm-verify"}:
@@ -553,7 +575,10 @@ def run_private_data_operator(
                 args, target=args.backup_id, confirm=posix.confirm_restore,
                 verify=posix.verify_restore_confirmation,
             )
-        return run_posix_action(workspace, resolve_layout(workspace), args)
+        return run_posix_arch_private_data_action(
+            workspace, resolve_layout(workspace), args,
+            product_label=product_label, product_bootstrap=product_bootstrap, records=records,
+        )
 
     return run_package_operator_command(
         args.workspace,
@@ -585,7 +610,7 @@ def run_posix_arch_private_data_action(
         CodingArchPrivateDataDeletionJournal,
     )
     from loushang.harness.package_product._coding_posix_private_sdk import (
-        PosixArchPrivateDataSdkOperations,
+        CodingArchPrivateDataBackupClientV1,
     )
     from loushang.harness.package_product._private_data_custody import (
         hold_posix_private_data_product,
@@ -597,7 +622,7 @@ def run_posix_arch_private_data_action(
         bind_private_data_journals,
     )
 
-    sdk = PosixArchPrivateDataSdkOperations
+    sdk = CodingArchPrivateDataBackupClientV1
     label = f"{product_label} private-data"
     with hold_posix_private_data_product(
         product_bootstrap.open_installed_application(layout, workspace=workspace),
@@ -652,7 +677,6 @@ def run_windows_private_data_action(
     args: Namespace,
     *,
     records: PrivateDataOperatorProfile[_RestoreWireT, _ExpiryWireT, _RecordT],
-    read_confirmation_target: Callable[[Namespace], _RestoreWireT],
     actor_id: str,
     label: str,
 ) -> dict[str, object]:
@@ -660,7 +684,7 @@ def run_windows_private_data_action(
     action = args.action
     if action in {"restore-confirm", "restore-confirm-verify"}:
         return run_private_data_restore_confirmation(
-            args, target=read_confirmation_target(args),
+            args, target=records.read_windows_restore_confirmation_target(args),
             confirm=client.restore_confirm, verify=client.restore_confirm_verify,
         )
     if action == "restore":
@@ -1093,26 +1117,6 @@ def preflight_product_package_wheels(
     return None
 
 
-def require_fenced_or_fresh_package_workspace(
-    workspace: Path,
-    *,
-    services: object | None,
-    resolve_layout: Callable[[Path], _FencedCliLayoutT],
-    is_fenced: Callable[[_FencedCliLayoutT], bool],
-    require_fresh: Callable[..., None],
-) -> None:
-    """Keep Wheel preflight read-only until the Product admits its storage."""
-    from loushang.harness.config.agent import SettingsManager
-
-    layout = resolve_layout(workspace)
-    if not is_fenced(layout):
-        settings = getattr(services, "settings_manager", None)
-        require_fresh(
-            layout, workspace=workspace,
-            settings_manager=settings if isinstance(settings, SettingsManager) else None,
-        )
-
-
 def accepts_fenced_package_cli_scope(action: str, scope: str, stderr: TextIO) -> bool:
     """An explicitly fenced CLI operation is scoped to its Product workspace."""
     if scope == "project":
@@ -1405,7 +1409,7 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
     product_id: str
     product_bootstrap: FreshProductBootstrap[_FencedCliLayoutT, Any, Any]
     open_management: Callable[[_FencedCliLayoutT], FencedProductManagementApplication]
-    removal_authority: Callable[[str], PluginDesiredCommandAuthorityV1]
+    management: WorkspacePluginManagementCli[_FencedCliLayoutT]
     operation_prefix: str
     runtime_prefix: str
     removal_namespace: str
@@ -1414,18 +1418,32 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
     repair_program: str
     gc_program: str
 
+    def resolve_layout(self, workspace: Path) -> _FencedCliLayoutT:
+        return self.management.resolve_layout(workspace)
+
+    def require_workspace(self, workspace: Path, *, services: object | None) -> None:
+        """Keep Wheel preflight read-only until the Product admits its storage."""
+        from loushang.harness.config.agent import SettingsManager
+
+        layout = self.resolve_layout(workspace)
+        if not self.management.fenced_product_exists(layout):
+            settings = getattr(services, "settings_manager", None)
+            self.product_bootstrap.cutover.inputs.require_unopened(
+                layout, workspace=workspace,
+                settings_manager=settings if isinstance(settings, SettingsManager) else None,
+            )
+
     def run_selected(
         self,
         layout: _FencedCliLayoutT,
         args: AgentCliArgs,
         *,
-        is_fenced: Callable[[_FencedCliLayoutT], bool],
         workspace: Path,
         stdout: TextIO,
         stderr: TextIO,
     ) -> int | None:
         """Dispatch a selected fenced mutation before Session startup."""
-        if not is_fenced(layout):
+        if not self.management.fenced_product_exists(layout):
             return None
         changes: tuple[tuple[Literal["install", "update"], tuple[str, ...]], ...] = (
             ("install", args.install_packages),
@@ -1473,7 +1491,7 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
         return run_fenced_package_removals(
             plugin_ids,
             application=self.open_management(layout),
-            authority=self.removal_authority(layout.scope_id),
+            authority=self.management.make_profile(layout).desired_authority(),
             max_attempts=self.removal_max_attempts,
             operation_id_for_revision=partial(self.removal_operation_id, layout.scope_id),
             output=self.output(workspace, stdout, stderr),

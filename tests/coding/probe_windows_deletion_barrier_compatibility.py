@@ -8,11 +8,11 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 
 import pytest
-
 from loushang.coding.package.private_data_backup_expiry_records import (
     CodingArchPrivateDataBackupExpiryPlanV1,
 )
-from loushang.coding.package.private_data_restore_records import (
+
+from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataRestorePlanV1,
 )
 from loushang.harness.plugin_management.private_data_deletion import (

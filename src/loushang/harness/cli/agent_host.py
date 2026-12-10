@@ -5,10 +5,10 @@ from __future__ import annotations
 import inspect
 from collections.abc import Awaitable, Callable, Sequence
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
-from typing import Any, Generic, TextIO, TypeVar, cast
+from typing import Any, Generic, Protocol, TextIO, TypeVar, cast
 
 from loushang.harness.cli.agent_args import (
     AgentCliArgs,
@@ -43,7 +43,7 @@ from loushang.harness.diagnostics.observability_runtime import (
     session_observability_context,
 )
 from loushang.harness.host.mode import ModeConfig, ModeName
-from loushang.harness.host.product_host import stream_is_tty
+from loushang.harness.host.product_host import ProductHostLifecycle, stream_is_tty
 from loushang.harness.host.prompt_input import PromptInputPlan
 
 ArgsT = TypeVar("ArgsT", bound=AgentCliArgs)
@@ -111,6 +111,15 @@ class AgentCliHostRunners:
     product_rpc: Callable[..., object] | None = None
 
 
+class _BuildApplication(Protocol[ArgsT]):
+    def __call__(
+        self, *, run_host: Callable[
+            [CliSessionContext[ArgsT, AgentCliApplicationState[ArgsT], object, object]],
+            Awaitable[int],
+        ],
+    ) -> AgentCliApplicationBinding[ArgsT]: ...
+
+
 def agent_cli_session_observability(
     args: AgentCliArgs, session: object, project_root: Path, mode: str, *,
     source_resolver: ProblemSourceResolver,
@@ -158,9 +167,21 @@ class AgentCliSessionHostBinding(Generic[ArgsT, StateT]):
             runners=runners,
         )
 
-    def bind_entry_launch(
+    def bind_application_host(
         self: AgentCliSessionHostBinding[ArgsT, AgentCliApplicationState[ArgsT]],
         application: AgentCliApplicationBinding[ArgsT],
+        lifecycle: ProductHostLifecycle,
+        runners: AgentCliHostRunners,
+    ) -> AgentCliApplicationBinding[ArgsT]:
+        """Set the host and its streams together for a prepared screen."""
+        return replace(
+            application, host_lifecycle=lifecycle,
+            run_host=self.bind(replace(runners, run_turns=lifecycle.run_turns)),
+        )
+
+    def bind_entry_launch(
+        self: AgentCliSessionHostBinding[ArgsT, AgentCliApplicationState[ArgsT]],
+        build_application: _BuildApplication[ArgsT],
         runners: AgentCliHostRunners,
         *,
         cwd: str | Path | None,
@@ -168,7 +189,8 @@ class AgentCliSessionHostBinding(Generic[ArgsT, StateT]):
         screen_workspace: Callable[..., Path | None] | None,
         load_screen_runner: Callable[[], Callable[..., Awaitable[int]]],
     ) -> AgentCliEntryLaunch[ArgsT]:
-        """Keep the first screen on the same application and host binding."""
+        """Build the application with the same host used by both screen paths."""
+        application = build_application(run_host=self.bind(runners))
         if prepared_screen_runner is not None:
             return AgentCliEntryLaunch(
                 application, run_prepared=partial(prepared_screen_runner, application, self, runners),

@@ -15,11 +15,11 @@ from loushang.coding.cli.package_cutover import main as cutover_cli_main
 from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.coding.resources.runtime import CodingResourceLoader
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.plugin_management.current_preview import (
     read_local_native_fallback_metadata,
 )

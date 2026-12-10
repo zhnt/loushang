@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable, Sequence
-from pathlib import Path
 from typing import TextIO
 
 from .contracts import (
@@ -142,7 +141,8 @@ def run_managed_mux_entry(
     stdin: TextIO,
     stdout: TextIO,
     execute: Callable[[argparse.Namespace], int],
-    load_tunnel_provisioner: Callable[[], Callable[[Path, int], Path]],
+    product_id: str,
+    application_id: str,
 ) -> int:
     """Admit the CLI request before resolving its managed runtime or credential."""
     parser = build_managed_mux_parser(program=program, description=description)
@@ -150,12 +150,15 @@ def run_managed_mux_entry(
     if getattr(args, "server_action", None) != "provision-tunnel":
         return execute(args)
 
+    from loushang.appserver.app_tunnel_record import provision_app_tunnel_record
+
     from .defaults import resolve_managed_defaults
 
-    provision = load_tunnel_provisioner()
     try:
         home = resolve_managed_defaults().platform.home
-        path = provision(home, args.port)
+        path = provision_app_tunnel_record(
+            home, args.port, application_id=application_id, product_id=product_id,
+        )
     except FileExistsError:
         parser.error("app tunnel directory already exists")
     except FileNotFoundError:

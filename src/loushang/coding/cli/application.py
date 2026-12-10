@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any, TextIO, cast
 
 from loushang.ai.model.registry import get_default_model_registry
 from loushang.coding.adapters.harnesswork import (
-    _CODING_WORK_RUNTIME,
+    create_coding_work_runtime,
     run_coding_work_channel,
 )
 from loushang.coding.cli.apphost import (
@@ -41,11 +41,8 @@ from loushang.coding.cli.workspace import (
 )
 from loushang.coding.composition.bootstrap import (
     BootstrapServices,
-    create_agent_session_runtime,
+    create_agent_session_runtime_with_product_policy,
     create_services,
-)
-from loushang.coding.composition.bootstrap import (
-    create_agent_invocation_session_runtime as _create_agent_invocation_session_runtime,
 )
 from loushang.coding.composition.bootstrap import (
     create_agent_session_services_with_catalog_policy as _create_agent_session_services,
@@ -69,21 +66,10 @@ from loushang.coding.diagnostics.profile import (
 )
 from loushang.coding.domain import (
     CodingDomainApp,
-    CodingDomainRequest,
 )
-from loushang.coding.package.product_cli import (
-    CODING_FENCED_CLI_ROUTES,
-)
-from loushang.coding.package.product_runtime import (
-    _FRESH_INPUTS,
-)
+from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
 from loushang.coding.package.worker_tool_identity import (
     CODING_WORKER_QUERY_TOOL_NAME,
-)
-from loushang.coding.plugin_manager.binding import (
-    CODING_WORKSPACE_PLUGIN_MANAGEMENT,
-    build_coding_plugin_management_cli_binding,
-    build_coding_plugin_management_cli_read_binding,
 )
 from loushang.coding.plugin_manager.explanation import (
     CodingPluginOperationExplanationError,
@@ -107,12 +93,8 @@ from loushang.harness.approval import (
 )
 from loushang.harness.cli import (
     AgentCliApplicationBinding,
-    AgentCliApplicationState,
     AgentCliHostRunners,
     AgentCliStatePreparationPorts,
-    CliPhaseResult,
-    CliSessionContext,
-    PreparedAgentCliHostInput,
     distribution_version,
     extract_machine_resource_argv,
     extract_multiagent_argv,
@@ -125,6 +107,10 @@ from loushang.harness.cli import (
 from loushang.harness.cli import (
     format_cli_error as _format_cli_error,
 )
+from loushang.harness.cli._coding_plugin_management import (
+    CODING_WORKSPACE_PLUGIN_MANAGEMENT,
+    bind_coding_fenced_package_cli_routes,
+)
 from loushang.harness.cli.agent_args import (
     build_agent_cli_tool_registry,
     configure_agent_cli_worker_query,
@@ -136,23 +122,21 @@ from loushang.harness.cli.agent_args import (
     prepare_agent_cli_runtime_options as prepare_agent_cli_runtime_options,
 )
 from loushang.harness.cli.agent_host import (
+    PreparedAgentCliHostInput,
     bind_agent_cli_operation_host,
-    prepare_agent_cli_session_input,
 )
 from loushang.harness.cli.application import (
+    AgentCliApplicationState,
     AgentCliEntryLaunch,
+    CliPhaseResult,
+    CliSessionContext,
     bind_cli_argument_preflight,
     build_agent_cli_runtime,
-    cli_options_match_defaults,
     run_agent_cli_continuity_bootstrap,
     run_agent_cli_entry,
-    run_plugin_current_preview,
     run_standalone_plugin_management,
 )
 from loushang.harness.cli.host_operations import run_agent_cli_pre_runtime_operations
-from loushang.harness.cli.package_lifecycle import (
-    require_fenced_or_fresh_package_workspace,
-)
 from loushang.harness.cli.parser import (
     RootCommandRoute,
     package_mutation_option_requested,
@@ -162,10 +146,7 @@ from loushang.harness.cli.session_resolution import (
 )
 from loushang.harness.host.product_host import ProductHostLifecycle
 from loushang.harness.host.rpc import run_rpc_host
-from loushang.harness.package_product._coding_package_layout import (
-    coding_fenced_product_exists,
-    resolve_coding_plugin_lifecycle_state_layout,
-)
+from loushang.harness.host.rpc.runtime import run_product_rpc_host
 from loushang.harness.policy_engine import PolicyEngine
 from loushang.harness.session._coding_continuity_lifetime import (
     shutdown_coding_continuity,
@@ -185,15 +166,18 @@ from loushang.harnesstui.conversation.agent_binding import (
     run_agent_plain_plan_mode,
 )
 from loushang.harnesswork import create_work_event_log
-from loushang.harnesswork.cli import run_cli_work_log_inspection
+from loushang.harnesswork.cli import (
+    prepare_work_cli_session_input,
+    run_cli_work_log_inspection,
+)
 from loushang.harnesswork.integrations.session import (
     SessionWorkHostPort,
     build_cli_session_work,
-    project_prepared_session_work_turns,
 )
 from loushang.method import (
     MethodCompiler,
     MethodContext,
+    MethodDomainRequest,
     MethodLoader,
     resolve_method_policy,
 )
@@ -207,23 +191,18 @@ def build_default_services(project_root: Path) -> BootstrapServices:
     )
 
 
-async def _run_coding_rpc_host(
-    *,
-    runtime: object,
-    stdin: TextIO,
-    stdout: TextIO,
-    stderr: TextIO,
-    render_tool_events: bool = False,
-) -> int:
-    from loushang.coding.plugin_manager.rpc_scope import CodingPluginRpcSessionScope
-    from loushang.harness.host.rpc.runtime import run_product_rpc_host
-
-    return await run_product_rpc_host(
-        runtime=runtime, stdin=stdin, stdout=stdout, stderr=stderr,
-        render_tool_events=render_tool_events,
-        scope=CodingPluginRpcSessionScope(),
-        enable_package_repair=os.name == "posix",
+def _open_plugin_rpc_scope():
+    from loushang.coding.plugin_manager.rpc_scope import (
+        open_coding_plugin_rpc_session_scope,
     )
+
+    return open_coding_plugin_rpc_session_scope()
+
+
+_run_coding_rpc_host = partial(
+    run_product_rpc_host, open_scope=_open_plugin_rpc_scope,
+    package_repair_enabled=lambda: os.name == "posix",
+)
 
 
 def build_builtin_tool_registry(
@@ -291,12 +270,11 @@ def default_runtime_builder(
             "resource_catalog_source_policy": profile.resource_catalog_source_policy,
         },
         create_services=_create_agent_session_services,
-        build_runtime=create_agent_session_runtime,
-        build_delegated_runtime=_create_agent_invocation_session_runtime,
+        build_runtime=create_agent_session_runtime_with_product_policy,
         select_composition=resolve_cli_composition_choice,
         configure_worker=configure_worker,
         load_resume_runtime=_load_cli_resume_runtime,
-        resolve_resume_composition=resolve_coding_composition_set,
+        resolve_composition=resolve_coding_composition_set,
         missing_resume_composition="Coding Resume composition is unavailable",
         enable_multiagent=True,
     )
@@ -344,7 +322,7 @@ async def run_cli(
         state_preparation_ports = _coding_state_preparation_ports(workflow_runner)
         host_binding = bind_agent_cli_operation_host(
             open_work_log=create_work_event_log,
-            build_work_runtime=partial(build_cli_session_work, open_work=_CODING_WORK_RUNTIME),
+            build_work_runtime=partial(build_cli_session_work, open_work=create_coding_work_runtime),
             bind_plain_work_port=cast(Callable[[object], object], SessionWorkHostPort),
             prepare_host_input=_prepare_coding_host_input,
             source_resolver=coding_diagnostic_source,
@@ -366,7 +344,8 @@ async def run_cli(
             default_plain=run_agent_plain_mode,
             default_rpc=run_rpc_host,
         )
-        binding = AgentCliApplicationBinding.standard(
+        build_application = partial(
+            AgentCliApplicationBinding[CliArgs].standard,
             parse_args=_parse_application_args,
             launch_plan=_cli_launch_plan,
             state_ports=state_preparation_ports,
@@ -381,7 +360,6 @@ async def run_cli(
             compile_method=lambda method: MethodCompiler().compile(
                 method, context=MethodContext(domain="coding")
             ),
-            run_host=host_binding.bind(host_runners),
             host_lifecycle=host_lifecycle,
             services=services,
             pre_session_bootstrap=partial(
@@ -394,7 +372,7 @@ async def run_cli(
         )
 
         return host_binding.bind_entry_launch(
-            binding, host_runners, cwd=cwd,
+            build_application, host_runners, cwd=cwd,
             prepared_screen_runner=_prepared_screen_runner,
             screen_workspace=early_screen_project_root if tui_runner is run_coding_tui else None,
             load_screen_runner=_load_screen_runner,
@@ -405,10 +383,7 @@ async def run_cli(
         reject_usage=_reject_removed_legacy_resource_input, parse_args=_parse_application_args,
         package_mutation_requested=package_mutation_option_requested,
         require_package_workspace=partial(
-            require_fenced_or_fresh_package_workspace, services=services,
-            resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
-            is_fenced=coding_fenced_product_exists,
-            require_fresh=_FRESH_INPUTS.require_unopened,
+            _CODING_FENCED_CLI_ROUTES.require_workspace, services=services,
         ),
         management_requested=plugin_management_option_requested, management_help=help_text,
         run_management=partial(
@@ -417,19 +392,13 @@ async def run_cli(
             workspace_unavailable="Coding management workspace is unavailable",
             client_error=CodingPluginManagementReadSdkError, product_id=CODING_PRODUCT_ID,
             discover=discover_coding_local_plugins,
-            options_match=lambda parsed, fields: cli_options_match_defaults(
-                parsed, parse_args([]), "cwd", *fields,
-            ),
-            explanation_error=CodingPluginOperationExplanationError,
+            parse_defaults=lambda: parse_args([]),
             repair=CODING_WORKSPACE_PLUGIN_MANAGEMENT.repair_desired,
-            preview=partial(
-                run_plugin_current_preview,
-                product_id=CODING_PRODUCT_ID,
-                choose_composition=resolve_cli_composition_choice,
-                describe_composition=lambda selected: resolve_coding_composition_set(selected).requested_preview(),
-                coded_errors=(CodingPluginManagementReadSdkError, CodingCurrentPreviewError),
-                settings_stale=lambda: CodingCurrentPreviewError(code="plugin_preview_settings_stale"),
-            ),
+            explanation_error=CodingPluginOperationExplanationError,
+            preview_error=CodingCurrentPreviewError,
+            choose_composition=resolve_cli_composition_choice,
+            describe_composition=lambda selected: resolve_coding_composition_set(selected).requested_preview(),
+            settings_stale=lambda: CodingCurrentPreviewError(code="plugin_preview_settings_stale"),
         ),
         root_commands=root_commands, build_launch=build_launch,
     )
@@ -453,6 +422,10 @@ _reject_removed_legacy_resource_input, _parse_application_args = bind_cli_argume
 )
 
 
+_bind_plugin_management = partial(CODING_WORKSPACE_PLUGIN_MANAGEMENT.bind, read_only=False)
+_bind_plugin_management_read = partial(CODING_WORKSPACE_PLUGIN_MANAGEMENT.bind, read_only=True)
+
+
 def _coding_state_preparation_ports(
     workflow_runner: Any,
 ) -> AgentCliStatePreparationPorts[CliArgs]:
@@ -461,56 +434,20 @@ def _coding_state_preparation_ports(
         product_catalog_operation=lambda args: args.method_listing.requested,
         pre_runtime_operation=partial(_run_coding_pre_runtime_operation, workflow_runner=workflow_runner),
         build_registry=build_builtin_tool_registry,
-        build_plugin_management=build_coding_plugin_management_cli_binding,
-        build_plugin_management_read=build_coding_plugin_management_cli_read_binding,
+        build_plugin_management=_bind_plugin_management,
+        build_plugin_management_read=_bind_plugin_management_read,
     )
+
+
+_CODING_FENCED_CLI_ROUTES = bind_coding_fenced_package_cli_routes(product_bootstrap=_FRESH_BOOTSTRAP)
 
 
 _run_coding_pre_runtime_operation = partial(
     run_agent_cli_pre_runtime_operations,
-    open_plugin_management=build_coding_plugin_management_cli_read_binding,
-    resolve_package_layout=resolve_coding_plugin_lifecycle_state_layout,
-    package_fenced=coding_fenced_product_exists,
-    package_routes=CODING_FENCED_CLI_ROUTES,
+    open_plugin_management=_bind_plugin_management_read,
+    package_routes=_CODING_FENCED_CLI_ROUTES,
     format_error=_format_cli_error,
 )
-
-
-def _prepare_coding_host_input(
-    context: CliSessionContext[
-        CliArgs,
-        AgentCliApplicationState[CliArgs],
-        object,
-        object,
-    ],
-) -> CliPhaseResult[PreparedAgentCliHostInput]:
-    args = context.args
-    bootstrap = context.bootstrap
-    domain_app = CodingDomainApp(
-        cwd=bootstrap.project_root,
-        method_loader=_coding_method_loader(),
-    )
-    return prepare_agent_cli_session_input(
-        context,
-        prepare_turns=lambda user_input: domain_app.prepare_turns(
-            CodingDomainRequest(
-                user_input=user_input,
-                cwd=bootstrap.project_root,
-                method_policy=resolve_method_policy(
-                    explicit_method=args.method,
-                    disabled=args.no_method,
-                    settings_manager=context.state.settings_manager,
-                ),
-            )
-        ),
-        project_plan_turns=lambda turns, images, follow_up_messages: (
-            project_prepared_session_work_turns(
-                turns, images=images, follow_up_messages=follow_up_messages,
-            )
-        ),
-        format_error=_format_cli_error,
-        format_preparation_error=_format_method_cli_error,
-    )
 
 
 def _format_method_cli_error(error: BaseException) -> str:
@@ -518,6 +455,27 @@ def _format_method_cli_error(error: BaseException) -> str:
     if message.startswith("method not found:"):
         return f"{message}\nRun 'loushang method list' to inspect available methods."
     return message
+
+
+def _prepare_coding_host_input(
+    context: CliSessionContext[CliArgs, AgentCliApplicationState[CliArgs], object, object],
+) -> CliPhaseResult[PreparedAgentCliHostInput]:
+    cwd = context.bootstrap.project_root
+    domain = CodingDomainApp(cwd=cwd, method_loader=_coding_method_loader())
+    return prepare_work_cli_session_input(
+        context,
+        prepare_turns=lambda text: domain.prepare_turns(MethodDomainRequest(
+            user_input=text,
+            cwd=cwd,
+            method_policy=resolve_method_policy(
+                explicit_method=context.args.method,
+                disabled=context.args.no_method,
+                settings_manager=context.state.settings_manager,
+            ),
+        )),
+        format_error=_format_cli_error,
+        format_preparation_error=_format_method_cli_error,
+    )
 
 
 def _coding_method_loader() -> MethodLoader:

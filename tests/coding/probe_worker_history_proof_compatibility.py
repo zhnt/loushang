@@ -27,9 +27,6 @@ from types import SimpleNamespace as NS
 
 import pytest
 from loushang.coding.package.product_backup_types import _topology_bytes
-from loushang.coding.package.product_worker_activation_state_journal import (
-    CodingProductWorkerActivationStateJournal,
-)
 from loushang.coding.package.product_worker_installed_native import (
     CodingProductInstalledWorkerReleaseReader,
 )
@@ -39,20 +36,14 @@ from loushang.coding.package.product_worker_native_release import (
 from loushang.coding.package.product_worker_opt_in import (
     CodingWorkerOptInJournal,
 )
-from loushang.coding.package.product_worker_start_gate_journal import (
-    CodingWorkerStartGateJournal,
-)
-from loushang.coding.package.product_worker_supervisor_journal import (
-    CodingProductWorkerSupervisorJournal,
-)
 
 from loushang.coding.package import product_worker_history_retention as code
-from loushang.coding.package import product_worker_posix_gc_history as gc_code
 from loushang.coding.package import product_worker_start_gate_recovery as gated_code
 from loushang.coding.package.product_worker_receipt import (
     CodingWorkerReceiptRecordV1,
 )
 from loushang.harness.journal import _rooted_io
+from loushang.harness.package_product import _linux_worker_history as gc_code
 from loushang.harness.package_product._linux_worker_history import (
     _history_proof_bindings,
     prepare_history_cutover_under_guard,
@@ -60,6 +51,10 @@ from loushang.harness.package_product._linux_worker_history import (
 )
 from loushang.harness.package_product._linux_worker_recovery import (
     read_gated_review_under_guard,
+)
+from loushang.harness.package_product._posix_worker_journals import (
+    CodingProductWorkerSupervisorJournal,
+    CodingWorkerStartGateJournal,
 )
 from loushang.harness.package_product._worker_payload_records import (
     _CODING_PAYLOAD_STORAGE,
@@ -74,6 +69,9 @@ from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
 from loushang.harness.worker.gated_start import WorkerNativeProcessIdentityV1
+from loushang.harness.worker.history._activation_store import (
+    CodingProductWorkerActivationStateJournal,
+)
 from loushang.harness.worker.history._opt_in import opt_in_line
 from loushang.harness.worker.history._opt_in_store import OptInJournal
 from loushang.harness.worker.history._receipts import receipt_line
@@ -767,6 +765,7 @@ def observe(name, base, patch):
             from loushang.coding.package.product_worker_payload import (
                 CodingWorkerPayloadDebtPlanV1,
             )
+
             from loushang.harness.resources.packages.plugin_lifecycle.records import (
                 canonical_json_bytes,
             )
@@ -790,12 +789,11 @@ def observe(name, base, patch):
             "repair-registered-mismatch",
             "repair-registered-duplicate",
         }:
-            from loushang.coding.package.product_worker_registered_payload_repair import (
-                CodingWorkerRegisteredPayloadRepairIntentV1,
-            )
-
             from loushang.coding.package.product_worker_payload import (
                 CodingWorkerPayloadDebtPlanV1,
+            )
+            from loushang.coding.package.product_worker_registered_payload_repair import (
+                CodingWorkerRegisteredPayloadRepairIntentV1,
             )
 
             value = CodingWorkerPayloadDebtPlanV1(
@@ -932,15 +930,13 @@ def observe(name, base, patch):
             from loushang.coding.package.product_worker_history_deletion_v2 import (
                 CodingWorkerV2DeletionLedger,
             )
-            from loushang.coding.package.product_worker_history_preflight_v2 import (
-                CodingWorkerCutoverPreflightError,
-            )
             from loushang.coding.package.product_worker_history_prepared_v2 import (
                 CodingWorkerPreparedProductCutoverV2,
             )
 
             from loushang.harness.package_product._linux_worker_history import (
                 _PRODUCT_HISTORY_CUTOVER,
+                CodingWorkerCutoverPreflightError,
             )
             from loushang.harness.resources.packages.plugin_lifecycle.records import (
                 canonical_json_bytes,
@@ -1213,6 +1209,15 @@ def reflect():
     }
 
 
+# The original proof digest includes Python type names alongside operational facts.
+_RETIRED_RECORD_IDENTITIES = {
+    "loushang.harness.worker.history._activation.CodingProductWorkerRetainedAttemptV1":
+        "loushang.coding.package_product_worker_activation_history.CodingProductWorkerRetainedAttemptV1",
+    "loushang.harness.worker.history._start_gate.CodingWorkerStartGateRecordV1":
+        "loushang.coding.package_product_worker_start_gate_journal.CodingWorkerStartGateRecordV1",
+}
+
+
 TEMPORARY = re.compile(r"(?P<stem>\.[^/\s']+)\.(?P<nonce>[0-9a-f]{24})\.tmp")
 
 
@@ -1224,7 +1229,7 @@ def canonical_observation(value):
             symbol = names.setdefault(match[0], len(names) + 1)
             return match["stem"] + f".<TMP{symbol}>.tmp"
 
-        return TEMPORARY.sub(replace, text)
+        return TEMPORARY.sub(replace, _RETIRED_RECORD_IDENTITIES.get(text, text))
 
     def visit(item):
         if isinstance(item, str):

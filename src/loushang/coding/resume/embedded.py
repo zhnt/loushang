@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
+from typing import cast
 from uuid import uuid4
 
 from loushang.agent import ThinkingLevel
@@ -89,7 +90,7 @@ class EmbeddedResumeInputCoordinator:
         action: ConversationTextAction,
         observe_input_identity: Callable[[CodingResumeInputLookupQueryV1], None],
     ) -> CodingRuntimePreparedResume:
-        return await self.runtime._prepare_embedded_first_input(
+        retained = await self.runtime._prepare_embedded_first_input(
             read_plan=lambda: self.runtime.prepare_configured_resume_plan(history),
             settings_manager=lambda: self.services.settings_manager,
             history=history,
@@ -115,6 +116,7 @@ class EmbeddedResumeInputCoordinator:
                 worker_candidate_plugin_id=self.worker_candidate_plugin_id,
             ),
         )
+        return cast(CodingRuntimePreparedResume, retained)
 
 
 __all__ = [

@@ -10,10 +10,10 @@ from loushang.coding.package.product_worker_history_stream_snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
     CodingWorkerHistoryStreamSnapshotV1,
 )
-from loushang.coding.package.product_worker_start_gate_journal import (
+
+from loushang.harness.package_product._posix_worker_journals import (
     CodingWorkerStartGateJournalError,
 )
-
 from loushang.harness.worker._segmented_history import (
     CodingWorkerSegmentedHistoryV1,
 )

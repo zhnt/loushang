@@ -680,7 +680,7 @@ def test_automatic_retry_stays_in_same_execution_until_second_run_settles(
             return None
 
         monkeypatch.setattr(
-            "loushang.coding.session.agent_session.sleep_for_retry", immediate_retry
+            "loushang.harness.session.composition.sleep_for_retry", immediate_retry
         )
 
         @synthetic_model_transport

@@ -132,7 +132,7 @@ CURRENT_SOURCE_SEAMS = (
     APPSERVICE_SOURCE / "client_scope.py",
     HARNESS_SOURCE / "machine_resources/control_plane.py",
     Path("src/loushang/coding/cli/__main__.py"),
-    Path('src/loushang/coding/hosted/_worker_canary.py'),
+    Path('src/loushang/harness/worker/_product_attempt_lifecycle.py'),
     Path('src/loushang/coding/hosted/canary.py'),
     Path('src/loushang/apphost/integrations/_coding_explicit_composition.py'),
     Path('src/loushang/apphost/integrations/_coding_explicit_product.py'),
@@ -773,9 +773,8 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
             "admit_foreground_repository_task", "validate_foreground_goal_deadline",
         }),
         "_method_config.py": ("_fixed_method", {"_FrozenMethodLoader", "_HostedFixedMethodSelection"}),
-        "_goal_work.py": ("session_control", {"_HostedGoalCloseout", "_HostedGoalInvocation"}),
         "goal_review.py": ("_goal_commands", {"summarize_review"}),
-        "goal.py": ("session_control", {"_HostedScopedGoalExecution", "project_private_goal_work"}),
+        "goal.py": ("session_control", {"_HostedGoalCloseout", "_HostedScopedGoalExecution", "project_private_goal_work"}),
     }
     optional_work = {
         path
@@ -794,8 +793,19 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
             if path.name in {"method.py", "goal.py"} else set()
         )
     }
-    assert reverse_apphost_consumers - optional_execution_consumers - optional_work == {
-        Path('src/loushang/coding/hosted/client_settings.py'),
+    installed_canary = {
+        path for path in reverse_apphost_consumers
+        if path == Path("src/loushang/coding/cli/apphost.py")
+        and {
+            name for name in resolved_imports(path)
+            if name == "loushang.apphost" or name.startswith("loushang.apphost.")
+        } <= {
+            "loushang.apphost.integrations._coding_explicit_canary",
+            "loushang.apphost.integrations._coding_explicit_canary.CodingAppHostCanaryRequestV1",
+            "loushang.apphost.integrations._coding_explicit_canary.run_coding_apphost_canary",
+        }
+    }
+    assert reverse_apphost_consumers - optional_execution_consumers - optional_work - installed_canary == {
         # G1: desktop composition over the existing managed lifecycle owners.
         Path('src/loushang/coding/hosted/managed/service.py'),
         Path('src/loushang/coding/hosted/macos_service.py'),
@@ -808,7 +818,6 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         Path('src/loushang/coding/hosted/method_application.py'),
         # COD-KD-HG-001: opt-in Goal application on the same AppHost owner.
         Path('src/loushang/coding/hosted/goal_application.py'),
-        Path('src/loushang/coding/hosted/goal_commands.py'),
         Path('src/loushang/coding/hosted/continuity.py'),
         Path('src/loushang/coding/hosted/catalog.py'),
         Path('src/loushang/coding/hosted/session.py'),

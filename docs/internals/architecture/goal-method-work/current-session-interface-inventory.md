@@ -70,11 +70,11 @@ lmux：共享会话动作 → HostedConversationActionBinding → AppService
 
 | 当前代码 | 可复用/提炼的机制 | 留在Coding或适配层的内容 | 结论 |
 | --- | --- | --- | --- |
-| [GoalInvocation](../../../../src/loushang/coding/hosted/_goal_work.py) | deadline/checkpoint、在途任务取消与settlement、保留首个停止原因 | calculator名称、repository分支、profile/setup访问；ExecutionOutcomeV1映射属于托管边界 | 拆机制与领域驱动及托管结果映射，不整类搬到Harness |
+| [GoalInvocation](../../../../src/loushang/apphost/integrations/session_control.py) | deadline/checkpoint、在途任务取消与settlement、保留首个停止原因 | calculator名称、repository分支、profile/setup访问；ExecutionOutcomeV1映射属于托管边界 | 拆机制与领域驱动及托管结果映射，不整类搬到Harness |
 | [PlanningCallAllowance](../../../../src/loushang/coding/adapters/_goal_planning_limits.py) | await前计数、当前operation归属、限额快照、原stream委托与prepared一致性 | planning/repair阶段集合、proposal.LIMITS、固定provider尝试与hosted字段 | 通用额度机制候选下沉Harness组合层；保留领域限额配置，不复制AI账本或传输层 |
 | [CodingGoal](../../../../src/loushang/coding/adapters/goal.py) | borrowed owner、Goal/Work/reader装配和清理的组合经验 | calculator校验、固定文件工具、替换hook限制、规划profile、Coding SDK构造 | 明确借用与拥有差异后提炼通用Session协同；不能将open或_initialize_borrowed直接当公共接口 |
 | [hosted_goal.py](../../../../src/loushang/coding/hosted/goal.py) | 原Goal/Work观察组合的输入事实与校验规则 | AppServer DTO、绑定ID、execution claim/guard适配、AppService错误映射 | 通用事实优先复用原HarnessWork查询；托管包装留原边界，不把AppService依赖倒灌Harness |
-| [_hosted_repository_work.py](../../../../src/loushang/coding/hosted/_repository_work.py) | checkpoint/阶段驱动调用的组合经验 | verify_current/review_material、仓库快照与冻结机械评审顺序 | 保留仓库业务驱动与策略，通过后续明确合同交给通用协同调用 |
+| [AppHost 托管 Goal 调用](../../../../src/loushang/apphost/integrations/session_control.py) | checkpoint/阶段驱动调用的组合经验 | verify_current/review_material、仓库快照与冻结机械评审顺序 | 保留仓库业务驱动与策略，通过后续明确合同交给通用协同调用 |
 | [SessionExecutionPolicy](../../../../src/loushang/coding/adapters/_goal_execution_context.py) | 复用Harness已有子Session factory/ForkTier/容量/清理 | Coding历史映射、文件工具限制与领域选择理由 | 已有下沉部分继续复用，不能为Goal再实现子Session创建/驱动/清理 |
 
 这些是按源码职责识别的提炼候选，不表示已完成迁移、已经证明独立可用或必须新增上述数量的组件。
@@ -154,7 +154,7 @@ Coding profile ──提供动作、Method、验收与配置──────�
 | 发现 | 源码事实 | 影响与整改方向 |
 | --- | --- | --- |
 | CodingGoal承担过多组合责任 | [goal.py](../../../../src/loushang/coding/adapters/goal.py)同一owner覆盖自建SDK、借用Session、Goal/Work/Blob/reader装配、输入转发及清理 | 先区分owned/borrowed和领域profile，再提炼Harness组合；保留清理失败owner与旧API兼容 |
-| 托管执行控制混入领域和传输结果 | [_hosted_goal_work.py](../../../../src/loushang/coding/hosted/_goal_work.py)同时包含期限/取消/收敛、calculator名称/repository分支及AppService outcome | 通用控制候选归Harness；领域步骤由profile提供；结果映射留托管适配；避免整类下沉 |
+| 托管执行控制混入领域和传输结果 | [_hosted_goal_work.py](../../../../src/loushang/apphost/integrations/session_control.py)同时包含期限/取消/收敛、calculator名称/repository分支及AppService outcome | 通用控制候选归Harness；领域步骤由profile提供；结果映射留托管适配；避免整类下沉 |
 | 规划“shared”尚非产品中立 | [_goal_planning_shared.py](../../../../src/loushang/coding/adapters/_goal_planning_shared.py)导入Coding事件profile、calculator Blob helper及_proposal的固定LIMITS/schema | 分离响应来源核对、批次准备与领域动作合同；先明确实际依赖，不能靠shared命名推广公共API |
 | 示例内容被其他profile复用为基础 | [_goal_proposal.py](../../../../src/loushang/coding/adapters/_goal_proposal.py)包含subtraction/clamp、R-SUB/R-CLAMP等固定动作和要求；repository复用其结构再替换动作 | 结构校验与动作/要求定义解耦；把任务内容从共享机制中移出，保持旧profile解释不变 |
 | 仓库策略聚合多个职责 | [_goal_repository.py](../../../../src/loushang/coding/adapters/_goal_repository.py)同时含动作、提示、快照、规划观察、准入、验收、Work适配与SDK入口 | 以稳定合同拆分，不按文件行数机械拆类；领域事实与通用来源/准入骨架分开 |

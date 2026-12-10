@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Literal as Literal
 
 from loushang.harness.transcript.source_reader import TranscriptSourceReader
+from loushang.harnesswork.integrations.goal_store import GoalJournal as GoalJournal
 from loushang.harnesswork.integrations.goal_store import (
     GoalWorkSourceCleanupError as GoalWorkSourceCleanupError,
 )
@@ -18,14 +19,15 @@ from loushang.harnesswork.integrations.goal_store import (
 from loushang.harnesswork.integrations.goal_store import (
     _read_cold_goal_work_sources,
 )
+from loushang.harnesswork.integrations.goal_store import (
+    goal_journal_path as goal_journal_path,
+)
 from loushang.harnesswork.integrations.transcript import (
     WorkTranscriptResolution as WorkTranscriptResolution,
 )
 from loushang.harnesswork.recording import WorkRecording as WorkRecording
 
 from ._goal_calculator import POLICY_ID
-from ._goal_store import GoalJournal as GoalJournal
-from ._goal_store import goal_journal_path as goal_journal_path
 
 
 async def read_goal_work_sources(

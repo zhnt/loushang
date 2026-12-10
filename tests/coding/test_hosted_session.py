@@ -751,12 +751,11 @@ def test_G14_PRODUCT_real_agent_session_streams_and_persists_messages(
 def test_windows_hosted_ordinary_session_enters_fresh_b_product(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from loushang.coding.plugin_manager.lifecycle import (
-        resolve_ephemeral_coding_plugin_lifecycle_state_layout,
-    )
-
     import loushang.coding.composition.bootstrap as coding_bootstrap
     import loushang.coding.package.product_runtime as product_runtime
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+    )
 
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=tmp_path
@@ -1028,11 +1027,11 @@ def test_hosted_fenced_default_refuses_invalid_product_without_legacy_fallback(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-    from loushang.coding.plugin_manager.lifecycle import (
-        resolve_coding_plugin_lifecycle_state_layout,
-    )
 
     import loushang.coding.package.product_runtime as product_runtime
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_coding_plugin_lifecycle_state_layout,
+    )
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
         PackageEpochFenceError,
     )
@@ -1112,7 +1111,8 @@ def test_hosted_default_preserves_effective_old_settings_without_product_cutover
     tmp_path: Path,
 ) -> None:
     from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-    from loushang.coding.plugin_manager.lifecycle import (
+
+    from loushang.harness.package_product._coding_package_layout import (
         resolve_coding_plugin_lifecycle_state_layout,
     )
 

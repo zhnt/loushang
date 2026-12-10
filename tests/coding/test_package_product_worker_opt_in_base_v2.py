@@ -6,7 +6,6 @@ from dataclasses import replace
 from hashlib import sha256
 
 import pytest
-
 from loushang.coding.package.product_worker_history_checkpoint import (
     CodingWorkerHistoryCheckpointV1,
 )
@@ -30,13 +29,14 @@ from loushang.coding.package.product_worker_opt_in import (
 from loushang.coding.package.product_worker_opt_in_base_v2 import (
     CodingWorkerOptInSemanticBaseV2,
 )
-from loushang.coding.package.product_worker_policy import CodingWorkerOptInV1
+
 from loushang.harness.worker._segmented_history import (
     CodingWorkerSealedSegmentV1,
     CodingWorkerSegmentedHistoryV1,
     CodingWorkerSegmentManifestV1,
 )
 from loushang.harness.worker.history._opt_in import fold_opt_in_events, opt_in_line
+from loushang.harness.worker.product_facts import CodingWorkerOptInV1
 
 
 def _allow(

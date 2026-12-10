@@ -12,16 +12,16 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-import pytest
-
-import loushang.coding.package.private_data_windows_backup as backup
 import loushang.coding.package.private_data_windows_deletion_owner as deletion
 import loushang.coding.package.private_data_windows_preview as preview
+import pytest
 from loushang.coding.package.private_data_deletion_preview import (
     CodingArchPrivateDataMemberV1,
     CodingArchPrivateDataTargetSnapshotV1,
     _identity,
 )
+
+import loushang.harness.package_product._coding_windows_private_archive as backup
 from loushang.harness.resources.packages import _file_consumption
 
 CASES = (

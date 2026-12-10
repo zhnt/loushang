@@ -16,7 +16,7 @@ G14_PRODUCT_SLICE = frozenset(
     {"cli/hosted.py", 'hosted/catalog.py', 'hosted/session.py'}
 )
 GOAL_PRODUCT_LIMITS = {
-    'hosted/session_goal.py': 265, 'hosted/goal_commands.py': 195,
+    'hosted/session_goal.py': 265,
 }
 G16_PRODUCT_SLICE = frozenset({'hosted/bootstrap.py', 'hosted/local.py', "cli/mux.py"})
 G17_PRODUCT_SLICE = frozenset({"cli/hosted_client.py"})

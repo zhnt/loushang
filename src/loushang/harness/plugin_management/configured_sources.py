@@ -6,7 +6,7 @@ import hashlib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import ClassVar, Literal
+from typing import ClassVar, Literal, Protocol, runtime_checkable
 
 from loushang.harness.plugin_management.application import (
     PluginManagementSourceRecordV1,
@@ -20,6 +20,7 @@ from loushang.harness.resources.plugins import (
     remote_plugin_name,
 )
 from loushang.harness.resources.plugins._strict_json import StrictPluginJsonCodec
+from loushang.harness.sdk_surface import _restore_identity
 
 
 class ConfiguredPluginSourceIdentityConflict(ValueError):
@@ -105,6 +106,47 @@ class ConfiguredPluginSourceProjection:
                 "configured Plugin Sources are invalid", "sources_invalid"
             ),
         )
+
+
+class CodingPluginManagementCliError(RuntimeError):
+    """Stable Product failure while projecting configured Plugin Sources."""
+
+    def __init__(self, message: str, *, code: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+@runtime_checkable
+class CodingConfiguredPluginSourceSettingsPort(Protocol):
+    """Coding settings owner used only to capture the current Source list."""
+
+    def get_settings(self) -> object: ...
+
+
+@dataclass(frozen=True, slots=True)
+class CodingConfiguredPluginSourceProjection(ConfiguredPluginSourceProjection):
+    settings_manager: object | None
+    scope_id: str
+    workspace_root: Path
+
+    _product_id = "coding"
+    _installation_scope = "workspace"
+    _owner_revision_namespace = "coding-settings"
+    _settings_port = CodingConfiguredPluginSourceSettingsPort
+    @staticmethod
+    def _source_error(message: str, reason: str) -> CodingPluginManagementCliError:
+        return CodingPluginManagementCliError(message, code=f"coding_plugin_{reason}")
+
+
+_seen_coding_source_types: set[int] = set()
+for _source_type in (
+    CodingPluginManagementCliError,
+    CodingConfiguredPluginSourceSettingsPort,
+    CodingConfiguredPluginSourceProjection,
+):
+    _restore_identity(
+        _source_type, __name__, "loushang.coding.plugin_management_cli", _seen_coding_source_types,
+    )
 
 
 def resolve_configured_plugin_local_path(

@@ -210,6 +210,9 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
             },
             "protocol": {"SessionIdentityV1"},
         },
+        APPHOST / "managed/command_line.py": {
+            "app_tunnel_record": {"provision_app_tunnel_record"},
+        },
     }
     hosted_contract_imports = {
         path: {
@@ -251,7 +254,6 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
             or consumer == Path('src/loushang/coding/hosted/managed/service.py')
             or consumer == Path('src/loushang/coding/hosted/macos_service.py')
             or consumer == Path('src/loushang/coding/hosted/foreground.py')
-            or consumer == Path('src/loushang/coding/hosted/tunnel.py')
             or consumer == Path('src/loushang/coding/hosted/application.py')
             or consumer == Path('src/loushang/coding/hosted/catalog.py')
             or consumer == Path('src/loushang/coding/hosted/resume.py')
@@ -266,10 +268,7 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
             or consumer == Path('src/loushang/coding/hosted/_method_config.py')
             # COD-KD-HG-001: Goal values and shared safe Work projection.
             or consumer == Path('src/loushang/coding/hosted/goal.py')
-            or consumer in {
-                Path('src/loushang/coding/hosted/goal_commands.py'),
-                Path('src/loushang/coding/hosted/session_goal.py'),
-            }
+            or consumer == Path('src/loushang/coding/hosted/session_goal.py')
             or consumer == Path("src/loushang/coding/cli/hosted.py")
             or consumer == Path("src/loushang/coding/cli/hosted_client.py")
             or consumer == Path("src/loushang/coding/cli/mux.py")

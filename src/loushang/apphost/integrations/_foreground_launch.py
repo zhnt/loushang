@@ -5,9 +5,11 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import os
 import re
 import subprocess
 import sys
+import time
 from argparse import ArgumentParser, Namespace, _SubParsersAction
 from collections.abc import (
     Callable,
@@ -31,6 +33,7 @@ if TYPE_CHECKING:
 
     from ..launcher import ProcessLaunchRequest
     from ._canonical_transcript_identity import CanonicalTranscriptScope
+    from ._foreground_client_control import _Command
 
 _LAUNCH_OPTIONS = ("workspace", "application-root", "application-id", "cwd-sessions", "home-sessions")
 LOCAL_MUX_SERVICE_OPERATIONS = ("start", "stop", "restart", "status", "logs")
@@ -84,8 +87,18 @@ class _ForegroundLaunch(Protocol):
     def describe(self, *, profile: AppConnectionProfileV1) -> dict[str, object]: ...
 
 
+_ScopeCo = TypeVar("_ScopeCo", bound="CanonicalTranscriptScope", covariant=True)
+
+
+class _ScopedForegroundLaunch(_ForegroundLaunch, Protocol[_ScopeCo]):
+    @property
+    def scopes(self) -> tuple[_ScopeCo, ...]: ...
+
+
 _LaunchT = TypeVar("_LaunchT", bound=_ForegroundLaunch)
 _CommandT = TypeVar("_CommandT")
+_LaunchT_contra = TypeVar("_LaunchT_contra", bound=_ForegroundLaunch, contravariant=True)
+_CommandT_co = TypeVar("_CommandT_co", covariant=True)
 _BuildLaunch = Callable[[Path, Path, str, Path, Path], _LaunchT]
 
 
@@ -159,11 +172,20 @@ def build_foreground_execution_child_request(
     )
 
 
+class _BuildStdioCommand(Protocol[_LaunchT_contra, _CommandT_co]):
+    def __call__(
+        self, launch: _LaunchT_contra, *, session_discovery: bool, session_execution: bool,
+    ) -> _CommandT_co: ...
+
+
 def run_foreground_stdio_entry(
-    launch: _LaunchT, *, describe: bool, discovery: bool, execution: bool,
-    build_command: Callable[[_LaunchT, bool, bool], _CommandT],
+    argv: Sequence[str] | None, *,
+    parse: Callable[[Sequence[str] | None], tuple[_LaunchT, bool, bool, bool]],
+    build_command: _BuildStdioCommand[_LaunchT, _CommandT],
     run_command: Callable[[_CommandT], int],
 ) -> int:
+    """Parse and run the explicit stdio route through its original process owner."""
+    launch, describe, discovery, execution = parse(argv)
     if describe:
         from loushang.appserver.protocol.connection_profile import (
             _stdio_connection_profile,
@@ -173,7 +195,9 @@ def run_foreground_stdio_entry(
         print(json.dumps(launch.describe(profile=profile), ensure_ascii=False, sort_keys=True))
         return 0
     try:
-        command = build_command(launch, discovery, execution)
+        command = build_command(
+            launch, session_discovery=discovery, session_execution=execution,
+        )
     except Exception:
         print("hosted_configuration_unavailable", file=sys.stderr)
         return 1
@@ -182,11 +206,14 @@ def run_foreground_stdio_entry(
 
 def run_foreground_terminal_entry(
     argv: Sequence[str] | None, *, program: str, description: str,
-    default_application_id: str, started_at: float,
+    default_application_id: str,
     load_launch: Callable[[], _BuildLaunch[_LaunchT]],
-    build_command: Callable[[_LaunchT, str, float], _CommandT],
-    run_command: Callable[[_CommandT, TextIO], int],
+    build_command: Callable[[_LaunchT, str, float], _Command],
 ) -> int:
+    """Keep terminal admission and execution under one startup deadline."""
+    started_at = time.monotonic()
+    from ._foreground_client_control import execute_foreground_command
+
     parser = ArgumentParser(prog=program, description=description)
     add_foreground_launch_arguments(
         parser, default_application_id=default_application_id, application_id_last=True,
@@ -215,7 +242,7 @@ def run_foreground_terminal_entry(
     except Exception:
         print("hosted_configuration_unavailable", file=sys.stderr)
         return 1
-    return run_command(command, output)
+    return execute_foreground_command(command, output)
 
 
 def add_local_mux_arguments(
@@ -360,6 +387,60 @@ def run_local_mux_service_control(
     return int("errorCode" in reply)
 
 
+def local_mux_notification_socket(parser: ArgumentParser, args: Namespace) -> str | None:
+    return admit_local_mux_notification(
+        parser, args, platform=sys.platform,
+        take_socket=lambda: take_systemd_notification_socket(os.environ, platform=sys.platform),
+    )
+
+
+def run_installed_local_mux_service(
+    parser: ArgumentParser, args: Namespace, *,
+    command_name: str,
+    load_control: Callable[[], tuple[
+        Callable[[str, str | None], Coroutine[object, object, dict[str, object]]],
+        type[RuntimeError],
+    ]],
+    find_web: Callable[[], Path | None],
+    stream_logs: Callable[..., int],
+) -> int:
+    """Dispatch the installed service and optional Web frontend through AppHost."""
+    def logs() -> int:
+        if sys.platform in {"linux", "darwin"}:
+            return stream_logs(stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr)
+        print(f"{command_name} service: logs_unavailable", file=sys.stderr)
+        return 1
+
+    def control(operation: str, expected: str | None, as_json: bool) -> int:
+        from ..managed.coordinator import control_installed_web_service
+
+        host, service_error = load_control()
+        binary = find_web()
+
+        async def transition(action: str, instance: str | None) -> dict[str, object]:
+            if binary is None:
+                return await host(action, instance)
+            return await control_installed_web_service(
+                host, binary, action, instance, instance_changed=service_error,
+            )
+
+        return run_local_mux_service_control(
+            operation, expected, as_json=as_json, platform=sys.platform,
+            command_name=command_name, control=transition, service_error=service_error,
+            render=_render_installed_web_status if binary is not None and not as_json else None,
+        )
+
+    return run_local_mux_service_entry(parser, args, logs=logs, control=control)
+
+
+def _render_installed_web_status(reply: dict[str, object]) -> None:
+    web = reply.get("web")
+    print(reply["state"])
+    if isinstance(web, dict):
+        details = web.get("errorCode") or web.get("url")
+        print(f"Web: {web['state']}" + (f" ({details})" if details else ""))
+
+
 def _validate_application_launch_roots(
     application_id: str,
     host_root: Path,
@@ -406,6 +487,12 @@ def describe_foreground_launch(
             for scope in read_scopes()
         ],
     }
+
+
+def prepare_scoped_foreground_session_roots(
+    launch: _ScopedForegroundLaunch[CanonicalTranscriptScope],
+) -> None:
+    prepare_foreground_session_roots(scope.session_dir for scope in launch.scopes)
 
 
 def prepare_foreground_session_roots(roots: Iterable[Path]) -> None:

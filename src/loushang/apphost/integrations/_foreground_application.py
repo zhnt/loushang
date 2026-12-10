@@ -9,7 +9,7 @@ from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from secrets import token_hex
-from typing import TYPE_CHECKING, Generic, Literal, Protocol, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Generic, Literal, Protocol, Self, TypeVar, cast
 
 from loushang.appservice import HostedSessionPortV1, HostedSessionResolverV1
 from loushang.appservice.discovery_ports import (
@@ -58,6 +58,7 @@ from ..contracts import (
     SessionIdentityCatalogPortV1,
 )
 from ..runtime import AppHostRuntimeV1
+from .session_control import _ForegroundExecutionPublication
 
 if TYPE_CHECKING:
     from loushang.agent.types import StreamFn
@@ -138,6 +139,8 @@ def _foreground_discovery_scopes(
 
 
 class _LoadableForegroundWorkspaceCatalog(HostedWorkspacePort, Protocol):
+    def runtime_workspace(self, scope: Any) -> object: ...
+
     async def load(self) -> None: ...
 
     @classmethod
@@ -221,7 +224,6 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
     make_candidate_validator: Callable[[], ProductCandidateValidatorV1]
     load_session_factory: Callable[[], Callable[..., object]]
     load_services_factory: Callable[[], Callable[..., object]]
-    workspace_environment: Callable[[_WorkspaceCatalogT], Callable[..., object]]
     load_default_execution: Callable[[], _ExecutionFactory]
     make_shutdown_budget: Callable[[], AppHostShutdownBudgetV1]
     make_request: Callable[..., _InstalledRequestT]
@@ -287,7 +289,7 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
             admitted_scopes=admitted_scopes,
             session_factory=self.load_session_factory()(
                 services_factory=self.load_services_factory(),
-                workspace_environment=self.workspace_environment(workspaces) if workspaces is not None else None,
+                workspace_environment=workspaces.runtime_workspace if workspaces is not None else None,
                 model=model,
                 stream_fn=stream_fn,
                 tools=tools,
@@ -464,7 +466,7 @@ class _ForegroundApplicationInput:
         require_managed_selection: Callable[
             [bool, object, str, tuple[HostedSessionDiscoveryScopeV1, ...] | None], None
         ],
-        load_managed_execution_selector: Callable[[], object],
+        load_execution: Callable[[], _ForegroundExecutionPublication[Any, Any]],
     ) -> None:
         self._require_scoped_work_configuration(
             method=method, method_type=method_type, goal=goal, goal_type=goal_type,
@@ -476,7 +478,7 @@ class _ForegroundApplicationInput:
             raise ValueError("managed Session catalog must retain its shutdown owner")
         execution = self.execution
         if managed_selection and execution is not None:
-            select_execution = load_managed_execution_selector()
+            select_execution = load_execution().select_execution
             if (
                 type(execution) is not HostedExecutionServiceBindingV1
                 or execution.select_port is not select_execution

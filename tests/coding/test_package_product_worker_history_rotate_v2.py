@@ -12,14 +12,8 @@ import pytest
 from loushang.coding.package.pre_b_snapshot import (
     _FRESH_BOOTSTRAP,
 )
-from loushang.coding.package.product_worker_history_preflight_v2 import (
-    CodingWorkerV2SealError,
-)
 from loushang.coding.package.product_worker_history_stream_snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
 
 from loushang.coding.package.product_runtime import (
@@ -27,8 +21,12 @@ from loushang.coding.package.product_runtime import (
 )
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.journal._rooted_io import RootedFile
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.package_product._linux_worker_history import (
     _PRODUCT_HISTORY_CUTOVER,
+    CodingWorkerV2SealError,
 )
 from loushang.harness.worker._segmented_history import (
     CodingWorkerHistorySegmentError,

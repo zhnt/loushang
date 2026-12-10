@@ -1,7 +1,6 @@
 """Frozen historical module routes for Plugin management compatibility."""
 
 NAMES = {
-    "_plugin_lifecycle": "lifecycle",
     "plugin_enablement_compatibility": "enablement_compatibility",
     "plugin_local_discovery": "local_discovery",
     "plugin_management_command_sdk": "command_sdk",

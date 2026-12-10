@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import partial
-from typing import TYPE_CHECKING, Literal
+from typing import Literal
 
 from loushang.coding.composition.base_plugin import (
     _BASE_PLUGIN,
-    _BIND_BASE_REGISTRATIONS,
     CodingBasePluginAssemblyError,
-    CodingBasePluginOwners,
 )
 from loushang.coding.composition.base_plugin import (
     _PLUGIN_ID as CODING_BASE_PLUGIN_ID,
@@ -22,19 +19,13 @@ from loushang.coding.composition.base_plugin import (
 from loushang.coding.composition.base_plugin import (
     prepare_coding_base_product_plan as prepare_coding_base_product_plan,
 )
-from loushang.coding.composition.sets import CodingCompositionSetPlan
 from loushang.foundation.dataclass_records import compatibility_record
-from loushang.harness.capabilities.consumer_requirements import (
-    ProductCompositionCompilation,
-)
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionCandidateEnvelope as OwnerContributionCandidateEnvelope,
 )
 from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleProviderBinding,
 )
-from loushang.harness.environment import HostEnvironment
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resource_catalog.product_snapshot_source import (
     CapturedProductResourceBody,
 )
@@ -53,9 +44,6 @@ from loushang.harness.resources.plugins.declarations import (
 from loushang.harness.resources.plugins.declarations import (
     PluginDeclaration as PluginDeclaration,
 )
-from loushang.harness.resources.plugins.selection import (
-    PluginSelectionPlanV2,
-)
 from loushang.harness.session.product_composition_assembly import (
     ProductContributionOwnerBinding as ProductContributionOwnerBinding,
 )
@@ -66,12 +54,6 @@ from loushang.harness.session.product_composition_assembly import (
     StoreBaseSessionCompilation,
     prepare_product_selected_contribution_candidate,
 )
-from loushang.harness.tools.workspace.factory import ToolsOptions
-
-if TYPE_CHECKING:
-    from loushang.harness.package_product.product_local_wheel_runtime import (
-        PackageProductSelectedPluginManifestV1,
-    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,16 +76,6 @@ class CodingBaseProductCompilation(StoreBaseSessionCompilation[CodingBaseProduct
             code="coding_base_product_resource_unavailable",
         )
 
-    def build_owners(
-        self,
-        *,
-        clock: Callable[[], int],
-        tool_options: ToolsOptions,
-    ) -> CodingBasePluginOwners:
-        """Bind Tool and Command owners to the same Product admission facts."""
-
-        return _BIND_BASE_REGISTRATIONS(self, clock=clock, tool_options=tool_options)
-
     def _data_base_selection(self) -> ProductDataBaseSelection:
         return ProductDataBaseSelection(
             self.plan, self.selected_manifest, self.owner_bindings, ("host-equivalent-local",)
@@ -124,62 +96,6 @@ class CodingBaseProductSessionAssembly(ProductWorkspaceBaseSession[CodingBasePro
     compilation: CodingBaseProductCompilation = field(repr=False)
 
 
-def compile_coding_base_product_selection(
-    selected: PackageProductSelectedPluginManifestV1,
-    composition_set: CodingCompositionSetPlan,
-    *,
-    installation_key: PluginInstallationKeyV1,
-    session_id: str,
-    host_environment: HostEnvironment,
-    evaluated_at: int,
-    include_tool_contribution: bool = True,
-    include_tool_claim_prompt: bool = True,
-    include_skill_contribution: bool = True,
-    include_command_contribution: bool = True,
-) -> CodingBaseProductCompilation:
-    """Admit Product-selected declarations without a peer publication handle."""
-
-    return CodingBaseProductCompilation.from_selected_store(
-        _BASE_PLUGIN, selected, host_environment=host_environment,
-        prepare_plan=partial(
-            prepare_coding_base_product_plan, selected, composition_set,
-            installation_key=installation_key, session_id=session_id,
-            host_environment=host_environment,
-            include_tool_contribution=include_tool_contribution,
-            include_tool_claim_prompt=include_tool_claim_prompt,
-            include_skill_contribution=include_skill_contribution,
-            include_command_contribution=include_command_contribution,
-        ),
-        prepare_candidate=_candidate,
-        capture_bodies=_resource_bodies,
-        evaluated_at=evaluated_at,
-        incomplete=lambda: CodingBasePluginAssemblyError(
-            "Selected Coding base Product declarations are incomplete",
-            code="coding_base_product_selection_mismatch",
-        ),
-    )
-
-
-def extend_coding_base_product_data_resources(
-    base: CodingBaseProductCompilation,
-    external: tuple[PackageProductSelectedPluginManifestV1, ...],
-    *,
-    evaluated_at: int,
-) -> CodingBaseProductCompilation:
-    """Compile gated external data Resources under one exact owner set."""
-
-    return _EXTERNAL_DATA_RESOURCES.extend_base(
-        base, external, base_id=CODING_BASE_PLUGIN_ID,
-        evaluated_at=evaluated_at, capture_bodies=_resource_bodies,
-    )
-
-
-def _make_external_resource_owners(
-    missing: set[str],
-) -> tuple[ProductContributionOwnerBinding, ...]:
-    return _owner_bindings(missing & EXTERNAL_DATA_RESOURCE_OWNERS)
-
-
 def _resource_capture_error(
     reason: Literal["store_provenance", "unsupported_directory", "missing_body"],
 ) -> CodingBasePluginAssemblyError:
@@ -196,37 +112,37 @@ def _resource_capture_error(
     )
 
 
-def _resource_bodies(
-    selected: PackageProductSelectedPluginManifestV1 | None,
-    compilation: ProductCompositionCompilation,
-    *,
-    external_selected: tuple[PackageProductSelectedPluginManifestV1, ...] = (),
-) -> tuple[CodingBaseProductResourceBody, ...]:
-    return CodingBaseProductResourceBody.capture(
-        selected, compilation, external_selected=external_selected, reject=_resource_capture_error,
-    )
+_resource_bodies = partial(CodingBaseProductResourceBody.capture, reject=_resource_capture_error)
 
-
-def _candidate(
-    selected: PackageProductSelectedPluginManifestV1,
-    plan: PluginSelectionPlanV2,
-    reservation: PluginContributionReservation,
-    declaration: PluginDeclaration,
-) -> OwnerContributionCandidateEnvelope:
-    return prepare_product_selected_contribution_candidate(
-        selected, plan, reservation, declaration, product_label="Coding base",
-        selection_error_code="coding_base_product_selection_mismatch",
-        missing_resource_error_code="coding_base_product_resource_missing",
-        make_error=lambda message, code: CodingBasePluginAssemblyError(message, code=code),
-    )
-
+_candidate = partial(
+    prepare_product_selected_contribution_candidate,
+    product_label="Coding base",
+    selection_error_code="coding_base_product_selection_mismatch",
+    missing_resource_error_code="coding_base_product_resource_missing",
+    make_error=lambda message, code: CodingBasePluginAssemblyError(message, code=code),
+)
 
 _EXTERNAL_DATA_RESOURCES = ProductDataResourcePolicy(
     trust_classes=EXTERNAL_DATA_TRUST_CLASSES_ORDERED,
     resource_owners=EXTERNAL_DATA_RESOURCE_OWNERS,
     permits_owner=permits_external_data_owner,
     prepare_candidate=_candidate,
-    make_resource_owners=_make_external_resource_owners,
+    make_resource_owners=lambda missing: _owner_bindings(missing & EXTERNAL_DATA_RESOURCE_OWNERS),
+)
+
+compile_coding_base_product_selection = partial(
+    CodingBaseProductCompilation.from_selected_store,
+    policy=_BASE_PLUGIN, prepare_plan=prepare_coding_base_product_plan,
+    prepare_candidate=_candidate, capture_bodies=_resource_bodies,
+    incomplete=partial(
+        CodingBasePluginAssemblyError, "Selected Coding base Product declarations are incomplete",
+        code="coding_base_product_selection_mismatch",
+    ),
+)
+
+extend_coding_base_product_data_resources = partial(
+    _EXTERNAL_DATA_RESOURCES.extend_base,
+    base_id=CODING_BASE_PLUGIN_ID, capture_bodies=_resource_bodies,
 )
 
 

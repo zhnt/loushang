@@ -8,7 +8,6 @@ from hashlib import sha256
 from pathlib import Path
 
 import pytest
-
 from loushang.coding.package.product_worker_native_approval import (
     CodingWorkerNativeApprovalDecisionV1,
     CodingWorkerNativeReleaseApprovalV1,
@@ -16,15 +15,16 @@ from loushang.coding.package.product_worker_native_approval import (
 from loushang.coding.package.product_worker_windows_checkpoint import (
     CodingWindowsWorkerHistoryCheckpointV1,
 )
-from loushang.coding.package.product_worker_windows_history_preparation import (
-    CodingWindowsWorkerHistoryPreparationV1,
-)
-from loushang.coding.package.product_worker_windows_history_sources import (
-    CodingWindowsWorkerHistorySourceFileV1,
-    CodingWindowsWorkerHistorySourceSnapshotV1,
-)
 from loushang.coding.package.product_worker_windows_package_references import (
     CodingWindowsWorkerPackageReferenceReviewV1,
+)
+
+from loushang.harness.package_product._coding_windows_worker_history_preparation import (
+    CodingWindowsWorkerHistoryPreparationV1,
+)
+from loushang.harness.package_product._coding_windows_worker_history_sources import (
+    CodingWindowsWorkerHistorySourceFileV1,
+    CodingWindowsWorkerHistorySourceSnapshotV1,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,

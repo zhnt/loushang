@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding.package.legacy_local_wheel import (
+from loushang.harness.package_product._coding_wheel_sources import (
     CodingLegacyLocalWheelCandidateV1,
 )
 from loushang.harness.resources.packages.materializer import PackageMaterializer

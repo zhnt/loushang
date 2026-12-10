@@ -8,8 +8,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.package import private_data_windows_backup_client as clients
 from loushang.coding.package import private_data_windows_restore_owner as restores
+from loushang.coding.package.product_runtime import _SOURCE_CATALOGS
+from loushang.harness.package_product import _coding_windows_private_sdk as clients
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
@@ -46,6 +47,7 @@ def test_restore_keeps_original_sdk_scope(fault, expected, monkeypatch, tmp_path
         ("runtime_version", "1"), ("runtime_protocol_epoch", 1),
     ):
         object.__setattr__(client, field, value)
+    object.__setattr__(client, "_source_catalogs", _SOURCE_CATALOGS)
     monkeypatch.setattr(client_type, "_assert_workspace_identity", lambda self: step("workspace"))
 
     def fence(selected):
@@ -85,7 +87,7 @@ def test_restore_keeps_original_sdk_scope(fault, expected, monkeypatch, tmp_path
             step("leave")
 
     monkeypatch.setattr(clients, "coding_fenced_product_exists", fence)
-    monkeypatch.setattr(clients, "open_coding_fenced_product_application_owner", open_application)
+    object.__setattr__(client, "_open_application", open_application)
     monkeypatch.setattr(client_type, "_backup_owner", staticmethod(backup))
     owner = restores.CodingWindowsArchPrivateDataRestoreOwner
     if hasattr(owner, "_bind_product"):
@@ -135,6 +137,8 @@ def test_archive_preview_releases_the_original_read_history(action, cancel, monk
     client = object.__new__(clients.CodingWindowsArchBackupCandidateClientV1)
     for name, value in (("workspace", tmp_path), ("layout", layout)):
         object.__setattr__(client, name, value)
+
+    object.__setattr__(client, "_source_catalogs", _SOURCE_CATALOGS)
 
     @contextmanager
     def scope(label):

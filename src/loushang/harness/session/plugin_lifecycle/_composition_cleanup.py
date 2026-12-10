@@ -422,6 +422,9 @@ class _PublishedCapabilityComposition(_PublishedCompositionCleanup):
     _runtime_retired: bool = field(default=False, init=False, repr=False)
     _closed: bool = field(default=False, init=False, repr=False)
 
+    def tool_owner_for(self, plugin_id: str) -> _ReservedToolPackOwner | None:
+        return self.tool_owners.get(plugin_id)
+
     async def prepare_graph_with_evidence(
         self,
         prepare_graph: Callable[[], Awaitable[_GraphResultT]],

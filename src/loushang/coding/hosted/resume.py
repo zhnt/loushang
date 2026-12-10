@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from functools import partial
 
-from loushang.agent.types import StreamFn
-from loushang.ai.model import Model, ModelSelection
 from loushang.apphost.integrations._session_projection import (
     CodingHostedEventProjectionV1,
     CodingHostedSnapshotProjectionV1,
@@ -15,7 +12,6 @@ from loushang.apphost.integrations.session_control import (
     _HostedDeferredSession,
     _HostedResumeActivation,
 )
-from loushang.coding.composition.bootstrap import BootstrapServices
 from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.hosted.catalog import (
     CodingHostedCatalogError,
@@ -23,9 +19,6 @@ from loushang.coding.hosted.catalog import (
 )
 from loushang.coding.hosted.session import CodingRealHostedSessionV1
 from loushang.coding.hosted_workspace import CodingHostedWorkspace
-from loushang.coding.package.product_runtime import (
-    CodingFencedProductApplicationSelection,
-)
 from loushang.coding.resume.activation_plan import SessionActivationPlanV1
 from loushang.coding.runtime.resume_planning import (
     ResumePlanningConfiguration,
@@ -33,19 +26,16 @@ from loushang.coding.runtime.resume_planning import (
 )
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
-from loushang.harness.policy import PolicyEvaluator
-from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.transcript._coding_resume_attempt import (
     CodingResumeRecoveryRequired,
 )
-from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
 
 class CodingDeferredHostedSessionV1(
     _HostedDeferredSession[
         CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1,
         CodingRealHostedSessionV1, SessionManager, SessionActivationPlanV1,
-        AgentSession, "_ActivatedHostedResumeV1",
+        AgentSession,
     ]
 ):
     """One AppHost binding from detached history through first activation."""
@@ -53,43 +43,19 @@ class CodingDeferredHostedSessionV1(
     _approval_action = "Resume approval"
     _approval_publish_rollback = False
     _event_type = CodingHostedEventProjectionV1
-    _source: CodingHostedResumeSourceV1
+    _source: CodingHostedResumeSourceV1[SessionManager]
     _hosted_workspace: CodingHostedWorkspace | None
-
-    def __init__(
-        self,
-        source: CodingHostedResumeSourceV1,
-        *,
-        services: BootstrapServices,
-        model: Model | ModelSelection | None,
-        stream_fn: StreamFn | None,
-        tools: list[ToolDefinition] | None,
-        output_capture_factory: ExecCaptureFactory | None,
-        product_owner_selection: CodingFencedProductApplicationSelection,
-        hosted_workspace: CodingHostedWorkspace | None = None,
-        workspace_policy: PolicyEvaluator | None = None,
-        user_choice_enabled: bool = False,
-        resource_tools: bool = False,
-    ) -> None:
-        self._start_detached_session(
-            source=source, services=services, workspace=hosted_workspace,
-            tools=tools, resource_tools=resource_tools,
-            workspace_policy=workspace_policy, user_choice_enabled=user_choice_enabled,
-            stream_fn=stream_fn, output_capture_factory=output_capture_factory,
-            product_owner_selection=product_owner_selection,
-            initial_model=model,
-            closed_message="coding_hosted_session_closed",
-            invalid_activation=CodingHostedCatalogError,
-            planning_slot=ResumePlanningSlot,
-            planning_configuration=ResumePlanningConfiguration,
-            read_composition=partial(resolve_coding_composition_set, "coding-standard"),
-            planning_subject_namespace="coding.hosted.resume-plan/v1",
-            recovery_error=CodingResumeRecoveryRequired,
-        )
+    _closed_message = "coding_hosted_session_closed"
+    _invalid_activation = CodingHostedCatalogError
+    _planning_slot = staticmethod(ResumePlanningSlot)
+    _planning_configuration = ResumePlanningConfiguration
+    _read_composition = staticmethod(partial(resolve_coding_composition_set, "coding-standard"))
+    _planning_subject_namespace = "coding.hosted.resume-plan/v1"
+    _recovery_error = CodingResumeRecoveryRequired
 
     @staticmethod
     def _load_resume_activation() -> _HostedResumeActivation[
-        AgentSession, CodingRealHostedSessionV1, _ActivatedHostedResumeV1,
+        AgentSession, CodingRealHostedSessionV1,
     ]:
         from loushang.coding.resume.continuation import (
             prepare_coding_resume_continuation,
@@ -102,15 +68,7 @@ class CodingDeferredHostedSessionV1(
             prepare_first_input=prepare_first_input,
             prepare_continuation=prepare_coding_resume_continuation,
             project=CodingRealHostedSessionV1,
-            build_result=_ActivatedHostedResumeV1,
         )
-
-
-@dataclass(frozen=True, slots=True)
-class _ActivatedHostedResumeV1:
-    session: AgentSession
-    attempt_id: str
-    input_record_id: str
 
 
 __all__ = ["CodingDeferredHostedSessionV1"]

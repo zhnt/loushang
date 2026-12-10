@@ -15,9 +15,9 @@ from loushang.coding.package.product_worker_history_stream_snapshot import (
     read_coding_worker_histories_under_gc_guard,
 )
 
-from loushang.coding.package import product_worker_history_preflight_v2 as preflight
 from loushang.harness.journal._rooted_io import RootedFileIO
 from loushang.harness.package_product import _linux_worker_history as history_owner
+from loushang.harness.package_product import _linux_worker_history as preflight
 from loushang.harness.package_product._linux_worker_history import (
     _PRODUCT_HISTORY_CUTOVER,
 )

@@ -12,9 +12,17 @@ from concurrent.futures import TimeoutError as FutureTimeoutError
 from pathlib import Path
 
 import pytest
+from loushang.coding.package.epoch_layout import (
+    resolve_coding_lifecycle_pre_b_members,
+    resolve_coding_package_epoch_layout,
+    resolve_coding_package_pre_b_store_members,
+)
+from loushang.coding.plugin_manager.owner_generations import (
+    CodingOwnerGenerationEvidenceError,
+)
 
 import loushang.coding.composition.base_plugin as base_plugin_module
-import loushang.coding.plugin_manager.lifecycle as plugin_lifecycle_module
+import loushang.harness.session.plugin_lifecycle._coding_owner_generations as _coding_owner_generations
 from loushang.ai.model import Capabilities, Model
 from loushang.coding.composition.base_plugin import (
     CodingBasePluginAssemblyError,
@@ -22,26 +30,17 @@ from loushang.coding.composition.base_plugin import (
     prepare_managed_coding_base_plugin_assembly,
 )
 from loushang.coding.composition.sets import resolve_coding_composition_set
-from loushang.coding.package.epoch_layout import (
-    resolve_coding_lifecycle_pre_b_members,
-    resolve_coding_package_epoch_layout,
-    resolve_coding_package_pre_b_store_members,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    CodingPluginLifecycleError,
-    build_coding_plugin_lifecycle,
-    build_coding_plugin_management_application,
-    package_revision_ref,
-    project_coding_plugin_enablement_compatibility,
-    resolve_coding_plugin_lifecycle_state_layout,
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
-)
-from loushang.coding.plugin_manager.owner_generations import (
-    CodingOwnerGenerationEvidenceError,
-)
 from loushang.coding.resources.runtime import CodingPackageMaterializer
 from loushang.foundation.platform_paths import PlatformPaths
 from loushang.harness.package_product import _legacy_runtime as plugin_startup_runtime
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleError,
+    resolve_coding_plugin_lifecycle_state_layout,
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_plugin_enablement import (
+    project_coding_plugin_enablement_compatibility,
+)
 from loushang.harness.plugin_management import (
     PluginDesiredStateMutationV1,
     PluginInstanceRuntimeLedger,
@@ -66,6 +65,11 @@ from loushang.harness.runtime.registration import (
     OwnerGenerationRetirementReceipt,
 )
 from loushang.harness.session.plugin_lifecycle import _owner_lease as owner_lease_module
+from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+    build_coding_plugin_lifecycle,
+    build_coding_plugin_management_application,
+    package_revision_ref,
+)
 
 
 def _materializer(root: Path) -> CodingPackageMaterializer:
@@ -244,8 +248,8 @@ def test_coding_management_application_holds_pre_fence_registration(
         with owner.exclusive_quiescence(store_id=epoch.store_id) as live:
             assert len(live.active_registration_ids) == 1
     finally:
-        plugin_lifecycle_module._MANAGEMENT_STARTUP.release(
-            layout, startup_id=plugin_lifecycle_module._CODING_PLUGIN_RUNTIME_BOOT_ID
+        _coding_owner_generations._MANAGEMENT_STARTUP.release(
+            layout, startup_id=_coding_owner_generations._CODING_PLUGIN_RUNTIME_BOOT_ID
         )
 
 
@@ -1029,7 +1033,7 @@ def test_same_session_owner_reenters_until_its_last_process_lease_closes(
         owner_contributions=_TEST_OWNER_CONTRIBUTIONS,
         session_owner_id=owner_id,
     )
-    lease_path = plugin_lifecycle_module._MEMBERSHIP_POLICY.owner_path(
+    lease_path = _coding_owner_generations._MEMBERSHIP_POLICY.owner_path(
         lifecycle.layout,
         session_id="shared-conversation",
     )
@@ -1205,7 +1209,7 @@ def test_session_owner_unlock_failure_drops_invalid_process_authority(
         owner_contributions=_TEST_OWNER_CONTRIBUTIONS,
         session_owner_id="session-manager:first",
     )
-    lease_path = plugin_lifecycle_module._MEMBERSHIP_POLICY.owner_path(
+    lease_path = _coding_owner_generations._MEMBERSHIP_POLICY.owner_path(
         lifecycle.layout,
         session_id="unlock-failure",
     )
@@ -1403,7 +1407,7 @@ def test_startup_lock_fault_injection_requires_positive_orphan_evidence(
     # Narrow unit-level fault injection for both owner-evidence branches.  The
     # product-level tests below kill a real child process and prove the OS lock
     # transition without reaching into this process-local registry.
-    old_lease_path = plugin_lifecycle_module._MEMBERSHIP_POLICY.startup_path(
+    old_lease_path = _coding_owner_generations._MEMBERSHIP_POLICY.startup_path(
         layout,
         startup_id=old_startup,
     )

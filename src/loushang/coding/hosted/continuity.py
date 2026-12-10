@@ -38,11 +38,8 @@ class CodingHostedContinuityAttemptV1(
     _attempt_closed_error = "coding_hosted_continuity_attempt_closed"
     _prefix_cleanup_error = "coding_hosted_continuity_cleanup_incomplete"
     _foreground_binding = _FOREGROUND_BINDING
-
-    def __init__(self, request: CodingHostedContinuityRequestV1) -> None:
-        if type(request) is not CodingHostedContinuityRequestV1:
-            raise TypeError("invalid Coding hosted continuity request")
-        self._initialize_product_continuity_state(request)
+    _request_type = CodingHostedContinuityRequestV1
+    _invalid_request = "invalid Coding hosted continuity request"
 
 
 def create_coding_hosted_continuity_attempt(

@@ -99,10 +99,6 @@ if TYPE_CHECKING:
     from loushang.harness.continuity._binding_lifetime import (
         _ContinuityCompositionLifetime,
     )
-    from loushang.harness.plugin_management.current_preview import (
-        LocalKind,
-        LocalSource,
-    )
     from loushang.harness.session.agent_product_runtime import (
         _ConfiguredSessionResumePlanning,
     )
@@ -236,27 +232,6 @@ def run_plugin_current_preview(
     return 0
 
 
-class _StandalonePluginArgs(Protocol):
-    @property
-    def cwd(self) -> str | None: ...
-    @property
-    def discover_local_plugins(self) -> bool: ...
-    @property
-    def discover_local_plugins_format(self) -> str: ...
-    @property
-    def discover_local_query(self) -> str: ...
-    @property
-    def discover_local_kind(self) -> LocalKind: ...
-    @property
-    def discover_local_source(self) -> LocalSource: ...
-    @property
-    def discover_local_limit(self) -> int: ...
-    @property
-    def explain_plugin_operation(self) -> str | None: ...
-    @property
-    def repair_plugin_desired_operation(self) -> str | None: ...
-
-
 class _PluginWorkspaceClient(Protocol):
     @property
     def scope_id(self) -> str: ...
@@ -270,12 +245,11 @@ class _PluginWorkspaceClient(Protocol):
     ) -> dict[str, object]: ...
 
 
-_PluginArgsT = TypeVar("_PluginArgsT", bound=_StandalonePluginArgs)
 _PluginClientT = TypeVar("_PluginClientT", bound=_PluginWorkspaceClient)
 
 
 def run_standalone_plugin_management(
-    args: _PluginArgsT,
+    args: AgentCliOperationArgs,
     *,
     cwd: str | Path | None,
     stdout: TextIO | None,
@@ -285,16 +259,22 @@ def run_standalone_plugin_management(
     client_error: type[Exception],
     product_id: str,
     discover: Callable[..., dict[str, object]],
-    options_match: Callable[[_PluginArgsT, tuple[str, ...]], bool],
-    explanation_error: type[Exception],
+    parse_defaults: Callable[[], AgentCliOperationArgs],
     repair: Callable[[_PluginClientT, str], PluginDesiredRepairResultV1],
-    preview: Callable[..., int],
+    explanation_error: type[Exception],
+    preview_error: type[Exception],
+    choose_composition: Callable[[str | None, Mapping[str, str]], str],
+    describe_composition: Callable[[str], Mapping[str, object]],
+    settings_stale: Callable[[], Exception],
 ) -> int:
     """Resolve and bind the original workspace before dispatching an operator command."""
     from loushang.harness.plugin_management.current_preview import (
         blocked_local_plugin_discovery,
         format_local_plugin_discovery,
     )
+
+    def options_match(fields: tuple[str, ...]) -> bool:
+        return cli_options_match_defaults(args, parse_defaults(), "cwd", *fields)
 
     def format_blocked_discovery(code: str) -> str:
         return format_local_plugin_discovery(
@@ -331,7 +311,7 @@ def run_standalone_plugin_management(
             "discover_local_plugins", "discover_local_plugins_format", "discover_local_query",
             "discover_local_kind", "discover_local_source", "discover_local_limit",
         )
-        if not options_match(args, discovery_fields):
+        if not options_match(discovery_fields):
             stderr.write("Error: local_discovery_operation_conflict\n")
             return 2
         try:
@@ -347,11 +327,13 @@ def run_standalone_plugin_management(
             return 1
     explanation_id = args.explain_plugin_operation
     if repair_id is None and explanation_id is None:
-        if not options_match(args, ("preview_current_plugins", "composition_set", "preview_composition_set")):
+        if not options_match(("preview_current_plugins", "composition_set", "preview_composition_set")):
             stderr.write("Error: plugin_preview_operation_conflict\n")
             return 2
-        return preview(
-            args, client=client,
+        return run_plugin_current_preview(
+            args, client=client, product_id=product_id,
+            choose_composition=choose_composition, describe_composition=describe_composition,
+            coded_errors=(client_error, preview_error), settings_stale=settings_stale,
             stdout=output, stderr=stderr,
         )
 
@@ -360,7 +342,7 @@ def run_standalone_plugin_management(
         ("plugin_repair", "repair_plugin_desired_operation") if repair_requested
         else ("plugin_explanation", "explain_plugin_operation")
     )
-    if not options_match(args, (field,)):
+    if not options_match((field,)):
         stderr.write(f"Error: {label}_operation_conflict\n")
         return 2
     operation_id = repair_id if repair_requested else explanation_id
@@ -1583,11 +1565,10 @@ def build_agent_cli_runtime(
     invocation_service_options: Callable[[_InvocationProfileT], Mapping[str, object]],
     create_services: Callable[..., object],
     build_runtime: Callable[..., RuntimeT],
-    build_delegated_runtime: Callable[..., RuntimeT],
     select_composition: Callable[[str | None, object], str],
     configure_worker: Callable[[str, dict[str, object], bool], None],
     load_resume_runtime: Callable[[], type[_ConfiguredSessionResumePlanning[Any, Any, _ResumeCompositionT, Any]]],
-    resolve_resume_composition: Callable[[str], _ResumeCompositionT],
+    resolve_composition: Callable[[str], _ResumeCompositionT],
     missing_resume_composition: str,
     enable_multiagent: bool,
 ) -> RuntimeT:
@@ -1606,8 +1587,6 @@ def build_agent_cli_runtime(
         approval_resolver=approval_resolver, tool_policy_evaluator=tool_policy_evaluator,
     )
     options["enable_multiagent"] = enable_multiagent
-    if profile is not None:
-        options["product_profile"] = profile
     capabilities = getattr(services.settings_manager.get_settings(), "capabilities", {})
     composition = None
     if profile is None:
@@ -1622,7 +1601,11 @@ def build_agent_cli_runtime(
     worker_plugin = getattr(args, "worker_query_plugin", None)
     if worker_plugin is not None:
         configure_worker(worker_plugin, options, profile is not None)
-    runtime = (build_delegated_runtime if profile is not None else build_runtime)(**options)
+    if composition is not None:
+        options["composition_set"] = resolve_composition(composition)
+    if profile is not None:
+        options["invocation_product_profile"] = profile
+    runtime = build_runtime(**options)
     if profile is None:
         from loushang.harness.approval import InteractiveApprovalResolver
 
@@ -1631,7 +1614,7 @@ def build_agent_cli_runtime(
             def resolve_current_composition() -> _ResumeCompositionT:
                 if composition is None:
                     raise RuntimeError(missing_resume_composition)
-                return resolve_resume_composition(composition)
+                return resolve_composition(composition)
 
             resume_runtime = cast(
                 "_ConfiguredSessionResumePlanning[Any, Any, _ResumeCompositionT, Any]", runtime,

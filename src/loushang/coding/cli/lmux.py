@@ -15,17 +15,11 @@ def _execute(args: argparse.Namespace) -> int:
     return execute(args, stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr)
 
 
-def _load_tunnel_provisioner():
-    from loushang.coding.hosted.tunnel import provision_app_tunnel
-
-    return provision_app_tunnel
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     return run_managed_mux_entry(
         argv, program="lmux", description="Linux named workspace muxes (managed preview).",
         stdin=sys.stdin, stdout=sys.stdout, execute=_execute,
-        load_tunnel_provisioner=_load_tunnel_provisioner,
+        product_id="coding", application_id="coding.default",
     )
 
 

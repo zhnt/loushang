@@ -10,12 +10,10 @@ import json
 import pickle
 import subprocess
 import sys
+from io import BytesIO
 from pathlib import Path
 
 import pytest
-from loushang.coding.package.product_worker_activation_history import (
-    CodingProductWorkerRetainedAttemptV1,
-)
 from loushang.coding.package.product_worker_history_checkpoint import (
     CodingWorkerHistoryCheckpointV1,
 )
@@ -27,10 +25,33 @@ from loushang.coding.package.product_worker_supervisor_base_v2 import (
     CodingWorkerSupervisorSemanticBaseV2,
 )
 
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1,
+)
+
 _FIXTURE = Path(__file__).with_name("fixtures") / "worker_history_public_values_v1.json"
 _FAILURES = json.loads(
     _FIXTURE.with_name("worker_history_record_failures_v1.json").read_text()
 )
+
+
+_RETIRED_HISTORY_MODULES = {
+    "loushang.coding.package_product_worker_activation_history": "loushang.harness.worker.history._activation",
+    "loushang.coding.package_product_worker_activation_state_journal": "loushang.harness.worker.history._activation_store",
+    "loushang.coding.package_product_worker_start_gate_journal": "loushang.harness.worker.history._start_gate",
+    "loushang.coding.package_product_worker_policy": "loushang.harness.worker.product_facts",
+}
+
+
+def _history_value_module(module: str) -> str:
+    return _RETIRED_HISTORY_MODULES.get(module, module)
+
+
+class _FrozenObservationReader(pickle.Unpickler):
+    """Read inert test observations with the current class identities."""
+
+    def find_class(self, module, name):
+        return super().find_class(_history_value_module(module), name)
 
 
 @pytest.fixture(scope="module")
@@ -92,18 +113,18 @@ def samples(observations):
         if recipe is None:
             if name.startswith("composite_"):
                 cls = getattr(
-                    importlib.import_module(observation["module"]), observation["name"]
+                    importlib.import_module(_history_value_module(observation["module"])), observation["name"]
                 )
                 if observation["bytes"] is not None:
                     result[name] = cls.from_bytes(bytes.fromhex(observation["bytes"]))
                 elif observation["dict"] is not None:
                     result[name] = cls.from_dict(observation["dict"])
                 else:
-                    value = pickle.loads(bytes.fromhex(observation["pickle"]["4"]))
+                    value = _FrozenObservationReader(BytesIO(bytes.fromhex(observation["pickle"]["4"]))).load()
                     result[name] = dataclasses.replace(value)
             continue
         cls = getattr(
-            importlib.import_module(observation["module"]), observation["name"]
+            importlib.import_module(_history_value_module(observation["module"])), observation["name"]
         )
         if recipe["mode"] == "record":
             value = cls.from_dict(observation["dict"])
@@ -147,7 +168,7 @@ def test_original_public_value_contract(name, samples, observations):
     value = samples[name]
     expected = observations["values"][name]
     cls = type(value)
-    assert cls.__module__ == expected["module"]
+    assert cls.__module__ == _history_value_module(expected["module"])
     assert cls.__name__ == expected["name"]
     assert str(inspect.signature(cls)) == expected["signature"]
     assert cls.__annotations__ == expected["annotations"]
@@ -177,13 +198,20 @@ def test_original_public_value_contract(name, samples, observations):
         assert value.to_bytes() == bytes.fromhex(expected["bytes"])
     for protocol, raw in expected["pickle"].items():
         # Fixtures contain only locally constructed inert original-source values.
+        retired_module = expected["module"] if expected["module"] in _RETIRED_HISTORY_MODULES else None
         if name == "composite_intent":
-            # Preparation intents kept their wire format when this pickle path retired.
+            retired_module = "loushang.coding.package_product_worker_history_stage_v2"
+        if retired_module is not None:
             with pytest.raises(ModuleNotFoundError) as removed:
                 pickle.loads(bytes.fromhex(raw))
-            assert removed.value.name == "loushang.coding.package_product_worker_history_stage_v2"
+            assert removed.value.name == retired_module
         else:
-            loaded = pickle.loads(bytes.fromhex(raw))
+            try:
+                loaded = pickle.loads(bytes.fromhex(raw))
+            except ModuleNotFoundError as removed:
+                # Composite values may contain a retired record as a nested field.
+                assert removed.name in _RETIRED_HISTORY_MODULES
+                loaded = _FrozenObservationReader(BytesIO(bytes.fromhex(raw))).load()
             assert type(loaded) is cls
             assert loaded == value
         assert pickle.loads(pickle.dumps(value, protocol=int(protocol))) == value
@@ -206,7 +234,7 @@ def test_original_activation_and_opt_in_constructor_signatures():
     for name, signature in expected.items():
         module, _, cls = name.rpartition(".")
         assert (
-            str(inspect.signature(getattr(importlib.import_module(module), cls)))
+            str(inspect.signature(getattr(importlib.import_module(_history_value_module(module)), cls)))
             == signature
         )
 
@@ -215,6 +243,7 @@ def test_shared_history_cold_import_has_no_coding_dependency():
     probe = """
 import importlib.abc
 import sys
+from io import BytesIO
 
 class RefuseCoding(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
@@ -330,7 +359,7 @@ def test_receipt_base_preserves_call_time_codec_capacity(
 @pytest.mark.parametrize("stream", ["opt_in", "start_gate"])
 def test_v2_parsers_preserve_import_time_capacity(stream, observations, monkeypatch):
     suffix = "opt_in" if stream == "opt_in" else "start_gate_journal"
-    module = importlib.import_module(f"loushang.coding.package_product_worker_{suffix}")
+    module = importlib.import_module(_history_value_module(f"loushang.coding.package_product_worker_{suffix}"))
     owner = importlib.import_module(
         f"loushang.harness.worker.history._{stream}_store"
     )
@@ -394,7 +423,7 @@ def _base_wire_parameters():
         for spec in json.loads(_FIXTURE.with_name(name).read_text())["values"].values():
             if "wire" not in spec:
                 continue
-            cls = getattr(importlib.import_module(spec["module"]), spec["name"])
+            cls = getattr(importlib.import_module(_history_value_module(spec["module"])), spec["name"])
             cases = dict(_base_wire_cases(spec["wire"]))
             assert set(cases) == set(spec["outcomes"])
             for label, raw in cases.items():

@@ -9,14 +9,15 @@ def test_coding_binds_product_vocabulary_to_shared_session_work_runtime() -> Non
         create_coding_work_runtime,
     )
     from loushang.coding.domain import work as legacy_work
+    from loushang.harnesswork.integrations.agent_session import (
+        _create_profiled_agent_session_work_runtime,
+    )
     from loushang.harnesswork.integrations.session import SessionWorkRuntime
 
     assert CODING_WORK_PROFILE.domain == "coding"
     assert CODING_WORK_PROFILE.operation_kind == "SubmitCodingTurn"
-    assert (
-        create_coding_work_runtime.__module__
-        == "loushang.coding.adapters.harnesswork"
-    )
+    assert create_coding_work_runtime.func is _create_profiled_agent_session_work_runtime
+    assert create_coding_work_runtime.args == (CODING_WORK_PROFILE,)
     assert (
         SessionWorkRuntime.__module__
         == "loushang.harnesswork.integrations.session"

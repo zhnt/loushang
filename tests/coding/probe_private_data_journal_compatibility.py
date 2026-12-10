@@ -6,20 +6,16 @@ import json
 from pathlib import Path
 
 import pytest
-
-from loushang.coding.package.private_data_backup_expiry_journal import (
-    CodingArchPrivateDataBackupExpiryJournal,
-)
 from loushang.coding.package.private_data_deletion_journal import (
     CodingArchPrivateDataDeletionJournal,
 )
-from loushang.coding.package.private_data_restore_confirmation import (
+
+from loushang.harness.journal import journal_file_lock
+from loushang.harness.plugin_management._arch_private_data_records import (
+    CodingArchPrivateDataBackupExpiryJournal,
     CodingArchPrivateDataRestoreConfirmationJournal,
-)
-from loushang.coding.package.private_data_restore_journal import (
     CodingArchPrivateDataRestoreJournal,
 )
-from loushang.harness.journal import journal_file_lock
 from loushang.harness.plugin_management.private_data_confirmation import (
     PluginPrivateDataConfirmationJournal,
 )

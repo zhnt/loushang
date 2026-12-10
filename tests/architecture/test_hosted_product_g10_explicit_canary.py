@@ -100,7 +100,6 @@ def test_dependency_graph_has_only_the_accepted_product_owned_edges(
     control_owner = Path("src/loushang/apphost/integrations/_explicit_canary_state.py")
     assert {
         "loushang.apphost.integrations._coding_explicit_canary",
-        "loushang.hosting",
     }.issubset(_imports(CANARY))
     assert {
         "loushang.apphost",
@@ -121,6 +120,7 @@ def test_dependency_graph_has_only_the_accepted_product_owned_edges(
         if isinstance(node, ast.ImportFrom) and node.module is not None
     }
     assert 'loushang.coding.hosted.canary' not in top_level_imports
+    assert "loushang.apphost.integrations._coding_explicit_canary" not in top_level_imports
     lazy_function = next(
         node
         for node in adapter_tree.body
@@ -129,7 +129,10 @@ def test_dependency_graph_has_only_the_accepted_product_owned_edges(
     )
     assert any(
         isinstance(node, ast.ImportFrom)
-        and node.module == 'loushang.coding.hosted.canary'
+        and node.module == "loushang.apphost.integrations._coding_explicit_canary"
+        and {name.name for name in node.names} == {
+            "CodingAppHostCanaryRequestV1", "run_coding_apphost_canary",
+        }
         for node in ast.walk(lazy_function)
     )
     for root in (
@@ -148,6 +151,7 @@ def test_dependency_graph_has_only_the_accepted_product_owned_edges(
         for path in package.rglob("*.py"):
             imports = _imports(path)
             accepted_hosting = {
+                canary_owner: {"loushang.hosting"},
                 Path("src/loushang/apphost/launcher.py"): {"loushang.hosting.contracts"},
                 Path("src/loushang/apphost/local_application.py"): {
                     "loushang.hosting.foreground_service",

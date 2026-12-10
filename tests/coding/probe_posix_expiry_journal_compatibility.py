@@ -48,11 +48,12 @@ FIXTURE = Path(__file__).with_name("fixtures") / "posix_expiry_journal_v1.json"
 
 def observe(case, base, monkeypatch):
     mod = importlib.import_module(
-        'loushang.coding.package.private_data_backup_expiry_journal'
+        'loushang.harness.plugin_management._arch_private_data_records'
     )
     from loushang.coding.package.private_data_deletion_preview import (
         CodingArchPrivateDataTargetSnapshotV1,
     )
+
     from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
     root = base / "state"

@@ -11,6 +11,7 @@ from typing import Literal, Protocol, TextIO, cast
 from loushang.harness.cli.parser import (
     CliCommandUsageError,
     RaisingArgumentParser,
+    command_usage_parser,
     extract_root_command,
 )
 
@@ -81,12 +82,9 @@ async def run_apphost_canary_command(
 def _parser(
     program: str, product_label: str, usage_error: type[CliCommandUsageError],
 ) -> RaisingArgumentParser:
-    class _NoExitParser(RaisingArgumentParser):
-        usage_error_type = usage_error
-
-    parser = _NoExitParser(
-        prog=program,
-        add_help=False,
+    parser = command_usage_parser(
+        program=program,
+        usage_error=usage_error,
         description=f"Operate the explicit, default-dark {product_label} AppHost canary.",
     )
     parser.add_help_option()

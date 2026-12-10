@@ -6,6 +6,7 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.composition.sets import (
@@ -17,13 +18,9 @@ from loushang.coding.control.settings_store import (
 from loushang.coding.control.settings_store import (
     default_project_settings_path as default_project_settings_path,
 )
-from loushang.coding.package.product_preview import (
-    CodingFencedProductReadOnlyPreviewOwner as CodingFencedProductReadOnlyPreviewOwner,
-)
 from loushang.harness.config.agent.manager import PreviewSettingsReader
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
-    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product._coding_package_layout import (
     coding_fenced_product_exists as coding_fenced_product_exists,
@@ -31,7 +28,22 @@ from loushang.harness.package_product._coding_package_layout import (
 from loushang.harness.plugin_management.current_preview import (
     _FencedProductPreviewQuery,
 )
-from loushang.harness.workspace.paths import WorkspaceOperationGuard
+
+if TYPE_CHECKING:
+    from loushang.coding.package.product_preview import (
+        CodingFencedProductReadOnlyPreviewOwner,
+    )
+
+
+def _open_product_preview(
+    layout: CodingPluginLifecycleStateLayout, *, workspace_guard: Callable[[], None] | None,
+) -> AbstractContextManager[CodingFencedProductReadOnlyPreviewOwner]:
+    from loushang.coding.package.product_preview import (
+        CodingFencedProductReadOnlyPreviewOwner,
+    )
+
+    return CodingFencedProductReadOnlyPreviewOwner.open(layout, workspace_guard=workspace_guard)
+
 
 _PREVIEW_SETTINGS = PreviewSettingsReader(
     global_path=default_global_settings_path,
@@ -52,7 +64,7 @@ class CodingCurrentPreviewError(RuntimeError):
 
 
 @dataclass(frozen=True, slots=True)
-class CodingCurrentPreviewQuery(_FencedProductPreviewQuery):
+class CodingCurrentPreviewQuery(_FencedProductPreviewQuery[CodingPluginLifecycleStateLayout]):
     workspace: Path
     layout: CodingPluginLifecycleStateLayout
     workspace_guard: Callable[[], None] | None = None
@@ -60,36 +72,13 @@ class CodingCurrentPreviewQuery(_FencedProductPreviewQuery):
     _preview_product_id = CODING_PRODUCT_ID
     _preview_settings = _PREVIEW_SETTINGS
 
-    def _preview_error(self, code: str) -> CodingCurrentPreviewError:
-        return CodingCurrentPreviewError(code=code)
-
-    def _preview_scope_id(self) -> str:
-        return self.layout.scope_id
-
-    def _require_preview_fence(self) -> None:
-        if not coding_fenced_product_exists(self.layout):
-            raise CodingCurrentPreviewError(code="plugin_preview_product_not_fenced")
-
-    def _require_preview_composition(self, composition_set_id: str) -> None:
-        resolve_coding_composition_set(composition_set_id)
-
-    def _open_preview_owner(self) -> AbstractContextManager[CodingFencedProductReadOnlyPreviewOwner]:
-        return CodingFencedProductReadOnlyPreviewOwner.open(
-            self.layout, workspace_guard=self.workspace_guard
-        )
-
-
-def bind_coding_current_preview_query(
-    cwd: str | Path, *, workspace_guard: Callable[[], None] | None = None
-) -> CodingCurrentPreviewQuery:
-    return WorkspaceOperationGuard(workspace_guard).bind_layout(
-        cwd, unavailable="Plugin current preview workspace is unavailable",
-        resolve_layout=resolve_coding_plugin_lifecycle_state_layout, bind=CodingCurrentPreviewQuery,
-    )
+    _preview_error = staticmethod(lambda code: CodingCurrentPreviewError(code=code))
+    _preview_is_fenced = staticmethod(lambda layout: coding_fenced_product_exists(layout))
+    _require_preview_composition = staticmethod(lambda set_id: resolve_coding_composition_set(set_id))
+    _preview_owner = staticmethod(_open_product_preview)
 
 
 __all__ = [
     "CodingCurrentPreviewError",
     "CodingCurrentPreviewQuery",
-    "bind_coding_current_preview_query",
 ]

@@ -24,7 +24,6 @@ WORKER_ROOT = Path("src/loushang/harness/worker")
 WORKER_FACADE = WORKER_ROOT / "__init__.py"
 IMPLEMENTATION = WORKER_ROOT / "product_activation.py"
 NATIVE_BRIDGE = WORKER_ROOT / "_native_profile_bridge.py"
-CODING_CANARY = Path('src/loushang/coding/hosted/_worker_canary.py')
 CODING_APPHOST_PRODUCT = Path('src/loushang/apphost/integrations/_coding_explicit_product.py')
 CONTRACT_TEST = Path("tests/harness/worker/test_product_activation.py")
 VERIFIER = Path("scripts/dev/verify_plc9c5_manifest.py")
@@ -662,13 +661,9 @@ def test_c51_has_only_the_accepted_product_consumers() -> None:
             consumers.add(path)
     common_consumers = {
         NATIVE_BRIDGE,
-        CODING_CANARY,
         CODING_APPHOST_PRODUCT,
         *history_consumers,
         *relocated_consumers,
-        Path("src/loushang/coding/package/product_worker_capability.py"),
-        Path("src/loushang/coding/package/product_worker_policy.py"),
-        Path("src/loushang/coding/package/product_worker_provider.py"),
         Path("src/loushang/coding/package/product_worker_receipt.py"),
         Path("src/loushang/harness/package_product/_linux_worker_recovery.py"),
         Path("src/loushang/harness/package_product/_windows_worker_recovery.py"),

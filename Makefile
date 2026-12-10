@@ -107,7 +107,6 @@ CODING_TUI_PRODUCT_TEST_PATHS := \
 	tests/coding/test_ui_session_view.py
 HARNESS_SOURCES := src/loushang/harness
 HARNESS_RUNTIME_SUPPORT_SOURCES := \
-	src/loushang/coding/hosted/_worker_canary.py \
 	src/loushang/foundation/platform_paths.py \
 	src/loushang/foundation/runtime_scope.py \
 	scripts/dev/run_pytest.py \
@@ -184,7 +183,6 @@ APPHOST_SOURCES := \
 	src/loushang/appserver \
 	src/loushang/appservice \
 	src/loushang/coding/hosted/_canary_control.py \
-	src/loushang/coding/hosted/_worker_canary.py \
 	src/loushang/coding/hosted/canary.py \
 	src/loushang/coding/hosted/service_adapter.py \
 	src/loushang/coding/hosted/application.py \

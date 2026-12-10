@@ -4237,13 +4237,11 @@ def _exercise_posix_local_wheel_product_composition(
     from loushang.coding.package.pre_b_snapshot import (
         _SNAPSHOT_CUTOVER,
     )
-    from loushang.coding.plugin_manager.lifecycle import (
-        resolve_ephemeral_coding_plugin_lifecycle_state_layout,
-    )
 
     from loushang.ai.model import Capabilities, Model
     from loushang.coding.arch._provider_api import CodingArchPluginConfigV1
     from loushang.coding.composition.base_plugin import (
+        _BIND_BASE_REGISTRATIONS,
         CodingBasePluginAssemblyError,
         coding_base_plugin_root,
         prepare_coding_base_product_plan,
@@ -4295,6 +4293,9 @@ def _exercise_posix_local_wheel_product_composition(
     )
     from loushang.harness.host.rpc.commands.packages import RpcPackageCommands
     from loushang.harness.host.rpc.output import RpcOutput
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+    )
     from loushang.harness.package_product.product_runtime import (
         PackageProductRuntimeBindingV1,
         PackageProductRuntimeRequestV1,
@@ -6422,7 +6423,8 @@ def _exercise_posix_local_wheel_product_composition(
                 assert compiled_base.tool_contribution_id == base_tool
                 from loushang.harness.tools.workspace.factory import ToolsOptions
 
-                product_owners = compiled_base.build_owners(
+                product_owners = _BIND_BASE_REGISTRATIONS(
+                    compiled_base,
                     clock=lambda: 1,
                     tool_options=ToolsOptions(
                         host_environment=compiled_base.host_environment
@@ -6440,7 +6442,8 @@ def _exercise_posix_local_wheel_product_composition(
                     include_tool_contribution=False,
                     include_tool_claim_prompt=False,
                 )
-                tool_free_owners = without_tools.build_owners(
+                tool_free_owners = _BIND_BASE_REGISTRATIONS(
+                    without_tools,
                     clock=lambda: 1,
                     tool_options=ToolsOptions(
                         host_environment=compiled_base.host_environment
@@ -7930,7 +7933,8 @@ def _exercise_posix_local_wheel_product_composition(
                                     for admission in builtin_base.compilation.product_composition.resource_admissions
                                 )
                                 assert (
-                                    builtin_base.compilation.build_owners(
+                                    _BIND_BASE_REGISTRATIONS(
+                                        builtin_base.compilation,
                                         clock=lambda: 1,
                                         tool_options=ToolsOptions(
                                             host_environment=compiled_base.host_environment
@@ -8683,10 +8687,7 @@ def _assert_posix_product_dependency_gc_after_install(
 ) -> None:
     from argparse import Namespace
 
-    from loushang.coding.cli.package_gc import (
-        _GC_OPERATOR,
-        _operation_identity,
-    )
+    from loushang.coding.cli.package_gc import _GC_OPERATOR
     from loushang.harness.package_product.product_gc_executor import (
         PackageProductGcExecutionError,
         PackageProductRootGcCommandV1,
@@ -8901,7 +8902,7 @@ def _assert_posix_product_dependency_gc_after_install(
         review_path.write_bytes(before_review_replay)
         repair_path = state_root / "dependency-gc-repairs.jsonl"
         repairs = PackageDependencyGcRepairJournal(repair_path)
-        repair_operation_id = _operation_identity(
+        repair_operation_id = _GC_OPERATOR.operation_identity(
             "dependency-repair",
             epoch_runtime.registry.store_id,
             review.review_id,
@@ -9296,7 +9297,7 @@ from pathlib import Path
 
 sys.path.insert(0, sys.argv[1])
 from test_plc9b_adversarial import _closure_environment, _configured_product_gc_owner
-from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
+from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.cli.package_gc import _GC_OPERATOR
 from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
 from loushang.coding.package.product_runtime import open_coding_package_product_state

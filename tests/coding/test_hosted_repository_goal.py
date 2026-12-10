@@ -492,14 +492,11 @@ def test_review_return_after_absolute_deadline_does_not_admit_work(
     tmp_path, monkeypatch
 ):
     import time
-    from types import SimpleNamespace
 
-    from loushang.coding.hosted import _goal_work as _hosted_goal_work
+    from loushang.apphost.integrations import session_control
 
     clock = time.monotonic()
-    monkeypatch.setattr(
-        _hosted_goal_work, "time", SimpleNamespace(monotonic=lambda: clock)
-    )
+    monkeypatch.setattr(session_control, "_hosted_goal_clock", lambda: clock)
 
     async def scenario():
         async def reviewer(material):

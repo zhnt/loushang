@@ -1631,11 +1631,6 @@ for _entry, _route in (
     (CodingWorkerGatedRecoveryError, "start_gate_recovery"),
     (CodingWorkerGatedRecoveryReviewV1, "start_gate_recovery"),
     (review_coding_product_worker_history_retention, "history_retention"),
-    (CodingPosixWorkerGcHistoryAuthority, "posix_gc_history"),
-    (CodingWorkerCutoverPreflightError, "history_preflight_v2"),
-    (CodingWorkerV2OwnerCommitError, "history_preflight_v2"),
-    (CodingWorkerV2RetirementError, "history_preflight_v2"),
-    (CodingWorkerV2SealError, "history_preflight_v2"),
 ):
     _restore_identity(
         _entry, __name__, f"loushang.coding.package_product_worker_{_route}",

@@ -1030,6 +1030,11 @@ def test_standard_session_command_pack_is_neutral_and_adopted() -> None:
 
 
 def test_session_facade_is_neutral_and_adopted() -> None:
+    from loushang.coding.adapters.harnesswork import create_coding_work_runtime
+    from loushang.harnesswork.integrations.agent_session import (
+        _create_profiled_agent_session_work_runtime,
+    )
+
     facade_source = Path("src/loushang/harness/session/facade.py").read_text(
         encoding="utf-8"
     )
@@ -1043,9 +1048,6 @@ def test_session_facade_is_neutral_and_adopted() -> None:
         encoding="utf-8"
     )
     coding_source = Path("src/loushang/coding/session/agent_session.py").read_text(
-        encoding="utf-8"
-    )
-    channel_source = Path("src/loushang/coding/adapters/harnesswork.py").read_text(
         encoding="utf-8"
     )
     rpc_source = _read_python_package(Path("src/loushang/harness/host/rpc"))
@@ -1074,7 +1076,7 @@ def test_session_facade_is_neutral_and_adopted() -> None:
     assert "SessionResourcePort" in facade_source
     assert "def session_control" not in coding_source
     assert "def session_control" in facade_source
-    assert "SessionWorkRuntime" in channel_source
+    assert create_coding_work_runtime.func is _create_profiled_agent_session_work_runtime
     assert "require_active_session_control" in facade_source
     assert "SessionOperationRuntime" in rpc_source
     assert "_require_session_control" not in rpc_source
@@ -1153,6 +1155,9 @@ def test_session_inspection_projection_is_harness_owned() -> None:
 
 
 def test_session_rpc_operations_are_neutral_and_adopted() -> None:
+    from loushang.channel.adapters.harnesswork import _run_profiled_session_work_channel
+    from loushang.coding.adapters.harnesswork import run_coding_work_channel
+
     operations_source = Path("src/loushang/harness/session/operations.py").read_text(
         encoding="utf-8"
     )
@@ -1160,9 +1165,6 @@ def test_session_rpc_operations_are_neutral_and_adopted() -> None:
         encoding="utf-8"
     )
     rpc_source = _read_python_package(Path("src/loushang/harness/host/rpc"))
-    channel_adapter_source = Path(
-        "src/loushang/coding/adapters/harnesswork.py"
-    ).read_text(encoding="utf-8")
     boundary = Path(
         "docs/internals/architecture/harness/session-rpc-operations-boundary.md"
     ).read_text(encoding="utf-8")
@@ -1178,7 +1180,7 @@ def test_session_rpc_operations_are_neutral_and_adopted() -> None:
     assert "await self._operations.compact" in rpc_source
     assert "SessionOperationAvailability" in operations_source
     assert "SessionOperationRuntime" in rpc_source
-    assert "SessionWorkRuntime" in channel_adapter_source
+    assert run_coding_work_channel.func is _run_profiled_session_work_channel
     assert "capability-grouped" in boundary
     assert "Harness and Work never import Channel" in boundary
     assert "harness.host.rpc" in boundary
@@ -1408,8 +1410,10 @@ def test_prompt_input_runtime_is_harness_owned_and_coding_adopts_it() -> None:
     agent_host_source = Path("src/loushang/harness/cli/agent_host.py").read_text(
         encoding="utf-8"
     )
+    work_cli_source = Path("src/loushang/harnesswork/cli.py").read_text(encoding="utf-8")
     assert "resolve_agent_prompt_input" in cli_source or (
-        "prepare_agent_cli_session_input" in cli_source
+        "prepare_work_cli_session_input(" in cli_source
+        and "prepare_agent_cli_session_input(" in work_cli_source
         and "resolve_agent_prompt_input" in agent_host_source
     )
     assert "_process_file_args" not in cli_source
@@ -1460,6 +1464,9 @@ def test_reusable_product_bindings_use_existing_shared_owners() -> None:
     coding_session = Path("src/loushang/coding/session/agent_session.py").read_text(
         encoding="utf-8"
     )
+    session_construction = Path(
+        "src/loushang/harness/session/bootstrap_construction.py"
+    ).read_text(encoding="utf-8")
     coding_runtime = Path(
         "src/loushang/coding/runtime/agent_session_runtime.py"
     ).read_text(encoding="utf-8")
@@ -1487,7 +1494,8 @@ def test_reusable_product_bindings_use_existing_shared_owners() -> None:
         assert duplicate not in coding_surfaces
     assert not Path("src/loushang/coding/policy/tui.py").exists()
     assert "async def _sleep_for_retry" not in coding_session
-    assert "sleep_for_retry" in coding_session
+    assert "initialize_prepared_agent_session(" in coding_session
+    assert "retry_sleep=sleep_for_retry" in session_construction
     assert "MissingSessionCwdIssue" not in coding_runtime
     assert "_coding_missing_cwd_error" not in coding_runtime
 
@@ -1649,8 +1657,18 @@ def test_cli_product_host_operations_are_shared_and_product_neutral() -> None:
         "run_agent_cli_entry" in coding_source
         and "run_agent_cli_application" in application_source
     )
+    application_binding_factory = any(
+        isinstance(node, ast.Attribute)
+        and node.attr == "standard"
+        and isinstance(
+            origin := node.value.value if isinstance(node.value, ast.Subscript) else node.value,
+            ast.Name,
+        )
+        and origin.id == "AgentCliApplicationBinding"
+        for node in ast.walk(ast.parse(coding_source))
+    )
     assert "run_standard_cli_operations" in coding_source or (
-        "AgentCliApplicationBinding.standard(" in coding_source
+        application_binding_factory
         and "run_agent_cli_session_operations" in application_source
         and "run_standard_cli_operations" in operations_source
     )
@@ -2698,7 +2716,11 @@ def test_agent_product_host_bindings_use_existing_shared_owners() -> None:
     coding_work_source = Path("src/loushang/coding/adapters/harnesswork.py").read_text(
         encoding="utf-8"
     )
-    assert "host_binding.bind(host_runners)" in cli_source
+    harness_cli_host = Path("src/loushang/harness/cli/agent_host.py").read_text(
+        encoding="utf-8"
+    )
+    assert "host_binding.bind_entry_launch(" in cli_source
+    assert "build_application(run_host=self.bind(runners))" in harness_cli_host
     assert "run_agent_cli_session_host(" not in cli_source
     assert "run_keyword_cli_turns(" not in cli_source
     assert "run_coding_work_channel" in coding_work_source

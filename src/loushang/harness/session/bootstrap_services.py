@@ -350,6 +350,42 @@ def construct_ordinary_agent_session(
         return build_session_with_factory(read_builder(), manager, factory, read_options())
 
 
+class _AcquireDirectSessionFactory(Protocol[_BorrowingManagerT, _BorrowingSettingsT]):
+    def __call__(
+        self, manager: _BorrowingManagerT, /, *,
+        read_settings: Callable[[], _BorrowingSettingsT | None],
+        worker_candidates: bool, windows_candidate: bool,
+    ) -> PackageProductRuntimeFactoryPort | None: ...
+
+
+def construct_direct_agent_session(
+    manager: _OrdinaryManagerT,
+    *,
+    supplied_factory: PackageProductRuntimeFactoryPort | None,
+    read_factory_acquirer: Callable[[], _AcquireDirectSessionFactory[_OrdinaryManagerT, SettingsManager]],
+    services: BootstrapServices | None,
+    read_windows_candidate: Callable[[], bool],
+    worker_plugin_id: str | None,
+    worker_failure: Callable[[], Exception],
+    read_builder: Callable[[], Callable[..., _OrdinarySessionT]],
+    read_options: Callable[[], Mapping[str, object]],
+) -> _OrdinarySessionT:
+    """Retain the direct Package lease through composition resolution and Session delivery."""
+    return construct_ordinary_agent_session(
+        manager,
+        require_writer=manager.require_no_unsettled_resume_activation,
+        supplied_factory=supplied_factory,
+        worker=(worker_plugin_id, worker_failure) if worker_plugin_id is not None else None,
+        acquire_factory=lambda: read_factory_acquirer()(
+            manager, read_settings=lambda: None if services is None else services.settings_manager,
+            worker_candidates=worker_plugin_id is not None,
+            windows_candidate=read_windows_candidate(),
+        ),
+        read_builder=read_builder,
+        read_options=read_options,
+    )
+
+
 def _require_ordinary_worker_runtime_selection(
     plugin_id: str | None, *, persistent: bool, failure: Callable[[], Exception],
 ) -> None:
@@ -363,6 +399,9 @@ def _require_ordinary_worker_runtime_selection(
 
 
 class _InvocationRuntimeProfile(Protocol):
+    @property
+    def composition_set_id(self) -> str: ...
+
     @property
     def resource_catalog_source_policy(self) -> object: ...
 
@@ -389,6 +428,7 @@ def build_ordinary_agent_product_session_runtime(
     resource_catalog_source_policy: object,
     sandbox_workspace_writable: bool,
     resolve_composition: Callable[[], _CompositionT],
+    resolve_invocation_composition: Callable[[str], _CompositionT],
     lsp_definitions: Iterable[object],
     lsp_baseline_environment: Mapping[str, str] | None,
     session_cwd: Callable[[_OrdinaryManagerT], str],
@@ -413,7 +453,10 @@ def build_ordinary_agent_product_session_runtime(
     environment = dict(lsp_baseline_environment) if lsp_baseline_environment is not None else None
     include_worker = worker_plugin_id is not None
     product_selection = make_product_selection(include_worker)
-    composition = resolve_composition()
+    composition = (
+        resolve_composition() if invocation_profile is None
+        else resolve_invocation_composition(invocation_profile.composition_set_id)
+    )
     session_dir = Path(session_dir)
     diagnostics_service = diagnostics_for(fixed_services)
     owned_transcripts = use_owned_transcripts()

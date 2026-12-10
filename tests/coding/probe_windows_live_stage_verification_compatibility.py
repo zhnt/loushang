@@ -9,12 +9,13 @@ import json
 import os
 import sys
 from collections import Counter
+from importlib.util import find_spec
 from pathlib import Path
 from types import SimpleNamespace
 
+import loushang.coding.package.product_worker_windows_payload as code
 import pytest
 
-import loushang.coding.package.product_worker_windows_payload as code
 import loushang.harness.package_product._worker_windows_attempt as core
 import loushang.harness.worker.payload._windows_stage_io as stage_io
 from loushang.harness.worker.contracts import WorkerRuntimeBindingV1
@@ -300,11 +301,21 @@ def observe(spec, monkeypatch):
 
 def source_guard():
     root = Path(__file__).resolve().parents[2]
-    for module, relative in (
-        (code, "src/loushang/coding/package/product_worker_windows_payload.py"),
-        (core, "src/loushang/harness/package_product/_worker_windows_attempt.py"),
-    ):
-        assert Path(module.__file__).resolve() == root / relative
+    assert Path(core.__file__).resolve() == (
+        root / "src/loushang/harness/package_product/_worker_windows_attempt.py"
+    )
+    spec = find_spec(code.__name__)
+    assert spec is not None
+    assert spec.origin == "sdk-facade://loushang.coding.package.product_worker_windows_payload"
+    from loushang.coding.package.product_worker_windows_receipt import (
+        _WINDOWS_PREPARATION,
+    )
+    from loushang.harness.package_product._worker_payload_records import (
+        CodingWindowsWorkerPayloadLeaseV1,
+    )
+
+    assert code._WINDOWS_PREPARATION is _WINDOWS_PREPARATION
+    assert code.CodingWindowsWorkerPayloadLeaseV1 is CodingWindowsWorkerPayloadLeaseV1
 
 
 _ROWS = json.loads(gzip.decompress(EXPECTED.read_bytes()))

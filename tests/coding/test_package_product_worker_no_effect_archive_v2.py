@@ -6,20 +6,20 @@ import json
 from dataclasses import replace
 
 import pytest
-
-from loushang.coding.package.product_worker_activation_history import (
-    CodingProductWorkerRetainedAttemptV1,
-)
 from loushang.coding.package.product_worker_no_effect_archive_v2 import (
     CodingWorkerNoEffectArchiveV2,
     CodingWorkerNoEffectProofV2,
 )
 from loushang.coding.package.product_worker_opt_in import CodingWorkerOptInDecisionV1
-from loushang.coding.package.product_worker_policy import CodingWorkerOptInV1
+
 from loushang.coding.package.product_worker_receipt import CodingWorkerReceiptRecordV1
-from loushang.coding.package.product_worker_start_gate_journal import (
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1,
+)
+from loushang.harness.worker.history._start_gate import (
     CodingWorkerStartGateRecordV1,
 )
+from loushang.harness.worker.product_facts import CodingWorkerOptInV1
 from tests.harness.worker.test_product_activation import _policy, _receipt
 
 

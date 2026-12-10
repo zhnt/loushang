@@ -9,9 +9,11 @@ through close. A cancelled waiter never stops the accepted background service.
 from __future__ import annotations
 
 import asyncio
+import json
+import sqlite3
 import sys
-from collections.abc import Callable
-from contextlib import AsyncExitStack
+from collections.abc import Awaitable, Callable
+from contextlib import AsyncExitStack, closing
 from functools import partial
 from pathlib import Path
 from time import monotonic
@@ -25,6 +27,7 @@ from loushang.appserver.local_record import (
     require_endpoint,
 )
 from loushang.appserver.protocol import AppServiceError, InvalidAppMessageError
+from loushang.foundation.platform_paths import resolve_platform_home
 from loushang.hosting.errors import HostingError
 
 from ._files import ManagedStorageError, _check_deadline
@@ -287,6 +290,72 @@ class ManagedServiceCoordinatorV1:
         if errors:
             raise errors[0]
         self._settled = True
+
+
+_HostControl = Callable[[str, str | None], Awaitable[dict[str, object]]]
+
+
+async def _run_installed_web(binary: Path, action: str) -> dict[str, object]:
+    try:
+        child = await asyncio.create_subprocess_exec(
+            str(binary), f"--managed-{action}", stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+        )
+        try:
+            output, _ = await asyncio.wait_for(child.communicate(), 14)
+        finally:
+            if child.returncode is None:
+                child.kill()
+                await child.wait()
+        if child.returncode == 0:
+            result = json.loads(output)
+            if isinstance(result, dict):
+                return result
+    except (OSError, TimeoutError, ValueError):
+        pass
+    return {"state": "unknown", "errorCode": f"web_{action}_failed"}
+
+
+async def control_installed_web_service(
+    host: _HostControl, binary: Path, operation: str, expected: str | None,
+    *, instance_changed: Callable[[str], RuntimeError],
+) -> dict[str, object]:
+    """Coordinate the optional frontend through the original managed service control."""
+    if operation == "status":
+        return {**await host(operation, expected), "web": await _run_installed_web(binary, "status")}
+
+    state = resolve_platform_home() / "state"
+    state.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    state.mkdir(mode=0o700, exist_ok=True)
+    with closing(sqlite3.connect(state / "frontend-service.sqlite3", timeout=1)) as lease:
+        try:
+            lease.execute("BEGIN IMMEDIATE")
+        except sqlite3.OperationalError as error:
+            if error.sqlite_errorcode != sqlite3.SQLITE_BUSY:
+                raise
+            raise instance_changed("service_busy") from error
+        return await _transition_installed_web(host, binary, operation, expected, instance_changed)
+
+
+async def _transition_installed_web(
+    host: _HostControl, binary: Path, operation: str, expected: str | None,
+    error: Callable[[str], RuntimeError],
+) -> dict[str, object]:
+    web: dict[str, object] = {}
+    if operation in {"stop", "restart"}:
+        current = await host("status", None)
+        instance = current.get("instanceId")
+        if (expected is not None and expected != instance) or (
+            operation == "restart" and not isinstance(instance, str)
+        ):
+            raise error("instance_changed")
+        if isinstance(instance, str):
+            expected = instance
+        web = await _run_installed_web(binary, "stop")
+    reply = await host(operation, expected)
+    if operation in {"start", "restart"} and reply.get("state") == "running":
+        web = await _run_installed_web(binary, "start") if "errorCode" not in web else web
+    return {**reply, "web": web}
 
 
 async def control_installed_managed_service(

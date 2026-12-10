@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json as json
-from pathlib import Path
 from types import SimpleNamespace
 
 from loushang.coding.domain.app import CodingDomainApp
@@ -39,7 +38,7 @@ from ._verification_work import (
     inspect_verification,
     prepare_coding_verification_command,
 )
-from .goal import CodingGoal, _validate_goal_session
+from .goal import CodingGoal
 from .harnesswork import _create_coding_turn_executor
 
 
@@ -98,6 +97,7 @@ class InteractiveGoal(_InteractiveGoalLifetime, CodingGoal):
     """One retained current-Session binding, with explicit task creation."""
 
     _task_allowance_type = _TaskAllowance
+    _task_profile = _PROFILE
 
     @staticmethod
     def _select_task_method(explicit: str | None, settings_manager: object) -> str | None:
@@ -105,14 +105,3 @@ class InteractiveGoal(_InteractiveGoalLifetime, CodingGoal):
             explicit_method=explicit, disabled=False, settings_manager=settings_manager,
         )
         return policy.selected_method if policy.mode != "off" else None
-
-    @classmethod
-    def require_session_tools(cls, session, workspace: Path) -> None:
-        cls._read_ordinary_goal_transport(session)
-        _validate_goal_session(session, workspace, True, ordinary=True)
-
-    @classmethod
-    async def attach(cls, *, session, **limits):
-        owner = await cls._attach(session=session, profile=_PROFILE, **limits)
-        owner._initialize_task_history()
-        return owner

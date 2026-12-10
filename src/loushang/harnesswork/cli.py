@@ -1,4 +1,4 @@
-"""Shared Work event-log inspection for product command hosts."""
+"""Shared Work input preparation and event-log inspection for command hosts."""
 
 from __future__ import annotations
 
@@ -12,11 +12,48 @@ from loushang.harnesswork.event_log import EventLogEntry, JsonlEventLogBackend
 from loushang.harnesswork.plan_projection import project_work_plan_runs
 
 if TYPE_CHECKING:
-    from loushang.harness.cli.application import CliBootstrapContext
+    from loushang.harness.cli.agent_args import AgentCliOperationArgs
+    from loushang.harness.cli.agent_host import PreparedAgentCliHostInput
+    from loushang.harness.cli.application import (
+        AgentCliApplicationState,
+        CliBootstrapContext,
+        CliPhaseResult,
+        CliSessionContext,
+    )
+    from loushang.harness.cli.turns import CliDomainPreparedTurn
 
 
 class WorkLogInspectionError(RuntimeError):
     """Raised when a Work event log cannot be read or projected."""
+
+
+_OperationArgsT = TypeVar("_OperationArgsT", bound="AgentCliOperationArgs")
+
+
+def prepare_work_cli_session_input(
+    context: CliSessionContext[
+        _OperationArgsT, AgentCliApplicationState[_OperationArgsT], object, object
+    ],
+    *,
+    prepare_turns: Callable[[str], Sequence[CliDomainPreparedTurn]],
+    format_error: Callable[[BaseException], str],
+    format_preparation_error: Callable[[BaseException], str],
+) -> CliPhaseResult[PreparedAgentCliHostInput]:
+    """Project product-prepared turns for both the CLI and Session Work hosts."""
+    from loushang.harness.cli.agent_host import prepare_agent_cli_session_input
+    from loushang.harnesswork.integrations.session import (
+        project_prepared_session_work_turns,
+    )
+
+    return prepare_agent_cli_session_input(
+        context,
+        prepare_turns=prepare_turns,
+        project_plan_turns=lambda turns, images, follow_up: project_prepared_session_work_turns(
+            turns, images=images, follow_up_messages=follow_up,
+        ),
+        format_error=format_error,
+        format_preparation_error=format_preparation_error,
+    )
 
 
 def inspect_work_log(

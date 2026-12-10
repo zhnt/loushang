@@ -30,18 +30,11 @@ class NamedMuxProvisioner(ForegroundNamedMuxProvisioner):
 
 
 async def run_host(home: Path) -> None:
-    def build(
-        application: Path, connections: Path, provisioner: ForegroundNamedMuxProvisioner,
-    ) -> CodingManagedLocalCommandV1:
-        return CodingManagedLocalCommandV1(CodingManagedLocalLaunchV1(
-            CodingManagedApplicationLaunchV1(
-                home, application, "coding.default", home / "data/sessions",
-            ), connections, "workspace", session_discovery=True,
-            instance_id=provisioner.instance, managed_mux=provisioner.binding,
-        ))
-
     await run_foreground_named_mux_application(
-        home, home / "state/macos-host", provision=NamedMuxProvisioner, build=build,
+        home, home / "state/macos-host",
+        application_id="coding.default", endpoint="workspace", session_root=home / "data/sessions",
+        make_application=CodingManagedApplicationLaunchV1,
+        make_launch=CodingManagedLocalLaunchV1, make_command=CodingManagedLocalCommandV1,
     )
 
 

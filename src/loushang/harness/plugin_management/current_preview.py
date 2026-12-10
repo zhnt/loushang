@@ -15,7 +15,7 @@ from dataclasses import dataclass, field, replace
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Literal, Protocol, TypeVar
+from typing import TYPE_CHECKING, ClassVar, Generic, Literal, Protocol, TypeVar
 
 from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
 from loushang.harness.plugin_management.records import (
@@ -302,26 +302,31 @@ class _PreviewSettings(Protocol):
     def disabled_skills(self, workspace: Path) -> tuple[tuple[str, ...], str]: ...
 
 
-class _FencedProductPreviewQuery:
+class _PreviewLayout(Protocol):
+    @property
+    def scope_id(self) -> str: ...
+
+
+_PreviewLayoutT = TypeVar("_PreviewLayoutT", bound=_PreviewLayout)
+
+
+class _FencedProductPreviewQuery(Generic[_PreviewLayoutT]):
     """Read fenced Product evidence and compare its Settings before publication."""
 
     __slots__ = ()
     workspace: Path
+    layout: _PreviewLayoutT
     workspace_guard: Callable[[], None] | None
     _preview_product_id: ClassVar[str]
     _preview_settings: ClassVar[_PreviewSettings]
-
-    def _preview_error(self, code: str) -> RuntimeError:
-        raise NotImplementedError
-
-    def _preview_scope_id(self) -> str:
-        raise NotImplementedError
+    _preview_error: ClassVar[staticmethod[[str], RuntimeError]]
+    _preview_is_fenced: ClassVar[staticmethod[[_PreviewLayoutT], bool]]
+    _require_preview_composition: ClassVar[staticmethod[[str], object]]
+    _preview_owner: ClassVar[staticmethod[..., AbstractContextManager[_PreviewOwner]]]
 
     def _require_preview_fence(self) -> None:
-        raise NotImplementedError
-
-    def _require_preview_composition(self, composition_set_id: str) -> None:
-        raise NotImplementedError
+        if not self._preview_is_fenced(self.layout):
+            raise self._preview_error("plugin_preview_product_not_fenced")
 
     def configured_capabilities(self) -> dict[str, str]:
         """Read composition inference inputs under the same bounded settings policy."""
@@ -332,7 +337,7 @@ class _FencedProductPreviewQuery:
         return dict(capabilities)
 
     def _open_preview_owner(self) -> AbstractContextManager[_PreviewOwner]:
-        raise NotImplementedError
+        return self._preview_owner(self.layout, workspace_guard=self.workspace_guard)
 
     @contextmanager
     def _map_preview_error(
@@ -346,6 +351,20 @@ class _FencedProductPreviewQuery:
     def _disabled_skill_settings(self, error_code: str) -> tuple[tuple[str, ...], str]:
         with self._map_preview_error(error_code):
             return self._preview_settings.disabled_skills(self.workspace)
+
+    def read_inert_kinds(
+        self, revisions: Mapping[str, PluginPackageRevisionRefV1], *,
+        artifact_kinds: frozenset[str],
+        validate_artifact: Callable[[str | Path], Mapping[str, object]],
+    ) -> tuple[dict[str, tuple[str, ...]], dict[str, str], dict[str, str]]:
+        """Classify installed data under this query's read-only workspace and epoch."""
+        with WorkspaceOperationGuard(self.workspace_guard), self._open_preview_owner() as owner:
+            result = read_inert_data_kinds(
+                owner.policy.bindings, revisions,
+                artifact_kinds=artifact_kinds, validate_artifact=validate_artifact,
+            )
+            owner.epoch_runtime.assert_current()
+            return result
 
     def owner_revisions(self) -> tuple[str, str, str]:
         """Read Product policy, authority, and Skill settings without composing."""
@@ -370,7 +389,7 @@ class _FencedProductPreviewQuery:
                 raise TypeError("Plugin current preview requires a typed request")
             if (
                 request.product_id != self._preview_product_id
-                or request.scope_id != self._preview_scope_id()
+                or request.scope_id != self.layout.scope_id
             ):
                 raise self._preview_error("plugin_preview_scope_mismatch")
             self._require_preview_fence()
@@ -395,14 +414,14 @@ class _FencedProductPreviewQuery:
                         disabled_skills=disabled_skills,
                     )
             _, after_revision = self._disabled_skill_settings("plugin_preview_settings_unavailable")
-        gaps = set(preview.evidence_gaps)
-        if settings_revision != after_revision:
-            gaps.add("stale_snapshot")
-        return replace(
-            preview,
-            disabled_skill_settings_revision=settings_revision,
-            evidence_gaps=tuple(sorted(gaps)),
-        )
+            gaps = set(preview.evidence_gaps)
+            if settings_revision != after_revision:
+                gaps.add("stale_snapshot")
+            return replace(
+                preview,
+                disabled_skill_settings_revision=settings_revision,
+                evidence_gaps=tuple(sorted(gaps)),
+            )
 
 
 def project_current_selection_evidence(
@@ -610,15 +629,6 @@ _LocalDiscoveryLayoutT = TypeVar("_LocalDiscoveryLayoutT")
 _LocalDiscoveryLayoutCo = TypeVar("_LocalDiscoveryLayoutCo", covariant=True)
 
 
-_LocalDiscoveryLayoutContra = TypeVar("_LocalDiscoveryLayoutContra", contravariant=True)
-
-
-class _OpenDiscoveryPreviewOwner(Protocol[_LocalDiscoveryLayoutContra]):
-    def __call__(
-        self, layout: _LocalDiscoveryLayoutContra, /, *, workspace_guard: Callable[[], None],
-    ) -> AbstractContextManager[_PreviewOwner]: ...
-
-
 class _LocalDiscoveryReader(Protocol[_LocalDiscoveryLayoutCo]):
     @property
     def workspace(self) -> Path: ...
@@ -633,7 +643,17 @@ class _LocalDiscoveryReader(Protocol[_LocalDiscoveryLayoutCo]):
 
     def support_status(self, *, correlation_id: str) -> dict[str, object]: ...
 
+    def bind_preview(self) -> _LocalDiscoveryPreview: ...
+
     def assert_workspace_current(self) -> None: ...
+
+
+class _LocalDiscoveryPreview(Protocol):
+    def read_inert_kinds(
+        self, revisions: Mapping[str, PluginPackageRevisionRefV1], *,
+        artifact_kinds: frozenset[str],
+        validate_artifact: Callable[[str | Path], Mapping[str, object]],
+    ) -> tuple[dict[str, tuple[str, ...]], dict[str, str], dict[str, str]]: ...
 
 
 _ReadInertKinds = Callable[
@@ -1040,6 +1060,10 @@ class _LocalDiscoveryCatalogProjection(Protocol):
     def catalog(self) -> ResourceCatalogSnapshot: ...
 
 
+class _LocalDiscoveryCatalogLoader(Protocol):
+    def prepare_catalog_input_receipt(self, workspace: Path, /) -> ResourceCatalogInputReceipt: ...
+
+
 def discover_local_plugins(
     client: _LocalDiscoveryReader[_LocalDiscoveryLayoutT],
     *,
@@ -1051,11 +1075,11 @@ def discover_local_plugins(
     max_rows: int,
     resolve_layout: Callable[[Path], _LocalDiscoveryLayoutT],
     fenced_product_exists: Callable[[_LocalDiscoveryLayoutT], bool],
-    open_preview_owner: _OpenDiscoveryPreviewOwner[_LocalDiscoveryLayoutT],
     artifact_kinds: frozenset[str],
     validate_artifact: Callable[[str | Path], Mapping[str, object]],
     capture_settings: Callable[[Path], tuple[tuple[str, ...], str]],
-    prepare_receipt: Callable[[Path], ResourceCatalogInputReceipt],
+    create_catalog_loader: Callable[..., _LocalDiscoveryCatalogLoader],
+    native_catalog_source_policy: object,
     prepare_catalog: Callable[..., tuple[object, _LocalDiscoveryCatalogProjection]],
     catalog_admission_error: type[RuntimeError],
 ) -> dict[str, object]:
@@ -1078,14 +1102,9 @@ def discover_local_plugins(
         if fenced_product_exists(layout):
             discovery.read_installations(
                 client, product_id=product_id,
-                read_inert_kinds=partial(
-                    read_fenced_inert_data_kinds,
-                    open_owner=lambda: open_preview_owner(
-                        client.layout, workspace_guard=client.assert_workspace_current,
-                    ),
-                    artifact_kinds=artifact_kinds,
-                    validate_artifact=validate_artifact,
-                ),
+                read_inert_kinds=lambda revisions: client.bind_preview().read_inert_kinds(
+                    revisions, artifact_kinds=artifact_kinds, validate_artifact=validate_artifact,
+                ) if revisions else ({}, {}, {}),
             )
         else:
             discovery.diagnostics.add("local_discovery_product_not_fenced")
@@ -1095,10 +1114,11 @@ def discover_local_plugins(
     receipt: ResourceCatalogInputReceipt | None = None
     try:
         disabled_skills, settings_revision = capture_settings(workspace)
-        receipt = prepare_receipt(workspace)
+        loader = create_catalog_loader(workspace_root=workspace)
+        receipt = loader.prepare_catalog_input_receipt(workspace)
         _, projection = prepare_catalog(
             receipt, cwd=workspace, product_id=product_id, session_id="plugin-local-discovery",
-            admission_now=None, disabled_skills=disabled_skills,
+            admission_now=None, disabled_skills=disabled_skills, source_policy=native_catalog_source_policy,
         )
         discovery.project_native_catalog(projection.catalog)
         discovery.owner_evidence["disabledSkillSettingsRevision"] = settings_revision
@@ -1129,25 +1149,6 @@ def discover_local_plugins(
         product_id=product_id, scope_id=client.scope_id,
         query=query, kind=kind, source=source, limit=limit,
     )
-
-
-def read_fenced_inert_data_kinds(
-    revisions: Mapping[str, PluginPackageRevisionRefV1],
-    *,
-    open_owner: Callable[[], AbstractContextManager[_PreviewOwner]],
-    artifact_kinds: frozenset[str],
-    validate_artifact: Callable[[str | Path], Mapping[str, object]],
-) -> tuple[dict[str, tuple[str, ...]], dict[str, str], dict[str, str]]:
-    """Classify installed data while the original read-only epoch is current."""
-    if not revisions:
-        return {}, {}, {}
-    with open_owner() as owner:
-        result = read_inert_data_kinds(
-            owner.policy.bindings, revisions,
-            artifact_kinds=artifact_kinds, validate_artifact=validate_artifact,
-        )
-        owner.epoch_runtime.assert_current()
-        return result
 
 
 def read_inert_data_kinds(

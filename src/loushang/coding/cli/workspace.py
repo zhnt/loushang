@@ -18,17 +18,13 @@ from loushang.harness.cli.git_workspaces import (
 )
 from loushang.harness.cli.parser import (
     CliCommandUsageError,
-    RaisingArgumentParser,
+    command_usage_parser,
     extract_root_command,
 )
 
 
 class WorkspaceCliUsageError(CliCommandUsageError):
     pass
-
-
-class _NoExitParser(RaisingArgumentParser):
-    usage_error_type = WorkspaceCliUsageError
 
 
 def extract_workspace_argv(argv: Sequence[str]) -> tuple[str, ...] | None:
@@ -51,9 +47,8 @@ async def run_coding_workspace_command(
         stderr=stderr,
         cwd=cwd,
         manager_factory=manager_factory,
-        parser=_NoExitParser(
-            prog="loushang workspace",
-            add_help=False,
+        parser=command_usage_parser(
+            program="loushang workspace", usage_error=WorkspaceCliUsageError,
             description="Review and explicitly hand off retained Coding workspaces.",
         ),
     )

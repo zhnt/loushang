@@ -6,10 +6,7 @@ discardable and never constitutes Writer, Plugin, Approval, or Worker authority.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from pathlib import Path
-from typing import Literal
 
 from loushang.coding.composition.sets import (
     CodingCompositionSetPlan,
@@ -23,7 +20,6 @@ from loushang.coding.resume.composition_comparison import (
 from loushang.coding.resume.composition_comparison import (
     compare_coding_resume_composition as compare_coding_resume_composition,
 )
-from loushang.harness.resources.loader import ResourceLoader
 from loushang.harness.session._coding_resume_history import (
     MAX_CODING_RESUME_HISTORY_BYTES,
     CodingResumeHistoryPreview,
@@ -88,90 +84,11 @@ _activation_planner: ResumeActivationPlanner[
 )
 
 
-def build_session_activation_plan(
-    history: CodingResumeHistoryPreview,
-    current_composition: CodingCompositionSetPlan,
-    *,
-    workspace_root: Path,
-    owner_inputs: Sequence[ActivationOwnerInputRefV1] = (),
-    owner_selections: Sequence[ActivationOwnerSelectionRefV1] = (),
-) -> SessionActivationPlanV1:
-    """Aggregate historical facts and existing owner choices without effects."""
-
-    return _activation_planner.build(
-        history, current_composition, workspace_root=workspace_root,
-        owner_inputs=owner_inputs, owner_selections=owner_selections,
-    )
-
-
-def plan_coding_resume(
-    history: CodingResumeHistoryPreview,
-    current_composition: CodingCompositionSetPlan,
-    *,
-    workspace_root: Path,
-    resource_loader: ResourceLoader,
-    work_probe: Callable[[], None] | None = None,
-) -> SessionActivationPlanV1:
-    """Plan from already displayed history through the original Resource owner.
-
-    This synchronous entry is shared by foreground and future background
-    callers. It retains a redacted input fingerprint, never a borrowed Package
-    handle, Resource receipt, selected Runtime, or execution authority.
-    """
-
-    return _activation_planner.plan(
-        history, current_composition, workspace_root=workspace_root,
-        resource_loader=resource_loader, work_probe=work_probe,
-    )
-
-
-async def plan_coding_resume_async(
-    history: CodingResumeHistoryPreview,
-    current_composition: CodingCompositionSetPlan,
-    *,
-    workspace_root: Path,
-    resource_loader: ResourceLoader,
-    subject_digest: str,
-    policy_digest: str,
-    max_work_units: int,
-    time_budget_seconds: float,
-    priority: Literal["foreground", "background"] = "background",
-) -> SessionActivationPlanV1:
-    """Build the same Plan envelope using bounded Resource-owned native work.
-
-    Subject and policy digests are caller-observed input dependencies, not
-    permission evidence. The awaiting Product owns its reference and cancels
-    that Task when it no longer needs the result. Resource owns native work
-    settlement; no Runtime, Writer, or selected Package escapes this entry.
-    """
-
-    return await _activation_planner.plan_async(
-        history, current_composition, workspace_root=workspace_root, resource_loader=resource_loader,
-        subject_digest=subject_digest, policy_digest=policy_digest, max_work_units=max_work_units,
-        time_budget_seconds=time_budget_seconds, priority=priority,
-    )
-
-
-def require_current_resume_plan_source(
-    plan: SessionActivationPlanV1,
-    history: CodingResumeHistoryPreview,
-) -> None:
-    """Reject stale read evidence; live Writer and owner checks are separate."""
-
-    _activation_planner.require_current_source(plan, history)
-
-
-def require_current_resume_plan_inputs(
-    plan: SessionActivationPlanV1,
-    current_owner_inputs: Sequence[ActivationOwnerInputRefV1],
-) -> None:
-    """Reject a Plan whose owner-observed input dependencies have changed.
-
-    The caller must obtain fresh references from each original owner. Matching
-    references are only a cache-validity check; they do not admit execution.
-    """
-
-    _activation_planner.require_current_inputs(plan, current_owner_inputs)
+build_session_activation_plan = _activation_planner.build
+plan_coding_resume = _activation_planner.plan
+plan_coding_resume_async = _activation_planner.plan_async
+require_current_resume_plan_source = _activation_planner.require_current_source
+require_current_resume_plan_inputs = _activation_planner.require_current_inputs
 
 
 __all__ = [

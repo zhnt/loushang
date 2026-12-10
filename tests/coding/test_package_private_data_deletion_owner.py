@@ -5,7 +5,6 @@ import os
 from pathlib import Path
 
 import pytest
-
 from loushang.coding.package.installation_private_data import (
     coding_arch_installation_private_data_root,
     prepare_coding_product_arch_private_data_root,
@@ -19,15 +18,16 @@ from loushang.coding.package.private_data_deletion_journal import (
 from loushang.coding.package.private_data_deletion_owner import (
     CodingArchPrivateDataDeletionOwner,
 )
+
 from loushang.coding.package.product_runtime import (
     open_coding_fenced_product_application_owner,
     open_coding_package_product_state,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,
 )

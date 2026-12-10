@@ -8,11 +8,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.package.private_data_restore_confirmation import (
+from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataRestoreConfirmationJournal,
     CodingArchPrivateDataRestoreConfirmationV1,
-)
-from loushang.coding.package.private_data_restore_journal import (
     CodingArchPrivateDataRestoreEventV1,
     CodingArchPrivateDataRestoreJournal,
 )

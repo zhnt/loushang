@@ -7,6 +7,9 @@ from pathlib import Path
 from typing import Literal
 
 import pytest
+from loushang.coding.package.pre_b_snapshot import (
+    _FRESH_BOOTSTRAP,
+)
 
 from loushang.ai.model import Capabilities, Model
 from loushang.ai.types import UserMessage
@@ -21,13 +24,10 @@ from loushang.coding.lsp import (
     LspServerDefinition,
 )
 from loushang.coding.lsp._deferred_generation import CodingDeferredLspGeneration
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-)
-from loushang.coding.plugin_manager.lifecycle import (
+from loushang.coding.session.manager import SessionManager
+from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout,
 )
-from loushang.coding.session.manager import SessionManager
 from loushang.harness.plugin_management.package_product import (
     PackageProductRuntimeReadError,
 )

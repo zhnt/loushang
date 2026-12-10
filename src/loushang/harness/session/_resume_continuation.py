@@ -695,13 +695,13 @@ class ResumeActivationPlanner(Generic[_PlanHistoryT, _ResumeCompositionT, _PlanI
         )
 
     def build(
-        self, history: _PlanHistoryT, current: _ResumeCompositionT, *, workspace_root: Path,
+        self, history: _PlanHistoryT, current_composition: _ResumeCompositionT, *, workspace_root: Path,
         owner_inputs: Sequence[_ActivationOwnerRef] = (), owner_selections: Sequence[_ActivationSelectionRef] = (),
     ) -> _ActivationPlanT:
         require_activation_plan_workspace_root(workspace_root)
         inputs = self._bounded_refs(owner_inputs, self.input_type, "inputs")
         selections = self._bounded_refs(owner_selections, self.selection_type, "selections")
-        comparison = self.compare(history, current)
+        comparison = self.compare(history, current_composition)
         identity = project_activation_plan_identity(
             history, session_id=history.header_preview.header.conversation_id, workspace_root=workspace_root,
             comparison={
@@ -729,12 +729,12 @@ class ResumeActivationPlanner(Generic[_PlanHistoryT, _ResumeCompositionT, _PlanI
         )
 
     def require_current_inputs(
-        self, plan: _RecordedActivationPlan, current: Sequence[_ActivationOwnerRef],
+        self, plan: _RecordedActivationPlan, current_owner_inputs: Sequence[_ActivationOwnerRef],
     ) -> None:
         if not isinstance(plan, self.plan_type):
             raise TypeError(f"invalid {self.label}")
         require_current_activation_plan_inputs(
-            current, self.input_type, recorded=lambda: plan.owner_inputs,
+            current_owner_inputs, self.input_type, recorded=lambda: plan.owner_inputs,
             label=self.label, stale=self.stale,
         )
 
@@ -763,30 +763,30 @@ class ResumeActivationPlanner(Generic[_PlanHistoryT, _ResumeCompositionT, _PlanI
         )
 
     def plan(
-        self, history: _PlanHistoryT, current: _ResumeCompositionT, *, workspace_root: Path,
-        resource_loader: ResourceLoader, work_probe: Callable[[], None] | None,
+        self, history: _PlanHistoryT, current_composition: _ResumeCompositionT, *, workspace_root: Path,
+        resource_loader: ResourceLoader, work_probe: Callable[[], None] | None = None,
     ) -> _ActivationPlanT:
         require_activation_plan_workspace_root(workspace_root)
         inputs: tuple[_PlanInputT, ...] = ()
-        if self.compare(history, current).status != "unavailable":
+        if self.compare(history, current_composition).status != "unavailable":
             receipt = resource_loader.preview_catalog_input_receipt(workspace_root, work_probe=work_probe)
             inputs = (self.input_type("resources.catalog", receipt.input_fingerprint),)
-        return self.build(history, current, workspace_root=workspace_root, owner_inputs=inputs)
+        return self.build(history, current_composition, workspace_root=workspace_root, owner_inputs=inputs)
 
     async def plan_async(
-        self, history: _PlanHistoryT, current: _ResumeCompositionT, *, workspace_root: Path,
+        self, history: _PlanHistoryT, current_composition: _ResumeCompositionT, *, workspace_root: Path,
         resource_loader: ResourceLoader, subject_digest: str, policy_digest: str,
-        max_work_units: int, time_budget_seconds: float, priority: Literal["foreground", "background"],
+        max_work_units: int, time_budget_seconds: float, priority: Literal["foreground", "background"] = "background",
     ) -> _ActivationPlanT:
         require_activation_plan_workspace_root(workspace_root)
         inputs = self.domain_inputs(policy_digest=policy_digest, subject_digest=subject_digest)
-        if self.compare(history, current).status != "unavailable":
+        if self.compare(history, current_composition).status != "unavailable":
             fingerprint = await resource_loader.preview_catalog_input_fingerprint(
                 workspace_root, subject_digest=subject_digest, policy_digest=policy_digest,
                 max_work_units=max_work_units, time_budget_seconds=time_budget_seconds, priority=priority,
             )
             inputs += (self.input_type("resources.catalog", fingerprint),)
-        return self.build(history, current, workspace_root=workspace_root, owner_inputs=inputs)
+        return self.build(history, current_composition, workspace_root=workspace_root, owner_inputs=inputs)
 
 
 _InputAttemptT = TypeVar("_InputAttemptT", bound=_ResumeIntentRead)
@@ -1030,14 +1030,14 @@ class ResumePermissionRequestBuilder(Generic[IntentT, _HostedApprovalScopeT, _Ho
         attempt: IntentT,
         *,
         actor_id: str,
-        action_id: str | None,
         expansion_codes: tuple[str, ...],
-        execution_profile: EffectiveExecutionProfile | None,
-        baseline_execution_profile: EffectiveExecutionProfile | None,
-        policy_evaluator: NativeResumePolicy | None,
-        hosted_subject_scope: _HostedApprovalScopeT | None,
-        hosted_subject_control: _HostedApprovalControlT | None,
-        embedded_subject_root: _EmbeddedResumeApprovalSubject | None,
+        action_id: str | None = None,
+        execution_profile: EffectiveExecutionProfile | None = None,
+        baseline_execution_profile: EffectiveExecutionProfile | None = None,
+        policy_evaluator: NativeResumePolicy | None = None,
+        hosted_subject_scope: _HostedApprovalScopeT | None = None,
+        hosted_subject_control: _HostedApprovalControlT | None = None,
+        embedded_subject_root: _EmbeddedResumeApprovalSubject | None = None,
     ) -> ApprovalRequest:
         label = self.label
         if not isinstance(attempt, self.attempt_type):
@@ -1212,6 +1212,27 @@ class _ResumeBootstrapWriter(Protocol[IntentCo]):
     def is_persisted(self) -> bool: ...
 
 
+_BootstrapWriterContra = TypeVar("_BootstrapWriterContra", contravariant=True)
+_BootstrapWriterT = TypeVar("_BootstrapWriterT", bound=_ResumeBootstrapWriter[Any])
+_BootstrapSelectionT = TypeVar("_BootstrapSelectionT")
+_BootstrapSelectionContra = TypeVar("_BootstrapSelectionContra", contravariant=True)
+_BootstrapSettingsT = TypeVar("_BootstrapSettingsT")
+_BootstrapSettingsContra = TypeVar("_BootstrapSettingsContra", contravariant=True)
+
+
+class _ResumeFactoryBinder(Protocol[_BootstrapWriterContra, _BootstrapSelectionContra, _BootstrapSettingsContra]):
+    def __call__(
+        self,
+        manager: _BootstrapWriterContra, /, *,
+        selection: _BootstrapSelectionContra | None,
+        worker_candidates: bool,
+        worker_plugin_id: str | None,
+        require_selected_plugin: bool,
+        read_settings: Callable[[], _BootstrapSettingsContra | None],
+        windows_candidate: Callable[[], bool],
+    ) -> Callable[[], PackageProductRuntimeFactoryPort | None]: ...
+
+
 @dataclass(frozen=True, slots=True)
 class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT, _PluginParentsT]):
     """Bind the original Writer and composition through an undelivered bootstrap."""
@@ -1277,21 +1298,30 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT, _PluginPare
     @classmethod
     async def construct_candidate(
         cls,
-        manager: _ResumeBootstrapWriter[IntentT],
+        manager: _BootstrapWriterT,
         *,
         attempt_id: str,
         resolve_composition: Callable[[], _ResumeCompositionT],
         current_admission: Callable[[IntentT], None],
-        admit_factory: Callable[..., Callable[[], PackageProductRuntimeFactoryPort | None]],
+        bind_factory: _ResumeFactoryBinder[_BootstrapWriterT, _BootstrapSelectionT, _BootstrapSettingsT],
+        product_selection: _BootstrapSelectionT | None,
+        worker_candidates: bool,
+        worker_plugin_id: str | None,
+        read_settings: Callable[[], _BootstrapSettingsT | None],
+        windows_candidate: Callable[[], bool],
         build: Callable[..., _SessionT],
-        startup_options: Mapping[str, object],
         cleanup_error: type[ResumeContinuationCleanupFailure],
         plugin_parents: _PluginParentsT | None,
         worker_parent: ResumeEffectParentContextV1 | None,
         effect_owner_ids: frozenset[str] | None,
+        **startup_options: object,
     ) -> _SessionT:
-        """Bind Resume selection, Writer admission and the undelivered Session."""
-        acquire_factory = admit_factory(require_selected_plugin=worker_parent is not None)
+        """Own the Package selection, Writer admission and undelivered Session."""
+        acquire_factory = bind_factory(
+            manager, selection=product_selection, worker_candidates=worker_candidates,
+            worker_plugin_id=worker_plugin_id, require_selected_plugin=worker_parent is not None,
+            read_settings=read_settings, windows_candidate=windows_candidate,
+        )
         composition = resolve_composition()
         admission = cls(
             manager, attempt_id, composition, current_admission,
@@ -1306,6 +1336,7 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT, _PluginPare
             admission.require(manager, composition)
             candidate = build_session_with_factory(build, manager, factory, {
                 **startup_options,
+                "worker_candidate_plugin_id": worker_plugin_id,
                 "composition_set": admission.composition,
                 "composition_set_explicit": True,
                 "_resume_bootstrap_admission": admission,
@@ -1373,6 +1404,15 @@ class _ExternalCompositionEvidence(Protocol):
 
 
 class _PreparedSessionReceiptSources(Protocol):
+    @property
+    def primary(self) -> _ManagedBaseRuntime | None: ...
+
+    @property
+    def capabilities(self) -> _PublishedCapabilityComposition | None: ...
+
+    @property
+    def workspace_witness(self) -> _SelectionWitness | None: ...
+
     @property
     def base(self) -> _PreparedBaseSession | None: ...
 
@@ -1475,9 +1515,6 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
         *,
         plugins: _PreparedSessionReceiptSources,
         selection: ProductSessionSelection,
-        read_capabilities: Callable[[], _PublishedCapabilityComposition | None],
-        read_legacy_base: Callable[[], _ManagedBaseRuntime | None],
-        read_workspace_witness: Callable[[], _SelectionWitness | None],
         base_plugin_id: str,
         product_label: str,
         publish_access: Callable[[_PublishedCapabilityComposition], None] | None = None,
@@ -1486,9 +1523,9 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
         self._product_session_selection = selection
         self._receipt_base = plugins.base.compilation if plugins.base is not None else None
         self._receipt_external = plugins.external
-        self._read_prepared_capabilities = read_capabilities
-        self._read_prepared_legacy_base = read_legacy_base
-        self._read_workspace_witness = read_workspace_witness
+        self._coding_capability_plugin_assembly = plugins.capabilities
+        self._coding_base_plugin_assembly = plugins.primary
+        self.coding_product_workspace_witness = plugins.workspace_witness
         self._receipt_worker = plugins.worker
         self._desired_preflight_completed = False
         self._worker_turn_tool_lease = None
@@ -1507,8 +1544,8 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
             for entry in transcript.get_entries()
         )
         return self._bind_profile_owner_publications(
-            read_base=read_legacy_base,
-            read_capabilities=read_capabilities,
+            read_base=lambda: self._coding_base_plugin_assembly,
+            read_capabilities=lambda: self._coding_capability_plugin_assembly,
             base_plugin_id=base_plugin_id,
             product_label=product_label,
             publish_access=publish_access,
@@ -1524,8 +1561,8 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
 
     def _prepare_resource_refresh(self) -> None:
         self._session_plugin_restart.require_management_current(
-            self._read_prepared_capabilities(),
-            self._read_prepared_legacy_base(),
+            self._read_profile_capabilities(),
+            self._coding_base_plugin_assembly,
             record=self._record_runtime_diagnostic,
         )
         super()._prepare_resource_refresh()
@@ -1536,7 +1573,7 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
         )
 
     def _require_current_runtime_selection(self) -> None:
-        workspace = self._read_workspace_witness()
+        workspace = self.coding_product_workspace_witness
         if workspace is not None:
             workspace.assert_current()
         failure = partial(
@@ -1559,11 +1596,11 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
 
     def _claim_runtime_owners(self) -> None:
         claim_prepared_session_owners(
-            capabilities=self._read_prepared_capabilities(),
+            capabilities=self._read_profile_capabilities(),
             runtime_claim_id=(
                 self._runtime_claim_prefix + self.session_manager.get_header().conversation_id
             ),
-            read_legacy_base=self._read_prepared_legacy_base,
+            read_legacy_base=lambda: self._coding_base_plugin_assembly,
             has_deferred_capability=lambda: self._deferred_tool_slot is not None,
         )
 
@@ -1628,7 +1665,7 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
             plan_fingerprint=plan.fingerprint,
             base=self._receipt_base,
             external=external.product_composition if external is not None else None,
-            capability=self._read_prepared_capabilities(),
+            capability=self._read_profile_capabilities(),
             base_publication=self._base_owner_publication,
             capability_publication=self._capability_owner_publication,
             catalog_snapshot=(

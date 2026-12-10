@@ -13,6 +13,7 @@ from loushang.harness.plugin_management.records import (
     PluginPackageRevisionRefV1,
 )
 from loushang.harness.resources.plugins.selection import PluginInstanceRevisionRef
+from loushang.harness.workspace.paths import WorkspaceOperationGuard
 
 
 def project_plugin_support_evidence(
@@ -384,14 +385,16 @@ def read_workspace_plugin_support_status(
     correlation_id: str,
     composition_set_id: str,
     project: _PluginSupportProjection,
+    require_scope: Callable[[], None],
 ) -> dict[str, object]:
-    """Collect and recheck support evidence through the pinned read client."""
-    management, preview = read_plugin_support_evidence(
-        correlation_id=correlation_id,
-        management_snapshot=lambda key: reader.management_snapshot(correlation_id=key),
-        preview_current=lambda key: reader.preview_current(
-            correlation_id=key, composition_set_id=composition_set_id,
-        ),
-        owner_revisions=lambda: reader.bind_preview().owner_revisions(),
-    )
-    return project(management, preview, correlation_id=correlation_id)
+    """Collect, recheck and publish evidence under the original workspace scope."""
+    with WorkspaceOperationGuard(require_scope):
+        management, preview = read_plugin_support_evidence(
+            correlation_id=correlation_id,
+            management_snapshot=lambda key: reader.management_snapshot(correlation_id=key),
+            preview_current=lambda key: reader.preview_current(
+                correlation_id=key, composition_set_id=composition_set_id,
+            ),
+            owner_revisions=lambda: reader.bind_preview().owner_revisions(),
+        )
+        return project(management, preview, correlation_id=correlation_id)

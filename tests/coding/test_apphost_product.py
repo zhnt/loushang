@@ -36,14 +36,14 @@ from loushang.apphost import (
     SessionIdentityEnvelopeV1,
     SessionIdentityProjectionV1,
 )
-from loushang.coding.hosted._worker_canary import (
-    CodingProductWorkerCanary,
-    CodingProductWorkerCanaryStatusV1,
-    bind_coding_product_worker_canary,
-)
 from loushang.harness.worker import (
     ProductWorkerActivationPolicyV1,
     ProductWorkerActivationReceiptV1,
+)
+from tests.harness.worker.coding_canary_support import (
+    CodingProductWorkerCanary,
+    CodingProductWorkerCanaryStatusV1,
+    bind_coding_product_worker_canary,
 )
 
 _DIGEST_A = "a" * 64

@@ -6,15 +6,15 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
-import loushang.harness.worker.journal as generic_supervisor_module
 from loushang.coding.package.product_worker_history_deletion_v2 import (
     CodingWorkerV2DeletionLedger,
 )
 from loushang.coding.package.product_worker_history_read_v2 import (
     read_coding_worker_v2_retained_history,
 )
-from loushang.coding.package.product_worker_supervisor_journal import (
+
+import loushang.harness.worker.journal as generic_supervisor_module
+from loushang.harness.package_product._posix_worker_journals import (
     CodingProductWorkerSupervisorJournal,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (

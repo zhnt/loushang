@@ -15,9 +15,6 @@ from loushang.coding.arch.tool import (
 )
 from loushang.coding.composition.capabilities import CODING_ARCH_CAPABILITY
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
-from loushang.coding.package.arch_private_cache import (
-    write_coding_arch_private_windows_snapshot,
-)
 from loushang.harness.capabilities.contracts import (
     CapabilityContractRange,
     CapabilityDefinition,
@@ -42,6 +39,9 @@ from loushang.harness.capabilities.workspace_contracts import (
 )
 from loushang.harness.plugin_authoring.capability_provider import (
     PLUGIN_PROVIDER_SELECTION_RULE,
+)
+from loushang.harness.resources.packages.plugin_lifecycle.windows_snapshot_io import (
+    write_coding_arch_private_windows_snapshot,
 )
 
 CODING_ARCH_PLUGIN_CONFIG_VERSION = 1

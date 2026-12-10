@@ -383,7 +383,9 @@ def observe(case, base, patch):
                 trace.append(["transition-error"])
                 raise OSError("transition value failed")
 
-            patch.setattr(code, "SessionLifecycleTransition", fail_transition)
+            from loushang.harness.session import agent_product_runtime
+
+            patch.setattr(agent_product_runtime, "SessionLifecycleTransition", fail_transition)
         if case == "bind-error":
 
             async def bypass(transition, build):

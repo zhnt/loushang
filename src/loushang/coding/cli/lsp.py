@@ -14,17 +14,13 @@ from loushang.coding.lsp.discovery import bind_coding_lsp_discovery
 from loushang.harness.cli.language_server import run_language_server_report
 from loushang.harness.cli.parser import (
     CliCommandUsageError,
-    RaisingArgumentParser,
+    command_usage_parser,
     extract_root_command,
 )
 
 
 class LspCliUsageError(CliCommandUsageError):
     pass
-
-
-class _NoExitParser(RaisingArgumentParser):
-    usage_error_type = LspCliUsageError
 
 
 def extract_lsp_argv(argv: Sequence[str]) -> tuple[str, ...] | None:
@@ -49,8 +45,8 @@ async def run_coding_lsp_command(
         build_services=build_services,
         read_mount_mode=coding_capability_mount_mode,
         bind_discovery=bind_coding_lsp_discovery,
-        parser=_NoExitParser(
-            prog="loushang lsp", add_help=False,
+        parser=command_usage_parser(
+            program="loushang lsp", usage_error=LspCliUsageError,
             description="Inspect Coding LSP configuration without starting a server.",
         ),
         capability=CODING_LSP_CAPABILITY,

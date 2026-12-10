@@ -173,19 +173,6 @@ def package_revision_ref(
     )
 
 
-# Keep the qualified identities already used by older Plugin values and clients.
-_legacy_seen: set[int] = set()
-for _value in (
-    CodingPluginLifecycle,
-    CodingPluginSessionLease,
-    CodingPluginManagementChange,
-    build_coding_plugin_lifecycle,
-    build_coding_plugin_management_application,
-    package_revision_ref,
-):
-    _restore_identity(_value, __name__, "loushang.coding._plugin_lifecycle", _legacy_seen)
-
-
 @dataclass(slots=True)
 class CodingCapabilityPluginCleanupCustodian(_PreparationFailureCleanup):
     """Retryable owner for a preparation that failed after acquiring evidence."""
