@@ -197,7 +197,6 @@ RETAINED_CODING_UI_PRODUCT_ADAPTER_MODULES = {
     "screen_app",
     "screen_input",
     "screen_surfaces",
-    "settings_page",
 }
 
 NON_UI_CODING_OWNERS = (
@@ -832,11 +831,6 @@ def test_shared_interaction_types_are_not_redefined_in_coding_ui() -> None:
             "def _tail_trim_record",
             "def _tail_trim_tool_record",
             "def _tail_trim_text",
-        ),
-        Path("src/loushang/coding/ui/settings_page.py"): (
-            "class ModelPage",
-            "class SettingsPageView",
-            "class StaticLinesPage",
         ),
         Path("src/loushang/coding/presentation/tui/plain.py"): (
             "def render_user",

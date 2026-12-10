@@ -4,9 +4,12 @@ from collections.abc import Awaitable, Callable
 from functools import partial
 from typing import Any, cast
 
+from loushang.coding.interaction.settings_profile import (
+    CODING_SETTING_BINDINGS,
+    CODING_SETTING_COPY,
+)
 from loushang.coding.ui.screen_app import ScreenCodingTuiApp
 from loushang.coding.ui.screen_input import CODING_CONVERSATION_INPUT_POLICY
-from loushang.coding.ui.settings_page import build_coding_settings_page
 from loushang.harness.continuity import StableContinuityReference
 from loushang.harness.host.types import HostActionResult
 from loushang.harness.session import SessionApprovalInteractionPort
@@ -19,10 +22,15 @@ from loushang.harnesstui.selection.binding import (
 from loushang.harnesstui.selection.binding import (
     select_session_model_preference as select_available_model,
 )
+from loushang.harnesstui.settings.workflow import SettingsPageView
 from loushang.harnesstui.status.provider import StatusProvider
 from loushang.harnesstui.surface.view import ScreenSurfaceView
 from loushang.harnesstui.surface.workflow import (
     ScreenSurfaceCommandCatalog,
+)
+
+build_coding_settings_page = partial(
+    SettingsPageView.for_session, bindings=CODING_SETTING_BINDINGS, copy=CODING_SETTING_COPY,
 )
 
 _CODING_MODEL_SELECTOR_PROFILE = SessionModelSelectorSurfaceProfile(

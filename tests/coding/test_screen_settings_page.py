@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 
 from loushang.ai.model import ModelSelection
-from loushang.coding.ui.settings_page import build_coding_settings_page
+from loushang.coding.ui.screen_surfaces import build_coding_settings_page
 from loushang.harnesstui.settings.workflow import SettingsPageView
 from loushang.harnesstui.status.line import StatusLinePreviewSnapshot
 from loushang.harnesstui.status.provider import StatusProvider
