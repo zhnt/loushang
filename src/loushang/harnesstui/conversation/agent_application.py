@@ -67,6 +67,7 @@ from loushang.harnesstui.conversation.action_presentation import (
 from loushang.harnesstui.conversation.agent_binding import (
     agent_session_history_records,
     build_agent_plain_conversation_projection,
+    build_agent_screen_action_host,
     build_agent_screen_conversation_projection,
     cooperative_agent_screen_event_listener,
 )
@@ -84,6 +85,8 @@ from loushang.harnesstui.conversation.control import (
     ConversationActionHost,
     ConversationTextAction,
 )
+from loushang.harnesstui.conversation.controller import ConversationUiController
+from loushang.harnesstui.conversation.debug_action import ScreenDebugActions
 from loushang.harnesstui.conversation.host import (
     ConversationScreenRunProfile,
     run_action_host_conversation_screen,
@@ -333,6 +336,46 @@ class AgentScreenSessionBinding:
 
     def current_approval(self) -> SessionApprovalInteractionPort | None:
         return getattr(self.current_session(), "approval_interaction", None)
+
+    def bind_controls(
+        self,
+        *,
+        app: ScreenConversationApp,
+        controller: ConversationUiController,
+        stderr: TextIO,
+        verbose: bool,
+        build_debug: Callable[[], ScreenDebugActions[Path]],
+        sdk_task_name: str,
+        record_sdk_failure: Callable[[str, Exception], None],
+        build_surface: Callable[
+            [StatusProvider, Callable[[str], Awaitable[HostActionResult]],
+             Callable[[dict[str, Any]], Awaitable[bool | None]],
+             Callable[[], SessionApprovalInteractionPort | None],
+             Callable[[], None]],
+            SurfaceT,
+        ],
+    ) -> AgentScreenControls[SurfaceT]:
+        """Bind input, approval, and model-change callbacks to this live Session."""
+        sdk_preparation = AgentScreenSdkPreparation.attach(
+            app=app, session_provider=self.current_session,
+            task_name=sdk_task_name, record_failure=record_sdk_failure,
+        )
+        action_host = build_agent_screen_action_host(
+            presenter=app, controller=controller, stderr=stderr,
+            verbose=verbose, debug=build_debug(),
+        )
+
+        def surface(status: StatusProvider) -> SurfaceT:
+            return build_surface(
+                status, lambda text: controller.dispatch(PromptIntent(text)),
+                lambda event: handle_agent_screen_approval(self.current_approval(), event),
+                self.current_approval, sdk_preparation.observe_current,
+            )
+
+        return AgentScreenControls(
+            action_host=action_host, build_surface=surface,
+            get_operations=controller.get_operations, sdk_preparation=sdk_preparation,
+        )
 
     @classmethod
     async def run_startup(

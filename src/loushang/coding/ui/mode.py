@@ -23,20 +23,14 @@ from loushang.harness.continuity import StableContinuityReference
 from loushang.harness.diagnostics import observability_runtime
 from loushang.harnesstui.conversation.agent_application import (
     AgentScreenControls,
-    AgentScreenSdkPreparation,
     AgentScreenSessionBinding,
     AgentTerminalApplication,
-    handle_agent_screen_approval,
-)
-from loushang.harnesstui.conversation.agent_binding import (
-    build_agent_screen_action_host,
 )
 from loushang.harnesstui.conversation.application_host import ActionHostScreenRunner
 from loushang.harnesstui.conversation.host import (
     ConversationScreenRunProfile,
     run_action_host_conversation_screen,
 )
-from loushang.harnesstui.conversation.intents import PromptIntent
 
 log = get_log(__name__).bind(component="CodingUiMode")
 _sdk_log = get_log("loushang.coding.interaction.sdk_warmup").bind(component="CodingSdkWarmup")
@@ -97,45 +91,27 @@ def _bind_screen_controls(
         on_bash_record=app.append_command_execution_record,
     )
 
-    sdk_warmup = AgentScreenSdkPreparation.attach(
-        app=app, session_provider=binding.current_session, task_name="coding-sdk-warmup",
-        record_failure=lambda event, error: _sdk_log.debug_event(
-            "tui", event, exceptionType=type(error).__name__,
-        ),
-    )
-    action_host = build_agent_screen_action_host(
-        presenter=app,
-        controller=controller,
-        stderr=stderr,
-        verbose=verbose,
-        debug=bind_coding_screen_debug(
+    return binding.bind_controls(
+        app=app, controller=controller, stderr=stderr, verbose=verbose,
+        build_debug=lambda: bind_coding_screen_debug(
             current_session=binding.current_session,
             current_cwd=lambda: app.state.cwd,
             enable=observability_runtime.enable_session_debug,
             disable=observability_runtime.disable_session_debug,
         ),
-    )
-    def build_surface(status_provider):
-        return ScreenSurfaceManager(
-            app=app,
-            session=session,
-            runtime=runtime,
-            continuity_reference=continuity_reference,
-            status_provider=status_provider,
-            goal_command=lambda text: controller.dispatch(PromptIntent(text)),
-            on_approval=lambda event: handle_agent_screen_approval(
-                binding.current_approval(),
-                event,
-            ),
-            approval_interaction_provider=binding.current_approval,
-            on_model_changed=sdk_warmup.observe_current,
-        )
-
-    return AgentScreenControls(
-        action_host=action_host,
-        build_surface=build_surface,
-        get_operations=controller.get_operations,
-        sdk_preparation=sdk_warmup,
+        sdk_task_name="coding-sdk-warmup",
+        record_sdk_failure=lambda event, error: _sdk_log.debug_event(
+            "tui", event, exceptionType=type(error).__name__,
+        ),
+        build_surface=lambda status, goal_command, approval, approval_provider, model_changed: (
+            ScreenSurfaceManager(
+                app=app, session=session, runtime=runtime,
+                continuity_reference=continuity_reference, status_provider=status,
+                goal_command=goal_command, on_approval=approval,
+                approval_interaction_provider=approval_provider,
+                on_model_changed=model_changed,
+            )
+        ),
     )
 
 

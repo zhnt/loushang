@@ -479,7 +479,8 @@ def test_prepared_application_host_owns_only_neutral_run_coordination() -> None:
 
     assert "handle_agent_screen_approval" not in shared
     assert "handle_agent_screen_approval" in agent_binding
-    assert "handle_agent_screen_approval" in coding
+    assert "handle_agent_screen_approval" not in coding
+    assert "binding.bind_controls(" in coding
 
     assert "model_label" not in shared
     assert "StatusProvider" in agent_binding
