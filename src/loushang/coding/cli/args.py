@@ -71,32 +71,6 @@ def removed_legacy_resource_option(
     return removed_root_option(argv, _REMOVED_LEGACY_RESOURCE_OPTIONS, attached_short="-e")
 
 
-def current_preview_option_requested(argv: tuple[str, ...]) -> bool:
-    """Find the preview option without mistaking explicit prompt values for it."""
-
-    return root_option_requested(argv, CODING_CLI_PROFILE, ("--preview-current-plugins",))
-
-
-def local_discovery_option_requested(argv: tuple[str, ...]) -> bool:
-    """Find the read-only local inventory route before service initialization."""
-
-    return root_option_requested(argv, CODING_CLI_PROFILE, ("--discover-local-plugins",))
-
-
-def plugin_explanation_option_requested(argv: tuple[str, ...]) -> bool:
-    """Find the operation explanation option before service initialization."""
-
-    return root_option_requested(argv, CODING_CLI_PROFILE, ("--explain-plugin-operation",))
-
-
-def plugin_repair_option_requested(argv: tuple[str, ...]) -> bool:
-    """Find the explicit Desired State repair route before Session startup."""
-
-    return root_option_requested(
-        argv, CODING_CLI_PROFILE, ("--repair-plugin-desired-operation",)
-    )
-
-
 def plugin_management_option_requested(argv: tuple[str, ...]) -> bool:
     return root_option_requested(argv, CODING_CLI_PROFILE, PLUGIN_MANAGEMENT_ROOT_OPTIONS)
 
@@ -144,10 +118,6 @@ __all__ = [
     "CliArgs",
     "ExtensionFlag",
     "build_parser",
-    "current_preview_option_requested",
-    "local_discovery_option_requested",
-    "plugin_explanation_option_requested",
-    "plugin_repair_option_requested",
     "help_text",
     "parse_args",
 ]

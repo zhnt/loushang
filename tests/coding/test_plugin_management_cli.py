@@ -27,11 +27,7 @@ import loushang.harness.cli._coding_plugin_management as cli_module
 import loushang.harness.package_product._coding_plugin_enablement as _coding_plugin_enablement
 import loushang.harness.session.plugin_lifecycle._coding_owner_generations as _coding_owner_generations
 from loushang.coding.cli.application import run_cli
-from loushang.coding.cli.args import (
-    current_preview_option_requested,
-    plugin_explanation_option_requested,
-    plugin_repair_option_requested,
-)
+from loushang.coding.cli.args import plugin_management_option_requested
 from loushang.coding.control import SettingsManager
 from loushang.coding.plugin_manager.binding import (
     CODING_WORKSPACE_PLUGIN_MANAGEMENT,
@@ -485,22 +481,21 @@ def test_current_preview_cli_refuses_unfenced_workspace_without_writes(
     )
 
 
-def test_current_preview_dispatch_preserves_explicit_prompt_words() -> None:
-    assert current_preview_option_requested(("--preview-current-plugins",))
-    assert not current_preview_option_requested(("--prompt=--preview-current-plugins",))
-    assert not current_preview_option_requested(("--", "--preview-current-plugins"))
-    assert plugin_explanation_option_requested(("--explain-plugin-operation", "op:1"))
-    assert not plugin_explanation_option_requested(
-        ("--prompt", "--explain-plugin-operation")
-    )
-    assert not plugin_explanation_option_requested(("--", "--explain-plugin-operation"))
-    assert plugin_repair_option_requested(("--repair-plugin-desired-operation", "op:1"))
-    assert not plugin_repair_option_requested(
-        ("--prompt=--repair-plugin-desired-operation",)
-    )
-    assert not plugin_repair_option_requested(
-        ("--", "--repair-plugin-desired-operation")
-    )
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ("--preview-current-plugins",),
+        ("--discover-local-plugins",),
+        ("--explain-plugin-operation", "op:1"),
+        ("--repair-plugin-desired-operation", "op:1"),
+    ],
+)
+def test_plugin_preflight_preserves_explicit_prompt_words(argv: tuple[str, ...]) -> None:
+    option = argv[0]
+    assert plugin_management_option_requested(argv)
+    assert not plugin_management_option_requested((f"--prompt={option}",))
+    assert not plugin_management_option_requested(("--prompt", option))
+    assert not plugin_management_option_requested(("--", *argv))
 
 
 @pytest.mark.parametrize(
