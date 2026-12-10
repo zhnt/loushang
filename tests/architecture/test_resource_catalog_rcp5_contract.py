@@ -338,7 +338,12 @@ def test_rcp54_refresh_has_one_async_catalog_publication_authority() -> None:
         or "prepare_resource_catalog_refresh" in preparation_source
     )
     binding_source = CODING_CATALOG_BINDING_PATH.read_text(encoding="utf-8")
-    assert "return SessionStartupCustody.from_admission(" in coding_source
+    assert "_PACKAGE_STARTUP.construct_session," in coding_source
+    assert "SessionStartupCustody.from_admission," in coding_source
+    startup = preparation_source.split("    def construct_session(", 1)[1].split(
+        "    def select(", 1
+    )[0]
+    assert startup.index("admission = self.select(") < startup.index("return construct_admitted(")
     handoff = preparation_source.split("    def from_admission(", 1)[1].split(
         "    @property", 1
     )[0]

@@ -126,7 +126,6 @@ from loushang.harness.diagnostics.runtime_provenance import (
 )
 from loushang.harness.extensions.agent import ExtensionRunner
 from loushang.harness.extensions.context import SessionStartEvent
-from loushang.harness.multiagent import DelegatedExecutionProfile
 from loushang.harness.package_product._coding_package_layout import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout as resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
@@ -171,14 +170,12 @@ from loushang.harness.session.bootstrap_construction import (
 )
 from loushang.harness.session.bootstrap_construction import (
     CatalogCapabilityStartup,
-    CatalogSessionAgentInputs,
     CatalogWorkspaceSessionProfile,
     DeferredCatalogPlugin,
     FencedCatalogPreparation,
     LegacyCatalogPreparation,
     PackageStartupProfile,
     SessionStartupCustody,
-    StartupWorkspaceAuthority,
     _OrdinaryWorkerPreparer,
     bind_workspace_execution,
 )
@@ -198,9 +195,6 @@ from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
 )
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     coding_capability_plugin_failure_custodian,
-)
-from loushang.harness.session.product_composition_assembly import (
-    ProductCompositionAssemblyRequest,
 )
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
@@ -384,141 +378,6 @@ _WORKSPACE_SESSION = CatalogWorkspaceSessionProfile(
     make_worker_tool=_make_worker_tool,
     session_type=AgentSession, composition_argument="coding_composition_plan",
 )
-
-
-def _create_agent_session(
-    *,
-    session_manager: SessionManager,
-    model: Model | ModelSelection | None = None,
-    stream_fn: StreamFn | None = None,
-    system_prompt: str | None = None,
-    thinking_level: ThinkingLevel | None = None,
-    tools: list[ToolDefinition] | None = None,
-    tool_registry: WorkspaceToolRegistry | None = None,
-    allowed_tool_names: list[str] | ToolSelection | None = ToolSelection.ALL,
-    active_tool_names: list[str] | None = None,
-    no_tools: NoToolsMode | bool | None = None,
-    services: BootstrapServices | None = None,
-    output_capture_factory: ExecCaptureFactory | None = None,
-    agent_factory: AgentFactory = Agent,
-    session_start_event: SessionStartEvent | None = None,
-    package_materializer: PackageMaterializer | None = None,
-    package_product_runtime_factory: PackageProductRuntimeFactoryPort | None = None,
-    worker_candidate_plugin_id: str | None = None,
-    worker_query_turn_tool: bool = False,
-    append_system_prompt: list[str] | tuple[str, ...] | None = None,
-    extension_flag_values: ExtensionFlagValues | None = None,
-    approval_resolver: InteractiveApprovalResolver | None = None,
-    tool_policy_evaluator: PolicyEvaluator | None = None,
-    enable_multiagent: bool = False,
-    sandbox_workspace_writable: bool = True,
-    delegated_execution_profile: DelegatedExecutionProfile | None = None,
-    lsp_definitions: Iterable[LspServerDefinition] = (),
-    lsp_baseline_environment: Mapping[str, str] | None = None,
-    lsp_read_text: WorkspaceTextReader | None = None,
-    initial_resource_catalog_product_composition_assembly: (
-        ProductCompositionAssemblyRequest | None
-    ) = None,
-    composition_set: CodingCompositionSetPlan | None = None,
-    composition_set_explicit: bool = False,
-    composition_choice_from_cli: bool = False,
-    resource_catalog_source_policy: CodingResourceCatalogSourcePolicy = (
-        CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY
-    ),
-    invocation_product_profile: CodingAgentInvocationProductProfile | None = None,
-    use_default_model: bool = True,
-    _resume_bootstrap_admission: _CodingResumeBootstrapAdmission | None = None,
-) -> AgentSession:
-    admission = _PACKAGE_STARTUP.select(
-        session_manager,
-        resume=_resume_bootstrap_admission,
-        composition_plan=composition_set,
-        composition_explicit=composition_set_explicit,
-        services=services, load_services=create_services,
-        composition_choice_from_cli=composition_choice_from_cli,
-        bind_composition=session_manager.bind_new_composition_plan,
-        source_policy=lambda: canonical_coding_resource_catalog_source_policy(resource_catalog_source_policy),
-        invocation_profile=(
-            lambda: canonical_coding_agent_invocation_product_profile(invocation_product_profile)
-            if invocation_product_profile is not None else None
-        ),
-        authority=StartupWorkspaceAuthority(
-            writable_workspace=sandbox_workspace_writable,
-            delegated_execution_profile=delegated_execution_profile,
-            approval_resolver=approval_resolver, policy_evaluator=tool_policy_evaluator,
-        ),
-        factory=package_product_runtime_factory,
-        worker_plugin_id=worker_candidate_plugin_id, worker_query_tool=worker_query_turn_tool,
-        platform=sys.platform, legacy_materializer=package_materializer,
-        custom_composition=initial_resource_catalog_product_composition_assembly,
-        agent_inputs=CatalogSessionAgentInputs(
-            extension_flag_values=extension_flag_values, explicit_system_prompt=system_prompt,
-            model=model, use_default_model=use_default_model, thinking_level=thinking_level,
-            allowed_tool_names=allowed_tool_names, active_tool_names=active_tool_names,
-            no_tools=no_tools, stream_fn=stream_fn, agent_factory=agent_factory,
-        ),
-    )
-
-    return SessionStartupCustody.from_admission(
-        admission,
-        construction=_CODING_AGENT_PRODUCT_CONSTRUCTION,
-        workspace=_WORKSPACE_SESSION,
-        configuration_plugin_id="coding.lsp.default",
-        bind_language_servers=bind_coding_lsp_discovery,
-        configure_language_servers=CodingLspPluginConfigV1.from_runtime_inputs,
-        lsp_definitions=lsp_definitions, lsp_baseline_environment=lsp_baseline_environment,
-        lsp_reader_override=lsp_read_text,
-        workspace_reader_error="Coding LSP reads only through harness.workspace",
-        registry=tool_registry, tools=tools,
-        append_system_prompt=append_system_prompt,
-        session_start_event=session_start_event, output_capture_factory=output_capture_factory,
-        load_multiagent=_load_root_multiagent_startup if enable_multiagent else None,
-        materializer_type=PackageMaterializer,
-        workspace_witness_type=CodingProductWorkspaceWitnessV1,
-        product_id=CODING_PRODUCT_ID,
-        product_label="Coding",
-        admission_failure=CodingResourceCatalogAdmissionError,
-        exact_tool_names=_RESERVED_CODING_EXACT_TOOL_NAMES,
-        legacy_packages=_PACKAGE_COMPILER,
-        prepare_legacy_base=prepare_coding_base_plugin_session,
-        bind_catalog_adapter=build_coding_initial_resource_catalog_adapter,
-        legacy=LegacyCatalogPreparation(
-            default_revision=_PRODUCT_POLICY_REVISION,
-            make_request=create_coding_capability_plugin_composition_request,
-            management_disabled=lambda error: (
-                isinstance(error, CodingCapabilityPluginCompositionError)
-                and error.code == "coding_capability_plugins_management_disabled"
-            ),
-        ),
-        fenced=FencedCatalogPreparation(
-            resources=_FENCED_RESOURCE_COMPILERS,
-            prepare_capabilities=product_capability_plugins.prepare_coding_fenced_capabilities,
-        ),
-        prepare_managed=partial(
-            prepare_managed_plugins,
-            prepare_primary=prepare_managed_coding_base_plugin_assembly,
-        ),
-        capability_startup=CatalogCapabilityStartup(
-            temporary_prefix="loushang-coding-",
-            private_plugin_id="coding.arch.default",
-            private_directory="arch-private",
-            private_capability_label="Arch",
-            configure_private=lambda cwd, root: CodingArchPluginConfigV1.from_runtime_inputs(
-                workspace_root=cwd, private_data_root=root,
-            ),
-            legacy_private_path=Path("private-data", "coding-arch-default"),
-        ),
-        deferred=DeferredCatalogPlugin(
-            generation=CodingDeferredLspGeneration,
-            state_directory="deferred-lsp", capability_label="LSP",
-            existing_owner=lambda session: session._coding_lsp_plugin_assembly,
-            duplicate_owner="Coding LSP already has an owner",
-            invalid_declaration="deferred slot does not declare Coding LSP",
-        ),
-        runtime_builder=_create_agent_session_runtime,
-        blocked_image_placeholder="Image reading is disabled.",
-        read_failure_custodian=coding_capability_plugin_failure_custodian,
-    )
 
 
 async def _create_resume_agent_session(
@@ -832,6 +691,73 @@ def create_agent_session_runtime(
     return _create_agent_session_runtime(**_PACKAGE_STARTUP.public_startup_options(
         locals(), composition_id=composition_set, composition_explicit=composition_set_explicit,
     ))
+
+
+_create_agent_session: Callable[..., AgentSession] = partial(
+    _PACKAGE_STARTUP.construct_session,
+    load_services=lambda: create_services(),
+    bind_composition=lambda manager, plan: manager.bind_new_composition_plan(plan),
+    require_source_policy=canonical_coding_resource_catalog_source_policy,
+    require_invocation_profile=canonical_coding_agent_invocation_product_profile,
+    agent_factory=Agent,
+    resource_catalog_source_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
+    read_platform=lambda: sys.platform,
+    read_materializer_type=lambda: PackageMaterializer,
+    load_root_multiagent=_load_root_multiagent_startup,
+    construct_admitted=partial(
+        SessionStartupCustody.from_admission,
+        construction=_CODING_AGENT_PRODUCT_CONSTRUCTION,
+        workspace=_WORKSPACE_SESSION,
+        configuration_plugin_id="coding.lsp.default",
+        bind_language_servers=bind_coding_lsp_discovery,
+        configure_language_servers=CodingLspPluginConfigV1.from_runtime_inputs,
+        workspace_reader_error="Coding LSP reads only through harness.workspace",
+        workspace_witness_type=CodingProductWorkspaceWitnessV1,
+        product_id=CODING_PRODUCT_ID,
+        product_label="Coding",
+        admission_failure=CodingResourceCatalogAdmissionError,
+        exact_tool_names=_RESERVED_CODING_EXACT_TOOL_NAMES,
+        legacy_packages=_PACKAGE_COMPILER,
+        prepare_legacy_base=prepare_coding_base_plugin_session,
+        bind_catalog_adapter=build_coding_initial_resource_catalog_adapter,
+        legacy=LegacyCatalogPreparation(
+            default_revision=_PRODUCT_POLICY_REVISION,
+            make_request=create_coding_capability_plugin_composition_request,
+            management_disabled=lambda error: (
+                isinstance(error, CodingCapabilityPluginCompositionError)
+                and error.code == "coding_capability_plugins_management_disabled"
+            ),
+        ),
+        fenced=FencedCatalogPreparation(
+            resources=_FENCED_RESOURCE_COMPILERS,
+            prepare_capabilities=product_capability_plugins.prepare_coding_fenced_capabilities,
+        ),
+        prepare_managed=partial(
+            prepare_managed_plugins,
+            prepare_primary=prepare_managed_coding_base_plugin_assembly,
+        ),
+        capability_startup=CatalogCapabilityStartup(
+            temporary_prefix="loushang-coding-",
+            private_plugin_id="coding.arch.default",
+            private_directory="arch-private",
+            private_capability_label="Arch",
+            configure_private=lambda cwd, root: CodingArchPluginConfigV1.from_runtime_inputs(
+                workspace_root=cwd, private_data_root=root,
+            ),
+            legacy_private_path=Path("private-data", "coding-arch-default"),
+        ),
+        deferred=DeferredCatalogPlugin(
+            generation=CodingDeferredLspGeneration,
+            state_directory="deferred-lsp", capability_label="LSP",
+            existing_owner=lambda session: session._coding_lsp_plugin_assembly,
+            duplicate_owner="Coding LSP already has an owner",
+            invalid_declaration="deferred slot does not declare Coding LSP",
+        ),
+        runtime_builder=lambda **options: _create_agent_session_runtime(**options),
+        blocked_image_placeholder="Image reading is disabled.",
+        read_failure_custodian=coding_capability_plugin_failure_custodian,
+    ),
+)
 
 
 # Component entry names borrow the existing operations and retain old identities.
