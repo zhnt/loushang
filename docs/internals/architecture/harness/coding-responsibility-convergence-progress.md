@@ -30,7 +30,9 @@ Plugin 终端命令的重试边界。该组是代表性回归，整项验收仍�
 同一提交的 [Windows 定向报告](https://github.com/zhnt/loushang/actions/runs/48565415412/job/149219086847)
 为 50 项通过、10 项跳过。直接和 Hosted Worker 崩溃后重开、清理后重启、
 Host 崩溃重开以及原生 C5 结清均在跳过项中，Windows Worker 原生闭环仍需
-独立证据。
+独立证据。当前 CI 选择器按既有决定暂停 `windows-shell` 和
+`worker-reboot`。本批手动 Quality、当前合并后的 push 和同日主线定时作业
+均未执行这两条路线。普通定向报告和原生闭环分别登记。
 
 对 `a8b391739` 的显式 Embedded 历史屏与协调器回归另有 53 项通过。
 默认 CLI 在 Harness 中配置 Root 的审批及规划输入；显式历史屏使用调用方
