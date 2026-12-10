@@ -118,12 +118,6 @@ from loushang.agent import synthetic_model_transport
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.model import Capabilities, Model
 from loushang.ai.types import AssistantMessage, TextPart, ToolCall, Usage
-from loushang.coding.arch.cache import (
-    ImportFactCache,
-    ImportFactCacheNamespace,
-    ImportFactCacheSnapshot,
-    import_cache_root_id,
-)
 from loushang.coding.cli.package_cutover import _load_cutover_operations
 from loushang.coding.cli.package_cutover import main as cutover_cli_main
 from loushang.coding.cli.package_gc import main as gc_cli_main
@@ -288,6 +282,12 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
 )
 from loushang.harness.resources.packages.product_windows_pre_b_snapshot import (
     read_windows_product_pre_b_snapshot,
+)
+from loushang.harness.tools.workspace.import_graph.cache import (
+    ImportFactCache,
+    ImportFactCacheNamespace,
+    ImportFactCacheSnapshot,
+    import_cache_root_id,
 )
 from loushang.harness.transcript.directory import AgentTranscriptDirectoryRuntime
 from loushang.harness.worker import (

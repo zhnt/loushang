@@ -169,8 +169,8 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [arch/__main__.py](../../../../src/loushang/coding/arch/__main__.py) | C14 | 8 | K/M | C14 Arch Capability | bad84da03694 | 8 | bad84da03694 |
 | [arch/_plugin_tool_owner.py](../../../../src/loushang/coding/arch/_plugin_tool_owner.py) | C14 | 287 | K/M | A208完整reserved准入/绑定/capture共用原Session；保Arch工具内容/typed facade | 35ebdbcbe510 | 113 | 86a670c20380 |
 | [arch/_provider_api.py](../../../../src/loushang/coding/arch/_provider_api.py) | C14 | 614 | K/M | C14 Arch Capability | 894181936fa4 | 599 | be32b58bb2f6 |
-| [arch/cache.py](../../../../src/loushang/coding/arch/cache.py) | C14 | 454 | K/M | C14 Arch Capability | e0fa8e9c4abc | 434 | a6469e39b041 |
-| [arch/cli.py](../../../../src/loushang/coding/arch/cli.py) | C14 | 193 | K/M | C14 Arch Capability | a2b034e7e325 | 193 | a2b034e7e325 |
+| `arch/cache.py`（已退役） | C14 | 454 | K/M | C14 Arch Capability | e0fa8e9c4abc | 434 | a6469e39b041 |
+| `arch/cli.py`（已退役） | C14 | 193 | K/M | C14 Arch Capability | a2b034e7e325 | 193 | a2b034e7e325 |
 | [arch/import_graph.py](../../../../src/loushang/harness/tools/workspace/import_graph/analysis.py) | C14 | 672 | K/M | C14 Arch Capability | d48e06875474 | 672 | d48e06875474 |
 | [arch/model.py](../../../../src/loushang/harness/tools/workspace/import_graph/model.py) | C14 | 148 | K/M | C14 Arch Capability | 06b684585ff3 | 148 | 06b684585ff3 |
 | [arch/providers/__init__.py](../../../../src/loushang/harness/tools/workspace/import_graph/providers/__init__.py) | C14 | 13 | K/M | C14 Arch Capability | eba65e0ae1cd | 13 | eba65e0ae1cd |
