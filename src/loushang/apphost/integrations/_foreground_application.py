@@ -69,11 +69,9 @@ if TYPE_CHECKING:
     from loushang.harness.policy import PolicyEvaluator
     from loushang.harness.tools.core import ToolDefinition
     from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
-    from loushang.harnesswork.integrations.planning import RepositoryGoalProfile
 
     from ..local_application import _ManagedApplicationLaunch
     from ._canonical_transcript_identity import CanonicalTranscriptScope
-    from .session_control import _HostedGoalRunLimits, _HostedGoalSetup
 
 
 _ExecutionPortT = TypeVar("_ExecutionPortT", bound=HostedExecutionPortV1)
@@ -129,7 +127,6 @@ class _InstalledForegroundCatalog(
 
 _InstalledRequestT = TypeVar("_InstalledRequestT", bound="_ForegroundApplicationInput")
 _ExecutionFactory = Callable[[str], HostedExecutionServiceBindingV1]
-_GoalConfigurationT = TypeVar("_GoalConfigurationT", bound="_HostedGoalRunLimits")
 
 
 def _foreground_discovery_scopes(
@@ -311,29 +308,6 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
             goal=goal,
             managed_selection=managed_selection,
             managed_mux=managed_mux,
-        )
-
-    async def open_goal(
-        self,
-        launch: _ScopedLaunchT,
-        config: _GoalConfigurationT,
-        *,
-        admit: Callable[[], RepositoryGoalProfile | None],
-        make_setup: Callable[[_GoalConfigurationT, RepositoryGoalProfile | None], _HostedGoalSetup[_GoalConfigurationT]],
-        execution: _ExecutionFactory,
-        model: Model | ModelSelection | None,
-        active_tools: list[str],
-        allowed_tools: list[str],
-        default_prompt: str,
-    ) -> HostedApplicationRuntimeV1:
-        """Use one admitted Goal setup for both Session construction and later execution."""
-        repository = admit()
-        setup = make_setup(config, repository)
-        return await self.open_scoped(
-            launch, goal=setup, execution=execution, model=model,
-            stream_fn=setup.allowance.stream, tool_policy=setup.policy,
-            active_tools=active_tools, allowed_tools=allowed_tools,
-            system_prompt=repository.system_prompt if repository is not None else default_prompt,
         )
 
     async def open_scoped(
