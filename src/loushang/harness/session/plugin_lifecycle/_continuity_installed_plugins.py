@@ -9,6 +9,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
+from time import time_ns
 from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, Self, TypeVar
 
 from loushang.harness.approval._plugin_issuance import PluginApprovalWindow
@@ -206,6 +207,44 @@ class InstalledContinuityInputs(Generic[_CompositionT]):
 OpenedContinuityInstallation = tuple[
     "InstalledContinuityLifecycle", Callable[[], InstalledContinuityInputs[_CompositionT]]
 ]
+
+
+@dataclass(frozen=True, slots=True)
+class ConfiguredContinuityStartup:
+    """Bind Product policy once for initial startup and explicit retry."""
+
+    approval: InstalledContinuityApprovalPolicy
+    request_digest_domain: bytes
+    read_fenced_selection_type: Callable[[], type[object]]
+    materializer_type: type[PackageMaterializer]
+    distribution_evidence_resolver: Callable[[], InstalledPythonDistributionEvidenceResolver]
+
+    async def bind(
+        self, runtime: CodingContinuityRuntimePort, *,
+        settings_manager: object | None, session_dir: str | Path,
+        cwd: str | Path, all_sessions: bool = False,
+        diagnostics_service: DiagnosticsService | None = None,
+        materializer: PackageMaterializer | None = None,
+        state_layout: CodingContinuityStateLayout | None = None,
+        clock: Callable[[], int] = lambda: time_ns() // 1_000_000,
+        runtime_id: str | None = None,
+    ) -> CodingContinuityComposition:
+        """Publish the configured generation or retain its original cleanup owner."""
+        return await bind_configured_continuity(
+            runtime, settings_manager=settings_manager, cwd=cwd, all_sessions=all_sessions,
+            diagnostics_service=diagnostics_service, materializer=materializer,
+            state_layout=state_layout, clock=clock, runtime_id=runtime_id,
+            approval=self.approval, request_digest_domain=self.request_digest_domain,
+            fenced_selection_type=self.read_fenced_selection_type(),
+            materializer_type=self.materializer_type,
+            distribution_evidence_resolver=self.distribution_evidence_resolver,
+        )
+
+    async def retry(
+        self, runtime: CodingContinuityRuntimePort, **kwargs: object,
+    ) -> CodingContinuityComposition:
+        """Retry startup after a fail-closed pre-publication failure."""
+        return await self.bind(runtime, **kwargs)  # type: ignore[arg-type]
 
 
 async def bind_configured_continuity(
