@@ -423,20 +423,6 @@ def _hold_cold_goal_source(
 
 
 @contextmanager
-def _open_cold_goal_records(
-    store: _GoalSourceStoreT,
-    *,
-    cleanup_error_factory: Callable[
-        [_GoalSourceStoreT, BaseException | None, BaseException], BaseException
-    ] | None = None,
-) -> Iterator[tuple[GoalHeader, tuple[GoalRecord, ...]]]:
-    """Retain the read scope until the consumer has projected its view."""
-    with _hold_cold_goal_source(store, cleanup_error_factory):
-        store.open()
-        yield store.load()
-
-
-@contextmanager
 def _read_cold_goal_history(
     store: _GoalSourceStoreT,
     *,

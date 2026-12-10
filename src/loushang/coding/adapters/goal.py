@@ -46,19 +46,7 @@ from loushang.harnesswork.integrations.goal_store import (
     inspect_goal_in_session,
 )
 from loushang.harnesswork.integrations.goal_store import (
-    _open_cold_goal_records as _open_cold_goal_records,
-)
-from loushang.harnesswork.integrations.goal_store import (
-    _read_cold_goal_history as _read_cold_goal_history,
-)
-from loushang.harnesswork.integrations.goal_store import (
-    _read_goal_work_log as _read_goal_work_log,
-)
-from loushang.harnesswork.integrations.goal_store import (
     goal_journal_path as goal_journal_path,
-)
-from loushang.harnesswork.integrations.goal_store import (
-    goal_work_log_path as _goal_work_log_path,  # noqa: F401
 )
 from loushang.harnesswork.integrations.goal_store import (
     open_goal_transcript_reader as _open_goal_transcript_reader,
