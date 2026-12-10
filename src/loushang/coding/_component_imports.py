@@ -12,17 +12,12 @@ from ._compat.root_names import ALIASES as _SOURCE_ALIASES
 from ._compat.root_names import NAMES as _ROOT_NAMES
 from ._compat.root_names import OWNERS as _CURRENT_OWNERS
 from .package._legacy_names import NAMES as _PACKAGE_NAMES
-from .plugin_manager._legacy_names import NAMES as _MANAGER_NAMES
 
 _ROUTES = {
     **_ROOT_NAMES,
     **{
         f"loushang.coding.package_{name}": f"loushang.coding.package.{name}"
         for name in _PACKAGE_NAMES
-    },
-    **{
-        f"loushang.coding.{old}": f"loushang.coding.plugin_manager.{new}"
-        for old, new in _MANAGER_NAMES.items()
     },
     **_CURRENT_OWNERS,
 }

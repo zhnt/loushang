@@ -25,6 +25,7 @@ NAMES = {
 # Flat CLI entry points bind directly to the current management owners.
 OWNERS = {
     'loushang.coding.plugin_management_cli': 'loushang.coding.plugin_manager.binding',
+    'loushang.coding.plugin_management_command_sdk': 'loushang.coding.plugin_manager.command_sdk',
 }
 
 # Published component paths remain aliases; nominal IDs stay at original roots.

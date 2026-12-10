@@ -22,7 +22,6 @@ class _DeferredComponentImports:
             "loushang.coding.package",
             "loushang.coding.package._legacy_names",
             "loushang.coding.plugin_manager",
-            "loushang.coding.plugin_manager._legacy_names",
         }:
             return None
         owner = _import_module("loushang.coding._component_imports").install()
