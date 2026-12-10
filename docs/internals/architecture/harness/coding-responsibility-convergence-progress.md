@@ -16,6 +16,13 @@ Coding 与系统各减 2 行，Harness 无增量。Coding 目录内 17,013 行�
 时限、单 worker 运行同一 Vitest 清单，24 文件 186 项全通过。
 其余本地适用检查及原生验收尚待完成。
 
+随后 AI 检查 946 项通过，覆盖率门槛通过。提交 `606b3490d` 修正两处
+Continuity 测试导入排序，Harness lint 和 1,087 个源码文件的 mypy 均通过。
+Coding 整包首轮使用的共享虚拟环境指向另一棵工作树，Arch 激活在候选和
+`main` 都被已安装发行包来源校验拒绝。用当前候选自己的 editable 安装
+并移走旧构建留下的重复发行包元数据后，发行证据解析及 Arch／LSP 定向
+复测 5 项通过。Coding、Harness 整包改用这一环境复跑，结果待收取。
+
 ## Plugin RPC 由 Harness 直接构造会话作用域（2026-12-10）
 
 提交 `60d9610bd` 将 CLI 的 JSONL RPC 插件入口直接接到现有
