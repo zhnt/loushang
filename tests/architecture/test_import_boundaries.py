@@ -1682,7 +1682,8 @@ def test_cli_product_host_operations_are_shared_and_product_neutral() -> None:
     assert "runtime_settings=runtime_settings" in coding_source
     assert "record_package_source_policy_denial" in package_diagnostics_source
     assert "record_package_source_policy_denial" in package_lifecycle_source
-    assert "AgentCliStatePreparationPorts.standard(" in coding_source
+    assert "prepare_fenced_agent_cli_state(" in coding_source
+    assert "AgentCliStatePreparationPorts[_FencedAgentArgsT].standard(" in application_source
     assert "on_policy_denied=record_cli_package_source_denial" in application_source
     assert "record_cli_package_source_denial" not in coding_source
     assert "_record_package_policy_diagnostic" not in coding_source

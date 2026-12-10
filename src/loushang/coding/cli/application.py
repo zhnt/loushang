@@ -90,7 +90,6 @@ from loushang.harness.approval import (
 from loushang.harness.cli import (
     AgentCliApplicationBinding,
     AgentCliHostRunners,
-    AgentCliStatePreparationPorts,
     distribution_version,
     extract_machine_resource_argv,
     extract_multiagent_argv,
@@ -120,13 +119,14 @@ from loushang.harness.cli.agent_host import (
     bind_agent_cli_entry_host,
 )
 from loushang.harness.cli.application import (
+    bind_agent_cli_pre_runtime_operations,
     bind_cli_argument_preflight,
     build_agent_cli_runtime,
+    prepare_fenced_agent_cli_state,
     run_agent_cli_continuity_bootstrap,
     run_agent_cli_entry,
     run_standalone_plugin_management,
 )
-from loushang.harness.cli.host_operations import run_agent_cli_pre_runtime_operations
 from loushang.harness.cli.parser import (
     RootCommandRoute,
     package_mutation_option_requested,
@@ -316,7 +316,12 @@ async def run_cli(
         AgentCliApplicationBinding[CliArgs].standard,
         parse_args=_parse_application_args,
         launch_plan=_cli_launch_plan,
-        state_ports=_coding_state_preparation_ports(workflow_runner),
+        state_ports=prepare_fenced_agent_cli_state(
+            build_services=build_default_services, build_registry=build_builtin_tool_registry,
+            package_routes=_CODING_FENCED_CLI_ROUTES, workflow_runner=workflow_runner,
+            pre_runtime_operation=_run_coding_pre_runtime_operation,
+            product_catalog_operation=lambda args: args.method_listing.requested,
+        ),
         runtime_builder=runtime_builder,
         format_help=_help_text,
         package_version=lambda: distribution_version("loushang"),
@@ -389,32 +394,8 @@ _reject_removed_legacy_resource_input, _parse_application_args = bind_cli_argume
 )
 
 
-_bind_plugin_management = partial(CODING_WORKSPACE_PLUGIN_MANAGEMENT.bind, read_only=False)
-_bind_plugin_management_read = partial(CODING_WORKSPACE_PLUGIN_MANAGEMENT.bind, read_only=True)
-
-
-def _coding_state_preparation_ports(
-    workflow_runner: Any,
-) -> AgentCliStatePreparationPorts[CliArgs]:
-    return AgentCliStatePreparationPorts.standard(
-        build_services=build_default_services,
-        product_catalog_operation=lambda args: args.method_listing.requested,
-        pre_runtime_operation=partial(_run_coding_pre_runtime_operation, workflow_runner=workflow_runner),
-        build_registry=build_builtin_tool_registry,
-        build_plugin_management=_bind_plugin_management,
-        build_plugin_management_read=_bind_plugin_management_read,
-    )
-
-
 _CODING_FENCED_CLI_ROUTES = bind_coding_fenced_package_cli_routes(product_bootstrap=_FRESH_BOOTSTRAP)
-
-
-_run_coding_pre_runtime_operation = partial(
-    run_agent_cli_pre_runtime_operations,
-    open_plugin_management=_bind_plugin_management_read,
-    package_routes=_CODING_FENCED_CLI_ROUTES,
-    format_error=_format_cli_error,
-)
+_run_coding_pre_runtime_operation = bind_agent_cli_pre_runtime_operations(_CODING_FENCED_CLI_ROUTES)
 
 
 def _format_method_cli_error(error: BaseException) -> str:

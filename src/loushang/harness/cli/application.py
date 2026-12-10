@@ -29,6 +29,7 @@ from typing import (
 from loushang.foundation._owned_tasks import _join_failure_first
 from loushang.harness.cli.agent_args import (
     AgentCliArgs,
+    AgentCliOperationArgs,
     agent_cli_bootstrap_args,
     agent_tool_selection,
     apply_agent_offline_mode,
@@ -42,6 +43,7 @@ from loushang.harness.cli.extension_flags import collect_extension_flags
 from loushang.harness.cli.host_operations import (
     AgentCliEarlyOperationPorts,
     run_agent_cli_early_operation,
+    run_agent_cli_pre_runtime_operations,
     run_agent_cli_session_listing,
     run_agent_cli_session_operations,
 )
@@ -51,7 +53,11 @@ from loushang.harness.cli.launch import (
     cli_static_error,
     resolve_effective_tui,
 )
-from loushang.harness.cli.package_lifecycle import preflight_product_package_wheels
+from loushang.harness.cli.package_lifecycle import (
+    FencedPackageCliRoutes,
+    _FencedCliLayoutT,
+    preflight_product_package_wheels,
+)
 from loushang.harness.cli.parser import RootCommandRoute, dispatch_root_command
 from loushang.harness.cli.plugin_explanation import format_plugin_operation_explanation
 from loushang.harness.cli.plugin_management import (
@@ -96,11 +102,11 @@ from loushang.harness.workspace.paths import resolve_workspace_directory_identit
 
 if TYPE_CHECKING:
     from loushang.harness.approval import ApprovalResolver, InteractiveApprovalResolver
-    from loushang.harness.cli.agent_args import AgentCliOperationArgs
     from loushang.harness.cli.session_resolution import _ContinuitySelection
     from loushang.harness.continuity._binding_lifetime import (
         _ContinuityCompositionLifetime,
     )
+    from loushang.harness.scenario.cli import WorkflowCliRunner
     from loushang.harness.session.agent_product_runtime import (
         _ConfiguredSessionResumePlanning,
     )
@@ -113,6 +119,8 @@ StateT = TypeVar("StateT")
 RuntimeT = TypeVar("RuntimeT")
 SessionT = TypeVar("SessionT")
 ResultT = TypeVar("ResultT")
+_FencedAgentArgsT = TypeVar("_FencedAgentArgsT", bound=AgentCliOperationArgs)
+
 AgentArgsT = TypeVar("AgentArgsT", bound=AgentCliArgs)
 VisibleMethodT = TypeVar("VisibleMethodT")
 
@@ -603,6 +611,38 @@ class AgentCliStatePreparationPorts(Generic[AgentArgsT]):
             on_policy_denied=record_cli_package_source_denial,
             format_error=format_cli_error,
         )
+
+
+def bind_agent_cli_pre_runtime_operations(
+    package_routes: FencedPackageCliRoutes[_FencedCliLayoutT],
+) -> Callable[..., Awaitable[int | None]]:
+    """Bind one-shot CLI operations to the same read-only Package owner."""
+    return partial(
+        run_agent_cli_pre_runtime_operations,
+        open_plugin_management=partial(package_routes.management.bind, read_only=True),
+        package_routes=package_routes,
+        format_error=format_cli_error,
+    )
+
+
+def prepare_fenced_agent_cli_state(
+    *, build_services: Callable[[Path], object], build_registry: Callable[..., object],
+    package_routes: FencedPackageCliRoutes[_FencedCliLayoutT], workflow_runner: WorkflowCliRunner,
+    pre_runtime_operation: Callable[..., Awaitable[int | None]],
+    product_catalog_operation: Callable[[_FencedAgentArgsT], bool],
+) -> AgentCliStatePreparationPorts[_FencedAgentArgsT]:
+    """Bind standard CLI startup and Package operations around one management owner."""
+    management = package_routes.management
+    return AgentCliStatePreparationPorts[_FencedAgentArgsT].standard(
+        build_services=build_services,
+        product_catalog_operation=product_catalog_operation,
+        pre_runtime_operation=partial(
+            pre_runtime_operation, workflow_runner=workflow_runner,
+        ),
+        build_registry=build_registry,
+        build_plugin_management=partial(management.bind, read_only=False),
+        build_plugin_management_read=partial(management.bind, read_only=True),
+    )
 
 
 def prepare_agent_cli_registry(
