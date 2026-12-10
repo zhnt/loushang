@@ -89,14 +89,6 @@ from loushang.coding.package.product_worker_payload import (
 from loushang.coding.package.product_worker_registered_c5_settlement import (
     settle_coding_product_worker_registered_c5,
 )
-from loushang.coding.package.product_worker_registered_payload_repair import (
-    read_coding_product_worker_registered_payload_repair_intent,
-    repair_coding_product_worker_registered_payload_debt,
-)
-from loushang.coding.package.product_worker_registered_recovery import (
-    repair_coding_product_worker_registered_orphan,
-    review_coding_product_worker_registered_orphan,
-)
 from loushang.coding.package.product_worker_start_gate import (
     CodingProductWorkerStartGate,
 )
@@ -239,6 +231,12 @@ from loushang.harness.package_product._linux_worker_history import (
     _PRODUCT_HISTORY_CUTOVER,
     CodingPosixWorkerGcHistoryAuthority,
     _history_proof_bindings,
+)
+from loushang.harness.package_product._linux_worker_recovery import (
+    read_coding_product_worker_registered_payload_repair_intent,
+    repair_coding_product_worker_registered_orphan,
+    repair_coding_product_worker_registered_payload_debt,
+    review_coding_product_worker_registered_orphan,
 )
 from loushang.harness.package_product._posix_worker_journals import (
     CodingWorkerStartGateJournal,

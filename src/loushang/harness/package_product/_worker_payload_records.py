@@ -232,16 +232,3 @@ retain_history_value_identity(
     CodingWindowsWorkerPayloadLeaseV1,
     CodingWindowsProductWorkerPendingLaunchV1,
 )
-retain_history_value_identity(
-    __name__,
-    "product_worker_registered_recovery",
-    CodingWorkerRegisteredRecoveryError,
-    CodingWorkerRegisteredOrphanReviewV1,
-)
-retain_history_value_identity(
-    __name__,
-    "product_worker_registered_payload_repair",
-    CodingWorkerRegisteredPayloadRepairError,
-    CodingWorkerRegisteredPayloadRepairIntentV1,
-    registered_payload_repair_matches_no_effect_closure,
-)

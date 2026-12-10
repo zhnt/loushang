@@ -5,7 +5,6 @@ from loushang.harness.sdk_surface import SdkModuleFacade
 _WORKER_HISTORY = "loushang.harness.worker.history."
 _PACKAGE_PRODUCT = "loushang.harness.package_product."
 _LINUX_WORKER_HISTORY = _PACKAGE_PRODUCT + '_linux_worker_history'
-_LINUX_WORKER_RECOVERY = _PACKAGE_PRODUCT + '_linux_worker_recovery'
 _WINDOWS_WORKER_INVENTORY = _PACKAGE_PRODUCT + '_coding_windows_worker_recovery_inventory'
 _WINDOWS_WORKER_RETIREMENT = _PACKAGE_PRODUCT + '_coding_windows_worker_retirement'
 
@@ -29,19 +28,6 @@ PACKAGE_FACADES = {
             ('loushang.coding.package.product_runtime', (), (
                 '_SNAPSHOT_CUTOVER', '_FRESH_BOOTSTRAP', 'bind_disposable_coding_product_bootstrap',
             )),
-        ),
-        postponed_annotations=True,
-    ),
-    'product_worker_registered_recovery': SdkModuleFacade.from_owner(
-        'Review and recover a Linux Worker registered before effect start.',
-        _LINUX_WORKER_RECOVERY, (
-            'CodingWorkerRegisteredOrphanReviewV1', 'CodingWorkerRegisteredRecoveryError',
-            'repair_coding_product_worker_registered_orphan', 'recover_coding_product_worker_registered_no_effect',
-            'review_coding_product_worker_registered_orphan',
-        ),
-        compatibility_names=(
-            '_recovery_bindings', 'CodingWorkerPayloadDebtPlanV1',
-            'CodingWorkerReceiptRecordV1', 'CodingWorkerStartGateRecordV1', 'WorkerAttemptRecordV1',
         ),
         postponed_annotations=True,
     ),
@@ -160,21 +146,6 @@ PACKAGE_FACADES = {
             'CodingWorkerOptInJournalError',
             'CodingWorkerOptInRetentionProjectionV1',
         ),
-    ),
-    'product_worker_registered_payload_repair': SdkModuleFacade.from_owner(
-        'Durable, offline payload repair for a Worker registered before effect start.\n\nThis is a separate authority from complete-stage repair: there can be no\nsettled Supervisor fingerprint when the start gate remains an intent.\n',
-        _LINUX_WORKER_RECOVERY, (
-            'CodingWorkerRegisteredPayloadRepairError', 'CodingWorkerRegisteredPayloadRepairIntentV1',
-            'read_coding_product_worker_registered_payload_repair_intent',
-            'registered_payload_repair_matches_no_effect_closure', 'repair_coding_product_worker_registered_payload_debt',
-        ),
-        compatibility_names=(
-            ('decode_registered_payload_repair_record', '_decode_repair_record'),
-            ('registered_payload_repair_names', '_names'), 'CodingProductWorkerRetainedAttemptV1',
-            'CodingWorkerReceiptRecordV1', 'CodingWorkerStartGateRecordV1', 'WorkerAttemptRecordV1',
-            'CodingWorkerPayloadDebtPlanV1',
-        ),
-        postponed_annotations=True,
     ),
     'product_worker_payload': SdkModuleFacade.with_compatibility_imports(
         'Linux Product Worker payload preparation and offline recovery.',

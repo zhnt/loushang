@@ -39,13 +39,13 @@ from loushang.coding.package import product_worker_crash_c5_settlement as crash
 from loushang.coding.package import (
     product_worker_registered_c5_settlement as registered_c5,
 )
-from loushang.coding.package import product_worker_registered_payload_repair as repair
-from loushang.coding.package import product_worker_registered_recovery as registered
 from loushang.coding.package.product_worker_receipt import (
     CodingWorkerReceiptRecordV1,
 )
 from loushang.harness.journal import _rooted_io
 from loushang.harness.package_product import _linux_worker_history as history
+from loushang.harness.package_product import _linux_worker_recovery as registered
+from loushang.harness.package_product import _linux_worker_recovery as repair
 from loushang.harness.package_product._linux_worker_recovery import (
     RegisteredCleanupEvidenceAuthority,
     _expected_intent,
@@ -80,6 +80,10 @@ from loushang.harness.worker.history._opt_in import opt_in_line
 from loushang.harness.worker.history._receipts import receipt_line
 from loushang.harness.worker.payload._repair import RepairJournal
 from loushang.harness.worker.product_activation import _AttemptKey, _initial_state
+from tests.coding._worker_registered_identity import (
+    LEGACY_REGISTERED_IDENTITIES,
+    original_registered_module,
+)
 from tests.coding.test_package_product_worker_activation_segments import (
     _next_state,
     _registered_attempt,
@@ -1066,7 +1070,7 @@ def canonical_observation(value):
             symbol = names.setdefault(match[0], len(names) + 1)
             return match["stem"] + f".<TMP{symbol}>.tmp"
 
-        text = temporary.sub(replace, text)
+        text = temporary.sub(replace, LEGACY_REGISTERED_IDENTITIES.get(text, text))
         try:
             body = bytes.fromhex(text)
         except ValueError:
@@ -1112,7 +1116,7 @@ def fingerprint(value):
 def reflect():
     return {
         cls.__name__: dict(
-            module=cls.__module__,
+            module=original_registered_module(cls.__module__, cls.__name__),
             qualname=cls.__qualname__,
             annotations=cls.__annotations__,
             fields=[f.name for f in dataclasses.fields(cls)],
