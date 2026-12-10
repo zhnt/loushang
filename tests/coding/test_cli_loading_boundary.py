@@ -89,8 +89,12 @@ def test_plugin_lifecycle_identity_does_not_load_composition_plan(tmp_path):
     _probe(
         tmp_path,
         """
-from loushang.coding.plugin_manager import lifecycle
-assert lifecycle.CODING_PRODUCT_ID == "coding"
+from importlib.util import find_spec
+from loushang.harness.session.plugin_lifecycle import _coding_lifecycle
+
+assert _coding_lifecycle.CodingPluginLifecycle.__module__ == _coding_lifecycle.__name__
+assert find_spec("loushang.coding.plugin_manager.lifecycle") is None
+assert find_spec("loushang.coding._plugin_lifecycle") is None
 assert "loushang.coding.composition.plan" not in sys.modules
 """,
     )
