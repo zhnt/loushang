@@ -14,19 +14,9 @@ from loushang.apphost.integrations._coding_launch import (
     CodingManagedApplicationLaunchV1,
     CodingManagedLocalLaunchV1,
 )
-from loushang.apphost.local_application import (
-    ForegroundNamedMuxProvisioner,
-    run_foreground_named_mux_application,
-)
+from loushang.apphost.local_application import run_foreground_named_mux_application
 from loushang.coding.hosted.managed.local import CodingManagedLocalCommandV1
 from loushang.foundation.platform_paths import resolve_platform_home
-
-
-class NamedMuxProvisioner(ForegroundNamedMuxProvisioner):
-    """Bind the original foreground Mux authority to the Coding application."""
-
-    def __init__(self, application_root: Path) -> None:
-        super().__init__(application_root, application_id="coding.default")
 
 
 async def run_host(home: Path) -> None:
