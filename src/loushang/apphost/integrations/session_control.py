@@ -910,7 +910,9 @@ class _ExecutionSessionServiceAdapter(
     _observe_work_run = staticmethod(observe_hosted_work_run)
     _observe_goal_details = staticmethod(observe_hosted_goal_details)
     _detached_goal_type: ClassVar[type[_DetachedHostedGoal] | None] = None
-    _session_commands_type: ClassVar[type[HostedSessionCommands[AgentProductSession]] | None] = None
+    _session_commands_factory: ClassVar[
+        Callable[[AgentProductSession], HostedSessionCommands[AgentProductSession]] | None
+    ] = None
 
     _execution_live_type: ClassVar[type[_LiveExecutionClaim]]
 
@@ -1015,7 +1017,7 @@ class _ExecutionSessionServiceAdapter(
 
     def _require_session_commands(self) -> HostedSessionCommands[AgentProductSession]:
         self._require_open()
-        make_commands = self._session_commands_type
+        make_commands = self._session_commands_factory
         session = self._product_binding._command_session() if make_commands is not None else None
         if make_commands is None or session is None:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)

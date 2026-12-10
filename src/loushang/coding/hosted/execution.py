@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from functools import partial
+
 from loushang.apphost.integrations._foreground_application import (
     _bind_hosted_execution_profile,
     _execution_port_selector,
 )
+from loushang.apphost.integrations._session_commands import HostedLanguageServerCommands
 from loushang.apphost.integrations._session_projection import (
     CodingHostedEventProjectionV1,
     CodingHostedSnapshotProjectionV1,
@@ -21,8 +24,8 @@ from loushang.appservice.execution_registry import ExecutionLimitsV1
 from loushang.appservice.execution_service import (
     HostedExecutionServiceBindingV1,
 )
+from loushang.coding.lsp.commands import _LSP_DISABLED_MESSAGE, LSP_SESSION_COMMAND_NAME
 
-from ._session_commands import CodingHostedSessionCommands
 from .resume import CodingDeferredHostedSessionV1
 from .session import CodingRealHostedSessionV1
 from .session_goal import HostedSessionGoal
@@ -44,7 +47,10 @@ class CodingHostedExecutionSessionV1(
     """
 
     _detached_goal_type = CodingDeferredHostedSessionV1
-    _session_commands_type = CodingHostedSessionCommands
+    _session_commands_factory = staticmethod(partial(
+        HostedLanguageServerCommands,
+        command=LSP_SESSION_COMMAND_NAME, disabled_message=_LSP_DISABLED_MESSAGE,
+    ))
     _goal_construction_error = staticmethod(HostedSessionGoal._goal_construction_error)
 
     _execution_live_type = CodingRealHostedSessionV1
