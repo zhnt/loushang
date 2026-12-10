@@ -540,6 +540,7 @@ class WorkspacePluginManagementReadClient(_WorkspacePluginManagementClient[_Work
     __slots__ = ()
     _product_id: ClassVar[str]
     _product_label: ClassVar[str]
+    _project_support_status: Callable[..., dict[str, object]]
 
     if TYPE_CHECKING:
         def __init__(
@@ -547,8 +548,8 @@ class WorkspacePluginManagementReadClient(_WorkspacePluginManagementClient[_Work
         ) -> None: ...
 
     @classmethod
-    def _open_workspace(
-        cls, workspace: str | Path, *, expected_workspace_identity: tuple[int, int] | None,
+    def open_workspace(
+        cls, workspace: str | Path, *, expected_workspace_identity: tuple[int, int] | None = None,
     ) -> Self:
         """Bind the read projection to the observed workspace before resolving its layout."""
         return cls._management_cli.open_read_client(
@@ -625,7 +626,20 @@ class WorkspacePluginManagementReadClient(_WorkspacePluginManagementClient[_Work
 
         self._assert_workspace_identity()
 
-    def _read_current_preview(
+    def support_status(
+        self, *, correlation_id: str, composition_set_id: str,
+    ) -> dict[str, object]:
+        """Join management and preview under the original workspace scope."""
+        from loushang.harness.plugin_management.support_evidence import (
+            read_workspace_plugin_support_status,
+        )
+
+        return read_workspace_plugin_support_status(
+            self, correlation_id=correlation_id, composition_set_id=composition_set_id,
+            project=self._project_support_status, require_scope=self._require_read_scope,
+        )
+
+    def preview_current(
         self,
         *,
         correlation_id: str,

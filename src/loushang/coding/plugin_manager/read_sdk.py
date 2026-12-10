@@ -7,7 +7,7 @@ does not activate Product state, create a Session, or grant command authority.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
+from functools import partialmethod
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.plugin_manager.explanation import (
@@ -15,6 +15,9 @@ from loushang.coding.plugin_manager.explanation import (
 )
 from loushang.coding.plugin_manager.preview import (
     CodingCurrentPreviewQuery,
+)
+from loushang.coding.plugin_manager.support_status import (
+    project_coding_plugin_support_status,
 )
 from loushang.harness.cli._coding_plugin_management import (
     CODING_WORKSPACE_PLUGIN_MANAGEMENT,
@@ -27,9 +30,6 @@ from loushang.harness.package_product._coding_package_layout import (
 )
 from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
-)
-from loushang.harness.plugin_management.support_evidence import (
-    read_workspace_plugin_support_status,
 )
 
 
@@ -50,35 +50,13 @@ class CodingPluginManagementReadClientV1(WorkspacePluginManagementReadClient[Cod
     _make_preview_query = staticmethod(CodingCurrentPreviewQuery)
     _make_explanation_query = staticmethod(CodingPluginOperationExplanationQuery)
 
-    def preview_current(
-        self,
-        *,
-        correlation_id: str,
-        composition_set_id: str = "coding-standard",
-    ) -> dict[str, object]:
-        return self._read_current_preview(
-            correlation_id=correlation_id, composition_set_id=composition_set_id,
-        )
-
-    def support_status(
-        self,
-        *,
-        correlation_id: str,
-        composition_set_id: str = "coding-standard",
-    ) -> dict[str, object]:
-        """Join management and Product preview without asserting Session use."""
-
-        from loushang.coding.plugin_manager.support_status import (
-            project_coding_plugin_support_status,
-        )
-
-        return read_workspace_plugin_support_status(
-            self,
-            correlation_id=correlation_id,
-            composition_set_id=composition_set_id,
-            project=project_coding_plugin_support_status,
-            require_scope=self._require_read_scope,
-        )
+    _project_support_status = staticmethod(project_coding_plugin_support_status)
+    preview_current = partialmethod(
+        WorkspacePluginManagementReadClient.preview_current, composition_set_id="coding-standard",
+    )
+    support_status = partialmethod(
+        WorkspacePluginManagementReadClient.support_status, composition_set_id="coding-standard",
+    )
 
     @staticmethod
     def _workspace_change_error() -> CodingPluginManagementReadSdkError:
@@ -87,14 +65,7 @@ class CodingPluginManagementReadClientV1(WorkspacePluginManagementReadClient[Cod
         )
 
 
-def open_coding_plugin_management_read_client(
-    workspace: str | Path,
-    *,
-    expected_workspace_identity: tuple[int, int] | None = None,
-) -> CodingPluginManagementReadClientV1:
-    return CodingPluginManagementReadClientV1._open_workspace(
-        workspace, expected_workspace_identity=expected_workspace_identity,
-    )
+open_coding_plugin_management_read_client = CodingPluginManagementReadClientV1.open_workspace
 
 
 __all__ = [

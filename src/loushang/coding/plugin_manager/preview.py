@@ -21,7 +21,6 @@ from loushang.coding.control.settings_store import (
 from loushang.harness.config.agent.manager import PreviewSettingsReader
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
-    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product._coding_package_layout import (
     coding_fenced_product_exists as coding_fenced_product_exists,
@@ -29,7 +28,6 @@ from loushang.harness.package_product._coding_package_layout import (
 from loushang.harness.plugin_management.current_preview import (
     _FencedProductPreviewQuery,
 )
-from loushang.harness.workspace.paths import WorkspaceOperationGuard
 
 if TYPE_CHECKING:
     from loushang.coding.package.product_preview import (
@@ -80,17 +78,7 @@ class CodingCurrentPreviewQuery(_FencedProductPreviewQuery[CodingPluginLifecycle
     _preview_owner = staticmethod(_open_product_preview)
 
 
-def bind_coding_current_preview_query(
-    cwd: str | Path, *, workspace_guard: Callable[[], None] | None = None
-) -> CodingCurrentPreviewQuery:
-    return WorkspaceOperationGuard(workspace_guard).bind_layout(
-        cwd, unavailable="Plugin current preview workspace is unavailable",
-        resolve_layout=resolve_coding_plugin_lifecycle_state_layout, bind=CodingCurrentPreviewQuery,
-    )
-
-
 __all__ = [
     "CodingCurrentPreviewError",
     "CodingCurrentPreviewQuery",
-    "bind_coding_current_preview_query",
 ]

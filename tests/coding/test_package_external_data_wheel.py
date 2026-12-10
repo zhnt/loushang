@@ -54,13 +54,9 @@ from loushang.coding.package.product_runtime import (
 from loushang.coding.plugin_manager.binding import (
     CODING_WORKSPACE_PLUGIN_MANAGEMENT,
 )
-from loushang.coding.plugin_manager.explanation import (
-    bind_coding_plugin_operation_explanation_query,
-)
 from loushang.coding.plugin_manager.preview import (
     CodingCurrentPreviewError,
     CodingCurrentPreviewQuery,
-    bind_coding_current_preview_query,
 )
 from loushang.coding.plugin_manager.read_sdk import (
     open_coding_plugin_management_read_client,
@@ -4182,8 +4178,8 @@ def test_external_data_skill_enters_fenced_session_catalog(
             runtime=CurrentSessionRuntime(),
             stdin=StringIO(),
             stdout=rpc_stdout,
-            plugin_preview_factory=bind_coding_current_preview_query,
-            plugin_explanation_factory=bind_coding_plugin_operation_explanation_query,
+            plugin_preview_factory=lambda cwd: open_coding_plugin_management_read_client(cwd).bind_preview(),
+            plugin_explanation_factory=lambda cwd: open_coding_plugin_management_read_client(cwd).bind_explanation(),
         )
         try:
             assert (
@@ -5580,9 +5576,7 @@ def test_external_update_recovers_interrupted_retention_handoff(
                 and item.receipt.request.operation_id == operation_id
             ]
             assert matching[-1].state == "desired_committed"
-            pending_explanation = bind_coding_plugin_operation_explanation_query(
-                workspace
-            ).explain_plugin_operation(
+            pending_explanation = open_coding_plugin_management_read_client(workspace).bind_explanation().explain_plugin_operation(
                 PluginOperationExplanationRequestV1(
                     correlation_id="test:pending-update-explain",
                     product_id="coding",
@@ -5709,9 +5703,7 @@ def test_external_update_recovers_interrupted_retention_handoff(
             if path.is_file()
         )
     )
-    completed_explanation = bind_coding_plugin_operation_explanation_query(
-        workspace
-    ).explain_plugin_operation(
+    completed_explanation = open_coding_plugin_management_read_client(workspace).bind_explanation().explain_plugin_operation(
         PluginOperationExplanationRequestV1(
             correlation_id="test:settled-update-explain",
             product_id="coding",
@@ -6784,7 +6776,7 @@ def test_management_read_sdk_projection_pins_original_workspace_at_bind(
     client = open_coding_plugin_management_read_client(workspace)
     correlation_id = f"test:replaced-before-{method}-binding"
     if method == "preview":
-        valid = bind_coding_current_preview_query(workspace).preview_current(
+        valid = open_coding_plugin_management_read_client(workspace).bind_preview().preview_current(
             PluginCurrentPreviewRequestV1(
                 correlation_id=correlation_id,
                 product_id="coding",
@@ -6794,9 +6786,7 @@ def test_management_read_sdk_projection_pins_original_workspace_at_bind(
         )
         binding_name = "_make_preview_query"
     else:
-        valid = bind_coding_plugin_operation_explanation_query(
-            workspace
-        ).explain_plugin_operation(
+        valid = open_coding_plugin_management_read_client(workspace).bind_explanation().explain_plugin_operation(
             PluginOperationExplanationRequestV1(
                 correlation_id=correlation_id,
                 product_id="coding",

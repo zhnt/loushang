@@ -43,7 +43,6 @@ from loushang.coding.plugin_manager.explanation import (
 from loushang.coding.plugin_manager.preview import (
     CodingCurrentPreviewError,
     _capture_disabled_skills,
-    bind_coding_current_preview_query,
 )
 from loushang.coding.plugin_manager.read_sdk import (
     CodingPluginManagementReadClientV1,
@@ -457,7 +456,7 @@ def test_current_preview_cli_refuses_unfenced_workspace_without_writes(
         == before
     )
 
-    query = bind_coding_current_preview_query(workspace)
+    query = open_coding_plugin_management_read_client(workspace).bind_preview()
     with pytest.raises(CodingCurrentPreviewError) as mismatch:
         query.preview_current(
             PluginCurrentPreviewRequestV1(
