@@ -2,34 +2,16 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-from typing import TYPE_CHECKING, TextIO
+from functools import partial
 
 from loushang.coding.ui.screen_app import ScreenCodingTuiApp
+from loushang.harness.cli.launch import (
+    screen_startup_eligible as screen_startup_eligible,
+)
 from loushang.harnesstui.conversation.startup_host import (
     StartupOutput,
     run_bound_screen_first_cli,
 )
-
-if TYPE_CHECKING:
-    from loushang.coding.cli.args import CliArgs
-    from loushang.harness.cli.agent_host import (
-        AgentCliHostRunners,
-        AgentCliSessionHostBinding,
-    )
-    from loushang.harness.cli.application import (
-        AgentCliApplicationBinding,
-        AgentCliApplicationState,
-    )
-    from loushang.harness.cli.launch import CliLaunchPlan
-
-
-def screen_startup_eligible(
-    args: CliArgs, plan: CliLaunchPlan, *, stdin: TextIO, stdout: TextIO
-) -> bool:
-    from loushang.coding.cli.startup_route import screen_startup_eligible as check
-
-    return check(args, plan, stdin=stdin, stdout=stdout)
 
 
 def _load_cli():
@@ -44,28 +26,14 @@ def _load_tui():
     return run_coding_tui
 
 
-async def run_screen_first_cli(
-    raw_argv: tuple[str, ...],
-    *,
-    binding: AgentCliApplicationBinding[CliArgs] | None = None,
-    host_binding: AgentCliSessionHostBinding[CliArgs, AgentCliApplicationState[CliArgs]]
-    | None = None,
-    host_runners: AgentCliHostRunners | None = None,
-    project_root: Path,
-    cwd: str | Path | None,
-) -> int:
-    return await run_bound_screen_first_cli(
-        raw_argv,
-        app=ScreenCodingTuiApp(
-            model_label=None,
-            cwd=str(project_root),
-            branch=None,
-            session_label=None,
-        ),
-        binding=binding, host_binding=host_binding, host_runners=host_runners,
-        load_cli=_load_cli, load_tui=_load_tui,
-        cwd=cwd,
-    )
+run_screen_first_cli = partial(
+    run_bound_screen_first_cli,
+    make_app=lambda cwd: ScreenCodingTuiApp(
+        cwd=cwd, model_label=None, branch=None, session_label=None,
+    ),
+    load_cli=_load_cli,
+    load_tui=_load_tui,
+)
 
 
 __all__ = ["StartupOutput", "run_screen_first_cli", "screen_startup_eligible"]

@@ -29,13 +29,14 @@ from loushang.harness.model_catalog import (
     canonical_model_reference,
 )
 from loushang.harness.multiagent import (
+    AgentTypeRegistry,
     CollaborationRecipe,
     ImmediateRecipeExecutor,
     RecipeExecutionResult,
     RecipeRunRequest,
     core_recipe_catalog,
 )
-from loushang.harness.multiagent.executor import RecipeContextBuilder
+from loushang.harness.multiagent.executor import bind_fresh_recipe_context
 from loushang.harness.tools.workspace.factory import workspace_tool_runtime_settings
 
 if TYPE_CHECKING:
@@ -146,19 +147,16 @@ def prepare_multiagent_session_runtime(
 async def run_multiagent_command(
     argv: Sequence[str],
     *,
+    stdin: TextIO | None = None,
     stdout: TextIO,
     stderr: TextIO,
-    cwd: str | Path | None,
-    services: _ServicesT | None,
+    cwd: str | Path | None = None,
+    services: _ServicesT | None = None,
     build_services: Callable[[Path], _ServicesT],
-    resolve_default_model: Callable[
-        [MultiAgentRunCommand, AiModelRegistry | None], ModelSelection | None
-    ],
-    prepare_runtime: Callable[
-        [MultiAgentRunCommand, _ServicesT, ModelSelection | None],
-        Callable[[], _RecipeSessionRuntime],
-    ],
-    bind_context: Callable[[], RecipeContextBuilder],
+    build_tool_registry: Callable[..., object],
+    runtime_builder: Callable[..., _RecipeSessionRuntime],
+    read_agent_types: Callable[[], AgentTypeRegistry],
+    role_prompt: Callable[[str], str],
     product_label: str,
 ) -> int:
     """Run a recipe in one ephemeral Product session and release its ownership."""
@@ -210,13 +208,16 @@ async def run_multiagent_command(
             command.replicas, command.count, recipe=recipe
         )
         role_models = _resolve_role_models(command, registry=selection_registry)
-        default_model = resolve_default_model(command, selection_registry)
+        default_model = resolve_multiagent_cli_model_selection(command, selection_registry)
     except (KeyError, OSError, UnicodeError, ValueError) as error:
         stderr.write(f"Error: {error}\n")
         return 2
 
     try:
-        create_runtime = prepare_runtime(command, resolved_services, default_model)
+        create_runtime = prepare_multiagent_session_runtime(
+            command, resolved_services, default_model, scripted_provider=True,
+            build_tool_registry=build_tool_registry, runtime_builder=runtime_builder,
+        )
     except Exception as error:
         stderr.write(f"Error: failed to prepare collaboration runtime: {error}\n")
         return 1
@@ -229,9 +230,10 @@ async def run_multiagent_command(
         collaboration = getattr(session, "multiagent_runtime", None)
         if collaboration is None:
             raise RuntimeError(f"{product_label} multi-agent runtime was not installed")
-        result = await ImmediateRecipeExecutor(
-            collaboration, build_context=bind_context()
-        ).run(
+        build_context = bind_fresh_recipe_context(
+            read_agent_types=read_agent_types, role_prompt=role_prompt, product_label=product_label,
+        )
+        result = await ImmediateRecipeExecutor(collaboration, build_context=build_context).run(
             recipe,
             RecipeRunRequest(
                 prompt=prompt,

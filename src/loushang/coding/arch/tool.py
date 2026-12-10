@@ -2,13 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable
-from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Protocol
+from dataclasses import dataclass
 
 from loushang.harness.tools.core import ToolDefinition
-from loushang.harness.tools.workspace.import_graph.analysis import ImportGraphAnalyzer
 from loushang.harness.tools.workspace.import_graph.inspection import (
     MAX_INSPECT_IMPORT_GRAPH_BOUNDARY_RULES as MAX_INSPECT_IMPORT_GRAPH_BOUNDARY_RULES,
 )
@@ -25,6 +21,9 @@ from loushang.harness.tools.workspace.import_graph.inspection import (
 from loushang.harness.tools.workspace.import_graph.inspection import (
     BoundaryRuleInput as _BoundaryRuleInput,
 )
+from loushang.harness.tools.workspace.import_graph.inspection import (
+    ImportGraphInspectionRuntime as ImportGraphInspectionRuntime,
+)
 
 INSPECT_IMPORT_GRAPH_TOOL_NAME = "inspect_import_graph"
 
@@ -33,34 +32,10 @@ class BoundaryRuleInput(_BoundaryRuleInput):
     """Wire shape of a boundary rule accepted by the Coding Tool."""
 
 
-class ImportGraphInspectionRuntime(Protocol):
-    """Structural runtime accepted by the direct and Capability Tool paths."""
-
-    def inspect(
-        self,
-        *,
-        workspace: str | Path,
-        root: str = ".",
-        package_prefix: str | None = None,
-        language: str = "auto",
-        granularity: str = "module",
-        imports: str = "eager",
-        query: str = "summary",
-        source: str | None = None,
-        target: str | None = None,
-        limit: int = 100,
-        excludes: list[str] | None = None,
-        boundary_rules: list[BoundaryRuleInput] | None = None,
-        refresh_cache: bool = False,
-        signal: object | None = None,
-    ) -> dict[str, object] | Awaitable[dict[str, object]]: ...
-
-
 @dataclass
 class ImportGraphToolRuntime(_LocalImportGraphInspection):
     """Keep one analyzer and its versioned per-file fact cache warm."""
 
-    analyzer: ImportGraphAnalyzer = field(default_factory=ImportGraphAnalyzer)
     _root_escape_message = "import graph root must stay within the coding workspace"
 
 

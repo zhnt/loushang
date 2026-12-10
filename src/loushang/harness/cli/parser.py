@@ -135,6 +135,27 @@ async def dispatch_root_command(
     return None
 
 
+def bind_early_root_command(
+    extract: Callable[[tuple[str, ...]], tuple[str, ...] | None],
+    run: Callable[..., Awaitable[int]],
+    *,
+    removed_option: Callable[[tuple[str, ...]], str | None],
+    management_requested: Callable[[tuple[str, ...]], bool],
+) -> Callable[..., Awaitable[int | None]]:
+    """Run an exact command early when CLI preflight has no prior claim."""
+    async def dispatch(argv: tuple[str, ...], *, stdout: TextIO, stderr: TextIO) -> int | None:
+        return await dispatch_root_command(
+            argv, ((extract, run, False, {}),), stdout=stdout, stderr=stderr,
+            defer=lambda values: (
+                removed_option(values) is not None
+                or package_mutation_option_requested(values)
+                or management_requested(values)
+            ),
+        )
+
+    return dispatch
+
+
 def root_option_requested(
     argv: Sequence[str], profile: CliProfile, options: Sequence[str]
 ) -> bool:

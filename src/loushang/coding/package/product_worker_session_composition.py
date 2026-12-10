@@ -16,9 +16,6 @@ from loushang.coding.composition.base_product import (
 )
 from loushang.coding.composition.provenance import CODING_COMPOSITION_STARTUP_TYPE
 from loushang.coding.session.manager import SessionManager
-from loushang.harness.package_product._worker_product_authority import (
-    bind_coding_worker_query_authorities,
-)
 from loushang.harness.session._worker_operator_query import (
     bind_coding_worker_operator_query,
 )
@@ -40,19 +37,14 @@ from .product_worker_receipt import CodingWorkerProductReceiptOwner
 from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 
 _RECEIPT_OWNERS = (CodingWorkerProductReceiptOwner, CodingWindowsWorkerProductReceiptOwner)
-_CODING_BASE_POLICY, _CODING_QUERY_AUTHORITY = bind_coding_worker_query_authorities(
-    base_type=CodingBaseProductCompilation,
-    receipt_owner_types=_RECEIPT_OWNERS,
-    profile=_CODING_WORKER_QUERY_PROFILE,
-)
-
 _WORKER_SESSION_INPUT_PREPARATION = WorkerSessionInputPreparation.for_coding_symbol_query(
     _CODING_WORKER_QUERY_PROFILE,
+    base_type=CodingBaseProductCompilation,
     receipt_owner_types=_RECEIPT_OWNERS,
-    capability_authority_type=_CODING_QUERY_AUTHORITY,
-    read_candidate=_CODING_BASE_POLICY._prepare_candidate,
-    base_policy_type=_CODING_BASE_POLICY,
-    bind_authority=_CODING_QUERY_AUTHORITY._bind_query_authority,
+)
+_CODING_BASE_POLICY = _WORKER_SESSION_INPUT_PREPARATION.base_policy_type
+_CODING_QUERY_AUTHORITY = (
+    _WORKER_SESSION_INPUT_PREPARATION.provider_type._provider_capability_authority_type
 )
 _WORKER_SESSION_COMPOSITION = _WORKER_SESSION_INPUT_PREPARATION.worker_composition
 prepare_coding_product_worker_session_inputs = _WORKER_SESSION_INPUT_PREPARATION.prepare

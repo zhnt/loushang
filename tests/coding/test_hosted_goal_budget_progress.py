@@ -193,9 +193,9 @@ def test_model_deadline_cancels_original_work_and_retry_only_settles(tmp_path, m
             assert len(result.observation.batches) == 1
             assert result.observation.batches[0].work.status in {"cancelled", "failed"}
             before = (invocation.model_deadline, invocation.deadline)
-            await client.retry_settlement(control, submitted.handle)
+            settled = await client.retry_settlement(control, submitted.handle)
             assert (invocation.model_deadline, invocation.deadline) == before
-            assert binding.port._setup.allowance.total_calls == 1
+            assert settled.observation.model_calls == 1
         finally:
             release.set()
             await app.close()

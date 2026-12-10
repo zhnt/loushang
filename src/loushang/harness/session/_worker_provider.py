@@ -73,6 +73,9 @@ from loushang.harness.worker.product_activation import (
 )
 
 if TYPE_CHECKING:
+    from loushang.harness.package_product._worker_product_authority import (
+        _WorkerBaseCompilationFacts,
+    )
     from loushang.harness.package_product.product_local_wheel_runtime import (
         PackageProductSelectedPluginManifestV1,
     )
@@ -911,21 +914,24 @@ class WorkerSessionInputPreparation:
         cls,
         profile: WorkerSymbolQueryProfile,
         *,
+        base_type: type[_WorkerBaseCompilationFacts],
         receipt_owner_types: tuple[type[object], ...],
-        capability_authority_type: type[_QueryAuthorityT],
-        read_candidate: Callable[..., CapabilityProviderCandidateEnvelope],
-        base_policy_type: type[_BasePolicyGuard],
-        bind_authority: Callable[..., _QueryAuthority],
     ) -> Self:
         """Bind one selected Worker contract for composition and native preparation."""
+        from loushang.harness.package_product._worker_product_authority import (
+            bind_coding_worker_query_authorities,
+        )
         from loushang.harness.session.product_composition_assembly import (
             _WorkerSessionComposition,
         )
 
+        base_policy_type, capability_authority_type = bind_coding_worker_query_authorities(
+            base_type=base_type, receipt_owner_types=receipt_owner_types, profile=profile,
+        )
         provider_type = bind_coding_worker_provider_host(
             receipt_owner_types=receipt_owner_types,
             capability_authority_type=capability_authority_type,
-            read_candidate=read_candidate,
+            read_candidate=base_policy_type._prepare_candidate,
         )
         return cls(
             worker_composition=_WorkerSessionComposition.for_symbol_query(
@@ -940,7 +946,7 @@ class WorkerSessionInputPreparation:
             provider_type=provider_type,
             base_policy_type=base_policy_type,
             invalid_inputs_message="Coding Worker Session composition inputs are invalid",
-            bind_authority=bind_authority,
+            bind_authority=capability_authority_type._bind_query_authority,
         )
 
     def bind_coding_ordinary(

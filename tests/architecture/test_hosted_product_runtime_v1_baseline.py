@@ -774,7 +774,7 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         }),
         "_method_config.py": ("_fixed_method", {"_FrozenMethodLoader", "_HostedFixedMethodSelection"}),
         "goal_review.py": ("_goal_commands", {"summarize_review"}),
-        "goal.py": ("session_control", {"_HostedGoalCloseout", "_HostedScopedGoalExecution", "project_private_goal_work"}),
+        "goal.py": ("session_control", {"_HostedScopedGoalExecution"}),
     }
     optional_work = {
         path
@@ -789,6 +789,9 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
             shared_work[path.name][0],
             *(f"{shared_work[path.name][0]}.{symbol}" for symbol in shared_work[path.name][1]),
         } | (
+            {"session_control", "session_control._HostedGoalSetup"}
+            if path.name == "_goal_config.py" else set()
+        ) | (
             {"_foreground_application", "_foreground_application._bind_hosted_execution_profile"}
             if path.name in {"method.py", "goal.py"} else set()
         )

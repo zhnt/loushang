@@ -150,7 +150,5 @@ ALIASES = {
     'loushang.coding.plugin_manager.owner_generations': 'loushang.harness.session.plugin_lifecycle._coding_owner_generations',
     'loushang.coding._plugin_owner_generations': 'loushang.harness.session.plugin_lifecycle._coding_owner_generations',
     'loushang.coding.adapters._goal_driver': 'loushang.harnesswork.integrations._calculator_verifier',
-    'loushang.coding.plugin_manager.cli': 'loushang.coding.plugin_manager.binding',
     'loushang.coding.package_product_worker_history_segments': 'loushang.harness.worker._segmented_history',
-    'loushang.coding.package_product_worker_windows_provisioning_journal': 'loushang.harness.worker._windows_provisioning_journal',
 }

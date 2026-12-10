@@ -407,6 +407,7 @@ def test_a0_1_has_only_the_reviewed_g8_through_g17_consumers() -> None:
             "_foreground_application": {"_bind_hosted_execution_profile"},
         },
         "hosted/_goal_config.py": {
+            "session_control": {"_HostedGoalSetup"},
             "_foreground_launch": {
                 "validate_foreground_goal_configuration",
                 "validate_foreground_goal_deadline",
@@ -418,7 +419,7 @@ def test_a0_1_has_only_the_reviewed_g8_through_g17_consumers() -> None:
         }},
         "hosted/_method_config.py": {"_fixed_method": {"_FrozenMethodLoader", "_HostedFixedMethodSelection"}},
         "hosted/goal.py": {
-            "session_control": {"_HostedGoalCloseout", "_HostedScopedGoalExecution", "project_private_goal_work"},
+            "session_control": {"_HostedScopedGoalExecution"},
             "_foreground_application": {"_bind_hosted_execution_profile"},
         },
         "resume/permission_confirmation.py": {"session_control": {

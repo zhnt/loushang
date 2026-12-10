@@ -469,13 +469,14 @@ class _StartupPhase:
 async def run_bound_screen_first_cli(
     argv: tuple[str, ...],
     *,
-    app: ScreenConversationApp,
-    binding: AgentCliApplicationBinding[ArgsT] | None,
-    host_binding: AgentCliSessionHostBinding[ArgsT, AgentCliApplicationState[ArgsT]] | None,
-    host_runners: AgentCliHostRunners | None,
+    make_app: Callable[[str], ScreenConversationApp],
     load_cli: Callable[[], Callable[..., Awaitable[int]]],
     load_tui: Callable[[], Callable[..., Awaitable[int]]],
+    project_root: Path,
     cwd: str | Path | None,
+    binding: AgentCliApplicationBinding[ArgsT] | None = None,
+    host_binding: AgentCliSessionHostBinding[ArgsT, AgentCliApplicationState[ArgsT]] | None = None,
+    host_runners: AgentCliHostRunners | None = None,
 ) -> int:
     """Prepare an existing entry binding or load the CLI after the first frame."""
     async def prepare(run_prepared: PreparedScreenCliRunner[ArgsT]) -> int:
@@ -488,7 +489,7 @@ async def run_bound_screen_first_cli(
         return await load_tui()(**kwargs)
 
     return await run_screen_first_agent_cli(
-        argv, app=app, prepare_cli=prepare, run_tui=run_tui,
+        argv, app=make_app(str(project_root)), prepare_cli=prepare, run_tui=run_tui,
         lifecycle=binding.host_lifecycle if binding else ProductHostLifecycle.resolve(),
         cwd=cwd,
     )

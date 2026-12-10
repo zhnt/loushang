@@ -3,13 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from pathlib import Path
-from typing import TextIO
+from functools import partial
 
 from loushang.coding.workspace.worktree import create_coding_git_workspace_manager
-from loushang.harness.cli.git_workspaces import (
-    GitWorkspaceManagerFactory as ManagerFactory,
-)
 from loushang.harness.cli.git_workspaces import (
     WorkspaceOutputFormat as WorkspaceOutputFormat,
 )
@@ -18,7 +14,6 @@ from loushang.harness.cli.git_workspaces import (
 )
 from loushang.harness.cli.parser import (
     CliCommandUsageError,
-    command_usage_parser,
     extract_root_command,
 )
 
@@ -30,28 +25,13 @@ class WorkspaceCliUsageError(CliCommandUsageError):
 def extract_workspace_argv(argv: Sequence[str]) -> tuple[str, ...] | None:
     return extract_root_command(argv, "workspace")
 
-
-async def run_coding_workspace_command(
-    argv: Sequence[str],
-    *,
-    stdin: TextIO,
-    stdout: TextIO,
-    stderr: TextIO,
-    cwd: str | Path | None = None,
-    manager_factory: ManagerFactory = create_coding_git_workspace_manager,
-) -> int:
-    return await run_git_workspace_command(
-        argv,
-        stdin=stdin,
-        stdout=stdout,
-        stderr=stderr,
-        cwd=cwd,
-        manager_factory=manager_factory,
-        parser=command_usage_parser(
-            program="loushang workspace", usage_error=WorkspaceCliUsageError,
-            description="Review and explicitly hand off retained Coding workspaces.",
-        ),
-    )
+run_coding_workspace_command = partial(
+    run_git_workspace_command,
+    usage_error=WorkspaceCliUsageError,
+    manager_factory=create_coding_git_workspace_manager,
+    program="loushang workspace",
+    description="Review and explicitly hand off retained Coding workspaces.",
+)
 
 
 __all__ = [

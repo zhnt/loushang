@@ -1,5 +1,79 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Hosted Goal、命令宿主与 Worker 查询交付候选
+
+本轮以合并后的 `463c571b4` 为批次基线。已推送候选 `ffe5e82e2`
+在 Coding 目录内有 16,152 行，目录外 Coding 归属仍计 775 行，合计
+16,927 行。较批次基线减少 343 行，较固定基线 `5d88cb405` 减少
+42,540 行，距 10,000 行剩 6,927 行。全系统生产 Python 净减 156 行。
+以下数字是各生产包的物理行净差，含生产入口接线和兼容声明。
+
+| 链路 | Coding | Harness | AppHost | HarnessWork | HarnessTUI | 系统 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 首轮合流 `d1afee531` | −113 | +32 | +18 | +13 | 0 | −50 |
+| Hosted Goal 配额、策略与投影 `0922f9cc5` | −10 | 0 | +27 | 0 | 0 | +17 |
+| CLI 冷分流到终端首帧 `067314e76` | −53 | +21 | 0 | 0 | +1 | −31 |
+| LSP 会话命令 `eda98c917` | −46 | +55 | 0 | 0 | 0 | +9 |
+| Workspace 和 LSP 独立 CLI `b4d56cc3f` | −38 | +12 | 0 | 0 | 0 | −26 |
+| Worker 查询与 Session 准备 `dfdf7dcc9` | −8 | +6 | 0 | 0 | 0 | −2 |
+| Multiagent 与 Workflow CLI `d252c99a1` | −75 | +2 | 0 | 0 | 0 | −73 |
+| 合计 | −343 | +128 | +45 | +13 | +1 | −156 |
+
+- 首轮合流把 Arch 检查与 Provider 解码、Plugin 前置扫描和终端状态、
+  Workspace 工具构造与注册、Repository Goal 冷读关停分别交给原组件。
+  旧的重复前置扫描和导出适配已退出。定向 53 项通过，
+  [独立 Quality](https://github.com/zhnt/loushang/actions/runs/48499250453)
+  通过的范围为 `d1afee531`。
+- Hosted Goal 从原公开入口进入 AppHost。AppHost 负责以产品输入建立
+  用量配额和工具策略、暂存 Goal 和独立评审，并负责私有投影与结清。
+  Coding 保留配置类型、可见步骤、评审选择和公开入口。迁前、迁后同组
+  各 20 项通过，定向架构 19 项通过。另有 7 项真实入口通过，覆盖工具、
+  验证、评审、失败重试、记录不可用和租约撤销。
+- 原 CLI 入口从 Harness 做冷 AppHost 分流，HarnessTUI 从产品工厂建立
+  首帧。普通、冷启动两路共用已有应用绑定。迁前、迁后各 99 项通过，
+  另有 3 项冷加载边界通过。Workspace 和 LSP 的独立命令把原 CLI 解析和
+  运行绑定到现有组件，沿用原命令文本、工具参数和退出码，迁前 10 项、
+  迁后加架构共 13 项通过。
+- `/lsp` 对原 Session 的状态读取和显式停止均走 Harness。Coding 保留
+  原命令名和禁用文案。迁前与迁后各 13 项通过，含 Plugin 注册、退役、
+  恢复和持有原资源重试。迁前、迁后各使用其工作树的 editable 安装。
+- Worker 查询与 Session 准备以同一个 Harness 工厂绑定原权限与准备。
+  准确候选上的查询持有和释放测试通过。独立
+  [Quality](https://github.com/zhnt/loushang/actions/runs/48498173283)
+  覆盖原提交 `dfdf7dcc9`。
+- Multiagent 的模型选用、会话创建和失败释放在 Harness CLI 执行，
+  Coding 提供角色、提示及产品构造输入。Workflow 直接绑定 Scenario CLI。
+  迁前、迁后各 18 项通过，另有 2 项 `--prompt-steps` 生产分流和定向
+  类型检查通过。
+
+组合候选的上一轮 AppHost 回归发现精确导入守卫缺少 `_HostedGoalSetup`
+一条边，`ffe5e82e2` 更新原守卫。原失败检查与 Collaboration 归属检查
+复跑通过。整批 [Quality 复验](https://github.com/zhnt/loushang/actions/runs/48506597858)
+仍在运行，P1–P4 的整项验收未完成。
+
+## Repository Goal 托管装配与历史证据
+
+以合并后的 `463c571b4` 为批次基线。原 Hosted 入口保留任务准入、产品
+Goal 类型、评审策略和公开投影。AppHost 的 `_HostedScopedGoalExecution`
+从这些输入构造待挂载的 Goal 和评审绑定，随后沿同一执行守卫、原 Session
+和结清路径运行。独立的 Repository Goal 冷读仍从原入口打开原记录，Reader
+的打开、关闭及保留原 Owner 供重试由 HarnessWork Planning 一处负责。
+规划重放复用原 Work 投影、失败识别及评审证据校验。
+
+提交 `2da4f0ce4` 使 Coding 净减 22 行、HarnessWork 增 13 行、
+AppHost 增 18 行，生产 Python 净增 9 行。候选 Coding 归属 17,248 行。
+冻结 Goal 契约与定向架构检查 12 项通过。
+
+提交 `bbd4dba67` 退役两条无调用方的 Plugin CLI 和 Windows Worker
+provisioning 旧导入。检查了仓库源码、文档和冻结记录，并确认原 owner 的
+规范导入正常。本批候选 Coding 归属降至 17,246 行，生产 Python 净增 7 行。
+
+冷读保留原 Reader 并重试关闭的测试与规划重放检查共 3 项通过，
+迁移涉及的 4 个源文件定向类型检查通过。独立 main 的原生产入口
+捕获到完整 verifier stderr，确认受保护测试子进程触发任务原有的
+20 秒时限。同配置候选捕获到同样的超时与退出码。候选关闭第三方 pytest
+插件自动加载时，同一用例在原时限内通过。这个诊断配置与 PR 检查分别记录。
+
 ## Transcript 摘要文件证据与 Resource Catalog 准入
 
 提交 `c84fe65dc`、`3a408f67b` 将工作区文件证据配置交给 Harness Transcript。
