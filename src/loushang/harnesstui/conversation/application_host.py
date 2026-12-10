@@ -281,7 +281,7 @@ class _ScreenSdkPreparation:
     closing this visible waiter remains synchronous and never joins that Task.
     """
 
-    _sdk_preparation_task_name: ClassVar[str]
+    _sdk_preparation_task_name: str
     _selection_failure_event: ClassVar[str]
     _load_failure_event: ClassVar[str]
 

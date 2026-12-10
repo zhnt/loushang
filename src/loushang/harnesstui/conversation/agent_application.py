@@ -271,7 +271,7 @@ class AgentScreenControls(Generic[SurfaceT]):
     sdk_preparation: _ScreenSdkPreparation
 
 
-class _AgentScreenSdkPreparation(_ScreenSdkPreparation):
+class AgentScreenSdkPreparation(_ScreenSdkPreparation):
     """Join the current Agent session to the screen's after-ready SDK waiter."""
 
     _selection_failure_event = "sdk_warmup.selection_failed"
@@ -279,15 +279,22 @@ class _AgentScreenSdkPreparation(_ScreenSdkPreparation):
 
     def __init__(
         self, *, app: ScreenConversationApp, session_provider: Callable[[], object],
+        task_name: str, record_failure: Callable[[str, Exception], None],
     ) -> None:
         super().__init__(app=app)
         self.session_provider = session_provider
+        self._sdk_preparation_task_name = task_name
+        self._record_failure = record_failure
 
     @classmethod
     def attach(
         cls, *, app: ScreenConversationApp, session_provider: Callable[[], object],
+        task_name: str, record_failure: Callable[[str, Exception], None],
     ) -> Self:
-        warmup = cls(app=app, session_provider=session_provider)
+        warmup = cls(
+            app=app, session_provider=session_provider, task_name=task_name,
+            record_failure=record_failure,
+        )
         app.on_session_ready = warmup.after_ready
         return warmup
 
@@ -299,6 +306,9 @@ class _AgentScreenSdkPreparation(_ScreenSdkPreparation):
 
     def _load_sdk_preparation(self, api: str) -> Awaitable[object]:
         return load_sdk_symbols(api)
+
+    def _record_sdk_preparation_failure(self, event: str, error: Exception) -> None:
+        self._record_failure(event, error)
 
 
 class _ContinuityReferenceSource(Protocol):
