@@ -6,9 +6,6 @@ in a parallel Session index. Candidate tokens never supply filesystem paths.
 
 from __future__ import annotations
 
-import threading
-from pathlib import Path
-
 from loushang.apphost import SessionCandidateMode as SessionCandidateMode
 from loushang.apphost import SessionCandidateRefV1 as SessionCandidateRefV1
 from loushang.apphost import SessionIdentityEnvelopeV1 as SessionIdentityEnvelopeV1
@@ -28,15 +25,14 @@ from loushang.apphost.integrations._coding_hosted_history import (
     _CodingHostedHistoryCatalog,
 )
 from loushang.apphost.integrations._coding_hosted_identity import (
-    _HOSTED_IDENTITY,
+    _METADATA_KEY as _METADATA_KEY,
+)
+from loushang.apphost.integrations._coding_hosted_identity import (
     CODING_HOSTED_COMPATIBILITY_ID,
     CodingHostedCatalogError,
     CodingHostedScopeV1,
     _Record,
     _session_path,
-)
-from loushang.apphost.integrations._coding_hosted_identity import (
-    _METADATA_KEY as _METADATA_KEY,
 )
 from loushang.apphost.integrations._coding_hosted_identity import (
     _hosted_session_path as _hosted_session_path,
@@ -65,9 +61,7 @@ from loushang.harness.transcript import (
 )
 from loushang.harnesswork.integrations.goal_store import is_goal_journal_filename
 
-_MAX_CANDIDATES = 256
 _MAX_TRANSCRIPT_BYTES = _HOSTED_HISTORY.max_bytes
-_DISCOVERY_BYTES = 32 * 1024 * 1024
 
 _HOSTED_FACTORY = CODING_SESSION_TRANSCRIPT_FACTORY._for_layout(
     session_file_factory=_session_path,
@@ -100,9 +94,6 @@ class CodingHostedSessionCatalogV1(
 ):
     """Canonical create/resume owner over exact injected transcript directories."""
 
-    _hosted_identity = _HOSTED_IDENTITY
-    _hosted_record_type = _Record
-    _scope_type = CodingHostedScopeV1
     _legacy_transcript_factory = _HOSTED_FACTORY
     _legacy_transcript_type = _HostedTranscript
     _owned_transcript_type = _OwnedHostedTranscript
@@ -114,16 +105,6 @@ class CodingHostedSessionCatalogV1(
     )
 
     _candidate_name_excluded = staticmethod(is_goal_journal_filename)
-    _catalog_candidate_limit = _MAX_CANDIDATES
-    _catalog_discovery_budget = _DISCOVERY_BYTES
-
-    def __init__(self, scopes: tuple[CodingHostedScopeV1, ...], *, owned_transcripts: bool = False,
-                 store_state_root: Path | None = None, store_root_observed: threading.Event | None = None) -> None:
-        self._initialize_catalog(
-            scopes,
-            owned_transcripts=owned_transcripts, store_state_root=store_state_root,
-            store_root_observed=store_root_observed,
-        )
 
 
 class _NativeResumeCatalog(CodingHostedSessionCatalogV1):
