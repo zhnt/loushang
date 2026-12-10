@@ -1030,6 +1030,11 @@ def test_standard_session_command_pack_is_neutral_and_adopted() -> None:
 
 
 def test_session_facade_is_neutral_and_adopted() -> None:
+    from loushang.coding.adapters.harnesswork import create_coding_work_runtime
+    from loushang.harnesswork.integrations.agent_session import (
+        _create_profiled_agent_session_work_runtime,
+    )
+
     facade_source = Path("src/loushang/harness/session/facade.py").read_text(
         encoding="utf-8"
     )
@@ -1043,9 +1048,6 @@ def test_session_facade_is_neutral_and_adopted() -> None:
         encoding="utf-8"
     )
     coding_source = Path("src/loushang/coding/session/agent_session.py").read_text(
-        encoding="utf-8"
-    )
-    channel_source = Path("src/loushang/coding/adapters/harnesswork.py").read_text(
         encoding="utf-8"
     )
     rpc_source = _read_python_package(Path("src/loushang/harness/host/rpc"))
@@ -1074,7 +1076,7 @@ def test_session_facade_is_neutral_and_adopted() -> None:
     assert "SessionResourcePort" in facade_source
     assert "def session_control" not in coding_source
     assert "def session_control" in facade_source
-    assert "SessionWorkRuntime" in channel_source
+    assert create_coding_work_runtime.func is _create_profiled_agent_session_work_runtime
     assert "require_active_session_control" in facade_source
     assert "SessionOperationRuntime" in rpc_source
     assert "_require_session_control" not in rpc_source
@@ -1153,6 +1155,9 @@ def test_session_inspection_projection_is_harness_owned() -> None:
 
 
 def test_session_rpc_operations_are_neutral_and_adopted() -> None:
+    from loushang.channel.adapters.harnesswork import _run_profiled_session_work_channel
+    from loushang.coding.adapters.harnesswork import run_coding_work_channel
+
     operations_source = Path("src/loushang/harness/session/operations.py").read_text(
         encoding="utf-8"
     )
@@ -1160,9 +1165,6 @@ def test_session_rpc_operations_are_neutral_and_adopted() -> None:
         encoding="utf-8"
     )
     rpc_source = _read_python_package(Path("src/loushang/harness/host/rpc"))
-    channel_adapter_source = Path(
-        "src/loushang/coding/adapters/harnesswork.py"
-    ).read_text(encoding="utf-8")
     boundary = Path(
         "docs/internals/architecture/harness/session-rpc-operations-boundary.md"
     ).read_text(encoding="utf-8")
@@ -1178,7 +1180,7 @@ def test_session_rpc_operations_are_neutral_and_adopted() -> None:
     assert "await self._operations.compact" in rpc_source
     assert "SessionOperationAvailability" in operations_source
     assert "SessionOperationRuntime" in rpc_source
-    assert "SessionWorkRuntime" in channel_adapter_source
+    assert run_coding_work_channel.func is _run_profiled_session_work_channel
     assert "capability-grouped" in boundary
     assert "Harness and Work never import Channel" in boundary
     assert "harness.host.rpc" in boundary
