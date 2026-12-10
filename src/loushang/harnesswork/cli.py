@@ -20,7 +20,7 @@ if TYPE_CHECKING:
         CliPhaseResult,
         CliSessionContext,
     )
-    from loushang.harness.cli.turns import CliDomainPreparedTurn
+    from loushang.method import MethodDomainProfile
 
 
 class WorkLogInspectionError(RuntimeError):
@@ -35,19 +35,33 @@ def prepare_work_cli_session_input(
         _OperationArgsT, AgentCliApplicationState[_OperationArgsT], object, object
     ],
     *,
-    prepare_turns: Callable[[str], Sequence[CliDomainPreparedTurn]],
+    method_profile: MethodDomainProfile,
     format_error: Callable[[BaseException], str],
     format_preparation_error: Callable[[BaseException], str],
 ) -> CliPhaseResult[PreparedAgentCliHostInput]:
-    """Project product-prepared turns for both the CLI and Session Work hosts."""
+    """Resolve a Method from CLI/settings and prepare both CLI and Session Work turns."""
     from loushang.harness.cli.agent_host import prepare_agent_cli_session_input
     from loushang.harnesswork.integrations.session import (
         project_prepared_session_work_turns,
     )
+    from loushang.method import (
+        MethodDomainRequest,
+        MethodDomainRuntime,
+        resolve_method_policy,
+    )
+
+    cwd = context.bootstrap.project_root
+    domain = MethodDomainRuntime(profile=method_profile, cwd=cwd)
 
     return prepare_agent_cli_session_input(
         context,
-        prepare_turns=prepare_turns,
+        prepare_turns=lambda text: domain.prepare_turns(MethodDomainRequest(
+            text, cwd, method_policy=resolve_method_policy(
+                explicit_method=context.args.method,
+                disabled=context.args.no_method,
+                settings_manager=context.state.settings_manager,
+            ),
+        )),
         project_plan_turns=lambda turns, images, follow_up: project_prepared_session_work_turns(
             turns, images=images, follow_up_messages=follow_up,
         ),
