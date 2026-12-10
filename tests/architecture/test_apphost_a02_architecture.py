@@ -198,6 +198,7 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
             execution_work + ".unavailable_goal_recovery",
         },
         "_goal_config.py": {
+            execution_work + "._HostedGoalSetup",
             "loushang.apphost.integrations._foreground_launch.validate_foreground_goal_configuration",
             "loushang.apphost.integrations._foreground_launch.validate_foreground_goal_deadline",
             "loushang.apphost.integrations._foreground_launch.validate_foreground_goal_roots",
