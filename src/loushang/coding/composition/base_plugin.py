@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -57,7 +58,7 @@ _OWNER_SPECS: tuple[tuple[str, OwnerContributionKind, str], ...] = (
 )
 
 
-_BASE_PLUGIN = ProductBasePluginPolicy(
+_BASE_PLUGIN: ProductBasePluginPolicy = ProductBasePluginPolicy(
     product_id=CODING_PRODUCT_ID,
     product_label="Coding",
     plugin_id=_PLUGIN_ID,
@@ -83,7 +84,7 @@ _BASE_PLUGIN = ProductBasePluginPolicy(
     selected_store_revision_namespace="coding-base-plc9b-v1",
 )
 
-_owner_bindings = _BASE_PLUGIN.bind_owners
+_owner_bindings: Callable[[Collection[str]], tuple[ProductContributionOwnerBinding, ...]] = _BASE_PLUGIN.bind_owners
 
 
 class _BaseContributions(BasePluginContributionSelection):
@@ -221,7 +222,7 @@ prepare_managed_coding_base_plugin_assembly = partial(
 prepare_coding_base_plugin_session = CodingBasePluginSessionPreparation.prepare
 
 
-prepare_coding_base_product_plan = partial(
+prepare_coding_base_product_plan: partial = partial(
     _BASE_PLUGIN.compile_store_plan,
     contribution_type=_BaseContributions,
     untrusted=partial(
