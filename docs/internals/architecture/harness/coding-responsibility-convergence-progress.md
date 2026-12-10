@@ -1,5 +1,16 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Hosted 模型服务
+
+Hosted Session 启动与 AppHost Catalog 的模型发现直接使用同一现有
+Coding workspace services 工厂。AppHost 继续拥有目录准入和发现响应，
+Harness 执行模型解析。删除无独立消费者的 `coding.hosted.models`。
+原启动入口及测试注入名称保持。
+
+迁前迁后同组各 12 项通过，覆盖本地发现、恢复准入和模型分支。其余
+8 项未在本次定向对照内运行。相对 `876ba5f9d`，Coding 与生产 Python
+均净减 19 行，Harness 和 AppHost 的生产行数持平。
+
 ## 离线作者证明的会话回收
 
 Extension 和 Plugin Wheel 的离线证明都使用 Harness 的同一个 Session
