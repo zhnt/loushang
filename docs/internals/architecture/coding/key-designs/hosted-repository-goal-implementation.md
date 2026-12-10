@@ -6,7 +6,7 @@
 
 ## 已实现的协作
 
-服务器通过 `loushang.coding.hosted_goal_application` 的 `CodingHostedRepositoryGoalV1` 和 `create_coding_repository_goal_application` 显式选择冻结仓库任务。配置包含 workspace、data_root、manifest、expected_sha256、reviewer_id 和异步 reviewer，以及只能收紧的调用、输出和截止额度。任务必须声明原 closeout 预算；没有把本地缺省20/8变成托管默认值。
+服务器通过 `loushang.coding.hosted.goal_application` 的 `CodingHostedRepositoryGoalV1` 和 `create_coding_repository_goal_application` 显式选择冻结仓库任务。配置包含 workspace、data_root、manifest、expected_sha256、reviewer_id 和异步 reviewer，以及只能收紧的调用、输出和截止额度。任务必须声明原 closeout 预算；没有把本地缺省20/8变成托管默认值。
 
 SDK仍通过原 `scope.goal_client` 查询 capability、start(submission_id)、wait/query/interrupt/retry_settlement；capability.profile 为 `repository-closeout`。普通提示、steer/follow-up不成为第二条任务驱动路径。
 
