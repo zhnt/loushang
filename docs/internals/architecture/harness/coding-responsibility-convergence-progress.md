@@ -1,5 +1,17 @@
 # COD-RESP-GOAL-002 执行记录
 
+## CLI Session host 接线与旧模块路径
+
+提交 `757f3ced7`、`67e92782b`、`5d3653274` 让现有 Harness Agent CLI host
+在预检通过后接好应用、终端流、会话 runner 和预备界面。Coding 提供
+命令、Method 和产品输入。保留原 `--version` 冷启动和中断路径，定向
+会话 host、架构和冷加载检查共 17 项通过。
+
+提交 `8ba8c515a` 删除 17 条无仓库调用方、文档和冻结记录引用的扁平导入，
+并逐项核对规范路径可解析。相对 `da37af04a`，Coding 净减 11 行，
+Harness 增 34 行，全系统生产 Python 增 23 行。候选 Coding 归属
+17,317 行，较已合并 `c866a3d64` 减 470 行，距 10,000 行还差 7,317 行。
+
 ## 终端会话启动归 HarnessTUI，Hosted 旧导入退役
 
 提交 `5e302f1d4` 让 Coding CLI 的现有 `run_coding_tui` 入口直连
