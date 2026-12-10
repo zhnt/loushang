@@ -119,6 +119,19 @@ Windows opt-in 和 receipt 使用现有 Worker History 日志与 Package Product
 `a03707f53` 的 Coding 减少 299 行，生产 Python 净减 241 行。
 候选归属 16,628 行，距 10,000 行尚有 6,628 行。
 
+## first-B 快照与旧 Skill 准入的历史导入退役
+
+first-B 快照与旧 Skill 集合准入继续使用原 Package Product owner。
+测试改为从现行 Product runtime 取得 bootstrap 与 cutover，并直接调用
+Harness 的准入操作。两个组件路径与对应扁平路径已退役。三个现行 Python
+身份通过 pickle 往返，旧路径保存的 pickle 会受影响。磁盘记录和
+切换命令沿用原合同。迁后全部改动的测试模块收集了 712 项，
+另有 1 项按标记排除。
+
+本片 Coding −33、Harness −13，生产 Python 净减 46 行。累计较
+`a03707f53` 的候选 Coding 减少 332 行，生产 Python 净减 287 行。
+候选归属 16,595 行，距 10,000 行尚有 6,595 行。
+
 ## Hosted Goal、命令宿主与 Worker 查询交付候选
 
 本轮以合并后的 `463c571b4` 为批次基线。已推送候选 `ffe5e82e2`
