@@ -1,5 +1,14 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Coding Session 和包清单共用 Harness 默认库存
+
+提交 `6dabf2751` 移除不影响库存的 Coding profile 转发和测试专用列表
+入口。生产 `AgentSession` 使用原 `PackageCatalogBuilder` 默认摘要。
+过滤、已安装状态、清单错误和版本冲突仍由既有目录与投影组件处理。
+Coding 与全系统生产 Python 均净减 36 行，Harness 无增量。
+候选 Coding 归属 17,443 行。独立 main 的生产 Session 与目录投影
+13 项通过，迁后同组及架构共 14 项通过。
+
 ## 已选 Package revision 只走 Store 捕获组件
 
 提交 `d8fb0d29c` 删除无生产调用的两个 Coding revision 开启入口
