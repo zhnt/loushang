@@ -29,13 +29,10 @@ from tests.coding._worker_registered_identity import (
     original_registered_module,
 )
 
-MODULES = {
-    **dict.fromkeys(LEGACY_REGISTERED_EXPORTS, recovery),
-    "loushang.coding.package_product_worker_registered_c5_settlement": settlement,
-    "loushang.coding.package_product_worker_crash_c5_settlement": crash,
-    "loushang.coding.package_product_worker_cleanup_evidence": cleanup,
-    "loushang.coding.package_product_worker_activation_state": activation,
-}
+MODULES = (
+    *((name, recovery, exports) for name, exports in LEGACY_REGISTERED_EXPORTS.items()),
+    *((module.__name__, module, module.__all__) for module in (settlement, crash, cleanup, activation)),
+)
 CASES = (
     "api",
     "errors",
@@ -129,10 +126,9 @@ def signature(member):
 
 def reflect():
     result = {}
-    for module_name, original in _FIXED["observations"]["api"]["value"].items():
-        module = MODULES[module_name]
+    for module_name, module, exports in MODULES:
         entries = {}
-        for name in original:
+        for name in exports:
             value = getattr(module, name)
             if not inspect.isclass(value):
                 entries[name] = signature(value)
