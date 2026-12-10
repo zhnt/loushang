@@ -8,6 +8,7 @@ import os
 import shutil
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 from typing import Generic, Literal, Protocol, TypeVar
 
@@ -66,22 +67,6 @@ class _BuildSessionConfiguration(Protocol[_DefinitionContra, _ConfigurationCo]):
         self, *, workspace_root: str | Path, definitions: Iterable[_DefinitionContra],
         baseline_environment: Mapping[str, str],
     ) -> _ConfigurationCo: ...
-
-
-class _AdmissionRecord(Protocol):
-    @property
-    def definition_id(self) -> str: ...
-    @property
-    def source(self) -> str: ...
-    @property
-    def state(self) -> LspAdmissionState: ...
-    @property
-    def detail(self) -> str: ...
-    @property
-    def executable(self) -> str | None: ...
-
-
-_RecordT = TypeVar("_RecordT", bound=_AdmissionRecord)
 
 
 class _DiscoverWorkspaceCatalog(Protocol[_DefinitionContra, _CatalogCo]):
@@ -252,140 +237,177 @@ class _Declaration(Generic[_DefinitionT]):
     error: str | None = None
 
 
-def discover_language_server_catalog(
-    *,
-    workspace_root: str | Path,
-    baseline_environment: Mapping[str, str],
-    definition_type: type[_DefinitionT],
-    make_record: Callable[[str, str, LspAdmissionState, str, str | None], _RecordT],
-    product_defaults: Callable[[], tuple[_DefinitionT, ...]],
-    default_global_config: Callable[[], Path],
-    default_project_config: Callable[[Path], Path],
-    project_rejection: Callable[[_DefinitionT, _DefinitionT | None], str | None],
-    disabled_detail: str,
-    explicit_definitions: Iterable[_DefinitionT],
-    global_config_path: ConfigPath,
-    project_config_path: ConfigPath,
-    executable_resolver: ExecutableResolver | None,
-    include_product_defaults: bool,
-) -> tuple[str, tuple[_DefinitionT, ...], tuple[_RecordT, ...]]:
-    """Build one catalog without launching or communicating with any server."""
+@dataclass(frozen=True, slots=True)
+class LanguageServerDiscoveryProfile:
+    """Product inputs for the same discovery used by reports and Sessions."""
 
-    root = Path(workspace_root).expanduser().resolve()
-    declarations: list[_Declaration[_DefinitionT]] = []
-    if include_product_defaults:
+    product_defaults: Callable[[], tuple[LspServerDefinition, ...]]
+    default_global_config: Callable[[], Path]
+    default_project_config: Callable[[str | Path], Path]
+    command_rejection: str
+    environment_rejection: str
+    disabled_detail: str
+
+    def config_paths(
+        self, settings_manager: object | None, *, workspace_root: str | Path,
+    ) -> tuple[ConfigPath, ConfigPath]:
+        return language_server_config_paths(
+            settings_manager,
+            default_project=lambda: self.default_project_config(workspace_root),
+        )
+
+    def discover(
+        self,
+        *,
+        workspace_root: str | Path,
+        baseline_environment: Mapping[str, str],
+        explicit_definitions: Iterable[LspServerDefinition] = (),
+        global_config_path: ConfigPath = None,
+        project_config_path: ConfigPath = None,
+        executable_resolver: ExecutableResolver | None = None,
+        include_product_defaults: bool = True,
+    ) -> LspCatalogSnapshot:
+        """Build one catalog without launching or communicating with a server."""
+        root = Path(workspace_root).expanduser().resolve()
+        declarations: list[_Declaration[LspServerDefinition]] = []
+        if include_product_defaults:
+            declarations.extend(
+                _Declaration(item.id, item.source, item)
+                for item in self.product_defaults()
+            )
+        user_declarations = _load_optional_config(
+            global_config_path,
+            default=self.default_global_config(),
+            source="user-config",
+            definition_type=LspServerDefinition,
+        )
+        project_declarations = _load_optional_config(
+            project_config_path,
+            default=self.default_project_config(root),
+            source="project-config",
+            definition_type=LspServerDefinition,
+        )
+        declarations.extend(user_declarations)
         declarations.extend(
-            _Declaration(item.id, item.source, item)
-            for item in product_defaults()
-        )
-    user_declarations = _load_optional_config(
-        global_config_path,
-        default=default_global_config(),
-        source="user-config",
-        definition_type=definition_type,
-    )
-    project_declarations = _load_optional_config(
-        project_config_path,
-        default=default_project_config(root),
-        source="project-config",
-        definition_type=definition_type,
-    )
-    declarations.extend(user_declarations)
-    declarations.extend(
-        _admit_project_declarations(
-            project_declarations,
-            user_declarations=user_declarations,
-            defaults=product_defaults(),
-            project_rejection=project_rejection,
-        )
-    )
-    declarations.extend(
-        _Declaration(item.id, "session", item) for item in explicit_definitions
-    )
-
-    # Later sources have higher precedence. A disabled higher-precedence
-    # declaration intentionally masks the same lower-precedence definition.
-    selected: dict[str, _Declaration[_DefinitionT]] = {}
-    malformed: list[_Declaration[_DefinitionT]] = []
-    for declaration in declarations:
-        if declaration.error is not None and declaration.definition_id.startswith("<"):
-            malformed.append(declaration)
-            continue
-        selected[declaration.definition_id] = declaration
-
-    resolve = executable_resolver or _resolve_executable
-    admitted: list[_DefinitionT] = []
-    records: list[_RecordT] = []
-    for declaration in (*malformed, *(selected[key] for key in sorted(selected))):
-        if declaration.error is not None:
-            records.append(
-                make_record(declaration.definition_id, declaration.source, "rejected", declaration.error, None)
+            _admit_project_declarations(
+                project_declarations,
+                user_declarations=user_declarations,
+                defaults=self.product_defaults(),
+                project_rejection=partial(
+                    reject_untrusted_project_server,
+                    command_rejection=self.command_rejection,
+                    environment_rejection=self.environment_rejection,
+                ),
             )
-            continue
-        if not declaration.enabled:
-            records.append(
-                make_record(declaration.definition_id, declaration.source, "disabled", disabled_detail, None)
-            )
-            continue
-        definition = declaration.definition
-        assert definition is not None
-        # Public SDK definitions are already-admitted session declarations. The
-        # production config/default paths are resolved here before publication.
-        effective_environment = dict(baseline_environment)
-        effective_environment.update(definition.environment)
-        executable = (
-            definition.command[0]
-            if declaration.source == "session"
-            else resolve(definition.command[0], effective_environment)
         )
-        if executable is None:
-            records.append(
-                make_record(
-                    definition.id, declaration.source, "unavailable",
-                    f"executable not found: {definition.command[0]}", None,
+        declarations.extend(
+            _Declaration(item.id, "session", item) for item in explicit_definitions
+        )
+
+        # Later sources have higher precedence. A disabled higher-precedence
+        # declaration intentionally masks the same lower-precedence definition.
+        selected: dict[str, _Declaration[LspServerDefinition]] = {}
+        malformed: list[_Declaration[LspServerDefinition]] = []
+        for declaration in declarations:
+            if declaration.error is not None and declaration.definition_id.startswith("<"):
+                malformed.append(declaration)
+                continue
+            selected[declaration.definition_id] = declaration
+
+        resolve = executable_resolver or _resolve_executable
+        admitted: list[LspServerDefinition] = []
+        records: list[LspAdmissionRecord] = []
+        for declaration in (*malformed, *(selected[key] for key in sorted(selected))):
+            if declaration.error is not None:
+                records.append(
+                    LspAdmissionRecord(declaration.definition_id, declaration.source, "rejected", declaration.error, None)
+                )
+                continue
+            if not declaration.enabled:
+                records.append(
+                    LspAdmissionRecord(declaration.definition_id, declaration.source, "disabled", self.disabled_detail, None)
+                )
+                continue
+            definition = declaration.definition
+            assert definition is not None
+            # Public SDK definitions are already-admitted session declarations. The
+            # production config/default paths are resolved here before publication.
+            effective_environment = dict(baseline_environment)
+            effective_environment.update(definition.environment)
+            executable = (
+                definition.command[0]
+                if declaration.source == "session"
+                else resolve(definition.command[0], effective_environment)
+            )
+            if executable is None:
+                records.append(
+                    LspAdmissionRecord(
+                        definition.id, declaration.source, "unavailable",
+                        f"executable not found: {definition.command[0]}", None,
+                    )
+                )
+                continue
+            admitted_definition = (
+                definition
+                if declaration.source == "session"
+                else replace(
+                    definition,
+                    command=(executable, *definition.command[1:]),
                 )
             )
-            continue
-        admitted_definition = (
-            definition
-            if declaration.source == "session"
-            else replace(
-                definition,
-                command=(executable, *definition.command[1:]),
+            admitted.append(admitted_definition)
+            records.append(
+                LspAdmissionRecord(
+                    definition.id, declaration.source, "admitted",
+                    "definition validated and executable is available", executable,
+                )
             )
-        )
-        admitted.append(admitted_definition)
-        records.append(
-            make_record(
-                definition.id, declaration.source, "admitted",
-                "definition validated and executable is available", executable,
-            )
-        )
 
-    definitions = tuple(sorted(admitted, key=lambda item: item.id))
-    generation_input = json.dumps(
-        {
-            "definitions": [
-                encode_lsp_server_definition(definition, definition_type=definition_type)
-                for definition in definitions
-            ],
-            "records": [
-                {
-                    "id": item.definition_id,
-                    "source": item.source,
-                    "state": item.state,
-                    "detail": item.detail,
-                    "executable": item.executable,
-                }
-                for item in records
-            ],
-        },
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-    ).encode("utf-8")
-    generation = hashlib.sha256(generation_input).hexdigest()[:12]
-    return generation, definitions, tuple(records)
+        definitions = tuple(sorted(admitted, key=lambda item: item.id))
+        generation_input = json.dumps(
+            {
+                "definitions": [
+                    encode_lsp_server_definition(definition, definition_type=LspServerDefinition)
+                    for definition in definitions
+                ],
+                "records": [
+                    {
+                        "id": item.definition_id,
+                        "source": item.source,
+                        "state": item.state,
+                        "detail": item.detail,
+                        "executable": item.executable,
+                    }
+                    for item in records
+                ],
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        generation = hashlib.sha256(generation_input).hexdigest()[:12]
+        return LspCatalogSnapshot(generation, definitions, tuple(records))
+
+
+    def bind(
+        self,
+        *,
+        workspace: Callable[[], str | Path],
+        settings_manager: object | None,
+        baseline_environment: Mapping[str, str] | None = None,
+        explicit_definitions: Iterable[LspServerDefinition] = (),
+        snapshot_config_paths: bool = False,
+    ) -> WorkspaceLanguageServerDiscovery[LspServerDefinition, LspCatalogSnapshot]:
+        return WorkspaceLanguageServerDiscovery(
+            workspace=workspace,
+            settings_manager=settings_manager,
+            read_config_paths=self.config_paths,
+            discover=self.discover,
+            default_environment=default_language_server_environment,
+            baseline_environment=baseline_environment,
+            explicit_definitions=explicit_definitions,
+            snapshot_config_paths=snapshot_config_paths,
+        )
 
 
 def _load_config(
