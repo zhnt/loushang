@@ -18,8 +18,8 @@
 Scoped 发布流程准备客户端作用域。Coding 继续提供工作区准入、提示词
 和工具清单。公开入口和关闭责任沿用原接口。
 
-迁前 38 项通过。源码 `34e010036` 的 Ruff 和四文件 mypy 通过，
-迁后同组回归仍在运行。Coding 净变动 0 行，AppHost 增 22 行，
+迁前、迁后同组各 38 项通过。源码 `34e010036` 的 Ruff 和四文件
+mypy 通过。Coding 净变动 0 行，AppHost 增 22 行，
 HarnessWork 增 1 行类型声明，生产 Python 净增 23 行。
 
 ## Worker 查询与回合 Tool
