@@ -1,5 +1,24 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Hosted 用户选择与 Windows Worker 崩溃恢复入口退役
+
+Hosted Session 已直接向 AppHost 的 `integrations.user_choice` 借用用户选择
+和 transcript 恢复。删除两条旧 Python 导入，保留 `coding.user_choice/v1`
+结果标签与原日志标识。旧版定向组 45 项通过、1 项跳过；新版 44 项通过、
+1 项跳过，另外 1 项 GUI 首回复等待在 5 秒到时。该节点在两版串行单测均通过。
+
+Windows Worker 崩溃恢复、清理审阅、租约修复和原生结清四组旧导入退出。
+现有原生测试直接调用 Harness `package_product._coding_windows_worker_retirement`，
+覆盖的锁顺序、恢复和日志格式沿用原生产实现。现有本地定向组 13 项通过。
+退役路径也撤销了对应的 Python pickle 模块身份。Windows 原生证据由现有远端
+Quality 验证 `f42e0863a`，这部分尚未计入已合并交付。
+
+相对 `aa7b23846`，Coding 减少 14 行、AppHost 减少 6 行、Harness 减少
+14 行，生产源码净减 34 行，移除的代码均为导入和身份适配。累计相对
+`a03707f53`，Coding 减少 555 行、Harness 减少 153 行、AppHost 增加 19 行、
+HarnessTUI 增加 115 行，生产源码净减 574 行。候选 Coding 目录 15,597 行，
+目录外归属 775 行，合计 16,372 行，距 10,000 行还有 6,372 行。
+
 ## Worker Package 专用导入门面退出
 
 POSIX 启动门禁、恢复、opt-in、Payload 修复及 Windows Payload、恢复
