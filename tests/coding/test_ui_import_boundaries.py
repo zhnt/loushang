@@ -1111,7 +1111,9 @@ def test_shared_catalog_interactions_do_not_own_coding_policy_or_copy() -> None:
             "src/loushang/harnesstui/conversation/agent_application.py",
         )
     )
-    coding = command_adapter + model_adapter
+    model_binding = Path("src/loushang/harnesstui/selection/binding.py").read_text(
+        encoding="utf-8"
+    )
 
     for token in (
         "loushang.coding",
@@ -1124,11 +1126,15 @@ def test_shared_catalog_interactions_do_not_own_coding_policy_or_copy() -> None:
         assert token not in shared
 
     for token in (
-        "apply_model_selection",
+        "apply_session_model_preference",
         "persistence_warning_message",
         "settings_manager",
     ):
-        assert token in coding
+        assert token in model_binding
+        assert token not in model_adapter
+    assert "loushang.coding" not in model_binding
+    assert "select_session_model_preference as select_available_model" in model_adapter
+    assert command_adapter.count("select_session_model_preference as select_available_model") == 2
     assert "ConversationCommandCatalog" in command_catalog
     assert "ConversationCommandCatalog" in agent_bindings
     assert "ConversationCommandCatalog" not in command_adapter
@@ -1213,8 +1219,10 @@ def test_shared_model_choice_binding_owns_standard_session_acquisition() -> None
     assert "get_available_model_details" in session_binding
     assert "get_model_selection" in session_binding
     assert "available_session_model_choices" in shared
-    assert "apply_model_selection" in coding
-    assert "persistence_warning_message" in coding
+    assert "apply_session_model_preference" in shared
+    assert "persistence_warning_message" in shared
+    assert "select_session_model_preference as select_available_model" in coding
+    assert "persistence_warning_message" not in coding
     assert "get_available_model_details" not in coding
     assert "get_model_selection" not in coding
 
