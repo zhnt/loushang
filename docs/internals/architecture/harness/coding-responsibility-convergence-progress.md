@@ -1,5 +1,21 @@
 # COD-RESP-GOAL-002 执行记录
 
+## 启动证据与工作区工具选择
+
+`d987fd479` 将 Session、启动装配、Worker 和 Resume 对启动证据的读取接到
+Harness Session。独立旧提交和候选分别通过同样的 11 项 Header、历史和收据测试。
+Coding 与系统生产 Python 各减 37 行。Coding 仍提供 canonical composition
+选择和首写 Header 的 Product 参数。
+
+`c652731b2` 让主 Session 的默认 Tool 意图、子会话提示词和示例直接用
+Harness 对同一主机事实解析工具名，删除 Coding 中一层等价转发。
+公开工具构造入口仍使用 Coding Profile。Coding 与系统生产 Python 各减 14 行。
+组合候选 Coding 归属 15,940 行，较已合并主线少 987 行。
+
+HarnessTUI 的 Resume 历史定向 11 项通过，修正后的三项边界检查通过，
+两份修改文件的隔离类型检查通过。终端组合运行的 66 项通过，唯一失败的旧
+所有者文本断言已由上述定向运行复验。
+
 ## HarnessTUI 持有终端 Session 控制装配
 
 `bd1769c61` 将终端动作、审批应答和模型切换后的 SDK 预热接到
