@@ -323,29 +323,11 @@ class _PluginResumeParentMethods:
         return snapshots[0], snapshots[1]
 
     @classmethod
-    def require_configured_settlement(
-        cls, attempt: _PluginResumeIntent[_OwnerT], receipt: Mapping[str, object], *,
-        intent_type: type[_PluginResumeIntent[_OwnerT]], label: str,
-        state_root: Path, clock: Callable[[], int], capability_plugin_ids: frozenset[str],
-        recovery_error: Callable[[str], Exception],
-        allowed_external_owner_ids: frozenset[str] = frozenset(),
-    ) -> None:
-        """Reconcile the admitted Plugin journals with the original recovery codes."""
-        cls.require_settled_intent(
-            attempt, receipt, intent_type=intent_type, label=label,
-            state_root=state_root, clock=clock, allowed_external_owner_ids=allowed_external_owner_ids,
-            capability_plugin_ids=capability_plugin_ids,
-            unsupported=lambda: recovery_error("input.effect_owner_set_unsupported"),
-            unsettled=lambda: recovery_error("input.effect_settlement_unknown"),
-        )
-
-    @classmethod
     def require_settled_intent(
         cls, attempt: _PluginResumeIntent[_OwnerT], receipt: Mapping[str, object], *,
         intent_type: type[_PluginResumeIntent[_OwnerT]], label: str,
         state_root: Path, clock: Callable[[], int], allowed_external_owner_ids: frozenset[str],
-        capability_plugin_ids: frozenset[str], unsupported: Callable[[], Exception],
-        unsettled: Callable[[], Exception],
+        capability_plugin_ids: frozenset[str], recovery_error: Callable[[str], Exception],
     ) -> None:
         """Resolve the exact native obligations before checking either journal."""
         if type(attempt) is not intent_type:
@@ -355,13 +337,14 @@ class _PluginResumeParentMethods:
         owners = require_exact_native_resume_effect_owners(
             attempt.effect_owners, effect_classes=attempt.effect_classes,
             expected_owner_ids=PLUGIN_RESUME_EFFECT_OWNER_IDS | allowed_external_owner_ids,
-            unsupported=unsupported,
+            unsupported=lambda: recovery_error("input.effect_owner_set_unsupported"),
         )
         construct: Callable[..., _PluginResumeParentMethods] = cls
         parents = construct(*bind_native_plugin_resume_parents(owners, attempt.parent_context))
         parents.require_settled_revisions(
             receipt, session_id=attempt.session_id, state_root=state_root, clock=clock,
-            capability_plugin_ids=capability_plugin_ids, unsettled=unsettled,
+            capability_plugin_ids=capability_plugin_ids,
+            unsettled=lambda: recovery_error("input.effect_settlement_unknown"),
         )
 
     def require_settled_revisions(
