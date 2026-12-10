@@ -1208,7 +1208,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         APPHOST_ROOT / "managed/mux_management.py",
         CODING_ROOT / "hosted/macos_service.py",
         APPHOST_ROOT / "managed/systemd.py",
-        CODING_ROOT / 'hosted/managed/process.py',
     }
     # Managed AppHost composition consumes public Hosting contracts only. Keep the reviewed
     # module and symbol edges exact rather than exempting the managed package.
@@ -1286,10 +1285,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
                 "ProcessStdoutMode",
                 "ProcessStderrMode",
             },
-            "service_windows": {"WindowsServiceLaunchRequestV1"},
-        },
-        CODING_ROOT / 'hosted/managed/process.py': {
-            "contracts": {"ProcessLaunchRequest"},
             "service_windows": {"WindowsServiceLaunchRequestV1"},
         },
     }
