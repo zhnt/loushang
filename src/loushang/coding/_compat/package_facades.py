@@ -45,26 +45,6 @@ PACKAGE_FACADES = {
         ),
         postponed_annotations=True,
     ),
-    'product_worker_windows_partial_stage_review': SdkModuleFacade.from_owner(
-        'Review an unlaunched Windows Worker stage.',
-        _WINDOWS_WORKER_RETIREMENT, (
-            'CodingWindowsWorkerPartialStageReviewError', 'CodingWindowsWorkerPartialStageReviewV1',
-            'review_coding_windows_product_worker_partial_stage',
-        ),
-        postponed_annotations=True,
-    ),
-    'product_worker_windows_reserved_review': SdkModuleFacade.from_owner(
-        'Review a Windows Worker attempt with no native effect.',
-        _WINDOWS_WORKER_RETIREMENT, (
-            'CodingWindowsWorkerReservedNoEffectReviewV1', 'CodingWindowsWorkerReservedReviewError',
-            'review_coding_windows_product_worker_reserved_no_effect',
-            'review_coding_windows_product_worker_settled_unlaunched',
-        ),
-        compatibility_names=(
-            'CodingWindowsWorkerReservedSettlementError',
-        ),
-        postponed_annotations=True,
-    ),
     'legacy_skill_cutover_admission': SdkModuleFacade.from_owner(
         'Pre-fence admission for old local Skills under the frozen B snapshot.',
         _PACKAGE_PRODUCT + '_coding_legacy_source_evidence',
@@ -136,11 +116,6 @@ PACKAGE_FACADES = {
             'open_coding_windows_product_worker_activation_state_store',
         ),
     ),
-    'product_worker_windows_crash_stage_review': SdkModuleFacade.from_owner(
-        'Published Windows Worker crash-stage review contract.',
-        _PACKAGE_PRODUCT + '_coding_windows_worker_retirement',
-        ('CodingWindowsWorkerCrashStageReviewV1',),
-    ),
     'product_worker_windows_payload': SdkModuleFacade.with_compatibility_imports(
         'Compatibility imports for Windows Worker payload preparation.',
         (
@@ -200,42 +175,6 @@ PACKAGE_FACADES = {
             'CodingWorkerOptInJournalError',
             'CodingWorkerOptInRetentionProjectionV1',
         ),
-    ),
-    'product_worker_windows_stage_retirement': SdkModuleFacade(
-        'Coding entry for the shared Windows Worker stage retirement operations.',
-        (
-            ('loushang.harness.package_product._coding_windows_worker_retirement', (
-                'CodingWindowsWorkerPartialStageRetirementError',
-                'CodingWindowsWorkerStageRetirementError',
-                'CodingWindowsWorkerStageRetirementReceiptV1',
-                'CodingWindowsWorkerUnlaunchedRetirementError',
-            )),
-            (_WINDOWS_WORKER_RETIREMENT, (
-                '_PARTIAL_STAGE', '_CRASH_STAGE',
-                '_UNLAUNCHED_STAGE',
-                ('_NORMAL_STAGE_RETIREMENT', '_operations'),
-                'retire_coding_windows_product_worker_complete_stage',
-            )),
-        ),
-        exports=(
-            'CodingWindowsWorkerStageRetirementError',
-            'CodingWindowsWorkerStageRetirementReceiptV1',
-            'retire_coding_windows_product_worker_complete_stage',
-        ),
-    ),
-    'product_worker_windows_stage_review': SdkModuleFacade(
-        docstring='Coding entry for the shared Windows Worker stage reviews.',
-        imports=(
-            (
-                'loushang.harness.package_product._coding_windows_worker_retirement',
-                (
-                    'CodingWindowsWorkerStageReviewError',
-                    'CodingWindowsWorkerStageReviewV1',
-                ),
-            ),
-            (_WINDOWS_WORKER_RETIREMENT, ('_STAGE_REVIEWS',)),
-        ),
-        exports=('CodingWindowsWorkerStageReviewError', 'CodingWindowsWorkerStageReviewV1'),
     ),
     'product_worker_registered_payload_repair': SdkModuleFacade.from_owner(
         'Durable, offline payload repair for a Worker registered before effect start.\n\nThis is a separate authority from complete-stage repair: there can be no\nsettled Supervisor fingerprint when the start gate remains an intent.\n',

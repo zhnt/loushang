@@ -441,7 +441,7 @@ class OsPort:
 
 def scenario(case):
     module = importlib.import_module(
-        'loushang.coding.package.product_worker_windows_stage_review'
+        'loushang.harness.package_product._coding_windows_worker_retirement'
     )
     io = importlib.import_module("loushang.harness.worker.payload._windows_stage_io")
     consumption = importlib.import_module(

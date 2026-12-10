@@ -130,9 +130,6 @@ from loushang.coding.package.product_worker_windows_opt_in_journal import (
 from loushang.coding.package.product_worker_windows_opt_in_owner import (
     CodingWindowsWorkerProductOptInOwner,
 )
-from loushang.coding.package.product_worker_windows_partial_stage_review import (
-    review_coding_windows_product_worker_partial_stage,
-)
 from loushang.coding.package.product_worker_windows_payload import (
     _WINDOWS_PREPARATION,
     CodingWindowsWorkerPayloadMaterializationError,
@@ -150,15 +147,6 @@ from loushang.coding.package.product_worker_windows_recovery_inventory import (
     inspect_coding_windows_product_worker_attempt_references,
     inspect_coding_windows_product_worker_offline_recovery,
     inspect_coding_windows_product_worker_recovery_inventory,
-)
-from loushang.coding.package.product_worker_windows_stage_retirement import (
-    _CRASH_STAGE,
-    _PARTIAL_STAGE,
-    retire_coding_windows_product_worker_complete_stage,
-)
-from loushang.coding.package.product_worker_windows_stage_review import (
-    _STAGE_REVIEWS,
-    CodingWindowsWorkerStageReviewError,
 )
 from loushang.coding.package.product_worker_windows_supervisor_journal import (
     open_coding_windows_product_worker_supervisor_journal,
@@ -235,8 +223,14 @@ from loushang.harness.package_product._coding_windows_private_archive import (
     CodingWindowsArchPrivateDataBackupOwner,
 )
 from loushang.harness.package_product._coding_windows_worker_retirement import (
+    _CRASH_STAGE,
+    _PARTIAL_STAGE,
+    _STAGE_REVIEWS,
     CodingWindowsWorkerGcHistoryAuthority,
+    CodingWindowsWorkerStageReviewError,
     _recovery_program,
+    retire_coding_windows_product_worker_complete_stage,
+    review_coding_windows_product_worker_partial_stage,
 )
 from loushang.harness.package_product._worker_product_authority import (
     CodingWorkerProductOptInError,
@@ -6507,9 +6501,9 @@ from loushang.coding.package.product_worker_windows_crash_cleanup_review import 
 from loushang.coding.package.product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from loushang.coding.package.product_worker_windows_recovery_inventory import inspect_coding_windows_product_worker_offline_recovery, inspect_coding_windows_product_worker_recovery_inventory
-from loushang.coding.package.product_worker_windows_partial_stage_review import CodingWindowsWorkerPartialStageReviewError, review_coding_windows_product_worker_partial_stage
-from loushang.coding.package.product_worker_windows_reserved_review import CodingWindowsWorkerReservedReviewError, review_coding_windows_product_worker_reserved_no_effect
-from loushang.coding.package.product_worker_windows_stage_review import CodingWindowsWorkerStageReviewError, _STAGE_REVIEWS
+from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsWorkerPartialStageReviewError, review_coding_windows_product_worker_partial_stage
+from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsWorkerReservedReviewError, review_coding_windows_product_worker_reserved_no_effect
+from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsWorkerStageReviewError, _STAGE_REVIEWS
 
 workspace = Path(sys.argv[1])
 lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(Path(sys.argv[2]), cwd=workspace)
@@ -6720,10 +6714,10 @@ from loushang.harness.worker.payload._windows_stage_retirement import WindowsSta
 from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
 from loushang.coding.package.product_worker_windows_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError, _HISTORY_INVENTORY, inspect_coding_windows_product_worker_offline_recovery
-from loushang.coding.package.product_worker_windows_partial_stage_review import review_coding_windows_product_worker_partial_stage
-from loushang.coding.package.product_worker_windows_stage_retirement import _PARTIAL_STAGE
-from loushang.coding.package.product_worker_windows_stage_review import _STAGE_REVIEWS
-from loushang.coding.package.product_worker_windows_stage_retirement import retire_coding_windows_product_worker_complete_stage
+from loushang.harness.package_product._coding_windows_worker_retirement import review_coding_windows_product_worker_partial_stage
+from loushang.harness.package_product._coding_windows_worker_retirement import _PARTIAL_STAGE
+from loushang.harness.package_product._coding_windows_worker_retirement import _STAGE_REVIEWS
+from loushang.harness.package_product._coding_windows_worker_retirement import retire_coding_windows_product_worker_complete_stage
 
 workspace = Path(sys.argv[1])
 lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(Path(sys.argv[2]), cwd=workspace)
@@ -6881,8 +6875,8 @@ from loushang.coding.package.product_worker_windows_payload import _WINDOWS_PREP
 from loushang.coding.package.product_worker_windows_provisioning import CodingWindowsProductWorkerProvisioningStateStore
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from loushang.coding.package.product_worker_windows_recovery_inventory import inspect_coding_windows_product_worker_offline_recovery
-from loushang.coding.package.product_worker_windows_stage_review import _STAGE_REVIEWS
-from loushang.coding.package.product_worker_windows_stage_retirement import retire_coding_windows_product_worker_complete_stage
+from loushang.harness.package_product._coding_windows_worker_retirement import _STAGE_REVIEWS
+from loushang.harness.package_product._coding_windows_worker_retirement import retire_coding_windows_product_worker_complete_stage
 from loushang.coding.package.product_worker_windows_supervisor_journal import open_coding_windows_product_worker_supervisor_journal
 from loushang.harness.package_product.product_runtime import PackageProductRuntimeRequestV1
 from loushang.harness.worker import WorkerSupervisor
@@ -7061,8 +7055,8 @@ from loushang.coding.package.product_runtime import open_coding_fenced_product_a
 from loushang.coding.package.product_worker_windows_payload import _WINDOWS_PREPARATION
 from loushang.coding.package.product_worker_windows_provisioning import CodingWindowsProductWorkerProvisioningStateStore
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
-from loushang.coding.package.product_worker_windows_stage_review import _STAGE_REVIEWS
-from loushang.coding.package.product_worker_windows_stage_retirement import retire_coding_windows_product_worker_complete_stage
+from loushang.harness.package_product._coding_windows_worker_retirement import _STAGE_REVIEWS
+from loushang.harness.package_product._coding_windows_worker_retirement import retire_coding_windows_product_worker_complete_stage
 from loushang.harness.package_product.product_runtime import PackageProductRuntimeRequestV1
 from loushang.harness.worker._native_profile_bridge import _windows_lpac_provisioning_identity
 
@@ -7149,15 +7143,15 @@ from loushang.harness.worker.payload._windows_stage_retirement import WindowsSta
 from loushang.coding.package.product_worker_windows_payload import CodingWindowsWorkerPayloadMaterializationError, _WINDOWS_PREPARATION
 from loushang.coding.package.product_worker_windows_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError, _HISTORY_INVENTORY, inspect_coding_windows_product_worker_offline_recovery
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
-from loushang.coding.package.product_worker_windows_reserved_review import (
+from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerReservedNoEffectReviewV1,
     CodingWindowsWorkerReservedSettlementError,
     review_coding_windows_product_worker_reserved_no_effect,
     review_coding_windows_product_worker_settled_unlaunched,
 )
-from loushang.coding.package.product_worker_windows_stage_review import _STAGE_REVIEWS
+from loushang.harness.package_product._coding_windows_worker_retirement import _STAGE_REVIEWS
 from loushang.harness.package_product._windows_worker_recovery import settle_windows_product_worker_reserved_no_effect
-from loushang.coding.package.product_worker_windows_stage_retirement import _UNLAUNCHED_STAGE
+from loushang.harness.package_product._coding_windows_worker_retirement import _UNLAUNCHED_STAGE
 from loushang.harness.package_product.product_runtime import PackageProductRuntimeRequestV1
 
 workspace = Path(sys.argv[1])

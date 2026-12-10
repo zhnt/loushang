@@ -391,35 +391,10 @@ class CodingWindowsWorkerGcHistoryAuthority(WindowsProductWorkerGcHistoryAuthori
 
 # Restore the original SDK identities used by existing pickles.
 for _legacy_module, _records in (
-    ("reserved_review", (review_coding_windows_product_worker_reserved_no_effect, review_coding_windows_product_worker_settled_unlaunched,)),
-    ("partial_stage_review", (review_coding_windows_product_worker_partial_stage,)),
     ("crash_native_settlement", (settle_coding_windows_product_worker_crash_native,)),
     ("crash_lease_repair", (review_coding_windows_product_worker_crash_lease_repair, repair_coding_windows_product_worker_crash_orphan_runtime,)),
     ("crash_cleanup_review", (review_coding_windows_product_worker_crash_cleanup,)),
     ("crash_recovery", (recover_coding_windows_product_worker_crash_attempt,)),
-    ("stage_review", (CodingWindowsWorkerStageReviewError, CodingWindowsWorkerStageReviewV1)),
-    (
-        "partial_stage_review",
-        (CodingWindowsWorkerPartialStageReviewError, CodingWindowsWorkerPartialStageReviewV1),
-    ),
-    ("crash_stage_review", (CodingWindowsWorkerCrashStageReviewV1,)),
-    (
-        "reserved_review",
-        (
-            CodingWindowsWorkerReservedNoEffectReviewV1,
-            CodingWindowsWorkerReservedReviewError,
-            CodingWindowsWorkerReservedSettlementError,
-        ),
-    ),
-    (
-        "stage_retirement",
-        (
-            CodingWindowsWorkerStageRetirementError,
-            CodingWindowsWorkerPartialStageRetirementError,
-            CodingWindowsWorkerUnlaunchedRetirementError,
-            CodingWindowsWorkerStageRetirementReceiptV1,
-        ),
-    ),
 ):
     _legacy = f"loushang.coding.package_product_worker_windows_{_legacy_module}"
     _seen: set[int] = set()

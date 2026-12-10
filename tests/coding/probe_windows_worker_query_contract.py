@@ -19,8 +19,8 @@ from loushang.coding.package import product_worker_windows_payload_inventory as 
 from loushang.coding.package import (
     product_worker_windows_recovery_inventory as recovery,
 )
-from loushang.coding.package import (
-    product_worker_windows_stage_retirement as retirement,
+from loushang.harness.package_product import (
+    _coding_windows_worker_retirement as retirement,
 )
 from loushang.harness.package_product import _windows_worker_recovery as recovery_owner
 from loushang.harness.package_product import _worker_windows_attempt as product_queries
@@ -369,11 +369,11 @@ def test_retirement_root_keeps_distinct_error_contract(
             path=SimpleNamespace(samestat=lambda *_args: False),
         ),
     )
-    operations = retirement._operations
+    operations = retirement._NORMAL_STAGE_RETIREMENT
     reviews = getattr(operations, "reviews", operations)
     monkeypatch.setattr(type(reviews.inspection()), "require_direct", direct)
     with pytest.raises((RuntimeError, OSError)) as caught:
-        retirement._operations.inspect_attempt_ids(product)
+        retirement._NORMAL_STAGE_RETIREMENT.inspect_attempt_ids(product)
     if case == "identity":
         assert type(caught.value) is retirement.CodingWindowsWorkerStageRetirementError
         assert caught.value.code == "coding_worker_stage_retirement_root_changed"

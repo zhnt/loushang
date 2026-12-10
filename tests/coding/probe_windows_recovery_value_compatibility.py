@@ -14,8 +14,8 @@ import pytest
 from loushang.coding.package import (
     product_worker_windows_recovery_inventory as recovery,
 )
-from loushang.coding.package import (
-    product_worker_windows_stage_retirement as retirement,
+from loushang.harness.package_product import (
+    _coding_windows_worker_retirement as retirement,
 )
 from loushang.harness.package_product import _windows_worker_recovery as recovery_owner
 
@@ -232,7 +232,7 @@ def observe_join(case, patch):
         bound.setattr(recovery_owner, "os", SimpleNamespace(name="nt"))
         bound.setattr(recovery_owner, "WindowsLocalWheelProductSessionOwner", Product)
         bound.setattr(
-            type(retirement._operations),
+            type(retirement._NORMAL_STAGE_RETIREMENT),
             "inspect_attempt_ids",
             supplied(
                 "retirement",
