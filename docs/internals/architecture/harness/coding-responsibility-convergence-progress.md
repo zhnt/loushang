@@ -1,5 +1,16 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Hosted stdio 启动参数
+
+已安装 Hosted stdio 命令通过 AppHost 的 Coding 启动事实模块解析和准入
+参数，再由原 AppHost stdio 所有者执行。Coding 入口保留惰性加载和原
+`parse_launch` 接口。路径准入、描述模式、显式选择与清理走原流程。
+
+迁前 14 项通过，最终候选 `8644a8acb` 的相同用例和相邻架构守卫共
+30 项通过，Ruff、定向 mypy 通过。Coding 减 15 行，AppHost 增 23 行，
+生产 Python 净增 8 行。候选归属 15,407 行，较 main 减 1,520 行，
+距目标 5,407 行。
+
 ## CLI Work 宿主与日志
 
 CLI 通过 HarnessWork 绑定可选日志、原有 Work Runtime、终端提交端口
