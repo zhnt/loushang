@@ -12,6 +12,18 @@ Coding 删除旧 CLI 和缓存两个中转模块，保留模块命令及原缓�
 减 74 行，Harness 增 27 行，生产 Python 净减 47 行。两条旧模块
 导入路径退役，现有用户命令继续可用。
 
+## Managed 启动旧路径退役
+
+Managed 本地命令已从 Coding 的产品 bootstrap 获取 attempt，进程启动和
+受管发布由 AppHost 执行。删除旧嵌套模块和扁平别名，现有调用直接使用
+AppHost 启动类型。向旧模块名序列化的 pickle 随旧导入退役，规范 AppHost
+类型的 pickle 往返通过。本批 Coding 减 11 行、AppHost 减 1 行。
+
+原启动参数和架构清单共 20 项通过。适配器构造故障后按原顺序释放租约和
+Runtime，再打开同一持久会话的用例，在批量运行中曾收到
+`runtime_unavailable`。在各自的工作树和虚拟环境单独复跑，迁前
+`9f2ea3890` 与迁后 `f6be2a479` 同一用例均通过。更广的对照仍待收齐。
+
 ## 启动证据与工作区工具选择
 
 `d987fd479` 将 Session、启动装配、Worker 和 Resume 对启动证据的读取接到
