@@ -1,5 +1,21 @@
 # COD-RESP-GOAL-002 执行记录
 
+## 普通屏与历史屏共用动作宿主
+
+普通屏的 `run_coding_tui` 和历史屏的 `build_coding_resume_history_screen`
+均调用 HarnessTUI 的 `build_agent_screen_action_host`。HarnessTUI 从同一个
+动作宿主处理附件转换、意图分派、结果呈现与可选的调试动作。Coding 提供产品
+命令与调试文案。普通屏直接将 SDK 等待任务绑定到原有 HarnessTUI 屏幕生命周期，
+包括当前 Session 切换、取消等待和退出清理。原 Coding 动作宿主与预热子类已删除。
+
+历史屏从同一入口迁前、迁后各 11 项通过。动作宿主与 SDK 定向 9 项通过，
+另有 4 项覆盖结构化 Research 消费者和原有架构守卫。交付复核恢复了共享普通
+终端接口的原签名。修订候选的远端 HarnessTUI 组合检查通过。
+
+相对 `5a03e14b4`，Coding 净减 60 行、HarnessTUI 增加 58 行，生产 Python
+净减 2 行。两批候选叠加后的 Coding 目录为 15,781 行，另有目录外归属 775 行。
+合计 16,556 行，距 10,000 行目标尚有 6,556 行。
+
 ## Managed 候选交付复核
 
 交付复核确认 Method 选择仍由 Coding 绑定，HarnessWork 继续负责已准备
