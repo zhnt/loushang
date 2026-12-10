@@ -1544,10 +1544,12 @@ class ResumeHistoryActions(Generic[_PreparedT, _HistoryT, _QueryT]):
 
     def materialize(self) -> tuple[DisplayRecord, ...]:
         prepared = self._prepared
-        if prepared is not None and self._runtime.current_session is prepared.session:
-            self._records = agent_session_history_records(
-                prepared.session.session_manager.get_active_entries(),
-            )
+        if prepared is not None:
+            session = prepared.session
+            if self._runtime.current_session is session:
+                self._records = agent_session_history_records(
+                    session.session_manager.get_active_entries(),
+                )
         return self._records
 
     async def submit(self, action: ConversationTextAction) -> int | None:
