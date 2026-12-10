@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import ClassVar, Protocol, TypeVar, cast
+from typing import ClassVar, Protocol, Self, TypeVar, cast
 
 from loushang.harness.tools.workspace.import_graph.cache import ImportFactCache
 from loushang.harness.tools.workspace.import_graph.inspection import (
@@ -134,6 +134,10 @@ class ImportGraphProviderConfiguration:
     private_state_schema_version: int
     config_version: int
     _codec: ClassVar[ImportGraphProviderConfigCodec]
+
+    @classmethod
+    def from_mapping(cls, value: object) -> Self:
+        return cls._codec.decode(value, construct=cls)
 
     def __post_init__(self) -> None:
         workspace, private_data = self._codec.normalize(self)

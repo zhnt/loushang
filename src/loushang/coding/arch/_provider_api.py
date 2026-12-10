@@ -10,9 +10,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from loushang.coding.arch.tool import (
-    ImportGraphInspectionRuntime as CodingArchToolRuntimePort,
-)
 from loushang.coding.composition.capabilities import CODING_ARCH_CAPABILITY
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.harness.capabilities.contracts import (
@@ -39,6 +36,9 @@ from loushang.harness.capabilities.workspace_contracts import (
 )
 from loushang.harness.plugin_authoring.capability_provider import (
     PLUGIN_PROVIDER_SELECTION_RULE,
+)
+from loushang.harness.tools.workspace.import_graph.inspection import (
+    ImportGraphInspectionRuntime as CodingArchToolRuntimePort,
 )
 
 CODING_ARCH_PLUGIN_CONFIG_VERSION = 1
@@ -123,10 +123,6 @@ class CodingArchPluginConfigV1(ImportGraphProviderConfiguration):
             private_data_root=Path(private_data_root),
             private_state_quota_bytes=private_state_quota_bytes,
         )
-
-    @classmethod
-    def from_mapping(cls, value: object) -> CodingArchPluginConfigV1:
-        return _CONFIG_CODEC.decode(value, construct=cls)
 
 
 @dataclass(frozen=True, slots=True)
