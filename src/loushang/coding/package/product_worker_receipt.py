@@ -61,15 +61,10 @@ class CodingWorkerSessionDiscoveryReadPort(ProductSessionDiscoveryReadPort, Prot
 _WORKER_TRANSCRIPT_DISCOVERY = bind_worker_transcript_discovery(SessionManager)
 
 
-class _CodingWorkerReceiptInputs:
-    """Exact Coding transcript owner and Product policy for the receipt machine."""
-
-    _receipt_session_type = staticmethod(lambda: SessionManager)
-    _receipt_discovery_type = staticmethod(lambda: _WORKER_TRANSCRIPT_DISCOVERY)
-
-
-class CodingWorkerProductReceiptOwner(_CodingWorkerReceiptInputs, _CodingPosixWorkerReceiptCustody):
+class CodingWorkerProductReceiptOwner(_CodingPosixWorkerReceiptCustody):
     """Issue and recheck through the original POSIX Product authority."""
+
+    _receipt_discovery = _WORKER_TRANSCRIPT_DISCOVERY
 
 
 _START_GATE, _PAYLOAD_CUSTODY, _POSIX_PREPARATION = (
