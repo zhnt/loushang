@@ -275,14 +275,16 @@ def _observe(case, base, monkeypatch):
     class TracedArchive(old_archive):
         __slots__ = ()
 
+        @classmethod
+        def _archive_manifest_type(cls):
+            return TracedMember
+
         def __post_init__(self):
             trace.append("project-archive")
             if case == "archive_projection_failure":
                 raise ValueError("archive projection rejected")
             super().__post_init__()
 
-    monkeypatch.setattr(code, "CodingArchPrivateDataMemberV1", TracedMember)
-    monkeypatch.setattr(code, "CodingWindowsArchBackupArchiveSnapshotV1", TracedArchive)
     profile = replace(
         profile,
         capture=lambda path, expected: observed_capture(path, expected_root=expected),
@@ -324,7 +326,7 @@ def _observe(case, base, monkeypatch):
     try:
         result = profile.capture_archive(
             parent, name_value, key, source, receipt,
-            snapshot_type=code.CodingWindowsArchBackupArchiveSnapshotV1,
+            snapshot_type=TracedArchive,
         )
         assert result.root_identity == metadata_identity(archive_path.stat())
         assert result.files == capture(
