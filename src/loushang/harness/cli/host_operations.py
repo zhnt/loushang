@@ -8,6 +8,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from functools import partial
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import TYPE_CHECKING, TextIO, TypeVar
 
@@ -92,9 +93,6 @@ from loushang.harness.cli.skill_listing import (
     list_skill_records,
 )
 from loushang.harness.diagnostics import export_diagnostics_bundle
-from loushang.harness.host.product_host import (
-    distribution_version as distribution_version,
-)
 from loushang.harness.runtime.resources import (
     DEFAULT_ARTIFACT_STORE_FACTORY,
     ArtifactStoreFactory,
@@ -119,6 +117,19 @@ if TYPE_CHECKING:
 
 
 _OperationArgsT = TypeVar("_OperationArgsT", bound=AgentCliOperationArgs)
+
+
+def distribution_version(
+    distribution: str,
+    *,
+    fallback: str = "0.1.0",
+) -> str:
+    """Resolve an installed distribution version with a source-tree fallback."""
+
+    try:
+        return version(distribution)
+    except PackageNotFoundError:
+        return fallback
 
 
 @dataclass(frozen=True)
