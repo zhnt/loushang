@@ -41,6 +41,13 @@ _LocalCommandDispatcher = Callable[[str, bool], Awaitable[HostActionResult | Non
 _LocalSessionCommand = Callable[[object, str], Awaitable[HostActionResult]]
 
 
+class SessionConversationControllerFactory(Protocol):
+    def __call__(
+        self, *, session: object, runtime: object | None, verbose: bool,
+        plugin_workspace: str, on_bash_record: Callable[[CommandExecutionRecord], None],
+    ) -> ConversationUiController: ...
+
+
 async def dispatch_current_session_command(
     get_session: Callable[[], object],
     execute: Callable[[object, str], Awaitable[HostActionResult]],

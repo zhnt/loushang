@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Protocol, TextIO
 
 from loushang.harness.commands import CommandDef, CommandEffect
-from loushang.harness.conversation import CommandExecutionRecord
 from loushang.harness.events.recording_policy import is_cancelled_error_message
 from loushang.harness.session import SessionOperationResolver
 from loushang.harnesstui.commands.catalog import (
@@ -27,7 +26,9 @@ from loushang.harnesstui.commands.presentation import (
     command_completion_item,
     format_commands,
 )
-from loushang.harnesstui.conversation.controller import ConversationUiController
+from loushang.harnesstui.conversation.controller import (
+    SessionConversationControllerFactory,
+)
 from loushang.harnesstui.conversation.debug_action import (
     DebugActionCopy,
     DebugActionHandler,
@@ -224,16 +225,9 @@ class _PlainSessionRenderer(PlainConversationRenderer, Protocol):
     def render_display_record(self, record: DisplayRecord) -> None: ...
 
 
-class _PlainSessionControllerFactory(Protocol):
-    def __call__(
-        self, *, session: object, runtime: object | None, verbose: bool,
-        plugin_workspace: str, on_bash_record: Callable[[CommandExecutionRecord], None],
-    ) -> ConversationUiController: ...
-
-
 def build_agent_plain_session_app(
     *,
-    build_controller: _PlainSessionControllerFactory,
+    build_controller: SessionConversationControllerFactory,
     input_policy: ConversationInputPolicy,
     debug_status: Callable[..., str],
     runtime: object | None,

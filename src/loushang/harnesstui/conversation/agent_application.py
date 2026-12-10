@@ -85,7 +85,10 @@ from loushang.harnesstui.conversation.control import (
     ConversationActionHost,
     ConversationTextAction,
 )
-from loushang.harnesstui.conversation.controller import ConversationUiController
+from loushang.harnesstui.conversation.controller import (
+    ConversationUiController,
+    SessionConversationControllerFactory,
+)
 from loushang.harnesstui.conversation.debug_action import ScreenDebugActions
 from loushang.harnesstui.conversation.host import (
     ConversationScreenRunProfile,
@@ -321,6 +324,21 @@ class _ContinuityReferenceSource(Protocol):
 class _ScreenContinuityComposition(Protocol):
     @property
     def hub(self) -> _ContinuityReferenceSource: ...
+
+
+def bind_agent_screen_controller(
+    app: ScreenConversationApp, /, *,
+    build_controller: SessionConversationControllerFactory,
+    session: object,
+    runtime: object,
+    cwd: str,
+    verbose: bool,
+) -> ConversationUiController:
+    """Bind live actions and command records to the same screen."""
+    return build_controller(
+        session=session, runtime=runtime, verbose=verbose,
+        plugin_workspace=cwd, on_bash_record=app.append_command_execution_record,
+    )
 
 
 class AgentScreenSessionBinding:

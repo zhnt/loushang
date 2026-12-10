@@ -25,6 +25,7 @@ from loushang.harnesstui.conversation.agent_application import (
     AgentScreenControls,
     AgentScreenSessionBinding,
     AgentTerminalApplication,
+    bind_agent_screen_controller,
     load_agent_conversation_startup_view,
 )
 from loushang.harnesstui.conversation.application_host import ActionHostScreenRunner
@@ -88,16 +89,12 @@ def _bind_screen_controls(
     stderr: TextIO,
     verbose: bool,
 ) -> AgentScreenControls[ScreenSurfaceManager]:
-    controller = build_coding_ui_controller(
-        runtime=runtime,
-        session=session,
-        verbose=verbose,
-        plugin_workspace=cwd,
-        on_bash_record=app.append_command_execution_record,
-    )
-
     return binding.bind_controls(
-        app=app, controller=controller, stderr=stderr, verbose=verbose,
+        app=app, stderr=stderr, verbose=verbose,
+        controller=bind_agent_screen_controller(
+            app, build_controller=build_coding_ui_controller, session=session,
+            runtime=runtime, cwd=cwd, verbose=verbose,
+        ),
         build_debug=lambda: bind_coding_screen_debug(
             current_session=binding.current_session,
             current_cwd=lambda: app.state.cwd,
