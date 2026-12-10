@@ -1,5 +1,21 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Plugin 管理与模型选择交付候选
+
+Coding 的终端 Plugin 操作直接调用 Harness CLI，保留原导入入口。只读
+预览查询直接打开 Package 持有的 epoch，Harness Catalog 提供默认预览身份。
+外部 Skill、发现和预览的较广回归发现 CLI Profile 多传了一个参数。删除该
+参数后，相同入口及终端组 67 项通过。`3886f5f6a` 的独立 Quality 通过。
+
+普通终端、会话屏和设置页使用 HarnessTUI 同一模型及推理选择流程，保留
+原模型选择导入。前后同组各 55 项通过，四处绑定的定向类型检查通过。
+CLI、Workflow 和终端启动把偏好模型名单交给 Harness Session；相同启动与
+持久化用例在迁移前后各 22 项通过。`03e65508e` 的远端整批验证单列。
+
+相对 `3886f5f6a`，模型选择两片 Coding 减少 51 行，生产源码净减 10 行。
+叠加候选相对 `a03707f53` 的 Coding 减量为 660 行，生产源码净减 622 行，
+总归属 16,267 行，距 10,000 行还有 6,267 行。P1–P4 端到端验收仍待完成。
+
 ## Hosted 用户选择与 Windows Worker 崩溃恢复入口退役
 
 Hosted Session 已直接向 AppHost 的 `integrations.user_choice` 借用用户选择
