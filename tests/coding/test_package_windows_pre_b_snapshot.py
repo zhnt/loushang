@@ -56,10 +56,6 @@ from loushang.coding.package.legacy_windows_receipt import (
     CodingWindowsPrivateReceiptError,
     write_windows_private_receipt,
 )
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-    _SNAPSHOT_CUTOVER,
-)
 from loushang.coding.package.private_data_backup_expiry_records import (
     CodingArchPrivateDataBackupExpiryConfirmationV1,
 )
@@ -177,6 +173,8 @@ from loushang.coding.composition.bootstrap import (
 )
 from loushang.coding.package.product_runtime import (
     _APPLICATION_OPENING,
+    _FRESH_BOOTSTRAP,
+    _SNAPSHOT_CUTOVER,
     _SOURCE_CATALOGS,
     CodingFencedProductApplicationSelection,
     open_coding_fenced_product_application_owner,

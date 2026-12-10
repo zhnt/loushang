@@ -6,12 +6,10 @@ from importlib.metadata import version
 from pathlib import Path
 
 import pytest
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-)
 
 from loushang.coding.package import product_runtime as product_repair
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     open_coding_fenced_product_application_owner,
     open_coding_package_repair_client,

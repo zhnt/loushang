@@ -9,14 +9,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-)
 from loushang.coding.package.product_worker_history_stream_snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
 )
 
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     open_coding_fenced_product_application_owner,
 )
 from loushang.harness.config.agent import SettingsManager

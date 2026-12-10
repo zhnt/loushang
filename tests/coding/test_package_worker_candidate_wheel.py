@@ -33,9 +33,6 @@ import loushang.coding.package.product_worker_history_retention as history_reten
 import loushang.coding.package.product_worker_opt_in as opt_in_journal_module
 import loushang.coding.package.product_worker_payload as worker_payload_module
 import pytest
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-)
 from loushang.coding.package.product_worker_activation_state import (
     open_coding_product_worker_activation_state_store,
 )
@@ -130,6 +127,7 @@ from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner,
 )
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     _SOURCE_CATALOGS,
     open_coding_fenced_product_application_owner,
 )

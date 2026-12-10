@@ -17,13 +17,11 @@ from loushang.coding.package.legacy_disabled_review import (
     CodingLegacyDisabledOnlyReviewV1,
     review_coding_first_b_disabled_only,
 )
-from loushang.coding.package.pre_b_snapshot import (
-    _SNAPSHOT_CUTOVER,
-)
 
 from loushang.coding.package import legacy_disabled_acceptance as acceptance_module
 from loushang.coding.package.product_runtime import (
     _CODING_BUILTIN_BOOTSTRAP_POLICY,
+    _SNAPSHOT_CUTOVER,
     CodingFencedProductApplicationOwner,
     open_coding_fenced_product_application_owner,
 )

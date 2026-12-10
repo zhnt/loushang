@@ -147,14 +147,6 @@ class CodingPackagePreBCutover:
     snapshots: PackageProductPreBSnapshotOwner | PackageProductWindowsPreBSnapshotOwner
 
 
-_restore_identity(
-    CodingPreBSnapshotPreparation, __name__, "loushang.coding.package_pre_b_snapshot", set()
-)
-_restore_identity(
-    CodingPackagePreBCutover, __name__, "loushang.coding.package_pre_b_snapshot", set()
-)
-
-
 
 def bind_coding_fresh_product_bootstrap(
     *,

@@ -18,9 +18,6 @@ from hashlib import sha256
 from pathlib import Path
 
 import pytest
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-)
 
 import loushang.harness.package_product._coding_wheel_sources as module
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
@@ -28,6 +25,7 @@ from loushang.coding.composition.product_capability_plugins import _SELECTED_REV
 from loushang.coding.composition.provenance import startup_composition_record
 from loushang.coding.package import builtin_wheel as wheel
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     open_coding_fenced_product_application_owner,
 )

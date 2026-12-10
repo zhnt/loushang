@@ -9,39 +9,6 @@ _WINDOWS_WORKER_INVENTORY = _PACKAGE_PRODUCT + '_coding_windows_worker_recovery_
 _WINDOWS_WORKER_RETIREMENT = _PACKAGE_PRODUCT + '_coding_windows_worker_retirement'
 
 PACKAGE_FACADES = {
-    'pre_b_snapshot': SdkModuleFacade.with_compatibility_imports(
-        'Compatibility imports for Package snapshot and first-fence setup.',
-        (
-            (_PACKAGE_PRODUCT + '_coding_legacy_snapshot_member', (
-                'CodingPackagePreBCutover', 'CodingPreBSnapshotPreparation',
-            ), (
-                'PackageProductPosixCutoverAttemptV1', 'PackageProductPreBSnapshotOwner',
-                'PackageProductWindowsCutoverAttemptV1', 'PackageProductWindowsPreBSnapshotOwner',
-            )),
-            (_PACKAGE_PRODUCT + '_coding_legacy_classification', (), (
-                'CodingLegacyWorkspaceClassificationV1', 'classify_coding_legacy_workspace',
-            )),
-            (_PACKAGE_PRODUCT + '_coding_package_layout', (), (
-                'resolve_coding_lifecycle_pre_b_members', 'resolve_coding_package_pre_b_store_members',
-                'resolve_coding_package_epoch_layout', 'resolve_coding_plugin_lifecycle_state_layout',
-            )),
-            ('loushang.coding.package.product_runtime', (), (
-                '_SNAPSHOT_CUTOVER', '_FRESH_BOOTSTRAP', 'bind_disposable_coding_product_bootstrap',
-            )),
-        ),
-        postponed_annotations=True,
-    ),
-    'legacy_skill_cutover_admission': SdkModuleFacade.from_owner(
-        'Pre-fence admission for old local Skills under the frozen B snapshot.',
-        _PACKAGE_PRODUCT + '_coding_legacy_source_evidence',
-        (
-            'CodingPluginLifecycleStateLayout', 'LegacyDataSnapshotAdmission',
-            'PackageEpochCutoverSnapshotReceiptV1', 'CodingPreBSnapshotPreparation',
-            '_DATA_ADMISSION', 'admit_coding_single_legacy_skill_snapshot',
-        ),
-        exports=('admit_coding_single_legacy_skill_snapshot',),
-        postponed_annotations=True,
-    ),
     'product_worker_windows_recovery_inventory': SdkModuleFacade(
         'Coding Product inputs and public entry points for Windows Worker recovery reads.',
         (

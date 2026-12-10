@@ -14,9 +14,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-)
 from loushang.coding.package.product_worker_payload import (
     CodingWorkerPayloadDebtPlanV1,
     open_coding_product_worker_supervisor_journal,
@@ -33,6 +30,7 @@ from loushang.coding.cli.package_worker_native import (
     main as worker_native_main,
 )
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     open_coding_fenced_product_application_owner,
 )

@@ -26,9 +26,6 @@ from loushang.coding.package.legacy_removed_review import (
     review_coding_first_b_removed_local,
 )
 from loushang.coding.package.legacy_review import CodingLegacyLocalAdoptionReviewV1
-from loushang.coding.package.pre_b_snapshot import (
-    _SNAPSHOT_CUTOVER,
-)
 
 from loushang.ai.model import Capabilities, Model
 from loushang.coding.cli.package_cutover import _load_cutover_operations
@@ -39,6 +36,7 @@ from loushang.coding.control.settings_store import (
     default_project_settings_path,
 )
 from loushang.coding.package.product_runtime import (
+    _SNAPSHOT_CUTOVER,
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     open_coding_fenced_product_application_owner,
 )

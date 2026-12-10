@@ -24,9 +24,6 @@ from typing import Literal, cast
 
 import pytest
 from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-)
 from loushang.coding.plugin_manager.command_sdk import (
     CodingPluginManagementCommandClientV1,
     CodingPluginManagementCommandSdkError,
@@ -46,6 +43,7 @@ from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner,
 )
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     _SOURCE_CATALOGS,
     CodingFencedProductApplicationSelection,
     open_coding_fenced_product_application_owner,

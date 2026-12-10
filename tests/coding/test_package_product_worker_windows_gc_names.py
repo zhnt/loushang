@@ -95,11 +95,8 @@ def test_windows_worker_gc_accepts_current_owned_state_names() -> None:
 def test_windows_worker_history_source_capture_is_private_and_fail_closed(
     tmp_path: Path,
 ) -> None:
-    from loushang.coding.package.pre_b_snapshot import (
-        _FRESH_BOOTSTRAP,
-    )
-
     from loushang.coding.package.product_runtime import (
+        _FRESH_BOOTSTRAP,
         open_coding_fenced_product_application_owner,
     )
     from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
