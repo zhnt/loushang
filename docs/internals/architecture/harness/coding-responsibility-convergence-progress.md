@@ -1,5 +1,15 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Plugin 预览冷加载
+
+预览设置读入口原先提前加载 Package 预览所有者。FIFO 子进程的 20 秒
+时限在旧候选与新候选均曾触发。冷导入一次对照从 21.0 秒降到 15.8 秒。
+配置仍由 Harness 原读取实现以非阻塞方式打开。只有真正请求预览所有者才
+导入 Package 工厂。Embedded 与 Continuity 清理后的定向组合回归 88 项通过。
+
+修正 `e49717601` 增加 16 行 Coding 接线，全系统生产 Python 增 16 行。
+Coding 归属回到 15,675 行，较 main 仍减 1,252 行，距目标 5,675 行。
+
 ## Plugin 管理旧模块
 
 CLI 与终端旧入口沿已安装的 SDK 导入器引用 Harness CLI 和 Plugin Management
