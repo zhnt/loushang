@@ -1,11 +1,24 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Transcript 摘要文件证据与 Resource Catalog 准入
+
+提交 `c84fe65dc`、`3a408f67b` 将工作区文件证据配置交给 Harness Transcript。
+Compaction 和 Branch 从原入口复用同一个共享运行时。原提示词、Profile、
+工具动作和输出字段沿用，Coding 保留原导出。
+
+提交 `48cb24453` 让 Harness Catalog 校验来源策略记录。Coding 保留三个
+准入 Profile 和类型身份。已核对构造签名、字段、序列化往返与错误文本。
+本轮 Coding 净减 47 行，Harness 增 50 行，生产 Python 净增 3 行。
+候选 Coding 归属 17,270 行，较已合并 main 减 517 行，较基线减 42,197 行。
+
 ## CLI Session host 接线与旧模块路径
 
 提交 `757f3ced7`、`67e92782b`、`5d3653274` 让现有 Harness Agent CLI host
 在预检通过后接好应用、终端流、会话 runner 和预备界面。Coding 提供
 命令、Method 和产品输入。保留原 `--version` 冷启动和中断路径，定向
 会话 host、架构和冷加载检查共 17 项通过。
+另有 42 项接线与恢复检查、55 项 CLI 路线和定向 mypy 通过。较广的迁前
+CLI 回归 300 项通过，3 个冷导入子进程触发既有 60 秒时限。
 
 提交 `8ba8c515a` 删除 17 条无仓库调用方、文档和冻结记录引用的扁平导入，
 并逐项核对规范路径可解析。相对 `da37af04a`，Coding 净减 11 行，
