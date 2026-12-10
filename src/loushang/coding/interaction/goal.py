@@ -82,11 +82,10 @@ class _SessionCommands(_ForegroundGoalCommands):
             "Or /goal reject TOKEN <specific feedback> to continue planning."
         )
 
-    def _attachment_inputs(self):
-        from loushang.coding.adapters.goal import GoalConstructionError
+    def _open_goal_attachment(self):
         from loushang.coding.adapters.interactive_goal import InteractiveGoal
 
-        return lambda: InteractiveGoal.attach(session=self.session), GoalConstructionError
+        return InteractiveGoal.attach(session=self.session)
 
 
 def parse_task(args):

@@ -817,7 +817,6 @@ class _HostedInteractiveGoalExecution:
         def _allows_interactive_goal(self) -> bool: ...
         def _live_goal_binding(self) -> _LiveHostedGoal | None: ...
         def _detached_goal_binding(self) -> _DetachedHostedGoal | None: ...
-        def _goal_construction_error(self) -> type[RuntimeError]: ...
 
     @property
     def supports_interactive_goal(self) -> bool:
@@ -851,12 +850,13 @@ class _HostedInteractiveGoalExecution:
     async def create_interactive_goal(
         self, target: str, *, check_current: Callable[[], None],
     ) -> InteractiveGoalViewV1:
-        construction_error = self._goal_construction_error()
-
         from loushang.harness.session.execution_admission import (
             SessionExecutionUnavailable,
         )
         from loushang.harnesswork.goal import GoalError
+        from loushang.harnesswork.integrations.goal_run import (
+            GoalAttachmentCleanupPending,
+        )
 
         binding = self._interactive_goal_binding()
         view = await binding.interactive_goal_view()
@@ -865,7 +865,7 @@ class _HostedInteractiveGoalExecution:
             return view
         try:
             await binding.create_interactive_goal(target, check_current=check_current)
-        except (GoalError, construction_error, SessionExecutionUnavailable):
+        except (GoalError, GoalAttachmentCleanupPending, SessionExecutionUnavailable):
             check_current()
             view = await binding.interactive_goal_view()
             if view.availability == "ready":

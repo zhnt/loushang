@@ -24,7 +24,6 @@ from loushang.coding.lsp.commands import _LSP_DISABLED_MESSAGE, LSP_SESSION_COMM
 
 from .resume import CodingDeferredHostedSessionV1
 from .session import CodingRealHostedSessionV1
-from .session_goal import HostedSessionGoal
 
 
 class CodingHostedExecutionSessionV1(
@@ -47,7 +46,6 @@ class CodingHostedExecutionSessionV1(
         HostedLanguageServerCommands,
         command=LSP_SESSION_COMMAND_NAME, disabled_message=_LSP_DISABLED_MESSAGE,
     ))
-    _goal_construction_error = staticmethod(HostedSessionGoal._goal_construction_error)
 
     _execution_live_type = CodingRealHostedSessionV1
 

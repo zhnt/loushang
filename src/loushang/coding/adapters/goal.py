@@ -41,6 +41,7 @@ from loushang.harness.transcript.source_reader import (
 from loushang.harnesswork.goal import GoalState
 from loushang.harnesswork.goal.contracts import GoalFacts as GoalFacts
 from loushang.harnesswork.goal.records import replay as replay
+from loushang.harnesswork.integrations.goal_run import GoalAttachmentCleanupPending
 from loushang.harnesswork.integrations.goal_store import (
     GoalJournal,
     inspect_goal_in_session,
@@ -79,13 +80,11 @@ class CodingGoalView:
 _view = partial(project_goal_view, CodingGoalView)
 
 
-class GoalConstructionError(RuntimeError):
+class GoalConstructionError(GoalAttachmentCleanupPending):
     """Construction failed and its cleanup owner must be retained for close."""
 
     def __init__(self, owner: _SessionGoalLifetime, error: BaseException):
-        super().__init__("Goal construction cleanup pending")
-        self.owner, self.error = owner, error
-
+        super().__init__(owner, error)
 
 _GOAL_EXECUTION_PROFILE = SessionGoalExecutionProfile(
     label="calculator Goal", file_tools=("read", "edit", "write"), command_tool="bash",
