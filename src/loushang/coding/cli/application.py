@@ -192,9 +192,11 @@ def build_default_services(project_root: Path) -> BootstrapServices:
 
 
 def _open_plugin_rpc_scope():
-    from loushang.coding.plugin_manager.rpc_scope import CodingPluginRpcSessionScope
+    from loushang.coding.plugin_manager.rpc_scope import (
+        open_coding_plugin_rpc_session_scope,
+    )
 
-    return CodingPluginRpcSessionScope()
+    return open_coding_plugin_rpc_session_scope()
 
 
 _run_coding_rpc_host = partial(

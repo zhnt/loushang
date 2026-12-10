@@ -62,9 +62,9 @@ from loushang.coding.plugin_manager.read_sdk import (
     open_coding_plugin_management_read_client,
 )
 from loushang.coding.plugin_manager.rpc_scope import (
-    CodingPluginRpcSessionScope,
     _open_desired_rpc_client,
     _open_repair_rpc_client,
+    open_coding_plugin_rpc_session_scope,
 )
 from loushang.coding.plugin_manager.support_status import main as plugin_status_cli_main
 from loushang.coding.session.manager import SessionManager
@@ -7169,7 +7169,7 @@ def test_rpc_management_snapshot_refuses_session_workspace_retarget(
             return session
 
     output = StringIO()
-    session_scope = CodingPluginRpcSessionScope()
+    session_scope = open_coding_plugin_rpc_session_scope()
     host = RpcHost(
         runtime=CurrentSessionRuntime(),
         stdin=StringIO(),
@@ -7287,7 +7287,7 @@ def test_rpc_management_snapshot_refuses_session_workspace_retarget(
         assert repair["success"] is False
         assert repair["errorCode"] == "coding_management_workspace_changed"
         late_output = StringIO()
-        late_scope = CodingPluginRpcSessionScope()
+        late_scope = open_coding_plugin_rpc_session_scope()
         late_host = RpcHost(
             runtime=CurrentSessionRuntime(),
             stdin=StringIO(),
