@@ -6,7 +6,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import ClassVar, Generic, Literal, Protocol, Self, TypeVar, cast
+from typing import ClassVar, Generic, Literal, Protocol, TypeVar, cast
 
 from .application import (
     PluginManagementApplicationCommandV1,
@@ -319,8 +319,8 @@ class WorkspacePluginDesiredRpcClient(
         product_id: str,
         actor_id: str,
         policy_revision: str,
-    ) -> Callable[[Path], Self]:
-        def open_workspace(workspace: Path) -> Self:
+    ) -> Callable[[Path], WorkspacePluginDesiredRpcClient[_LocalDesiredOwnerT]]:
+        def open_workspace(workspace: Path) -> WorkspacePluginDesiredRpcClient[_LocalDesiredOwnerT]:
             return cls(open_local(workspace), product_id, actor_id, policy_revision)
 
         return open_workspace
