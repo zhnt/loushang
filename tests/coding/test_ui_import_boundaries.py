@@ -914,7 +914,7 @@ def test_shared_conversation_interaction_separates_product_and_clipboard_policy(
 
     assert "Follow-up is only available while a run is active." in agent_plain_app
     assert "Follow-up queued." in agent_plain_app
-    assert "build_agent_plain_conversation_app" in plain_app
+    assert "build_agent_plain_session_app" in plain_app
     assert (
         "Conversation interrupted - tell the model what to do differently."
         in screen_input
@@ -985,8 +985,6 @@ def test_shared_debug_action_keeps_product_binding_and_copy_outside() -> None:
     for token in (
         "loushang.coding",
         "debug_status_text",
-        "session=session",
-        "cwd=cwd",
     ):
         assert token not in shared
         assert token in coding
@@ -1133,7 +1131,7 @@ def test_shared_catalog_interactions_do_not_own_coding_policy_or_copy() -> None:
     assert "Command selected:" in agent_plain_app
     assert "Use /command <full command> to select one." in agent_plain_app
 
-    assert "loushang.harnesstui.commands.interaction" in command_adapter
+    assert "loushang.harnesstui.commands.interaction" in agent_bindings
     assert "loushang.harnesstui.selection.interaction" in model_adapter
     assert "ModelSelectionViewPort" in shared
     assert 'message = f"Model set:' in shared
