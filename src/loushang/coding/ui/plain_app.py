@@ -5,7 +5,6 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from loushang.coding.diagnostics.debug_status import debug_status_text
-from loushang.coding.presentation.tui.model_selection import select_available_model
 from loushang.coding.presentation.tui.plain import PlainCodingUiRenderer
 from loushang.coding.ui.product_binding import (
     build_coding_ui_controller,
@@ -26,6 +25,9 @@ from loushang.harnesstui.conversation.info import (
 )
 from loushang.harnesstui.conversation.plain_app import PlainConversationApp
 from loushang.harnesstui.conversation.run_context import StableEmit, TraceFn
+from loushang.harnesstui.selection.binding import (
+    select_session_model_preference as select_available_model,
+)
 from loushang.harnesstui.selection.interaction import ModelInteractionChooser
 from loushang.tui import CompletionProvider
 

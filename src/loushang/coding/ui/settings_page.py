@@ -6,7 +6,9 @@ from loushang.coding.interaction.settings_profile import (
     CODING_SETTING_BINDINGS,
     CODING_SETTING_COPY,
 )
-from loushang.coding.presentation.tui.model_selection import select_available_model
+from loushang.harnesstui.selection.binding import (
+    select_session_model_preference as select_available_model,
+)
 from loushang.harnesstui.settings.workflow import (
     BooleanSettingsWorkflowAdapter,
     SettingsPageView,

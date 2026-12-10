@@ -4,7 +4,6 @@ from collections.abc import Awaitable, Callable
 from functools import partial
 from typing import Any, cast
 
-from loushang.coding.presentation.tui.model_selection import select_available_model
 from loushang.coding.ui.screen_app import ScreenCodingTuiApp
 from loushang.coding.ui.screen_input import CODING_CONVERSATION_INPUT_POLICY
 from loushang.coding.ui.settings_page import build_coding_settings_page
@@ -16,6 +15,9 @@ from loushang.harnesstui.conversation.agent_surfaces import (
 )
 from loushang.harnesstui.selection.binding import (
     SessionModelSelectorSurfaceProfile,
+)
+from loushang.harnesstui.selection.binding import (
+    select_session_model_preference as select_available_model,
 )
 from loushang.harnesstui.status.provider import StatusProvider
 from loushang.harnesstui.surface.view import ScreenSurfaceView
