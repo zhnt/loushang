@@ -9,10 +9,7 @@ from loushang.coding.composition.plan import (
     CODING_CAPABILITY_PROFILE_METADATA_KEY,
     CODING_TRANSCRIPT_RUNTIME,
 )
-from loushang.coding.composition.provenance import (
-    _COMPOSITION_STARTUP,
-    composition_header_metadata,
-)
+from loushang.coding.composition.provenance import composition_header_metadata
 from loushang.coding.composition.sets import (
     CodingCompositionSetPlan,
     resolve_coding_composition_set,
@@ -22,6 +19,9 @@ from loushang.harness.runtime import (
     SIDE_QUESTION_PROVIDER_SLOT,
     ResolvedRuntimeProfile,
     RuntimeProfileBinding,
+)
+from loushang.harness.session.composition_evidence import (
+    CODING_COMPOSITION_STARTUP_EVIDENCE as _COMPOSITION_STARTUP,
 )
 from loushang.harness.transcript import (
     AgentTranscriptSessionFactory,

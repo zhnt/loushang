@@ -14,7 +14,6 @@ from loushang.coding.composition.base_product import (
     CodingBaseProductCompilation,
     CodingBaseProductSessionAssembly,
 )
-from loushang.coding.composition.provenance import CODING_COMPOSITION_STARTUP_TYPE
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.session._worker_operator_query import (
     bind_coding_worker_operator_query,
@@ -23,6 +22,9 @@ from loushang.harness.session._worker_provider import (
     CodingWorkerResumeSettlementBinding,
     CodingWorkerSessionCompositionError,
     WorkerSessionInputPreparation,
+)
+from loushang.harness.session.composition_evidence import (
+    CODING_COMPOSITION_STARTUP_TYPE,
 )
 from loushang.harness.session.product_composition_assembly import (
     _WorkerOrdinarySessionBindingMethods,

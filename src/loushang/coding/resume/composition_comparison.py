@@ -10,7 +10,6 @@ from dataclasses import dataclass
 from typing import Literal
 
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
-from loushang.coding.composition.provenance import CodingCompositionProvenanceV1
 from loushang.coding.composition.sets import (
     CodingCompositionSetPlan,
     resolve_coding_composition_set,
@@ -19,6 +18,7 @@ from loushang.harness.session._coding_resume_history import CodingResumeHistoryP
 from loushang.harness.session._resume_continuation import (
     compare_resume_composition,
 )
+from loushang.harness.session.composition_evidence import CodingCompositionProvenanceV1
 
 
 @dataclass(frozen=True, slots=True)

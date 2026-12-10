@@ -46,10 +46,7 @@ from loushang.coding.composition.plan import (
     CODING_CAPABILITY_PROFILE,
     CODING_PRODUCT_ID,
 )
-from loushang.coding.composition.provenance import (
-    _COMPOSITION_STARTUP,
-    composition_header_metadata,
-)
+from loushang.coding.composition.provenance import composition_header_metadata
 from loushang.coding.composition.runtime_admission import (
     resolve_coding_capability_profile,
 )
@@ -183,6 +180,9 @@ from loushang.harness.session.bootstrap_services import (
     OrdinaryAgentProductRuntimeBinding,
     construct_direct_agent_session,
     construct_standard_agent_session_result,
+)
+from loushang.harness.session.composition_evidence import (
+    CODING_COMPOSITION_STARTUP_EVIDENCE as _COMPOSITION_STARTUP,
 )
 from loushang.harness.session.cwd_audit import audit_workspace_service_bindings
 from loushang.harness.session.extension_profiles import (

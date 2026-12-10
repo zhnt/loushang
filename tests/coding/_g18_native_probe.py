@@ -1463,9 +1463,9 @@ def validate_recovery_seed(root, scope_name, *, opaque_input=False):
         )
         == identity.session_id
     ), "canonical create identity mismatch"
-    from loushang.coding.composition.provenance import (
-        pinned_composition_plan,
-        startup_composition_record,
+    from loushang.coding.composition.sets import resolve_coding_composition_set
+    from loushang.harness.session.composition_evidence import (
+        CODING_COMPOSITION_STARTUP_EVIDENCE,
     )
     from loushang.harness.transcript.types import ExtensionData
 
@@ -1476,9 +1476,9 @@ def validate_recovery_seed(root, scope_name, *, opaque_input=False):
     assert startup.payload_version == 1 and not startup.metadata
     assert isinstance(startup.payload, ExtensionData)
     assert startup.payload.extension_type == "coding.composition-startup/v1"
-    pinned = pinned_composition_plan(header.metadata)
+    pinned = CODING_COMPOSITION_STARTUP_EVIDENCE.resolve_pinned_plan(header.metadata, resolve=resolve_coding_composition_set)
     assert pinned is not None
-    startup_data = startup_composition_record(records)
+    startup_data = CODING_COMPOSITION_STARTUP_EVIDENCE.read_current_receipt(records, resolve=resolve_coding_composition_set)
     assert startup_data is not None
     assert startup_data["setId"] == pinned.set_id
     assert startup_data["planFingerprint"] == pinned.fingerprint

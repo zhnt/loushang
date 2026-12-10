@@ -3877,8 +3877,8 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         ):
                             from loushang.coding.cli import application
                             from loushang.coding.cli.args import parse_args
-                            from loushang.coding.composition.provenance import (
-                                startup_composition_record,
+                            from loushang.harness.session.composition_evidence import (
+                                CODING_COMPOSITION_STARTUP_EVIDENCE,
                             )
                             from loushang.harness.tools.workspace.registry import (
                                 WorkspaceToolRegistry,
@@ -3923,8 +3923,9 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                     )
                                     await cli_session.prompt("Query the review symbol")
                                     assert worker_turn_calls == 2
-                                    startup = startup_composition_record(
-                                        cli_session.session_manager.get_entries()
+                                    startup = CODING_COMPOSITION_STARTUP_EVIDENCE.read_current_receipt(
+                                        cli_session.session_manager.get_entries(),
+                                        resolve=resolve_coding_composition_set,
                                     )
                                     assert startup is not None
                                     assert startup["workerSelection"]["pluginId"] == _PLUGIN

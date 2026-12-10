@@ -39,9 +39,6 @@ from loushang.coding.composition.plan import (
     CODING_CAPABILITY_PROFILE,
     CODING_PRODUCT_ID,
 )
-from loushang.coding.composition.provenance import (
-    _COMPOSITION_STARTUP,
-)
 from loushang.coding.composition.runtime_admission import (
     CodingExtensionDeclarationPreflight,
     resolve_coding_capability_profile,
@@ -108,6 +105,9 @@ from loushang.harness.session.bootstrap_construction import (
     PreparedAgentSessionOptions,
     PreparedSessionPluginTypes,
     initialize_prepared_agent_session,
+)
+from loushang.harness.session.composition_evidence import (
+    CODING_COMPOSITION_STARTUP_EVIDENCE as _COMPOSITION_STARTUP,
 )
 from loushang.harness.session.event_types import AgentSessionEvent
 from loushang.harness.session.plugin_lifecycle._session_lease import (
