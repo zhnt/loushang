@@ -1,5 +1,16 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Worker 策略值及原生事实直连 Harness 所有者（2026-12-10）
+
+提交 `a47940717` 将收据与 canary 读取直接接到既有 Harness 定义，
+删除 Coding 策略转发及两条旧导入。历史 Python 模块身份随旧路径
+退役。授权规则、记录编解码与 fingerprint 使用原实现。
+
+Coding 目录减 44 行，Harness 减 20 行，生产 Python 净减 64 行。
+在交付候选 `c06f611d3` 之上，目录内 17,852 行，计入目录外
+622 行后为 18,474 行。定向回归 114 项通过，Windows 原生未复验。
+本批在独立后续分支，已通过 Quality 的交付候选保持原提交。
+
 ## Worker 收据共用 Harness Transcript 发现绑定（2026-12-09）
 
 提交 `30d017b41` 让 POSIX 和 Windows 收据都用 Harness Package 创建
