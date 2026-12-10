@@ -1,5 +1,17 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Package 状态和双平台 Worker 收据入口
+
+`381ddc587` 移除 Coding Package 三个源文件中指向 Harness 的
+18 个内部重复导出。冻结测试直接读取 Harness 的原生发布物、历史回放、
+已选输入和 Windows 后端；Product 选择、会话绑定、公开错误和收据类型入口
+继续由现有契约提供。没有改动收据签发、日志格式、恢复或清理实现。
+
+历史收据探针此前引用已退役的 profile 常量，改为原常量所在的 Worker
+激活模块后，原夹具 159 项全通过，冻结数据没有重录。生产修复、发现和收据
+回归另行核验。Coding −54、Harness 无增量、全系统生产 Python −54。
+累计候选 Coding 归属 16,015 行，比主线少 912 行。
+
 ## Goal 规划 Work 及报告发布绑定
 
 `6e1a6c3cf` 将计算器、Repository 和交互式 Goal 的规划与修复 Work
