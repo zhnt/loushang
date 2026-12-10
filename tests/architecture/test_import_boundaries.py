@@ -1595,8 +1595,10 @@ def test_harness_product_host_stdio_and_shutdown_helpers_are_neutral() -> None:
         "run_agent_cli_entry" in cli_source
         and "ProductHostLifecycle.resolve" in application_source
     )
-    assert "host_lifecycle.run_turns" in cli_source
-    assert "host_lifecycle=host_lifecycle" in cli_source
+    agent_host_source = Path("src/loushang/harness/cli/agent_host.py").read_text(encoding="utf-8")
+    assert "bind_agent_cli_entry_host(" in cli_source
+    assert "build_runners(run_turns=lifecycle.run_turns)" in agent_host_source
+    assert "partial(build_application, host_lifecycle=lifecycle)" in agent_host_source
     assert "binding.host_lifecycle.output_guard" in application_source
     assert not Path("src/loushang/coding/platform/output_guard.py").exists()
 
@@ -2719,7 +2721,7 @@ def test_agent_product_host_bindings_use_existing_shared_owners() -> None:
     harness_cli_host = Path("src/loushang/harness/cli/agent_host.py").read_text(
         encoding="utf-8"
     )
-    assert "host_binding.bind_entry_launch(" in cli_source
+    assert "bind_agent_cli_entry_host(" in cli_source
     assert "build_application(run_host=self.bind(runners))" in harness_cli_host
     assert "run_agent_cli_session_host(" not in cli_source
     assert "run_keyword_cli_turns(" not in cli_source

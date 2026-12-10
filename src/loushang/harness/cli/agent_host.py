@@ -213,6 +213,29 @@ class AgentCliSessionHostBinding(Generic[ArgsT, StateT]):
         )
 
 
+def bind_agent_cli_entry_host(
+    *,
+    build_host: Callable[[], AgentCliSessionHostBinding[ArgsT, AgentCliApplicationState[ArgsT]]],
+    build_application: Callable[..., AgentCliApplicationBinding[ArgsT]],
+    build_runners: Callable[..., AgentCliHostRunners],
+    cwd: str | Path | None,
+    prepared_screen_runner: Callable[..., Awaitable[int]] | None,
+    screen_workspace: Callable[..., Path | None] | None,
+    load_screen_runner: Callable[[], Callable[..., Awaitable[int]]],
+) -> Callable[[ProductHostLifecycle], AgentCliEntryLaunch[ArgsT]]:
+    """Connect the resolved streams, Session host and screen at the entry boundary."""
+
+    def build_launch(lifecycle: ProductHostLifecycle) -> AgentCliEntryLaunch[ArgsT]:
+        return build_host().bind_entry_launch(
+            partial(build_application, host_lifecycle=lifecycle),
+            build_runners(run_turns=lifecycle.run_turns),
+            cwd=cwd, prepared_screen_runner=prepared_screen_runner,
+            screen_workspace=screen_workspace, load_screen_runner=load_screen_runner,
+        )
+
+    return build_launch
+
+
 def bind_agent_cli_operation_host(
     *,
     prepare_host_input: Callable[
