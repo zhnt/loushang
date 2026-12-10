@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import argparse
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -13,11 +13,11 @@ if TYPE_CHECKING:
 
 from loushang.apphost.integrations._foreground_client_control import (
     _LocalMuxPresentation,
+    build_local_mux_parser,
     run_local_mux_entry,
 )
-from loushang.apphost.integrations._foreground_launch import add_local_mux_arguments
 from loushang.apphost.integrations._foreground_process import (
-    run_local_mux_process as _execute,
+    run_local_mux_process as _execute,  # noqa: F401 (installed evidence route)
 )
 
 from . import mux_service
@@ -27,16 +27,6 @@ def _load_mux_presentation() -> _LocalMuxPresentation[HostedMuxShellV1]:
     from loushang.harnesstui.mux.launch import bind_local_mux_presentation
 
     return bind_local_mux_presentation(product_id="coding")
-
-
-def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="loushang-mux",
-        description="Explicit local Coding workspace management and interactive attach.",
-    )
-    commands, serve = add_local_mux_arguments(parser, default_application_id="coding.default")
-    mux_service.register_arguments(commands, serve)
-    return parser
 
 
 def _prepare_foreground(
@@ -59,16 +49,20 @@ def _prepare_foreground(
     return launch.describe, lambda: CodingLocalCommandV1(launch)
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    parser = _parser()
-    return run_local_mux_entry(
-        parser, parser.parse_args(argv), product_id="coding",
-        run_service=mux_service.run_command,
-        notification_socket=mux_service.foreground_notification_socket,
-        prepare_foreground=_prepare_foreground,
-        load_presentation=_load_mux_presentation,
-        run_process=_execute,
-    )
+_parser = partial(
+    build_local_mux_parser,
+    program="loushang-mux",
+    description="Explicit local Coding workspace management and interactive attach.",
+    default_application_id="coding.default",
+)
+main = partial(
+    run_local_mux_entry,
+    build_parser=_parser,
+    product_id="coding",
+    run_service=mux_service.run_command,
+    prepare_foreground=_prepare_foreground,
+    load_presentation=_load_mux_presentation,
+)
 
 
 if __name__ == "__main__":
