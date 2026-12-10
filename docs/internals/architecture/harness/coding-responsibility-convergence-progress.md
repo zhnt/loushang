@@ -1,5 +1,25 @@
 # COD-RESP-GOAL-002 执行记录
 
+## CLI Channel、Prompt 和 Session Work 共用执行入口（2026-12-10）
+
+提交 `f2b40c0c1` 切换 CLI Channel、Prompt 和普通启动的 Work 构造。
+Channel 持有活动 Session 选择、协议循环和关闭，HarnessWork 持有 Work
+复用、配置冲突检查和事件投影。Coding 直接绑定固定 Profile。两份旧
+执行包装和私有运行时别名退出，公开调用名和历史转发路径保留。
+导出的两个函数现在是偏函数，无法通过调用参数覆盖已绑定的产品
+Profile，反射可观察到类型和签名来源变化。
+
+Coding 目录减 53 行，HarnessWork 增 18 行，Channel 增 21 行，
+系统生产 Python 净减 14 行。把全部接收成本暂计入 Coding 归属，
+目录内为 17,640 行，目录外 726 行，归属 18,366 行。较固定基线少
+41,101 行，距 10,000 行还有 8,366 行。
+
+Channel、Work 兼容、Print、RPC 和 CLI 加载共 113 项通过，Ruff 与
+四文件定向 mypy 通过。扩大 mypy 到 HarnessWork Agent Session 全文件时，
+原消息序列化器的 Callable 类型存在基线不匹配，本批未修改该处。
+两项借用 Goal 的迁前基线在打开 transcript 时因目录祖先权限失败，
+该组未用于本批行为结论。
+
 ## Hosted stdio、可分离本地及托管启动共用 AppHost 绑定（2026-12-10）
 
 提交 `7bd597c84` 将三个生产入口的启动准备直接接入原 AppHost
