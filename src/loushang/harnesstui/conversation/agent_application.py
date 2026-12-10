@@ -8,6 +8,7 @@ import time
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -83,7 +84,10 @@ from loushang.harnesstui.conversation.control import (
     ConversationActionHost,
     ConversationTextAction,
 )
-from loushang.harnesstui.conversation.host import ConversationScreenRunProfile
+from loushang.harnesstui.conversation.host import (
+    ConversationScreenRunProfile,
+    run_action_host_conversation_screen,
+)
 from loushang.harnesstui.conversation.input_policy import (
     ConversationCapabilities,
     ConversationCapability,
@@ -151,6 +155,7 @@ from loushang.harnesstui.surface.workflow import (
     strip_available_models_heading,
 )
 from loushang.tui import ApprovalChoice, CompletionProvider
+from loushang.tui.launch import TuiLaunchProfile, run_tui_launch_shell
 from loushang.tui.prompt import run_non_interactive_prompt_loop
 from loushang.tui.transcript import DisplayRecord
 
@@ -1231,6 +1236,72 @@ class AgentPlainConversationApplicationBinding:
             ),
             trace=self.trace,
             on_start=lambda: _trace_start(self.trace, self.startup, interactive=False),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class AgentTerminalApplication(Generic[_ScreenAppT, SurfaceT]):
+    """Own the terminal launch from route selection through prepared conversation cleanup."""
+
+    load_startup: Callable[..., Awaitable[ConversationStartupView]]
+    get_continuity: Callable[[object], _ScreenContinuityComposition | None]
+    bind_continuity: Callable[..., Awaitable[_ScreenContinuityComposition]]
+    default_session_directory: Callable[[], Path]
+    app_type: type[_ScreenAppT]
+    build_controls: Callable[..., AgentScreenControls[SurfaceT]]
+    present: Callable[[_ScreenAppT, object], None]
+    completion_provider: Callable[..., Awaitable[object]]
+    build_plain: Callable[..., tuple[AgentPlainConversationRenderer, _PlainStartupAppFactory]]
+    trace: TraceFn
+    product_id: str
+    resume_command_prefix: tuple[str, ...]
+    report_rebind_problem: _AgentScreenRebindProblemReporter
+    error_prefix: str
+
+    async def run(
+        self,
+        *,
+        runtime: object,
+        session: object,
+        stdin: TextIO,
+        stdout: TextIO,
+        stderr: TextIO,
+        verbose: bool,
+        profile: ConversationScreenRunProfile,
+        clipboard_declared: bool,
+        startup_app: _ScreenAppT | None = None,
+        screen_runner: ActionHostScreenRunner = run_action_host_conversation_screen,
+    ) -> int:
+        load_startup = partial(self.load_startup, runtime=runtime, session=session)
+
+        async def run_screen() -> int:
+            return await AgentScreenSessionBinding.run_startup(
+                runtime=runtime, session=session, load_startup=load_startup,
+                get_continuity=self.get_continuity, bind_continuity=self.bind_continuity,
+                default_session_directory=self.default_session_directory,
+                startup_app=startup_app, app_type=self.app_type,
+                build_controls=partial(
+                    self.build_controls, runtime=runtime, session=session, stderr=stderr, verbose=verbose,
+                ),
+                present=self.present, completion_provider=self.completion_provider,
+                profile=profile, trace=self.trace, stdin=stdin, stdout=stdout,
+                screen_runner=screen_runner, product_id=self.product_id,
+                clipboard_declared=clipboard_declared, resume_command_prefix=self.resume_command_prefix,
+                report_rebind_problem=self.report_rebind_problem,
+            )
+
+        async def run_plain() -> int:
+            renderer, build_app = self.build_plain(
+                runtime=runtime, session=session, stdout=stdout, stderr=stderr, verbose=verbose,
+            )
+            return await AgentPlainConversationApplicationBinding.run_startup(
+                session=session, renderer=renderer, load_startup=load_startup,
+                build_app=build_app, trace=self.trace, stdin=stdin, stdout=stdout,
+            )
+
+        return await run_tui_launch_shell(
+            stdin=stdin, stdout=stdout, stderr=stderr, verbose=verbose,
+            profile=TuiLaunchProfile(run_screen, run_plain, self.error_prefix),
         )
 
 
