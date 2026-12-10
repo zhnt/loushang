@@ -1,5 +1,13 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Resume 原审批复核
+
+Harness Session 持有已确认权限的复核，包括原入口、当前策略、执行范围和原
+Approval owner。Coding 保留 Profile 和原确认类型。构造参数、字段顺序和
+模块身份验证通过。迁前 53 项、迁后 142 项通过，覆盖 Embedded、Hosted、
+首条输入和 Runtime 发布。定向 Ruff 与 mypy 通过。
+Coding 减 30 行、Harness 增 44 行，生产 Python 净增 14 行。
+
 ## Package 修复入口与 Workspace Tool 文案
 
 Package repair 的 CLI 和 RPC 直接绑定原共享修复客户端。CLI 的版本查询在原
