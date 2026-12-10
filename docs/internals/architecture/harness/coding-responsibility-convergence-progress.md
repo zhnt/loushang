@@ -1,5 +1,15 @@
 # COD-RESP-GOAL-002 执行记录
 
+## CLI 委托工具注册
+
+原 CLI 运行时建立工具注册表时，直接调用 Harness 的注册入口。Harness
+构造 adapter、应用原进程时限与输出配额，并继续负责执行、拒绝、取消
+和输出投影。Coding 保留原导入、只读角色、工具准入和提示词。
+
+现有 Coding 委托与 CLI 路线 12 项通过，包含实际进程和取消。
+Harness 工具的授权、拒绝和输出检查 10 项通过。相对 `8083094bb`，
+Coding 减 44 行、Harness 增 22 行，生产 Python 净减 22 行。
+
 ## Arch 命令与缓存入口
 
 仓库的分析脚本和原 `python -m loushang.coding.arch` 入口均直接调用
