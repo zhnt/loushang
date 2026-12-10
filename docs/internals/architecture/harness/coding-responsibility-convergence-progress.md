@@ -1,5 +1,21 @@
 # COD-RESP-GOAL-002 执行记录
 
+## HarnessTUI 持有终端 Session 控制装配
+
+`bd1769c61` 将终端动作、审批应答和模型切换后的 SDK 预热接到
+HarnessTUI 的 `AgentScreenSessionBinding`。审批交互和预热从同一绑定
+读取当前 Session。Coding 保留命令配置、本地调试策略及 Surface 展示。
+本批 Coding −24、HarnessTUI +43、全系统生产 Python +19。
+
+## 上批证据补记
+
+Goal 规划、结清及冻结回放合计 117 项通过，1 项跳过。Hosted 父会话关闭
+和命令结清定向复测通过。Hosted 审阅与同时关闭的场景在候选和已合并
+`main` 均触发同一用例超时；其余 Hosted 组合结果仍需核对。
+Package 修复、发现和收据测试共 19 项通过。C50/C54 联合运行的其余
+15 项通过，C54 依赖允许清单保留公开协议所需的原生 closure 注解后，
+原失败单项在 `73114fcc3` 复测通过。
+
 ## Package 状态和双平台 Worker 收据入口
 
 `381ddc587` 移除 Coding Package 三个源文件中指向 Harness 的
