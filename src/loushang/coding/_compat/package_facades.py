@@ -5,52 +5,8 @@ from loushang.harness.sdk_surface import SdkModuleFacade
 _WORKER_HISTORY = "loushang.harness.worker.history."
 _PACKAGE_PRODUCT = "loushang.harness.package_product."
 _LINUX_WORKER_HISTORY = _PACKAGE_PRODUCT + '_linux_worker_history'
-_WINDOWS_WORKER_INVENTORY = _PACKAGE_PRODUCT + '_coding_windows_worker_recovery_inventory'
-_WINDOWS_WORKER_RETIREMENT = _PACKAGE_PRODUCT + '_coding_windows_worker_retirement'
 
 PACKAGE_FACADES = {
-    'product_worker_windows_recovery_inventory': SdkModuleFacade(
-        'Coding Product inputs and public entry points for Windows Worker recovery reads.',
-        (
-            (_WINDOWS_WORKER_INVENTORY, (
-                'CodingWindowsWorkerRecoveryAdmissionError', 'CodingWindowsWorkerAttemptGcObservationV1',
-                'CodingWindowsWorkerAttemptReferenceV1', 'CodingWindowsWorkerRecoveryAttemptV1',
-                'CodingWindowsWorkerOfflineRecoverySnapshotV1', 'CodingWindowsWorkerLaunchIntentV1',
-                'CodingProductWorkerRetainedAttemptV1', 'CodingWorkerOptInDecisionV1',
-                'CodingWorkerReceiptRecordV1',
-                'require_coding_windows_worker_current_attempt',
-                'require_coding_windows_worker_native_release_attempt',
-                'require_coding_windows_worker_terminal_cleanup_attempt',
-            )),
-            (_WINDOWS_WORKER_RETIREMENT, (
-                'inspect_coding_windows_product_worker_offline_recovery',
-                'inspect_coding_windows_product_worker_attempt_references',
-                'inspect_coding_windows_product_worker_attempt_gc_observations',
-                'inspect_coding_windows_product_worker_recovery_inventory',
-                '_HISTORY_INVENTORY',
-            )),
-        ),
-        exports=(
-            'CodingWindowsWorkerRecoveryAdmissionError', 'CodingWindowsWorkerAttemptGcObservationV1',
-            'CodingWindowsWorkerAttemptReferenceV1', 'CodingWindowsWorkerRecoveryAttemptV1',
-            'CodingWindowsWorkerOfflineRecoverySnapshotV1', 'inspect_coding_windows_product_worker_offline_recovery',
-            'inspect_coding_windows_product_worker_attempt_references',
-            'inspect_coding_windows_product_worker_attempt_gc_observations',
-            'inspect_coding_windows_product_worker_recovery_inventory', 'require_coding_windows_worker_current_attempt',
-        ),
-        postponed_annotations=True,
-    ),
-    'product_worker_windows_payload': SdkModuleFacade.with_compatibility_imports(
-        'Compatibility imports for Windows Worker payload preparation.',
-        (
-            (_PACKAGE_PRODUCT + '_worker_payload_records', (
-                'CodingWindowsProductWorkerPendingLaunchV1', 'CodingWindowsWorkerPayloadLeaseV1',
-                'CodingWindowsWorkerPayloadMaterializationError',
-            ), ()),
-            ('loushang.harness.worker.contracts', (), ('WorkerLaunchIdentityV1', 'WorkerRuntimeBindingV1')),
-            ('loushang.coding.package.product_worker_windows_receipt', (), ('_WINDOWS_PREPARATION',)),
-        ),
-    ),
     'product_worker_payload': SdkModuleFacade.with_compatibility_imports(
         'Linux Product Worker payload preparation and offline recovery.',
         (

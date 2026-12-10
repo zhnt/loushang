@@ -3,12 +3,12 @@ from __future__ import annotations
 from dataclasses import replace
 
 import pytest
-from loushang.coding.package.product_worker_windows_recovery_inventory import (
-    CodingWindowsWorkerRecoveryAttemptV1,
-)
 
 from loushang.harness.package_product import (
     _coding_windows_worker_retirement as retirement,
+)
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    CodingWindowsWorkerRecoveryAttemptV1,
 )
 from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerPartialStageReviewV1,

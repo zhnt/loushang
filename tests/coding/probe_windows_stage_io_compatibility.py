@@ -16,7 +16,7 @@ from loushang.coding.package.product_worker_windows_launch_intent import (
     CodingWindowsWorkerLaunchIntentV1,
 )
 
-from loushang.coding.package import product_worker_windows_payload as payload
+import loushang.harness.package_product._worker_payload_records as payload
 from loushang.harness.package_product import _coding_windows_worker_retirement as full
 from loushang.harness.package_product import (
     _coding_windows_worker_retirement as review_module,

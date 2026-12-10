@@ -225,10 +225,3 @@ retain_history_value_identity(
     CodingWorkerUnmarkedPayloadDebtReviewV1,
     CodingWorkerPayloadRecoveryReviewV1,
 )
-retain_history_value_identity(
-    __name__,
-    "product_worker_windows_payload",
-    CodingWindowsWorkerPayloadMaterializationError,
-    CodingWindowsWorkerPayloadLeaseV1,
-    CodingWindowsProductWorkerPendingLaunchV1,
-)

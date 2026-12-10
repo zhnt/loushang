@@ -10,9 +10,6 @@ import pytest
 from loushang.coding.package.product_worker_windows_opt_in_base import (
     CodingWindowsWorkerOptInSemanticBaseV1,
 )
-from loushang.coding.package.product_worker_windows_recovery_inventory import (
-    CodingWindowsWorkerOfflineRecoverySnapshotV1,
-)
 
 from loushang.harness.package_product._coding_windows_worker_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
@@ -21,6 +18,9 @@ from loushang.harness.package_product._coding_windows_worker_history_sources imp
     CodingWindowsWorkerHistorySemanticReadV1,
     CodingWindowsWorkerHistorySourceFileV1,
     CodingWindowsWorkerHistorySourceSnapshotV1,
+)
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    CodingWindowsWorkerOfflineRecoverySnapshotV1,
 )
 from loushang.harness.worker.history._opt_in import CodingWorkerOptInDecisionV1
 from loushang.harness.worker.product_facts import CodingWorkerOptInV1

@@ -8,9 +8,8 @@ from loushang.coding.package.product_worker_windows_launch_intent import (
     CodingWindowsWorkerLaunchIntentError,
     CodingWindowsWorkerLaunchIntentV1,
 )
-from loushang.coding.package.product_worker_windows_payload import (
-    _WINDOWS_PREPARATION,
-)
+
+from loushang.coding.package.product_worker_windows_receipt import _WINDOWS_PREPARATION
 
 
 def _intent() -> CodingWindowsWorkerLaunchIntentV1:

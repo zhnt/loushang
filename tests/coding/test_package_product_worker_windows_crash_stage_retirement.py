@@ -7,16 +7,16 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from loushang.coding.package.product_worker_windows_recovery_inventory import (
-    _HISTORY_INVENTORY,
-    CodingWindowsWorkerRecoveryAttemptV1,
-)
 
 import loushang.harness.package_product._coding_windows_worker_retirement as retirement
 import loushang.harness.package_product._windows_worker_recovery as recovery_owner
 import loushang.harness.package_product._windows_worker_retirement as retirement_owner
 import loushang.harness.package_product._worker_windows_attempt as worker_attempt
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    CodingWindowsWorkerRecoveryAttemptV1,
+)
 from loushang.harness.package_product._coding_windows_worker_retirement import (
+    _HISTORY_INVENTORY,
     CodingWindowsWorkerCrashStageReviewV1,
 )
 

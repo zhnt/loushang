@@ -12,9 +12,6 @@ from loushang.coding.package.product_worker_windows_activation_state_journal imp
 from loushang.coding.package.product_worker_windows_c5_base import (
     CodingWindowsWorkerC5SemanticBaseV1,
 )
-from loushang.coding.package.product_worker_windows_recovery_inventory import (
-    CodingWindowsWorkerOfflineRecoverySnapshotV1,
-)
 
 from loushang.harness.package_product._coding_windows_worker_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
@@ -23,6 +20,9 @@ from loushang.harness.package_product._coding_windows_worker_history_sources imp
     CodingWindowsWorkerHistorySemanticReadV1,
     CodingWindowsWorkerHistorySourceFileV1,
     CodingWindowsWorkerHistorySourceSnapshotV1,
+)
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    CodingWindowsWorkerOfflineRecoverySnapshotV1,
 )
 from loushang.harness.worker.activation_state_journal import (
     _canonical_json_bytes,

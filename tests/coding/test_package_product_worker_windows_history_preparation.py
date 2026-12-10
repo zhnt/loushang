@@ -11,9 +11,6 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-from loushang.coding.package.product_worker_windows_recovery_inventory import (
-    CodingWindowsWorkerOfflineRecoverySnapshotV1,
-)
 
 from loushang.harness.package_product import (
     _coding_windows_worker_history_preparation as preparation,
@@ -29,6 +26,9 @@ from loushang.harness.package_product._coding_windows_worker_history_sources imp
     CodingWindowsWorkerHistorySemanticReadV1,
     CodingWindowsWorkerHistorySourceFileV1,
     CodingWindowsWorkerHistorySourceSnapshotV1,
+)
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    CodingWindowsWorkerOfflineRecoverySnapshotV1,
 )
 from loushang.harness.package_product._windows_worker_references import (
     windows_worker_desired_history_digest as _coding_windows_worker_desired_history_digest,

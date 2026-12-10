@@ -116,18 +116,6 @@ from loushang.coding.package.product_worker_windows_native_approval_journal impo
 from loushang.coding.package.product_worker_windows_native_approval_owner import (
     CodingWindowsWorkerNativeApprovalOwner,
 )
-from loushang.coding.package.product_worker_windows_payload import (
-    _WINDOWS_PREPARATION,
-    CodingWindowsWorkerPayloadMaterializationError,
-)
-from loushang.coding.package.product_worker_windows_recovery_inventory import (
-    _HISTORY_INVENTORY,
-    CodingWindowsWorkerRecoveryAdmissionError,
-    inspect_coding_windows_product_worker_attempt_gc_observations,
-    inspect_coding_windows_product_worker_attempt_references,
-    inspect_coding_windows_product_worker_offline_recovery,
-    inspect_coding_windows_product_worker_recovery_inventory,
-)
 from loushang.coding.package.product_worker_windows_supervisor_journal import (
     open_coding_windows_product_worker_supervisor_journal,
 )
@@ -187,6 +175,7 @@ from loushang.coding.package.product_worker_session_composition import (
     _CODING_BASE_POLICY,
 )
 from loushang.coding.package.product_worker_windows_receipt import (
+    _WINDOWS_PREPARATION,
     CodingWindowsWorkerCleanupEvidenceAuthority,
     CodingWindowsWorkerProductReceiptOwner,
 )
@@ -207,16 +196,27 @@ from loushang.harness.package_product._coding_windows_private_archive import (
 from loushang.harness.package_product._coding_windows_worker_activation_state_journal import (
     open_coding_windows_product_worker_activation_state_store,
 )
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    CodingWindowsWorkerRecoveryAdmissionError,
+)
 from loushang.harness.package_product._coding_windows_worker_retirement import (
     _CRASH_STAGE,
+    _HISTORY_INVENTORY,
     _PARTIAL_STAGE,
     _STAGE_REVIEWS,
     CodingWindowsProductWorkerProvisioningStateStore,
     CodingWindowsWorkerGcHistoryAuthority,
     CodingWindowsWorkerStageReviewError,
     _recovery_program,
+    inspect_coding_windows_product_worker_attempt_gc_observations,
+    inspect_coding_windows_product_worker_attempt_references,
+    inspect_coding_windows_product_worker_offline_recovery,
+    inspect_coding_windows_product_worker_recovery_inventory,
     retire_coding_windows_product_worker_complete_stage,
     review_coding_windows_product_worker_partial_stage,
+)
+from loushang.harness.package_product._worker_payload_records import (
+    CodingWindowsWorkerPayloadMaterializationError,
 )
 from loushang.harness.package_product._worker_product_authority import (
     CodingWindowsWorkerProductOptInOwner,
@@ -6372,7 +6372,7 @@ from dataclasses import replace
 from pathlib import Path
 from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
-from loushang.coding.package.product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
+from loushang.harness.package_product._coding_windows_worker_retirement import _HISTORY_INVENTORY
 
 workspace = Path(sys.argv[1])
 lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
@@ -6490,9 +6490,10 @@ from loushang.coding.package.product_runtime import open_coding_fenced_product_a
 from loushang.coding.package.product_worker_windows_native_approval_owner import CodingWindowsWorkerNativeApprovalOwner
 from loushang.harness.package_product._worker_product_authority import CodingWindowsWorkerProductOptInOwner
 from loushang.coding.package.product_worker_windows_crash_cleanup_review import CodingWindowsWorkerCrashCleanupReviewError, review_coding_windows_product_worker_crash_cleanup
-from loushang.coding.package.product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
+from loushang.harness.package_product._coding_windows_worker_retirement import _HISTORY_INVENTORY
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
-from loushang.coding.package.product_worker_windows_recovery_inventory import inspect_coding_windows_product_worker_offline_recovery, inspect_coding_windows_product_worker_recovery_inventory
+from loushang.harness.package_product._coding_windows_worker_retirement import inspect_coding_windows_product_worker_offline_recovery
+from loushang.harness.package_product._coding_windows_worker_retirement import inspect_coding_windows_product_worker_recovery_inventory
 from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsWorkerPartialStageReviewError, review_coding_windows_product_worker_partial_stage
 from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsWorkerReservedReviewError, review_coding_windows_product_worker_reserved_no_effect
 from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsWorkerStageReviewError, _STAGE_REVIEWS
@@ -6705,7 +6706,9 @@ from unittest.mock import patch
 from loushang.harness.worker.payload._windows_stage_retirement import WindowsStageRetirement
 from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
-from loushang.coding.package.product_worker_windows_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError, _HISTORY_INVENTORY, inspect_coding_windows_product_worker_offline_recovery
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError
+from loushang.harness.package_product._coding_windows_worker_retirement import _HISTORY_INVENTORY
+from loushang.harness.package_product._coding_windows_worker_retirement import inspect_coding_windows_product_worker_offline_recovery
 from loushang.harness.package_product._coding_windows_worker_retirement import review_coding_windows_product_worker_partial_stage
 from loushang.harness.package_product._coding_windows_worker_retirement import _PARTIAL_STAGE
 from loushang.harness.package_product._coding_windows_worker_retirement import _STAGE_REVIEWS
@@ -6863,10 +6866,10 @@ import sys
 from pathlib import Path
 from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
-from loushang.coding.package.product_worker_windows_payload import _WINDOWS_PREPARATION
+from loushang.coding.package.product_worker_windows_receipt import _WINDOWS_PREPARATION
 from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsProductWorkerProvisioningStateStore
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
-from loushang.coding.package.product_worker_windows_recovery_inventory import inspect_coding_windows_product_worker_offline_recovery
+from loushang.harness.package_product._coding_windows_worker_retirement import inspect_coding_windows_product_worker_offline_recovery
 from loushang.harness.package_product._coding_windows_worker_retirement import _STAGE_REVIEWS
 from loushang.harness.package_product._coding_windows_worker_retirement import retire_coding_windows_product_worker_complete_stage
 from loushang.coding.package.product_worker_windows_supervisor_journal import open_coding_windows_product_worker_supervisor_journal
@@ -7044,7 +7047,7 @@ import sys
 from pathlib import Path
 from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
-from loushang.coding.package.product_worker_windows_payload import _WINDOWS_PREPARATION
+from loushang.coding.package.product_worker_windows_receipt import _WINDOWS_PREPARATION
 from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsProductWorkerProvisioningStateStore
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from loushang.harness.package_product._coding_windows_worker_retirement import _STAGE_REVIEWS
@@ -7132,8 +7135,11 @@ from loushang.coding.package.product_runtime import open_coding_fenced_product_a
 import loushang.harness.package_product._coding_windows_worker_recovery_inventory as payload_inventory
 import loushang.harness.worker.payload._windows_stage_io as payload_io
 from loushang.harness.worker.payload._windows_stage_retirement import WindowsStageRetirement
-from loushang.coding.package.product_worker_windows_payload import CodingWindowsWorkerPayloadMaterializationError, _WINDOWS_PREPARATION
-from loushang.coding.package.product_worker_windows_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError, _HISTORY_INVENTORY, inspect_coding_windows_product_worker_offline_recovery
+from loushang.harness.package_product._worker_payload_records import CodingWindowsWorkerPayloadMaterializationError
+from loushang.coding.package.product_worker_windows_receipt import _WINDOWS_PREPARATION
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError
+from loushang.harness.package_product._coding_windows_worker_retirement import _HISTORY_INVENTORY
+from loushang.harness.package_product._coding_windows_worker_retirement import inspect_coding_windows_product_worker_offline_recovery
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerReservedNoEffectReviewV1,

@@ -11,9 +11,6 @@ import pytest
 from loushang.coding.package.product_worker_windows_activation_state_journal import (
     CodingWindowsWorkerActivationStateJournal,
 )
-from loushang.coding.package.product_worker_windows_recovery_inventory import (
-    inspect_coding_windows_product_worker_offline_recovery,
-)
 
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
@@ -32,6 +29,7 @@ from loushang.harness.package_product._coding_windows_worker_activation_state_jo
 )
 from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerGcHistoryAuthority,
+    inspect_coding_windows_product_worker_offline_recovery,
 )
 from loushang.harness.package_product.product_gc_executor import (
     PackageProductGcExecutionError,
