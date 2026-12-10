@@ -3096,6 +3096,12 @@ def test_harness_agent_transcript_file_store_is_documented() -> None:
 
 
 def test_harness_agent_transcript_catalog_is_documented_and_adopted() -> None:
+    from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
+    from loushang.harness.session.agent_product_runtime import (
+        AgentProductSessionRuntime,
+        _ApplicationAgentRuntime,
+    )
+
     design_path = Path(
         "docs/internals/architecture/harness/agent-transcript-catalog-boundary.md"
     )
@@ -3149,7 +3155,9 @@ def test_harness_agent_transcript_catalog_is_documented_and_adopted() -> None:
         "src/loushang/coding/runtime/agent_session_runtime.py"
     ).read_text(encoding="utf-8")
     assert "class AgentSessionRuntime(" in runtime_source
-    assert "AgentProductSessionRuntime[AgentSession, SessionManager]" in runtime_source
+    assert issubclass(AgentSessionRuntime, AgentProductSessionRuntime)
+    assert AgentSessionRuntime.__init__ is _ApplicationAgentRuntime.__init__
+    assert AgentSessionRuntime.dispose_session_runtime is _ApplicationAgentRuntime.dispose_session_runtime
     assert "build_agent_product_session_runtime_ports(" not in runtime_source
     assert "ProductSessionRuntimePorts(" not in runtime_source
     assert "ProductTranscriptSessionBinding(" not in runtime_source

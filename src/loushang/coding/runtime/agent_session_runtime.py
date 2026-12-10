@@ -60,7 +60,6 @@ class CodingRuntimePreparedResume(_PreparedAgentProductResume[AgentSession]):
 
 class AgentSessionRuntime(
     _ApplicationAgentRuntime[AgentSession, SessionManager],
-    _ApplicationAgentRuntime,
     _CodingRuntimeResumeHistory,
     _ConfiguredSessionResumePlanning[
         "SessionActivationPlanV1", CodingResumeHistoryPreview,
