@@ -1,5 +1,19 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Worker 回执所有者构造
+
+POSIX 的回执、启动闸门与载荷恢复由现有 Harness Package Product 工厂
+一起绑定。Windows 的回执、清理证据与原生预备由对应工厂一起绑定。
+Coding 提供 Transcript 类型并导出原类型身份。
+
+迁前迁后各 23 项通过，覆盖会话发现、记录重放与 Windows 清理合约。
+C50 和 C51 架构检查 20 项通过。四个原回执及证据类型在两版使用相同
+Python 模块名并通过 pickle 往返。Coding 减 12 行，Harness 增 20 行，
+生产 Python 净增 8 行。最新变更的原生验证待复验。
+
+此前 Managed 和 Arch 源树 `253cef31b` 的 [独立 Quality](https://github.com/zhnt/loushang/actions/runs/48601301486)
+已通过，包含 Linux、Windows 和 macOS 指定任务。
+
 ## 本地 Mux 命令入口
 
 AppHost 构造并解析现有 Mux 和 service 命令，负责客户端分派、前台执行
