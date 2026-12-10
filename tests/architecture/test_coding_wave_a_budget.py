@@ -21,7 +21,7 @@ G17_PRODUCT_SLICE = frozenset({"cli/hosted_client.py"})
 G18_FACADE_SLICE = frozenset({"__init__.py"})
 EXECUTION_PRODUCT_SLICE = frozenset({'hosted/execution.py'})
 LMUX_PRODUCT_SLICE = frozenset({
-    'hosted/managed/process.py', 'hosted/managed/local.py', 'hosted/managed/bootstrap.py', 'hosted/managed/catalog.py',
+    'hosted/managed/process.py', 'hosted/managed/local.py', 'hosted/managed/catalog.py',
     "cli/lmux.py", "cli/lmux_command.py", "cli/lmux_stop_all.py", 'hosted/workspace_catalog.py',
 })
 

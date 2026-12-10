@@ -12,6 +12,9 @@ import pytest
 
 from loushang.ai.api_registry import get_default_api_registry
 from loushang.apphost.errors import CleanupIncompleteError
+from loushang.apphost.integrations._coding_launch import (
+    CodingManagedApplicationLaunchV1,
+)
 from loushang.appserver.protocol import (
     AppErrorCodeV1,
     AppServiceError,
@@ -26,11 +29,8 @@ from loushang.appserver.protocol import (
 from loushang.appservice.execution_contract import ExecutionRequestV1, ExecutionStatusV1
 from loushang.coding.adapters.goal import GoalConstructionError
 from loushang.coding.adapters.interactive_goal import InteractiveGoal
+from loushang.coding.hosted.bootstrap import create_coding_managed_attempt
 from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
-from loushang.coding.hosted.managed.bootstrap import (
-    CodingManagedApplicationLaunchV1,
-    create_coding_managed_attempt,
-)
 from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
 from loushang.coding.hosted.session import CodingHostedHistoryBindingV1
 from loushang.harness.events.session import ToolPolicyAuditEvent

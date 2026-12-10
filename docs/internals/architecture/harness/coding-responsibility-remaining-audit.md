@@ -1152,7 +1152,6 @@ Mux 身份校验，以及原先按平台和注入工厂选择 Writer 的规则�
 继续执行持久状态准备和失败后的资源结清。Coding 提供 Product Profile、
 Catalog 和 Session 工厂及模型和工具输入。原 Coding 中间构造函数已退出。
 [普通启动](../../../../src/loushang/coding/hosted/bootstrap.py)
-[受管启动](../../../../src/loushang/coding/hosted/managed/bootstrap.py)
 [AppHost 启动 owner](../../../../src/loushang/apphost/integrations/_continuity_preparation.py)
 
 相对 `c9532d3d3`，`42e9f3b8c` 中 Coding 减 26 行、AppHost 增 40 行，

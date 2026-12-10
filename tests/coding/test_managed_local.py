@@ -6,6 +6,9 @@ from pathlib import Path
 
 import pytest
 
+from loushang.apphost.integrations._coding_launch import (
+    CodingManagedApplicationLaunchV1,
+)
 from loushang.apphost.managed.contracts import (
     ManagedContractError,
     ManagedInstanceRefV1,
@@ -15,7 +18,6 @@ from loushang.apphost.managed.invocation import ManagedChildInvocationV1
 from loushang.apphost.managed.paths import resolve_managed_admission_root
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
 from loushang.coding.hosted.local import CodingLocalCommandV1
-from loushang.coding.hosted.managed.bootstrap import CodingManagedApplicationLaunchV1
 from loushang.coding.hosted.managed.local import (
     CodingManagedLocalCommandV1,
     CodingManagedLocalLaunchV1,

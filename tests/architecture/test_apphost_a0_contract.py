@@ -478,7 +478,6 @@ def test_a0_1_has_only_the_reviewed_g8_through_g17_consumers() -> None:
         Path("src/loushang/coding/cli/lmux.py"),
         Path("src/loushang/coding/cli/lmux_command.py"),
         Path("src/loushang/coding/cli/lmux_stop_all.py"),
-        Path('src/loushang/coding/hosted/managed/bootstrap.py'),
         Path('src/loushang/coding/hosted/managed/catalog.py'),
         Path('src/loushang/coding/hosted/workspace_catalog.py'),
         Path('src/loushang/coding/hosted/managed/local.py'),

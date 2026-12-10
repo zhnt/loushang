@@ -9,6 +9,9 @@ import pytest
 
 from loushang.agent import synthetic_model_transport
 from loushang.ai.types import ImagePart
+from loushang.apphost.integrations._coding_launch import (
+    CodingManagedApplicationLaunchV1,
+)
 from loushang.appserver.protocol import (
     AppServiceError,
     MuxCreateV1,
@@ -25,9 +28,6 @@ from loushang.coding.hosted.application import (
 from loushang.coding.hosted.bootstrap import (
     _INSTALLED_CONTINUITY,
     _coding_foreground_request,
-)
-from loushang.coding.hosted.managed.bootstrap import (
-    CodingManagedApplicationLaunchV1,
 )
 from loushang.coding.hosted.session import CodingRealHostedSessionFactoryV1
 from loushang.coding.session.manager import SessionManager

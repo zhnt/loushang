@@ -258,7 +258,6 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
             or consumer == Path('src/loushang/coding/hosted/resume.py')
             or consumer == Path('src/loushang/coding/hosted/managed/catalog.py')
             or consumer == Path('src/loushang/coding/hosted/workspace_catalog.py')
-            or consumer == Path('src/loushang/coding/hosted/managed/bootstrap.py')
             or consumer == Path('src/loushang/coding/hosted/managed/local.py')
             or consumer == Path('src/loushang/coding/hosted/session.py')
             or consumer == Path('src/loushang/coding/hosted/execution.py')

@@ -12746,8 +12746,9 @@ The legacy managed child fixture now uses the existing AppHost launch
 admission directly. The macOS continuity fixture uses the existing
 AppHost receipt-import operation. The two Coding forwarding entries have
 exited, including the former `create_coding_managed_launch` export.
-The historical `loushang.coding.managed_bootstrap` module alias still
-resolves for the retained managed launch type and attempt constructor.
+The managed launch type is imported from AppHost and the attempt
+constructor from Coding Hosted product bootstrap. The historical
+`loushang.coding.managed_bootstrap` module alias has been retired.
 Existing wire formats, stores and receipt formats continue to use their
 original owners.
 [AppHost launch and receipt import](../../../../src/loushang/apphost/local_application.py)

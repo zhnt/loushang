@@ -15,6 +15,9 @@ from time import monotonic
 
 import pytest
 
+from loushang.apphost.integrations._coding_launch import (
+    CodingManagedApplicationLaunchV1,
+)
 from loushang.apphost.managed._files import ManagedStorageError
 from loushang.apphost.managed.lifecycle import ManagedServiceJournalV1
 from loushang.apphost.managed.mux_management import ManagedMuxManagerV1
@@ -34,7 +37,6 @@ from loushang.appserver.protocol import (
     TurnTextV1,
     WorkspaceRequestV1,
 )
-from loushang.coding.hosted.managed.bootstrap import CodingManagedApplicationLaunchV1
 from loushang.coding.hosted.managed.local import CodingManagedLocalLaunchV1
 from loushang.hosting.service import LinuxServiceObserverV1
 from tests.apphost.test_managed_bootstrap import deployment as deployment
