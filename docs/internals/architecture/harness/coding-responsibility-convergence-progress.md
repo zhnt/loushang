@@ -1,5 +1,13 @@
 # COD-RESP-GOAL-002 执行记录
 
+## 已选 Package revision 只走 Store 捕获组件
+
+提交 `d8fb0d29c` 删除无生产调用的两个 Coding revision 开启入口
+及空句柄子类。Plugin 启动将产品批准、Wheel 和资源选用规则交给现有
+Harness `ProductSelectedRevisions`，由其捕获、重检、关闭。
+Coding 减 59 行，Harness 无增量，生产 Python 净减 59 行。
+候选 Coding 归属 17,479 行，距 10,000 行上限还有 7,479 行。
+
 ## Plugin RPC 的 Desired State 和 Package 修复客户端归原组件
 
 提交 `854625183` 让 Harness 的命令客户端在各自组件绑定 workspace
@@ -11,7 +19,8 @@ Harness 增 28 行，生产 Python 净增 15 行。
 CLI/TUI 命令沿用。目录替换错误使用 Harness 模块名，冻结探针保留
 原拒绝顺序和清理观察。Coding 减 7 行，Harness 减 3 行。
 当前候选 Coding 归属 17,538 行，较 main 减 249 行。
-本地发现及冻结探针迁前 253 项通过。
+本地发现及冻结探针迁前 253 项通过，迁后加入支持状态共 269 项通过。
+RPC 工作区替换、命令与中断恢复两侧各 5 项通过。
 
 ## LSP 整组旧子模块与闲置声明 Codec 退役
 
