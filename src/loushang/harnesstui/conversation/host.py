@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Generic, TextIO, TypeVar
 
+from loushang.foundation.observability import ObservabilityLog, log_context
 from loushang.foundation.runtime_scope import (
     DEFAULT_RUNTIME_SWEEP_POLICY,
     RuntimeScope,
@@ -29,6 +30,8 @@ from loushang.harnesstui.conversation.control import (
     ConversationTextAction,
 )
 from loushang.harnesstui.conversation.info import ConversationLocalActionRegistry
+from loushang.harnesstui.conversation.input import bind_clipboard_image_input_router
+from loushang.harnesstui.conversation.input_policy import ConversationInputPolicy
 from loushang.harnesstui.conversation.intents import (
     ConversationIntent,
     FollowUpIntent,
@@ -358,6 +361,27 @@ class ConversationScreenRuntimeProfile:
     observe_sweep: RuntimeSweepObserver = _ignore_runtime_sweep
     context_factory: RuntimeScopeContextFactory = _null_runtime_context
     artifact_store_factory: ArtifactStoreFactory = DEFAULT_ARTIFACT_STORE_FACTORY
+
+    @classmethod
+    def with_clipboard_input(
+        cls, *, policy: ConversationInputPolicy, logger: ObservabilityLog,
+    ) -> ConversationScreenRuntimeProfile:
+        """Bind clipboard drafts and runtime diagnostics to the same run scope."""
+
+        def observe_sweep(report: RuntimeSweepReport) -> None:
+            logger.debug_event(
+                "runtime", "sweep",
+                inspected=report.inspected, active=report.active, removed=report.removed,
+                removed_bytes=report.removed_bytes, skipped=report.skipped, failed=report.failed,
+            )
+
+        return cls(
+            input_router_factory=lambda scope: bind_clipboard_image_input_router(
+                policy=policy, runtime_scope=scope,
+            ),
+            observe_sweep=observe_sweep,
+            context_factory=lambda scope: log_context(run_id=scope.run_id),
+        )
 
 
 @dataclass(frozen=True, slots=True)
