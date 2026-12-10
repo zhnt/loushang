@@ -305,10 +305,10 @@ def test_read_sdk_rechecks_non_desired_owner_revisions(
 
     class FakeRead:
         workspace = Path("/inert")
+        _project_support_status = staticmethod(project_coding_plugin_support_status)
 
         def _require_read_scope(self) -> None:
             pass
-
 
         def management_snapshot(self, **_kwargs: object) -> dict[str, object]:
             return management
@@ -341,6 +341,7 @@ def test_read_sdk_detects_management_operation_drift_without_desired_change(
 
     class FakeRead:
         workspace = Path("/inert")
+        _project_support_status = staticmethod(project_coding_plugin_support_status)
         calls = 0
         scope_changed = False
 
