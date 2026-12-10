@@ -230,132 +230,106 @@ class ConfiguredContinuityStartup:
         runtime_id: str | None = None,
     ) -> CodingContinuityComposition:
         """Publish the configured generation or retain its original cleanup owner."""
-        return await bind_configured_continuity(
-            runtime, settings_manager=settings_manager, cwd=cwd, all_sessions=all_sessions,
-            diagnostics_service=diagnostics_service, materializer=materializer,
-            state_layout=state_layout, clock=clock, runtime_id=runtime_id,
-            approval=self.approval, request_digest_domain=self.request_digest_domain,
-            fenced_selection_type=self.read_fenced_selection_type(),
-            materializer_type=self.materializer_type,
-            distribution_evidence_resolver=self.distribution_evidence_resolver,
+        from loushang.harness.package_product._coding_package_layout import (
+            CodingPluginLifecycleStateLayout,
         )
+        from loushang.harness.package_product._coding_plugin_enablement import (
+            bind_coding_plugin_enablement_compatibility,
+        )
+        from loushang.harness.session._coding_continuity_lifetime import (
+            CodingContinuityBootstrapError,
+            CodingContinuityBootstrapStatus,
+            bind_coding_continuity,
+            get_coding_continuity_composition,
+            resolve_coding_continuity_state_layout,
+        )
+        from loushang.harness.session.plugin_lifecycle._coding_owner_generations import (
+            _MANAGEMENT_STARTUP,
+        )
+
+        fenced_selection_type = self.read_fenced_selection_type()
+        approval = self.approval
+        status = CodingContinuityBootstrapStatus
+        fenced_workspace = isinstance(getattr(runtime, "_product_owner_selection", None), fenced_selection_type)
+        read_selection = partial(
+            read_configured_plugin_selection,
+            settings_manager,
+            cwd=cwd,
+            invalid=partial(approval.error, retryable=False),
+        )
+        try:
+            sources, disabled = read_selection()
+            if fenced_workspace and (sources or disabled):
+                raise CodingContinuityBootstrapError(
+                    code="coding_product_legacy_plugin_configuration_unsupported", retryable=False,
+                )
+        except BaseException as error:
+            status._raise_bootstrap_failure(runtime, diagnostics_service, error, configured_source_count=0)
+
+        source_count = len(sources)
+        lease = ExitStack()
+        installing = False
+        try:
+            layout = state_layout or resolve_coding_continuity_state_layout(cwd)
+            common_layout = layout.plugin_layout(CodingPluginLifecycleStateLayout)
+            existing = get_coding_continuity_composition(runtime)
+            writer = None
+            if not fenced_workspace:
+                writer = _prepare_legacy_continuity_startup(
+                    lease, common_layout, startup=_MANAGEMENT_STARTUP, existing=existing,
+                    registration_required=bool(sources) or settings_manager is not None,
+                    bind_compatibility=lambda layout: bind_coding_plugin_enablement_compatibility(
+                        layout, settings_manager,
+                    ),
+                )
+                if writer is not None:
+                    sources, disabled = read_selection()
+                source_count = len(sources)
+            request_fingerprint = configured_continuity_request_fingerprint(
+                sources,
+                disabled_plugins=disabled,
+                cwd=cwd,
+                all_sessions=all_sessions,
+                policy_revision=approval.policy_revision,
+                digest_domain=self.request_digest_domain,
+            )
+            ready = partial(status._record_ready_status, runtime, diagnostics_service, configured_source_count=source_count)
+            finish = partial(
+                status._finish_configured_startup, runtime, diagnostics_service,
+                lease=lease, existing=existing,
+                bind_base=partial(bind_coding_continuity, runtime, cwd=cwd, all_sessions=all_sessions),
+                request_fingerprint=request_fingerprint, has_sources=bool(sources),
+                cwd=cwd, all_sessions=all_sessions, record_ready=ready,
+            )
+            if existing is not None or not sources:
+                return finish()
+            installing = True
+            selected = _ConfiguredContinuitySelection(
+                sources, disabled, request_fingerprint, writer,
+                finish, ready,
+            )
+            # Opening is synchronous. Recovery takes over only after the lifecycle
+            # opens, before the first operation on that lifecycle can run.
+            lifecycle, read_inputs = InstalledContinuityLifecycle.prepare_configured_installation(
+                layout, common_layout, runtime=runtime, approval=approval, cwd=cwd, all_sessions=all_sessions,
+                materializer=materializer, materializer_type=self.materializer_type,
+                runtime_id=runtime_id, clock=clock,
+                distribution_evidence_resolver=self.distribution_evidence_resolver,
+            )
+            lease.pop_all()
+            return await bind_installed_continuity(selected, lifecycle, read_inputs())
+        except BaseException as error:
+            status._raise_bootstrap_failure(
+                runtime, diagnostics_service, error, configured_source_count=source_count,
+                startup_lease=lease, preserve_ready_code=None if installing else status._already_bound_code,
+            )
+
 
     async def retry(
         self, runtime: CodingContinuityRuntimePort, **kwargs: object,
     ) -> CodingContinuityComposition:
         """Retry startup after a fail-closed pre-publication failure."""
         return await self.bind(runtime, **kwargs)  # type: ignore[arg-type]
-
-
-async def bind_configured_continuity(
-    runtime: CodingContinuityRuntimePort,
-    *,
-    diagnostics_service: DiagnosticsService | None,
-    cwd: str | Path,
-    all_sessions: bool,
-    settings_manager: object | None,
-    approval: InstalledContinuityApprovalPolicy,
-    request_digest_domain: bytes,
-    state_layout: CodingContinuityStateLayout | None,
-    fenced_selection_type: type[object],
-    materializer: PackageMaterializer | None,
-    materializer_type: type[PackageMaterializer],
-    clock: Callable[[], int],
-    runtime_id: str | None,
-    distribution_evidence_resolver: Callable[[], InstalledPythonDistributionEvidenceResolver],
-) -> CodingContinuityComposition:
-    """Carry configured selection and startup through the indexed Session binding."""
-    from loushang.harness.package_product._coding_package_layout import (
-        CodingPluginLifecycleStateLayout,
-    )
-    from loushang.harness.package_product._coding_plugin_enablement import (
-        bind_coding_plugin_enablement_compatibility,
-    )
-    from loushang.harness.session._coding_continuity_lifetime import (
-        CodingContinuityBootstrapError,
-        CodingContinuityBootstrapStatus,
-        bind_coding_continuity,
-        get_coding_continuity_composition,
-        resolve_coding_continuity_state_layout,
-    )
-    from loushang.harness.session.plugin_lifecycle._coding_owner_generations import (
-        _MANAGEMENT_STARTUP,
-    )
-
-    status = CodingContinuityBootstrapStatus
-    fenced_workspace = isinstance(getattr(runtime, "_product_owner_selection", None), fenced_selection_type)
-    read_selection = partial(
-        read_configured_plugin_selection,
-        settings_manager,
-        cwd=cwd,
-        invalid=partial(approval.error, retryable=False),
-    )
-    try:
-        sources, disabled = read_selection()
-        if fenced_workspace and (sources or disabled):
-            raise CodingContinuityBootstrapError(
-                code="coding_product_legacy_plugin_configuration_unsupported", retryable=False,
-            )
-    except BaseException as error:
-        status._raise_bootstrap_failure(runtime, diagnostics_service, error, configured_source_count=0)
-
-    source_count = len(sources)
-    lease = ExitStack()
-    installing = False
-    try:
-        layout = state_layout or resolve_coding_continuity_state_layout(cwd)
-        common_layout = layout.plugin_layout(CodingPluginLifecycleStateLayout)
-        existing = get_coding_continuity_composition(runtime)
-        writer = None
-        if not fenced_workspace:
-            writer = _prepare_legacy_continuity_startup(
-                lease, common_layout, startup=_MANAGEMENT_STARTUP, existing=existing,
-                registration_required=bool(sources) or settings_manager is not None,
-                bind_compatibility=lambda layout: bind_coding_plugin_enablement_compatibility(
-                    layout, settings_manager,
-                ),
-            )
-            if writer is not None:
-                sources, disabled = read_selection()
-            source_count = len(sources)
-        request_fingerprint = configured_continuity_request_fingerprint(
-            sources,
-            disabled_plugins=disabled,
-            cwd=cwd,
-            all_sessions=all_sessions,
-            policy_revision=approval.policy_revision,
-            digest_domain=request_digest_domain,
-        )
-        ready = partial(status._record_ready_status, runtime, diagnostics_service, configured_source_count=source_count)
-        finish = partial(
-            status._finish_configured_startup, runtime, diagnostics_service,
-            lease=lease, existing=existing,
-            bind_base=partial(bind_coding_continuity, runtime, cwd=cwd, all_sessions=all_sessions),
-            request_fingerprint=request_fingerprint, has_sources=bool(sources),
-            cwd=cwd, all_sessions=all_sessions, record_ready=ready,
-        )
-        if existing is not None or not sources:
-            return finish()
-        installing = True
-        selected = _ConfiguredContinuitySelection(
-            sources, disabled, request_fingerprint, writer,
-            finish, ready,
-        )
-        # Opening is synchronous. Recovery takes over only after the lifecycle
-        # opens, before the first operation on that lifecycle can run.
-        lifecycle, read_inputs = InstalledContinuityLifecycle.prepare_configured_installation(
-            layout, common_layout, runtime=runtime, approval=approval, cwd=cwd, all_sessions=all_sessions,
-            materializer=materializer, materializer_type=materializer_type,
-            runtime_id=runtime_id, clock=clock,
-            distribution_evidence_resolver=distribution_evidence_resolver,
-        )
-        lease.pop_all()
-        return await bind_installed_continuity(selected, lifecycle, read_inputs())
-    except BaseException as error:
-        status._raise_bootstrap_failure(
-            runtime, diagnostics_service, error, configured_source_count=source_count,
-            startup_lease=lease, preserve_ready_code=None if installing else status._already_bound_code,
-        )
 
 
 _PluginLayoutT = TypeVar("_PluginLayoutT", bound="LegacyPluginLifecycleLayout")

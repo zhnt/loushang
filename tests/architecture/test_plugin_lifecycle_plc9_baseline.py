@@ -106,7 +106,7 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS = Counter(
         ): 1,
         (
             Path("src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py"),
-            "bind_configured_continuity",
+            "ConfiguredContinuityStartup.bind",
         ): 1,
         (
             Path("src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py"),
