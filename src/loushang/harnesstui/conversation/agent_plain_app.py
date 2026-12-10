@@ -8,6 +8,8 @@ from pathlib import Path
 from typing import Protocol, TextIO
 
 from loushang.harness.commands import CommandDef, CommandEffect
+from loushang.harness.conversation import CommandExecutionRecord
+from loushang.harness.events.recording_policy import is_cancelled_error_message
 from loushang.harness.session import SessionOperationResolver
 from loushang.harnesstui.commands.catalog import (
     ConversationCommandCatalog,
@@ -25,11 +27,13 @@ from loushang.harnesstui.commands.presentation import (
     command_completion_item,
     format_commands,
 )
+from loushang.harnesstui.conversation.controller import ConversationUiController
 from loushang.harnesstui.conversation.debug_action import (
     DebugActionCopy,
     DebugActionHandler,
     DebugActionPorts,
 )
+from loushang.harnesstui.conversation.history import bind_command_record_presenter
 from loushang.harnesstui.conversation.host import (
     build_standard_conversation_host_profile,
 )
@@ -38,7 +42,9 @@ from loushang.harnesstui.conversation.info import (
     ConversationLocalActionRegistry,
     ConversationLocalActionResult,
     InfoPanelPresenter,
+    bind_conversation_hotkeys,
 )
+from loushang.harnesstui.conversation.input_policy import ConversationInputPolicy
 from loushang.harnesstui.conversation.intents import (
     AbortIntent,
     BashIntent,
@@ -76,11 +82,16 @@ from loushang.harnesstui.selection.binding import (
 )
 from loushang.harnesstui.selection.interaction import ModelInteractionChooser
 from loushang.tui import CompletionProvider
+from loushang.tui.transcript import DisplayRecord
 
 
 class AgentPlainEventRenderer(Protocol):
     @property
     def last_error_message(self) -> str | None: ...
+
+
+class AgentPlainConversationRenderer(PlainConversationRenderer, Protocol):
+    def render_display_record(self, record: DisplayRecord) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,21 +146,21 @@ class AgentPlainConversationPorts:
 def build_agent_plain_conversation_ports(
     *,
     session: object,
-    renderer: PlainConversationRenderer,
+    renderer: AgentPlainConversationRenderer,
     event_renderer: AgentPlainEventRenderer,
     stderr: TextIO,
     verbose: bool,
     emit: StableEmit,
     trace: TraceFn,
     now: Callable[[], float],
-    controller: PlainConversationController[ConversationIntent],
-    get_operations: SessionOperationResolver,
+    build_controller: Callable[
+        [Callable[[CommandExecutionRecord], None]], ConversationUiController
+    ],
     select_model: Callable[[str, ModelInteractionChooser | None], Awaitable[str]],
-    hotkeys: Callable[[], str],
+    input_policy: ConversationInputPolicy,
     debug_status: Callable[[Path, tuple[str, ...]], str],
     enable_debug: Callable[..., Path],
     disable_debug: Callable[[], None],
-    suppress_cancelled_error: Callable[[str | None], bool],
     settings_manager: object | None = None,
     completion_provider: CompletionProvider | None = None,
     model_palette_chooser: ModelInteractionChooser | None = None,
@@ -163,6 +174,7 @@ def build_agent_plain_conversation_ports(
     catalog = command_catalog or ConversationCommandCatalog(
         session_commands=session_commands
     )
+    controller = build_controller(bind_command_record_presenter(lambda: renderer.render_display_record))
 
     async def snapshot_commands() -> Sequence[CommandDef]:
         return (
@@ -179,7 +191,7 @@ def build_agent_plain_conversation_ports(
         trace=trace,
         now=now,
         controller=controller,
-        get_operations=get_operations,
+        get_operations=controller.get_operations,
         command_effect=catalog.effect_for_route,
         snapshot_commands=snapshot_commands,
         select_model=select_model,
@@ -187,11 +199,11 @@ def build_agent_plain_conversation_ports(
             session,
             query=query,
         ),
-        hotkeys=hotkeys,
+        hotkeys=bind_conversation_hotkeys(lambda: session, policy=input_policy),
         debug_status=debug_status,
         enable_debug=enable_debug,
         disable_debug=disable_debug,
-        suppress_cancelled_error=suppress_cancelled_error,
+        suppress_cancelled_error=is_cancelled_error_message,
         settings_manager=(
             settings_manager
             if settings_manager is not None
