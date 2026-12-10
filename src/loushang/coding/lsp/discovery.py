@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 from loushang.harness.environment import resolve_platform_home
@@ -114,8 +114,29 @@ _DISCOVERY_PROFILE = LanguageServerDiscoveryProfile(
     disabled_detail="disabled by higher-precedence Coding configuration",
 )
 
-coding_lsp_config_paths = _DISCOVERY_PROFILE.config_paths
-discover_lsp_catalog = _DISCOVERY_PROFILE.discover
+def coding_lsp_config_paths(
+    settings_manager: object | None,
+    *,
+    workspace_root: str | Path,
+) -> tuple[ConfigPath, ConfigPath]:
+    """Resolve the active Coding configuration paths."""
+    return _DISCOVERY_PROFILE.config_paths(settings_manager, workspace_root=workspace_root)
+
+
+def discover_lsp_catalog(
+    *,
+    workspace_root: str | Path,
+    baseline_environment: Mapping[str, str],
+    explicit_definitions: Iterable[LspServerDefinition] = (),
+    global_config_path: ConfigPath = None,
+    project_config_path: ConfigPath = None,
+    executable_resolver: ExecutableResolver | None = None,
+    include_product_defaults: bool = True,
+) -> LspCatalogSnapshot:
+    """Build the Coding catalog without launching a server."""
+    return _DISCOVERY_PROFILE.discover(**locals())
+
+
 bind_coding_lsp_discovery = _DISCOVERY_PROFILE.bind
 
 
