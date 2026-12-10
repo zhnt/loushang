@@ -13,6 +13,10 @@ Goal 类型、评审策略和公开投影。AppHost 的 `_HostedScopedGoalExecut
 AppHost 增 18 行，生产 Python 净增 9 行。候选 Coding 归属 17,248 行。
 冻结 Goal 契约与定向架构检查 12 项通过。
 
+提交 `bbd4dba67` 退役两条无调用方的 Plugin CLI 和 Windows Worker
+provisioning 旧导入。检查了仓库源码、文档和冻结记录，并确认原 owner 的
+规范导入正常。本批候选 Coding 归属降至 17,246 行，生产 Python 净增 7 行。
+
 ## Transcript 摘要文件证据与 Resource Catalog 准入
 
 提交 `c84fe65dc`、`3a408f67b` 将工作区文件证据配置交给 Harness Transcript。
