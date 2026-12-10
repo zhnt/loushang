@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from loushang.apphost.integrations._coding_hosted_identity import CodingHostedSc
 from loushang.apphost.integrations._foreground_launch import (
     _validate_application_launch_roots,
     describe_foreground_launch,
+    parse_foreground_stdio_launch,
     prepare_scoped_foreground_session_roots,
 )
 from loushang.appserver.protocol import SessionScopeV1
@@ -51,6 +53,27 @@ class CodingHostedLaunchV1:
             profile, product_id="coding", application_id=self.application_id,
             read_scopes=lambda: self.scopes,
         )
+
+
+def parse_coding_stdio_options(
+    argv: Sequence[str] | None, *, allow_discovery: bool,
+) -> tuple[CodingHostedLaunchV1, bool, bool, bool]:
+    """Admit arguments for the installed Coding AppHost stdio profile."""
+    return parse_foreground_stdio_launch(
+        argv,
+        program="loushang-hosted",
+        description="Explicit foreground Coding application over inherited stdio; EOF shuts it down.",
+        default_application_id="coding.default",
+        help_text={
+            "workspace": "trusted execution workspace",
+            "application-root": "private continuity directory (parent must exist)",
+            "application-id": "stable application key to recover",
+            "cwd-sessions": "exact cwd canonical Session directory",
+            "home-sessions": "exact user-global canonical Session directory",
+        },
+        load_launch=lambda: CodingHostedLaunchV1,
+        allow_discovery=allow_discovery,
+    )
 
 
 def prepare_coding_hosted_session_roots(launch: CodingHostedLaunchV1) -> None:

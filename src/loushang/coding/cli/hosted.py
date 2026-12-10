@@ -6,10 +6,10 @@ from collections.abc import Callable, Sequence
 from functools import partial
 from typing import TYPE_CHECKING
 
-from loushang.apphost.integrations._foreground_launch import (
-    parse_foreground_stdio_launch,
-    run_foreground_stdio_entry,
+from loushang.apphost.integrations._coding_stdio_launch import (
+    parse_coding_stdio_options as _parse_options,
 )
+from loushang.apphost.integrations._foreground_launch import run_foreground_stdio_entry
 from loushang.apphost.integrations._foreground_stdio import (
     _InheritedStdioForeground,
     execute_foreground_stdio_command,
@@ -48,28 +48,6 @@ def _load_startup() -> tuple[
 
 
 _build_stdio_command = partial(_InheritedStdioForeground, _load_startup)
-
-
-def _parse_options(
-    argv: Sequence[str] | None,
-    *,
-    allow_discovery: bool,
-) -> tuple[CodingHostedLaunchV1, bool, bool, bool]:
-    return parse_foreground_stdio_launch(
-        argv,
-        program="loushang-hosted",
-        description="Explicit foreground Coding application over inherited stdio; EOF shuts it down.",
-        default_application_id="coding.default",
-        help_text={
-            "workspace": "trusted execution workspace",
-            "application-root": "private continuity directory (parent must exist)",
-            "application-id": "stable application key to recover",
-            "cwd-sessions": "exact cwd canonical Session directory",
-            "home-sessions": "exact user-global canonical Session directory",
-        },
-        load_launch=_load_launch,
-        allow_discovery=allow_discovery,
-    )
 
 
 def parse_launch(
