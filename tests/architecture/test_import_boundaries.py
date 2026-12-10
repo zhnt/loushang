@@ -1677,7 +1677,7 @@ def test_cli_product_host_operations_are_shared_and_product_neutral() -> None:
         and "run_agent_cli_session_operations" in application_source
         and "run_standard_cli_operations" in operations_source
     )
-    assert "bind_agent_cli_operation_host" in coding_source
+    assert "bind_cli_work_host" in coding_source
     assert "WorkspaceToolRuntimeSettings" in application_source
     assert "runtime_settings=runtime_settings" in coding_source
     assert "record_package_source_policy_denial" in package_diagnostics_source
@@ -2729,7 +2729,10 @@ def test_agent_product_host_bindings_use_existing_shared_owners() -> None:
     assert "run_agent_cli_session_host(" not in cli_source
     assert "run_keyword_cli_turns(" not in cli_source
     assert "run_coding_work_channel" in coding_work_source
-    assert "SessionWorkHostPort" in cli_source
+    work_cli_source = Path("src/loushang/harnesswork/cli.py").read_text(encoding="utf-8")
+    assert "bind_cli_work_host" in cli_source
+    assert "return bind_agent_cli_operation_host(" in work_cli_source
+    assert "SessionWorkHostPort" in work_cli_source
     assert not tuple(Path("src/loushang/coding/mode").glob("*.py"))
 
 

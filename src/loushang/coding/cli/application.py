@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import replace as replace
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, TextIO, cast
+from typing import TYPE_CHECKING, Any, TextIO
 
 from loushang.coding.adapters.harnesswork import (
     create_coding_work_runtime,
@@ -118,7 +118,6 @@ from loushang.harness.cli.agent_args import (
 )
 from loushang.harness.cli.agent_host import (
     bind_agent_cli_entry_host,
-    bind_agent_cli_operation_host,
 )
 from loushang.harness.cli.application import (
     bind_cli_argument_preflight,
@@ -155,14 +154,10 @@ from loushang.harnesstui.conversation.agent_binding import (
     run_agent_plain_mode,
     run_agent_plain_plan_mode,
 )
-from loushang.harnesswork import create_work_event_log
 from loushang.harnesswork.cli import (
+    bind_cli_work_host,
     prepare_method_work_cli_input,
     run_cli_work_log_inspection,
-)
-from loushang.harnesswork.integrations.session import (
-    SessionWorkHostPort,
-    build_cli_session_work,
 )
 from loushang.method import (
     MethodCompiler,
@@ -294,10 +289,8 @@ async def run_cli(
         )
 
     build_host = partial(
-        bind_agent_cli_operation_host,
-        open_work_log=create_work_event_log,
-        build_work_runtime=partial(build_cli_session_work, open_work=create_coding_work_runtime),
-        bind_plain_work_port=cast(Callable[[object], object], SessionWorkHostPort),
+        bind_cli_work_host,
+        open_work=create_coding_work_runtime,
         prepare_host_input=_prepare_coding_host_input,
         source_resolver=coding_diagnostic_source,
     )
