@@ -3410,6 +3410,14 @@ class StoreBaseSessionCompilation(ABC, Generic[_BodyT]):
         PackageProductSelectedPluginManifestV1, ...
     ] = field(default=(), repr=False, compare=False)
 
+    _base_resource_trust_classes: ClassVar[tuple[str, ...]]
+
+    def _data_base_selection(self) -> ProductDataBaseSelection:
+        """Reuse the original Store plan and owner facts when adding resources."""
+        return ProductDataBaseSelection(
+            self.plan, self.selected_manifest, self.owner_bindings, self._base_resource_trust_classes,
+        )
+
     @classmethod
     def from_selected_store(
         cls, selected: PackageProductSelectedPluginManifestV1, composition_set: object,
@@ -4423,7 +4431,7 @@ class ProductDataResourcePolicy:
     ) -> tuple[ProductContributionOwnerBinding, ...]:
         missing = trust_by_owner.keys() - {item.owner_key[0] for item in bindings}
         if missing:
-            bindings = (*bindings, *self.make_resource_owners(missing))
+            bindings = (*bindings, *self.make_resource_owners(missing & self.resource_owners))
         return tuple(
             _rebind_resource_owner_trust(binding, trust_by_owner[binding.owner_key[0]])
             if binding.owner_key[0] in trust_by_owner

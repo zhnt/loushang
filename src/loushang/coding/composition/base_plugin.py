@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Set as Set
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -84,10 +83,7 @@ _BASE_PLUGIN = ProductBasePluginPolicy(
     selected_store_revision_namespace="coding-base-plc9b-v1",
 )
 
-def _owner_bindings(
-    owner_ids: Set[str],
-) -> tuple[ProductContributionOwnerBinding, ...]:
-    return _BASE_PLUGIN.bind_owners(owner_ids)
+_owner_bindings = _BASE_PLUGIN.bind_owners
 
 
 class _BaseContributions(BasePluginContributionSelection):

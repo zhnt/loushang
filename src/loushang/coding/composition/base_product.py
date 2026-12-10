@@ -48,7 +48,6 @@ from loushang.harness.session.product_composition_assembly import (
     ProductContributionOwnerBinding as ProductContributionOwnerBinding,
 )
 from loushang.harness.session.product_composition_assembly import (
-    ProductDataBaseSelection,
     ProductDataResourcePolicy,
     ProductWorkspaceBaseSession,
     StoreBaseSessionCompilation,
@@ -67,6 +66,7 @@ class CodingBaseProductCompilation(StoreBaseSessionCompilation[CodingBaseProduct
 
     _base_resource_plugin_id = CODING_BASE_PLUGIN_ID
     _base_resource_changed_authority = "Product Coding base changed owner authority facts"
+    _base_resource_trust_classes = ("host-equivalent-local",)
     _maximum_resource_read_bytes = 16 * 1024 * 1024
 
     @staticmethod
@@ -74,11 +74,6 @@ class CodingBaseProductCompilation(StoreBaseSessionCompilation[CodingBaseProduct
         return CodingBasePluginAssemblyError(
             "Product Resource body is unavailable under this owner admission",
             code="coding_base_product_resource_unavailable",
-        )
-
-    def _data_base_selection(self) -> ProductDataBaseSelection:
-        return ProductDataBaseSelection(
-            self.plan, self.selected_manifest, self.owner_bindings, ("host-equivalent-local",)
         )
 
     def bind_workspace(
@@ -127,7 +122,7 @@ _EXTERNAL_DATA_RESOURCES = ProductDataResourcePolicy(
     resource_owners=EXTERNAL_DATA_RESOURCE_OWNERS,
     permits_owner=permits_external_data_owner,
     prepare_candidate=_candidate,
-    make_resource_owners=lambda missing: _owner_bindings(missing & EXTERNAL_DATA_RESOURCE_OWNERS),
+    make_resource_owners=_owner_bindings,
 )
 
 compile_coding_base_product_selection = partial(
