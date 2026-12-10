@@ -1,5 +1,18 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Goal 工具策略与附着失败清理
+
+Hosted Goal 使用 SDK 已有的执行 Profile 来构造文件和命令工具清单。
+源码 `91945a197` 通过计算器与仓库 Goal 的 3 项实际执行回归，
+Ruff 与 mypy 通过。Coding 增 1 行，AppHost 增 4 行。
+
+Hosted 与终端附着失败时，HarnessWork 统一识别需保留的 Goal 所有者，
+由原入口持有该所有者供关闭重试。Coding 原错误类型继续保留。
+源码 `79791f7c4` 的构造失败、清理和 SDK 兼容回归共 13 项通过，
+Ruff 与 mypy 通过。Coding 减 4 行，AppHost 减 1 行，HarnessWork
+增 4 行，生产 Python 净减 1 行。候选归属 15,366 行，距目标 5,366 行。
+该源码已提交[远端 Quality](https://github.com/zhnt/loushang/actions/runs/48653045418)。
+
 ## Goal Journal 私有旧入口
 
 仓库内已无四条旧的 Journal 私有导入的调用方。删除 Coding 的转发
