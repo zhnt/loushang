@@ -1,5 +1,22 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Worker 两平台回执准备
+
+普通 Session 启动的 Worker 配置向 Harness Package Product 提供同一个
+Transcript 类型。Package Product 通过原平台工厂装配 POSIX 回执与启动
+门禁、Windows 回执与清理证据，交给已有会话准备流程。两份原 Coding
+模块从同一绑定取回对象，继续提供 Python 兼容身份。两份旧装配调用退出，
+回执日志及底层原生生命周期沿用原实现。
+
+迁前 187 项通过，迁后同组及架构检查共 214 项通过。冻结回执发放顺序
+31 项通过，另有原生命令和 canary 42 项通过、2 项跳过。四个原导出类的
+导入与 pickle 身份验证通过。Ruff 和四文件 mypy 通过。真实 Windows
+执行仍需远端原生证据。
+
+相对 `0f3133dc6`，Coding 减 4 行，Harness 增 33 行，系统生产 Python
+净增 29 行。Coding 归属共 15,468 行，较 main 减 1,459 行，距目标
+5,468 行。源码提交 `cdcf69d52`。
+
 ## Hosted 执行发布与服务绑定
 
 已安装普通和 Managed 应用沿原 AppHost 构造与 Session 发布路径运行。
