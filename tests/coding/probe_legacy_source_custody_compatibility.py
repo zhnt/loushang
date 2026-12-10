@@ -21,9 +21,6 @@ import pytest
 from loushang.coding.package.pre_b_snapshot import (
     _FRESH_BOOTSTRAP,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 
 import loushang.harness.package_product._coding_wheel_sources as module
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
@@ -38,6 +35,9 @@ from loushang.coding.package.product_runtime import (
 )
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import ControlConfig, SettingsManager
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,
 )

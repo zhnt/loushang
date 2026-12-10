@@ -117,10 +117,6 @@ from loushang.coding.package.product_worker_start_gate_recovery import (
     _GATED_RECOVERY,
     CodingWorkerGatedRecoveryError,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
-)
 
 import loushang.coding.package.product_worker_receipt as receipt_journal_module
 import loushang.harness.package_product._linux_worker_history as history_proof_module
@@ -242,6 +238,10 @@ from loushang.harness.environment import LocalHostEnvironmentProbe
 from loushang.harness.extensions.agent import ExtensionRunner
 from loushang.harness.extensions.context import ExtensionRuntimeBindings
 from loushang.harness.journal import JournalFileError
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.package_product._coding_wheel_sources import (
     CodingExternalWorkerWheelError,
 )

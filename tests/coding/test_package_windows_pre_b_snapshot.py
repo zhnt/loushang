@@ -176,9 +176,6 @@ from loushang.coding.package.product_worker_windows_stage_review import (
 from loushang.coding.package.product_worker_windows_supervisor_journal import (
     open_coding_windows_product_worker_supervisor_journal,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
-)
 
 import loushang.harness.plugin_management._installation_root_windows as windows_root_lineage
 import loushang.harness.plugin_management._private_data_backup_windows as windows_archive_action
@@ -240,6 +237,9 @@ from loushang.coding.package.product_worker_windows_receipt import (
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.package_product._coding_wheel_sources import (
     CodingExternalWorkerWheelError,
     CodingWindowsExternalWorkerWheelCatalog,
@@ -2115,7 +2115,7 @@ import json
 import sys
 from pathlib import Path
 
-from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
+from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.installation_private_data import prepare_coding_product_arch_private_data_root
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
 from loushang.coding.session.manager import SessionManager
@@ -2478,7 +2478,7 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
-from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
+from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import CodingFencedProductApplicationSelection
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
@@ -2582,7 +2582,7 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
-from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
+from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import CodingFencedProductApplicationSelection
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
@@ -6392,7 +6392,7 @@ import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
-from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
+from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
 from loushang.coding.package.product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
 
@@ -6507,7 +6507,7 @@ preimport_worker_files = sorted(
     item.name for item in Path(sys.argv[4]).iterdir()
     if item.name.startswith("worker-")
 )
-from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
+from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
 from loushang.coding.package.product_worker_windows_native_approval_owner import CodingWindowsWorkerNativeApprovalOwner
 from loushang.coding.package.product_worker_windows_opt_in_owner import CodingWindowsWorkerProductOptInOwner
@@ -6725,7 +6725,7 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 from loushang.harness.worker.payload._windows_stage_retirement import WindowsStageRetirement
-from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
+from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
 from loushang.coding.package.product_worker_windows_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError, _HISTORY_INVENTORY, inspect_coding_windows_product_worker_offline_recovery
 from loushang.coding.package.product_worker_windows_partial_stage_review import review_coding_windows_product_worker_partial_stage
@@ -6883,7 +6883,7 @@ import asyncio
 import json
 import sys
 from pathlib import Path
-from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
+from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
 from loushang.coding.package.product_worker_windows_payload import _WINDOWS_PREPARATION
 from loushang.coding.package.product_worker_windows_provisioning import CodingWindowsProductWorkerProvisioningStateStore
@@ -7064,7 +7064,7 @@ def _assert_windows_worker_reserved_settlement(
 import json
 import sys
 from pathlib import Path
-from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
+from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
 from loushang.coding.package.product_worker_windows_payload import _WINDOWS_PREPARATION
 from loushang.coding.package.product_worker_windows_provisioning import CodingWindowsProductWorkerProvisioningStateStore
@@ -7149,7 +7149,7 @@ import json
 import sys
 from pathlib import Path
 from unittest.mock import patch
-from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
+from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
 import loushang.harness.package_product._coding_windows_worker_recovery_inventory as payload_inventory
 import loushang.harness.worker.payload._windows_stage_io as payload_io

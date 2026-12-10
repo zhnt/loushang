@@ -5,7 +5,6 @@ import sys
 from pathlib import Path
 
 import pytest
-
 from loushang.coding.package.legacy_desired_evidence import (
     CodingLegacyDesiredError,
 )
@@ -16,10 +15,11 @@ from loushang.coding.package.legacy_snapshot_member import _snapshot_reader
 from loushang.coding.package.pre_b_snapshot import (
     _SNAPSHOT_CUTOVER,
 )
-from loushang.coding.plugin_manager.lifecycle import (
+
+from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_package_layout import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
-from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._legacy_management_evidence import (
     read_legacy_desired_journal,
 )

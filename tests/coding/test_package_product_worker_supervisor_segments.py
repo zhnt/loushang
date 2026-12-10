@@ -6,12 +6,8 @@ import sys
 from pathlib import Path
 
 import pytest
-
 from loushang.coding.package.pre_b_snapshot import (
     _FRESH_BOOTSTRAP,
-)
-from loushang.coding.package.product_runtime import (
-    open_coding_fenced_product_application_owner,
 )
 from loushang.coding.package.product_worker_payload import (
     open_coding_product_worker_supervisor_journal,
@@ -19,11 +15,15 @@ from loushang.coding.package.product_worker_payload import (
 from loushang.coding.package.product_worker_supervisor_journal import (
     CodingProductWorkerSupervisorJournal,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+
+from loushang.coding.package.product_runtime import (
+    open_coding_fenced_product_application_owner,
 )
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.journal._rooted_io import RootedFile
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationError,
 )

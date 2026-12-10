@@ -16,20 +16,16 @@ from threading import Barrier, Event, Thread, current_thread
 from types import SimpleNamespace
 from typing import cast
 
-import loushang.coding.plugin_manager.lifecycle as lifecycle_module
 import pytest
 from loushang.coding.plugin_manager.enablement_compatibility import (
     CodingPluginEnablementCompatibilityError,
     bind_coding_plugin_enablement_compatibility,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    CodingPluginLifecycleError,
-    build_coding_plugin_lifecycle,
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 
 import loushang.coding.cli.application as application_module
 import loushang.harness.cli._coding_plugin_management as cli_module
+import loushang.harness.package_product._coding_plugin_enablement as _coding_plugin_enablement
+import loushang.harness.session.plugin_lifecycle._coding_owner_generations as _coding_owner_generations
 from loushang.coding.cli.application import run_cli
 from loushang.coding.cli.args import (
     current_preview_option_requested,
@@ -61,6 +57,10 @@ from loushang.harness.cli.resource_toggles import (
 )
 from loushang.harness.config.agent.types import ControlConfig
 from loushang.harness.journal import journal_file_lock, read_journal_file_at
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleError,
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.plugin_management import (
     PluginDesiredStateLedger,
     PluginEnablementMigrationError,
@@ -82,6 +82,9 @@ from loushang.harness.resources.packages import (
 )
 from loushang.harness.resources.packages.plugin_lifecycle import (
     windows_quarantine as windows_pin_module,
+)
+from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+    build_coding_plugin_lifecycle,
 )
 
 bind_plugin_management = partial(CODING_WORKSPACE_PLUGIN_MANAGEMENT.bind, read_only=False)
@@ -712,7 +715,7 @@ def test_management_cli_failure_releases_its_process_registration(
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     layout = resolve_coding_plugin_lifecycle_state_layout(workspace)
-    startup = lifecycle_module._MANAGEMENT_STARTUP
+    startup = _coding_owner_generations._MANAGEMENT_STARTUP
     lease_path = startup.lease_path(layout, startup.default_startup_id)
 
     def fail_compatibility(*_args: object) -> None:
@@ -1128,7 +1131,7 @@ def test_portable_compatibility_capture_supports_existing_state_tree(
     captured_chain = private_state_module._capture_existing_private_directory_chain(
         layout.root,
         layout.private_state_base,
-        error_factory=lifecycle_module._private_state_read_error,
+        error_factory=_coding_plugin_enablement._private_state_read_error,
     )
     assert captured_chain is not None
     expected_paths = tuple(path for path, _metadata in captured_chain)
@@ -1209,13 +1212,13 @@ def test_windows_private_directory_handle_anchors_child_reads(
     replacement = tmp_path / "replaced-state"
     expected = private_state_module._validate_existing_private_directory(
         root,
-        error_factory=lifecycle_module._private_state_read_error,
+        error_factory=_coding_plugin_enablement._private_state_read_error,
     )
 
     with windows_pin_module._open_windows_private_directory_pin(
         root,
         expected,
-        error_factory=lifecycle_module._private_state_read_error,
+        error_factory=_coding_plugin_enablement._private_state_read_error,
     ) as descriptor:
         try:
             root.rename(replacement)
@@ -1248,13 +1251,13 @@ def test_windows_descriptor_relative_read_rejects_reparse_child(
     (root / "linked.jsonl").symlink_to(outside)
     expected = private_state_module._validate_existing_private_directory(
         root,
-        error_factory=lifecycle_module._private_state_read_error,
+        error_factory=_coding_plugin_enablement._private_state_read_error,
     )
 
     with windows_pin_module._open_windows_private_directory_pin(
         root,
         expected,
-        error_factory=lifecycle_module._private_state_read_error,
+        error_factory=_coding_plugin_enablement._private_state_read_error,
     ) as descriptor:
         with pytest.raises(OSError, match="direct regular file"):
             read_journal_file_at(descriptor, "linked.jsonl")

@@ -9,9 +9,6 @@ import pytest
 from loushang.coding.package.pre_b_snapshot import (
     _FRESH_BOOTSTRAP,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 
 from loushang.coding.package import product_runtime as product_repair
 from loushang.coding.package.product_runtime import (
@@ -22,6 +19,9 @@ from loushang.coding.package.product_runtime import (
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._application_runtime import (
     CodingPackageRepairError,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductRuntimeFactory,

@@ -36,9 +36,6 @@ from loushang.coding.package.product_runtime import (
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     open_coding_fenced_product_application_owner,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.coding.resources.tool_authority import (
     CODING_ARCH_EXACT_OWNER_TOOL_NAMES,
     CODING_LSP_EXACT_OWNER_TOOL_NAMES,
@@ -49,6 +46,9 @@ from loushang.harness.config.agent import (
     ControlConfig,
     PermissionSettings,
     SettingsManager,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.plugin_management import (
     PluginDesiredStateMutationV1,

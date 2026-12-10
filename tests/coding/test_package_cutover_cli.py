@@ -29,9 +29,6 @@ from loushang.coding.package.legacy_review import CodingLegacyLocalAdoptionRevie
 from loushang.coding.package.pre_b_snapshot import (
     _SNAPSHOT_CUTOVER,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 
 from loushang.ai.model import Capabilities, Model
 from loushang.coding.cli.package_cutover import _load_cutover_operations
@@ -56,6 +53,9 @@ from loushang.harness.package_product import (
     _legacy_local_migration as source_consumption_owner,
 )
 from loushang.harness.package_product import _plugin_bootstrap
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.package_product._coding_wheel_sources import (
     CodingLegacyBindingError,
 )

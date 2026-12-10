@@ -28,9 +28,6 @@ from loushang.coding.package.private_data_backup_expiry import (
 from loushang.coding.package.private_data_restore import (
     CodingArchPrivateDataRestorePlanV1,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 
 from loushang.coding.cli.plugin_private_data import main as private_data_main
 from loushang.coding.package.product_runtime import (
@@ -47,6 +44,9 @@ from loushang.harness.host.rpc.commands.plugin_management_snapshot import (
     RpcPluginManagementSnapshotCommands,
 )
 from loushang.harness.host.rpc.output import RpcOutput
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,
 )

@@ -5,7 +5,6 @@ from copy import deepcopy
 from pathlib import Path
 
 import pytest
-
 from loushang.coding.package.epoch_layout import (
     CodingLifecyclePreBMembersV1,
     CodingPackagePreBStoreMembersV1,
@@ -20,10 +19,11 @@ from loushang.coding.package.pre_b_snapshot import (
 from loushang.coding.package.source_snapshot import (
     _source_projection,
 )
-from loushang.coding.plugin_manager.lifecycle import (
+
+from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_package_layout import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
-from loushang.harness.config.agent import SettingsManager
 
 
 def _projection(tmp_path: Path) -> dict[str, object]:

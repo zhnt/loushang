@@ -12,7 +12,9 @@ from typing import Literal
 
 import pytest
 
-import loushang.coding.plugin_manager.lifecycle as plugin_lifecycle_module
+import loushang.harness.package_product._coding_package_layout as _coding_package_layout
+import loushang.harness.session.plugin_lifecycle._coding_lifecycle as _coding_lifecycle
+import loushang.harness.session.plugin_lifecycle._coding_owner_generations as _coding_owner_generations
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.model import (
     Capabilities,
@@ -242,10 +244,10 @@ def test_new_session_completes_plugin_recovery_without_a_preliminary_pass(
     )
     events: list[str] = []
     original_reconcile = (
-        plugin_lifecycle_module.CodingPluginLifecycle.reconcile_retirements
+        _coding_lifecycle.CodingPluginLifecycle.reconcile_retirements
     )
     original_complete = (
-        plugin_lifecycle_module.CodingPluginLifecycle.complete_startup_recovery
+        _coding_lifecycle.CodingPluginLifecycle.complete_startup_recovery
     )
 
     def track_reconcile(self) -> None:
@@ -257,12 +259,12 @@ def test_new_session_completes_plugin_recovery_without_a_preliminary_pass(
         original_complete(self)
 
     monkeypatch.setattr(
-        plugin_lifecycle_module.CodingPluginLifecycle,
+        _coding_lifecycle.CodingPluginLifecycle,
         "reconcile_retirements",
         track_reconcile,
     )
     monkeypatch.setattr(
-        plugin_lifecycle_module.CodingPluginLifecycle,
+        _coding_lifecycle.CodingPluginLifecycle,
         "complete_startup_recovery",
         track_complete,
     )
@@ -1214,7 +1216,7 @@ def test_lsp_preparation_failure_closes_the_prepared_base_revision(
     assert len(prepared) == 1
     assert prepared[0].package.revision_handle.closed is True
     lifecycle = prepared[0].management_lease.lifecycle
-    startup_lease_path = plugin_lifecycle_module._MEMBERSHIP_POLICY.startup_path(
+    startup_lease_path = _coding_owner_generations._MEMBERSHIP_POLICY.startup_path(
         lifecycle.layout,
         startup_id=lifecycle.startup_id,
     )
@@ -1248,7 +1250,7 @@ def test_base_assembly_failure_releases_ephemeral_startup_lease_and_root(
     def reject_base_assembly(*_args, **kwargs):
         lifecycle = kwargs["lifecycle"]
         captured_lifecycles.append(lifecycle)
-        startup_lease_path = plugin_lifecycle_module._MEMBERSHIP_POLICY.startup_path(
+        startup_lease_path = _coding_owner_generations._MEMBERSHIP_POLICY.startup_path(
             lifecycle.layout,
             startup_id=lifecycle.startup_id,
         )
@@ -1283,7 +1285,7 @@ def test_base_assembly_failure_releases_ephemeral_startup_lease_and_root(
         )
 
     [lifecycle] = captured_lifecycles
-    startup_lease_path = plugin_lifecycle_module._MEMBERSHIP_POLICY.startup_path(
+    startup_lease_path = _coding_owner_generations._MEMBERSHIP_POLICY.startup_path(
         lifecycle.layout,
         startup_id=lifecycle.startup_id,
     )
@@ -1304,6 +1306,8 @@ def test_default_base_materializer_is_not_constructed_after_package_fence(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
+
     import loushang.coding.composition.bootstrap as coding_bootstrap
     from loushang.coding.composition import managed_plugin_preparation
     from loushang.coding.composition.bootstrap import (
@@ -1311,7 +1315,6 @@ def test_default_base_materializer_is_not_constructed_after_package_fence(
         create_services,
     )
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
     from loushang.coding.session.manager import SessionManager
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
         PackageEpochFenceJournal,
@@ -1324,10 +1327,10 @@ def test_default_base_materializer_is_not_constructed_after_package_fence(
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "home"))
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    layout = plugin_lifecycle_module.resolve_coding_plugin_lifecycle_state_layout(
+    layout = _coding_package_layout.resolve_coding_plugin_lifecycle_state_layout(
         workspace
     )
-    lifecycle = plugin_lifecycle_module.build_coding_plugin_lifecycle(layout)
+    lifecycle = _coding_lifecycle.build_coding_plugin_lifecycle(layout)
     lifecycle.release_owned_process_startup_lease()
     epoch = resolve_coding_package_epoch_layout(layout)
     PackageEpochFenceJournal(epoch.control_root / "epoch.jsonl").publish(
@@ -1384,14 +1387,15 @@ def test_standalone_runtime_fenced_default_refuses_without_legacy_fallback(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
+
     import loushang.coding.package.product_runtime as product_runtime
     from loushang.coding.composition.bootstrap import (
         create_agent_session_runtime,
         create_services,
     )
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-    from loushang.coding.plugin_manager.lifecycle import (
+    from loushang.harness.package_product._coding_package_layout import (
         resolve_coding_plugin_lifecycle_state_layout,
     )
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
@@ -1445,13 +1449,14 @@ def test_direct_session_fenced_default_refuses_without_legacy_fallback(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
+
     import loushang.coding.package.product_runtime as product_runtime
     from loushang.coding.composition.bootstrap import create_agent_session
-    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-    from loushang.coding.plugin_manager.lifecycle import (
+    from loushang.coding.session.manager import SessionManager
+    from loushang.harness.package_product._coding_package_layout import (
         resolve_coding_plugin_lifecycle_state_layout,
     )
-    from loushang.coding.session.manager import SessionManager
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
         PackageEpochFenceError,
     )

@@ -13,6 +13,11 @@ from typing import Any, cast
 from unittest.mock import patch
 
 import pytest
+from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
+from loushang.coding.package.pre_b_snapshot import (
+    _FRESH_BOOTSTRAP,
+    _SNAPSHOT_CUTOVER,
+)
 
 from loushang.ai.model import Capabilities, Model
 from loushang.coding.composition.bootstrap import (
@@ -20,17 +25,9 @@ from loushang.coding.composition.bootstrap import (
     create_agent_session_runtime,
     create_services,
 )
-from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-    _SNAPSHOT_CUTOVER,
-)
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
     open_coding_fenced_product_application_owner,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.cli.package_lifecycle import (
@@ -41,6 +38,9 @@ from loushang.harness.cli.package_lifecycle import (
 from loushang.harness.config.agent import ControlConfig, SettingsManager
 from loushang.harness.host.rpc.commands.packages import RpcPackageCommands
 from loushang.harness.host.rpc.output import RpcOutput
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,
 )
@@ -111,6 +111,7 @@ def test_unadmitted_posix_platform_preserves_old_settings(tmp_path: Path) -> Non
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX platform selection")
 def test_unadmitted_posix_platform_validates_existing_fence(tmp_path: Path) -> None:
     from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
+
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
         PackageEpochFenceError,
     )

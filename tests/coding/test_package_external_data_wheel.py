@@ -32,11 +32,6 @@ from loushang.coding.plugin_manager.command_sdk import (
     CodingPluginManagementCommandSdkError,
     open_coding_plugin_management_command_client,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    CodingPluginLifecycleStateLayout,
-    resolve_coding_plugin_lifecycle_state_layout,
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
-)
 
 from loushang.ai.api_registry import get_default_api_registry
 from loushang.ai.json_codec import serialize_message
@@ -91,6 +86,11 @@ from loushang.harness.host.rpc.commands.package_repair import (
     PackageRepairRpcClientBinding,
 )
 from loushang.harness.journal import journal_file_lock
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+    resolve_coding_plugin_lifecycle_state_layout,
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.package_product._coding_product_state import (
     CodingFencedProductManagementApplication as _ProductCliOwner,
 )

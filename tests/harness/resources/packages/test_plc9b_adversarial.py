@@ -4237,9 +4237,6 @@ def _exercise_posix_local_wheel_product_composition(
     from loushang.coding.package.pre_b_snapshot import (
         _SNAPSHOT_CUTOVER,
     )
-    from loushang.coding.plugin_manager.lifecycle import (
-        resolve_ephemeral_coding_plugin_lifecycle_state_layout,
-    )
 
     from loushang.ai.model import Capabilities, Model
     from loushang.coding.arch._provider_api import CodingArchPluginConfigV1
@@ -4296,6 +4293,9 @@ def _exercise_posix_local_wheel_product_composition(
     )
     from loushang.harness.host.rpc.commands.packages import RpcPackageCommands
     from loushang.harness.host.rpc.output import RpcOutput
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+    )
     from loushang.harness.package_product.product_runtime import (
         PackageProductRuntimeBindingV1,
         PackageProductRuntimeRequestV1,
@@ -9297,7 +9297,7 @@ from pathlib import Path
 
 sys.path.insert(0, sys.argv[1])
 from test_plc9b_adversarial import _closure_environment, _configured_product_gc_owner
-from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
+from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.cli.package_gc import _GC_OPERATOR
 from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
 from loushang.coding.package.product_runtime import open_coding_package_product_state

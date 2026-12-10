@@ -9,7 +9,6 @@ import pytest
 
 import loushang.coding.composition.base_product as code
 import loushang.harness.session.product_composition_assembly as core
-from loushang.coding.plugin_manager.lifecycle import package_revision_ref
 from loushang.harness.resources.packages.plugin_lifecycle.commit_records import (
     PluginRevisionRefV1,
 )
@@ -20,6 +19,9 @@ from loushang.harness.resources.plugins.selection import (
     PluginInstanceRevisionRef,
     PluginPreflightContextV1,
     PluginSelectionPlanV2,
+)
+from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+    package_revision_ref,
 )
 from tests.coding.probe_product_selected_revision_custody import (
     _selected_inputs,

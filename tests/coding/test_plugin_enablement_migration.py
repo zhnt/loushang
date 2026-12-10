@@ -6,10 +6,8 @@ from typing import Literal
 
 import pytest
 
-from loushang.coding.plugin_manager.lifecycle import (
+from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleError,
-    build_coding_plugin_lifecycle,
-    build_coding_plugin_management_application,
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.plugin_management import (
@@ -19,6 +17,10 @@ from loushang.harness.plugin_management import (
     PluginEnablementMigrationRequestV1,
     PluginInstallationKeyV1,
     PluginPackageRevisionRefV1,
+)
+from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+    build_coding_plugin_lifecycle,
+    build_coding_plugin_management_application,
 )
 
 

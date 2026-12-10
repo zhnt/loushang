@@ -44,9 +44,6 @@ from loushang.coding.package.private_data_restore_confirmation import (
 from loushang.coding.package.private_data_restore_journal import (
     CodingArchPrivateDataRestoreJournal,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 
 import loushang.harness.plugin_management.private_data_backup as expiry_module
 from loushang.coding.package.product_runtime import (
@@ -55,6 +52,9 @@ from loushang.coding.package.product_runtime import (
 )
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.package_product._coding_product_state import (
     CodingFencedProductManagementApplication as _ProductCliOwner,
 )

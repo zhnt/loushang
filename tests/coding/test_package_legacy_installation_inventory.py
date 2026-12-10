@@ -45,9 +45,6 @@ from loushang.coding.package.legacy_snapshot_member import (
 from loushang.coding.package.pre_b_snapshot import (
     _SNAPSHOT_CUTOVER,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
-)
 
 from loushang.ai.api_registry import get_default_api_registry
 from loushang.ai.json_codec import serialize_message
@@ -70,6 +67,9 @@ from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._coding_legacy_source_consumption import (
     CodingLegacyLocalInstallationError,
     bind_coding_legacy_product_replay,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product._coding_wheel_sources import (
     CodingLegacyBindingError,

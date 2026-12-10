@@ -10,9 +10,6 @@ from types import SimpleNamespace
 from typing import cast
 
 import pytest
-
-import loushang.harness.plugin_management._private_data_restore_windows as restore_proofs
-import loushang.harness.resources.packages._private_tree_windows as native_tree
 from loushang.coding.package.private_data_backup_expiry_records import (
     CodingArchPrivateDataBackupExpiryPlanV1,
 )
@@ -22,7 +19,12 @@ from loushang.coding.package.private_data_windows_backup_expiry_journal import (
 from loushang.coding.package.private_data_windows_restore_journal import (
     CodingWindowsArchPrivateDataRestoreTransaction,
 )
-from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
+
+import loushang.harness.plugin_management._private_data_restore_windows as restore_proofs
+import loushang.harness.resources.packages._private_tree_windows as native_tree
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )

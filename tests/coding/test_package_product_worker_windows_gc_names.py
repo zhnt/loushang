@@ -104,15 +104,15 @@ def test_windows_worker_history_source_capture_is_private_and_fail_closed(
         read_coding_windows_worker_history_semantics,
         review_coding_windows_worker_settled_history_sources,
     )
-    from loushang.coding.plugin_manager.lifecycle import (
-        resolve_ephemeral_coding_plugin_lifecycle_state_layout,
-    )
 
     from loushang.coding.package.product_runtime import (
         open_coding_fenced_product_application_owner,
     )
     from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
     from loushang.harness.config.agent import SettingsManager
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+    )
     from loushang.harness.package_product._coding_windows_worker_checkpoint import (
         _HISTORY_COMMANDS,
     )
