@@ -1743,6 +1743,7 @@ __all__ = [
     "AgentScreenApprovalHandler",
     "AgentScreenApprovalSurface",
     "AgentScreenConversationApplicationBinding",
+    "AgentScreenSdkPreparation",
     "PrepareAgentSession",
     "bind_agent_screen_approval_presenter",
     "bind_agent_screen_session_transition",
