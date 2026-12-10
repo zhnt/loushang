@@ -175,7 +175,7 @@ Coding Supervisor Journal继承原 Harness `WorkerSupervisorJournal`，说明状
 | stream TTY probe | [Coding CLI](../../../../src/loushang/coding/cli/__main__.py#L24)与[Harness host](../../../../src/loushang/harness/host/product_host.py#L321) | 复用原机制，同时保留早期启动的轻量导入约束 |
 | Provider exact mapping | [Arch](../../../../src/loushang/coding/arch/_provider_api.py#L571)与[LSP](../../../../src/loushang/coding/lsp/_provider_api.py#L473) | 算法相同，`_reject` 的领域异常不同；通过已有边界校验/错误投影统一 |
 | Windows Worker raw journal read | [native approval](../../../../src/loushang/harness/package_product/_coding_worker_windows_native_approval_journal.py)、opt-in、receipt 等 | `_NAME`/上限/stream 校验可能不同，参数化原 native IO，不能删除 ACL 检查 |
-| 完整写入循环 | [Coding backup](../../../../src/loushang/harness/package_product/_coding_posix_private_archive.py#L593)、[Continuity](../../../../src/loushang/coding/session/continuity.py#L1240)、Harness rooted/snapshot IO | offset 续写、fsync、错误语义分别保留；复用已有写原语 |
+| 完整写入循环 | [Coding backup](../../../../src/loushang/harness/package_product/_coding_posix_private_archive.py#L593)、[Continuity](../../../../src/loushang/harness/continuity/_payload_staging.py#L141)、Harness rooted/snapshot IO | offset 续写、fsync、错误语义分别保留；复用已有写原语 |
 | 私有目录准备 | [Plugin](../../../../src/loushang/harness/session/plugin_lifecycle/_coding_lifecycle.py)与[Continuity](../../../../src/loushang/coding/composition/continuity.py#L1437) | 共同准入算法；现有 `create_private_directory_chain` 不负责修改已有目录，不能直接互换 |
 
 部分 `_bind_source` 方法只是重复的薄委托，已经调用同一 `prepare_session_work_source`；不把它升级成第二套执行机制，也不为十行转发引入 mixin/service。字符串相同的 codec 若构造不同领域记录，也只合并机械骨架，不合并事实。
@@ -188,7 +188,7 @@ Coding Supervisor Journal继承原 Harness `WorkerSupervisorJournal`，说明状
 
 ### F06 通用 Goal 物理日志适配仍在 Coding
 
-[GoalJournal](../../../../src/loushang/coding/adapters/_goal_store.py#L43)使用 Harness JSONL/DirectoryWriterLease/RootedFileIO 和 HarnessWork records/codecs，实现 [GoalRecordStore](../../../../src/loushang/harnesswork/goal/contracts.py#L118)。它没有第二套逻辑 Goal 状态机，但物理后端仍由 Coding 实现；基线未发现等价共享 backend 可直接替代。
+基线的 GoalJournal 使用 Harness JSONL/DirectoryWriterLease/RootedFileIO 和 HarnessWork records/codecs，实现 [GoalRecordStore](../../../../src/loushang/harnesswork/goal/contracts.py#L118)。它没有第二套逻辑 Goal 状态机，但物理后端仍由 Coding 实现；基线未发现等价共享 backend 可直接替代。当前实现见 [HarnessWork GoalJournal](../../../../src/loushang/harnesswork/integrations/goal_store.py#L248)。
 
 建议先以现有 `GoalRecordStore` 注入尝试装配；若确认只能由当前后端满足，则把这一个中性适配收敛到 HarnessWork 的可选 Harness 集成。Product 注入原目录、会话范围和标签，保持 `coding-goal` 锁/身份与持久路径兼容。禁止移到 Harness 核心再反向依赖 Work。
 
@@ -212,7 +212,7 @@ Resume 已有原 Transcript 提交、图片外置、固定身份 commit/lookup�
 
 ### F10 Continuity 载荷与 provider 机械流程
 
-[Continuity staging](../../../../src/loushang/coding/session/continuity.py#L1111)持有私有 root/file descriptor，处理落盘和身份检查清理；应先尝试原 IO/Artifact/RunLease 机制，逐项列出不能满足的路径/寿命合同。简单以 `settled_io` 替换会丢失取消成功写入后清理的责任，不能机械操作。
+[Continuity staging](../../../../src/loushang/harness/continuity/_payload_staging.py)持有私有 root/file descriptor，处理落盘和身份检查清理；应先尝试原 IO/Artifact/RunLease 机制，逐项列出不能满足的路径/寿命合同。简单以 `settled_io` 替换会丢失取消成功写入后清理的责任，不能机械操作。
 
 目录查询、历史观察和原生命周期激活应复用 Transcript/Continuity 已有 owner；Coding 仍选择来源、scope、fallback cwd 和 Product 上限。基础 Continuity 核心不需要认识具体 Coding Session；Agent Transcript 适配放在已有可选 profile 边界。
 
