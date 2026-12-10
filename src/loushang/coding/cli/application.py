@@ -41,11 +41,8 @@ from loushang.coding.cli.workspace import (
 )
 from loushang.coding.composition.bootstrap import (
     BootstrapServices,
-    create_agent_session_runtime,
+    create_agent_session_runtime_with_product_policy,
     create_services,
-)
-from loushang.coding.composition.bootstrap import (
-    create_agent_invocation_session_runtime as _create_agent_invocation_session_runtime,
 )
 from loushang.coding.composition.bootstrap import (
     create_agent_session_services_with_catalog_policy as _create_agent_session_services,
@@ -271,12 +268,11 @@ def default_runtime_builder(
             "resource_catalog_source_policy": profile.resource_catalog_source_policy,
         },
         create_services=_create_agent_session_services,
-        build_runtime=create_agent_session_runtime,
-        build_delegated_runtime=_create_agent_invocation_session_runtime,
+        build_runtime=create_agent_session_runtime_with_product_policy,
         select_composition=resolve_cli_composition_choice,
         configure_worker=configure_worker,
         load_resume_runtime=_load_cli_resume_runtime,
-        resolve_resume_composition=resolve_coding_composition_set,
+        resolve_composition=resolve_coding_composition_set,
         missing_resume_composition="Coding Resume composition is unavailable",
         enable_multiagent=True,
     )

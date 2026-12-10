@@ -1565,11 +1565,10 @@ def build_agent_cli_runtime(
     invocation_service_options: Callable[[_InvocationProfileT], Mapping[str, object]],
     create_services: Callable[..., object],
     build_runtime: Callable[..., RuntimeT],
-    build_delegated_runtime: Callable[..., RuntimeT],
     select_composition: Callable[[str | None, object], str],
     configure_worker: Callable[[str, dict[str, object], bool], None],
     load_resume_runtime: Callable[[], type[_ConfiguredSessionResumePlanning[Any, Any, _ResumeCompositionT, Any]]],
-    resolve_resume_composition: Callable[[str], _ResumeCompositionT],
+    resolve_composition: Callable[[str], _ResumeCompositionT],
     missing_resume_composition: str,
     enable_multiagent: bool,
 ) -> RuntimeT:
@@ -1588,8 +1587,6 @@ def build_agent_cli_runtime(
         approval_resolver=approval_resolver, tool_policy_evaluator=tool_policy_evaluator,
     )
     options["enable_multiagent"] = enable_multiagent
-    if profile is not None:
-        options["product_profile"] = profile
     capabilities = getattr(services.settings_manager.get_settings(), "capabilities", {})
     composition = None
     if profile is None:
@@ -1604,7 +1601,11 @@ def build_agent_cli_runtime(
     worker_plugin = getattr(args, "worker_query_plugin", None)
     if worker_plugin is not None:
         configure_worker(worker_plugin, options, profile is not None)
-    runtime = (build_delegated_runtime if profile is not None else build_runtime)(**options)
+    if composition is not None:
+        options["composition_set"] = resolve_composition(composition)
+    if profile is not None:
+        options["invocation_product_profile"] = profile
+    runtime = build_runtime(**options)
     if profile is None:
         from loushang.harness.approval import InteractiveApprovalResolver
 
@@ -1613,7 +1614,7 @@ def build_agent_cli_runtime(
             def resolve_current_composition() -> _ResumeCompositionT:
                 if composition is None:
                     raise RuntimeError(missing_resume_composition)
-                return resolve_resume_composition(composition)
+                return resolve_composition(composition)
 
             resume_runtime = cast(
                 "_ConfiguredSessionResumePlanning[Any, Any, _ResumeCompositionT, Any]", runtime,

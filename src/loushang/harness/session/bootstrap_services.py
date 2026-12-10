@@ -400,6 +400,9 @@ def _require_ordinary_worker_runtime_selection(
 
 class _InvocationRuntimeProfile(Protocol):
     @property
+    def composition_set_id(self) -> str: ...
+
+    @property
     def resource_catalog_source_policy(self) -> object: ...
 
     @property
@@ -425,6 +428,7 @@ def build_ordinary_agent_product_session_runtime(
     resource_catalog_source_policy: object,
     sandbox_workspace_writable: bool,
     resolve_composition: Callable[[], _CompositionT],
+    resolve_invocation_composition: Callable[[str], _CompositionT],
     lsp_definitions: Iterable[object],
     lsp_baseline_environment: Mapping[str, str] | None,
     session_cwd: Callable[[_OrdinaryManagerT], str],
@@ -449,7 +453,10 @@ def build_ordinary_agent_product_session_runtime(
     environment = dict(lsp_baseline_environment) if lsp_baseline_environment is not None else None
     include_worker = worker_plugin_id is not None
     product_selection = make_product_selection(include_worker)
-    composition = resolve_composition()
+    composition = (
+        resolve_composition() if invocation_profile is None
+        else resolve_invocation_composition(invocation_profile.composition_set_id)
+    )
     session_dir = Path(session_dir)
     diagnostics_service = diagnostics_for(fixed_services)
     owned_transcripts = use_owned_transcripts()

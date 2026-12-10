@@ -36,7 +36,6 @@ from loushang.coding.composition.external_data import (
     _FENCED_RESOURCE_COMPILERS,
 )
 from loushang.coding.composition.invocation_profile import (
-    CODING_READ_ONLY_AGENT_INVOCATION_PRODUCT_PROFILE,
     CodingAgentInvocationProductProfile,
     canonical_coding_agent_invocation_product_profile,
 )
@@ -609,53 +608,12 @@ def _create_agent_session_runtime(
         resource_catalog_source_policy=resource_catalog_source_policy,
         sandbox_workspace_writable=sandbox_workspace_writable,
         resolve_composition=partial(_PACKAGE_STARTUP.canonical_plan, composition_set),
+        resolve_invocation_composition=resolve_coding_composition_set,
         lsp_definitions=lsp_definitions, lsp_baseline_environment=lsp_baseline_environment,
         diagnostics_for=lambda fixed_services: fixed_services.diagnostics_service,
         persist=persist, use_owned_transcripts=lambda: sys.platform == "linux", platform_home=resolve_platform_home,
         new_session_metadata=composition_header_metadata, session_cwd=lambda manager: manager.get_cwd(),
         settings_for=lambda session_services: session_services.settings_manager,
-    )
-
-
-def _create_agent_invocation_session_runtime(
-    *,
-    session_dir: Path,
-    services: BootstrapServices,
-    services_factory: ServicesFactory | None,
-    tool_registry: WorkspaceToolRegistry,
-    allowed_tool_names: list[str] | ToolSelection | None,
-    active_tool_names: list[str] | None,
-    no_tools: NoToolsMode | bool | None,
-    persist: bool,
-    approval_resolver: InteractiveApprovalResolver | None,
-    tool_policy_evaluator: PolicyEvaluator | None,
-    enable_multiagent: bool,
-    product_profile: CodingAgentInvocationProductProfile = (
-        CODING_READ_ONLY_AGENT_INVOCATION_PRODUCT_PROFILE
-    ),
-) -> AgentSessionRuntime:
-    """Build the Catalog-native one-shot delegate runtime."""
-
-    resolved_profile = canonical_coding_agent_invocation_product_profile(
-        product_profile
-    )
-
-    return _create_agent_session_runtime(
-        session_dir=session_dir,
-        composition_set=resolve_coding_composition_set(
-            resolved_profile.composition_set_id
-        ),
-        services=services,
-        services_factory=services_factory,
-        tool_registry=tool_registry,
-        allowed_tool_names=allowed_tool_names,
-        active_tool_names=active_tool_names,
-        no_tools=no_tools,
-        persist=persist,
-        approval_resolver=approval_resolver,
-        tool_policy_evaluator=tool_policy_evaluator,
-        enable_multiagent=enable_multiagent,
-        invocation_product_profile=resolved_profile,
     )
 
 
@@ -774,6 +732,5 @@ create_agent_session_services_with_catalog_policy = partial(
 )
 construct_coding_agent_session = _create_agent_session
 create_agent_session_runtime_with_product_policy = _create_agent_session_runtime
-create_agent_invocation_session_runtime = _create_agent_invocation_session_runtime
 create_resume_agent_session = _create_resume_agent_session
 coding_capability_plugin_state_root = _coding_capability_plugin_state_root
