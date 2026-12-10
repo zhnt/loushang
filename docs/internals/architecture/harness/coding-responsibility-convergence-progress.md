@@ -1,5 +1,20 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Worker 历史五个旧 Coding 导入入口退役
+
+提交 `2f0df919f` 移除 prepared cutover、opt-in、receipt、start gate
+和 supervisor 的旧 Coding 模块。生产读写与恢复沿用原 Harness 历史组件。
+旧 Python 导入和依赖旧模块名的 pickle 随之退役。冻结样本仍保留，
+探针用 Harness 类型验证现有序列化、字段、拒绝顺序和当前 pickle 往返。
+
+本项 Coding 减 61 行，Harness 减 48 行，生产 Python 净减 109 行，
+全部来自旧路由和类型身份适配。候选相对 main 累计 Coding 减 118 行，
+Harness 减 23 行，生产 Python 净减 141 行。按原目录外归属口径，
+候选 Coding 归属 17,669 行，距 10,000 行上限还有 7,669 行。
+迁前定向 974 项通过。迁后同组与架构约束首轮 989 项通过，
+余一项的冻结准备意图缺少测试专用导入映射。补齐后全量冻结值与发布
+轨迹共 947 项通过，含发布重试、中断和丢失确认。
+
 ## SDK、CLI 和子代理共用 Harness 的 Session Runtime 构造
 
 提交 `dcaeb40c4` 和 `3a3f19761` 将普通及委托 Runtime 的默认服务、
