@@ -670,7 +670,6 @@ def test_c51_has_only_the_accepted_product_consumers() -> None:
     }
     original_entrypoints = {
         Path("src/loushang/coding/package/product_worker_session_composition.py"),
-        Path("src/loushang/coding/package/product_worker_operator_query.py"),
         Path("src/loushang/coding/package/product_worker_pending_host.py"),
         Path("src/loushang/coding/package/product_worker_windows_pending_host.py"),
     }

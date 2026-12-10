@@ -124,21 +124,12 @@ from loushang.coding.package.product_worker_windows_native_approval_journal impo
 from loushang.coding.package.product_worker_windows_native_approval_owner import (
     CodingWindowsWorkerNativeApprovalOwner,
 )
-from loushang.coding.package.product_worker_windows_opt_in_journal import (
-    CodingWindowsWorkerOptInJournal,
-)
-from loushang.coding.package.product_worker_windows_opt_in_owner import (
-    CodingWindowsWorkerProductOptInOwner,
-)
 from loushang.coding.package.product_worker_windows_payload import (
     _WINDOWS_PREPARATION,
     CodingWindowsWorkerPayloadMaterializationError,
 )
 from loushang.coding.package.product_worker_windows_provisioning import (
     CodingWindowsProductWorkerProvisioningStateStore,
-)
-from loushang.coding.package.product_worker_windows_receipt_journal import (
-    CodingWindowsWorkerReceiptJournal,
 )
 from loushang.coding.package.product_worker_windows_recovery_inventory import (
     _HISTORY_INVENTORY,
@@ -233,6 +224,7 @@ from loushang.harness.package_product._coding_windows_worker_retirement import (
     review_coding_windows_product_worker_partial_stage,
 )
 from loushang.harness.package_product._worker_product_authority import (
+    CodingWindowsWorkerProductOptInOwner,
     CodingWorkerProductOptInError,
     CodingWorkerProviderCandidateError,
     coding_worker_session_scope_id,
@@ -328,6 +320,10 @@ from loushang.harness.worker._native_profile_bridge import (
     _WindowsNativeContainmentSettlementWitness,
 )
 from loushang.harness.worker.facet_proxy import CapabilityWorkerFacetProxyError
+from loushang.harness.worker.history._windows_record_journals import (
+    CodingWindowsWorkerOptInJournal,
+    CodingWindowsWorkerReceiptJournal,
+)
 from loushang.harness.worker.hosting_adapter import (
     HostingManagedWorkerSessionAdapter,
 )
@@ -6496,7 +6492,7 @@ preimport_worker_files = sorted(
 from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
 from loushang.coding.package.product_worker_windows_native_approval_owner import CodingWindowsWorkerNativeApprovalOwner
-from loushang.coding.package.product_worker_windows_opt_in_owner import CodingWindowsWorkerProductOptInOwner
+from loushang.harness.package_product._worker_product_authority import CodingWindowsWorkerProductOptInOwner
 from loushang.coding.package.product_worker_windows_crash_cleanup_review import CodingWindowsWorkerCrashCleanupReviewError, review_coding_windows_product_worker_crash_cleanup
 from loushang.coding.package.product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner

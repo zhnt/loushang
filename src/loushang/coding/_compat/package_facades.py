@@ -131,16 +131,6 @@ PACKAGE_FACADES = {
         'Public Coding import for the Windows Worker provisioning owner.',
         _WINDOWS_WORKER_RETIREMENT, ('CodingWindowsProductWorkerProvisioningStateStore',),
     ),
-    'product_worker_windows_opt_in_journal': SdkModuleFacade.from_owner(
-        'Compatibility names for the shared Worker journal.\n\nNative Windows custody for inert Coding Worker opt-in decisions.\n',
-        _WORKER_HISTORY + '_windows_record_journals',
-        ('CodingWindowsWorkerOptInJournal',),
-    ),
-    'product_worker_windows_opt_in_owner': SdkModuleFacade.from_owner(
-        'Compatibility export for the shared Windows Worker opt-in owner.',
-        _PACKAGE_PRODUCT + '_worker_product_authority',
-        ('CodingWindowsWorkerProductOptInOwner',),
-    ),
     'product_worker_windows_orphan_review': SdkModuleFacade.with_compatibility_imports(
         'Published Windows Worker orphan review identity.',
         (
@@ -149,11 +139,6 @@ PACKAGE_FACADES = {
             ), ('CodingWindowsWorkerRecoveryAttemptV1',)),
             (_WORKER_HISTORY + '_receipts', (), ('CodingWorkerReceiptRecordV1',)),
         ),
-    ),
-    'product_worker_windows_receipt_journal': SdkModuleFacade.from_owner(
-        'Compatibility names for the shared Worker journal.\n\nWindows-private append-only custody for Product Worker receipts.\n',
-        _WORKER_HISTORY + '_windows_record_journals',
-        ('CodingWindowsWorkerReceiptJournal',),
     ),
     'product_worker_opt_in': SdkModuleFacade(
         docstring='Compatibility names for the shared Worker journal.\n\nDurable, default-dark Coding Product decisions for local Worker candidates.\n',
@@ -220,16 +205,6 @@ PACKAGE_FACADES = {
             ('loushang.coding.package.product_worker_receipt', (
                 'CodingWorkerProductReceiptOwner', 'CodingProductWorkerStartGate',
             ), ('_PAYLOAD_CUSTODY', '_POSIX_PREPARATION')),
-        ),
-        postponed_annotations=True,
-    ),
-    'product_worker_operator_query': SdkModuleFacade.with_compatibility_imports(
-        'Explicit Linux Product query through one installed, selected Worker.',
-        (
-            ('loushang.harness.session._worker_operator_query', ('CodingWorkerOperatorQueryError',), ()),
-            ('loushang.coding.package.product_worker_session_composition', (
-                'query_coding_product_worker',
-            ), ('_OPERATOR_QUERY',)),
         ),
         postponed_annotations=True,
     ),

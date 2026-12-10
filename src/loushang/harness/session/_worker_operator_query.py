@@ -21,7 +21,6 @@ from loushang.harness.package_product._worker_product_authority import (
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,
 )
-from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.transcript.product_session import ProductTranscriptSession
 from loushang.harness.worker._native_profile_bridge import (
     ProductWorkerNativeProfilePort,
@@ -68,12 +67,6 @@ _TranscriptT = TypeVar("_TranscriptT", bound=ProductTranscriptSession[Any, Any])
 
 class CodingWorkerOperatorQueryError(WorkerOperationError):
     pass
-
-
-_restore_identity(
-    CodingWorkerOperatorQueryError, __name__,
-    "loushang.coding.package_product_worker_operator_query", set(),
-)
 
 
 class _OperatorLaunchSource(

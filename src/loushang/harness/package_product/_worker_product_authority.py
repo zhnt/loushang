@@ -2399,12 +2399,6 @@ class CodingWindowsWorkerProductOptInOwner(
     _backend_type = CodingWindowsWorkerInstalledBackendV1
 
 
-_restore_identity(
-    CodingWindowsWorkerProductOptInOwner, __name__,
-    "loushang.coding.package_product_worker_windows_opt_in_owner", set(),
-)
-
-
 _CrashProductT = TypeVar(
     "_CrashProductT",
     PosixLocalWheelProductSessionOwner,
