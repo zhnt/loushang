@@ -1,5 +1,16 @@
 # COD-RESP-GOAL-002 执行记录
 
+## 终端 Session 与工作区命令
+
+普通和恢复终端都由 HarnessTUI 控制器使用当前 Session 绑定本地命令。
+会话切换后的结果检查、工作区插件分派及取消顺序沿用原共享实现，
+Coding 提供 Goal 路由、错误文案和 Plugin 客户端配置。
+
+迁前 81 项通过，迁后同组行为加导入架构守卫共 82 项通过。最终源码
+`d65912272` 的 Ruff、定向 mypy 通过。Coding 减 8 行，HarnessTUI
+增 16 行，生产 Python 净增 8 行，公开签名未改。候选 Coding 归属
+15,384 行，距目标 5,384 行。P1–P4 整体验收仍待完成。
+
 ## 前台本地 Mux 启动
 
 `coding.hosted.foreground` 与 `loushang-mux serve` 将前台运行和启动事实
