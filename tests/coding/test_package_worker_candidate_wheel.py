@@ -33,9 +33,6 @@ import loushang.coding.package.product_worker_history_retention as history_reten
 import loushang.coding.package.product_worker_opt_in as opt_in_journal_module
 import loushang.coding.package.product_worker_payload as worker_payload_module
 import pytest
-from loushang.coding.package.product_worker_activation_state import (
-    open_coding_product_worker_activation_state_store,
-)
 from loushang.coding.package.product_worker_crash_c5_settlement import (
     CodingWorkerCrashC5SettlementError,
     settle_coding_product_worker_crash_c5,
@@ -237,6 +234,9 @@ from loushang.harness.package_product._linux_worker_recovery import (
 from loushang.harness.package_product._posix_worker_journals import (
     CodingWorkerStartGateJournal,
     CodingWorkerStartGateJournalError,
+)
+from loushang.harness.package_product._worker_history_access import (
+    open_coding_product_worker_activation_state_store,
 )
 from loushang.harness.package_product._worker_payload_records import (
     _CODING_PAYLOAD_STORAGE,

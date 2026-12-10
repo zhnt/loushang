@@ -135,7 +135,7 @@ def _run_independent_registered_worker_crash(
 ) -> None:
     """Exit after the Product has committed C5 registration, before effect."""
 
-    from loushang.coding.package.product_worker_activation_state import (
+    from loushang.harness.package_product._worker_history_access import (
         CodingProductWorkerActivationStateStore,
     )
 

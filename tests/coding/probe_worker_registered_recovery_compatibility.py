@@ -33,7 +33,6 @@ from loushang.coding.package.product_worker_payload import (
     CodingWorkerPayloadDebtPlanV1,
 )
 
-from loushang.coding.package import product_worker_activation_state as activation
 from loushang.coding.package import product_worker_crash_c5_settlement as crash
 from loushang.coding.package import (
     product_worker_registered_c5_settlement as registered_c5,
@@ -46,6 +45,7 @@ from loushang.harness.package_product import _linux_worker_history as history
 from loushang.harness.package_product import _linux_worker_recovery as cleanup
 from loushang.harness.package_product import _linux_worker_recovery as registered
 from loushang.harness.package_product import _linux_worker_recovery as repair
+from loushang.harness.package_product import _worker_history_access as activation
 from loushang.harness.package_product._linux_worker_recovery import (
     RegisteredCleanupEvidenceAuthority,
     _expected_intent,

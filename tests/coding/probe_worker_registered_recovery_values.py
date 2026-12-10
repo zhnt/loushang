@@ -8,18 +8,22 @@ import inspect
 import json
 import pickle
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from loushang.coding.package.product_worker_payload import CodingWorkerPayloadDebtPlanV1
 
-from loushang.coding.package import product_worker_activation_state as activation
 from loushang.coding.package import product_worker_crash_c5_settlement as crash
 from loushang.coding.package import (
     product_worker_registered_c5_settlement as settlement,
 )
+from loushang.harness.package_product import (
+    _coding_windows_worker_activation_state_journal as windows_activation,
+)
 from loushang.harness.package_product import _linux_worker_recovery as cleanup
 from loushang.harness.package_product import _linux_worker_recovery as recovery
 from loushang.harness.package_product import _linux_worker_recovery as repair
+from loushang.harness.package_product import _worker_history_access as activation
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
@@ -34,7 +38,12 @@ MODULES = {
     "loushang.coding.package_product_worker_registered_c5_settlement": settlement,
     "loushang.coding.package_product_worker_crash_c5_settlement": crash,
     "loushang.coding.package_product_worker_cleanup_evidence": cleanup,
-    "loushang.coding.package_product_worker_activation_state": activation,
+    "loushang.coding.package_product_worker_activation_state": SimpleNamespace(
+        CodingProductWorkerActivationStateStore=activation.CodingProductWorkerActivationStateStore,
+        CodingWindowsWorkerActivationStateStore=windows_activation.CodingWindowsWorkerActivationStateStore,
+        open_coding_product_worker_activation_state_store=activation.open_coding_product_worker_activation_state_store,
+        open_coding_windows_product_worker_activation_state_store=windows_activation.open_coding_windows_product_worker_activation_state_store,
+    ),
 }
 CASES = (
     "api",

@@ -40,25 +40,6 @@ PACKAGE_FACADES = {
         ),
         postponed_annotations=True,
     ),
-    'product_worker_activation_state': SdkModuleFacade(
-        'Compatibility entry points for the POSIX and Windows C5 CAS stores.',
-        (
-            (_PACKAGE_PRODUCT + '_coding_windows_worker_activation_state_journal', (
-                'CodingWindowsWorkerActivationStateStore',
-                'open_coding_windows_product_worker_activation_state_store',
-            )),
-            (_PACKAGE_PRODUCT + '_worker_history_access', (
-                'CodingProductWorkerActivationStateStore',
-                'open_coding_product_worker_activation_state_store',
-            )),
-        ),
-        exports=(
-            'CodingProductWorkerActivationStateStore',
-            'CodingWindowsWorkerActivationStateStore',
-            'open_coding_product_worker_activation_state_store',
-            'open_coding_windows_product_worker_activation_state_store',
-        ),
-    ),
     'product_worker_windows_payload': SdkModuleFacade.with_compatibility_imports(
         'Compatibility imports for Windows Worker payload preparation.',
         (

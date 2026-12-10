@@ -416,12 +416,3 @@ def open_coding_product_worker_activation_state_store(
     """Bind one explicit Worker candidate to its Product-fixed state root."""
 
     return CodingProductWorkerActivationStateStore(product)
-
-
-for _store_export in (
-    CodingProductWorkerActivationStateStore,
-    open_coding_product_worker_activation_state_store,
-):
-    _restore_identity(
-        _store_export, __name__, "loushang.coding.package_product_worker_activation_state", set(),
-    )

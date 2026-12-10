@@ -76,9 +76,6 @@ from loushang.coding.package.private_data_windows_preview import (
 from loushang.coding.package.private_data_windows_restore_preview import (
     CodingWindowsArchPrivateDataRestorePreview,
 )
-from loushang.coding.package.product_worker_activation_state import (
-    open_coding_windows_product_worker_activation_state_store,
-)
 from loushang.coding.package.product_worker_native_approval import (
     CodingWorkerNativeApprovalError,
     CodingWorkerNativeReleaseApprovalV1,
@@ -207,6 +204,9 @@ from loushang.harness.package_product._coding_wheel_sources import (
 )
 from loushang.harness.package_product._coding_windows_private_archive import (
     CodingWindowsArchPrivateDataBackupOwner,
+)
+from loushang.harness.package_product._coding_windows_worker_activation_state_journal import (
+    open_coding_windows_product_worker_activation_state_store,
 )
 from loushang.harness.package_product._coding_windows_worker_retirement import (
     _CRASH_STAGE,
