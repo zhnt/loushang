@@ -417,7 +417,7 @@ def test_a0_1_has_only_the_reviewed_g8_through_g17_consumers() -> None:
         "hosted/_repository_config.py": {"_foreground_launch": {
             "admit_foreground_repository_task", "validate_foreground_goal_deadline",
         }},
-        "hosted/_method_config.py": {"_fixed_method": {"_FrozenMethodLoader", "_HostedFixedMethodSelection"}},
+        "hosted/_method_config.py": {"_fixed_method": {"_HostedFixedMethodSelection"}},
         "hosted/goal.py": {
             "session_control": {"_HostedScopedGoalExecution"},
             "_foreground_application": {"_bind_hosted_execution_profile"},

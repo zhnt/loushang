@@ -159,8 +159,14 @@ class MethodDomainRuntime:
     ) -> tuple[MethodDomainPreparedTurn, ...]:
         """Compile only the recorded Method, independent of workspace discovery."""
         descriptor = MethodDescriptor(**json.loads(record.read_bytes()))
+        return self.prepare_fixed_turns(make_prompt(), workspace, descriptor)
+
+    def prepare_fixed_turns(
+        self, prompt: str, workspace: Path, descriptor: MethodDescriptor,
+    ) -> tuple[MethodDomainPreparedTurn, ...]:
+        """Prepare an admitted descriptor without discovering Methods in the workspace."""
         request = MethodDomainRequest(
-            make_prompt(), workspace, method_policy=MethodPolicy.explicit(descriptor.id),
+            prompt, workspace, method_policy=MethodPolicy.explicit(descriptor.id),
         )
         return self._prepare_turns(request, lambda _: [descriptor])
 

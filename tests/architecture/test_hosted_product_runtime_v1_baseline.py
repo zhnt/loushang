@@ -773,7 +773,7 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         "_repository_config.py": ("_foreground_launch", {
             "admit_foreground_repository_task", "validate_foreground_goal_deadline",
         }),
-        "_method_config.py": ("_fixed_method", {"_FrozenMethodLoader", "_HostedFixedMethodSelection"}),
+        "_method_config.py": ("_fixed_method", {"_HostedFixedMethodSelection"}),
         "goal_review.py": ("_goal_commands", {"summarize_review"}),
         "goal.py": ("session_control", {"_HostedScopedGoalExecution"}),
     }
