@@ -96,7 +96,9 @@ def _read_goal_command(text: str) -> Callable[[object, str], Awaitable[HostActio
 
 
 async def _cancel_goal_command(current: object) -> None:
-    from loushang.harnesswork.integrations.goal_run import cancel_foreground_goal_command
+    from loushang.harnesswork.integrations.goal_run import (
+        cancel_foreground_goal_command,
+    )
 
     await cancel_foreground_goal_command(current)
 
