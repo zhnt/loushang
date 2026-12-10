@@ -38,7 +38,6 @@ from loushang.coding.package.product_worker_opt_in import (
 )
 
 from loushang.coding.package import product_worker_history_retention as code
-from loushang.coding.package import product_worker_start_gate_recovery as gated_code
 from loushang.coding.package.product_worker_receipt import (
     CodingWorkerReceiptRecordV1,
 )
@@ -53,6 +52,7 @@ from loushang.harness.package_product._linux_worker_recovery import (
     read_gated_review_under_guard,
 )
 from loushang.harness.package_product._posix_worker_journals import (
+    _CODING_GATED_RECOVERY,
     CodingProductWorkerSupervisorJournal,
     CodingWorkerStartGateJournal,
 )
@@ -521,7 +521,7 @@ def observe(name, base, patch):
     patch.setattr(_rooted_io.RootedFile, "read_bytes", read)
     patch.setattr(_rooted_io.RootedFileIO, "cleanup", cleanup)
     patch.setattr(CodingProductInstalledWorkerReleaseReader, "current_closure", native)
-    for module in (code, gc_code, gated_code):
+    for module in (code, gc_code):
         if hasattr(module, "worker_native_group_status_after_restart"):
             patch.setattr(
                 module, "worker_native_group_status_after_restart", native_status
@@ -1143,7 +1143,7 @@ def observe(name, base, patch):
                     ).require_settled(observed_names=names)
             elif program == "gated":
                 result = read_gated_review_under_guard(
-                    gated_code._GATED_RECOVERY.history, product, attempt_id=ATTEMPT
+                    _CODING_GATED_RECOVERY.history, product, attempt_id=ATTEMPT
                 )
                 value = {
                     "review": normalize(result),
@@ -1206,7 +1206,7 @@ def reflect():
         for cls in (
             code.CodingWorkerAttemptReferenceV1,
             code.CodingWorkerHistoryRetentionReviewV1,
-            gated_code.CodingWorkerGatedRecoveryReviewV1,
+            gc_code.CodingWorkerGatedRecoveryReviewV1,
         )
     }
 

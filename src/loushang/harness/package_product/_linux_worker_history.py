@@ -1628,8 +1628,6 @@ _history_sdk_exports: set[int] = set()
 for _entry, _route in (
     (CodingWorkerAttemptReferenceV1, "history_retention"),
     (CodingWorkerHistoryRetentionReviewV1, "history_retention"),
-    (CodingWorkerGatedRecoveryError, "start_gate_recovery"),
-    (CodingWorkerGatedRecoveryReviewV1, "start_gate_recovery"),
     (review_coding_product_worker_history_retention, "history_retention"),
 ):
     _restore_identity(

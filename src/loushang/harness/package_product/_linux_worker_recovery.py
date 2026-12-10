@@ -2050,11 +2050,6 @@ class CodingWorkerOrphanRuntimeReviewV1(OrphanGatedRecoveryReviewMethods):
     _product_id = "coding"
 
 
-_restore_identity(
-    CodingWorkerOrphanRuntimeReviewV1, __name__,
-    "loushang.coding.package_product_worker_start_gate_recovery", set(),
-)
-
 
 def _recovery_bindings() -> RecoveryBindings[CodingWorkerHistoryRetentionReviewV1]:
     return bind_coding_registered_recovery(history=_history_proof_bindings())
