@@ -547,13 +547,7 @@ def test_shared_resume_runtime_and_startup_keep_product_policy_outside() -> None
     agent_binding = Path(
         "src/loushang/harnesstui/conversation/agent_application.py"
     ).read_text(encoding="utf-8")
-    coding = "\n".join(
-        Path(path).read_text(encoding="utf-8")
-        for path in (
-            "src/loushang/coding/ui/startup.py",
-            "src/loushang/coding/ui/mode.py",
-        )
-    )
+    coding = Path("src/loushang/coding/ui/mode.py").read_text(encoding="utf-8")
     assert not Path("src/loushang/coding/presentation/resume.py").exists()
     assert not Path("src/loushang/coding/presentation/tui/runtime.py").exists()
 

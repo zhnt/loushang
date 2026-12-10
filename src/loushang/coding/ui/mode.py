@@ -7,6 +7,7 @@ from loushang.coding.composition.continuity import (
     bind_coding_configured_continuity,
     get_coding_configured_continuity_composition,
 )
+from loushang.coding.interaction.model_selection import ensure_usable_session_model
 from loushang.coding.ui.completion import coding_inline_completion_provider
 from loushang.coding.ui.plugin_theme import apply_coding_plugin_theme_to_screen
 from loushang.coding.ui.product_binding import (
@@ -16,7 +17,6 @@ from loushang.coding.ui.product_binding import (
 from loushang.coding.ui.screen_app import ScreenCodingTuiApp
 from loushang.coding.ui.screen_input import CODING_SCREEN_RUN_PROFILE
 from loushang.coding.ui.screen_surfaces import ScreenSurfaceManager
-from loushang.coding.ui.startup import load_coding_tui_startup_view
 from loushang.foundation.observability import get_log
 from loushang.foundation.platform_paths import resolve_platform_paths
 from loushang.harness.continuity import StableContinuityReference
@@ -25,6 +25,7 @@ from loushang.harnesstui.conversation.agent_application import (
     AgentScreenControls,
     AgentScreenSessionBinding,
     AgentTerminalApplication,
+    load_agent_conversation_startup_view,
 )
 from loushang.harnesstui.conversation.application_host import ActionHostScreenRunner
 from loushang.harnesstui.conversation.host import (
@@ -35,6 +36,10 @@ from loushang.harnesstui.conversation.host import (
 log = get_log(__name__).bind(component="CodingUiMode")
 _sdk_log = get_log("loushang.coding.interaction.sdk_warmup").bind(component="CodingSdkWarmup")
 
+
+load_coding_tui_startup_view = partial(
+    load_agent_conversation_startup_view, prepare_session=ensure_usable_session_model,
+)
 
 async def run_coding_tui(
     *,

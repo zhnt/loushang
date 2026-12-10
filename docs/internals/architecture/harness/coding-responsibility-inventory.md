@@ -523,7 +523,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [ui/screen_input.py](../../../../src/loushang/coding/ui/screen_input.py) | C16 | 143 | R/K | C16 Native UI Product 绑定 | 4c172793d87a | 143 | 4c172793d87a |
 | [ui/screen_surfaces.py](../../../../src/loushang/coding/ui/screen_surfaces.py) | C16 | 171 | R/K | C16 Native UI Product 绑定 | 00fa345e5484 | 171 | 00fa345e5484 |
 | [ui/settings_page.py](../../../../src/loushang/coding/ui/settings_page.py) | C16 | 51 | R/K | C16 Native UI Product 绑定 | 1e5bf8a887f5 | 51 | 1e5bf8a887f5 |
-| [ui/startup.py](../../../../src/loushang/coding/ui/startup.py) | C16 | 24 | R/K | C16 Native UI Product 绑定 | 91c19c05f30a | 24 | 91c19c05f30a |
+| [ui/startup.py](../../../../src/loushang/harnesstui/conversation/agent_application.py) | C16 | 24 | R/K | C16 Native UI Product 绑定 | 91c19c05f30a | 24 | 91c19c05f30a |
 | [workflow/__init__.py](../../../../src/loushang/coding/workflow/__init__.py) | C24 | 5 | R/K | C24 Scenario 工作流适配 | 125af56daff8 | 5 | 125af56daff8 |
 | [workflow/command.py](../../../../src/loushang/coding/workflow/command.py) | C24 | 77 | R/K | C24 Scenario 工作流适配 | 8e61d7632580 | 77 | 8e61d7632580 |
 | [workspace_operations.py](../../../../src/loushang/coding/workspace/operations.py) | C06 | 118 | R/M | C06 其余根目录入口与策略 | 496522f74bb7 | 118 | 496522f74bb7 |
