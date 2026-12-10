@@ -1,5 +1,19 @@
 # COD-RESP-GOAL-002 执行记录
 
+## CLI Work 宿主与日志
+
+CLI 通过 HarnessWork 绑定可选日志、原有 Work Runtime、终端提交端口
+和上一阶段的 Method 输入准备。Coding 继续提供 Work Profile 的工厂和
+诊断来源。原 Harness CLI 持有宿主分派。
+
+同一组 40 项 CLI 用例迁前迁后通过，另有三项相关架构守卫通过。
+Ruff 与 mypy 通过。相对 `3f33e39f4`，Coding 减 7 行，HarnessWork
+增 31 行，生产 Python 净增 24 行。累计候选 Coding 归属 15,422 行，
+较 main 减 1,505 行，全仓生产 Python 净减 1,032 行。
+
+上一组合候选固定源码 `c8359545a` 的本地 HarnessTUI/Coding UI 整条
+路线通过 1,697 项，155 项被既有选择器排除，Ruff 与 mypy 同时通过。
+
 ## CLI Method 输入交接
 
 普通命令、打印模式和显式提示走同一个 HarnessWork 输入入口。它从原
