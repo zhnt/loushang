@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -55,14 +55,15 @@ _parser = partial(
     description="Explicit local Coding workspace management and interactive attach.",
     default_application_id="coding.default",
 )
-main = partial(
-    run_local_mux_entry,
-    build_parser=_parser,
-    product_id="coding",
-    run_service=mux_service.run_command,
-    prepare_foreground=_prepare_foreground,
-    load_presentation=_load_mux_presentation,
-)
+def main(argv: Sequence[str] | None = None) -> int:
+    return run_local_mux_entry(
+        argv,
+        build_parser=_parser,
+        product_id="coding",
+        run_service=mux_service.run_command,
+        prepare_foreground=_prepare_foreground,
+        load_presentation=_load_mux_presentation,
+    )
 
 
 if __name__ == "__main__":

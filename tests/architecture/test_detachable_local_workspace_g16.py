@@ -212,7 +212,7 @@ def test_G16_BOUNDARIES_product_bootstrap_is_shared_without_transport_or_default
     ).read_text()
     launch = Path("src/loushang/apphost/integrations/_foreground_launch.py").read_text()
     assert "build_local_mux_parser," in command and 'product_id="coding"' in command
-    assert "main = partial(\n    run_local_mux_entry," in command
+    assert "return run_local_mux_entry(" in command
     assert "args = parser.parse_args(argv)" in client_control
     assert "_LocalMuxClientCommand[ShellT](" in client_control
     assert "expected_product_id=product_id" in client_control
