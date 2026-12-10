@@ -73,6 +73,9 @@ if TYPE_CHECKING:
     from loushang.harness.policy import PolicyEvaluator
     from loushang.harness.tools.core import ToolDefinition
     from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
+    from loushang.harnesswork.integrations.session_goal import (
+        SessionGoalExecutionProfile,
+    )
 
     from ..local_application import _ManagedApplicationLaunch
     from ._canonical_transcript_identity import CanonicalTranscriptScope
@@ -309,15 +312,16 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
         setup: _HostedGoalSetup,
         execution: _ExecutionFactory,
         model: Model | ModelSelection | None,
-        active_tools: list[str],
-        allowed_tools: list[str],
+        execution_profile: SessionGoalExecutionProfile,
         system_prompt: str,
     ) -> HostedApplicationRuntimeV1:
         """Publish a Goal application using its own budget and workspace policy."""
         return await self.open_scoped(
             launch, goal=setup, execution=execution, model=model,
             stream_fn=setup.allowance.stream, tool_policy=setup.policy,
-            active_tools=active_tools, allowed_tools=allowed_tools, system_prompt=system_prompt,
+            active_tools=list(execution_profile.file_tools),
+            allowed_tools=[*execution_profile.file_tools, execution_profile.command_tool],
+            system_prompt=system_prompt,
         )
 
     async def open_scoped(

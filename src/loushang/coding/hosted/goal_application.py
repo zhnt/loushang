@@ -4,6 +4,7 @@ from __future__ import annotations
 from loushang.ai.model import Model, ModelSelection
 from loushang.apphost.application import HostedApplicationRuntimeV1
 from loushang.apphost.integrations._coding_stdio_launch import CodingHostedLaunchV1
+from loushang.coding.adapters.goal import _GOAL_EXECUTION_PROFILE
 from loushang.coding.hosted._goal_config import CodingHostedGoalV1 as CodingHostedGoalV1
 from loushang.coding.hosted._goal_config import HostedGoalSetup
 from loushang.coding.hosted._repository_config import (
@@ -29,7 +30,7 @@ async def _create_goal_application(
 
     return await open_scoped_coding_goal_application(
         launch, setup=setup, execution=create_coding_goal_service_binding, model=model,
-        active_tools=["read", "edit", "write"], allowed_tools=["read", "edit", "write", "bash"],
+        execution_profile=_GOAL_EXECUTION_PROFILE,
         system_prompt=setup.repository.system_prompt if setup.repository is not None else ("Pursue the finite calculator Goal. Planning turns return only the requested JSON; "
                                "Method steps may use file tools and change only calculator.py. "
                                "Do not change requirements, tests, Method or permissions. "
