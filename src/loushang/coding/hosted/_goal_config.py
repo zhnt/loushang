@@ -40,7 +40,7 @@ class CodingHostedGoalV1:
 class HostedGoalSetup(_HostedGoalSetup[CodingHostedGoalV1]):
     def __init__(self, config: CodingHostedGoalV1, *, repository=None) -> None:
         super().__init__(
-            config, repository=repository, workspace=config.workspace,
+            config, repository=repository,
             goal_id="repository" if repository is not None else "calculator",
             profile_id="repository-closeout" if repository is not None else "calculator",
             make_allowance=PlanningCallAllowance, make_tool_policy=PlanningToolPolicy,

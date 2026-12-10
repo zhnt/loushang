@@ -39,8 +39,8 @@ class CodingHostedGoalSessionV1(
             goal_type = _RepositoryGoal
             review = (config.reviewer, config.reviewer_id, REPOSITORY_REVIEW)
         self._stage_scoped_goal(
-            workspace=config.workspace, data_root=config.data_root, goal_type=goal_type,
-            setup=setup, review=review, execution_available=lambda: binding.execution_available,
+            goal_type=goal_type, setup=setup, review=review,
+            execution_available=lambda: binding.execution_available,
             session=binding._command_session(), provider_attempts=1,
             private_title="Repository Goal" if review is not None else None,
             visible_steps=_REPOSITORY_VISIBLE_STEPS if review is not None else None,

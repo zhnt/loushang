@@ -2419,7 +2419,15 @@ class _HostedClosableGoal(_HostedGoalReadOwner, Protocol):
 _HostedGoalSessionOwnerT = TypeVar("_HostedGoalSessionOwnerT", bound=_HostedClosableGoal)
 
 
-_HostedGoalLimitsT = TypeVar("_HostedGoalLimitsT", bound="_HostedGoalRunLimits")
+class _HostedScopedGoalConfig(_HostedGoalRunLimits, Protocol):
+    @property
+    def workspace(self) -> Path: ...
+
+    @property
+    def data_root(self) -> Path: ...
+
+
+_HostedGoalLimitsT = TypeVar("_HostedGoalLimitsT", bound=_HostedScopedGoalConfig)
 
 
 class _HostedGoalSetup(Generic[_HostedGoalLimitsT]):
@@ -2430,7 +2438,6 @@ class _HostedGoalSetup(Generic[_HostedGoalLimitsT]):
         config: _HostedGoalLimitsT,
         *,
         repository: RepositoryGoalProfile | None,
-        workspace: Path,
         goal_id: str,
         profile_id: str,
         make_allowance: type[PlanningModelAllowance],
@@ -2444,7 +2451,8 @@ class _HostedGoalSetup(Generic[_HostedGoalLimitsT]):
             total_limit=config.max_model_calls, max_output_tokens=config.max_output_tokens,
         )
         self.policy = (
-            repository.tool_policy(workspace) if repository is not None else make_tool_policy(workspace)
+            repository.tool_policy(config.workspace)
+            if repository is not None else make_tool_policy(config.workspace)
         )
 
 
@@ -2506,8 +2514,6 @@ class _HostedScopedGoalExecution(Generic[_HostedGoalSessionOwnerT]):
     def _stage_scoped_goal(
         self,
         *,
-        workspace: Path,
-        data_root: Path,
         goal_type: type[_HostedGoalSessionOwnerT],
         setup: _HostedGoalSetup[_HostedGoalLimitsT],
         review: tuple[
@@ -2520,7 +2526,7 @@ class _HostedScopedGoalExecution(Generic[_HostedGoalSessionOwnerT]):
         visible_steps: Collection[str] | None = None,
     ) -> None:
         repository = setup.repository
-        goal = goal_type._stage_goal(workspace, data_root, profile=repository)
+        goal = goal_type._stage_goal(setup.config.workspace, setup.config.data_root, profile=repository)
         closeout = None
         if repository is not None:
             assert review is not None
