@@ -338,5 +338,13 @@ def test_transport(case, monkeypatch):
         assert observed["error"] is None, observed
     if case in {"cancel-write", "cancel-wait"}:
         assert observed["error"]["type"] == "asyncio.exceptions.CancelledError"
-    expected = json.loads(gzip.decompress(EXPECTED.read_bytes()))
+    expected = json.loads(
+        gzip.decompress(EXPECTED.read_bytes()).decode().replace(
+            "loushang.coding.lsp.client._LspResponseError",
+            "loushang.harness.workspace.process._lsp_client._LspResponseError",
+        ).replace(
+            "loushang.coding.lsp.model.LspProtocolError",
+            "loushang.harness.workspace.process._lsp_model.LspProtocolError",
+        )
+    )
     assert observed == expected[case]
