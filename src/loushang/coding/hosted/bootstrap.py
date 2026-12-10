@@ -27,6 +27,9 @@ from loushang.apphost.integrations._continuity_preparation import (
 from loushang.apphost.integrations._foreground_application import (
     _InstalledForegroundPreparation,
 )
+from loushang.coding.composition.bootstrap import (
+    create_coding_workspace_services as create_hosted_services,
+)
 from loushang.coding.hosted.application import (
     _MANAGED_CATALOG,
     CODING_HOSTED_APPLICATION_PROFILE_ID,
@@ -45,7 +48,6 @@ from loushang.coding.hosted.continuity import (
     CodingHostedContinuityRequestV1,
     create_coding_hosted_continuity_attempt,
 )
-from loushang.coding.hosted.models import create_hosted_services
 from loushang.coding.hosted.session import CodingRealHostedSessionFactoryV1
 
 if TYPE_CHECKING:

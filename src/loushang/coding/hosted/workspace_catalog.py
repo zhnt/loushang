@@ -7,6 +7,7 @@ from functools import cache
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     _WorkspaceTranscriptCatalogMethods,
 )
+from loushang.coding.composition.bootstrap import create_coding_workspace_services
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.hosted.catalog import (
     CodingHostedCatalogError,
@@ -14,7 +15,6 @@ from loushang.coding.hosted.catalog import (
     CodingHostedSessionCatalogV1,
 )
 from loushang.coding.hosted.managed.catalog import CodingManagedSessionCatalogV1
-from loushang.coding.hosted.models import create_hosted_services
 from loushang.coding.hosted_workspace import CodingHostedWorkspace
 
 
@@ -42,7 +42,7 @@ class CodingWorkspaceCatalog(
     _workspace_scope_factory = CodingHostedScopeV1
     _native_catalog_factory = CodingHostedSessionCatalogV1
     _managed_catalog_factory = CodingManagedSessionCatalogV1
-    _open_workspace_services = staticmethod(create_hosted_services)
+    _open_workspace_services = staticmethod(create_coding_workspace_services)
     _make_runtime_workspace = staticmethod(CodingHostedWorkspace)
     _runtime_workspace_error = CodingHostedCatalogError
     _default_runtime_context_id = staticmethod(lambda: _default_chat_context_id())
