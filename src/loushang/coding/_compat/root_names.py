@@ -17,7 +17,6 @@ NAMES = {
     'loushang.coding.hosted_catalog': 'loushang.coding.hosted.catalog',
     'loushang.coding.hosted_continuity': 'loushang.coding.hosted.continuity',
     'loushang.coding.hosted_session': 'loushang.coding.hosted.session',
-    'loushang.coding.hosted_user_choice': 'loushang.coding.hosted.user_choice',
     'loushang.coding.managed_bootstrap': 'loushang.coding.hosted.managed.bootstrap',
     'loushang.coding.managed_catalog': 'loushang.coding.hosted.managed.catalog',
     'loushang.coding.managed_local': 'loushang.coding.hosted.managed.local',

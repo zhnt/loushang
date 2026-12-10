@@ -96,14 +96,5 @@ def install() -> SdkModuleImports:
                 )),),
                 postponed_annotations=True,
             ),
-            "loushang.coding.hosted.user_choice": SdkModuleFacade.with_compatibility_imports(
-                "Compatibility imports for Hosted user choice and transcript recovery.",
-                (("loushang.apphost.integrations.user_choice", (
-                    "ASK_USER", "HostedUserChoice", "HostedUserChoiceRuntime", "UserChoicePromptV1",
-                    "AgentTranscriptRecord", "recover_pending_choice", "pending_choice_from_transcript",
-                    "Sequence", "logging",
-                ), ("_UnverifiableChoice",)),),
-                postponed_annotations=True,
-            ),
         },
     )

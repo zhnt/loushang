@@ -30,7 +30,6 @@ from loushang.appserver.protocol.model import (
     USER_CHOICE_MAX_OPTIONS,
     USER_CHOICE_QUESTION_CHARS,
 )
-from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.execution import DirectExecution, DirectToolContext
 from loushang.harness.transcript import AgentTranscriptRecord
@@ -285,8 +284,3 @@ def pending_choice_from_transcript(
     selected_records: Sequence[AgentTranscriptRecord], session_id: str
 ) -> UserChoicePromptV1 | None:
     return HostedUserChoice.pending_choice_from_transcript(selected_records, session_id)
-
-
-
-for _export in (_UnverifiableChoice, HostedUserChoice, recover_pending_choice, pending_choice_from_transcript):
-    _restore_identity(_export, __name__, "loushang.coding.hosted_user_choice", set())
