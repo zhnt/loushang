@@ -1,5 +1,18 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Plugin RPC 的 Desired State 和 Package 修复客户端归原组件
+
+提交 `854625183` 让 Harness 的命令客户端在各自组件绑定 workspace
+工厂。RPC 仍透过现有会话 witness 校验原 workspace identity。
+Coding 提供客户端工厂、actor 和策略版本。Coding 减 13 行，
+Harness 增 28 行，生产 Python 净增 15 行。
+
+提交 `a111d6389` 删除七个 Plugin 管理旧平面导入。子包入口和
+CLI/TUI 命令沿用。目录替换错误使用 Harness 模块名，冻结探针保留
+原拒绝顺序和清理观察。Coding 减 7 行，Harness 减 3 行。
+当前候选 Coding 归属 17,538 行，较 main 减 249 行。
+本地发现及冻结探针迁前 253 项通过。
+
 ## LSP 整组旧子模块与闲置声明 Codec 退役
 
 提交 `51ba82195`、`46ad3f077`、`88857be66` 删除 12 条旧子模块路由、
