@@ -1543,8 +1543,10 @@ def test_plain_services_and_work_bindings_remove_coding_duplication() -> None:
         encoding="utf-8"
     )
 
-    assert "build_agent_plain_conversation_ports" in agent_plain
-    assert "build_agent_plain_conversation_ports" in coding_plain
+    assert "def build_agent_plain_session_app(" in agent_plain
+    assert "ports=build_agent_plain_conversation_ports(" in agent_plain
+    assert "build_agent_plain_session_app" in coding_plain
+    assert "build_agent_plain_conversation_ports" not in coding_plain
     for duplicate in (
         "ConversationCommandCatalog",
         "snapshot_conversation_command_catalog",
