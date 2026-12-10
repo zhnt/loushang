@@ -10,7 +10,6 @@ import pickle
 from pathlib import Path
 
 import pytest
-from loushang.coding.package.product_worker_payload import CodingWorkerPayloadDebtPlanV1
 
 from loushang.coding.package import product_worker_activation_state as activation
 from loushang.coding.package import product_worker_cleanup_evidence as cleanup
@@ -18,21 +17,14 @@ from loushang.coding.package import product_worker_crash_c5_settlement as crash
 from loushang.coding.package import (
     product_worker_registered_c5_settlement as settlement,
 )
-from loushang.harness.package_product import _linux_worker_recovery as recovery
-from loushang.harness.package_product import _linux_worker_recovery as repair
+from loushang.coding.package import product_worker_registered_payload_repair as repair
+from loushang.coding.package import product_worker_registered_recovery as recovery
+from loushang.coding.package.product_worker_payload import CodingWorkerPayloadDebtPlanV1
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
-from tests.coding._worker_registered_identity import (
-    LEGACY_REGISTERED_EXPORTS,
-    LEGACY_REGISTERED_IDENTITIES,
-    original_registered_module,
-)
 
-MODULES = (
-    *((name, recovery, exports) for name, exports in LEGACY_REGISTERED_EXPORTS.items()),
-    *((module.__name__, module, module.__all__) for module in (settlement, crash, cleanup, activation)),
-)
+MODULES = (recovery, repair, settlement, crash, cleanup, activation)
 CASES = (
     "api",
     "errors",
@@ -118,7 +110,7 @@ def signature(member):
     raw = member.__func__ if inspect.ismethod(member) else member
     return {
         "signature": str(inspect.signature(member)),
-        "module": original_registered_module(raw.__module__, raw.__name__),
+        "module": raw.__module__,
         "qualname": raw.__qualname__,
         "annotations": dict(raw.__annotations__),
     }
@@ -126,15 +118,15 @@ def signature(member):
 
 def reflect():
     result = {}
-    for module_name, module, exports in MODULES:
+    for module in MODULES:
         entries = {}
-        for name in exports:
+        for name in module.__all__:
             value = getattr(module, name)
             if not inspect.isclass(value):
                 entries[name] = signature(value)
                 continue
             row = {
-                "module": original_registered_module(value.__module__, name),
+                "module": value.__module__,
                 "qualname": value.__qualname__,
                 "signature": str(inspect.signature(value)),
                 "annotations": dict(value.__dict__.get("__annotations__", {})),
@@ -159,7 +151,7 @@ def reflect():
             if value is cleanup.CodingPosixWorkerCleanupEvidenceAuthority:
                 row["authority_id"] = value.authority_id
                 row["authority_fingerprint"] = value.authority_fingerprint
-            original_methods = _FIXED["observations"]["api"]["value"][module_name][
+            original_methods = _FIXED["observations"]["api"]["value"][module.__name__][
                 name
             ]["methods"]
             own_methods = {
@@ -180,7 +172,7 @@ def reflect():
                 ):
                     row["methods"][member_name] = signature(getattr(value, member_name))
             entries[name] = row
-        result[module_name] = entries
+        result[module.__name__] = entries
     return result
 
 
@@ -295,7 +287,7 @@ def operation(case):
             "names-subclass": String("a" * 32),
             "names-int": 1,
         }[case]
-        return repair.registered_payload_repair_names(value)
+        return repair._names(value)
     value = sample()
     if case.startswith("intent"):
         changes = {}
@@ -402,7 +394,7 @@ def operation(case):
                 json.dumps(raw, sort_keys=True, separators=(",", ":")).encode() + b"\n"
             )
         return value_result(
-            repair.decode_registered_payload_repair_record(
+            repair._decode_repair_record(
                 body, "b" * 32 if case == "codec-wrong-attempt" else "a" * 32
             )
         )
@@ -448,13 +440,4 @@ def test_fixed_registered_recovery_values(case):
         for module, classes in owners.items():
             for name, methods in classes.items():
                 expected["value"][module][name]["methods"].update(methods)
-    def original_identity(value):
-        if isinstance(value, str):
-            return LEGACY_REGISTERED_IDENTITIES.get(value, value)
-        if isinstance(value, dict):
-            return {key: original_identity(item) for key, item in value.items()}
-        if isinstance(value, list):
-            return [original_identity(item) for item in value]
-        return value
-
-    assert original_identity(observe(case)) == expected
+    assert observe(case) == expected

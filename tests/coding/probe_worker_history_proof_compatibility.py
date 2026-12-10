@@ -80,7 +80,6 @@ from loushang.harness.worker.product_activation import (
     WorkerCleanupSettlementV1,
     _AttemptKey,
 )
-from tests.coding._worker_registered_identity import LEGACY_REGISTERED_IDENTITIES
 from tests.coding.test_package_product_worker_activation_segments import (
     _next_state,
     _registered_attempt,
@@ -793,8 +792,7 @@ def observe(name, base, patch):
             from loushang.coding.package.product_worker_payload import (
                 CodingWorkerPayloadDebtPlanV1,
             )
-
-            from loushang.harness.package_product._linux_worker_recovery import (
+            from loushang.coding.package.product_worker_registered_payload_repair import (
                 CodingWorkerRegisteredPayloadRepairIntentV1,
             )
 
@@ -1213,7 +1211,6 @@ def reflect():
 
 # The original proof digest includes Python type names alongside operational facts.
 _RETIRED_RECORD_IDENTITIES = {
-    **LEGACY_REGISTERED_IDENTITIES,
     "loushang.harness.worker.history._activation.CodingProductWorkerRetainedAttemptV1":
         "loushang.coding.package_product_worker_activation_history.CodingProductWorkerRetainedAttemptV1",
     "loushang.harness.worker.history._start_gate.CodingWorkerStartGateRecordV1":
