@@ -1,5 +1,15 @@
 # COD-RESP-GOAL-002 执行记录
 
+## 本地 Mux 命令入口
+
+AppHost 构造并解析现有 Mux 和 service 命令，负责客户端分派、前台执行
+和清理。Coding 提供产品标识、启动工厂、服务入口和终端呈现。保留
+`loushang-mux` 入口和 Python 调用签名。
+
+迁前迁后同组各 20 项通过，覆盖只读描述、显式关闭确认、非终端拒绝、
+管理状态、Web 状态和已有架构合同。相对 `cb550c4dd`，Coding 减 5 行、
+AppHost 增 16 行，生产 Python 净增 11 行。
+
 ## CLI 委托工具注册
 
 原 CLI 运行时建立工具注册表时，直接调用 Harness 的注册入口。Harness
