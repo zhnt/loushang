@@ -8,14 +8,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
 
-from loushang.coding.session.manager import SessionManager
-from loushang.harness.package_product._posix_worker_journals import (
-    bind_coding_posix_receipt_owner,
-)
 from loushang.harness.package_product._worker_product_authority import (
     ProductNativeClosureReadPort,
     ProductSessionDiscoveryReadPort,
-    bind_worker_transcript_discovery,
 )
 from loushang.harness.worker.history._receipts import (
     CodingWorkerReceiptError,
@@ -24,6 +19,8 @@ from loushang.harness.worker.history._receipts import (
 from loushang.harness.worker.product_facts import (
     CodingWorkerNativeClosureV1,
 )
+
+from .product_worker_session_composition import _WORKER_RECEIPTS
 
 
 class CodingWorkerNativeClosureReadPort(ProductNativeClosureReadPort, Protocol):
@@ -36,10 +33,11 @@ class CodingWorkerSessionDiscoveryReadPort(ProductSessionDiscoveryReadPort, Prot
     """Product-bound resumed Session discovery, rechecked for each witness."""
 
 
-_WORKER_TRANSCRIPT_DISCOVERY = bind_worker_transcript_discovery(SessionManager)
-(
-    CodingWorkerProductReceiptOwner, _START_GATE, _PAYLOAD_CUSTODY, _POSIX_PREPARATION,
-) = bind_coding_posix_receipt_owner(_WORKER_TRANSCRIPT_DISCOVERY, module=__name__)
+_WORKER_TRANSCRIPT_DISCOVERY = _WORKER_RECEIPTS.discovery
+CodingWorkerProductReceiptOwner = _WORKER_RECEIPTS.posix_owner
+_START_GATE = _WORKER_RECEIPTS.posix_start_gate
+_PAYLOAD_CUSTODY = _WORKER_RECEIPTS.posix_payload
+_POSIX_PREPARATION = _WORKER_RECEIPTS.posix_preparation
 
 if TYPE_CHECKING:
     from loushang.harness.package_product._posix_worker_journals import (
