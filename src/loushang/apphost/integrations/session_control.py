@@ -1548,7 +1548,8 @@ class _ForegroundExecutionPublication(Generic[SnapshotT, EventT]):
             return self.publish_history(owner)
         if type(binding) not in self.execution_types:
             raise TypeError(f"execution requires a {product_label} Product Session")
-        return self.publish_execution(binding, owner=owner)
+        create = cast("Callable[..., _ForegroundExecutionSessionPort]", self.publish_execution)
+        return create(binding, owner=owner)
 
 
 class _ForegroundSessionResolver(Generic[SnapshotT, EventT]):
