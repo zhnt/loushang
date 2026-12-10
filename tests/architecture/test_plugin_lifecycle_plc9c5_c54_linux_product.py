@@ -75,16 +75,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.contracts",
         "loushang.harness.worker.journal",
     },
-    CODING_ROOT / "package/product_worker_capability.py": {
-        "loushang.harness.worker.capability_query",
-        "loushang.harness.worker.contracts",
-        "loushang.harness.worker.facet_owner",
-        "loushang.harness.worker.product_activation",
-    },
-    CODING_ROOT / "package/product_worker_provider.py": {
-        "loushang.harness.worker.product_activation",
-        "loushang.harness.worker.contracts",
-    },
     CODING_ROOT / "package/product_worker_query_consumer.py": {
         "loushang.harness.worker.capability_query",
         "loushang.harness.worker.facet_owner",
@@ -342,11 +332,6 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
     }
     # Released delegates may drop specific imports transferred to the original owners.
     retired_dependencies = {
-        "product_worker_capability.py": {
-            "loushang.harness.worker.capability_query",
-            "loushang.harness.worker.facet_owner",
-            "loushang.harness.worker.product_activation",
-        },
         "product_worker_receipt.py": {"loushang.harness.worker.contracts"},
         "product_worker_query_consumer.py": {"loushang.harness.worker.capability_query"},
         "product_worker_windows_activation_state_journal.py": {

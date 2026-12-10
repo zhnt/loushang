@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager, nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
@@ -97,6 +97,7 @@ from loushang.harness.worker.contracts import (
 from loushang.harness.worker.facet_owner import (
     CapabilityWorkerFacetOwnerError,
     CapabilityWorkerFacetOwnerPolicy,
+    WorkerSymbolQueryProfile,
 )
 from loushang.harness.worker.gated_start import (
     WorkerGatedStartWitnessV1,
@@ -1346,6 +1347,55 @@ class _ProductWorkerCapabilityAuthority(Generic[PayloadT]):
         if not isinstance(authority, CapabilityWorkerAuthorityV1):
             raise self._capability_failure("capability_owner_authority_invalid")
         return authority
+
+
+class CodingWorkerProviderCandidateError(WorkerOperationError):
+    pass
+
+
+class CodingWorkerCapabilityBindingError(WorkerOperationError):
+    pass
+
+
+def bind_coding_worker_query_authorities(
+    *,
+    base_type: type[_WorkerBaseCompilationFacts],
+    receipt_owner_types: tuple[type[object], ...],
+    profile: WorkerSymbolQueryProfile,
+) -> tuple[
+    type[_ProductWorkerBaseCompositionPolicyMethods[CodingWorkerSelectedPayloadV1]],
+    type[_ProductWorkerCapabilityAuthority[CodingWorkerSelectedPayloadV1]],
+]:
+    """Bind candidate and query admission to the same concrete receipt owners."""
+
+    @dataclass(frozen=True, slots=True)
+    class CodingWorkerBaseCompositionPolicyBinding(
+        _ProductWorkerBaseCompositionPolicyMethods[CodingWorkerSelectedPayloadV1],
+    ):
+        base: _WorkerBaseCompilationFacts = field(repr=False)
+        receipt_owner: _ProductWorkerReceiptAuthority[CodingWorkerSelectedPayloadV1] = field(repr=False)
+        receipt: ProductWorkerActivationReceiptV1 = field(repr=False)
+
+        _base_type = base_type
+        _base_receipt_owner_types = receipt_owner_types
+        _base_product_id = "coding"
+        _base_plugin_id = "coding.base"
+        _base_label = "Coding Worker"
+        _base_policy_failure = staticmethod(
+            lambda code: CodingWorkerProviderCandidateError("coding_worker_provider_" + code)
+        )
+
+    class CodingProductWorkerCapabilityAuthority(
+        _ProductWorkerCapabilityAuthority[CodingWorkerSelectedPayloadV1],
+    ):
+        _capability_receipt_owner_types = receipt_owner_types
+        _capability_invalid_inputs = "Coding Worker Capability authority inputs are invalid"
+        _bind_query_facet_owner = staticmethod(profile.bind_owner)
+        _capability_failure = staticmethod(
+            lambda code: CodingWorkerCapabilityBindingError("coding_worker_" + code)
+        )
+
+    return CodingWorkerBaseCompositionPolicyBinding, CodingProductWorkerCapabilityAuthority
 
 
 class _PosixWorkerProductReceiptAuthority(

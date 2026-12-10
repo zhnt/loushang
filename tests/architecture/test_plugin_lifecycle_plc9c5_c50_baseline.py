@@ -1147,12 +1147,10 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
     ) - optional_initial_seal - optional_retirement_proofs - retired_resume_consumer == {
         CODING_ROOT / "package/product_preview.py",
         CODING_ROOT / "package/product_runtime.py",
-        CODING_ROOT / "package/product_worker_capability.py",
         CODING_ROOT / "package/product_worker_activation_state_journal.py",
         CODING_ROOT / "package/product_worker_activation_history.py",
         CODING_ROOT / "package/product_worker_history_prepared_v2.py",
         CODING_ROOT / "package/product_worker_payload.py",
-        CODING_ROOT / "package/product_worker_provider.py",
         CODING_ROOT / "package/product_worker_query_consumer.py",
         CODING_ROOT / "package/product_worker_receipt.py",
         CODING_ROOT / "package/product_worker_start_gate.py",

@@ -155,17 +155,8 @@ from loushang.coding.package.product_runtime import (
     _SOURCE_CATALOGS,
     open_coding_fenced_product_application_owner,
 )
-from loushang.coding.package.product_worker_capability import (
-    CodingProductWorkerCapabilityAuthority,
-    CodingWorkerCapabilityBindingError,
-)
-from loushang.coding.package.product_worker_provider import (
-    CodingWorkerBaseCompositionPolicyBinding,
-    CodingWorkerProviderCandidateError,
-    coding_worker_query_capability_provider,
-    prepare_coding_selected_worker_provider_candidate,
-)
 from loushang.coding.package.product_worker_query_consumer import (
+    _CODING_WORKER_QUERY_PROFILE,
     CODING_WORKER_QUERY_CAPABILITY_ID,
     CODING_WORKER_QUERY_DEFINITION,
     CODING_WORKER_QUERY_FACET_ID,
@@ -183,6 +174,8 @@ from loushang.coding.package.product_worker_receipt import (
     CodingWorkerReceiptError,
 )
 from loushang.coding.package.product_worker_session_composition import (
+    _CODING_BASE_POLICY,
+    _CODING_QUERY_AUTHORITY,
     _ORDINARY_WORKER,
     _WORKER_SESSION_INPUT_PREPARATION,
     CodingProductWorkerOrdinarySessionBinding,
@@ -264,7 +257,9 @@ from loushang.harness.package_product._worker_payload_records import (
 )
 from loushang.harness.package_product._worker_product_authority import (
     _DERIVE_SELECTED_WORKER_POLICY,
+    CodingWorkerCapabilityBindingError,
     CodingWorkerPolicySelectionError,
+    CodingWorkerProviderCandidateError,
     coding_worker_session_scope_id,
 )
 from loushang.harness.package_product.product_gc_executor import (
@@ -2174,7 +2169,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                 with pytest.raises(
                                     CodingWorkerCapabilityBindingError
                                 ) as wrong_owner:
-                                    CodingProductWorkerCapabilityAuthority(
+                                    _CODING_QUERY_AUTHORITY(
                                         receipt_owner=receipt_owner,
                                         receipt=receipt,
                                         request=worker_request,
@@ -2187,7 +2182,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                     "coding_worker_capability_identity_mismatch"
                                 )
                                 current_authority = (
-                                    CodingProductWorkerCapabilityAuthority(
+                                    _CODING_QUERY_AUTHORITY(
                                         receipt_owner=receipt_owner,
                                         receipt=receipt,
                                         request=worker_request,
@@ -2228,7 +2223,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                     with pytest.raises(
                                         CodingWorkerProviderCandidateError
                                     ) as foreign_source:
-                                        prepare_coding_selected_worker_provider_candidate(
+                                        _CODING_BASE_POLICY._prepare_candidate(
                                             receipt_owner=receipt_owner,
                                             receipt=receipt,
                                             definition=hover_definition,
@@ -2240,7 +2235,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                     assert foreign_source.value.code == (
                                         "coding_worker_provider_selection_mismatch"
                                     )
-                                    provider_candidate = prepare_coding_selected_worker_provider_candidate(
+                                    provider_candidate = _CODING_BASE_POLICY._prepare_candidate(
                                         receipt_owner=receipt_owner,
                                         receipt=receipt,
                                         definition=hover_definition,
@@ -2724,14 +2719,14 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                                     workspace_binding=workspace_binding,
                                                 )
                                             base_policy_binding = (
-                                                CodingWorkerBaseCompositionPolicyBinding(
+                                                _CODING_BASE_POLICY(
                                                     base=compiled_base,
                                                     receipt_owner=receipt_owner,
                                                     receipt=receipt,
                                                 )
                                             )
                                             base_candidate = (
-                                                prepare_coding_selected_worker_provider_candidate(
+                                                _CODING_BASE_POLICY._prepare_candidate(
                                                     receipt_owner=receipt_owner,
                                                     receipt=receipt,
                                                     definition=hover_definition,
@@ -3404,14 +3399,14 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     compiled_base = extend_coding_base_product_data_resources(
                         compiled_base, (selected_data,), evaluated_at=150
                     )
-                    base_policy = CodingWorkerBaseCompositionPolicyBinding(
+                    base_policy = _CODING_BASE_POLICY(
                         base=compiled_base,
                         receipt_owner=receipt_owner,
                         receipt=receipt,
                     )
                     deferred_owner = coding_worker_query_owner_authority()
-                    deferred_provider = coding_worker_query_capability_provider(_PLUGIN)
-                    deferred_candidate = prepare_coding_selected_worker_provider_candidate(
+                    deferred_provider = _CODING_WORKER_QUERY_PROFILE.provider(_PLUGIN)
+                    deferred_candidate = _CODING_BASE_POLICY._prepare_candidate(
                         receipt_owner=receipt_owner,
                         receipt=receipt,
                         definition=CODING_WORKER_QUERY_DEFINITION,

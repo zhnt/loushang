@@ -222,16 +222,15 @@ from loushang.coding.package.product_runtime import (
 from loushang.coding.package.product_worker_ordinary_error import (
     CodingWorkerOrdinaryBootstrapError,
 )
-from loushang.coding.package.product_worker_provider import (
-    CodingWorkerProviderCandidateError,
-    coding_worker_query_capability_provider,
-    prepare_coding_selected_worker_provider_candidate,
-)
 from loushang.coding.package.product_worker_query_consumer import (
+    _CODING_WORKER_QUERY_PROFILE,
     CODING_WORKER_QUERY_DEFINITION,
     bind_coding_worker_query_consumer,
 )
 from loushang.coding.package.product_worker_receipt import CodingWorkerReceiptError
+from loushang.coding.package.product_worker_session_composition import (
+    _CODING_BASE_POLICY,
+)
 from loushang.coding.package.product_worker_turn_tool import (
     CODING_WORKER_QUERY_TOOL_NAME,
 )
@@ -249,6 +248,7 @@ from loushang.harness.package_product._coding_windows_worker_retirement import (
     _recovery_program,
 )
 from loushang.harness.package_product._worker_product_authority import (
+    CodingWorkerProviderCandidateError,
     coding_worker_session_scope_id,
 )
 from loushang.harness.package_product.product_gc_executor import (
@@ -5710,14 +5710,14 @@ finally:
                     assert receipt_owner.current_worker_owner_id(receipt) == (
                         allowed.opt_in.owner_id
                     )
-                    query_provider = coding_worker_query_capability_provider(
+                    query_provider = _CODING_WORKER_QUERY_PROFILE.provider(
                         "workerprobe"
                     )
                     with pytest.raises(
                         CodingWorkerProviderCandidateError,
                         match="coding_worker_provider_selection_mismatch",
                     ):
-                        prepare_coding_selected_worker_provider_candidate(
+                        _CODING_BASE_POLICY._prepare_candidate(
                             receipt_owner=receipt_owner,
                             receipt=receipt,
                             definition=replace(
@@ -5731,7 +5731,7 @@ finally:
                             provider=query_provider,
                         )
                     provider_candidate = (
-                        prepare_coding_selected_worker_provider_candidate(
+                        _CODING_BASE_POLICY._prepare_candidate(
                             receipt_owner=receipt_owner,
                             receipt=receipt,
                             definition=replace(
