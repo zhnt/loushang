@@ -6,16 +6,13 @@ from loushang.ai.model import (
     Model,
     ModelSelection,
 )
-from loushang.coding.composition.bootstrap import BootstrapServices, create_services
-from loushang.coding.control.settings_store import open_coding_workspace_settings
+from loushang.coding.composition.bootstrap import (
+    create_coding_workspace_services as create_hosted_services,
+)
 from loushang.foundation.reasoning import ThinkingLevel
 from loushang.harness.session.model_resolution import (
     preview_workspace_models_from_services,
 )
-
-
-def create_hosted_services(workspace: Path | None) -> BootstrapServices:
-    return create_services(settings_manager=open_coding_workspace_settings(workspace))
 
 
 def preview_workspace_models(

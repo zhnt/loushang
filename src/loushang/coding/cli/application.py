@@ -9,7 +9,6 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TextIO, cast
 
-from loushang.ai.model.registry import get_default_model_registry
 from loushang.coding.adapters.harnesswork import (
     create_coding_work_runtime,
     run_coding_work_channel,
@@ -40,7 +39,7 @@ from loushang.coding.cli.workspace import (
 from loushang.coding.composition.bootstrap import (
     BootstrapServices,
     create_agent_session_runtime_with_product_policy,
-    create_services,
+    create_coding_workspace_services,
 )
 from loushang.coding.composition.bootstrap import (
     create_agent_session_services_with_catalog_policy as _create_agent_session_services,
@@ -56,7 +55,6 @@ from loushang.coding.composition.invocation_profile import (
 )
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.composition.sets import resolve_coding_composition_set
-from loushang.coding.control.settings_store import open_coding_workspace_settings
 from loushang.coding.diagnostics.profile import (
     coding_diagnostic_source,
     coding_runtime_identity,
@@ -180,11 +178,7 @@ from loushang.method import (
 
 
 def build_default_services(project_root: Path) -> BootstrapServices:
-    settings_manager = open_coding_workspace_settings(project_root)
-    return create_services(
-        ai_model_registry=get_default_model_registry(),
-        settings_manager=settings_manager,
-    )
+    return create_coding_workspace_services(project_root)
 
 
 def _open_plugin_rpc_scope():
