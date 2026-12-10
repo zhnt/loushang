@@ -1,5 +1,20 @@
 # COD-RESP-GOAL-002 执行记录
 
+## CLI Worker 准入与 Hosted 工作区服务
+
+Harness CLI 运行准备直接调用原 Worker 查询准入，统一平台检查、工具选择
+与运行选项的写入。Coding 提供产品组合、工具名和错误文案。迁前迁后同组
+各 11 项通过，两个 CLI 模块的类型检查通过。`88ea9c2dc` 的远端 Quality 通过。
+
+CLI 和 Hosted 模型发现共用 Coding 的工作区设置装配，原 Harness services
+构造继续持有默认模型注册表、资源加载、诊断和 Exec 服务。
+`4bffaa20d` 的远端与本地入口对照独立记录。
+
+相对 `f23e778b0`，Coding 净减 16 行、Harness 增加 9 行，生产源码净减
+7 行。相对 `a03707f53`，叠加候选 Coding 减少 676 行，系统净减 629 行。
+Coding 目录内 15,476 行，目录外归属 775 行，合计 16,251 行。内部显式
+导入边由 103 降至 101，移除 Hosted → Control 和 Presentation → Interaction。
+
 ## Plugin 管理与模型选择交付候选
 
 Coding 的终端 Plugin 操作直接调用 Harness CLI，保留原导入入口。只读
