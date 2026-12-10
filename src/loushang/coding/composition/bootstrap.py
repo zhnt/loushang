@@ -182,7 +182,7 @@ from loushang.harness.session.bootstrap_construction import (
     prepare_services_catalog_preview as prepare_services_catalog_preview,
 )
 from loushang.harness.session.bootstrap_services import (
-    build_ordinary_agent_product_session_runtime,
+    OrdinaryAgentProductRuntimeBinding,
     construct_direct_agent_session,
     construct_standard_agent_session_result,
 )
@@ -575,46 +575,31 @@ _CODING_AGENT_PRODUCT_CONSTRUCTION = AgentProductConstructionBinding[
 )
 
 
-def _create_agent_session_runtime(
-    *,
-    session_dir: Path,
-    composition_set: CodingCompositionSetPlan | None = None,
-    services: BootstrapServices | None = None,
-    services_factory: ServicesFactory | None = None,
-    persist: bool = True,
-    worker_candidate_plugin_id: str | None = None,
-    sandbox_workspace_writable: bool = True,
-    lsp_definitions: Iterable[LspServerDefinition] = (),
-    lsp_baseline_environment: Mapping[str, str] | None = None,
-    resource_catalog_source_policy: CodingResourceCatalogSourcePolicy = (
-        CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY
+_RUNTIME_STARTUP = OrdinaryAgentProductRuntimeBinding[
+    AgentSessionRuntime, SessionManager, SettingsManager, BootstrapServices,
+    AgentSession, CodingAgentInvocationProductProfile, CodingCompositionSetPlan,
+](
+    runtime_factory=AgentSessionRuntime,
+    worker_selection_failure=lambda: CodingWorkerOrdinaryBootstrapError(
+        "coding_worker_ordinary_runtime_selection_invalid"
     ),
-    invocation_product_profile: CodingAgentInvocationProductProfile | None = None,
-    **session_options: object,
-) -> AgentSessionRuntime:
-    return build_ordinary_agent_product_session_runtime(
-        session_dir=session_dir, runtime_factory=AgentSessionRuntime,
-        worker_plugin_id=worker_candidate_plugin_id,
-        worker_selection_failure=lambda: CodingWorkerOrdinaryBootstrapError(
-            "coding_worker_ordinary_runtime_selection_invalid"
-        ),
-        make_product_selection=lambda include_worker: CodingFencedProductApplicationSelection(
-            worker_candidates=include_worker, windows_candidate=sys.platform == "win32",
-        ),
-        services=services, create_services=create_services, services_factory=services_factory,
-        read_session_builder=lambda: _create_agent_session, session_options=session_options,
-        invocation_profile=invocation_product_profile,
-        require_invocation_profile=canonical_coding_agent_invocation_product_profile,
-        resource_catalog_source_policy=resource_catalog_source_policy,
-        sandbox_workspace_writable=sandbox_workspace_writable,
-        resolve_composition=partial(_PACKAGE_STARTUP.canonical_plan, composition_set),
-        resolve_invocation_composition=resolve_coding_composition_set,
-        lsp_definitions=lsp_definitions, lsp_baseline_environment=lsp_baseline_environment,
-        diagnostics_for=lambda fixed_services: fixed_services.diagnostics_service,
-        persist=persist, use_owned_transcripts=lambda: sys.platform == "linux", platform_home=resolve_platform_home,
-        new_session_metadata=composition_header_metadata, session_cwd=lambda manager: manager.get_cwd(),
-        settings_for=lambda session_services: session_services.settings_manager,
-    )
+    make_product_selection=lambda include_worker: CodingFencedProductApplicationSelection(
+        worker_candidates=include_worker, windows_candidate=sys.platform == "win32",
+    ),
+    create_services=lambda: create_services(),
+    read_session_builder=lambda: _create_agent_session,
+    require_invocation_profile=canonical_coding_agent_invocation_product_profile,
+    resolve_composition=_PACKAGE_STARTUP.canonical_plan,
+    resolve_invocation_composition=resolve_coding_composition_set,
+    default_catalog_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
+    diagnostics_for=lambda services: services.diagnostics_service,
+    use_owned_transcripts=lambda: sys.platform == "linux",
+    platform_home=resolve_platform_home,
+    new_session_metadata=composition_header_metadata,
+    session_cwd=SessionManager.get_cwd,
+    settings_for=lambda services: services.settings_manager,
+)
+_create_agent_session_runtime = _RUNTIME_STARTUP.build
 
 
 def create_agent_session_runtime(
