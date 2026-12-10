@@ -207,23 +207,21 @@ class CodingGoal(_SessionGoalLifetime):
         return await self._observe_goal(goal_id, make_view=CodingGoalView)
 
 
+_inspect_goal = partial(
+    CodingGoal._goal_assembly.inspect,
+    make_view=CodingGoalView,
+    apply_trace=lambda view, trace: replace(view, planning=trace),
+)
+
+
 def inspect_goal(
     *, workspace: Path, data_root: Path, session_id: str, goal_id: str
 ) -> CodingGoalView:
     return _inspect_goal(
-        workspace=workspace, data_root=data_root, session_id=session_id, goal_id=goal_id
+        workspace=workspace, data_root=data_root, session_id=session_id, goal_id=goal_id,
     )
 
 
 def inspect_session_goal(*, session, goal_id: str) -> CodingGoalView:
     """Read Goal history at the original Session authority without advancing."""
     return inspect_goal_in_session(session=session, goal_id=goal_id, inspect=_inspect_goal)
-
-
-def _inspect_goal(*, workspace, data_root, session_id, goal_id, profile=None, session_directory=None):
-    """Cold read without creating a model Session, dispatching or writing events."""
-    return CodingGoal._goal_assembly.inspect(
-        workspace=workspace, data_root=data_root, session_id=session_id, goal_id=goal_id,
-        session_directory=session_directory, profile=profile, make_view=CodingGoalView,
-        apply_trace=lambda view, trace: replace(view, planning=trace),
-    )
