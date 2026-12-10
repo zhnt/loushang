@@ -397,12 +397,13 @@ class LanguageServerDiscoveryProfile:
         baseline_environment: Mapping[str, str] | None = None,
         explicit_definitions: Iterable[LspServerDefinition] = (),
         snapshot_config_paths: bool = False,
+        discover: _DiscoverWorkspaceCatalog[LspServerDefinition, LspCatalogSnapshot] | None = None,
     ) -> WorkspaceLanguageServerDiscovery[LspServerDefinition, LspCatalogSnapshot]:
         return WorkspaceLanguageServerDiscovery(
             workspace=workspace,
             settings_manager=settings_manager,
             read_config_paths=self.config_paths,
-            discover=self.discover,
+            discover=self.discover if discover is None else discover,
             default_environment=default_language_server_environment,
             baseline_environment=baseline_environment,
             explicit_definitions=explicit_definitions,
