@@ -58,7 +58,11 @@ from ..contracts import (
     SessionIdentityCatalogPortV1,
 )
 from ..runtime import AppHostRuntimeV1
-from .session_control import _execution_port_selector, _ForegroundExecutionPublication
+from .session_control import (
+    _execution_port_selector,
+    _ForegroundExecutionPublication,
+    _HostedGoalSetup,
+)
 
 if TYPE_CHECKING:
     from loushang.agent.types import StreamFn
@@ -296,6 +300,24 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
             goal=goal,
             managed_selection=managed_selection,
             managed_mux=managed_mux,
+        )
+
+    async def open_scoped_goal(
+        self,
+        launch: _ScopedLaunchT,
+        *,
+        setup: _HostedGoalSetup,
+        execution: _ExecutionFactory,
+        model: Model | ModelSelection | None,
+        active_tools: list[str],
+        allowed_tools: list[str],
+        system_prompt: str,
+    ) -> HostedApplicationRuntimeV1:
+        """Publish a Goal application using its own budget and workspace policy."""
+        return await self.open_scoped(
+            launch, goal=setup, execution=execution, model=model,
+            stream_fn=setup.allowance.stream, tool_policy=setup.policy,
+            active_tools=active_tools, allowed_tools=allowed_tools, system_prompt=system_prompt,
         )
 
     async def open_scoped(

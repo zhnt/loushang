@@ -25,11 +25,10 @@ async def create_coding_goal_application(
 async def _create_goal_application(
     launch: CodingHostedLaunchV1, setup: HostedGoalSetup, model: Model | ModelSelection | None,
 ) -> HostedApplicationRuntimeV1:
-    from loushang.coding.hosted.bootstrap import open_scoped_coding_work_application
+    from loushang.coding.hosted.bootstrap import open_scoped_coding_goal_application
 
-    return await open_scoped_coding_work_application(
-        launch, goal=setup, execution=create_coding_goal_service_binding,
-        model=model, stream_fn=setup.allowance.stream, tool_policy=setup.policy,
+    return await open_scoped_coding_goal_application(
+        launch, setup=setup, execution=create_coding_goal_service_binding, model=model,
         active_tools=["read", "edit", "write"], allowed_tools=["read", "edit", "write", "bash"],
         system_prompt=setup.repository.system_prompt if setup.repository is not None else ("Pursue the finite calculator Goal. Planning turns return only the requested JSON; "
                                "Method steps may use file tools and change only calculator.py. "
