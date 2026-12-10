@@ -12748,7 +12748,9 @@ AppHost receipt-import operation. The two Coding forwarding entries have
 exited, including the former `create_coding_managed_launch` export.
 The managed launch type is imported from AppHost and the attempt
 constructor from Coding Hosted product bootstrap. The historical
-`loushang.coding.managed_bootstrap` module alias has been retired.
+`loushang.coding.managed_bootstrap` module alias has been retired. Pickles
+that reference the retired module no longer load. New launch values
+use the AppHost type identity.
 Existing wire formats, stores and receipt formats continue to use their
 original owners.
 [AppHost launch and receipt import](../../../../src/loushang/apphost/local_application.py)

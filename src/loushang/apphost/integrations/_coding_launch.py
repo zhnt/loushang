@@ -93,7 +93,6 @@ def create_coding_managed_local_launch(
 
 _seen: set[int] = set()
 for _launch_item, _legacy_module in (
-    (CodingManagedApplicationLaunchV1, "managed_bootstrap"),
     (CodingLocalLaunchV1, "hosted_local"),
     (CodingManagedLocalLaunchV1, "managed_local"),
     (create_coding_managed_local_launch, "managed_local"),
