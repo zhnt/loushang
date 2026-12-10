@@ -1,5 +1,17 @@
 # COD-RESP-GOAL-002 执行记录
 
+## POSIX 私有数据执行类旧入口退役
+
+`485dc5948` 退役删除与只读查询执行类的 Coding 扁平路径和子包路径。
+调用与验证直接指向 Harness Package Product。原删除回执、归档和磁盘
+恢复合同继续由该组件负责。当前类型支持 pickle 往返；仅含旧模块名的
+Python pickle 随旧入口退出。迁前迁后同组各 16 项通过，覆盖删除准入、
+中断后恢复、归档完整性和备份保留。
+
+本片 Coding 减 2 行、Harness 减 8 行，生产 Python 合计净减 10 行。
+叠加候选较 `a03707f53` 净减 Coding 687 行、全系统净减 650 行。
+Coding 归属 16,240 行，距 10,000 行还差 6,240 行。
+
 ## Goal 存储私有导入退役
 
 `7cd88dc07` 将冷读的现有验证调用切到 HarnessWork Goal Store，并移除
