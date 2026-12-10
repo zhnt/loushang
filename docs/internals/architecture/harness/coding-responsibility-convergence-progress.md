@@ -1,5 +1,27 @@
 # COD-RESP-GOAL-002 执行记录
 
+## 新建、Hosted 与 Resume 共用 Harness Session 构造入口（2026-12-10）
+
+提交 `b0013c57c` 将原 Coding 私有构造体替换为 Harness
+`PackageStartupProfile.construct_session` 的产品绑定。普通 SDK 和 CLI、
+Hosted 与已准入 Resume 在此完成 Package 准入、Agent 输入组装，
+再交原 `SessionStartupCustody` 准备、交付或清理。Coding 绑定产品
+策略及 Catalog、LSP、Arch 和 Provider 配置。公开 SDK 入口保留原签名。
+私有构造名仍可调用，运行时对象为绑定的 partial。
+
+相对 `de1c91996`，Coding 目录减 68 行至 17,207 行，Harness 增 102 行，
+生产 Python 净增 34 行。以往目录外归属 775 行继续计入，当前归属
+17,982 行。这 102 行由 Harness 持有，包含通用运行参数和准入到 Catalog
+的交接，产品绑定仍计在 Coding。较固定基线减少 41,485 行，距 10,000
+行目标还有 7,982 行。
+
+同一组新建、Resume、SDK 签名、Package 和 Plugin 恢复回归，迁前与
+迁后均为 49 通过，一项都触发临时文件系统配额。将测试临时目录设到
+磁盘后，该 Plugin 恢复用例在迁前与迁后均通过。真实 CLI 委托用例
+最后的普通服务扩展标志断言，在同一磁盘条件下迁前迁后均失败。只读
+委托 Profile 用例在候选单独通过。21 项现有架构检查、Ruff 和定向 mypy
+通过。Windows 原生及整批回归仍待验收。
+
 ## Resume 首输入由 Harness Session Runtime 交接（2026-12-10）
 
 提交 `e566663d8` 让原会话 Runtime 直接持有首输入候选的准入复核、
