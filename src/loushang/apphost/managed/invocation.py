@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -204,6 +204,22 @@ def managed_child_environment(invocation: ManagedChildInvocationV1) -> dict[str,
         "LOUSHANG_RUNTIME_DIR": invocation.runtime_root,
         "LOUSHANG_TMPDIR": str(paths.temporary),
     }
+
+
+def bind_managed_child_launch_request(
+    *, product_id: str, module: str, default_session_directory: str,
+) -> Callable[..., ProcessLaunchRequest | WindowsServiceLaunchRequestV1]:
+    def request(
+        invocation: ManagedChildInvocationV1, descriptor: int, *, executable: str,
+        environment: Mapping[str, str], session_root: Path | None = None,
+    ) -> ProcessLaunchRequest | WindowsServiceLaunchRequestV1:
+        return build_managed_child_launch_request(
+            invocation, descriptor, product_id=product_id, module=module,
+            executable=executable, environment=environment, session_root=session_root,
+            default_session_directory=default_session_directory,
+        )
+
+    return request
 
 
 __all__ = ["ManagedChildInvocationV1", "build_managed_child_launch_request"]

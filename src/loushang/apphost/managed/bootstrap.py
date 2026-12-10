@@ -681,6 +681,15 @@ def _run_managed_child_process(
         return 1
 
 
+def bind_managed_child_process(
+    *, product_id: str, load_application: Callable[[], ManagedChildApplicationPreparation],
+) -> Callable[..., int]:
+    def main(argv: Sequence[str] | None = None) -> int:
+        return _run_managed_child_process(argv, product_id=product_id, load_application=load_application)
+
+    return main
+
+
 def _outside_loop() -> None:
     try:
         asyncio.get_running_loop()

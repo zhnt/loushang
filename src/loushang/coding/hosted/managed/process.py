@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from loushang.apphost.managed.bootstrap import (
     ManagedChildApplicationPreparation,
-    _run_managed_child_process,
+    bind_managed_child_process,
 )
 from loushang.apphost.managed.bootstrap import (
     ManagedChildBootstrapV1 as ManagedChildBootstrapV1,
@@ -17,11 +16,8 @@ from loushang.apphost.managed.bootstrap import (
     run_managed_child_entry as run_managed_child_entry,
 )
 from loushang.apphost.managed.invocation import (
-    ManagedChildInvocationV1,
-    build_managed_child_launch_request,
+    bind_managed_child_launch_request,
 )
-from loushang.hosting.contracts import ProcessLaunchRequest
-from loushang.hosting.service_windows import WindowsServiceLaunchRequestV1
 
 APPLICATION_ID = "coding.default"
 ENDPOINT = "workspace"
@@ -35,20 +31,11 @@ def check_coding_managed_start(host_root: str) -> None:
         require_legacy_job_stopped(Path(host_root))
 
 
-def coding_managed_process_request(
-    invocation: ManagedChildInvocationV1, descriptor: int, *, executable: str,
-    environment: Mapping[str, str], session_root: Path | None = None,
-) -> ProcessLaunchRequest | WindowsServiceLaunchRequestV1:
-    return build_managed_child_launch_request(
-        invocation,
-        descriptor,
-        product_id="coding",
-        module="loushang.coding.hosted.managed.process",
-        executable=executable,
-        environment=environment,
-        session_root=session_root,
-        default_session_directory="data/sessions",
-    )
+coding_managed_process_request = bind_managed_child_launch_request(
+    product_id="coding",
+    module="loushang.coding.hosted.managed.process",
+    default_session_directory="data/sessions",
+)
 
 
 def _load_application() -> ManagedChildApplicationPreparation:
@@ -71,9 +58,7 @@ def _legacy_root(home: Path, managed: Path) -> Path | None:
     return legacy_application_root(home, managed)
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    """Dedicated-process entry; never expose untrusted argument/exception text."""
-    return _run_managed_child_process(argv, product_id="coding", load_application=_load_application)
+main = bind_managed_child_process(product_id="coding", load_application=_load_application)
 
 
 if __name__ == "__main__":
