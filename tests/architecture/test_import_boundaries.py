@@ -1437,8 +1437,8 @@ def test_package_projection_is_harness_owned_and_product_free() -> None:
     assert "serialize_package_materialization_record" in projection_source
     assert "collect_projected_package_entries" in projection_source
     assert "summarize_profiled_package_resources" in catalog_source
-    assert "summarize_coding_package_root" in coding_resources
-    assert "summarize_profiled_package_resources" in coding_resources
+    assert "summarize_coding_package_root" not in coding_resources
+    assert "summarize_profiled_package_resources" not in coding_resources
     assert "discover_resources" not in coding_resources
     assert not Path("src/loushang/coding/package_projection.py").exists()
 
