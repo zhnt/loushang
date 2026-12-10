@@ -38,6 +38,12 @@ Hosted 身份对象。`d7205982b` 将探针接到 AppHost 原对象，测试文�
 作用域 source ID、Resume 来源和值、三种规范 Transcript 路线。
 这些历史差异仍需独立核查，未计为本批行为等价证据。
 
+逐字段核对后，三种规范 Transcript 路线的差异仅为作用域对象增加
+`workspace_id=None` 和 `historical_origin=False`。恢复探针中的
+Transcript 字节和身份值匹配原快照。作用域两个用例还观察到
+`source_id` 追加 fingerprint。反射和 Resume 来源仍有继承签名、
+字段及 Python pickle 差异，原快照继续保留供合同复核。
+
 ## Goal 工具策略与附着失败清理
 
 Hosted Goal 使用 SDK 已有的执行 Profile 来构造文件和命令工具清单。
