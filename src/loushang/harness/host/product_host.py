@@ -361,6 +361,16 @@ _ConsoleArgv = list[str] | tuple[str, ...]
 _ConsoleRunner = Callable[[_ConsoleArgv], Awaitable[int]]
 
 
+def distribution_version(distribution: str, *, fallback: str = "0.1.0") -> str:
+    """Resolve the installed distribution version with a source-tree fallback."""
+    from importlib.metadata import PackageNotFoundError, version
+
+    try:
+        return version(distribution)
+    except PackageNotFoundError:
+        return fallback
+
+
 async def run_early_product_host(
     argv: tuple[str, ...],
     *,
@@ -402,6 +412,38 @@ async def run_product_console_entry(
         if status is not None:
             return status
     return await load_runner()(argv)
+
+
+def run_product_console(
+    argv: _ConsoleArgv | None, *,
+    distribution: str,
+    application_module: str,
+    load_runner: Callable[[], _ConsoleRunner],
+    override_runner: _ConsoleRunner | None,
+    direct_screen_forms: tuple[tuple[str, ...], ...],
+    load_routes: Callable[[], tuple[_EarlyCommand, _EarlyScreenWorkspace]],
+    load_screen: Callable[[], _EarlyScreenRun],
+    interrupted: str,
+) -> int:
+    """Own the installed console process from argv through the exit status."""
+    selected = sys.argv[1:] if argv is None else argv
+
+    async def dispatch() -> int:
+        if override_runner is not None:
+            return await override_runner(selected)
+        if tuple(selected) == ("--version",):
+            sys.stdout.write(f"{distribution_version(distribution)}\n")
+            return 0
+        return await run_product_console_entry(
+            selected, application_module=application_module, load_runner=load_runner,
+            direct_screen_forms=direct_screen_forms, load_routes=load_routes, load_screen=load_screen,
+        )
+
+    try:
+        return asyncio.run(dispatch())
+    except KeyboardInterrupt:
+        sys.stderr.write(interrupted)
+        return 130
 
 
 __all__ = [
