@@ -625,16 +625,11 @@ class LocalDiscoveryEvidenceError(ValueError):
         return str(self)
 
 
-_LocalDiscoveryLayoutT = TypeVar("_LocalDiscoveryLayoutT")
-_LocalDiscoveryLayoutCo = TypeVar("_LocalDiscoveryLayoutCo", covariant=True)
-
-
-class _LocalDiscoveryReader(Protocol[_LocalDiscoveryLayoutCo]):
+class _LocalDiscoveryReader(Protocol):
     @property
     def workspace(self) -> Path: ...
 
-    @property
-    def layout(self) -> _LocalDiscoveryLayoutCo: ...
+    def local_discovery_is_fenced(self) -> bool: ...
 
     @property
     def scope_id(self) -> str: ...
@@ -674,7 +669,7 @@ class LocalDiscoveryEvidence:
 
     def read_installations(
         self,
-        client: _LocalDiscoveryReader[object],
+        client: _LocalDiscoveryReader,
         *,
         product_id: str,
         read_inert_kinds: _ReadInertKinds,
@@ -917,7 +912,7 @@ class LocalDiscoveryEvidence:
         self.owner_evidence["catalogGeneration"] = catalog.catalog_generation
         self.owner_evidence["catalogSnapshotFingerprint"] = catalog.snapshot_fingerprint
 
-    def recheck_installations(self, client: _LocalDiscoveryReader[object]) -> None:
+    def recheck_installations(self, client: _LocalDiscoveryReader) -> None:
         rows = self.rows
         diagnostics = self.diagnostics
         completeness = self.completeness
@@ -1062,7 +1057,7 @@ class _LocalDiscoveryCatalogLoader(Protocol):
 
 
 def discover_local_plugins(
-    client: _LocalDiscoveryReader[_LocalDiscoveryLayoutT],
+    client: _LocalDiscoveryReader,
     *,
     product_id: str,
     query: str,
@@ -1070,8 +1065,6 @@ def discover_local_plugins(
     source: LocalSource,
     limit: int,
     max_rows: int,
-    resolve_layout: Callable[[Path], _LocalDiscoveryLayoutT],
-    fenced_product_exists: Callable[[_LocalDiscoveryLayoutT], bool],
     artifact_kinds: frozenset[str],
     validate_artifact: Callable[[str | Path], Mapping[str, object]],
     capture_settings: Callable[[Path], tuple[tuple[str, ...], str]],
@@ -1093,10 +1086,7 @@ def discover_local_plugins(
     workspace = client.workspace
     discovery = LocalDiscoveryEvidence()
     try:
-        layout = resolve_layout(workspace)
-        if layout != client.layout:
-            raise LocalDiscoveryEvidenceError("local_discovery_scope_changed")
-        if fenced_product_exists(layout):
+        if client.local_discovery_is_fenced():
             discovery.read_installations(
                 client, product_id=product_id,
                 read_inert_kinds=lambda revisions: client.bind_preview().read_inert_kinds(

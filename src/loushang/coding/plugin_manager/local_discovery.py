@@ -16,12 +16,6 @@ from loushang.coding.resources.catalog import prepare_coding_catalog_projection
 from loushang.coding.resources.runtime import (
     CodingResourceLoader as CodingResourceLoader,
 )
-from loushang.harness.package_product._coding_package_layout import (
-    coding_fenced_product_exists as coding_fenced_product_exists,
-)
-from loushang.harness.package_product._coding_package_layout import (
-    resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.harness.plugin_management.current_preview import (
     LocalKind,
     LocalSource,
@@ -57,8 +51,6 @@ def discover_coding_local_plugins(
     return discover_local_plugins(
         client, product_id=_PRODUCT_ID, query=query, kind=kind, source=source, limit=limit,
         max_rows=_MAX_ROWS,
-        resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
-        fenced_product_exists=coding_fenced_product_exists,
         artifact_kinds=frozenset({"skill", "prompt"}),
         validate_artifact=validate_coding_data_wheel,
         capture_settings=_capture_disabled_skills,
