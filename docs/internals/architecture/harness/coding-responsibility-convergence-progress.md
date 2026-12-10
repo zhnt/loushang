@@ -12,6 +12,11 @@
 Coding 减 72 行、AppHost 减 34 行，生产 Python 净减 106 行。
 AppHost 工作流和本地 Make 入口的 lint、类型检查移除了退役文件参数，
 原 AppHost 目录已覆盖两个接管实现。工作流命令和本地 Make 目标均通过。
+远端 `6f757e918` 的 [Linux AppHost](https://github.com/zhnt/loushang/actions/runs/48573296172/job/149249990035)
+和 [Windows AppHost](https://github.com/zhnt/loushang/actions/runs/48573296172/job/149249990115)
+原始 JUnit 显示 G10 分别通过 13 项和 15 项，均执行了真实原生 canary。
+Windows G13 持久连续性另通过 45 项。以上不替代独立的 Windows Worker
+Session 恢复及结清路线。
 候选归属 16,162 行，距 10,000 行还差 6,162 行。
 
 ## Session 清理私有转发退出
