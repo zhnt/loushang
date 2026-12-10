@@ -198,7 +198,6 @@ RETAINED_CODING_UI_PRODUCT_ADAPTER_MODULES = {
     "screen_input",
     "screen_surfaces",
     "settings_page",
-    "startup",
 }
 
 NON_UI_CODING_OWNERS = (
