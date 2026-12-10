@@ -15,7 +15,7 @@ Ruff 和文档检查通过，完整 Worker、Plugin 及架构回归待运行。
 本批退出 228 行转发文件，兼容声明和接线等共增 190 行。
 Coding 与系统生产 Python 均净减 38 行，Harness 生产行数持平。
 候选目录内 27,151 行，Coding 归属合计 27,672 行。
-[Plugin 兼容声明](../../../../src/loushang/coding/_compat/plugin_facades.py)
+[现行 Plugin 管理绑定](../../../../src/loushang/coding/plugin_manager/binding.py)
 [Package 兼容声明](../../../../src/loushang/coding/_compat/package_facades.py)
 
 ## 交互 Goal 状态从原所有者读取

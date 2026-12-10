@@ -6167,7 +6167,7 @@ through the same Coding base and installed binding entry points. The
 applies the existing Profile binder and Hub factory for both routes. It
 retains the base composition, reserves the runtime slot before activating
 an installed generation, and releases it through the existing settlement
-and retry logic. The [Coding bindings](../../../../src/loushang/coding/session/continuity.py)
+and retry logic. The [Coding bindings](../../../../src/loushang/coding/composition/continuity.py)
 supply the nominal composition and reservation types, Provider, activation
 bridge and product policy. The product-local base composition constructor,
 installed publication callback and unused retention helper have exited.
@@ -10909,7 +10909,7 @@ from the same profile factory. Coding retains the Product identity, actor,
 policy revision, errors and original entry. SDK, TUI and RPC still use
 their own actor profiles.
 [Workspace CLI binding](../../../../src/loushang/harness/cli/plugin_management.py)
-[Coding compatibility entry](../../../../src/loushang/coding/package/management_binding.py)
+[Harness Coding workspace binding](../../../../src/loushang/harness/cli/_coding_plugin_management.py)
 
 Six Linux cases passed at both `482095321` and `1a5122baf`. They cover CLI,
 SDK, TUI and RPC recovery, Package removal with an external data resource
@@ -12656,7 +12656,7 @@ output and operation-ID aliases, and the historical root module import
 have exited. The active CLI flags, operation inputs and record codecs
 continue to use the existing owner.
 [Harness CLI routes](../../../../src/loushang/harness/cli/package_lifecycle.py)
-[Coding CLI route profile](../../../../src/loushang/coding/package/product_cli.py)
+[Coding CLI route profile](../../../../src/loushang/coding/cli/application.py)
 
 All 108 controlled preview and archive cases and both real CLI regressions
 pass before and after these changes. A separate six-case comparison matches
@@ -13071,7 +13071,7 @@ preparation and retryable cleanup. Public constructor, prepare and history
 signatures matched, as did four invalid constructor limit observations.
 Scoped Ruff and mypy passed.
 [Harness Continuity Session bridge](../../../../src/loushang/harness/session/_continuity_index.py)
-[Coding Continuity profile](../../../../src/loushang/coding/session/continuity.py)
+[Coding Continuity profile](../../../../src/loushang/coding/composition/continuity.py)
 
 In `cc3b158b5`, Coding removed 38 production Python lines and added eight.
 Harness gained 35 net lines, for five more lines system-wide. There is no

@@ -338,7 +338,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [package_private_data_windows_restore_owner.py](../../../../src/loushang/harness/package_product/_coding_windows_private_restore.py) | C08 | 356 | M | C08 插件私有数据生命周期 | 82a4b6a69415 | 79 | 036ae65f6ea7 |
 | [package_private_data_windows_restore_preview.py](../../../../src/loushang/harness/package_product/_coding_windows_private_restore_preview.py) | C08 | 180 | M | C08 插件私有数据生命周期 | e4845513e143 | 143 | 6b6f42f0070b |
 | [package_product_backup_types.py](../../../../src/loushang/harness/package_product/_coding_backup_topology.py) | C08 | 259 | M | C08 插件私有数据生命周期 | 6ddc9d882c1c | 207 | d2dd305ee9f8 |
-| [package_product_cli.py](../../../../src/loushang/coding/package/product_cli.py) | C10 | 467 | M | C10 包分发与 Product 管理 | 99e20c686e5f | 467 | 99e20c686e5f |
+| [package_product_cli.py](../../../../src/loushang/coding/cli/application.py) | C10 | 467 | M | C10 包分发与 Product 管理 | 99e20c686e5f | 467 | 99e20c686e5f |
 | [package_product_management_cli.py](../../../../src/loushang/harness/cli/_coding_plugin_management.py) | C10 | 548 | M | C10 包分发与 Product 管理 | fa812374945e | 539 | ce7c00c33ddb |
 | [package_product_preview.py](../../../../src/loushang/coding/package/product_preview.py) | C10 | 668 | M | C10 包分发与 Product 管理 | 9a98648bd20d | 585 | 51852051216e |
 | [package_product_repair.py](../../../../src/loushang/harness/package_product/_coding_product_state.py) | C10 | 321 | M | 11类修复执行/释放归原ProductRuntime；Code保DTO、准入、创建及parent关闭 | 2c060b56dfaf | 228 | ace479ee6a09 |
@@ -403,7 +403,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [package_product_worker_start_gate_recovery.py](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py) | C07 | 382 | M | C07 插件 Worker 执行/持久化/恢复 | 9628c983845b | 195 | c5830d8644b4 |
 | [package_product_worker_supervisor_base_v2.py](../../../../src/loushang/coding/_compat/package_facades.py) | C07 | 453 | M | C07 插件 Worker 执行/持久化/恢复 | 232bde5ae814 | 57 | 7fb2a3389dc3 |
 | [package_product_worker_supervisor_journal.py](../../../../src/loushang/coding/_compat/package_facades.py) | C07 | 544 | M | C07 插件 Worker 执行/持久化/恢复 | e0af5c5ed404 | 42 | deb852d410b3 |
-| [package_product_worker_turn_tool.py](../../../../src/loushang/coding/package/product_worker_turn_tool.py) | C07 | 73 | M | C07 插件 Worker 执行/持久化/恢复 | b09e6a501447 | 73 | b09e6a501447 |
+| [package_product_worker_turn_tool.py](../../../../src/loushang/harness/session/agent_product.py) | C07 | 73 | M | C07 插件 Worker 执行/持久化/恢复 | b09e6a501447 | 73 | b09e6a501447 |
 | [package_product_worker_windows_activation_state_journal.py](../../../../src/loushang/harness/package_product/_coding_windows_worker_activation_state_journal.py) | C07 | 452 | M | C07 插件 Worker 执行/持久化/恢复 | 536f9e7cc4ac | 54 | f662adda01c5 |
 | [package_product_worker_windows_backend_release.py](../../../../src/loushang/harness/package_product/_coding_worker_windows_backend_release.py) | C07 | 205 | M | C07 插件 Worker 执行/持久化/恢复 | a5f20c684029 | 129 | a16c906ca4ed |
 | `package_product_worker_windows_base_files.py` | C07 | 25 | M | 历史文件名转发已退出，旧路径指向 [Harness 名称定义](../../../../src/loushang/harness/worker/history/_windows_base_names.py) | f3ca6e786327 | 22 | 3c3f23a900fc |

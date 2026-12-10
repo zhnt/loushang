@@ -190,7 +190,7 @@ POSIX 保留原 expected_plan 可选 SDK 合同和 started/completed JSONL；Win
 
 | 当前文件 | 行数 | 机制复用/归属 | Coding 保留 | 切片 |
 | --- | ---: | --- | --- | --- |
-| [package_arch_private_cache.py](../../../../../src/loushang/coding/package/arch_private_cache.py) | 55 | 原 native/Rooted IO 原子文件操作 | Arch cache 内容与调用绑定 | PD-D |
+| [package_arch_private_cache.py](../../../../../src/loushang/harness/resources/packages/plugin_lifecycle/windows_snapshot_io.py) | 55 | 原 native/Rooted IO 原子文件操作 | Arch cache 内容与调用绑定 | PD-D |
 | [package_installation_private_data.py](../../../../../src/loushang/harness/package_product/_coding_private_installation.py) | 674 | 原 epoch/native 根代际与身份记录适配 | Arch key/root/session 路径和 hash 域声明 | PD-C/D |
 | [package_private_data_backup.py](../../../../../src/loushang/harness/package_product/_coding_posix_private_archive.py) | 645 | Plugin Management backup + 原 tree/file/native | Arch layout/格式/限制输入与薄投影 | PD-A |
 | [package_private_data_backup_expiry.py](../../../../../src/loushang/harness/package_product/_coding_posix_private_expiry.py) | 439 | Plugin Management expiry + 原 tree/native 清理 | Arch 支持和旧策略/错误投影 | PD-C |
