@@ -730,7 +730,9 @@ _create_agent_session: Callable[..., AgentSession] = partial(
         ),
         fenced=FencedCatalogPreparation(
             resources=_FENCED_RESOURCE_COMPILERS,
-            prepare_capabilities=product_capability_plugins.prepare_coding_fenced_capabilities,
+            prepare_capabilities=lambda *args, **kwargs: (
+                product_capability_plugins.prepare_coding_fenced_capabilities(*args, **kwargs)
+            ),
         ),
         prepare_managed=partial(
             prepare_managed_plugins,
