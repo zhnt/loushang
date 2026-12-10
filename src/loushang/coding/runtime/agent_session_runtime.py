@@ -35,6 +35,10 @@ from .resume_planning import ResumePlanningConfiguration, ResumePlanningSlot
 
 if TYPE_CHECKING:
     from loushang.coding.composition.sets import CodingCompositionSetPlan
+    from loushang.coding.resume.activation_plan import (
+        ActivationOwnerInputRefV1,  # noqa: F401 (runtime generic forward reference)
+        SessionActivationPlanV1,  # noqa: F401 (runtime generic forward reference)
+    )
     from loushang.coding.resume.continuation import CodingResumePreparedContinuation
     from loushang.harness.session._resume_continuation import (
         _PublishedResumeInput,
