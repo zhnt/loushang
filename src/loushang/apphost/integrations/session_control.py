@@ -1017,7 +1017,7 @@ class _ExecutionSessionServiceAdapter(
 
     def _require_session_commands(self) -> HostedSessionCommands[AgentProductSession]:
         self._require_open()
-        make_commands = self._session_commands_factory
+        make_commands = type(self)._session_commands_factory
         session = self._product_binding._command_session() if make_commands is not None else None
         if make_commands is None or session is None:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
