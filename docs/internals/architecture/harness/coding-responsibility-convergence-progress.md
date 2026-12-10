@@ -1,5 +1,16 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Goal Journal 私有旧入口
+
+仓库内已无四条旧的 Journal 私有导入的调用方。删除 Coding 的转发
+以及唯一经该路径暴露的无调用读取函数。公开 Goal 历史和 Work 证据
+入口继续通过 HarnessWork 的原读取和清理流程。
+
+源码 `964fc0c1b` 通过 12 项冻结公开签名、存量记录和批次回归，Ruff
+通过。Coding 减 12 行，HarnessWork 减 14 行，生产 Python 净减 26 行。
+候选归属 15,369 行，距目标 5,369 行。候选专用环境中的 Worker、
+启动及 Linux 架构整组回归为 117 项通过。
+
 ## Hosted Goal 启动装配
 
 计算器 Goal 和仓库 Goal 的现有入口把各自的 Setup 交给 AppHost，
