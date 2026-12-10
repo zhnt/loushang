@@ -250,8 +250,7 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
             } == hosted_contract_imports[consumer]
             continue
         assert (
-            consumer == Path('src/loushang/coding/hosted/service_adapter.py')
-            or consumer == Path('src/loushang/coding/hosted/managed/service.py')
+            consumer == Path('src/loushang/coding/hosted/managed/service.py')
             or consumer == Path('src/loushang/coding/hosted/macos_service.py')
             or consumer == Path('src/loushang/coding/hosted/foreground.py')
             or consumer == Path('src/loushang/coding/hosted/application.py')

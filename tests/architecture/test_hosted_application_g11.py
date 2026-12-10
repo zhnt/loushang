@@ -10,7 +10,7 @@ from tests.architecture._source_imports import resolved_imports
 
 APPSERVER = Path("src/loushang/appserver")
 APPSERVICE = Path("src/loushang/appservice")
-CODING_ADAPTER = Path('src/loushang/coding/hosted/service_adapter.py')
+APPHOST_CONTROL = Path('src/loushang/apphost/integrations/session_control.py')
 HARNESSTUI_MUX = Path("src/loushang/harnesstui/mux")
 INVENTORY = Path(
     "docs/internals/architecture/appserver/"
@@ -98,10 +98,8 @@ def test_G11_DEPENDENCY_GRAPH_appservice_is_product_and_process_neutral() -> Non
 
 
 def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
-    imports = _imports(CODING_ADAPTER)
-    assert not _imports_prefix(imports, "loushang.appservice")
-    assert _imports_prefix(imports, "loushang.apphost")
-    control_imports = _imports(Path("src/loushang/apphost/integrations/session_control.py"))
+    control_imports = _imports(APPHOST_CONTROL)
+    assert not _imports_prefix(control_imports, "loushang.coding")
     assert "loushang.appserver.resume_model" in control_imports
     assert "loushang.harness.events" in control_imports
     assert "loushang.harness.session" in control_imports
@@ -110,7 +108,7 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         "loushang.harness.session.facade",
         "loushang.harness.session.runtime",
     ):
-        assert not _imports_prefix(imports, forbidden)
+        assert not _imports_prefix(control_imports, forbidden)
     consumers = {
         path
         for path in Path("src/loushang").rglob("*.py")
@@ -170,7 +168,6 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     # The new capability is selected by its owner, never discovered by importing
     # a default Product or by altering the legacy Hosted Session port.
     for path in (
-        CODING_ADAPTER,
         Path("src/loushang/coding/__init__.py"),
     ):
         assert "hosted_execution" not in _read(path)
@@ -366,7 +363,6 @@ def test_g11_package_budgets_keep_new_owners_reviewable() -> None:
         "appservice-continuity": tuple(APPSERVICE.glob("continuity*.py")),
         "appservice-managed-contract": (APPSERVICE / "managed_mux.py", APPSERVICE / "managed_mux_close.py"),
         "appserver-close-values": (APPSERVER / "managed_mux_close.py",),
-        "coding-adapter": (CODING_ADAPTER,),
         "harnesstui-mux": tuple(
             HARNESSTUI_MUX / name for name in
             (
@@ -417,12 +413,6 @@ def test_g11_package_budgets_keep_new_owners_reviewable() -> None:
         # The named Mux provisioning capability belongs to this contract.
         "appservice-managed-contract": 150 + 8,
         "appserver-close-values": 80,
-        # Hosted execution plus redacted, session-local model control remain
-        # isolated in the Coding AppService adapter.
-        # Optional reasoning adds 28 lines to project and validate Coding levels.
-        # Confirmed-model validation, serialized selection and persistence
-        # failure handling add 12 lines. Reviewed in the AppServer overview.
-        "coding-adapter": 470 + 28 + 12,
         # Stable execution recovery and explicit profile wiring from main.
         # Hosted command completion, invocation, and recovery add 572 lines
         # across the client-only command UI, controller, and model.

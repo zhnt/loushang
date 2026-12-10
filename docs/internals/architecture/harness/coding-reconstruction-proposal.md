@@ -206,7 +206,7 @@ Resume 已有原 Transcript 提交、图片外置、固定身份 commit/lookup�
 
 ### F09 标准托管 Session 桥接应归公共集成层
 
-[CodingHostedSessionV1](../../../../src/loushang/coding/hosted/service_adapter.py#L124)通过原 `SessionOperationRuntime` 做 prompt/steer/follow-up，另有事件游标/订阅、模型操作和关闭。其公共 Agent Session 到 AppService 的桥接可共享；Coding 留身份校验、快照/事件/交互/恢复查询投影与错误。归属为 AppService 可选集成，复用原端口、Registry 与作用域，不在 Harness 中复制托管服务。
+[CodingHostedSessionV1](../../../../src/loushang/apphost/integrations/session_control.py#L124)通过原 `SessionOperationRuntime` 做 prompt/steer/follow-up，另有事件游标/订阅、模型操作和关闭。其公共 Agent Session 到 AppService 的桥接可共享；Coding 留身份校验、快照/事件/交互/恢复查询投影与错误。归属为 AppService 可选集成，复用原端口、Registry 与作用域，不在 Harness 中复制托管服务。
 
 本项是通用实现的归位候选，不声称当前已经存在第二份等价 adapter。实际跨 Product 复用合同必须通过现有类型/端口装配验证，再删除 Coding 中对应的机械实现。
 

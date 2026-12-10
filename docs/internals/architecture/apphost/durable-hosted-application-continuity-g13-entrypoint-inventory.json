@@ -96,7 +96,7 @@
       "importsAppService": true,
       "omissionOwner": null,
       "packagingBinding": null,
-      "source": "src/loushang/coding/hosted/service_adapter.py",
+      "source": "src/loushang/apphost/integrations/session_control.py",
       "supportStatus": "product-integration",
       "surface": "product-adapter"
     },

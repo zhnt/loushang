@@ -170,7 +170,7 @@ class ScopeTests(unittest.TestCase):
             "harness", self.selected("src/loushang/foundation/runtime_scope.py")
         )
         self.assertIn(
-            "appservice", self.selected("src/loushang/coding/hosted/service_adapter.py")
+            "apphost", self.selected("src/loushang/apphost/integrations/session_control.py")
         )
         self.assertIn(
             "harnesstui", self.selected("tests/harness/session/test_footer.py")

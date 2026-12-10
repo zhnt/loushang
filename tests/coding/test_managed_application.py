@@ -386,9 +386,9 @@ def test_execution_projection_rejects_substituted_owner_before_claim(tmp_path, m
 def test_managed_adapter_construction_failure_releases_claim_and_original_lease(tmp_path, monkeypatch):
     from loushang.apphost import AppHostRuntimeV1
     from loushang.apphost.integrations.session_control import (
+        CodingHostedSessionV1,
         _ForegroundExecutionPublication,
     )
-    from loushang.coding.hosted.service_adapter import CodingHostedSessionV1
 
     async def scenario():
         monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "platform"))

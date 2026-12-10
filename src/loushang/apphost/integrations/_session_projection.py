@@ -330,11 +330,6 @@ class CodingHostedEventProjectionV1:
         require_hosted_event_projection(self, label="Coding")
 
 
-_seen_coding_projections: set[int] = set()
-for _projection in (CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1):
-    _restore_identity(
-        _projection, __name__, "loushang.coding.appservice_adapter", _seen_coding_projections
-    )
 
 
 _SnapshotT = TypeVar("_SnapshotT", bound=_SnapshotProjection)

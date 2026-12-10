@@ -178,7 +178,6 @@ from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.runtime import await_owned_task
 from loushang.harness.runtime._owned_tasks import _get_close_task
 from loushang.harness.runtime.execution_deadline import ExecutionDeadline
-from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.session import (
     SessionControlPort,
     SessionOperationRuntime,
@@ -662,11 +661,6 @@ class CodingHostedSessionV1(
         )
 
 
-_seen_coding_session_contracts: set[int] = set()
-for _session_contract in (CodingHostedSessionBindingV1, CodingHostedSessionV1):
-    _restore_identity(
-        _session_contract, __name__, "loushang.coding.appservice_adapter", _seen_coding_session_contracts
-    )
 
 
 class _HostedExecutionBinding(Protocol):
@@ -2956,9 +2950,6 @@ def read_interactive_goal_recovery(directory: Path, session_id: str) -> Interact
     )
 
 
-_restore_identity(
-    read_interactive_goal_recovery, __name__, "loushang.coding.appservice_adapter", set(),
-)
 
 
 _HostedWriterT = TypeVar(

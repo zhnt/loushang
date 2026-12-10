@@ -13,6 +13,7 @@ from loushang.ai.errors import AIProviderError
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.model import Capabilities, Model
 from loushang.ai.types import AssistantMessage, TextPart, ToolCall, Usage
+from loushang.apphost.integrations.session_control import CodingHostedSessionV1
 from loushang.appserver.protocol import (
     AckV1,
     AppErrorCodeV1,
@@ -27,7 +28,6 @@ from loushang.appservice.execution_contract import (
     InterruptModeV1,
 )
 from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
-from loushang.coding.hosted.service_adapter import CodingHostedSessionV1
 from loushang.coding.hosted.session import CodingRealHostedSessionV1
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager

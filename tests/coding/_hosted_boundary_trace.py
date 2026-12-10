@@ -80,6 +80,7 @@ def install():
     from loushang.agent import Agent
     from loushang.apphost.integrations.session_control import (
         CodingExecutionWorkV1,
+        CodingHostedSessionV1,
         _HostedResumeInputExecutionWork,
     )
     from loushang.appservice._operations import _OwnedAppOperations
@@ -88,7 +89,6 @@ def install():
     from loushang.appservice.runtime import AppServiceV1
     from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
     from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
-    from loushang.coding.hosted.service_adapter import CodingHostedSessionV1
 
     original_start = CodingHostedSessionV1.start_turn
     original_projection = CodingHostedSessionV1._observe_projection

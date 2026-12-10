@@ -4,7 +4,6 @@ NAMES = {
     'loushang.coding._base_plugin': 'loushang.coding.composition.base_plugin',
     'loushang.coding._capability_plugin_composition': 'loushang.coding.composition.capability_plugins',
     'loushang.coding._product_capability_plugin_composition': 'loushang.coding.composition.product_capability_plugins',
-    'loushang.coding.appservice_adapter': 'loushang.coding.hosted.service_adapter',
     'loushang.coding.bootstrap': 'loushang.coding.composition.bootstrap',
     'loushang.coding.capabilities': 'loushang.coding.composition.capabilities',
     'loushang.coding.composition_provenance': 'loushang.coding.composition.provenance',

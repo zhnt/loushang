@@ -7,7 +7,7 @@ G10_PRODUCT_SLICE = frozenset(
         "cli/apphost.py",
     }
 )
-G11_PRODUCT_SLICE = frozenset({'hosted/service_adapter.py'})
+G11_PRODUCT_SLICE: frozenset[str] = frozenset()
 G12_PRODUCT_SLICE = frozenset({'hosted/application.py'})
 G13_PRODUCT_SLICE = frozenset({'hosted/continuity.py'})
 G14_PRODUCT_SLICE = frozenset(

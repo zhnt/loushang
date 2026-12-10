@@ -812,7 +812,6 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         # G1: desktop composition over the existing managed lifecycle owners.
         Path('src/loushang/coding/hosted/managed/service.py'),
         Path('src/loushang/coding/hosted/macos_service.py'),
-        Path('src/loushang/coding/hosted/service_adapter.py'),
         Path('src/loushang/coding/resume/permission_confirmation.py'),
         Path('src/loushang/coding/hosted/application.py'),
         # COD-KD-HMW-001: explicitly selected Method application composition.
@@ -867,7 +866,6 @@ def test_optional_execution_contract_has_bounded_modules_and_no_activation() -> 
     for path in (
         APPSERVICE_SOURCE / "__init__.py",
         APPSERVER_SOURCE / "protocol/__init__.py",
-        Path('src/loushang/coding/hosted/service_adapter.py'),
         Path("src/loushang/coding/cli/mux.py"),
     ):
         assert all(name not in _read(path) for name in modules)
