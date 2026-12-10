@@ -27,7 +27,6 @@ from loushang.harness.tools.workspace.factory import (
     create_profiled_workspace_tools,
 )
 from loushang.harness.tools.workspace.selection import (
-    create_builtin_workspace_tool_definitions,
     platform_tool_names,
     platform_tool_profile,
     workspace_profile_from_options,
@@ -155,15 +154,6 @@ def create_coding_tool_definitions(
     )
 
 
-def create_coding_builtin_tool_definitions(
-    *,
-    options: ToolsOptions | None = None,
-) -> list[ToolDefinition]:
-    """Create the complete admitted ``coding.builtin`` pack generation."""
-
-    return create_builtin_workspace_tool_definitions(CODING_WORKSPACE_TOOL_PROFILE, options=options)
-
-
 def create_coding_tools(
     *,
     cwd: str | None = None,
@@ -192,6 +182,5 @@ __all__ = [
     "coding_workspace_tool_profile",
     "create_coding_tool_definition",
     "create_coding_tool_definitions",
-    "create_coding_builtin_tool_definitions",
     "create_coding_tools",
 ]
