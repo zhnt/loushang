@@ -1,12 +1,10 @@
 from __future__ import annotations
 
 import asyncio as asyncio
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import datetime
-from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.package.product_runtime import (
@@ -36,26 +34,14 @@ from loushang.harness.session.lifecycle import (
 from .resume_planning import ResumePlanningConfiguration, ResumePlanningSlot
 
 if TYPE_CHECKING:
-    from loushang.agent import ThinkingLevel
-    from loushang.ai.model import Model, ModelSelection
-    from loushang.ai.types import ImagePart
-    from loushang.coding.composition.bootstrap import BootstrapServices, NoToolsMode
     from loushang.coding.composition.sets import CodingCompositionSetPlan
-    from loushang.coding.resume.activation_plan import (
-        ActivationOwnerInputRefV1,
-        SessionActivationPlanV1,
-    )
     from loushang.coding.resume.continuation import CodingResumePreparedContinuation
-    from loushang.harness.approval import InteractiveApprovalResolver
-    from loushang.harness.policy import PolicyEvaluator
-    from loushang.harness.transcript._coding_resume_attempt import (
-        CodingActivationAttemptV1,
+    from loushang.harness.session._resume_continuation import (
+        _PublishedResumeInput,
+        _ResumeContinuationSession,
     )
     from loushang.harness.transcript._coding_resume_attempt_v2 import (
         CodingResumeEffectOwnerV1,
-    )
-    from loushang.harness.transcript._coding_resume_input_lookup import (
-        CodingResumeInputLookupQueryV1,
     )
 
 SessionFactory = Callable[..., AgentSession]
@@ -143,57 +129,23 @@ class AgentSessionRuntime(
 
         return cast("CodingResumeEffectOwnerV1", self._read_embedded_resume_worker_effect_owner(workspace))
 
-    async def prepare_resume_continuation(
-        self,
-        *,
-        session_file: str | Path,
-        plan: SessionActivationPlanV1,
-        current_owner_inputs: Sequence[ActivationOwnerInputRefV1],
-        attempt: CodingActivationAttemptV1,
-        input_record_id: str,
-        text: str,
-        created_at: datetime,
-        require_current_admission: Callable[[CodingActivationAttemptV1], None],
-        require_current_epoch_settlement: Callable[
-            [CodingActivationAttemptV1, Mapping[str, object]], None
-        ],
-        images: list[ImagePart] | None = None,
-        services: BootstrapServices | None = None,
-        model: Model | ModelSelection | None = None,
-        thinking_level: ThinkingLevel | None = None,
-        no_tools: NoToolsMode | bool | None = None,
-        approval_resolver: InteractiveApprovalResolver | None = None,
-        tool_policy_evaluator: PolicyEvaluator | None = None,
-        observe_input_identity: Callable[[CodingResumeInputLookupQueryV1], None]
-        | None = None,
-        worker_candidates: bool = False,
-        worker_candidate_plugin_id: str | None = None,
-    ) -> CodingRuntimePreparedResume:
-        """Retain native Resume preparation until original consume or abort.
+    _resume_continuation_cleanup_error = CodingResumeContinuationCleanupFailure
 
-        Live actor/policy and effect settlement remain mandatory owner inputs.
-        An already selected native Product epoch must match the attempt before
-        Writer acquisition and at every subsequent original admission check.
-        This entry neither dispatches a model nor resubmits the committed input.
-        """
-
-        options = dict(locals())
-        del options["self"]
-
+    @staticmethod
+    def _load_resume_continuation() -> Callable[..., Awaitable[CodingResumePreparedContinuation]]:
         from loushang.coding.resume.continuation import (
             prepare_coding_resume_continuation,
         )
-        from loushang.harness.transcript._coding_resume_attempt import (
-            CodingResumeRecoveryRequired,
-        )
 
-        return await self._prepare_application_resume(
-            session_file, plan=plan, require_current_admission=require_current_admission,
-            recovery_required=CodingResumeRecoveryRequired,
-            prepare=prepare_coding_resume_continuation, preparation_options=options,
-            session_of=lambda continuation: continuation.session,
-            cleanup_error=CodingResumeContinuationCleanupFailure,
-            deliver=partial(CodingRuntimePreparedResume, self),
+        return prepare_coding_resume_continuation
+
+    def _new_retained_resume(
+        self,
+        operation: PreparedSessionLifecycleOperation[AgentSession, str],
+        continuation: _PublishedResumeInput[_ResumeContinuationSession[Any]],
+    ) -> CodingRuntimePreparedResume:
+        return CodingRuntimePreparedResume(
+            self, operation, cast("CodingResumePreparedContinuation", continuation),
         )
 
     @staticmethod
