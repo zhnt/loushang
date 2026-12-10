@@ -1252,12 +1252,12 @@ def test_shared_completion_host_does_not_own_coding_catalog_or_path_policy() -> 
         assert token not in shared
 
     for token in (
-        "PreparedCatalogCompletionHost",
+        "LocalCommandCompletion",
         'model_command_value="/model"',
         'model_argument_group="Models"',
         "build_session_catalog_completion_host",
         "coding_completion_host",
-        "base_path=base_path",
+        "session_inline_completion_provider",
     ):
         assert token in coding
 

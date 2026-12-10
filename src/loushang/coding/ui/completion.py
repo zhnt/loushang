@@ -1,46 +1,29 @@
 from __future__ import annotations
 
-from pathlib import Path
+from functools import partial
 
 from loushang.harnesstui.completion.host import (
     CatalogCompletionProfile,
-    PreparedCatalogCompletionHost,
+    LocalCommandCompletion,
     build_session_catalog_completion_host,
+    session_inline_completion_provider,
 )
-from loushang.tui import (
-    CombinedCompletionProvider,
-    CompletionItem,
-    SlashCommandCompletionProvider,
-)
+from loushang.tui import CompletionItem
 
-
-async def coding_inline_completion_provider(
-    session: object,
-    *,
-    base_path: Path | None,
-) -> SlashCommandCompletionProvider | CombinedCompletionProvider:
-    return await coding_completion_host(session).inline_provider(
-        base_path=base_path,
-    )
-
-
-def coding_completion_host(session: object) -> PreparedCatalogCompletionHost:
-    return build_session_catalog_completion_host(
-        session, profile=_CODING_COMPLETION_PROFILE,
-    ).with_local_commands(
+_CODING_COMPLETION_PROFILE = CatalogCompletionProfile(
+    model_command_value="/model",
+    model_argument_group="Models",
+    local_commands=LocalCommandCompletion(
         reserved=CompletionItem(
             value="/plugins", label="/plugins", description="Preview and manage Plugins (local)",
         ),
-        read_session_command_provider=lambda: getattr(session, "list_commands", None),
         conflict_description="Unavailable: Session command conflicts; use CLI",
         invalid_provider="Coding command completion provider is invalid",
         additional=(CompletionItem(
             value="/goal", label="/goal", description="Create and operate a development Goal in this Session",
         ),),
-    )
-
-
-_CODING_COMPLETION_PROFILE = CatalogCompletionProfile(
-    model_command_value="/model",
-    model_argument_group="Models",
+    ),
 )
+
+coding_completion_host = partial(build_session_catalog_completion_host, profile=_CODING_COMPLETION_PROFILE)
+coding_inline_completion_provider = partial(session_inline_completion_provider, profile=_CODING_COMPLETION_PROFILE)
