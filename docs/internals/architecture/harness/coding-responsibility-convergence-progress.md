@@ -1,5 +1,17 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Goal 存储私有导入退役
+
+`7cd88dc07` 将冷读的现有验证调用切到 HarnessWork Goal Store，并移除
+`coding.adapters._goal_store` 的私有兼容入口。Goal JSONL 文件、记录、Writer
+锁及关闭责任继续由原 HarnessWork 实现负责。现行符号通过 pickle 往返；
+引用退役模块名的 Python pickle 退出支持范围。迁前迁后各 12 项通过，
+包括冻结的旧记录、公开签名和 Session 部分失败后的清理。
+
+本片 Coding 减 9 行、HarnessWork 减 2 行，生产 Python 合计净减 11 行。
+叠加候选较 `a03707f53` 减少 Coding 685 行、全系统生产源码净减 640 行，
+Coding 归属为 16,242 行，距目标还差 6,242 行。
+
 ## CLI Worker 准入与 Hosted 工作区服务
 
 Harness CLI 运行准备直接调用原 Worker 查询准入，统一平台检查、工具选择
