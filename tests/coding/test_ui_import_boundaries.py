@@ -964,7 +964,7 @@ def test_shared_action_presentation_owns_standard_binding_without_product_import
     controller = Path("src/loushang/harnesstui/conversation/controller.py").read_text(
         encoding="utf-8"
     )
-    product_binding = Path("src/loushang/coding/ui/product_binding.py").read_text(
+    agent_binding = Path("src/loushang/harnesstui/conversation/agent_binding.py").read_text(
         encoding="utf-8"
     )
 
@@ -977,7 +977,8 @@ def test_shared_action_presentation_owns_standard_binding_without_product_import
     assert "class HostActionResult" in result_owner
     assert "ConversationUiController" in controller
     assert "class ControllerResult" not in controller
-    assert "ImagePart" in product_binding
+    assert "ImagePart" in agent_binding
+    assert "build_standard_presented_conversation_action_host(" in agent_binding
     assert "build_standard_presented_conversation_action_host" in shared
     assert "Request failed:" in shared
     assert "Steering failed:" in shared
