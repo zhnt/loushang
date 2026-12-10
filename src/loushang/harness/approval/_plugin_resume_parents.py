@@ -323,6 +323,23 @@ class _PluginResumeParentMethods:
         return snapshots[0], snapshots[1]
 
     @classmethod
+    def require_configured_settlement(
+        cls, attempt: _PluginResumeIntent[_OwnerT], receipt: Mapping[str, object], *,
+        intent_type: type[_PluginResumeIntent[_OwnerT]], label: str,
+        state_root: Path, clock: Callable[[], int], capability_plugin_ids: frozenset[str],
+        recovery_error: Callable[[str], Exception],
+        allowed_external_owner_ids: frozenset[str] = frozenset(),
+    ) -> None:
+        """Reconcile the admitted Plugin journals with the original recovery codes."""
+        cls.require_settled_intent(
+            attempt, receipt, intent_type=intent_type, label=label,
+            state_root=state_root, clock=clock, allowed_external_owner_ids=allowed_external_owner_ids,
+            capability_plugin_ids=capability_plugin_ids,
+            unsupported=lambda: recovery_error("input.effect_owner_set_unsupported"),
+            unsettled=lambda: recovery_error("input.effect_settlement_unknown"),
+        )
+
+    @classmethod
     def require_settled_intent(
         cls, attempt: _PluginResumeIntent[_OwnerT], receipt: Mapping[str, object], *,
         intent_type: type[_PluginResumeIntent[_OwnerT]], label: str,

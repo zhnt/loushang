@@ -177,12 +177,11 @@ def require_coding_resume_plugin_effect_settlement(
     names the current Product-selected first-party package revisions.
     """
 
-    CodingResumePluginParents.require_settled_intent(
+    CodingResumePluginParents.require_configured_settlement(
         attempt, receipt, intent_type=CodingActivationAttemptV2, label=_RESUME_PLUGIN_LABEL,
         state_root=state_root, clock=clock, allowed_external_owner_ids=allowed_external_owner_ids,
         capability_plugin_ids=CODING_CAPABILITY_PLUGIN_IDS,
-        unsupported=lambda: CodingResumeRecoveryRequired("input.effect_owner_set_unsupported"),
-        unsettled=lambda: CodingResumeRecoveryRequired("input.effect_settlement_unknown"),
+        recovery_error=CodingResumeRecoveryRequired,
     )
 
 
