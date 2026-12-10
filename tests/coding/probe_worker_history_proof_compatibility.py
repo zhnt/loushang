@@ -1209,6 +1209,15 @@ def reflect():
     }
 
 
+# The original proof digest includes Python type names alongside operational facts.
+_RETIRED_RECORD_IDENTITIES = {
+    "loushang.harness.worker.history._activation.CodingProductWorkerRetainedAttemptV1":
+        "loushang.coding.package_product_worker_activation_history.CodingProductWorkerRetainedAttemptV1",
+    "loushang.harness.worker.history._start_gate.CodingWorkerStartGateRecordV1":
+        "loushang.coding.package_product_worker_start_gate_journal.CodingWorkerStartGateRecordV1",
+}
+
+
 TEMPORARY = re.compile(r"(?P<stem>\.[^/\s']+)\.(?P<nonce>[0-9a-f]{24})\.tmp")
 
 
@@ -1220,7 +1229,7 @@ def canonical_observation(value):
             symbol = names.setdefault(match[0], len(names) + 1)
             return match["stem"] + f".<TMP{symbol}>.tmp"
 
-        return TEMPORARY.sub(replace, text)
+        return TEMPORARY.sub(replace, _RETIRED_RECORD_IDENTITIES.get(text, text))
 
     def visit(item):
         if isinstance(item, str):

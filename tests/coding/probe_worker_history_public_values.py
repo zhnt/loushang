@@ -39,6 +39,7 @@ _RETIRED_HISTORY_MODULES = {
     "loushang.coding.package_product_worker_activation_history": "loushang.harness.worker.history._activation",
     "loushang.coding.package_product_worker_activation_state_journal": "loushang.harness.worker.history._activation_store",
     "loushang.coding.package_product_worker_start_gate_journal": "loushang.harness.worker.history._start_gate",
+    "loushang.coding.package_product_worker_policy": "loushang.harness.worker.product_facts",
 }
 
 
