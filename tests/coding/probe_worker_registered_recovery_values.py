@@ -13,11 +13,11 @@ import pytest
 from loushang.coding.package.product_worker_payload import CodingWorkerPayloadDebtPlanV1
 
 from loushang.coding.package import product_worker_activation_state as activation
-from loushang.coding.package import product_worker_cleanup_evidence as cleanup
 from loushang.coding.package import product_worker_crash_c5_settlement as crash
 from loushang.coding.package import (
     product_worker_registered_c5_settlement as settlement,
 )
+from loushang.harness.package_product import _linux_worker_recovery as cleanup
 from loushang.harness.package_product import _linux_worker_recovery as recovery
 from loushang.harness.package_product import _linux_worker_recovery as repair
 from loushang.harness.resources.packages.plugin_lifecycle.records import (

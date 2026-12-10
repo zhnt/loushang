@@ -40,16 +40,6 @@ PACKAGE_FACADES = {
         ),
         postponed_annotations=True,
     ),
-    'product_worker_cleanup_evidence': SdkModuleFacade.from_owner(
-        'Product-owned Linux cleanup evidence for a C5 Worker attempt.',
-        _PACKAGE_PRODUCT + '_linux_worker_recovery',
-        ('CodingPosixWorkerCleanupEvidenceAuthority',),
-        compatibility_names=(
-            ('_POSIX_CLEANUP_AUTHORITY_ID', '_AUTHORITY_ID'),
-            ('_POSIX_CLEANUP_AUTHORITY_FINGERPRINT', '_AUTHORITY_FINGERPRINT'),
-        ),
-        postponed_annotations=True,
-    ),
     'product_worker_activation_state': SdkModuleFacade(
         'Compatibility entry points for the POSIX and Windows C5 CAS stores.',
         (
@@ -79,10 +69,6 @@ PACKAGE_FACADES = {
             ('loushang.harness.worker.contracts', (), ('WorkerLaunchIdentityV1', 'WorkerRuntimeBindingV1')),
             ('loushang.coding.package.product_worker_windows_receipt', (), ('_WINDOWS_PREPARATION',)),
         ),
-    ),
-    'product_worker_windows_provisioning': SdkModuleFacade.from_owner(
-        'Public Coding import for the Windows Worker provisioning owner.',
-        _WINDOWS_WORKER_RETIREMENT, ('CodingWindowsProductWorkerProvisioningStateStore',),
     ),
     'product_worker_opt_in': SdkModuleFacade(
         docstring='Compatibility names for the shared Worker journal.\n\nDurable, default-dark Coding Product decisions for local Worker candidates.\n',

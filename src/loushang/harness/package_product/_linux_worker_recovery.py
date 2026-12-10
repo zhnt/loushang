@@ -2166,9 +2166,3 @@ class CodingPosixWorkerCleanupEvidenceAuthority(
 
     def __init__(self, product: PosixLocalWheelProductSessionOwner) -> None:
         super().__init__(product, bind_coding_registered_recovery(history=_history_proof_bindings()))
-
-
-_restore_identity(
-    CodingPosixWorkerCleanupEvidenceAuthority, __name__,
-    "loushang.coding.package_product_worker_cleanup_evidence", set(),
-)

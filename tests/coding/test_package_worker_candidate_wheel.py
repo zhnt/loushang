@@ -36,9 +36,6 @@ import pytest
 from loushang.coding.package.product_worker_activation_state import (
     open_coding_product_worker_activation_state_store,
 )
-from loushang.coding.package.product_worker_cleanup_evidence import (
-    CodingPosixWorkerCleanupEvidenceAuthority,
-)
 from loushang.coding.package.product_worker_crash_c5_settlement import (
     CodingWorkerCrashC5SettlementError,
     settle_coding_product_worker_crash_c5,
@@ -231,6 +228,7 @@ from loushang.harness.package_product._linux_worker_history import (
     _history_proof_bindings,
 )
 from loushang.harness.package_product._linux_worker_recovery import (
+    CodingPosixWorkerCleanupEvidenceAuthority,
     read_coding_product_worker_registered_payload_repair_intent,
     repair_coding_product_worker_registered_orphan,
     repair_coding_product_worker_registered_payload_debt,

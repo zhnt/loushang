@@ -256,14 +256,6 @@ class CodingWindowsProductWorkerProvisioningStateStore(WindowsProductWorkerProvi
     _histories = _HISTORY_INVENTORY
 
 
-_restore_identity(
-    CodingWindowsProductWorkerProvisioningStateStore,
-    __name__,
-    "loushang.coding.package_product_worker_windows_provisioning",
-    set(),
-)
-
-
 _ReceiptOwnerT = TypeVar("_ReceiptOwnerT", bound=_WindowsWorkerProductReceiptAuthority)
 
 

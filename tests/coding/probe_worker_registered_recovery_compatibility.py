@@ -34,7 +34,6 @@ from loushang.coding.package.product_worker_payload import (
 )
 
 from loushang.coding.package import product_worker_activation_state as activation
-from loushang.coding.package import product_worker_cleanup_evidence as cleanup
 from loushang.coding.package import product_worker_crash_c5_settlement as crash
 from loushang.coding.package import (
     product_worker_registered_c5_settlement as registered_c5,
@@ -44,6 +43,7 @@ from loushang.coding.package.product_worker_receipt import (
 )
 from loushang.harness.journal import _rooted_io
 from loushang.harness.package_product import _linux_worker_history as history
+from loushang.harness.package_product import _linux_worker_recovery as cleanup
 from loushang.harness.package_product import _linux_worker_recovery as registered
 from loushang.harness.package_product import _linux_worker_recovery as repair
 from loushang.harness.package_product._linux_worker_recovery import (
@@ -620,8 +620,8 @@ def observe(name, base, patch):
         policyFingerprint=policy.fingerprint,
         hostIdentity="host-a",
         bootIdentity=BOOT,
-        evidenceAuthorityId=cleanup._AUTHORITY_ID,
-        evidenceAuthorityFingerprint=cleanup._AUTHORITY_FINGERPRINT,
+        evidenceAuthorityId=cleanup._POSIX_CLEANUP_AUTHORITY_ID,
+        evidenceAuthorityFingerprint=cleanup._POSIX_CLEANUP_AUTHORITY_FINGERPRINT,
     )
     state = _next_state(initial)
     state["attempts"] = {key: attempt}
