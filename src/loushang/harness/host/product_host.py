@@ -13,7 +13,7 @@ import asyncio
 import inspect
 import io
 import sys
-from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import (
@@ -421,9 +421,7 @@ async def run_product_console_entry(
 
 
 def run_product_console(
-    argv: _ConsoleArgv | None, *,
-    run_entry: Callable[[_ConsoleArgv], Coroutine[Any, Any, int]],
-    interrupt_message: str,
+    argv: _ConsoleArgv | None, *, run_entry: _ConsoleRunner, interrupt_message: str,
 ) -> int:
     """Own the synchronous process entry and its interrupt exit."""
     try:
