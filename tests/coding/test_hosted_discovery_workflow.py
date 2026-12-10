@@ -183,7 +183,8 @@ def test_hosted_execution_profile_preserves_cross_platform_legacy_resume(
         await seed_hosted_history(scope, "cross-platform history", session_id=selected.session_id)
 
         monkeypatch.setattr(
-            'loushang.coding.hosted.bootstrap.sys', SimpleNamespace(platform="win32")
+            "loushang.apphost.integrations._continuity_preparation.sys",
+            SimpleNamespace(platform="win32"),
         )
         attempt = create_coding_hosted_attempt(
             launch,
