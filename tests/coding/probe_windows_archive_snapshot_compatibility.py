@@ -55,14 +55,15 @@ def _observe(case, base, monkeypatch):
     from loushang.coding.package.private_data_deletion_preview import (
         CodingArchPrivateDataTargetSnapshotV1 as Snapshot,
     )
+
     from loushang.harness.plugin_management.records import PluginInstallationKeyV1
     from loushang.harness.resources.packages._tree_observation import metadata_identity
 
     code = importlib.import_module(
-        'loushang.coding.package.private_data_windows_archive_snapshot'
+        'loushang.harness.plugin_management._arch_private_data_records'
     )
     backup = importlib.import_module(
-        'loushang.coding.package.private_data_windows_backup'
+        'loushang.harness.package_product._coding_windows_private_archive'
     )
     engine = importlib.import_module(
         "loushang.harness.plugin_management._private_data_backup_windows"

@@ -39,9 +39,6 @@ FIXTURE = Path(__file__).with_name("fixtures") / "posix_expiry_action_v1.json"
 
 
 def observe(case, base, monkeypatch):
-    from loushang.coding.package.private_data_backup_expiry_journal import (
-        CodingArchPrivateDataBackupExpiryJournal as Journal,
-    )
     from loushang.coding.package.private_data_backup_expiry_records import (
         CodingArchPrivateDataBackupExpiryConfirmationV1 as Confirmation,
     )
@@ -50,6 +47,10 @@ def observe(case, base, monkeypatch):
     )
     from loushang.coding.package.private_data_backup_expiry_records import (
         CodingArchPrivateDataBackupExpiryReceiptV1 as Receipt,
+    )
+
+    from loushang.harness.plugin_management._arch_private_data_records import (
+        CodingArchPrivateDataBackupExpiryJournal as Journal,
     )
     from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 

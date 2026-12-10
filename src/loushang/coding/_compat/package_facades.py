@@ -8,7 +8,6 @@ _LINUX_WORKER_HISTORY = _PACKAGE_PRODUCT + '_linux_worker_history'
 _LINUX_WORKER_RECOVERY = _PACKAGE_PRODUCT + '_linux_worker_recovery'
 _WINDOWS_WORKER_INVENTORY = _PACKAGE_PRODUCT + '_coding_windows_worker_recovery_inventory'
 _WINDOWS_WORKER_RETIREMENT = _PACKAGE_PRODUCT + '_coding_windows_worker_retirement'
-_PRIVATE_DATA_RECORDS = 'loushang.harness.plugin_management._arch_private_data_records'
 
 PACKAGE_FACADES = {
     'pre_b_snapshot': SdkModuleFacade.with_compatibility_imports(
@@ -116,84 +115,6 @@ PACKAGE_FACADES = {
             ('_POSIX_CLEANUP_AUTHORITY_ID', '_AUTHORITY_ID'),
             ('_POSIX_CLEANUP_AUTHORITY_FINGERPRINT', '_AUTHORITY_FINGERPRINT'),
         ),
-        postponed_annotations=True,
-    ),
-    'private_data_backup': SdkModuleFacade.with_compatibility_imports(
-        "Supply Coding's writer admission to the POSIX backup owner.",
-        (
-            (_PACKAGE_PRODUCT + '_coding_posix_private_archive', (
-                'CodingArchPrivateDataBackupOwner', 'CodingArchPrivateDataBackupReadSource',
-                'CodingArchPrivateDataBackupReceiptV1',
-            ), (
-                '_private_io', 'PackageProductPosixFencedRuntimeOwner',
-                'CodingPluginLifecycleStateLayout', 'PosixLocalWheelProductSessionOwner',
-                'require_coding_arch_backup_writer',
-            )),
-            (_PACKAGE_PRODUCT + '_coding_private_backup_records', (), (
-                ('backup_parent', '_backup_parent'),
-            )),
-        ),
-        postponed_annotations=True,
-    ),
-    'private_data_windows_backup': SdkModuleFacade.from_owner(
-        'Product-bound Windows candidate backup for the current Coding Arch shape.\n\n'
-        'This owner retains and verifies bytes. It grants no deletion, restore, expiry,\n'
-        'nor ordinary Session routing authority. An incomplete stage stays as debt.\n',
-        _PACKAGE_PRODUCT + '_coding_windows_private_archive',
-        ('CodingWindowsArchPrivateDataBackupOwner',),
-        compatibility_names=(
-            '_native_io', '_archive_io', 'CodingPluginLifecycleStateLayout',
-            'WindowsLocalWheelProductSessionOwner', 'CodingArchPrivateDataTargetSnapshotV1',
-            'CodingArchPrivateDataBackupReceiptV1', 'WindowsProductBackup',
-            'require_coding_arch_backup_writer',
-            '_ARCH_TARGET_ACCESS',
-        ),
-        postponed_annotations=True,
-    ),
-    'private_data_backup_expiry_journal': SdkModuleFacade.from_owner(
-        'Private confirmation and crash-recovery history for one Arch backup expiry.\n\nOnly the archive owner may perform filesystem effects. This journal records\nthe exact reviewed plan, original archive tree, rename checkpoint, and receipt.\n',
-        _PRIVATE_DATA_RECORDS,
-        (
-            'CodingArchPrivateDataBackupExpiryConfirmationV1',
-            'CodingArchPrivateDataBackupExpiryEventV1',
-            'CodingArchPrivateDataBackupExpiryJournal',
-            'CodingArchPrivateDataBackupExpiryReceiptV1',
-        ),
-        compatibility_names=(
-            'CodingArchPrivateDataBackupExpiryPlanV1',
-            'CodingArchPrivateDataTargetSnapshotV1',
-        ),
-        postponed_annotations=True,
-    ),
-    'private_data_restore_confirmation': SdkModuleFacade.from_owner(
-        'Durable confirmation of one verified Coding Arch private-data restore.',
-        _PRIVATE_DATA_RECORDS,
-        (
-            'CodingArchPrivateDataRestoreConfirmationJournal',
-            'CodingArchPrivateDataRestoreConfirmationV1',
-        ),
-        postponed_annotations=True,
-    ),
-    'private_data_restore_journal': SdkModuleFacade.from_owner(
-        'Product-private start and completion evidence for Arch backup restoration.',
-        _PRIVATE_DATA_RECORDS,
-        (
-            'CodingArchPrivateDataRestoreEventV1',
-            'CodingArchPrivateDataRestoreJournal',
-            'PluginInstallationKeyV1',
-            'restore_id_for',
-        ),
-        exports=(
-            'CodingArchPrivateDataRestoreEventV1',
-            'CodingArchPrivateDataRestoreJournal',
-            'restore_id_for',
-        ),
-        postponed_annotations=True,
-    ),
-    'private_data_restore_records': SdkModuleFacade.from_owner(
-        'Platform-neutral plan and result records for Coding Arch backup restore.',
-        _PRIVATE_DATA_RECORDS,
-        ('CodingArchPrivateDataRestorePlanV1', 'CodingArchPrivateDataRestoreResultV1'),
         postponed_annotations=True,
     ),
     'product_worker_activation_history': SdkModuleFacade.from_owner(
@@ -373,16 +294,6 @@ PACKAGE_FACADES = {
         'Compatibility names for the shared Worker journal.\n\nWindows-private append-only custody for Product Worker receipts.\n',
         _WORKER_HISTORY + '_windows_record_journals',
         ('CodingWindowsWorkerReceiptJournal',),
-    ),
-    'private_data_windows_archive_snapshot': SdkModuleFacade.from_owner(
-        'Bounded metadata for one immutable Windows Arch backup archive.',
-        _PRIVATE_DATA_RECORDS, (
-            'CodingArchPrivateDataMemberV1',
-            'CodingArchPrivateDataTargetSnapshotV1',
-            'CodingWindowsArchBackupArchiveSnapshotV1',
-        ),
-        exports=('CodingWindowsArchBackupArchiveSnapshotV1',),
-        postponed_annotations=True,
     ),
     'product_worker_opt_in': SdkModuleFacade(
         docstring='Compatibility names for the shared Worker journal.\n\nDurable, default-dark Coding Product decisions for local Worker candidates.\n',

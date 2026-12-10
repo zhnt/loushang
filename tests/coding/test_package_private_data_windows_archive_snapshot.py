@@ -7,12 +7,12 @@ from dataclasses import replace
 from hashlib import sha256
 
 import pytest
-
 from loushang.coding.package.private_data_deletion_preview import (
     CodingArchPrivateDataMemberV1,
     CodingArchPrivateDataTargetSnapshotV1,
 )
-from loushang.coding.package.private_data_windows_archive_snapshot import (
+
+from loushang.harness.plugin_management._arch_private_data_records import (
     CodingWindowsArchBackupArchiveSnapshotV1,
 )
 

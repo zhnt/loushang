@@ -43,7 +43,6 @@ from loushang.harness.resources.packages._private_tree_posix import PrivatePosix
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
-from loushang.harness.sdk_surface import _restore_identity
 
 _private_io = PrivatePosixTreeIO("Coding Arch", _MAX_READ_BYTES)
 
@@ -91,9 +90,6 @@ class _ArchPrivateBackupStorage(
     _prepare_tree = staticmethod(_prepare_private_tree)
     _read_source = CodingArchPrivateDataBackupReadSource
 
-_restore_identity(
-    CodingArchPrivateDataBackupReadSource, __name__, "loushang.coding.package_private_data_backup", set()
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,8 +98,3 @@ class CodingArchPrivateDataBackupOwner(_ArchPrivateBackupStorage):
     product: PosixLocalWheelProductSessionOwner
 
     _require_writer = staticmethod(require_coding_arch_backup_writer)
-
-
-_restore_identity(
-    CodingArchPrivateDataBackupOwner, __name__, "loushang.coding.package_private_data_backup", set()
-)

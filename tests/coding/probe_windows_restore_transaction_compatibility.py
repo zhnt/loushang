@@ -44,7 +44,8 @@ def _observe(case, root, monkeypatch):
     from loushang.coding.package.private_data_deletion_preview import (
         CodingArchPrivateDataTargetSnapshotV1,
     )
-    from loushang.coding.package.private_data_restore_records import (
+
+    from loushang.harness.plugin_management._arch_private_data_records import (
         CodingArchPrivateDataRestorePlanV1,
     )
     from loushang.harness.plugin_management.records import PluginInstallationKeyV1

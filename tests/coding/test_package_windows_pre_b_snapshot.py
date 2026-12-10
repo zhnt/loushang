@@ -25,7 +25,6 @@ from time import monotonic
 from unittest.mock import patch
 
 import loushang.coding.package.legacy_windows_receipt as windows_receipt_module
-import loushang.coding.package.private_data_windows_backup as windows_backup_module
 import loushang.coding.package.product_backup_types as backup_types_module
 import pytest
 from loushang.coding.package.cutover_backup import inspect_coding_package_cutover_backup
@@ -65,9 +64,6 @@ from loushang.coding.package.private_data_backup_expiry_records import (
     CodingArchPrivateDataBackupExpiryConfirmationV1,
 )
 from loushang.coding.package.private_data_backup_records import backup_id, backup_parent
-from loushang.coding.package.private_data_windows_backup import (
-    CodingWindowsArchPrivateDataBackupOwner,
-)
 from loushang.coding.package.private_data_windows_confirmation import (
     CodingWindowsArchPrivateDataConfirmationOwner,
 )
@@ -177,6 +173,7 @@ from loushang.coding.package.product_worker_windows_supervisor_journal import (
     open_coding_windows_product_worker_supervisor_journal,
 )
 
+import loushang.harness.package_product._coding_windows_private_archive as windows_backup_module
 import loushang.harness.plugin_management._installation_root_windows as windows_root_lineage
 import loushang.harness.plugin_management._private_data_backup_windows as windows_archive_action
 import loushang.harness.plugin_management._private_data_expiry_windows as windows_expiry_action
@@ -241,6 +238,9 @@ from loushang.harness.package_product._coding_package_layout import (
 from loushang.harness.package_product._coding_wheel_sources import (
     CodingExternalWorkerWheelError,
     CodingWindowsExternalWorkerWheelCatalog,
+)
+from loushang.harness.package_product._coding_windows_private_archive import (
+    CodingWindowsArchPrivateDataBackupOwner,
 )
 from loushang.harness.package_product._coding_windows_worker_retirement import (
     _recovery_program,

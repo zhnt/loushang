@@ -414,9 +414,6 @@ for _legacy_name, _values in {
         CodingArchPrivateDataMemberV1,
         CodingArchPrivateDataTargetSnapshotV1,
     ),
-    "private_data_windows_archive_snapshot": (
-        CodingWindowsArchBackupArchiveSnapshotV1,
-    ),
     "private_data_backup_records": (
         CodingArchPrivateDataBackupReceiptV1,
         backup_id,
@@ -427,29 +424,12 @@ for _legacy_name, _values in {
         _deletion_tombstone_name,
         _deletion_receipt_id,
     ),
-    "private_data_restore_records": (
-        CodingArchPrivateDataRestorePlanV1,
-        CodingArchPrivateDataRestoreResultV1,
-    ),
-    "private_data_restore_journal": (
-        CodingArchPrivateDataRestoreEventV1,
-        restore_id_for,
-        CodingArchPrivateDataRestoreJournal,
-    ),
-    "private_data_restore_confirmation": (
-        CodingArchPrivateDataRestoreConfirmationV1,
-        CodingArchPrivateDataRestoreConfirmationJournal,
-    ),
     "private_data_backup_expiry_records": (
         CodingArchPrivateDataBackupExpiryPlanV1,
         CodingArchPrivateDataBackupExpiryConfirmationV1,
         CodingArchPrivateDataBackupExpiryReceiptV1,
         require_expiry_plan_installation,
         _expiry_tombstone_name,
-    ),
-    "private_data_backup_expiry_journal": (
-        CodingArchPrivateDataBackupExpiryEventV1,
-        CodingArchPrivateDataBackupExpiryJournal,
     ),
     "private_data_windows_restore_journal": (CodingWindowsArchRestorePublicationV1,),
     "private_data_windows_backup_expiry_journal": (

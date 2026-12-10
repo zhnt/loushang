@@ -67,7 +67,8 @@ def _observe(case, base, monkeypatch):
     from loushang.coding.package.private_data_deletion_preview import (
         CodingArchPrivateDataTargetSnapshotV1 as Snapshot,
     )
-    from loushang.coding.package.private_data_windows_archive_snapshot import (
+
+    from loushang.harness.plugin_management._arch_private_data_records import (
         CodingWindowsArchBackupArchiveSnapshotV1 as Archive,
     )
     from loushang.harness.plugin_management.records import PluginInstallationKeyV1
