@@ -594,11 +594,3 @@ class CodingWorkerOptInSemanticBaseV2(_OptInBaseMethods):
     _decision_type = CodingWorkerOptInDecisionV1
     _error_type = CodingWorkerOptInJournalError
     _replay_type = CodingWorkerOptInReplayV2
-
-
-retain_history_value_identity(
-    __name__,
-    "product_worker_opt_in_base_v2",
-    CodingWorkerOptInReplayV2,
-    CodingWorkerOptInSemanticBaseV2,
-)

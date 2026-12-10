@@ -9,9 +9,6 @@ import pytest
 from loushang.coding.package.product_worker_history_deletion_v2 import (
     CodingWorkerV2DeletionLedger,
 )
-from loushang.coding.package.product_worker_history_prepared_v2 import (
-    CodingWorkerPreparedProductCutoverV2,
-)
 from loushang.coding.package.product_worker_history_read_v2 import (
     CodingWorkerV2ReadError,
     read_coding_worker_v2_retained_history,
@@ -37,6 +34,9 @@ from loushang.harness.worker._segmented_history import (
     seal_coding_worker_active_segment,
 )
 from loushang.harness.worker.history._opt_in import opt_in_line
+from loushang.harness.worker.history._prepared import (
+    CodingWorkerPreparedProductCutoverV2,
+)
 from loushang.harness.worker.history._v2_names import (
     DELETION_LEDGER_NAME,
     PRODUCT_OWNER_INDEX_NAME,

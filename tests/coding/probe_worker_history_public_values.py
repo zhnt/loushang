@@ -20,13 +20,13 @@ from loushang.coding.package.product_worker_history_checkpoint import (
 from loushang.coding.package.product_worker_history_stream_snapshot import (
     CodingWorkerHistoryStreamSnapshotV1,
 )
-from loushang.coding.package.product_worker_supervisor_base_v2 import (
-    CodingWorkerSupervisorKeyBaseV2,
-    CodingWorkerSupervisorSemanticBaseV2,
-)
 
 from loushang.harness.worker.history._activation import (
     CodingProductWorkerRetainedAttemptV1,
+)
+from loushang.harness.worker.history._supervisor import (
+    CodingWorkerSupervisorKeyBaseV2,
+    CodingWorkerSupervisorSemanticBaseV2,
 )
 
 _FIXTURE = Path(__file__).with_name("fixtures") / "worker_history_public_values_v1.json"
@@ -40,18 +40,33 @@ _RETIRED_HISTORY_MODULES = {
     "loushang.coding.package_product_worker_activation_state_journal": "loushang.harness.worker.history._activation_store",
     "loushang.coding.package_product_worker_start_gate_journal": "loushang.harness.worker.history._start_gate",
     "loushang.coding.package_product_worker_policy": "loushang.harness.worker.product_facts",
+    "loushang.coding.package_product_worker_history_prepared_v2": "loushang.harness.worker.history._prepared",
+    "loushang.coding.package_product_worker_opt_in_base_v2": "loushang.harness.worker.history._opt_in",
+    "loushang.coding.package_product_worker_receipt_base_v2": "loushang.harness.worker.history._receipts",
+    "loushang.coding.package_product_worker_start_gate_base_v2": "loushang.harness.worker.history._start_gate",
+    "loushang.coding.package_product_worker_supervisor_base_v2": "loushang.harness.worker.history._supervisor",
 }
 
 
-def _history_value_module(module: str) -> str:
+def _history_value_module(module: str, name: str | None = None) -> str:
+    if (
+        module == "loushang.coding.package_product_worker_history_prepared_v2"
+        and name in {"CodingWorkerV2PreparationIntent", "CodingWorkerV2PreparationError"}
+    ):
+        return "loushang.harness.worker.history._preparation"
     return _RETIRED_HISTORY_MODULES.get(module, module)
+
+
+def _current_observed_type(fqn: str) -> str:
+    module, separator, name = fqn.rpartition(".")
+    return _history_value_module(module, name) + separator + name
 
 
 class _FrozenObservationReader(pickle.Unpickler):
     """Read inert test observations with the current class identities."""
 
     def find_class(self, module, name):
-        return super().find_class(_history_value_module(module), name)
+        return super().find_class(_history_value_module(module, name), name)
 
 
 @pytest.fixture(scope="module")
@@ -113,7 +128,8 @@ def samples(observations):
         if recipe is None:
             if name.startswith("composite_"):
                 cls = getattr(
-                    importlib.import_module(_history_value_module(observation["module"])), observation["name"]
+                    importlib.import_module(_history_value_module(observation["module"], observation["name"])),
+                    observation["name"],
                 )
                 if observation["bytes"] is not None:
                     result[name] = cls.from_bytes(bytes.fromhex(observation["bytes"]))
@@ -124,7 +140,8 @@ def samples(observations):
                     result[name] = dataclasses.replace(value)
             continue
         cls = getattr(
-            importlib.import_module(_history_value_module(observation["module"])), observation["name"]
+            importlib.import_module(_history_value_module(observation["module"], observation["name"])),
+            observation["name"],
         )
         if recipe["mode"] == "record":
             value = cls.from_dict(observation["dict"])
@@ -168,7 +185,7 @@ def test_original_public_value_contract(name, samples, observations):
     value = samples[name]
     expected = observations["values"][name]
     cls = type(value)
-    assert cls.__module__ == _history_value_module(expected["module"])
+    assert cls.__module__ == _history_value_module(expected["module"], expected["name"])
     assert cls.__name__ == expected["name"]
     assert str(inspect.signature(cls)) == expected["signature"]
     assert cls.__annotations__ == expected["annotations"]
@@ -204,7 +221,10 @@ def test_original_public_value_contract(name, samples, observations):
         if retired_module is not None:
             with pytest.raises(ModuleNotFoundError) as removed:
                 pickle.loads(bytes.fromhex(raw))
-            assert removed.value.name == retired_module
+            assert removed.value.name in {retired_module, *_RETIRED_HISTORY_MODULES}
+            loaded = _FrozenObservationReader(BytesIO(bytes.fromhex(raw))).load()
+            assert type(loaded) is cls
+            assert loaded == value
         else:
             try:
                 loaded = pickle.loads(bytes.fromhex(raw))
@@ -335,6 +355,9 @@ def test_original_record_admission_and_first_error(cls, incoming, expected):
                 "frozen": frozen,
             }
         }
+    expected = copy.deepcopy(expected)
+    if "value" in expected:
+        expected["value"]["public_type"] = _current_observed_type(expected["value"]["public_type"])
     assert json.loads(json.dumps(actual)) == expected
     assert incoming == before
 
@@ -423,7 +446,7 @@ def _base_wire_parameters():
         for spec in json.loads(_FIXTURE.with_name(name).read_text())["values"].values():
             if "wire" not in spec:
                 continue
-            cls = getattr(importlib.import_module(_history_value_module(spec["module"])), spec["name"])
+            cls = getattr(importlib.import_module(_history_value_module(spec["module"], spec["name"])), spec["name"])
             cases = dict(_base_wire_cases(spec["wire"]))
             assert set(cases) == set(spec["outcomes"])
             for label, raw in cases.items():
@@ -434,6 +457,8 @@ def _base_wire_parameters():
 
 @pytest.mark.parametrize("cls,raw,expected", list(_base_wire_parameters()))
 def test_original_base_wire_admission_and_error_order(cls, raw, expected):
+    if "type" in expected:
+        expected = {**expected, "type": _current_observed_type(expected["type"])}
     assert _base_wire_observation(cls, raw) == expected
 
 

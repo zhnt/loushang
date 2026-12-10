@@ -29,7 +29,6 @@ from ._base_codec import (
     _record_tuple_field,
     _unchanged,
     history_record,
-    retain_history_value_identity,
     wire_history_record,
 )
 
@@ -431,12 +430,3 @@ class CodingWorkerSupervisorSemanticBaseV2(_SupervisorBaseMethods):
 
     _key_type = CodingWorkerSupervisorKeyBaseV2
     _replay_type = CodingWorkerSupervisorReplayV2
-
-
-retain_history_value_identity(
-    __name__,
-    "product_worker_supervisor_base_v2",
-    CodingWorkerSupervisorKeyBaseV2,
-    CodingWorkerSupervisorReplayV2,
-    CodingWorkerSupervisorSemanticBaseV2,
-)

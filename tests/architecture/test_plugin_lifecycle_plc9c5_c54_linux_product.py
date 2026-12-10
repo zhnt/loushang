@@ -36,19 +36,9 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     CODING_ROOT / 'resume/continuation.py': {
         "loushang.harness.worker.activation_state_journal"
     },
-    CODING_ROOT / "package/product_worker_history_prepared_v2.py": {
-        "loushang.harness.worker.history._cutover",
-        "loushang.harness.worker.history._no_effect",
-        "loushang.harness.worker.history._preparation",
-        "loushang.harness.worker.history._prepared",
-    },
     CODING_ROOT / "package/product_worker_start_gate.py": {
         "loushang.harness.worker.contracts",
         "loushang.harness.worker.product_activation",
-    },
-    CODING_ROOT / "package/product_worker_supervisor_base_v2.py": {
-        "loushang.harness.worker.history._supervisor",
-        "loushang.harness.worker.journal",
     },
     CODING_ROOT / "package/product_worker_start_gate_recovery.py": {
         "loushang.harness.worker.history._receipts",
@@ -88,15 +78,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.history._opt_in",
         "loushang.harness.worker.history._opt_in_store",
         "loushang.harness.worker.product_facts",
-    },
-    CODING_ROOT / "package/product_worker_opt_in_base_v2.py": {
-        "loushang.harness.worker.history._opt_in",
-    },
-    CODING_ROOT / "package/product_worker_receipt_base_v2.py": {
-        "loushang.harness.worker.history._receipts",
-    },
-    CODING_ROOT / "package/product_worker_start_gate_base_v2.py": {
-        "loushang.harness.worker.history._start_gate",
     },
     CODING_ROOT / "package/product_worker_ordinary_error.py": {
         "loushang.harness.worker.contracts",

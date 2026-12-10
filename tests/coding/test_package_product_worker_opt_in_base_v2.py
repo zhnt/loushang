@@ -26,16 +26,17 @@ from loushang.coding.package.product_worker_opt_in import (
     CodingWorkerOptInDecisionV1,
     CodingWorkerOptInJournalError,
 )
-from loushang.coding.package.product_worker_opt_in_base_v2 import (
-    CodingWorkerOptInSemanticBaseV2,
-)
 
 from loushang.harness.worker._segmented_history import (
     CodingWorkerSealedSegmentV1,
     CodingWorkerSegmentedHistoryV1,
     CodingWorkerSegmentManifestV1,
 )
-from loushang.harness.worker.history._opt_in import fold_opt_in_events, opt_in_line
+from loushang.harness.worker.history._opt_in import (
+    CodingWorkerOptInSemanticBaseV2,
+    fold_opt_in_events,
+    opt_in_line,
+)
 from loushang.harness.worker.product_facts import CodingWorkerOptInV1
 
 
