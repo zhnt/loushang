@@ -1,5 +1,19 @@
 # COD-RESP-GOAL-002 执行记录
 
+## 普通屏与恢复历史屏控制器绑定
+
+Hosted 之外的普通终端和恢复历史屏现调用 HarnessTUI 的同一屏幕控制器
+绑定。HarnessTUI 在创建控制器时接入当前屏幕的命令记录。Coding 保留
+控制器工厂、环境和呈现策略。恢复屏仍在首次激活后构建实时宿主。
+
+迁移前屏幕行为 18 项通过。候选 `9b7f7e616` 的定向 mypy 和 Ruff 通过，
+迁后屏幕与架构组合继续验证。此前远端因普通终端完整装配改变而失败的
+架构断言已修正。定向组合 50 项通过，远端 `c071a0021` 的
+HarnessTUI 和 AppHost 均通过。
+
+本轮 Coding 减 4 行，HarnessTUI 增 19 行，全仓生产 Python 净增 15 行。
+候选 Coding 归属 15,464 行，较 main 减 1,463 行，距目标 5,464 行。
+
 ## Worker 两平台回执准备
 
 普通 Session 启动的 Worker 配置向 Harness Package Product 提供同一个
