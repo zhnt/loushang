@@ -1,5 +1,21 @@
 # COD-RESP-GOAL-002 执行记录
 
+## 组合候选远端验证与生产成本
+
+组合候选 `f9756f207` 的[独立 Quality](https://github.com/zhnt/loushang/actions/runs/48630883913)
+通过，包括 HarnessTUI、AppHost Windows 原生、Windows 平台验证和
+macOS 恢复。工具包释放收敛后的 `2e4b5c7bc` 已单独派发
+[同一路线](https://github.com/zhnt/loushang/actions/runs/48633354535)。
+
+本地终端组合曾在测试进程存活期间切入新的屏幕绑定，引发新旧模块
+混载。最终屏幕候选的定向组合通过 61 项。对照受影响文件的固定源码
+复跑另通过 33 项。完整终端组合从固定源码重新执行。
+
+以 `a03707f53` 为基线，`2e4b5c7bc` 的生产 Python 变化为 Coding
+−1,479、Harness +43、HarnessTUI +336、AppHost +10、HarnessWork +11，
+全仓净减 1,079 行。Coding 目录内 14,673 行，目录外归属 775 行。
+原判定口径和完整 P1–P4 验收仍适用。
+
 ## Arch 与 LSP 工具包释放错误
 
 两种现有产品工具包沿 Harness Session 的注册、发布和释放路径执行。
