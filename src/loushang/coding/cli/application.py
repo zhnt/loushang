@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import os
-import platform
-import sys
 from collections.abc import Callable, Mapping
 from dataclasses import replace as replace
 from functools import partial
@@ -113,7 +111,6 @@ from loushang.harness.cli._coding_plugin_management import (
 )
 from loushang.harness.cli.agent_args import (
     build_agent_cli_tool_registry,
-    configure_agent_cli_worker_query,
 )
 from loushang.harness.cli.agent_args import (
     copy_agent_cli_tool_registry as copy_agent_cli_tool_registry,
@@ -245,20 +242,6 @@ def default_runtime_builder(
     approval_resolver: InteractiveApprovalResolver | None = None,
     tool_policy_evaluator: object | None = None,
 ):
-    def configure_worker(
-        plugin_id: str, options: dict[str, object], delegated: bool,
-    ) -> None:
-        configure_agent_cli_worker_query(
-            args, options, plugin_id=plugin_id,
-            delegated=delegated, composition_set="coding-standard",
-            tool_name=CODING_WORKER_QUERY_TOOL_NAME, platform=sys.platform,
-            architecture=platform.machine,
-            invalid_selection=(
-                "Worker query requires a persisted Linux or Windows x86-64 Coding "
-                "standard print or text Session with Tools enabled"
-            ),
-        )
-
     return build_agent_cli_runtime(
         args=args, cwd=cwd, session_dir=session_dir, services=services,
         tool_registry=tool_registry, approval_resolver=approval_resolver,
@@ -271,7 +254,12 @@ def default_runtime_builder(
         create_services=_create_agent_session_services,
         build_runtime=create_agent_session_runtime_with_product_policy,
         select_composition=resolve_cli_composition_choice,
-        configure_worker=configure_worker,
+        worker_composition="coding-standard",
+        worker_tool_name=CODING_WORKER_QUERY_TOOL_NAME,
+        worker_invalid_selection=(
+            "Worker query requires a persisted Linux or Windows x86-64 Coding "
+            "standard print or text Session with Tools enabled"
+        ),
         load_resume_runtime=_load_cli_resume_runtime,
         resolve_composition=resolve_coding_composition_set,
         missing_resume_composition="Coding Resume composition is unavailable",

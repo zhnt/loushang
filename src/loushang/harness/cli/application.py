@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import inspect
 import json
+import platform
 import sys
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractContextManager, redirect_stderr
@@ -31,6 +32,7 @@ from loushang.harness.cli.agent_args import (
     agent_cli_bootstrap_args,
     agent_tool_selection,
     apply_agent_offline_mode,
+    configure_agent_cli_worker_query,
     copy_agent_cli_tool_registry,
     prepare_agent_cli_runtime_options,
     resolve_agent_cli_model_selection,
@@ -1566,7 +1568,9 @@ def build_agent_cli_runtime(
     create_services: Callable[..., object],
     build_runtime: Callable[..., RuntimeT],
     select_composition: Callable[[str | None, object], str],
-    configure_worker: Callable[[str, dict[str, object], bool], None],
+    worker_composition: str,
+    worker_tool_name: str,
+    worker_invalid_selection: str,
     load_resume_runtime: Callable[[], type[_ConfiguredSessionResumePlanning[Any, Any, _ResumeCompositionT, Any]]],
     resolve_composition: Callable[[str], _ResumeCompositionT],
     missing_resume_composition: str,
@@ -1600,7 +1604,12 @@ def build_agent_cli_runtime(
 
     worker_plugin = getattr(args, "worker_query_plugin", None)
     if worker_plugin is not None:
-        configure_worker(worker_plugin, options, profile is not None)
+        configure_agent_cli_worker_query(
+            args, options, plugin_id=worker_plugin, delegated=profile is not None,
+            composition_set=worker_composition, tool_name=worker_tool_name,
+            invalid_selection=worker_invalid_selection, platform=sys.platform,
+            architecture=platform.machine,
+        )
     if composition is not None:
         options["composition_set"] = resolve_composition(composition)
     if profile is not None:
