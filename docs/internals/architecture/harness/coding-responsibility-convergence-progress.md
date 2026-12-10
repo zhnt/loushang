@@ -1,5 +1,14 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Worker Query 工具构造
+
+Coding 的 Session 启动直接绑定 Harness 的 Worker Query 工具工厂。
+只有显式启用 Query Tool 的已选 Worker 路径才构造工具并载入消费方。
+旧构造函数和无调用方的私有回执、快照别名退出，原回执及恢复入口保留。
+迁前 Worker 与回执同组 17 项通过，迁后加延迟导入及 Linux 架构共
+41 项通过，定向 Ruff 和 mypy 通过。Coding 及生产 Python 各净减 11 行，
+Harness 行数持平。按既有归属口径候选合计 15,333 行，距上限差 5,333 行。
+
 ## Hosted Goal 启动与 Plugin 旧导入退役
 
 Calculator 与 Repository Goal 采用原 AppHost 启动操作的同一条路径。
