@@ -112,12 +112,13 @@ from loushang.coding.package.product_worker_query_consumer import (
     coding_worker_query_owner_authority,
 )
 from loushang.coding.package.product_worker_receipt import (
-    _WORKER_TRANSCRIPT_DISCOVERY as CodingWorkerTranscriptDiscoveryReader,
-)
-from loushang.coding.package.product_worker_receipt import (
+    _PAYLOAD_CUSTODY,
     CodingProductWorkerStartGate,
     CodingWorkerProductReceiptOwner,
     CodingWorkerReceiptError,
+)
+from loushang.coding.package.product_worker_receipt import (
+    _WORKER_TRANSCRIPT_DISCOVERY as CodingWorkerTranscriptDiscoveryReader,
 )
 from loushang.coding.package.product_worker_session_composition import (
     _CODING_BASE_POLICY,
@@ -232,7 +233,6 @@ from loushang.harness.package_product._worker_history_access import (
 )
 from loushang.harness.package_product._worker_payload_records import (
     _CODING_PAYLOAD_STORAGE,
-    _PAYLOAD_CUSTODY,
     CodingWorkerPayloadDebtPlanV1,
     CodingWorkerPayloadMaterializationError,
 )
