@@ -16,6 +16,7 @@ from loushang.coding.arch.tool import (
 from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
 from loushang.harness.session.tool_owner_binding import (
     DeferredToolRegistrationSlot,
+    ReservedToolPackDisposalError,
     SessionToolRegistrationPort,
     _ReservedToolPackOwner,
 )
@@ -33,13 +34,8 @@ class CodingArchToolRegistrationSlot(DeferredToolRegistrationSlot):
     label: ClassVar[str] = "Coding Arch Tool"
 
 
-class CodingArchToolOwnerError(RuntimeError):
+class CodingArchToolOwnerError(ReservedToolPackDisposalError):
     """Stable Product error for one exact Arch Tool owner generation."""
-
-    def __init__(self, message: str, *, code: str) -> None:
-        super().__init__(message)
-        self.code = code
-
 
 @dataclass(slots=True)
 class CodingArchToolOwner(_ReservedToolPackOwner):
@@ -53,12 +49,8 @@ class CodingArchToolOwner(_ReservedToolPackOwner):
     _requirement = CODING_ARCH_TOOL_RUNTIME_REQUIREMENT
     _label = "Coding Arch Tool"
     _generation_family = staticmethod(lambda: CodingArchToolOwner)
-    _disposal_error = staticmethod(
-        lambda: CodingArchToolOwnerError(
-            "Coding Arch Tool generation disposal remains incomplete.",
-            code="coding_arch_tool_generation_disposal_failed",
-        )
-    )
+    _disposal_error_type = CodingArchToolOwnerError
+    _disposal_error_code = "coding_arch_tool_generation_disposal_failed"
 
     def _tool_definitions(
         self, facets: CapabilityFacetSet

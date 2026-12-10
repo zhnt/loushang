@@ -690,6 +690,12 @@ class _WorkspaceToolPackOwner(_StandardPackOwner):
         return create_builtin_workspace_tool_definitions(self._tool_profile, options=options)
 
 
+class ReservedToolPackDisposalError(RuntimeError):
+    def __init__(self, message: str, *, code: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
 @dataclass(slots=True)
 class _ReservedToolPackOwner:
     """Validate and bind one reserved Tool pack using its Product's facts."""
@@ -706,8 +712,16 @@ class _ReservedToolPackOwner:
     _tool_names: ClassVar[tuple[str, ...]]
     _requirement: ClassVar[CapabilityRequirement]
     _label: ClassVar[str]
-    _disposal_error: ClassVar[Callable[[], Exception]]
+    _disposal_error_type: ClassVar[type[ReservedToolPackDisposalError]]
+    _disposal_error_code: ClassVar[str]
     _generation_family: ClassVar[Callable[[], object]]
+
+    @classmethod
+    def _disposal_error(cls) -> ReservedToolPackDisposalError:
+        return cls._disposal_error_type(
+            f"{cls._label} generation disposal remains incomplete.",
+            code=cls._disposal_error_code,
+        )
 
     def __post_init__(self) -> None:
         require_reserved_owner_admission(

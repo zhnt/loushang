@@ -19,6 +19,7 @@ from loushang.coding.lsp.tools import (
 from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
 from loushang.harness.session.tool_owner_binding import (
     DeferredToolRegistrationSlot,
+    ReservedToolPackDisposalError,
     SessionToolRegistrationPort,
     _ReservedToolPackOwner,
 )
@@ -36,13 +37,8 @@ class CodingLspToolRegistrationSlot(DeferredToolRegistrationSlot):
     label: ClassVar[str] = "Coding LSP Tool"
 
 
-class CodingLspToolOwnerError(RuntimeError):
+class CodingLspToolOwnerError(ReservedToolPackDisposalError):
     """Stable Product error for one exact LSP Tool owner generation."""
-
-    def __init__(self, message: str, *, code: str) -> None:
-        super().__init__(message)
-        self.code = code
-
 
 @dataclass(slots=True)
 class CodingLspToolOwner(_ReservedToolPackOwner):
@@ -56,12 +52,8 @@ class CodingLspToolOwner(_ReservedToolPackOwner):
     _requirement = CODING_LSP_TOOL_RUNTIME_REQUIREMENT
     _label = "Coding LSP Tool"
     _generation_family = staticmethod(lambda: CodingLspToolOwner)
-    _disposal_error = staticmethod(
-        lambda: CodingLspToolOwnerError(
-            "Coding LSP Tool generation disposal remains incomplete.",
-            code="coding_lsp_tool_generation_disposal_failed",
-        )
-    )
+    _disposal_error_type = CodingLspToolOwnerError
+    _disposal_error_code = "coding_lsp_tool_generation_disposal_failed"
 
     def _tool_definitions(
         self, facets: CapabilityFacetSet
