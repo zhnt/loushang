@@ -61,7 +61,6 @@ from loushang.coding.package.product_worker_registered_c5_settlement import (
     settle_coding_product_worker_registered_c5,
 )
 
-import loushang.coding.package.product_worker_receipt as receipt_journal_module
 import loushang.harness.package_product._linux_worker_history as history_proof_module
 import loushang.harness.package_product._linux_worker_native_release as native_release_custody_module
 import loushang.harness.package_product._linux_worker_recovery as gated_recovery_core
@@ -229,6 +228,7 @@ from loushang.harness.package_product._posix_worker_journals import (
     review_coding_product_worker_unmarked_payload_debt,
 )
 from loushang.harness.package_product._worker_history_access import (
+    _CodingReceiptHistory,
     open_coding_product_worker_activation_state_store,
 )
 from loushang.harness.package_product._worker_payload_records import (
@@ -361,6 +361,7 @@ from loushang.harness.worker.gated_start import (
     worker_native_group_status_after_restart,
 )
 from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
+from loushang.harness.worker.history._receipts import CodingWorkerReceiptRecordV1
 from loushang.harness.worker.hosting_adapter import (
     HostingManagedWorkerSessionAdapter,
     _map_worker_request,
@@ -6204,7 +6205,7 @@ def test_explicit_worker_public_coding_session_reaches_installed_product(
             issue_sequence=len(retained_receipts) + 1,
             issue_nonce="unmatched-opt-in-history",
         )
-        orphan_record = receipt_journal_module.CodingWorkerReceiptRecordV1.create(
+        orphan_record = CodingWorkerReceiptRecordV1.create(
             journal_revision=orphan_receipt.issue_sequence,
             scope_id=product.policy.project_scope_id,
             opt_in_decision_digest="f" * 64,
@@ -6212,7 +6213,7 @@ def test_explicit_worker_public_coding_session_reaches_installed_product(
         )
         with monkeypatch.context() as orphaned_receipt_history:
             orphaned_receipt_history.setattr(
-                receipt_journal_module._CodingReceiptHistory,
+                _CodingReceiptHistory,
                 "read_records",
                 lambda _journal, **_kwargs: (*retained_receipts, orphan_record),
             )
@@ -8508,7 +8509,7 @@ def test_explicit_worker_wheel_reaches_real_product_transaction(
                 receipt = receipt_owner.issue()
                 if shape == "valid":
                     monkeypatch.setattr(
-                        receipt_journal_module._CodingReceiptHistory,
+                        _CodingReceiptHistory,
                         "_max_history_records",
                         lambda self: 1,
                     )

@@ -7,17 +7,19 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
-import loushang.coding.package.product_worker_receipt as receipt_module
 from loushang.coding.package.product_worker_history_deletion_v2 import (
     CodingWorkerV2DeletionLedger,
 )
 from loushang.coding.package.product_worker_history_read_v2 import (
     read_coding_worker_v2_retained_history,
 )
+
 from loushang.coding.package.product_worker_receipt import (
     CodingWorkerProductReceiptOwner,
     CodingWorkerReceiptError,
+)
+from loushang.harness.package_product._worker_history_access import (
+    _CodingReceiptHistory,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -99,7 +101,7 @@ def test_receipt_v2_issue_and_retained_read_after_retired_deletion(
         PosixProductWorkerHistoryAccess,
     )
 
-    receipt_module._CodingReceiptHistory.__init__(
+    _CodingReceiptHistory.__init__(
         owner, tmp_path / (stem + ".jsonl"), access=PosixProductWorkerHistoryAccess(product)
     )
     owner._derive = lambda _opt_in: policy  # type: ignore[method-assign]
@@ -108,7 +110,7 @@ def test_receipt_v2_issue_and_retained_read_after_retired_deletion(
     assert first is not None and first.issue_sequence == 2
     assert owner.issue() == first
     decision.decision_digest = "b" * 64
-    monkeypatch.setattr(receipt_module._CodingReceiptHistory, "_max_history_records", lambda self: 1)
+    monkeypatch.setattr(_CodingReceiptHistory, "_max_history_records", lambda self: 1)
     second = owner.issue()
     assert second is not None and second.issue_sequence == 3
     assert second.fingerprint != first.fingerprint

@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-from loushang.harness.package_product._coding_worker_windows_installed_backend import (
-    CodingWindowsWorkerInstalledBackendV1 as CodingWindowsWorkerInstalledBackendV1,
-)
 from loushang.harness.package_product._worker_product_authority import (
     _CodingWindowsWorkerReceiptCustody,
     bind_coding_windows_receipt_owner,
