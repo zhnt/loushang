@@ -66,6 +66,17 @@ Calculator、Repository Goal、Method 共 68 项原入口回归通过。尝试�
 累计候选较 `a03707f53` 的 Coding 减少 174 行，生产 Python 净减 49 行。
 候选归属 16,753 行，距 10,000 行尚有 6,753 行。
 
+## CLI 应用生命周期直接绑定
+
+Coding CLI 直接配置标准 Harness CLI 应用工厂，原 Harness 宿主将同一个
+生命周期与调用端口交给工厂，供普通和首屏入口共同使用。Coding 的
+`build_application` 转发闭包退出。冷启动单次交接及两个宿主架构守卫
+共 3 项通过，CLI 生产源定向类型检查通过。
+
+本片 Coding 与生产 Python 系统各净减 10 行。累计候选较主线 Coding
+减少 184 行，生产 Python 净减 59 行。候选归属 16,743 行，距目标
+尚有 6,743 行。
+
 ## Hosted Goal、命令宿主与 Worker 查询交付候选
 
 本轮以合并后的 `463c571b4` 为批次基线。已推送候选 `ffe5e82e2`
