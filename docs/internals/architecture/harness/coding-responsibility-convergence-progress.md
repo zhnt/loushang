@@ -23,6 +23,9 @@ Harness 的现有 Product Host 负责控制台从取参数到退出的完整流�
 异步路由合同共 10 项失败。版本入口需要在加载 Harness 前完成，
 异步路由仍需保留。`beb5c5bf3` 已回退该切片，其 20 行减量撤销。
 当前候选 Coding 归属 15,381 行，距目标 5,381 行。
+回退后，同一组 10 项冷启动合同全部通过。两份完整测试文件本地共
+62 项通过，另 3 项 Python 冷导入探针达到 60 秒时限；单独复跑待确认。
+回退后的源码树已提交[远端 Quality](https://github.com/zhnt/loushang/actions/runs/48646277460)。
 
 前序 `2e4b5c7bc` 的[独立 Quality](https://github.com/zhnt/loushang/actions/runs/48633354535)
 在 macOS 作业重跑后成功，覆盖该次运行的源码树。
