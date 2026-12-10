@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Generic, Protocol, TypeVar
+from typing import TYPE_CHECKING, Generic, Protocol, TypeVar
 
 from loushang.harness.capabilities.commands import (
     CommandRuntimeSource,
@@ -56,6 +56,7 @@ from loushang.harness.session.commands.catalog import (
 from loushang.harness.session.commands.execution import (
     StandardSessionCommandPorts,
     complete_standard_session_arguments,
+    execute_language_server_command,
     execute_standard_session_command_async,
 )
 from loushang.harness.session.commands.projection import (
@@ -66,6 +67,13 @@ from loushang.harness.session.diagnostics import (
     SessionDiagnosticsRuntime,
 )
 
+if TYPE_CHECKING:
+    from loushang.harness.session.commands.execution import (
+        _LanguageServerControl,
+        _LanguageServerStatusT,
+    )
+
+
 ResultT = TypeVar("ResultT")
 
 
@@ -75,6 +83,21 @@ class CommandExecutionResult:
 
     invocation_name: str
     result: object | None = None
+
+
+async def run_session_language_server_command(
+    runtime: _LanguageServerControl[_LanguageServerStatusT] | None,
+    args: str,
+    *,
+    command: str,
+    disabled_status: Callable[[], _LanguageServerStatusT],
+    disabled_message: str,
+) -> CommandExecutionResult:
+    payload = await execute_language_server_command(
+        runtime, args, command=command, disabled_status=disabled_status,
+        disabled_message=disabled_message,
+    )
+    return CommandExecutionResult(invocation_name=command, result=payload)
 
 
 class SessionCommandStorePort(Protocol):
