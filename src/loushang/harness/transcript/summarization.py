@@ -156,14 +156,6 @@ class SummaryResourceOperationDecorationProfile:
         object.__setattr__(self, "excluded_by", MappingProxyType(excluded_by))
 
 
-STANDARD_WORKSPACE_SUMMARY_RESOURCE_OPERATIONS = SummaryResourceOperationDecorationProfile(
-    tool_operations={"read": "read", "write": "modified", "edit": "modified"},
-    detail_keys={"read": "readFiles", "modified": "modifiedFiles"},
-    tags={entry.operation: entry.tag for entry in STANDARD_SUMMARY_RESOURCE_OPERATION_TAGS},
-    excluded_by={"read": ("modified",)},
-)
-
-
 def collect_summary_resource_operations(
     messages: Sequence[AgentMessage],
     *,
@@ -1545,6 +1537,14 @@ def _non_empty_string_mapping(
 
 def _is_aborted(signal: object | None) -> bool:
     return bool(signal is not None and getattr(signal, "aborted", False))
+
+
+STANDARD_WORKSPACE_SUMMARY_RESOURCE_OPERATIONS = SummaryResourceOperationDecorationProfile(
+    tool_operations={"read": "read", "write": "modified", "edit": "modified"},
+    detail_keys={"read": "readFiles", "modified": "modifiedFiles"},
+    tags={entry.operation: entry.tag for entry in STANDARD_SUMMARY_RESOURCE_OPERATION_TAGS},
+    excluded_by={"read": ("modified",)},
+)
 
 
 @dataclass(frozen=True, slots=True)
