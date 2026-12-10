@@ -51,27 +51,6 @@ PACKAGE_FACADES = {
             ('loushang.coding.package.product_worker_windows_receipt', (), ('_WINDOWS_PREPARATION',)),
         ),
     ),
-    'product_worker_opt_in': SdkModuleFacade(
-        docstring='Compatibility names for the shared Worker journal.\n\nDurable, default-dark Coding Product decisions for local Worker candidates.\n',
-        imports=(
-            (
-                'loushang.harness.worker.history._opt_in',
-                (
-                    'CodingWorkerOptInDecisionV1',
-                    'CodingWorkerOptInJournalError',
-                    'CodingWorkerOptInRetentionProjectionV1',
-                ),
-            ),
-            ('loushang.harness.worker.history._opt_in_store', ('CodingWorkerOptInJournal',)),
-            ('loushang.harness.worker.product_facts', ('CodingWorkerOptInV1',)),
-        ),
-        exports=(
-            'CodingWorkerOptInDecisionV1',
-            'CodingWorkerOptInJournal',
-            'CodingWorkerOptInJournalError',
-            'CodingWorkerOptInRetentionProjectionV1',
-        ),
-    ),
     'product_worker_payload': SdkModuleFacade.with_compatibility_imports(
         'Linux Product Worker payload preparation and offline recovery.',
         (

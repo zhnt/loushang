@@ -13,10 +13,10 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from loushang.coding.package.product_worker_opt_in import CodingWorkerOptInDecisionV1
 
 from loushang.coding.package import product_worker_receipt as posix
 from loushang.coding.package import product_worker_windows_receipt as windows
+from loushang.harness.worker.history._opt_in import CodingWorkerOptInDecisionV1
 from loushang.harness.worker.product_facts import CodingWorkerOptInV1
 
 EXPECTED = Path(__file__).parent / "fixtures" / "worker_kill_switch_v1.json.gz"

@@ -33,7 +33,6 @@ from ._base_codec import (
     _unchanged,
     history_journal_codec,
     history_record,
-    retain_history_value_identity,
     wire_history_record,
 )
 
@@ -572,14 +571,6 @@ class CodingWorkerOptInRetentionProjectionV1:
     operation_ids: tuple[str, ...]
     revision: int
 
-
-retain_history_value_identity(
-    __name__,
-    "product_worker_opt_in",
-    CodingWorkerOptInJournalError,
-    CodingWorkerOptInDecisionV1,
-    CodingWorkerOptInRetentionProjectionV1,
-)
 
 
 @history_record

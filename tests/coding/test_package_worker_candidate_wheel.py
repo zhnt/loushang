@@ -30,7 +30,6 @@ from unittest.mock import patch
 
 import loushang.coding.package.product_backup_types as backup_types_module
 import loushang.coding.package.product_worker_history_retention as history_retention_module
-import loushang.coding.package.product_worker_opt_in as opt_in_journal_module
 import loushang.coding.package.product_worker_payload as worker_payload_module
 import pytest
 from loushang.coding.package.product_worker_crash_c5_settlement import (
@@ -59,7 +58,6 @@ from loushang.coding.package.product_worker_native_release import (
     CodingLinuxWorkerReleaseCatalogReader,
     CodingWorkerNativeReleaseError,
 )
-from loushang.coding.package.product_worker_opt_in import CodingWorkerOptInJournal
 from loushang.coding.package.product_worker_payload import (
     _PAYLOAD_CUSTODY,
     CodingWorkerPayloadDebtPlanV1,
@@ -92,6 +90,7 @@ import loushang.harness.session.composition_evidence as composition_evidence_mod
 import loushang.harness.worker.history._activation_store as activation_state_journal_module
 import loushang.harness.worker.history._checkpoint_commands as checkpoint_commands_module
 import loushang.harness.worker.history._checkpoint_history as checkpoint_history_module
+import loushang.harness.worker.history._opt_in_store as opt_in_journal_module
 import loushang.harness.worker.history._retention as retention_owner
 import loushang.hosting.service_group as service_group_module
 from loushang.agent import Agent, synthetic_model_transport
@@ -363,6 +362,7 @@ from loushang.harness.worker.gated_start import (
     worker_native_group_absent_after_restart,
     worker_native_group_status_after_restart,
 )
+from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
 from loushang.harness.worker.hosting_adapter import (
     HostingManagedWorkerSessionAdapter,
     _map_worker_request,

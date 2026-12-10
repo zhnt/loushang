@@ -20,7 +20,6 @@ from loushang.harness.journal._rooted_io import RootedFile
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
 )
-from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.product_facts import CodingWorkerOptInV1
 
 from .._segmented_history import (
@@ -474,8 +473,3 @@ class CodingWorkerOptInJournal(
             projection_type=CodingWorkerOptInRetentionProjectionV1,
             error_type=CodingWorkerOptInJournalError,
         )
-
-
-_restore_identity(
-    CodingWorkerOptInJournal, __name__, "loushang.coding.package_product_worker_opt_in", set(),
-)

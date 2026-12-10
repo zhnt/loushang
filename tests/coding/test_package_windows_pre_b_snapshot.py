@@ -80,7 +80,6 @@ from loushang.coding.package.product_worker_native_approval import (
     CodingWorkerNativeApprovalError,
     CodingWorkerNativeReleaseApprovalV1,
 )
-from loushang.coding.package.product_worker_opt_in import CodingWorkerOptInJournalError
 from loushang.coding.package.product_worker_windows_activation_state_journal import (
     CodingWindowsWorkerActivationStateJournal,
 )
@@ -316,6 +315,7 @@ from loushang.harness.worker._native_profile_bridge import (
     _WindowsNativeContainmentSettlementWitness,
 )
 from loushang.harness.worker.facet_proxy import CapabilityWorkerFacetProxyError
+from loushang.harness.worker.history._opt_in import CodingWorkerOptInJournalError
 from loushang.harness.worker.history._windows_record_journals import (
     CodingWindowsWorkerOptInJournal,
     CodingWindowsWorkerReceiptJournal,

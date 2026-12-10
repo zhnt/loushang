@@ -33,9 +33,6 @@ from loushang.coding.package.product_worker_installed_native import (
 from loushang.coding.package.product_worker_native_release import (
     CodingWorkerNativeReleaseError,
 )
-from loushang.coding.package.product_worker_opt_in import (
-    CodingWorkerOptInJournal,
-)
 
 from loushang.coding.package import product_worker_history_retention as code
 from loushang.coding.package.product_worker_receipt import (
@@ -73,7 +70,10 @@ from loushang.harness.worker.history._activation_store import (
     CodingProductWorkerActivationStateJournal,
 )
 from loushang.harness.worker.history._opt_in import opt_in_line
-from loushang.harness.worker.history._opt_in_store import OptInJournal
+from loushang.harness.worker.history._opt_in_store import (
+    CodingWorkerOptInJournal,
+    OptInJournal,
+)
 from loushang.harness.worker.history._receipts import receipt_line
 from loushang.harness.worker.history._snapshot_io import SnapshotHistory
 from loushang.harness.worker.product_activation import (
@@ -408,13 +408,12 @@ def observe(name, base, patch):
         if inject("snapshot-error"):
             fault()
         if inject("snapshot-mismatch"):
-            from loushang.coding.package.product_worker_opt_in import (
-                CodingWorkerOptInDecisionV1,
-            )
-
             from loushang.harness.worker._segmented_history import (
                 _head_bytes,
                 _head_name,
+            )
+            from loushang.harness.worker.history._opt_in import (
+                CodingWorkerOptInDecisionV1,
             )
 
             revoke = CodingWorkerOptInDecisionV1.create(
