@@ -1546,7 +1546,7 @@ class ResumeHistoryActions(Generic[_PreparedT, _HistoryT, _QueryT]):
         prepared = self._prepared
         if prepared is not None:
             session = prepared.session
-            if self._runtime.current_session is session:
+            if session is not None and self._runtime.current_session is session:
                 self._records = agent_session_history_records(
                     session.session_manager.get_active_entries(),
                 )

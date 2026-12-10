@@ -425,7 +425,7 @@ def test_mode_is_only_the_coding_tui_composition_root() -> None:
         assert token not in source
 
     for token in (
-        "build_agent_screen_action_host",
+        "binding.bind_controls(",
         "AgentScreenSessionBinding",
         "AgentTerminalApplication",
         "ScreenSurfaceManager",
