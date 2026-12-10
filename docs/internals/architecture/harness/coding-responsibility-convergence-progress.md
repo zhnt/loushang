@@ -1,5 +1,19 @@
 # COD-RESP-GOAL-002 执行记录
 
+## 终端启动与 Session 设置页
+
+终端启动直接调用 HarnessTUI 会话启动程序，产品只提供模型准备回调，
+撤除旧启动包装，Coding 与全仓生产 Python 各减 19 行。启动、异常和架构
+定向复测 6 项通过。
+
+HarnessTUI 设置工作流构造页面并绑定模型切换。Coding 原设置页退出，
+界面提供现有产品设置项和文案。迁前迁后行为对照各 19 项通过，另有
+3 项既有架构检查通过。此项 Coding 减 45、HarnessTUI 增 29，
+全仓生产 Python 净减 16 行。
+
+生产候选 `e10ad8872` 的 Coding 归属是 15,595 行，较 main 减 1,332 行，
+距目标 5,595 行。全仓生产 Python 较 main 减 1,117 行。
+
 ## Hosted LSP 命令工厂与 Plugin SDK 导入
 
 真实 Hosted 命令从 Session Execution 直接构造 AppHost 原命令适配器。
