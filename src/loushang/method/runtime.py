@@ -125,6 +125,14 @@ class MethodDomainRuntime:
         self._method_compiler = method_compiler or MethodCompiler()
         self._method_projector = method_projector or MethodProjector()
 
+    def discover_methods(self, workspace: Path) -> list[MethodDescriptor]:
+        return self._method_loader.discover_methods(workspace)
+
+    def compile_method(self, descriptor: MethodDescriptor) -> MethodPlan:
+        return self._method_compiler.compile(
+            descriptor, context=MethodContext(domain=self._profile.domain),
+        )
+
     def prepare_turn(
         self,
         request: MethodDomainRequest,
@@ -135,7 +143,7 @@ class MethodDomainRuntime:
         self,
         request: MethodDomainRequest,
     ) -> tuple[MethodDomainPreparedTurn, ...]:
-        return self._prepare_turns(request, self._method_loader.discover_methods)
+        return self._prepare_turns(request, self.discover_methods)
 
     def prepare_selected_turns(
         self, prompt: str, workspace: Path, selection: str | None,

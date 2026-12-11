@@ -61,7 +61,7 @@ from loushang.coding.diagnostics.profile import (
     format_coding_runtime_identity_text,
 )
 from loushang.coding.domain import (
-    CodingDomainApp,
+    CODING_METHOD_DOMAIN_PROFILE,
 )
 from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
 from loushang.coding.package.worker_tool_identity import (
@@ -155,11 +155,9 @@ from loushang.harnesswork.cli import (
     prepare_method_work_cli_input,
     run_cli_work_log_inspection,
 )
-from loushang.method import (
-    MethodCompiler,
-    MethodContext,
-    MethodLoader,
-)
+from loushang.method import MethodDomainRuntime
+
+_METHOD_DOMAIN = MethodDomainRuntime(profile=CODING_METHOD_DOMAIN_PROFILE)
 
 
 def build_default_services(project_root: Path) -> BootstrapServices:
@@ -322,10 +320,8 @@ async def run_cli(
         format_runtime_identity=format_coding_runtime_identity_text,
         validated_operation=partial(run_cli_work_log_inspection, format_error=_format_cli_error),
         source_resolver=coding_diagnostic_source,
-        discover_methods=lambda cwd: _coding_method_loader().discover_methods(cwd),
-        compile_method=lambda method: MethodCompiler().compile(
-            method, context=MethodContext(domain="coding")
-        ),
+        discover_methods=_METHOD_DOMAIN.discover_methods,
+        compile_method=_METHOD_DOMAIN.compile_method,
         services=services,
         pre_session_bootstrap=partial(
             run_agent_cli_continuity_bootstrap,
@@ -394,14 +390,10 @@ def _format_method_cli_error(error: BaseException) -> str:
 
 _prepare_coding_host_input = partial(
     prepare_method_work_cli_input,
-    make_domain=lambda cwd: CodingDomainApp(cwd=cwd, method_loader=_coding_method_loader()),
+    make_domain=lambda _: _METHOD_DOMAIN,
     format_error=_format_cli_error,
     format_preparation_error=_format_method_cli_error,
 )
-
-
-def _coding_method_loader() -> MethodLoader:
-    return MethodLoader()
 
 
 def _help_text(extension_flags: Mapping[str, object] | None = None) -> str:
