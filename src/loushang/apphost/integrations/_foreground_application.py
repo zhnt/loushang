@@ -184,6 +184,18 @@ _LaunchScopeT = TypeVar("_LaunchScopeT", bound="CanonicalTranscriptScope")
 _ForegroundCatalogCo = TypeVar("_ForegroundCatalogCo", covariant=True)
 
 
+_GoalConfigurationT = TypeVar("_GoalConfigurationT", bound=_HostedScopedGoalConfig)
+_GoalConfigurationContra = TypeVar(
+    "_GoalConfigurationContra", bound=_HostedScopedGoalConfig, contravariant=True,
+)
+
+
+class _HostedGoalSetupFactory(Protocol[_GoalConfigurationContra]):
+    def __call__(
+        self, config: _GoalConfigurationContra, /, *, repository: RepositoryGoalProfile | None,
+    ) -> _HostedGoalSetup: ...
+
+
 class _ForegroundTranscriptCatalogFactory(Protocol[_CatalogScopeContra, _ForegroundCatalogCo]):
     def __call__(
         self, scopes: tuple[_CatalogScopeContra, ...], /, *, owned_transcripts: bool,
@@ -310,11 +322,11 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
         self,
         launch: _ScopedForegroundLaunch[_LaunchScopeT],
         *,
-        config: _HostedScopedGoalConfig,
-        config_type: type[_HostedScopedGoalConfig],
-        prepare_repository: Callable[..., RepositoryGoalProfile] | None = None,
+        config: _GoalConfigurationT,
+        config_type: type[_GoalConfigurationT],
+        prepare_repository: Callable[[_GoalConfigurationT, _ScopedForegroundLaunch[_LaunchScopeT]], RepositoryGoalProfile] | None = None,
         invalid_request: str,
-        prepare: Callable[..., _HostedGoalSetup],
+        prepare: _HostedGoalSetupFactory[_GoalConfigurationT],
         execution: _ExecutionFactory,
         model: Model | ModelSelection | None,
         execution_profile: SessionGoalExecutionProfile,
