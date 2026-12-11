@@ -230,7 +230,7 @@ legacy/canary/smoke 命名都不能作为死代码证明。旧状态拒绝、真
 | 子 Session | [AgentSessionSubagentFactory](../../../../src/loushang/harness/session/subagent.py)，Coding factory 委托 | 保留角色、工具选择与 runtime 配置；不再造 child lifecycle |
 | 取消等待 | `harness.runtime.await_owned_task`，CH-01 已交付 | 直接使用；不同失败优先级的 Worker join 与原生 IO 收据仍分别保留 |
 | Goal controller / 逐批选择 / Work | 原 HarnessWork controller、batch planning、Session Work | 不再重构一个 Goal 调度器/执行器/队列；只处理本方案发现的后端/观察边界 |
-| 规划响应核验 | [Coding wrapper](../../../../src/loushang/coding/adapters/_goal_planning_response.py)已委托 Harness `response_proof` | 保留 Profile 错误适配；不再迁移同一算法 |
+| 规划响应核验 | [HarnessWork PlanningResponseProof](../../../../src/loushang/harnesswork/integrations/planning.py) 使用 Harness `response_proof` | 保留 Profile 错误适配；不再迁移同一算法 |
 | Method | [CodingDomainApp](../../../../src/loushang/coding/domain/app.py)继承原 MethodDomainRuntime | 保留 domain/guidance；不建立 HarnessMethod |
 | Prompt / Compaction / Diagnostics / Settings | 原 Harness capabilities/transcript/context/diagnostics/config | 保留内容、标签、路径和 Product copy；不是第二套实现 |
 | UI conversation / action / surfaces | 原 HarnessTUI | 保留最终 Product 绑定；不迁移成 Harness UI 核心 |
