@@ -11,9 +11,6 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-from loushang.coding.package.legacy_desired_evidence import (
-    CodingLegacyDesiredError,
-)
 from loushang.coding.package.legacy_installation_inventory import (
     _BUILTINS,
     _MAX_REMOVAL_BINDINGS,
@@ -58,6 +55,9 @@ from loushang.coding.package.product_runtime import (
 )
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_legacy_desired_evidence import (
+    CodingLegacyDesiredError,
+)
 from loushang.harness.package_product._coding_legacy_source_consumption import (
     CodingLegacyLocalInstallationError,
     bind_coding_legacy_product_replay,

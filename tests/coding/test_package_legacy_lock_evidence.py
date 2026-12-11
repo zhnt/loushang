@@ -8,12 +8,6 @@ from hashlib import sha256
 from pathlib import Path
 
 import pytest
-from loushang.coding.package.legacy_lock_evidence import (
-    CodingLegacyLockError,
-)
-from loushang.coding.package.legacy_operation_evidence import (
-    CodingLegacyOperationEvidenceError,
-)
 from loushang.coding.package.legacy_review import _LOCAL_REVIEWS
 from loushang.coding.package.legacy_snapshot_member import _snapshot_reader
 
@@ -21,6 +15,12 @@ from loushang.coding.package.product_runtime import (
     _SNAPSHOT_CUTOVER,
 )
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_legacy_lock_evidence import (
+    CodingLegacyLockError,
+)
+from loushang.harness.package_product._coding_legacy_operation_evidence import (
+    CodingLegacyOperationEvidenceError,
+)
 from loushang.harness.package_product._coding_package_layout import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
