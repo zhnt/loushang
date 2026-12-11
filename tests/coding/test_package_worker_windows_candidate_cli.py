@@ -25,6 +25,20 @@ def _candidate_application(product: object) -> SimpleNamespace:
     )
 
 
+def _bind_test_product(product: object, **overrides):
+    """Keep real command dispatch while supplying a test Product to the operator."""
+    operator_type = worker_candidate.NativeWorkerCandidateOperator
+    run = operator_type.run
+
+    def dispatch(operator, argv, *, actions, **kwargs):
+        return run(
+            operator, argv, actions=replace(actions, product_type=type(product), **overrides),
+            **kwargs,
+        )
+
+    return patch.object(operator_type, "run", dispatch)
+
+
 @pytest.mark.parametrize("windows_candidate", (True, False))
 def test_windows_worker_candidate_cli_requires_native_platform(
     tmp_path: Path,
@@ -56,9 +70,7 @@ def test_windows_worker_explicit_operator_command_needs_no_candidate_switch(
     with (
         patch.object(worker_candidate.platform, "machine", return_value="AMD64"),
         patch.object(cli, "resolve_coding_plugin_lifecycle_state_layout") as layout,
-        patch.object(
-            cli, "_ACTIONS", replace(cli._ACTIONS, product_type=type(product), execute=action)
-        ),
+        _bind_test_product(product, execute=action),
         patch.object(type(cli._FRESH_BOOTSTRAP), "open_installed_application", return_value=application),
     ):
         assert (
@@ -131,7 +143,7 @@ def test_windows_worker_update_reports_required_opt_in_revocation(
     with (
         patch.object(worker_candidate.platform, "machine", return_value="AMD64"),
         patch.object(cli, "resolve_coding_plugin_lifecycle_state_layout"),
-        patch.object(cli, "_ACTIONS", replace(cli._ACTIONS, product_type=type(product))),
+        _bind_test_product(product),
         patch.object(type(cli._FRESH_BOOTSTRAP), "open_installed_application", return_value=application),
         patch.object(_worker_product_authority, "CodingWindowsWorkerProductOptInOwner") as opt_in,
         patch.object(PackageLifecycleJournal, "request", return_value=None),
@@ -201,7 +213,7 @@ def test_windows_worker_release_install_checks_review_before_publishing(
     with (
         patch.object(worker_candidate.platform, "machine", return_value="AMD64"),
         patch.object(cli, "resolve_coding_plugin_lifecycle_state_layout"),
-        patch.object(cli, "_ACTIONS", replace(cli._ACTIONS, product_type=type(product))),
+        _bind_test_product(product),
         patch.object(type(cli._FRESH_BOOTSTRAP), "open_installed_application", return_value=application),
         patch.object(NativeWorkerReleaseInput, "read", return_value=wheel) as read,
         patch.object(CodingWindowsWorkerBackendMaterialReviewV1, "_inspect_material", return_value=material) as inspect,
@@ -239,9 +251,7 @@ def test_native_windows_worker_operator_accepts_command_without_candidate_switch
     action = Mock(return_value={"workerSelection": "checked"})
     with (
         patch.object(cli, "resolve_coding_plugin_lifecycle_state_layout") as layout,
-        patch.object(
-            cli, "_ACTIONS", replace(cli._ACTIONS, product_type=type(product), execute=action)
-        ),
+        _bind_test_product(product, execute=action),
         patch.object(type(cli._FRESH_BOOTSTRAP), "open_installed_application", return_value=application),
     ):
         assert (
