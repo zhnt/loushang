@@ -316,7 +316,10 @@ def test_close_status_accepts_non_tty_without_confirmation(monkeypatch):
     from loushang.coding.cli import lmux_command
 
     calls = []
-    monkeypatch.setattr(lmux_command, "execute", lambda args, **k: calls.append(args.action) or 0)
+    monkeypatch.setattr(
+        lmux_command.ManagedMuxCommand, "run_command",
+        lambda args, **streams: calls.append(args.action) or 0,
+    )
     assert lmux.main(["close-status", "--server", "a" * 64, "--operation", "b" * 32]) == 0
     assert calls == ["close-status"]
 
