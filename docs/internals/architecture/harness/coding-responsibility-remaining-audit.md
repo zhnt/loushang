@@ -18,6 +18,17 @@
 | Hosted | 1,457 | 153 | AppHost 已持有执行与发布，重点复核历史、配置和旧入口的实际消费者 |
 | Package | 670 | 49 | Harness 持有现有读写、原生恢复和修复，余量集中在 Product 绑定和导出 |
 
+## Resume 构造交接
+
+Embedded 与 Hosted Resume 通过原 continuation 进入同一个 Harness Session 候选构造入口。
+Harness 持有输入转接、Package 工厂借用、Writer admission、候选构造与失败清理。
+Coding 提供 composition 核验、产品工厂、平台选择及清理错误类型。原 Coding 私有构造转发退出。
+
+`14c26a28a` 较 `489ab7d4e` 的 Coding 减 41 行，Harness 增 25 行，生产 Python 净减 16 行。
+Coding 目录内 13,875 行，另计目录外归属 775 行，共 14,650 行，距离 10,000 行差 4,650 行。
+两版相同的 SDK 和启动回归各通过 21 项，覆盖 Worker 拒绝、原租约释放、原 Header、
+撤销 admission、清理失败后重试以及公开签名。两个生产文件的 mypy 和 Ruff 通过。
+
 ## 终端诊断报告与导出命令
 
 普通屏和原调试入口从同一 Harness 绑定获取状态与导出命令。Coding 注入产品身份、命令名和
@@ -2998,7 +3009,7 @@ API，不能把标签、语法或现状当成结论。
 | P1 Worker | history/Rooted/Windows基座、Supervisor、Storage/repair journal、A61 attempt与A69/A70 native custody | 普通Session Worker从选用/批准到停止、重开及资源结清的整体验收；不重开已共享的payload恢复 | 按实际policy/type绑定接原owner；原preview/intent/重验/清理/reopen/retry全闭合，原操作体退出，不把不同事实合并日志 |
 | P2启动/Plugin/Session | Construction、Catalog交接/refresh、Graph/Registration、owner publication/retirement、cleanup、A59 live resume均已在调用链 | 普通new/resume、initial/refresh、失败构造和关闭重试尚无统一完整职责验收 | 拆产品选择和中性操作；对照真实现有owner与完整替代源，删除厚Code回调，保未结清依赖和重试凭据 |
 | P3托管/Continuity/执行 | 标准Session控制桥、foreground host、Goal物理后端、payload custody已有接入 | 严格Catalog/恢复准入、Continuity导入及Goal scope仍混合；A75 prepared及A106/A116已共享寿命不重开 | 严格读不能用摘要替换；不复制Goal/Method/Work执行引擎；KD003/KD011未因此实施 |
-| P4入口/存量 | managed/create/probe/stop和包/私有数据机制已实际复用；许多UI/配置入口已薄化 | CLI/SDK/UI、历史设置/状态/备份及公共导出未全部给最终保留/退出结果 | 每个退出需支持与消费者证据；canary/legacy/calculator名称不构成退出；最终逻辑Code归属与≤15K另审 |
+| P4入口/存量 | managed/create/probe/stop和包/私有数据机制已实际复用；许多UI/配置入口已薄化 | CLI/SDK/UI、历史设置/状态/备份及公共导出未全部给最终保留/退出结果 | 每个退出需支持与消费者证据；canary/legacy/calculator名称不构成退出；最终逻辑 Coding 归属与 ≤10,000 行另审 |
 
 仅以源码已用Core、若干场景green或局部成本下降，不足以把任一整波次标完成。
 本次不扩大门禁/平台、不重新运行无关套件，先前实际验证的原边界保持。
