@@ -33,24 +33,20 @@ def install() -> SdkModuleImports:
                 "loushang.harness.session.model_selection",
                 ("effective_reasoning_label", "reasoning_choices", "reasoning_description",
                  "select_reasoning_level"),
-                exports=("effective_reasoning_label", "reasoning_choices", "reasoning_description",
-                         "select_reasoning_level"),
             ),
             "loushang.coding.presentation.tui.model_selection": SdkModuleFacade(
                 "Compatibility entry point for terminal model selection.",
                 (
-                    ("loushang.harnesstui.selection.binding",
-                     (("select_session_model_preference", "select_available_model"),)),
                     ("loushang.harnesstui.selection.interaction",
                      (("ModelInteractionChooser", "ModelPaletteChooser"),)),
+                    ("loushang.harnesstui.selection.binding",
+                     (("select_session_model_preference", "select_available_model"),)),
                 ),
-                exports=("ModelPaletteChooser", "select_available_model"),
             ),
             "loushang.coding.presentation.tui.reasoning": SdkModuleFacade.from_owner(
                 "Compatibility imports for the shared terminal reasoning selector.",
                 "loushang.harnesstui.selection.binding",
                 ("bind_reasoning_selection", "build_reasoning_selector"),
-                exports=("bind_reasoning_selection", "build_reasoning_selector"),
             ),
             "loushang.coding.plugin_management_cli": SdkModuleFacade.with_compatibility_imports(
                 "Compatibility exports for Coding Plugin management bindings.",
