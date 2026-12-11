@@ -1661,7 +1661,7 @@ def test_cli_product_host_operations_are_shared_and_product_neutral() -> None:
     assert "async def run_agent_cli_application(" in application_source
     application_binding_factory = any(
         isinstance(node, ast.Attribute)
-        and node.attr == "standard"
+        and node.attr == "fenced"
         and isinstance(
             origin := node.value.value if isinstance(node.value, ast.Subscript) else node.value,
             ast.Name,
@@ -1680,7 +1680,7 @@ def test_cli_product_host_operations_are_shared_and_product_neutral() -> None:
     assert "record_package_source_policy_denial" in package_diagnostics_source
     assert "record_package_source_policy_denial" in package_lifecycle_source
     assert "state_ports=" not in coding_source
-    assert "management = package_routes.management" in application_source
+    assert "state_ports = prepare_fenced_agent_cli_state(" in application_source
     assert "AgentCliStatePreparationPorts[_FencedAgentArgsT].standard(" in application_source
     assert "on_policy_denied=record_cli_package_source_denial" in application_source
     assert "record_cli_package_source_denial" not in coding_source

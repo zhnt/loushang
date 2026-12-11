@@ -623,6 +623,25 @@ def bind_agent_cli_pre_runtime_operations(
     )
 
 
+def prepare_fenced_agent_cli_state(
+    *, build_services: Callable[[Path], object], build_registry: Callable[..., object],
+    package_routes: FencedPackageCliRoutes[_FencedCliLayoutT], workflow_runner: WorkflowCliRunner,
+    product_catalog_operation: Callable[[_FencedAgentArgsT], bool],
+) -> AgentCliStatePreparationPorts[_FencedAgentArgsT]:
+    """Bind standard CLI startup and Package operations around one management owner."""
+    management = package_routes.management
+    return AgentCliStatePreparationPorts[_FencedAgentArgsT].standard(
+        build_services=build_services,
+        product_catalog_operation=product_catalog_operation,
+        pre_runtime_operation=partial(
+            bind_agent_cli_pre_runtime_operations(package_routes), workflow_runner=workflow_runner,
+        ),
+        build_registry=build_registry,
+        build_plugin_management=partial(management.bind, read_only=False),
+        build_plugin_management_read=partial(management.bind, read_only=True),
+    )
+
+
 def prepare_agent_cli_registry(
     services: object,
     runtime_settings: WorkspaceToolRuntimeSettings,
@@ -964,6 +983,71 @@ class AgentCliApplicationBinding(Generic[AgentArgsT]):
 
     @classmethod
     def standard(
+        cls,
+        *,
+        parse_args: Callable[
+            [Sequence[str], TextIO, Mapping[str, object] | None, bool],
+            CliParseResult[AgentArgsT],
+        ],
+        launch_plan: Callable[[AgentArgsT], CliLaunchPlan],
+        state_ports: AgentCliStatePreparationPorts[AgentArgsT],
+        runtime_builder: Callable[..., object],
+        format_help: Callable[[Mapping[str, object]], str],
+        package_version: Callable[[], str],
+        runtime_identity: Callable[[Path], Mapping[str, object]],
+        format_runtime_identity: Callable[[Mapping[str, object]], str],
+        validated_operation: Callable[
+            [CliBootstrapContext[AgentArgsT]], CliMaybeAsync[int | None]
+        ],
+        source_resolver: ProblemSourceResolver,
+        discover_methods: Callable[[Path], Sequence[VisibleMethodT]],
+        compile_method: Callable[[VisibleMethodT], object],
+        run_host: Callable[
+            [CliSessionContext[AgentArgsT, AgentCliApplicationState[AgentArgsT], object, object]],
+            CliMaybeAsync[int],
+        ],
+        host_lifecycle: ProductHostLifecycle,
+        services: object | None,
+        pre_session_bootstrap: Callable[
+            [CliRuntimeContext[AgentArgsT, AgentCliApplicationState[AgentArgsT], object]],
+            CliMaybeAsync[CliPhaseResult[object] | None],
+        ],
+    ) -> AgentCliApplicationBinding[AgentArgsT]:
+        """Bind startup observation, standard Session operations and runtime disposal."""
+        return cls(
+            parse_args=parse_args,
+            launch_plan=launch_plan,
+            state_ports=state_ports,
+            runtime_builder=runtime_builder,
+            format_help=format_help,
+            package_version=package_version,
+            runtime_identity=runtime_identity,
+            format_runtime_identity=format_runtime_identity,
+            validated_operation=validated_operation,
+            startup_context=partial(
+                agent_cli_startup_observability, source_resolver=source_resolver,
+            ),
+            configure_session=configure_bound_agent_cli_session,
+            session_operations=partial(
+                run_agent_cli_session_operations,
+                discover_methods=discover_methods,
+                compile_plan=compile_method,
+                evaluate_install_source=state_ports.evaluate_plugin_source,
+                on_policy_denied=state_ports.on_policy_denied,
+                format_error=state_ports.format_error,
+            ),
+            run_host=run_host,
+            host_lifecycle=host_lifecycle,
+            dispose_runtime=partial(
+                dispose_runtime_or_session, runtime_method="dispose_session_runtime"
+            ),
+            services=services,
+            pre_session_bootstrap=pre_session_bootstrap,
+        )
+
+
+    @classmethod
+    def fenced(
         cls: type[AgentCliApplicationBinding[_FencedAgentArgsT]],
         *,
         parse_args: Callable[
@@ -998,19 +1082,13 @@ class AgentCliApplicationBinding(Generic[AgentArgsT]):
             CliMaybeAsync[CliPhaseResult[object] | None],
         ],
     ) -> AgentCliApplicationBinding[_FencedAgentArgsT]:
-        """Bind startup observation, standard Session operations and runtime disposal."""
-        management = package_routes.management
-        state_ports = AgentCliStatePreparationPorts[_FencedAgentArgsT].standard(
-            build_services=build_services,
+        """Bind fenced Package operations to the same standard application lifecycle."""
+        state_ports = prepare_fenced_agent_cli_state(
+            build_services=build_services, build_registry=build_registry,
+            package_routes=package_routes, workflow_runner=workflow_runner,
             product_catalog_operation=product_catalog_operation,
-            pre_runtime_operation=partial(
-                bind_agent_cli_pre_runtime_operations(package_routes), workflow_runner=workflow_runner,
-            ),
-            build_registry=build_registry,
-            build_plugin_management=partial(management.bind, read_only=False),
-            build_plugin_management_read=partial(management.bind, read_only=True),
         )
-        return cls(
+        return cls.standard(
             parse_args=parse_args,
             launch_plan=launch_plan,
             state_ports=state_ports,
@@ -1020,23 +1098,11 @@ class AgentCliApplicationBinding(Generic[AgentArgsT]):
             runtime_identity=runtime_identity,
             format_runtime_identity=format_runtime_identity,
             validated_operation=validated_operation,
-            startup_context=partial(
-                agent_cli_startup_observability, source_resolver=source_resolver,
-            ),
-            configure_session=configure_bound_agent_cli_session,
-            session_operations=partial(
-                run_agent_cli_session_operations,
-                discover_methods=discover_methods,
-                compile_plan=compile_method,
-                evaluate_install_source=state_ports.evaluate_plugin_source,
-                on_policy_denied=state_ports.on_policy_denied,
-                format_error=state_ports.format_error,
-            ),
+            source_resolver=source_resolver,
+            discover_methods=discover_methods,
+            compile_method=compile_method,
             run_host=run_host,
             host_lifecycle=host_lifecycle,
-            dispose_runtime=partial(
-                dispose_runtime_or_session, runtime_method="dispose_session_runtime"
-            ),
             services=services,
             pre_session_bootstrap=pre_session_bootstrap,
         )

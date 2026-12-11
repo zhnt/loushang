@@ -302,7 +302,7 @@ async def run_cli(
     )
 
     build_application: Callable[..., AgentCliApplicationBinding[CliArgs]] = partial(
-        AgentCliApplicationBinding[CliArgs].standard,
+        AgentCliApplicationBinding[CliArgs].fenced,
         parse_args=_parse_application_args,
         launch_plan=_cli_launch_plan,
         build_services=build_default_services, build_registry=build_builtin_tool_registry,
