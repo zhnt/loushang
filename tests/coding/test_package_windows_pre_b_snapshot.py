@@ -580,7 +580,7 @@ def test_windows_ordinary_selection_preserves_pre_b_without_writing(
     before = snapshot()
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -620,7 +620,7 @@ def test_windows_explicit_unadmitted_selection_keeps_fresh_product_closed(
     selection = CodingFencedProductApplicationSelection()
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -668,7 +668,7 @@ def test_windows_public_ordinary_session_enters_fresh_b_product(
     )
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -716,7 +716,7 @@ def test_windows_public_runtime_session_enters_fresh_b_product(
     )
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -772,7 +772,7 @@ def test_windows_ordinary_orphan_repair_refuses_worker_evidence(
     )
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -867,7 +867,7 @@ def test_windows_candidate_ordinary_session_uses_fresh_b_product(
     )
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -1769,7 +1769,7 @@ def test_windows_arch_backup_expiry_recovers_across_native_effects(
 
     with (
         patch(
-            "loushang.harness.cli.package_lifecycle.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -1852,7 +1852,7 @@ def test_windows_arch_backup_expiry_recovers_across_native_effects(
     def run_private_data_cli(*arguments: str) -> dict[str, object]:
         with (
             patch(
-                "loushang.harness.cli.package_lifecycle.resolve_coding_plugin_lifecycle_state_layout",
+                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                 return_value=lifecycle,
             ),
             patch(
@@ -2428,7 +2428,7 @@ def test_windows_candidate_ordinary_selection_preserves_old_desired_before_write
     try:
         with (
             patch(
-                "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                 return_value=lifecycle,
             ),
         ):
@@ -2480,7 +2480,7 @@ settings = SettingsManager(
 )
 with (
     patch(
-        "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+        "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
         return_value=lifecycle,
     ),
     patch(
@@ -2585,7 +2585,7 @@ settings = SettingsManager(
 )
 with (
     patch(
-        "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+        "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
         return_value=lifecycle,
     ),
     patch(
@@ -2692,7 +2692,7 @@ def test_windows_candidate_ordinary_session_retries_interrupted_fresh_bootstrap(
 
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -3602,7 +3602,7 @@ def _assert_windows_worker_public_session_restarts_after_recovery(
     with (
         patch("loushang.coding.package_product_runtime.version", return_value="2.0.0"),
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
     ):
@@ -5116,7 +5116,7 @@ finally:
                                 return_value="2.0.0",
                             ),
                             patch(
-                                "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+                                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                                 return_value=lifecycle,
                             ),
                         ):
@@ -8358,7 +8358,7 @@ def test_windows_worker_update_gc_keeps_selected_revision(
                 "loushang.coding.package_product_runtime.version", return_value="2.0.0"
             ),
             patch(
-                "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                 return_value=lifecycle,
             ),
         ):
@@ -8641,7 +8641,7 @@ def test_windows_coding_gc_cli_requires_candidate_and_reads_product(
     )
     with (
         patch(
-            "loushang.coding.cli.package_gc.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch("loushang.coding.package.product_runtime.version", return_value="2.0.0"),
@@ -8743,7 +8743,7 @@ def test_windows_coding_gc_cli_deletes_exact_removed_builtin_root(
 
     with (
         patch(
-            "loushang.coding.cli.package_gc.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch("loushang.coding.package.product_runtime.version", return_value="2.0.0"),
