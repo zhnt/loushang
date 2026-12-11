@@ -33,6 +33,7 @@ from typing import (
     Literal,
     Protocol,
     Self,
+    TypeAlias,
     TypeVar,
     cast,
     get_args,
@@ -2418,6 +2419,18 @@ class _HostedClosableGoal(_HostedGoalReadOwner, Protocol):
 
 _HostedGoalSessionOwnerT = TypeVar("_HostedGoalSessionOwnerT", bound=_HostedClosableGoal)
 
+_HostedGoalReview: TypeAlias = tuple[
+    Callable[[Mapping[str, Any]], Awaitable[object]], str, "TrustedReviewRecord",
+]
+
+
+class _HostedScopedExecutionBinding(Protocol):
+    @property
+    def execution_available(self) -> bool: ...
+
+    def _command_session(self) -> AgentProductSession: ...
+
+
 
 class _HostedScopedGoalConfig(_HostedGoalRunLimits, Protocol):
     @property
@@ -2514,18 +2527,21 @@ class _HostedScopedGoalExecution(Generic[_HostedGoalSessionOwnerT]):
     def _stage_scoped_goal(
         self,
         *,
+        binding: _HostedScopedExecutionBinding,
         goal_type: type[_HostedGoalSessionOwnerT],
         setup: _HostedGoalSetup[_HostedGoalLimitsT],
-        review: tuple[
-            Callable[[Mapping[str, Any]], Awaitable[object]], str, TrustedReviewRecord,
-        ] | None = None,
-        execution_available: Callable[[], bool],
-        session: AgentProductSession,
+        repository_execution: Callable[
+            [_HostedGoalLimitsT], tuple[type[_HostedGoalSessionOwnerT], _HostedGoalReview],
+        ],
         provider_attempts: int,
-        private_title: str | None = None,
-        visible_steps: Collection[str] | None = None,
+        repository_title: str,
+        repository_visible_steps: Collection[str],
     ) -> None:
         repository = setup.repository
+        review = None
+        if repository is not None:
+            goal_type, review = repository_execution(setup.config)
+        session = binding._command_session()
         goal = goal_type._stage_goal(setup.config.workspace, setup.config.data_root, profile=repository)
         closeout = None
         if repository is not None:
@@ -2536,15 +2552,15 @@ class _HostedScopedGoalExecution(Generic[_HostedGoalSessionOwnerT]):
         self._goal_binding = token_hex(16)
         self._goal_limits = setup.config
         self._goal_profile_id = setup.profile_id
-        self._goal_private_title = private_title
-        self._goal_execution_available = execution_available
+        self._goal_private_title = repository_title if repository is not None else None
+        self._goal_execution_available = lambda: binding.execution_available
         self._make_goal_invocation = partial(
             _HostedGoalInvocation, session=session, goal_id=setup.goal_id, allowance=setup.allowance,
             tool_policy=setup.policy, provider_attempts=provider_attempts, closeout=closeout,
         )
         self._goal_work_projection = (
-            partial(_project_private_goal_work, visible_steps=visible_steps)
-            if visible_steps is not None else None
+            partial(_project_private_goal_work, visible_steps=repository_visible_steps)
+            if repository is not None else None
         )
 
     @property
@@ -2737,8 +2753,7 @@ class _HostedFixedMethodExecution:
         self,
         method: _HostedFixedMethodSelection,
         *,
-        read_session: Callable[[], AgentProductSession],
-        execution_available: Callable[[], bool],
+        binding: _HostedScopedExecutionBinding,
         profile: SessionWorkProfile,
     ) -> None:
         from loushang.harnesswork import InMemoryEventLogBackend
@@ -2748,14 +2763,14 @@ class _HostedFixedMethodExecution:
         from loushang.harnesswork.types import WorkRecordingPolicy
 
         self._method = method
-        self._method_session = read_session
-        self._method_execution_available = execution_available
+        self._method_session = binding._command_session
+        self._method_execution_available = lambda: binding.execution_available
         self._capability = MethodWorkCapabilityV1(
             token_hex(16), method.descriptor.id, method.digest, method.max_steps,
         )
         self._latest: _HostedMethodInvocation | None = None
         self._work: SessionWorkRuntime | None = create_agent_session_work_runtime(
-            session=self._method_prompt_type(read_session(), self._current),
+            session=self._method_prompt_type(self._method_session(), self._current),
             event_log=InMemoryEventLogBackend(),
             profile=profile,
             session_id=lambda: self.identity.session_id,
