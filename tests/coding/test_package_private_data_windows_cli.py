@@ -156,7 +156,10 @@ def test_windows_restore_and_expiry_reads_use_read_product(
     monkeypatch.setattr(package_lifecycle, "_private_data_operator_platform", lambda *_: "windows")
     monkeypatch.setattr(cli, "resolve_coding_plugin_lifecycle_state_layout", lambda _: layout)
     monkeypatch.setattr(cli, "open_coding_windows_arch_backup_candidate_client", lambda *a, **kw: client)
-    monkeypatch.setattr(cli, "version", lambda _: "2.0.0")
+    monkeypatch.setattr(
+        cli, "_FRESH_BOOTSTRAP",
+        replace(cli._FRESH_BOOTSTRAP, read_installed_version=lambda: "2.0.0"),
+    )
     monkeypatch.setattr(clients, "coding_fenced_product_exists", lambda _: True)
     object.__setattr__(client, "_open_application", refuse_write)
     monkeypatch.setattr(custody, "hold_windows_private_data_read_product", hold_read_product)
