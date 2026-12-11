@@ -36,7 +36,7 @@ from loushang.harness.capabilities.workspace_contracts import (
     WORKSPACE_READ_FACET,
 )
 from loushang.harness.plugin_authoring.capability_provider import (
-    PLUGIN_PROVIDER_SELECTION_RULE,
+    describe_plugin_capability_provider,
 )
 from loushang.harness.workspace.process._lsp_model import (
     LspServerDefinition,
@@ -150,14 +150,11 @@ class CodingLspPluginConfigV1(LanguageServerProviderConfig[LspServerDefinition])
 def coding_lsp_capability_provider() -> CapabilityBundleProvider:
     """Describe the fixed private Provider without constructing live state."""
 
-    return CapabilityBundleProvider.for_definition(
+    return describe_plugin_capability_provider(
         CODING_LSP_CAPABILITY_DEFINITION,
-        provider_id="coding.lsp.default",
-        implementation_version=1,
+        plugin_id="coding.lsp.default",
         requirements=(CODING_LSP_WORKSPACE_REQUIREMENT,),
         required_authorities=frozenset({"filesystem", "process"}),
-        source_id="plugin:coding.lsp.default",
-        selection_rule=PLUGIN_PROVIDER_SELECTION_RULE,
     )
 
 

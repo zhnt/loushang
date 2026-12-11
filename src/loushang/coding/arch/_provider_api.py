@@ -35,7 +35,7 @@ from loushang.harness.capabilities.workspace_contracts import (
     WORKSPACE_SEARCH_FACET,
 )
 from loushang.harness.plugin_authoring.capability_provider import (
-    PLUGIN_PROVIDER_SELECTION_RULE,
+    describe_plugin_capability_provider,
 )
 from loushang.harness.tools.workspace.import_graph.inspection import (
     ImportGraphInspectionRuntime as CodingArchToolRuntimePort,
@@ -159,14 +159,11 @@ class CodingArchAnalysisCapabilityConsumer(ExactCapabilityConsumerView):
 def coding_arch_capability_provider() -> CapabilityBundleProvider:
     """Describe the fixed private Provider without constructing live state."""
 
-    return CapabilityBundleProvider.for_definition(
+    return describe_plugin_capability_provider(
         CODING_ARCH_CAPABILITY_DEFINITION,
-        provider_id="coding.arch.default",
-        implementation_version=1,
+        plugin_id="coding.arch.default",
         requirements=(CODING_ARCH_WORKSPACE_REQUIREMENT,),
         required_authorities=frozenset({"filesystem"}),
-        source_id="plugin:coding.arch.default",
-        selection_rule=PLUGIN_PROVIDER_SELECTION_RULE,
     )
 
 
