@@ -58,6 +58,7 @@ from loushang.coding.lsp.commands import (
     execute_lsp_session_command,
     lsp_session_command_descriptor,
 )
+from loushang.coding.package import load_ordinary_worker_preparation
 from loushang.coding.package.product_runtime import CodingProductWorkspaceWitnessV1
 from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOOL_NAME
 from loushang.coding.resources.tool_pack import (
@@ -140,20 +141,12 @@ _PLUGIN_RESTART = SessionPluginRestartPolicy(
     capability_error=CodingCapabilityPluginCompositionError,
 )
 
-def _worker_binding_type() -> type[CodingProductWorkerOrdinarySessionBinding]:
-    from loushang.coding.package.product_worker_session_composition import (
-        CodingProductWorkerOrdinarySessionBinding,
-    )
-
-    return CodingProductWorkerOrdinarySessionBinding
-
-
 _PLUGIN_TYPES = PreparedSessionPluginTypes(
     capability=CodingCapabilityPluginCompositionAssembly,
     legacy_base=CodingBasePluginAssembly,
     legacy_session=CodingBasePluginSessionAssembly,
     product_base=CodingBaseProductSessionAssembly,
-    worker=_worker_binding_type,
+    worker=lambda: load_ordinary_worker_preparation().binding_type,
     workspace_witness=CodingProductWorkspaceWitnessV1,
 )
 

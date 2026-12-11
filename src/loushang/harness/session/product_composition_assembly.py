@@ -949,7 +949,7 @@ class OrdinaryWorkerSessionPreparation(Generic[_WorkerBindingT]):
     startup_failure: Callable[[str], RuntimeError]
     eligibility_duration: int
     admission_duration: int
-    binding_type: Callable[..., _WorkerBindingT]
+    binding_type: type[_WorkerBindingT]
     product_label: str
     turn_tool_name: str
     turn_tool_description: str

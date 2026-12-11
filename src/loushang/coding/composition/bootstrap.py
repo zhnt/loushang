@@ -5,7 +5,7 @@ import time as time
 from collections.abc import Callable, Iterable, Mapping
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import Literal
 
 from loushang.agent import Agent, StreamFn, ThinkingLevel
 from loushang.ai.model import Model, ModelSelection
@@ -68,6 +68,7 @@ from loushang.coding.lsp._provider_api import (
     CodingLspPluginConfigV1,
 )
 from loushang.coding.lsp.discovery import bind_coding_lsp_discovery
+from loushang.coding.package import load_ordinary_worker_preparation
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
     CodingProductWorkspaceWitnessV1,
@@ -200,15 +201,6 @@ from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 from loushang.harness.workspace.process._lsp_model import LspServerDefinition
 from loushang.harness.workspace.process._lsp_ports import WorkspaceTextReader
 
-if TYPE_CHECKING:
-    from loushang.coding.package.product_worker_session_composition import (
-        CodingProductWorkerOrdinarySessionBinding,
-    )
-    from loushang.harness.session.bootstrap_construction import (
-        OrdinaryWorkerSessionPreparation,
-    )
-
-
 AgentFactory = Callable[..., Agent]
 ServicesFactory = Callable[[str], "BootstrapServices"]
 NoToolsMode = Literal["all", "builtin"]
@@ -326,14 +318,6 @@ def _load_root_multiagent_startup():
     return _ROOT_MULTIAGENT_STARTUP
 
 
-def _load_worker_preparation() -> OrdinaryWorkerSessionPreparation[CodingProductWorkerOrdinarySessionBinding]:
-    from loushang.coding.package.product_worker_session_composition import (
-        _ORDINARY_WORKER,
-    )
-
-    return _ORDINARY_WORKER
-
-
 _WORKSPACE_SESSION = CatalogWorkspaceSessionProfile(
     product_base_type=CodingBaseProductSessionAssembly,
     defaults=CODING_SESSION_TOOL_DEFAULTS,
@@ -345,7 +329,7 @@ _WORKSPACE_SESSION = CatalogWorkspaceSessionProfile(
         provider_id="coding.workspace.standard", source_id=CODING_PRODUCT_ID,
         fingerprint_namespace="coding.workspace.standard.v1",
     ),
-    load_worker_preparation=_load_worker_preparation,
+    load_worker_preparation=load_ordinary_worker_preparation,
     session_type=AgentSession, composition_argument="coding_composition_plan",
 )
 
