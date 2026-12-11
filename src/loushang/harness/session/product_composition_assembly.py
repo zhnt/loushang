@@ -150,7 +150,8 @@ from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
 from loushang.harness.session.plugin_lifecycle._session_lease import (
     _RuntimeClaimingBaseLease,
 )
-from loushang.harness.tools.workspace.factory import ToolsOptions
+from loushang.harness.tools.workspace.factory import ToolsOptions, WorkspaceToolProfile
+from loushang.harness.tools.workspace.selection import platform_tool_profile
 
 if TYPE_CHECKING:
     from loushang.harness.approval._plugin_resume_parents import (
@@ -1613,7 +1614,7 @@ class _BasePluginStartupOptions(TypedDict):
 
 
 @dataclass(frozen=True, slots=True)
-class BasePluginContributionSelection(ABC):
+class BasePluginContributionSelection:
     """Project selected base contributions into the installed owner plan."""
 
     tools: bool
@@ -1627,9 +1628,7 @@ class BasePluginContributionSelection(ABC):
     _tool: ClassVar[tuple[str, str]]
     _windows_tool: ClassVar[tuple[str, str]]
 
-    @staticmethod
-    @abstractmethod
-    def _builtin_tool_names(environment: HostEnvironment) -> Collection[str]: ...
+    _tool_profile: ClassVar[WorkspaceToolProfile]
 
     @staticmethod
     def startup_options(
@@ -1659,7 +1658,9 @@ class BasePluginContributionSelection(ABC):
         )
 
     def tool_names(self, environment: HostEnvironment) -> tuple[str, ...] | None:
-        return tuple(sorted(self._builtin_tool_names(environment))) if self.tools else None
+        if not self.tools:
+            return None
+        return tuple(sorted(platform_tool_profile(self._tool_profile, environment).builtin_tool_names))
 
     def policy_revision(self, base: str) -> str:
         if all((self.tools, self.tool_claim_prompt, self.skills, self.commands)):

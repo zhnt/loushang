@@ -17,7 +17,7 @@ from loushang.coding.resources.runtime import CodingPackageMaterializer
 from loushang.coding.resources.tool_pack import (
     _WINDOWS_BUILTIN_TOOL_PACK_ID,
     CODING_BUILTIN_TOOL_PACK,
-    coding_workspace_tool_profile,
+    CODING_WORKSPACE_TOOL_PROFILE,
 )
 from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionCompilation as ProductCompositionCompilation,
@@ -25,7 +25,10 @@ from loushang.harness.capabilities.consumer_requirements import (
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionKind,
 )
-from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentProbe
+from loushang.harness.environment import (
+    HostEnvironment,  # noqa: F401 (retained assembly field annotation)
+    LocalHostEnvironmentProbe,
+)
 from loushang.harness.plugin_management.assembly import (
     _ManagedPluginErrors,
 )
@@ -95,9 +98,7 @@ class _BaseContributions(BasePluginContributionSelection):
     _tool = ("tools.workspace", CODING_BUILTIN_TOOL_PACK.name)
     _windows_tool = ("tools.workspace", _WINDOWS_BUILTIN_TOOL_PACK_ID)
 
-    @staticmethod
-    def _builtin_tool_names(environment: HostEnvironment) -> tuple[str, ...]:
-        return coding_workspace_tool_profile(environment).builtin_tool_names
+    _tool_profile = CODING_WORKSPACE_TOOL_PROFILE
 
 
 class CodingBasePluginAssemblyError(RuntimeError):
