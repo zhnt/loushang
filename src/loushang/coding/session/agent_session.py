@@ -122,7 +122,6 @@ if TYPE_CHECKING:
     )
     from loushang.harness.session.agent_product import (
         WorkerSymbolQueryToolExecution,
-        _WorkerSymbolFacetConsumer,
     )
 
 SessionEventListener = Callable[[AgentSessionEvent], Awaitable[None] | None]
@@ -162,6 +161,7 @@ class AgentSession(
         "coding.arch.default": SessionCapabilityToolPack(CodingArchToolOwner, CodingArchToolRegistrationSlot, "Coding Arch"),
     }
     _worker_query_tool_name = CODING_WORKER_QUERY_TOOL_NAME
+    _load_worker_preparation = staticmethod(load_ordinary_worker_preparation)
     _worker_query_peer_denied = "Coding Worker query Tool is reserved for the Product owner"
 
     _session_plugin_restart = _PLUGIN_RESTART
@@ -177,10 +177,6 @@ class AgentSession(
     _deferred_tool_names = CodingLspToolOwner._tool_names
     _deferred_tool_denied = "LSP Tool is not allowed in this Session"
     _describe_deferred_tools = staticmethod(dormant_lsp_tool_infos)
-
-    @staticmethod
-    def _load_worker_query_consumer() -> type[_WorkerSymbolFacetConsumer]:
-        return load_ordinary_worker_preparation().query_consumer_type
 
     def __init__(
         self,
