@@ -7,7 +7,6 @@ direction is:
 ```text
 `loushang.coding.ui` -> `loushang.harnesstui` -> `loushang.tui`
 `loushang.coding.interaction.*` -> `loushang.harnesstui`
-`loushang.coding.presentation.tui.model_selection` -> `loushang.harnesstui`
 `loushang.coding.presentation.tui.*` -> `loushang.harnesstui`
 `loushang.harnesstui` -> `loushang.harness`
 

@@ -139,7 +139,7 @@ MOVED_CODING_UI_PRODUCT_MODULES: dict[str, tuple[str, ...]] = {
         "loushang.harnesstui.conversation.info",
     ),
     "loushang.coding.ui.model": ('loushang.coding.interaction.model_selection',),
-    "loushang.coding.ui.model_list": ('loushang.coding.presentation.tui.model_selection',),
+    "loushang.coding.ui.model_list": ("loushang.harnesstui.selection.binding",),
     "loushang.coding.ui.plain_events": ("loushang.coding.presentation.tui.plain",),
     "loushang.coding.ui.plain_renderer": ("loushang.coding.presentation.tui.plain",),
     "loushang.coding.ui.prompt_dispatch": (
@@ -208,7 +208,7 @@ NON_UI_CODING_OWNERS = (
 
 CODING_TUI_FEATURE_OWNERS = (
     "loushang.coding.interaction.settings_profile",
-    'loushang.coding.presentation.tui.model_selection',
+    "loushang.harnesstui.selection.binding",
     "loushang.coding.presentation.tui.history",
     "loushang.coding.presentation.tui.plain",
     "loushang.harnesstui.conversation.agent_binding",
@@ -1090,9 +1090,6 @@ def test_shared_catalog_interactions_do_not_own_coding_policy_or_copy() -> None:
             "src/loushang/coding/ui/screen_surfaces.py",
         )
     )
-    from loushang.coding.presentation.tui import model_selection
-
-    model_adapter = inspect.getsource(model_selection)
     agent_bindings = "\n".join(
         Path(path).read_text(encoding="utf-8")
         for path in (
@@ -1121,9 +1118,7 @@ def test_shared_catalog_interactions_do_not_own_coding_policy_or_copy() -> None:
         "settings_manager",
     ):
         assert token in model_binding
-        assert token not in model_adapter
     assert "loushang.coding" not in model_binding
-    assert "select_session_model_preference as select_available_model" in model_adapter
     assert "select_session_model_preference" not in command_adapter
     assert "select_session_model_preference" in agent_bindings
     assert "ConversationCommandCatalog" in command_catalog
@@ -1136,7 +1131,6 @@ def test_shared_catalog_interactions_do_not_own_coding_policy_or_copy() -> None:
     assert "Use /command <full command> to select one." in agent_plain_app
 
     assert "loushang.harnesstui.commands.interaction" in agent_bindings
-    assert "loushang.harnesstui.selection.interaction" in model_adapter
     assert "ModelSelectionViewPort" in shared
     assert 'message = f"Model set:' in shared
     assert "Use /model <full model> to select one." in shared
@@ -1149,7 +1143,6 @@ def test_shared_catalog_interactions_do_not_own_coding_policy_or_copy() -> None:
         "select_session_command",
     ):
         assert removed not in command_adapter
-    assert "available_model_palette" not in model_adapter
 
 
 def test_shared_command_catalog_owns_structural_session_adaptation() -> None:
@@ -1201,9 +1194,6 @@ def test_shared_model_choice_binding_owns_standard_session_acquisition() -> None
     session_binding = Path("src/loushang/harness/session/model_selection.py").read_text(
         encoding="utf-8"
     )
-    from loushang.coding.presentation.tui import model_selection
-
-    coding = inspect.getsource(model_selection)
 
     assert "loushang.coding" not in shared
     assert "loushang.coding" not in session_binding
@@ -1212,10 +1202,6 @@ def test_shared_model_choice_binding_owns_standard_session_acquisition() -> None
     assert "available_session_model_choices" in shared
     assert "apply_session_model_preference" in shared
     assert "persistence_warning_message" in shared
-    assert "select_session_model_preference as select_available_model" in coding
-    assert "persistence_warning_message" not in coding
-    assert "get_available_model_details" not in coding
-    assert "get_model_selection" not in coding
 
     for token in (
         "ModelChoiceIdentity",
@@ -1223,18 +1209,15 @@ def test_shared_model_choice_binding_owns_standard_session_acquisition() -> None
         "merge_model_choice_sources",
     ):
         assert token in shared
-        assert token not in coding
 
     for token in (
         "def model_choices_from_details",
         "def model_identity_from_value",
     ):
         assert token in shared
-        assert token not in coding
 
     assert 'message = f"Model set:' in shared
     assert "Use /model <full model> to select one." in shared
-    assert "getattr" not in coding
 
 
 def test_shared_completion_host_does_not_own_coding_catalog_or_path_policy() -> None:
