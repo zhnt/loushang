@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-import argparse
-from typing import TYPE_CHECKING, TextIO
+from typing import TYPE_CHECKING
 
 from loushang.apphost.integrations._managed_mux_command import (
     _ManagedMuxCommandLifecycle,
@@ -35,7 +34,3 @@ class ManagedMuxCommand(_ManagedMuxCommandLifecycle["HostedMuxShellV1"]):
         from loushang.harnesstui.mux.terminal import run_hosted_mux_shell
 
         return run_hosted_mux_shell
-
-
-def execute(args: argparse.Namespace, *, stdin: TextIO, stdout: TextIO, stderr: TextIO) -> int:
-    return ManagedMuxCommand.run_command(args, stdin=stdin, stdout=stdout, stderr=stderr)

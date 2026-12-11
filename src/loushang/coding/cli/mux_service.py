@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import sys as sys
 
 from loushang.apphost.integrations._foreground_launch import (
     add_local_mux_service_arguments as register_arguments,

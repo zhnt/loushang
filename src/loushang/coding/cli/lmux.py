@@ -10,9 +10,9 @@ from loushang.apphost.managed.command_line import run_managed_mux_entry
 
 
 def _execute(args: argparse.Namespace) -> int:
-    from .lmux_command import execute
+    from .lmux_command import ManagedMuxCommand
 
-    return execute(args, stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr)
+    return ManagedMuxCommand.run_command(args, stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
