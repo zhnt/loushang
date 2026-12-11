@@ -19,12 +19,17 @@ from loushang.coding.composition.base_plugin import (
 from loushang.coding.composition.base_plugin import (
     prepare_coding_base_product_plan as prepare_coding_base_product_plan,
 )
+from loushang.coding.composition.sets import CodingCompositionSetPlan
 from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionCandidateEnvelope as OwnerContributionCandidateEnvelope,
 )
 from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleProviderBinding,
+)
+from loushang.harness.package_product._selected_plugin_revisions import (
+    CatalogBaseCompiler,
+    CatalogBaseDataExtender,
 )
 from loushang.harness.resource_catalog.product_snapshot_source import (
     CapturedProductResourceBody,
@@ -117,7 +122,7 @@ _candidate = partial(
     make_error=lambda message, code: CodingBasePluginAssemblyError(message, code=code),
 )
 
-_EXTERNAL_DATA_RESOURCES = ProductDataResourcePolicy[CodingBaseProductResourceBody](
+_EXTERNAL_DATA_RESOURCES: ProductDataResourcePolicy[CodingBaseProductResourceBody] = ProductDataResourcePolicy(
     trust_classes=EXTERNAL_DATA_TRUST_CLASSES_ORDERED,
     resource_owners=EXTERNAL_DATA_RESOURCE_OWNERS,
     permits_owner=permits_external_data_owner,
@@ -126,7 +131,9 @@ _EXTERNAL_DATA_RESOURCES = ProductDataResourcePolicy[CodingBaseProductResourceBo
     capture_bodies=_resource_bodies,
 )
 
-compile_coding_base_product_selection = partial(
+compile_coding_base_product_selection: CatalogBaseCompiler[
+    CodingCompositionSetPlan, CodingBaseProductCompilation
+] = partial(
     CodingBaseProductCompilation.from_selected_store,
     policy=_BASE_PLUGIN, prepare_plan=prepare_coding_base_product_plan,
     resources=_EXTERNAL_DATA_RESOURCES,
@@ -136,7 +143,7 @@ compile_coding_base_product_selection = partial(
     ),
 )
 
-extend_coding_base_product_data_resources = partial(
+extend_coding_base_product_data_resources: CatalogBaseDataExtender[CodingBaseProductCompilation] = partial(
     _EXTERNAL_DATA_RESOURCES.extend_base,
     base_id=CODING_BASE_PLUGIN_ID,
 )
