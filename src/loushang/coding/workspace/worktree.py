@@ -41,7 +41,7 @@ class CodingGitWorktreeLeasePort(_ConfiguredGitWorktreeLeasePort):
     """Bind isolated Git leases to Coding's existing state layout."""
 
     _isolated_mode_error = "Coding worktree leases require isolated mode"
-    _default_state_root = staticmethod(lambda: default_coding_workspace_state_root())
+    _open_manager = staticmethod(create_coding_git_workspace_manager)
 
 
 __all__ = [
