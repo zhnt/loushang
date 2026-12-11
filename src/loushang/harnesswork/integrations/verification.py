@@ -396,6 +396,7 @@ class VerificationExecutor:
                 run_id=run_id, blobs=blobs, support_bindings=support_bindings,
             )
 
+        inspect.__name__ = "inspect_verification"
         return inspect
 
     def __init__(
