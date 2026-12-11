@@ -491,12 +491,9 @@ def create_agent_session_from_services(
     lsp_baseline_environment: Mapping[str, str] | None = None,
     lsp_read_text: WorkspaceTextReader | None = None,
 ) -> CreateAgentSessionResult:
-    options = dict(locals())
-    del options["agent_services"]
     return construct_standard_agent_session_result(
         create_services=create_services,
-        construct=create_agent_session, session_options=options,
-        read_prepared_services=lambda: agent_services,
+        construct=create_agent_session, session_options=locals(),
     )
 
 

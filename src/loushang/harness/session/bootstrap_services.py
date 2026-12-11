@@ -557,7 +557,6 @@ def construct_standard_agent_session_result(
     create_services: Callable[[], BootstrapServices],
     construct: Callable[..., _OrdinarySessionT],
     session_options: Mapping[str, object],
-    read_prepared_services: Callable[[], AgentSessionServices] | None = None,
 ) -> CreateAgentSessionResult[_OrdinarySessionT, ResourceBundle, DiagnosticRecord, CwdBoundServicesAudit]:
     """Collect prepared inputs and hold custody until the SDK result is published."""
     from loushang.harness.package_product.product_runtime import guard_unbound_factory
@@ -567,16 +566,17 @@ def construct_standard_agent_session_result(
         session_options.get("package_product_runtime_factory"),
     )
     with guard_unbound_factory(factory):
-        if read_prepared_services is None:
-            services = cast("BootstrapServices | None", session_options.get("services"))
-        else:
-            prepared = read_prepared_services()
+        options = dict(session_options)
+        if "agent_services" in options:
+            prepared = cast(AgentSessionServices, options.pop("agent_services"))
             runner = prepared.extension_runner
-            flags = runner.get_flag_values() if runner is not None else None
+            options["extension_flag_values"] = runner.get_flag_values() if runner is not None else None
             services = prepared.services
-            session_options = {**session_options, "extension_flag_values": flags}
+        else:
+            services = cast("BootstrapServices | None", options.get("services"))
         services = services or create_services()
-    session = construct(**{**session_options, "services": services})
+    options["services"] = services
+    session = construct(**options)
     with guard_session_construction_handoff(session):
         return build_standard_agent_session_result(
             session,
