@@ -20,15 +20,12 @@ from loushang.harness.tools.workspace.factory import (
     ToolName,
     ToolsOptions,
     WorkspaceToolProfile,
-    create_profiled_workspace_tool_definition,
-    create_profiled_workspace_tool_definitions,
-    create_profiled_workspace_tools,
     workspace_tool_copy,
 )
 from loushang.harness.tools.workspace.selection import (
+    WorkspaceToolFactory,
     platform_tool_names,
     platform_tool_profile,
-    workspace_profile_from_options,
 )
 
 CODING_TOOL_NAMES: tuple[ToolName, ...] = CORE_WORKSPACE_TOOL_NAMES
@@ -88,6 +85,7 @@ CODING_BUILTIN_TOOL_PACK = ToolPackDefinition(
     name=CODING_WORKSPACE_TOOL_PROFILE.pack_id,
     tools=CODING_WORKSPACE_TOOL_PROFILE.builtin_tool_names,
 )
+_TOOL_FACTORY = WorkspaceToolFactory(CODING_WORKSPACE_TOOL_PROFILE)
 _WINDOWS_BUILTIN_TOOL_PACK_ID = "coding.builtin.windows"
 
 
@@ -114,20 +112,13 @@ def create_coding_tool_definition(
 ) -> ToolDefinition:
     """Create a workspace definition with Coding's selected copy."""
 
-    return create_profiled_workspace_tool_definition(
-        workspace_profile_from_options(CODING_WORKSPACE_TOOL_PROFILE, options),
-        tool_name,
-        options=options,
-    )
+    return _TOOL_FACTORY.definition(tool_name, options=options)
 
 
 def create_coding_tool_definitions(
     *, options: ToolsOptions | None = None
 ) -> list[ToolDefinition]:
-    return create_profiled_workspace_tool_definitions(
-        workspace_profile_from_options(CODING_WORKSPACE_TOOL_PROFILE, options),
-        options=options,
-    )
+    return _TOOL_FACTORY.definitions(options=options)
 
 
 def create_coding_tools(
@@ -137,13 +128,7 @@ def create_coding_tools(
     context_provider: ToolContextProvider | None = None,
     model: object | None = None,
 ) -> list[AgentTool[Any]]:
-    return create_profiled_workspace_tools(
-        workspace_profile_from_options(CODING_WORKSPACE_TOOL_PROFILE, options),
-        cwd=cwd,
-        options=options,
-        context_provider=context_provider,
-        model=model,
-    )
+    return _TOOL_FACTORY.tools(cwd=cwd, options=options, context_provider=context_provider, model=model)
 
 
 __all__ = [
