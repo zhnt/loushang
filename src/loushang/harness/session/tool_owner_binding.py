@@ -55,6 +55,7 @@ from loushang.harness.runtime.registration import (
     RegistrationScope,
     rollback_registration_scope,
 )
+from loushang.harness.session.command_controller import CommandExecutionResult
 from loushang.harness.tools.core import ToolDefinition, project_tool_definition
 from loushang.harness.tools.workspace.bash import BashOperations
 from loushang.harness.tools.workspace.factory import ToolsOptions, WorkspaceToolProfile
@@ -96,9 +97,6 @@ from .capability_composition_inputs import (
 )
 from .command_controller import SessionCommandGenerationRegistry
 from .plugin_lifecycle._composition_cleanup import _PublishedCapabilityComposition
-
-if TYPE_CHECKING:
-    from loushang.harness.session.command_controller import CommandExecutionResult
 
 if TYPE_CHECKING:
     from loushang.harness.diagnostics.service import DiagnosticsService
