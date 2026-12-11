@@ -6,6 +6,7 @@ import hashlib as hashlib
 from functools import partial
 
 from loushang.harness.workspace.git import observe_git_inventory
+from loushang.harness.workspace.inspection import workspace_digest as workspace_digest
 from loushang.harnesswork.goal.tasks import decode_closeout_budget_v1
 from loushang.harnesswork.integrations.repository_task import (
     RepositoryTaskInputs,
@@ -18,6 +19,7 @@ from loushang.harnesswork.integrations.repository_task import (
 )
 
 inventory = observe_git_inventory
+digest = workspace_digest
 REPOSITORY_REQUIREMENT_IDS = frozenset(f"RC-0{i}" for i in range(1, 7))
 
 
