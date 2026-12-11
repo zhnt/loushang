@@ -234,9 +234,9 @@ def create_services(
     )
 
 
-def create_coding_workspace_services(workspace: Path | None) -> BootstrapServices:
+def create_coding_workspace_services(project_root: Path | None) -> BootstrapServices:
     """Use the Coding settings layout for the standard Harness services."""
-    return create_services(settings_manager=open_coding_workspace_settings(workspace))
+    return create_services(settings_manager=open_coding_workspace_settings(project_root))
 
 
 def create_agent_session_services(

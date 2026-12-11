@@ -38,11 +38,13 @@ from loushang.coding.cli.workspace import (
 from loushang.coding.composition.bootstrap import (
     BootstrapServices,
     create_agent_session_runtime_with_product_policy,
-    create_coding_workspace_services,
     resolve_cli_composition_choice,
 )
 from loushang.coding.composition.bootstrap import (
     create_agent_session_services_with_catalog_policy as _create_agent_session_services,
+)
+from loushang.coding.composition.bootstrap import (
+    create_coding_workspace_services as build_default_services,
 )
 from loushang.coding.composition.continuity import (
     bind_coding_configured_continuity,
@@ -158,10 +160,6 @@ from loushang.harnesswork.cli import (
 from loushang.method import MethodDomainRuntime
 
 _METHOD_DOMAIN = MethodDomainRuntime(profile=CODING_METHOD_DOMAIN_PROFILE)
-
-
-def build_default_services(project_root: Path) -> BootstrapServices:
-    return create_coding_workspace_services(project_root)
 
 
 def _open_plugin_rpc_scope():
