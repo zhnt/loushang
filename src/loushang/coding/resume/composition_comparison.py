@@ -12,6 +12,8 @@ from loushang.coding.composition.sets import (
 from loushang.harness.session._coding_resume_history import CodingResumeHistoryPreview
 from loushang.harness.session._resume_continuation import (
     CodingResumeCompositionComparisonV1 as CodingResumeCompositionComparisonV1,
+)
+from loushang.harness.session._resume_continuation import (
     compare_resume_composition,
 )
 
