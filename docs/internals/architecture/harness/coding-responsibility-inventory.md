@@ -475,7 +475,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [plugin_support_status.py](../../../../src/loushang/coding/plugin_manager/support_status.py) | C06 | 330 | R/M | C06 其余根目录入口与策略 | 21ef1ee7edbc | 330 | 21ef1ee7edbc |
 | [presentation/__init__.py](../../../../src/loushang/coding/presentation/__init__.py) | C23 | 1 | R/K | C23 呈现适配 | 8f7042fea533 | 1 | 8f7042fea533 |
 | [presentation/tui/__init__.py](../../../../src/loushang/coding/presentation/tui/__init__.py) | C23 | 1 | R/K | C23 呈现适配 | ad87c614282d | 1 | ad87c614282d |
-| [presentation/tui/history.py](../../../../src/loushang/coding/presentation/tui/history.py) | C23 | 27 | R/K | C23 呈现适配 | 1eaa343f586a | 27 | 1eaa343f586a |
+| [presentation/tui/history.py](../../../../src/loushang/harnesstui/conversation/agent_binding.py) | C23 | 27 | R/K | C23 呈现适配 | 1eaa343f586a | 27 | 1eaa343f586a |
 | [presentation/tui/plain.py](../../../../src/loushang/coding/presentation/tui/plain.py) | C23 | 80 | R/K | C23 呈现适配 | ba35bb32c111 | 80 | ba35bb32c111 |
 | [product_plan.py](../../../../src/loushang/coding/composition/plan.py) | C01 | 46 | K | C01 启动、Plugin 与资源装配 | a6cb7367aa7e | 46 | a6cb7367aa7e |
 | [prompt/__init__.py](../../../../src/loushang/coding/prompt/__init__.py) | C21 | 19 | R/K | C21 Prompt 内容/默认绑定 | a1205432aef0 | 19 | a1205432aef0 |

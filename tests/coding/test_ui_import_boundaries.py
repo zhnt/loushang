@@ -52,7 +52,7 @@ RETIRED_CODING_UI_COMPATIBILITY_MODULES: dict[str, tuple[str, ...]] = {
     "loushang.coding.ui.pending_queue": ("loushang.harnesstui.conversation.queue",),
     "loushang.coding.ui.perf_probe": (
         "loushang.harnesstui.testing.performance",
-        "loushang.coding.presentation.tui.history",
+        "loushang.harnesstui.conversation.agent_binding",
     ),
     "loushang.coding.ui.plain_toolbar": ("loushang.harnesstui.status.plain",),
     "loushang.coding.ui.run_context": ("loushang.harnesstui.conversation.run_context",),
@@ -160,7 +160,7 @@ MOVED_CODING_UI_PRODUCT_MODULES: dict[str, tuple[str, ...]] = {
     "loushang.coding.ui.screen_events": (
         "loushang.harnesstui.conversation.agent_binding",
     ),
-    "loushang.coding.ui.session_history": ("loushang.coding.presentation.tui.history",),
+    "loushang.coding.ui.session_history": ("loushang.harnesstui.conversation.agent_binding",),
     "loushang.coding.ui.settings_config": (
         "loushang.coding.interaction.settings_profile",
         "loushang.harnesstui.settings.workflow",
@@ -209,7 +209,6 @@ NON_UI_CODING_OWNERS = (
 CODING_TUI_FEATURE_OWNERS = (
     "loushang.coding.interaction.settings_profile",
     "loushang.harnesstui.selection.binding",
-    "loushang.coding.presentation.tui.history",
     "loushang.coding.presentation.tui.plain",
     "loushang.harnesstui.conversation.agent_binding",
 )
@@ -707,7 +706,7 @@ def test_shared_performance_probe_does_not_load_coding_sessions() -> None:
     shared = Path("src/loushang/harnesstui/testing/performance.py").read_text(
         encoding="utf-8"
     )
-    coding = Path("src/loushang/coding/presentation/tui/history.py").read_text(
+    example = Path("examples/tui/39_native_coding_long_transcript_perf.py").read_text(
         encoding="utf-8"
     )
 
@@ -721,9 +720,9 @@ def test_shared_performance_probe_does_not_load_coding_sessions() -> None:
     ):
         assert token not in shared
 
-    assert "SessionManager" in coding
-    assert "load_agent_session_history_records" in coding
-    assert "load_persisted_session_history_records" in coding
+    assert "load_agent_session_history_records" in example
+    assert "load_session=SessionManager.load" in example
+    assert not Path("src/loushang/coding/presentation/tui/history.py").exists()
 
 
 def test_shared_history_dispatch_uses_structural_agent_message_projection() -> None:
@@ -731,9 +730,6 @@ def test_shared_history_dispatch_uses_structural_agent_message_projection() -> N
         encoding="utf-8"
     )
     agent = Path("src/loushang/harnesstui/conversation/agent_binding.py").read_text(
-        encoding="utf-8"
-    )
-    coding = Path("src/loushang/coding/presentation/tui/history.py").read_text(
         encoding="utf-8"
     )
 
@@ -748,15 +744,11 @@ def test_shared_history_dispatch_uses_structural_agent_message_projection() -> N
     ):
         assert token not in shared
 
-    assert "SessionManager" in coding
     assert "STANDARD_AGENT_HISTORY_DISPOSITIONS" in agent
     assert "project_agent_conversation_history" in agent
     assert "agent_session_history_records" in agent
-    assert "load_agent_session_history_records" in coding
-    assert "loushang.ai" not in coding
-    assert "UserMessage" not in coding
-    assert "ToolResultMessage" not in coding
-    assert "AgentToolTranscriptProjection" not in coding
+    assert "load_agent_session_history_records" in agent
+    assert "loushang.coding" not in agent
 
     for token in (
         "ConversationHistoryProjector",
@@ -768,9 +760,6 @@ def test_shared_history_dispatch_uses_structural_agent_message_projection() -> N
         assert token in shared
         assert token in agent
 
-    assert "def _transcript_record" not in coding
-    assert "class SessionTranscriptSource" not in coding
-    assert "def _session_transcript_items" not in coding
     assert "branch_items: Iterable[object]" in agent
     assert "get_branch()" in agent
 
@@ -839,14 +828,6 @@ def test_shared_interaction_types_are_not_redefined_in_coding_ui() -> None:
             "def render_transcript",
             "class _PlainProjectionTarget",
             "class PlainConversationProjectionTarget",
-        ),
-        Path("src/loushang/coding/presentation/tui/history.py"): (
-            "class ActiveWindowTranscriptSource",
-            "def _active_window_records",
-            "def _recent_assistant_texts",
-            "def _merge_active_window_records",
-            "def _decorated_suffix_prefix_overlap",
-            "def _history_projected_record",
         ),
         Path("src/loushang/coding/ui/screen_surfaces.py"): (
             "class ModelSelectorSurface",
