@@ -17,6 +17,7 @@ from loushang.ai.types import (
     ToolResultMessage,
     UserMessage,
 )
+from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentProbe
 from loushang.harness.multiagent.context import (
     MappedHistoryMessage,
     SubagentContextFactory,
@@ -50,6 +51,7 @@ from loushang.harness.multiagent.types import (
 from loushang.harness.runtime.execution import HostRuntime
 from loushang.harness.runtime.input_queue import HostInputQueue
 from loushang.harness.tools.multiagent import MultiAgentToolPack
+from loushang.harness.tools.workspace.selection import platform_tool_names
 from loushang.harness.transcript.profile import (
     AgentTranscriptProfile,
     context_item_to_model_message,
@@ -798,6 +800,23 @@ def build_agent_session_input_facade(
         queue=queue.input_queue,
         build_payload=agent_input_application_message,
         submit_mailbox=submit_mailbox,
+    )
+
+
+def render_agent_type_catalog(
+    agent_types: AgentTypeRegistry,
+    *,
+    role_descriptions: Mapping[str, str],
+    default_description: str,
+    host_environment: HostEnvironment | None = None,
+) -> str:
+    """Describe admitted roles with the same tool names used by the child runtime."""
+    host = host_environment or LocalHostEnvironmentProbe().detect()
+    return "\n".join(
+        f"- `{spec.name}`: {role_descriptions.get(spec.name, default_description)}; "
+        f"tools: {', '.join(platform_tool_names(spec.allowed_tools, host)) or 'none'}; "
+        f"maximum open children: {spec.maximum_children}"
+        for spec in agent_types.values()
     )
 
 

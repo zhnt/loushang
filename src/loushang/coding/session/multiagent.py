@@ -12,7 +12,7 @@ from loushang.coding.runtime import AgentSessionRuntime
 from loushang.coding.session import AgentSession
 from loushang.coding.workspace.worktree import CodingGitWorktreeLeasePort
 from loushang.harness.approval import InteractiveApprovalResolver
-from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentProbe
+from loushang.harness.environment import HostEnvironment
 from loushang.harness.multiagent import (
     AgentTypeRegistry,
     AgentTypeSpec,
@@ -25,6 +25,7 @@ from loushang.harness.session.multiagent import (
     SessionMultiAgentRuntime,
     SessionSubagentFactory,
     bind_agent_session_multiagent,
+    render_agent_type_catalog,
 )
 from loushang.harness.session.subagent import (
     AgentSessionSubagentFactory,
@@ -33,7 +34,6 @@ from loushang.harness.session.subagent import (
     SubagentConstruction as SubagentConstruction,
 )
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
-from loushang.harness.tools.workspace.selection import platform_tool_names
 
 _RuntimeBuilder = Callable[..., AgentSessionRuntime]
 _DefaultModelProvider = Callable[[], Model | ModelSelection | None]
@@ -187,8 +187,6 @@ def coding_multiagent_system_prompt(
 ) -> str:
     """Describe the admitted Coding collaboration surface to the root model."""
 
-    resolved_host_environment = host_environment or LocalHostEnvironmentProbe().detect()
-
     role_descriptions = {
         "explorer": (
             "inspect code, run investigative commands, and report evidence "
@@ -209,13 +207,6 @@ def coding_multiagent_system_prompt(
         ),
         "test_runner": "run and diagnose checks in a managed isolated Git worktree",
     }
-    type_lines = "\n".join(
-        f"- `{spec.name}`: {role_descriptions.get(spec.name, 'bounded Coding task')}; "
-        "tools: "
-        f"{', '.join(platform_tool_names(spec.allowed_tools, resolved_host_environment)) or 'none'}; "
-        f"maximum open children: {spec.maximum_children}"
-        for spec in agent_types.values()
-    )
     return (
         "## Multi-agent collaboration\n\n"
         "You may delegate focused work to session-owned child agents with "
@@ -253,7 +244,10 @@ def coding_multiagent_system_prompt(
         "concurrent changes. Do not edit an assigned file in the parent while "
         "its worker is running.\n\n"
         "Admitted child types:\n"
-        f"{type_lines}"
+        + render_agent_type_catalog(
+            agent_types, role_descriptions=role_descriptions,
+            default_description="bounded Coding task", host_environment=host_environment,
+        )
     )
 
 
