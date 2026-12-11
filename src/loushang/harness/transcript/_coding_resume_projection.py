@@ -5,10 +5,12 @@ No projection result establishes present admission or native effect settlement.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
-from typing import Literal
+from pathlib import Path
+from typing import TYPE_CHECKING, Generic, Literal, Self, TypeVar
 
+from loushang.foundation.json import JSONValue
 from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
 from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.transcript._coding_resume_attempt import (
@@ -92,6 +94,15 @@ from loushang.harness.transcript._resume_records import (
 )
 from loushang.harness.transcript.types import AgentTranscriptRecord
 
+if TYPE_CHECKING:
+    from loushang.harness.session.composition_evidence import (
+        CompositionStartupEvidence,
+        _FingerprintedComposition,
+    )
+
+
+_CompositionT = TypeVar("_CompositionT", bound="_FingerprintedComposition")
+
 
 @dataclass(frozen=True, slots=True)
 class CodingActivationAttemptProjectionV2:
@@ -140,6 +151,7 @@ class _CodingResumeTranscript(
         ResolvedRuntimeProfile, RuntimeProfileBinding,
         CodingActivationAttemptV1, CodingRuntimeBindingV1 | CodingRuntimeBindingV2, PlanT,
     ],
+    Generic[PlanT, _CompositionT],
 ):
     """Keep the deployed Resume input encoding, Writer checks and lookup together."""
 
@@ -148,6 +160,49 @@ class _CodingResumeTranscript(
     _resume_recovery_error = CodingResumeRecoveryRequired
     _resume_label = "Coding Resume"
     _resume_writer_capabilities = CODING_RESUME_WRITER_CAPABILITIES
+
+    _composition_startup: CompositionStartupEvidence
+    _resolve_new_composition: Callable[[str], _CompositionT]
+    _build_composition_header: Callable[[_CompositionT], dict[str, JSONValue]]
+
+    @classmethod
+    async def new_with_composition(
+        cls,
+        *,
+        session_dir: Path,
+        cwd: str,
+        composition_set: str = "coding-standard",
+        persist: bool = True,
+        parent_session: str | None = None,
+        session_id: str | None = None,
+        defer_materialization: bool = True,
+    ) -> Self:
+        """Pin the canonical creation choice before transcript materialization."""
+        plan = cls._resolve_new_composition(composition_set)
+        return await cls.new(
+            session_dir=session_dir,
+            cwd=cwd,
+            persist=persist,
+            parent_session=parent_session,
+            session_id=session_id,
+            additional_header_metadata=cls._build_composition_header(plan),
+            defer_materialization=defer_materialization,
+        )
+
+    def _fork_header_metadata(self) -> Mapping[str, JSONValue] | None:
+        return self._composition_startup.fork_header(self.get_header().metadata)
+
+    def bind_new_composition_plan(self, plan: _CompositionT) -> _CompositionT:
+        """Seal the canonical creation choice before the first durable record."""
+        return self._composition_startup.bind_choice(
+            self, plan, build_header=self._build_composition_header,
+        )
+
+    def mark_composition_startup_prepared(self) -> None:
+        self._composition_startup.mark_prepared(self)
+
+    def _require_ordinary_input_policy(self, message: object) -> None:
+        self._composition_startup.require_input_ready(self, message)
 
     @property
     def runtime_profile(self) -> ResolvedRuntimeProfile:
