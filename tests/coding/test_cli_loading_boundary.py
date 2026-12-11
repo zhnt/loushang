@@ -68,7 +68,7 @@ class BlockApplication(importlib.abc.MetaPathFinder):
         if fullname.startswith('loushang.') and fullname not in {
             'loushang.coding', 'loushang.coding.cli', 'loushang.coding.cli.__main__',
         } | _ENTRY_HOST and not (
-            fullname == 'loushang.foundation' or
+            fullname in {'loushang.foundation', 'loushang.foundation.json'} or
             fullname.startswith('loushang.foundation.observability')
         ):
             raise AssertionError(f'unexpected runtime import: {fullname}')
