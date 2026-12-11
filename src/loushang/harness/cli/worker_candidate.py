@@ -364,12 +364,17 @@ class _NativeWorkerCandidateActions(Generic[_ProductT]):
     ] | None = None
 
 
-def _bind_coding_posix_candidate_actions(
-    operator: NativeWorkerCandidateOperator,
+_WorkerCandidateCommand = Callable[[Sequence[str] | None], int]
+
+
+def bind_coding_posix_candidate_command(
     *,
+    error_type: type[NativeWorkerCandidateCommandError],
+    resolve_layout: Callable[[Path], CodingPluginLifecycleStateLayout],
+    product_bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
     load_query: Callable[[], _WorkerQuery[PosixLocalWheelProductSessionOwner]],
-) -> _NativeWorkerCandidateActions[PosixLocalWheelProductSessionOwner]:
-    """Use one operator for offline recovery, native release and read-only status."""
+) -> tuple[NativeWorkerCandidateOperator, _WorkerCandidateCommand]:
+    """Bind the Linux entry, including its selected Session query operation."""
     from loushang.harness.package_product import _worker_product_authority
     from loushang.harness.package_product._coding_product_state import (
         open_coding_product_worker_status_reader,
@@ -387,6 +392,7 @@ def _bind_coding_posix_candidate_actions(
         _CODING_GATED_RECOVERY,
     )
 
+    operator = NativeWorkerCandidateOperator.coding_linux(error_type)
     execute = operator.bind_product_actions(
         opt_in_owner=lambda product: _worker_product_authority.CodingWorkerProductOptInOwner(product),
         recover=partial(
@@ -403,15 +409,22 @@ def _bind_coding_posix_candidate_actions(
         ),
         load_query=load_query,
     )
-    return _NativeWorkerCandidateActions(
+    actions = _NativeWorkerCandidateActions(
         PosixLocalWheelProductSessionOwner, execute, open_coding_product_worker_status_reader,
+    )
+    return operator, operator._bind_coding_command(
+        resolve_layout=resolve_layout, product_bootstrap=product_bootstrap,
+        actions=actions,
     )
 
 
-def _bind_coding_windows_candidate_actions(
-    operator: NativeWorkerCandidateOperator,
-) -> _NativeWorkerCandidateActions[WindowsLocalWheelProductSessionOwner]:
-    """Join the original Windows release, recovery and candidate authorities."""
+def bind_coding_windows_candidate_command(
+    *,
+    error_type: type[NativeWorkerCandidateCommandError],
+    resolve_layout: Callable[[Path], CodingPluginLifecycleStateLayout],
+    product_bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
+) -> _WorkerCandidateCommand:
+    """Bind the Windows entry to its installed owners and offline recovery."""
     from loushang.harness.package_product import _worker_product_authority
     from loushang.harness.package_product._coding_windows_worker_retirement import (
         _NORMAL_STAGE_RETIREMENT,
@@ -424,6 +437,7 @@ def _bind_coding_windows_candidate_actions(
         CodingWindowsWorkerNativeApprovalOwner,
     )
 
+    operator = NativeWorkerCandidateOperator.coding_windows(error_type)
     execute = operator.bind_product_actions(
         opt_in_owner=lambda product: _worker_product_authority.CodingWindowsWorkerProductOptInOwner(product),
         recover=partial(
@@ -440,37 +454,7 @@ def _bind_coding_windows_candidate_actions(
             backend_type=CodingWindowsWorkerInstalledBackendV1,
         ),
     )
-    return _NativeWorkerCandidateActions(WindowsLocalWheelProductSessionOwner, execute)
-
-
-_WorkerCandidateCommand = Callable[[Sequence[str] | None], int]
-
-
-def bind_coding_posix_candidate_command(
-    *,
-    error_type: type[NativeWorkerCandidateCommandError],
-    resolve_layout: Callable[[Path], CodingPluginLifecycleStateLayout],
-    product_bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
-    load_query: Callable[[], _WorkerQuery[PosixLocalWheelProductSessionOwner]],
-) -> tuple[NativeWorkerCandidateOperator, _WorkerCandidateCommand]:
-    """Bind the Linux entry, including its selected Session query operation."""
-    operator = NativeWorkerCandidateOperator.coding_linux(error_type)
-    actions = _bind_coding_posix_candidate_actions(operator, load_query=load_query)
-    return operator, operator._bind_coding_command(
-        resolve_layout=resolve_layout, product_bootstrap=product_bootstrap,
-        actions=actions,
-    )
-
-
-def bind_coding_windows_candidate_command(
-    *,
-    error_type: type[NativeWorkerCandidateCommandError],
-    resolve_layout: Callable[[Path], CodingPluginLifecycleStateLayout],
-    product_bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
-) -> _WorkerCandidateCommand:
-    """Bind the Windows entry to its installed owners and offline recovery."""
-    operator = NativeWorkerCandidateOperator.coding_windows(error_type)
-    actions = _bind_coding_windows_candidate_actions(operator)
+    actions = _NativeWorkerCandidateActions(WindowsLocalWheelProductSessionOwner, execute)
     return operator._bind_coding_command(
         resolve_layout=resolve_layout, product_bootstrap=product_bootstrap,
         actions=actions,
