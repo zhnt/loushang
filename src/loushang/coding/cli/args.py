@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from argparse import ArgumentParser
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal, TypeAlias
@@ -51,14 +50,6 @@ class CliArgs(AgentCliOperationArgs):
 CliArgs.__annotations__ = {**AgentCliOperationArgs.__annotations__, **CliArgs.__annotations__}
 
 
-def build_parser() -> ArgumentParser:
-    return _PARSER.build()
-
-
-def help_text() -> str:
-    return _PARSER.help_text()
-
-
 def removed_legacy_resource_option(
     argv: list[str] | tuple[str, ...],
 ) -> str | None:
@@ -89,6 +80,10 @@ _PARSER = AgentCliArgumentParser(
     private_options=CODING_PRIVATE_CLI_OPTIONS,
     inactive_options=REMOVED_LEGACY_RESOURCE_ARGUMENTS,
 )
+
+
+build_parser = _PARSER.build
+help_text = _PARSER.help_text
 
 
 __all__ = [
