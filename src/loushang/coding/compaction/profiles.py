@@ -14,15 +14,6 @@ from loushang.harness.context.summary import (
     SummaryProfile,
 )
 
-COMPACTION_SYSTEM_PROMPT = """Summarize the older conversation context for later continuation.
-
-Preserve:
-- the user's goal
-- important constraints and decisions
-- meaningful work already completed
-- open questions and unresolved risks
-"""
-
 SUMMARIZATION_SYSTEM_PROMPT = """You are a context summarization assistant. Your task is to read a conversation between a user and an AI coding assistant, then produce a structured summary following the exact format specified.
 
 Do NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."""
@@ -64,7 +55,6 @@ __all__ = [
     "CODING_BRANCH_SUMMARY_PROFILE",
     "CODING_COMPACTION_SUMMARY_PROFILE",
     "CODING_TURN_PREFIX_SUMMARY_PROFILE",
-    "COMPACTION_SYSTEM_PROMPT",
     "SUMMARIZATION_PROMPT",
     "SUMMARIZATION_SYSTEM_PROMPT",
     "SPLIT_TURN_SUMMARIZATION_PROMPT",
