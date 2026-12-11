@@ -877,11 +877,12 @@ async def _open_resume_writer(
 
 async def open_detached_resume_writer(
     source: _DetachedResumeInputSource[_DetachedWriterCo], plan: _RecordedActivationPlan,
+    *, hosted_workspace: HostedWorkspace | None,
 ) -> _DetachedWriterCo:
     """Open the original detached Writer using the same saved Plan and owner inputs."""
     return await _open_resume_writer(
         source.manager_type, source.record.path, plan=plan, current_owner_inputs=plan.owner_inputs,
-        writer_factory=source.writer_factory,
+        writer_factory=source.writer_factory, hosted_workspace=hosted_workspace,
     )
 
 

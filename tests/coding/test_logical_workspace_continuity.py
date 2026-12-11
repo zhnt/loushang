@@ -27,6 +27,7 @@ from loushang.appserver.protocol import (
     MuxReadV1,
     MuxSelectorV1,
     SessionEventKindV1,
+    SessionModelSelectV1,
     SessionOpenSpecV1,
     SessionSnapshotRequestV1,
     WorkspaceRequestV1,
@@ -241,6 +242,14 @@ def test_workspace_continuity_survives_directory_loss_and_rebinding(standalone_w
             assert row.scope_fingerprint == project.scope_fingerprint
             mux_view = await client.read_mux(MuxReadV1(MuxSelectorV1(name=mux)))
             assert {entry.session for entry in mux_view.members} == {original, fresh}
+            # The reopened Session keeps its private transcript directory while the project is rebound.
+            reopened = await control(client, mux, fresh)
+            choices = await client.list_session_models(reopened)
+            target = next(model.id for model in choices.models if model.id != choices.current_id)
+            selected = await client.select_session_model(SessionModelSelectV1(
+                reopened.attachment_id, reopened.controller_generation, reopened.member_id, target,
+            ))
+            assert selected.current_id == target
             snapshot = await talk(client, mux, original, "rebound")
             assert {"before", "missing", "rebound"} <= {item.text for item in snapshot.records}
             await control(client, "gui-temporary", chat)

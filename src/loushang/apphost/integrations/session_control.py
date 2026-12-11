@@ -2953,6 +2953,7 @@ class _DeferredSessionControl(Generic[_HostedLiveBindingT, _HostedWriterT]):
         self,
         *,
         source: _HostedDetachedSource[_HostedWriterT, Any],
+        hosted_workspace: HostedWorkspace | None,
         settings_manager: SettingsManager,
         model_catalog: ModelCatalog,
         initial_model: Model | ModelSelection | None,
@@ -2961,6 +2962,7 @@ class _DeferredSessionControl(Generic[_HostedLiveBindingT, _HostedWriterT]):
         invalid_activation: type[RuntimeError],
     ) -> None:
         self._source = source
+        self._hosted_workspace = hosted_workspace
         self._identity = source.record.identity
         self._settings_manager = settings_manager
         self._model_catalog = model_catalog
@@ -3027,7 +3029,9 @@ class _DeferredSessionControl(Generic[_HostedLiveBindingT, _HostedWriterT]):
 
         plan = await self._read_plan()
         require_current()
-        return await open_detached_resume_writer(self._source, plan)
+        return await open_detached_resume_writer(
+            self._source, plan, hosted_workspace=self._hosted_workspace,
+        )
 
     @property
     def closing(self) -> bool:
@@ -3453,7 +3457,8 @@ class _HostedDeferredSession(
             read_history=self._resource_history_records, tools=tools, resource_tools=resource_tools,
         )
         self._control = _DeferredSessionControl(
-            source=source, settings_manager=services.settings_manager, model_catalog=services.model_registry,
+            source=source, hosted_workspace=workspace,
+            settings_manager=services.settings_manager, model_catalog=services.model_registry,
             initial_model=initial_model,
             read_plan=lambda: self._current_plan(),
             closed_message=closed_message, invalid_activation=invalid_activation,
