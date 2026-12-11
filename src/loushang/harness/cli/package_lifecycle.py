@@ -31,6 +31,14 @@ from uuid import uuid4
 
 from loushang.foundation.json import _unique_json_object_hook
 from loushang.harness.host.types import HostActionResult
+from loushang.harness.package_product._coding_private_installation import (
+    _ARCH_PLUGIN_ID,
+)
+from loushang.harness.plugin_management._arch_private_data_records import (
+    CodingArchPrivateDataBackupExpiryConfirmationV1,
+    CodingArchPrivateDataBackupExpiryPlanV1,
+    CodingArchPrivateDataRestorePlanV1,
+)
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionPlanV1,
@@ -76,11 +84,6 @@ if TYPE_CHECKING:
         _CutoverReview,
         _FreshCutover,
         _FreshWorkspaceLayout,
-    )
-    from loushang.harness.plugin_management._arch_private_data_records import (
-        CodingArchPrivateDataBackupExpiryConfirmationV1,
-        CodingArchPrivateDataBackupExpiryPlanV1,
-        CodingArchPrivateDataRestorePlanV1,
     )
     from loushang.harness.plugin_management._private_data_expiry import ExpiryPlan
     from loushang.harness.plugin_management._private_data_records import (
@@ -512,7 +515,7 @@ class _WindowsPrivateDataCommands(
     ) -> _PrivateDataRecord: ...
 
 
-def private_data_operator_platform(
+def _private_data_operator_platform(
     os_name: str, system_platform: str,
 ) -> Literal["posix", "windows"] | None:
     """Select an admitted private-data operator route for the native platform."""
@@ -535,34 +538,27 @@ class _OpenWindowsPrivateData(Protocol):
 def run_coding_arch_private_data_operator(
     argv: Sequence[str] | None,
     *,
-    product_label: str,
-    installation_name: str,
-    plugin_id: str,
-    platform: Callable[[], Literal["posix", "windows"] | None],
     resolve_layout: Callable[[Path], CodingPluginLifecycleStateLayout],
     open_posix: Callable[[Path], _PosixPrivateDataAccess],
     open_windows: _OpenWindowsPrivateData,
     windows_runtime_version: Callable[[], str],
     product_bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
-    records: PrivateDataOperatorProfile[
-        CodingArchPrivateDataRestorePlanV1, CodingArchPrivateDataBackupExpiryPlanV1,
-        CodingArchPrivateDataBackupExpiryConfirmationV1,
-    ],
-    windows_actor_id: str,
 ) -> int:
-    """Run the standalone private-data CLI with the Product's admitted clients."""
+    """Run both native operator routes through the installed Package clients."""
+    product_label = product_bootstrap.label
     label = f"{product_label} private-data"
+    records = _CODING_ARCH_PRIVATE_DATA_RECORDS
     parser = ArgumentParser(prog="loushang-plugin-private-data")
     parser.add_argument("--workspace", default=".", help=f"fenced {product_label} workspace")
-    parser.add_argument("--plugin-id", required=True, help=f"currently only {plugin_id}")
-    add_private_data_operator_commands(parser, installation_name=installation_name)
+    parser.add_argument("--plugin-id", required=True, help=f"currently only {_ARCH_PLUGIN_ID}")
+    add_private_data_operator_commands(parser, installation_name="Arch")
     args = parser.parse_args(argv)
 
-    selected = platform()
+    selected = _private_data_operator_platform(os.name, sys.platform)
     if selected is None:
         sys.stderr.write(f"{label} command refused: platform_unsupported\n")
         return 1
-    if args.plugin_id != plugin_id:
+    if args.plugin_id != _ARCH_PLUGIN_ID:
         sys.stderr.write(f"{label} command refused: plugin_type_unopened\n")
         return 1
 
@@ -574,7 +570,8 @@ def run_coding_arch_private_data_operator(
             if args.action in PRIVATE_DATA_ACCESS_ACTIONS:
                 return run_private_data_access(windows, args)
             return run_windows_private_data_action(
-                windows, args, records=records, actor_id=windows_actor_id, label=label,
+                windows, args, records=records,
+                actor_id="local-operator:windows-private-data-cli", label=label,
             )
         if args.action in PRIVATE_DATA_ACCESS_ACTIONS:
             return run_private_data_access(open_posix(workspace), args)
@@ -1084,6 +1081,20 @@ class PrivateDataOperatorProfile(
             path, "expiryConfirmation", self.decode_expiry_confirmation,
             label=f"{self.installation_label} backup expiry confirmation",
         )
+
+
+_CODING_ARCH_PRIVATE_DATA_RECORDS = PrivateDataOperatorProfile(
+    label="Coding private-data command",
+    maximum_bytes=16 * 1024,
+    installation_label="Coding Arch",
+    restore_plan_type=CodingArchPrivateDataRestorePlanV1,
+    expiry_plan_type=CodingArchPrivateDataBackupExpiryPlanV1,
+    decode_expiry_confirmation=CodingArchPrivateDataBackupExpiryConfirmationV1.from_dict,
+    deletion_policy_revision="coding-arch-private-data-cli:1",
+    expiry_policy_revision="coding-arch-backup-expiry-cli:1",
+    deletion_confirmation_prefix="arch-private-data:",
+)
+
 
 
 def run_package_operator_command(
