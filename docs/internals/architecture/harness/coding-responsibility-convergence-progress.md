@@ -1,5 +1,17 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Resume 首输入提交结果
+
+Harness 原 Session 事务在 Writer 提交、输入查询及运行时发布后直接创建交付记录。
+Embedded Runtime 和托管 Session 继续调用同一入口，Coding 保留产品选择与组装。
+旧结果类型导入继续解析，结果字段、公开调用入口和现行类型 pickle 往返已校验。
+去掉未使用的历史导入与额外构造回调后，Coding 减 42 行，Harness 增 8 行，
+全仓生产 Python 减 34 行。独立候选 Coding 归属 14,981 行，含目录外 775 行。
+
+原首输入与恢复同组 46 项通过。迁后同组和冻结交接探针合计 83 项通过。
+Ruff 和定向 mypy 通过。此前终端所有权修正的远端 Quality 为 55 项通过、6 项跳过。
+[远端验证](https://github.com/zhnt/loushang/actions/runs/48695036585)。
+
 ## Transcript Profile 与分叉输入
 
 Harness 的原 Resume Transcript 绑定直接提供 Profile 读取、能力读取与分叉绑定输入。
