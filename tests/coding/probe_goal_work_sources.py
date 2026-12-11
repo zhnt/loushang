@@ -105,10 +105,10 @@ async def _observe(case):
     never = asyncio.Event()
     read_failure = OSError(5, "controlled-read")
     close_failure = OSError(5, "controlled-close")
-    original_header = product.GoalHeader
-    original_view = product.GoalWorkSourceView
-    original_path = product.goal_journal_path
-    original_journal = product.GoalJournal
+    original_header = core.GoalHeader
+    original_view = core.GoalWorkSourceView
+    original_path = core.goal_journal_path
+    original_journal = core.GoalJournal
     header = original_header("session", "session", product.POLICY_ID)
     if case == "unsupported-policy":
         header = original_header("session", "session", "unsupported")
@@ -378,9 +378,8 @@ async def _observe(case):
     }
     result = {}
     with pytest.MonkeyPatch.context() as patch:
-        for module in (product, core):
-            for name, value in replacements.items():
-                patch.setattr(module, name, value, raising=False)
+        for name, value in replacements.items():
+            patch.setattr(core, name, value)
         patch.setattr(delegation, "__class__", LookupModule)
         patch.setattr(delegation, "decode_selection", decode)
         task = asyncio.create_task(
@@ -412,7 +411,7 @@ async def _observe(case):
         trace.append(["direct.facts.probe"])
         try:
             result["facts"] = _json(
-                product._goal_work_facts(history, entries, "session")
+                core._goal_work_facts(history, entries, "session")
             )
         except BaseException as error:
             result["facts_error"] = _error(error)
