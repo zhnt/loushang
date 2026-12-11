@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from argparse import ArgumentParser, Namespace
+from argparse import ArgumentParser
 from collections.abc import Mapping
 from dataclasses import dataclass
-from functools import partial
 from typing import Literal, TypeAlias
 
 from loushang.coding.cli.profile import (
@@ -14,18 +13,15 @@ from loushang.coding.cli.profile import (
     REMOVED_LEGACY_RESOURCE_ARGUMENTS,
 )
 from loushang.harness.cli.agent_args import (
+    AgentCliArgumentParser,
     AgentCliOperationArgs,
     MethodListFormat,  # noqa: F401 (CLI argument annotation)
     MethodPlanShowFormat,  # noqa: F401 (CLI argument annotation)
     MethodShowFormat,  # noqa: F401 (CLI argument annotation)
     WorkLogInspectFormat,  # noqa: F401 (CLI argument annotation)
-    parse_product_agent_cli_args,
 )
 from loushang.harness.cli.method_listing import (
     rewrite_method_subcommands,
-)
-from loushang.harness.cli.parser import (
-    build_parser as build_profile_parser,
 )
 from loushang.harness.cli.parser import (
     package_mutation_option_requested as package_mutation_option_requested,
@@ -56,11 +52,11 @@ CliArgs.__annotations__ = {**AgentCliOperationArgs.__annotations__, **CliArgs.__
 
 
 def build_parser() -> ArgumentParser:
-    return _BUILD_PARSER()
+    return _PARSER.build()
 
 
 def help_text() -> str:
-    return _BUILD_PARSER().format_help()
+    return _PARSER.help_text()
 
 
 def removed_legacy_resource_option(
@@ -81,33 +77,17 @@ def parse_args(
     extension_flags: Mapping[str, ExtensionFlag] | None = None,
     allow_unknown: bool = False,
 ) -> CliArgs:
-    return parse_product_agent_cli_args(
-        argv,
-        parser=_BUILD_PARSER(),
-        profile=CODING_CLI_PROFILE,
-        extension_flags=extension_flags,
-        extra_reserved_names=_PRIVATE_OPTION_NAMES,
-        allow_unknown=allow_unknown,
-        rewrite_argv=rewrite_method_subcommands,
-        project_product=_project_product_args,
-        make_args=CliArgs,
+    return _PARSER.parse(
+        argv, extension_flags=extension_flags, allow_unknown=allow_unknown,
+        rewrite_argv=rewrite_method_subcommands, make_args=CliArgs,
     )
 
 
-def _project_product_args(namespace: Namespace, values: dict[str, object]) -> None:
-    del values["capability"]
-    values["capability_modes"] = tuple(namespace.capability)
-    values["agent_invocation_profile"] = namespace.agent_invocation_profile
-
-
-_BUILD_PARSER = partial(
-    build_profile_parser, CODING_CLI_PROFILE,
-    prog="python -m loushang.coding.cli", leading_positionals="messages",
+_PARSER = AgentCliArgumentParser(
+    CODING_CLI_PROFILE,
+    prog="python -m loushang.coding.cli",
     private_options=CODING_PRIVATE_CLI_OPTIONS,
     inactive_options=REMOVED_LEGACY_RESOURCE_ARGUMENTS,
-)
-_PRIVATE_OPTION_NAMES = frozenset(
-    flag.lstrip("-") for option in CODING_PRIVATE_CLI_OPTIONS for flag in option.flags
 )
 
 
