@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from typing import ClassVar, Protocol, TypedDict, TypeVar
@@ -334,17 +333,27 @@ class _PluginResumeParentMethods:
         recovery_error: Callable[[str], Exception],
     ) -> tuple[Callable[..., tuple[_OwnerT, ...]], Callable[..., None]]:
         """Bind both journal obligations to the same Product and intent contract."""
-        return (
-            partial(
-                plugin_resume_effect_owners, product_id=cls._resume_parent_product_id,
-                label=label, owner_type=owner_type,
-            ),
-            partial(
-                cls.require_settled_intent, intent_type=intent_type, label=label,
+        def effect_owners(*, session_id: str, state_root: Path) -> tuple[_OwnerT, ...]:
+            return plugin_resume_effect_owners(
+                session_id=session_id, state_root=state_root,
+                product_id=cls._resume_parent_product_id, label=label, owner_type=owner_type,
+            )
+
+        def require_settlement(
+            attempt: _PluginResumeIntent[_OwnerT],
+            receipt: Mapping[str, object],
+            *,
+            state_root: Path,
+            clock: Callable[[], int],
+            allowed_external_owner_ids: frozenset[str] = frozenset(),
+        ) -> None:
+            cls.require_settled_intent(
+                attempt, receipt, intent_type=intent_type, label=label,
+                state_root=state_root, clock=clock, allowed_external_owner_ids=allowed_external_owner_ids,
                 capability_plugin_ids=capability_plugin_ids, recovery_error=recovery_error,
-                allowed_external_owner_ids=frozenset(),
-            ),
-        )
+            )
+
+        return effect_owners, require_settlement
 
     @classmethod
     def require_settled_intent(
