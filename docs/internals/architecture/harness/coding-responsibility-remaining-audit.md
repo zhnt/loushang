@@ -3,22 +3,22 @@
 ## 当前候选的总量与后续选择
 
 固定计量基线 `5d88cb405` 的 Coding 归属为 59,467 行。主线 `0a3c172c5`
-为 16,318 行。候选 `2a8429fff` 的 Coding 目录内有 12,895 行，按既有口径另计
-目录外归属 775 行，合计 13,670 行。较固定基线减少 45,797 行，距 10,000 行
-还差 3,670 行。该候选已推送，等待适用检查。#979 的旧候选尚未合并。
+为 16,318 行。候选 `c4fc4db33` 的 Coding 目录内有 12,897 行，按既有口径另计
+目录外归属 775 行，合计 13,672 行。较固定基线减少 45,795 行，距 10,000 行
+还差 3,672 行。该候选已推送，等待适用检查。#979 的旧候选尚未合并。
 
 从主线到该候选的生产 Python 行数净变化如下。目录外 Coding 归属计量沿用
 既有口径，这批目录外生产 Python 变动也按物理目录列入全仓成本。
 
 | 目录 | 净变化 |
 |---|---:|
-| Coding | −2,648 |
+| Coding | −2,646 |
 | Harness | +961 |
 | AppHost | +209 |
 | HarnessTUI | +309 |
 | HarnessWork | +200 |
 | Foundation 与 Method | +25 |
-| 全仓生产 Python | −944 |
+| 全仓生产 Python | −942 |
 
 本批实际调用及职责交接：
 
@@ -66,10 +66,11 @@ Hosted 失败节点，全部通过。现有 CI 选择规则 107 项通过，轻�
 与原生回退 253 项、终端设置与 UI 依赖边界 111 项、LSP CLI 6 项、SDK 导出
 与签名 2 项通过。远端 `3b0525cdd` Quality 完成，GUI 与 Linux、Windows、
 macOS 原生续接均通过。`3e7644a6a` 的远端 Quality 总门槛也已通过，
-含 Linux、Windows、macOS 原生 Resume。精确候选 `772a4a9d6` 的
-[Quality](https://github.com/zhnt/loushang/actions/runs/48838556960) 仍在运行，Linux
-及 Windows 原生 Resume 已通过。Mux 变更对应
-[`5a531572c` Quality](https://github.com/zhnt/loushang/actions/runs/48841077611)。
+含 Linux、Windows、macOS 原生 Resume。`5a531572c` 的三平台原生 Resume
+也全部通过，另一个 macOS 定向作业被取消，导致
+[总门槛失败](https://github.com/zhnt/loushang/actions/runs/48841077611)。
+包含架构修复的候选 `c4fc4db33` 已启动
+[Quality](https://github.com/zhnt/loushang/actions/runs/48845339398)。
 
 本地 `207c6ff65` 的整批入口停在 GUI，178 项通过、8 项失败。候选与主线
 的 GUI Git 树相同，主线也复现了桌面回放中恢复面板状态的 5 秒超时。
@@ -81,6 +82,12 @@ Harness 与 AppHost 检查已从实际脚本分别启动。AppHost 本地整批�
 Resume 定向迁移前组 87 项全过。迁移后含附加 Hosted 用例的 98 项中 97 项通过，
 旧版 Hosted Resume 在准备历史阶段遇到 30 秒时限。相同时限单独复验通过，
 耗时 29.14 秒。
+
+本地 Harness 暴露了五项架构失败，分别涉及能力目录生成器对共享 Provider
+声明入口的识别、插件副作用台账的旧位置，以及 Session 对 Worker 私有类型的
+引用。修复后五项全部通过。Transcript 8.9 MB 加载在整批中超过原阈值，
+候选和主线串行复验均按原阈值通过。P4 的 SDK 导出与签名、真实会话启动、
+插件更新及失败恢复共 9 项定向通过。
 
 #979 首次使用控制工作树的虚拟环境复查时，64 项中 63 项通过，Transcript 性能
 断言失败。Hosted 的 4 项中有两项失败。同一个主线虚拟环境的主线对照为 5 项全过。
