@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from importlib.metadata import version
 
 from loushang.coding.package.product_runtime import (
     _FRESH_BOOTSTRAP,
@@ -22,7 +21,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
         open_posix=open_coding_arch_private_data_backup_client,
         open_windows=open_coding_windows_arch_backup_candidate_client,
-        windows_runtime_version=lambda: version("loushang"),
         product_bootstrap=_FRESH_BOOTSTRAP,
     )
 

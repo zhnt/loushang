@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -23,7 +24,10 @@ def test_windows_private_data_status_uses_product_client(
     with (
         patch.object(cli, "resolve_coding_plugin_lifecycle_state_layout") as layout,
         patch.object(cli, "open_coding_windows_arch_backup_candidate_client") as open_client,
-        patch.object(cli, "version", return_value="2.0.0"),
+        patch.object(
+            cli, "_FRESH_BOOTSTRAP",
+            replace(cli._FRESH_BOOTSTRAP, read_installed_version=lambda: "2.0.0"),
+        ),
     ):
         open_client.return_value.status.return_value = record
         assert cli.main(
@@ -52,7 +56,10 @@ def test_windows_restore_confirmation_needs_original_plan(
     with (
         patch.object(cli, "resolve_coding_plugin_lifecycle_state_layout"),
         patch.object(cli, "open_coding_windows_arch_backup_candidate_client") as open_client,
-        patch.object(cli, "version", return_value="2.0.0"),
+        patch.object(
+            cli, "_FRESH_BOOTSTRAP",
+            replace(cli._FRESH_BOOTSTRAP, read_installed_version=lambda: "2.0.0"),
+        ),
     ):
         assert cli.main(
             (

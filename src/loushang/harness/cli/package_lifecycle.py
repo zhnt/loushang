@@ -541,7 +541,6 @@ def run_coding_arch_private_data_operator(
     resolve_layout: Callable[[Path], CodingPluginLifecycleStateLayout],
     open_posix: Callable[[Path], _PosixPrivateDataAccess],
     open_windows: _OpenWindowsPrivateData,
-    windows_runtime_version: Callable[[], str],
     product_bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
 ) -> int:
     """Run both native operator routes through the installed Package clients."""
@@ -565,7 +564,8 @@ def run_coding_arch_private_data_operator(
     def execute(workspace: Path) -> dict[str, object]:
         if selected == "windows":
             windows = open_windows(
-                workspace, layout=resolve_layout(workspace), runtime_version=windows_runtime_version(),
+                workspace, layout=resolve_layout(workspace),
+                runtime_version=product_bootstrap.read_installed_version(),
             )
             if args.action in PRIVATE_DATA_ACCESS_ACTIONS:
                 return run_private_data_access(windows, args)
