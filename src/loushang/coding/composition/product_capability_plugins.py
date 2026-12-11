@@ -50,6 +50,7 @@ def _revision_policy() -> ProductSelectedRevisionPolicy:
     from loushang.coding.package.builtin_wheel import _INSTALLED_WHEELS
 
     return ProductSelectedRevisionPolicy(
+        product_label="Coding",
         wheels=_INSTALLED_WHEELS,
         definition_entrypoint=_DEFAULT_DEFINITION_ENTRYPOINT,
         capability_spec=CODING_CAPABILITY_PLUGIN_SPEC_BY_ID.__getitem__,

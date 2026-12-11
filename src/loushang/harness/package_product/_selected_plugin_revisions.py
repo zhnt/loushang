@@ -118,6 +118,7 @@ class _SelectedCapabilitySpec(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class ProductSelectedRevisionPolicy:
+    product_label: str
     wheels: InstalledProductWheelInventory
     definition_entrypoint: str
     capability_spec: Callable[[str], CapabilityRevisionSpec]
