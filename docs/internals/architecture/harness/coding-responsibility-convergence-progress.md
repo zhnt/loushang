@@ -1,5 +1,21 @@
 # COD-RESP-GOAL-002 执行记录
 
+## 受管服务与 lmux 共用启动配置
+
+已安装的 `loushang-mux service` 与 `lmux server start/new` 从同一份 AppHost
+配置读取应用标识、端点、子进程请求和启动前检查。AppHost 继续持有既有启动、
+接回、状态发布和释放顺序。Coding 提供产品标识和 macOS 旧服务启动限制。
+服务签名与完整子进程请求字段的迁前迁后比对一致，启动模块路径保留。
+
+初轮本地迁后出现 3 项启动返回 `busy` 及 3 项关闭竞态探针仍注入旧私有入口。
+`f55214fba` 将探针切到实际的子进程请求所有者。探针和请求合同组合回归
+45 项通过，AppHost 架构检查 21 项通过。迁前在同一组 3 项受管启动用例均复现
+`busy`，修正后的关闭竞态与原生平台待最终收取。
+[准确候选 GitHub Quality](https://github.com/zhnt/loushang/actions/runs/48702430672)。
+
+相对 `42e70b2c0`，Coding 减 17 行，AppHost 增 22 行，系统生产 Python 增
+5 行。Coding 目录内 14,160 行，合计归属 14,935 行。
+
 ## Resume Plugin 账本义务绑定
 
 Harness Approval 的原 Resume Parent 组件一次绑定 Plugin Definition 和 Activation
