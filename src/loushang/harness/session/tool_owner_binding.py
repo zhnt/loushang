@@ -44,6 +44,7 @@ from loushang.harness.capabilities.workspace_contracts import (
     WORKSPACE_SESSION_COMPOSITION_REQUIREMENT,
     WORKSPACE_WRITE_FACET,
 )
+from loushang.harness.commands import SessionCommandDescriptor
 from loushang.harness.config.agent import CapabilityMountMode
 from loushang.harness.resources.source import SourceInfo
 from loushang.harness.runtime._owned_tasks import _run_owned_sync
@@ -95,6 +96,9 @@ from .capability_composition_inputs import (
 )
 from .command_controller import SessionCommandGenerationRegistry
 from .plugin_lifecycle._composition_cleanup import _PublishedCapabilityComposition
+
+if TYPE_CHECKING:
+    from loushang.harness.session.command_controller import CommandExecutionResult
 
 if TYPE_CHECKING:
     from loushang.harness.diagnostics.service import DiagnosticsService
@@ -845,6 +849,31 @@ class _SessionLanguageServerAccess:
     _language_server_requirement: ClassVar[CapabilityRequirement]
     _read_language_server_access: ClassVar[staticmethod[[CapabilityFacetSet], CodingLspSessionAccess]]
     _coding_lsp_plugin_assembly: _PublishedCapabilityComposition | None
+
+    _language_server_command_name: ClassVar[str]
+    _language_server_disabled_message: ClassVar[str]
+
+    def _product_session_commands(self) -> Mapping[
+        str, tuple[Callable[[], SessionCommandDescriptor], Callable[[str], Awaitable[object | None]]]
+    ]:
+        from loushang.harness.session.commands.catalog import (
+            language_server_command_descriptor,
+        )
+
+        name = self._language_server_command_name
+        return {name: (partial(language_server_command_descriptor, name), self.execute_lsp_command)}
+
+    async def execute_lsp_command(self, args: str) -> CommandExecutionResult:
+        from loushang.harness.session.command_controller import (
+            run_session_language_server_command,
+        )
+
+        return await run_session_language_server_command(
+            self._language_server_command_access(), args,
+            command=self._language_server_command_name,
+            disabled_status=disabled_lsp_session_status,
+            disabled_message=self._language_server_disabled_message,
+        )
 
     def _prepare_language_server_view(
         self, assembly: _PublishedCapabilityComposition | None, selected: Collection[str],

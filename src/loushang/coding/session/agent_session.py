@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable
 from functools import partial
 from typing import TYPE_CHECKING, Unpack, cast
 
@@ -53,9 +53,8 @@ from loushang.coding.lsp._provider_api import (
     CodingLspSessionCapabilityConsumer,
 )
 from loushang.coding.lsp.commands import (
+    _LSP_DISABLED_MESSAGE,
     LSP_SESSION_COMMAND_NAME,
-    execute_lsp_session_command,
-    lsp_session_command_descriptor,
 )
 from loushang.coding.package import load_ordinary_worker_preparation
 from loushang.coding.package.product_runtime import CodingProductWorkspaceWitnessV1
@@ -71,7 +70,6 @@ from loushang.coding.session.manager import SessionManager
 from loushang.harness.capabilities.tool_intent import (
     DefaultToolProfileSnapshot as DefaultToolProfileSnapshot,
 )
-from loushang.harness.commands import SessionCommandDescriptor
 from loushang.harness.diagnostics.types import DiagnosticDraft as DiagnosticDraft
 from loushang.harness.environment import (
     LocalHostEnvironmentProbe as LocalHostEnvironmentProbe,
@@ -84,7 +82,6 @@ from loushang.harness.package_product._selected_plugin_revisions import (
 from loushang.harness.runtime.registration import RegistrationLease as RegistrationLease
 from loushang.harness.runtime.registration import RegistrationOwner as RegistrationOwner
 from loushang.harness.session import AgentProductSession as AgentProductSession
-from loushang.harness.session import CommandExecutionResult
 from loushang.harness.session._resume_continuation import (
     _ResumeContinuationSession,
 )
@@ -173,6 +170,8 @@ class AgentSession(
     session_manager: SessionManager
     _coding_lsp_plugin_assembly: CodingCapabilityPluginCompositionAssembly | None
     _language_server_plugin_id = "coding.lsp.default"
+    _language_server_command_name = LSP_SESSION_COMMAND_NAME
+    _language_server_disabled_message = _LSP_DISABLED_MESSAGE
     _language_server_requirement = CODING_LSP_SESSION_REQUIREMENT
     _read_language_server_access = staticmethod(lambda capture: CodingLspSessionCapabilityConsumer(capture).access)
     _deferred_tool_names = CodingLspToolOwner._tool_names
@@ -232,14 +231,6 @@ class AgentSession(
             capability_packs=self._capability_tool_packs,
             product_id=CODING_PRODUCT_ID, product_label="Coding",
         )
-
-    def _product_session_commands(self) -> Mapping[
-        str, tuple[Callable[[], SessionCommandDescriptor], Callable[[str], Awaitable[object | None]]]
-    ]:
-        return {LSP_SESSION_COMMAND_NAME: (lsp_session_command_descriptor, self.execute_lsp_command)}
-
-    async def execute_lsp_command(self, args: str) -> CommandExecutionResult:
-        return await execute_lsp_session_command(self._language_server_command_access(), args)
 
     _resume_label = "Coding Resume"
     _resume_recovery_error = CodingResumeRecoveryRequired
