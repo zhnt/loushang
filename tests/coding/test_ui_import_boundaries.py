@@ -1024,12 +1024,15 @@ def test_shared_surface_controller_does_not_own_coding_policy_or_copy() -> None:
     assert "ConversationCommandCatalog" in agent_binding
     assert "build_agent_screen_surface_workflow_ports" in agent_binding
     assert "loushang.coding" not in agent_binding
-    for token in (
-        "build_coding_settings_page",
-        "ScreenCodingTuiApp",
-        "select_available_model",
-    ):
+    live_surfaces = Path(
+        "src/loushang/harnesstui/conversation/agent_surfaces.py"
+    ).read_text(encoding="utf-8")
+    for token in ("build_coding_settings_page", "ScreenCodingTuiApp", "CODING_SETTING_COPY"):
         assert token in coding
+        assert token not in live_surfaces
+    assert "def build_settings_content()" in live_surfaces
+    assert "select_session_model_preference(" in live_surfaces
+    assert "select_session_model_preference" not in coding
     assert "ConversationCommandCatalog" not in coding
 
     for token in (
@@ -1095,6 +1098,7 @@ def test_shared_catalog_interactions_do_not_own_coding_policy_or_copy() -> None:
         for path in (
             "src/loushang/harnesstui/conversation/agent_plain_app.py",
             "src/loushang/harnesstui/conversation/agent_application.py",
+            "src/loushang/harnesstui/conversation/agent_surfaces.py",
         )
     )
     model_binding = Path("src/loushang/harnesstui/selection/binding.py").read_text(
@@ -1120,7 +1124,7 @@ def test_shared_catalog_interactions_do_not_own_coding_policy_or_copy() -> None:
         assert token not in model_adapter
     assert "loushang.coding" not in model_binding
     assert "select_session_model_preference as select_available_model" in model_adapter
-    assert command_adapter.count("select_session_model_preference as select_available_model") == 1
+    assert "select_session_model_preference" not in command_adapter
     assert "select_session_model_preference" in agent_bindings
     assert "ConversationCommandCatalog" in command_catalog
     assert "ConversationCommandCatalog" in agent_bindings
