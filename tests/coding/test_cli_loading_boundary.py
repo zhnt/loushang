@@ -62,6 +62,8 @@ class BlockApplication(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
         if fullname.startswith('loushang.') and fullname not in {
             'loushang.coding', 'loushang.coding.cli', 'loushang.coding.cli.__main__',
+            'loushang.harness', 'loushang.harness.host',
+            'loushang.harness.host.product_host', 'loushang.harness.host.stdout_guard',
         }:
             raise AssertionError(f'unexpected runtime import: {fullname}')
 sys.meta_path.insert(0, BlockApplication())
