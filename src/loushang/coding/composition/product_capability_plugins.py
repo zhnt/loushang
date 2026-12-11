@@ -9,9 +9,6 @@ from loushang.coding.composition.base_product import (
     _EXTERNAL_DATA_RESOURCES,
     CodingBaseProductCompilation,
 )
-from loushang.coding.composition.base_product import (
-    _resource_bodies as _resource_bodies,
-)
 from loushang.coding.composition.capability_plugins import (
     _CAPABILITY_WORKSPACE,
     _DEFAULT_DEFINITION_ENTRYPOINT,
@@ -79,5 +76,4 @@ prepare_coding_fenced_capabilities: Callable[
     resource_policy=_EXTERNAL_DATA_RESOURCES,
     missing_trust=_MISSING_SOURCE_TRUST,
     approval_request=create_coding_capability_plugin_composition_request,
-    resource_bodies=_resource_bodies,
 )

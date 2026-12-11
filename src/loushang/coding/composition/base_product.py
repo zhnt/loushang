@@ -117,18 +117,19 @@ _candidate = partial(
     make_error=lambda message, code: CodingBasePluginAssemblyError(message, code=code),
 )
 
-_EXTERNAL_DATA_RESOURCES = ProductDataResourcePolicy(
+_EXTERNAL_DATA_RESOURCES = ProductDataResourcePolicy[CodingBaseProductResourceBody](
     trust_classes=EXTERNAL_DATA_TRUST_CLASSES_ORDERED,
     resource_owners=EXTERNAL_DATA_RESOURCE_OWNERS,
     permits_owner=permits_external_data_owner,
     prepare_candidate=_candidate,
     make_resource_owners=_owner_bindings,
+    capture_bodies=_resource_bodies,
 )
 
 compile_coding_base_product_selection = partial(
     CodingBaseProductCompilation.from_selected_store,
     policy=_BASE_PLUGIN, prepare_plan=prepare_coding_base_product_plan,
-    prepare_candidate=_candidate, capture_bodies=_resource_bodies,
+    resources=_EXTERNAL_DATA_RESOURCES,
     incomplete=partial(
         CodingBasePluginAssemblyError, "Selected Coding base Product declarations are incomplete",
         code="coding_base_product_selection_mismatch",
@@ -137,7 +138,7 @@ compile_coding_base_product_selection = partial(
 
 extend_coding_base_product_data_resources = partial(
     _EXTERNAL_DATA_RESOURCES.extend_base,
-    base_id=CODING_BASE_PLUGIN_ID, capture_bodies=_resource_bodies,
+    base_id=CODING_BASE_PLUGIN_ID,
 )
 
 
