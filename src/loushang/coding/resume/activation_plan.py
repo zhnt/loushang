@@ -16,6 +16,7 @@ from loushang.coding.composition.sets import (
 )
 from loushang.coding.resume.composition_comparison import (
     CodingResumeCompositionComparisonV1,
+    _compare_composition,
 )
 from loushang.coding.resume.composition_comparison import (
     compare_coding_resume_composition as compare_coding_resume_composition,
@@ -74,7 +75,7 @@ _activation_planner: ResumeActivationPlanner[
     CodingResumeHistoryPreview, CodingCompositionSetPlan, ActivationOwnerInputRefV1, SessionActivationPlanV1
 ] = ResumeActivationPlanner(
     resolve=resolve_coding_composition_set, stale=ResumePlanStaleError,
-    compare=compare_coding_resume_composition, project_path=project_coding_activation_attempt_path_v2,
+    compare=_compare_composition, project_path=project_coding_activation_attempt_path_v2,
     plan_type=SessionActivationPlanV1, input_type=ActivationOwnerInputRefV1,
     read_history=read_coding_resume_snapshot, history_budget=MAX_CODING_RESUME_HISTORY_BYTES,
     selection_type=ActivationOwnerSelectionRefV1,

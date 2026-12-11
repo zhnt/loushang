@@ -71,6 +71,7 @@ from loushang.harness.resume_effects import (
     select_native_resume_parents,
     valid_resume_effect_codes,
 )
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.transcript._resume_continuation import (
     _ResumeContinuationTranscript,
     _ResumeHistoryHeader,
@@ -83,6 +84,7 @@ from loushang.harness.transcript._resume_continuation import (
     resume_intent_matches_plan,
 )
 from loushang.harness.transcript._resume_records import (
+    CodingCompositionProvenanceV1,
     _ResumeCompositionFacts,
     _ResumeCompositionOrigin,
     canonical_binding_bytes,
@@ -475,6 +477,24 @@ class _ResumeComparisonHistory(Protocol):
     def binding_status(self) -> str: ...
     @property
     def activation_status(self) -> str: ...
+
+
+@dataclass(frozen=True, slots=True)
+class CodingResumeCompositionComparisonV1:
+    """Read-only composition evidence used when planning a Resume."""
+
+    status: Literal["same", "changed", "legacy_unknown", "unavailable"]
+    origin: CodingCompositionProvenanceV1 | None
+    candidate_set_id: str
+    candidate_fingerprint: str
+    difference_codes: tuple[str, ...] = ()
+    reason_codes: tuple[str, ...] = ()
+
+
+_restore_identity(
+    CodingResumeCompositionComparisonV1, __name__,
+    "loushang.coding.resume.composition_comparison", set(),
+)
 
 
 def compare_resume_composition(
