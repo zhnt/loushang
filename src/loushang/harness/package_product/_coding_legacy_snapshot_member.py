@@ -14,6 +14,7 @@ from loushang.harness.package_product._coding_legacy_records import (
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
     resolve_coding_package_epoch_layout,
+    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product._legacy_runtime import (
     _FencedRuntime as CodingFencedEpochRuntime,
@@ -32,6 +33,8 @@ from loushang.harness.resources.packages.product_windows_pre_b_snapshot import (
 )
 
 if TYPE_CHECKING:
+    from loushang.harness.config.agent import SettingsManager
+
     from ._application_runtime import (
         FencedOrdinaryProductApplication,
         FencedProductSourceCatalogs,
@@ -182,4 +185,16 @@ def bind_coding_fresh_product_bootstrap(
         source_catalogs=source_catalogs,
         read_installed_version=read_installed_version,
         open_application=open_application,
+    )
+
+def bind_coding_disposable_product_bootstrap(
+    bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _SessionManagerT],
+    *,
+    open_settings: Callable[[Path, Path], SettingsManager],
+) -> Callable[..., tuple[SettingsManager, Callable[[], None]]]:
+    """Bind authoring to the same managed Product layout as normal startup."""
+    return partial(
+        bootstrap.bind_disposable_workspace,
+        layout_for=resolve_coding_plugin_lifecycle_state_layout,
+        open_settings=open_settings,
     )

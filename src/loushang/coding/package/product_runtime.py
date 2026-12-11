@@ -21,6 +21,7 @@ from loushang.harness.package_product._application_runtime import (
     bind_fenced_application_opening,
 )
 from loushang.harness.package_product._coding_legacy_snapshot_member import (
+    bind_coding_disposable_product_bootstrap,
     bind_coding_fresh_product_bootstrap,
 )
 from loushang.harness.package_product._coding_package_layout import (
@@ -182,9 +183,8 @@ _FRESH_BOOTSTRAP = bind_coding_fresh_product_bootstrap(
     open_coding_windows_arch_backup_candidate_client,
 ) = bind_coding_package_management_clients(_FRESH_BOOTSTRAP)
 _SNAPSHOT_CUTOVER = _FRESH_BOOTSTRAP.cutover
-bind_disposable_coding_product_bootstrap = partial(
-    _FRESH_BOOTSTRAP.bind_disposable_workspace,
-    layout_for=resolve_coding_plugin_lifecycle_state_layout,
+bind_disposable_coding_product_bootstrap = bind_coding_disposable_product_bootstrap(
+    _FRESH_BOOTSTRAP,
     open_settings=lambda workspace, global_path: open_coding_workspace_settings(
         workspace, global_settings_path=global_path,
     ),
