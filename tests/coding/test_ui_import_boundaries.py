@@ -185,12 +185,13 @@ MOVED_CODING_UI_PRODUCT_MODULES: dict[str, tuple[str, ...]] = {
 RETIRED_CODING_UI_MODULES = {
     **RETIRED_CODING_UI_COMPATIBILITY_MODULES,
     **MOVED_CODING_UI_PRODUCT_MODULES,
+    "loushang.coding.presentation.tui.history": ("loushang.harnesstui.conversation.agent_binding",),
+    "loushang.coding.ui.hotkeys": ("loushang.harnesstui.conversation.info",),
 }
 
 RETAINED_CODING_UI_PRODUCT_ADAPTER_MODULES = {
     "cli",
     "completion",
-    "hotkeys",
     "mode",
     "plain_app",
     "plugin_theme",
