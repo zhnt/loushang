@@ -67,6 +67,7 @@ if TYPE_CHECKING:
         ManagedChildBootstrapV1,
     )
     from .managed.child import ManagedChildApplicationPortV1
+    from .managed.invocation import InstalledManagedLaunchProfile
     from .managed.output_capture import ManagedOutputCaptureFactory
 
 
@@ -461,11 +462,10 @@ class LegacyForegroundApplicationCutover:
 
 def _prepare_managed_local_child(
     *,
-    application_id: str,
-    endpoint: str,
+    profile: InstalledManagedLaunchProfile,
     make_launch: Callable[..., _ManagedLocalLaunchT],
     make_command: Callable[..., ManagedChildApplicationPortV1],
-    legacy_root: Callable[[Path, Path], Path | None],
+    load_legacy_root: Callable[[], Callable[[Path, Path], Path | None]],
 ) -> ManagedChildApplicationPreparation:
     """Bind the managed launch and capture to the child's admitted bootstrap."""
 
@@ -476,17 +476,17 @@ def _prepare_managed_local_child(
         deadline: float,
     ) -> Callable[[], ManagedChildApplicationPortV1]:
         launch = make_launch(
-            invocation, application_id=application_id, endpoint=endpoint,
+            invocation, application_id=profile.application_id, endpoint=profile.endpoint,
             session_root=session_root, session_discovery=True,
             store_state_root=Path(invocation.namespace.platform_home) / "state/session-stores",
-            managed_mux=bootstrap.managed_mux_binding(application_id=application_id),
+            managed_mux=bootstrap.managed_mux_binding(application_id=profile.application_id),
         )
         if sys.platform == "darwin":
-            legacy = legacy_root(launch.application.host_root, launch.application.application_root)
+            legacy = load_legacy_root()(launch.application.host_root, launch.application.application_root)
             if legacy is not None:
                 asyncio.run(import_foreground_continuity(
                     legacy, partial(bootstrap.import_foreground_muxes, deadline=deadline),
-                    application_id=application_id, service_id=invocation.service.service_id,
+                    application_id=profile.application_id, service_id=invocation.service.service_id,
                     attempt_id=invocation.attempt_id,
                 ))
                 launch = replace(launch, application=replace(

@@ -52,19 +52,19 @@ def _load_application() -> ManagedChildApplicationPreparation:
     from loushang.coding.hosted.managed.local import CodingManagedLocalCommandV1
 
     return _prepare_managed_local_child(
-        application_id=APPLICATION_ID, endpoint=ENDPOINT,
-        make_launch=create_coding_managed_local_launch,
-        make_command=CodingManagedLocalCommandV1, legacy_root=_legacy_root,
+        profile=_MANAGED_LAUNCH, make_launch=create_coding_managed_local_launch,
+        make_command=CodingManagedLocalCommandV1, load_legacy_root=_load_legacy_root,
     )
 
 
-def _legacy_root(home: Path, managed: Path) -> Path | None:
+
+def _load_legacy_root():
     from loushang.coding.hosted.macos_service import legacy_application_root
 
-    return legacy_application_root(home, managed)
+    return legacy_application_root
 
 
-main = bind_managed_child_process(product_id="coding", load_application=_load_application)
+main = bind_managed_child_process(product_id=_MANAGED_LAUNCH.product_id, load_application=_load_application)
 
 
 if __name__ == "__main__":
