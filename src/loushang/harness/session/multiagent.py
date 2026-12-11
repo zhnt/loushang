@@ -820,6 +820,58 @@ def render_agent_type_catalog(
     )
 
 
+def render_multiagent_collaboration_prompt(
+    agent_types: AgentTypeRegistry,
+    *,
+    role_descriptions: Mapping[str, str],
+    default_description: str,
+    host_environment: HostEnvironment | None = None,
+) -> str:
+    """Describe the Session's tool protocol, child lifecycle and admitted roles."""
+    return (
+        "## Multi-agent collaboration\n\n"
+        "You may delegate focused work to session-owned child agents with "
+        "`spawn_agent`. Spawning is asynchronous: use `wait_agent` to wait for "
+        "new collaboration activity, `get_agent_result` to read a truncated "
+        "child report using the exact path, incarnation, and round_id from its "
+        "completion notice, `list_agents` to inspect the visible tree, "
+        "and `send_message` for a follow-up. Use `interrupt_agent` or "
+        "`close_agent` only for agents you own. Child completion notices enter "
+        "your system mailbox, separate from editable follow-up and steering input "
+        "queues, and must be synthesized into your answer. A successful "
+        "`spawn_agent` call returns the canonical child path. A failed spawn "
+        "does not establish a running task and may retain a cleanup-only child. "
+        "Do not claim it succeeded; do not wait for it, and do not invent a path "
+        "to close. Inspect the structured error "
+        "and `list_agents`; use `close_agent` on the reported original child "
+        "to retry cleanup before reusing its capacity.\n\n"
+        "Choose an agent type whose listed tools cover the delegated task. "
+        "A completed child run means that its model turn ended; it is not proof "
+        "that the requested task succeeded. Completed, failed, and interrupted "
+        "children remain open, addressable, and count against open-child limits "
+        "until `close_agent` releases them. Reuse an existing child with "
+        "`send_message` when continuity is useful. After one-shot fan-out and "
+        "aggregation, close children that are no longer needed. If spawning "
+        "reaches a limit, list the tree, then reuse or close an existing child "
+        "before retrying. Verify that each child returned the requested evidence "
+        "before aggregating it. Preserve result provenance: "
+        "never attribute a root fallback, a different child result, or a new "
+        "computation to the original child. If required results are missing, "
+        "delegate again to a capable type or report the result as incomplete. "
+        "For shared implementation work, assign each child explicit ownership "
+        "of files or responsibility and run children concurrently only when "
+        "their write scopes are disjoint. Tell each shared worker that it is not "
+        "alone in the worktree, must not revert others' edits, and must adapt to "
+        "concurrent changes. Do not edit an assigned file in the parent while "
+        "its worker is running.\n\n"
+        "Admitted child types:\n"
+        + render_agent_type_catalog(
+            agent_types, role_descriptions=role_descriptions,
+            default_description=default_description, host_environment=host_environment,
+        )
+    )
+
+
 def bind_agent_session_multiagent(
     session: object,
     *,
