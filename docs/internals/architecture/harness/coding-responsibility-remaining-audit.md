@@ -183,6 +183,13 @@ Agent Product Runtime，Hosted 的选模、批准、附着和发布在 AppHost �
 无新增共享代码或兼容入口。Coding 归属为 13,220 行，距目标还有 3,220 行。
 同口径子系统图从 128 条边减至 125 条，原三组件循环组剩 CLI 和 UI 两个节点。
 
+开发提交 `a5ede5fa5` 删除仅由专项测试使用的 Embedded 首条输入转发。
+同组行为断言已直接使用 [原 Root Runtime](../../../../src/loushang/harness/session/agent_product_runtime.py)
+和 [原批准呈现](../../../../src/loushang/harness/session/approval_interaction.py)。
+41 项通过，含 Worker 义务、失效主体、效果参与者、图片和权限。移除的一个测试
+只检查被删适配器的字段赋值，实际 Worker 选择仍由参数化用例验证。Coding 和全仓
+生产 Python 各再净减 105 行，归属为 13,115 行，距目标还有 3,115 行。
+
 ## Package 预览证据与 Git 工作区交接
 
 Plugin 管理预览和 Worker 状态使用 Package 原有只读 Epoch 所有者生成的同一候选
