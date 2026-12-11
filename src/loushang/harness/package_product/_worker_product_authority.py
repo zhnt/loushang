@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import os
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager, nullcontext
@@ -2456,6 +2457,17 @@ class _StartGateReceiptAuthority(Protocol):
 _GateReceiptAuthorityT = TypeVar("_GateReceiptAuthorityT", bound=_StartGateReceiptAuthority)
 
 
+def _open_start_gate_pipe() -> tuple[int, int]:
+    pipe2 = getattr(os, "pipe2", None)
+    cloexec = getattr(os, "O_CLOEXEC", None)
+    if not callable(pipe2) or cloexec is None:
+        raise OSError(
+            errno.ENOSYS,
+            "atomic close-on-exec pipes are unavailable on this platform",
+        )
+    return cast(tuple[int, int], pipe2(cloexec))
+
+
 class PosixProductWorkerStartGate(Generic[_GateReceiptAuthorityT]):
     """Original pipe/Journal/release transaction; no additional custody state."""
 
@@ -2491,7 +2503,7 @@ class PosixProductWorkerStartGate(Generic[_GateReceiptAuthorityT]):
         with product.gc_gate.guard(require_write=True):
             self._recheck()
             self._native_closure_digest = self._current_closure_digest()
-            read_fd, write_fd = os.pipe2(os.O_CLOEXEC)
+            read_fd, write_fd = _open_start_gate_pipe()
             self._read_fd, self._write_fd = (read_fd, write_fd)
             try:
                 os.set_blocking(write_fd, False)
