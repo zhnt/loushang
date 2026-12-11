@@ -126,6 +126,25 @@ GUI 和 GUI 检查脚本的 Git 树与主线一致。该候选尚未开 PR。
 - TUI service 继续启动同安装目录的 Mux 子进程，AppHost 接管程序定位和退出状态。
   Mux 与架构 30 项通过，安装命令的帮助及两种拒绝输出一致。
 
+## 剩余组件依赖
+
+使用 `scripts/arch/analyze_import_graph.py` 分别扫描主线 `0a3c172c5`、交付候选
+`1d865bdd9`、后续开发提交 `803ce52f3`。以 Coding 为扫描根，粒度设为
+`subsystem`，包含函数内及类型检查导入。三个版本分别有 31、29、29 个节点，
+133、128、128 条边。主线的三个循环组大小为 8、5、2，两个候选均缩为 6、3。
+此节采用仓库脚本的子系统折叠口径。
+
+六组件组包含 composition、package、resources、resume、runtime 与 session，
+仍有 22 条 eager 边、6 条延迟边和 5 条类型边。启动路径已由 Harness Startup
+Custody 执行。Package、Resume 和 Session 之间剩余的产品候选、配置和精确
+恢复类型由这一组传递。CLI、Interaction 和 UI 的另一组有 5 条 eager 边和
+2 条延迟边。History Screen 适配的当前仓库调用者来自专项回归，生产路径继续
+使用其现有连续性选择入口。
+
+后续提交将 Method/Work 的启动投影和缺失方法诊断交给已有的 Harness 和
+HarnessWork CLI。迁移前后同一组 71 项通过，此外两项架构检查通过。
+Coding 再减 12 行，当前归属为 13,398 行，距 10,000 行还有 3,398 行。
+
 ## Package 预览证据与 Git 工作区交接
 
 Plugin 管理预览和 Worker 状态使用 Package 原有只读 Epoch 所有者生成的同一候选
