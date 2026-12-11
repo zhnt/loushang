@@ -697,7 +697,8 @@ def test_shared_transcript_style_does_not_own_screen_product_policy() -> None:
     assert "compact_absolute_display_paths" in shared
     assert "compact_absolute_display_paths" in screen
     assert "_compact_display_paths" not in screen
-    assert "_collapse_coding_tool_preview" in screen
+    assert "_TOOL_PREVIEW = WrappedToolPreview(" in screen
+    assert "_collapse_coding_tool_preview" not in screen
     assert "terminal_transcript_theme" in screen
     assert '"transcript.tool.marker": {"color": "bright_cyan"' in theme
 
@@ -1466,7 +1467,7 @@ def test_shared_screen_app_does_not_own_coding_presentation_policy() -> None:
         "LoushangWelcomePanel",
         "Compacted summary:",
         "DEFAULT_ACTIVE_TRANSCRIPT_LINE_BUDGET = 320",
-        "_collapse_coding_tool_preview",
+        "_TOOL_PREVIEW = WrappedToolPreview(",
     ):
         assert token not in shared
         assert token in coding
