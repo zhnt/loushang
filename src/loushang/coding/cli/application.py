@@ -205,9 +205,6 @@ def default_runtime_builder(
         tool_policy_evaluator=tool_policy_evaluator,
         delegate_name=AGENT_DELEGATE_TOOL_NAME, load_delegate=_load_cli_delegate_registrar,
         resolve_invocation=resolve_coding_agent_invocation_product_profile,
-        invocation_service_options=lambda profile: {
-            "resource_catalog_source_policy": profile.resource_catalog_source_policy,
-        },
         create_services=_create_agent_session_services,
         build_runtime=create_agent_session_runtime_with_product_policy,
         select_composition=resolve_cli_composition_choice,

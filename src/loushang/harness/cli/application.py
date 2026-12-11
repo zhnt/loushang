@@ -108,7 +108,10 @@ if TYPE_CHECKING:
     from loushang.harness.session.agent_product_runtime import (
         _ConfiguredSessionResumePlanning,
     )
-    from loushang.harness.session.bootstrap_services import BootstrapServices
+    from loushang.harness.session.bootstrap_services import (
+        BootstrapServices,
+        _InvocationRuntimeProfile,
+    )
     from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 
 
@@ -1551,7 +1554,7 @@ def invoke_cli_builder(
     return builder(**kwargs)
 
 
-_InvocationProfileT = TypeVar("_InvocationProfileT")
+_InvocationProfileT = TypeVar("_InvocationProfileT", bound="_InvocationRuntimeProfile")
 _ResumeCompositionT = TypeVar("_ResumeCompositionT")
 
 
@@ -1567,7 +1570,6 @@ def build_agent_cli_runtime(
     delegate_name: str,
     load_delegate: Callable[[], Callable[..., object]],
     resolve_invocation: Callable[[str], _InvocationProfileT],
-    invocation_service_options: Callable[[_InvocationProfileT], Mapping[str, object]],
     create_services: Callable[..., object],
     build_runtime: Callable[..., RuntimeT],
     select_composition: Callable[[str | None, object], str],
@@ -1589,7 +1591,10 @@ def build_agent_cli_runtime(
     resource_args = replace(args, no_context_files=True) if profile is not None else args
     options = prepare_agent_cli_runtime_options(
         resource_args, session_dir=session_dir, services=services, create_services=create_services,
-        create_services_options=invocation_service_options(profile) if profile is not None else None,
+        create_services_options=(
+            {"resource_catalog_source_policy": profile.resource_catalog_source_policy}
+            if profile is not None else None
+        ),
         tool_registry=runtime_registry, tool_selection=(allowed, active),
         approval_resolver=approval_resolver, tool_policy_evaluator=tool_policy_evaluator,
     )
