@@ -177,6 +177,12 @@ Agent Product Runtime，Hosted 的选模、批准、附着和发布在 AppHost �
 两者已复用 Harness Session 的首条输入准备与恢复协调。后续按剩余产品绑定的
 实际可删执行体计量，保留各入口的权限与关闭顺序。
 
+开发提交 `22008ece7` 删除仅由专项回归使用的私有历史屏构造转发，
+现有用例直接调用 [HarnessTUI 历史屏](../../../../src/loushang/harnesstui/conversation/agent_application.py)。
+普通 CLI 仍经原连续性选择入口。Coding 和全仓生产 Python 各净减 76 行，
+无新增共享代码或兼容入口。Coding 归属为 13,220 行，距目标还有 3,220 行。
+同口径子系统图从 128 条边减至 125 条，原三组件循环组剩 CLI 和 UI 两个节点。
+
 ## Package 预览证据与 Git 工作区交接
 
 Plugin 管理预览和 Worker 状态使用 Package 原有只读 Epoch 所有者生成的同一候选
