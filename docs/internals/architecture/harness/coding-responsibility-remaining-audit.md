@@ -33,6 +33,19 @@ Plugin 终端命令及 Work 证据。此结果未覆盖全部原生平台，P1�
 与 10,000 行口径继续适用。
 [最新生产版本 Quality](https://github.com/zhnt/loushang/actions/runs/48706342454)
 
+## CLI 命令分派与 Resume 首输入结清
+
+现有 Harness CLI 宿主沿同一入口完成参数预检、独立命令分派、标准流与宿主
+生命周期装配、预备 Screen 交接及普通应用启动。Coding 提供命令顺序、产品准入、
+展示入口及可注入 runner。宿主和应用之间的独立工厂转发已退出。
+Hosted 与 Embedded Resume 的共同首输入直接使用原 Approval 结清绑定，
+复用原审批 Journal 和已记录的 effect owner。
+
+相对 `053e16684`，Coding 净减 9 行，Harness 净减 7 行，全仓生产 Python
+净减 16 行。此处没有新增兼容适配。CLI 入口回归 109 项通过，3 项冷导入
+在 60 秒结束等待。同一 3 项在 #979 的生产基线上以相同配置复现。变更涉及的
+4 项架构断言和 51 项 Embedded Resume／Plugin 结清回归通过。
+
 ## Plugin lifecycle 与 Worker 兼容转发文件退出
 
 已在 Harness 执行的 Plugin lifecycle、依赖 Wheel、Windows 私有归档与
