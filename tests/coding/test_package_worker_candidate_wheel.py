@@ -21,6 +21,7 @@ from base64 import urlsafe_b64encode
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from dataclasses import replace
+from functools import partial
 from hashlib import sha256, shake_256
 from pathlib import Path
 from struct import pack_into
@@ -105,7 +106,7 @@ from loushang.coding.package.product_worker_query_consumer import (
     CODING_WORKER_QUERY_FACET_ID,
     CODING_WORKER_QUERY_OWNER_POLICY_REVISION,
     CODING_WORKER_QUERY_REQUIREMENT,
-    bind_coding_worker_query_consumer,
+    CodingWorkerQueryCapabilityConsumer,
     bind_coding_worker_query_facet_owner,
     coding_worker_query_owner_authority,
 )
@@ -308,6 +309,7 @@ from loushang.harness.session._worker_provider import (
     CodingWorkerPendingHostError,
     CodingWorkerProviderHostError,
 )
+from loushang.harness.session.agent_product import capture_worker_symbol_consumer
 from loushang.harness.session.bootstrap_construction import (
     CatalogPreparedSessionPlugins,
 )
@@ -396,6 +398,10 @@ from tests.coding.test_package_product_worker_activation_segments import (
 from tests.coding.worker_crash_support import WORKER_PLUGIN_ID as _PLUGIN
 from tests.harness.worker.test_product_activation import _CleanupEvidenceOwner
 from tests.hosting.test_posix_launch_preparation import _native_host
+
+_capture_worker_query = partial(
+    capture_worker_symbol_consumer, consumer_type=CodingWorkerQueryCapabilityConsumer,
+)
 
 _PAYLOAD_CUSTODY = _WORKER_RECEIPTS.posix_payload
 CodingWorkerTranscriptDiscoveryReader = _WORKER_RECEIPTS.discovery
@@ -3232,7 +3238,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                 else:
                                     if native_mode == "installed-protocol":
                                         product_consumer = (
-                                            bind_coding_worker_query_consumer(
+                                            _capture_worker_query(
                                                 product_session
                                             )
                                         )
@@ -3549,7 +3555,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                 and item.phase == "published"
                                 for item in prepared_activation
                             ), prepared_activation
-                            assert await bind_coding_worker_query_consumer(
+                            assert await _capture_worker_query(
                                 session
                             ).query(symbol="review") == "Review symbol"
                         finally:
@@ -3776,14 +3782,14 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                             ordinary_worker_now[0] = 180_151
                             await session.prepare_model_call_runtime()
                             assert (
-                                await bind_coding_worker_query_consumer(session).query(
+                                await _capture_worker_query(session).query(
                                     symbol="review"
                                 )
                                 == "Review symbol"
                             )
                             ordinary_worker_now[0] = 360_152
                             assert (
-                                await bind_coding_worker_query_consumer(session).query(
+                                await _capture_worker_query(session).query(
                                     symbol="review"
                                 )
                                 == "Review symbol"
@@ -3794,7 +3800,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                 with pytest.raises(
                                     CapabilityWorkerFacetProxyError
                                 ) as changed_after_renewal:
-                                    await bind_coding_worker_query_consumer(
+                                    await _capture_worker_query(
                                         session
                                     ).query(symbol="review")
                                 assert changed_after_renewal.value.code == (
@@ -9280,6 +9286,7 @@ def test_worker_gc_revision_join_keeps_all_same_artifact_pins() -> None:
 @pytest.mark.skipif(
     not sys.platform.startswith("linux"), reason="Linux Product Worker GC history"
 )
+
 def test_worker_package_gc_refuses_compacted_c5_attempt_without_gate(
     tmp_path: Path,
 ) -> None:

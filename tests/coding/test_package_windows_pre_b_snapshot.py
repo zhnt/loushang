@@ -131,7 +131,7 @@ from loushang.coding.package.product_worker_ordinary_error import (
 from loushang.coding.package.product_worker_query_consumer import (
     _CODING_WORKER_QUERY_PROFILE,
     CODING_WORKER_QUERY_DEFINITION,
-    bind_coding_worker_query_consumer,
+    CodingWorkerQueryCapabilityConsumer,
 )
 from loushang.coding.package.product_worker_session_composition import (
     _CODING_BASE_POLICY,
@@ -280,6 +280,7 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
 from loushang.harness.resources.packages.product_windows_pre_b_snapshot import (
     read_windows_product_pre_b_snapshot,
 )
+from loushang.harness.session.agent_product import capture_worker_symbol_consumer
 from loushang.harness.tools.workspace.import_graph.cache import (
     ImportFactCache,
     ImportFactCacheNamespace,
@@ -333,6 +334,10 @@ from loushang.hosting.windows_backend_material import (
 )
 from loushang.plugin._coding_local_worker_wheel import (
     build_coding_local_worker_candidate_wheel,
+)
+
+_capture_worker_query = partial(
+    capture_worker_symbol_consumer, consumer_type=CodingWorkerQueryCapabilityConsumer,
 )
 
 _WINDOWS_PREPARATION = _WORKER_RECEIPTS.windows_preparation
@@ -5224,7 +5229,7 @@ finally:
                                                 for message in ordinary_session.get_session_context().messages
                                             )
                                         worker_consumer = (
-                                            bind_coding_worker_query_consumer(
+                                            _capture_worker_query(
                                                 ordinary_session
                                             )
                                         )
@@ -7280,6 +7285,7 @@ finally:
         "capacityRejectedBeforeStage": True,
         "partialRetained": True,
     }
+
 
 
 def test_windows_coding_first_b_captures_real_fresh_workspace(
