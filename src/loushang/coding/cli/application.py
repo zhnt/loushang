@@ -356,18 +356,11 @@ _CODING_FENCED_CLI_ROUTES = bind_coding_fenced_package_cli_routes(product_bootst
 _run_coding_pre_runtime_operation = bind_agent_cli_pre_runtime_operations(_CODING_FENCED_CLI_ROUTES)
 
 
-def _format_method_cli_error(error: BaseException) -> str:
-    message = _format_cli_error(error)
-    if message.startswith("method not found:"):
-        return f"{message}\nRun 'loushang method list' to inspect available methods."
-    return message
-
-
 _prepare_coding_host_input = partial(
     prepare_method_work_cli_input,
     make_domain=lambda _: _METHOD_DOMAIN,
     format_error=_format_cli_error,
-    format_preparation_error=_format_method_cli_error,
+    method_list_command="loushang method list",
 )
 
 

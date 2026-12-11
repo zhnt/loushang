@@ -6,15 +6,14 @@ from functools import partial
 
 from loushang.coding.cli.apphost import extract_apphost_argv, run_coding_apphost_command
 from loushang.coding.cli.args import (
-    CliArgs,
     parse_args,
     plugin_management_option_requested,
     removed_legacy_resource_option,
 )
 from loushang.harness.cli.launch import (
-    AgentCliLaunchOverlay,
-    CliLaunchPlan,
-    agent_cli_launch_plan,
+    method_work_cli_launch_plan as _cli_launch_plan,
+)
+from loushang.harness.cli.launch import (
     resolve_screen_startup_workspace,
 )
 from loushang.harness.cli.launch import (
@@ -27,10 +26,6 @@ run_early_apphost_command = bind_early_root_command(
     removed_option=removed_legacy_resource_option,
     management_requested=plugin_management_option_requested,
 )
-
-
-def _cli_launch_plan(args: CliArgs) -> CliLaunchPlan:
-    return agent_cli_launch_plan(args, overlay=AgentCliLaunchOverlay.method_work(args))
 
 
 early_screen_project_root = partial(

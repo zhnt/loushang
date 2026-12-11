@@ -76,7 +76,7 @@ def prepare_method_work_cli_input(
     *,
     make_domain: Callable[[Path], _ConfiguredMethodDomain],
     format_error: Callable[[BaseException], str],
-    format_preparation_error: Callable[[BaseException], str],
+    method_list_command: str,
 ) -> CliPhaseResult[PreparedAgentCliHostInput]:
     """Prepare configured Method input for the existing CLI and Session Work hosts."""
     workspace = context.bootstrap.project_root
@@ -87,6 +87,12 @@ def prepare_method_work_cli_input(
             prompt, workspace, explicit_method=context.args.method,
             disabled=context.args.no_method, settings_manager=context.state.settings_manager,
         )
+
+    def format_preparation_error(error: BaseException) -> str:
+        message = format_error(error)
+        if message.startswith("method not found:"):
+            return f"{message}\nRun '{method_list_command}' to inspect available methods."
+        return message
 
     return prepare_work_cli_session_input(
         context, prepare_turns=prepare_turns,
