@@ -1,5 +1,29 @@
 # COD-RESP-GOAL-002 执行记录
 
+## CLI 围栏 Package 路由与 Goal Work 输入
+
+CLI 的原 Harness 应用入口持有 Wheel 预检。启动状态从同一个
+`FencedPackageCliRoutes` 绑定只读管理和 Session 启动前操作。Coding 提供原
+Package Profile、设置和 CLI 入口，冷版本及应用加载次序保持一致。
+在 `5a4fe1be4` 与 `2c332f7c9` 上，同组各 10 项通过，覆盖移除参数优先级、
+版本短路、工作区和 LSP 根命令，以及围栏拒绝无效 Wheel。Ruff 和 mypy 通过。
+Coding 减 7 行，Harness 增 4 行，生产 Python 净减 3 行。
+
+Calculator 的固定验证所有者接管 Method 选定、失败证据序列化、编译和 Work
+绑定。Coding 提供 Method 能力、提示词和领域约束。迁前同入口 78 项通过，
+迁后连同架构检查 80 项通过，另有 1 项跨进程冷读通过。Coding 减 24 行，
+HarnessWork 增 25 行。
+
+Repository 的计划 Work 与结清所有者构造任务输入、受限阶段路线和修复请求。
+普通及结清计划、带额度及不带额度的修复共四种输出与迁前逐字节一致。
+Repository 与 Hosted Goal 定向 40 项通过。Coding 减 31 行，HarnessWork 增 32 行。
+两条 Goal 路线的定向 Ruff 和 mypy 均通过。
+
+待交付组合 `5a4fe1be4` 归属 Coding 15,175 行，仍需 5,175 行和 P1–P4 最终验收。
+该组合的远端 Quality 有 55 项通过，6 项按计划跳过。本地 GUI 默认回归
+45 项失败，串行诊断剩余 2 项失败，后两项已在相同 GUI 源树的主分支用相同
+配置复现。本地整批仍在运行。独立 CLI 候选再减 7 行，未计入待交付组合。
+
 ## Arch 与 LSP 内置 Plugin 生命周期
 
 原 Component Host 仍从已验证 Plugin revision 解析 `definition.py:create_provider`
