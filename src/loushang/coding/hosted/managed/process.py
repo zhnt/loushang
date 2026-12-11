@@ -16,6 +16,7 @@ from loushang.apphost.managed.bootstrap import (
     run_managed_child_entry as run_managed_child_entry,
 )
 from loushang.apphost.managed.invocation import (
+    InstalledManagedLaunchProfile,
     bind_managed_child_launch_request,
 )
 
@@ -35,6 +36,11 @@ coding_managed_process_request = bind_managed_child_launch_request(
     product_id="coding",
     module="loushang.coding.hosted.managed.process",
     default_session_directory="data/sessions",
+)
+
+_MANAGED_LAUNCH = InstalledManagedLaunchProfile(
+    product_id="coding", application_id=APPLICATION_ID, endpoint=ENDPOINT,
+    read_request=lambda: coding_managed_process_request, check_start=check_coding_managed_start,
 )
 
 

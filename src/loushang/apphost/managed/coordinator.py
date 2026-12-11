@@ -40,6 +40,7 @@ from .contracts import (
     ManagedServiceKeyV1,
 )
 from .defaults import ManagedDefaultsV1, resolve_managed_defaults
+from .invocation import InstalledManagedLaunchProfile
 from .lifecycle import ManagedServiceJournalV1, ManagedServiceStateV1
 from .namespace_admission import ManagedNamespaceAdmissionV1
 from .paths import resolve_managed_service_paths
@@ -356,6 +357,24 @@ async def _transition_installed_web(
     if operation in {"start", "restart"} and reply.get("state") == "running":
         web = await _run_installed_web(binary, "start") if "errorCode" not in web else web
     return {**reply, "web": web}
+
+
+def bind_installed_managed_service(
+    launch: InstalledManagedLaunchProfile, *, error_factory: Callable[[str], Exception],
+) -> Callable[..., Awaitable[dict[str, object]]]:
+    """Use a published launch profile for the installed service commands."""
+    async def control(
+        operation: str, expected: str | None, *,
+        request_factory: ManagedLaunchRequestFactoryV1 | None = None,
+    ) -> dict[str, object]:
+        return await control_installed_managed_service(
+            operation, expected, service_alias=launch.product_id,
+            application_id=launch.application_id, endpoint=launch.endpoint,
+            select_request_factory=lambda: request_factory or launch.request_factory(),
+            error_factory=error_factory, check_host_start=launch.check_start,
+        )
+
+    return control
 
 
 async def control_installed_managed_service(

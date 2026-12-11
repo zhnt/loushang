@@ -45,10 +45,7 @@ from loushang.apphost.managed.discovery import (
     ManagedServiceObservationV1,
 )
 from loushang.apphost.managed.event_log import ManagedLifecycleLogV1
-from loushang.apphost.managed.invocation import (
-    _InstalledChildLaunchRequest,
-    bind_installed_managed_launch_context,
-)
+from loushang.apphost.managed.invocation import InstalledManagedLaunchProfile
 from loushang.apphost.managed.lifecycle import (
     ManagedServiceJournalV1,
     ManagedServiceStateV1,
@@ -196,14 +193,9 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
     defaults: ManagedDefaultsV1
     stdin: TextIO
     stdout: TextIO
-    _managed_product_id: ClassVar[str]
+    _managed_launch: ClassVar[InstalledManagedLaunchProfile]
     _managed_command_name: ClassVar[str]
-    _managed_application_id: ClassVar[str]
-    _managed_endpoint: ClassVar[str]
     _managed_safe_errors: ClassVar[tuple[type[Exception], ...]] = ()
-
-    def _check_managed_start(self, host_root: str) -> None:
-        raise NotImplementedError
 
     def __init__(
         self,
@@ -249,20 +241,15 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
         self.probe_entered = False
         self.probed_mux_id: str | None = None
 
-    def _read_child_launch_request(self) -> _InstalledChildLaunchRequest:
-        raise NotImplementedError
-
     @property
     def _managed_request_factory(self) -> ManagedLaunchRequestFactoryV1:
-        return bind_installed_managed_launch_context(
-            self._read_child_launch_request, environment=self.environment,
-        )
+        return self._managed_launch.request_factory(environment=self.environment)
 
     @classmethod
     def run_local_service_logs(cls, *, stdin: TextIO, stdout: TextIO, stderr: TextIO) -> int:
         """Read the local service's recorded log tail through the managed command owner."""
         namespace = resolve_managed_defaults().namespace
-        service = ManagedServiceKeyV1(cls._managed_product_id, namespace.platform_home)
+        service = ManagedServiceKeyV1(cls._managed_launch.product_id, namespace.platform_home)
         return cls.run_command(
             argparse.Namespace(action="logs", server=service.service_id, target=None, limit=_DEFAULT_LOG_LIMIT),
             stdin=stdin, stdout=stdout, stderr=stderr,
@@ -447,7 +434,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
         selected_service = None
         if action in (None, "new", "server"):
             selected_service = ManagedServiceKeyV1(
-                self._managed_product_id, self.defaults.namespace.platform_home
+                self._managed_launch.product_id, self.defaults.namespace.platform_home
             )
         workspace = getattr(args, "workspace", None)
         if action == "new" or (action in (None, "attach") and workspace is not None):
@@ -533,7 +520,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
                     self._new("main", selected_service)
                     return True
                 raise ManagedStorageError("not_found")
-            selected = _single_recorded_mux(page, product_id=self._managed_product_id)
+            selected = _single_recorded_mux(page, product_id=self._managed_launch.product_id)
             if selected is None:
                 snapshot = self._probe_snapshot()
                 unique = snapshot.unique_present
@@ -558,10 +545,10 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
         assert self.journal is not None
         self.starter = ManagedServiceCoordinatorV1(
             self.journal, self.defaults.namespace, service,
-            runtime_root=str(self.defaults.platform.runtime), endpoint=self._managed_endpoint,
+            runtime_root=str(self.defaults.platform.runtime), endpoint=self._managed_launch.endpoint,
             temporary_override=self.defaults.temporary_override,
             trace_deadline_ms=self.trace_deadline_ms,
-            check_start=partial(self._check_managed_start, service.host_root),
+            check_start=partial(self._managed_launch.check_start, service.host_root),
             request_factory=self._managed_request_factory,
         )
 
@@ -582,10 +569,10 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
         registry, service = self.namespace.registry, reservation.service
         self.creation = ManagedMuxCreateOperationV1(
             registry, self._admit_service(service), self.defaults.namespace, reservation,
-            runtime_root=str(self.defaults.platform.runtime), endpoint=self._managed_endpoint,
-            application_id=self._managed_application_id,
+            runtime_root=str(self.defaults.platform.runtime), endpoint=self._managed_launch.endpoint,
+            application_id=self._managed_launch.application_id,
             temporary_override=self.defaults.temporary_override,
-            check_start=partial(self._check_managed_start, service.host_root),
+            check_start=partial(self._managed_launch.check_start, service.host_root),
             request_factory=self._managed_request_factory,
         )
         self.target = reservation.name
@@ -615,7 +602,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
         assert self.journal is not None
         self.connection = ManagedConnectionLeaseV1(
             self.journal, self.defaults.namespace, service, instance,
-            runtime_root=str(self.defaults.platform.runtime), endpoint=self._managed_endpoint,
+            runtime_root=str(self.defaults.platform.runtime), endpoint=self._managed_launch.endpoint,
         )
 
     def _prepare_server(self, service: ManagedServiceKeyV1, alias: str | None) -> None:
@@ -650,7 +637,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
     def _prepare_attachment(self, observed: ManagedMuxObservationV1, *, start: bool) -> None:
         if not start and (observed.instance is None or observed.stop_requested or observed.cleanly_stopped):
             raise ManagedStorageError("unavailable")
-        if observed.service.product_id != self._managed_product_id:
+        if observed.service.product_id != self._managed_launch.product_id:
             raise ManagedStorageError("conflict")
         journal = self._open_service_journal(observed.service)
         self.target = observed.name
@@ -660,7 +647,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
         assert self.namespace is not None and observed.instance is not None
         manager = ManagedMuxManagerV1(
             self.namespace.registry, journal, self.defaults.namespace,
-            observed.service, observed.instance, application_id=self._managed_application_id,
+            observed.service, observed.instance, application_id=self._managed_launch.application_id,
         )
         inspection = manager.inspect_mux(observed.reservation, deadline=self.deadline, wait_for_lock=True)
         self.mux_space_id = inspection.creation.mux_space_id
@@ -739,7 +726,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
             service = observed.service if observed is not None else None
         if service is None:
             raise ManagedStorageError("not_found")
-        if service.product_id != self._managed_product_id:
+        if service.product_id != self._managed_launch.product_id:
             raise ManagedStorageError("conflict")
         instance = self._read_service(service).handoff.instance
         if observed is not None and observed.instance != instance:
@@ -748,7 +735,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
         assert self.journal is not None
         manager = self.close_manager = ManagedMuxManagerV1(
             self.namespace.registry, self.journal, self.defaults.namespace,
-            service, instance, application_id=self._managed_application_id,
+            service, instance, application_id=self._managed_launch.application_id,
         )
         inspection = self.close_inspection = (
             manager.inspect_mux(observed.reservation, deadline=self.deadline, wait_for_lock=True)
@@ -826,7 +813,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
         if inspection is None:
             raise ManagedStorageError("not_found")
         reservation = inspection.reservation
-        if reservation.service.service_id != service_id or reservation.service.product_id != self._managed_product_id:
+        if reservation.service.service_id != service_id or reservation.service.product_id != self._managed_launch.product_id:
             raise ManagedStorageError("conflict")
         self.creation_reservation = reservation
         if not continue_create:
@@ -877,7 +864,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
         )
         operation = self.close_operation
         await self.connection.prepare(deadline=self.deadline)
-        if self.connection.application_id != self._managed_application_id:
+        if self.connection.application_id != self._managed_launch.application_id:
             raise ManagedStorageError("conflict")
         client = self.connection.managed_mux_close_client
         if client is None:
@@ -965,10 +952,10 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
         self.probe = ManagedMuxProbeOperationV1(
             self.namespace.registry,
             self.defaults.namespace,
-            product_id=self._managed_product_id,
+            product_id=self._managed_launch.product_id,
             runtime_root=str(self.defaults.platform.runtime),
-            endpoint=self._managed_endpoint,
-            expected_application_id=self._managed_application_id,
+            endpoint=self._managed_launch.endpoint,
+            expected_application_id=self._managed_launch.application_id,
             deadline=self.deadline,
         )
         status = self._execute_probe()
@@ -994,7 +981,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
                 return
             if self.starter is not None:
                 ready = await self.starter.ensure_started(deadline=self.deadline)
-                if ready.application_id != self._managed_application_id:
+                if ready.application_id != self._managed_launch.application_id:
                     raise ManagedStorageError("conflict")
                 result: dict[str, object] = {
                     "status": "service_ready",
@@ -1040,7 +1027,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
                 connection = self.connection
                 assert self.mux_space_id is not None
                 selector = MuxSelectorV1(mux_space_id=self.mux_space_id)
-            if connection.application_id != self._managed_application_id:
+            if connection.application_id != self._managed_launch.application_id:
                 raise ManagedStorageError("conflict")
             make_shell = self._bind_shell()
             run_hosted_mux_shell = self._bind_terminal_runner()

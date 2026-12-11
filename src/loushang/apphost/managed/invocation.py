@@ -246,4 +246,20 @@ def bind_installed_managed_launch_context(
     return request
 
 
+@dataclass(frozen=True, slots=True)
+class InstalledManagedLaunchProfile:
+    """Share the selected child and start admission across installed entrypoints."""
+
+    product_id: str
+    application_id: str
+    endpoint: str
+    read_request: Callable[[], _InstalledChildLaunchRequest]
+    check_start: Callable[[str], None]
+
+    def request_factory(
+        self, *, environment: Mapping[str, str] | None = None,
+    ) -> Callable[[ManagedChildInvocationV1, int], ProcessLaunchRequest | WindowsServiceLaunchRequestV1]:
+        return bind_installed_managed_launch_context(self.read_request, environment=environment)
+
+
 __all__ = ["ManagedChildInvocationV1", "build_managed_child_launch_request"]
