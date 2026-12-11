@@ -3,22 +3,22 @@
 ## 当前候选的总量与后续选择
 
 固定计量基线 `5d88cb405` 的 Coding 归属为 59,467 行。主线 `0a3c172c5`
-为 16,318 行。候选 `772a4a9d6` 的 Coding 目录内有 12,941 行，按既有口径另计
-目录外归属 775 行，合计 13,716 行。较固定基线减少 45,751 行，距 10,000 行
-还差 3,716 行。该候选已推送，等待适用检查。#979 的旧候选尚未合并。
+为 16,318 行。候选 `5a531572c` 的 Coding 目录内有 12,926 行，按既有口径另计
+目录外归属 775 行，合计 13,701 行。较固定基线减少 45,766 行，距 10,000 行
+还差 3,701 行。该候选已推送，等待适用检查。#979 的旧候选尚未合并。
 
 从主线到该候选的生产 Python 行数净变化如下。目录外 Coding 归属计量沿用
 既有口径，这批目录外生产 Python 变动也按物理目录列入全仓成本。
 
 | 目录 | 净变化 |
 |---|---:|
-| Coding | −2,602 |
+| Coding | −2,617 |
 | Harness | +961 |
 | AppHost | +209 |
 | HarnessTUI | +309 |
 | HarnessWork | +200 |
 | Foundation 与 Method | +25 |
-| 全仓生产 Python | −898 |
+| 全仓生产 Python | −913 |
 
 本批实际调用及职责交接：
 
@@ -39,6 +39,8 @@
 - `loushang -ps` 直接绑定现有 Harness Scenario，原 `coding.workflow` 包已退出。
   迁移前后同一组 CLI、超时、取消、执行服务及输出回归各 11 项通过，另有
   Scenario 所有权架构检查通过。
+- `loushang-mux service` 直接调用现有 AppHost 服务分派。旧 Python 转口退出，
+  Coding 继续提供部署控制和日志入口。命令、Web 服务状态及架构回归共 40 项通过。
 
 `ce1125a33` 的 GitHub Quality 已通过，包含原生续接平台路线。这份远端结果
 对应较早提交。随后 `85885d592` 的 macOS Resume 作业在排队后取消，Quality
@@ -58,13 +60,17 @@ Hosted 失败节点，全部通过。现有 CI 选择规则 107 项通过，轻�
 与签名 2 项通过。远端 `3b0525cdd` Quality 完成，GUI 与 Linux、Windows、
 macOS 原生续接均通过。`3e7644a6a` 的远端 Quality 总门槛也已通过，
 含 Linux、Windows、macOS 原生 Resume。精确候选 `772a4a9d6` 的
-[Quality](https://github.com/zhnt/loushang/actions/runs/48838556960) 正在运行。
+[Quality](https://github.com/zhnt/loushang/actions/runs/48838556960) 仍在运行，Linux
+及 Windows 原生 Resume 已通过。Mux 变更对应
+[`5a531572c` Quality](https://github.com/zhnt/loushang/actions/runs/48841077611)。
 
 本地 `207c6ff65` 的整批入口停在 GUI，178 项通过、8 项失败。候选与主线
 的 GUI Git 树相同，主线也复现了桌面回放中恢复面板状态的 5 秒超时。
-Harness 与 AppHost 检查已从实际脚本分别启动。AppHost 日志前两个失败
-位置对应托管准入记录与启动 socket 形状用例，两侧分别单独复跑均通过，
-仍以整批完整堆栈核对最终失败节点。
+Harness 与 AppHost 检查已从实际脚本分别启动。AppHost 本地整批通过 3,242 项，
+失败 20 项，跳过 23 项。两个代表性节点在主线也失败，分别是托管日志 fsync
+清理断言和 stdio Resume。后者在候选整批里报连接关闭，在主线对照里超时。
+Resume 定向迁移前组 87 项全过。迁移后含附加 Hosted 用例的 98 项中 97 项通过，
+旧版 Hosted Resume 在准备历史阶段遇到 30 秒时限，已单独复验该节点。
 
 #979 首次使用控制工作树的虚拟环境复查时，64 项中 63 项通过，Transcript 性能
 断言失败。Hosted 的 4 项中有两项失败。同一个主线虚拟环境的主线对照为 5 项全过。
