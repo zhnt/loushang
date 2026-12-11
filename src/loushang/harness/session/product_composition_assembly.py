@@ -467,7 +467,7 @@ def bind_agent_host_session_inputs(
     )
 
 
-_WorkerBindingT = TypeVar("_WorkerBindingT")
+_WorkerBindingT = TypeVar("_WorkerBindingT", bound="_WorkerOrdinarySessionBindingMethods")
 
 
 class _StartupReceiptOwner(Protocol):
