@@ -67,9 +67,10 @@ def test_windows_worker_explicit_operator_command_needs_no_candidate_switch(
     product = object()
     application = _candidate_application(product)
     action = Mock(return_value={"workerSelection": "checked"})
+    layout = Mock()
     with (
         patch.object(worker_candidate.platform, "machine", return_value="AMD64"),
-        patch.object(cli, "resolve_coding_plugin_lifecycle_state_layout") as layout,
+        patch.object(cli, "_FRESH_BOOTSTRAP", replace(cli._FRESH_BOOTSTRAP, resolve_layout=layout)),
         _bind_test_product(product, execute=action),
         patch.object(type(cli._FRESH_BOOTSTRAP), "open_installed_application", return_value=application),
     ):
@@ -98,9 +99,10 @@ def test_windows_candidate_capture_uses_source_without_opening_application(
     source_catalog_type = type(cli._FRESH_BOOTSTRAP.source_catalogs)
     wheel = tmp_path / "candidate.whl"
     binding = SimpleNamespace(to_dict=lambda: {"artifactDigest": "a" * 64})
+    layout = Mock()
     with (
         patch.object(worker_candidate.platform, "machine", return_value="AMD64"),
-        patch.object(cli, "resolve_coding_plugin_lifecycle_state_layout") as layout,
+        patch.object(cli, "_FRESH_BOOTSTRAP", replace(cli._FRESH_BOOTSTRAP, resolve_layout=layout)),
         patch.object(bootstrap_type, "open_installed_application") as opened,
         patch.object(source_catalog_type, "capture_worker", return_value=binding) as capture,
     ):
@@ -140,9 +142,10 @@ def test_windows_worker_update_reports_required_opt_in_revocation(
         )
     )
 
+    layout = Mock()
     with (
         patch.object(worker_candidate.platform, "machine", return_value="AMD64"),
-        patch.object(cli, "resolve_coding_plugin_lifecycle_state_layout"),
+        patch.object(cli, "_FRESH_BOOTSTRAP", replace(cli._FRESH_BOOTSTRAP, resolve_layout=layout)),
         _bind_test_product(product),
         patch.object(type(cli._FRESH_BOOTSTRAP), "open_installed_application", return_value=application),
         patch.object(_worker_product_authority, "CodingWindowsWorkerProductOptInOwner") as opt_in,
@@ -210,9 +213,10 @@ def test_windows_worker_release_install_checks_review_before_publishing(
     application = _candidate_application(product)
     review_id = review.review_id if matching_review else "review:stale"
 
+    layout = Mock()
     with (
         patch.object(worker_candidate.platform, "machine", return_value="AMD64"),
-        patch.object(cli, "resolve_coding_plugin_lifecycle_state_layout"),
+        patch.object(cli, "_FRESH_BOOTSTRAP", replace(cli._FRESH_BOOTSTRAP, resolve_layout=layout)),
         _bind_test_product(product),
         patch.object(type(cli._FRESH_BOOTSTRAP), "open_installed_application", return_value=application),
         patch.object(NativeWorkerReleaseInput, "read", return_value=wheel) as read,
@@ -249,8 +253,9 @@ def test_native_windows_worker_operator_accepts_command_without_candidate_switch
     product = object()
     application = _candidate_application(product)
     action = Mock(return_value={"workerSelection": "checked"})
+    layout = Mock()
     with (
-        patch.object(cli, "resolve_coding_plugin_lifecycle_state_layout") as layout,
+        patch.object(cli, "_FRESH_BOOTSTRAP", replace(cli._FRESH_BOOTSTRAP, resolve_layout=layout)),
         _bind_test_product(product, execute=action),
         patch.object(type(cli._FRESH_BOOTSTRAP), "open_installed_application", return_value=application),
     ):
