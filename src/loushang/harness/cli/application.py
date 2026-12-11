@@ -58,7 +58,11 @@ from loushang.harness.cli.package_lifecycle import (
     _FencedCliLayoutT,
     preflight_product_package_wheels,
 )
-from loushang.harness.cli.parser import RootCommandRoute, dispatch_root_command
+from loushang.harness.cli.parser import (
+    RootCommandRoute,
+    dispatch_root_command,
+    package_mutation_option_requested,
+)
 from loushang.harness.cli.plugin_explanation import format_plugin_operation_explanation
 from loushang.harness.cli.plugin_management import (
     PluginManagementCliBinding,
@@ -628,7 +632,6 @@ def bind_agent_cli_pre_runtime_operations(
 def prepare_fenced_agent_cli_state(
     *, build_services: Callable[[Path], object], build_registry: Callable[..., object],
     package_routes: FencedPackageCliRoutes[_FencedCliLayoutT], workflow_runner: WorkflowCliRunner,
-    pre_runtime_operation: Callable[..., Awaitable[int | None]],
     product_catalog_operation: Callable[[_FencedAgentArgsT], bool],
 ) -> AgentCliStatePreparationPorts[_FencedAgentArgsT]:
     """Bind standard CLI startup and Package operations around one management owner."""
@@ -637,7 +640,7 @@ def prepare_fenced_agent_cli_state(
         build_services=build_services,
         product_catalog_operation=product_catalog_operation,
         pre_runtime_operation=partial(
-            pre_runtime_operation, workflow_runner=workflow_runner,
+            bind_agent_cli_pre_runtime_operations(package_routes), workflow_runner=workflow_runner,
         ),
         build_registry=build_registry,
         build_plugin_management=partial(management.bind, read_only=False),
@@ -1276,8 +1279,8 @@ async def run_agent_cli_entry(
         [Sequence[str], TextIO, Mapping[str, object] | None, bool],
         CliParseResult[AgentArgsT],
     ],
-    package_mutation_requested: Callable[[tuple[str, ...]], bool],
-    require_package_workspace: Callable[[Path], None],
+    package_routes: FencedPackageCliRoutes[_FencedCliLayoutT],
+    services: object | None,
     management_requested: Callable[[tuple[str, ...]], bool],
     run_management: Callable[..., int],
     management_help: Callable[[], str],
@@ -1289,10 +1292,11 @@ async def run_agent_cli_entry(
     resolved_stderr = stderr or sys.stderr
     if reject_usage(raw_argv, resolved_stderr):
         return 2
-    if package_mutation_requested(raw_argv):
+    if package_mutation_option_requested(raw_argv):
         candidate = parse_args(raw_argv, resolved_stderr, None, True)
         refusal = preflight_product_package_wheels(
-            candidate.args, cwd=cwd, require_workspace=require_package_workspace,
+            candidate.args, cwd=cwd,
+            require_workspace=partial(package_routes.require_workspace, services=services),
             stderr=resolved_stderr,
         )
         if refusal is not None:

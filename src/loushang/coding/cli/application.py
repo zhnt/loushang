@@ -127,10 +127,7 @@ from loushang.harness.cli.application import (
     run_agent_cli_entry,
     run_standalone_plugin_management,
 )
-from loushang.harness.cli.parser import (
-    RootCommandRoute,
-    package_mutation_option_requested,
-)
+from loushang.harness.cli.parser import RootCommandRoute
 from loushang.harness.cli.session_resolution import (
     configure_agent_cli_session_discovery as configure_agent_cli_session_discovery,
 )
@@ -319,7 +316,6 @@ async def run_cli(
         state_ports=prepare_fenced_agent_cli_state(
             build_services=build_default_services, build_registry=build_builtin_tool_registry,
             package_routes=_CODING_FENCED_CLI_ROUTES, workflow_runner=workflow_runner,
-            pre_runtime_operation=_run_coding_pre_runtime_operation,
             product_catalog_operation=lambda args: args.method_listing.requested,
         ),
         runtime_builder=runtime_builder,
@@ -353,10 +349,7 @@ async def run_cli(
     return await run_agent_cli_entry(
         argv, stdin=stdin, stdout=stdout, stderr=stderr, cwd=cwd,
         reject_usage=_reject_removed_legacy_resource_input, parse_args=_parse_application_args,
-        package_mutation_requested=package_mutation_option_requested,
-        require_package_workspace=partial(
-            _CODING_FENCED_CLI_ROUTES.require_workspace, services=services,
-        ),
+        package_routes=_CODING_FENCED_CLI_ROUTES, services=services,
         management_requested=plugin_management_option_requested, management_help=help_text,
         run_management=partial(
             run_standalone_plugin_management,
