@@ -19,6 +19,9 @@ from loushang.apphost.integrations._foreground_client_control import (
 from loushang.apphost.integrations._foreground_launch import (
     run_installed_local_mux_service,
 )
+from loushang.apphost.integrations._foreground_launch import (
+    run_installed_local_mux_service_process as run_installed_local_mux_service_process,
+)
 from loushang.apphost.integrations._foreground_process import (
     run_local_mux_process as _execute,  # noqa: F401 (installed evidence route)
 )
