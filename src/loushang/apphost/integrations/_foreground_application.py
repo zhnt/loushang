@@ -250,7 +250,7 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
             self.load_execution().bind_service(
                 application_id, service_instance_id=None, limits=ExecutionLimitsV1(),
             )
-            if execution_factory is None else execution_factory(application_id)
+            if execution_factory is None else None
         )
         return self.make_request(
             activation=HostedApplicationActivationV1(),
@@ -281,7 +281,7 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
                 output_capture_factory=output_capture_factory,
                 package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
             ),
-            execution=execution,
+            execution=execution if execution_factory is None else execution_factory(application_id),
             shutdown_budget=self.make_shutdown_budget(),
             session_owner=catalog if owned_transcripts else None,
             profile_id=profile_id,

@@ -10,6 +10,7 @@ from loushang.apphost.integrations._session_projection import (
     CodingHostedSnapshotProjectionV1,
 )
 from loushang.apphost.integrations.session_control import (
+    CodingHostedSessionBindingV1,
     CodingHostedSessionV1,
     _ExecutionSessionServiceAdapter,
     _ForegroundExecutionPublication,
@@ -47,6 +48,14 @@ class CodingHostedExecutionSessionV1(
     ))
 
     _execution_live_type = CodingRealHostedSessionV1
+
+    def __init__(
+        self,
+        binding: CodingRealHostedSessionV1 | CodingDeferredHostedSessionV1,
+        *,
+        owner: CodingHostedSessionBindingV1 | None = None,
+    ) -> None:
+        super().__init__(binding, owner=owner)
 
     def _allows_interactive_goal(self) -> bool:
         return type(self) is CodingHostedExecutionSessionV1

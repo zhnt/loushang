@@ -214,12 +214,12 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     assert ast.unparse(execution_choice.test) == "execution_factory is None"
     assert isinstance(execution_choice.body, ast.Call)
     assert ast.unparse(execution_choice.body.func) == "self.load_execution().bind_service"
-    assert ast.unparse(execution_choice.orelse) == "execution_factory(application_id)"
+    assert ast.unparse(execution_choice.orelse) == "None"
     request_return = next(node for node in prepare.body if isinstance(node, ast.Return))
     assert isinstance(request_return.value, ast.Call)
     assert ast.unparse(request_return.value.func) == "self.make_request"
     execution = next(item.value for item in request_return.value.keywords if item.arg == "execution")
-    assert ast.unparse(execution) == "execution"
+    assert ast.unparse(execution) == "execution if execution_factory is None else execution_factory(application_id)"
     execution_source = ast.parse(_read(Path('src/loushang/coding/hosted/execution.py')))
     apphost_imports = [node for node in ast.walk(execution_source)
                        if isinstance(node, ast.ImportFrom)
@@ -237,6 +237,7 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         (
             "loushang.apphost.integrations.session_control",
             [
+                "CodingHostedSessionBindingV1",
                 "CodingHostedSessionV1",
                 "_ExecutionSessionServiceAdapter",
                 "_ForegroundExecutionPublication",
