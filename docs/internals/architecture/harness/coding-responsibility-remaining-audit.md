@@ -18,6 +18,16 @@
 | Hosted | 1,457 | 153 | AppHost 已持有执行与发布，重点复核历史、配置和旧入口的实际消费者 |
 | Package | 670 | 49 | Harness 持有现有读写、原生恢复和修复，余量集中在 Product 绑定和导出 |
 
+## Hosted Goal 与 Method 启动准入
+
+计算器 Goal、仓库 Goal 与固定 Method 从原公开入口进入 AppHost 的
+Installed Foreground Preparation。AppHost 执行精确请求准入、打开应用并发布作用域，
+复用相同的资源交付和清理。Coding 提供配置类型、原错误内容、执行工厂与产品准备策略。
+
+`2ca300434` 较 `fe75e5b49` 的 Coding 减 2 行，AppHost 增 23 行，全仓生产 Python 增 21 行。
+Coding 归属 14,642 行，距 10,000 行差 4,642 行。迁移前后同一组 Hosted Method、Goal、
+仓库 Goal、会话命令及架构回归各通过 82 项。四个变更文件的 Ruff 和 mypy 通过。
+
 ## 普通 SDK 启动的 Package Profile
 
 普通直建和独立 Session Runtime 使用原 Harness Package Profile 归一化 Composition。
