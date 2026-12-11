@@ -119,6 +119,40 @@ class SelectedWorkerOperatorQuery(Generic[_TranscriptT, _PayloadT, _NativeT]):
         from loushang.harness.package_product.product_local_wheel_runtime import (
             PosixLocalWheelProductSessionOwner,
         )
+        if not isinstance(product, PosixLocalWheelProductSessionOwner):
+            raise TypeError(self.invalid_product)
+        consumer_type = self.consumer_type
+        failure = self.failure
+        error_prefix = self.error_prefix
+        try:
+            symbol = consumer_type._query_profile.validate_symbol(symbol)
+        except ValueError as exc:
+            raise failure(error_prefix + "_symbol_invalid") from exc
+        if session_file.is_symlink() or not session_file.is_file():
+            raise failure(error_prefix + "_session_unavailable")
+        session_file = session_file.resolve(strict=True)
+        manager = await self.transcript_type.load(session_file)
+        query_error: BaseException | None = None
+        try:
+            return await self._query_transcript(product, workspace, plugin_id, session_file, symbol, manager)
+        except BaseException as error:
+            query_error = error
+            raise
+        finally:
+            if not manager.runtime_disposed:
+                try:
+                    await manager.dispose_runtime_profile()
+                except BaseException as cleanup_error:
+                    if query_error is None:
+                        raise
+                    query_error.add_note(
+                        "Worker query Transcript cleanup also failed: " + type(cleanup_error).__name__
+                    )
+
+    async def _query_transcript(
+        self, product: PosixLocalWheelProductSessionOwner, workspace: Path,
+        plugin_id: str, session_file: Path, symbol: str, manager: _TranscriptT,
+    ) -> str:
         from loushang.harness.worker.hosting_adapter import (
             HostingManagedWorkerSessionAdapter,
         )
@@ -129,22 +163,12 @@ class SelectedWorkerOperatorQuery(Generic[_TranscriptT, _PayloadT, _NativeT]):
             capture_worker_symbol_consumer,
         )
 
-        if not isinstance(product, PosixLocalWheelProductSessionOwner):
-            raise TypeError(self.invalid_product)
         session_inputs = self.session_inputs
         consumer_type = self.consumer_type
         failure = self.failure
         error_prefix = self.error_prefix
         composition = session_inputs.worker_composition
         product_id = composition.product_id
-        try:
-            symbol = consumer_type._query_profile.validate_symbol(symbol)
-        except ValueError as exc:
-            raise failure(error_prefix + "_symbol_invalid") from exc
-        if session_file.is_symlink() or not session_file.is_file():
-            raise failure(error_prefix + "_session_unavailable")
-        session_file = session_file.resolve(strict=True)
-        manager = await self.transcript_type.load(session_file)
         session_id = manager.get_header().conversation_id
         runtime = product.factory_for_session(
             session_id=session_id,
