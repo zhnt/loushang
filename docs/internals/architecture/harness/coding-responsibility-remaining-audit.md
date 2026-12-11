@@ -18,6 +18,17 @@
 | Hosted | 1,457 | 153 | AppHost 已持有执行与发布，重点复核历史、配置和旧入口的实际消费者 |
 | Package | 670 | 49 | Harness 持有现有读写、原生恢复和修复，余量集中在 Product 绑定和导出 |
 
+## Plugin RPC 工作区路由
+
+Harness 从现有 Session workspace witness 绑定读取客户端和两个写入入口。管理快照、预览、
+解释、期望状态写入与 Package 修复继续沿原路由重查工作区。产品层提供现有客户端、行动者、
+策略版本和错误契约，两处原始动作入口保留同一底层调用对象供现有回归使用。
+
+相对 `f1a3e4286`，Coding 减 14 行，Harness 增 54 行，生产 Python 净增 40 行。
+Coding 归属 14,743 行，距 10,000 行差 4,743 行。五项 Coding RPC 生产入口对照在迁移前后
+均通过，覆盖工作区替换拒绝、共享期望状态与中断恢复。另有 15 项 Harness 路由检查通过，
+三个变更文件 mypy 通过。
+
 ## Arch 与 LSP 的 Provider 声明
 
 两套首方 Plugin 从同一个 Harness 声明组件构造 Provider 版本、来源和选择规则。
