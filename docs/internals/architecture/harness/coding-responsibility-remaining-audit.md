@@ -57,6 +57,17 @@ Method、Goal 和产品权限输入。原绑定导入路径转到同一个函数
 另有 27 项 AppHost 边界断言通过，两个生产文件的 mypy 通过。Coding 和全仓生产
 Python 物理行数持平。
 
+## Package 修复与私有备份绑定
+
+修复、POSIX 私有备份和 Windows 私有备份的调用由现有 fenced Package 管理组件
+从同一个安装启动绑定派生。CLI、RPC 和 TUI 继续使用原入口，重用现有工作区
+保护、平台读写路径和受管 Runtime。调用参数、默认值类型和底层函数对照一致，
+修复的版本回调定义随其所有者迁到 Harness。
+
+`0fd0dfc79` 的 Package 管理定向回归 22 项通过，覆盖修复的工作区替换拒绝及
+创建失败释放、POSIX 备份和 Windows 模拟 CLI。Coding 减 19 行，
+Harness 增 39 行，全仓生产 Python 增 20 行。Windows 原生验证另计。
+
 ## Plugin lifecycle 与 Worker 兼容转发文件退出
 
 已在 Harness 执行的 Plugin lifecycle、依赖 Wheel、Windows 私有归档与
