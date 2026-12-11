@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, Self, TypeVar, cast
@@ -838,18 +838,28 @@ class _SessionLanguageServerAccess:
     _capability_graph_runtime: RuntimeCapabilityGraphRuntime
     _deferred_tool_slot: DeferredCapabilitySlot[PreparedDeferredCapability] | None
 
-    def _publish_language_server_access(
-        self,
-        assembly: _PublishedCapabilityComposition,
-        *,
-        plugin_id: str,
-        requirement: CapabilityRequirement,
-        read_access: Callable[[CapabilityFacetSet], CodingLspSessionAccess],
+    _language_server_plugin_id: ClassVar[str]
+    _language_server_requirement: ClassVar[CapabilityRequirement]
+    _read_language_server_access: ClassVar[staticmethod[[CapabilityFacetSet], CodingLspSessionAccess]]
+    _coding_lsp_plugin_assembly: _PublishedCapabilityComposition | None
+
+    def _prepare_language_server_view(
+        self, assembly: _PublishedCapabilityComposition | None, selected: Collection[str],
     ) -> None:
-        if assembly.tool_owners.get(plugin_id) is not None and self._coding_lsp_plugin_capture is None:
-            capture = self._capability_graph_runtime.capture(requirement)
-            self._lsp_access = read_access(capture)
+        self._clear_retired_profile_access()
+        self._coding_lsp_plugin_assembly = assembly if self._language_server_plugin_id in selected else None
+
+    def _publish_language_server_access(self, assembly: _PublishedCapabilityComposition) -> None:
+        if assembly.tool_owners.get(self._language_server_plugin_id) is not None and self._coding_lsp_plugin_capture is None:
+            capture = self._capability_graph_runtime.capture(self._language_server_requirement)
+            self._lsp_access = self._read_language_server_access(capture)
             self._coding_lsp_plugin_capture = capture
+
+    def _bind_deferred_tool_access(self, generation: PreparedDeferredCapability) -> None:
+        self._lsp_access = cast(
+            "_DeferredSessionCapabilityGeneration[_PublishedCapabilityComposition, CodingLspSessionAccess]",
+            generation,
+        ).access
 
     def get_lsp_status(self) -> LspSessionStatus:
         if self._lsp_access is not None:

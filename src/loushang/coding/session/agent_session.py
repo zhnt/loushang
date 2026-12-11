@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Collection, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from functools import partial
 from typing import TYPE_CHECKING, Unpack, cast
 
@@ -44,10 +44,7 @@ from loushang.coding.composition.runtime_admission import (
     resolve_coding_capability_profile,
 )
 from loushang.coding.composition.sets import CodingCompositionSetPlan
-from loushang.coding.lsp._deferred_generation import (
-    CodingDeferredLspGeneration,
-    dormant_lsp_tool_infos,
-)
+from loushang.coding.lsp._deferred_generation import dormant_lsp_tool_infos
 from loushang.coding.lsp._plugin_tool_owner import (
     CodingLspToolOwner,
     CodingLspToolRegistrationSlot,
@@ -71,9 +68,6 @@ from loushang.coding.resources.tool_pack import (
     coding_default_active_tool_names as coding_default_active_tool_names,
 )
 from loushang.coding.session.manager import SessionManager
-from loushang.harness.capabilities.deferred_slot import (
-    PreparedDeferredCapability,
-)
 from loushang.harness.capabilities.tool_intent import (
     DefaultToolProfileSnapshot as DefaultToolProfileSnapshot,
 )
@@ -187,6 +181,9 @@ class AgentSession(
     _runtime_claim_prefix = "coding-session-runtime:"
     session_manager: SessionManager
     _coding_lsp_plugin_assembly: CodingCapabilityPluginCompositionAssembly | None
+    _language_server_plugin_id = "coding.lsp.default"
+    _language_server_requirement = CODING_LSP_SESSION_REQUIREMENT
+    _read_language_server_access = staticmethod(lambda capture: CodingLspSessionCapabilityConsumer(capture).access)
     _deferred_tool_names = CodingLspToolOwner._tool_names
     _deferred_tool_denied = "LSP Tool is not allowed in this Session"
     _describe_deferred_tools = staticmethod(dormant_lsp_tool_infos)
@@ -198,9 +195,6 @@ class AgentSession(
         )
 
         return CodingWorkerQueryCapabilityConsumer
-
-    def _bind_deferred_tool_access(self, generation: PreparedDeferredCapability) -> None:
-        self._lsp_access = cast(CodingDeferredLspGeneration, generation).access
 
     def __init__(
         self,
@@ -238,12 +232,7 @@ class AgentSession(
                 self._bind_prepared_session_profile,
                 base_plugin_id="coding.base",
                 product_label="Coding",
-                publish_access=partial(
-                    self._publish_language_server_access,
-                    plugin_id="coding.lsp.default",
-                    requirement=CODING_LSP_SESSION_REQUIREMENT,
-                    read_access=lambda capture: CodingLspSessionCapabilityConsumer(capture).access,
-                ),
+                publish_access=self._publish_language_server_access,
             ),
             profile=CODING_CAPABILITY_PROFILE,
             resolve_extensions=resolve_coding_capability_profile,
@@ -256,12 +245,6 @@ class AgentSession(
             capability_packs=self._capability_tool_packs,
             product_id=CODING_PRODUCT_ID, product_label="Coding",
         )
-
-    def _prepare_language_server_view(
-        self, assembly: CodingCapabilityPluginCompositionAssembly | None, selected: Collection[str],
-    ) -> None:
-        self._clear_retired_profile_access()
-        self._coding_lsp_plugin_assembly = assembly if "coding.lsp.default" in selected else None
 
     def _product_session_commands(self) -> Mapping[
         str, tuple[Callable[[], SessionCommandDescriptor], Callable[[str], Awaitable[object | None]]]
