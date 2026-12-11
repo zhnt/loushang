@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from pathlib import Path as Path
 from typing import ClassVar
 
@@ -24,7 +23,6 @@ from loushang.apphost.local_application import (
 from loushang.coding.hosted.bootstrap import (
     create_coding_hosted_attempt,
 )
-from loushang.coding.hosted.continuity import CodingHostedContinuityAttemptV1
 
 
 class CodingLocalCommandV1(_LocalApplicationStartup):
@@ -42,9 +40,7 @@ class CodingLocalCommandV1(_LocalApplicationStartup):
 
     _session_execution = True
 
-    @staticmethod
-    def _load_attempt_factory() -> Callable[..., CodingHostedContinuityAttemptV1]:
-        return create_coding_hosted_attempt
+    _make_attempt = staticmethod(create_coding_hosted_attempt)
 
     _startup_error_prefix = "coding_local"
 

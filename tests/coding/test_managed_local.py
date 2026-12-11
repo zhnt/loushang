@@ -146,12 +146,10 @@ def test_legacy_and_managed_commands_reject_each_others_launch(deployment, tmp_p
         raise AssertionError("wrong launch constructed a directory or attempt")
 
     from loushang.apphost import local_application
-    from loushang.coding.hosted import local as hosted_local
-    from loushang.coding.hosted.managed import local as managed_local
 
     monkeypatch.setattr(local_application, "LocalConnectionDirectoryV1", forbidden)
-    monkeypatch.setattr(hosted_local, "create_coding_hosted_attempt", forbidden)
-    monkeypatch.setattr(managed_local, "create_coding_managed_attempt", forbidden)
+    monkeypatch.setattr(CodingLocalCommandV1, "_make_attempt", staticmethod(forbidden))
+    monkeypatch.setattr(CodingManagedLocalCommandV1, "_make_attempt", staticmethod(forbidden))
     with pytest.raises(TypeError):
         CodingLocalCommandV1(managed)
     with pytest.raises(TypeError):
