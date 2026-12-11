@@ -527,15 +527,18 @@ class _SessionServiceAdapter(Generic[SnapshotT, EventT]):
     async def _apply_selected_model(self, control: SessionControlPort | None, selected: object) -> None:
         await apply_session_model_selection(control, selected)
 
+    def _unsubscribe_runtime_events(self) -> None:
+        if not self._unsubscribed:
+            self._unsubscribed = True
+            with suppress(BaseException):
+                self._unsubscribe()
+            self._listeners.clear()
+
     async def close(self) -> None:
         async with self._close_lock:
             if self._settled:
                 return
-            if not self._unsubscribed:
-                self._unsubscribed = True
-                with suppress(BaseException):
-                    self._unsubscribe()
-                self._listeners.clear()
+            self._unsubscribe_runtime_events()
             if self._close_task is None:
                 self._close_task = asyncio.create_task(self._binding.close())
             task = self._close_task
@@ -952,11 +955,15 @@ class _ExecutionSessionServiceAdapter(
             super().__init__(
                 source if owner is None else owner, execution_submission=live is None,
             )
+            try:
+                self._start_execution_observation(source)
+            except BaseException:
+                self._unsubscribe_runtime_events()
+                raise
         except BaseException:
             if live is not None:
                 live.release_failed_execution_claim()
             raise
-        self._start_execution_observation(source)
 
     @classmethod
     def accepts_binding(cls, binding: object) -> bool:
