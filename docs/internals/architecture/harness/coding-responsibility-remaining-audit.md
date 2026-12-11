@@ -22,7 +22,8 @@ Writer 调用同一个 Composition Startup Evidence，负责首次持久化前�
 名义 CodingCompositionSetPlan 的 SDK 签名。旧执行体随生产调用切换退出。
 
 Coding 减 36 行，Harness 增 55 行，全仓生产 Python 净增 19 行。
-迁移前的直接新建、分支、首条输入、拒绝和冷恢复定向组通过 19 项。
+迁移前后同一组直接新建、分支、首条输入、拒绝和冷恢复回归均通过 19 项。
+定向 Ruff 与 mypy 通过。
 
 ## 内置 Plugin 安装来源
 
