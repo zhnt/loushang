@@ -1047,64 +1047,23 @@ class AgentCliApplicationBinding(Generic[AgentArgsT]):
 
 
     @classmethod
-    def fenced(
+    def bind_fenced(
         cls: type[AgentCliApplicationBinding[_FencedAgentArgsT]],
         *,
-        parse_args: Callable[
-            [Sequence[str], TextIO, Mapping[str, object] | None, bool],
-            CliParseResult[_FencedAgentArgsT],
-        ],
-        launch_plan: Callable[[_FencedAgentArgsT], CliLaunchPlan],
         build_services: Callable[[Path], object],
         build_registry: Callable[..., object],
         package_routes: FencedPackageCliRoutes[_FencedCliLayoutT],
         workflow_runner: WorkflowCliRunner,
         product_catalog_operation: Callable[[_FencedAgentArgsT], bool],
-        runtime_builder: Callable[..., object],
-        format_help: Callable[[Mapping[str, object]], str],
-        package_version: Callable[[], str],
-        runtime_identity: Callable[[Path], Mapping[str, object]],
-        format_runtime_identity: Callable[[Mapping[str, object]], str],
-        validated_operation: Callable[
-            [CliBootstrapContext[_FencedAgentArgsT]], CliMaybeAsync[int | None]
-        ],
-        source_resolver: ProblemSourceResolver,
-        discover_methods: Callable[[Path], Sequence[VisibleMethodT]],
-        compile_method: Callable[[VisibleMethodT], object],
-        run_host: Callable[
-            [CliSessionContext[_FencedAgentArgsT, AgentCliApplicationState[_FencedAgentArgsT], object, object]],
-            CliMaybeAsync[int],
-        ],
-        host_lifecycle: ProductHostLifecycle,
-        services: object | None,
-        pre_session_bootstrap: Callable[
-            [CliRuntimeContext[_FencedAgentArgsT, AgentCliApplicationState[_FencedAgentArgsT], object]],
-            CliMaybeAsync[CliPhaseResult[object] | None],
-        ],
-    ) -> AgentCliApplicationBinding[_FencedAgentArgsT]:
-        """Bind fenced Package operations to the same standard application lifecycle."""
-        state_ports = prepare_fenced_agent_cli_state(
-            build_services=build_services, build_registry=build_registry,
-            package_routes=package_routes, workflow_runner=workflow_runner,
-            product_catalog_operation=product_catalog_operation,
-        )
-        return cls.standard(
-            parse_args=parse_args,
-            launch_plan=launch_plan,
-            state_ports=state_ports,
-            runtime_builder=runtime_builder,
-            format_help=format_help,
-            package_version=package_version,
-            runtime_identity=runtime_identity,
-            format_runtime_identity=format_runtime_identity,
-            validated_operation=validated_operation,
-            source_resolver=source_resolver,
-            discover_methods=discover_methods,
-            compile_method=compile_method,
-            run_host=run_host,
-            host_lifecycle=host_lifecycle,
-            services=services,
-            pre_session_bootstrap=pre_session_bootstrap,
+    ) -> partial[AgentCliApplicationBinding[_FencedAgentArgsT]]:
+        """Bind fenced Package state to the existing standard startup factory."""
+        return partial(
+            cls.standard,
+            state_ports=prepare_fenced_agent_cli_state(
+                build_services=build_services, build_registry=build_registry,
+                package_routes=package_routes, workflow_runner=workflow_runner,
+                product_catalog_operation=product_catalog_operation,
+            ),
         )
 
 
