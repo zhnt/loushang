@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from functools import partial
 
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.composition.sets import (
     CodingCompositionSetPlan,
     resolve_coding_composition_set,

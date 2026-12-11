@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from typing import Protocol
 
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.composition.base_plugin import CodingBasePluginAssembly
 from loushang.coding.composition.capability_specs import (
     CODING_CAPABILITY_PLUGIN_IDS,
@@ -18,7 +19,6 @@ from loushang.coding.composition.capability_specs import (
 from loushang.coding.composition.dependency_grants import (
     coding_plugin_distribution_evidence_resolver,
 )
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.resources.catalog import (
     _CATALOG_OWNER_POLICY,
     CodingResourceCatalogAdmissionError,

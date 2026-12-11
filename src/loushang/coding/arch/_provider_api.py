@@ -10,8 +10,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from loushang.coding.composition.capabilities import CODING_ARCH_CAPABILITY
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
+from loushang.coding import _CODING_ARCH_CAPABILITY as CODING_ARCH_CAPABILITY
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.harness.capabilities.contracts import (
     CapabilityContractRange,
     CapabilityDefinition,

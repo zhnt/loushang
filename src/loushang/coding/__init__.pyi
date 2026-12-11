@@ -69,6 +69,7 @@ from loushang.harness.transcript import (
 )
 
 _CODING_PRODUCT_ID: str
+_CODING_ARCH_CAPABILITY: str
 _CODING_LSP_CAPABILITY: str
 
 __all__ = [

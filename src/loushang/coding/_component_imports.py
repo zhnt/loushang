@@ -28,6 +28,12 @@ def install() -> SdkModuleImports:
         source_aliases=_SOURCE_ALIASES,
         bootstrap_marker="_coding_import_bootstrap",
         facades={
+            "loushang.coding.domain.work": SdkModuleFacade.from_owner(
+                "Compatibility forwarding module for the Coding HarnessWork adapter.",
+                "loushang.coding.adapters.harnesswork",
+                ("CODING_WORK_CHANNEL_PROFILE", "CODING_WORK_PROFILE",
+                 "create_coding_work_runtime", "project_coding_runtime_event", "run_coding_work_channel"),
+            ),
             "loushang.coding.interaction.reasoning": SdkModuleFacade.from_owner(
                 "Compatibility imports for the shared Session reasoning operations.",
                 "loushang.harness.session.model_selection",

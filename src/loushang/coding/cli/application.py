@@ -9,6 +9,7 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TextIO
 
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.adapters.harnesswork import (
     create_coding_work_runtime,
     run_coding_work_channel,
@@ -55,7 +56,6 @@ from loushang.coding.composition.invocation_profile import (
 from loushang.coding.composition.invocation_profile import (
     resolve_coding_agent_invocation_product_profile,
 )
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.diagnostics.profile import (
     coding_diagnostic_source,

@@ -6,6 +6,7 @@ from importlib import import_module as _import_module
 from typing import Any as _Any
 
 _CODING_PRODUCT_ID = "coding"
+_CODING_ARCH_CAPABILITY = "coding.arch"
 _CODING_LSP_CAPABILITY = "coding.lsp"
 
 

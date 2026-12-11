@@ -7,8 +7,8 @@ from functools import cache
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     _WorkspaceTranscriptCatalogMethods,
 )
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.composition.bootstrap import create_coding_workspace_services
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.hosted.catalog import (
     CodingHostedCatalogError,
     CodingHostedScopeV1,
