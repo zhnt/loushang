@@ -11,7 +11,6 @@ from loushang.apphost import (
     AdmissionGenerationSourceV1,  # noqa: F401 (foreground request annotation)
     AppHostShutdownBudgetV1,  # noqa: F401 (foreground request annotation)
     ProductCandidateValidatorV1,  # noqa: F401 (foreground request annotation)
-    SessionBindingKeyV1,
 )
 from loushang.apphost import (
     OpenedProductCandidateV1 as OpenedProductCandidateV1,
@@ -22,7 +21,7 @@ from loushang.apphost import (
 from loushang.apphost.application import (
     HostedApplicationActivationV1,  # noqa: F401 (foreground request annotation)
     HostedApplicationRuntimeV1,
-    )
+)
 from loushang.apphost.integrations._foreground_application import (
     _ForegroundApplicationBinding,
     _ForegroundApplicationInput,
@@ -38,12 +37,11 @@ from loushang.apphost.integrations.session_control import (
     _ForegroundExecutionPublication,
     _ForegroundSessionResolver,
 )
-from loushang.apphost.integrations.session_control import (
-    _LeasedForegroundBinding as _LeasedCodingHostedBinding,  # noqa: F401 (legacy private name)
-)
 from loushang.apphost.integrations.session_product import (
     _ForegroundProductFactory,
     _ForegroundProfileFactory,
+    _SessionCatalogOwner,
+    _SessionFactory,
 )
 from loushang.appservice import HostedSessionPortV1
 from loushang.appservice.discovery_ports import (
@@ -87,23 +85,12 @@ _MANAGED_CATALOG = _ManagedForegroundCatalogPolicy(
 )
 
 
-class CodingForegroundSessionFactoryV1(Protocol):
+class CodingForegroundSessionFactoryV1(_SessionFactory[CodingHostedSessionBindingV1], Protocol):
     """Create one independently owned Coding Session from an opened candidate."""
 
-    async def create_session(
-        self,
-        *,
-        binding_key: SessionBindingKeyV1,
-        opaque_session_binding: object,
-    ) -> CodingHostedSessionBindingV1: ...
 
-
-class CodingHostedSessionOwnerV1(Protocol):
+class CodingHostedSessionOwnerV1(_SessionCatalogOwner, Protocol):
     """Product-selected catalog resources, separate from delivered Sessions."""
-
-    def fence(self) -> None: ...
-
-    async def close(self) -> None: ...
 
 
 @compatibility_record
