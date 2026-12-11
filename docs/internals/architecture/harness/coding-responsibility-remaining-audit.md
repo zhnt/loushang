@@ -24,7 +24,7 @@ Linux 与 Windows 的已安装命令由原 Harness Worker operator 同时装配�
 Linux 保留产品 Session 查询选择，Windows 保留离线恢复和平台拒绝。Coding 保留入口模块、
 错误类型、工作区解析和启动输入。两个入口不再分别持有动作分派表。
 
-`5e71ca6c7` 相对 `1e539862e` 的 Coding 减 11 行，Harness 增 18 行，生产 Python 净增 7 行。
+`5e71ca6c7` 相对 `1e539862e` 的 Coding 减 11 行，Harness 增 19 行，生产 Python 净增 8 行。
 Coding 目录内 14,054 行，目录外按既有归属计 775 行，合计 14,829 行，距 10,000 行差 4,829 行。
 最终提交对 Linux 查询和 Windows 模拟操作通过 13 项，1 项平台跳过，另有 21 项架构检查通过。
 Linux 原生跨进程的阶段标记补写通过，完整的原生发布与重开按现有本地选择器跳过。

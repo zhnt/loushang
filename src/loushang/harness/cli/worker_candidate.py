@@ -364,7 +364,8 @@ class _NativeWorkerCandidateActions(Generic[_ProductT]):
     ] | None = None
 
 
-_WorkerCandidateCommand = Callable[[Sequence[str] | None], int]
+class _WorkerCandidateCommand(Protocol):
+    def __call__(self, argv: Sequence[str] | None = None) -> int: ...
 
 
 def bind_coding_posix_candidate_command(
@@ -584,7 +585,7 @@ class NativeWorkerCandidateOperator:
         resolve_layout: Callable[[Path], CodingPluginLifecycleStateLayout],
         product_bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
         actions: _NativeWorkerCandidateActions[_ProductT],
-    ) -> Callable[[Sequence[str] | None], int]:
+    ) -> _WorkerCandidateCommand:
         """Bind an installed entry point to the native operator and its original owners."""
         windows = self.native_platform == "windows-amd64"
 
