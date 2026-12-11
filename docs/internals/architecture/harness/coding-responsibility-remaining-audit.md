@@ -18,6 +18,18 @@
 | Hosted | 1,457 | 153 | AppHost 已持有执行与发布，重点复核历史、配置和旧入口的实际消费者 |
 | Package | 670 | 49 | Harness 持有现有读写、原生恢复和修复，余量集中在 Product 绑定和导出 |
 
+## 普通 SDK 启动的 Package Profile
+
+普通直建和独立 Session Runtime 使用原 Harness Package Profile 归一化 Composition。
+直建的 Writer、Worker 准入及 Package 工厂交接继续通过同一个 Session 构造守卫，
+并保留准入、取租约、解析 Composition、交付的原有顺序。Coding 保留公开函数签名和产品绑定。
+
+`660e99526` 较 `e7fca1c03` 的 Coding 减 6 行，Harness 增 6 行，生产 Python 总量持平。
+Coding 归属 14,644 行，距 10,000 行目标差 4,644 行。同一安装路径上的固定基线和候选
+各通过 49 项，另有两项架构检查通过。使用原虚拟环境配合归档副本时，三个 Plugin
+用例因 editable 安装记录指向原路径而拒绝来源，已在同一真实安装路径复测通过。
+三个变更生产文件的 Ruff 和 mypy 通过。
+
 ## Resume 构造交接
 
 Embedded 与 Hosted Resume 通过原 continuation 进入同一个 Harness Session 候选构造入口。
