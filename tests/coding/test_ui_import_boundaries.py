@@ -1407,7 +1407,7 @@ def test_tui_owns_transcript_region_while_coding_owns_presentation_policy() -> N
         "_project_coding_tool_name",
         "_project_coding_tool_command",
         "_project_coding_tool_output",
-        "_collapse_coding_tool_preview",
+        "_TOOL_PREVIEW = WrappedToolPreview(",
         "DEFAULT_TOOL_PREVIEW_SCREEN_ROWS",
     ):
         assert token not in engine
