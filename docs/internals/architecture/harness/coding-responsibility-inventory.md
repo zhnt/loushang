@@ -524,8 +524,8 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [ui/screen_surfaces.py](../../../../src/loushang/coding/ui/screen_surfaces.py) | C16 | 171 | R/K | C16 Native UI Product 绑定 | 00fa345e5484 | 171 | 00fa345e5484 |
 | [ui/settings_page.py](../../../../src/loushang/harnesstui/settings/workflow.py) | C16 | 51 | R/K | C16 Native UI Product 绑定 | 1e5bf8a887f5 | 51 | 1e5bf8a887f5 |
 | [ui/startup.py](../../../../src/loushang/harnesstui/conversation/agent_application.py) | C16 | 24 | R/K | C16 Native UI Product 绑定 | 91c19c05f30a | 24 | 91c19c05f30a |
-| [workflow/__init__.py](../../../../src/loushang/coding/workflow/__init__.py) | C24 | 5 | R/K | C24 Scenario 工作流适配 | 125af56daff8 | 5 | 125af56daff8 |
-| [workflow/command.py](../../../../src/loushang/coding/workflow/command.py) | C24 | 77 | R/K | C24 Scenario 工作流适配 | 8e61d7632580 | 77 | 8e61d7632580 |
+| `workflow/__init__.py` | C24 | 5 | R/K | 旧包已退出，入口由 [Harness Scenario](../../../../src/loushang/harness/scenario/__init__.py) 提供 | 125af56daff8 | 5 | 125af56daff8 |
+| `workflow/command.py` | C24 | 77 | R/K | 原适配已退出，由 [Harness Scenario CLI](../../../../src/loushang/harness/scenario/cli.py) 执行 | 8e61d7632580 | 77 | 8e61d7632580 |
 | [workspace_operations.py](../../../../src/loushang/coding/workspace/operations.py) | C06 | 118 | R/M | C06 其余根目录入口与策略 | 496522f74bb7 | 118 | 496522f74bb7 |
 | [worktree.py](../../../../src/loushang/coding/workspace/worktree.py) | C06 | 158 | R/M | C06 其余根目录入口与策略 | 52d96c306803 | 158 | 52d96c306803 |
 | `_worker_history_access.py` | C07 | — | M | Worker原存储访问绑定；共享机制已部分归位 | — | 54 | fd4112bace44 |
@@ -535,7 +535,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | `app_tunnel.py` | C02 | — | M | 托管凭据产品政策；通用凭据存储复用AppHost | — | 64 | ecfdc75a5acc |
 | [workspace_catalog.py](../../../../src/loushang/coding/hosted/workspace_catalog.py) | C02 | — | M | A202完整集合协调归原AppHost；保实际类、旧store/Windows构造、open政策和薄回复 | — | 196 | 2ac5257fa7ce |
 | `client_settings.py`（旧入口已移除，现由[共享组件](../../../../src/loushang/apphost/client_preferences.py)负责） | C02 | — | M | A203完整共享连接流程归原AppHost；保请求分派/平台/临时工作区政策和五公开reexports | — | 66 | 55b7f88d0fd5 |
-| [cli/mux_service.py](../../../../src/loushang/coding/cli/mux_service.py) | C11 | — | M | systemd/journalctl CLI入口；平台控制与通知寿命待处置 | — | 171 | 7f8f0df7a90b |
+| `cli/mux_service.py` | C11 | — | M | 原分派已退出，现由 [AppHost Mux 服务入口](../../../../src/loushang/apphost/integrations/_foreground_launch.py) 执行 | — | 171 | 7f8f0df7a90b |
 
 | `hosted_execution_goal.py`（已删除） | C02 | — | M | [Coding 执行绑定](../../../../src/loushang/coding/hosted/execution.py)直接接入[原 AppHost Goal 执行](../../../../src/loushang/apphost/integrations/session_control.py)。产品仍提供 Goal 构造错误类型。未计入 C07 迁移收益 | — | 119 | 93552456d292 |
 | `hosted_goal_commands.py` | C02 | — | M | 上游 PR #900 新增的托管 Goal/模型/用户选择产品接入；未计入 C07 迁移收益 | — | 191 | c482844de736 |

@@ -69,8 +69,9 @@ macOS 原生续接均通过。`3e7644a6a` 的远端 Quality 总门槛也已通�
 含 Linux、Windows、macOS 原生 Resume。`5a531572c` 的三平台原生 Resume
 也全部通过，另一个 macOS 定向作业被取消，导致
 [总门槛失败](https://github.com/zhnt/loushang/actions/runs/48841077611)。
-包含架构修复的候选 `c4fc4db33` 已启动
-[Quality](https://github.com/zhnt/loushang/actions/runs/48845339398)。
+包含架构修复的生产候选 `c4fc4db33` 已通过
+[Quality](https://github.com/zhnt/loushang/actions/runs/48845339398)，含 Linux、Windows、
+macOS 原生 Resume。仅补充审计的候选 `8e7422c95` 已推送，尚未开 PR。
 
 本地 `207c6ff65` 的整批入口停在 GUI，178 项通过、8 项失败。候选与主线
 的 GUI Git 树相同，主线也复现了桌面回放中恢复面板状态的 5 秒超时。
