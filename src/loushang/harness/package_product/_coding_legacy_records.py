@@ -478,6 +478,7 @@ for _legacy_name, _records in {
     ),
 }.items():
     _legacy_module = f"loushang.coding.package_{_legacy_name}"
-    _seen: set[int] = set()
+    # The shared callback belongs to these records, not to a remaining facade.
+    _seen = {id(shared_coding_legacy_builtin_removal_operation_id)}
     for _record in _records:
         _restore_identity(_record, __name__, _legacy_module, _seen)
