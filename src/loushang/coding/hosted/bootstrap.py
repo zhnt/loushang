@@ -6,7 +6,6 @@ installed Coding code, not a transport, process owner or installed command.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from pathlib import Path as Path
 from typing import TYPE_CHECKING
 
@@ -30,10 +29,11 @@ from loushang.coding.composition.bootstrap import (
     create_coding_workspace_services as create_hosted_services,
 )
 from loushang.coding.hosted.application import (
+    _FOREGROUND_BINDING,
     _MANAGED_CATALOG,
     CODING_HOSTED_APPLICATION_PROFILE_ID,
     CodingForegroundHostedApplicationRequestV1,
-    create_coding_foreground_hosted_application,
+    _load_execution_publisher,
 )
 from loushang.coding.hosted.catalog import (
     CODING_HOSTED_COMPATIBILITY_ID,
@@ -50,14 +50,7 @@ from loushang.coding.hosted.continuity import (
 from loushang.coding.hosted.session import CodingRealHostedSessionFactoryV1
 
 if TYPE_CHECKING:
-    from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
     from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
-
-
-def _load_coding_execution_factory() -> Callable[[str], HostedExecutionServiceBindingV1]:
-    from loushang.coding.hosted.execution import create_coding_execution_service_binding
-
-    return create_coding_execution_service_binding
 
 
 _INSTALLED_FOREGROUND: _InstalledForegroundPreparation[
@@ -70,12 +63,12 @@ _INSTALLED_FOREGROUND: _InstalledForegroundPreparation[
     make_candidate_validator=lambda: CodingHostedCandidateValidatorV1(),
     load_session_factory=lambda: CodingRealHostedSessionFactoryV1,
     load_services_factory=lambda: create_hosted_services,
-    load_default_execution=_load_coding_execution_factory,
+    load_execution=_load_execution_publisher,
     make_shutdown_budget=lambda: AppHostShutdownBudgetV1(10.0, 5.0),
     make_request=CodingForegroundHostedApplicationRequestV1,
     scoped_profile_id=CODING_HOSTED_APPLICATION_PROFILE_ID,
     catalog=CodingHostedSessionCatalogV1,
-    open_foreground=create_coding_foreground_hosted_application,
+    foreground_binding=_FOREGROUND_BINDING,
     scoped_launch_type=CodingHostedLaunchV1,
 )
 _INSTALLED_CONTINUITY: _InstalledContinuityLaunch[

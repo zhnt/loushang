@@ -177,7 +177,7 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         for node in ast.walk(bootstrap)
         if isinstance(node, ast.ImportFrom) and node.module == "loushang.coding.hosted.execution"
     }
-    assert len(bootstrap_execution_imports) == 1
+    assert not bootstrap_execution_imports
     # Stage 1A: managed and ordinary bootstrap select one configuration;
     # the original AppService still owns construction of its Registry.
     request_binding = next(
@@ -193,15 +193,9 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         and ast.unparse(node.value) == "_INSTALLED_FOREGROUND.request"
         for node in bootstrap.body
     )
-    loader_argument = next(item.value for item in request_binding.keywords
-                           if item.arg == "load_default_execution")
-    loader = next(node for node in bootstrap.body
-                  if isinstance(node, ast.FunctionDef)
-                  and node.name == ast.unparse(loader_argument))
-    assert bootstrap_execution_imports <= set(ast.walk(loader))
-    assert any(isinstance(node, ast.Return)
-               and ast.unparse(node.value) == "create_coding_execution_service_binding"
-               for node in loader.body)
+    options = {item.arg: ast.unparse(item.value) for item in request_binding.keywords}
+    assert options["load_execution"] == "_load_execution_publisher"
+    assert options["foreground_binding"] == "_FOREGROUND_BINDING"
     foreground = ast.parse(_read(Path("src/loushang/apphost/integrations/_foreground_application.py")))
     preparation = next(
         node for node in foreground.body
@@ -211,22 +205,21 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         node for node in preparation.body
         if isinstance(node, ast.FunctionDef) and node.name == "request"
     )
-    factory_calls = [node for node in ast.walk(prepare)
-                     if isinstance(node, ast.Call)
-                     and ast.unparse(node.func) == "default_execution"]
-    assert len(factory_calls) == 1
-    assert any(isinstance(node, ast.Assign)
-               and isinstance(node.value, ast.IfExp)
-               and node.value.body is factory_calls[0]
-               and [ast.unparse(target) for target in node.targets] == ["execution"]
-               for node in prepare.body)
-    request_return = next(node for node in prepare.body
-                          if isinstance(node, ast.Return))
+    execution_choice = next(
+        node.value for node in prepare.body
+        if isinstance(node, ast.Assign)
+        and [ast.unparse(target) for target in node.targets] == ["execution"]
+    )
+    assert isinstance(execution_choice, ast.IfExp)
+    assert ast.unparse(execution_choice.test) == "execution_factory is None"
+    assert isinstance(execution_choice.body, ast.Call)
+    assert ast.unparse(execution_choice.body.func) == "self.load_execution().bind_service"
+    assert ast.unparse(execution_choice.orelse) == "execution_factory(application_id)"
+    request_return = next(node for node in prepare.body if isinstance(node, ast.Return))
     assert isinstance(request_return.value, ast.Call)
     assert ast.unparse(request_return.value.func) == "self.make_request"
     execution = next(item.value for item in request_return.value.keywords if item.arg == "execution")
-    assert isinstance(execution, ast.IfExp)
-    assert ast.unparse(execution.body) == "execution"
+    assert ast.unparse(execution) == "execution"
     execution_source = ast.parse(_read(Path('src/loushang/coding/hosted/execution.py')))
     apphost_imports = [node for node in ast.walk(execution_source)
                        if isinstance(node, ast.ImportFrom)
@@ -244,7 +237,6 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         (
             "loushang.apphost.integrations.session_control",
             [
-                "CodingHostedSessionBindingV1",
                 "CodingHostedSessionV1",
                 "_ExecutionSessionServiceAdapter",
                 "_ForegroundExecutionPublication",

@@ -20,6 +20,7 @@ from loushang.appservice.discovery_ports import (
     require_admitted_scopes,
     require_discovery_context,
 )
+from loushang.appservice.execution_registry import ExecutionLimitsV1
 from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
 from loushang.appservice.ports import HostedWorkspacePort
@@ -200,12 +201,12 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
     make_candidate_validator: Callable[[], ProductCandidateValidatorV1]
     load_session_factory: Callable[[], Callable[..., object]]
     load_services_factory: Callable[[], Callable[..., object]]
-    load_default_execution: Callable[[], _ExecutionFactory]
+    load_execution: Callable[[], _ForegroundExecutionPublication[Any, Any]]
     make_shutdown_budget: Callable[[], AppHostShutdownBudgetV1]
     make_request: Callable[..., _InstalledRequestT]
     scoped_profile_id: str
     catalog: _ForegroundTranscriptCatalogFactory[_LaunchScopeT, _InstalledForegroundCatalog]
-    open_foreground: Callable[[_InstalledRequestT], Awaitable[HostedApplicationRuntimeV1]]
+    foreground_binding: _ForegroundApplicationBinding[_InstalledRequestT]
     scoped_launch_type: type[_ScopedForegroundLaunch[_LaunchScopeT]]
 
     def request(
@@ -245,8 +246,12 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
             product_id=self.product_id,
         )
         product_version = sha256(version(self.distribution_name).encode()).hexdigest()
-        default_execution = self.load_default_execution()
-        execution = default_execution(application_id) if execution_factory is None else None
+        execution = (
+            self.load_execution().bind_service(
+                application_id, service_instance_id=None, limits=ExecutionLimitsV1(),
+            )
+            if execution_factory is None else execution_factory(application_id)
+        )
         return self.make_request(
             activation=HostedApplicationActivationV1(),
             generation_id=generation,
@@ -276,7 +281,7 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
                 output_capture_factory=output_capture_factory,
                 package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
             ),
-            execution=execution if execution_factory is None else execution_factory(application_id),
+            execution=execution,
             shutdown_budget=self.make_shutdown_budget(),
             session_owner=catalog if owned_transcripts else None,
             profile_id=profile_id,
@@ -367,7 +372,7 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
             method=method,
             goal=goal,
         )
-        application = await self.open_foreground(request)
+        application = await self.foreground_binding.open(request)
         await application._publish_client_scopes(partial(self._prepare_session_roots, launch))
         return application
 
