@@ -13,7 +13,6 @@ from loushang.coding.arch._provider_api import (
     dispose_coding_arch_provider as dispose_provider,
 )
 from loushang.plugin import (
-    CapabilityProviderSpec,
     PluginDefinitionBuilder,
     plugin_definition,
 )
@@ -27,14 +26,10 @@ __all__ = ["create_provider", "declare", "dispose_provider"]
 def declare(plugin: PluginDefinitionBuilder) -> None:
     """Project the approved reservation to inert Provider declaration IR."""
 
-    CodingArchPluginConfigV1.from_mapping(
-        plugin.effective_configuration(contribution_id=CONTRIBUTION_ID)
-    )
-    plugin.add(
-        CapabilityProviderSpec._from_provider(
-            coding_arch_capability_provider(),
-            contribution_id=CONTRIBUTION_ID,
-            factory="definition.py:create_provider",
-            disposer="definition.py:dispose_provider",
-        ),
+    plugin._add_reserved_provider(
+        contribution_id=CONTRIBUTION_ID,
+        validate_configuration=CodingArchPluginConfigV1.from_mapping,
+        describe=coding_arch_capability_provider,
+        factory="definition.py:create_provider",
+        disposer="definition.py:dispose_provider",
     )
