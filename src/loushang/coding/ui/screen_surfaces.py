@@ -19,15 +19,10 @@ from loushang.harnesstui.conversation.agent_surfaces import (
 from loushang.harnesstui.selection.binding import (
     SessionModelSelectorSurfaceProfile,
 )
-from loushang.harnesstui.settings.workflow import SettingsPageView
 from loushang.harnesstui.status.provider import StatusProvider
 from loushang.harnesstui.surface.view import ScreenSurfaceView
 from loushang.harnesstui.surface.workflow import (
     ScreenSurfaceCommandCatalog,
-)
-
-build_coding_settings_page = partial(
-    SettingsPageView.for_session, bindings=CODING_SETTING_BINDINGS, copy=CODING_SETTING_COPY,
 )
 
 _CODING_MODEL_SELECTOR_PROFILE = SessionModelSelectorSurfaceProfile(
@@ -100,11 +95,5 @@ class ScreenSurfaceManager(AgentScreenSurfaceWorkflow):
             ),
         )
 
-    @property
-    def coding_app(self) -> ScreenCodingTuiApp:
-        app = self.app
-        if not isinstance(app, ScreenCodingTuiApp):  # pragma: no cover - constructor
-            raise TypeError("Coding surface manager requires ScreenCodingTuiApp")
-        return app
 
 __all__ = ["ScreenSurfaceManager"]

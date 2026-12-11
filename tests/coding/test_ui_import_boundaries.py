@@ -1027,9 +1027,11 @@ def test_shared_surface_controller_does_not_own_coding_policy_or_copy() -> None:
     live_surfaces = Path(
         "src/loushang/harnesstui/conversation/agent_surfaces.py"
     ).read_text(encoding="utf-8")
-    for token in ("build_coding_settings_page", "ScreenCodingTuiApp", "CODING_SETTING_COPY"):
+    for token in ("ScreenCodingTuiApp", "CODING_SETTING_COPY"):
         assert token in coding
         assert token not in live_surfaces
+    assert "build_coding_settings_page" not in coding
+    assert "SettingsPageView.for_session(" in live_surfaces
     assert "def build_settings_content()" in live_surfaces
     assert "select_session_model_preference(" in live_surfaces
     assert "select_session_model_preference" not in coding

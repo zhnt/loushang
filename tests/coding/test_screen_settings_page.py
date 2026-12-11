@@ -3,7 +3,10 @@ from __future__ import annotations
 import asyncio
 
 from loushang.ai.model import ModelSelection
-from loushang.coding.ui.screen_surfaces import build_coding_settings_page
+from loushang.coding.interaction.settings_profile import (
+    CODING_SETTING_BINDINGS,
+    CODING_SETTING_COPY,
+)
 from loushang.harnesstui.settings.workflow import SettingsPageView
 from loushang.harnesstui.status.line import StatusLinePreviewSnapshot
 from loushang.harnesstui.status.provider import StatusProvider
@@ -145,7 +148,9 @@ def _page(
     statusline_preview: object | None = None,
 ) -> SettingsPageView:
     return asyncio.run(
-        build_coding_settings_page(
+        SettingsPageView.for_session(
+            bindings=CODING_SETTING_BINDINGS,
+            copy=CODING_SETTING_COPY,
             session=_Session(),
             status_provider=_status_provider(),
             settings_manager=settings_manager,
