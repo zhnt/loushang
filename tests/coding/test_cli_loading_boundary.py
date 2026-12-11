@@ -378,6 +378,5 @@ def test_entrypoint_project_imports_are_only_explicit_startup_boundaries():
         "loushang.coding.cli",
         "loushang.coding.cli.application",
         "loushang.coding.cli.startup_route",
-        "loushang.coding.cli.screen_startup",
         "loushang.harness.host.product_host",
     }
