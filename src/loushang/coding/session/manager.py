@@ -52,8 +52,6 @@ class SessionManager(
 ):
     """Coding binding over the Harness-owned Agent transcript session API."""
 
-    _validate_resume_writer_header = staticmethod(_FACTORY._validate_restored_header)
-
     _composition_startup = _COMPOSITION_STARTUP
     _resolve_new_composition = staticmethod(resolve_coding_composition_set)
     _build_composition_header = staticmethod(composition_header_metadata)

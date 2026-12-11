@@ -352,8 +352,6 @@ class _ResumeContinuationTranscript(
     _resume_label: ClassVar[str]
     _resume_writer_capabilities: ClassVar[frozenset[str]] = frozenset()
 
-    _validate_resume_writer_header: Callable[[ConversationHeader, BindingInputT, bool], None]
-
     _resume_first_input: _ResumePendingInput[IntentT, BindingT] | None = None
     _resume_runtime_publication_pending: bool = False
     _resume_writer_plan: PlanT | None = None
@@ -430,7 +428,7 @@ class _ResumeContinuationTranscript(
             raise plan_proof.stale(f"{label} Plan differs from current history")
 
         binding = factory._resolve_binding_input(True)
-        cls._validate_resume_writer_header(context.header, binding, False)
+        factory._validate_restored_header(context.header, binding, False)
         records = history.records
         selected_leaf_id = history.selected_leaf_id
         selected_records = history.selected_records
