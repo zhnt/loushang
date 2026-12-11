@@ -2500,7 +2500,6 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
         self,
         *,
         load_services: Callable[[], BootstrapServices],
-        bind_composition: Callable[[_CatalogTranscriptT, _StartupCompositionT], _StartupCompositionT],
         require_source_policy: Callable[[_CatalogPolicyT], _CatalogPolicyT],
         require_invocation_profile: Callable[[_StartupInvocationT], _StartupInvocationT],
         read_platform: Callable[[], str],
@@ -2553,7 +2552,6 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
             services=services,
             load_services=load_services,
             composition_choice_from_cli=composition_choice_from_cli,
-            bind_composition=partial(bind_composition, session_manager),
             source_policy=partial(require_source_policy, resource_catalog_source_policy),
             invocation_profile=(
                 lambda: require_invocation_profile(invocation_product_profile)
@@ -2608,7 +2606,6 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
         services: BootstrapServices | None,
         load_services: Callable[[], BootstrapServices],
         composition_choice_from_cli: bool,
-        bind_composition: Callable[[_StartupCompositionT], _StartupCompositionT],
         source_policy: Callable[[], _CatalogPolicyT],
         invocation_profile: Callable[[], _StartupInvocationT | None],
         authority: StartupWorkspaceAuthority,
@@ -2634,7 +2631,7 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
             resolve=self.resolve_composition,
             services=services, load_services=load_services,
             infer_current=self.infer_current if composition_choice_from_cli else None,
-            settings_changed=self.settings_changed, bind=bind_composition,
+            settings_changed=self.settings_changed, bind=transcript.bind_new_composition_plan,
             require_resume=None if resume is None else partial(resume.require, transcript),
         )
         invocation = invocation_profile()
@@ -2821,6 +2818,8 @@ class _CatalogStartupSession(
     def get_entries(self) -> Sequence[object]: ...
 
     def get_header(self) -> ConversationHeader: ...
+
+    def bind_new_composition_plan(self, plan: Any) -> Any: ...
 
 
 class _CatalogWorkspaceBinder(Protocol):

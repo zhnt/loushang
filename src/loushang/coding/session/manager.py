@@ -75,13 +75,6 @@ class SessionManager(
     ]:
         return _FACTORY
 
-    def bind_new_composition_plan(
-        self, plan: CodingCompositionSetPlan
-    ) -> CodingCompositionSetPlan:
-        """Seal the canonical creation choice before the first durable record."""
-        return super().bind_new_composition_plan(plan)
-
-
 __all__ = ["SessionManager"]
 
 

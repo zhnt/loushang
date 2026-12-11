@@ -519,7 +519,6 @@ prepare_managed_plugins = bind_coding_managed_plugin_startup(
 _create_agent_session: Callable[..., AgentSession] = partial(
     _PACKAGE_STARTUP.construct_session,
     load_services=lambda: create_services(),
-    bind_composition=lambda manager, plan: manager.bind_new_composition_plan(plan),
     require_source_policy=canonical_coding_resource_catalog_source_policy,
     require_invocation_profile=canonical_coding_agent_invocation_product_profile,
     agent_factory=Agent,
