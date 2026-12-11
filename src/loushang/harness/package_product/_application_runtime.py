@@ -1138,7 +1138,7 @@ class FencedProductManifestPreview(
     _opt_in_journal: Callable[..., _ReadOnlyOptIn[_OptInDecisionT]]
 
     @classmethod
-    def _open_manifest_preview(
+    def open(
         cls,
         layout: LegacyPluginLifecycleLayout,
         *,
