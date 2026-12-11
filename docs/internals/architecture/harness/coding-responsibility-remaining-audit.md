@@ -44,7 +44,8 @@ Hosted 与 Embedded Resume 的共同首输入直接使用原 Approval 结清绑�
 相对 `053e16684`，Coding 净减 9 行，Harness 净减 7 行，全仓生产 Python
 净减 16 行。此处没有新增兼容适配。CLI 入口回归 109 项通过，3 项冷导入
 在 60 秒结束等待。同一 3 项在 #979 的生产基线上以相同配置复现。变更涉及的
-4 项架构断言和 51 项 Embedded Resume／Plugin 结清回归通过。
+4 项架构断言和 51 项 Embedded Resume／Plugin 结清回归通过。按仓库口径对 4 个
+变更生产文件执行 mypy，关闭增量缓存后通过。
 
 ## Plugin lifecycle 与 Worker 兼容转发文件退出
 
