@@ -514,7 +514,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [ui/_plugin_completion.py](../../../../src/loushang/harnesstui/completion/host.py) | C16 | 44 | R/K | C16 Native UI Product 绑定 | bdde3276549f | 44 | bdde3276549f |
 | [ui/cli.py](../../../../src/loushang/coding/ui/cli.py) | C16 | 13 | R/K | C16 Native UI Product 绑定 | 3b0ebfe7f593 | 23 | 5ee1872e6b85 |
 | [ui/completion.py](../../../../src/loushang/coding/ui/completion.py) | C16 | 52 | R/K | C16 Native UI Product 绑定 | 32987da385ea | 52 | 32987da385ea |
-| [ui/hotkeys.py](../../../../src/loushang/coding/ui/hotkeys.py) | C16 | 117 | R/K | C16 Native UI Product 绑定 | 938b45277daf | 117 | 938b45277daf |
+| [ui/hotkeys.py](../../../../src/loushang/harnesstui/conversation/info.py) | C16 | 117 | R/K | C16 Native UI Product 绑定 | 938b45277daf | 117 | 938b45277daf |
 | [ui/mode.py](../../../../src/loushang/coding/ui/mode.py) | C16 | 355 | R/K | C16 Native UI Product 绑定 | a6c709498815 | 355 | a6c709498815 |
 | [ui/plain_app.py](../../../../src/loushang/coding/ui/plain_app.py) | C16 | 95 | R/K | C16 Native UI Product 绑定 | ba99da04884f | 95 | ba99da04884f |
 | [ui/plugin_theme.py](../../../../src/loushang/coding/ui/plugin_theme.py) | C16 | 106 | R/K | C16 Native UI Product 绑定 | e4acba510909 | 106 | e4acba510909 |
