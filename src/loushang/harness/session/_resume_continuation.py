@@ -1513,6 +1513,7 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
     _runtime_claim_prefix: ClassVar[str]
     _composition_catalog_schema: ClassVar[str]
     _missing_composition_receipt_plan: ClassVar[str]
+    _composition_session_info_key: ClassVar[str | None] = None
     _product_session_selection: ProductSessionSelection
     _resume_worker_settlement: Callable[[IntentT, CodingWorkerResumeSettlementBinding | None], None]
 
@@ -1522,6 +1523,12 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
             super().execution_available
             and not self._resume_transcript.resume_runtime_publication_pending
         )
+
+    def _get_builtin_session_info(self) -> dict[str, object]:
+        info = super()._get_builtin_session_info()
+        if key := self._composition_session_info_key:
+            info[key] = self._session_startup_evidence.describe(self.session_manager)
+        return info
 
     def _require_session_operation_admission(self) -> None:
         self._resume_transcript.require_no_unsettled_resume_activation()

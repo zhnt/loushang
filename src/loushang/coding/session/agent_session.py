@@ -284,6 +284,7 @@ class AgentSession(
         return self.session_manager
 
     _session_startup_evidence = _COMPOSITION_STARTUP
+    _composition_session_info_key = "coding_composition"
     _composition_catalog_schema = "loushang.coding-composition-catalog-selection/v1"
     _missing_composition_receipt_plan = "Coding current composition receipt requires a selected plan"
 
@@ -293,8 +294,3 @@ class AgentSession(
     @property
     def _coding_base_product_compilation(self) -> CodingBaseProductCompilation | None:
         return cast("CodingBaseProductCompilation | None", self._receipt_base)
-
-    def _get_builtin_session_info(self) -> dict[str, object]:
-        info = super()._get_builtin_session_info()
-        info["coding_composition"] = _COMPOSITION_STARTUP.describe(self.session_manager)
-        return info
