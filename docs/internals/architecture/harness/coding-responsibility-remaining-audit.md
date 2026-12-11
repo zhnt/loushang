@@ -18,6 +18,17 @@
 | Hosted | 1,457 | 153 | AppHost 已持有执行与发布，重点复核历史、配置和旧入口的实际消费者 |
 | Package | 670 | 49 | Harness 持有现有读写、原生恢复和修复，余量集中在 Product 绑定和导出 |
 
+## Resume 首输入与 Writer 协议
+
+Embedded 和 Hosted 的首输入在 Harness Session 绑定既有 V2 Attempt、Approval 状态根、
+失败类型和 Writer 能力要求。Coding 提供组合选择、插件准入及会话类型。原 `partial` 的绑定
+键、事务函数和 Writer 能力值通过运行时确认。
+
+相对 `9c12a38be`，Coding 减 21 行，Harness 增 49 行，生产 Python 净增 28 行。
+Coding 归属 14,763 行，距 10,000 行差 4,763 行。迁移前后同样 56 项 Embedded、Writer
+与 Plugin 结清回归均通过，四个生产文件 mypy 通过。两项 Hosted 模型恢复触发原有的
+60 秒时限，迁移前精确提交的对照待完成。
+
 ## Fenced Package 启动、管理与私有数据命令
 
 普通和 Hosted 会话、离线切换、修复客户端和作者工具从现有 Package 状态模块取得同一份
@@ -31,7 +42,8 @@
 首次启动、历史保留、启动重试和切换重放的相同 9 个用例在迁移前后通过。
 另有 2 个备份拒绝用例通过。Windows 模拟、作者工具和修复共 20 项通过、2 项跳过，
 21 项架构检查通过。八个变更生产文件按仓库 mypy 口径分组通过。
-原生 Worker 与私有数据的 Windows 运行证据仍需远端回归。
+私有数据和架构组合回归共 33 项通过、1 项跳过。原生 Worker 与私有数据的 Windows
+运行证据仍需远端回归。
 
 ## 原生 Worker 命令绑定
 
