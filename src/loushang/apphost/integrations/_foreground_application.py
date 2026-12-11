@@ -7,6 +7,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from functools import partial
 from hashlib import sha256
+from importlib.metadata import version
 from pathlib import Path
 from secrets import token_hex
 from typing import TYPE_CHECKING, Any, Generic, Literal, Protocol, Self, TypeVar, cast
@@ -59,7 +60,8 @@ from ..contracts import (
 )
 from ..runtime import AppHostRuntimeV1
 from ._foreground_launch import (
-    _ForegroundGoalLaunch,
+    _ScopedForegroundLaunch,
+    prepare_scoped_foreground_session_roots,
     validate_foreground_goal_roots,
 )
 from .session_control import (
@@ -205,22 +207,25 @@ class _ManagedForegroundCatalogPolicy(Generic[_WorkspaceCatalogT]):
             await catalog.load()
 
 
-class _ScopedForegroundLaunch(_ForegroundGoalLaunch, Protocol):
-    @property
-    def application_id(self) -> str: ...
+_CatalogScopeContra = TypeVar("_CatalogScopeContra", contravariant=True)
+_LaunchScopeT = TypeVar("_LaunchScopeT", bound="CanonicalTranscriptScope")
+_ForegroundCatalogCo = TypeVar("_ForegroundCatalogCo", covariant=True)
 
 
-_ScopedLaunchT = TypeVar("_ScopedLaunchT", bound=_ScopedForegroundLaunch)
+class _ForegroundTranscriptCatalogFactory(Protocol[_CatalogScopeContra, _ForegroundCatalogCo]):
+    def __call__(
+        self, scopes: tuple[_CatalogScopeContra, ...], /, *, owned_transcripts: bool,
+    ) -> _ForegroundCatalogCo: ...
 
 
 @dataclass(frozen=True, slots=True)
-class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequestT, _ScopedLaunchT]):
+class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequestT, _LaunchScopeT]):
     """Bind installed Product inputs to the original application and scope owners."""
 
     product_id: str
     compatibility_id: str
     workspace_catalog: Callable[[object], _WorkspaceCatalogT | None]
-    installed_version: Callable[[], str]
+    distribution_name: str
     make_candidate_validator: Callable[[], ProductCandidateValidatorV1]
     load_session_factory: Callable[[], Callable[..., object]]
     load_services_factory: Callable[[], Callable[..., object]]
@@ -228,9 +233,9 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
     make_shutdown_budget: Callable[[], AppHostShutdownBudgetV1]
     make_request: Callable[..., _InstalledRequestT]
     scoped_profile_id: str
-    make_scoped_catalog: Callable[[_ScopedLaunchT], _InstalledForegroundCatalog]
+    catalog: _ForegroundTranscriptCatalogFactory[_LaunchScopeT, _InstalledForegroundCatalog]
     open_foreground: Callable[[_InstalledRequestT], Awaitable[HostedApplicationRuntimeV1]]
-    prepare_session_roots: Callable[[_ScopedLaunchT], None]
+    scoped_launch_type: type[_ScopedForegroundLaunch[_LaunchScopeT]]
 
     def request(
         self,
@@ -268,7 +273,7 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
             scope_provider=current_scopes if workspaces is not None else None,
             product_id=self.product_id,
         )
-        product_version = sha256(self.installed_version().encode()).hexdigest()
+        product_version = sha256(version(self.distribution_name).encode()).hexdigest()
         default_execution = self.load_default_execution()
         execution = default_execution(application_id) if execution_factory is None else None
         return self.make_request(
@@ -312,7 +317,7 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
 
     async def open_scoped_goal(
         self,
-        launch: _ScopedLaunchT,
+        launch: _ScopedForegroundLaunch[_LaunchScopeT],
         *,
         config: _HostedScopedGoalConfig,
         prepare: Callable[[], _HostedGoalSetup],
@@ -336,7 +341,7 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
 
     async def open_scoped(
         self,
-        launch: _ScopedLaunchT,
+        launch: _ScopedForegroundLaunch[_LaunchScopeT],
         *,
         execution: _ExecutionFactory,
         model: Model | ModelSelection | None,
@@ -351,7 +356,7 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
     ) -> HostedApplicationRuntimeV1:
         """Publish the original application only after its scoped clients are ready."""
         request = self.request(
-            catalog=self.make_scoped_catalog(launch),
+            catalog=self.catalog(launch.scopes, owned_transcripts=False),
             owned_transcripts=False,
             generation=token_hex(16),
             application_id=launch.application_id,
@@ -369,8 +374,13 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
             goal=goal,
         )
         application = await self.open_foreground(request)
-        await application._publish_client_scopes(partial(self.prepare_session_roots, launch))
+        await application._publish_client_scopes(partial(self._prepare_session_roots, launch))
         return application
+
+    def _prepare_session_roots(self, launch: _ScopedForegroundLaunch[_LaunchScopeT]) -> None:
+        if type(launch) is not self.scoped_launch_type:
+            raise TypeError("invalid hosted launch")
+        prepare_scoped_foreground_session_roots(launch)
 
 
 @dataclass(frozen=True)

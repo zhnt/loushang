@@ -7,7 +7,6 @@ installed Coding code, not a transport, process owner or installed command.
 from __future__ import annotations
 
 from collections.abc import Callable
-from importlib.metadata import version
 from pathlib import Path as Path
 from typing import TYPE_CHECKING
 
@@ -62,12 +61,12 @@ def _load_coding_execution_factory() -> Callable[[str], HostedExecutionServiceBi
 
 
 _INSTALLED_FOREGROUND: _InstalledForegroundPreparation[
-    CodingWorkspaceCatalog, CodingForegroundHostedApplicationRequestV1, CodingHostedLaunchV1,
+    CodingWorkspaceCatalog, CodingForegroundHostedApplicationRequestV1, CodingHostedScopeV1,
 ] = _InstalledForegroundPreparation(
     product_id="coding",
     compatibility_id=CODING_HOSTED_COMPATIBILITY_ID,
     workspace_catalog=_MANAGED_CATALOG.workspace_catalog,
-    installed_version=lambda: version("loushang"),
+    distribution_name="loushang",
     make_candidate_validator=lambda: CodingHostedCandidateValidatorV1(),
     load_session_factory=lambda: CodingRealHostedSessionFactoryV1,
     load_services_factory=lambda: create_hosted_services,
@@ -75,9 +74,9 @@ _INSTALLED_FOREGROUND: _InstalledForegroundPreparation[
     make_shutdown_budget=lambda: AppHostShutdownBudgetV1(10.0, 5.0),
     make_request=CodingForegroundHostedApplicationRequestV1,
     scoped_profile_id=CODING_HOSTED_APPLICATION_PROFILE_ID,
-    make_scoped_catalog=lambda launch: CodingHostedSessionCatalogV1(launch.scopes),
+    catalog=CodingHostedSessionCatalogV1,
     open_foreground=create_coding_foreground_hosted_application,
-    prepare_session_roots=prepare_coding_hosted_session_roots,
+    scoped_launch_type=CodingHostedLaunchV1,
 )
 _INSTALLED_CONTINUITY: _InstalledContinuityLaunch[
     CodingForegroundHostedApplicationRequestV1,
@@ -89,7 +88,6 @@ _INSTALLED_CONTINUITY: _InstalledContinuityLaunch[
     foreground=_INSTALLED_FOREGROUND,
     make_request=CodingHostedContinuityRequestV1,
     make_attempt=create_coding_hosted_continuity_attempt,
-    catalog=CodingHostedSessionCatalogV1,
     detached_catalog=_NativeResumeCatalog,
     managed_launch_type=CodingManagedApplicationLaunchV1,
     managed_policy=_MANAGED_CATALOG,
