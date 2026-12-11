@@ -812,7 +812,6 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         # G1: desktop composition over the existing managed lifecycle owners.
         Path('src/loushang/coding/hosted/managed/service.py'),
         Path('src/loushang/coding/hosted/macos_service.py'),
-        Path('src/loushang/coding/resume/permission_confirmation.py'),
         Path('src/loushang/coding/hosted/application.py'),
         # COD-KD-HMW-001: explicitly selected Method application composition.
         Path('src/loushang/coding/hosted/method_application.py'),

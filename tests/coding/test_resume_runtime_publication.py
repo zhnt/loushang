@@ -8,20 +8,11 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
-
-from loushang.ai.api_registry import get_default_api_registry
-from loushang.ai.json_codec import serialize_message
-from loushang.ai.model import Auth, Capabilities, Model
-from loushang.ai.prepared_request import PreparedModelRequest
-from loushang.ai.types import UserMessage
-from loushang.coding.composition.bootstrap import _create_resume_agent_session
-from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.resume.activation_attempt import (
     CodingActivationAttemptV1,
     CodingResumeRecoveryRequired,
     prepare_coding_activation_attempt_record,
 )
-from loushang.coding.resume.activation_plan import build_session_activation_plan
 from loushang.coding.resume.binding import (
     CodingRuntimeBindingV1,
     coding_user_payload_digest,
@@ -31,10 +22,15 @@ from loushang.coding.resume.input_lookup import (
     CodingResumeInputLookupQueryV1,
     coding_resume_input_record_digest,
 )
-from loushang.coding.resume.permission_confirmation import (
-    CodingResumePermissionConfirmation,
-    coding_resume_permission_request,
-)
+
+from loushang.ai.api_registry import get_default_api_registry
+from loushang.ai.json_codec import serialize_message
+from loushang.ai.model import Auth, Capabilities, Model
+from loushang.ai.prepared_request import PreparedModelRequest
+from loushang.ai.types import UserMessage
+from loushang.coding.composition.bootstrap import _create_resume_agent_session
+from loushang.coding.composition.sets import resolve_coding_composition_set
+from loushang.coding.resume.activation_plan import build_session_activation_plan
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval import DenyApprovalResolver, InteractiveApprovalResolver
 from loushang.harness.conversation import StoreCommitOutcomeUnknown
@@ -44,6 +40,10 @@ from loushang.harness.transcript.committer import PrebuiltUserMessageLookupResul
 from tests.coding.owned_transcript_support import (
     bind_owned_session_manager,
     create_owned_session_factory,
+)
+from tests.coding.resume_permission_support import (
+    CodingResumePermissionConfirmation,
+    coding_resume_permission_request,
 )
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux owned Coding Writer")

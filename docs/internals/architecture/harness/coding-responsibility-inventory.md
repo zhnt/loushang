@@ -499,7 +499,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [resume_history.py](../../../../src/loushang/harness/session/_coding_resume_history.py) | C03 | 233 | M | C03 Resume 与 SessionManager | 6de289f3c167 | 233 | 6de289f3c167 |
 | [resume_input_lookup.py](../../../../src/loushang/harness/transcript/_coding_resume_input_lookup.py) | C03 | 52 | M | C03 Resume 与 SessionManager | 50b5ecb065fa | 52 | 50b5ecb065fa |
 | [resume_model_outcome.py](../../../../src/loushang/harness/session/_coding_resume_model_outcome.py) | C03 | 134 | M | C03 Resume 与 SessionManager | 75ba0b4973c8 | 134 | 75ba0b4973c8 |
-| [resume_permission_confirmation.py](../../../../src/loushang/coding/resume/permission_confirmation.py) | C03 | 203 | M | C03 Resume 与 SessionManager | 52bd39c82949 | 203 | 52bd39c82949 |
+| [resume_permission_confirmation.py](../../../../tests/coding/resume_permission_support.py) | C03 | 203 | M | C03 Resume 与 SessionManager | 52bd39c82949 | 203 | 52bd39c82949 |
 | [runtime/__init__.py](../../../../src/loushang/coding/runtime/__init__.py) | C17 | 7 | M | C17 AgentSessionRuntime Product 绑定 | 0e0b928bb2e0 | 7 | 0e0b928bb2e0 |
 | [runtime/agent_session_runtime.py](../../../../src/loushang/coding/runtime/agent_session_runtime.py) | C17 | 917 | M | A174完整根关闭与两drain归原Session Runtime；Code保Resume领域准入及薄profile | bb545ecdb45d | 713 | 1e329f9eeff2 |
 | [runtime/resume_planning.py](../../../../src/loushang/coding/resume/activation_plan.py) | C17 | 194 | M | C17 AgentSessionRuntime Product 绑定 | b656eb2d13e8 | 117 | 5e2e59cdfa33 |

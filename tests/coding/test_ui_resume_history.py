@@ -20,10 +20,6 @@ from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
 from loushang.coding.resume.activation_plan import build_session_activation_plan
-from loushang.coding.resume.permission_confirmation import (
-    CodingResumePermissionConfirmation,
-    coding_resume_permission_request,
-)
 from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
@@ -49,6 +45,10 @@ from loushang.tui.transcript import (
     AssistantMessageRecord,
     ErrorRecord,
     UserPromptRecord,
+)
+from tests.coding.resume_permission_support import (
+    CodingResumePermissionConfirmation,
+    coding_resume_permission_request,
 )
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux owned Resume Writer")

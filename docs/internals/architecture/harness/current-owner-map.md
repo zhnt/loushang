@@ -10936,7 +10936,7 @@ supplies the Product identifiers, concrete types and error labels. The regular
 Embedded and Hosted first-input routes continue through their own subject
 admission.
 [Harness request and confirmation](../../../../src/loushang/harness/session/_resume_continuation.py)
-[Coding entry](../../../../src/loushang/coding/resume/permission_confirmation.py)
+[Regression binding](../../../../tests/coding/resume_permission_support.py)
 
 The baseline `164d2285e` passed 55 Linux permission and first-input cases.
 The candidate `819b77c01` passed the same cases, one import-boundary check and

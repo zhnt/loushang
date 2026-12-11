@@ -422,10 +422,6 @@ def test_a0_1_has_only_the_reviewed_g8_through_g17_consumers() -> None:
             "session_control": {"_HostedGoalReview", "_HostedScopedGoalExecution"},
             "_foreground_application": {"_bind_hosted_execution_profile"},
         },
-        "resume/permission_confirmation.py": {"session_control": {
-            "HostedResumeSubjectControl", "HostedResumeSubjectScope",
-            "require_current_coding_hosted_resume_subject",
-        }},
     }
     optional_work = {
         path
