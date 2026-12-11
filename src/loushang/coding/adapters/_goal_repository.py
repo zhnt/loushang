@@ -34,9 +34,6 @@ from loushang.harnesswork.integrations.session_goal import (
     RepositoryCloseoutPolicy,
     _RepositoryGoalLifetime,
 )
-from loushang.harnesswork.integrations.verification import (
-    validate_repository_check_result,
-)
 
 from ._goal_calculator import put, read
 from ._goal_planning_shared import BatchPlanningPolicy, PlanningToolPolicy
@@ -99,11 +96,6 @@ _ACTION_SCOPES: dict[str, tuple[tuple[str, ...], str, int | None]] = {
     "implement": (("reader", "tests"), _INVALID_TARGETS, None),
     "check": (("reader", "regression"), _INVALID_TARGETS, 1),
 }
-
-
-def validate_check_result(result, check):
-    """Validate a Repository Goal check at the original import path."""
-    return validate_repository_check_result(result, check)
 
 
 class RepositoryAction(Action):

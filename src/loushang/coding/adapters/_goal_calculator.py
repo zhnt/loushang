@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from functools import partial
 from pathlib import Path
 
 from loushang.coding.adapters._verification_work import (
@@ -64,10 +65,7 @@ def check_inventory(root: Path, baseline: Mapping[str, object]) -> dict[str, obj
 
 
 
-def put(blobs: SessionBlobStore, content: bytes, name: str) -> Mapping[str, object]:
-    return put_goal_input(
-        blobs, content, name, kind="coding-goal-input", source="coding-goal:trusted-input",
-    )
+put = partial(put_goal_input, kind="coding-goal-input", source="coding-goal:trusted-input")
 
 
 class CalculatorPolicy(FixedVerificationGoalPolicy):
