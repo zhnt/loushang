@@ -74,6 +74,7 @@ class SessionManager(
         RuntimeProfileBinding,
     ]:
         return _FACTORY
+
     def bind_new_composition_plan(
         self, plan: CodingCompositionSetPlan
     ) -> CodingCompositionSetPlan:
