@@ -281,7 +281,7 @@ def admit_prepared_product_session(
     legacy_base_type: type[object],
     legacy_session_type: type[object],
     product_base_type: type[object],
-    worker_type: Callable[[], type[_WorkerOrdinarySessionBindingMethods]],
+    load_worker_preparation: Callable[[], OrdinaryWorkerSessionPreparation[Any]] | None,
     session_manager: _PreparedSessionManager,
     construction_options: PreparedAgentSessionOptions,
     workspace_witness_type: type[_SessionWorkspaceWitness],
@@ -321,7 +321,9 @@ def admit_prepared_product_session(
     )
 
     if worker is not None:
-        worker_type()._require_prepared(
+        if load_worker_preparation is None:
+            raise TypeError(f"{product_label} Worker Session preparation is unavailable")
+        load_worker_preparation().binding_type._require_prepared(
             base=base,
             worker=worker,
             workspace_binding=workspace_binding,

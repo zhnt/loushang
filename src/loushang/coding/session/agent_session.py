@@ -140,7 +140,6 @@ _PLUGIN_TYPES = PreparedSessionPluginTypes(
     legacy_base=CodingBasePluginAssembly,
     legacy_session=CodingBasePluginSessionAssembly,
     product_base=CodingBaseProductSessionAssembly,
-    worker=lambda: load_ordinary_worker_preparation().binding_type,
     workspace_witness=CodingProductWorkspaceWitnessV1,
 )
 

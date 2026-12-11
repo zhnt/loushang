@@ -1442,7 +1442,6 @@ class PreparedSessionPluginTypes:
     legacy_base: type[object]
     legacy_session: type[object]
     product_base: type[object]
-    worker: Callable[[], type[_WorkerOrdinarySessionBindingMethods]]
     workspace_witness: type[ProductWorkspaceWitness]
 
 
@@ -1511,7 +1510,7 @@ def initialize_prepared_agent_session(
     selection: ProductSessionSelection = admit_prepared_product_session(
         plugins=plugins, capability_type=plugin_types.capability,
         legacy_base_type=plugin_types.legacy_base, legacy_session_type=plugin_types.legacy_session,
-        product_base_type=plugin_types.product_base, worker_type=plugin_types.worker,
+        product_base_type=plugin_types.product_base, load_worker_preparation=session._load_worker_preparation,
         session_manager=session_manager, construction_options=construction_options,
         workspace_witness_type=plugin_types.workspace_witness, product_id=product_id, product_label=product_label,
     )
