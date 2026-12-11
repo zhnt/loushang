@@ -1,5 +1,16 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Transcript Profile 与分叉输入
+
+Harness 的原 Resume Transcript 绑定直接提供 Profile 读取、能力读取与分叉绑定输入。
+Coding SessionManager 继承这些操作，继续提供创建时的产品组成选择和会话头。
+Coding 减 10 行，Harness 增 10 行，全仓生产 Python 行数持平。
+创建、分叉、Profile、Resume 迁前迁后同组各 116 项通过。Coding 归属 15,023 行。
+
+终端设置切片的远端组合回归有 1,603 项通过，源码边界两项还指向已退出的 Coding
+实现。已更新现有断言、定向复测两项通过。
+[修正后的远端验证](https://github.com/zhnt/loushang/actions/runs/48695036585)。
+
 ## Hosted Catalog 与实时设置装配
 
 AppHost 的显式 Scoped Work 和普通 Continuity 共用同一个 Session Catalog 工厂。
