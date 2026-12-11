@@ -12,6 +12,9 @@ import pytest
 
 import loushang.coding.cli.plugin_private_data as cli
 from loushang.harness.cli import package_lifecycle
+from loushang.harness.package_product import (
+    _coding_legacy_snapshot_member as layout_binding,
+)
 
 
 def test_windows_private_data_status_uses_product_client(
@@ -22,7 +25,7 @@ def test_windows_private_data_status_uses_product_client(
     monkeypatch.setattr(package_lifecycle, "_private_data_operator_platform", lambda *_: "windows")
     record = SimpleNamespace(to_dict=lambda: {"status": "retained"})
     with (
-        patch.object(package_lifecycle, "resolve_coding_plugin_lifecycle_state_layout") as layout,
+        patch.object(layout_binding, "resolve_coding_plugin_lifecycle_state_layout") as layout,
         patch.object(cli, "open_coding_windows_arch_backup_candidate_client") as open_client,
         patch.object(
             cli, "_FRESH_BOOTSTRAP",
@@ -54,7 +57,7 @@ def test_windows_restore_confirmation_needs_original_plan(
 ) -> None:
     monkeypatch.setattr(package_lifecycle, "_private_data_operator_platform", lambda *_: "windows")
     with (
-        patch.object(package_lifecycle, "resolve_coding_plugin_lifecycle_state_layout"),
+        patch.object(layout_binding, "resolve_coding_plugin_lifecycle_state_layout"),
         patch.object(cli, "open_coding_windows_arch_backup_candidate_client") as open_client,
         patch.object(
             cli, "_FRESH_BOOTSTRAP",
@@ -154,7 +157,7 @@ def test_windows_restore_and_expiry_reads_use_read_product(
         pytest.fail("Preview opened writable Product")
 
     monkeypatch.setattr(package_lifecycle, "_private_data_operator_platform", lambda *_: "windows")
-    monkeypatch.setattr(package_lifecycle, "resolve_coding_plugin_lifecycle_state_layout", lambda _: layout)
+    monkeypatch.setattr(layout_binding, "resolve_coding_plugin_lifecycle_state_layout", lambda *a, **kw: layout)
     monkeypatch.setattr(cli, "open_coding_windows_arch_backup_candidate_client", lambda *a, **kw: client)
     monkeypatch.setattr(
         cli, "_FRESH_BOOTSTRAP",
