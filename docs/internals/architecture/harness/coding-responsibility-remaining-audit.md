@@ -162,6 +162,14 @@ Writer、候选核验和 Session 构造交给同一个 `ResumeContinuationBindin
 后续按真实入口核算尚可直接合并的发布、失败归还和关闭操作，并在现有绑定中
 消除同一操作的剩余转发，保留具体候选、提示词、审批参数和旧入口契约。
 
+开发分支 `300e19fbf` 让普通启动与 Goal 委派共用 Harness 子会话运行时端口。
+多代理配置继续按需加载，文件级启动与 Resume 循环组由五个节点缩到四个。
+迁移前后同一组 33 个多代理用例通过。Coding 再减 1 行，现为 13,296 行。
+本次也沿首条输入复核了两种 Resume 路线。Embedded 的现用协调在 Harness
+Agent Product Runtime，Hosted 的选模、批准、附着和发布在 AppHost 原控制器，
+两者已复用 Harness Session 的首条输入准备与恢复协调。后续按剩余产品绑定的
+实际可删执行体计量，保留各入口的权限与关闭顺序。
+
 ## Package 预览证据与 Git 工作区交接
 
 Plugin 管理预览和 Worker 状态使用 Package 原有只读 Epoch 所有者生成的同一候选
