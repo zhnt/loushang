@@ -359,6 +359,11 @@ def observe(kind, case, root, monkeypatch):
 def test_original_windows_worker_file_contract(kind, case, tmp_path, monkeypatch):
     expected = json.loads(FIXTURE.read_text())
     prior = expected[f"{kind}:{case}"]
+    retired_receipt_error = (
+        "loushang.coding.package_product_worker_receipt.CodingWorkerReceiptError"
+    )
+    if prior.get("error") == retired_receipt_error:
+        prior["error"] = "loushang.harness.worker.history._receipts.CodingWorkerReceiptError"
     # Original wrappers closed the FD implicitly. The shared owner keeps it
     # with closefd=False and explicitly closes it after closing the wrapper.
     # All original events, bytes, errors and leak assertions stay intact.

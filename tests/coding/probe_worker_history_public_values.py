@@ -43,6 +43,7 @@ _RETIRED_HISTORY_MODULES = {
     "loushang.coding.package_product_worker_history_prepared_v2": "loushang.harness.worker.history._prepared",
     "loushang.coding.package_product_worker_history_stage_v2": "loushang.harness.worker.history._preparation",
     "loushang.coding.package_product_worker_opt_in_base_v2": "loushang.harness.worker.history._opt_in",
+    "loushang.coding.package_product_worker_receipt": "loushang.harness.worker.history._receipts",
     "loushang.coding.package_product_worker_receipt_base_v2": "loushang.harness.worker.history._receipts",
     "loushang.coding.package_product_worker_start_gate_base_v2": "loushang.harness.worker.history._start_gate",
     "loushang.coding.package_product_worker_supervisor_base_v2": "loushang.harness.worker.history._supervisor",
