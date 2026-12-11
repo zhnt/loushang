@@ -7,11 +7,12 @@ No credentials, file descriptors, Product factories or environment are decoded.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from loushang.hosting.contracts import (
     ProcessLaunchRequest,
@@ -217,6 +218,29 @@ def bind_managed_child_launch_request(
             invocation, descriptor, product_id=product_id, module=module,
             executable=executable, environment=environment, session_root=session_root,
             default_session_directory=default_session_directory,
+        )
+
+    return request
+
+
+class _InstalledChildLaunchRequest(Protocol):
+    def __call__(
+        self, invocation: ManagedChildInvocationV1, descriptor: int, /, *,
+        executable: str, environment: Mapping[str, str],
+    ) -> ProcessLaunchRequest | WindowsServiceLaunchRequestV1: ...
+
+
+def bind_installed_managed_launch_context(
+    read_request: Callable[[], _InstalledChildLaunchRequest],
+    *,
+    environment: Mapping[str, str] | None = None,
+) -> Callable[[ManagedChildInvocationV1, int], ProcessLaunchRequest | WindowsServiceLaunchRequestV1]:
+    """Bind the installed executable and the requesting process's environment."""
+    selected_environment = os.environ if environment is None else environment
+
+    def request(invocation: ManagedChildInvocationV1, descriptor: int):
+        return read_request()(
+            invocation, descriptor, executable=sys.executable, environment=selected_environment,
         )
 
     return request

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import sys
 from typing import TYPE_CHECKING, TextIO
 
 from loushang.apphost.integrations._managed_mux_command import (
@@ -22,7 +21,6 @@ if TYPE_CHECKING:
         _ShellFactory,
         _TerminalRunner,
     )
-    from loushang.apphost.managed.starter import ManagedLaunchRequestFactoryV1
     from loushang.harnesstui.mux.shell import HostedMuxShellV1
 
 
@@ -31,24 +29,15 @@ class ManagedMuxCommand(_ManagedMuxCommandLifecycle["HostedMuxShellV1"]):
 
     _managed_product_id = "coding"
     _managed_command_name = "lmux"
+    _managed_application_id = APPLICATION_ID
+    _managed_endpoint = ENDPOINT
     _managed_safe_errors = (ServiceControlError,)
 
     def _check_managed_start(self, host_root: str) -> None:
         check_coding_managed_start(host_root)
 
-    @property
-    def _managed_application_id(self) -> str:
-        return APPLICATION_ID
-
-    @property
-    def _managed_endpoint(self) -> str:
-        return ENDPOINT
-
-    @property
-    def _managed_request_factory(self) -> ManagedLaunchRequestFactoryV1:
-        return lambda invocation, descriptor: coding_managed_process_request(
-            invocation, descriptor, executable=sys.executable, environment=self.environment,
-        )
+    def _read_child_launch_request(self):
+        return coding_managed_process_request
 
     def _bind_shell(self) -> _ShellFactory[HostedMuxShellV1]:
         from loushang.harnesstui.mux.launch import bind_mux_connection_shell

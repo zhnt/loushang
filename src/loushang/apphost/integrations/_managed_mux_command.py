@@ -45,6 +45,10 @@ from loushang.apphost.managed.discovery import (
     ManagedServiceObservationV1,
 )
 from loushang.apphost.managed.event_log import ManagedLifecycleLogV1
+from loushang.apphost.managed.invocation import (
+    _InstalledChildLaunchRequest,
+    bind_installed_managed_launch_context,
+)
 from loushang.apphost.managed.lifecycle import (
     ManagedServiceJournalV1,
     ManagedServiceStateV1,
@@ -194,6 +198,8 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
     stdout: TextIO
     _managed_product_id: ClassVar[str]
     _managed_command_name: ClassVar[str]
+    _managed_application_id: ClassVar[str]
+    _managed_endpoint: ClassVar[str]
     _managed_safe_errors: ClassVar[tuple[type[Exception], ...]] = ()
 
     def _check_managed_start(self, host_root: str) -> None:
@@ -243,17 +249,14 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
         self.probe_entered = False
         self.probed_mux_id: str | None = None
 
-    @property
-    def _managed_application_id(self) -> str:
-        raise NotImplementedError
-
-    @property
-    def _managed_endpoint(self) -> str:
+    def _read_child_launch_request(self) -> _InstalledChildLaunchRequest:
         raise NotImplementedError
 
     @property
     def _managed_request_factory(self) -> ManagedLaunchRequestFactoryV1:
-        raise NotImplementedError
+        return bind_installed_managed_launch_context(
+            self._read_child_launch_request, environment=self.environment,
+        )
 
     @classmethod
     def run_local_service_logs(cls, *, stdin: TextIO, stdout: TextIO, stderr: TextIO) -> int:
