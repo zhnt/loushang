@@ -3547,7 +3547,9 @@ class CapabilityWorkspacePlanPolicy(
     configuration_types: Mapping[str, type[object]]
     managed_specs: Callable[[Iterable[str]], Sequence[_WorkspaceCapabilitySpec]]
     managed_errors: _ManagedPluginErrors
-    make_request: Callable[..., _WorkspaceRequestT]
+    make_request: type[_WorkspaceRequestT]
+    base_plugin_id: str
+    default_policy_revision: str
     declaration_host: Callable[[], type[PluginDeclarationHost]]
     resume_parent_type: type[_PlanParentsT]
     invalid_resume_parents: str
@@ -3696,7 +3698,6 @@ class CapabilityWorkspacePlanPolicy(
         self,
         request: _WorkspaceRequestT,
         *,
-        request_type: type[_WorkspaceRequestT],
         session_id: str,
         configurations: Mapping[str, _SelectedPluginConfiguration],
         materializer: PackageMaterializer,
@@ -3706,12 +3707,9 @@ class CapabilityWorkspacePlanPolicy(
         session_owner_id: str | None,
         base: _PreparedBasePluginComposition[Any] | None,
         base_type: type[_PreparedBasePluginComposition[Any]],
-        base_plugin_id: str,
         plan_seed: ProductPluginPlanSeed | None,
         state_root: str | Path,
         clock: Callable[[], int],
-        policy_revision: str,
-        source_trust_class: str,
         source_trust_policy_revision: str,
         legacy_disabled_plugin_ids: frozenset[str],
         cleanup_custodian: type[_PreparationFailureCleanup],
@@ -3725,7 +3723,7 @@ class CapabilityWorkspacePlanPolicy(
         )
 
         label = f"{self.product_label} Capability Plugin"
-        if not isinstance(request, request_type):
+        if not isinstance(request, self.make_request):
             raise TypeError(f"{label} composition request is invalid")
         if not isinstance(session_id, str) or not session_id.strip():
             raise ValueError(f"{label} Session id must not be empty")
@@ -3742,8 +3740,8 @@ class CapabilityWorkspacePlanPolicy(
         if plan_seed is not None:
             if not isinstance(plan_seed, ProductPluginPlanSeed):
                 raise TypeError(f"{self.product_label} Capability Product plan seed is invalid")
-            if base is not None and base_plugin_id not in plan_seed.plan.selected_plugin_ids:
-                raise ValueError(f"{self.product_label} Capability Product seed omits {base_plugin_id}")
+            if base is not None and self.base_plugin_id not in plan_seed.plan.selected_plugin_ids:
+                raise ValueError(f"{self.product_label} Capability Product seed omits {self.base_plugin_id}")
         if not callable(clock):
             raise TypeError(f"{label} clock is invalid")
 
@@ -3787,8 +3785,8 @@ class CapabilityWorkspacePlanPolicy(
             resolve=resolve,
             compile_selected=partial(
                 self.prepare_published, request=request, scope_id=scope_id,
-                state_root=root, clock=clock, policy_revision=policy_revision,
-                source_trust_class=source_trust_class,
+                state_root=root, clock=clock, policy_revision=self.default_policy_revision,
+                source_trust_class=self.authority_source_trust_class,
                 source_trust_policy_revision=source_trust_policy_revision,
                 read_base=lambda: plan_seed or (base.plan_seed if base is not None else None),
             ),
@@ -3846,9 +3844,7 @@ class CapabilityWorkspacePlanPolicy(
         session_id: str,
         clock: Callable[[], int],
         resume_parents: _PlanParentsT | None = None,
-        policy_revision: str,
         revisions: ProductSelectedRevisions,
-        base_plugin_id: str,
         resource_policy: ProductDataResourcePolicy,
         missing_trust: str,
         approval_request: _StoreApprovalRequest[_WorkspaceRequestT],
@@ -3868,7 +3864,7 @@ class CapabilityWorkspacePlanPolicy(
             raise ValueError(f"{label}{capability} Session id is invalid")
         ordered_ids = self._configured_capability_ids(configurations, published=False)
         if base_compilation is None and (
-            not isinstance(policy_revision, str) or not policy_revision
+            not isinstance(self.default_policy_revision, str) or not self.default_policy_revision
         ):
             raise ValueError(f"{label} Capability policy revision is invalid")
         self.read_clock(clock)
@@ -3891,10 +3887,10 @@ class CapabilityWorkspacePlanPolicy(
                     if base_compilation is not None else ()
                 ),
                 product_id=self.product_id, product_label=self.product_label,
-                policy_revision=policy_revision, configured_plugin_ids=configurations,
+                policy_revision=self.default_policy_revision, configured_plugin_ids=configurations,
                 configure_capability=lambda plugin_id: configurations[plugin_id].to_dict(),
                 allowed_authority_ceiling=self.allowed_authority_ceiling,
-                make_tool_authority=self.make_tool_authority, base_plugin_id=base_plugin_id,
+                make_tool_authority=self.make_tool_authority, base_plugin_id=self.base_plugin_id,
                 resource_policy=resource_policy, missing_trust=missing_trust,
             )
             request = approval_request(
@@ -3902,7 +3898,7 @@ class CapabilityWorkspacePlanPolicy(
                 product_policy_revision=seed.plan.context.policy_revision,
                 source_trust_policy_revision=trust_revision,
             )
-            base = by_id[base_plugin_id] if base_compilation is not None else None
+            base = by_id[self.base_plugin_id] if base_compilation is not None else None
             external = tuple(by_id[item] for item in external_ids) if base is not None else ()
             prepared = self.prepare_plan(
                 request, seed, runtime=runtime, plugin_ids=plugin_ids, tool_authority=authority,

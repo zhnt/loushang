@@ -294,6 +294,8 @@ _CAPABILITY_WORKSPACE: CapabilityWorkspacePlanPolicy[
     managed_specs=ordered_coding_capability_plugin_specs,
     managed_errors=_MANAGED_ASSEMBLY_ERRORS,
     make_request=CodingCapabilityPluginCompositionRequest,
+    base_plugin_id=_BASE_PLUGIN_ID,
+    default_policy_revision=_PRODUCT_POLICY_REVISION,
     declaration_host=lambda: PluginDeclarationHost,
     resume_parent_type=CodingResumePluginParents,
     invalid_resume_parents="Coding Resume requires original Plugin parent lookups",
@@ -312,13 +314,9 @@ _CAPABILITY_WORKSPACE: CapabilityWorkspacePlanPolicy[
 
 _MANAGED_CAPABILITY_COMPILER: Callable[..., CodingCapabilityPluginCompositionPreparation] = partial(
     _CAPABILITY_WORKSPACE.prepare_managed,
-    request_type=CodingCapabilityPluginCompositionRequest,
     materializer_type=CodingPackageMaterializer,
     lifecycle_type=CodingPluginLifecycle,
     base_type=CodingBasePluginAssembly,
-    base_plugin_id=_BASE_PLUGIN_ID,
-    policy_revision=_PRODUCT_POLICY_REVISION,
-    source_trust_class=_SOURCE_TRUST_CLASS,
     source_trust_policy_revision=_SOURCE_TRUST_POLICY_REVISION,
     cleanup_custodian=CodingCapabilityPluginCleanupCustodian,
 )

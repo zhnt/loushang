@@ -15,7 +15,6 @@ from loushang.coding.composition.base_product import (
 from loushang.coding.composition.capability_plugins import (
     _CAPABILITY_WORKSPACE,
     _DEFAULT_DEFINITION_ENTRYPOINT,
-    _PRODUCT_POLICY_REVISION,
     CodingCapabilityPluginCompositionPreparation,
     create_coding_capability_plugin_composition_request,
 )
@@ -76,9 +75,7 @@ prepare_coding_fenced_capabilities: Callable[
     _CAPABILITY_WORKSPACE.prepare_store,
     base_type=CodingBaseProductCompilation,
     prepare_state_root=prepare_coding_product_approval_state_root,
-    policy_revision=_PRODUCT_POLICY_REVISION,
     revisions=_SELECTED_REVISIONS,
-    base_plugin_id="coding.base",
     resource_policy=_EXTERNAL_DATA_RESOURCES,
     missing_trust=_MISSING_SOURCE_TRUST,
     approval_request=create_coding_capability_plugin_composition_request,
