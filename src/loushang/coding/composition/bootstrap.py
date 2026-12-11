@@ -75,7 +75,6 @@ from loushang.coding.package.product_runtime import (
 from loushang.coding.package.product_worker_ordinary_error import (
     CodingWorkerOrdinaryBootstrapError,
 )
-from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOOL_NAME
 from loushang.coding.prompt.defaults import (
     CODING_KERNEL_SYSTEM_PROMPT,
     DEFAULT_CODING_SYSTEM_PROMPT,
@@ -157,7 +156,6 @@ from loushang.harness.session._cleanup import (
 from loushang.harness.session._resume_continuation import (
     ResumeBootstrapAdmission,
 )
-from loushang.harness.session.agent_product import WorkerSymbolQueryToolExecution
 from loushang.harness.session.bootstrap_construction import (
     _SESSION_PLUGIN_HOST_BOOT_ID as _CODING_PLUGIN_HOST_BOOT_ID,  # noqa: F401 (legacy identity)
 )
@@ -169,7 +167,6 @@ from loushang.harness.session.bootstrap_construction import (
     LegacyCatalogPreparation,
     PackageStartupProfile,
     SessionStartupCustody,
-    _OrdinaryWorkerPreparer,
     bind_workspace_execution,
 )
 from loushang.harness.session.bootstrap_construction import (
@@ -206,6 +203,9 @@ from loushang.harness.workspace.process._lsp_ports import WorkspaceTextReader
 if TYPE_CHECKING:
     from loushang.coding.package.product_worker_session_composition import (
         CodingProductWorkerOrdinarySessionBinding,
+    )
+    from loushang.harness.session.product_composition_assembly import (
+        OrdinaryWorkerSessionPreparation,
     )
 
 
@@ -326,23 +326,12 @@ def _load_root_multiagent_startup():
     return _ROOT_MULTIAGENT_STARTUP
 
 
-def _load_worker_preparer() -> _OrdinaryWorkerPreparer[
-    CodingBaseProductSessionAssembly, SessionManager, CodingProductWorkerOrdinarySessionBinding
-]:
+def _load_worker_preparation() -> OrdinaryWorkerSessionPreparation[CodingProductWorkerOrdinarySessionBinding]:
     from loushang.coding.package.product_worker_session_composition import (
         _ORDINARY_WORKER,
     )
 
-    return _ORDINARY_WORKER.prepare
-
-
-_make_worker_tool = partial(
-    WorkerSymbolQueryToolExecution.for_consumer,
-    load_consumer=AgentSession._load_worker_query_consumer,
-    product_label="Coding",
-    name=CODING_WORKER_QUERY_TOOL_NAME,
-    description="Query one symbol through the explicitly selected read-only Coding Worker Provider.",
-)
+    return _ORDINARY_WORKER
 
 
 _WORKSPACE_SESSION = CatalogWorkspaceSessionProfile(
@@ -356,8 +345,7 @@ _WORKSPACE_SESSION = CatalogWorkspaceSessionProfile(
         provider_id="coding.workspace.standard", source_id=CODING_PRODUCT_ID,
         fingerprint_namespace="coding.workspace.standard.v1",
     ),
-    load_worker_preparer=_load_worker_preparer,
-    make_worker_tool=_make_worker_tool,
+    load_worker_preparation=_load_worker_preparation,
     session_type=AgentSession, composition_argument="coding_composition_plan",
 )
 

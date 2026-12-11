@@ -35,6 +35,7 @@ from .product_worker_query_consumer import (
     _CODING_WORKER_QUERY_PROFILE,
     CodingWorkerQueryCapabilityConsumer,
 )
+from .worker_tool_identity import CODING_WORKER_QUERY_TOOL_NAME
 
 _WORKER_RECEIPTS = WorkerReceiptPreparation.bind(SessionManager, module=__name__)
 # Publish the concrete Product bindings where their transcript type is selected.
@@ -75,6 +76,8 @@ _ORDINARY_WORKER = _WORKER_SESSION_INPUT_PREPARATION.bind_coding_ordinary(
     startup_type=CODING_COMPOSITION_STARTUP_TYPE,
     error_type=CodingWorkerOrdinaryBootstrapError,
     binding_type=CodingProductWorkerOrdinarySessionBinding,
+    turn_tool_name=CODING_WORKER_QUERY_TOOL_NAME,
+    turn_tool_description="Query one symbol through the explicitly selected read-only Coding Worker Provider.",
 )
 
 query_coding_product_worker = _ORDINARY_WORKER.bind_operator_query(

@@ -85,7 +85,6 @@ from loushang.coding.composition.base_product import (
     extend_coding_base_product_data_resources,
 )
 from loushang.coding.composition.bootstrap import (
-    _make_worker_tool,
     create_agent_session,
     create_agent_session_runtime,
     create_services,
@@ -3988,7 +3987,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                 )
                                 with pytest.raises(ValueError, match="reserved for the Product owner"):
                                     direct_session.register_runtime_tools(
-                                        [_make_worker_tool(_PLUGIN).definition()]
+                                        [_ORDINARY_WORKER.make_query_tool(_PLUGIN).definition()]
                                     )
                                 await direct_session.prepare_model_call_runtime()
                                 assert await direct_session.query_worker_symbol(

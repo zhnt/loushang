@@ -199,6 +199,7 @@ if TYPE_CHECKING:
         WorkerSessionInputPreparation,
         _PendingWorkerSessionInputs,
     )
+    from loushang.harness.session.agent_product import WorkerSymbolQueryToolExecution
     from loushang.harness.session.bootstrap_construction import (
         CatalogPreparedSessionPlugins,
         PreparedAgentSessionOptions,
@@ -948,6 +949,20 @@ class OrdinaryWorkerSessionPreparation(Generic[_WorkerBindingT]):
     eligibility_duration: int
     admission_duration: int
     binding_type: Callable[..., _WorkerBindingT]
+    product_label: str
+    turn_tool_name: str
+    turn_tool_description: str
+
+    def make_query_tool(self, plugin_id: str) -> WorkerSymbolQueryToolExecution:
+        """Use the same query contract that admits this Worker into the graph."""
+        from .agent_product import WorkerSymbolQueryToolExecution
+
+        profile = self.session_inputs.query_profile
+        return WorkerSymbolQueryToolExecution(
+            plugin_id, product_label=self.product_label,
+            name=self.turn_tool_name, description=self.turn_tool_description,
+            query_profile=profile,
+        )
 
     @property
     def composition(self) -> _WorkerSessionComposition:

@@ -83,8 +83,6 @@ from loushang.harness.package_product._selected_plugin_revisions import (
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PackageProductSelectedPluginManifestV1,
-    PosixLocalWheelProductSessionOwner,
-    WindowsLocalWheelProductSessionOwner,
     _WorkerProductRuntimeFactorySelection,
 )
 from loushang.harness.package_product.product_runtime import (
@@ -265,6 +263,7 @@ if TYPE_CHECKING:
     )
     from loushang.harness.session.product_composition_assembly import (
         CatalogPackageCompiler,
+        OrdinaryWorkerSessionPreparation,
         ProductCompositionAssemblyRequest,
         ProductPluginPlanSeed,
         ProductPluginSelectionSeed,
@@ -2195,28 +2194,6 @@ _CatalogWorkerT = TypeVar("_CatalogWorkerT", bound="_WorkerOrdinarySessionBindin
 _CatalogWorkerToolT = TypeVar("_CatalogWorkerToolT", bound="WorkerSymbolQueryToolExecution")
 
 
-_CatalogWorkerCo = TypeVar(
-    "_CatalogWorkerCo", bound="_WorkerOrdinarySessionBindingMethods", covariant=True
-)
-_WorkerBaseContra = TypeVar("_WorkerBaseContra", contravariant=True)
-_WorkerTranscriptContra = TypeVar("_WorkerTranscriptContra", contravariant=True)
-
-
-class _OrdinaryWorkerPreparer(
-    Protocol[_WorkerBaseContra, _WorkerTranscriptContra, _CatalogWorkerCo]
-):
-    def __call__(
-        self, *,
-        product_owner: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner,
-        runtime: PackageProductRuntimeBindingV1,
-        plugin_id: str,
-        ordinary: _WorkerBaseContra,
-        session_manager: _WorkerTranscriptContra,
-        clock: Callable[[], int],
-        resume_parent_context: ResumeEffectParentContextV1 | None,
-    ) -> _CatalogWorkerCo: ...
-
-
 class _WorkerStartupTranscript(Protocol):
     @property
     def persist(self) -> bool: ...
@@ -2850,17 +2827,14 @@ class _CatalogWorkspaceBinder(Protocol):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CatalogWorkspaceSessionProfile(
-    Generic[_ProductBaseAssemblyT, _CatalogTranscriptT, _CatalogWorkerT, _CatalogWorkerToolT, _StartupSessionT],
+    Generic[_ProductBaseAssemblyT, _CatalogWorkerT, _StartupSessionT],
 ):
     """Product choices for binding the admitted Catalog to a workspace Session."""
 
     product_base_type: type[_ProductBaseAssemblyT]
     defaults: DefaultToolProfileSnapshot
     bind_workspace: _CatalogWorkspaceBinder
-    load_worker_preparer: Callable[
-        [], _OrdinaryWorkerPreparer[_ProductBaseAssemblyT, _CatalogTranscriptT, _CatalogWorkerT]
-    ]
-    make_worker_tool: Callable[[str], _CatalogWorkerToolT]
+    load_worker_preparation: Callable[[], OrdinaryWorkerSessionPreparation[_CatalogWorkerT]]
     session_type: Callable[..., _StartupSessionT]
     composition_argument: str
 
@@ -2983,7 +2957,7 @@ class SessionStartupCustody(
         *,
         construction: AgentProductConstructionBinding[AgentT, _StartupSessionT, StandardExtensionT],
         workspace: CatalogWorkspaceSessionProfile[
-            _ProductBaseAssemblyT, _CatalogTranscriptT, _CatalogWorkerT, _CatalogWorkerToolT, _StartupSessionT,
+            _ProductBaseAssemblyT, _CatalogWorkerT, _StartupSessionT,
         ],
         deferred: DeferredCatalogPlugin[_DeferredGenerationT, _StartupSessionT],
         product_id: str,
@@ -3579,7 +3553,7 @@ class SessionStartupCustody(
         self,
         *,
         workspace_profile: CatalogWorkspaceSessionProfile[
-            _ProductBaseAssemblyT, _CatalogTranscriptT, _CatalogWorkerT, _CatalogWorkerToolT, _StartupSessionT,
+            _ProductBaseAssemblyT, _CatalogWorkerT, _StartupSessionT,
         ],
         finish: Callable[[_StartupSessionT, CapabilityBundleProviderBinding], None],
     ) -> Callable[
@@ -3660,8 +3634,8 @@ class SessionStartupCustody(
                 legacy_base=cast(_PreparedWorkspaceBase[_LegacyBaseAssemblyT] | None, self.legacy_preparation),
                 product_base=product_base,
                 tool_modes=self.workspace_startup.mounts.tool_modes(),
-                load_worker_preparer=workspace_profile.load_worker_preparer,
-                make_worker_tool=workspace_profile.make_worker_tool, registry=registry,
+                load_worker_preparation=workspace_profile.load_worker_preparation,
+                registry=registry,
                 construct=construct, finish=finish,
             )
 
@@ -3677,15 +3651,12 @@ class SessionStartupCustody(
         legacy_base: _PreparedWorkspaceBase[_LegacyBaseAssemblyT] | None,
         product_base: _CatalogBaseT | None,
         tool_modes: Mapping[str, CapabilityMountMode],
-        load_worker_preparer: Callable[
-            [], _OrdinaryWorkerPreparer[_ProductBaseAssemblyT, _CatalogTranscriptT, _CatalogWorkerT]
-        ],
-        make_worker_tool: Callable[[str], _CatalogWorkerToolT],
+        load_worker_preparation: Callable[[], OrdinaryWorkerSessionPreparation[_CatalogWorkerT]],
         registry: WorkspaceToolRegistry | None,
         construct: Callable[
             [_RuntimeT, CapabilityBundleProviderBinding, _CapabilityAssemblyT | None,
              _LegacyBaseAssemblyT | None, _ProductBaseAssemblyT | None,
-             _CatalogWorkerT | None, _CatalogWorkerToolT | None,
+             _CatalogWorkerT | None, WorkerSymbolQueryToolExecution | None,
              InitialSessionResourceCatalogBootstrap], _StartupSessionT,
         ],
         finish: Callable[[_StartupSessionT, CapabilityBundleProviderBinding], None],
@@ -3745,8 +3716,8 @@ class SessionStartupCustody(
             if worker_startup is not None:
                 if product_base_session_assembly is None or runtime_binding is None:
                     raise worker_startup.failure("ordinary_base_product_unavailable")
-                prepare_worker = load_worker_preparer()
-                worker = prepare_worker(
+                preparation = load_worker_preparation()
+                worker = preparation.prepare(
                     ordinary=product_base_session_assembly, runtime=runtime_binding,
                     plugin_id=worker_startup.plugin_id,
                     product_owner=worker_startup.factory.product_owner_for_worker(),
@@ -3760,7 +3731,7 @@ class SessionStartupCustody(
 
                     worker_tool = prepare_worker_symbol_query_tool(
                         worker, plugin_id=worker_startup.plugin_id, registry=registry,
-                        create=make_worker_tool,
+                        create=preparation.make_query_tool,
                         name_conflict=lambda: worker_startup.failure("query_tool_name_conflict"),
                     )
 
@@ -3917,7 +3888,7 @@ class SessionStartupCustody(
         construction: AgentProductConstructionBinding[AgentT, _StartupSessionT, StandardExtensionT],
         *,
         workspace: CatalogWorkspaceSessionProfile[
-            _ProductBaseAssemblyT, _CatalogTranscriptT, _CatalogWorkerT, _CatalogWorkerToolT, _StartupSessionT,
+            _ProductBaseAssemblyT, _CatalogWorkerT, _StartupSessionT,
         ],
         deferred: DeferredCatalogPlugin[_DeferredGenerationT, _StartupSessionT],
         runtime_builder: Callable[..., ChildSessionRuntime],
