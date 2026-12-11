@@ -9697,7 +9697,7 @@ idle view reads the original Goal journal and rechecks the current Session and
 tool admission after the history read. The existing command and same-owner
 close retry operate on the same attachment.
 
-[Coding supplies task and product bindings](../../../../src/loushang/coding/hosted/session_goal.py)
+[Coding supplies task and product bindings](../../../../src/loushang/coding/hosted/session.py)
 for the Goal constructor, tool check and read-only journal. Its admission
 and idle-view coordination bodies exited. The constructor and three public
 method signatures match the prior source.

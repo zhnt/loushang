@@ -542,7 +542,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | `hosted_goal_recovery.py` | C02 | — | M | 上游 PR #900 新增的产品接入，现由 [AppHost 会话控制](../../../../src/loushang/apphost/integrations/session_control.py) 承接。未计入 C07 迁移收益 | — | 119 | e5efc27b273d |
 | `hosted_goal_review.py` | C02 | — | M | 上游 PR #900 新增的产品接入，现由 [AppHost Goal 命令](../../../../src/loushang/apphost/integrations/_goal_commands.py) 承接。未计入 C07 迁移收益 | — | 59 | d439a2e09933 |
 | `hosted_models.py`（已退役） | C02 | — | M | 上游 PR #900 新增的托管 Goal/模型/用户选择产品接入；未计入 C07 迁移收益 | — | 53 | b1e9ec024858 |
-| [hosted_session_goal.py](../../../../src/loushang/coding/hosted/session_goal.py) | C02 | — | M | 上游 PR #900 新增的托管 Goal/模型/用户选择产品接入；未计入 C07 迁移收益 | — | 261 | e07db9c02940 |
+| [hosted_session_goal.py](../../../../src/loushang/coding/hosted/session.py) | C02 | — | M | 上游 PR #900 新增的托管 Goal/模型/用户选择产品接入；未计入 C07 迁移收益 | — | 261 | e07db9c02940 |
 | [hosted_user_choice.py](../../../../src/loushang/apphost/integrations/user_choice.py) | C02 | — | M | 上游 PR #900 新增的托管 Goal/模型/用户选择产品接入；未计入 C07 迁移收益 | — | 255 | 097763d27d2e |
 | `workspace_inspection.py`（旧入口已移除，现由[共享组件](../../../../src/loushang/harness/workspace/inspection.py)负责） | C06 | — | M | 上游 PR #900 新增的工作区检查与预览产品策略；未计入 C07 迁移收益 | — | 196 | 72ccd23a1e93 |
 
