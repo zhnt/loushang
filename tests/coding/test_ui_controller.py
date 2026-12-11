@@ -271,9 +271,6 @@ def test_controller_plugin_management_follows_current_session_workspace(
     monkeypatch.setattr(
         binding_module, "open_coding_plugin_management_read_client", read_client
     )
-    monkeypatch.setattr(
-        binding_module, "_format_coding_plugin_preview", lambda _document: "preview"
-    )
     controller = build_coding_ui_controller(
         session=first, runtime=runtime, plugin_workspace=first_root
     )

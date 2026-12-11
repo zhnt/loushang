@@ -14,10 +14,8 @@ from loushang.coding.plugin_manager.read_sdk import (
 from loushang.coding.plugin_manager.support_status import (
     project_coding_plugin_support_status,
 )
-from loushang.coding.ui.product_binding import (
-    _format_coding_plugin_operation_explanation,
-    _format_coding_plugin_support_status,
-)
+from loushang.harness.cli.plugin_explanation import render_plugin_operation_explanation
+from loushang.harness.cli.plugin_preview import render_plugin_support_status
 from loushang.harness.plugin_management.current_preview import (
     plugin_package_revision_fingerprint,
 )
@@ -90,7 +88,7 @@ def test_support_status_refuses_to_promote_stale_or_blocked_preview() -> None:
     assert installation["productSelection"] == "blocked"
     assert installation["reasonCodes"] == ["duplicate_owner_contribution_identity"]
     assert "reasons=duplicate_owner_contribution_identity" in (
-        _format_coding_plugin_support_status(blocked)
+        render_plugin_support_status(blocked)
     )
 
 
@@ -262,7 +260,7 @@ def test_support_status_preserves_pending_operation_actor_across_surfaces() -> N
             "repairCommand": "/plugins repair a1:tui:8",
         },
     ]
-    rendered = _format_coding_plugin_support_status(status)
+    rendered = render_plugin_support_status(status)
     assert "pending a1_desired a1:cli:7 (actor=coding:cli)" in rendered
     assert "repair: loushang --repair-plugin-desired-operation a1:cli:7" in rendered
     assert "pending a1_desired a1:tui:8 (actor=coding:tui)" in rendered
@@ -412,7 +410,7 @@ def test_explanation_repair_is_bound_to_a1_actor_and_status() -> None:
         "loushang --repair-plugin-desired-operation test:pending"
     )
     assert "Repair: loushang --repair-plugin-desired-operation test:pending" in (
-        _format_coding_plugin_operation_explanation(
+        render_plugin_operation_explanation(
             cli, operation_id="test:pending"
         )
     )
