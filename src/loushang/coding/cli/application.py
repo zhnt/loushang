@@ -158,11 +158,10 @@ _run_prompt_steps_workflow = partial(
 
 
 def _open_plugin_rpc_scope():
-    from loushang.coding.plugin_manager.rpc_scope import (
-        open_coding_plugin_rpc_session_scope,
-    )
+    from loushang.coding.plugin_manager.read_sdk import _bind_plugin_rpc_routes
 
-    return open_coding_plugin_rpc_session_scope()
+    open_scope, _, _ = _bind_plugin_rpc_routes()
+    return open_scope()
 
 
 _run_coding_rpc_host = partial(

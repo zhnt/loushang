@@ -469,7 +469,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [plugin_management_explanation.py](../../../../src/loushang/coding/plugin_manager/explanation.py) | C06 | 125 | R/M | C06 其余根目录入口与策略 | e9f5874f1930 | 125 | e9f5874f1930 |
 | [plugin_management_preview.py](../../../../src/loushang/coding/plugin_manager/preview.py) | C06 | 239 | R/M | C06 其余根目录入口与策略 | f84e343151a7 | 239 | f84e343151a7 |
 | [plugin_management_read_sdk.py](../../../../src/loushang/coding/plugin_manager/read_sdk.py) | C06 | 283 | R/M | C06 其余根目录入口与策略 | 6cb1deeb3501 | 275 | 74464232eec0 |
-| [plugin_management_rpc_scope.py](../../../../src/loushang/coding/plugin_manager/rpc_scope.py) | C06 | 132 | R/M | C06 其余根目录入口与策略 | 2e73c9317ce5 | 132 | 2e73c9317ce5 |
+| [plugin_management_rpc_scope.py](../../../../src/loushang/coding/plugin_manager/read_sdk.py) | C06 | 132 | R/M | C06 其余根目录入口与策略 | 2e73c9317ce5 | 132 | 2e73c9317ce5 |
 | [plugin_management_ui.py](../../../../src/loushang/harness/cli/_coding_plugin_management.py) | C06 | 292 | R/M | C06 其余根目录入口与策略 | d884a1817b7a | 292 | d884a1817b7a |
 | [plugin_operation_guidance.py](../../../../src/loushang/coding/plugin_manager/operation_guidance.py) | C06 | 67 | R/M | C06 其余根目录入口与策略 | b4705c93566c | 67 | b4705c93566c |
 | [plugin_support_status.py](../../../../src/loushang/coding/plugin_manager/support_status.py) | C06 | 330 | R/M | C06 其余根目录入口与策略 | 21ef1ee7edbc | 330 | 21ef1ee7edbc |

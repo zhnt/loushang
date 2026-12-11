@@ -12459,13 +12459,12 @@ guard. Coding supplies the witness identity and the concrete Product
 factories. The JSONL host uses the canonical Coding profile and the shared
 route implementations.
 [Harness RPC routing](../../../../src/loushang/harness/host/rpc/routing.py)
-[Coding RPC profile](../../../../src/loushang/coding/plugin_manager/rpc_scope.py)
+[Coding RPC profile](../../../../src/loushang/coding/plugin_manager/read_sdk.py)
 
 The migration removed the historical import
 `loushang.coding.plugin_management_rpc_scope` and the five Coding method
-forwarders. Current source and tests import
-`loushang.coding.plugin_manager.rpc_scope` directly. A clean Python process
-rejects the retired import before and after resolving the canonical one.
+forwarders. The CLI now binds the five routes from the read SDK through Harness. Both
+retired Coding scope modules can be removed from the import path.
 The canonical scope resolves all five operations to Harness. Its inherited
 return annotations are generic, with the concrete Product types specified
 by the Coding subclass.

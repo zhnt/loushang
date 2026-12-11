@@ -54,12 +54,8 @@ from loushang.coding.plugin_manager.preview import (
     CodingCurrentPreviewQuery,
 )
 from loushang.coding.plugin_manager.read_sdk import (
+    _bind_plugin_rpc_routes,
     open_coding_plugin_management_read_client,
-)
-from loushang.coding.plugin_manager.rpc_scope import (
-    _open_desired_rpc_client,
-    _open_repair_rpc_client,
-    open_coding_plugin_rpc_session_scope,
 )
 from loushang.coding.plugin_manager.support_status import main as plugin_status_cli_main
 from loushang.coding.session.manager import SessionManager
@@ -235,6 +231,11 @@ from loushang.plugin import (
 )
 from loushang.plugin.__main__ import main as plugin_cli_main
 from loushang.tui import LoushangWelcomePanel, RenderConstraints
+
+open_coding_plugin_rpc_session_scope, _open_desired_rpc_client, _open_repair_rpc_client = (
+    _bind_plugin_rpc_routes()
+)
+
 
 bind_plugin_management = partial(CODING_WORKSPACE_PLUGIN_MANAGEMENT.bind, read_only=False)
 bind_plugin_management_read = partial(CODING_WORKSPACE_PLUGIN_MANAGEMENT.bind, read_only=True)
