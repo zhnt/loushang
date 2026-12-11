@@ -5,7 +5,6 @@ import time as time
 from collections.abc import Callable, Iterable, Mapping
 from functools import partial
 from pathlib import Path
-from typing import Literal
 
 from loushang.agent import Agent, StreamFn, ThinkingLevel
 from loushang.ai.model import Model, ModelSelection
@@ -154,6 +153,9 @@ from loushang.harness.session._cleanup import (
 from loushang.harness.session._resume_continuation import (
     ResumeBootstrapAdmission,
 )
+from loushang.harness.session.bootstrap_configuration import (
+    ExtensionFlagValues as ExtensionFlagValues,
+)
 from loushang.harness.session.bootstrap_construction import (
     _SESSION_PLUGIN_HOST_BOOT_ID as _CODING_PLUGIN_HOST_BOOT_ID,  # noqa: F401 (legacy identity)
 )
@@ -175,6 +177,7 @@ from loushang.harness.session.bootstrap_services import (
     bind_standard_agent_session_result,
     construct_standard_agent_session_result,
 )
+from loushang.harness.session.bootstrap_utils import NoToolsMode as NoToolsMode
 from loushang.harness.session.composition_evidence import (
     CODING_COMPOSITION_STARTUP_EVIDENCE as _COMPOSITION_STARTUP,
 )
@@ -202,11 +205,9 @@ from loushang.harness.workspace.process._lsp_ports import WorkspaceTextReader
 
 AgentFactory = Callable[..., Agent]
 ServicesFactory = Callable[[str], "BootstrapServices"]
-NoToolsMode = Literal["all", "builtin"]
 _RESERVED_CODING_EXACT_TOOL_NAMES = frozenset(CODING_EXACT_OWNER_TOOL_NAMES)
 
 
-ExtensionFlagValues = Mapping[str, bool | str]
 CwdBoundServicesAuditIssue = _CwdBoundServicesAuditIssue
 
 
