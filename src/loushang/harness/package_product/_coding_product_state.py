@@ -27,7 +27,6 @@ from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
     _workspace_scope_id,
     resolve_coding_package_epoch_layout,
-    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product._coding_posix_private_archive import (
     CodingArchPrivateDataBackupReadSource,
@@ -132,24 +131,6 @@ class CodingPackageRepairClientV1(
     _error_type = CodingPackageRepairError
 
 
-def open_coding_package_repair_client(
-    workspace: str | Path,
-    *,
-    runtime_version: str | None = None,
-    installed_version: Callable[[], str],
-    runtime_protocol_epoch: int,
-    open_application: Callable[..., FencedOrdinaryProductApplication],
-) -> CodingPackageRepairClientV1:
-    return CodingPackageRepairClientV1.open_workspace(
-        workspace,
-        runtime_version=runtime_version,
-        resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
-        installed_version=installed_version,
-        runtime_protocol_epoch=runtime_protocol_epoch,
-        open_application=open_application,
-    )
-
-
 def _bind_coding_package_management_clients(
     bootstrap: FreshProductBootstrap,
 ) -> tuple[
@@ -161,12 +142,18 @@ def _bind_coding_package_management_clients(
     from ._coding_posix_private_sdk import CodingArchPrivateDataBackupClientV1
     from ._coding_windows_private_sdk import CodingWindowsArchBackupCandidateClientV1
 
-    repair = partial(
-        open_coding_package_repair_client,
-        installed_version=lambda: bootstrap.read_installed_version(),
-        runtime_protocol_epoch=bootstrap.runtime_protocol_epoch,
-        open_application=bootstrap.open_application,
-    )
+    def open_coding_package_repair_client(
+        workspace: str | Path, *, runtime_version: str | None = None,
+    ) -> CodingPackageRepairClientV1:
+        return CodingPackageRepairClientV1.open_workspace(
+            workspace,
+            runtime_version=runtime_version,
+            resolve_layout=bootstrap.resolve_layout,
+            installed_version=bootstrap.read_installed_version,
+            runtime_protocol_epoch=bootstrap.runtime_protocol_epoch,
+            open_application=bootstrap.open_application,
+        )
+
     backup = partial(
         CodingArchPrivateDataBackupClientV1.open_workspace,
         open_application=bootstrap.open_installed_application,
@@ -179,7 +166,7 @@ def _bind_coding_package_management_clients(
         source_catalogs=bootstrap.source_catalogs,
         open_application=bootstrap.open_application,
     )
-    return repair, backup, windows_backup
+    return open_coding_package_repair_client, backup, windows_backup
 
 
 _RuntimeOwnerT = TypeVar("_RuntimeOwnerT")
