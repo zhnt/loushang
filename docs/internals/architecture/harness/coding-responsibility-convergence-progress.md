@@ -1,5 +1,18 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Hosted Catalog 与实时设置装配
+
+AppHost 的显式 Scoped Work 和普通 Continuity 共用同一个 Session Catalog 工厂。
+既有 AppHost 组件读取发行版本，保留原目录准备与发布失败清理顺序，产品继续声明
+发行包与精确 Launch 类型。改动减 Coding 2 行，增 AppHost 6 行。迁前 Hosted 36 项
+通过、历史种子阶段 1 项本地超时。迁后原 Hosted 路线及 G11 架构合计 45 项通过。
+
+HarnessTUI 从实时 Session 取得设置、用量和状态栏预览，并负责模型选择。
+Coding 提供设置项、文案、输入和 Goal 表面的产品策略。改动减 Coding 16 行，
+增 HarnessTUI 24 行。迁前 Coding 97 项通过，迁后含 HarnessTUI 同路线 99 项通过。
+两项切片生产 Python 净增 12 行，Coding 归属共 15,033 行。
+[代码提交的远端 Quality](https://github.com/zhnt/loushang/actions/runs/48693286132)。
+
 ## Hosted 执行与托管 CLI 启动接线
 
 AppHost 的现有 Session 执行组件直接从同一 Hosted Session 取得可用状态和运行入口，
