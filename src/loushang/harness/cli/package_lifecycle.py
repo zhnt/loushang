@@ -241,39 +241,15 @@ def run_coding_package_cutover_operator(
     from loushang.harness.package_product._coding_package_layout import (
         resolve_coding_plugin_lifecycle_state_layout,
     )
-
-    return run_package_cutover_operator(
-        argv, program="loushang-package-cutover", label="Coding",
-        admit_windows_candidate=admit_windows_candidate,
-        windows_review_kinds=frozenset({"builtin"}),
-        inspect_backup=lambda workspace: inspect_coding_package_cutover_backup(
-            resolve_coding_plugin_lifecycle_state_layout(workspace),
-        ),
-        load_operations=load_operations,
-    )
-
-
-def run_package_cutover_operator(
-    argv: Sequence[str] | None,
-    *,
-    program: str,
-    label: str,
-    admit_windows_candidate: bool,
-    windows_review_kinds: frozenset[str],
-    inspect_backup: Callable[[Path], _CutoverReview],
-    load_operations: Callable[
-        [], PackageCutoverOperations[_CutoverLayoutT, _CutoverSnapshotT, _CutoverSessionT]
-    ],
-) -> int:
-    """Dispatch a read-only inspection or open the selected cutover owner."""
     from loushang.harness.resources.packages.product_local_wheel_policy import (
         LEGACY_DATA_TRUST_CLASS_BY_RESOURCE_KIND,
     )
 
+    label = "Coding"
     resource_kinds = tuple(
         (kind, kind.title()) for kind in LEGACY_DATA_TRUST_CLASS_BY_RESOURCE_KIND
     )
-    parser = ArgumentParser(prog=program)
+    parser = ArgumentParser(prog="loushang-package-cutover")
     parser.add_argument("--workspace", default=".", help=f"existing {label} workspace")
     parser.add_argument("--windows-candidate", action="store_true", help=SUPPRESS)
     actions = parser.add_mutually_exclusive_group()
@@ -323,7 +299,9 @@ def run_package_cutover_operator(
 
     def execute(workspace: Path) -> dict[str, object] | int:
         if action == "backup":
-            return write_package_operator_result(inspect_backup(workspace).to_dict())
+            return write_package_operator_result(inspect_coding_package_cutover_backup(
+                resolve_coding_plugin_lifecycle_state_layout(workspace),
+            ).to_dict())
         ops = load_operations()
         bootstrap = ops.bootstrap
         layout = bootstrap.resolve_layout(workspace)
@@ -334,7 +312,7 @@ def run_package_cutover_operator(
             if (
                 not args.windows_candidate
                 or not admit_windows_candidate
-                or (action != "fresh" and selected_kind not in windows_review_kinds)
+                or (action != "fresh" and selected_kind != "builtin")
             ):
                 raise RuntimeError(
                     f"Windows {label} Product write CLI requires an admitted candidate"
