@@ -21,7 +21,6 @@ from loushang.harness.package_product._coding_package_layout import (
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
-from loushang.harness.sdk_surface import _restore_identity
 
 
 def review_coding_first_b_disabled_only(
@@ -45,6 +44,3 @@ __all__ = [
     "CodingLegacyDisabledOnlyReviewV1",
     "review_coding_first_b_disabled_only",
 ]
-
-
-_restore_identity(review_coding_first_b_disabled_only, __name__, "loushang.coding.package_legacy_disabled_review", set())

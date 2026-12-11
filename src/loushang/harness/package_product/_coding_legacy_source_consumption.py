@@ -34,7 +34,6 @@ from loushang.harness.package_product._legacy_local_migration import (
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
 )
-from loushang.harness.sdk_surface import _restore_identity
 
 from ._coding_wheel_sources import trust_class_for_legacy_data_resource
 
@@ -71,9 +70,6 @@ _consumption_protocol = partial(
 
 
 __all__ = ["CodingLegacySourceConsumptionError"]
-
-
-_restore_identity(CodingLegacySourceConsumptionError, __name__, "loushang.coding.package_legacy_source_consumption", set())
 
 
 class CodingLegacyLocalInstallationError(RuntimeError):

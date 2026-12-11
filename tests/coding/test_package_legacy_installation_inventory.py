@@ -11,14 +11,6 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-from loushang.coding.package.legacy_local_acceptance import (
-    CodingLegacyLocalAcceptanceError,
-    CodingLegacyLocalAcceptanceV1,
-    _acceptance,
-    accept_coding_legacy_installed_local_review,
-    read_coding_legacy_installed_local_acceptance,
-    reopen_coding_legacy_installed_local_acceptance,
-)
 
 from loushang.ai.api_registry import get_default_api_registry
 from loushang.ai.json_codec import serialize_message
@@ -48,6 +40,14 @@ from loushang.harness.package_product._coding_legacy_installation_inventory impo
     CodingLegacyInventoryError,
     _legacy_inventory_reader,
     _read_legacy_inventory,
+)
+from loushang.harness.package_product._coding_legacy_local_acceptance import (
+    CodingLegacyLocalAcceptanceError,
+    CodingLegacyLocalAcceptanceV1,
+    _acceptance,
+    accept_coding_legacy_installed_local_review,
+    read_coding_legacy_installed_local_acceptance,
+    reopen_coding_legacy_installed_local_acceptance,
 )
 from loushang.harness.package_product._coding_legacy_review import (
     _LOCAL_REVIEWS,

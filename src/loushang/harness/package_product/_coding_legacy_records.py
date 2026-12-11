@@ -17,7 +17,6 @@ from loushang.harness.resources.packages._private_receipts_windows import (
 from loushang.harness.resources.packages.product_legacy_source_wheel import (
     LEGACY_SOURCE_WHEEL_FILENAME as _WHEEL_NAME,
 )
-from loushang.harness.sdk_surface import _restore_identity
 
 from ._legacy_inventory import (
     LegacyBuiltinReviewRecord,
@@ -444,41 +443,3 @@ def bind_coding_legacy_local_acceptance(
         resolve_epoch=resolve_epoch,
         reviews=reviews,
     )
-
-
-for _legacy_name, _records in {
-    "legacy_removed_review": (
-        CodingLegacyRemovedReviewError,
-        CodingLegacyRemovedReviewEntryV1,
-        CodingLegacyRemovedReviewV1,
-    ),
-    "legacy_builtin_review": (
-        CodingLegacyBuiltinOnlyReviewError,
-        CodingLegacyBuiltinOnlyReviewV1,
-    ),
-    "legacy_disabled_review": (
-        CodingLegacyDisabledOnlyReviewError,
-        CodingLegacyDisabledOnlyReviewV1,
-    ),
-    "legacy_disabled_acceptance": (
-        CodingLegacyDisabledOnlyAcceptanceError,
-        CodingLegacyDisabledOnlyAcceptanceV1,
-    ),
-    "legacy_builtin_acceptance": (
-        CodingLegacyBuiltinOnlyAcceptanceError,
-        CodingLegacyBuiltinOnlyAcceptanceV1,
-    ),
-    "legacy_removed_acceptance": (
-        CodingLegacyRemovedAcceptanceError,
-        CodingLegacyRemovedAcceptanceV1,
-    ),
-    "legacy_local_acceptance": (
-        CodingLegacyLocalAcceptanceError,
-        CodingLegacyLocalAcceptanceV1,
-    ),
-}.items():
-    _legacy_module = f"loushang.coding.package_{_legacy_name}"
-    # The shared callback belongs to these records, not to a remaining facade.
-    _seen = {id(shared_coding_legacy_builtin_removal_operation_id)}
-    for _record in _records:
-        _restore_identity(_record, __name__, _legacy_module, _seen)

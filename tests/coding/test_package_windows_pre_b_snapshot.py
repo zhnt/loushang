@@ -34,15 +34,6 @@ from loushang.coding.package.installation_private_data import (
     inspect_coding_windows_arch_installation_root,
     prepare_coding_product_arch_private_data_root,
 )
-from loushang.coding.package.legacy_builtin_acceptance import (
-    CodingLegacyBuiltinOnlyAcceptanceError,
-    accept_coding_first_b_builtin_only,
-    read_coding_first_b_builtin_only_acceptance,
-)
-from loushang.coding.package.legacy_builtin_review import (
-    admit_coding_builtin_only_snapshot,
-    review_coding_first_b_builtin_only,
-)
 from loushang.coding.package.legacy_windows_receipt import (
     CodingWindowsPrivateReceiptError,
     write_windows_private_receipt,
@@ -155,6 +146,15 @@ from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOO
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_legacy_builtin_acceptance import (
+    CodingLegacyBuiltinOnlyAcceptanceError,
+    accept_coding_first_b_builtin_only,
+    read_coding_first_b_builtin_only_acceptance,
+)
+from loushang.harness.package_product._coding_legacy_builtin_review import (
+    admit_coding_builtin_only_snapshot,
+    review_coding_first_b_builtin_only,
+)
 from loushang.harness.package_product._coding_legacy_installation_inventory import (
     _read_legacy_inventory,
 )

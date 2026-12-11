@@ -17,14 +17,6 @@ from loushang.coding.package.epoch_layout import (
     resolve_coding_lifecycle_pre_b_members,
     resolve_coding_package_epoch_layout,
 )
-from loushang.coding.package.legacy_builtin_review import (
-    CodingLegacyBuiltinOnlyReviewV1,
-)
-from loushang.coding.package.legacy_removed_review import (
-    CodingLegacyRemovedReviewV1,
-    admit_coding_removed_local_snapshot,
-    review_coding_first_b_removed_local,
-)
 
 from loushang.ai.model import Capabilities, Model
 from loushang.coding.cli.package_cutover import _load_cutover_operations
@@ -50,6 +42,14 @@ from loushang.harness.package_product import (
     _legacy_local_migration as source_consumption_owner,
 )
 from loushang.harness.package_product import _plugin_bootstrap
+from loushang.harness.package_product._coding_legacy_builtin_review import (
+    CodingLegacyBuiltinOnlyReviewV1,
+)
+from loushang.harness.package_product._coding_legacy_removed_review import (
+    CodingLegacyRemovedReviewV1,
+    admit_coding_removed_local_snapshot,
+    review_coding_first_b_removed_local,
+)
 from loushang.harness.package_product._coding_legacy_review import (
     CodingLegacyLocalAdoptionReviewV1,
 )
