@@ -133,7 +133,7 @@ class CodingFencedProductReadOnlyPreviewOwner(
         workspace_guard: Callable[[], None] | None = None,
         worker_candidates: bool = False,
     ) -> CodingFencedProductReadOnlyPreviewOwner:
-        return super(CodingFencedProductReadOnlyPreviewOwner, cls).open(
+        return cls._open_manifest_preview(
             layout, workspace_guard=workspace_guard, worker_candidates=worker_candidates,
         )
 
