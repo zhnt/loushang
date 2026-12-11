@@ -5,11 +5,14 @@ from __future__ import annotations
 from collections.abc import Callable as Callable  # Cleanup constructor annotation.
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from functools import partial
 from typing import cast
 
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
     _lifecycle_error,
+    resolve_coding_plugin_lifecycle_state_layout,
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.plugin_management import (
     PluginInstallationKeyV1,
@@ -137,6 +140,36 @@ def build_coding_plugin_lifecycle(
             layout, startup_id=startup_id, security_acceptances=security_acceptances,
             build_lifecycle=CodingPluginLifecycle._from_startup,
         ),
+    )
+
+
+def bind_coding_managed_plugin_startup(
+    *, read_materializer_type, primary_error, compile_capability, make_deferred_request,
+):
+    """Use the original Session startup lease and Coding's installed layout."""
+    from loushang.harness.session.bootstrap_construction import (
+        prepare_managed_plugin_startup,
+    )
+
+    return partial(
+        prepare_managed_plugin_startup,
+        resolve_persistent_layout=resolve_coding_plugin_lifecycle_state_layout,
+        resolve_ephemeral_layout=resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+        build_lifecycle=build_coding_plugin_lifecycle,
+        read_materializer_type=read_materializer_type,
+        ephemeral_prefix="loushang-coding-plugin-",
+        primary_plugin_id="coding.base",
+        session_owner_attribute="_loushang_coding_plugin_owner_id",
+        invalid_session_owner="Coding SessionManager Plugin owner id is invalid",
+        authority_mismatch=partial(
+            primary_error,
+            "Durable Coding base package storage must use the canonical workspace authority",
+            code="coding_base_package_authority_mismatch",
+        ),
+        read_failure_code=lambda error: error.code if isinstance(error, primary_error) else None,
+        failure_check="coding_base_exact_replay",
+        compile_capability=compile_capability,
+        make_deferred_request=make_deferred_request,
     )
 
 
