@@ -9,13 +9,7 @@ from loushang.coding.arch._plugin_tool_owner import (
     CodingArchToolOwner,
     CodingArchToolRegistrationSlot,
 )
-from loushang.coding.compaction.adapter import (
-    coding_single_call_capacity_pressure,
-    execute_coding_branch_summary,
-)
-from loushang.coding.compaction.adapter import (
-    execute_coding_compaction as _execute_coding_compaction,
-)
+from loushang.coding.compaction.profiles import _CODING_SUMMARY_RUNTIME
 from loushang.coding.composition.base_owners import CodingBaseToolRegistrationSlot
 from loushang.coding.composition.base_plugin import (
     _BIND_BASE_REGISTRATIONS,
@@ -150,6 +144,10 @@ def _copy_to_clipboard(text: str) -> object:
     return copy_to_clipboard(text)
 
 
+_execute_coding_compaction = _CODING_SUMMARY_RUNTIME.compact
+execute_coding_branch_summary = _CODING_SUMMARY_RUNTIME.summarize_branch
+
+
 class AgentSession(
     _SessionLanguageServerAccess, _ResumeContinuationSession[CodingActivationAttemptV1]
 ):
@@ -219,7 +217,7 @@ class AgentSession(
             resolve_extensions=resolve_coding_capability_profile,
             defaults=CODING_SESSION_TOOL_DEFAULTS,
             summarize_compaction=lambda **options: _execute_coding_compaction(**options),
-            read_capacity_probe=lambda: coding_single_call_capacity_pressure,
+            read_capacity_probe=lambda: _CODING_SUMMARY_RUNTIME.single_call_capacity,
             prepare_extensions=CodingExtensionDeclarationPreflight,
             bind_base_packs=_BIND_BASE_REGISTRATIONS,
             base_slot=CodingBaseToolRegistrationSlot,

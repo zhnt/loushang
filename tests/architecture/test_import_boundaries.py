@@ -906,7 +906,7 @@ def test_transcript_compaction_capability_is_neutral_and_adopted() -> None:
     summary_executor_source = Path(
         "src/loushang/harness/transcript/summarization.py"
     ).read_text(encoding="utf-8")
-    coding_adapter_source = Path("src/loushang/coding/compaction/adapter.py").read_text(
+    coding_summary_profiles_source = Path("src/loushang/coding/compaction/profiles.py").read_text(
         encoding="utf-8"
     )
     binding = Path(
@@ -924,8 +924,8 @@ def test_transcript_compaction_capability_is_neutral_and_adopted() -> None:
     assert "loushang.coding" not in summary_executor_source
     assert "execute_transcript_compaction" in summary_executor_source
     assert "execute_branch_summary" in summary_executor_source
-    assert "ConversationCompactionPlanner" not in coding_adapter_source
-    assert "TranscriptSummaryRuntime" in coding_adapter_source
+    assert "ConversationCompactionPlanner" not in coding_summary_profiles_source
+    assert "TranscriptSummaryRuntime" in coding_summary_profiles_source
     assert "CodingCompactionRuntime" not in runtime_profile_source
     assert "CodingCompactionRuntime" not in session_source
     assert "Harness owns the mechanism" in binding
@@ -1811,7 +1811,7 @@ def test_product_transcript_session_is_neutral_and_adopted() -> None:
     session_source = Path(
         "src/loushang/harness/transcript/product_session.py"
     ).read_text(encoding="utf-8")
-    coding_adapter_source = Path('src/loushang/coding/session/manager.py').read_text(
+    coding_summary_profiles_source = Path('src/loushang/coding/session/manager.py').read_text(
         encoding="utf-8"
     )
     boundary = Path(
@@ -1819,7 +1819,7 @@ def test_product_transcript_session_is_neutral_and_adopted() -> None:
     ).read_text(encoding="utf-8")
 
     assert "loushang.coding" not in session_source
-    assert "ProductTranscriptSession" in coding_adapter_source
+    assert "ProductTranscriptSession" in coding_summary_profiles_source
     assert "Standard Session Contract" in boundary
 
 
@@ -3865,7 +3865,7 @@ def test_harness_conversation_runtime_core_is_documented_and_adopted() -> None:
     )
 
     coding_compaction_imports = set(
-        _absolute_imports(Path("src/loushang/coding/compaction/adapter.py"))
+        _absolute_imports(Path("src/loushang/coding/compaction/profiles.py"))
     )
     assert "loushang.harness.context.ConversationCompactionPlanner" not in (
         coding_compaction_imports

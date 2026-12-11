@@ -13,6 +13,7 @@ from loushang.harness.context.summary import (
     UPDATE_SUMMARIZATION_PROMPT,
     SummaryProfile,
 )
+from loushang.harness.transcript.summarization import TranscriptSummaryRuntime
 
 SUMMARIZATION_SYSTEM_PROMPT = """You are a context summarization assistant. Your task is to read a conversation between a user and an AI coding assistant, then produce a structured summary following the exact format specified.
 
@@ -47,6 +48,13 @@ CODING_TURN_PREFIX_SUMMARY_PROFILE = SummaryProfile(
     prompts={"turn-prefix": TURN_PREFIX_SUMMARIZATION_PROMPT},
     sections=STANDARD_TURN_PREFIX_SUMMARY_SECTIONS,
     placeholder_markers=STANDARD_SUMMARY_PLACEHOLDER_MARKERS,
+)
+
+
+_CODING_SUMMARY_RUNTIME = TranscriptSummaryRuntime.for_workspace_tools(
+    compaction_profile=CODING_COMPACTION_SUMMARY_PROFILE,
+    turn_prefix_profile=CODING_TURN_PREFIX_SUMMARY_PROFILE,
+    branch_profile=CODING_BRANCH_SUMMARY_PROFILE,
 )
 
 
