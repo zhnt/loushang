@@ -6,7 +6,6 @@ import json as json
 import os as os
 from dataclasses import dataclass
 from importlib.metadata import version as version
-from pathlib import Path
 from threading import Lock as Lock
 from typing import TYPE_CHECKING
 
@@ -17,7 +16,6 @@ from loushang.harness.package_product._application_runtime import (
     FencedProductApplicationSelection,
     OrdinaryProductSessionOwner,
     ProductWorkspaceWitness,
-    _ProductWorkspaceOpening,
 )
 from loushang.harness.package_product._coding_package_layout import (
     _workspace_scope_id as _workspace_scope_id,
@@ -110,26 +108,6 @@ class CodingFencedProductApplicationOwner(FencedOrdinaryProductApplication[Sessi
     _runtime_id_prefix = _CODING_SESSION_RUNTIME_ID_PREFIX
 
 
-class CodingFencedProductApplicationSelection(
-    FencedProductApplicationSelection[SessionManager, SettingsManager]
-):
-    """Preserve existing storage; select B for fresh or already fenced workspaces."""
-
-    _application_label = "Coding"
-    _resume_epoch_domain = _RESUME_EPOCH_DOMAIN
-    _session_manager_type = SessionManager
-    _worker_factory = staticmethod(CodingApplicationWorkerProductRuntimeFactory)
-    _session_owned_factory = staticmethod(CodingSessionOwnedProductRuntimeFactory)
-
-    def resume_worker_effect_owner(self, workspace: Path) -> CodingResumeEffectOwnerV1:
-        """Freeze the selected Product's original Worker C5 obligation."""
-
-        return self._read_worker_resume_effect_owner(workspace, owner_type=CodingResumeEffectOwnerV1)
-
-    def _workspace_opening(self) -> _ProductWorkspaceOpening[SessionManager, SettingsManager]:
-        return _FRESH_BOOTSTRAP.select_session_workspace
-
-
 @dataclass(frozen=True, slots=True)
 class CodingProductWorkspaceWitnessV1(ProductWorkspaceWitness):
     """Pin the selected Coding Session workspace through its original factory."""
@@ -159,6 +137,20 @@ class CodingProductWorkspaceWitnessV1(ProductWorkspaceWitness):
 )
 open_coding_fenced_product_application_owner = _APPLICATION_OPENING.open_application
 _SNAPSHOT_CUTOVER = _FRESH_BOOTSTRAP.cutover
+
+
+class CodingFencedProductApplicationSelection(
+    FencedProductApplicationSelection[SessionManager, SettingsManager, CodingResumeEffectOwnerV1]
+):
+    """Bind the shared Package selection to Coding's Workspace and Resume records."""
+
+    _application_label = "Coding"
+    _resume_epoch_domain = _RESUME_EPOCH_DOMAIN
+    _session_manager_type = SessionManager
+    _worker_factory = staticmethod(CodingApplicationWorkerProductRuntimeFactory)
+    _session_owned_factory = staticmethod(CodingSessionOwnedProductRuntimeFactory)
+    _open_product_workspace = staticmethod(_FRESH_BOOTSTRAP.select_session_workspace)
+    _worker_resume_owner_type = CodingResumeEffectOwnerV1
 
 
 __all__ = [
