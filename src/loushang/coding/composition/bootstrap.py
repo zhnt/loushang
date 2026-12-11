@@ -204,7 +204,7 @@ if TYPE_CHECKING:
     from loushang.coding.package.product_worker_session_composition import (
         CodingProductWorkerOrdinarySessionBinding,
     )
-    from loushang.harness.session.product_composition_assembly import (
+    from loushang.harness.session.bootstrap_construction import (
         OrdinaryWorkerSessionPreparation,
     )
 

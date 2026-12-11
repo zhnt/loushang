@@ -263,7 +263,6 @@ if TYPE_CHECKING:
     )
     from loushang.harness.session.product_composition_assembly import (
         CatalogPackageCompiler,
-        OrdinaryWorkerSessionPreparation,
         ProductCompositionAssemblyRequest,
         ProductPluginPlanSeed,
         ProductPluginSelectionSeed,
@@ -272,6 +271,9 @@ if TYPE_CHECKING:
         _PreparedCapabilityComposition,
         _PreparedSessionInputs,
         _WorkerOrdinarySessionBindingMethods,
+    )
+    from loushang.harness.session.product_composition_assembly import (
+        OrdinaryWorkerSessionPreparation as OrdinaryWorkerSessionPreparation,
     )
     from loushang.harness.session.resource_refresh import ExtensionDeclarationPreflight
     from loushang.harness.session.resource_refresh_gate import (
