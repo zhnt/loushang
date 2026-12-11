@@ -3389,7 +3389,7 @@ module["_exercise_windows_worker_wheel_transaction"](
                     new=replace(_FRESH_BOOTSTRAP, read_installed_version=lambda: "2.0.0"),
                 ),
                 patch(
-                    "loushang.coding.cli.package_worker_windows_candidate.resolve_coding_plugin_lifecycle_state_layout",
+                    "loushang.harness.cli.worker_candidate.resolve_coding_plugin_lifecycle_state_layout",
                     return_value=lifecycle,
                 ),
             ):
@@ -4643,7 +4643,7 @@ def _exercise_windows_worker_wheel_transaction(
             and not crash_after_ordinary_query
         ):
             with patch(
-                "loushang.coding.cli.package_worker_windows_candidate.resolve_coding_plugin_lifecycle_state_layout",
+                "loushang.harness.cli.worker_candidate.resolve_coding_plugin_lifecycle_state_layout",
                 return_value=lifecycle,
             ):
                 assert (

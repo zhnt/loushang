@@ -9,9 +9,6 @@ from loushang.harness.cli.worker_candidate import (
     NativeWorkerCandidateCommandError,
     bind_coding_windows_candidate_command,
 )
-from loushang.harness.package_product._coding_package_layout import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 
 
 class WindowsWorkerCandidateCommandError(NativeWorkerCandidateCommandError):
@@ -20,7 +17,6 @@ class WindowsWorkerCandidateCommandError(NativeWorkerCandidateCommandError):
 
 _ACTIONS, main = bind_coding_windows_candidate_command(
     error_type=WindowsWorkerCandidateCommandError,
-    resolve_layout=lambda workspace: resolve_coding_plugin_lifecycle_state_layout(workspace),
     read_bootstrap=lambda: _FRESH_BOOTSTRAP,
 )
 

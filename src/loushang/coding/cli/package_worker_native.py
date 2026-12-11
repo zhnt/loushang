@@ -7,9 +7,6 @@ from loushang.harness.cli.worker_candidate import (
     NativeWorkerCandidateCommandError,
     bind_coding_posix_candidate_command,
 )
-from loushang.harness.package_product._coding_package_layout import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 
 
 class CodingWorkerNativeCandidateCommandError(NativeWorkerCandidateCommandError):
@@ -26,7 +23,6 @@ def _load_query():
 
 _CANDIDATE_OPERATOR, _ACTIONS, main = bind_coding_posix_candidate_command(
     error_type=CodingWorkerNativeCandidateCommandError,
-    resolve_layout=lambda workspace: resolve_coding_plugin_lifecycle_state_layout(workspace),
     product_bootstrap=_FRESH_BOOTSTRAP,
     load_query=_load_query,
 )

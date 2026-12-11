@@ -17,6 +17,9 @@ from typing import TYPE_CHECKING, Any, Generic, Literal, Protocol, TypeVar, cast
 from loushang.harness.package_product._application_runtime import (
     hold_fenced_application_product,
 )
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
     WindowsLocalWheelProductSessionOwner,
@@ -371,7 +374,6 @@ class _WorkerCandidateCommand(Protocol):
 def bind_coding_posix_candidate_command(
     *,
     error_type: type[NativeWorkerCandidateCommandError],
-    resolve_layout: Callable[[Path], CodingPluginLifecycleStateLayout],
     product_bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
     load_query: Callable[[], _WorkerQuery[PosixLocalWheelProductSessionOwner]],
 ) -> tuple[NativeWorkerCandidateOperator, _NativeWorkerCandidateActions[PosixLocalWheelProductSessionOwner], _WorkerCandidateCommand]:
@@ -414,7 +416,7 @@ def bind_coding_posix_candidate_command(
         PosixLocalWheelProductSessionOwner, execute, open_coding_product_worker_status_reader,
     )
     command = operator._bind_coding_command(
-        resolve_layout=resolve_layout, read_bootstrap=lambda: product_bootstrap, actions=actions,
+        read_bootstrap=lambda: product_bootstrap, actions=actions,
     )
     return operator, actions, command
 
@@ -422,7 +424,6 @@ def bind_coding_posix_candidate_command(
 def bind_coding_windows_candidate_command(
     *,
     error_type: type[NativeWorkerCandidateCommandError],
-    resolve_layout: Callable[[Path], CodingPluginLifecycleStateLayout],
     read_bootstrap: Callable[[], FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any]],
 ) -> tuple[_NativeWorkerCandidateActions[WindowsLocalWheelProductSessionOwner], _WorkerCandidateCommand]:
     """Bind the Windows entry to its installed owners and offline recovery."""
@@ -457,7 +458,7 @@ def bind_coding_windows_candidate_command(
     )
     actions = _NativeWorkerCandidateActions(WindowsLocalWheelProductSessionOwner, execute)
     return actions, operator._bind_coding_command(
-        resolve_layout=resolve_layout, read_bootstrap=read_bootstrap, actions=actions,
+        read_bootstrap=read_bootstrap, actions=actions,
     )
 
 
@@ -581,7 +582,6 @@ class NativeWorkerCandidateOperator:
 
     def _bind_coding_command(
         self, *,
-        resolve_layout: Callable[[Path], CodingPluginLifecycleStateLayout],
         read_bootstrap: Callable[[], FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any]],
         actions: _NativeWorkerCandidateActions[_ProductT],
     ) -> _WorkerCandidateCommand:
@@ -592,7 +592,8 @@ class NativeWorkerCandidateOperator:
             return self.run(
                 argv,
                 program="loushang-worker-windows-candidate" if windows else "loushang-worker-native",
-                workspace_help="fenced Coding workspace", resolve_layout=resolve_layout,
+                workspace_help="fenced Coding workspace",
+                resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
                 product_bootstrap=read_bootstrap(), actions=actions,
                 platform_unavailable=(
                     "windows_worker_candidate_platform_closed" if windows else "platform_unsupported"
