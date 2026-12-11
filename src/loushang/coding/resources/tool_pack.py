@@ -7,12 +7,18 @@ how the Coding product selects and configures that reusable capability.
 
 from __future__ import annotations
 
+from typing import Any
+
+from loushang.agent.types import AgentTool
 from loushang.harness.capabilities.tool_profiles import DefaultToolProfileSnapshot
 from loushang.harness.environment import HostEnvironment
+from loushang.harness.tools.authoring import ToolContextProvider
 from loushang.harness.tools.contribution import ToolPackDefinition
+from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.factory import (
     CORE_WORKSPACE_TOOL_NAMES,
     ToolName,
+    ToolsOptions,
     WorkspaceToolProfile,
     workspace_tool_copy,
 )
@@ -99,9 +105,30 @@ def coding_default_active_tool_names(
     return platform_tool_names(CODING_DEFAULT_ACTIVE_TOOL_NAMES, environment)
 
 
-create_coding_tool_definition = _TOOL_FACTORY.definition
-create_coding_tool_definitions = _TOOL_FACTORY.definitions
-create_coding_tools = _TOOL_FACTORY.tools
+def create_coding_tool_definition(
+    tool_name: ToolName,
+    *,
+    options: ToolsOptions | None = None,
+) -> ToolDefinition:
+    """Create a workspace definition with Coding's selected copy."""
+
+    return _TOOL_FACTORY.definition(tool_name, options=options)
+
+
+def create_coding_tool_definitions(
+    *, options: ToolsOptions | None = None
+) -> list[ToolDefinition]:
+    return _TOOL_FACTORY.definitions(options=options)
+
+
+def create_coding_tools(
+    *,
+    cwd: str | None = None,
+    options: ToolsOptions | None = None,
+    context_provider: ToolContextProvider | None = None,
+    model: object | None = None,
+) -> list[AgentTool[Any]]:
+    return _TOOL_FACTORY.tools(cwd=cwd, options=options, context_provider=context_provider, model=model)
 
 
 __all__ = [
