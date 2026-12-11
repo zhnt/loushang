@@ -32,26 +32,20 @@ from loushang.harness.package_product._coding_package_layout import (
 from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
 )
-from loushang.harness.package_product._coding_posix_private_sdk import (
-    CodingArchPrivateDataBackupClientV1,
-)
 from loushang.harness.package_product._coding_product_state import (
     CodingPackageProductStateOwners as CodingPackageProductStateOwners,
 )
 from loushang.harness.package_product._coding_product_state import (
-    open_coding_package_product_state as open_coding_package_product_state,
+    bind_coding_package_management_clients,
 )
 from loushang.harness.package_product._coding_product_state import (
-    open_coding_package_repair_client as _open_repair_client,
+    open_coding_package_product_state as open_coding_package_product_state,
 )
 from loushang.harness.package_product._coding_wheel_sources import (
     CODING_PACKAGE_PRODUCT_POLICY_REVISION as CODING_PACKAGE_PRODUCT_POLICY_REVISION,
 )
 from loushang.harness.package_product._coding_wheel_sources import (
     bind_coding_fenced_source_catalogs,
-)
-from loushang.harness.package_product._coding_windows_private_sdk import (
-    CodingWindowsArchBackupCandidateClientV1,
 )
 from loushang.harness.package_product._plugin_bootstrap import (
     _PluginBootstrapPolicy,
@@ -182,24 +176,11 @@ _FRESH_BOOTSTRAP = bind_coding_fresh_product_bootstrap(
         *args, **kwargs,
     ),
 )
-open_coding_package_repair_client = partial(
-    _open_repair_client,
-    installed_version=lambda: _FRESH_BOOTSTRAP.read_installed_version(),
-    runtime_protocol_epoch=_FRESH_BOOTSTRAP.runtime_protocol_epoch,
-    open_application=_FRESH_BOOTSTRAP.open_application,
-)
-open_coding_arch_private_data_backup_client = partial(
-    CodingArchPrivateDataBackupClientV1.open_workspace,
-    open_application=_FRESH_BOOTSTRAP.open_installed_application,
-)
-open_coding_windows_arch_backup_candidate_client = partial(
-    CodingWindowsArchBackupCandidateClientV1.open_workspace,
-    layout=None, runtime_version=None,
-    runtime_protocol_epoch=_FRESH_BOOTSTRAP.runtime_protocol_epoch,
-    installed_version=_FRESH_BOOTSTRAP.read_installed_version,
-    source_catalogs=_FRESH_BOOTSTRAP.source_catalogs,
-    open_application=_FRESH_BOOTSTRAP.open_application,
-)
+(
+    open_coding_package_repair_client,
+    open_coding_arch_private_data_backup_client,
+    open_coding_windows_arch_backup_candidate_client,
+) = bind_coding_package_management_clients(_FRESH_BOOTSTRAP)
 _SNAPSHOT_CUTOVER = _FRESH_BOOTSTRAP.cutover
 bind_disposable_coding_product_bootstrap = partial(
     _FRESH_BOOTSTRAP.bind_disposable_workspace,

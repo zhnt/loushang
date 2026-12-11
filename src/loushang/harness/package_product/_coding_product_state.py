@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from loushang.harness.package_product._application_runtime import (
     CodingPackageRepairError,
@@ -43,6 +44,12 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
 )
 from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
+
+if TYPE_CHECKING:
+    from ._coding_posix_private_sdk import CodingArchPrivateDataBackupClientV1
+    from ._coding_windows_private_sdk import CodingWindowsArchBackupCandidateClientV1
+    from ._plugin_bootstrap import FreshProductBootstrap
+
 
 open_coding_product_worker_status_reader = partial(
     open_fenced_product_worker_reader,
@@ -129,6 +136,38 @@ def open_coding_package_repair_client(
         runtime_protocol_epoch=runtime_protocol_epoch,
         open_application=open_application,
     )
+
+
+def bind_coding_package_management_clients(
+    bootstrap: FreshProductBootstrap,
+) -> tuple[
+    Callable[..., CodingPackageRepairClientV1],
+    Callable[..., CodingArchPrivateDataBackupClientV1],
+    Callable[..., CodingWindowsArchBackupCandidateClientV1],
+]:
+    """Open repair and both backup routes under the same installed Product fence."""
+    from ._coding_posix_private_sdk import CodingArchPrivateDataBackupClientV1
+    from ._coding_windows_private_sdk import CodingWindowsArchBackupCandidateClientV1
+
+    repair = partial(
+        open_coding_package_repair_client,
+        installed_version=lambda: bootstrap.read_installed_version(),
+        runtime_protocol_epoch=bootstrap.runtime_protocol_epoch,
+        open_application=bootstrap.open_application,
+    )
+    backup = partial(
+        CodingArchPrivateDataBackupClientV1.open_workspace,
+        open_application=bootstrap.open_installed_application,
+    )
+    windows_backup = partial(
+        CodingWindowsArchBackupCandidateClientV1.open_workspace,
+        layout=None, runtime_version=None,
+        runtime_protocol_epoch=bootstrap.runtime_protocol_epoch,
+        installed_version=bootstrap.read_installed_version,
+        source_catalogs=bootstrap.source_catalogs,
+        open_application=bootstrap.open_application,
+    )
+    return repair, backup, windows_backup
 
 
 _restore_identity(
