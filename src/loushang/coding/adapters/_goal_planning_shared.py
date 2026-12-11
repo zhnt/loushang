@@ -1,15 +1,16 @@
 """Coding profile and original Work preparation over the shared Goal selector."""
 from __future__ import annotations
 
+from loushang.harness.session.response_proof import ResponseProofError
 from loushang.harnesswork.integrations import _calculator_verifier as driver
 from loushang.harnesswork.integrations.planning import (
+    PlanningResponseProof,
     SessionBatchPlanningPolicy,
     WorkScopeToolPolicy,
     trusted_planning_material,
 )
 
 from ._goal_calculator import put, read
-from ._goal_planning_response import RESPONSE_PROOF
 from ._goal_proposal import (
     LIMITS,
     ProposalRejected,
@@ -18,6 +19,13 @@ from ._goal_proposal import (
 )
 from ._work_evidence import EVIDENCE_CODEC
 from .harnesswork import CODING_WORK_PROFILE, project_coding_runtime_event
+
+
+def _planning_proof_error(error: ResponseProofError) -> ProposalRejected:
+    return ProposalRejected(str(error).replace("response", "planning", 1))
+
+
+RESPONSE_PROOF = PlanningResponseProof(lambda: LIMITS["provider_attempts"], _planning_proof_error)
 
 
 class PlanningToolPolicy(WorkScopeToolPolicy):

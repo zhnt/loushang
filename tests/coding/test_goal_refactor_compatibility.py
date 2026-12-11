@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.adapters._goal_planning_response import verify_response
+from loushang.coding.adapters._goal_planning_shared import RESPONSE_PROOF
 from loushang.coding.adapters._goal_proposal import ProposalRejected
 from loushang.harness.conversation.jsonl_codec import ConversationJsonlRecordCodec
 from loushang.harness.transcript.codecs import create_agent_transcript_payload_registry
@@ -57,9 +57,9 @@ def test_pre_refactor_response_proof_is_read_without_new_prompt_or_records(chang
     if changed:
         kwargs["prompt"] += " altered after migration"
         with pytest.raises(ProposalRejected):
-            verify_response(Manager(), value["proof"], **kwargs)
+            RESPONSE_PROOF.verify(Manager(), value["proof"], **kwargs)
     else:
-        verify_response(Manager(), value["proof"], **kwargs)
+        RESPONSE_PROOF.verify(Manager(), value["proof"], **kwargs)
 
 
 def test_pre_refactor_goal_records_physical_path_lock_and_read_only_roundtrip(tmp_path):

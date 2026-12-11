@@ -1870,15 +1870,12 @@ def _planning_response_fixture():
 
 
 def test_goal_planning_response_rechecks_original_records_not_last_message():
-    from loushang.coding.adapters._goal_planning_response import (
-        ResponseBoundary,
-        capture_response,
-        verify_response,
-    )
+    from loushang.coding.adapters._goal_planning_shared import RESPONSE_PROOF
     from loushang.coding.adapters._goal_proposal import ProposalRejected
+    from loushang.harness.session.response_proof import ResponseBoundary
 
     manager, _, events, prompt, raw = _planning_response_fixture()
-    returned, proof = capture_response(
+    returned, proof = RESPONSE_PROOF.capture(
         manager,
         ResponseBoundary((), ()),
         session_id="session",
@@ -1886,9 +1883,9 @@ def test_goal_planning_response_rechecks_original_records_not_last_message():
         events=events,
     )
     assert returned == raw and proof["invocation_id"] == "invocation"
-    verify_response(manager, proof, session_id="session", prompt=prompt, raw=raw)
+    RESPONSE_PROOF.verify(manager, proof, session_id="session", prompt=prompt, raw=raw)
     with pytest.raises(ProposalRejected, match="provenance"):
-        verify_response(
+        RESPONSE_PROOF.verify(
             manager,
             {**proof, "invocation_id": "other"},
             session_id="session",
@@ -1896,7 +1893,7 @@ def test_goal_planning_response_rechecks_original_records_not_last_message():
             raw=raw,
         )
     with pytest.raises(ProposalRejected, match="trusted input"):
-        verify_response(
+        RESPONSE_PROOF.verify(
             manager, proof, session_id="session", prompt="other-op", raw=raw
         )
 
@@ -1922,11 +1919,9 @@ def test_goal_planning_response_refuses_ambiguous_or_unsuccessful_provenance(cha
     from dataclasses import replace
 
     from loushang.ai.types import ToolCall, UserMessage
-    from loushang.coding.adapters._goal_planning_response import (
-        ResponseBoundary,
-        capture_response,
-    )
+    from loushang.coding.adapters._goal_planning_shared import RESPONSE_PROOF
     from loushang.coding.adapters._goal_proposal import ProposalRejected
+    from loushang.harness.session.response_proof import ResponseBoundary
 
     manager, records, events, prompt, _ = _planning_response_fixture()
     boundary = ResponseBoundary((), ())
@@ -1984,7 +1979,7 @@ def test_goal_planning_response_refuses_ambiguous_or_unsuccessful_provenance(cha
     elif change == "changed_prefix":
         boundary = ResponseBoundary(("missing-prefix",), ())
     with pytest.raises(ProposalRejected):
-        capture_response(
+        RESPONSE_PROOF.capture(
             manager, boundary, session_id="session", prompt=prompt, events=events
         )
 
@@ -1996,11 +1991,9 @@ def test_goal_planning_response_refuses_ambiguous_or_unsuccessful_provenance(cha
 def test_goal_planning_response_rejects_incomplete_actual_model_input(damage):
     from dataclasses import replace
 
-    from loushang.coding.adapters._goal_planning_response import (
-        ResponseBoundary,
-        capture_response,
-    )
+    from loushang.coding.adapters._goal_planning_shared import RESPONSE_PROOF
     from loushang.coding.adapters._goal_proposal import ProposalRejected
+    from loushang.harness.session.response_proof import ResponseBoundary
 
     manager, records, events, prompt, _ = _planning_response_fixture()
     index = next(i for i, r in enumerate(records) if r.record_id == "snapshot")
@@ -2027,7 +2020,7 @@ def test_goal_planning_response_rejects_incomplete_actual_model_input(damage):
             records[index], payload=replace(records[index].payload, commit_revision=99)
         )
     with pytest.raises(ProposalRejected, match="reconstruction"):
-        capture_response(
+        RESPONSE_PROOF.capture(
             manager,
             ResponseBoundary((), ()),
             session_id="session",
@@ -2132,8 +2125,10 @@ def test_goal_planning_work_uses_original_runtime_and_publishes_bound_evidence(
 ):
     from loushang.coding.adapters import _goal_planning_limits as limits
     from loushang.coding.adapters._goal_calculator import put
-    from loushang.coding.adapters._goal_planning_response import RESPONSE_PROOF
-    from loushang.coding.adapters._goal_planning_shared import PlanningToolPolicy
+    from loushang.coding.adapters._goal_planning_shared import (
+        RESPONSE_PROOF,
+        PlanningToolPolicy,
+    )
     from loushang.coding.adapters._goal_proposal import ProposalRejected, parse_proposal
     from loushang.coding.adapters._work_evidence import (
         EVIDENCE_CODEC,
