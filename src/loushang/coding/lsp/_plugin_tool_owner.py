@@ -16,7 +16,6 @@ from loushang.coding.lsp.tools import (
     create_document_outline_tool_definition,
     create_inspect_symbol_tool_definition,
 )
-from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
 from loushang.harness.session.tool_owner_binding import (
     DeferredToolRegistrationSlot,
     ReservedToolPackDisposalError,
@@ -41,7 +40,7 @@ class CodingLspToolOwnerError(ReservedToolPackDisposalError):
     """Stable Product error for one exact LSP Tool owner generation."""
 
 @dataclass(slots=True)
-class CodingLspToolOwner(_ReservedToolPackOwner):
+class CodingLspToolOwner(_ReservedToolPackOwner[InspectSymbolRuntime]):
     """Bind one admitted Tool pack to one future live Session registration port."""
 
     _owner_id = "coding.tools"
@@ -55,11 +54,7 @@ class CodingLspToolOwner(_ReservedToolPackOwner):
     _disposal_error_type = CodingLspToolOwnerError
     _disposal_error_code = "coding_lsp_tool_generation_disposal_failed"
 
-    def _tool_definitions(
-        self, facets: CapabilityFacetSet
-    ) -> tuple[ToolDefinition, ...]:
-        runtime = CodingLspToolRuntimeCapabilityConsumer(facets).runtime
-        return self._definitions_for_runtime(runtime)
+    _read_tool_runtime = staticmethod(lambda facets: CodingLspToolRuntimeCapabilityConsumer(facets).runtime)
 
     @staticmethod
     def _definitions_for_runtime(

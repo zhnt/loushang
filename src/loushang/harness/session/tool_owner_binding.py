@@ -696,8 +696,11 @@ class ReservedToolPackDisposalError(RuntimeError):
         self.code = code
 
 
+_ToolRuntimeT = TypeVar("_ToolRuntimeT")
+
+
 @dataclass(slots=True)
-class _ReservedToolPackOwner:
+class _ReservedToolPackOwner(Generic[_ToolRuntimeT]):
     """Validate and bind one reserved Tool pack using its Product's facts."""
 
     admission: OwnerContributionAdmissionRecord
@@ -715,6 +718,7 @@ class _ReservedToolPackOwner:
     _disposal_error_type: ClassVar[type[ReservedToolPackDisposalError]]
     _disposal_error_code: ClassVar[str]
     _generation_family: ClassVar[Callable[[], object]]
+    _read_tool_runtime: staticmethod[[CapabilityFacetSet], _ToolRuntimeT]
 
     @classmethod
     def _disposal_error(cls) -> ReservedToolPackDisposalError:
@@ -757,9 +761,8 @@ class _ReservedToolPackOwner:
             disposal_error=type(self)._disposal_error,
         )
 
-    def _tool_definitions(
-        self, facets: CapabilityFacetSet
-    ) -> tuple[ToolDefinition, ...]:
+    @staticmethod
+    def _definitions_for_runtime(runtime: _ToolRuntimeT) -> tuple[ToolDefinition, ...]:
         raise NotImplementedError
 
     def _definitions_from_captures(
@@ -769,7 +772,7 @@ class _ReservedToolPackOwner:
         capture = _require_tool_consumer(
             captures, self.admission, self._requirement, label=self._label
         )
-        definitions = self._tool_definitions(capture.facets)
+        definitions = self._definitions_for_runtime(self._read_tool_runtime(capture.facets))
         if tuple(item.name for item in definitions) != self._tool_names:
             raise RuntimeError(f"{self._label} factories changed admitted identities")
         return definitions
