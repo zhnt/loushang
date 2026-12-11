@@ -18,6 +18,16 @@
 | Hosted | 1,457 | 153 | AppHost 已持有执行与发布，重点复核历史、配置和旧入口的实际消费者 |
 | Package | 670 | 49 | Harness 持有现有读写、原生恢复和修复，余量集中在 Product 绑定和导出 |
 
+## Arch 与 LSP 的 Provider 声明
+
+两套首方 Plugin 从同一个 Harness 声明组件构造 Provider 版本、来源和选择规则。
+Coding 继续提供能力集合、权限要求、构造和释放入口。Arch 和 LSP 两份序列化声明
+与 `7da0e14b5` 逐字节一致，保留已安装声明入口及包内 symbol。
+
+Coding 减 6 行，Harness 增 20 行，生产 Python 净增 14 行。Coding 归属 14,757 行。
+迁移前后同组各 51 项通过，LSP Esc 结清的同一用例均达现有 20 秒时限。
+Harness 声明及 Component Host 另有 40 项通过，三个变更文件 mypy 通过。
+
 ## Resume 首输入与 Writer 协议
 
 Embedded 和 Hosted 的首输入在 Harness Session 绑定既有 V2 Attempt、Approval 状态根、
