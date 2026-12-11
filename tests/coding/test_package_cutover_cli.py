@@ -3780,7 +3780,7 @@ def test_builtin_only_cli_review_is_frozen_and_does_not_claim_adoption(
         review["reviewId"],
     )
     with patch(
-        "loushang.coding.package.product_runtime.open_coding_fenced_product_application_owner",
+        "loushang.harness.package_product._application_runtime.open_native_fenced_product_epoch",
         side_effect=RuntimeError("interrupted after acceptance"),
     ):
         assert cutover_main(adoption) == 1
@@ -6385,7 +6385,7 @@ def test_disabled_only_review_command_reads_frozen_first_b_without_writes(
         first["reviewId"],
     )
     with patch(
-        "loushang.coding.package_product_runtime.open_coding_fenced_product_application_owner",
+        "loushang.harness.package_product._application_runtime.open_native_fenced_product_epoch",
         side_effect=RuntimeError("interrupted after acceptance"),
     ):
         assert cutover_main(adoption) == 1

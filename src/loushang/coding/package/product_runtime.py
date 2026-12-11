@@ -170,9 +170,6 @@ class CodingProductWorkspaceWitnessV1(ProductWorkspaceWitness):
     policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
     runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     read_installed_version=lambda: version("loushang"),
-    open_application=lambda *args, **kwargs: open_coding_fenced_product_application_owner(
-        *args, **kwargs,
-    ),
 )
 open_coding_fenced_product_application_owner = _APPLICATION_OPENING.open_application
 _SNAPSHOT_CUTOVER = _FRESH_BOOTSTRAP.cutover

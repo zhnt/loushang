@@ -208,7 +208,6 @@ def bind_coding_package_entrypoints(
     policy: _PluginBootstrapPolicy,
     runtime_protocol_epoch: int,
     read_installed_version: Callable[[], str],
-    open_application: Callable[..., FencedOrdinaryProductApplication[_SessionManagerT]],
 ) -> _CodingPackageEntrypoints[_SessionManagerT, _RuntimeOwnerT, _ApplicationOwnerT]:
     """Bind startup, installed maintenance and authoring to one Package fence."""
     from ._coding_legacy_snapshot_member import (
@@ -230,7 +229,7 @@ def bind_coding_package_entrypoints(
     ] = bind_coding_fresh_product_bootstrap(
         settings_paths=settings_paths, policy=policy,
         runtime_protocol_epoch=runtime_protocol_epoch, source_catalogs=source_catalogs,
-        read_installed_version=read_installed_version, open_application=open_application,
+        read_installed_version=read_installed_version, open_application=opening.open_application,
     )
     return _CodingPackageEntrypoints(
         opening, bootstrap, *_bind_coding_package_management_clients(bootstrap),
