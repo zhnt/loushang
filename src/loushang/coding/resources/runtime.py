@@ -9,7 +9,6 @@ from loushang.coding.composition.dependency_grants import (
     coding_plugin_distribution_evidence_resolver,
 )
 from loushang.coding.prompt.defaults import DEFAULT_CODING_SYSTEM_PROMPT
-from loushang.harness.capabilities.prompt_assembly import assemble_system_prompt
 from loushang.harness.resources.loader import (
     DEFAULT_CONTEXT_FILE_NAMES,
     ProfiledResourceLoader,
@@ -24,21 +23,9 @@ from loushang.harness.resources.packages.materializer import (
 from loushang.harness.resources.packages.materializer import (
     ProfiledPackageMaterializer,
 )
-from loushang.harness.resources.types import ResourceBundle
 
 BUILT_IN_RESOURCE_PACKAGE = "loushang.coding.resources"
 CODING_CONTEXT_FILE_NAMES = (*DEFAULT_CONTEXT_FILE_NAMES, "CLAUDE.md", "CLAUDE.MD")
-
-
-def _assemble_coding_system_prompt(
-    base_prompt: str | None,
-    resource_bundle: ResourceBundle,
-) -> str | None:
-    return assemble_system_prompt(
-        base_prompt=base_prompt,
-        resource_bundle=resource_bundle,
-        fallback_base_prompt=DEFAULT_CODING_SYSTEM_PROMPT,
-    ) or None
 
 
 CODING_RESOURCE_PROFILE = ResourceLoaderProfile(
@@ -46,7 +33,7 @@ CODING_RESOURCE_PROFILE = ResourceLoaderProfile(
     context_file_names=CODING_CONTEXT_FILE_NAMES,
     user_resource_roots=(),
     project_resource_mode="legacy",
-    system_prompt_assembler=_assemble_coding_system_prompt,
+    system_prompt_fallback=DEFAULT_CODING_SYSTEM_PROMPT,
 )
 
 
