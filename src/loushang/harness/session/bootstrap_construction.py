@@ -2392,11 +2392,19 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
     standard_set_id: str
     composition_type: type[_StartupCompositionT]
     resolve_composition: Callable[[str], _StartupCompositionT]
-    infer_current: Callable[[Mapping[str, CapabilityMountMode]], str]
+    infer_current: Callable[[object], str]
     resolve_kernel_prompt: Callable[[_StartupCompositionT], str]
     capability_bindings: tuple[tuple[str, str], ...]
     read_mount: Callable[[SettingsManager, str], CapabilityMountMode]
     resume_admission: type[ResumeBootstrapAdmission[_StartupCompositionT, Any, Any]]
+
+    def select_composition_id(
+        self, explicit: str | None, configured_capabilities: object,
+    ) -> str:
+        """Resolve explicit selection before consulting the Product's settings policy."""
+        if explicit is not None:
+            return self.resolve_composition(explicit).set_id
+        return self.infer_current(configured_capabilities)
 
     def _public_startup_options(self, options: Mapping[str, Any]) -> dict[str, Any]:
         """Normalize the public Session and runtime forms with the same Product defaults."""

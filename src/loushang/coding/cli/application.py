@@ -24,7 +24,6 @@ from loushang.coding.cli.args import (
     plugin_management_option_requested,
     removed_legacy_resource_option,
 )
-from loushang.coding.cli.composition_choice import resolve_cli_composition_choice
 from loushang.coding.cli.lsp import extract_lsp_argv, run_coding_lsp_command
 from loushang.coding.cli.multiagent import run_coding_multiagent_command
 from loushang.coding.cli.prompt import run_prompt_command, run_prompt_plan_command
@@ -40,6 +39,7 @@ from loushang.coding.composition.bootstrap import (
     BootstrapServices,
     create_agent_session_runtime_with_product_policy,
     create_coding_workspace_services,
+    resolve_cli_composition_choice,
 )
 from loushang.coding.composition.bootstrap import (
     create_agent_session_services_with_catalog_policy as _create_agent_session_services,

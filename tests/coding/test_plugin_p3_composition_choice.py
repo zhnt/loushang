@@ -13,12 +13,12 @@ from loushang.ai.model import Capabilities, Model
 from loushang.ai.types import TextPart, UserMessage
 from loushang.coding.cli import application
 from loushang.coding.cli.args import parse_args
-from loushang.coding.cli.composition_choice import resolve_cli_composition_choice
 from loushang.coding.cli.package_cutover import main as cutover_cli_main
 from loushang.coding.composition.bootstrap import (
     create_agent_session,
     create_agent_session_runtime,
     create_services,
+    resolve_cli_composition_choice,
 )
 from loushang.coding.composition.capability_plugins import (
     CodingCapabilityPluginCompositionError,
