@@ -4,15 +4,24 @@
 
 固定计量基线 `5d88cb405` 的 Coding 归属为 59,467 行。已合入的 `30441152b`
 为 16,318 行。#979 的 `5257fc928` 为 14,894 行，GitHub Quality 通过，待合并。
-候选 68ca5ecb4 目录内 13,558 行，目录外归属 775 行，合计 14,333 行，
-距 10,000 行还差 4,333 行。该候选相对已合入版本的 Coding 减 1,985 行，
-Harness 增 832 行，全仓生产 Python 减 514 行。
+候选 0e72e7d81 目录内 13,539 行，目录外归属 775 行，合计 14,314 行，
+距 10,000 行还差 4,314 行。该候选相对已合入版本的 Coding 减 2,004 行，
+Harness 增 835 行，全仓生产 Python 减 530 行。
 
 #979 首次使用控制工作树的虚拟环境复查时，64 项中 63 项通过，Transcript 性能
 断言失败。Hosted 的 4 项中有两项失败。同一个主线虚拟环境的主线对照为 5 项全过。
 随后在 #979 工作树用锁定依赖独立安装 PR 头，代表性的 Transcript 性能、Hosted
 Resume、双写者拒绝、审批刷新和工作区恢复 5 项全过。精确 PR 头的本地检查在 GUI 停止，180 通过、6 失败。文档和架构独立通过。
 主线的同组三个 GUI 文件用原 5 秒时限复现三个同名超时，GitHub 原有 GUI 与必需门槛通过。
+
+## Agent Runtime 的 Resume 初始化和交付
+
+现有 Harness Agent Runtime 初始化规划槽、构造交付结果并调用原 Continuity
+关闭操作。Coding 提供对应的规划槽、原具体结果及恢复异常类型。Session 清理、
+规划关闭、历史读取结算、Transcript 工厂释放、Continuity 关闭与 Product
+Owner 释放沿用原次序。冷导入、Ruff 和定向 mypy 通过。
+
+Coding 减 19 行，Harness 增 3 行，全仓生产 Python 净减 16 行。
 
 ## Hosted 和 Embedded Resume 规划比较
 
