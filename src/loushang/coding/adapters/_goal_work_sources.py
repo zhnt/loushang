@@ -36,7 +36,7 @@ def _supported_source_policy_ids() -> tuple[str, ...]:
 
 
 def _source_selection_decoder():
-    from ._goal_delegation_report import decode_selection
+    from ._goal_delegation import decode_selection
 
     return decode_selection
 

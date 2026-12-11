@@ -194,7 +194,7 @@ class RepositoryDomain(RepositoryCloseoutPolicy):
         return KEY
 
     def _observe_repository_delegation(self, batch, run, reports):
-        from ._goal_delegation_report import observe_delegation
+        from ._goal_delegation import observe_delegation
 
         return observe_delegation(self, batch, run, reports)
 

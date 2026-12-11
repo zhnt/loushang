@@ -11,7 +11,7 @@ from types import ModuleType, SimpleNamespace
 
 import pytest
 
-import loushang.coding.adapters._goal_delegation_report as delegation
+import loushang.coding.adapters._goal_delegation as delegation
 import loushang.coding.adapters._goal_work_sources as product
 import loushang.harnesswork.integrations.goal_store as core
 
