@@ -18,6 +18,20 @@
 | Hosted | 1,457 | 153 | AppHost 已持有执行与发布，重点复核历史、配置和旧入口的实际消费者 |
 | Package | 670 | 49 | Harness 持有现有读写、原生恢复和修复，余量集中在 Product 绑定和导出 |
 
+## Fenced Package 启动、管理与私有数据命令
+
+普通和 Hosted 会话、离线切换、修复客户端和作者工具从现有 Package 状态模块取得同一份
+启动绑定。应用打开与启动共用 Source、fence 及状态恢复。备份、作者工具和离线管理
+各自继续调用原权限和资源所有者。Coding 提供产品策略、Session 类型、设置和版本读取。
+私有数据 CLI 的平台准入、记录解码与读写分派归 Harness Package CLI，保留原命令入口。
+原生 Worker 回归沿用旧动作表引用，引用指向 Harness 发布的同一个对象。
+
+相对 `df6ae6f2d`，Coding 减 45 行、Harness 增 66 行，生产 Python 净增 21 行。
+兼容类型声明占 Coding 新增 6 行。目录内 14,009 行，另计目录外归属 775 行，共 14,784 行。
+首次启动、历史保留、启动重试和切换重放的相同 9 个用例在迁移前后通过。
+另有 2 个备份拒绝用例通过。八个变更生产文件按仓库 mypy 口径分组通过。
+原生 Worker 与私有数据的 Windows 运行证据仍需远端回归。
+
 ## 原生 Worker 命令绑定
 
 Linux 与 Windows 的已安装命令由原 Harness Worker operator 同时装配动作和执行入口。
