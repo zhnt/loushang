@@ -123,8 +123,10 @@ if TYPE_CHECKING:
     from loushang.coding.package.product_worker_session_composition import (
         CodingProductWorkerOrdinarySessionBinding,
     )
-    from loushang.harness.session.agent_product import WorkerSymbolQueryToolExecution
-    from loushang.harness.worker.facet_proxy import _WorkerSymbolFacetConsumer
+    from loushang.harness.session.agent_product import (
+        WorkerSymbolQueryToolExecution,
+        _WorkerSymbolFacetConsumer,
+    )
 
 SessionEventListener = Callable[[AgentSessionEvent], Awaitable[None] | None]
 # project_runtime_event_to_session_event remains an external migration label.
