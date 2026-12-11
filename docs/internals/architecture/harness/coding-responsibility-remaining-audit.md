@@ -190,6 +190,11 @@ Agent Product Runtime，Hosted 的选模、批准、附着和发布在 AppHost �
 只检查被删适配器的字段赋值，实际 Worker 选择仍由参数化用例验证。Coding 和全仓
 生产 Python 各再净减 105 行，归属为 13,115 行，距目标还有 3,115 行。
 
+历史屏切换后，含原历史场景、Work 路径检查和公开 SDK 的 26 项组合回归通过。
+插件支持状态 CLI 直接使用只读 SDK。产品投影与旧入口继续使用同一个 Harness
+证据五段投影，`read_sdk` 与 `support_status` 的文件级循环退出。16 项通过，
+Coding 和全仓生产 Python 各净减 3 行，Coding 归属为 13,112 行。
+
 ## Package 预览证据与 Git 工作区交接
 
 Plugin 管理预览和 Worker 状态使用 Package 原有只读 Epoch 所有者生成的同一候选
