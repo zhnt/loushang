@@ -1223,7 +1223,7 @@ class CatalogSessionResourceLoaderView(ResourceLoader):
         profile = getattr(self._source_loader, "_resource_profile", None)
         if profile is None:
             return base_prompt
-        return profile.assemble_system_prompt(base_prompt, self.get_resource_bundle)
+        return profile.assemble_system_prompt(base_prompt, lambda: self.get_resource_bundle())
 
     def close(self) -> None:
         """Release only this view; the shared input loader owns source leases."""
@@ -1256,7 +1256,9 @@ class ProfiledResourceLoader(ResourceLoader):
         self._resource_profile = profile
 
     def get_system_prompt(self, *, base_prompt: str | None = None) -> str | None:
-        return self._resource_profile.assemble_system_prompt(base_prompt, self.get_resource_bundle)
+        return self._resource_profile.assemble_system_prompt(
+            base_prompt, lambda: self.get_resource_bundle(),
+        )
 
 
 __all__ = [
