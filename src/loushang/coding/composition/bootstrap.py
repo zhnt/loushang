@@ -104,6 +104,7 @@ from loushang.coding.resume._cleanup import CodingResumeContinuationCleanupFailu
 from loushang.coding.runtime import AgentSessionRuntime
 from loushang.coding.session import AgentSession
 from loushang.coding.session.manager import SessionManager
+from loushang.coding.session.multiagent import _ROOT_MULTIAGENT_STARTUP
 from loushang.coding.workspace.operations import CodingWorkspaceOperations
 from loushang.foundation.platform_paths import resolve_platform_home
 from loushang.harness.approval import InteractiveApprovalResolver
@@ -309,12 +310,6 @@ _PACKAGE_STARTUP = PackageStartupProfile(
         "Coding composition settings changed before Session startup; retry with the current settings"
     ),
 )
-
-
-def _load_root_multiagent_startup():
-    from loushang.coding.session.multiagent import _ROOT_MULTIAGENT_STARTUP
-
-    return _ROOT_MULTIAGENT_STARTUP
 
 
 _WORKSPACE_SESSION = CatalogWorkspaceSessionProfile(
@@ -528,7 +523,7 @@ _create_agent_session: Callable[..., AgentSession] = partial(
     resource_catalog_source_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
     read_platform=lambda: sys.platform,
     read_materializer_type=lambda: PackageMaterializer,
-    load_root_multiagent=_load_root_multiagent_startup,
+    load_root_multiagent=lambda: _ROOT_MULTIAGENT_STARTUP,
     construct_admitted=partial(
         SessionStartupCustody.from_admission,
         construction=_CODING_AGENT_PRODUCT_CONSTRUCTION,

@@ -8,7 +8,6 @@ from pathlib import Path
 from loushang.ai.model import Model, ModelSelection
 from loushang.coding.prompt.defaults import CODING_KERNEL_SYSTEM_PROMPT
 from loushang.coding.resources.tool_authority import CODING_EXACT_OWNER_TOOL_NAMES
-from loushang.coding.runtime import AgentSessionRuntime
 from loushang.coding.session import AgentSession
 from loushang.coding.workspace.worktree import CodingGitWorktreeLeasePort
 from loushang.harness.approval import InteractiveApprovalResolver
@@ -29,13 +28,13 @@ from loushang.harness.session.multiagent import (
 )
 from loushang.harness.session.subagent import (
     AgentSessionSubagentFactory,
+    ChildSessionRuntime,
 )
 from loushang.harness.session.subagent import (
     SubagentConstruction as SubagentConstruction,
 )
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 
-_RuntimeBuilder = Callable[..., AgentSessionRuntime]
 _DefaultModelProvider = Callable[[], Model | ModelSelection | None]
 
 _ROLE_PROMPTS: Mapping[str, str] = {
@@ -177,7 +176,7 @@ class CodingSubagentFactory(AgentSessionSubagentFactory):
         session_dir: str | Path,
         cwd: str | Path,
         tool_registry: WorkspaceToolRegistry,
-        runtime_builder: _RuntimeBuilder,
+        runtime_builder: Callable[..., ChildSessionRuntime],
         default_model: Model | ModelSelection | None = None,
         default_model_provider: _DefaultModelProvider | None = None,
         services: BootstrapServices | None = None,
