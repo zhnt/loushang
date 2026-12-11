@@ -234,7 +234,11 @@ class LocalToolOperations:
         return path.iterdir()
 
     def walk_files(self, path: Path) -> Iterable[Path]:
-        return (candidate for candidate in sorted(path.rglob("*")) if candidate.is_file())
+        # Leave traversal lazy so async consumers can materialize it off-loop.
+        # Constructing this iterable must also stay cheap through async ports.
+        for candidate in sorted(path.rglob("*")):
+            if candidate.is_file():
+                yield candidate
 
 
 LOCAL_TOOL_OPERATIONS = LocalToolOperations()
