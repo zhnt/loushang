@@ -136,7 +136,6 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         canonical_catalog,
         Path('src/loushang/coding/hosted/application.py'),
         Path('src/loushang/coding/hosted/continuity.py'),
-        Path('src/loushang/coding/hosted/bootstrap.py'),
         Path('src/loushang/coding/hosted/execution.py'),
         Path("src/loushang/apphost/integrations/_session_commands.py"),
         # COD-KD-HMW-001: original guard/registry, no second execution owner.
