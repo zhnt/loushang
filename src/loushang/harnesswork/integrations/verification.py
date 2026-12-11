@@ -381,6 +381,23 @@ class VerificationExecutor:
     _evidence: ClassVar[WorkEvidenceCodec]
     _failure: ClassVar[type[RuntimeError]]
 
+    @classmethod
+    def bind_inspection(cls, result_type: type[VerificationEvidenceT]):
+        """Read retained evidence with the same profile and codec as its executor."""
+        def inspect(
+            entries: Iterable[EventLogEntry],
+            *,
+            run_id: str,
+            blobs: SessionBlobStore,
+            support_bindings: Mapping[str, tuple[str, int]] | None = None,
+        ) -> VerificationEvidenceT:
+            return inspect_verification(
+                cls._profile, cls._evidence, result_type, entries,
+                run_id=run_id, blobs=blobs, support_bindings=support_bindings,
+            )
+
+        return inspect
+
     def __init__(
         self,
         *,
