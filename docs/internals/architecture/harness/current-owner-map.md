@@ -11083,9 +11083,9 @@ standalone calculator verifier. Coding's calculator profile, planning reply
 decoder and inspection route use the same HarnessWork module directly.
 The verifier's 278 lines moved byte for byte, preserving SHA-256
 `4a17c03e938263f58a6f88528388dce8b51ecedcbe9f20fc3b294bc96ae28be8`.
-Existing Goal blobs and prepared-input digests therefore still match. The old
-module name resolves through the existing Coding SDK alias loader. The old
-physical script still launches the frozen file for persisted Work commands
+Existing Goal blobs and prepared-input digests therefore still match. Callers
+import the HarnessWork module directly. The old physical script still launches
+the frozen file for persisted Work commands
 invoked with isolated Python. Coding keeps the requirements, prompts, Method
 selection and tool policy.
 [HarnessWork verifier](../../../../src/loushang/harnesswork/integrations/_calculator_verifier.py)

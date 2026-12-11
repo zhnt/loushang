@@ -13,13 +13,13 @@ from pathlib import Path
 import pytest
 
 from loushang.ai.model import Capabilities, Model
-from loushang.coding.adapters import _goal_driver as driver
 from loushang.coding.adapters._goal_calculator import inventory
 from loushang.coding.adapters.goal import CodingGoal, inspect_goal
 from loushang.coding.adapters.harnesswork import create_coding_work_runtime
 from loushang.harness.events import RuntimeEvent
 from loushang.harnesswork.event_log import EventLogBackend
 from loushang.harnesswork.goal import GoalError
+from loushang.harnesswork.integrations import _calculator_verifier as driver
 from loushang.harnesswork.integrations.session import (
     SessionWorkRuntime,
     SessionWorkTurn,
