@@ -1274,7 +1274,7 @@ class AgentProductSessionRuntime(
         clock: Callable[[], int],
         now: Callable[[], datetime],
         prepare_first_input: Callable[..., Awaitable[_PreparedAgentProductResume[SessionT]]],
-        read_images: Callable[[], Sequence[object] | None],
+        read_images: Callable[[], Sequence[ImagePart] | None],
         continuation_options: _EmbeddedResumeContinuationOptions,
     ) -> _PreparedAgentProductResume[SessionT]:
         """Prepare the displayed plan using the original Root and Approval owner."""
