@@ -15,7 +15,7 @@ from loushang.coding.adapters._goal_repository import (
     RepositoryDomain,
     RepositoryProfile,
 )
-from loushang.coding.adapters._goal_repository_hosted_task import HostedRepositoryTask
+from loushang.coding.adapters._goal_repository_task import HostedRepositoryTask
 from loushang.coding.hosted._goal_config import CodingHostedGoalV1
 
 

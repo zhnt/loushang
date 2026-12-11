@@ -13,7 +13,7 @@ SDK仍通过原 `scope.goal_client` 查询 capability、start(submission_id)、w
 | 实施接缝 | 责任与复用 |
 | --- | --- |
 | `_hosted_repository_config` | 服务器显式配置，根目录隔离、固定解释器和原Method编译校验；复用原HostedGoalSetup及application factory |
-| `adapters._goal_repository_hosted_task` | 原RepositoryTask的hosted私有准入/材料读取：先确认manifest摘要，规范成员及物理归属，冻结初始内容；原本地API保留旧行为 |
+| `adapters._goal_repository_task` | 原RepositoryTask的hosted私有准入/材料读取：先确认manifest摘要，规范成员及物理归属，冻结初始内容；原本地API保留旧行为 |
 | 原 `CodingGoal._initialize_borrowed` | 根据既有profile选用原初始化；借用唯一canonical Session，不创建第二SDK或Session |
 | `_hosted_repository_work` | 原GoalInvocation内的固定命令选择；从原batch source/run确认repair后调用verify_current，再交给一次可信reviewer并调用submit_review |
 | 原 `CodingHostedGoalSessionV1` | 原guard/registry、查询及清理责任；repository专用出站投影，不向SDK发送任务材料 |

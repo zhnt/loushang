@@ -3036,7 +3036,7 @@ before handing the material to review. On `399cbb125`,
 [workspace inspection](../../../../src/loushang/harness/workspace/inspection.py)
 performs those checks and the bracketed read. It uses the same digest as Git
 inventory and the existing workspace operation guard. The original
-[Hosted entry](../../../../src/loushang/coding/adapters/_goal_repository_hosted_task.py)
+[Hosted entry](../../../../src/loushang/coding/adapters/_goal_repository_task.py)
 supplies the file scope, pinned baseline and snapshot reader. Its path adapter
 uses the Harness member resolver. Local admission retains its original leaf
 symlink rule and Hosted checks every component. Coding still specifies the

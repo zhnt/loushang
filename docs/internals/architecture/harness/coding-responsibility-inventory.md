@@ -150,8 +150,8 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [adapters/_goal_proposal.py](../../../../src/loushang/coding/adapters/_goal_proposal.py) | C12 | 220 | M | C12 Goal/Work/证据适配 | e48b5eaef6cc | 220 | e48b5eaef6cc |
 | [adapters/_goal_repository.py](../../../../src/loushang/coding/adapters/_goal_repository.py) | C12 | 1,423 | M | C12 Goal/Work/证据适配 | 945099f58eab | 1,423 | 945099f58eab |
 | [adapters/_goal_repository_driver.py](../../../../src/loushang/harnesswork/integrations/_repository_verifier.py) | C12 | 155 | M | C12 Goal/Work/证据适配，原私有驱动入口已退出 | e4e6774a9f1e | 155 | e4e6774a9f1e |
-| [adapters/_goal_repository_hosted_task.py](../../../../src/loushang/coding/adapters/_goal_repository_hosted_task.py) | C12 | 191 | M | C12 Goal/Work/证据适配 | 643a69c015b0 | 191 | 643a69c015b0 |
-| [adapters/_goal_repository_review.py](../../../../src/loushang/coding/adapters/_goal_repository_review.py) | C12 | 162 | M | C12 Goal/Work/证据适配 | fe9c7a2a1ff5 | 162 | fe9c7a2a1ff5 |
+| `adapters/_goal_repository_hosted_task.py` | C12 | 191 | M | C12 Goal/Work/证据适配 | 643a69c015b0 | 191 | 643a69c015b0 |
+| `adapters/_goal_repository_review.py` | C12 | 162 | M | C12 Goal/Work/证据适配 | fe9c7a2a1ff5 | 162 | fe9c7a2a1ff5 |
 | [adapters/_goal_repository_task.py](../../../../src/loushang/coding/adapters/_goal_repository_task.py) | C12 | 115 | M | C12 Goal/Work/证据适配 | d129c11e56ba | 97 | 259ee96c32e8 |
 | [adapters/_goal_store.py](../../../../src/loushang/harnesswork/integrations/goal_store.py) | C12 | 138 | M | F06 / G03：HarnessWork 集成；原路径/锁身份保留 | accbdcd03f3f | 35 | cbf3ea092858 |
 | [adapters/_goal_work_sources.py](../../../../src/loushang/coding/adapters/_goal_work_sources.py) | C12 | 195 | M | C12 Goal/Work/证据适配 | 14d63c19232f | 112 | 66c91f653536 |

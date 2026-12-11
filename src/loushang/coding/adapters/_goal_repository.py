@@ -42,9 +42,12 @@ from ._goal_calculator import put, read
 from ._goal_planning_shared import BatchPlanningPolicy, PlanningToolPolicy
 from ._goal_proposal import _DECODER, Action, ProposalRejected
 from ._goal_proposal import LIMITS as DEFAULT_LIMITS
-from ._goal_repository_review import REPOSITORY_REVIEW
 from ._goal_repository_task import REPOSITORY_REQUIREMENT_IDS as REQUIREMENTS
-from ._goal_repository_task import RepositoryTask, require_repository_closeout_budget
+from ._goal_repository_task import (
+    REPOSITORY_REVIEW,
+    RepositoryTask,
+    require_repository_closeout_budget,
+)
 from ._goal_repository_task import digest as digest
 from ._verification_work import (
     inspect_verification,

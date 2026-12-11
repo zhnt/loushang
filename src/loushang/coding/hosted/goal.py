@@ -33,7 +33,7 @@ class CodingHostedGoalSessionV1(
 
 def _repository_execution(config: CodingHostedGoalV1) -> tuple[type[CodingGoal], _HostedGoalReview]:
     from loushang.coding.adapters._goal_repository import _RepositoryGoal
-    from loushang.coding.adapters._goal_repository_review import REPOSITORY_REVIEW
+    from loushang.coding.adapters._goal_repository_task import REPOSITORY_REVIEW
     from loushang.coding.hosted._repository_config import CodingHostedRepositoryGoalV1
 
     assert isinstance(config, CodingHostedRepositoryGoalV1) and config.reviewer is not None
