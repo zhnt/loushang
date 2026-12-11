@@ -255,8 +255,8 @@ def test_controller_plugin_management_follows_current_session_workspace(
     def read_client(workspace: Path):
         reads.append(Path(workspace))
         return SimpleNamespace(preview_current=lambda **_kwargs: {
-            "snapshotStatus": "complete",
-            "disposition": "admitted",
+            "snapshotStatus": "partial_evidence",
+            "disposition": "projected",
             "compiledPluginIds": ["coding.base"],
             "catalogResources": [],
             "catalogDiagnosticCodes": [],
