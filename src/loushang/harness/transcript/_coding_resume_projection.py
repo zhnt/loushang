@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Literal
 
+from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
 from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.transcript._coding_resume_attempt import (
     _V1_ATTEMPT_RECORDS,
@@ -89,7 +90,6 @@ from loushang.harness.transcript._resume_records import (
     _ResumeRecordCodec,
     find_legacy_bound_input,
 )
-from loushang.harness.transcript.product_session import BindingInputT, ProductBindingT
 from loushang.harness.transcript.types import AgentTranscriptRecord
 
 
@@ -137,7 +137,7 @@ CODING_RESUME_WRITER_CAPABILITIES = frozenset({"coding.resume-continuation/v2"})
 
 class _CodingResumeTranscript(
     _ResumeContinuationTranscript[
-        BindingInputT, ProductBindingT,
+        ResolvedRuntimeProfile, RuntimeProfileBinding,
         CodingActivationAttemptV1, CodingRuntimeBindingV1 | CodingRuntimeBindingV2, PlanT,
     ],
 ):
@@ -148,6 +148,16 @@ class _CodingResumeTranscript(
     _resume_recovery_error = CodingResumeRecoveryRequired
     _resume_label = "Coding Resume"
     _resume_writer_capabilities = CODING_RESUME_WRITER_CAPABILITIES
+
+    @property
+    def runtime_profile(self) -> ResolvedRuntimeProfile:
+        return self._lifecycle_session.product_binding.profile
+
+    def _fork_binding_input(self) -> ResolvedRuntimeProfile:
+        return self.runtime_profile
+
+    def get_runtime_capability(self, slot: str) -> object | tuple[object, ...]:
+        return self._lifecycle_session.product_binding.value(slot)
 
     async def lookup_resume_input(
         self, query: CodingResumeInputLookupQueryV1,

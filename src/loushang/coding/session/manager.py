@@ -51,7 +51,7 @@ _FACTORY = CODING_TRANSCRIPT_RUNTIME.create_session_factory(
 
 
 class SessionManager(
-    _CodingResumeTranscript[ResolvedRuntimeProfile, RuntimeProfileBinding, "SessionActivationPlanV1"]
+    _CodingResumeTranscript["SessionActivationPlanV1"]
 ):
     """Coding binding over the Harness-owned Agent transcript session API."""
 
@@ -102,18 +102,8 @@ class SessionManager(
     ]:
         return _FACTORY
 
-    @property
-    def runtime_profile(self) -> ResolvedRuntimeProfile:
-        return self._lifecycle_session.product_binding.profile
-
-    def _fork_binding_input(self) -> ResolvedRuntimeProfile:
-        return self.runtime_profile
-
     def _fork_header_metadata(self) -> Mapping[str, JSONValue] | None:
         return _COMPOSITION_STARTUP.fork_header(self.get_header().metadata)
-
-    def get_runtime_capability(self, slot: str) -> object | tuple[object, ...]:
-        return self._lifecycle_session.product_binding.value(slot)
 
     def bind_new_composition_plan(
         self, plan: CodingCompositionSetPlan
