@@ -26,7 +26,6 @@ _CALCULATOR_SYSTEM_PROMPT = (
 _open_goal_application = partial(
     open_scoped_coding_goal_application,
     execution=create_coding_goal_service_binding,
-    prepare=HostedGoalSetup,
     execution_profile=_GOAL_EXECUTION_PROFILE,
     default_system_prompt=_CALCULATOR_SYSTEM_PROMPT,
 )
@@ -38,7 +37,7 @@ async def create_coding_goal_application(
     return await _open_goal_application(
         launch, config=goal, config_type=CodingHostedGoalV1,
         invalid_request="explicit launch and calculator Goal required",
-        model=model,
+        prepare=partial(HostedGoalSetup, goal), model=model,
     )
 
 
@@ -50,5 +49,5 @@ async def create_coding_repository_goal_application(
     return await _open_goal_application(
         launch, config=goal, config_type=CodingHostedRepositoryGoalV1, model=model,
         invalid_request="explicit launch and repository Goal required",
-        prepare_repository=CodingHostedRepositoryGoalV1._prepare_for_admitted_launch,
+        prepare=lambda: HostedGoalSetup(goal, repository=goal._prepare_for_admitted_launch(launch)),
     )

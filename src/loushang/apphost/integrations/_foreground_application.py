@@ -78,7 +78,6 @@ if TYPE_CHECKING:
     from loushang.harness.policy import PolicyEvaluator
     from loushang.harness.tools.core import ToolDefinition
     from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
-    from loushang.harnesswork.integrations.planning import RepositoryGoalProfile
     from loushang.harnesswork.integrations.session_goal import (
         SessionGoalExecutionProfile,
     )
@@ -312,9 +311,8 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
         *,
         config: _HostedScopedGoalConfig,
         config_type: type[_HostedScopedGoalConfig],
-        prepare_repository: Callable[..., RepositoryGoalProfile] | None = None,
         invalid_request: str,
-        prepare: Callable[..., _HostedGoalSetup],
+        prepare: Callable[[], _HostedGoalSetup],
         execution: _ExecutionFactory,
         model: Model | ModelSelection | None,
         execution_profile: SessionGoalExecutionProfile,
@@ -324,8 +322,7 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
         if type(launch) is not self.scoped_launch_type or type(config) is not config_type:
             raise TypeError(invalid_request)
         validate_foreground_goal_roots(config.workspace, config.data_root, launch)
-        repository = prepare_repository(config, launch) if prepare_repository is not None else None
-        setup = prepare(config, repository=repository)
+        setup = prepare()
         return await self.open_scoped(
             launch, goal=setup, execution=execution, model=model,
             stream_fn=setup.allowance.stream, tool_policy=setup.policy,
