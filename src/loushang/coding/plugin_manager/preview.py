@@ -53,7 +53,6 @@ _PREVIEW_SETTINGS = PreviewSettingsReader(
     maximum_bytes=1024 * 1024,
 )
 _capture_disabled_skills = _PREVIEW_SETTINGS.disabled_skills
-_read_settings_bytes = _PREVIEW_SETTINGS.read_leaf
 
 
 class CodingCurrentPreviewError(RuntimeError):

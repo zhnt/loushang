@@ -614,8 +614,8 @@ def test_current_preview_refuses_settings_fifo_without_blocking(tmp_path: Path) 
             sys.executable,
             "-c",
             "from pathlib import Path; "
-            "from loushang.coding.plugin_manager.preview import _read_settings_bytes; "
-            f"_read_settings_bytes(Path({str(settings_path)!r}))",
+            "from loushang.coding.plugin_manager.preview import _PREVIEW_SETTINGS; "
+            f"_PREVIEW_SETTINGS.read_leaf(Path({str(settings_path)!r}))",
         ],
         capture_output=True,
         text=True,

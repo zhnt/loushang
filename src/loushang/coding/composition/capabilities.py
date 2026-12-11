@@ -8,7 +8,6 @@ from loushang.coding import _CODING_LSP_CAPABILITY as CODING_LSP_CAPABILITY
 from loushang.harness.config.agent import CapabilityMountMode
 from loushang.harness.session.composition_evidence import (
     configured_mount_mode,
-    parse_mount,
 )
 
 CODING_ARCH_CAPABILITY = "coding.arch"
@@ -31,15 +30,8 @@ def coding_capability_mount_mode(
     )
 
 
-def parse_capability_mount(value: str) -> tuple[str, CapabilityMountMode]:
-    """Parse the generic ``CAPABILITY=MODE`` Coding CLI form."""
-
-    return parse_mount(value)
-
-
 __all__ = [
     "CODING_ARCH_CAPABILITY",
     "CODING_LSP_CAPABILITY",
     "coding_capability_mount_mode",
-    "parse_capability_mount",
 ]

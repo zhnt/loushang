@@ -8,12 +8,12 @@ from __future__ import annotations
 
 from argparse import SUPPRESS
 
-from loushang.coding.composition.capabilities import parse_capability_mount
 from loushang.harness.cli import STANDARD_CLI_PROFILE, CliArgumentSpec, CliProfile
 from loushang.harness.cli.profile import (
     method_work_arguments,
     plugin_management_arguments,
 )
+from loushang.harness.session.composition_evidence import parse_mount
 
 _REMOVED_LEGACY_RESOURCE_ARGUMENT_IDS = frozenset(
     {
@@ -51,7 +51,7 @@ CODING_CLI_PROFILE: CliProfile = _CODING_STANDARD_CLI_PROFILE.augment(
             "capability",
             owner="product",
             action="append",
-            type=parse_capability_mount,
+            type=parse_mount,
             default=[],
             metavar="CAPABILITY=MODE",
             help=("Set a Product capability mount to disabled, on_demand, or always."),
