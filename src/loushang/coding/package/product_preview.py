@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -31,7 +32,7 @@ from loushang.harness.package_product._application_runtime import (
     FencedProductManifestPreview,
 )
 from loushang.harness.package_product._coding_package_layout import (
-    CodingPluginLifecycleStateLayout as CodingPluginLifecycleStateLayout,
+    CodingPluginLifecycleStateLayout,
 )
 from loushang.harness.package_product._coding_package_layout import (
     _workspace_scope_id as _workspace_scope_id,
@@ -124,6 +125,17 @@ class CodingFencedProductReadOnlyPreviewOwner(
             composition_errors=(CodingBasePluginAssemblyError, ProductCompositionError),
         )
 
+    @classmethod
+    def open(
+        cls,
+        layout: CodingPluginLifecycleStateLayout,
+        *,
+        workspace_guard: Callable[[], None] | None = None,
+        worker_candidates: bool = False,
+    ) -> CodingFencedProductReadOnlyPreviewOwner:
+        return super(CodingFencedProductReadOnlyPreviewOwner, cls).open(
+            layout, workspace_guard=workspace_guard, worker_candidates=worker_candidates,
+        )
 
 
 __all__ = [
