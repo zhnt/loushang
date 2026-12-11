@@ -718,7 +718,6 @@ class _ReservedToolPackOwner(Generic[_ToolRuntimeT]):
     _disposal_error_type: ClassVar[type[ReservedToolPackDisposalError]]
     _disposal_error_code: ClassVar[str]
     _generation_family: ClassVar[Callable[[], object]]
-    _read_tool_runtime: staticmethod[[CapabilityFacetSet], _ToolRuntimeT]
 
     @classmethod
     def _disposal_error(cls) -> ReservedToolPackDisposalError:
@@ -760,6 +759,10 @@ class _ReservedToolPackOwner(Generic[_ToolRuntimeT]):
             label=self._label,
             disposal_error=type(self)._disposal_error,
         )
+
+    @staticmethod
+    def _read_tool_runtime(facets: CapabilityFacetSet) -> _ToolRuntimeT:
+        raise NotImplementedError
 
     @staticmethod
     def _definitions_for_runtime(runtime: _ToolRuntimeT) -> tuple[ToolDefinition, ...]:
