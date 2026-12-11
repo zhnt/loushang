@@ -18,10 +18,10 @@ class WindowsWorkerCandidateCommandError(NativeWorkerCandidateCommandError):
     """A classified operator refusal for this native Product route."""
 
 
-main = bind_coding_windows_candidate_command(
+_ACTIONS, main = bind_coding_windows_candidate_command(
     error_type=WindowsWorkerCandidateCommandError,
     resolve_layout=lambda workspace: resolve_coding_plugin_lifecycle_state_layout(workspace),
-    product_bootstrap=_FRESH_BOOTSTRAP,
+    read_bootstrap=lambda: _FRESH_BOOTSTRAP,
 )
 
 

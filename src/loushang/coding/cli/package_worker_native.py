@@ -24,7 +24,7 @@ def _load_query():
     return query_coding_product_worker
 
 
-_CANDIDATE_OPERATOR, main = bind_coding_posix_candidate_command(
+_CANDIDATE_OPERATOR, _ACTIONS, main = bind_coding_posix_candidate_command(
     error_type=CodingWorkerNativeCandidateCommandError,
     resolve_layout=lambda workspace: resolve_coding_plugin_lifecycle_state_layout(workspace),
     product_bootstrap=_FRESH_BOOTSTRAP,
