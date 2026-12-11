@@ -142,7 +142,7 @@ from loushang.harness.session import (
     CwdBoundServicesAudit as CwdBoundServicesAudit,
 )
 from loushang.harness.session import (
-    CwdBoundServicesAuditIssue as _CwdBoundServicesAuditIssue,
+    CwdBoundServicesAuditIssue as CwdBoundServicesAuditIssue,
 )
 from loushang.harness.session import (
     prepare_agent_session_services as prepare_standard_agent_session_services,  # noqa: F401 -- historical export
@@ -206,9 +206,6 @@ from loushang.harness.workspace.process._lsp_ports import WorkspaceTextReader
 AgentFactory = Callable[..., Agent]
 ServicesFactory = Callable[[str], "BootstrapServices"]
 _RESERVED_CODING_EXACT_TOOL_NAMES = frozenset(CODING_EXACT_OWNER_TOOL_NAMES)
-
-
-CwdBoundServicesAuditIssue = _CwdBoundServicesAuditIssue
 
 
 def create_services(
