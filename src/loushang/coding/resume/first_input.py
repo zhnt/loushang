@@ -40,11 +40,6 @@ prepare_first_input = partial(
     capability_plugin_ids=CODING_CAPABILITY_PLUGIN_IDS,
     attempt_type=CodingActivationAttemptV2,
     recovery_error=CodingResumeRecoveryRequired,
-    with_plugins=lambda attempt, receipt, *, state_root, clock, allowed_external_owner_ids: (
-        capability_plugins.require_coding_resume_plugin_effect_settlement(
-            attempt, receipt, state_root=state_root, clock=clock,
-            allowed_external_owner_ids=allowed_external_owner_ids,
-        )
-    ),
+    with_plugins=capability_plugins.require_coding_resume_plugin_effect_settlement,
     prepare_plugin_state_root=prepare_coding_product_approval_state_root,
 )
