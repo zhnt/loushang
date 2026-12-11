@@ -120,8 +120,8 @@ def test_dependency_graph_has_only_the_accepted_product_owned_edges(
     lazy_function = next(
         node
         for node in adapter_tree.body
-        if isinstance(node, ast.AsyncFunctionDef)
-        and node.name == "_run_installed_canary"
+        if isinstance(node, ast.FunctionDef)
+        and node.name == "_load_installed_canary"
     )
     assert any(
         isinstance(node, ast.ImportFrom)
