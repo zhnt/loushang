@@ -116,7 +116,7 @@ from loushang.harness.cli.agent_args import (
     prepare_agent_cli_runtime_options as prepare_agent_cli_runtime_options,
 )
 from loushang.harness.cli.agent_host import (
-    bind_agent_cli_entry_host,
+    run_agent_cli_entry,
 )
 from loushang.harness.cli.application import (
     bind_agent_cli_pre_runtime_operations,
@@ -124,7 +124,6 @@ from loushang.harness.cli.application import (
     build_agent_cli_runtime,
     prepare_fenced_agent_cli_state,
     run_agent_cli_continuity_bootstrap,
-    run_agent_cli_entry,
     run_standalone_plugin_management,
 )
 from loushang.harness.cli.parser import RootCommandRoute
@@ -339,13 +338,6 @@ async def run_cli(
         ),
     )
 
-    build_launch = bind_agent_cli_entry_host(
-        build_host=build_host, build_application=build_application, build_runners=build_runners,
-        cwd=cwd, prepared_screen_runner=_prepared_screen_runner,
-        screen_workspace=early_screen_project_root if tui_runner is run_coding_tui else None,
-        load_screen_runner=_load_screen_runner,
-    )
-
     return await run_agent_cli_entry(
         argv, stdin=stdin, stdout=stdout, stderr=stderr, cwd=cwd,
         reject_usage=_reject_removed_legacy_resource_input, parse_args=_parse_application_args,
@@ -365,7 +357,11 @@ async def run_cli(
             describe_composition=lambda selected: resolve_coding_composition_set(selected).requested_preview(),
             settings_stale=lambda: CodingCurrentPreviewError(code="plugin_preview_settings_stale"),
         ),
-        root_commands=root_commands, build_launch=build_launch,
+        root_commands=root_commands,
+        build_host=build_host, build_application=build_application, build_runners=build_runners,
+        prepared_screen_runner=_prepared_screen_runner,
+        screen_workspace=early_screen_project_root if tui_runner is run_coding_tui else None,
+        load_screen_runner=_load_screen_runner,
     )
 
 

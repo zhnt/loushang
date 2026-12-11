@@ -56,12 +56,6 @@ from loushang.harness.cli.launch import (
 from loushang.harness.cli.package_lifecycle import (
     FencedPackageCliRoutes,
     _FencedCliLayoutT,
-    preflight_product_package_wheels,
-)
-from loushang.harness.cli.parser import (
-    RootCommandRoute,
-    dispatch_root_command,
-    package_mutation_option_requested,
 )
 from loushang.harness.cli.plugin_explanation import format_plugin_operation_explanation
 from loushang.harness.cli.plugin_management import (
@@ -1268,62 +1262,6 @@ class AgentCliEntryLaunch(Generic[AgentArgsT]):
     application: AgentCliApplicationBinding[AgentArgsT]
     run_prepared: Callable[[], Awaitable[int]] | None = None
     screen: AgentCliScreenStartup | None = None
-
-
-async def run_agent_cli_entry(
-    argv: Sequence[str] | None, *,
-    stdin: TextIO | None, stdout: TextIO | None, stderr: TextIO | None,
-    cwd: str | Path | None,
-    reject_usage: Callable[[tuple[str, ...], TextIO], bool],
-    parse_args: Callable[
-        [Sequence[str], TextIO, Mapping[str, object] | None, bool],
-        CliParseResult[AgentArgsT],
-    ],
-    package_routes: FencedPackageCliRoutes[_FencedCliLayoutT],
-    services: object | None,
-    management_requested: Callable[[tuple[str, ...]], bool],
-    run_management: Callable[..., int],
-    management_help: Callable[[], str],
-    root_commands: Callable[[], Sequence[RootCommandRoute]],
-    build_launch: Callable[[ProductHostLifecycle], AgentCliEntryLaunch[AgentArgsT]],
-) -> int:
-    """Run preflight and standalone commands before acquiring the application host."""
-    raw_argv = tuple(argv or ())
-    resolved_stderr = stderr or sys.stderr
-    if reject_usage(raw_argv, resolved_stderr):
-        return 2
-    if package_mutation_option_requested(raw_argv):
-        candidate = parse_args(raw_argv, resolved_stderr, None, True)
-        refusal = preflight_product_package_wheels(
-            candidate.args, cwd=cwd,
-            require_workspace=partial(package_routes.require_workspace, services=services),
-            stderr=resolved_stderr,
-        )
-        if refusal is not None:
-            return refusal
-    if management_requested(raw_argv):
-        parsed = parse_args(raw_argv, resolved_stderr, None, False)
-        if parsed.args is None:
-            return parsed.exit_code or 2
-        if parsed.args.help:
-            (stdout or sys.stdout).write(management_help())
-            return 0
-        return run_management(parsed.args, cwd=cwd, stdout=stdout, stderr=resolved_stderr)
-    command_status = await dispatch_root_command(
-        raw_argv, root_commands(), stdin=stdin, stdout=stdout or sys.stdout, stderr=resolved_stderr,
-    )
-    if command_status is not None:
-        return command_status
-    launch = build_launch(ProductHostLifecycle.resolve(
-        stdin=stdin, stdout=stdout, stderr=resolved_stderr,
-    ))
-    if launch.run_prepared is not None:
-        return await launch.run_prepared()
-    if launch.screen is not None:
-        workspace = launch.screen.workspace(raw_argv)
-        if workspace is not None:
-            return await launch.screen.run(raw_argv, workspace)
-    return await run_agent_cli_application(raw_argv, binding=launch.application, cwd=cwd)
 
 
 async def run_agent_cli_application(

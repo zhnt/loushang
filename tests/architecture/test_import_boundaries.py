@@ -1594,12 +1594,10 @@ def test_harness_product_host_stdio_and_shutdown_helpers_are_neutral() -> None:
     assert "import loushang." not in product_host_source
     assert "from loushang." not in stdout_guard_source
     assert "import loushang." not in stdout_guard_source
-    assert "ProductHostLifecycle.resolve" in cli_source or (
-        "run_agent_cli_entry" in cli_source
-        and "ProductHostLifecycle.resolve" in application_source
-    )
     agent_host_source = Path("src/loushang/harness/cli/agent_host.py").read_text(encoding="utf-8")
-    assert "bind_agent_cli_entry_host(" in cli_source
+    assert "run_agent_cli_entry(" in cli_source
+    assert "ProductHostLifecycle.resolve" in agent_host_source
+    assert "ProductHostLifecycle.resolve" not in cli_source
     assert "build_runners(run_turns=lifecycle.run_turns)" in agent_host_source
     assert "partial(build_application, host_lifecycle=lifecycle)" in agent_host_source
     assert "binding.host_lifecycle.output_guard" in application_source
@@ -1658,10 +1656,9 @@ def test_cli_product_host_operations_are_shared_and_product_neutral() -> None:
         assert forbidden not in session_configuration_source
         assert forbidden not in scenario_cli_source
     assert "AgentCliApplicationBinding" in coding_source
-    assert "run_agent_cli_application" in coding_source or (
-        "run_agent_cli_entry" in coding_source
-        and "run_agent_cli_application" in application_source
-    )
+    assert "run_agent_cli_entry(" in coding_source
+    assert "return await run_agent_cli_application(" in agent_host_source
+    assert "async def run_agent_cli_application(" in application_source
     application_binding_factory = any(
         isinstance(node, ast.Attribute)
         and node.attr == "standard"
@@ -2725,7 +2722,7 @@ def test_agent_product_host_bindings_use_existing_shared_owners() -> None:
     harness_cli_host = Path("src/loushang/harness/cli/agent_host.py").read_text(
         encoding="utf-8"
     )
-    assert "bind_agent_cli_entry_host(" in cli_source
+    assert "run_agent_cli_entry(" in cli_source
     assert "build_application(run_host=self.bind(runners))" in harness_cli_host
     assert "run_agent_cli_session_host(" not in cli_source
     assert "run_keyword_cli_turns(" not in cli_source
@@ -5323,8 +5320,8 @@ def test_coding_session_lifecycle_consumers_use_operation_results() -> None:
     assert "_clone_from_builtin" not in session_source
     assert "_import_from_builtin" not in session_source
     assert "SessionRpcOperationBinding" in rpc_source
-    assert "bind_agent_cli_entry_host" in cli_source
-    assert "lifecycle: ProductHostLifecycle" in cli_host_source
+    assert "run_agent_cli_entry(" in cli_source
+    assert "lifecycle = ProductHostLifecycle.resolve(" in cli_host_source
     assert "host_lifecycle=lifecycle" in cli_host_source
     assert "require_session_operation_session" not in cli_source
 
