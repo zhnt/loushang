@@ -950,6 +950,7 @@ class OrdinaryWorkerSessionPreparation(Generic[_WorkerBindingT]):
     eligibility_duration: int
     admission_duration: int
     binding_type: type[_WorkerBindingT]
+    query_consumer_type: type[_WorkerSymbolFacetConsumer]
     product_label: str
     turn_tool_name: str
     turn_tool_description: str
@@ -970,7 +971,7 @@ class OrdinaryWorkerSessionPreparation(Generic[_WorkerBindingT]):
         return self.session_inputs.worker_composition
 
     def bind_operator_query(
-        self, consumer_type: type[_WorkerSymbolFacetConsumer],
+        self,
     ) -> SelectedWorkerOperatorQuery[ProductTranscriptSession[Any, Any], Any, Any]:
         """Use this Session preparation's Transcript and exact POSIX receipt owner."""
         from ._worker_operator_query import SelectedWorkerOperatorQuery
@@ -980,7 +981,7 @@ class OrdinaryWorkerSessionPreparation(Generic[_WorkerBindingT]):
             transcript_type=self.transcript_type,
             open_receipt_owner=lambda **inputs: receipt_owner._open_product_selected(**inputs),
             session_inputs=self.session_inputs,
-            consumer_type=consumer_type,
+            consumer_type=self.query_consumer_type,
         )
 
     def prepare(

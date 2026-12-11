@@ -88,6 +88,7 @@ if TYPE_CHECKING:
     from loushang.harness.transcript.product_session import ProductTranscriptSession
     from loushang.harness.worker.contracts import WorkerLaunchIdentityV1
     from loushang.harness.worker.facet_owner import WorkerSymbolQueryProfile
+    from loushang.harness.worker.facet_proxy import _WorkerSymbolFacetConsumer
     from loushang.harness.worker.native_executable_format import (
         WorkerNativeExecutablePlatform,
     )
@@ -948,6 +949,7 @@ class WorkerSessionInputPreparation:
         startup_type: str,
         error_type: type[WorkerOperationError],
         binding_type: type[_WorkerBindingT],
+        query_consumer_type: type[_WorkerSymbolFacetConsumer],
         turn_tool_name: str,
         turn_tool_description: str,
     ) -> OrdinaryWorkerSessionPreparation[_WorkerBindingT]:
@@ -970,6 +972,7 @@ class WorkerSessionInputPreparation:
             eligibility_duration=300_000,
             admission_duration=180_000,
             binding_type=binding_type,
+            query_consumer_type=query_consumer_type,
             product_label="Coding",
             turn_tool_name=turn_tool_name,
             turn_tool_description=turn_tool_description,

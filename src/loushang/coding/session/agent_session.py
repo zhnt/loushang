@@ -122,13 +122,11 @@ from loushang.harness.transcript._coding_resume_attempt import (
 from loushang.harness.transcript._coding_resume_binding import coding_user_input_digest
 
 if TYPE_CHECKING:
-    from loushang.coding.package.product_worker_query_consumer import (
-        CodingWorkerQueryCapabilityConsumer,
-    )
     from loushang.coding.package.product_worker_session_composition import (
         CodingProductWorkerOrdinarySessionBinding,
     )
     from loushang.harness.session.agent_product import WorkerSymbolQueryToolExecution
+    from loushang.harness.worker.facet_proxy import _WorkerSymbolFacetConsumer
 
 SessionEventListener = Callable[[AgentSessionEvent], Awaitable[None] | None]
 # project_runtime_event_to_session_event remains an external migration label.
@@ -182,12 +180,8 @@ class AgentSession(
     _describe_deferred_tools = staticmethod(dormant_lsp_tool_infos)
 
     @staticmethod
-    def _load_worker_query_consumer() -> type[CodingWorkerQueryCapabilityConsumer]:
-        from loushang.coding.package.product_worker_query_consumer import (
-            CodingWorkerQueryCapabilityConsumer,
-        )
-
-        return CodingWorkerQueryCapabilityConsumer
+    def _load_worker_query_consumer() -> type[_WorkerSymbolFacetConsumer]:
+        return load_ordinary_worker_preparation().query_consumer_type
 
     def __init__(
         self,

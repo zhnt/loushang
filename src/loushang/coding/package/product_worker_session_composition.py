@@ -76,13 +76,12 @@ _ORDINARY_WORKER = _WORKER_SESSION_INPUT_PREPARATION.bind_coding_ordinary(
     startup_type=CODING_COMPOSITION_STARTUP_TYPE,
     error_type=CodingWorkerOrdinaryBootstrapError,
     binding_type=CodingProductWorkerOrdinarySessionBinding,
+    query_consumer_type=CodingWorkerQueryCapabilityConsumer,
     turn_tool_name=CODING_WORKER_QUERY_TOOL_NAME,
     turn_tool_description="Query one symbol through the explicitly selected read-only Coding Worker Provider.",
 )
 
-query_coding_product_worker = _ORDINARY_WORKER.bind_operator_query(
-    CodingWorkerQueryCapabilityConsumer,
-).query
+query_coding_product_worker = _ORDINARY_WORKER.bind_operator_query().query
 
 
 __all__ = [
