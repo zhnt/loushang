@@ -411,6 +411,61 @@ class LanguageServerDiscoveryProfile:
         )
 
 
+def standard_language_server_definitions() -> tuple[LspServerDefinition, ...]:
+    """Describe common editor servers; discovery admits only installed binaries."""
+
+    return (
+        LspServerDefinition(
+            id="pyright",
+            command=("pyright-langserver", "--stdio"),
+            language_extensions={"python": (".py", ".pyi")},
+            root_markers=("pyrightconfig.json", "pyproject.toml", ".git"),
+            source="product-default",
+        ),
+        LspServerDefinition(
+            id="typescript-language-server",
+            command=("typescript-language-server", "--stdio"),
+            language_extensions={
+                "javascript": (".js", ".mjs", ".cjs"),
+                "javascriptreact": (".jsx",),
+                "typescript": (".ts", ".mts", ".cts"),
+                "typescriptreact": (".tsx",),
+            },
+            root_markers=("tsconfig.json", "jsconfig.json", "package.json", ".git"),
+            source="product-default",
+        ),
+        LspServerDefinition(
+            id="rust-analyzer",
+            command=("rust-analyzer",),
+            language_extensions={"rust": (".rs",)},
+            root_markers=("rust-project.json", "Cargo.toml", ".git"),
+            source="product-default",
+        ),
+        LspServerDefinition(
+            id="gopls",
+            command=("gopls", "serve"),
+            language_extensions={"go": (".go",)},
+            root_markers=("go.work", "go.mod", ".git"),
+            source="product-default",
+        ),
+        LspServerDefinition(
+            id="clangd",
+            command=("clangd",),
+            language_extensions={
+                "c": (".c", ".h"),
+                "cpp": (".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx"),
+            },
+            root_markers=(
+                ".clangd",
+                "compile_commands.json",
+                "compile_flags.txt",
+                ".git",
+            ),
+            source="product-default",
+        ),
+    )
+
+
 def _load_config(
     path: Path, *, source: str, definition_type: type[_DefinitionT],
 ) -> tuple[_Declaration[_DefinitionT], ...]:
