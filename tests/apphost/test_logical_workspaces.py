@@ -68,3 +68,21 @@ def test_empty_workspace_multiple_paths_and_replaced_directory(tmp_path):
         assert registry.workspace(workspace.id).paths == (first,)
     finally:
         registry.close()
+
+
+def test_unregistering_former_path_preserves_rebound_workspace(tmp_path):
+    old = tmp_path / "old"
+    new = tmp_path / "new"
+    old.mkdir()
+    new.mkdir()
+    registry = WorkspaceRegistry(tmp_path / "registry")
+    registry.open()
+    try:
+        registry.register(str(old))
+        workspace = next(item for item in registry.workspaces() if not item.default)
+        registry.update_path(workspace.id, workspace.default_path_id, "main", str(new))
+        with pytest.raises(ValueError, match="workspace"):
+            registry.unregister(str(old))
+        assert registry.workspace(workspace.id).default_path.path == new
+    finally:
+        registry.close()

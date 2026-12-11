@@ -385,15 +385,26 @@ class WorkspaceRegistry:
         origin = Path(path)
 
         def update(records: tuple[Workspace, ...]) -> tuple[Workspace, ...]:
+            owners = [item for item in records if any(link.path == origin for link in item.paths)]
+            if len(owners) > 1:
+                raise ValueError("workspace_path_ambiguous")
+            if owners and not remove:
+                return records
             for index, item in enumerate(records):
                 if origin in item.legacy_origins:
                     if not remove:
+                        if not item.default:
+                            raise ValueError("workspace_changed_since_registration")
                         return records
                     if not item.default:
+                        if item != _legacy_workspace(origin):
+                            raise ValueError("workspace_changed_since_registration")
                         return records[:index] + records[index + 1:]
                     default = replace(item, legacy_origins=tuple(p for p in item.legacy_origins if p != origin))
                     return (default, *records[1:])
             if remove:
+                if owners:
+                    raise ValueError("workspace_id_required")
                 return records
             if self.is_temporary(origin):
                 default = replace(records[0], legacy_origins=(*records[0].legacy_origins, origin))

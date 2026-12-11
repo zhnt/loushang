@@ -1813,12 +1813,18 @@ class _ManagedCanonicalTranscriptCatalogMethods(
             raise error() from None
         return identity, self._compatibility_id(), ""
 
+    def _belongs_to_workspace(self, record: RecordT) -> bool:
+        # Hosted metadata has already been checked against the registered workspace fingerprint.
+        if record.scope.workspace_id is not None and self._hosted_identity.metadata_key in record.header.metadata:
+            return True
+        return record.header.metadata.get("cwd") == str(record.scope.cwd)
+
     def _record_available(self, record: RecordT) -> bool:
-        return self._record_compatible(record) and record.header.metadata.get("cwd") == str(record.scope.cwd)
+        return self._record_compatible(record) and self._belongs_to_workspace(record)
 
     def _record_visible(self, record: RecordT) -> bool:
         # Run duplicate detection over all records before applying the display filter.
-        return record.scope.scope is SessionScopeV1.USER_HOME or record.header.metadata.get("cwd") == str(record.scope.cwd)
+        return record.scope.scope is SessionScopeV1.USER_HOME or self._belongs_to_workspace(record)
 
     def _validate_open_record(self, record: RecordT) -> None:
         if not self._record_available(record):
@@ -1991,7 +1997,7 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
 
     registry: HostWorkspaceRegistryPort
     _catalogs: dict[Path, WorkspaceCatalogT]
-    _logical_catalogs: dict[str, Path]
+    _logical_catalogs: dict[str, WorkspaceCatalogT]
     _root: Path
     _state: Path
     _loaded: bool
@@ -2109,7 +2115,7 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
         workspace = next(
             (
                 item for item in self.registry.workspaces()
-                if item.id == scope.workspace_id or scope.cwd in item.legacy_origins
+                if item.id == scope.workspace_id or (scope.workspace_id is None and scope.cwd in item.legacy_origins)
             ),
             None,
         )
@@ -2174,12 +2180,15 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
         self._loaded = True
 
     async def _logical_catalog(self, workspace: Workspace) -> WorkspaceCatalogT:
-        path = self._logical_catalogs.get(workspace.id)
-        if path is None:
-            path = await settled_io(self.registry.session_context, workspace.id)
-            self._catalogs[path] = self._create_catalog(path, workspace.id)
-            self._logical_catalogs[workspace.id] = path
-        return self._catalogs[path]
+        if workspace.id not in self._logical_catalogs:
+            anchor = await settled_io(self.registry.session_context, workspace.id)
+            if workspace.id not in self._logical_catalogs:
+                self._logical_catalogs[workspace.id] = self._create_catalog(anchor, workspace.id)
+        return self._logical_catalogs[workspace.id]
+
+    @property
+    def _all_catalogs(self) -> tuple[WorkspaceCatalogT, ...]:
+        return (*self._catalogs.values(), *self._logical_catalogs.values())
 
     def _workspace_mux_name(self, workspace: Workspace) -> str:
         if workspace.default:
@@ -2188,8 +2197,11 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
             return project_mux_name(str(workspace.legacy_origins[0]))
         return f"ws-{workspace.id}"
 
-    async def _logical_info(self, item: Workspace) -> WorkspaceInfoV1:
-        scope = (await self._logical_catalog(item)).scopes[0]
+    async def _logical_info(
+        self, item: Workspace, scope: CanonicalTranscriptScope | None = None,
+    ) -> WorkspaceInfoV1:
+        if scope is None:
+            scope = (await self._logical_catalog(item)).scopes[0]
         links = []
         for link in item.paths:
             status = await settled_io(self.registry.path_status, link)
@@ -2266,8 +2278,7 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
             await settled_io(self.registry.delete_workspace, workspace_id)
             # Keep ownership until close settles, including shutdown retry.
             await catalog.close()
-            path = self._logical_catalogs.pop(workspace_id)
-            self._catalogs.pop(path)
+            self._logical_catalogs.pop(workspace_id)
             return WorkspaceResultV1(())
         if action == "delete-workspace-with-history":
             catalogs = await self._owned_workspace_catalogs(item)
@@ -2277,7 +2288,7 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
                 await settled_io(self.registry.delete_workspace, workspace_id, history_deleted=True)
             except Exception as error:
                 raise AppServiceError(AppErrorCodeV1.CLEANUP_INCOMPLETE) from error
-            self._catalogs.pop(self._logical_catalogs.pop(workspace_id))
+            self._logical_catalogs.pop(workspace_id)
             for origin in item.legacy_origins:
                 self._catalogs.pop(origin)
             return WorkspaceResultV1(())
@@ -2329,15 +2340,30 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
         except (OSError, ValueError):
             raise AppServiceError(AppErrorCodeV1.NOT_FOUND) from None
 
-    async def _registered_workspace_for_read(self, path: str) -> tuple[Path, WorkspaceCatalogT]:
+    async def _registered_workspace_for_read(self, path: str) -> tuple[Path, WorkspaceCatalogT, Workspace | None]:
         root = await self._select_workspace_for_read(path)
-        catalog = self._catalogs.get(root)
-        if catalog is None:
-            raise AppServiceError(AppErrorCodeV1.NOT_FOUND)
-        return root, catalog
+        catalog, owner = await self._catalog_for_path(root)
+        return root, catalog, owner
+
+    async def _catalog_for_path(
+        self, root: Path, *, registered: bool = False,
+    ) -> tuple[WorkspaceCatalogT, Workspace | None]:
+        matches = [
+            item for item in await settled_io(self.registry.workspaces)
+            if any(link.path == root for link in item.paths)
+        ]
+        if len(matches) > 1:
+            raise AppServiceError(AppErrorCodeV1.REVISION_CONFLICT)
+        if matches:
+            owner = matches[0]
+            catalog = self._add(root) if root in owner.legacy_origins else await self._logical_catalog(owner)
+            return catalog, owner
+        if registered or root in self._catalogs:
+            return self._add(root), None
+        raise AppServiceError(AppErrorCodeV1.NOT_FOUND)
 
     async def _preview_workspace(self, path: str, request: WorkspacePreviewRequestV1) -> WorkspaceResultV1:
-        root, catalog = await self._registered_workspace_for_read(path)
+        root, catalog, _ = await self._registered_workspace_for_read(path)
         if root != Path(path):
             raise AppServiceError(AppErrorCodeV1.PERMISSION_DENIED)
         return await self._read_workspace_preview(root, catalog, request)
@@ -2381,35 +2407,22 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
         if request.preview is not None and request.path is not None:
             return await self._preview_workspace(request.path, request.preview)
         if request.action == "inspect":
-            path, catalog = await self._registered_workspace_for_read(cast(str, request.path))
+            path, catalog, _ = await self._registered_workspace_for_read(cast(str, request.path))
             if self.registry.is_temporary(path):
                 raise AppServiceError(AppErrorCodeV1.NOT_FOUND)
             return await self._inspect_workspace_result(path, catalog, request.session_id)
 
         if request.action == "open" and request.path is not None:
-            selected = await settled_io(self.registry.select, request.path)
-            matches = [
-                item for item in await settled_io(self.registry.workspaces)
-                if any(link.path == selected for link in item.paths)
-            ]
-            if len(matches) > 1:
-                raise AppServiceError(AppErrorCodeV1.REVISION_CONFLICT)
-            if matches and selected not in matches[0].legacy_origins:
-                return WorkspaceResultV1((await self._logical_info(matches[0]),))
-            scope = self._add(selected).scopes[0]
+            selected, catalog, owner = await self._registered_workspace_for_read(request.path)
+            scope = catalog.scopes[0]
+            if owner is not None:
+                return WorkspaceResultV1((await self._logical_info(owner, scope),))
             return WorkspaceResultV1((_workspace_info(selected, scope),))
-        if request.action == "unregister" and request.path is not None:
-            registered = self._catalogs.get(Path(request.path))
-            if registered is not None and any(
-                self._retained_transcript_root(scope.session_dir) for scope in registered.scopes
-            ):
-                raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         entries = await self._workspace_entries(request)
         return WorkspaceResultV1(
             tuple(
                 _workspace_info(path, catalog.scopes[0])
                 for path, catalog in entries
-                if catalog.scopes[0].workspace_id is None
             )
         )
 
@@ -2420,34 +2433,60 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
     async def _workspace_entries(self, request):
         if request.action == "register":
             await self.register(request.path)
-        elif request.action == "create":
+        if request.action == "create":
             path = await self._create_workspace(request.path)
-            return ((path, self._add(path)),)
-        elif request.action == "unregister":
+            catalog, _ = await self._catalog_for_path(path, registered=True)
+            return ((path, catalog),)
+        if request.action == "unregister":
             path = Path(request.path)
             catalog = self._catalogs.get(path)
+            records = await settled_io(self.registry.workspaces)
+            item = next((record for record in records if path in record.legacy_origins), None)
+            legacy_history = catalog is not None and any(
+                self._retained_transcript_root(scope.session_dir) for scope in catalog.scopes
+            )
+            logical_history = item is not None and not item.default and self._retained_logical_store(item.id)
+            if legacy_history or logical_history:
+                raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+            try:
+                await settled_io(self.registry.unregister, request.path)
+            except ValueError as error:
+                raise AppServiceError(AppErrorCodeV1.REVISION_CONFLICT) from error
             if catalog is not None:
                 await catalog.close()
-            await asyncio.to_thread(self.registry.unregister, request.path)
-            self._catalogs.pop(path, None)
-        entries = self._catalogs.items()
-        if request.action == "projects":
-            entries = (
-                (root, catalog)
-                for root, catalog in entries
-                if not self.registry.is_temporary(root)
-            )
-        return entries
+                self._catalogs.pop(path)
+            if item is not None and not item.default and item.id in self._logical_catalogs:
+                await self._logical_catalogs[item.id].close()
+                self._logical_catalogs.pop(item.id)
+        workspaces = await settled_io(self.registry.workspaces)
+        # Historical origins remain available for reopening Sessions, even after
+        # their directories stop identifying an active workspace for legacy clients.
+        entries = dict(self._catalogs)
+        owners: dict[Path, list[Workspace]] = {}
+        for item in workspaces:
+            if not item.default:
+                for origin in item.legacy_origins:
+                    entries.pop(origin, None)
+            for link in item.paths:
+                owners.setdefault(link.path, []).append(item)
+        for path, matches in owners.items():
+            if len(matches) == 1:
+                item = matches[0]
+                entries[path] = self._add(path) if path in item.legacy_origins else await self._logical_catalog(item)
+        return tuple(
+            (root, catalog) for root, catalog in entries.items()
+            if request.action != "projects" or not self.registry.is_temporary(root)
+        )
 
     @property
     def scopes(self):
-        return tuple(catalog.scopes[0] for catalog in self._catalogs.values())
+        return tuple(catalog.scopes[0] for catalog in self._all_catalogs)
 
     @property
     def pending_sessions(self):
         return tuple(
             session
-            for catalog in self._catalogs.values()
+            for catalog in self._all_catalogs
             for session in catalog.pending_sessions
         )
 
@@ -2470,13 +2509,18 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
             raise AppServiceError(code) from exc
 
     async def register(self, value: str) -> Path:
-        path = await asyncio.to_thread(self.registry.register, value)
-        self._add(path)
+        try:
+            path = await settled_io(self.registry.register, value)
+        except ValueError as error:
+            if str(error) in {"workspace_path_ambiguous", "workspace_changed_since_registration"}:
+                raise AppServiceError(AppErrorCodeV1.REVISION_CONFLICT) from error
+            raise
+        await self._catalog_for_path(path, registered=True)
         return path
 
     async def select(self, value: str):
-        path = await asyncio.to_thread(self.registry.select, value)
-        return self._add(path).scopes[0]
+        _, catalog, _ = await self._registered_workspace_for_read(value)
+        return catalog.scopes[0]
 
     def _for_create(self, request):
         return self._find(lambda scope: scope.fingerprint == request.creator_scope_id)
@@ -2486,7 +2530,7 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
 
     def _find(self, matches):
         if not self._closed:
-            for catalog in self._catalogs.values():
+            for catalog in self._all_catalogs:
                 if any(matches(scope) for scope in catalog.scopes):
                     return catalog
         raise ValueError("workspace_not_registered")
@@ -2510,7 +2554,7 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
 
     async def list_identities(self, scopes, *, limit):
         result = []
-        for catalog in self._catalogs.values():
+        for catalog in self._all_catalogs:
             result.extend(await catalog.list_identities(scopes, limit=limit))
             if len(result) > limit:
                 raise ValueError("session_catalog_limit")
@@ -2528,13 +2572,13 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
 
     def fence(self) -> None:
         self._closed = True
-        for catalog in self._catalogs.values():
+        for catalog in self._all_catalogs:
             catalog.fence()
 
     async def close(self) -> None:
         self.fence()
         results = await asyncio.gather(
-            *(c.close() for c in self._catalogs.values()), return_exceptions=True
+            *(c.close() for c in self._all_catalogs), return_exceptions=True
         )
         failures = [result for result in results if isinstance(result, BaseException)]
         if failures:

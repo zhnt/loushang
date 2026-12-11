@@ -229,3 +229,53 @@ def test_windows_catalog_unregister_preserves_existing_session_directories(windo
             await catalog.close()
 
     asyncio.run(scenario())
+
+
+def test_path_clients_resolve_current_logical_workspace_after_rebinding(standalone_workspace):
+    from loushang.apphost.managed.workspaces import WorkspaceRegistry
+    from loushang.appserver.protocol import WorkspaceRequestV1
+    from loushang.appserver.protocol.workspace_preview import WorkspacePreviewRequestV1
+    from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
+
+    async def scenario():
+        root = standalone_workspace
+        project = root / "replacement"
+        project.mkdir()
+        (project / "README.md").write_text("new location", encoding="utf-8")
+        catalog = CodingWorkspaceCatalog(WorkspaceRegistry(root / "registry"), root / "sessions", root / "stores")
+        await catalog.load()
+        try:
+            old = root / "original"
+            old.mkdir()
+            created, = (await catalog.workspace(WorkspaceRequestV1(
+                "create-workspace", name="A", alias="main", path=str(old),
+            ))).workspaces
+            wid = created.workspace["id"]
+            await catalog.workspace(WorkspaceRequestV1(
+                "update-path", workspace_id=wid, alias="main", path=str(project),
+                path_id=created.workspace["defaultPathId"],
+            ))
+            with pytest.raises(AppServiceError) as retired:
+                await catalog.workspace(WorkspaceRequestV1("open", str(old)))
+            assert retired.value.code == AppErrorCodeV1.NOT_FOUND
+            preview = WorkspacePreviewRequestV1("README.md", "", created.scope_fingerprint)
+            registered, = (await catalog.workspace(WorkspaceRequestV1("register", str(project)))).workspaces
+            assert registered.path == str(project) and registered.scope_fingerprint == created.scope_fingerprint
+            projects = (await catalog.workspace(WorkspaceRequestV1("projects"))).workspaces
+            assert [(item.path, item.scope_fingerprint) for item in projects] == [(str(project), created.scope_fingerprint)]
+            opened, = (await catalog.workspace(WorkspaceRequestV1("open", str(project)))).workspaces
+            assert opened.workspace["id"] == wid
+            result, = (await catalog.workspace(WorkspaceRequestV1("preview", str(project), preview=preview))).workspaces
+            assert result.preview.text == "new location"
+            assert (await catalog.select(str(project))).fingerprint == created.scope_fingerprint
+            inspected, = (await catalog.workspace(WorkspaceRequestV1("inspect", str(project)))).workspaces
+            assert inspected.scope_fingerprint == created.scope_fingerprint
+            await catalog.workspace(WorkspaceRequestV1("create-workspace", name="B", alias="main", path=str(project)))
+            assert not (await catalog.workspace(WorkspaceRequestV1("projects"))).workspaces
+            with pytest.raises(AppServiceError) as conflict:
+                await catalog.workspace(WorkspaceRequestV1("inspect", str(project)))
+            assert conflict.value.code == AppErrorCodeV1.REVISION_CONFLICT
+        finally:
+            await catalog.close()
+
+    asyncio.run(scenario())
