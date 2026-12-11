@@ -34,9 +34,7 @@ def _stream_logs(**streams):
 
 
 def run_command(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
-    from . import _installed_web
-
     return run_installed_local_mux_service(
         parser, args, command_name="loushang-mux",
-        load_control=_load_control, find_web=_installed_web.executable, stream_logs=_stream_logs,
+        load_control=_load_control, stream_logs=_stream_logs,
     )
