@@ -3621,7 +3621,7 @@ class CapabilityWorkspacePlanPolicy(
     ) -> _WorkspaceRequestT:
         bind_instances = getattr(request.approval_owner, "bind_selected_instances", None)
         if callable(bind_instances):
-            return self.make_request(
+            return cast(Callable[..., _WorkspaceRequestT], self.make_request)(
                 approval_owner=bind_instances(
                     selected_plugin_ids=frozenset(seed.plan.selected_plugin_ids),
                     instance_revision_refs=seed.plan.context.instance_revisions_by_plugin(),
