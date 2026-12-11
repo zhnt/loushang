@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import ClassVar, Protocol
+from typing import ClassVar
 
 from loushang.coding.arch._provider_api import (
     CODING_ARCH_TOOL_RUNTIME_REQUIREMENT,
@@ -17,16 +17,11 @@ from loushang.coding.arch.tool import (
 from loushang.harness.session.tool_owner_binding import (
     DeferredToolRegistrationSlot,
     ReservedToolPackDisposalError,
-    SessionToolRegistrationPort,
     _ReservedToolPackOwner,
 )
 from loushang.harness.tools.core import ToolDefinition
 
 _TOOL_NAMES = (INSPECT_IMPORT_GRAPH_TOOL_NAME,)
-
-
-class CodingArchToolRegistrationPort(SessionToolRegistrationPort, Protocol):
-    """Product-compatible name for the shared narrow registration port."""
 
 
 @dataclass(slots=True)
@@ -62,6 +57,5 @@ class CodingArchToolOwner(_ReservedToolPackOwner[CodingArchToolRuntimePort]):
 __all__ = [
     "CodingArchToolOwner",
     "CodingArchToolOwnerError",
-    "CodingArchToolRegistrationPort",
     "CodingArchToolRegistrationSlot",
 ]

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import ClassVar, Protocol
+from typing import ClassVar
 
 from loushang.coding.lsp._provider_api import (
     CODING_LSP_TOOL_RUNTIME_REQUIREMENT,
@@ -19,16 +19,11 @@ from loushang.coding.lsp.tools import (
 from loushang.harness.session.tool_owner_binding import (
     DeferredToolRegistrationSlot,
     ReservedToolPackDisposalError,
-    SessionToolRegistrationPort,
     _ReservedToolPackOwner,
 )
 from loushang.harness.tools.core import ToolDefinition
 
 _TOOL_NAMES = (DOCUMENT_OUTLINE_TOOL_NAME, INSPECT_SYMBOL_TOOL_NAME)
-
-
-class CodingLspToolRegistrationPort(SessionToolRegistrationPort, Protocol):
-    """Product-compatible name for the shared narrow registration port."""
 
 
 @dataclass(slots=True)
@@ -69,6 +64,5 @@ class CodingLspToolOwner(_ReservedToolPackOwner[InspectSymbolRuntime]):
 __all__ = [
     "CodingLspToolOwner",
     "CodingLspToolOwnerError",
-    "CodingLspToolRegistrationPort",
     "CodingLspToolRegistrationSlot",
 ]
