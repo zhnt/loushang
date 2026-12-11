@@ -9,9 +9,11 @@ from types import SimpleNamespace
 
 from loushang.ai.model import Capabilities, Model
 from loushang.coding.cli.__main__ import run_cli
-from loushang.coding.cli.application import _CODING_FENCED_CLI_ROUTES
+from loushang.coding.cli.application import (
+    _CODING_FENCED_CLI_ROUTES,
+    run_coding_lsp_command,
+)
 from loushang.coding.cli.args import parse_args
-from loushang.coding.cli.lsp import run_coding_lsp_command
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
 from loushang.coding.control import ControlConfig, SettingsManager
 from loushang.coding.lsp import (

@@ -1503,7 +1503,7 @@ def test_reusable_product_bindings_use_existing_shared_owners() -> None:
 
 def test_multiagent_recipe_cli_contract_and_projection_are_harness_owned() -> None:
     shared_cli = Path("src/loushang/harness/cli/multiagent.py")
-    coding_cli = Path("src/loushang/coding/cli/multiagent.py")
+    coding_cli = Path("src/loushang/coding/cli/application.py")
     shared_source = shared_cli.read_text(encoding="utf-8")
     coding_source = coding_cli.read_text(encoding="utf-8")
 
@@ -1540,7 +1540,7 @@ def test_plain_services_and_work_bindings_remove_coding_duplication() -> None:
     work_session = Path("src/loushang/harnesswork/integrations/session.py").read_text(
         encoding="utf-8"
     )
-    coding_prompt = Path('src/loushang/coding/cli/prompt.py').read_text(
+    coding_prompt = Path('src/loushang/coding/cli/application.py').read_text(
         encoding="utf-8"
     )
 

@@ -1901,7 +1901,7 @@ Linux 运行中以替换平台标志覆盖 macOS 和 Windows 分支，该证据�
 HarnessWork 现在为普通 Prompt 和固定 MethodPlan 绑定终端执行与 Work 提交，
 并从原参数组装首条输入的附件和 Work 元数据。两条入口共用渲染器、模型准备
 及清理回调的装配。Coding 继续提供原渲染器、模型准入和 Work Profile。
-[Coding Prompt 入口](../../../../src/loushang/coding/cli/prompt.py)
+[Coding Prompt 入口](../../../../src/loushang/coding/cli/application.py)
 [HarnessWork 提交与终端绑定](../../../../src/loushang/harnesswork/integrations/session.py)
 
 相对 `87b597634`，候选 `7ba0d6fe5` 中 Coding 减 72 行，HarnessWork 增

@@ -191,8 +191,8 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [cli/lmux.py](../../../../src/loushang/coding/cli/lmux.py) | C11 | 116 | M | C11 CLI | cfdba2301a17 | 137 | 9249a2f70008 |
 | [cli/lmux_command.py](../../../../src/loushang/coding/cli/lmux_command.py) | C11 | 811 | M | A205完整run/close/probe/native寿命归原AppHost；保准入/选择/输出/UI/原Runner桥 | 90fe9fa9ddde | 682 | 5bb7b64698d5 |
 | `cli/lmux_stop_all.py` | C11 | 125 | M | C11 CLI | 6a8803894cd7 | 34 | 35c0b12cb94d |
-| [cli/lsp.py](../../../../src/loushang/coding/cli/lsp.py) | C11 | 195 | M | C11 CLI | 33f4858fe709 | 195 | 33f4858fe709 |
-| [cli/multiagent.py](../../../../src/loushang/coding/cli/multiagent.py) | C11 | 295 | M | C11 CLI | 234f559b7d09 | 295 | 234f559b7d09 |
+| [cli/lsp.py](../../../../src/loushang/coding/cli/application.py) | C11 | 195 | M | C11 CLI | 33f4858fe709 | 195 | 33f4858fe709 |
+| [cli/multiagent.py](../../../../src/loushang/coding/cli/application.py) | C11 | 295 | M | C11 CLI | 234f559b7d09 | 295 | 234f559b7d09 |
 | [cli/multiagent_scripted.py](../../../../src/loushang/harness/cli/_multiagent_scripted.py) | C11 | 148 | M | C11 CLI | 7b8d699abde1 | 148 | 7b8d699abde1 |
 | [cli/mux.py](../../../../src/loushang/coding/cli/mux.py) | C11 | 258 | M | C11 CLI | e3e2a04252c2 | 277 | 35b741d76572 |
 | [cli/package_cutover.py](../../../../src/loushang/coding/cli/package_cutover.py) | C11 | 976 | M | A158四条review准备/重开去重；保原CLI语法、准入及排除路线 | 5f42a0f9e1ad | 917 | 66c448193246 |
@@ -204,7 +204,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [cli/profile.py](../../../../src/loushang/coding/cli/profile.py) | C11 | 248 | M | C11 CLI | f05b8d2e1e2e | 248 | f05b8d2e1e2e |
 | [cli/screen_startup.py](../../../../src/loushang/coding/cli/screen_startup.py) | C11 | 221 | M | C11 CLI | 4cc56d5f3535 | 221 | 4cc56d5f3535 |
 | [cli/startup_route.py](../../../../src/loushang/coding/cli/startup_route.py) | C11 | 98 | M | C11 CLI | 5e25af44d94c | 98 | 5e25af44d94c |
-| [cli/workspace.py](../../../../src/loushang/coding/cli/workspace.py) | C11 | 223 | M | C11 CLI | 556e0e0687b0 | 223 | 556e0e0687b0 |
+| [cli/workspace.py](../../../../src/loushang/coding/cli/application.py) | C11 | 223 | M | C11 CLI | 556e0e0687b0 | 223 | 556e0e0687b0 |
 | [compaction/__init__.py](../../../../src/loushang/coding/compaction/__init__.py) | C19 | 7 | R/K | C19 压缩 profile/适配 | 43cc3ac4596a | 7 | 43cc3ac4596a |
 | [compaction/adapter.py](../../../../src/loushang/coding/compaction/profiles.py) | C19 | 139 | R/K | C19 压缩 profile/适配 | 1833247b5ad2 | 139 | 1833247b5ad2 |
 | `compaction/evaluation.py` | C19 | 28 | R/K | C19 压缩 profile/适配 | 58bf56e8ae92 | 28 | 58bf56e8ae92 |
@@ -481,7 +481,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [prompt/__init__.py](../../../../src/loushang/coding/prompt/__init__.py) | C21 | 19 | R/K | C21 Prompt 内容/默认绑定 | a1205432aef0 | 19 | a1205432aef0 |
 | [prompt/assembler.py](../../../../src/loushang/coding/prompt/assembler.py) | C21 | 65 | R/K | C21 Prompt 内容/默认绑定 | 659058cc4ba2 | 65 | 659058cc4ba2 |
 | [prompt/defaults.py](../../../../src/loushang/coding/prompt/defaults.py) | C21 | 48 | K | C21 Prompt 内容/默认绑定 | c4ea960b96dd | 48 | c4ea960b96dd |
-| [prompt_command.py](../../../../src/loushang/coding/cli/prompt.py) | C06 | 144 | R/M | C06 其余根目录入口与策略 | eca032531306 | 144 | eca032531306 |
+| [prompt_command.py](../../../../src/loushang/coding/cli/application.py) | C06 | 144 | R/M | C06 其余根目录入口与策略 | eca032531306 | 144 | eca032531306 |
 | [resource_runtime.py](../../../../src/loushang/coding/resources/runtime.py) | C01 | 128 | M | C01 启动、Plugin 与资源装配 | c98093bf4b71 | 128 | c98093bf4b71 |
 | [resources/__init__.py](../../../../src/loushang/coding/resources/__init__.py) | C28 | 1 | K | C28 资源命名空间 | aaee7bc72cf4 | 1 | aaee7bc72cf4 |
 | [resources/extensions/__init__.py](../../../../src/loushang/coding/resources/extensions/__init__.py) | C28 | 1 | K | C28 资源命名空间 | 1a2fce02df38 | 1 | 1a2fce02df38 |

@@ -502,7 +502,7 @@ def test_plain_prompt_host_owns_only_neutral_turn_lifecycle() -> None:
     agent_binding = Path(
         "src/loushang/harnesstui/conversation/agent_binding.py"
     ).read_text(encoding="utf-8")
-    coding = Path("src/loushang/coding/cli/prompt.py").read_text(encoding="utf-8")
+    coding = Path("src/loushang/coding/cli/application.py").read_text(encoding="utf-8")
     work = Path("src/loushang/harnesswork/integrations/session.py").read_text(encoding="utf-8")
 
     for token in ("loushang.coding", "ensure_usable_session_model"):

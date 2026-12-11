@@ -57,7 +57,7 @@ Tab、跨 Product Mux、读写多控制器或自动重放工具调用。macOS/Wi
 | Hosted screen 复用共享会话组件，但未注入 transcript theme | `src/loushang/harnesstui/mux/_shell_screen.py`、`src/loushang/tui/transcript.py` | 当前助手消息走纯文本回退，不能声称已与普通 TUI Markdown 等价 |
 | 前台客户端拥有子进程 | `src/loushang/coding/cli/hosted_client.py` | 不可把 A0.5 改名为 daemon 并忽略 close |
 | 纯路径根解析 | `src/loushang/foundation/platform_paths.py` | 一次解析后注入，不让叶子重新读 home/cwd/env |
-| 普通 Coding 默认全局会话根、cwd 筛选 | `src/loushang/coding/cli/multiagent.py`、Machine-Local Storage | `.loushang/sessions` 是兼容发现，不重新作为默认写根 |
+| 普通 Coding 默认全局会话根、cwd 筛选 | `src/loushang/coding/cli/application.py`、Machine-Local Storage | `.loushang/sessions` 是兼容发现，不重新作为默认写根 |
 | G16 launch 要求 application/cwd/home 三个根互异且不嵌套 | `src/loushang/coding/hosted_bootstrap.py` | 不能把同一默认会话根直接填两遍；必须先设计 scope/catalog 适配 |
 | Hosting 通用服务控制仍是候选，M0 已接受有限 Linux managed Target | [Hosted Application Support Boundary](../hosting/key-designs/hosted-application-support-boundary.md) | Linux 自动后台仍待实现与验收，不能把合同准入当作已实现 |
 
