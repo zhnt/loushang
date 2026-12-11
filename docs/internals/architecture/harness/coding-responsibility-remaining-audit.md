@@ -197,6 +197,12 @@ Agent Product Runtime，Hosted 的选模、批准、附着和发布在 AppHost �
 证据五段投影，`read_sdk` 与 `support_status` 的文件级循环退出。16 项通过，
 Coding 和全仓生产 Python 各净减 3 行，Coding 归属为 13,112 行。
 
+开发提交 `04ef71a36` 退出仅供测试的快捷键转发，三项原策略断言通过。
+`947e3646b` 将持久历史性能示例接到 [HarnessTUI 原加载器](../../../../src/loushang/harnesstui/conversation/agent_binding.py)，
+示例继续传入 Coding SessionManager，并已现场读取真实持久 Transcript。
+两条私有路径由原 UI 模块清单核对退役。两个改动合计净减 48 行生产 Python，
+Coding 归属为 13,064 行。
+
 ## Package 预览证据与 Git 工作区交接
 
 Plugin 管理预览和 Worker 状态使用 Package 原有只读 Epoch 所有者生成的同一候选
