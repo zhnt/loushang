@@ -227,15 +227,40 @@ class _SelectCutoverAction(Action):
         setattr(namespace, self.dest, (action, kind, values))
 
 
+def run_coding_package_cutover_operator(
+    argv: Sequence[str] | None, *,
+    admit_windows_candidate: bool,
+    load_operations: Callable[[], PackageCutoverOperations[
+        CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _CutoverSessionT,
+    ]],
+) -> int:
+    """Keep read-only backup status independent of Product startup."""
+    from loushang.harness.package_product._coding_cutover_backup import (
+        inspect_coding_package_cutover_backup,
+    )
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_coding_plugin_lifecycle_state_layout,
+    )
+
+    return run_package_cutover_operator(
+        argv, program="loushang-package-cutover", label="Coding",
+        admit_windows_candidate=admit_windows_candidate,
+        windows_review_kinds=frozenset({"builtin"}),
+        inspect_backup=lambda workspace: inspect_coding_package_cutover_backup(
+            resolve_coding_plugin_lifecycle_state_layout(workspace),
+        ),
+        load_operations=load_operations,
+    )
+
+
 def run_package_cutover_operator(
     argv: Sequence[str] | None,
     *,
     program: str,
     label: str,
-    resolve_layout: Callable[[Path], _CutoverLayoutT],
     admit_windows_candidate: bool,
     windows_review_kinds: frozenset[str],
-    inspect_backup: Callable[[_CutoverLayoutT], _CutoverReview],
+    inspect_backup: Callable[[Path], _CutoverReview],
     load_operations: Callable[
         [], PackageCutoverOperations[_CutoverLayoutT, _CutoverSnapshotT, _CutoverSessionT]
     ],
@@ -297,11 +322,11 @@ def run_package_cutover_operator(
     )
 
     def execute(workspace: Path) -> dict[str, object] | int:
-        layout = resolve_layout(workspace)
         if action == "backup":
-            return write_package_operator_result(inspect_backup(layout).to_dict())
+            return write_package_operator_result(inspect_backup(workspace).to_dict())
         ops = load_operations()
         bootstrap = ops.bootstrap
+        layout = bootstrap.resolve_layout(workspace)
         runtime_version = bootstrap.read_installed_version
         epoch = bootstrap.cutover.resolve_epoch(layout)
         windows = os.name == "nt"

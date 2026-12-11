@@ -7374,7 +7374,7 @@ def test_windows_coding_first_b_captures_real_fresh_workspace(
         product.close()
     assert inspect_coding_package_cutover_backup(lifecycle).status == "retained"
     with patch(
-        "loushang.coding.cli.package_cutover.resolve_coding_plugin_lifecycle_state_layout",
+        "loushang.harness.package_product._coding_package_layout.resolve_coding_plugin_lifecycle_state_layout",
         return_value=lifecycle,
     ):
         assert cutover_cli_main(("--workspace", str(workspace), "--backup-status")) == 0
@@ -7542,7 +7542,7 @@ def test_windows_coding_first_b_reviews_frozen_builtin_desired_state(
     desired_before = desired_path.read_bytes()
     with (
         patch(
-            "loushang.coding.cli.package_cutover.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -7741,7 +7741,7 @@ def test_windows_builtin_candidate_cli_prepares_reviews_and_adopts(
     )
     with (
         patch(
-            "loushang.coding.cli.package_cutover.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -8453,7 +8453,7 @@ def test_windows_fresh_candidate_refuses_pre_b_without_writing(
 
     with (
         patch(
-            "loushang.coding.cli.package_cutover.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -8488,7 +8488,7 @@ def test_windows_coding_fresh_candidate_cli_fences_bootstraps_and_replays(
     )
     with (
         patch(
-            "loushang.coding.cli.package_cutover.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -8584,7 +8584,7 @@ def test_windows_fresh_candidate_replay_refuses_old_desired_snapshot(
     assert cutover.attempt.result.disposition == "fenced"
     with (
         patch(
-            "loushang.coding.cli.package_cutover.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -8840,7 +8840,7 @@ def test_windows_coding_write_cli_refuses_before_first_fence(
     epoch = resolve_coding_package_epoch_layout(lifecycle)
 
     with patch(
-        "loushang.coding.cli.package_cutover.resolve_coding_plugin_lifecycle_state_layout",
+        "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
         return_value=lifecycle,
     ):
         assert cutover_cli_main(("--workspace", str(workspace))) == 1
