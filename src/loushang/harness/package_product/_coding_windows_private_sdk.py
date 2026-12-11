@@ -97,13 +97,14 @@ class CodingWindowsArchBackupCandidateClientV1(
         runtime_version: str | None,
         runtime_protocol_epoch: int,
         installed_version: Callable[[], str],
+        resolve_layout: Callable[[Path], CodingPluginLifecycleStateLayout],
         source_catalogs: FencedProductSourceCatalogs[CodingPluginLifecycleStateLayout, Any, Any],
         open_application: Callable[..., FencedOrdinaryProductApplication],
     ) -> Self:
         """Pin the original workspace before checking its native Product contract."""
         return open_workspace_product_client(
             workspace, layout=layout,
-            resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
+            resolve_layout=resolve_layout,
             make_client=lambda root, resolved, identity: cls(
                 root, resolved, identity, runtime_version or installed_version(), runtime_protocol_epoch,
                 _source_catalogs=source_catalogs, _open_application=open_application,

@@ -157,12 +157,14 @@ def _bind_coding_package_management_clients(
     backup = partial(
         CodingArchPrivateDataBackupClientV1.open_workspace,
         open_application=bootstrap.open_installed_application,
+        resolve_layout=bootstrap.resolve_layout,
     )
     windows_backup = partial(
         CodingWindowsArchBackupCandidateClientV1.open_workspace,
         layout=None, runtime_version=None,
         runtime_protocol_epoch=bootstrap.runtime_protocol_epoch,
         installed_version=bootstrap.read_installed_version,
+        resolve_layout=bootstrap.resolve_layout,
         source_catalogs=bootstrap.source_catalogs,
         open_application=bootstrap.open_application,
     )
