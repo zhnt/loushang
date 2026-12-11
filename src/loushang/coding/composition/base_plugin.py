@@ -115,9 +115,6 @@ class CodingBasePluginAssembly(_PreparedBasePluginComposition[CodingPluginManage
     management_lease: CodingPluginSessionLease | None = field(default=None, repr=False)
     _cleanup_label = "Coding base"
 
-    def evaluate_management_change(self) -> CodingPluginManagementChange | None:
-        return super(CodingBasePluginAssembly, self).evaluate_management_change()
-
 
 CodingBasePluginAssembly.__annotations__ = {
     **_PreparedBasePluginComposition.__annotations__, **CodingBasePluginAssembly.__annotations__,

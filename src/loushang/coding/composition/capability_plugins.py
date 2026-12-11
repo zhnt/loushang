@@ -63,7 +63,6 @@ from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
 )
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     CodingPluginLifecycle,
-    CodingPluginManagementChange,
     CodingPluginSessionLease,
 )
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
@@ -71,9 +70,6 @@ from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
 )
 from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
     _PublishedCapabilityComposition,
-)
-from loushang.harness.session.plugin_lifecycle._session_lease import (
-    read_plugin_management_changes,
 )
 from loushang.harness.session.product_composition_assembly import (
     CapabilityWorkspacePlanPolicy,
@@ -217,26 +213,12 @@ def create_coding_capability_plugin_composition_request(
 
 
 @dataclass(slots=True)
-class CodingCapabilityPluginCompositionAssembly(_PublishedCapabilityComposition):
+class CodingCapabilityPluginCompositionAssembly(
+    _PublishedCapabilityComposition[CodingCapabilityToolOwner, CodingPluginSessionLease],
+):
     """Approved Product closure awaiting bootstrap and Graph ownership transfer."""
 
     _cleanup_label = "Coding Capability"
-
-    tool_owners: Mapping[str, CodingCapabilityToolOwner] = field(repr=False)
-    management_leases: Mapping[str, CodingPluginSessionLease] = field(
-        default_factory=dict, repr=False
-    )
-
-    def tool_owner_for(self, plugin_id: str) -> CodingCapabilityToolOwner | None:
-        """Return a selected Tool owner without encoding Provider identities."""
-
-        return self.tool_owners.get(plugin_id)
-
-    def evaluate_management_changes(
-        self,
-    ) -> Mapping[str, CodingPluginManagementChange]:
-        return read_plugin_management_changes(self.management_leases)
-
 
 @dataclass(slots=True)
 class CodingCapabilityPluginCompositionPreparation(
@@ -251,10 +233,6 @@ class CodingCapabilityPluginCompositionPreparation(
         default_factory=dict, repr=False
     )
     resume_parents: CodingResumePluginParents | None = field(default=None, repr=False)
-
-    @property
-    def product_composition(self):
-        return super(CodingCapabilityPluginCompositionPreparation, self).product_composition
 
     @property
     def _workspace_policy(self) -> CapabilityWorkspacePolicy[CodingCapabilityPluginCompositionAssembly]:

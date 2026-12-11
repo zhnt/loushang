@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Protocol, Self, TypeVar
+from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, Self, TypeVar
 
 from loushang.harness.session._cleanup import run_cleanup_steps
 
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     )
     from loushang.harness.session.tool_owner_binding import _ReservedToolPackOwner
 
-    from ._session_lease import _PluginSessionLease
+    from ._session_lease import _ManagementChange, _PluginSessionLease
 
 
 class _Closeable(Protocol):
@@ -388,10 +388,12 @@ class _PublishedCompositionCleanup(_CompositionCleanup):
 
 
 _GraphResultT = TypeVar("_GraphResultT")
+_ToolOwnerT = TypeVar("_ToolOwnerT", bound="_ReservedToolPackOwner")
+_PublishedLeaseT = TypeVar("_PublishedLeaseT", bound="_PluginSessionLease")
 
 
 @dataclass
-class _PublishedCapabilityComposition(_PublishedCompositionCleanup):
+class _PublishedCapabilityComposition(_PublishedCompositionCleanup, Generic[_ToolOwnerT, _PublishedLeaseT]):
     """Drive the same management leases for initial and on-demand publication."""
 
     # The concrete dataclass allocates these slots in its historical field order.
@@ -401,14 +403,14 @@ class _PublishedCapabilityComposition(_PublishedCompositionCleanup):
     plugin_assembly: ProductPluginCompositionAssembly
     component_host: CapabilityComponentHost = field(repr=False)
     session_inputs: SessionCapabilityCompositionInputs
-    tool_owners: Mapping[str, _ReservedToolPackOwner] = field(repr=False)
+    tool_owners: Mapping[str, _ToolOwnerT] = field(repr=False)
     provider_owner_authorities: Mapping[str, CapabilityProviderOwnerAuthority] = field(
         repr=False
     )
     tool_owner_authority: OwnerContributionAuthority = field(repr=False)
     scope_id: str
     state_root: Path
-    management_leases: Mapping[str, _PluginSessionLease] = field(
+    management_leases: Mapping[str, _PublishedLeaseT] = field(
         default_factory=dict,
         repr=False,
     )
@@ -422,8 +424,13 @@ class _PublishedCapabilityComposition(_PublishedCompositionCleanup):
     _runtime_retired: bool = field(default=False, init=False, repr=False)
     _closed: bool = field(default=False, init=False, repr=False)
 
-    def tool_owner_for(self, plugin_id: str) -> _ReservedToolPackOwner | None:
+    def tool_owner_for(self, plugin_id: str) -> _ToolOwnerT | None:
         return self.tool_owners.get(plugin_id)
+
+    def evaluate_management_changes(self) -> Mapping[str, _ManagementChange]:
+        from ._session_lease import read_plugin_management_changes
+
+        return read_plugin_management_changes(self.management_leases)
 
     async def prepare_graph_with_evidence(
         self,
