@@ -38,9 +38,6 @@ from loushang.harness.plugin_management.package_product import (
     PackageProductRuntimeReadError,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
-    resolve_installed_product_root,
-)
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
@@ -127,11 +124,6 @@ class ProductSelectedRevisionPolicy:
     external_trust_classes: frozenset[str]
     permits_external_owner: Callable[[str, str], bool]
     external_resource_owners: frozenset[str]
-
-
-def _capability_root(policy: ProductSelectedRevisionPolicy, plugin_id: str) -> Path:
-    module_file, parts = policy.wheels.capability_source_location(plugin_id)
-    return resolve_installed_product_root(module_file, parts)
 
 
 class ProductSelectedRevisionHandle(VerifiedRevisionHandle):
@@ -484,7 +476,7 @@ def _validate_builtin_selection(
     provider = reservations.get(spec.provider_contribution_id)
     tool = reservations.get(spec.tool_contribution_id)
     if (
-        not identity_matches(lambda: _capability_root(policy, plugin_id).name)
+        not identity_matches(lambda: policy.wheels.capability_source_root(plugin_id).name)
         or (
             set(reservations)
             != {spec.provider_contribution_id, spec.tool_contribution_id}
@@ -614,7 +606,7 @@ def _host_distribution_lock(
     try:
         evidence = policy.distribution_resolver().resolve(
             policy.distribution_name,
-            required_paths=(_capability_root(policy, plugin_id) / "definition.py",),
+            required_paths=(policy.wheels.capability_source_root(plugin_id) / "definition.py",),
         )
     except InstalledPythonDistributionEvidenceError as exc:
         raise ValueError(

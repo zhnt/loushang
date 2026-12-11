@@ -456,6 +456,9 @@ class InstalledProductWheelInventory:
     def capability_source_location(self, plugin_id: str) -> tuple[str, tuple[str, ...]]:
         return self.recipe.source_location(self.capabilities[plugin_id])
 
+    def capability_source_root(self, plugin_id: str) -> Path:
+        return self.recipe.source_root(self.capabilities[plugin_id])
+
     def build_base(self) -> bytes:
         return self.files.build_installed_wheel(self.base, recipe=self.recipe)
 
