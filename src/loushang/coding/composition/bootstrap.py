@@ -175,6 +175,7 @@ from loushang.harness.session.bootstrap_construction import (
 )
 from loushang.harness.session.bootstrap_services import (
     OrdinaryAgentProductRuntimeBinding,
+    bind_standard_agent_session_result,
     construct_standard_agent_session_result,
 )
 from loushang.harness.session.composition_evidence import (
@@ -424,43 +425,9 @@ def create_agent_session_from_services(
     )
 
 
-def create_agent_session_result(
-    *,
-    session_manager: SessionManager,
-    model: Model | ModelSelection | None = None,
-    stream_fn: StreamFn | None = None,
-    system_prompt: str | None = None,
-    thinking_level: ThinkingLevel | None = None,
-    tools: list[ToolDefinition] | None = None,
-    tool_registry: WorkspaceToolRegistry | None = None,
-    allowed_tool_names: list[str] | ToolSelection | None = ToolSelection.ALL,
-    active_tool_names: list[str] | None = None,
-    no_tools: NoToolsMode | bool | None = None,
-    composition_set: CodingCompositionSetId | None = None,
-    services: BootstrapServices | None = None,
-    output_capture_factory: ExecCaptureFactory | None = None,
-    agent_factory: AgentFactory = Agent,
-    session_start_event: SessionStartEvent | None = None,
-    package_materializer: PackageMaterializer | None = None,
-    package_product_runtime_factory: PackageProductRuntimeFactoryPort | None = None,
-    worker_candidate_plugin_id: str | None = None,
-    worker_query_turn_tool: bool = False,
-    resource_catalog_source_policy: CodingResourceCatalogSourcePolicy = (
-        CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY
-    ),
-    append_system_prompt: list[str] | tuple[str, ...] | None = None,
-    extension_flag_values: ExtensionFlagValues | None = None,
-    approval_resolver: InteractiveApprovalResolver | None = None,
-    tool_policy_evaluator: PolicyEvaluator | None = None,
-    enable_multiagent: bool = False,
-    lsp_definitions: Iterable[LspServerDefinition] = (),
-    lsp_baseline_environment: Mapping[str, str] | None = None,
-    lsp_read_text: WorkspaceTextReader | None = None,
-) -> CreateAgentSessionResult:
-    return construct_standard_agent_session_result(
-        create_services=create_services,
-        construct=create_agent_session, session_options=locals(),
-    )
+create_agent_session_result = bind_standard_agent_session_result(
+    create_agent_session, create_services=lambda: create_services(),
+)
 
 
 _CODING_AGENT_PRODUCT_CONSTRUCTION = AgentProductConstructionBinding[

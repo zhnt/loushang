@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from functools import partial
+from functools import partial, wraps
+from inspect import signature
 from pathlib import Path
-from typing import TYPE_CHECKING, Generic, Protocol, TypeVar, cast
+from typing import TYPE_CHECKING, Generic, ParamSpec, Protocol, TypeVar, cast
 
 from loushang.agent.types import ThinkingLevel
 from loushang.ai.model.registry import ModelRegistry as AiModelRegistry
@@ -557,6 +558,35 @@ def construct_standard_agent_session_result(
             session_id=session.session_id,
             cwd_bound_services_audit=session.cwd_bound_services_audit,
         )
+
+
+_SessionArguments = ParamSpec("_SessionArguments")
+
+
+def bind_standard_agent_session_result(
+    construct: Callable[_SessionArguments, _OrdinarySessionT],
+    *,
+    create_services: Callable[[], BootstrapServices],
+) -> Callable[
+    _SessionArguments,
+    CreateAgentSessionResult[_OrdinarySessionT, ResourceBundle, DiagnosticRecord, CwdBoundServicesAudit],
+]:
+    """Publish the original Session through its result owner with the same inputs."""
+    result_signature = signature(construct).replace(return_annotation="CreateAgentSessionResult")
+
+    @wraps(construct)
+    def create_result(*args: _SessionArguments.args, **kwargs: _SessionArguments.kwargs):
+        options = result_signature.bind(*args, **kwargs)
+        options.apply_defaults()
+        return construct_standard_agent_session_result(
+            create_services=create_services, construct=construct, session_options=options.arguments,
+        )
+
+    create_result.__name__ = f"{construct.__name__}_result"
+    create_result.__qualname__ = f"{construct.__qualname__}_result"
+    create_result.__annotations__ = {**construct.__annotations__, "return": "CreateAgentSessionResult"}
+    setattr(create_result, "__signature__", result_signature)
+    return create_result
 
 
 __all__ = [
