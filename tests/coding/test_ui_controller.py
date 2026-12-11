@@ -629,16 +629,16 @@ def test_controller_prefers_session_command_display_text_for_status() -> None:
 
 
 def test_controller_dispatches_coding_lsp_session_status_without_model_prompt() -> None:
-    from loushang.coding.lsp.commands import (
-        execute_lsp_session_command,
-        lsp_session_command_descriptor,
-    )
     from loushang.coding.ui.product_binding import build_coding_ui_controller
+    from loushang.harness.session.commands.catalog import (
+        language_server_command_descriptor,
+    )
     from loushang.harnesstui.conversation.intents import PromptIntent
+    from tests.coding.lsp.test_commands import execute_lsp_session_command
 
     class LspCommandSession(_Session):
         def list_commands(self) -> list[object]:
-            return [lsp_session_command_descriptor()]
+            return [language_server_command_descriptor("lsp")]
 
         async def execute_command_async(self, invocation_name: str, args: str) -> object:
             assert invocation_name == "lsp"

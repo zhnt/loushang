@@ -37,6 +37,10 @@ from loushang.coding.composition.runtime_admission import (
     resolve_coding_capability_profile,
 )
 from loushang.coding.composition.sets import CodingCompositionSetPlan
+from loushang.coding.lsp import (
+    _SESSION_COMMAND_NAME,
+    _SESSION_DISABLED_MESSAGE,
+)
 from loushang.coding.lsp._deferred_generation import dormant_lsp_tool_infos
 from loushang.coding.lsp._plugin_tool_owner import (
     CodingLspToolOwner,
@@ -45,10 +49,6 @@ from loushang.coding.lsp._plugin_tool_owner import (
 from loushang.coding.lsp._provider_api import (
     CODING_LSP_SESSION_REQUIREMENT,
     CodingLspSessionCapabilityConsumer,
-)
-from loushang.coding.lsp.commands import (
-    _LSP_DISABLED_MESSAGE,
-    LSP_SESSION_COMMAND_NAME,
 )
 from loushang.coding.package import load_ordinary_worker_preparation
 from loushang.coding.package.product_runtime import CodingProductWorkspaceWitnessV1
@@ -167,8 +167,8 @@ class AgentSession(
     session_manager: SessionManager
     _coding_lsp_plugin_assembly: CodingCapabilityPluginCompositionAssembly | None
     _language_server_plugin_id = "coding.lsp.default"
-    _language_server_command_name = LSP_SESSION_COMMAND_NAME
-    _language_server_disabled_message = _LSP_DISABLED_MESSAGE
+    _language_server_command_name = _SESSION_COMMAND_NAME
+    _language_server_disabled_message = _SESSION_DISABLED_MESSAGE
     _language_server_requirement = CODING_LSP_SESSION_REQUIREMENT
     _read_language_server_access = staticmethod(lambda capture: CodingLspSessionCapabilityConsumer(capture).access)
     _deferred_tool_names = CodingLspToolOwner._tool_names

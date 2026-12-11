@@ -656,12 +656,14 @@ def test_rpc_mode_get_commands_prefers_session_command_descriptors() -> None:
 
 
 def test_rpc_mode_discovers_coding_lsp_session_command() -> None:
-    from loushang.coding.lsp.commands import lsp_session_command_descriptor
     from loushang.harness.host.rpc import RpcHost as RpcMode
+    from loushang.harness.session.commands.catalog import (
+        language_server_command_descriptor,
+    )
 
     class LspCommandSession(FakeSession):
         def list_commands(self):
-            return [lsp_session_command_descriptor()]
+            return [language_server_command_descriptor("lsp")]
 
     session = LspCommandSession(session_id="session-a", cwd="/tmp/project")
     runtime = FakeRuntime(session)
@@ -681,15 +683,15 @@ def test_rpc_mode_discovers_coding_lsp_session_command() -> None:
 
 
 def test_rpc_mode_executes_coding_lsp_session_command() -> None:
-    from loushang.coding.lsp.commands import (
-        execute_lsp_session_command,
-        lsp_session_command_descriptor,
-    )
     from loushang.harness.host.rpc import RpcHost as RpcMode
+    from loushang.harness.session.commands.catalog import (
+        language_server_command_descriptor,
+    )
+    from tests.coding.lsp.test_commands import execute_lsp_session_command
 
     class LspCommandSession(FakeSession):
         def list_commands(self):
-            return [lsp_session_command_descriptor()]
+            return [language_server_command_descriptor("lsp")]
 
         async def execute_command_async(self, invocation_name: str, args: str):
             assert invocation_name == "lsp"
