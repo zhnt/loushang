@@ -76,6 +76,14 @@ def parse_coding_stdio_options(
     )
 
 
+def parse_coding_stdio_launch(
+    argv: Sequence[str] | None = None,
+) -> tuple[CodingHostedLaunchV1, bool]:
+    """Admit the original two-value form without discovery or execution flags."""
+    launch, describe, _, _ = parse_coding_stdio_options(argv, allow_discovery=False)
+    return launch, describe
+
+
 def prepare_coding_hosted_session_roots(launch: CodingHostedLaunchV1) -> None:
     """Prepare owned Session leaves only after an explicit startup is admitted."""
     if type(launch) is not CodingHostedLaunchV1:

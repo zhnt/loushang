@@ -19,15 +19,12 @@ if TYPE_CHECKING:
     from loushang.coding.hosted.continuity import CodingHostedContinuityAttemptV1
 
 
-def _load_launch() -> type[CodingHostedLaunchV1]:
-    from loushang.apphost.integrations._coding_stdio_launch import CodingHostedLaunchV1
-
-    return CodingHostedLaunchV1
-
-
 def __getattr__(name: str) -> type[CodingHostedLaunchV1]:
     if name == "CodingHostedLaunchV1":
-        launch_type = _load_launch()
+        from loushang.apphost.integrations._coding_stdio_launch import (
+            CodingHostedLaunchV1 as launch_type,
+        )
+
         globals()[name] = launch_type
         return launch_type
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
@@ -47,6 +44,8 @@ def _load_startup() -> tuple[
 _build_stdio_command = partial(_InheritedStdioForeground, _load_startup)
 
 
+# Keep the installed command's old parser names available without importing
+# launch facts until parsing is requested.
 def _parse_options(
     argv: Sequence[str] | None, *, allow_discovery: bool,
 ) -> tuple[CodingHostedLaunchV1, bool, bool, bool]:
@@ -60,9 +59,11 @@ def _parse_options(
 def parse_launch(
     argv: Sequence[str] | None = None,
 ) -> tuple[CodingHostedLaunchV1, bool]:
-    """Legacy library parser: never accept a selection this pair cannot carry."""
-    launch, describe, _, _ = _parse_options(argv, allow_discovery=False)
-    return launch, describe
+    from loushang.apphost.integrations._coding_stdio_launch import (
+        parse_coding_stdio_launch,
+    )
+
+    return parse_coding_stdio_launch(argv)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
