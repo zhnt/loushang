@@ -11,10 +11,6 @@ import pytest
 from loushang.coding.package.product_worker_windows_provisioning_base import (
     CodingWindowsWorkerNativeProvisioningSemanticBaseV1,
 )
-from loushang.coding.package.product_worker_windows_recovery_inventory import (
-    CodingWindowsWorkerOfflineRecoverySnapshotV1,
-    CodingWindowsWorkerRecoveryAttemptV1,
-)
 
 from loushang.harness.package_product._coding_windows_worker_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
@@ -23,6 +19,10 @@ from loushang.harness.package_product._coding_windows_worker_history_sources imp
     CodingWindowsWorkerHistorySemanticReadV1,
     CodingWindowsWorkerHistorySourceFileV1,
     CodingWindowsWorkerHistorySourceSnapshotV1,
+)
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    CodingWindowsWorkerOfflineRecoverySnapshotV1,
+    CodingWindowsWorkerRecoveryAttemptV1,
 )
 from loushang.harness.worker._native_profile_bridge import (
     _bind_windows_lpac_contained_product_worker_profile,

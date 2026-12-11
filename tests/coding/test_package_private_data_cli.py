@@ -15,9 +15,6 @@ from loushang.coding.package.installation_private_data import (
     coding_arch_installation_private_data_root,
     prepare_coding_product_arch_private_data_root,
 )
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-)
 from loushang.coding.package.private_data_backup_expiry import (
     CodingArchPrivateDataBackupExpiryPlanV1,
 )
@@ -27,6 +24,7 @@ from loushang.coding.package.private_data_restore import (
 
 from loushang.coding.cli.plugin_private_data import main as private_data_main
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     open_coding_arch_private_data_backup_client,
     open_coding_fenced_product_application_owner,

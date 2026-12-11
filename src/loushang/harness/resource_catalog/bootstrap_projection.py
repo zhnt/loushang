@@ -173,11 +173,11 @@ def preview_fenced_product_resources(
     resource_compilers: FencedResourceCompilers[_PreviewCompositionT, _InstalledBaseT, _InstalledDataT],
     create_catalog_loader: Callable[..., _PreviewResourceLoader],
     prepare_catalog: Callable[..., tuple[object, ResourceCatalogBootstrapResult]],
-    preview_session_id: str,
     base_disabled_source_policy: object,
     standard_source_policy: object,
     base_missing: Callable[[], Exception],
     composition_errors: tuple[type[Exception], ...],
+    preview_session_id: str = "plugin-preview-current",
 ) -> PluginCurrentCompositionPreviewV1:
     """Project exact installed Resources using the caller's read-only Product authority."""
     from loushang.harness.package_product._selected_plugin_revisions import (

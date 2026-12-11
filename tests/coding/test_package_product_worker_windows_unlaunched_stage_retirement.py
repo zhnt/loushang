@@ -6,26 +6,24 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
-from loushang.coding.package import (
-    product_worker_windows_stage_retirement as retirement,
-)
 from loushang.coding.package.product_worker_windows_launch_intent import (
     CodingWindowsWorkerLaunchIntentV1,
 )
-from loushang.coding.package.product_worker_windows_recovery_inventory import (
-    CodingWindowsWorkerRecoveryAttemptV1,
-)
-from loushang.coding.package.product_worker_windows_reserved_review import (
-    CodingWindowsWorkerReservedNoEffectReviewV1,
-)
-from loushang.coding.package.product_worker_windows_stage_retirement import (
-    CodingWindowsWorkerStageRetirementReceiptV1,
-)
-from loushang.coding.package.product_worker_windows_stage_retirement import (
-    _operations as _complete_stage_retirement,
+
+from loushang.harness.package_product import (
+    _coding_windows_worker_retirement as retirement,
 )
 from loushang.harness.package_product import _windows_worker_retirement as owner
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    CodingWindowsWorkerRecoveryAttemptV1,
+)
+from loushang.harness.package_product._coding_windows_worker_retirement import (
+    _NORMAL_STAGE_RETIREMENT as _complete_stage_retirement,
+)
+from loushang.harness.package_product._coding_windows_worker_retirement import (
+    CodingWindowsWorkerReservedNoEffectReviewV1,
+    CodingWindowsWorkerStageRetirementReceiptV1,
+)
 
 
 def _history() -> tuple[

@@ -10,7 +10,6 @@ from typing import Self, TypeVar
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     has_worker_candidate_binding,
 )
-from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._activation_store import (
     CodingProductWorkerActivationStateJournal,
@@ -192,11 +191,6 @@ class CodingWorkerStartGateError(WorkerOperationError):
     pass
 
 
-_restore_identity(
-    CodingWorkerStartGateError, __name__,
-    "loushang.coding.package.product_worker_start_gate", set(),
-)
-
 
 class CodingPosixProductWorkerStartGate(PosixProductWorkerStartGate[_GateReceiptAuthorityT]):
     """Bind the coding start gate to the same Product journal as offline recovery."""
@@ -239,10 +233,7 @@ def bind_coding_posix_receipt_owner(
         _receipt_owner_type = receipt_owner
 
     CodingProductWorkerStartGate.__qualname__ = "CodingProductWorkerStartGate"
-    _restore_identity(
-        CodingProductWorkerStartGate, __name__,
-        "loushang.coding.package_product_worker_start_gate", set(),
-    )
+    CodingProductWorkerStartGate.__module__ = receipt_owner.__module__
     payload, preparation = bind_coding_posix_worker_preparation(
         receipt_owner_type=receipt_owner, start_gate=CodingProductWorkerStartGate,
     )

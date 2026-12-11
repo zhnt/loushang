@@ -194,7 +194,7 @@ POSIX 保留原 expected_plan 可选 SDK 合同和 started/completed JSONL；Win
 | [package_installation_private_data.py](../../../../../src/loushang/harness/package_product/_coding_private_installation.py) | 674 | 原 epoch/native 根代际与身份记录适配 | Arch key/root/session 路径和 hash 域声明 | PD-C/D |
 | [package_private_data_backup.py](../../../../../src/loushang/harness/package_product/_coding_posix_private_archive.py) | 645 | Plugin Management backup + 原 tree/file/native | Arch layout/格式/限制输入与薄投影 | PD-A |
 | [package_private_data_backup_expiry.py](../../../../../src/loushang/harness/package_product/_coding_posix_private_expiry.py) | 439 | Plugin Management expiry + 原 tree/native 清理 | Arch 支持和旧策略/错误投影 | PD-C |
-| [package_private_data_backup_expiry_journal.py](../../../../../src/loushang/coding/_compat/package_facades.py) | 365 | 原 Journal/native record IO + Plugin Management 对应动作投影 | 平台 owner/hash/字段/错误声明与兼容转发 | PD-B/C |
+| package_private_data_backup_expiry_journal.py | 365 | 原 Journal/native record IO + Plugin Management 对应动作投影 | 平台 owner/hash/字段/错误声明与兼容转发 | PD-B/C |
 | [package_private_data_backup_expiry_records.py](../../../../../src/loushang/harness/package_product/_coding_private_retention.py) | 298 | 原动作 records/codec 机械规则 | 兼容字段/构造器声明或单实现转发 | PD-A/C |
 | [package_private_data_backup_records.py](../../../../../src/loushang/harness/package_product/_coding_private_backup_records.py) | 115 | 原动作 records/codec 机械规则 | 兼容字段/构造器声明或单实现转发 | PD-A/C |
 | [package_private_data_backup_sdk.py](../../../../../src/loushang/harness/package_product/_coding_posix_private_sdk.py) | 338 | 原 Product 读/写准入与动作装配 | 公开构造器、workspace 校验输入、薄 API/错误投影 | PD-D |
@@ -203,10 +203,10 @@ POSIX 保留原 expected_plan 可选 SDK 合同和 started/completed JSONL；Win
 | [package_private_data_deletion_preview.py](../../../../../src/loushang/harness/package_product/_coding_private_snapshot.py) | 360 | 原 tree observation/native identity + 动作 preview | Arch snapshot 的旧字段/ID/允许范围声明 | PD-A/C |
 | [package_private_data_read_owner.py](../../../../../src/loushang/harness/package_product/_coding_posix_private_read.py) | 420 | 原 epoch/registry/GC 只读装配与动作查询 | Coding scope/layout 输入及薄投影 | PD-A/D |
 | [package_private_data_restore.py](../../../../../src/loushang/harness/package_product/_coding_posix_private_restore.py) | 536 | Plugin Management restore + 原 tree/native 发布 | 原 restore plan/confirmation 政策与薄投影 | PD-C |
-| [package_private_data_restore_confirmation.py](../../../../../src/loushang/coding/_compat/package_facades.py) | 326 | 原 Journal/native record IO + Plugin Management 对应动作投影 | 平台 owner/hash/字段/错误声明与兼容转发 | PD-B/C |
-| [package_private_data_restore_journal.py](../../../../../src/loushang/coding/_compat/package_facades.py) | 364 | 原 Journal/native record IO + Plugin Management 对应动作投影 | 平台 owner/hash/字段/错误声明与兼容转发 | PD-B/C |
-| [package_private_data_restore_records.py](../../../../../src/loushang/coding/_compat/package_facades.py) | 93 | 原动作 records/codec 机械规则 | 兼容字段/构造器声明或单实现转发 | PD-A/C |
-| [package_private_data_windows_archive_snapshot.py](../../../../../src/loushang/coding/_compat/package_facades.py) | 254 | 原 tree observation/native identity + 动作 preview | Arch snapshot 的旧字段/ID/允许范围声明 | PD-A/C |
+| package_private_data_restore_confirmation.py | 326 | 原 Journal/native record IO + Plugin Management 对应动作投影 | 平台 owner/hash/字段/错误声明与兼容转发 | PD-B/C |
+| package_private_data_restore_journal.py | 364 | 原 Journal/native record IO + Plugin Management 对应动作投影 | 平台 owner/hash/字段/错误声明与兼容转发 | PD-B/C |
+| package_private_data_restore_records.py | 93 | 原动作 records/codec 机械规则 | 兼容字段/构造器声明或单实现转发 | PD-A/C |
+| package_private_data_windows_archive_snapshot.py | 254 | 原 tree observation/native identity + 动作 preview | Arch snapshot 的旧字段/ID/允许范围声明 | PD-A/C |
 | [package_private_data_windows_backup.py](../../../../../src/loushang/harness/package_product/_coding_windows_private_archive.py) | 906 | Plugin Management backup + 原 tree/file/native | Arch layout/格式/限制输入与薄投影 | PD-A |
 | [package_private_data_windows_backup_client.py](../../../../../src/loushang/harness/package_product/_coding_windows_private_sdk.py) | 344 | 原 Product 读/写准入与动作装配 | 公开构造器、workspace 校验输入、薄 API/错误投影 | PD-D |
 | [package_private_data_windows_backup_expiry_journal.py](../../../../../src/loushang/harness/package_product/_coding_windows_private_expiry_journal.py) | 427 | 原 Journal/native record IO + Plugin Management 对应动作投影 | 平台 owner/hash/字段/错误声明与兼容转发 | PD-B/C |

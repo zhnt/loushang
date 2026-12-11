@@ -537,11 +537,8 @@ _restore_identity(
 )
 
 
-_AttachedSessionT = TypeVar("_AttachedSessionT", bound=_AttachedTranscriptReadPort)
-
-
 class _CodingWorkerTranscriptDiscovery(
-    _AttachedDiscoveryMethods[PluginPackageGcReservationJournal, _AttachedSessionT],
+    _AttachedDiscoveryMethods[PluginPackageGcReservationJournal, _AttachedTranscriptReadPort],
 ):
     _gc_gate_type = PluginPackageGcReservationJournal
     _attached_max_bytes = 64 * 1024 * 1024
@@ -550,9 +547,11 @@ class _CodingWorkerTranscriptDiscovery(
         return CodingWorkerPolicySelectionError(f"coding_worker_{suffix}")
 
 
-def bind_worker_transcript_discovery(session_type: type[_AttachedSessionT]) -> type[_CodingWorkerTranscriptDiscovery[_AttachedSessionT]]:
+def bind_worker_transcript_discovery(
+    session_type: type[_AttachedTranscriptReadPort],
+) -> type[_CodingWorkerTranscriptDiscovery]:
     """Bind the original transcript type for both detached and attached receipt reads."""
-    class WorkerTranscriptDiscovery(_CodingWorkerTranscriptDiscovery[_AttachedSessionT]):
+    class WorkerTranscriptDiscovery(_CodingWorkerTranscriptDiscovery):
         _attached_session_type = session_type
 
     return WorkerTranscriptDiscovery
@@ -578,13 +577,7 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
     _receipt_factory_label: ClassVar[str]
     _receipt_session_label: ClassVar[str]
 
-    @staticmethod
-    def _receipt_session_type() -> type[_AttachedTranscriptReadPort]:
-        raise NotImplementedError
-
-    @staticmethod
-    def _receipt_discovery_type() -> Callable[..., ProductSessionDiscoveryReadPort]:
-        raise NotImplementedError
+    _receipt_discovery: type[_CodingWorkerTranscriptDiscovery]
 
     _provider_native_platform: ClassVar[WorkerNativeExecutablePlatform]
     def _worker_preparation(self) -> _WorkerPreparationBindings:
@@ -611,7 +604,7 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
             raise ValueError(f"{label} Session identity is unavailable")
         if not isinstance(transcript_directory, AgentTranscriptDirectoryRuntime):
             raise TypeError(f"{label} requires a Transcript directory owner")
-        if not isinstance(session_manager, cls._receipt_session_type()):
+        if not isinstance(session_manager, cls._receipt_discovery._attached_session_type):
             raise TypeError(f"{label} requires a {cls._receipt_session_label}")
         selected_session_file = session_manager.get_session_file()
         if (
@@ -661,7 +654,7 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
         session_manager: _AttachedTranscriptReadPort,
         active_session: bool,
     ) -> ProductSessionDiscoveryReadPort:
-        return cls._receipt_discovery_type()(
+        return cls._receipt_discovery(
             directory=transcript_directory,
             gc_gate=product_owner.gc_gate,
             session_id=cast(str, runtime.session_id),
@@ -2399,14 +2392,6 @@ class CodingWindowsWorkerProductOptInOwner(
     _backend_type = CodingWindowsWorkerInstalledBackendV1
 
 
-for _opt_in_export in (CodingWorkerProductOptInError, _CodingWorkerOptInPolicy, CodingWorkerProductOptInOwner):
-    _restore_identity(_opt_in_export, __name__, "loushang.coding.package_product_worker_opt_in_owner", set())
-_restore_identity(
-    CodingWindowsWorkerProductOptInOwner, __name__,
-    "loushang.coding.package_product_worker_windows_opt_in_owner", set(),
-)
-
-
 _CrashProductT = TypeVar(
     "_CrashProductT",
     PosixLocalWheelProductSessionOwner,
@@ -2708,10 +2693,7 @@ def bind_coding_windows_receipt_owner(
         _cleanup_receipt_owner_type = receipt_owner
 
     CodingWindowsWorkerCleanupEvidenceAuthority.__qualname__ = "CodingWindowsWorkerCleanupEvidenceAuthority"
-    _restore_identity(
-        CodingWindowsWorkerCleanupEvidenceAuthority, __name__,
-        "loushang.coding.package_product_worker_windows_cleanup_evidence", set(),
-    )
+    CodingWindowsWorkerCleanupEvidenceAuthority.__module__ = receipt_owner.__module__
     preparation = bind_coding_windows_worker_preparation(
         evidence=CodingWindowsWorkerCleanupEvidenceAuthority, receipt_owner_type=receipt_owner,
     )

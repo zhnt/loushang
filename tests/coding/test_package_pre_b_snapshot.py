@@ -14,10 +14,6 @@ from unittest.mock import patch
 
 import pytest
 from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-    _SNAPSHOT_CUTOVER,
-)
 
 from loushang.ai.model import Capabilities, Model
 from loushang.coding.composition.bootstrap import (
@@ -26,6 +22,8 @@ from loushang.coding.composition.bootstrap import (
     create_services,
 )
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
+    _SNAPSHOT_CUTOVER,
     CodingFencedProductApplicationSelection,
     open_coding_fenced_product_application_owner,
 )

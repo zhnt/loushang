@@ -2050,11 +2050,6 @@ class CodingWorkerOrphanRuntimeReviewV1(OrphanGatedRecoveryReviewMethods):
     _product_id = "coding"
 
 
-_restore_identity(
-    CodingWorkerOrphanRuntimeReviewV1, __name__,
-    "loushang.coding.package_product_worker_start_gate_recovery", set(),
-)
-
 
 def _recovery_bindings() -> RecoveryBindings[CodingWorkerHistoryRetentionReviewV1]:
     return bind_coding_registered_recovery(history=_history_proof_bindings())
@@ -2114,13 +2109,8 @@ def repair_coding_product_worker_registered_payload_debt(
 # Compatibility exports have concrete signatures and can be pickled at the
 # original SDK paths. New callers invoke the recovery owner directly.
 for _operation, _legacy_name in (
-    (review_coding_product_worker_registered_orphan, "registered_recovery"),
-    (repair_coding_product_worker_registered_orphan, "registered_recovery"),
-    (recover_coding_product_worker_registered_no_effect, "registered_recovery"),
     (settle_coding_product_worker_crash_c5, "crash_c5_settlement"),
     (settle_coding_product_worker_registered_c5, "registered_c5_settlement"),
-    (read_coding_product_worker_registered_payload_repair_intent, "registered_payload_repair"),
-    (repair_coding_product_worker_registered_payload_debt, "registered_payload_repair"),
 ):
     _restore_identity(
         _operation, __name__, f"loushang.coding.package_product_worker_{_legacy_name}", set(),
@@ -2171,9 +2161,3 @@ class CodingPosixWorkerCleanupEvidenceAuthority(
 
     def __init__(self, product: PosixLocalWheelProductSessionOwner) -> None:
         super().__init__(product, bind_coding_registered_recovery(history=_history_proof_bindings()))
-
-
-_restore_identity(
-    CodingPosixWorkerCleanupEvidenceAuthority, __name__,
-    "loushang.coding.package_product_worker_cleanup_evidence", set(),
-)

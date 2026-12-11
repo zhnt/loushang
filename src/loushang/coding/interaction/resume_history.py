@@ -6,20 +6,19 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import TextIO
 
-from loushang.coding.resume.history import (
-    CodingResumeHistoryPreview,
-    CodingResumeRecentPage,
-)
 from loushang.coding.runtime.agent_session_runtime import (
     AgentSessionRuntime,
     CodingRuntimePreparedResume,
 )
 from loushang.coding.ui.product_binding import (
     build_coding_ui_controller,
-    build_screen_coding_action_host,
 )
 from loushang.coding.ui.screen_app import ScreenCodingTuiApp
 from loushang.coding.ui.screen_input import CODING_SCREEN_RUN_PROFILE
+from loushang.harness.session._coding_resume_history import (
+    CodingResumeHistoryPreview,
+    CodingResumeRecentPage,
+)
 from loushang.harness.session._coding_resume_model_outcome import (
     observe_coding_resume_model_outcome,
 )
@@ -28,61 +27,21 @@ from loushang.harness.transcript._coding_resume_input_lookup import (
     CodingResumeInputLookupQueryV1,
 )
 from loushang.harnesstui.conversation.agent_application import (
-    ResumeHistoryActions,
     prepare_resume_history_screen,
+)
+from loushang.harnesstui.conversation.agent_binding import (
+    build_agent_screen_action_host,
 )
 from loushang.harnesstui.conversation.application_host import (
     PreparedScreenConversationRun,
     PreparedScreenSurfacePort,
 )
 from loushang.harnesstui.conversation.control import ConversationTextAction
-from loushang.harnesstui.conversation.run_context import RebindableEventSource
 
 PrepareHistoryInput = Callable[
     [ConversationTextAction, Callable[[CodingResumeInputLookupQueryV1], None]],
     Awaitable[CodingRuntimePreparedResume],
 ]
-
-
-class _HistoryActions(
-    ResumeHistoryActions[
-        CodingRuntimePreparedResume, CodingResumeHistoryPreview, CodingResumeInputLookupQueryV1,
-    ]
-):
-    def __init__(
-        self,
-        *,
-        runtime: AgentSessionRuntime,
-        target: Path,
-        history: CodingResumeHistoryPreview | CodingResumeRecentPage,
-        app: ScreenCodingTuiApp,
-        prepare_input: PrepareHistoryInput | None,
-        stderr: TextIO,
-        events: RebindableEventSource,
-    ) -> None:
-        super().__init__(
-            runtime=runtime,
-            target=target,
-            history=history if isinstance(history, CodingResumeHistoryPreview) else None,
-            recent_records=history.records,
-            app=app,
-            prepare_input=prepare_input,
-            query_type=CodingResumeInputLookupQueryV1,
-            observe_outcome=observe_coding_resume_model_outcome,
-            stderr=stderr,
-            events=events,
-        )
-        self._live = build_screen_coding_action_host(
-            presenter=app,
-            controller=build_coding_ui_controller(
-                session=None,
-                runtime=runtime,
-                plugin_workspace=app.state.cwd,
-                on_bash_record=app.append_command_execution_record,
-            ),
-            stderr=stderr,
-            verbose=False,
-        )
 
 
 def build_coding_resume_history_screen(
@@ -102,25 +61,29 @@ def build_coding_resume_history_screen(
     Resume preparer. This entry itself issues no permission or replay grant.
     """
 
-    if runtime.current_session is not None:
-        raise ValueError("History screen requires an unselected native Root")
-    target = runtime.resolve_discovered_session_source(session_ref).path
-    events = RebindableEventSource(None)
-    actions = _HistoryActions(
+    return prepare_resume_history_screen(
         runtime=runtime,
-        target=target,
+        session_ref=session_ref,
         history=history,
+        history_type=CodingResumeHistoryPreview,
+        query_type=CodingResumeInputLookupQueryV1,
+        observe_outcome=observe_coding_resume_model_outcome,
         app=app,
         prepare_input=prepare_input,
-        stderr=stderr,
-        events=events,
-    )
-
-    return prepare_resume_history_screen(
-        app=app,
-        actions=actions,
         surface=surface,
-        events=events,
+        stderr=stderr,
         profile=CODING_SCREEN_RUN_PROFILE,
         approval_interaction=approval_interaction,
+        selected_session_error="History screen requires an unselected native Root",
+        build_live=lambda: build_agent_screen_action_host(
+            presenter=app,
+            controller=build_coding_ui_controller(
+                session=None,
+                runtime=runtime,
+                plugin_workspace=app.state.cwd,
+                on_bash_record=app.append_command_execution_record,
+            ),
+            stderr=stderr,
+            verbose=False,
+        ),
     )

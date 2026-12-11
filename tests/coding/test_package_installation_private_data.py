@@ -11,15 +11,13 @@ from loushang.coding.package.installation_private_data import (
     coding_arch_session_private_data_root,
     prepare_coding_product_arch_private_data_root,
 )
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-)
 
 from loushang.ai.model import Capabilities, Model
 from loushang.ai.types import TextPart, UserMessage
 from loushang.coding.arch import INSPECT_IMPORT_GRAPH_TOOL_NAME
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     open_coding_fenced_product_application_owner,
 )
 from loushang.coding.session.manager import SessionManager

@@ -121,8 +121,3 @@ for _export in (
     CodingLegacySourceEvidenceV1,
 ):
     _restore_identity(_export, __name__, "loushang.coding.package_legacy_source_evidence", _seen_exports)
-
-_restore_identity(
-    admit_coding_single_legacy_skill_snapshot, __name__,
-    "loushang.coding.package_legacy_skill_cutover_admission", _seen_exports,
-)

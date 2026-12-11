@@ -10,13 +10,13 @@ from loushang.harness.package_product._worker_product_authority import (
     bind_coding_windows_receipt_owner,
 )
 
-from .product_worker_receipt import _CodingWorkerReceiptInputs
+from .product_worker_receipt import _WORKER_TRANSCRIPT_DISCOVERY
 
 
-class CodingWindowsWorkerProductReceiptOwner(
-    _CodingWorkerReceiptInputs, _CodingWindowsWorkerReceiptCustody,
-):
+class CodingWindowsWorkerProductReceiptOwner(_CodingWindowsWorkerReceiptCustody):
     """Issue and recheck through the original Windows Product authority."""
+
+    _receipt_discovery = _WORKER_TRANSCRIPT_DISCOVERY
 
 
 CodingWindowsWorkerCleanupEvidenceAuthority, _WINDOWS_PREPARATION = (

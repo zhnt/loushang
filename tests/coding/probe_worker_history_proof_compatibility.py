@@ -33,12 +33,8 @@ from loushang.coding.package.product_worker_installed_native import (
 from loushang.coding.package.product_worker_native_release import (
     CodingWorkerNativeReleaseError,
 )
-from loushang.coding.package.product_worker_opt_in import (
-    CodingWorkerOptInJournal,
-)
 
 from loushang.coding.package import product_worker_history_retention as code
-from loushang.coding.package import product_worker_start_gate_recovery as gated_code
 from loushang.coding.package.product_worker_receipt import (
     CodingWorkerReceiptRecordV1,
 )
@@ -53,6 +49,7 @@ from loushang.harness.package_product._linux_worker_recovery import (
     read_gated_review_under_guard,
 )
 from loushang.harness.package_product._posix_worker_journals import (
+    _CODING_GATED_RECOVERY,
     CodingProductWorkerSupervisorJournal,
     CodingWorkerStartGateJournal,
 )
@@ -73,13 +70,17 @@ from loushang.harness.worker.history._activation_store import (
     CodingProductWorkerActivationStateJournal,
 )
 from loushang.harness.worker.history._opt_in import opt_in_line
-from loushang.harness.worker.history._opt_in_store import OptInJournal
+from loushang.harness.worker.history._opt_in_store import (
+    CodingWorkerOptInJournal,
+    OptInJournal,
+)
 from loushang.harness.worker.history._receipts import receipt_line
 from loushang.harness.worker.history._snapshot_io import SnapshotHistory
 from loushang.harness.worker.product_activation import (
     WorkerCleanupSettlementV1,
     _AttemptKey,
 )
+from tests.coding._worker_registered_identity import LEGACY_REGISTERED_IDENTITIES
 from tests.coding.test_package_product_worker_activation_segments import (
     _next_state,
     _registered_attempt,
@@ -407,13 +408,12 @@ def observe(name, base, patch):
         if inject("snapshot-error"):
             fault()
         if inject("snapshot-mismatch"):
-            from loushang.coding.package.product_worker_opt_in import (
-                CodingWorkerOptInDecisionV1,
-            )
-
             from loushang.harness.worker._segmented_history import (
                 _head_bytes,
                 _head_name,
+            )
+            from loushang.harness.worker.history._opt_in import (
+                CodingWorkerOptInDecisionV1,
             )
 
             revoke = CodingWorkerOptInDecisionV1.create(
@@ -520,7 +520,7 @@ def observe(name, base, patch):
     patch.setattr(_rooted_io.RootedFile, "read_bytes", read)
     patch.setattr(_rooted_io.RootedFileIO, "cleanup", cleanup)
     patch.setattr(CodingProductInstalledWorkerReleaseReader, "current_closure", native)
-    for module in (code, gc_code, gated_code):
+    for module in (code, gc_code):
         if hasattr(module, "worker_native_group_status_after_restart"):
             patch.setattr(
                 module, "worker_native_group_status_after_restart", native_status
@@ -728,7 +728,7 @@ def observe(name, base, patch):
             for f in root.glob("worker-activation-state*"):
                 f.unlink()
         if case == "repair-empty":
-            from loushang.coding.package.product_worker_payload import (
+            from loushang.harness.package_product._worker_payload_records import (
                 CodingWorkerEmptyPayloadDebtPlanV1,
             )
 
@@ -741,7 +741,7 @@ def observe(name, base, patch):
         if case in {"repair-bad", "repair-stage"}:
             (root / f"worker-empty-repair-{ATTEMPT}.json").write_bytes(b"{}")
         if case == "repair-unmarked":
-            from loushang.coding.package.product_worker_payload import (
+            from loushang.harness.package_product._worker_payload_records import (
                 CodingWorkerUnmarkedPayloadDebtReviewV1,
                 CodingWorkerUnmarkedPayloadMemberV1,
             )
@@ -762,10 +762,9 @@ def observe(name, base, patch):
             finally:
                 os.close(fd)
         if case == "repair-complete":
-            from loushang.coding.package.product_worker_payload import (
+            from loushang.harness.package_product._worker_payload_records import (
                 CodingWorkerPayloadDebtPlanV1,
             )
-
             from loushang.harness.resources.packages.plugin_lifecycle.records import (
                 canonical_json_bytes,
             )
@@ -789,11 +788,11 @@ def observe(name, base, patch):
             "repair-registered-mismatch",
             "repair-registered-duplicate",
         }:
-            from loushang.coding.package.product_worker_payload import (
-                CodingWorkerPayloadDebtPlanV1,
-            )
-            from loushang.coding.package.product_worker_registered_payload_repair import (
+            from loushang.harness.package_product._linux_worker_recovery import (
                 CodingWorkerRegisteredPayloadRepairIntentV1,
+            )
+            from loushang.harness.package_product._worker_payload_records import (
+                CodingWorkerPayloadDebtPlanV1,
             )
 
             value = CodingWorkerPayloadDebtPlanV1(
@@ -1141,7 +1140,7 @@ def observe(name, base, patch):
                     ).require_settled(observed_names=names)
             elif program == "gated":
                 result = read_gated_review_under_guard(
-                    gated_code._GATED_RECOVERY.history, product, attempt_id=ATTEMPT
+                    _CODING_GATED_RECOVERY.history, product, attempt_id=ATTEMPT
                 )
                 value = {
                     "review": normalize(result),
@@ -1204,13 +1203,14 @@ def reflect():
         for cls in (
             code.CodingWorkerAttemptReferenceV1,
             code.CodingWorkerHistoryRetentionReviewV1,
-            gated_code.CodingWorkerGatedRecoveryReviewV1,
+            gc_code.CodingWorkerGatedRecoveryReviewV1,
         )
     }
 
 
 # The original proof digest includes Python type names alongside operational facts.
 _RETIRED_RECORD_IDENTITIES = {
+    **LEGACY_REGISTERED_IDENTITIES,
     "loushang.harness.worker.history._activation.CodingProductWorkerRetainedAttemptV1":
         "loushang.coding.package_product_worker_activation_history.CodingProductWorkerRetainedAttemptV1",
     "loushang.harness.worker.history._start_gate.CodingWorkerStartGateRecordV1":

@@ -24,7 +24,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from loushang.coding.package import product_worker_payload as code
+import loushang.harness.package_product._posix_worker_journals as code
 from loushang.harness.package_product import _linux_worker_recovery as payload_custody
 from loushang.harness.package_product import _posix_worker_journals
 from loushang.harness.package_product._posix_worker_journals import (
@@ -33,6 +33,7 @@ from loushang.harness.package_product._posix_worker_journals import (
 )
 from loushang.harness.package_product._worker_payload_records import (
     _CODING_PAYLOAD_STORAGE,
+    CodingWorkerPayloadDebtPlanV1,
 )
 from loushang.harness.worker.history._read_v2 import (
     _CODING_HISTORY_READER as _HISTORY_READER,
@@ -311,7 +312,7 @@ def observe(name, base, patch):
             storage._write_payload(stage_fd, "bin/worker", body)
             if kind == "complete":
                 info = os.fstat(stage_fd)
-                expected = code.CodingWorkerPayloadDebtPlanV1(
+                expected = CodingWorkerPayloadDebtPlanV1(
                     ATTEMPT,
                     "bin/worker",
                     sha256(body).hexdigest(),

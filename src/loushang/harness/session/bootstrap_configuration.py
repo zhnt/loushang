@@ -43,8 +43,7 @@ from loushang.harness.session.bootstrap_activation import (
 )
 from loushang.harness.session.cwd_audit import (
     CwdBoundServicesAudit,
-    audit_cwd_bound_services,
-    project_root_from_settings_base,
+    audit_workspace_service_bindings,
     record_cwd_bound_services_audit,
 )
 
@@ -310,13 +309,7 @@ class StandardAgentSessionConfigurationRuntime(Generic[StandardExtensionT]):
         request = context.request
         if context.resource_bundle is None:
             raise RuntimeError("Session resources have not been configured.")
-        audit = audit_cwd_bound_services(
-            session_cwd=request.cwd,
-            project_root=project_root_from_settings_base(
-                request.settings_manager.project_base_dir
-            ),
-            resource_cwd=context.resource_bundle.cwd,
-        )
+        audit = audit_workspace_service_bindings(request.cwd, request.settings_manager, context.resource_bundle)
         record_cwd_bound_services_audit(
             audit,
             diagnostics_service=request.diagnostics_service,

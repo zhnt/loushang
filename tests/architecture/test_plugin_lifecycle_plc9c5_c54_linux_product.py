@@ -36,48 +36,10 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     CODING_ROOT / 'resume/continuation.py': {
         "loushang.harness.worker.activation_state_journal"
     },
-    CODING_ROOT / "package/product_worker_start_gate.py": {
-        "loushang.harness.worker.contracts",
-        "loushang.harness.worker.product_activation",
-    },
-    CODING_ROOT / "package/product_worker_start_gate_recovery.py": {
-        "loushang.harness.worker.history._receipts",
-        "loushang.harness.worker.history._start_gate",
-        "loushang.harness.worker.journal",
-    },
-    CODING_ROOT / "package/product_worker_payload.py": {
-        "loushang.harness.worker.contracts",
-        "loushang.harness.worker.journal",
-    },
     CODING_ROOT / "package/product_worker_query_consumer.py": {
         "loushang.harness.worker.capability_query",
         "loushang.harness.worker.facet_owner",
         "loushang.harness.worker.facet_proxy",
-    },
-    CODING_ROOT / "package/product_worker_windows_provisioning.py": {
-        "loushang.harness.worker._native_profile_bridge",
-        "loushang.harness.worker.contracts",
-        "loushang.harness.worker.product_activation",
-        "loushang.harness.worker._windows_provisioning_journal",
-    },
-    CODING_ROOT / "package/product_worker_windows_payload.py": {
-        "loushang.harness.worker._windows_provisioning_journal",
-        "loushang.harness.worker.contracts",
-        "loushang.harness.worker.journal",
-    },
-    CODING_ROOT / "package/product_worker_windows_receipt_journal.py": {
-        "loushang.harness.worker.history._windows_record_journals",
-    },
-    CODING_ROOT / "package/product_worker_windows_opt_in_journal.py": {
-        "loushang.harness.worker.history._windows_record_journals",
-    },
-    CODING_ROOT / "package/product_worker_windows_orphan_review.py": {
-        "loushang.harness.worker.history._receipts",
-    },
-    CODING_ROOT / "package/product_worker_opt_in.py": {
-        "loushang.harness.worker.history._opt_in",
-        "loushang.harness.worker.history._opt_in_store",
-        "loushang.harness.worker.product_facts",
     },
     CODING_ROOT / "package/product_worker_ordinary_error.py": {
         "loushang.harness.worker.contracts",
@@ -233,46 +195,11 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
             "loushang.harness.worker.history._publication.HistoryPublication",
         }
     }
-    history_proofs = "loushang.harness.worker.history._windows_semantic_contracts"
-    fingerprints = {"native_matches_intent", "launch_matches_intent"}
-    no_effect = fingerprints | {"no_effect_history_matches"}
-    proof_members = {
-        CODING_ROOT / "package/product_worker_windows_crash_stage_review.py": {"launch_matches_intent"},
-        CODING_ROOT / "package/product_worker_windows_reserved_review.py": no_effect,
-        CODING_ROOT / "package/product_worker_windows_stage_retirement.py": fingerprints,
-    }
-    optional_retirement_proofs = {
-        path
-        for path, names in proof_members.items()
-        if path in worker_consumers
-        and not any(
-            isinstance(node, ast.Import)
-            and any(alias.name == history_proofs for alias in node.names)
-            for node in ast.walk(ast.parse(_read(path), filename=str(path)))
-        )
-        and {
-            imported
-            for imported in resolved_imports(path)
-            if imported == history_proofs or imported.startswith(history_proofs + ".")
-        }
-        <= {history_proofs, *(history_proofs + "." + name for name in names)}
-    }
-    optional_retirement_consumers = {
-        path for path in optional_retirement_proofs
-        if path not in PRODUCT_WORKER_BOUNDED_IMPORTS
-        and {
-            imported for imported in _imports(path)
-            if imported.startswith("loushang.harness.worker")
-        } == {history_proofs}
-    }
     # Older trees re-exported the journal through Resume without using it.
     retired_resume_consumer = {CODING_ROOT / "resume/continuation.py"}
-    retired_package_consumers = {
-        CODING_ROOT / "package/product_worker_windows_provisioning.py",
-    }
     assert (
-        worker_consumers | retired_package_consumers
-    ) - optional_initial_seal - optional_retirement_consumers - retired_resume_consumer == {
+        worker_consumers
+    ) - optional_initial_seal - retired_resume_consumer == {
         *PRODUCT_WORKER_BOUNDED_IMPORTS,
     } - retired_resume_consumer
     # These adapters use the common wire codec for their existing nominal records.
@@ -281,16 +208,10 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
         "product_worker_windows_receipt_base.py",
         "product_worker_windows_launch_intent_base.py",
         "product_worker_windows_provisioning_base.py",
-        "product_worker_windows_stage_retirement.py",
-        "product_worker_windows_stage_review.py",
         "product_worker_windows_c5_base.py",
         "product_worker_windows_supervisor_base.py",
-        "product_worker_windows_crash_stage_review.py",
-        "product_worker_windows_partial_stage_review.py",
-        "product_worker_windows_reserved_review.py",
     }
     bounded_history_types = {
-        "product_worker_start_gate_recovery.py": ("_retention", "GroupStatus"),
         "product_worker_windows_opt_in_base.py": ("_opt_in", "_OptInReplayFields"),
         "product_worker_windows_receipt_base.py": ("_receipts", "_ReceiptReplayFields"),
     }
@@ -306,16 +227,6 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
             "loushang.harness.worker._windows_provisioning_journal",
         },
         "product_worker_start_gate_recovery.py": {"loushang.harness.worker.journal"},
-        "product_worker_windows_provisioning.py": {
-            "loushang.harness.worker._windows_provisioning_journal",
-            "loushang.harness.worker._native_profile_bridge",
-            "loushang.harness.worker.contracts",
-            "loushang.harness.worker.product_activation",
-        },
-        "product_worker_windows_payload.py": {
-            "loushang.harness.worker._windows_provisioning_journal",
-            "loushang.harness.worker.journal",
-        },
     }
     for path, allowed in PRODUCT_WORKER_BOUNDED_IMPORTS.items():
         actual = {
@@ -323,11 +234,6 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
             for imported in _imports(path)
             if imported.startswith("loushang.harness.worker")
         }
-        if path in optional_retirement_proofs:
-            actual.discard(history_proofs)
-        if path == CODING_ROOT / "package/product_worker_windows_payload.py":
-            # The stage format lives behind the shared attempt owner now.
-            actual.discard("loushang.harness.worker.payload._windows_stage_io")
         record_helpers = {}
         if path.name in windows_wire_records:
             record_helpers["_base_codec"] = {"bind_history_schema", "history_record"}

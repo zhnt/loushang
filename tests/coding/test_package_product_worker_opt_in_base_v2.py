@@ -22,10 +22,6 @@ from loushang.coding.package.product_worker_history_stream_snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
     CodingWorkerHistoryStreamSnapshotV1,
 )
-from loushang.coding.package.product_worker_opt_in import (
-    CodingWorkerOptInDecisionV1,
-    CodingWorkerOptInJournalError,
-)
 
 from loushang.harness.worker._segmented_history import (
     CodingWorkerSealedSegmentV1,
@@ -33,6 +29,8 @@ from loushang.harness.worker._segmented_history import (
     CodingWorkerSegmentManifestV1,
 )
 from loushang.harness.worker.history._opt_in import (
+    CodingWorkerOptInDecisionV1,
+    CodingWorkerOptInJournalError,
     CodingWorkerOptInSemanticBaseV2,
     fold_opt_in_events,
     opt_in_line,

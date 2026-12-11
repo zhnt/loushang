@@ -13,11 +13,12 @@ from importlib.util import find_spec
 from pathlib import Path
 from types import SimpleNamespace
 
-import loushang.coding.package.product_worker_windows_payload as code
 import pytest
 
+import loushang.harness.package_product._worker_payload_records as code
 import loushang.harness.package_product._worker_windows_attempt as core
 import loushang.harness.worker.payload._windows_stage_io as stage_io
+from loushang.coding.package.product_worker_windows_receipt import _WINDOWS_PREPARATION
 from loushang.harness.worker.contracts import WorkerRuntimeBindingV1
 from loushang.harness.worker.product_activation import ProductWorkerActivationReceiptV1
 from tests.coding.probe_windows_stage_io_compatibility import ATTEMPT, NativeModel
@@ -262,7 +263,7 @@ def observe(spec, monkeypatch):
             if hasattr(module, name):
                 patch.setattr(module, name, expected_marker)
         try:
-            result = code._WINDOWS_PREPARATION.payload.verify_stage(
+            result = _WINDOWS_PREPARATION.payload.verify_stage(
                 receipt_owner=SimpleNamespace(product_owner=Product()),
                 receipt=receipt,
                 payload_lease=lease,
@@ -304,18 +305,10 @@ def source_guard():
     assert Path(core.__file__).resolve() == (
         root / "src/loushang/harness/package_product/_worker_windows_attempt.py"
     )
-    spec = find_spec(code.__name__)
-    assert spec is not None
-    assert spec.origin == "sdk-facade://loushang.coding.package.product_worker_windows_payload"
-    from loushang.coding.package.product_worker_windows_receipt import (
-        _WINDOWS_PREPARATION,
+    assert find_spec("loushang.coding.package.product_worker_windows_payload") is None
+    assert Path(code.__file__).resolve() == (
+        root / "src/loushang/harness/package_product/_worker_payload_records.py"
     )
-    from loushang.harness.package_product._worker_payload_records import (
-        CodingWindowsWorkerPayloadLeaseV1,
-    )
-
-    assert code._WINDOWS_PREPARATION is _WINDOWS_PREPARATION
-    assert code.CodingWindowsWorkerPayloadLeaseV1 is CodingWindowsWorkerPayloadLeaseV1
 
 
 _ROWS = json.loads(gzip.decompress(EXPECTED.read_bytes()))

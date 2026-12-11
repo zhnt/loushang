@@ -16,10 +16,10 @@ from loushang.coding.package.legacy_operation_evidence import (
 )
 from loushang.coding.package.legacy_review import _LOCAL_REVIEWS
 from loushang.coding.package.legacy_snapshot_member import _snapshot_reader
-from loushang.coding.package.pre_b_snapshot import (
+
+from loushang.coding.package.product_runtime import (
     _SNAPSHOT_CUTOVER,
 )
-
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._coding_package_layout import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,

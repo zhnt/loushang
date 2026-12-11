@@ -74,9 +74,6 @@ CodingDataResourceAdmissionPreviewV1 = PluginCurrentResourceAdmissionV1
 CodingCurrentDataResourcePreviewV1 = PluginCurrentCompositionPreviewV1
 
 
-_RESOURCE_PREVIEW_SESSION_ID = "plugin-preview-current"
-
-
 @dataclass(frozen=True, slots=True)
 class CodingWorkerCandidateReadEvidenceV1:
     """Selected candidate identity observed without a Worker-use decision."""
@@ -120,7 +117,6 @@ class CodingFencedProductReadOnlyPreviewOwner(
             resource_compilers=_FENCED_RESOURCE_COMPILERS,
             create_catalog_loader=CodingResourceLoader,
             prepare_catalog=prepare_coding_catalog_projection,
-            preview_session_id=_RESOURCE_PREVIEW_SESSION_ID,
             base_disabled_source_policy=(
                 CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY
             ),

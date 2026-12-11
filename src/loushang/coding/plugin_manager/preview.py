@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.composition.sets import (
@@ -18,6 +16,9 @@ from loushang.coding.control.settings_store import (
 from loushang.coding.control.settings_store import (
     default_project_settings_path as default_project_settings_path,
 )
+from loushang.coding.package.product_preview import (
+    CodingFencedProductReadOnlyPreviewOwner,
+)
 from loushang.harness.config.agent.manager import PreviewSettingsReader
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
@@ -28,22 +29,6 @@ from loushang.harness.package_product._coding_package_layout import (
 from loushang.harness.plugin_management.current_preview import (
     _FencedProductPreviewQuery,
 )
-
-if TYPE_CHECKING:
-    from loushang.coding.package.product_preview import (
-        CodingFencedProductReadOnlyPreviewOwner,
-    )
-
-
-def _open_product_preview(
-    layout: CodingPluginLifecycleStateLayout, *, workspace_guard: Callable[[], None] | None,
-) -> AbstractContextManager[CodingFencedProductReadOnlyPreviewOwner]:
-    from loushang.coding.package.product_preview import (
-        CodingFencedProductReadOnlyPreviewOwner,
-    )
-
-    return CodingFencedProductReadOnlyPreviewOwner.open(layout, workspace_guard=workspace_guard)
-
 
 _PREVIEW_SETTINGS = PreviewSettingsReader(
     global_path=default_global_settings_path,
@@ -73,9 +58,9 @@ class CodingCurrentPreviewQuery(_FencedProductPreviewQuery[CodingPluginLifecycle
     _preview_settings = _PREVIEW_SETTINGS
 
     _preview_error = staticmethod(lambda code: CodingCurrentPreviewError(code=code))
-    _preview_is_fenced = staticmethod(lambda layout: coding_fenced_product_exists(layout))
-    _require_preview_composition = staticmethod(lambda set_id: resolve_coding_composition_set(set_id))
-    _preview_owner = staticmethod(_open_product_preview)
+    _preview_is_fenced = staticmethod(coding_fenced_product_exists)
+    _require_preview_composition = staticmethod(resolve_coding_composition_set)
+    _preview_owner = staticmethod(CodingFencedProductReadOnlyPreviewOwner.open)
 
 
 __all__ = [

@@ -10,14 +10,12 @@ from hashlib import sha256
 from pathlib import Path
 
 import pytest
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-)
 
 from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner,
 )
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     _SOURCE_CATALOGS,
     open_coding_fenced_product_application_owner,
 )

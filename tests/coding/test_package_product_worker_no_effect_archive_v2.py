@@ -10,12 +10,12 @@ from loushang.coding.package.product_worker_no_effect_archive_v2 import (
     CodingWorkerNoEffectArchiveV2,
     CodingWorkerNoEffectProofV2,
 )
-from loushang.coding.package.product_worker_opt_in import CodingWorkerOptInDecisionV1
 
 from loushang.coding.package.product_worker_receipt import CodingWorkerReceiptRecordV1
 from loushang.harness.worker.history._activation import (
     CodingProductWorkerRetainedAttemptV1,
 )
+from loushang.harness.worker.history._opt_in import CodingWorkerOptInDecisionV1
 from loushang.harness.worker.history._start_gate import (
     CodingWorkerStartGateRecordV1,
 )

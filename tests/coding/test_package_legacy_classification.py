@@ -13,13 +13,13 @@ from loushang.coding.package.legacy_classification import (
     CodingScopedLegacyDisableV1,
     classify_coding_legacy_workspace,
 )
-from loushang.coding.package.pre_b_snapshot import (
-    _SNAPSHOT_CUTOVER,
-)
 from loushang.coding.package.source_snapshot import (
     _source_projection,
 )
 
+from loushang.coding.package.product_runtime import (
+    _SNAPSHOT_CUTOVER,
+)
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._coding_package_layout import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,

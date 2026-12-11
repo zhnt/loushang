@@ -30,18 +30,7 @@ from unittest.mock import patch
 
 import loushang.coding.package.product_backup_types as backup_types_module
 import loushang.coding.package.product_worker_history_retention as history_retention_module
-import loushang.coding.package.product_worker_opt_in as opt_in_journal_module
-import loushang.coding.package.product_worker_payload as worker_payload_module
 import pytest
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-)
-from loushang.coding.package.product_worker_activation_state import (
-    open_coding_product_worker_activation_state_store,
-)
-from loushang.coding.package.product_worker_cleanup_evidence import (
-    CodingPosixWorkerCleanupEvidenceAuthority,
-)
 from loushang.coding.package.product_worker_crash_c5_settlement import (
     CodingWorkerCrashC5SettlementError,
     settle_coding_product_worker_crash_c5,
@@ -68,45 +57,8 @@ from loushang.coding.package.product_worker_native_release import (
     CodingLinuxWorkerReleaseCatalogReader,
     CodingWorkerNativeReleaseError,
 )
-from loushang.coding.package.product_worker_opt_in import CodingWorkerOptInJournal
-from loushang.coding.package.product_worker_opt_in_owner import (
-    CodingWorkerProductOptInError,
-    CodingWorkerProductOptInOwner,
-)
-from loushang.coding.package.product_worker_payload import (
-    _PAYLOAD_CUSTODY,
-    CodingWorkerPayloadDebtPlanV1,
-    CodingWorkerPayloadMaterializationError,
-    list_coding_product_worker_payload_debts,
-    open_coding_product_worker_supervisor_journal,
-    preview_coding_product_worker_empty_payload_debt,
-    preview_coding_product_worker_payload_debt,
-    reopen_coding_product_worker_empty_payload_repair,
-    reopen_coding_product_worker_payload_repair,
-    reopen_coding_product_worker_unmarked_payload_repair,
-    repair_coding_product_worker_empty_payload_debt,
-    repair_coding_product_worker_payload_debt,
-    repair_coding_product_worker_unmarked_payload_debt,
-    review_coding_product_worker_payload_recovery,
-    review_coding_product_worker_unmarked_payload_debt,
-)
 from loushang.coding.package.product_worker_registered_c5_settlement import (
     settle_coding_product_worker_registered_c5,
-)
-from loushang.coding.package.product_worker_registered_payload_repair import (
-    read_coding_product_worker_registered_payload_repair_intent,
-    repair_coding_product_worker_registered_payload_debt,
-)
-from loushang.coding.package.product_worker_registered_recovery import (
-    repair_coding_product_worker_registered_orphan,
-    review_coding_product_worker_registered_orphan,
-)
-from loushang.coding.package.product_worker_start_gate import (
-    CodingProductWorkerStartGate,
-)
-from loushang.coding.package.product_worker_start_gate_recovery import (
-    _GATED_RECOVERY,
-    CodingWorkerGatedRecoveryError,
 )
 
 import loushang.coding.package.product_worker_receipt as receipt_journal_module
@@ -114,12 +66,14 @@ import loushang.harness.package_product._linux_worker_history as history_proof_m
 import loushang.harness.package_product._linux_worker_native_release as native_release_custody_module
 import loushang.harness.package_product._linux_worker_recovery as gated_recovery_core
 import loushang.harness.package_product._posix_worker_journals as gate_journal_module
+import loushang.harness.package_product._worker_payload_records as worker_payload_module
 import loushang.harness.package_product.product_local_wheel_runtime as local_wheel_runtime_module
 import loushang.harness.package_product.product_root_gc_runtime as root_gc_module
 import loushang.harness.session.composition_evidence as composition_evidence_module
 import loushang.harness.worker.history._activation_store as activation_state_journal_module
 import loushang.harness.worker.history._checkpoint_commands as checkpoint_commands_module
 import loushang.harness.worker.history._checkpoint_history as checkpoint_history_module
+import loushang.harness.worker.history._opt_in_store as opt_in_journal_module
 import loushang.harness.worker.history._retention as retention_owner
 import loushang.hosting.service_group as service_group_module
 from loushang.agent import Agent, synthetic_model_transport
@@ -142,6 +96,7 @@ from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner,
 )
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     _SOURCE_CATALOGS,
     open_coding_fenced_product_application_owner,
 )
@@ -157,11 +112,13 @@ from loushang.coding.package.product_worker_query_consumer import (
     coding_worker_query_owner_authority,
 )
 from loushang.coding.package.product_worker_receipt import (
-    _WORKER_TRANSCRIPT_DISCOVERY as CodingWorkerTranscriptDiscoveryReader,
-)
-from loushang.coding.package.product_worker_receipt import (
+    _PAYLOAD_CUSTODY,
+    CodingProductWorkerStartGate,
     CodingWorkerProductReceiptOwner,
     CodingWorkerReceiptError,
+)
+from loushang.coding.package.product_worker_receipt import (
+    _WORKER_TRANSCRIPT_DISCOVERY as CodingWorkerTranscriptDiscoveryReader,
 )
 from loushang.coding.package.product_worker_session_composition import (
     _CODING_BASE_POLICY,
@@ -242,19 +199,49 @@ from loushang.harness.package_product._coding_worker_native_release import (
 from loushang.harness.package_product._linux_worker_history import (
     _PRODUCT_HISTORY_CUTOVER,
     CodingPosixWorkerGcHistoryAuthority,
+    CodingWorkerGatedRecoveryError,
     _history_proof_bindings,
+)
+from loushang.harness.package_product._linux_worker_recovery import (
+    CodingPosixWorkerCleanupEvidenceAuthority,
+    read_coding_product_worker_registered_payload_repair_intent,
+    repair_coding_product_worker_registered_orphan,
+    repair_coding_product_worker_registered_payload_debt,
+    review_coding_product_worker_registered_orphan,
+)
+from loushang.harness.package_product._posix_worker_journals import (
+    _CODING_GATED_RECOVERY as _GATED_RECOVERY,
 )
 from loushang.harness.package_product._posix_worker_journals import (
     CodingWorkerStartGateJournal,
     CodingWorkerStartGateJournalError,
+    list_coding_product_worker_payload_debts,
+    open_coding_product_worker_supervisor_journal,
+    preview_coding_product_worker_empty_payload_debt,
+    preview_coding_product_worker_payload_debt,
+    reopen_coding_product_worker_empty_payload_repair,
+    reopen_coding_product_worker_payload_repair,
+    reopen_coding_product_worker_unmarked_payload_repair,
+    repair_coding_product_worker_empty_payload_debt,
+    repair_coding_product_worker_payload_debt,
+    repair_coding_product_worker_unmarked_payload_debt,
+    review_coding_product_worker_payload_recovery,
+    review_coding_product_worker_unmarked_payload_debt,
+)
+from loushang.harness.package_product._worker_history_access import (
+    open_coding_product_worker_activation_state_store,
 )
 from loushang.harness.package_product._worker_payload_records import (
     _CODING_PAYLOAD_STORAGE,
+    CodingWorkerPayloadDebtPlanV1,
+    CodingWorkerPayloadMaterializationError,
 )
 from loushang.harness.package_product._worker_product_authority import (
     _DERIVE_SELECTED_WORKER_POLICY,
     CodingWorkerCapabilityBindingError,
     CodingWorkerPolicySelectionError,
+    CodingWorkerProductOptInError,
+    CodingWorkerProductOptInOwner,
     CodingWorkerProviderCandidateError,
     coding_worker_session_scope_id,
 )
@@ -373,6 +360,7 @@ from loushang.harness.worker.gated_start import (
     worker_native_group_absent_after_restart,
     worker_native_group_status_after_restart,
 )
+from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
 from loushang.harness.worker.hosting_adapter import (
     HostingManagedWorkerSessionAdapter,
     _map_worker_request,

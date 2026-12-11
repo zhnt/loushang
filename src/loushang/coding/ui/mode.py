@@ -7,13 +7,11 @@ from loushang.coding.composition.continuity import (
     bind_coding_configured_continuity,
     get_coding_configured_continuity_composition,
 )
-from loushang.coding.interaction.sdk_warmup import CodingSdkWarmup
 from loushang.coding.ui.completion import coding_inline_completion_provider
 from loushang.coding.ui.plugin_theme import apply_coding_plugin_theme_to_screen
 from loushang.coding.ui.product_binding import (
-    ScreenCodingDebugBinding,
+    bind_coding_screen_debug,
     build_coding_ui_controller,
-    build_screen_coding_action_host,
 )
 from loushang.coding.ui.screen_app import ScreenCodingTuiApp
 from loushang.coding.ui.screen_input import CODING_SCREEN_RUN_PROFILE
@@ -25,9 +23,13 @@ from loushang.harness.continuity import StableContinuityReference
 from loushang.harness.diagnostics import observability_runtime
 from loushang.harnesstui.conversation.agent_application import (
     AgentScreenControls,
+    AgentScreenSdkPreparation,
     AgentScreenSessionBinding,
     AgentTerminalApplication,
     handle_agent_screen_approval,
+)
+from loushang.harnesstui.conversation.agent_binding import (
+    build_agent_screen_action_host,
 )
 from loushang.harnesstui.conversation.application_host import ActionHostScreenRunner
 from loushang.harnesstui.conversation.host import (
@@ -37,6 +39,7 @@ from loushang.harnesstui.conversation.host import (
 from loushang.harnesstui.conversation.intents import PromptIntent
 
 log = get_log(__name__).bind(component="CodingUiMode")
+_sdk_log = get_log("loushang.coding.interaction.sdk_warmup").bind(component="CodingSdkWarmup")
 
 
 async def run_coding_tui(
@@ -94,13 +97,18 @@ def _bind_screen_controls(
         on_bash_record=app.append_command_execution_record,
     )
 
-    sdk_warmup = CodingSdkWarmup.attach(app=app, session_provider=binding.current_session)
-    action_host = build_screen_coding_action_host(
+    sdk_warmup = AgentScreenSdkPreparation.attach(
+        app=app, session_provider=binding.current_session, task_name="coding-sdk-warmup",
+        record_failure=lambda event, error: _sdk_log.debug_event(
+            "tui", event, exceptionType=type(error).__name__,
+        ),
+    )
+    action_host = build_agent_screen_action_host(
         presenter=app,
         controller=controller,
         stderr=stderr,
         verbose=verbose,
-        debug=ScreenCodingDebugBinding(
+        debug=bind_coding_screen_debug(
             current_session=binding.current_session,
             current_cwd=lambda: app.state.cwd,
             enable=observability_runtime.enable_session_debug,

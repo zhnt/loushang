@@ -145,15 +145,13 @@ from loushang.harness.session import (
     AgentSessionServices,
     BootstrapServices,
     CreateAgentSessionResult,
-    CwdBoundServicesAudit,
     create_standard_agent_bootstrap_services,
-    project_root_from_settings_base,
+)
+from loushang.harness.session import (
+    CwdBoundServicesAudit as CwdBoundServicesAudit,
 )
 from loushang.harness.session import (
     CwdBoundServicesAuditIssue as _CwdBoundServicesAuditIssue,
-)
-from loushang.harness.session import (
-    audit_cwd_bound_services as _audit_cwd_bound_services,
 )
 from loushang.harness.session import (
     prepare_agent_session_services as prepare_standard_agent_session_services,  # noqa: F401 -- historical export
@@ -186,6 +184,7 @@ from loushang.harness.session.bootstrap_services import (
     construct_direct_agent_session,
     construct_standard_agent_session_result,
 )
+from loushang.harness.session.cwd_audit import audit_workspace_service_bindings
 from loushang.harness.session.extension_profiles import (
     prepare_session_resource_candidate,
 )
@@ -265,13 +264,7 @@ def audit_cwd_bound_services(
     services: BootstrapServices,
     resource_bundle: ResourceBundle | None = None,
 ) -> CwdBoundServicesAudit:
-    return _audit_cwd_bound_services(
-        session_cwd=session_manager.get_cwd(),
-        project_root=project_root_from_settings_base(
-            services.settings_manager.project_base_dir
-        ),
-        resource_cwd=resource_bundle.cwd if resource_bundle is not None else None,
-    )
+    return audit_workspace_service_bindings(session_manager.get_cwd(), services.settings_manager, resource_bundle)
 
 
 def _resolve_coding_kernel_prompt(plan: CodingCompositionSetPlan) -> str:

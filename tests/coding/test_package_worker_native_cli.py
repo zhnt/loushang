@@ -13,21 +13,9 @@ from importlib.metadata import version
 from pathlib import Path
 from types import SimpleNamespace
 
-import loushang.coding.package.product_worker_operator_query as operator_query
 import pytest
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-)
-from loushang.coding.package.product_worker_operator_query import (
-    query_coding_product_worker,
-)
-from loushang.coding.package.product_worker_payload import (
-    CodingWorkerPayloadDebtPlanV1,
-    open_coding_product_worker_supervisor_journal,
-    repair_coding_product_worker_unmarked_payload_debt,
-    review_coding_product_worker_unmarked_payload_debt,
-)
 
+import loushang.harness.session._worker_operator_query as operator_query
 from loushang.ai.types import UserMessage
 from loushang.coding.cli.package_worker_native import (
     _CANDIDATE_OPERATOR,
@@ -36,19 +24,29 @@ from loushang.coding.cli.package_worker_native import (
     main as worker_native_main,
 )
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     open_coding_fenced_product_application_owner,
 )
 from loushang.coding.package.product_worker_receipt import (
     CodingWorkerProductReceiptOwner,
 )
+from loushang.coding.package.product_worker_session_composition import (
+    query_coding_product_worker,
+)
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout,
 )
+from loushang.harness.package_product._posix_worker_journals import (
+    open_coding_product_worker_supervisor_journal,
+    repair_coding_product_worker_unmarked_payload_debt,
+    review_coding_product_worker_unmarked_payload_debt,
+)
 from loushang.harness.package_product._worker_payload_records import (
     _CODING_PAYLOAD_STORAGE,
+    CodingWorkerPayloadDebtPlanV1,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,

@@ -11,15 +11,13 @@ from loushang.coding.package.installation_private_data import (
     _ROOTS,
     prepare_coding_product_arch_private_data_root,
 )
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-)
 from loushang.coding.package.private_data_deletion_preview import (
     CodingArchPrivateDataTargetSnapshotV1,
     _capture_target_snapshot,
 )
 
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     open_coding_arch_private_data_backup_client,
     open_coding_fenced_product_application_owner,
 )

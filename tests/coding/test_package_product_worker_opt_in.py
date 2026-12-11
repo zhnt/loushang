@@ -18,11 +18,6 @@ from loushang.coding.package.product_worker_history_stream_snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
     CodingWorkerHistoryStreamSnapshotV1,
 )
-from loushang.coding.package.product_worker_opt_in import (
-    CodingWorkerOptInDecisionV1,
-    CodingWorkerOptInJournal,
-    CodingWorkerOptInJournalError,
-)
 
 from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
 from loushang.harness.plugin_management.package_gc_reservation import (
@@ -37,7 +32,12 @@ from loushang.harness.worker._segmented_history import (
     commit_coding_worker_active_segment,
     initialize_coding_worker_active_head,
 )
-from loushang.harness.worker.history._opt_in import opt_in_line
+from loushang.harness.worker.history._opt_in import (
+    CodingWorkerOptInDecisionV1,
+    CodingWorkerOptInJournalError,
+    opt_in_line,
+)
+from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
 from loushang.harness.worker.product_facts import CodingWorkerOptInV1
 
 

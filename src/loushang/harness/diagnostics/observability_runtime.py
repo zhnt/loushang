@@ -15,7 +15,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from loushang.foundation.observability import LogContext, log_context
+from loushang.foundation.observability import LogContext, ObservabilityLog, log_context
 from loushang.foundation.observability.problem_text import (
     is_problem_log_line,
     recent_problem_store_lines,
@@ -31,6 +31,7 @@ from loushang.foundation.observability.runtime import (
     session_log_label,
     value_from_args_or_env,
 )
+from loushang.foundation.runtime_scope import RuntimeScope, RuntimeSweepReport
 from loushang.harness.diagnostics.observability_bridge import (
     DiagnosticsProblemStore,
     diagnostic_source_for_problem,
@@ -207,6 +208,18 @@ def session_interaction_log_context(
     return log_context(session_id=session_id, cwd=cwd, mode=mode)
 
 
+def runtime_scope_log_context(scope: RuntimeScope) -> AbstractContextManager[LogContext]:
+    return log_context(run_id=scope.run_id)
+
+
+def log_runtime_sweep(logger: ObservabilityLog, report: RuntimeSweepReport) -> None:
+    logger.debug_event(
+        "runtime", "sweep",
+        inspected=report.inspected, active=report.active, removed=report.removed,
+        removed_bytes=report.removed_bytes, skipped=report.skipped, failed=report.failed,
+    )
+
+
 def format_session_debug_status(
     debug_path: Path,
     *,
@@ -276,7 +289,9 @@ __all__ = [
     "enable_session_debug",
     "format_debug_export_command",
     "format_session_debug_status",
+    "log_runtime_sweep",
     "recent_debug_problem_lines",
+    "runtime_scope_log_context",
     "session_interaction_log_context",
     "session_observability_context",
     "startup_observability_context",

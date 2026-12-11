@@ -4,9 +4,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.diagnostics.types import DiagnosticLevel
+
+if TYPE_CHECKING:
+    from loushang.harness.config.agent.manager import SettingsManager
+    from loushang.harness.resources.types import ResourceBundle
 
 
 @dataclass(frozen=True)
@@ -69,6 +74,19 @@ def audit_cwd_bound_services(
     return CwdBoundServicesAudit(
         session_cwd=str(resolved_session_cwd),
         issues=issues,
+    )
+
+
+def audit_workspace_service_bindings(
+    session_cwd: str | Path,
+    settings_manager: SettingsManager,
+    resource_bundle: ResourceBundle | None,
+) -> CwdBoundServicesAudit:
+    """Resolve the settings and resource roots through the same startup checks."""
+    return audit_cwd_bound_services(
+        session_cwd=session_cwd,
+        project_root=project_root_from_settings_base(settings_manager.project_base_dir),
+        resource_cwd=resource_bundle.cwd if resource_bundle is not None else None,
     )
 
 

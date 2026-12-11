@@ -6,6 +6,7 @@ selection, or Session consumption. Those owners need their own evidence.
 
 from __future__ import annotations
 
+import shlex
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -479,6 +480,24 @@ def is_repair_operation_id(operation_id: str) -> bool:
     return bool(operation_id) and operation_id.isascii() and operation_id.isprintable()
 
 
+def render_desired_operation_repair(
+    actor_id: str,
+    operation_id: str,
+    *,
+    cli_actor: str,
+    tui_actor: str,
+    cli_command: str,
+    tui_command: str,
+) -> str | None:
+    if not is_repair_operation_id(operation_id):
+        return None
+    if actor_id == cli_actor:
+        return cli_command + " " + shlex.quote(operation_id)
+    if actor_id == tui_actor and " " not in operation_id:
+        return tui_command + " " + operation_id
+    return None
+
+
 def resolve_plugin_operation_repair_command(
     document: dict[str, object],
     *,
@@ -520,6 +539,14 @@ def resolve_plugin_operation_repair_command(
     ):
         return handoff_command(operation_id)
     return None
+
+
+def project_plugin_operation_guidance(
+    document: dict[str, object],
+    *,
+    repair_command: Callable[[dict[str, object]], str | None],
+) -> dict[str, object]:
+    return {**document, "repairCommand": repair_command(document)}
 
 
 def project_plugin_operation_explanation(

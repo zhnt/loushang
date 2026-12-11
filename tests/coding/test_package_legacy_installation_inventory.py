@@ -34,16 +34,9 @@ from loushang.coding.package.legacy_review import (
     CodingLegacyLocalAdoptionReviewV1,
     review_coding_legacy_installed_local_source,
 )
-from loushang.coding.package.legacy_skill_cutover_admission import (
-    _DATA_ADMISSION,
-    admit_coding_single_legacy_skill_snapshot,
-)
 from loushang.coding.package.legacy_snapshot_member import (
     CodingFirstBLegacyStateObserver,
     CodingLegacySnapshotError,
-)
-from loushang.coding.package.pre_b_snapshot import (
-    _SNAPSHOT_CUTOVER,
 )
 
 from loushang.ai.api_registry import get_default_api_registry
@@ -59,6 +52,7 @@ from loushang.coding.package.product_preview import (
 )
 from loushang.coding.package.product_runtime import (
     _FRESH_BOOTSTRAP,
+    _SNAPSHOT_CUTOVER,
     _SOURCE_CATALOGS,
     open_coding_fenced_product_application_owner,
 )
@@ -67,6 +61,10 @@ from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._coding_legacy_source_consumption import (
     CodingLegacyLocalInstallationError,
     bind_coding_legacy_product_replay,
+)
+from loushang.harness.package_product._coding_legacy_source_evidence import (
+    _DATA_ADMISSION,
+    admit_coding_single_legacy_skill_snapshot,
 )
 from loushang.harness.package_product._coding_package_layout import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
