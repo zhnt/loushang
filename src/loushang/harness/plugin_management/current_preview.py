@@ -15,7 +15,15 @@ from dataclasses import dataclass, field, replace
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Generic, Literal, Protocol, TypeVar
+from typing import (
+    TYPE_CHECKING,
+    ClassVar,
+    Generic,
+    Literal,
+    Protocol,
+    TypeVar,
+    get_args,
+)
 
 from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
 from loushang.harness.plugin_management.records import (
@@ -618,6 +626,11 @@ __all__ = [
 LocalKind = Literal["all", "plugin", "skill", "prompt", "theme"]
 LocalSource = Literal["all", "project_local", "user_global", "local", "builtin"]
 
+LOCAL_DISCOVERY_KINDS = get_args(LocalKind)
+LOCAL_DISCOVERY_SOURCES = get_args(LocalSource)
+DEFAULT_LOCAL_DISCOVERY_LIMIT = 200
+MAX_LOCAL_DISCOVERY_ROWS = 500
+
 
 class LocalDiscoveryEvidenceError(ValueError):
     @property
@@ -1064,7 +1077,6 @@ def discover_local_plugins(
     kind: LocalKind,
     source: LocalSource,
     limit: int,
-    max_rows: int,
     artifact_kinds: frozenset[str],
     validate_artifact: Callable[[str | Path], Mapping[str, object]],
     capture_settings: Callable[[Path], tuple[tuple[str, ...], str]],
@@ -1072,11 +1084,12 @@ def discover_local_plugins(
     native_catalog_source_policy: object,
     prepare_catalog: Callable[..., tuple[object, _LocalDiscoveryCatalogProjection]],
     catalog_admission_error: type[RuntimeError],
+    max_rows: int = MAX_LOCAL_DISCOVERY_ROWS,
 ) -> dict[str, object]:
     """Join scoped Product, Catalog and native fallback evidence before projection."""
-    if kind not in {"all", "plugin", "skill", "prompt", "theme"}:
+    if kind not in LOCAL_DISCOVERY_KINDS:
         raise ValueError("Local discovery kind is invalid")
-    if source not in {"all", "project_local", "user_global", "local", "builtin"}:
+    if source not in LOCAL_DISCOVERY_SOURCES:
         raise ValueError("Local discovery source is invalid")
     if type(limit) is not int or not 1 <= limit <= max_rows:
         raise ValueError("Local discovery limit is invalid")

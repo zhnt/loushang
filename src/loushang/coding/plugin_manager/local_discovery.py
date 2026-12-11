@@ -17,6 +17,7 @@ from loushang.coding.resources.runtime import (
     CodingResourceLoader as CodingResourceLoader,
 )
 from loushang.harness.plugin_management.current_preview import (
+    DEFAULT_LOCAL_DISCOVERY_LIMIT,
     LocalKind,
     LocalSource,
     discover_local_plugins,
@@ -34,9 +35,6 @@ from loushang.plugin._coding_data_wheel_validation import (
     validate_coding_data_wheel as validate_coding_data_wheel,
 )
 
-_MAX_ROWS = 500
-
-
 _PRODUCT_ID = "coding"
 def discover_coding_local_plugins(
     client: CodingPluginManagementReadClientV1,
@@ -44,13 +42,12 @@ def discover_coding_local_plugins(
     query: str = "",
     kind: LocalKind = "all",
     source: LocalSource = "all",
-    limit: int = 200,
+    limit: int = DEFAULT_LOCAL_DISCOVERY_LIMIT,
 ) -> dict[str, object]:
     """Read Product-declared sources and Catalog metadata without startup or repair."""
 
     return discover_local_plugins(
         client, product_id=_PRODUCT_ID, query=query, kind=kind, source=source, limit=limit,
-        max_rows=_MAX_ROWS,
         artifact_kinds=frozenset({"skill", "prompt"}),
         validate_artifact=validate_coding_data_wheel,
         capture_settings=_capture_disabled_skills,
