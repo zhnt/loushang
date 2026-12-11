@@ -263,9 +263,14 @@ def read_repository_check_result(
     if evidence.passed is None:
         raise GoalError("repository verification evidence unknown")
     _, outputs = evidence.reopen_report_outputs(
-        blobs, decode_report=json.loads, invalid=GoalError,
+        blobs, decode_report=json.loads, invalid=GoalError, stdout_only=True,
     )
-    result = json.loads("".join(blobs.read_bytes(ref).decode() for ref in outputs))
+    if len(outputs) != 1:
+        raise GoalError("repository verification output unavailable")
+    try:
+        result = json.loads(blobs.read_bytes(outputs[0]))
+    except ValueError as error:
+        raise GoalError("repository verification output invalid") from error
     validate_repository_check_result(result, batch.source["check"])
     if (
         result["identity"] != batch.work_identity
