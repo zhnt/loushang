@@ -775,7 +775,7 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         }),
         "_method_config.py": ("_fixed_method", {"_HostedFixedMethodSelection"}),
         "goal_review.py": ("_goal_commands", {"summarize_review"}),
-        "goal.py": ("session_control", {"_HostedScopedGoalExecution"}),
+        "goal.py": ("session_control", {"_HostedGoalReview", "_HostedScopedGoalExecution"}),
     }
     optional_work = {
         path

@@ -419,7 +419,7 @@ def test_a0_1_has_only_the_reviewed_g8_through_g17_consumers() -> None:
         }},
         "hosted/_method_config.py": {"_fixed_method": {"_HostedFixedMethodSelection"}},
         "hosted/goal.py": {
-            "session_control": {"_HostedScopedGoalExecution"},
+            "session_control": {"_HostedGoalReview", "_HostedScopedGoalExecution"},
             "_foreground_application": {"_bind_hosted_execution_profile"},
         },
         "resume/permission_confirmation.py": {"session_control": {
