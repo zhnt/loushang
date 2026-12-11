@@ -42,6 +42,7 @@ from loushang.harness.cli.package_lifecycle import (
 from loushang.harness.cli.parser import (
     RootCommandRoute,
     dispatch_root_command,
+    extract_root_command,
     package_mutation_option_requested,
 )
 from loushang.harness.cli.turns import (
@@ -235,6 +236,35 @@ class AgentCliSessionHostBinding(Generic[ArgsT, StateT]):
                 run=run_screen,
             ),
         )
+
+
+def bind_agent_cli_root_commands(
+    *,
+    apphost: Callable[..., Awaitable[int]],
+    storage: Callable[..., Awaitable[int]],
+    workspace: Callable[..., Awaitable[int]],
+    language_servers: Callable[..., Awaitable[int]],
+    multiagent: Callable[..., Awaitable[int]],
+    services: object | None,
+    build_services: Callable[..., object],
+    build_tool_registry: Callable[..., object],
+) -> tuple[RootCommandRoute, ...]:
+    """Bind standard standalone routes before the CLI acquires any Session."""
+    from loushang.harness.cli.apphost import extract_apphost_argv
+    from loushang.harness.cli.machine_resources import extract_machine_resource_argv
+    from loushang.harness.cli.multiagent import extract_multiagent_argv
+
+    service_options = {"services": services, "build_services": build_services}
+    return (
+        (extract_apphost_argv, apphost, False, {}),
+        (extract_machine_resource_argv, storage, False, {}),
+        (lambda argv: extract_root_command(argv, "workspace"), workspace, True, {}),
+        (lambda argv: extract_root_command(argv, "lsp"), language_servers, True, service_options),
+        (
+            extract_multiagent_argv, multiagent, True,
+            {**service_options, "build_tool_registry": build_tool_registry},
+        ),
+    )
 
 
 async def run_agent_cli_entry(

@@ -15,7 +15,6 @@ from loushang.coding.adapters.harnesswork import (
     run_coding_work_channel,
 )
 from loushang.coding.cli.apphost import (
-    extract_apphost_argv,
     run_coding_apphost_command,
 )
 from loushang.coding.cli.args import (
@@ -25,7 +24,7 @@ from loushang.coding.cli.args import (
     plugin_management_option_requested,
     removed_legacy_resource_option,
 )
-from loushang.coding.cli.lsp import extract_lsp_argv, run_coding_lsp_command
+from loushang.coding.cli.lsp import run_coding_lsp_command
 from loushang.coding.cli.multiagent import run_coding_multiagent_command
 from loushang.coding.cli.prompt import run_prompt_command, run_prompt_plan_command
 from loushang.coding.cli.startup_route import (
@@ -33,7 +32,6 @@ from loushang.coding.cli.startup_route import (
     early_screen_project_root,
 )
 from loushang.coding.cli.workspace import (
-    extract_workspace_argv,
     run_coding_workspace_command,
 )
 from loushang.coding.composition.bootstrap import (
@@ -93,8 +91,6 @@ from loushang.harness.cli import (
     AgentCliApplicationBinding,
     AgentCliHostRunners,
     distribution_version,
-    extract_machine_resource_argv,
-    extract_multiagent_argv,
     format_agent_cli_help,
     run_machine_resource_command,
 )
@@ -118,6 +114,7 @@ from loushang.harness.cli.agent_args import (
     prepare_agent_cli_runtime_options as prepare_agent_cli_runtime_options,
 )
 from loushang.harness.cli.agent_host import (
+    bind_agent_cli_root_commands,
     run_agent_cli_entry,
 )
 from loushang.harness.cli.application import (
@@ -127,7 +124,6 @@ from loushang.harness.cli.application import (
     run_agent_cli_continuity_bootstrap,
     run_standalone_plugin_management,
 )
-from loushang.harness.cli.parser import RootCommandRoute
 from loushang.harness.cli.session_resolution import (
     configure_agent_cli_session_discovery as configure_agent_cli_session_discovery,
 )
@@ -265,16 +261,11 @@ async def run_cli(
     apphost_runner=run_coding_apphost_command,
     _prepared_screen_runner: Any = None,
 ) -> int:
-    service_options = {"services": services, "build_services": build_default_services}
-    root_commands: tuple[RootCommandRoute, ...] = (
-        (extract_apphost_argv, apphost_runner, False, {}),
-        (extract_machine_resource_argv, machine_resource_runner, False, {}),
-        (extract_workspace_argv, workspace_runner, True, {}),
-        (extract_lsp_argv, lsp_runner, True, service_options),
-        (
-            extract_multiagent_argv, multiagent_runner, True,
-            {**service_options, "build_tool_registry": build_builtin_tool_registry},
-        ),
+    root_commands = bind_agent_cli_root_commands(
+        apphost=apphost_runner, storage=machine_resource_runner,
+        workspace=workspace_runner, language_servers=lsp_runner, multiagent=multiagent_runner,
+        services=services, build_services=build_default_services,
+        build_tool_registry=build_builtin_tool_registry,
     )
 
     build_host = partial(
