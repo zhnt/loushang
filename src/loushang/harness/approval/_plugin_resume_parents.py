@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from typing import ClassVar, Protocol, TypedDict, TypeVar
@@ -321,6 +322,29 @@ class _PluginResumeParentMethods:
                 )
             snapshots.append(snapshot)
         return snapshots[0], snapshots[1]
+
+    @classmethod
+    def bind_resume_effects(
+        cls,
+        *,
+        label: str,
+        owner_type: Callable[[str, str, str, tuple[str, ...]], _OwnerT],
+        intent_type: type[_PluginResumeIntent[_OwnerT]],
+        capability_plugin_ids: frozenset[str],
+        recovery_error: Callable[[str], Exception],
+    ) -> tuple[Callable[..., tuple[_OwnerT, ...]], Callable[..., None]]:
+        """Bind both journal obligations to the same Product and intent contract."""
+        return (
+            partial(
+                plugin_resume_effect_owners, product_id=cls._resume_parent_product_id,
+                label=label, owner_type=owner_type,
+            ),
+            partial(
+                cls.require_settled_intent, intent_type=intent_type, label=label,
+                capability_plugin_ids=capability_plugin_ids, recovery_error=recovery_error,
+                allowed_external_owner_ids=frozenset(),
+            ),
+        )
 
     @classmethod
     def require_settled_intent(

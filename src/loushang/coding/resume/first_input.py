@@ -28,7 +28,7 @@ _STARTUP_POLICY = ResumeCapabilityStartup(
     historical_plugins={"coding.lsp.default": CODING_LSP_CAPABILITY},
     resolve_composition=resolve_coding_composition_set,
     minimal_set_id="coding-minimal",
-    read_mode=lambda settings, capability: coding_capability_mount_mode(settings, capability),
+    read_mode=coding_capability_mount_mode,
     unsupported_composition="Coding Resume composition set is unsupported",
 )
 

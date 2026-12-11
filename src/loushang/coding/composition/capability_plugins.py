@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from functools import partial
-from pathlib import Path
 from typing import Protocol
 
 from loushang.coding.composition.base_plugin import CodingBasePluginAssembly
@@ -37,7 +36,6 @@ from loushang.harness.approval._plugin_resume_parents import (
 )
 from loushang.harness.approval._plugin_resume_parents import (
     _PluginResumeParentMethods,
-    plugin_resume_effect_owners,
 )
 from loushang.harness.approval.plugin_activation import (
     PluginActivationJournalError as PluginActivationJournalError,
@@ -146,43 +144,16 @@ class CodingResumePluginParents(_PluginResumeParentMethods):
         )
 
 
-def prepare_coding_resume_plugin_effect_owners(
-    *, session_id: str, state_root: Path
-) -> tuple[CodingResumeEffectOwnerV1, ...]:
-    """Freeze the two original Plugin journal lookup obligations without I/O."""
-
-    return plugin_resume_effect_owners(
-        session_id=session_id,
-        state_root=state_root,
-        product_id=CODING_PRODUCT_ID,
-        label=_RESUME_PLUGIN_LABEL,
-        owner_type=CodingResumeEffectOwnerV1,
-    )
-
-
-def require_coding_resume_plugin_effect_settlement(
-    attempt: CodingActivationAttemptV2,
-    receipt: Mapping[str, object],
-    *,
-    state_root: Path,
-    clock: Callable[[], int],
-    allowed_external_owner_ids: frozenset[str] = frozenset(),
-) -> None:
-    """Reconcile the audited first-party startup closure in original journals.
-
-    This adapter covers only the checked-in LSP and Architecture declaration and
-    factory closures. Their factories construct lazy in-memory owners: process
-    launch, workspace scans and private-cache I/O begin only on later Tool use.
-    The surrounding candidate gate must separately prove that the receipt still
-    names the current Product-selected first-party package revisions.
-    """
-
-    CodingResumePluginParents.require_settled_intent(
-        attempt, receipt, intent_type=CodingActivationAttemptV2, label=_RESUME_PLUGIN_LABEL,
-        state_root=state_root, clock=clock, allowed_external_owner_ids=allowed_external_owner_ids,
-        capability_plugin_ids=CODING_CAPABILITY_PLUGIN_IDS,
-        recovery_error=CodingResumeRecoveryRequired,
-    )
+(
+    prepare_coding_resume_plugin_effect_owners,
+    require_coding_resume_plugin_effect_settlement,
+) = CodingResumePluginParents.bind_resume_effects(
+    label=_RESUME_PLUGIN_LABEL,
+    owner_type=CodingResumeEffectOwnerV1,
+    intent_type=CodingActivationAttemptV2,
+    capability_plugin_ids=CODING_CAPABILITY_PLUGIN_IDS,
+    recovery_error=CodingResumeRecoveryRequired,
+)
 
 
 @dataclass(frozen=True, slots=True)
