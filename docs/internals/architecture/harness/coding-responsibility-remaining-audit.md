@@ -145,6 +145,22 @@ Custody 执行。Package、Resume 和 Session 之间剩余的产品候选、配�
 HarnessWork CLI。迁移前后同一组 71 项通过，此外两项架构检查通过。
 Coding 再减 12 行，当前归属为 13,398 行，距 10,000 行还有 3,398 行。
 
+同一分析器另以文件粒度复核主线 `0a3c172c5` 和开发提交 `caa098d6c`。
+两个版本的即时导入均无文件级循环。纳入函数内、类型和延迟导出后，两版各有
+六个文件级循环组。开发提交仍有六个子系统参与启动和恢复组，形成该链路
+文件级循环的五个节点是 `composition.bootstrap`、`resume.continuation`、
+`runtime`、`runtime.agent_session_runtime` 和 `session.multiagent`。
+根包的产品 ID 已由 Runtime 直接读取，Runtime 仍通过 composition set 取得
+产品配置。旧 `domain.work` 转口已退出，现有适配器回归验证旧模块不可发现。
+
+启动和恢复链路优先复用原 Session [启动托管](../../../../src/loushang/harness/session/bootstrap_construction.py)、
+[产品运行时](../../../../src/loushang/harness/session/agent_product_runtime.py)及
+[恢复协调](../../../../src/loushang/harness/session/_resume_continuation.py)。
+[当前产品恢复绑定](../../../../src/loushang/coding/resume/continuation.py)已将
+Writer、候选核验和 Session 构造交给同一个 `ResumeContinuationBinding`。
+后续按真实入口核算尚可直接合并的发布、失败归还和关闭操作，并在现有绑定中
+消除同一操作的剩余转发，保留具体候选、提示词、审批参数和旧入口契约。
+
 ## Package 预览证据与 Git 工作区交接
 
 Plugin 管理预览和 Worker 状态使用 Package 原有只读 Epoch 所有者生成的同一候选
