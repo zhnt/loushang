@@ -56,11 +56,20 @@ impl<'a> WorkspaceRequest<'a> {
     }
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WorkspaceScope {
     Cwd,
     UserHome,
+}
+
+impl WorkspaceScope {
+    pub(super) fn as_str(self) -> &'static str {
+        match self {
+            Self::Cwd => "cwd",
+            Self::UserHome => "user_home",
+        }
+    }
 }
 
 #[derive(Debug, Deserialize, Serialize)]

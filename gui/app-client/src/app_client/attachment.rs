@@ -351,13 +351,9 @@ impl ReadSession {
             closed: false,
             default_template: workspace_scope
                 .map(|workspace| {
-                    let scope = match workspace.scope {
-                        super::WorkspaceScope::Cwd => "cwd",
-                        super::WorkspaceScope::UserHome => "user_home",
-                    };
                     (
                         record.product_id(),
-                        scope,
+                        workspace.scope.as_str(),
                         workspace.scope_fingerprint.as_str(),
                     )
                 })
@@ -387,7 +383,14 @@ impl ReadSession {
         );
         let authority = self.control_authority()?;
         let request_id = self.next_control_request_id()?;
-        match authority.create_session(channel, None, &continuity_id, "New Session", &request_id)? {
+        match authority.create_session(
+            channel,
+            None,
+            None,
+            &continuity_id,
+            "New Session",
+            &request_id,
+        )? {
             CreateSessionResult::Accepted(_) => (),
             CreateSessionResult::Rejected(_) => return Err(()),
         }
@@ -798,6 +801,7 @@ impl ControlAuthority {
         &self,
         channel: &mut Channel<R, W>,
         source_session_id: Option<&str>,
+        workspace_scope: Option<&(super::WorkspaceScope, String)>,
         continuity_id: &str,
         title: &str,
         request_id: &str,
@@ -817,6 +821,10 @@ impl ControlAuthority {
                 }
             },
         };
+        let (scope, fingerprint) = match (source_session_id, workspace_scope) {
+            (None, Some((scope, fingerprint))) => (scope.as_str(), fingerprint.as_str()),
+            _ => (template.scope.as_str(), template.scope_fingerprint.as_str()),
+        };
         let response = request(
             channel,
             "mux/member/open",
@@ -826,8 +834,8 @@ impl ControlAuthority {
                 "session": {
                     "productId": template.product_id,
                     "continuityId": continuity_id,
-                    "scope": template.scope,
-                    "scopeFingerprint": template.scope_fingerprint,
+                    "scope": scope,
+                    "scopeFingerprint": fingerprint,
                     "title": title,
                     "sessionId": null,
                 },

@@ -22,7 +22,6 @@ use std::{
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 const TEMPORARY: &str = "@temporary";
-const TEMPORARY_MUX: &str = "gui-temporary";
 type Result<T> = std::result::Result<T, String>;
 
 #[derive(Clone)]
@@ -39,6 +38,8 @@ pub struct Backend {
 }
 
 struct ViewRegistration {
+    selector: String,
+    workspace_scope: (WorkspaceScope, String),
     view: Arc<View>,
     last_seen: Instant,
 }
@@ -219,7 +220,7 @@ impl Backend {
         let mut views = self.views.lock().map_err(|_| "host_unavailable")?;
         views.retain(|_, registration| registration.active());
         if views.get(id).is_some_and(|registration| {
-            registration.view.target != identity || registration.view.path != path
+            registration.view.target != identity || registration.selector != path
         }) {
             return Err("invalid_request".into());
         }
@@ -233,10 +234,13 @@ impl Backend {
             }
             // A Mux has one controller. Windows/tabs at this endpoint keep
             // separate view IDs and share the attachment until the last closes.
+            let workspace = open_workspace(target, path)?;
+            let mux = workspace_mux_name(&workspace);
+            let workspace_scope = (workspace.scope, workspace.scope_fingerprint.clone());
             let shared = views
                 .values()
                 .map(|registration| &registration.view)
-                .find(|view| view.target == identity && view.path == path)
+                .find(|view| view.target == identity && view.mux == mux)
                 .cloned();
             let view = if let Some(shared) = shared {
                 if AppClient::target_binding(target).ok() != Some(shared.credential_binding) {
@@ -246,8 +250,6 @@ impl Backend {
             } else {
                 // Reused attachments also handle create-chat. Bind the default
                 // Workspace for temporary chats so they have a creation scope.
-                let workspace = open_workspace(target, path)?;
-                let mux = workspace_mux_name(&workspace);
                 let epoch = {
                     let mut counter = self
                         .next_view_epoch
@@ -256,17 +258,13 @@ impl Backend {
                     *counter = counter.checked_add(1).ok_or("host_unavailable")?;
                     *counter
                 };
-                Arc::new(View::open(
-                    identity,
-                    path.to_owned(),
-                    Some(workspace),
-                    mux,
-                    epoch,
-                )?)
+                Arc::new(View::open(identity, workspace, mux, epoch)?)
             };
             views.insert(
                 id.to_owned(),
                 ViewRegistration {
+                    selector: path.to_owned(),
+                    workspace_scope,
                     view,
                     last_seen: Instant::now(),
                 },
@@ -289,7 +287,10 @@ impl Backend {
                 .lock()
                 .map_err(|_| "host_unavailable")?
                 .reference(view, &request["input"]),
-            "create" => created(view.control(None, create_command(&request["input"])?)?),
+            "create" => created(view.control(
+                None,
+                create_command(&request["input"], registration.workspace_scope.clone())?,
+            )?),
             _ => session_control(view, action, &request["input"]),
         }
     }
@@ -497,12 +498,30 @@ impl Backend {
     fn open(&self, target: AppTarget<'_>, path: &str) -> Result<Value> {
         let opened = open_workspace(target, path)?;
         let mux = workspace_mux_name(&opened);
-        let mut connection = options(target, &mux, Some(&opened));
-        connection.prepare_default_session = true;
-        AppClient::default()
-            .run(connection, &mut |_| Ok(()))
-            .map_err(|_| "connection_failed")?;
-        self.set_last_workspace(&opened.path)?;
+        let has_sessions = match self.attached_view(target, &mux)? {
+            Some(view) => view.snapshot()?["sessions"]
+                .as_array()
+                .is_some_and(|sessions| !sessions.is_empty()),
+            None => false,
+        };
+        if !has_sessions {
+            let mut connection = options(target, &mux, Some(&opened));
+            connection.prepare_default_session = true;
+            AppClient::default()
+                .run(connection, &mut |_| Ok(()))
+                .map_err(|_| "connection_failed")?;
+        }
+        let selection = opened
+            .workspace
+            .as_ref()
+            .map_or(opened.path.as_str(), |item| {
+                if item.default {
+                    TEMPORARY
+                } else {
+                    item.id.as_str()
+                }
+            });
+        self.set_last_workspace(selection)?;
         Ok(json!({"workspaces": [opened]}))
     }
 
@@ -745,16 +764,39 @@ fn workspace_mux_name(info: &WorkspaceInfo) -> String {
 
 fn open_workspace(target: AppTarget<'_>, path: &str) -> Result<WorkspaceInfo> {
     let path = if path == TEMPORARY { "default" } else { path };
-    let operation = if workspace_id(path) {
+    let mut id = path.to_owned();
+    if !workspace_id(path) {
+        match workspaces(target, WorkspaceRequest::Open(path)) {
+            Ok(items) => return single(items),
+            Err(code) if code == "not_found" => {
+                // Older clients persisted the Host's private context path on open.
+                // Recover only an exact anchor the current Host still associates with an ID.
+                let rows = workspaces(
+                    target,
+                    WorkspaceRequest::Logical {
+                        action: "workspaces",
+                        path: None,
+                        fields: json!({}),
+                    },
+                )?;
+                id = rows
+                    .into_iter()
+                    .find(|row| row.path == path)
+                    .and_then(|row| row.workspace)
+                    .ok_or(code)?
+                    .id;
+            }
+            Err(code) => return Err(code),
+        }
+    }
+    single(workspaces(
+        target,
         WorkspaceRequest::Logical {
             action: "open-workspace",
             path: None,
-            fields: json!({"workspaceId": path}),
-        }
-    } else {
-        WorkspaceRequest::Open(path)
-    };
-    single(workspaces(target, operation)?)
+            fields: json!({"workspaceId": id}),
+        },
+    )?)
 }
 
 fn status(target: Option<AppTarget<'_>>, action: &str) -> Result<Value> {
@@ -857,13 +899,7 @@ fn delete_chat(backend: &Backend, target: AppTarget<'_>, input: &Value) -> Resul
         .ok_or("invalid_request")?
         .to_owned();
     let instance = field(input, "serviceInstanceId")?;
-    let mux = if path == TEMPORARY {
-        TEMPORARY_MUX.to_owned()
-    } else if workspace_id(path) {
-        workspace_mux_name(&open_workspace(target, path)?)
-    } else {
-        mux_name(path)
-    };
+    let mux = workspace_mux_name(&open_workspace(target, path)?);
     let build = |reply| ControlCommand::CloseSession {
         mux_space_id,
         session_id,
@@ -884,6 +920,7 @@ fn delete_chat(backend: &Backend, target: AppTarget<'_>, input: &Value) -> Resul
 
 fn create_command(
     input: &Value,
+    workspace_scope: (WorkspaceScope, String),
 ) -> Result<
     impl FnOnce(mpsc::SyncSender<std::result::Result<CreateSessionResult, ()>>) -> ControlCommand,
 > {
@@ -909,6 +946,7 @@ fn create_command(
     };
     let source_session_id = input["sourceSessionId"].as_str().map(str::to_owned);
     Ok(move |reply| ControlCommand::CreateSession {
+        workspace_scope: Some(workspace_scope),
         source_session_id,
         continuity_id,
         title,
@@ -942,13 +980,14 @@ fn create_chat(backend: &Backend, target: AppTarget<'_>, request: &Value) -> Res
     if title.trim().is_empty() || title.chars().count() > 256 {
         return Err("invalid_request".into());
     }
-    let command = create_command(&json!({
-        "title": title, "continuityId": request["continuityId"],
-    }))?;
     let path = optional_workspace_path(request)?.unwrap_or(TEMPORARY);
     let Ok(scope) = open_workspace(target, path) else {
         return Ok(json!({"accepted": false}));
     };
+    let command = create_command(
+        &json!({"title": title, "continuityId": request["continuityId"]}),
+        (scope.scope, scope.scope_fingerprint.clone()),
+    )?;
     let mux = workspace_mux_name(&scope);
     let result = if let Some(view) = backend.attached_view(target, &mux)? {
         view.control(None, command)?

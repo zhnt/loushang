@@ -132,6 +132,7 @@ pub enum ControlCommand {
         reply: SyncSender<Result<serde_json::Value, ()>>,
     },
     CreateSession {
+        workspace_scope: Option<(WorkspaceScope, String)>,
         source_session_id: Option<String>,
         continuity_id: String,
         title: String,
@@ -755,6 +756,7 @@ fn process_controls<R: Read, W: Write>(
         let request_id = session.next_control_request_id()?;
         let failed = match command {
             ControlCommand::CreateSession {
+                workspace_scope,
                 source_session_id,
                 continuity_id,
                 title,
@@ -763,6 +765,7 @@ fn process_controls<R: Read, W: Write>(
                 let result = authority.create_session(
                     channel,
                     source_session_id.as_deref(),
+                    workspace_scope.as_ref(),
                     &continuity_id,
                     &title,
                     &request_id,

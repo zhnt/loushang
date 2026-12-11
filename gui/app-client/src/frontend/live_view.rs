@@ -48,7 +48,6 @@ impl Target {
 pub(super) struct View {
     pub(super) target: Target,
     pub(super) credential_binding: [u8; 32],
-    pub(super) path: String,
     pub(super) mux: String,
     pub(super) epoch: u64,
     stop: ReadStop,
@@ -61,8 +60,7 @@ pub(super) struct View {
 impl View {
     pub(super) fn open(
         target: Target,
-        path: String,
-        workspace: Option<WorkspaceInfo>,
+        workspace: WorkspaceInfo,
         mux: String,
         epoch: u64,
     ) -> Result<Self> {
@@ -84,7 +82,7 @@ impl View {
                 let connection = ConnectionOptions {
                     control_commands: Some(&receive),
                     stop: Some(worker_stop.clone()),
-                    ..options(worker_target.borrow(), &worker_mux, workspace.as_ref())
+                    ..options(worker_target.borrow(), &worker_mux, Some(&workspace))
                 };
                 let _ = client.run_stream(
                     connection,
@@ -112,7 +110,6 @@ impl View {
         let view = Self {
             target,
             credential_binding,
-            path,
             mux,
             epoch,
             stop,

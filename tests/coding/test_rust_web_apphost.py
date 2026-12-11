@@ -121,6 +121,27 @@ def test_rust_web_reconnect_preserves_managed_executions(tmp_path):
         executions = {}
         with web_server(binary, env, home) as endpoint:
             assert call(endpoint, "manage", action="connect")["serviceInstanceId"] == host["serviceInstanceId"]
+            folder = tmp_path / "named-project"
+            folder.mkdir()
+            logical, = call(endpoint, "workspace", action="create-workspace", name="Named",
+                            alias="main", path=str(folder))["workspaces"]
+            workspace_id = logical["workspace"]["id"]
+            call(endpoint, "workspace", action="open", path=logical["path"])
+            assert call(endpoint, "environment")["workspace"] == workspace_id
+            call(endpoint, "workspace", action="open", path=str(folder))
+            assert call(endpoint, "environment")["workspace"] == workspace_id
+            first_view = snapshot(endpoint, workspace_id)
+            path_view = snapshot(endpoint, folder)
+            assert path_view["connectionEpoch"] == first_view["connectionEpoch"]
+            project = next(row for row in call(endpoint, "workspace", action="navigation")["projects"]
+                           if row["id"] == workspace_id)
+            chat, = project["sessions"]
+            assert call(endpoint, "workspace", action="delete-chat", path=str(folder),
+                        sessionId=chat["id"], scope=chat["scope"],
+                        serviceInstanceId=first_view["serviceInstanceId"])["accepted"]
+            live(endpoint, folder, "close")
+            live(endpoint, workspace_id, "close")
+            call(endpoint, "workspace", action="delete-workspace-with-history", workspaceId=workspace_id)
             scratch = call(endpoint, "workspace", action="create-chat", title="Temporary")
             assert scratch["workspace"] == "@temporary"
             assert len(snapshot(endpoint, "@temporary")["sessions"]) == 1
@@ -142,6 +163,23 @@ def test_rust_web_reconnect_preserves_managed_executions(tmp_path):
                 call(endpoint, "workspace", action="create-chat", path=str(path), title="Second Session")
                 first = snapshot(endpoint, path)
                 assert len(first["sessions"]) == 2
+                if path == workspaces[0]:
+                    projects = call(endpoint, "workspace", action="navigation")["projects"]
+                    legacy_id = next(item["id"] for item in projects if item["path"] == str(path))
+                    assert call(endpoint, "environment")["workspace"] == legacy_id
+                    logical_info, = call(endpoint, "workspace", action="open", path=legacy_id)["workspaces"]
+                    alias_view = snapshot(endpoint, legacy_id)
+                    assert alias_view["connectionEpoch"] == first["connectionEpoch"]
+                    created = call(endpoint, "workspace", action="create-chat", title="ID selection", path=legacy_id)
+                    observed = snapshot(endpoint, legacy_id)
+                    member = next(item for item in observed["muxSpace"]["members"]
+                                  if item["session"]["sessionId"] == created["sessionId"])
+                    assert member["session"]["scopeFingerprint"] == logical_info["scopeFingerprint"]
+                    assert call(endpoint, "workspace", action="delete-chat", path=legacy_id, sessionId=created["sessionId"],
+                                scope=f"mux:{observed['muxSpace']['muxSpaceId']}", serviceInstanceId=observed["serviceInstanceId"])["accepted"]
+                    live(endpoint, legacy_id, "close")
+                    first = snapshot(endpoint, path)
+                    assert len(first["sessions"]) == 2
                 scope = first["muxSpace"]["members"][0]["session"]["scopeFingerprint"]
                 preview = dict(action="preview", path=str(path), fingerprint=scope,
                                serviceInstanceId=first["serviceInstanceId"], base="")

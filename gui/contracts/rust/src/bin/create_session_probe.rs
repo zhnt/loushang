@@ -47,6 +47,7 @@ fn main() {
                 let (reply, receive) = std::sync::mpsc::sync_channel(1);
                 commands
                     .send(app_client::ControlCommand::CreateSession {
+                        workspace_scope: None,
                         source_session_id: Some(source_session_id.clone()),
                         continuity_id: continuity_id.clone(),
                         title: title.clone(),
