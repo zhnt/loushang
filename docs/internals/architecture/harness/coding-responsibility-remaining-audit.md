@@ -4,15 +4,23 @@
 
 固定计量基线 `5d88cb405` 的 Coding 归属为 59,467 行。已合入的 `30441152b`
 为 16,318 行。#979 的 `5257fc928` 为 14,894 行，GitHub Quality 通过，待合并。
-候选 `f89a98e30` 目录内 13,682 行，目录外归属 775 行，合计 14,457 行，
-距 10,000 行还差 4,457 行。该候选相对已合入版本的 Coding 减 1,861 行，
-Harness 增 716 行，全仓生产 Python 减 506 行。
+候选 `7bb6985cb` 目录内 13,668 行，目录外归属 775 行，合计 14,443 行，
+距 10,000 行还差 4,443 行。该候选相对已合入版本的 Coding 减 1,875 行，
+Harness 增 716 行，全仓生产 Python 减 520 行。
 
 #979 首次使用控制工作树的虚拟环境复查时，64 项中 63 项通过，Transcript 性能
 断言失败。Hosted 的 4 项中有两项失败。同一个主线虚拟环境的主线对照为 5 项全过。
 随后在 #979 工作树用锁定依赖独立安装 PR 头，代表性的 Transcript 性能、Hosted
 Resume、双写者拒绝、审批刷新和工作区恢复 5 项全过。精确 PR 头的本地检查在 GUI 停止，180 通过、6 失败。文档和架构独立通过。
 主线的同组三个 GUI 文件用原 5 秒时限复现三个同名超时，GitHub 原有 GUI 与必需门槛通过。
+
+## 计算器和 Repository Goal 提案解码
+
+两类 Goal 的实时规划和历史重放直接复用 HarnessWork 的
+`PlanningProposalDecoder`。Coding 保留各自的动作、证据、提示词、异常与
+历史提案类型，退出三个转发函数。当前批次 Coding 与全仓生产 Python 各减
+14 行，Harness 和 HarnessWork 无新增。定向 mypy 与 Ruff 通过。
+[共享解码器](../../../../src/loushang/harnesswork/goal/proposal.py)
 
 ## 本地与 Managed 连续性启动工厂
 
