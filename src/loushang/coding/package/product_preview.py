@@ -43,6 +43,9 @@ from loushang.harness.package_product._coding_package_layout import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     _LocalWheelSelectedManifestReader,  # noqa: F401 (constructor annotation)
 )
+from loushang.harness.package_product.product_worker_candidate import (
+    WorkerPackageCandidateV1 as WorkerPackageCandidateV1,
+)
 from loushang.harness.plugin_management.current_preview import (
     PluginCurrentCompositionPreviewV1,
     PluginCurrentResourceAdmissionV1,
