@@ -38,9 +38,3 @@ early_screen_project_root = partial(
     parse=partial(parse_args, allow_unknown=True), launch_plan=_cli_launch_plan,
     removed_option=removed_legacy_resource_option,
 )
-
-
-def load_screen_runner():
-    from loushang.coding.cli.screen_startup import run_screen_first_cli
-
-    return run_screen_first_cli

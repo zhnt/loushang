@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from loushang.coding.cli.application import run_cli as run_cli
     from loushang.harness.host.product_host import (
         _EarlyCommand,
+        _EarlyScreenRun,
         _EarlyScreenWorkspace,
     )
 
@@ -39,10 +40,10 @@ def _load_early_routes() -> tuple[_EarlyCommand, _EarlyScreenWorkspace]:
     return run_early_apphost_command, early_screen_project_root
 
 
-def _load_early_screen():
-    from loushang.coding.cli.startup_route import load_screen_runner
+def _load_early_screen() -> _EarlyScreenRun:
+    from loushang.coding.cli.screen_startup import run_screen_first_cli
 
-    return load_screen_runner()
+    return run_screen_first_cli
 
 
 _run_entry = partial(
