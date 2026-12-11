@@ -2223,6 +2223,18 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
         except ValueError:
             raise AppServiceError(AppErrorCodeV1.NOT_FOUND) from None
 
+    async def _workspace_history_catalog(
+        self, item: Workspace, fingerprint: str | None,
+    ) -> WorkspaceCatalogT:
+        logical = await self._logical_catalog(item)
+        if fingerprint is None or logical.scopes[0].fingerprint == fingerprint:
+            return logical
+        for origin in item.legacy_origins:
+            catalog = self._add(origin)
+            if catalog.scopes[0].fingerprint == fingerprint:
+                return catalog
+        raise AppServiceError(AppErrorCodeV1.PERMISSION_DENIED)
+
     async def _owned_workspace_catalogs(self, item: Workspace) -> tuple[WorkspaceCatalogT, ...]:
         if self._closed or item.default:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
@@ -2258,13 +2270,7 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
             fingerprint = (
                 request.preview.scope_fingerprint if request.preview is not None else request.scope_fingerprint
             )
-            catalog = await self._logical_catalog(item)
-            if fingerprint is not None and catalog.scopes[0].fingerprint != fingerprint:
-                legacy = next((self._catalogs[origin] for origin in item.legacy_origins
-                               if self._catalogs[origin].scopes[0].fingerprint == fingerprint), None)
-                if legacy is None:
-                    raise AppServiceError(AppErrorCodeV1.PERMISSION_DENIED)
-                catalog = legacy
+            catalog = await self._workspace_history_catalog(item, fingerprint)
             if action == "inspect-workspace":
                 return await self._inspect_workspace_result(link.path, catalog, request.session_id)
             assert request.preview is not None
@@ -2363,9 +2369,11 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
         raise AppServiceError(AppErrorCodeV1.NOT_FOUND)
 
     async def _preview_workspace(self, path: str, request: WorkspacePreviewRequestV1) -> WorkspaceResultV1:
-        root, catalog, _ = await self._registered_workspace_for_read(path)
+        root, catalog, owner = await self._registered_workspace_for_read(path)
         if root != Path(path):
             raise AppServiceError(AppErrorCodeV1.PERMISSION_DENIED)
+        if owner is not None and catalog.scopes[0].fingerprint != request.scope_fingerprint:
+            catalog = await self._workspace_history_catalog(owner, request.scope_fingerprint)
         return await self._read_workspace_preview(root, catalog, request)
 
     async def _read_workspace_preview(

@@ -247,10 +247,10 @@ def test_path_clients_resolve_current_logical_workspace_after_rebinding(standalo
         try:
             old = root / "original"
             old.mkdir()
-            created, = (await catalog.workspace(WorkspaceRequestV1(
-                "create-workspace", name="A", alias="main", path=str(old),
-            ))).workspaces
-            wid = created.workspace["id"]
+            await catalog.workspace(WorkspaceRequestV1("register", str(old)))
+            original, = (await catalog.workspace(WorkspaceRequestV1("open", str(old)))).workspaces
+            wid = original.workspace["id"]
+            created, = (await catalog.workspace(WorkspaceRequestV1("open-workspace", workspace_id=wid))).workspaces
             await catalog.workspace(WorkspaceRequestV1(
                 "update-path", workspace_id=wid, alias="main", path=str(project),
                 path_id=created.workspace["defaultPathId"],
@@ -267,6 +267,11 @@ def test_path_clients_resolve_current_logical_workspace_after_rebinding(standalo
             assert opened.workspace["id"] == wid
             result, = (await catalog.workspace(WorkspaceRequestV1("preview", str(project), preview=preview))).workspaces
             assert result.preview.text == "new location"
+            legacy_preview = WorkspacePreviewRequestV1("README.md", "", original.scope_fingerprint)
+            result, = (await catalog.workspace(WorkspaceRequestV1(
+                "preview", str(project), preview=legacy_preview,
+            ))).workspaces
+            assert result.preview.text == "new location" and result.scope_fingerprint == original.scope_fingerprint
             assert (await catalog.select(str(project))).fingerprint == created.scope_fingerprint
             inspected, = (await catalog.workspace(WorkspaceRequestV1("inspect", str(project)))).workspaces
             assert inspected.scope_fingerprint == created.scope_fingerprint
