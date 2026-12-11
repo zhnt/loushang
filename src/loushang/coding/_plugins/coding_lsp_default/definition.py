@@ -5,12 +5,12 @@ from __future__ import annotations
 from loushang.coding.lsp._provider_api import (
     CodingLspPluginConfigV1,
     coding_lsp_capability_provider,
-    create_coding_lsp_provider,
-    dispose_coding_lsp_provider,
 )
-from loushang.harness.capabilities.provider_binding import (
-    CapabilityBundleValue,
-    CapabilityProviderContext,
+from loushang.coding.lsp._provider_api import (
+    create_coding_lsp_provider as create_provider,
+)
+from loushang.coding.lsp._provider_api import (
+    dispose_coding_lsp_provider as dispose_provider,
 )
 from loushang.plugin import (
     CapabilityProviderSpec,
@@ -19,18 +19,6 @@ from loushang.plugin import (
 )
 
 CONTRIBUTION_ID = "coding-lsp-default"
-
-
-def create_provider(context: CapabilityProviderContext) -> CapabilityBundleValue:
-    """Delegate activation to the exact-version private Product adapter."""
-
-    return create_coding_lsp_provider(context)
-
-
-async def dispose_provider(value: CapabilityBundleValue) -> None:
-    """Delegate disposal to the exact-version private Product adapter."""
-
-    await dispose_coding_lsp_provider(value)
 
 
 @plugin_definition
