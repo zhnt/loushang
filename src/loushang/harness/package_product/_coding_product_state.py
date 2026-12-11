@@ -234,10 +234,7 @@ def bind_coding_package_entrypoints(
     )
     return _CodingPackageEntrypoints(
         opening, bootstrap, *_bind_coding_package_management_clients(bootstrap),
-        partial(
-            bootstrap.bind_disposable_workspace,
-            layout_for=resolve_coding_plugin_lifecycle_state_layout, open_settings=open_settings,
-        ),
+        partial(bootstrap.bind_disposable_workspace, open_settings=open_settings),
     )
 
 

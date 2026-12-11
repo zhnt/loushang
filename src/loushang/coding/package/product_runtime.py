@@ -5,7 +5,6 @@ from __future__ import annotations
 import json as json
 import os as os
 from dataclasses import dataclass
-from functools import partial
 from importlib.metadata import version as version
 from pathlib import Path
 from threading import Lock as Lock
@@ -141,10 +140,7 @@ class CodingFencedProductApplicationSelection(
         return self._read_worker_resume_effect_owner(workspace, owner_type=CodingResumeEffectOwnerV1)
 
     def _workspace_opening(self) -> _ProductWorkspaceOpening[SessionManager, SettingsManager]:
-        return partial(
-            _FRESH_BOOTSTRAP.select_session_workspace,
-            resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
-        )
+        return _FRESH_BOOTSTRAP.select_session_workspace
 
 
 @dataclass(frozen=True, slots=True)

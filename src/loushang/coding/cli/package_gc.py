@@ -6,9 +6,6 @@ from collections.abc import Sequence
 
 from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
 from loushang.harness.cli.package_gc import PackageGcOperator
-from loushang.harness.package_product._coding_package_layout import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 
 _WINDOWS_CANDIDATE_ROUTE_ADMITTED = True
 _GC_OPERATOR = PackageGcOperator(
@@ -23,7 +20,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     return _GC_OPERATOR.run(
         argv,
         admit_windows_candidate=_WINDOWS_CANDIDATE_ROUTE_ADMITTED,
-        resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
         product_bootstrap=_FRESH_BOOTSTRAP,
     )
 

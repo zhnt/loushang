@@ -31,9 +31,6 @@ from uuid import uuid4
 
 from loushang.foundation.json import _unique_json_object_hook
 from loushang.harness.host.types import HostActionResult
-from loushang.harness.package_product._coding_package_layout import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.harness.package_product._coding_private_installation import (
     _ARCH_PLUGIN_ID,
 )
@@ -566,7 +563,7 @@ def run_coding_arch_private_data_operator(
     def execute(workspace: Path) -> dict[str, object]:
         if selected == "windows":
             windows = open_windows(
-                workspace, layout=resolve_coding_plugin_lifecycle_state_layout(workspace),
+                workspace, layout=product_bootstrap.resolve_layout(workspace),
                 runtime_version=product_bootstrap.read_installed_version(),
             )
             if args.action in PRIVATE_DATA_ACCESS_ACTIONS:
@@ -584,7 +581,7 @@ def run_coding_arch_private_data_operator(
                 verify=posix.verify_restore_confirmation,
             )
         return run_posix_arch_private_data_action(
-            workspace, resolve_coding_plugin_lifecycle_state_layout(workspace), args,
+            workspace, product_bootstrap.resolve_layout(workspace), args,
             product_label=product_label, product_bootstrap=product_bootstrap, records=records,
         )
 

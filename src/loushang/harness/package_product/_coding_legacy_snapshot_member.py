@@ -151,6 +151,7 @@ def bind_coding_fresh_product_bootstrap(
     from ._coding_package_layout import (
         resolve_coding_lifecycle_pre_b_members,
         resolve_coding_package_pre_b_store_members,
+        resolve_coding_plugin_lifecycle_state_layout,
     )
     from ._coding_source_snapshot import _source_projection
     from ._legacy_local_migration import FreshProductInputs
@@ -181,5 +182,6 @@ def bind_coding_fresh_product_bootstrap(
         ),
         source_catalogs=source_catalogs,
         read_installed_version=read_installed_version,
+        resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
         open_application=open_application,
     )

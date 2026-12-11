@@ -6,7 +6,7 @@ import argparse
 import os
 import re
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from contextlib import closing
 from dataclasses import dataclass
 from hashlib import sha256
@@ -116,7 +116,6 @@ class PackageGcOperator:
         argv: Sequence[str] | None,
         *,
         admit_windows_candidate: bool,
-        resolve_layout: Callable[[Path], _FreshLayoutT],
         product_bootstrap: FreshProductBootstrap[_FreshLayoutT, Any, Any],
     ) -> int:
         """Run the standalone offline operator, including the native route check."""
@@ -139,7 +138,7 @@ class PackageGcOperator:
 
         def execute(workspace: Path) -> dict[str, object]:
             application = product_bootstrap.open_installed_application(
-                resolve_layout(workspace), workspace=workspace,
+                product_bootstrap.resolve_layout(workspace), workspace=workspace,
                 windows_candidate=args.windows_candidate, worker_candidates=args.worker_candidates,
             )
             return self.execute_in_application(application, args)
