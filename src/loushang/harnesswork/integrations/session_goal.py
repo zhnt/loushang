@@ -2221,6 +2221,10 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
     async def attach(cls, *, session, **limits):
         return await cls._attach(session=session, profile=cls._task_profile, **limits)
 
+    @staticmethod
+    def _select_task_method(explicit: str | None, settings_manager: object) -> str | None:
+        raise NotImplementedError
+
     @property
     def _task_policy(self) -> _InteractiveTaskPolicy:
         return cast(_InteractiveTaskPolicy, self._policy)
@@ -2262,7 +2266,6 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
         self, task: GoalTask, *, check_current: Callable[[], None] | None = None,
     ) -> str:
         """Publish the task contract and install its allowance under Session admission."""
-        from loushang.method.runtime import resolve_method_policy
 
         def publish() -> str:
             if check_current is not None:
@@ -2275,10 +2278,7 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
             ):
                 raise GoalError("finish or abandon the current Goal before creating another")
             contract = task.data()
-            method = resolve_method_policy(
-                explicit_method=task.method, disabled=False,
-                settings_manager=self._session.settings_manager,
-            ).selected_method
+            method = self._select_task_method(task.method, self._session.settings_manager)
             contract["method"] = method
             policy = self._task_policy
             contract["method_identity"] = policy.method_identity(method)

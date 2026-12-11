@@ -28,6 +28,7 @@ from loushang.harnesswork.integrations.session_goal import (
 from loushang.harnesswork.integrations.session_goal import (
     observe_interactive_task_inventory as workspace_snapshot,  # noqa: F401
 )
+from loushang.method.runtime import resolve_method_policy
 
 from ._goal_planning_limits import PlanningCallAllowance
 from ._goal_planning_shared import BatchPlanningPolicy
@@ -93,3 +94,10 @@ class InteractiveGoal(_InteractiveGoalLifetime, CodingGoal):
 
     _task_allowance_type = _TaskAllowance
     _task_profile = _PROFILE
+
+    @staticmethod
+    def _select_task_method(explicit: str | None, settings_manager: object) -> str | None:
+        policy = resolve_method_policy(
+            explicit_method=explicit, disabled=False, settings_manager=settings_manager,
+        )
+        return policy.selected_method if policy.mode != "off" else None
