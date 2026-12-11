@@ -18,6 +18,7 @@ def test_linux_service_status_uses_managed_control(monkeypatch, capsys, as_json)
         return {"state": "not_running"}
 
     monkeypatch.setattr(_foreground_launch, "sys", SimpleNamespace(platform="linux"))
+    monkeypatch.setattr(_foreground_launch, "_installed_web_executable", lambda: None)
     monkeypatch.setattr(service, "control_managed_service", control)
     flags = ["--json"] if as_json else []
     assert main(["service", "status", *flags]) == 0
