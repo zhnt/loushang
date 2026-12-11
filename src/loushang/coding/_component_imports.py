@@ -10,21 +10,12 @@ from loushang.harness.sdk_surface import (
 
 from ._compat.root_names import ALIASES as _SOURCE_ALIASES
 from ._compat.root_names import NAMES as _ROOT_NAMES
-from .package._legacy_names import NAMES as _PACKAGE_NAMES
-
-_ROUTES = {
-    **_ROOT_NAMES,
-    **{
-        f"loushang.coding.package_{name}": f"loushang.coding.package.{name}"
-        for name in _PACKAGE_NAMES
-    },
-}
 
 
 def install() -> SdkModuleImports:
     return install_sdk_module_imports(
         "loushang.coding",
-        aliases=_ROUTES,
+        aliases=_ROOT_NAMES,
         source_aliases=_SOURCE_ALIASES,
         bootstrap_marker="_coding_import_bootstrap",
         facades={
