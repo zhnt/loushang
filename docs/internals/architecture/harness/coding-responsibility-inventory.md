@@ -390,7 +390,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [package_product_worker_provider.py](../../../../src/loushang/harness/package_product/_worker_product_authority.py) | C07 | 288 | M | C07 插件 Worker 执行/持久化/恢复 | 33ebd66f42c1 | 165 | f9d3c9cddc51 |
 | [package_product_worker_provider_host.py](../../../../src/loushang/harness/session/_worker_provider.py) | C07 | 290 | M | C07 插件 Worker 执行/持久化/恢复 | 97fc7aa0e78a | 90 | 6db4d6bd3539 |
 | [package_product_worker_query_consumer.py](../../../../src/loushang/coding/package/product_worker_query_consumer.py) | C07 | 159 | M | C07 插件 Worker 执行/持久化/恢复 | 3edc3bdf34d7 | 159 | 3edc3bdf34d7 |
-| [package_product_worker_receipt.py](../../../../src/loushang/coding/package/product_worker_receipt.py) | C07 | 1,287 | M | A204完整POSIX/共同authority归原Package Product；保实际类/codec/constructor/policy及公开门面 | 28b31f8d21d9 | 473 | 2ad71922a129 |
+| [package_product_worker_receipt.py](../../../../src/loushang/harness/worker/history/_receipts.py) | C07 | 1,287 | M | A204完整POSIX/共同authority归原Package Product；保实际类/codec/constructor/policy及公开门面 | 28b31f8d21d9 | 473 | 2ad71922a129 |
 | package_product_worker_receipt_base_v2.py | C07 | 234 | M | C07 插件 Worker 执行/持久化/恢复 | 6e0d43651711 | 44 | e68d7ab4c84d |
 | [package_product_worker_registered_c5_settlement.py](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py) | C07 | 368 | M | C07 插件 Worker 执行/持久化/恢复 | 4e651980106b | 102 | 2bdcfed63608 |
 | [package_product_worker_registered_payload_repair.py](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py) | C07 | 490 | M | registered恢复已直接复用RepairJournal；三旧转发退出，保DTO及绑定 | 154d62d8b4ea | 170 | 9d9e6114c026 |
@@ -445,7 +445,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [package_product_worker_windows_provisioning.py](../../../../src/loushang/harness/package_product/_coding_windows_worker_retirement.py) | C07 | 344 | M | 原 Harness ProvisioningAccess 持有准入/绑定/intent/CAS/恢复；保名义类、Product Profile及直接载荷 owner 接线 | 98ffbd480b88 | 116 | 4f692e01aa98 |
 | [package_product_worker_windows_provisioning_base.py](../../../../src/loushang/harness/package_product/_coding_windows_worker_provisioning_base.py) | C07 | 410 | M | C07 插件 Worker 执行/持久化/恢复 | 0e8ef6cd61ab | 93 | fe3513dd7f00 |
 | `package_product_worker_windows_provisioning_journal.py` | C07 | 759 | M | C07 插件 Worker 执行/持久化/恢复 | 6b1601a8cca0 | 37 | b22b5ad9d2e6 |
-| [package_product_worker_windows_receipt.py](../../../../src/loushang/coding/package/product_worker_windows_receipt.py) | C07 | 594 | M | A204完整Windows authority归原Core；保构造/领域policy与名义公开门面，直接Hosting依赖退出 | 085992880854 | 141 | 2abb4e20f2fe |
+| [package_product_worker_windows_receipt.py](../../../../src/loushang/harness/package_product/_worker_product_authority.py) | C07 | 594 | M | A204完整Windows authority归原Core；保构造/领域policy与名义公开门面，直接Hosting依赖退出 | 085992880854 | 141 | 2abb4e20f2fe |
 | [package_product_worker_windows_receipt_base.py](../../../../src/loushang/harness/package_product/_coding_windows_worker_receipt_base.py) | C07 | 229 | M | C07 插件 Worker 执行/持久化/恢复 | 4c254c982190 | 82 | 556d65fbfe38 |
 | package_product_worker_windows_receipt_journal.py | C07 | 358 | M | A204公开名义门面保Code，实际执行原Windows Records公共程序；codec/profile保原 | 1e3b227fb315 | 47 | cfff3f4b67f7 |
 | [package_product_worker_windows_recovery_inventory.py](../../../../src/loushang/harness/package_product/_coding_windows_worker_retirement.py) | C07 | 948 | M | 库存／引用／GC观察／离线快照八入口归原Journal family；保原名义事实、Code产品Profile及循环依赖下的退休绑定 | b27d4837686b | 263 | b70e0a158be7 |
