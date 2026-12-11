@@ -4,7 +4,7 @@ import asyncio as asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.package.product_runtime import (
@@ -15,6 +15,9 @@ from loushang.coding.resume._cleanup import (
 )
 from loushang.coding.session import AgentSession
 from loushang.coding.session.manager import SessionManager
+from loushang.harness.session._coding_continuity_lifetime import (
+    shutdown_coding_continuity,
+)
 from loushang.harness.session._coding_resume_history import CodingResumeHistoryPreview
 from loushang.harness.session.agent_product_runtime import (
     _ApplicationAgentRuntime,
@@ -28,6 +31,9 @@ from loushang.harness.session.lifecycle import (
 from loushang.harness.session.lifecycle import (
     SessionLifecycleTransition as SessionLifecycleTransition,
 )
+from loushang.harness.transcript._coding_resume_attempt import (
+    CodingResumeRecoveryRequired,
+)
 
 from .resume_planning import ResumePlanningConfiguration, ResumePlanningSlot
 
@@ -39,8 +45,6 @@ if TYPE_CHECKING:
     )
     from loushang.harness.session._resume_continuation import (
         ResumePreparedContinuation,
-        _PublishedResumeInput,
-        _ResumeContinuationSession,
     )
     from loushang.harness.transcript._coding_resume_attempt_v2 import (
         CodingResumeEffectOwnerV1,
@@ -92,16 +96,8 @@ class AgentSessionRuntime(
     _application_transcript_type = SessionManager
     _application_selection_type = CodingFencedProductApplicationSelection
 
-    def _start_application_resume_planning(self) -> None:
-        self._initialize_application_planning(ResumePlanningSlot())
-
-    @staticmethod
-    async def _shutdown_application_continuity(runtime: object) -> None:
-        from loushang.harness.session._coding_continuity_lifetime import (
-            shutdown_coding_continuity,
-        )
-
-        await shutdown_coding_continuity(runtime)
+    _resume_planning_slot_type = ResumePlanningSlot
+    _shutdown_application_continuity = staticmethod(shutdown_coding_continuity)
 
     def embedded_resume_worker_effect_owner(
         self, workspace: Path
@@ -122,20 +118,5 @@ class AgentSessionRuntime(
 
         return prepare_coding_resume_continuation
 
-    def _new_retained_resume(
-        self,
-        operation: PreparedSessionLifecycleOperation[AgentSession, str],
-        continuation: _PublishedResumeInput[_ResumeContinuationSession[Any]],
-    ) -> CodingRuntimePreparedResume:
-        return CodingRuntimePreparedResume(
-            self, operation,
-            cast("ResumePreparedContinuation[AgentSession, CodingResumeInputLookupQueryV1]", continuation),
-        )
-
-    @staticmethod
-    def _resume_delivery_error(reason_code: str) -> RuntimeError:
-        from loushang.harness.transcript._coding_resume_attempt import (
-            CodingResumeRecoveryRequired,
-        )
-
-        return CodingResumeRecoveryRequired(reason_code)
+    _retained_resume_type = CodingRuntimePreparedResume
+    _resume_recovery_error = CodingResumeRecoveryRequired

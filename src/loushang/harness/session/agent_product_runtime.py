@@ -508,10 +508,12 @@ class _ConfiguredSessionResumePlanning(
                 policy_digest=policy_digest,
             )
 
-    def _initialize_application_planning(
-        self, slot: _SessionPlanningSlot[PlanningT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT],
-    ) -> None:
-        self._resume_planning = slot
+    _resume_planning_slot_type: type[_SessionPlanningSlot[
+        PlanningT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT
+    ]]
+
+    def _start_application_resume_planning(self) -> None:
+        self._resume_planning = self._resume_planning_slot_type()
         self._configured_resume_planning = None
 
     @property
@@ -970,6 +972,8 @@ class AgentProductSessionRuntime(
     _embedded_resume_subject_domain: ClassVar[bytes] = b"loushang.session.embedded-resume-subject/v1\0"
     _resume_continuation_cleanup_error: ClassVar[type[ResumeContinuationCleanupFailure]]
     _resume_history_type: ClassVar[type[_DisplayedResumeHistory] | None] = None
+    _resume_recovery_error: ClassVar[type[RuntimeError]] = RuntimeError
+    _retained_resume_type: type[_PreparedAgentProductResume[SessionT]] = _PreparedAgentProductResume
     _owned_transcript_factory: (
         AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding]
         | None
@@ -1367,7 +1371,7 @@ class AgentProductSessionRuntime(
         operation: PreparedSessionLifecycleOperation[SessionT, str],
         continuation: _PublishedResumeInput[_ResumeContinuationSession[Any]],
     ) -> _PreparedAgentProductResume[SessionT]:
-        return _PreparedAgentProductResume(self, operation, continuation)
+        return self._retained_resume_type(self, operation, continuation)
 
     async def prepare_resume_continuation(
         self,
@@ -1473,9 +1477,8 @@ class AgentProductSessionRuntime(
             result_factory=deliver,
         )
 
-    @staticmethod
-    def _resume_delivery_error(reason_code: str) -> RuntimeError:
-        return RuntimeError(reason_code)
+    def _resume_delivery_error(self, reason_code: str) -> RuntimeError:
+        return self._resume_recovery_error(reason_code)
 
     async def _consume_resume_preparation(
         self, prepared: _PreparedAgentProductResume[SessionT],
@@ -1642,8 +1645,8 @@ class _ApplicationAgentRuntime(AgentProductSessionRuntime[SessionT, TranscriptT]
     _application_selection_type: ClassVar[type[_SessionRuntimeSelectionOwner]]
     _shutdown_application_continuity: Callable[[object], Awaitable[None]]
 
-    def _start_application_resume_planning(self) -> None:
-        raise NotImplementedError
+    if TYPE_CHECKING:
+        def _start_application_resume_planning(self) -> None: ...
 
     async def dispose_session_runtime(
         self, *, metadata: dict[str, object] | None = None,
