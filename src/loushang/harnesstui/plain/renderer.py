@@ -63,36 +63,13 @@ class PlainConversationGlyphs:
     rule: str = "-"
 
 
-    @property
-    def user_prompt_prefix(self) -> str:
-        return self.user_prompt
-
-    @property
-    def assistant_prefix(self) -> str:
-        return self.assistant
-
-    @property
-    def error_prefix(self) -> str:
-        return self.error
-
-    @property
-    def context_compaction_prefix(self) -> None:
-        return None
-
-    @property
-    def tool_success_prefix(self) -> str:
-        return f"{self.item}Ran "
-
-    @property
-    def tool_error_prefix(self) -> str:
-        return f"{self.interruption}Ran "
-
-    @property
-    def worked_divider(self) -> str:
-        return self.rule
-
     def transcript_line(self, line: str, record: DisplayRecord) -> str:
-        return apply_transcript_line_copy(strip_control_sequences(line), record, self)
+        return apply_transcript_line_copy(
+            strip_control_sequences(line), record,
+            user_prompt_prefix=self.user_prompt, assistant_prefix=self.assistant,
+            error_prefix=self.error, tool_success_prefix=f"{self.item}Ran ",
+            tool_error_prefix=f"{self.interruption}Ran ", worked_divider=self.rule,
+        )
 
 
 @dataclass(frozen=True, slots=True)
