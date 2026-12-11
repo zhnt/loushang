@@ -267,8 +267,9 @@ def read_repository_check_result(
     )
     if len(outputs) != 1:
         raise GoalError("repository verification output unavailable")
+    output = blobs.read_bytes(outputs[0])
     try:
-        result = json.loads(blobs.read_bytes(outputs[0]))
+        result = json.loads(output.decode("utf-8"))
     except ValueError as error:
         raise GoalError("repository verification output invalid") from error
     validate_repository_check_result(result, batch.source["check"])
