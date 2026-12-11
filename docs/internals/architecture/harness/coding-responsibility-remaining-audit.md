@@ -18,7 +18,7 @@ Resume、双写者拒绝、审批刷新和工作区恢复 5 项全过。精确 P
 
 Managed 与 Fenced 两条已有 Base 装配路径直接从同一个 Workspace Tool Profile
 取平台工具名，与工具注册使用同一产品工具声明。删去 Coding 的平台选择转发和
-已无调用方的旧 peer 工具筛选。固定候选验证 15 项，含 Wheel、平台工具选择、
+已无调用方的旧 peer 工具筛选。固定基线与候选各通过同一组 15 项，含 Wheel、平台工具选择、
 禁止未请求的 Base 及 Tool 注册和调用。Ruff、mypy 通过。
 
 Coding 减 7 行，Harness 增 1 行，全仓生产 Python 净减 6 行。
