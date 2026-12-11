@@ -27,9 +27,7 @@ ENDPOINT = "workspace"
 def check_coding_managed_start(host_root: str) -> None:
     """Require the previous Coding launchd job to be gone before a new launch."""
     if sys.platform == "darwin":
-        from loushang.coding.hosted.macos_service import require_legacy_job_stopped
-
-        require_legacy_job_stopped(Path(host_root))
+        _load_legacy_cutover().require_legacy_job_stopped(Path(host_root))
 
 
 coding_managed_process_request = bind_managed_child_launch_request(
@@ -53,15 +51,14 @@ def _load_application() -> ManagedChildApplicationPreparation:
 
     return _prepare_managed_local_child(
         profile=_MANAGED_LAUNCH, make_launch=create_coding_managed_local_launch,
-        make_command=CodingManagedLocalCommandV1, load_legacy_root=_load_legacy_root,
+        make_command=CodingManagedLocalCommandV1,
+        load_legacy_root=lambda: _load_legacy_cutover().legacy_application_root,
     )
 
+def _load_legacy_cutover():
+    from loushang.coding.hosted import macos_service
 
-
-def _load_legacy_root():
-    from loushang.coding.hosted.macos_service import legacy_application_root
-
-    return legacy_application_root
+    return macos_service
 
 
 main = bind_managed_child_process(product_id=_MANAGED_LAUNCH.product_id, load_application=_load_application)
