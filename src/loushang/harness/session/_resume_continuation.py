@@ -2086,7 +2086,6 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
 
 _SessionT = TypeVar("_SessionT", bound=_ResumeContinuationSession[Any])
 _QueryT = TypeVar("_QueryT")
-_ContinuationT = TypeVar("_ContinuationT")
 _ResumeProductSelectionT = TypeVar("_ResumeProductSelectionT")
 _ResumeCleanupSession = _ResumeContinuationSession[Any]
 _ResumeCleanupWriter = _ResumeContinuationTranscript[Any, Any, Any, Any, Any]
@@ -2232,10 +2231,20 @@ class ResumeContinuationCleanupFailure(RuntimeError):
 
 
 @dataclass(frozen=True, slots=True)
+class ResumePreparedContinuation(Generic[_SessionT, _QueryT]):
+    """A published Session with committed input, pending Product adoption and dispatch."""
+
+    session: _SessionT
+    attempt_id: str
+    input_record_id: str
+    input_lookup_query: _QueryT
+
+
+@dataclass(frozen=True, slots=True)
 class ResumeContinuationBinding(
     Generic[
         _WriterT, _ResumeCompositionT, IntentT, _PluginParentsT, _ResumeProductSelectionT,
-        _SessionT, _QueryT, _ContinuationT,
+        _SessionT, _QueryT,
     ]
 ):
     """Product inputs to the original Writer and Session continuation transaction."""
@@ -2250,7 +2259,6 @@ class ResumeContinuationBinding(
     prepare_plugin_state_root: Callable[[_WriterT, str], Path]
     input_query: Callable[[str, str], _QueryT]
     retained_cleanup_error: type[ResumeContinuationCleanupFailure]
-    deliver: Callable[[_SessionT, str, str, _QueryT], _ContinuationT]
 
     async def prepare(
         self,
@@ -2283,7 +2291,7 @@ class ResumeContinuationBinding(
         _hosted_workspace: HostedWorkspace | None = None,
         worker_candidates: bool = False,
         worker_candidate_plugin_id: str | None = None,
-    ) -> _ContinuationT:
+    ) -> ResumePreparedContinuation[_SessionT, _QueryT]:
         """Commit initial input on the original Writer and publish its prepared Session."""
 
         composition_comparison = plan.composition_comparison
@@ -2440,7 +2448,7 @@ class ResumeContinuationBinding(
                 require_current_admission=require_current_admission,
                 require_current_epoch_settlement=require_current_epoch_settlement,
             )
-            return self.deliver(prepared, attempt.attempt_id, record_id, query)
+            return ResumePreparedContinuation(prepared, attempt.attempt_id, record_id, query)
         except BaseException as error:
             error.add_note(
                 f"{self.product_label} continuation failed during {phase}; "

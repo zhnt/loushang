@@ -37,13 +37,16 @@ if TYPE_CHECKING:
         ActivationOwnerInputRefV1,  # noqa: F401 (runtime generic forward reference)
         SessionActivationPlanV1,  # noqa: F401 (runtime generic forward reference)
     )
-    from loushang.coding.resume.continuation import CodingResumePreparedContinuation
     from loushang.harness.session._resume_continuation import (
+        ResumePreparedContinuation,
         _PublishedResumeInput,
         _ResumeContinuationSession,
     )
     from loushang.harness.transcript._coding_resume_attempt_v2 import (
         CodingResumeEffectOwnerV1,
+    )
+    from loushang.harness.transcript._coding_resume_input_lookup import (
+        CodingResumeInputLookupQueryV1,
     )
 
 SessionFactory = Callable[..., AgentSession]
@@ -55,7 +58,7 @@ class CodingRuntimePreparedResume(_PreparedAgentProductResume[AgentSession]):
 
     _root: AgentSessionRuntime
     _operation: PreparedSessionLifecycleOperation[AgentSession, str]
-    continuation: CodingResumePreparedContinuation
+    continuation: ResumePreparedContinuation[AgentSession, CodingResumeInputLookupQueryV1]
 
 
 class AgentSessionRuntime(
@@ -110,7 +113,9 @@ class AgentSessionRuntime(
     _resume_continuation_cleanup_error = CodingResumeContinuationCleanupFailure
 
     @staticmethod
-    def _load_resume_continuation() -> Callable[..., Awaitable[CodingResumePreparedContinuation]]:
+    def _load_resume_continuation() -> Callable[
+        ..., Awaitable[ResumePreparedContinuation[AgentSession, CodingResumeInputLookupQueryV1]],
+    ]:
         from loushang.coding.resume.continuation import (
             prepare_coding_resume_continuation,
         )
@@ -123,7 +128,8 @@ class AgentSessionRuntime(
         continuation: _PublishedResumeInput[_ResumeContinuationSession[Any]],
     ) -> CodingRuntimePreparedResume:
         return CodingRuntimePreparedResume(
-            self, operation, cast("CodingResumePreparedContinuation", continuation),
+            self, operation,
+            cast("ResumePreparedContinuation[AgentSession, CodingResumeInputLookupQueryV1]", continuation),
         )
 
     @staticmethod
