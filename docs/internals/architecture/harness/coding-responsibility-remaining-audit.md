@@ -68,6 +68,15 @@ Python 物理行数持平。
 创建失败释放、POSIX 备份和 Windows 模拟 CLI。Coding 减 19 行，
 Harness 增 39 行，全仓生产 Python 增 20 行。Windows 原生验证另计。
 
+## 模型选择与推理旧入口
+
+现有 SDK 加载器直接向三个旧导入入口提供 Harness Session 和 HarnessTUI 的
+推理与模型选择符号，三个物理转发文件退出。实际导入核对了三个旧路径、八个
+导出对象、`__all__` 顺序及可读取的模块源码。导出对象仍由原组件持有。
+
+相对 `2cb43f970`，两个变更合计删除 41 行物理转发，兼容声明增加 24 行。
+Coding 与全仓生产 Python 各净减 17 行，Harness 和 HarnessTUI 持平。
+
 ## Plugin lifecycle 与 Worker 兼容转发文件退出
 
 已在 Harness 执行的 Plugin lifecycle、依赖 Wheel、Windows 私有归档与
