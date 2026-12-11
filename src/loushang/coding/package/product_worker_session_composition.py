@@ -39,10 +39,13 @@ from .product_worker_query_consumer import (
     CodingWorkerQueryCapabilityConsumer,
 )
 
-_WORKER_RECEIPTS = WorkerReceiptPreparation.bind(
-    SessionManager, posix_module=f"{__package__}.product_worker_receipt",
-    windows_module=f"{__package__}.product_worker_windows_receipt",
-)
+_WORKER_RECEIPTS = WorkerReceiptPreparation.bind(SessionManager, module=__name__)
+# Publish the concrete Product bindings where their transcript type is selected.
+CodingWorkerProductReceiptOwner = _WORKER_RECEIPTS.posix_owner
+CodingProductWorkerStartGate = _WORKER_RECEIPTS.posix_start_gate
+CodingWindowsWorkerProductReceiptOwner = _WORKER_RECEIPTS.windows_owner
+CodingWindowsWorkerCleanupEvidenceAuthority = _WORKER_RECEIPTS.windows_evidence
+
 _WORKER_SESSION_INPUT_PREPARATION = WorkerSessionInputPreparation.for_coding_symbol_query(
     _CODING_WORKER_QUERY_PROFILE,
     base_type=CodingBaseProductCompilation,

@@ -110,21 +110,15 @@ from loushang.coding.package.product_worker_query_consumer import (
     bind_coding_worker_query_facet_owner,
     coding_worker_query_owner_authority,
 )
-from loushang.coding.package.product_worker_receipt import (
-    _PAYLOAD_CUSTODY,
-    CodingProductWorkerStartGate,
-    CodingWorkerProductReceiptOwner,
-    CodingWorkerReceiptError,
-)
-from loushang.coding.package.product_worker_receipt import (
-    _WORKER_TRANSCRIPT_DISCOVERY as CodingWorkerTranscriptDiscoveryReader,
-)
 from loushang.coding.package.product_worker_session_composition import (
     _CODING_BASE_POLICY,
     _CODING_QUERY_AUTHORITY,
     _ORDINARY_WORKER,
+    _WORKER_RECEIPTS,
     _WORKER_SESSION_INPUT_PREPARATION,
     CodingProductWorkerOrdinarySessionBinding,
+    CodingProductWorkerStartGate,
+    CodingWorkerProductReceiptOwner,
     CodingWorkerSessionCompositionError,
     compose_coding_product_worker_with_ordinary_session,
     prepare_coding_product_worker_session_inputs,
@@ -361,7 +355,10 @@ from loushang.harness.worker.gated_start import (
     worker_native_group_status_after_restart,
 )
 from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
-from loushang.harness.worker.history._receipts import CodingWorkerReceiptRecordV1
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptError,
+    CodingWorkerReceiptRecordV1,
+)
 from loushang.harness.worker.hosting_adapter import (
     HostingManagedWorkerSessionAdapter,
     _map_worker_request,
@@ -400,6 +397,9 @@ from tests.coding.test_package_product_worker_activation_segments import (
 from tests.coding.worker_crash_support import WORKER_PLUGIN_ID as _PLUGIN
 from tests.harness.worker.test_product_activation import _CleanupEvidenceOwner
 from tests.hosting.test_posix_launch_preparation import _native_host
+
+_PAYLOAD_CUSTODY = _WORKER_RECEIPTS.posix_payload
+CodingWorkerTranscriptDiscoveryReader = _WORKER_RECEIPTS.discovery
 
 _VERSION = "1"
 _CONTRIBUTION = "query-provider"

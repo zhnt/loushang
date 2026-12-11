@@ -35,9 +35,6 @@ from loushang.coding.package.product_worker_native_release import (
 )
 
 from loushang.coding.package import product_worker_history_retention as code
-from loushang.coding.package.product_worker_receipt import (
-    CodingWorkerReceiptRecordV1,
-)
 from loushang.harness.journal import _rooted_io
 from loushang.harness.package_product import _linux_worker_history as gc_code
 from loushang.harness.package_product._linux_worker_history import (
@@ -74,7 +71,10 @@ from loushang.harness.worker.history._opt_in_store import (
     CodingWorkerOptInJournal,
     OptInJournal,
 )
-from loushang.harness.worker.history._receipts import receipt_line
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptRecordV1,
+    receipt_line,
+)
 from loushang.harness.worker.history._snapshot_io import SnapshotHistory
 from loushang.harness.worker.product_activation import (
     WorkerCleanupSettlementV1,

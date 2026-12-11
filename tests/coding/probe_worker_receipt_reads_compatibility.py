@@ -16,8 +16,8 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-import loushang.coding.package.product_worker_receipt as p
-import loushang.coding.package.product_worker_windows_receipt as w
+import loushang.coding.package.product_worker_session_composition as p
+import loushang.coding.package.product_worker_session_composition as w
 import loushang.harness.package_product._worker_product_authority as receipt_authority
 import loushang.harness.package_product.product_worker_candidate as c
 from loushang.harness.package_product._coding_worker_installed_native import (

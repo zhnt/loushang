@@ -68,7 +68,6 @@ from loushang.harness.resources.plugins.declarations import (
     PluginLocalWorkerConfiguration,
 )
 from loushang.harness.resources.plugins.selection import PluginSelectionPlanV2
-from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.transcript._attached_discovery import (
     _AttachedDiscoveryMethods,
     _AttachedTranscriptReadPort,
@@ -528,11 +527,6 @@ def coding_product_worker_session_fingerprint(
 @dataclass(frozen=True, slots=True)
 class CodingWorkerSelectedPayloadV1(ProductWorkerSelectedPayloadFacts):
     """Fresh Product Store bytes for one receipt; no executable authority."""
-
-
-_restore_identity(
-    CodingWorkerSelectedPayloadV1, __name__, "loushang.coding.package_product_worker_receipt", set(),
-)
 
 
 class _CodingWorkerTranscriptDiscovery(
@@ -2722,13 +2716,13 @@ class WorkerReceiptPreparation:
 
     @classmethod
     def bind(
-        cls, transcript: type[_AttachedTranscriptReadPort], *, posix_module: str, windows_module: str,
+        cls, transcript: type[_AttachedTranscriptReadPort], *, module: str,
     ) -> Self:
         from ._posix_worker_journals import bind_coding_posix_receipt_owner
 
         discovery = bind_worker_transcript_discovery(transcript)
-        posix = bind_coding_posix_receipt_owner(discovery, module=posix_module)
-        windows = bind_coding_windows_receipt_owner(discovery, module=windows_module)
+        posix = bind_coding_posix_receipt_owner(discovery, module=module)
+        windows = bind_coding_windows_receipt_owner(discovery, module=module)
         return cls(discovery, *posix, *windows)
 
     @property

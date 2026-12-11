@@ -1141,7 +1141,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
     ) - optional_initial_seal - optional_retirement_proofs - retired_resume_consumer == {
         CODING_ROOT / "package/product_preview.py",
         CODING_ROOT / "package/product_worker_query_consumer.py",
-        CODING_ROOT / "package/product_worker_receipt.py",
         CODING_ROOT / "package/product_worker_ordinary_error.py",
     }
     hosting_consumers = {
@@ -1153,7 +1152,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         )
     }
     optional_shared_hosting_consumers = {
-        CODING_ROOT / "package/product_worker_windows_receipt.py",
         CODING_ROOT / "control/sandbox.py",
     }
     foreground_launch = APPHOST_ROOT / "integrations/_foreground_launch.py"

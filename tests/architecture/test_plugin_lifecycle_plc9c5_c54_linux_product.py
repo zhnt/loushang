@@ -23,10 +23,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.history._opt_in",
         "loushang.harness.worker.history._opt_in_store",
     },
-    CODING_ROOT / "package/product_worker_receipt.py": {
-        "loushang.harness.worker.history._receipts",
-        "loushang.harness.worker.product_facts",
-    },
     CODING_ROOT / 'resume/continuation.py': {
         "loushang.harness.worker.activation_state_journal"
     },

@@ -10,7 +10,6 @@ from loushang.coding.package.product_worker_windows_receipt_base import (
     CodingWindowsWorkerReceiptSemanticBaseV1,
 )
 
-from loushang.coding.package.product_worker_receipt import CodingWorkerReceiptRecordV1
 from loushang.harness.package_product._coding_windows_worker_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
 )
@@ -26,6 +25,9 @@ from loushang.harness.package_product._worker_product_authority import (
     coding_worker_session_scope_id,
 )
 from loushang.harness.worker.history._opt_in import CodingWorkerOptInDecisionV1
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptRecordV1,
+)
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationPolicyV1,
     ProductWorkerActivationReceiptV1,

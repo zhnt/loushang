@@ -28,10 +28,8 @@ from loushang.coding.package.product_runtime import (
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     open_coding_fenced_product_application_owner,
 )
-from loushang.coding.package.product_worker_receipt import (
-    CodingWorkerProductReceiptOwner,
-)
 from loushang.coding.package.product_worker_session_composition import (
+    CodingWorkerProductReceiptOwner,
     query_coding_product_worker,
 )
 from loushang.coding.session.manager import SessionManager

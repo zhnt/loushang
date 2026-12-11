@@ -133,12 +133,9 @@ from loushang.coding.package.product_worker_query_consumer import (
     CODING_WORKER_QUERY_DEFINITION,
     bind_coding_worker_query_consumer,
 )
-from loushang.coding.package.product_worker_receipt import CodingWorkerReceiptError
 from loushang.coding.package.product_worker_session_composition import (
     _CODING_BASE_POLICY,
-)
-from loushang.coding.package.product_worker_windows_receipt import (
-    _WINDOWS_PREPARATION,
+    _WORKER_RECEIPTS,
     CodingWindowsWorkerCleanupEvidenceAuthority,
     CodingWindowsWorkerProductReceiptOwner,
 )
@@ -308,6 +305,9 @@ from loushang.harness.worker._native_profile_bridge import (
 )
 from loushang.harness.worker.facet_proxy import CapabilityWorkerFacetProxyError
 from loushang.harness.worker.history._opt_in import CodingWorkerOptInJournalError
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptError,
+)
 from loushang.harness.worker.history._windows_record_journals import (
     CodingWindowsWorkerOptInJournal,
     CodingWindowsWorkerReceiptJournal,
@@ -334,6 +334,8 @@ from loushang.hosting.windows_backend_material import (
 from loushang.plugin._coding_local_worker_wheel import (
     build_coding_local_worker_candidate_wheel,
 )
+
+_WINDOWS_PREPARATION = _WORKER_RECEIPTS.windows_preparation
 
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="Windows-native contract")
 
@@ -6483,7 +6485,9 @@ from loushang.coding.package.product_worker_windows_native_approval_owner import
 from loushang.harness.package_product._worker_product_authority import CodingWindowsWorkerProductOptInOwner
 from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsWorkerCrashCleanupReviewError, review_coding_windows_product_worker_crash_cleanup
 from loushang.harness.package_product._coding_windows_worker_retirement import _HISTORY_INVENTORY
-from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
+from loushang.coding.package.product_worker_session_composition import (
+    CodingWindowsWorkerProductReceiptOwner,
+)
 from loushang.harness.package_product._coding_windows_worker_retirement import inspect_coding_windows_product_worker_offline_recovery
 from loushang.harness.package_product._coding_windows_worker_retirement import inspect_coding_windows_product_worker_recovery_inventory
 from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsWorkerPartialStageReviewError, review_coding_windows_product_worker_partial_stage
@@ -6858,9 +6862,10 @@ import sys
 from pathlib import Path
 from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
-from loushang.coding.package.product_worker_windows_receipt import _WINDOWS_PREPARATION
 from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsProductWorkerProvisioningStateStore
-from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
+from loushang.coding.package.product_worker_session_composition import (
+    CodingWindowsWorkerProductReceiptOwner,
+)
 from loushang.harness.package_product._coding_windows_worker_retirement import inspect_coding_windows_product_worker_offline_recovery
 from loushang.harness.package_product._coding_windows_worker_retirement import _STAGE_REVIEWS
 from loushang.harness.package_product._coding_windows_worker_retirement import retire_coding_windows_product_worker_complete_stage
@@ -7039,9 +7044,10 @@ import sys
 from pathlib import Path
 from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
-from loushang.coding.package.product_worker_windows_receipt import _WINDOWS_PREPARATION
 from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsProductWorkerProvisioningStateStore
-from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
+from loushang.coding.package.product_worker_session_composition import (
+    CodingWindowsWorkerProductReceiptOwner,
+)
 from loushang.harness.package_product._coding_windows_worker_retirement import _STAGE_REVIEWS
 from loushang.harness.package_product._coding_windows_worker_retirement import retire_coding_windows_product_worker_complete_stage
 from loushang.harness.package_product.product_runtime import PackageProductRuntimeRequestV1
@@ -7128,11 +7134,12 @@ import loushang.harness.package_product._coding_windows_worker_recovery_inventor
 import loushang.harness.worker.payload._windows_stage_io as payload_io
 from loushang.harness.worker.payload._windows_stage_retirement import WindowsStageRetirement
 from loushang.harness.package_product._worker_payload_records import CodingWindowsWorkerPayloadMaterializationError
-from loushang.coding.package.product_worker_windows_receipt import _WINDOWS_PREPARATION
 from loushang.harness.package_product._coding_windows_worker_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError
 from loushang.harness.package_product._coding_windows_worker_retirement import _HISTORY_INVENTORY
 from loushang.harness.package_product._coding_windows_worker_retirement import inspect_coding_windows_product_worker_offline_recovery
-from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
+from loushang.coding.package.product_worker_session_composition import (
+    CodingWindowsWorkerProductReceiptOwner,
+)
 from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerReservedNoEffectReviewV1,
     CodingWindowsWorkerReservedSettlementError,

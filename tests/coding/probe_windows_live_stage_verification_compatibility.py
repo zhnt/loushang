@@ -18,11 +18,15 @@ import pytest
 import loushang.harness.package_product._worker_payload_records as code
 import loushang.harness.package_product._worker_windows_attempt as core
 import loushang.harness.worker.payload._windows_stage_io as stage_io
-from loushang.coding.package.product_worker_windows_receipt import _WINDOWS_PREPARATION
+from loushang.coding.package.product_worker_session_composition import (
+    _WORKER_RECEIPTS,
+)
 from loushang.harness.worker.contracts import WorkerRuntimeBindingV1
 from loushang.harness.worker.product_activation import ProductWorkerActivationReceiptV1
 from tests.coding.probe_windows_stage_io_compatibility import ATTEMPT, NativeModel
 from tests.harness.worker.test_product_activation import _receipt
+
+_WINDOWS_PREPARATION = _WORKER_RECEIPTS.windows_preparation
 
 EXPECTED = (
     Path(__file__).parent / "fixtures" / "windows_live_stage_verification_v1.json.gz"

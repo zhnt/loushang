@@ -14,9 +14,8 @@ from loushang.coding.package.product_worker_history_read_v2 import (
     read_coding_worker_v2_retained_history,
 )
 
-from loushang.coding.package.product_worker_receipt import (
+from loushang.coding.package.product_worker_session_composition import (
     CodingWorkerProductReceiptOwner,
-    CodingWorkerReceiptError,
 )
 from loushang.harness.package_product._worker_history_access import (
     _CodingReceiptHistory,
@@ -30,6 +29,9 @@ from loushang.harness.plugin_management.package_gc_reservation import (
 from loushang.harness.worker._segmented_history import (
     _head_name,
     _segment_name,
+)
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptError,
 )
 from loushang.harness.worker.history._v2_names import (
     DELETION_LEDGER_NAME,

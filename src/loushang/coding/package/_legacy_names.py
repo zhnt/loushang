@@ -7,8 +7,6 @@ NAMES = frozenset(
         "product_runtime",
         "product_worker_ordinary_error",
         "product_worker_query_consumer",
-        "product_worker_receipt",
         "product_worker_session_composition",
-        "product_worker_windows_receipt",
     )
 )
