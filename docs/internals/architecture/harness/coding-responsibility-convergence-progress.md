@@ -1,5 +1,28 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Hosted 执行与托管 CLI 启动接线
+
+AppHost 的现有 Session 执行组件直接从同一 Hosted Session 取得可用状态和运行入口，
+并连接 Calculator Goal、Repository Goal 的审阅和固定 Method 的 Work。Coding 保留
+配置类型、准入和审阅策略。该切片 Coding 减 15 行、AppHost 增 15 行。
+迁前迁后同组各 67 项通过，Repository Goal 撤销用例均在同一处等待 20 秒后超时。
+G11 架构检查 8 项通过，补录审阅类型后两项依赖清单复测通过。
+[49a596792 的远端 Quality](https://github.com/zhnt/loushang/actions/runs/48689329641)
+55 项通过、6 项跳过，AppHost Windows 原生检查通过。
+
+AppHost 继续持有启动请求、执行进程和故障清理。`lmux` 与托管服务控制现在
+复用同一个已安装进程上下文绑定，并保留各自的环境来源和产品请求。
+`c1274d9c4` 的父子入口迁前迁后各 44 项通过，实际冷启动、列举、重接与暖启动
+样本两版各 1 项通过。该切片 Coding 减 14 行，AppHost 增 27 行，生产 Python 净增
+13 行。Coding 归属 15,051 行，含目录外 775 行。
+[该提交的远端 Quality](https://github.com/zhnt/loushang/actions/runs/48692407992)
+使用既有验证路线。
+
+对既有组合候选 `5a4fe1be4` 的本地整批回归，已从原选择器收集 4,417 项，
+按运行次序定位 11 个失败节点。与已合并 `30441152b` 重新运行完全相同的 11 项，
+两边失败集合相同。用例涉及原生管理进程启动、终端重接和工作区连续性。
+本地整批验证仍在进行。
+
 ## Package 首轮围栏兼容导入退役
 
 首轮围栏的证据异常、快照、分类、清单、来源及审阅确认共退役 34 条组件与平面
