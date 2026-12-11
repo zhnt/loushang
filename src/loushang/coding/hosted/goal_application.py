@@ -34,9 +34,11 @@ _open_goal_application = partial(
 async def create_coding_goal_application(
     launch: CodingHostedLaunchV1, goal: CodingHostedGoalV1, *, model: Model | ModelSelection | None = None,
 ) -> HostedApplicationRuntimeV1:
-    if type(launch) is not CodingHostedLaunchV1 or type(goal) is not CodingHostedGoalV1:
-        raise TypeError("explicit launch and calculator Goal required")
-    return await _open_goal_application(launch, config=goal, prepare=partial(HostedGoalSetup, goal), model=model)
+    return await _open_goal_application(
+        launch, config=goal, config_type=CodingHostedGoalV1,
+        invalid_request="explicit launch and calculator Goal required",
+        prepare=partial(HostedGoalSetup, goal), model=model,
+    )
 
 
 async def create_coding_repository_goal_application(
@@ -44,9 +46,8 @@ async def create_coding_repository_goal_application(
     model: Model | ModelSelection | None = None,
 ) -> HostedApplicationRuntimeV1:
     """Run one trusted frozen task on the original hosted Session; no implicit review."""
-    if type(launch) is not CodingHostedLaunchV1 or type(goal) is not CodingHostedRepositoryGoalV1:
-        raise TypeError("explicit launch and repository Goal required")
     return await _open_goal_application(
-        launch, config=goal, model=model,
+        launch, config=goal, config_type=CodingHostedRepositoryGoalV1, model=model,
+        invalid_request="explicit launch and repository Goal required",
         prepare=lambda: HostedGoalSetup(goal, repository=goal._prepare_for_admitted_launch(launch)),
     )

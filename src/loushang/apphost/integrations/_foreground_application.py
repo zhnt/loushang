@@ -286,11 +286,32 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
             managed_mux=managed_mux,
         )
 
+    async def open_scoped_method(
+        self,
+        launch: _ScopedForegroundLaunch[_LaunchScopeT],
+        method: object,
+        *,
+        method_type: type[object],
+        execution: _ExecutionFactory,
+        model: Model | ModelSelection | None = None,
+        stream_fn: StreamFn | None = None,
+        tools: list[ToolDefinition] | None = None,
+    ) -> HostedApplicationRuntimeV1:
+        """Admit the fixed Method and publish its application on the original owner."""
+        if type(launch) is not self.scoped_launch_type or type(method) is not method_type:
+            raise TypeError("explicit launch and fixed Method are required")
+        return await self.open_scoped(
+            launch, method=method, execution=execution,
+            model=model, stream_fn=stream_fn, tools=tools,
+        )
+
     async def open_scoped_goal(
         self,
         launch: _ScopedForegroundLaunch[_LaunchScopeT],
         *,
         config: _HostedScopedGoalConfig,
+        config_type: type[_HostedScopedGoalConfig],
+        invalid_request: str,
         prepare: Callable[[], _HostedGoalSetup],
         execution: _ExecutionFactory,
         model: Model | ModelSelection | None,
@@ -298,6 +319,8 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
         default_system_prompt: str,
     ) -> HostedApplicationRuntimeV1:
         """Admit the Goal's roots before preparing it or opening the application."""
+        if type(launch) is not self.scoped_launch_type or type(config) is not config_type:
+            raise TypeError(invalid_request)
         validate_foreground_goal_roots(config.workspace, config.data_root, launch)
         setup = prepare()
         return await self.open_scoped(

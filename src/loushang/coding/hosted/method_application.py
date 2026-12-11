@@ -6,6 +6,7 @@ from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
 from loushang.apphost.application import HostedApplicationRuntimeV1
 from loushang.apphost.integrations._coding_stdio_launch import CodingHostedLaunchV1
+from loushang.coding.hosted.bootstrap import open_scoped_coding_method_application
 from loushang.coding.hosted.method import (
     CodingHostedMethodV1,
     create_coding_method_service_binding,
@@ -23,11 +24,7 @@ async def create_coding_method_application(
     The caller owns the returned application and must close it. Ordinary hosted
     launch/CLI/transport defaults do not select this capability.
     """
-    if type(launch) is not CodingHostedLaunchV1 or type(method) is not CodingHostedMethodV1:
-        raise TypeError("explicit launch and fixed Method are required")
-    from loushang.coding.hosted.bootstrap import open_scoped_coding_work_application
-
-    return await open_scoped_coding_work_application(
-        launch, method=method, execution=create_coding_method_service_binding,
+    return await open_scoped_coding_method_application(
+        launch, method, method_type=CodingHostedMethodV1, execution=create_coding_method_service_binding,
         model=model, stream_fn=stream_fn, tools=tools,
     )

@@ -97,7 +97,7 @@ create_coding_hosted_attempt = _INSTALLED_CONTINUITY.scoped
 create_coding_managed_attempt = _INSTALLED_CONTINUITY.managed
 
 _coding_foreground_request = _INSTALLED_FOREGROUND.request
-open_scoped_coding_work_application = _INSTALLED_FOREGROUND.open_scoped
+open_scoped_coding_method_application = _INSTALLED_FOREGROUND.open_scoped_method
 open_scoped_coding_goal_application = _INSTALLED_FOREGROUND.open_scoped_goal
 
 
