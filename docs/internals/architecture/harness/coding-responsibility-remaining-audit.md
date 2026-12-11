@@ -18,6 +18,17 @@
 | Hosted | 1,457 | 153 | AppHost 已持有执行与发布，重点复核历史、配置和旧入口的实际消费者 |
 | Package | 670 | 49 | Harness 持有现有读写、原生恢复和修复，余量集中在 Product 绑定和导出 |
 
+## 原生 Worker 命令绑定
+
+Linux 与 Windows 的已安装命令由原 Harness Worker operator 同时装配动作和执行入口。
+Linux 保留产品 Session 查询选择，Windows 保留离线恢复和平台拒绝。Coding 保留入口模块、
+错误类型、工作区解析和启动输入。两个入口不再分别持有动作分派表。
+
+`5e71ca6c7` 相对 `1e539862e` 的 Coding 减 11 行，Harness 增 18 行，生产 Python 净增 7 行。
+Coding 目录内 14,054 行，目录外按既有归属计 775 行，合计 14,829 行，距 10,000 行差 4,829 行。
+最终提交对 Linux 查询和 Windows 模拟操作通过 13 项，1 项平台跳过，另有 21 项架构检查通过。
+Linux 原生跨进程恢复与 Windows 原生另行验收。
+
 ## 当前候选的剩余行数与执行范围
 
 对 `4014c22b7` 的 Git 跟踪生产 Python 重新计量，Coding 目录内 14,125 行。
