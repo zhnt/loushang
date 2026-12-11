@@ -934,6 +934,15 @@ class _ExecutionSessionServiceAdapter(
         *,
         owner: _HostedBinding[SnapshotT, EventT] | None = None,
     ) -> None:
+        self._initialize_execution(binding, owner=owner)
+
+    def _initialize_execution(
+        self,
+        binding: _ExecutionBindingT,
+        *,
+        owner: _HostedBinding[SnapshotT, EventT] | None,
+        prepare: Callable[[], None] | None = None,
+    ) -> None:
         live_type = self._execution_live_type
         if not self.accepts_binding(binding):
             raise TypeError(f"execution requires a {self._product_label} Product binding")
@@ -957,6 +966,8 @@ class _ExecutionSessionServiceAdapter(
             )
             try:
                 self._start_execution_observation(source)
+                if prepare is not None:
+                    prepare()
             except BaseException:
                 self._unsubscribe_runtime_events()
                 raise

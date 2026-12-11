@@ -31,8 +31,10 @@ class CodingHostedMethodSessionV1(_HostedFixedMethodExecution, CodingHostedExecu
     ) -> None:
         if type(binding) is not CodingRealHostedSessionV1 or type(method) is not CodingHostedMethodV1:
             raise TypeError("hosted Method requires a fresh real Coding binding and fixed selection")
-        super().__init__(binding, owner=owner)
-        self._bind_fixed_method(method, binding=binding, profile=CODING_WORK_PROFILE)
+        self._initialize_execution(
+            binding, owner=owner,
+            prepare=lambda: self._bind_fixed_method(method, binding=binding, profile=CODING_WORK_PROFILE),
+        )
 
 
 def create_coding_method_service_binding(
