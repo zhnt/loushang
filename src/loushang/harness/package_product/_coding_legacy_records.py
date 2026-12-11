@@ -447,19 +447,6 @@ def bind_coding_legacy_local_acceptance(
 
 
 for _legacy_name, _records in {
-    "legacy_classification": (
-        CodingScopedLegacyDisableV1,
-        CodingLegacyWorkspaceClassificationV1,
-        CodingLegacySourceConfigurationV1,
-    ),
-    "legacy_installation_inventory": (
-        CodingLegacyInventoryError,
-        CodingLegacyBuiltinIntentV1,
-    ),
-    "legacy_review": (
-        shared_coding_legacy_builtin_removal_operation_id,
-        CodingLegacyLocalAdoptionReviewV1,
-    ),
     "legacy_removed_review": (
         CodingLegacyRemovedReviewError,
         CodingLegacyRemovedReviewEntryV1,

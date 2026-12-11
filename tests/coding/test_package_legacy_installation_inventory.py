@@ -11,13 +11,6 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-from loushang.coding.package.legacy_installation_inventory import (
-    _BUILTINS,
-    _MAX_REMOVAL_BINDINGS,
-    CodingLegacyInventoryError,
-    _legacy_inventory_reader,
-    _read_legacy_inventory,
-)
 from loushang.coding.package.legacy_local_acceptance import (
     CodingLegacyLocalAcceptanceError,
     CodingLegacyLocalAcceptanceV1,
@@ -25,15 +18,6 @@ from loushang.coding.package.legacy_local_acceptance import (
     accept_coding_legacy_installed_local_review,
     read_coding_legacy_installed_local_acceptance,
     reopen_coding_legacy_installed_local_acceptance,
-)
-from loushang.coding.package.legacy_review import (
-    _LOCAL_REVIEWS,
-    CodingLegacyLocalAdoptionReviewV1,
-    review_coding_legacy_installed_local_source,
-)
-from loushang.coding.package.legacy_snapshot_member import (
-    CodingFirstBLegacyStateObserver,
-    CodingLegacySnapshotError,
 )
 
 from loushang.ai.api_registry import get_default_api_registry
@@ -57,6 +41,22 @@ from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._coding_legacy_desired_evidence import (
     CodingLegacyDesiredError,
+)
+from loushang.harness.package_product._coding_legacy_installation_inventory import (
+    _BUILTINS,
+    _MAX_REMOVAL_BINDINGS,
+    CodingLegacyInventoryError,
+    _legacy_inventory_reader,
+    _read_legacy_inventory,
+)
+from loushang.harness.package_product._coding_legacy_review import (
+    _LOCAL_REVIEWS,
+    CodingLegacyLocalAdoptionReviewV1,
+    review_coding_legacy_installed_local_source,
+)
+from loushang.harness.package_product._coding_legacy_snapshot_member import (
+    CodingFirstBLegacyStateObserver,
+    CodingLegacySnapshotError,
 )
 from loushang.harness.package_product._coding_legacy_source_consumption import (
     CodingLegacyLocalInstallationError,

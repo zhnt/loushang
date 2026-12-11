@@ -43,15 +43,6 @@ from loushang.coding.package.legacy_builtin_review import (
     admit_coding_builtin_only_snapshot,
     review_coding_first_b_builtin_only,
 )
-from loushang.coding.package.legacy_installation_inventory import (
-    _read_legacy_inventory,
-)
-from loushang.coding.package.legacy_snapshot_member import (
-    CodingFirstBLegacyStateObserver,
-    CodingLegacySnapshotError,
-    list_coding_first_b_snapshot_domain_members,
-    read_coding_first_b_snapshot_member,
-)
 from loushang.coding.package.legacy_windows_receipt import (
     CodingWindowsPrivateReceiptError,
     write_windows_private_receipt,
@@ -164,6 +155,15 @@ from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOO
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_legacy_installation_inventory import (
+    _read_legacy_inventory,
+)
+from loushang.harness.package_product._coding_legacy_snapshot_member import (
+    CodingFirstBLegacyStateObserver,
+    CodingLegacySnapshotError,
+    list_coding_first_b_snapshot_domain_members,
+    read_coding_first_b_snapshot_member,
+)
 from loushang.harness.package_product._coding_package_layout import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )

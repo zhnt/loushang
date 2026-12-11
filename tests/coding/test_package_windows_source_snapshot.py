@@ -7,10 +7,6 @@ from pathlib import Path
 from time import sleep
 
 import pytest
-from loushang.coding.package.legacy_classification import (
-    CodingScopedLegacyDisableV1,
-    classify_coding_legacy_source_configuration,
-)
 from loushang.coding.package.source_snapshot import (
     _source_projection,
 )
@@ -20,6 +16,10 @@ from loushang.coding.package.product_runtime import (
     _SNAPSHOT_CUTOVER,
 )
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
+from loushang.harness.package_product._coding_legacy_classification import (
+    CodingScopedLegacyDisableV1,
+    classify_coding_legacy_source_configuration,
+)
 from loushang.harness.package_product._coding_package_layout import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )

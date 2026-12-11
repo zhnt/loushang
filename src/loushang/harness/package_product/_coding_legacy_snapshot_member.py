@@ -30,7 +30,6 @@ from loushang.harness.resources.packages.product_windows_pre_b_snapshot import (
     PackageProductWindowsCutoverAttemptV1,
     PackageProductWindowsPreBSnapshotOwner,
 )
-from loushang.harness.sdk_surface import _restore_identity
 
 if TYPE_CHECKING:
     from ._application_runtime import (
@@ -120,16 +119,6 @@ __all__ = [
     "list_coding_first_b_snapshot_domain_members",
     "read_coding_first_b_snapshot_member",
 ]
-
-
-_seen_exports: set[int] = set()
-for _export in (
-    CodingLegacySnapshotError,
-    CodingFirstBLegacyStateObserver,
-    read_coding_first_b_snapshot_member,
-    list_coding_first_b_snapshot_domain_members,
-):
-    _restore_identity(_export, __name__, "loushang.coding.package_legacy_snapshot_member", _seen_exports)
 
 
 @dataclass(frozen=True, slots=True)
