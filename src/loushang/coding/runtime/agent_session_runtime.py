@@ -104,7 +104,7 @@ class AgentSessionRuntime(
     ) -> CodingResumeEffectOwnerV1:
         """Freeze the current Product's original Worker settlement lookup."""
 
-        return cast("CodingResumeEffectOwnerV1", self._read_embedded_resume_worker_effect_owner(workspace))
+        return cast("CodingResumeEffectOwnerV1", super().embedded_resume_worker_effect_owner(workspace))
 
     _resume_continuation_cleanup_error = CodingResumeContinuationCleanupFailure
 

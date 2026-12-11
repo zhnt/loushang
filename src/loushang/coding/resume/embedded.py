@@ -79,9 +79,7 @@ class EmbeddedResumeInputCoordinator:
             read_plan=lambda: self.runtime.prepare_configured_resume_plan(history),
             settings_manager=lambda: self.services.settings_manager,
             history=history,
-            no_tools=self.no_tools,
-            select_worker=self.runtime.embedded_resume_worker_effect_owner
-            if self.worker_candidate_plugin_id is not None else None,
+            worker_candidate_plugin_id=self.worker_candidate_plugin_id,
             id_factory=self.id_factory,
             clock=self.clock_ms,
             now=self.now,
@@ -96,8 +94,6 @@ class EmbeddedResumeInputCoordinator:
                 "no_tools": self.no_tools,
                 "tool_policy_evaluator": self.policy_evaluator,
                 "observe_input_identity": observe_input_identity,
-                "worker_candidates": self.worker_candidate_plugin_id is not None,
-                "worker_candidate_plugin_id": self.worker_candidate_plugin_id,
             },
         )
         return cast(CodingRuntimePreparedResume, retained)

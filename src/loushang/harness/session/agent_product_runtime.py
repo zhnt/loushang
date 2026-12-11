@@ -159,8 +159,6 @@ class _EmbeddedResumeContinuationOptions(TypedDict):
     no_tools: NoToolsMode | bool | None
     tool_policy_evaluator: PolicyEvaluator
     observe_input_identity: Callable[[CodingResumeInputLookupQueryV1], None]
-    worker_candidates: bool
-    worker_candidate_plugin_id: str | None
 
 
 
@@ -1202,7 +1200,7 @@ class AgentProductSessionRuntime(
         )
         return self._current_embedded_resume_subject_digest()
 
-    def _read_embedded_resume_worker_effect_owner(
+    def embedded_resume_worker_effect_owner(
         self, workspace: Path
     ) -> _ResumeEffectOwnerFields:
         """Freeze the selected Worker obligation under the current Root subject."""
@@ -1268,8 +1266,7 @@ class AgentProductSessionRuntime(
         read_plan: Callable[[], Awaitable[_EmbeddedPlanT]],
         settings_manager: Callable[[], SettingsManager],
         history: object,
-        no_tools: object,
-        select_worker: Callable[[Path], object] | None,
+        worker_candidate_plugin_id: str | None,
         id_factory: Callable[[], str],
         clock: Callable[[], int],
         now: Callable[[], datetime],
@@ -1288,6 +1285,7 @@ class AgentProductSessionRuntime(
         workspace = Path(plan.workspace_root)
         subject_digest = self.embedded_resume_subject_digest()
         approval_owner = self.embedded_resume_approval_owner()
+        worker_selected = worker_candidate_plugin_id is not None
 
         def capture_time() -> datetime:
             created_at = now()
@@ -1301,6 +1299,8 @@ class AgentProductSessionRuntime(
                 current_owner_inputs=plan.owner_inputs,
                 images=list(read_images() or ()) or None,
                 approval_resolver=approval_owner,
+                worker_candidates=worker_selected,
+                worker_candidate_plugin_id=worker_candidate_plugin_id,
                 **continuation_options, **prepared,
             )
 
@@ -1311,9 +1311,12 @@ class AgentProductSessionRuntime(
             ),
             read_plugin_inputs=lambda: ResumePluginEffectInputs(
                 history=history, session_dir=Path(self.session_dir),
-                settings_manager=settings_manager(), no_tools=no_tools,
+                settings_manager=settings_manager(), no_tools=continuation_options["no_tools"],
             ),
-            select_worker=partial(select_worker, workspace) if select_worker is not None else None,
+            select_worker=(
+                partial(self.embedded_resume_worker_effect_owner, workspace)
+                if worker_selected else None
+            ),
             identify=lambda: (f"resume-attempt:{id_factory()}", f"resume-input:{id_factory()}", None),
             subject_digest=subject_digest,
             clock=clock,
