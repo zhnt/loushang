@@ -20,6 +20,8 @@ from loushang.plugin import (
 
 CONTRIBUTION_ID = "coding-arch-default"
 
+__all__ = ["create_provider", "declare", "dispose_provider"]
+
 
 @plugin_definition
 def declare(plugin: PluginDefinitionBuilder) -> None:
