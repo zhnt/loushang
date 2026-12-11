@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 
 import pytest
 
-from loushang.coding.plugin_manager.operation_guidance import (
-    project_coding_plugin_operation_guidance,
+from loushang.coding.plugin_manager.explanation import (
+    CodingPluginOperationExplanationQuery,
 )
 from loushang.coding.plugin_manager.read_sdk import (
     CodingPluginManagementReadClientV1,
@@ -18,6 +19,9 @@ from loushang.harness.cli.plugin_explanation import render_plugin_operation_expl
 from loushang.harness.cli.plugin_preview import render_plugin_support_status
 from loushang.harness.plugin_management.current_preview import (
     plugin_package_revision_fingerprint,
+)
+from loushang.harness.plugin_management.operation_explanation import (
+    project_plugin_operation_guidance,
 )
 from loushang.harness.plugin_management.records import PluginPackageRevisionRefV1
 
@@ -384,6 +388,10 @@ def test_read_sdk_detects_management_operation_drift_without_desired_change(
 
 
 def test_explanation_repair_is_bound_to_a1_actor_and_status() -> None:
+    project_guidance = partial(
+        project_plugin_operation_guidance,
+        repair_command=CodingPluginOperationExplanationQuery._repair_command,
+    )
     document: dict[str, object] = {
         "operationId": "test:pending",
         "operationKind": "a1_desired",
@@ -405,7 +413,7 @@ def test_explanation_repair_is_bound_to_a1_actor_and_status() -> None:
         "joinStatus": "management_only",
         "evidenceGaps": [],
     }
-    cli = project_coding_plugin_operation_guidance(document)
+    cli = project_guidance(document)
     assert cli["repairCommand"] == (
         "loushang --repair-plugin-desired-operation test:pending"
     )
@@ -414,16 +422,16 @@ def test_explanation_repair_is_bound_to_a1_actor_and_status() -> None:
             cli, operation_id="test:pending"
         )
     )
-    tui = project_coding_plugin_operation_guidance(
+    tui = project_guidance(
         {**document, "managementActorId": "coding:tui"}
     )
     assert tui["repairCommand"] == "/plugins repair test:pending"
-    completed = project_coding_plugin_operation_guidance(
+    completed = project_guidance(
         {**document, "managementDisposition": "succeeded"}
     )
     assert completed["repairCommand"] is None
 
-    a2 = project_coding_plugin_operation_guidance(
+    a2 = project_guidance(
         {
             **document,
             "operationKind": "a2_package",
@@ -442,11 +450,11 @@ def test_explanation_repair_is_bound_to_a1_actor_and_status() -> None:
     assert a2["repairCommand"] == (
         "loushang-package-repair repair-handoff test:pending"
     )
-    conflict = project_coding_plugin_operation_guidance(
+    conflict = project_guidance(
         {**a2, "joinStatus": "identity_conflict"}
     )
     assert conflict["repairCommand"] is None
-    no_commit = project_coding_plugin_operation_guidance(
+    no_commit = project_guidance(
         {**a2, "desiredCommitEvidence": "not_checked"}
     )
     assert no_commit["repairCommand"] is None

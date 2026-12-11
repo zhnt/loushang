@@ -11,9 +11,6 @@ from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.plugin_manager.operation_guidance import (
     _coding_operation_repair_command,
 )
-from loushang.coding.plugin_manager.operation_guidance import (
-    project_coding_plugin_operation_guidance as project_coding_plugin_operation_guidance,
-)
 from loushang.harness.package_product._application_runtime import (
     _FencedProductOperationExplanationQuery,
 )
