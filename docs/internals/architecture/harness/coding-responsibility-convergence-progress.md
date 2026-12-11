@@ -1,5 +1,17 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Resume Plugin 账本义务绑定
+
+Harness Approval 的原 Resume Parent 组件一次绑定 Plugin Definition 和 Activation
+账本的义务生成及结算。Coding 继续提供 Plugin 集合、意图类型、产品标签和拒绝错误，
+旧调用名继续指向原账本程序。Embedded 首输入、Root 路由与 Plugin Parent 的同组
+迁前迁后各 67 项通过，定向 Ruff 和 mypy 通过。Coding 减 29 行，Harness 增 24 行，
+生产 Python 净减 5 行，候选 Coding 归属 14,952 行。
+
+组合候选的本地 Coding 主回归已结束，4,382 项通过，24 项跳过，11 项失败。
+失败节点与已合并 main 的独立对照完全相同。原适用计划继续执行 HarnessTUI 等路线。
+[该切片远端验证](https://github.com/zhnt/loushang/actions/runs/48697880029)。
+
 ## Resume 首输入提交结果
 
 Harness 原 Session 事务在 Writer 提交、输入查询及运行时发布后直接创建交付记录。
