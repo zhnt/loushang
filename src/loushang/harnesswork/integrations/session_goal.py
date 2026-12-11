@@ -127,7 +127,10 @@ if TYPE_CHECKING:
     from loushang.harness.transcript.source_reader import TranscriptSourceReader
     from loushang.harnesswork.goal.tasks import TrustedReviewRecord
     from loushang.harnesswork.integrations.agent_session import StreamFn
-    from loushang.harnesswork.integrations.delegation import SessionGoalDelegation
+    from loushang.harnesswork.integrations.delegation import (
+        DelegatedWorkEvidence,
+        SessionGoalDelegation,
+    )
     from loushang.harnesswork.integrations.evidence import WorkEvidenceCodec
     from loushang.harnesswork.integrations.fixed_verification_goal import (
         FixedVerificationGoalPolicy,
@@ -934,6 +937,7 @@ class RepositoryCloseoutPolicy:
     _prepare_recorded_repository_method: Callable[
         [Path, Path, Callable[[], str]], Sequence[PreparedSessionWorkTurn]
     ]
+    _read_repository_delegation: staticmethod[[], DelegatedWorkEvidence]
     pending_review: Mapping[str, object] | None
     pending_verification: dict[str, object] | None
 
@@ -965,7 +969,7 @@ class RepositoryCloseoutPolicy:
         self.source_reader = None
 
     def _confirm_repository_delegation(self, candidate):
-        key = self._repository_delegation_key()
+        key = self._read_repository_delegation().payload_key
         return key not in candidate.source or (
             self.delegation is not None
             and plain(candidate.source[key]) == plain(candidate.operation.payload.get(key))
@@ -1087,7 +1091,7 @@ class RepositoryCloseoutPolicy:
                 )
             except MultiAgentError as error:
                 return PolicyStop("child_session_admission:" + error.code)
-            common[self._repository_delegation_key()] = selection
+            common[self._read_repository_delegation().payload_key] = selection
         else:
             scoped = self._scope_session_work(original, phase="repair")
         executor = _RepositoryWorkReport(self, snapshot, scoped)
@@ -1119,7 +1123,7 @@ class RepositoryCloseoutPolicy:
             host_verification_intent(batch, history)
             run = self._run(batch, facts)
             delegated = (
-                self._observe_repository_delegation(batch, run, delegated_reports)
+                self._read_repository_delegation().observe(self, batch, run, delegated_reports)
                 if run is not None
                 else None
             )

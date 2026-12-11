@@ -188,15 +188,10 @@ class RepositoryDomain(RepositoryCloseoutPolicy):
     _prepare_recorded_repository_method = staticmethod(CodingDomainApp().prepare_recorded_turns)
 
     @staticmethod
-    def _repository_delegation_key() -> str:
-        from ._goal_delegation import KEY
+    def _read_repository_delegation():
+        from ._goal_delegation import REPOSITORY_DELEGATED_EVIDENCE
 
-        return KEY
-
-    def _observe_repository_delegation(self, batch, run, reports):
-        from ._goal_delegation import observe_delegation
-
-        return observe_delegation(self, batch, run, reports)
+        return REPOSITORY_DELEGATED_EVIDENCE
 
 
 class RepositoryPolicy(RepositoryBatchPlanningPolicy, BatchPlanningPolicy, RepositoryDomain):

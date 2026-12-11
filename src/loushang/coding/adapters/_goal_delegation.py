@@ -88,6 +88,5 @@ class DelegatedWork(DelegatedSessionWork):
     """Original Coding entrypoint for the shared Work-to-round binding."""
 
 
-_REPOSITORY_EVIDENCE = DelegatedSessions.evidence_for_reports(domain_report_role="repository_report")
-decode_selection = _REPOSITORY_EVIDENCE.decode_selection
-observe_delegation = _REPOSITORY_EVIDENCE.observe
+REPOSITORY_DELEGATED_EVIDENCE = DelegatedSessions.evidence_for_reports(domain_report_role="repository_report")
+decode_selection = REPOSITORY_DELEGATED_EVIDENCE.decode_selection
