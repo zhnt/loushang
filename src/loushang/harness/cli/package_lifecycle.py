@@ -523,6 +523,15 @@ def private_data_operator_platform(
     return None
 
 
+class _OpenWindowsPrivateData(Protocol):
+    def __call__(
+        self, workspace: Path, *, layout: CodingPluginLifecycleStateLayout, runtime_version: str,
+    ) -> _WindowsPrivateDataCommands[
+        CodingArchPrivateDataRestorePlanV1, CodingArchPrivateDataBackupExpiryPlanV1,
+        CodingArchPrivateDataBackupExpiryConfirmationV1,
+    ]: ...
+
+
 def run_coding_arch_private_data_operator(
     argv: Sequence[str] | None,
     *,
@@ -532,10 +541,8 @@ def run_coding_arch_private_data_operator(
     platform: Callable[[], Literal["posix", "windows"] | None],
     resolve_layout: Callable[[Path], CodingPluginLifecycleStateLayout],
     open_posix: Callable[[Path], _PosixPrivateDataAccess],
-    open_windows: Callable[[Path, CodingPluginLifecycleStateLayout], _WindowsPrivateDataCommands[
-        CodingArchPrivateDataRestorePlanV1, CodingArchPrivateDataBackupExpiryPlanV1,
-        CodingArchPrivateDataBackupExpiryConfirmationV1,
-    ]],
+    open_windows: _OpenWindowsPrivateData,
+    windows_runtime_version: Callable[[], str],
     product_bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
     records: PrivateDataOperatorProfile[
         CodingArchPrivateDataRestorePlanV1, CodingArchPrivateDataBackupExpiryPlanV1,
@@ -561,7 +568,9 @@ def run_coding_arch_private_data_operator(
 
     def execute(workspace: Path) -> dict[str, object]:
         if selected == "windows":
-            windows = open_windows(workspace, resolve_layout(workspace))
+            windows = open_windows(
+                workspace, layout=resolve_layout(workspace), runtime_version=windows_runtime_version(),
+            )
             if args.action in PRIVATE_DATA_ACCESS_ACTIONS:
                 return run_private_data_access(windows, args)
             return run_windows_private_data_action(

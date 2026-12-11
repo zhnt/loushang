@@ -55,9 +55,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         platform=lambda: private_data_operator_platform(os.name, sys.platform),
         resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
         open_posix=open_coding_arch_private_data_backup_client,
-        open_windows=lambda workspace, layout: open_coding_windows_arch_backup_candidate_client(
-            workspace, layout=layout, runtime_version=version("loushang")
-        ),
+        open_windows=open_coding_windows_arch_backup_candidate_client,
+        windows_runtime_version=lambda: version("loushang"),
         product_bootstrap=_FRESH_BOOTSTRAP,
         records=_RECORD_INPUT,
         windows_actor_id=_WINDOWS_ACTOR,
