@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from typing import ClassVar
 
 from loushang.coding.lsp._provider_api import (
+    CODING_LSP_TOOL_RUNTIME_FACET,
     CODING_LSP_TOOL_RUNTIME_REQUIREMENT,
-    CodingLspToolRuntimeCapabilityConsumer,
 )
 from loushang.coding.lsp.tools import (
     DOCUMENT_OUTLINE_TOOL_NAME,
@@ -45,11 +45,9 @@ class CodingLspToolOwner(_ReservedToolPackOwner[InspectSymbolRuntime]):
     _tool_names = _TOOL_NAMES
     _requirement = CODING_LSP_TOOL_RUNTIME_REQUIREMENT
     _label = "Coding LSP Tool"
-    _generation_family = staticmethod(lambda: CodingLspToolOwner)
+    _tool_runtime_facet = CODING_LSP_TOOL_RUNTIME_FACET
     _disposal_error_type = CodingLspToolOwnerError
     _disposal_error_code = "coding_lsp_tool_generation_disposal_failed"
-
-    _read_tool_runtime = staticmethod(lambda facets: CodingLspToolRuntimeCapabilityConsumer(facets).runtime)
 
     @staticmethod
     def _definitions_for_runtime(

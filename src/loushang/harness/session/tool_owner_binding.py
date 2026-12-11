@@ -717,7 +717,7 @@ class _ReservedToolPackOwner(Generic[_ToolRuntimeT]):
     _label: ClassVar[str]
     _disposal_error_type: ClassVar[type[ReservedToolPackDisposalError]]
     _disposal_error_code: ClassVar[str]
-    _generation_family: ClassVar[Callable[[], object]]
+    _tool_runtime_facet: ClassVar[str]
 
     @classmethod
     def _disposal_error(cls) -> ReservedToolPackDisposalError:
@@ -755,14 +755,10 @@ class _ReservedToolPackOwner(Generic[_ToolRuntimeT]):
             self.authority_gate,
             registration=registration,
             definitions_from_captures=self._definitions_from_captures,
-            generation_family=type(self)._generation_family(),
+            generation_family=type(self),
             label=self._label,
             disposal_error=type(self)._disposal_error,
         )
-
-    @staticmethod
-    def _read_tool_runtime(facets: CapabilityFacetSet) -> _ToolRuntimeT:
-        raise NotImplementedError
 
     @staticmethod
     def _definitions_for_runtime(runtime: _ToolRuntimeT) -> tuple[ToolDefinition, ...]:
@@ -775,7 +771,8 @@ class _ReservedToolPackOwner(Generic[_ToolRuntimeT]):
         capture = _require_tool_consumer(
             captures, self.admission, self._requirement, label=self._label
         )
-        definitions = self._definitions_for_runtime(self._read_tool_runtime(capture.facets))
+        runtime = cast(_ToolRuntimeT, capture.facets.require(self._tool_runtime_facet))
+        definitions = self._definitions_for_runtime(runtime)
         if tuple(item.name for item in definitions) != self._tool_names:
             raise RuntimeError(f"{self._label} factories changed admitted identities")
         return definitions

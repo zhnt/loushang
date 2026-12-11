@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from typing import ClassVar
 
 from loushang.coding.arch._provider_api import (
+    CODING_ARCH_TOOL_RUNTIME_FACET,
     CODING_ARCH_TOOL_RUNTIME_REQUIREMENT,
-    CodingArchToolRuntimeCapabilityConsumer,
     CodingArchToolRuntimePort,
 )
 from loushang.coding.arch.tool import (
@@ -43,11 +43,9 @@ class CodingArchToolOwner(_ReservedToolPackOwner[CodingArchToolRuntimePort]):
     _tool_names = _TOOL_NAMES
     _requirement = CODING_ARCH_TOOL_RUNTIME_REQUIREMENT
     _label = "Coding Arch Tool"
-    _generation_family = staticmethod(lambda: CodingArchToolOwner)
+    _tool_runtime_facet = CODING_ARCH_TOOL_RUNTIME_FACET
     _disposal_error_type = CodingArchToolOwnerError
     _disposal_error_code = "coding_arch_tool_generation_disposal_failed"
-
-    _read_tool_runtime = staticmethod(lambda facets: CodingArchToolRuntimeCapabilityConsumer(facets).runtime)
 
     @staticmethod
     def _definitions_for_runtime(runtime: CodingArchToolRuntimePort) -> tuple[ToolDefinition, ...]:
