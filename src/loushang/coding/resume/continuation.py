@@ -31,6 +31,9 @@ from loushang.harness.session._resume_continuation import (
     ResumeContinuationBinding,
     ResumeWriterAdmission,
 )
+from loushang.harness.session._resume_continuation import (
+    ResumePreparedContinuation as CodingResumePreparedContinuation,
+)
 from loushang.harness.transcript._coding_resume_input_lookup import (
     CodingResumeInputLookupQueryV1,
 )
@@ -53,6 +56,8 @@ _CONTINUATION = ResumeContinuationBinding(
     input_query=CodingResumeInputLookupQueryV1,
     retained_cleanup_error=CodingResumeContinuationCleanupFailure,
 )
+
+__all__ = ["CodingResumePreparedContinuation", "prepare_coding_resume_continuation"]
 
 _WRITER_ADMISSION = _CONTINUATION.writer_admission
 prepare_coding_resume_continuation = _CONTINUATION.prepare
