@@ -1126,7 +1126,25 @@ class FencedProductManifestPreview(
 
     __slots__ = ()
     _candidate_evidence_type: type[_CandidateEvidenceT]
+    _preview_source_catalogs: ClassVar[Callable[[], FencedProductSourceCatalogs]]
     _opt_in_journal: Callable[..., _ReadOnlyOptIn[_OptInDecisionT]]
+
+    @classmethod
+    def open(
+        cls,
+        layout: LegacyPluginLifecycleLayout,
+        *,
+        workspace_guard: Callable[[], None] | None = None,
+        worker_candidates: bool = False,
+    ) -> Self:
+        """Open the exact selected manifest lease with the Product's source policy."""
+        return open_fenced_product_manifest_reader(
+            layout,
+            workspace_guard=workspace_guard,
+            source_catalogs=cls._preview_source_catalogs(),
+            include_worker_candidates=worker_candidates,
+            preview_type=cls,
+        )
 
     def selected_worker_candidate(self, plugin_id: str) -> WorkerPackageCandidateV1:
         """Verify inert bytes of one currently selected Worker."""
