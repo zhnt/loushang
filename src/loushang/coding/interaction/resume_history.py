@@ -27,11 +27,7 @@ from loushang.harness.transcript._coding_resume_input_lookup import (
     CodingResumeInputLookupQueryV1,
 )
 from loushang.harnesstui.conversation.agent_application import (
-    bind_agent_screen_controller,
     prepare_resume_history_screen,
-)
-from loushang.harnesstui.conversation.agent_binding import (
-    build_agent_screen_action_host,
 )
 from loushang.harnesstui.conversation.application_host import (
     PreparedScreenConversationRun,
@@ -76,13 +72,5 @@ def build_coding_resume_history_screen(
         profile=CODING_SCREEN_RUN_PROFILE,
         approval_interaction=approval_interaction,
         selected_session_error="History screen requires an unselected native Root",
-        build_live=lambda: build_agent_screen_action_host(
-            presenter=app,
-            controller=bind_agent_screen_controller(
-                app, build_controller=build_coding_ui_controller, session=None,
-                runtime=runtime, cwd=app.state.cwd, verbose=False,
-            ),
-            stderr=stderr,
-            verbose=False,
-        ),
+        build_controller=build_coding_ui_controller,
     )

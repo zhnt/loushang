@@ -359,7 +359,8 @@ class AgentScreenSessionBinding:
         self,
         *,
         app: ScreenConversationApp,
-        controller: ConversationUiController,
+        build_controller: SessionConversationControllerFactory,
+        cwd: str,
         stderr: TextIO,
         verbose: bool,
         build_debug: Callable[[], ScreenDebugActions[Path]],
@@ -374,6 +375,10 @@ class AgentScreenSessionBinding:
         ],
     ) -> AgentScreenControls[SurfaceT]:
         """Bind input, approval, and model-change callbacks to this live Session."""
+        controller = bind_agent_screen_controller(
+            app, build_controller=build_controller, session=self._session,
+            runtime=self._runtime, cwd=cwd, verbose=verbose,
+        )
         sdk_preparation = AgentScreenSdkPreparation.attach(
             app=app, session_provider=self.current_session,
             task_name=sdk_task_name, record_failure=record_sdk_failure,
@@ -1706,7 +1711,7 @@ def prepare_resume_history_screen(
     stderr: TextIO,
     profile: ConversationScreenRunProfile,
     approval_interaction: SessionApprovalInteractionPort | None,
-    build_live: Callable[[], ConversationActionHost],
+    build_controller: SessionConversationControllerFactory,
     selected_session_error: str,
 ) -> PreparedScreenConversationRun:
     """Prepare one history-to-live transition on an unselected application runtime."""
@@ -1726,7 +1731,15 @@ def prepare_resume_history_screen(
         observe_outcome=observe_outcome,
         stderr=stderr,
         events=events,
-        build_live=build_live,
+        build_live=lambda: build_agent_screen_action_host(
+            presenter=app,
+            controller=bind_agent_screen_controller(
+                app, build_controller=build_controller, session=None,
+                runtime=runtime, cwd=app.state.cwd, verbose=False,
+            ),
+            stderr=stderr,
+            verbose=False,
+        ),
     )
 
     def bind() -> Callable[[], None]:
