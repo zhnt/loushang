@@ -73,6 +73,13 @@ macOS 原生续接均通过。`3e7644a6a` 的远端 Quality 总门槛也已通�
 [Quality](https://github.com/zhnt/loushang/actions/runs/48845339398)，含 Linux、Windows、
 macOS 原生 Resume。仅补充审计的候选 `8e7422c95` 已推送，尚未开 PR。
 
+交付候选 `1d865bdd9` 的本地整批复核进入 Coding 后出现失败标记。定向对照中，
+Hosted 模型恢复的 managed 参数在候选与 `main` 均触发原有 60 秒上限。
+候选的失败发生在最后一次恢复输入提交后的执行查询循环。deferred 参数
+和 Hosted Repository 两条真实验证路线均在候选单独运行时通过，deferred
+参数在主线单独运行也通过。远端 Quality 的四个 Coding 分片与三个原生
+Resume 作业通过。本地整批结果仍待收齐。
+
 本地 `207c6ff65` 的整批入口停在 GUI，178 项通过、8 项失败。候选与主线
 的 GUI Git 树相同，主线也复现了桌面回放中恢复面板状态的 5 秒超时。
 Harness 与 AppHost 检查已从实际脚本分别启动。AppHost 本地整批通过 3,242 项，
