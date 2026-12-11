@@ -164,6 +164,8 @@ from loushang.appservice.execution_guard import (
 from loushang.appservice.execution_ports import HostedExecutionPortV1
 from loushang.appservice.execution_registry import ExecutionLimitsV1
 from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
+from loushang.appservice.goal import HostedGoalPortV1
+from loushang.appservice.method_work import HostedMethodWorkPortV1
 from loushang.appservice.ports import (
     HostedSessionResolutionErrorV1,
     HostedSessionResolutionFailureV1,
@@ -1512,6 +1514,33 @@ def _execution_port_selector(
     return select
 
 
+def _bind_hosted_execution_profile(
+    application_id: str,
+    port: (
+        Callable[[HostedSessionPortV1], HostedExecutionPortV1 | None]
+        | type[HostedExecutionPortV1]
+    ),
+    *,
+    service_instance_id: str | None,
+    limits: ExecutionLimitsV1,
+    scoped_work: Literal["method", "goal"] | None = None,
+) -> HostedExecutionServiceBindingV1:
+    """Bind an explicit application profile to the same Session for all its ports."""
+    select = _execution_port_selector(port) if isinstance(port, type) else port
+    method = (
+        cast("Callable[[HostedSessionPortV1], HostedMethodWorkPortV1 | None]", select)
+        if scoped_work == "method" else None
+    )
+    goal = (
+        cast("Callable[[HostedSessionPortV1], HostedGoalPortV1 | None]", select)
+        if scoped_work == "goal" else None
+    )
+    return HostedExecutionServiceBindingV1._for_profile(
+        application_id, select, service_instance_id=service_instance_id, limits=limits,
+        select_work_port=method, select_goal_port=goal,
+    )
+
+
 class _ForegroundExecutionSessionPort(HostedSessionPortV1, HostedExecutionPortV1, Protocol):
     pass
 
@@ -1537,7 +1566,7 @@ class _ForegroundExecutionPublication(Generic[SnapshotT, EventT]):
         self, application_id: str, *, service_instance_id: str | None,
         limits: ExecutionLimitsV1,
     ) -> HostedExecutionServiceBindingV1:
-        return HostedExecutionServiceBindingV1._for_profile(
+        return _bind_hosted_execution_profile(
             application_id, self.select_execution, service_instance_id=service_instance_id,
             limits=limits,
         )

@@ -10,9 +10,9 @@ from hashlib import sha256
 from importlib.metadata import version
 from pathlib import Path
 from secrets import token_hex
-from typing import TYPE_CHECKING, Any, Generic, Literal, Protocol, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Generic, Protocol, Self, TypeVar
 
-from loushang.appservice import HostedSessionPortV1, HostedSessionResolverV1
+from loushang.appservice import HostedSessionResolverV1
 from loushang.appservice.discovery_ports import (
     HostedSessionDiscoveryBindingV1,
     HostedSessionDiscoveryPortV1,
@@ -20,12 +20,8 @@ from loushang.appservice.discovery_ports import (
     require_admitted_scopes,
     require_discovery_context,
 )
-from loushang.appservice.execution_ports import HostedExecutionPortV1
-from loushang.appservice.execution_registry import ExecutionLimitsV1
 from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
-from loushang.appservice.goal import HostedGoalPortV1
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
-from loushang.appservice.method_work import HostedMethodWorkPortV1
 from loushang.appservice.ports import HostedWorkspacePort
 from loushang.foundation._owned_tasks import _join_failure_first
 
@@ -65,7 +61,9 @@ from ._foreground_launch import (
     validate_foreground_goal_roots,
 )
 from .session_control import (
-    _execution_port_selector,
+    _bind_hosted_execution_profile as _bind_hosted_execution_profile,
+)
+from .session_control import (
     _ForegroundExecutionPublication,
     _HostedGoalSetup,
     _HostedScopedGoalConfig,
@@ -86,33 +84,6 @@ if TYPE_CHECKING:
 
     from ..local_application import _ManagedApplicationLaunch
     from ._canonical_transcript_identity import CanonicalTranscriptScope
-
-
-def _bind_hosted_execution_profile(
-    application_id: str,
-    port: (
-        Callable[[HostedSessionPortV1], HostedExecutionPortV1 | None]
-        | type[HostedExecutionPortV1]
-    ),
-    *,
-    service_instance_id: str | None,
-    limits: ExecutionLimitsV1,
-    scoped_work: Literal["method", "goal"] | None = None,
-) -> HostedExecutionServiceBindingV1:
-    """Bind an explicit application profile to the same Session for all its ports."""
-    select = _execution_port_selector(port) if isinstance(port, type) else port
-    method = (
-        cast("Callable[[HostedSessionPortV1], HostedMethodWorkPortV1 | None]", select)
-        if scoped_work == "method" else None
-    )
-    goal = (
-        cast("Callable[[HostedSessionPortV1], HostedGoalPortV1 | None]", select)
-        if scoped_work == "goal" else None
-    )
-    return HostedExecutionServiceBindingV1._for_profile(
-        application_id, select, service_instance_id=service_instance_id, limits=limits,
-        select_work_port=method, select_goal_port=goal,
-    )
 
 
 class _ForegroundCatalogScopes(Protocol):
