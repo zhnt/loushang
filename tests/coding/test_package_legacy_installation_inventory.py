@@ -228,7 +228,7 @@ def test_prompt_acceptance_binds_type_and_reopens_without_original_source(
         lambda _workspace: lifecycle,
     )
     monkeypatch.setattr(
-        "loushang.coding.cli.package_cutover.version", lambda _package: "2.0.0"
+        "loushang.coding.package.product_runtime.version", lambda _package: "2.0.0"
     )
     monkeypatch.setattr(
         "loushang.coding.control.settings_store.default_global_settings_path",

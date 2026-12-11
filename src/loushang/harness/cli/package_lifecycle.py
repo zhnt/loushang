@@ -233,7 +233,6 @@ def run_package_cutover_operator(
     program: str,
     label: str,
     resolve_layout: Callable[[Path], _CutoverLayoutT],
-    runtime_version: Callable[[], str],
     admit_windows_candidate: bool,
     windows_review_kinds: frozenset[str],
     inspect_backup: Callable[[_CutoverLayoutT], _CutoverReview],
@@ -303,6 +302,7 @@ def run_package_cutover_operator(
             return write_package_operator_result(inspect_backup(layout).to_dict())
         ops = load_operations()
         bootstrap = ops.bootstrap
+        runtime_version = bootstrap.read_installed_version
         epoch = bootstrap.cutover.resolve_epoch(layout)
         windows = os.name == "nt"
         if windows:

@@ -6192,7 +6192,7 @@ def test_offline_command_fences_persistent_workspace_and_replays(
     assert (epoch.control_root / "epoch.jsonl").read_bytes() == fence_bytes
 
     monkeypatch.setenv("LOUSHANG_HOME", environ["LOUSHANG_HOME"])
-    with patch("loushang.coding.cli.package_cutover.version", return_value="9.0.0"):
+    with patch("loushang.coding.package.product_runtime.version", return_value="9.0.0"):
         assert cutover_main(("--workspace", str(workspace))) == 0
     assert json.loads(capsys.readouterr().out) == result
     assert (epoch.control_root / "epoch.jsonl").read_bytes() == fence_bytes

@@ -7553,7 +7553,7 @@ def test_windows_coding_first_b_reviews_frozen_builtin_desired_state(
             "loushang.coding.control.settings_store.default_project_settings_path",
             return_value=workspace / ".loushang" / "settings.json",
         ),
-        patch("loushang.coding.cli.package_cutover.version", return_value="2.0.0"),
+        patch("loushang.coding.package.product_runtime.version", return_value="2.0.0"),
         patch(
             "loushang.coding.cli.package_cutover._WINDOWS_CANDIDATE_ROUTE_ADMITTED",
             True,
@@ -7752,7 +7752,7 @@ def test_windows_builtin_candidate_cli_prepares_reviews_and_adopts(
             "loushang.coding.control.settings_store.default_project_settings_path",
             return_value=workspace / ".loushang" / "settings.json",
         ),
-        patch("loushang.coding.cli.package_cutover.version", return_value="2.0.0"),
+        patch("loushang.coding.package.product_runtime.version", return_value="2.0.0"),
     ):
         with patch(
             "loushang.coding.cli.package_cutover._WINDOWS_CANDIDATE_ROUTE_ADMITTED",
@@ -8499,7 +8499,7 @@ def test_windows_coding_fresh_candidate_cli_fences_bootstraps_and_replays(
             "loushang.coding.control.settings_store.default_project_settings_path",
             return_value=workspace / ".loushang" / "settings.json",
         ),
-        patch("loushang.coding.cli.package_cutover.version", return_value="2.0.0"),
+        patch("loushang.coding.package.product_runtime.version", return_value="2.0.0"),
     ):
         arguments = (
             "--workspace",
@@ -8595,7 +8595,7 @@ def test_windows_fresh_candidate_replay_refuses_old_desired_snapshot(
             "loushang.coding.control.settings_store.default_project_settings_path",
             return_value=workspace / ".loushang" / "settings.json",
         ),
-        patch("loushang.coding.cli.package_cutover.version", return_value="2.0.0"),
+        patch("loushang.coding.package.product_runtime.version", return_value="2.0.0"),
         patch(
             "loushang.coding.cli.package_cutover._WINDOWS_CANDIDATE_ROUTE_ADMITTED",
             True,
