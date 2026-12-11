@@ -17,9 +17,6 @@ from typing import TYPE_CHECKING, Any, Generic, Literal, Protocol, TypeVar, cast
 from loushang.harness.package_product._application_runtime import (
     hold_fenced_application_product,
 )
-from loushang.harness.package_product._coding_package_layout import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
     WindowsLocalWheelProductSessionOwner,
@@ -593,7 +590,6 @@ class NativeWorkerCandidateOperator:
                 argv,
                 program="loushang-worker-windows-candidate" if windows else "loushang-worker-native",
                 workspace_help="fenced Coding workspace",
-                resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
                 product_bootstrap=read_bootstrap(), actions=actions,
                 platform_unavailable=(
                     "windows_worker_candidate_platform_closed" if windows else "platform_unsupported"
@@ -612,7 +608,6 @@ class NativeWorkerCandidateOperator:
         *,
         program: str,
         workspace_help: str,
-        resolve_layout: Callable[[Path], CodingPluginLifecycleStateLayout],
         product_bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
         actions: _NativeWorkerCandidateActions[_ProductT],
         platform_unavailable: str,
@@ -633,7 +628,7 @@ class NativeWorkerCandidateOperator:
             return 1
 
         def dispatch(workspace: Path) -> dict[str, object]:
-            layout = resolve_layout(workspace)
+            layout = product_bootstrap.resolve_layout(workspace)
             if args.action == "candidate-status" and actions.open_status is not None:
                 with actions.open_status(layout, product_bootstrap.source_catalogs) as owner:
                     return self.read_candidate_status(owner, args.plugin_id)
