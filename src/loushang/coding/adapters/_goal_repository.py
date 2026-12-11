@@ -36,7 +36,7 @@ from loushang.harnesswork.integrations.verification import (
 )
 
 from ._goal_calculator import put, read
-from ._goal_planning_shared import BatchPlanningPolicy, PlanningToolPolicy
+from ._goal_planning_shared import BatchPlanningPolicy
 from ._goal_proposal import _DECODER, Action, ProposalRejected
 from ._goal_proposal import LIMITS as DEFAULT_LIMITS
 from ._goal_repository_task import REPOSITORY_REQUIREMENT_IDS as REQUIREMENTS
@@ -62,13 +62,6 @@ def _repository_limits(task: RepositoryTask):
         decode_closeout=partial(
             require_repository_closeout_budget, invalid="invalid repository closeout budget",
         ),
-        closeout_phases={
-            "inspect_intents": 1,
-            "repair_intents": 1,
-            "verification_intents": 1,
-            "review_intents": 1,
-            "check_intents": 0,
-        },
     )
 
 
@@ -144,7 +137,6 @@ class RepositoryProfile(RepositoryGoalProfile):
     )
 
     _read_repository_limits = staticmethod(_repository_limits)
-    _make_repository_tool_policy = staticmethod(PlanningToolPolicy)
     _write_repository_task = staticmethod(put)
     _repository_view_type = CodingGoalView
     _render_repository_view = staticmethod(_view)

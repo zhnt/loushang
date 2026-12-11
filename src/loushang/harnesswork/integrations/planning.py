@@ -746,7 +746,6 @@ class RepositoryGoalProfile:
     system_prompt: str
     _execution_policy_type: Callable[[], type]
     _read_repository_limits: Callable[..., dict[str, int]]
-    _make_repository_tool_policy: Callable[..., WorkScopeToolPolicy]
     _write_repository_task: Callable[..., Mapping[str, object]]
     _repository_view_type: Callable[..., Any]
     _render_repository_view: Callable[..., Any]
@@ -767,7 +766,7 @@ class RepositoryGoalProfile:
     def tool_policy(self, root):
         if root != self.task.root:
             raise GoalError("repository workspace mismatch")
-        return self._make_repository_tool_policy(
+        return WorkScopeToolPolicy(
             root,
             read_paths={root / n for n in self.task.readable},
             write_paths={root / n for n in self.task.allowed},
