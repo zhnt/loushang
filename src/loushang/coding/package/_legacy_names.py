@@ -3,6 +3,7 @@
 NAMES = frozenset(
     (
         "builtin_wheel",
+        "product_preview",
         "product_runtime",
         "product_worker_ordinary_error",
         "product_worker_query_consumer",
