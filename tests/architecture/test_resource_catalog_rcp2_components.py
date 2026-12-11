@@ -316,7 +316,11 @@ def test_rcp4_product_input_adapter_is_explicit_private_and_source_narrow() -> N
     )
     assert not Path("src/loushang/coding/resource_authority.py").exists()
     assert "enable_initial_resource_catalog_shadow" not in bootstrap_source
-    assert "initial_resource_catalog_product_composition_assembly" in bootstrap_source
+    assert "bind_catalog_adapter=build_coding_initial_resource_catalog_adapter" in bootstrap_source
+    session_bootstrap = SESSION_BOOTSTRAP_CONSTRUCTION_PATH.read_text(encoding="utf-8")
+    assert "initial_resource_catalog_product_composition_assembly" in session_bootstrap
+    assert "return self.bind_catalog_adapter(" in session_bootstrap
+    assert "product_composition=composition" in session_bootstrap
     assert "initial_resource_catalog_product_composition:" not in bootstrap_source
     assert "initial_resource_catalog_package_admissions" not in bootstrap_source
 
@@ -338,7 +342,6 @@ def test_rcp4_plc5_product_composition_assembly_is_one_private_product_root() ->
         CODING_PRODUCT_CAPABILITY_COMPOSITION_PATH,
     }
     common_importers = {
-        CODING_BOOTSTRAP_PATH,
         CODING_BASE_PLUGIN_PATH,
         CODING_CAPABILITY_PLUGIN_COMPOSITION_PATH,
         CODING_BASE_PRODUCT_COMPOSITION_PATH,
