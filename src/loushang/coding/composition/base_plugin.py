@@ -158,9 +158,9 @@ _BIND_BASE_REGISTRATIONS = partial(
 def coding_base_plugin_root() -> Path:
     """Return the exact checked-in source of the reserved ``coding.base`` id."""
 
-    return (Path(__file__).resolve().parent.parent / "_plugins" / "coding_base").resolve(
-        strict=True
-    )
+    from loushang.coding.package.builtin_wheel import _INSTALLED_WHEELS
+
+    return _INSTALLED_WHEELS.base_source_root()
 
 
 _MANAGED_ASSEMBLY_ERRORS = _ManagedPluginErrors(

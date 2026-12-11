@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from loushang.coding import _plugins as _coding_plugin_sources
 from loushang.harness.resources.packages.materializer import (
     ExactSourceDependencyGrantResolver,
 )
@@ -27,10 +26,7 @@ def coding_capability_plugin_source_location(
     """Return the asset owner's file and relative location as one closed fact."""
     from loushang.coding.package.builtin_wheel import _INSTALLED_WHEELS
 
-    return (
-        _coding_plugin_sources.__file__,
-        (_INSTALLED_WHEELS.capabilities[plugin_id].package_name,),
-    )
+    return _INSTALLED_WHEELS.capability_source_location(plugin_id)
 
 
 def coding_lsp_default_plugin_root() -> Path:

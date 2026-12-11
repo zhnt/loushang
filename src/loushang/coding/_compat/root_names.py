@@ -15,7 +15,6 @@ NAMES = {
     'loushang.coding.hosted_session': 'loushang.coding.hosted.session',
     'loushang.coding.managed_catalog': 'loushang.coding.hosted.managed.catalog',
     'loushang.coding.managed_local': 'loushang.coding.hosted.managed.local',
-    'loushang.coding.managed_process': 'loushang.coding.hosted.managed.process',
     'loushang.coding.plugin_dependency_grants': 'loushang.coding.composition.dependency_grants',
     'loushang.coding.resource_runtime': 'loushang.coding.resources.runtime',
     'loushang.coding.session_manager': 'loushang.coding.session.manager',
