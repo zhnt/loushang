@@ -77,6 +77,9 @@ if TYPE_CHECKING:
         ProductCompositionCompilation,
     )
     from loushang.harness.environment import HostEnvironment
+    from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
+        InstalledProductWheelInventory,
+    )
     from loushang.harness.resources.plugins.selection import PluginSelectionPlanV2
 
 
@@ -115,26 +118,18 @@ class _SelectedCapabilitySpec(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class ProductSelectedRevisionPolicy:
-    product_id: str
-    product_label: str
-    base_plugin_id: str
-    base_root_relative: str
-    plugin_version: str
-    source_trust_class: str
-    definition_entrypoint: Callable[[], str]
+    wheels: InstalledProductWheelInventory
+    definition_entrypoint: str
     capability_spec: Callable[[str], CapabilityRevisionSpec]
-    capability_location: Callable[[str], tuple[str, tuple[str, ...]]]
-    matches_wheel_digest: Callable[[str, str], bool]
     distribution_resolver: Callable[[], InstalledPythonDistributionEvidenceResolver]
     distribution_name: str
-    handle_type: Callable[..., ProductSelectedRevisionHandle]
     external_trust_classes: frozenset[str]
     permits_external_owner: Callable[[str, str], bool]
     external_resource_owners: frozenset[str]
 
 
 def _capability_root(policy: ProductSelectedRevisionPolicy, plugin_id: str) -> Path:
-    module_file, parts = policy.capability_location(plugin_id)
+    module_file, parts = policy.wheels.capability_source_location(plugin_id)
     return resolve_installed_product_root(module_file, parts)
 
 
@@ -341,11 +336,11 @@ def open_selected_resolution(
                     resource_owners=policy.external_resource_owners,
                     permits_owner=policy.permits_external_owner,
                     invalid=f"{policy.product_label} external data selection is not admissible",
-                    expected_selection=(policy.product_id, plugin_id),
+                    expected_selection=(policy.wheels.product_id, plugin_id),
                 )
             else:
                 _validate_builtin_selection(policy, selected, plugin_id)
-            handle = policy.handle_type(runtime, selected)
+            handle = ProductSelectedRevisionHandle(runtime, selected)
             try:
                 lock = (
                     PluginDependencyClosureLock(
@@ -460,20 +455,20 @@ def _validate_builtin_selection(
 
     def identity_matches(expected_root: Callable[[], str]) -> bool:
         return not (
-            selected.snapshot.installation_key.product_id != policy.product_id
+            selected.snapshot.installation_key.product_id != policy.wheels.product_id
             or manifest.name != plugin_id
-            or manifest.version != policy.plugin_version
+            or manifest.version != policy.wheels.base.version
             or not manifest.enabled
             or manifest.root_relative_path.as_posix() != expected_root()
             or manifest.package_root_relative_path != PurePosixPath(".")
             or trust is None
-            or trust.source_trust_class != policy.source_trust_class
+            or trust.source_trust_class != policy.wheels.trust_class
         )
 
-    if plugin_id == policy.base_plugin_id:
+    if plugin_id == policy.wheels.base.plugin_id:
         if not identity_matches(
-            lambda: policy.base_root_relative
-        ) or not policy.matches_wheel_digest(
+            lambda: policy.wheels.base.package_name
+        ) or not policy.wheels.matches_digest(
             plugin_id, selected.snapshot.root_ref.artifact_digest
         ):
             raise ValueError(
@@ -496,12 +491,12 @@ def _validate_builtin_selection(
         or (provider is None)
         or (provider.kind != "capability_provider")
         or (provider.declaration_source.kind != "in_process")
-        or (provider.declaration_source.entrypoint != policy.definition_entrypoint())
+        or (provider.declaration_source.entrypoint != policy.definition_entrypoint)
         or (provider.requested_authorities != spec.requested_authorities)
         or (tool is None)
         or (tool.kind != "tool_pack")
         or (tool.declaration_source.kind != "document")
-        or not policy.matches_wheel_digest(
+        or not policy.wheels.matches_digest(
             plugin_id, selected.snapshot.root_ref.artifact_digest
         )
     ):
@@ -610,7 +605,7 @@ def select_external_resource_owners(
 def _host_distribution_lock(
     policy: ProductSelectedRevisionPolicy, plugin_id: str, content_digest: str
 ) -> PluginDependencyClosureLock:
-    if plugin_id == policy.base_plugin_id:
+    if plugin_id == policy.wheels.base.plugin_id:
         return PluginDependencyClosureLock(
             package_content_digest=content_digest, python_distributions=()
         )
