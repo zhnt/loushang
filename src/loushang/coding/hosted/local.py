@@ -15,6 +15,7 @@ from loushang.apphost.local import (
     _failed as _failed,
 )
 from loushang.apphost.local_application import (
+    _ApplicationAttempt,
     _LocalApplicationStartup,
 )
 from loushang.apphost.local_application import (
@@ -40,7 +41,7 @@ class CodingLocalCommandV1(_LocalApplicationStartup):
 
     _session_execution = True
 
-    _make_attempt = staticmethod(create_coding_hosted_attempt)
+    _make_attempt: ClassVar[staticmethod[..., _ApplicationAttempt]] = staticmethod(create_coding_hosted_attempt)
 
     _startup_error_prefix = "coding_local"
 
