@@ -1769,7 +1769,7 @@ def test_windows_arch_backup_expiry_recovers_across_native_effects(
 
     with (
         patch(
-            "loushang.coding.cli.plugin_private_data.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.cli.package_lifecycle.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -1852,7 +1852,7 @@ def test_windows_arch_backup_expiry_recovers_across_native_effects(
     def run_private_data_cli(*arguments: str) -> dict[str, object]:
         with (
             patch(
-                "loushang.coding.cli.plugin_private_data.resolve_coding_plugin_lifecycle_state_layout",
+                "loushang.harness.cli.package_lifecycle.resolve_coding_plugin_lifecycle_state_layout",
                 return_value=lifecycle,
             ),
             patch(
