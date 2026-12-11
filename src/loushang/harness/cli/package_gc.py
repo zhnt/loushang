@@ -115,12 +115,12 @@ class PackageGcOperator:
         self,
         argv: Sequence[str] | None,
         *,
-        product_label: str,
         admit_windows_candidate: bool,
         resolve_layout: Callable[[Path], _FreshLayoutT],
         product_bootstrap: FreshProductBootstrap[_FreshLayoutT, Any, Any],
     ) -> int:
         """Run the standalone offline operator, including the native route check."""
+        product_label = product_bootstrap.label
         parser = argparse.ArgumentParser(prog="loushang-package-gc")
         parser.add_argument("--workspace", default=".", help=f"fenced {product_label} workspace")
         parser.add_argument("--windows-candidate", action="store_true", help=argparse.SUPPRESS)

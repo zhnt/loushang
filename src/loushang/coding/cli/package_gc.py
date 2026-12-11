@@ -22,7 +22,6 @@ _GC_OPERATOR = PackageGcOperator(
 def main(argv: Sequence[str] | None = None) -> int:
     return _GC_OPERATOR.run(
         argv,
-        product_label="Coding",
         admit_windows_candidate=_WINDOWS_CANDIDATE_ROUTE_ADMITTED,
         resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
         product_bootstrap=_FRESH_BOOTSTRAP,
