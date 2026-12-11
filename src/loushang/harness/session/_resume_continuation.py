@@ -31,6 +31,7 @@ from typing import (
     cast,
 )
 
+from loushang.agent import Agent
 from loushang.ai.options import CallOptions, RetryOptions
 from loushang.ai.types import ImagePart, UserMessage
 from loushang.foundation.file_identity import is_file_status_fingerprint
@@ -1391,45 +1392,69 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT, _PluginPare
     @classmethod
     async def construct_candidate(
         cls,
-        manager: _BootstrapWriterT,
         *,
+        session_manager: _BootstrapWriterT,
         attempt_id: str,
-        resolve_composition: Callable[[], _ResumeCompositionT],
-        current_admission: Callable[[IntentT], None],
+        composition_set: _ResumeCompositionT,
+        require_current_admission: Callable[[IntentT], None],
+        canonical_plan: Callable[[_ResumeCompositionT], _ResumeCompositionT],
         bind_factory: _ResumeFactoryBinder[_BootstrapWriterT, _BootstrapSelectionT, _BootstrapSettingsT],
-        product_selection: _BootstrapSelectionT | None,
-        worker_candidates: bool,
-        worker_plugin_id: str | None,
-        read_settings: Callable[[], _BootstrapSettingsT | None],
+        settings_for: Callable[[BootstrapServices], _BootstrapSettingsT],
         windows_candidate: Callable[[], bool],
-        build: Callable[..., _SessionT],
+        read_builder: Callable[[], Callable[..., _SessionT]],
         cleanup_error: type[ResumeContinuationCleanupFailure],
-        plugin_parents: _PluginParentsT | None,
-        worker_parent: ResumeEffectParentContextV1 | None,
-        effect_owner_ids: frozenset[str] | None,
-        **startup_options: object,
+        product_owner_selection: _BootstrapSelectionT | None = None,
+        worker_candidates: bool = False,
+        worker_candidate_plugin_id: str | None = None,
+        resume_plugin_parents: _PluginParentsT | None = None,
+        resume_worker_parent: ResumeEffectParentContextV1 | None = None,
+        resume_effect_owner_ids: frozenset[str] | None = None,
+        services: BootstrapServices | None = None,
+        model: Model | ModelSelection | None = None,
+        thinking_level: ThinkingLevel | None = None,
+        stream_fn: StreamFn | None = None,
+        tools: list[ToolDefinition] | None = None,
+        output_capture_factory: ExecCaptureFactory | None = None,
+        no_tools: NoToolsMode | bool | None = None,
+        agent_factory: Callable[..., Agent] = Agent,
+        allowed_tool_names: list[str] | ToolSelection | None = ToolSelection.ALL,
+        approval_resolver: InteractiveApprovalResolver | None = None,
+        tool_policy_evaluator: PolicyEvaluator | None = None,
     ) -> _SessionT:
-        """Own the Package selection, Writer admission and undelivered Session."""
+        """Own Package selection, Writer admission and cleanup before Session delivery."""
+        manager = session_manager
+        build = read_builder()
         acquire_factory = bind_factory(
-            manager, selection=product_selection, worker_candidates=worker_candidates,
-            worker_plugin_id=worker_plugin_id, require_selected_plugin=worker_parent is not None,
-            read_settings=read_settings, windows_candidate=windows_candidate,
+            manager, selection=product_owner_selection, worker_candidates=worker_candidates,
+            worker_plugin_id=worker_candidate_plugin_id, require_selected_plugin=resume_worker_parent is not None,
+            read_settings=lambda: None if services is None else settings_for(services),
+            windows_candidate=windows_candidate,
         )
-        composition = resolve_composition()
+        composition = canonical_plan(composition_set)
         admission = cls(
-            manager, attempt_id, composition, current_admission,
-            plugin_parents=plugin_parents, worker_parent=worker_parent,
-            effect_owner_ids=effect_owner_ids,
+            manager, attempt_id, composition, require_current_admission,
+            plugin_parents=resume_plugin_parents, worker_parent=resume_worker_parent,
+            effect_owner_ids=resume_effect_owner_ids,
         )
 
         def admit() -> None:
             admission.require(manager, composition)
 
         with guard_unbound_factory(admit=admit, acquire=acquire_factory) as factory:
-            admission.require(manager, composition)
+            admit()
             candidate = build_session_with_factory(build, manager, factory, {
-                **startup_options,
-                "worker_candidate_plugin_id": worker_plugin_id,
+                "services": services,
+                "model": model,
+                "thinking_level": thinking_level,
+                "stream_fn": stream_fn,
+                "tools": tools,
+                "output_capture_factory": output_capture_factory,
+                "no_tools": no_tools,
+                "agent_factory": agent_factory,
+                "allowed_tool_names": allowed_tool_names,
+                "approval_resolver": approval_resolver,
+                "tool_policy_evaluator": tool_policy_evaluator,
+                "worker_candidate_plugin_id": worker_candidate_plugin_id,
                 "composition_set": admission.composition,
                 "composition_set_explicit": True,
                 "_resume_bootstrap_admission": admission,
@@ -1437,7 +1462,7 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT, _PluginPare
         async with cleanup_error.guard_candidate_handoff(
             candidate, cleanup_note=f"{cls._bootstrap_label} candidate cleanup also failed: "
         ):
-            admission.require(manager, composition)
+            admit()
         return candidate
 
     def require(

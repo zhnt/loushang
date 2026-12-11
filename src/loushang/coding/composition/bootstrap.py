@@ -135,9 +135,6 @@ from loushang.harness.package_product.product_runtime import (
 )
 from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.resources.types import ResourceBundle
-from loushang.harness.resume_effects import (
-    ResumeEffectParentContextV1,
-)
 from loushang.harness.session import (
     AgentProductConstructionBinding,
     AgentSessionServices,
@@ -366,53 +363,15 @@ _WORKSPACE_SESSION = CatalogWorkspaceSessionProfile(
 )
 
 
-async def _create_resume_agent_session(
-    *, session_manager: SessionManager, attempt_id: str,
-    composition_set: CodingCompositionSetPlan,
-    require_current_admission: Callable[[CodingActivationAttemptV1], None],
-    services: BootstrapServices | None = None,
-    model: Model | ModelSelection | None = None,
-    thinking_level: ThinkingLevel | None = None,
-    stream_fn: StreamFn | None = None,
-    tools: list[ToolDefinition] | None = None,
-    output_capture_factory: ExecCaptureFactory | None = None,
-    no_tools: NoToolsMode | bool | None = None,
-    agent_factory: AgentFactory = Agent,
-    allowed_tool_names: list[str] | ToolSelection | None = ToolSelection.ALL,
-    approval_resolver: InteractiveApprovalResolver | None = None,
-    tool_policy_evaluator: PolicyEvaluator | None = None,
-    product_owner_selection: CodingFencedProductApplicationSelection | None = None,
-    worker_candidates: bool = False,
-    worker_candidate_plugin_id: str | None = None,
-    resume_plugin_parents: CodingResumePluginParents | None = None,
-    resume_worker_parent: ResumeEffectParentContextV1 | None = None,
-    resume_effect_owner_ids: frozenset[str] | None = None,
-) -> AgentSession:
-    """Construct a fenced current candidate for a locally committed Resume Plan.
-
-    Current admission belongs to the activation coordinator. This owner route
-    retains the old Header and does not publish execution or commit user input.
-    It must not be used for recovery of an uncertain or historical-only intent.
-    """
-
-    return await _CodingResumeBootstrapAdmission.construct_candidate(
-        session_manager, attempt_id=attempt_id,
-        resolve_composition=partial(_PACKAGE_STARTUP.canonical_plan, composition_set),
-        current_admission=require_current_admission,
-        bind_factory=CodingFencedProductApplicationSelection.bind_resume_factory,
-        product_selection=product_owner_selection, worker_candidates=worker_candidates,
-        worker_plugin_id=worker_candidate_plugin_id,
-        read_settings=lambda: None if services is None else services.settings_manager,
-        windows_candidate=lambda: sys.platform == "win32",
-        build=_create_agent_session,
-        cleanup_error=CodingResumeContinuationCleanupFailure,
-        plugin_parents=resume_plugin_parents, worker_parent=resume_worker_parent,
-        effect_owner_ids=resume_effect_owner_ids,
-        services=services, model=model, thinking_level=thinking_level, stream_fn=stream_fn,
-        tools=tools, output_capture_factory=output_capture_factory, no_tools=no_tools,
-        agent_factory=agent_factory, allowed_tool_names=allowed_tool_names,
-        approval_resolver=approval_resolver, tool_policy_evaluator=tool_policy_evaluator,
-    )
+_create_resume_agent_session = partial(
+    _CodingResumeBootstrapAdmission.construct_candidate,
+    canonical_plan=_PACKAGE_STARTUP.canonical_plan,
+    bind_factory=CodingFencedProductApplicationSelection.bind_resume_factory,
+    settings_for=lambda services: services.settings_manager,
+    windows_candidate=lambda: sys.platform == "win32",
+    read_builder=lambda: _create_agent_session,
+    cleanup_error=CodingResumeContinuationCleanupFailure,
+)
 
 
 def create_agent_session(
