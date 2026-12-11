@@ -447,8 +447,7 @@ def test_a0_1_has_only_the_reviewed_g8_through_g17_consumers() -> None:
             if name == "loushang.apphost" or name.startswith("loushang.apphost.")
         } <= {
             "loushang.apphost.integrations._coding_explicit_canary",
-            "loushang.apphost.integrations._coding_explicit_canary.CodingAppHostCanaryRequestV1",
-            "loushang.apphost.integrations._coding_explicit_canary.run_coding_apphost_canary",
+            "loushang.apphost.integrations._coding_explicit_canary.run_installed_canary_operation",
         }
     }
     assert consumers - optional_execution - optional_work - installed_canary == {

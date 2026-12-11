@@ -805,8 +805,7 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
             if name == "loushang.apphost" or name.startswith("loushang.apphost.")
         } <= {
             "loushang.apphost.integrations._coding_explicit_canary",
-            "loushang.apphost.integrations._coding_explicit_canary.CodingAppHostCanaryRequestV1",
-            "loushang.apphost.integrations._coding_explicit_canary.run_coding_apphost_canary",
+            "loushang.apphost.integrations._coding_explicit_canary.run_installed_canary_operation",
         }
     }
     assert reverse_apphost_consumers - optional_execution_consumers - optional_work - installed_canary == {

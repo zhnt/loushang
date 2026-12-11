@@ -126,9 +126,7 @@ def test_dependency_graph_has_only_the_accepted_product_owned_edges(
     assert any(
         isinstance(node, ast.ImportFrom)
         and node.module == "loushang.apphost.integrations._coding_explicit_canary"
-        and {name.name for name in node.names} == {
-            "CodingAppHostCanaryRequestV1", "run_coding_apphost_canary",
-        }
+        and {name.name for name in node.names} == {"run_installed_canary_operation"}
         for node in ast.walk(lazy_function)
     )
     for root in (

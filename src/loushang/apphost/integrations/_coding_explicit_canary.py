@@ -163,6 +163,14 @@ async def run_coding_apphost_canary(
     )
 
 
+async def run_installed_canary_operation(
+    *, operation: CodingAppHostCanaryOperation, cwd: Path,
+) -> CodingAppHostCanaryReportV1:
+    return await run_coding_apphost_canary(
+        CodingAppHostCanaryRequestV1(operation=operation, cwd=cwd)
+    )
+
+
 run_explicit_coding_canary = run_coding_apphost_canary
 
 

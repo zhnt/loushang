@@ -237,8 +237,7 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
             if name == "loushang.apphost" or name.startswith("loushang.apphost.")
         } <= {
             "loushang.apphost.integrations._coding_explicit_canary",
-            "loushang.apphost.integrations._coding_explicit_canary.CodingAppHostCanaryRequestV1",
-            "loushang.apphost.integrations._coding_explicit_canary.run_coding_apphost_canary",
+            "loushang.apphost.integrations._coding_explicit_canary.run_installed_canary_operation",
         }
     }
     assert expected_consumers - installed_canary == {

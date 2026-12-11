@@ -47,16 +47,11 @@ async def _run_installed_canary(
     operation: AppHostCanaryCliOperation,
     cwd: Path,
 ) -> AppHostCanaryCliResult:
-    # Importing the root Coding CLI must not construct or even import the G9
-    # composition. The exact command is the sole lazy activation edge.
     from loushang.apphost.integrations._coding_explicit_canary import (
-        CodingAppHostCanaryRequestV1,
-        run_coding_apphost_canary,
+        run_installed_canary_operation,
     )
 
-    return await run_coding_apphost_canary(
-        CodingAppHostCanaryRequestV1(operation=operation, cwd=cwd)
-    )
+    return await run_installed_canary_operation(operation=operation, cwd=cwd)
 
 
 __all__ = [
