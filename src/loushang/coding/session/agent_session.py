@@ -5,7 +5,6 @@ from functools import partial
 from typing import TYPE_CHECKING, Unpack, cast
 
 from loushang.agent import Agent
-from loushang.ai.types import UserMessage
 from loushang.coding.arch._plugin_tool_owner import (
     CodingArchToolOwner,
     CodingArchToolRegistrationSlot,
@@ -119,7 +118,6 @@ from loushang.harness.transcript._coding_resume_attempt import (
     CodingActivationAttemptV1,
     CodingResumeRecoveryRequired,
 )
-from loushang.harness.transcript._coding_resume_binding import coding_user_input_digest
 
 if TYPE_CHECKING:
     from loushang.coding.package.product_worker_session_composition import (
@@ -244,10 +242,6 @@ class AgentSession(
     _resume_label = "Coding Resume"
     _resume_recovery_error = CodingResumeRecoveryRequired
     _resume_candidate_fingerprint_domain = "loushang.coding-resume-candidate/v1"
-
-    @staticmethod
-    def _resume_user_input_digest(message: UserMessage) -> str:
-        return coding_user_input_digest(message)
 
     @property
     def _resume_transcript(self) -> SessionManager:

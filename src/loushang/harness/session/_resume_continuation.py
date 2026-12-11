@@ -1517,6 +1517,7 @@ class _ResumeTranscript(Protocol[IntentCo]):
     def require_no_unsettled_resume_activation(self) -> None: ...
     def mark_composition_startup_prepared(self) -> None: ...
     async def prepare_resume_activation_guard(self) -> None: ...
+    def _resume_input_digest(self, message: UserMessage) -> str: ...
     def _require_resume_runtime_preparation(self, attempt_id: str) -> IntentCo: ...
     def _require_resume_staged_input(
         self, attempt_id: str, message: UserMessage
@@ -1697,10 +1698,6 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
 
     @property
     def _resume_transcript(self) -> _ResumeTranscript[IntentT]:
-        raise NotImplementedError
-
-    @staticmethod
-    def _resume_user_input_digest(message: UserMessage) -> str:
         raise NotImplementedError
 
     def _prepare_resource_refresh(self) -> None:
@@ -1933,7 +1930,7 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
                     evidence_owner=evidence_owner,
                 )
                 require_current()
-                self._resume_preflight_input_digest = self._resume_user_input_digest(
+                self._resume_preflight_input_digest = self._resume_transcript._resume_input_digest(
                     message
                 )
                 return message
@@ -1967,7 +1964,7 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
                 raise self._resume_recovery_error("input.commit_already_claimed")
             if (
                 self._resume_preflight_input_digest is not None
-                and self._resume_user_input_digest(message)
+                and manager._resume_input_digest(message)
                 != self._resume_preflight_input_digest
             ):
                 raise self._resume_recovery_error("input.preflight_payload_changed")
