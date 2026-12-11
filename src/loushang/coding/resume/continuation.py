@@ -37,17 +37,13 @@ from loushang.harness.session._resume_continuation import (
 from loushang.harness.transcript._coding_resume_input_lookup import (
     CodingResumeInputLookupQueryV1,
 )
-from loushang.harness.transcript._coding_resume_projection import (
-    CODING_RESUME_WRITER_CAPABILITIES,
-)
 
 _CONTINUATION = ResumeContinuationBinding(
     product_label="Coding Resume",
-    writer_admission=ResumeWriterAdmission(
+    writer_admission=ResumeWriterAdmission.coding(
         writer_type=SessionManager,
         plan_type=SessionActivationPlanV1,
         plugin_parents=CodingResumePluginParents,
-        required_capabilities=CODING_RESUME_WRITER_CAPABILITIES,
     ),
     require_selection=CodingFencedProductApplicationSelection.require_resume_selection,
     resolve_composition=resolve_coding_composition_set,

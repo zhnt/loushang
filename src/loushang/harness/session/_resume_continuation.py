@@ -139,6 +139,9 @@ if TYPE_CHECKING:
         _PreparedBaseSession,
     )
     from loushang.harness.tools.core import ToolDefinition
+    from loushang.harness.transcript._coding_resume_attempt_v2 import (
+        CodingActivationAttemptV2,
+    )
     from loushang.harness.transcript.session_factory import (
         AgentTranscriptSessionFactory,
     )
@@ -292,6 +295,20 @@ class ResumeWriterAdmission(Generic[_PluginParentsT]):
     plan_type: type[_ResumePlanRead]
     plugin_parents: Callable[[ResumeEffectParentContextV1, ResumeEffectParentContextV1], _PluginParentsT]
     required_capabilities: frozenset[str]
+
+    @classmethod
+    def coding(
+        cls, *,
+        writer_type: type[_ResumeContinuationTranscript],
+        plan_type: type[_ResumePlanRead],
+        plugin_parents: Callable[[ResumeEffectParentContextV1, ResumeEffectParentContextV1], _PluginParentsT],
+    ) -> ResumeWriterAdmission[_PluginParentsT]:
+        """Admit the same writer protocol that the Coding transcript publishes."""
+        from loushang.harness.transcript._coding_resume_projection import (
+            CODING_RESUME_WRITER_CAPABILITIES,
+        )
+
+        return cls(writer_type, plan_type, plugin_parents, CODING_RESUME_WRITER_CAPABILITIES)
 
     def native_parents(
         self, attempt: NativeResumeIntentEffects[_InputOwnerT], worker_plugin_id: str | None,
@@ -994,6 +1011,38 @@ async def prepare_first_resume_input(
 
 
 NativeResumePolicy = PolicyEngine | PermissionProfilePolicyEvaluator
+
+
+def bind_coding_first_resume_input(
+    startup_policy: ResumeCapabilityStartup,
+    *,
+    bind_plugin_owners: _BindStartupEffectOwners[_InputOwnerT],
+    capability_plugin_ids: frozenset[str],
+    with_plugins: _FirstResumePluginSettlement[CodingActivationAttemptV2],
+) -> partial:
+    """Bind the original native effect and approval records to first input."""
+    from loushang.harness.approval._plugin_resume_parents import (
+        coding_session_plugin_state_relative_path,
+        prepare_coding_product_approval_state_root,
+    )
+    from loushang.harness.transcript._coding_resume_attempt import (
+        CodingResumeRecoveryRequired,
+    )
+    from loushang.harness.transcript._coding_resume_attempt_v2 import (
+        CodingActivationAttemptV2,
+    )
+
+    return partial(
+        prepare_first_resume_input,
+        startup_policy=startup_policy,
+        relative_plugin_state_path=coding_session_plugin_state_relative_path,
+        bind_plugin_owners=bind_plugin_owners,
+        capability_plugin_ids=capability_plugin_ids,
+        attempt_type=CodingActivationAttemptV2,
+        recovery_error=CodingResumeRecoveryRequired,
+        with_plugins=with_plugins,
+        prepare_plugin_state_root=prepare_coding_product_approval_state_root,
+    )
 
 
 class _EmbeddedResumeApprovalSubject(Protocol):
