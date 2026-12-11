@@ -270,19 +270,17 @@ async def run_cli(
     apphost_runner=run_coding_apphost_command,
     _prepared_screen_runner: Any = None,
 ) -> int:
-    def root_commands() -> tuple[RootCommandRoute, ...]:
-        command_options: dict[str, object] = {"cwd": cwd}
-        service_options = {**command_options, "services": services, "build_services": build_default_services}
-        return (
-            (extract_apphost_argv, apphost_runner, False, command_options),
-            (extract_machine_resource_argv, machine_resource_runner, False, command_options),
-            (extract_workspace_argv, workspace_runner, True, command_options),
-            (extract_lsp_argv, lsp_runner, True, service_options),
-            (
-                extract_multiagent_argv, multiagent_runner, True,
-                {**service_options, "build_tool_registry": build_builtin_tool_registry},
-            ),
-        )
+    service_options = {"services": services, "build_services": build_default_services}
+    root_commands: tuple[RootCommandRoute, ...] = (
+        (extract_apphost_argv, apphost_runner, False, {}),
+        (extract_machine_resource_argv, machine_resource_runner, False, {}),
+        (extract_workspace_argv, workspace_runner, True, {}),
+        (extract_lsp_argv, lsp_runner, True, service_options),
+        (
+            extract_multiagent_argv, multiagent_runner, True,
+            {**service_options, "build_tool_registry": build_builtin_tool_registry},
+        ),
+    )
 
     build_host = partial(
         bind_cli_work_host,

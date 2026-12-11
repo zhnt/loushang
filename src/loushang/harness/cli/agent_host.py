@@ -251,7 +251,7 @@ async def run_agent_cli_entry(
     management_requested: Callable[[tuple[str, ...]], bool],
     run_management: Callable[..., int],
     management_help: Callable[[], str],
-    root_commands: Callable[[], Sequence[RootCommandRoute]],
+    root_commands: Sequence[RootCommandRoute],
     build_host: Callable[[], AgentCliSessionHostBinding[ArgsT, AgentCliApplicationState[ArgsT]]],
     build_application: _BuildApplicationForHost[ArgsT],
     build_runners: Callable[..., AgentCliHostRunners],
@@ -282,7 +282,8 @@ async def run_agent_cli_entry(
             return 0
         return run_management(parsed.args, cwd=cwd, stdout=stdout, stderr=resolved_stderr)
     command_status = await dispatch_root_command(
-        raw_argv, root_commands(), stdin=stdin, stdout=stdout or sys.stdout, stderr=resolved_stderr,
+        raw_argv, root_commands, stdin=stdin, stdout=stdout or sys.stdout, stderr=resolved_stderr,
+        cwd=cwd,
     )
     if command_status is not None:
         return command_status

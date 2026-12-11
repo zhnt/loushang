@@ -123,6 +123,7 @@ async def dispatch_root_command(
     stderr: TextIO,
     stdin: TextIO | None = None,
     defer: Callable[[tuple[str, ...]], bool] | None = None,
+    **shared_options: object,
 ) -> int | None:
     """Run the first matching standalone command before host initialization."""
     for extract, run, use_stdin, options in routes:
@@ -131,7 +132,9 @@ async def dispatch_root_command(
             if defer is not None and defer(argv):
                 return None
             streams = {"stdin": stdin or sys.stdin} if use_stdin else {}
-            return await run(selected, stdout=stdout, stderr=stderr, **streams, **options)
+            return await run(
+                selected, stdout=stdout, stderr=stderr, **streams, **shared_options, **options,
+            )
     return None
 
 
