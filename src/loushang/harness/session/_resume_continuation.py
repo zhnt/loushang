@@ -31,7 +31,6 @@ from typing import (
     cast,
 )
 
-from loushang.agent import Agent
 from loushang.ai.options import CallOptions, RetryOptions
 from loushang.ai.types import ImagePart, UserMessage
 from loushang.foundation.file_identity import is_file_status_fingerprint
@@ -1423,6 +1422,7 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT, _PluginPare
         windows_candidate: Callable[[], bool],
         read_builder: Callable[[], Callable[..., _SessionT]],
         cleanup_error: type[ResumeContinuationCleanupFailure],
+        default_agent_factory: Callable[..., object],
         product_owner_selection: _BootstrapSelectionT | None = None,
         worker_candidates: bool = False,
         worker_candidate_plugin_id: str | None = None,
@@ -1436,7 +1436,7 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT, _PluginPare
         tools: list[ToolDefinition] | None = None,
         output_capture_factory: ExecCaptureFactory | None = None,
         no_tools: NoToolsMode | bool | None = None,
-        agent_factory: Callable[..., Agent] = Agent,
+        agent_factory: Callable[..., object] | None = None,
         allowed_tool_names: list[str] | ToolSelection | None = ToolSelection.ALL,
         approval_resolver: InteractiveApprovalResolver | None = None,
         tool_policy_evaluator: PolicyEvaluator | None = None,
@@ -1470,7 +1470,7 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT, _PluginPare
                 "tools": tools,
                 "output_capture_factory": output_capture_factory,
                 "no_tools": no_tools,
-                "agent_factory": agent_factory,
+                "agent_factory": default_agent_factory if agent_factory is None else agent_factory,
                 "allowed_tool_names": allowed_tool_names,
                 "approval_resolver": approval_resolver,
                 "tool_policy_evaluator": tool_policy_evaluator,

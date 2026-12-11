@@ -393,17 +393,15 @@ async def run_product_console_entry(
     load_routes: Callable[[], tuple[_EarlyCommand, _EarlyScreenWorkspace]],
     load_screen: Callable[[], _EarlyScreenRun],
     read_runner_override: Callable[[], _ConsoleRunner | None] | None = None,
-    version_distribution: str | None = None,
+    read_version: Callable[[], str] | None = None,
 ) -> int:
     """Dispatch early Product commands and screens before loading the application."""
     if read_runner_override is not None:
         runner = read_runner_override()
         if runner is not None:
             return await runner(argv)
-    if version_distribution is not None and tuple(argv) == ("--version",):
-        from loushang.foundation.observability.identity import installed_package_version
-
-        sys.stdout.write(f"{installed_package_version(version_distribution)}\n")
+    if read_version is not None and tuple(argv) == ("--version",):
+        sys.stdout.write(f"{read_version()}\n")
         return 0
     if application_module not in sys.modules:
         status = await run_early_product_host(

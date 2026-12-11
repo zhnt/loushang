@@ -343,6 +343,7 @@ _create_resume_agent_session = partial(
     windows_candidate=lambda: sys.platform == "win32",
     read_builder=lambda: _create_agent_session,
     cleanup_error=CodingResumeContinuationCleanupFailure,
+    default_agent_factory=Agent,
 )
 
 

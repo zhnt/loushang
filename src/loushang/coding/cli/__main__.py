@@ -46,11 +46,17 @@ def _load_early_screen() -> _EarlyScreenRun:
     return run_screen_first_cli
 
 
+def _read_version() -> str:
+    from loushang.foundation.observability.identity import installed_package_version
+
+    return installed_package_version("loushang")
+
+
 _run_entry = partial(
     run_product_console_entry,
     application_module="loushang.coding.cli.application",
     read_runner_override=lambda: globals().get("run_cli"),
-    version_distribution="loushang",
+    read_version=_read_version,
     load_runner=lambda: globals()["run_cli"] if "run_cli" in globals() else __getattr__("run_cli"),
     direct_screen_forms=((), ("--tui",)),
     load_routes=_load_early_routes,
