@@ -13,6 +13,15 @@ Harness 增 671 行，全仓生产 Python 减 471 行。
 随后在 #979 工作树用锁定依赖独立安装 PR 头，代表性的 Transcript 性能、Hosted
 Resume、双写者拒绝、审批刷新和工作区恢复 5 项全过。完整本地适用检查另行执行。
 
+## 工作区工具创建
+
+三个 Coding SDK 工厂保留原签名与工具 Profile。Harness 工作区选择组件统一从调用的
+ToolsOptions 解析平台 Profile，再交给原单个定义、定义列表和执行工具工厂。
+
+`7f7bfdc11` 的 Coding 减 15 行，Harness 增 31 行，全仓生产 Python 净增 16 行。
+Coding 归属 14,520 行，距目标差 4,520 行。迁移前后同组 132 项测试各通过，
+包括平台命令名、工具顺序、公开类型和产品文案。两个变更文件的 Ruff 和 mypy 通过。
+
 ## Package 只读预览租约
 
 原 CLI、RPC 和 SDK 预览沿既有 Package manifest owner 获取、校验并释放只读 epoch。
