@@ -991,8 +991,11 @@ def test_current_worker_route_keeps_explicit_query_separate_and_no_fallback() ->
     explicit_query = _read(
         Path("src/loushang/coding/package/product_worker_session_composition.py")
     )
-    assert "_OPERATOR_QUERY = bind_coding_worker_operator_query(" in explicit_query
-    assert "query_coding_product_worker = _OPERATOR_QUERY.query" in explicit_query
+    assert "query_coding_product_worker = _ORDINARY_WORKER.bind_operator_query(" in explicit_query
+    assert ").query" in explicit_query
+    preparation = _read(Path("src/loushang/harness/session/product_composition_assembly.py"))
+    assert "receipt_owner = self.posix.receipt_owner_type" in preparation
+    assert "transcript_type=self.transcript_type" in preparation
     assert "WorkerSessionOwnerRouter" not in explicit_query
 
     selection = _read(WORKER_SOURCE / "owner_selection.py")

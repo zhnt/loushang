@@ -18,9 +18,6 @@ from loushang.coding.session.manager import SessionManager
 from loushang.harness.package_product._worker_product_authority import (
     WorkerReceiptPreparation,
 )
-from loushang.harness.session._worker_operator_query import (
-    bind_coding_worker_operator_query,
-)
 from loushang.harness.session._worker_provider import (
     CodingWorkerResumeSettlementBinding,
     CodingWorkerSessionCompositionError,
@@ -80,11 +77,9 @@ _ORDINARY_WORKER = _WORKER_SESSION_INPUT_PREPARATION.bind_coding_ordinary(
     binding_type=CodingProductWorkerOrdinarySessionBinding,
 )
 
-_OPERATOR_QUERY = bind_coding_worker_operator_query(
-    ordinary=_ORDINARY_WORKER,
-    consumer_type=CodingWorkerQueryCapabilityConsumer,
-)
-query_coding_product_worker = _OPERATOR_QUERY.query
+query_coding_product_worker = _ORDINARY_WORKER.bind_operator_query(
+    CodingWorkerQueryCapabilityConsumer,
+).query
 
 
 __all__ = [

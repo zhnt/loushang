@@ -192,6 +192,9 @@ if TYPE_CHECKING:
         InstalledPythonDistributionEvidenceResolver,
     )
     from loushang.harness.resume_effects import ResumeEffectParentContextV1
+    from loushang.harness.session._worker_operator_query import (
+        SelectedWorkerOperatorQuery,
+    )
     from loushang.harness.session._worker_provider import (
         WorkerSessionInputPreparation,
         _PendingWorkerSessionInputs,
@@ -208,6 +211,7 @@ if TYPE_CHECKING:
     from loushang.harness.transcript.product_session import ProductTranscriptSession
     from loushang.harness.worker._ordinary_prepare import _PendingLaunch
     from loushang.harness.worker.facet_owner import WorkerSymbolQueryProfile
+    from loushang.harness.worker.facet_proxy import _WorkerSymbolFacetConsumer
     from loushang.harness.worker.product_activation import (
         ProductWorkerActivationReceiptV1,
         _WorkerResumeSettlementMethods,
@@ -948,6 +952,20 @@ class OrdinaryWorkerSessionPreparation(Generic[_WorkerBindingT]):
     @property
     def composition(self) -> _WorkerSessionComposition:
         return self.session_inputs.worker_composition
+
+    def bind_operator_query(
+        self, consumer_type: type[_WorkerSymbolFacetConsumer],
+    ) -> SelectedWorkerOperatorQuery[ProductTranscriptSession[Any, Any], Any, Any]:
+        """Use this Session preparation's Transcript and exact POSIX receipt owner."""
+        from ._worker_operator_query import SelectedWorkerOperatorQuery
+
+        receipt_owner = self.posix.receipt_owner_type
+        return SelectedWorkerOperatorQuery(
+            transcript_type=self.transcript_type,
+            open_receipt_owner=lambda **inputs: receipt_owner._open_product_selected(**inputs),
+            session_inputs=self.session_inputs,
+            consumer_type=consumer_type,
+        )
 
     def prepare(
         self,

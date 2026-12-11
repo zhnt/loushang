@@ -58,7 +58,6 @@ if TYPE_CHECKING:
     )
 
     from .agent_product import AgentProductSession
-    from .product_composition_assembly import OrdinaryWorkerSessionPreparation
 
 _PayloadT = TypeVar("_PayloadT")
 _NativeT = TypeVar("_NativeT")
@@ -330,18 +329,3 @@ class SelectedWorkerOperatorQuery(Generic[_TranscriptT, _PayloadT, _NativeT]):
                     query_error.add_note(self.cleanup_note + type(cleanup_error).__name__)
             finally:
                 runtime.dispose_runtime()
-
-
-def bind_coding_worker_operator_query(
-    *,
-    ordinary: OrdinaryWorkerSessionPreparation[Any],
-    consumer_type: type[_WorkerSymbolFacetConsumer],
-) -> SelectedWorkerOperatorQuery[ProductTranscriptSession[Any, Any], Any, Any]:
-    """Use the ordinary Session's exact POSIX receipt owner for detached queries."""
-    receipt_owner_type = ordinary.posix.receipt_owner_type
-    return SelectedWorkerOperatorQuery(
-        transcript_type=ordinary.transcript_type,
-        open_receipt_owner=lambda **inputs: receipt_owner_type._open_product_selected(**inputs),
-        session_inputs=ordinary.session_inputs,
-        consumer_type=consumer_type,
-    )
