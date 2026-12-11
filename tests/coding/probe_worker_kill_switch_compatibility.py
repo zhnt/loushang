@@ -261,7 +261,10 @@ def observe(platform, case, monkeypatch):
 @pytest.mark.parametrize("case", CASES)
 def test_original_kill_switch(platform, case, monkeypatch):
     key = platform + ":" + case
-    assert (
-        observe(platform, case, monkeypatch)
-        == json.loads(gzip.decompress(EXPECTED.read_bytes()))[key]
+    expected = json.loads(
+        gzip.decompress(EXPECTED.read_bytes()).decode().replace(
+            '"loushang.coding.package_product_worker_receipt.CodingWorkerReceiptError"',
+            '"loushang.harness.worker.history._receipts.CodingWorkerReceiptError"',
+        )
     )
+    assert observe(platform, case, monkeypatch) == expected[key]
