@@ -145,8 +145,11 @@ from loushang.harness.session.bootstrap_configuration import (
 from loushang.harness.session.bootstrap_services import (
     AgentSessionServices,
     BootstrapServices,
+    _AcquireDirectSessionFactory,
     _apply_service_skill_discovery_depth,
     _AttachedWorkspaceExecutionRoots,
+    _OrdinaryManagerT,
+    construct_ordinary_agent_session,
     create_standard_agent_bootstrap_services,
     prepare_agent_session_services,
 )
@@ -2104,6 +2107,7 @@ class PreparationRootCustody(Generic[_PreparationT]):
 
 
 _StartupSessionT = TypeVar("_StartupSessionT", bound="AgentProductSession")
+_RuntimeResultT = TypeVar("_RuntimeResultT")
 
 class _CatalogBaseCompilation(
     ProductBaseSelectionEvidence, _InstalledResourceCompilation, _WorkspaceToolBase, Protocol,
@@ -2415,14 +2419,10 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
     read_mount: Callable[[SettingsManager, str], CapabilityMountMode]
     resume_admission: type[ResumeBootstrapAdmission[_StartupCompositionT, Any, Any]]
 
-    def public_startup_options(
-        self,
-        options: Mapping[str, object],
-        *,
-        composition_id: str | None,
-        composition_explicit: bool | None = None,
-    ) -> dict[str, Any]:
-        """Normalize public Session and runtime inputs with the same Product defaults."""
+    def _public_startup_options(self, options: Mapping[str, Any]) -> dict[str, Any]:
+        """Normalize the public Session and runtime forms with the same Product defaults."""
+        composition_id: str | None = options.get("composition_set")
+        composition_explicit: bool | None = options.get("composition_set_explicit")
         return {
             **options,
             "composition_set": self.resolve_composition(
@@ -2433,6 +2433,40 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
             ),
             "sandbox_workspace_writable": True,
         }
+
+    def construct_direct(
+        self,
+        options: Mapping[str, Any],
+        *,
+        read_factory_acquirer: Callable[[], _AcquireDirectSessionFactory[_OrdinaryManagerT, SettingsManager]],
+        windows_candidate: Callable[[], bool],
+        read_builder: Callable[[], Callable[..., _StartupSessionT]],
+    ) -> _StartupSessionT:
+        """Hold the Package lease while admitting, resolving and delivering a public Session."""
+        manager: _OrdinaryManagerT = options["session_manager"]
+        services: BootstrapServices | None = options["services"]
+        worker_plugin_id: str | None = options["worker_candidate_plugin_id"]
+        return construct_ordinary_agent_session(
+            manager,
+            require_writer=manager.require_no_unsettled_resume_activation,
+            supplied_factory=options["package_product_runtime_factory"],
+            worker=(
+                (worker_plugin_id, partial(self.worker_failure, "ordinary_transcript_not_materialized"))
+                if worker_plugin_id is not None else None
+            ),
+            acquire_factory=lambda: read_factory_acquirer()(
+                manager, read_settings=lambda: None if services is None else services.settings_manager,
+                worker_candidates=worker_plugin_id is not None,
+                windows_candidate=windows_candidate(),
+            ),
+            read_builder=read_builder,
+            read_options=partial(self._public_startup_options, options),
+        )
+
+    def construct_public_runtime(
+        self, options: Mapping[str, Any], *, build: Callable[..., _RuntimeResultT],
+    ) -> _RuntimeResultT:
+        return build(**self._public_startup_options(options))
 
     def canonical_plan(self, plan: _StartupCompositionT | None) -> _StartupCompositionT:
         if plan is None:

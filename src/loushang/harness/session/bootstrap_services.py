@@ -358,34 +358,6 @@ class _AcquireDirectSessionFactory(Protocol[_BorrowingManagerT, _BorrowingSettin
     ) -> PackageProductRuntimeFactoryPort | None: ...
 
 
-def construct_direct_agent_session(
-    manager: _OrdinaryManagerT,
-    *,
-    supplied_factory: PackageProductRuntimeFactoryPort | None,
-    read_factory_acquirer: Callable[[], _AcquireDirectSessionFactory[_OrdinaryManagerT, SettingsManager]],
-    services: BootstrapServices | None,
-    read_windows_candidate: Callable[[], bool],
-    worker_plugin_id: str | None,
-    worker_failure: Callable[[], Exception],
-    read_builder: Callable[[], Callable[..., _OrdinarySessionT]],
-    read_options: Callable[[], Mapping[str, object]],
-) -> _OrdinarySessionT:
-    """Retain the direct Package lease through composition resolution and Session delivery."""
-    return construct_ordinary_agent_session(
-        manager,
-        require_writer=manager.require_no_unsettled_resume_activation,
-        supplied_factory=supplied_factory,
-        worker=(worker_plugin_id, worker_failure) if worker_plugin_id is not None else None,
-        acquire_factory=lambda: read_factory_acquirer()(
-            manager, read_settings=lambda: None if services is None else services.settings_manager,
-            worker_candidates=worker_plugin_id is not None,
-            windows_candidate=read_windows_candidate(),
-        ),
-        read_builder=read_builder,
-        read_options=read_options,
-    )
-
-
 def _require_ordinary_worker_runtime_selection(
     plugin_id: str | None, *, persistent: bool, failure: Callable[[], Exception],
 ) -> None:

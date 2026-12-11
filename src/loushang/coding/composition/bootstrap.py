@@ -177,7 +177,6 @@ from loushang.harness.session.bootstrap_construction import (
 )
 from loushang.harness.session.bootstrap_services import (
     OrdinaryAgentProductRuntimeBinding,
-    construct_direct_agent_session,
     construct_standard_agent_session_result,
 )
 from loushang.harness.session.composition_evidence import (
@@ -407,18 +406,15 @@ def create_agent_session(
     lsp_baseline_environment: Mapping[str, str] | None = None,
     lsp_read_text: WorkspaceTextReader | None = None,
 ) -> AgentSession:
-    startup_options = locals().copy()
-    return construct_direct_agent_session(
-        session_manager, supplied_factory=package_product_runtime_factory,
-        read_factory_acquirer=lambda: CodingFencedProductApplicationSelection.acquire_direct_factory_for_session,
-        services=services, read_windows_candidate=lambda: sys.platform == "win32",
-        worker_plugin_id=worker_candidate_plugin_id,
-        worker_failure=partial(CodingWorkerOrdinaryBootstrapError, "coding_worker_ordinary_transcript_not_materialized"),
-        read_builder=lambda: _create_agent_session,
-        read_options=partial(
-            _PACKAGE_STARTUP.public_startup_options, startup_options, composition_id=composition_set,
-        ),
-    )
+    return _construct_public_session(locals())
+
+
+_construct_public_session = partial(
+    _PACKAGE_STARTUP.construct_direct,
+    read_factory_acquirer=lambda: CodingFencedProductApplicationSelection.acquire_direct_factory_for_session,
+    windows_candidate=lambda: sys.platform == "win32",
+    read_builder=lambda: _create_agent_session,
+)
 
 
 def create_agent_session_from_services(
@@ -574,9 +570,7 @@ def create_agent_session_runtime(
     lsp_baseline_environment: Mapping[str, str] | None = None,
     lsp_read_text: WorkspaceTextReader | None = None,
 ) -> AgentSessionRuntime:
-    return _create_agent_session_runtime(**_PACKAGE_STARTUP.public_startup_options(
-        locals(), composition_id=composition_set, composition_explicit=composition_set_explicit,
-    ))
+    return _PACKAGE_STARTUP.construct_public_runtime(locals(), build=_create_agent_session_runtime)
 
 
 _create_agent_session: Callable[..., AgentSession] = partial(
