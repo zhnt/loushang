@@ -9,6 +9,7 @@ from functools import partial
 from importlib.metadata import version as version
 from pathlib import Path
 from threading import Lock as Lock
+from typing import TYPE_CHECKING
 
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
@@ -72,6 +73,11 @@ from ..control.settings_store import (
     open_coding_workspace_settings,
 )
 from .builtin_wheel import _INSTALLED_WHEELS
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    open_coding_fenced_product_application_owner: Callable[..., CodingFencedProductApplicationOwner]
 
 CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH = 2
 

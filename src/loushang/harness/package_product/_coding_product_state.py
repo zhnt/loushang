@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple, TypeVar
+from typing import TYPE_CHECKING, Generic, NamedTuple, TypeVar
 
 from loushang.harness.package_product._application_runtime import (
     CodingPackageRepairError,
@@ -15,6 +15,7 @@ from loushang.harness.package_product._application_runtime import (
     FencedPackageRepairClient,
     FencedProductManagementApplication,
     FencedProductStateOwners,
+    _SessionManagerT,
     bind_fenced_application_opening,
     open_fenced_product_management_state,
     open_fenced_product_worker_reader,
@@ -54,7 +55,6 @@ if TYPE_CHECKING:
         FencedProductApplicationOpening,
         FencedProductSourceCatalogs,
         _ProductSessionOwner,
-        _SessionManagerT,
     )
     from ._coding_legacy_snapshot_member import CodingPackagePreBCutover
     from ._coding_posix_private_sdk import CodingArchPrivateDataBackupClientV1
@@ -183,11 +183,15 @@ def _bind_coding_package_management_clients(
 
 
 _RuntimeOwnerT = TypeVar("_RuntimeOwnerT")
+_ApplicationOwnerT = TypeVar("_ApplicationOwnerT", bound=FencedOrdinaryProductApplication)
 
 
-class _CodingPackageEntrypoints(NamedTuple):
-    opening: FencedProductApplicationOpening
-    bootstrap: FreshProductBootstrap
+class _CodingPackageEntrypoints(NamedTuple, Generic[_SessionManagerT, _RuntimeOwnerT, _ApplicationOwnerT]):
+    opening: FencedProductApplicationOpening[
+        CodingPluginLifecycleStateLayout, CodingPackageProductStateOwners,
+        _RuntimeOwnerT, _ApplicationOwnerT,
+    ]
+    bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _SessionManagerT]
     repair: Callable[..., CodingPackageRepairClientV1]
     posix_backup: Callable[..., CodingArchPrivateDataBackupClientV1]
     windows_backup: Callable[..., CodingWindowsArchBackupCandidateClientV1]
@@ -198,14 +202,14 @@ def bind_coding_package_entrypoints(
     *,
     source_catalogs: FencedProductSourceCatalogs,
     bind_owner: Callable[[_ProductSessionOwner], _RuntimeOwnerT],
-    bind_application: Callable[[_FencedRuntime, _RuntimeOwnerT], FencedOrdinaryProductApplication[_SessionManagerT]],
+    bind_application: Callable[[_FencedRuntime, _RuntimeOwnerT], _ApplicationOwnerT],
     settings_paths: Callable[[Path], tuple[Path, Path]],
     open_settings: Callable[[Path, Path], SettingsManager],
     policy: _PluginBootstrapPolicy,
     runtime_protocol_epoch: int,
     read_installed_version: Callable[[], str],
     open_application: Callable[..., FencedOrdinaryProductApplication[_SessionManagerT]],
-) -> _CodingPackageEntrypoints:
+) -> _CodingPackageEntrypoints[_SessionManagerT, _RuntimeOwnerT, _ApplicationOwnerT]:
     """Bind startup, installed maintenance and authoring to one Package fence."""
     from ._coding_legacy_snapshot_member import (
         bind_coding_fresh_product_bootstrap,
