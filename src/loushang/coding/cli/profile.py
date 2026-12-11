@@ -6,6 +6,8 @@ Coding's capability, composition and Worker options.
 
 from __future__ import annotations
 
+from argparse import SUPPRESS
+
 from loushang.coding.composition.capabilities import parse_capability_mount
 from loushang.harness.cli import STANDARD_CLI_PROFILE, CliArgumentSpec, CliProfile
 from loushang.harness.cli.profile import (
@@ -94,5 +96,17 @@ CODING_CLI_PROFILE: CliProfile = _CODING_STANDARD_CLI_PROFILE.augment(
     ),
 )
 
+
+CODING_PRIVATE_CLI_OPTIONS = (
+    CliArgumentSpec(
+        "coding.agent_invocation_profile",
+        ("--agent-invocation-profile",),
+        "agent_invocation_profile",
+        owner="product",
+        choices=("read-only-v1",),
+        default=None,
+        help=SUPPRESS,
+    ),
+)
 
 __all__ = ["CODING_CLI_PROFILE"]
