@@ -66,9 +66,7 @@ class CodingPackageMaterializer(ProfiledPackageMaterializer):
             coding_arch_source=coding_arch_default_plugin_root(),
         )
     )
-    _default_distribution_evidence = staticmethod(
-        lambda: coding_plugin_distribution_evidence_resolver()
-    )
+    _default_distribution_evidence = staticmethod(coding_plugin_distribution_evidence_resolver)
 
 
 __all__ = [

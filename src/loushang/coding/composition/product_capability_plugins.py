@@ -64,7 +64,7 @@ def _revision_policy() -> ProductSelectedRevisionPolicy:
         ],
         capability_location=grants.coding_capability_plugin_source_location,
         matches_wheel_digest=wheel._INSTALLED_WHEELS.matches_digest,
-        distribution_resolver=lambda: coding_plugin_distribution_evidence_resolver(),
+        distribution_resolver=coding_plugin_distribution_evidence_resolver,
         distribution_name="loushang",
         handle_type=ProductSelectedRevisionHandle,
         external_trust_classes=EXTERNAL_DATA_TRUST_CLASSES,
