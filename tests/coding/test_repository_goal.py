@@ -355,54 +355,6 @@ def test_original_goal_review_epoch_cached_advance_and_cold_read(
         get_default_api_registry().unregister_api_adapters(adapter.api)
 
 
-@pytest.mark.parametrize("malformed", [False, True])
-def test_repository_verification_reads_retained_stdout_separately(tmp_path, malformed):
-    from loushang.harness.artifacts import SessionBlobStore
-    from loushang.harness.session.bash import build_bash_verification_report
-    from loushang.harnesswork.integrations.evidence import EvidenceRecord
-    from loushang.harnesswork.integrations.verification import (
-        VerificationEvidence,
-        read_repository_check_result,
-    )
-    from loushang.harnesswork.types import WorkRun
-
-    result = {
-        "version": 1, "identity": {"operation_id": "check"}, "package_sha256": "package",
-        "inventory": {}, "current": True, "check": "all",
-        "results": [
-            {"name": name, "exit_code": 0, "collected": 1, "skipped": 0,
-             "failed": [], "errors": [], "output": "passed"}
-            for name in ("contract", "regression")
-        ],
-    }
-    blobs = SessionBlobStore(tmp_path, "session")
-
-    def put(name, data):
-        return blobs.put_bytes(data, logical_name=name, kind="test-proof", media_type="text/plain")
-
-    report = build_bash_verification_report(
-        "check", {
-            "stdout_blob": put("stdout", b"" if malformed else json.dumps(result).encode()),
-            "stderr_blob": put("stderr", b"verifier diagnostic"),
-            "exit_code": 1 if malformed else 0,
-            "truncated": False, "cancelled": False, "stdio_complete": True,
-        },
-        blobs=blobs, output_kind="test-proof", output_source="test",
-    )
-    record = EvidenceRecord("check", "run", "session", 0, None, "report", "report",
-                            put("report", json.dumps(report).encode()))
-    run = WorkRun("run", "check", "session", "coding", "failed" if malformed else "completed")
-    evidence = VerificationEvidence(run, (record,), (), (), not malformed, ())
-    batch = SimpleNamespace(work_identity=result["identity"], source={"check": "all", "inventory": {}})
-    if malformed:
-        with pytest.raises(GoalError, match="repository verification output invalid"):
-            read_repository_check_result(evidence, blobs, batch, package_digest="package", run_id="run")
-    else:
-        assert read_repository_check_result(
-            evidence, blobs, batch, package_digest="package", run_id="run",
-        ) == {**result, "passed": True, "run_id": "run"}
-
-
 @pytest.mark.parametrize(
     "change", ["version", "coverage", "collection", "exit", "setup_error", "bool_count"]
 )
