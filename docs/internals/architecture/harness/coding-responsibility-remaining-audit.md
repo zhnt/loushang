@@ -18,6 +18,15 @@
 | Hosted | 1,457 | 153 | AppHost 已持有执行与发布，重点复核历史、配置和旧入口的实际消费者 |
 | Package | 670 | 49 | Harness 持有现有读写、原生恢复和修复，余量集中在 Product 绑定和导出 |
 
+## Package 只读预览租约
+
+原 CLI、RPC 和 SDK 预览沿既有 Package manifest owner 获取、校验并释放只读 epoch。
+Coding 保留布局、Worker 选用和返回类型的公开签名，并提供产品来源和 Catalog 策略。
+
+`43246a858` 较 `7e61c83fe` 的 Coding 减 4 行，Harness 增 18 行，生产 Python 净增 14 行。
+Coding 归属 14,535 行，距目标差 4,535 行。基线与最终候选各通过 21 项，包括精确来源、
+工作区替换与 epoch 清理。两个变更生产文件的 Ruff 和 mypy 通过。
+
 ## 多代理工具协议与角色清单
 
 普通会话启动和多代理工具说明复用原 Harness Session 组件的工具协议及生命周期文案。
