@@ -22,8 +22,6 @@ from loushang.coding.runtime.agent_session_runtime import (
     AgentSessionRuntime,
     CodingRuntimePreparedResume,
 )
-from loushang.harness.approval import InteractiveApprovalResolver
-from loushang.harness.config.agent import SettingsManager
 from loushang.harness.session._coding_resume_history import (
     CodingResumeHistoryPreview,
 )
@@ -39,13 +37,10 @@ from loushang.harnesstui.conversation.agent_binding import (
 from loushang.harnesstui.conversation.control import ConversationTextAction
 
 
-@dataclass(slots=True)
 class EmbeddedResumeApprovalInteraction(_RootResumeApprovalPresentation):
     """Screen interaction over the retained Root resolver before Session birth."""
 
-    resolver: InteractiveApprovalResolver
-    settings_manager: SettingsManager
-    _presenter_generation: int = 0
+    __slots__ = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,19 +87,18 @@ class EmbeddedResumeInputCoordinator:
             now=self.now,
             prepare_first_input=prepare_first_input,
             read_images=partial(agent_image_parts_from_prompt_attachments, action.attachments),
-            prepare_continuation=partial(
-                self.runtime.prepare_resume_continuation,
-                session_file=session_file,
-                text=action.text,
-                services=self.services,
-                model=self.model,
-                thinking_level=self.thinking_level,
-                no_tools=self.no_tools,
-                tool_policy_evaluator=self.policy_evaluator,
-                observe_input_identity=observe_input_identity,
-                worker_candidates=self.worker_candidate_plugin_id is not None,
-                worker_candidate_plugin_id=self.worker_candidate_plugin_id,
-            ),
+            continuation_options={
+                "session_file": session_file,
+                "text": action.text,
+                "services": self.services,
+                "model": self.model,
+                "thinking_level": self.thinking_level,
+                "no_tools": self.no_tools,
+                "tool_policy_evaluator": self.policy_evaluator,
+                "observe_input_identity": observe_input_identity,
+                "worker_candidates": self.worker_candidate_plugin_id is not None,
+                "worker_candidate_plugin_id": self.worker_candidate_plugin_id,
+            },
         )
         return cast(CodingRuntimePreparedResume, retained)
 

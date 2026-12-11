@@ -12,7 +12,16 @@ from datetime import datetime
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, TypeVar, cast
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    ClassVar,
+    Generic,
+    Protocol,
+    TypedDict,
+    TypeVar,
+    cast,
+)
 from weakref import ref
 
 from loushang.foundation.json import JSONValue
@@ -141,7 +150,18 @@ _PlanningPolicyT = TypeVar("_PlanningPolicyT")
 _EmbeddedAttemptT = TypeVar("_EmbeddedAttemptT", bound="_ResumeIntentRead")
 _EmbeddedPlanT = TypeVar("_EmbeddedPlanT", bound="_RecordedActivationPlan")
 _DetachedPlanT = TypeVar("_DetachedPlanT", bound="_ResumePlanRead")
-_ContinuationT = TypeVar("_ContinuationT")
+class _EmbeddedResumeContinuationOptions(TypedDict):
+    session_file: str | Path
+    text: str
+    services: BootstrapServices
+    model: Model | ModelSelection | None
+    thinking_level: ThinkingLevel | None
+    no_tools: NoToolsMode | bool | None
+    tool_policy_evaluator: PolicyEvaluator
+    observe_input_identity: Callable[[CodingResumeInputLookupQueryV1], None]
+    worker_candidates: bool
+    worker_candidate_plugin_id: str | None
+
 
 
 @dataclass(frozen=True, slots=True)
@@ -1253,10 +1273,10 @@ class AgentProductSessionRuntime(
         id_factory: Callable[[], str],
         clock: Callable[[], int],
         now: Callable[[], datetime],
-        prepare_first_input: Callable[..., Awaitable[_ContinuationT]],
+        prepare_first_input: Callable[..., Awaitable[_PreparedAgentProductResume[SessionT]]],
         read_images: Callable[[], Sequence[object] | None],
-        prepare_continuation: Callable[..., Awaitable[_ContinuationT]],
-    ) -> _ContinuationT:
+        continuation_options: _EmbeddedResumeContinuationOptions,
+    ) -> _PreparedAgentProductResume[SessionT]:
         """Prepare the displayed plan using the original Root and Approval owner."""
         from loushang.harness.session._resume_continuation import (
             ResumePluginEffectInputs,
@@ -1275,13 +1295,13 @@ class AgentProductSessionRuntime(
                 raise TypeError("Embedded Resume clock must be timezone-aware")
             return created_at
 
-        async def continue_input(**prepared: object) -> _ContinuationT:
-            return await prepare_continuation(
+        async def continue_input(**prepared: Any) -> _PreparedAgentProductResume[SessionT]:
+            return await self.prepare_resume_continuation(
                 plan=plan,
                 current_owner_inputs=plan.owner_inputs,
                 images=list(read_images() or ()) or None,
                 approval_resolver=approval_owner,
-                **prepared,
+                **continuation_options, **prepared,
             )
 
         return await prepare_first_input(
