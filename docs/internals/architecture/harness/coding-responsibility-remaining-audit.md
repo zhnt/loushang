@@ -4,15 +4,30 @@
 
 固定计量基线 `5d88cb405` 的 Coding 归属为 59,467 行。已合入的 `30441152b`
 为 16,318 行。#979 的 `5257fc928` 为 14,894 行，GitHub Quality 通过，待合并。
-候选 `50f814e77` 目录内 13,760 行，目录外归属 775 行，合计 14,535 行，
-距 10,000 行还差 4,535 行。该候选相对已合入版本的 Coding 减 1,783 行，
-Harness 增 671 行，全仓生产 Python 减 471 行。
+候选 `6dd71bf5e` 目录内 13,689 行，目录外归属 775 行，合计 14,464 行，
+距 10,000 行还差 4,464 行。该候选相对已合入版本的 Coding 减 1,854 行，
+Harness 增 714 行，全仓生产 Python 减 499 行。
 
 #979 首次使用控制工作树的虚拟环境复查时，64 项中 63 项通过，Transcript 性能
 断言失败。Hosted 的 4 项中有两项失败。同一个主线虚拟环境的主线对照为 5 项全过。
 随后在 #979 工作树用锁定依赖独立安装 PR 头，代表性的 Transcript 性能、Hosted
 Resume、双写者拒绝、审批刷新和工作区恢复 5 项全过。精确 PR 头的本地检查在 GUI 停止，180 通过、6 失败。文档和架构独立通过。
 主线的同组三个 GUI 文件用原 5 秒时限复现三个同名超时，GitHub 原有 GUI 与必需门槛通过。
+
+## 普通 Worker 会话准备与回合查询工具
+
+Session 启动从现有的 `OrdinaryWorkerSessionPreparation` 准备 Worker 并构造
+回合查询工具。两步共享同一个查询合同，Coding 删除单独的启动工具工厂和
+准备回调，保留工具名称、说明与延迟加载入口。Workspace Graph 仍在原 Session
+启动托管范围中完成发布、回滚与资源释放。SDK/CLI 的公开签名和原 Worker
+绑定签名沿用。
+
+`3dd56dda3` 与 `6dd71bf5e` 各通过相同的 53 项定向用例，覆盖未就绪
+Transcript 的拒绝、对等工具冲突、原会话绑定及查询参数约束。原生用例可
+收集，原生平台实际执行仍需单列。Coding 减 9 行，Harness 减 19 行，
+生产 Python 净减 28 行。没有新增兼容入口。
+[普通 Worker 准备](../../../../src/loushang/harness/session/product_composition_assembly.py)
+[会话启动调用](../../../../src/loushang/harness/session/bootstrap_construction.py)
 
 ## CLI 根命令工作区
 
