@@ -18,6 +18,17 @@
 | Hosted | 1,457 | 153 | AppHost 已持有执行与发布，重点复核历史、配置和旧入口的实际消费者 |
 | Package | 670 | 49 | Harness 持有现有读写、原生恢复和修复，余量集中在 Product 绑定和导出 |
 
+## Goal Work 历史来源
+
+计算器与仓库 Goal 的原冷读入口直接绑定 HarnessWork 的 journal。该组件继续持有
+journal 获取、关联验证及失败清理，Coding 传入历史 policy 和委派证据解码器。
+调用方继续持有 Transcript reader，原签名和来源记录不变。
+
+`ac9f23ae2` 较 `804d33d7c` 的 Coding 减 20 行，HarnessWork 增 32 行，全仓生产 Python
+增 12 行。Coding 归属 14,622 行，距 10,000 行差 4,622 行。两版相同的提案、冷读、
+结清及取消回归各通过 47 项。旧探针依赖已移除的 Coding 替换点，迁移前可复现失败。
+`eed91162e` 把探针接到原 journal，保留冻结结果，39 项全部通过。Ruff 和 mypy 通过。
+
 ## Hosted Goal 与 Method 启动准入
 
 计算器 Goal、仓库 Goal 与固定 Method 从原公开入口进入 AppHost 的
