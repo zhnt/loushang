@@ -45,7 +45,6 @@ from loushang.coding.hosted.catalog import (
 from loushang.coding.hosted.continuity import (
     CodingHostedContinuityAttemptV1,
     CodingHostedContinuityRequestV1,
-    create_coding_hosted_continuity_attempt,
 )
 from loushang.coding.hosted.session import CodingRealHostedSessionFactoryV1
 
@@ -80,7 +79,7 @@ _INSTALLED_CONTINUITY: _InstalledContinuityLaunch[
 ] = _InstalledContinuityLaunch(
     foreground=_INSTALLED_FOREGROUND,
     make_request=CodingHostedContinuityRequestV1,
-    make_attempt=create_coding_hosted_continuity_attempt,
+    make_attempt=CodingHostedContinuityAttemptV1,
     detached_catalog=_NativeResumeCatalog,
     managed_launch_type=CodingManagedApplicationLaunchV1,
     managed_policy=_MANAGED_CATALOG,

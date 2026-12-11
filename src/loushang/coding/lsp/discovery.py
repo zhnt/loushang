@@ -15,7 +15,6 @@ from loushang.harness.workspace.process.language_server_discovery import (
 )
 from loushang.harness.workspace.process.language_server_discovery import (
     LanguageServerDiscoveryProfile,
-    default_language_server_environment,
 )
 from loushang.harness.workspace.process.language_server_discovery import (
     LspAdmissionRecord as LspAdmissionRecord,
@@ -26,6 +25,9 @@ from loushang.harness.workspace.process.language_server_discovery import (
 from loushang.harness.workspace.process.language_server_discovery import (
     LspCatalogSnapshot as LspCatalogSnapshot,
 )
+from loushang.harness.workspace.process.language_server_discovery import (
+    default_language_server_environment as default_lsp_environment,
+)
 
 
 def default_global_lsp_config_path() -> Path:
@@ -34,14 +36,6 @@ def default_global_lsp_config_path() -> Path:
 
 def default_project_lsp_config_path(workspace_root: str | Path) -> Path:
     return Path(workspace_root).expanduser().resolve() / ".loushang" / "lsp.json"
-
-
-def default_lsp_environment(
-    environ: Mapping[str, str] | None = None,
-) -> dict[str, str]:
-    """Project the shared language-server environment for Coding."""
-
-    return default_language_server_environment(environ)
 
 
 def product_default_lsp_definitions() -> tuple[LspServerDefinition, ...]:
