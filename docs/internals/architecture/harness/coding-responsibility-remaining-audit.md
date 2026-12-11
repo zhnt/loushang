@@ -4,9 +4,9 @@
 
 固定计量基线 `5d88cb405` 的 Coding 归属为 59,467 行。已合入的 `30441152b`
 为 16,318 行。#979 的 `5257fc928` 为 14,894 行，GitHub Quality 通过，待合并。
-候选 `6dd71bf5e` 目录内 13,689 行，目录外归属 775 行，合计 14,464 行，
+候选 `87eed299d` 目录内 13,689 行，目录外归属 775 行，合计 14,464 行，
 距 10,000 行还差 4,464 行。该候选相对已合入版本的 Coding 减 1,854 行，
-Harness 增 714 行，全仓生产 Python 减 499 行。
+Harness 增 716 行，全仓生产 Python 减 497 行。
 
 #979 首次使用控制工作树的虚拟环境复查时，64 项中 63 项通过，Transcript 性能
 断言失败。Hosted 的 4 项中有两项失败。同一个主线虚拟环境的主线对照为 5 项全过。
@@ -24,8 +24,8 @@ Session 启动从现有的 `OrdinaryWorkerSessionPreparation` 准备 Worker 并�
 
 `3dd56dda3` 与 `6dd71bf5e` 各通过相同的 53 项定向用例，覆盖未就绪
 Transcript 的拒绝、对等工具冲突、原会话绑定及查询参数约束。原生用例可
-收集，原生平台实际执行仍需单列。Coding 减 9 行，Harness 减 19 行，
-生产 Python 净减 28 行。没有新增兼容入口。
+收集，原生平台实际执行仍需单列。最终包含类型导入边界修复，Coding 减 9 行，Harness 减 17 行，
+生产 Python 净减 26 行。没有新增兼容入口。
 [普通 Worker 准备](../../../../src/loushang/harness/session/product_composition_assembly.py)
 [会话启动调用](../../../../src/loushang/harness/session/bootstrap_construction.py)
 
