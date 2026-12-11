@@ -190,7 +190,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [cli/hosted_client.py](../../../../src/loushang/coding/cli/hosted_client.py) | C11 | 377 | M | C11 CLI | ffa77827a460 | 261 | 4635675c3223 |
 | [cli/lmux.py](../../../../src/loushang/coding/cli/lmux.py) | C11 | 116 | M | C11 CLI | cfdba2301a17 | 137 | 9249a2f70008 |
 | [cli/lmux_command.py](../../../../src/loushang/coding/cli/lmux_command.py) | C11 | 811 | M | A205完整run/close/probe/native寿命归原AppHost；保准入/选择/输出/UI/原Runner桥 | 90fe9fa9ddde | 682 | 5bb7b64698d5 |
-| [cli/lmux_stop_all.py](../../../../src/loushang/coding/cli/lmux_stop_all.py) | C11 | 125 | M | C11 CLI | 6a8803894cd7 | 34 | 35c0b12cb94d |
+| `cli/lmux_stop_all.py` | C11 | 125 | M | C11 CLI | 6a8803894cd7 | 34 | 35c0b12cb94d |
 | [cli/lsp.py](../../../../src/loushang/coding/cli/lsp.py) | C11 | 195 | M | C11 CLI | 33f4858fe709 | 195 | 33f4858fe709 |
 | [cli/multiagent.py](../../../../src/loushang/coding/cli/multiagent.py) | C11 | 295 | M | C11 CLI | 234f559b7d09 | 295 | 234f559b7d09 |
 | [cli/multiagent_scripted.py](../../../../src/loushang/harness/cli/_multiagent_scripted.py) | C11 | 148 | M | C11 CLI | 7b8d699abde1 | 148 | 7b8d699abde1 |

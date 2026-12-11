@@ -149,7 +149,6 @@ CURRENT_SOURCE_SEAMS = (
     Path('src/loushang/coding/hosted/macos_service.py'),
     Path("src/loushang/coding/cli/lmux.py"),
     Path("src/loushang/coding/cli/lmux_command.py"),
-    Path("src/loushang/coding/cli/lmux_stop_all.py"),
     Path("src/loushang/coding/runtime/agent_session_runtime.py"),
     HARNESS_SOURCE / "artifacts/_blob_io.py",
     HARNESS_SOURCE / "artifacts/_writer_lease.py",
@@ -837,7 +836,6 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         Path('src/loushang/coding/hosted/managed/process.py'),
         Path("src/loushang/coding/cli/lmux.py"),
         Path("src/loushang/coding/cli/lmux_command.py"),
-        Path("src/loushang/coding/cli/lmux_stop_all.py"),
     }
     retained_fences = " ".join(_section(inventory, "Retained Fences").split())
     for statement in (
