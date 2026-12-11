@@ -47,6 +47,16 @@ Hosted 与 Embedded Resume 的共同首输入直接使用原 Approval 结清绑�
 4 项架构断言和 51 项 Embedded Resume／Plugin 结清回归通过。按仓库口径对 4 个
 变更生产文件执行 mypy，关闭增量缓存后通过。
 
+## Hosted 执行服务发布
+
+普通 Hosted、固定 Method 和受限 Goal 通过同一个 AppHost 执行服务绑定发布端口。
+AppHost 保留当前 Session 的执行选择，沿用各模式已有的能力与限额；Coding 仍提供
+Method、Goal 和产品权限输入。原绑定导入路径转到同一个函数。
+
+`eccca85b3` 的执行、Goal、Method、会话命令及 G11 组合回归 70 项通过。
+另有 27 项 AppHost 边界断言通过，两个生产文件的 mypy 通过。Coding 和全仓生产
+Python 物理行数持平。
+
 ## Plugin lifecycle 与 Worker 兼容转发文件退出
 
 已在 Harness 执行的 Plugin lifecycle、依赖 Wheel、Windows 私有归档与
