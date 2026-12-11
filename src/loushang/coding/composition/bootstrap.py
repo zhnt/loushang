@@ -13,7 +13,7 @@ from loushang.ai.model.registry import ModelRegistry as AiModelRegistry
 from loushang.coding.arch._provider_api import (
     CodingArchPluginConfigV1,
 )
-from loushang.coding.composition import product_capability_plugins
+from loushang.coding.composition import capability_plugins, product_capability_plugins
 from loushang.coding.composition.base_plugin import (
     CodingBasePluginAssemblyError as CodingBasePluginAssemblyError,
 )
@@ -38,9 +38,6 @@ from loushang.coding.composition.external_data import (
 from loushang.coding.composition.invocation_profile import (
     CodingAgentInvocationProductProfile,
     canonical_coding_agent_invocation_product_profile,
-)
-from loushang.coding.composition.managed_plugin_preparation import (
-    prepare_managed_plugins,
 )
 from loushang.coding.composition.plan import (
     CODING_CAPABILITY_PROFILE,
@@ -186,10 +183,11 @@ from loushang.harness.session.extension_profiles import (
     prepare_session_resource_candidate,
 )
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
-    build_coding_plugin_lifecycle as build_coding_plugin_lifecycle,
+    bind_coding_managed_plugin_startup,
+    coding_capability_plugin_failure_custodian,
 )
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
-    coding_capability_plugin_failure_custodian,
+    build_coding_plugin_lifecycle as build_coding_plugin_lifecycle,
 )
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
@@ -512,6 +510,13 @@ def create_agent_session_runtime(
 ) -> AgentSessionRuntime:
     return _PACKAGE_STARTUP.construct_public_runtime(locals(), build=_create_agent_session_runtime)
 
+
+prepare_managed_plugins = bind_coding_managed_plugin_startup(
+    read_materializer_type=lambda: PackageMaterializer,
+    primary_error=CodingBasePluginAssemblyError,
+    compile_capability=lambda request, **inputs: capability_plugins._MANAGED_CAPABILITY_COMPILER(request, **inputs),
+    make_deferred_request=create_coding_capability_plugin_composition_request,
+)
 
 _create_agent_session: Callable[..., AgentSession] = partial(
     _PACKAGE_STARTUP.construct_session,

@@ -1115,7 +1115,7 @@ def test_disabled_lsp_session_does_not_resolve_the_default_plugin(
     capability_mode: Literal["disabled", "always"],
     no_tools: Literal["all"] | None,
 ) -> None:
-    from loushang.coding.composition import managed_plugin_preparation
+    from loushang.coding.composition import capability_plugins
     from loushang.coding.composition.bootstrap import (
         create_agent_session,
         create_services,
@@ -1127,7 +1127,7 @@ def test_disabled_lsp_session_does_not_resolve_the_default_plugin(
         raise AssertionError("disabled LSP must not resolve or import its Plugin")
 
     monkeypatch.setattr(
-        managed_plugin_preparation,
+        capability_plugins,
         "_MANAGED_CAPABILITY_COMPILER",
         reject_plugin_resolution,
     )
@@ -1163,7 +1163,7 @@ def test_lsp_preparation_failure_closes_the_prepared_base_revision(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import loushang.coding.composition.bootstrap as coding_bootstrap
-    from loushang.coding.composition import managed_plugin_preparation
+    from loushang.coding.composition import capability_plugins
     from loushang.coding.composition.bootstrap import (
         create_agent_session,
         create_services,
@@ -1190,7 +1190,7 @@ def test_lsp_preparation_failure_closes_the_prepared_base_revision(
         capture_base,
     )
     monkeypatch.setattr(
-        managed_plugin_preparation,
+        capability_plugins,
         "_MANAGED_CAPABILITY_COMPILER",
         reject_lsp,
     )
@@ -1309,7 +1309,6 @@ def test_default_base_materializer_is_not_constructed_after_package_fence(
     from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
 
     import loushang.coding.composition.bootstrap as coding_bootstrap
-    from loushang.coding.composition import managed_plugin_preparation
     from loushang.coding.composition.bootstrap import (
         create_agent_session,
         create_services,
@@ -1356,9 +1355,6 @@ def test_default_base_materializer_is_not_constructed_after_package_fence(
         return original_materializer(**kwargs)
 
     monkeypatch.setattr(coding_bootstrap, "PackageMaterializer", materializer_spy)
-    monkeypatch.setattr(
-        managed_plugin_preparation, "CodingPackageMaterializer", materializer_spy
-    )
     manager = asyncio.run(
         SessionManager.new(
             session_dir=tmp_path / "sessions",

@@ -7970,7 +7970,7 @@ def _exercise_posix_local_wheel_product_composition(
                                     side_effect=AssertionError("legacy base route"),
                                 ),
                                 patch(
-                                    'loushang.coding.composition.managed_plugin_preparation._MANAGED_CAPABILITY_COMPILER',
+                                    'loushang.coding.composition.capability_plugins._MANAGED_CAPABILITY_COMPILER',
                                     side_effect=AssertionError(
                                         "legacy Capability route"
                                     ),
@@ -8039,7 +8039,7 @@ def _exercise_posix_local_wheel_product_composition(
                         try:
                             with (
                                 patch(
-                                    'loushang.coding.composition.managed_plugin_preparation._MANAGED_CAPABILITY_COMPILER',
+                                    'loushang.coding.composition.capability_plugins._MANAGED_CAPABILITY_COMPILER',
                                     side_effect=AssertionError(
                                         "legacy Capability fallback"
                                     ),
@@ -8102,7 +8102,7 @@ def _exercise_posix_local_wheel_product_composition(
                                     side_effect=AssertionError("legacy base route"),
                                 ),
                                 patch(
-                                    'loushang.coding.composition.managed_plugin_preparation._MANAGED_CAPABILITY_COMPILER',
+                                    'loushang.coding.composition.capability_plugins._MANAGED_CAPABILITY_COMPILER',
                                     side_effect=AssertionError(
                                         "legacy Capability route"
                                     ),
@@ -8201,7 +8201,7 @@ def _exercise_posix_local_wheel_product_composition(
                                         ),
                                     ),
                                     patch(
-                                        'loushang.coding.composition.managed_plugin_preparation._MANAGED_CAPABILITY_COMPILER',
+                                        'loushang.coding.composition.capability_plugins._MANAGED_CAPABILITY_COMPILER',
                                         side_effect=AssertionError(
                                             "legacy standalone Capability"
                                         ),
@@ -8255,7 +8255,7 @@ def _exercise_posix_local_wheel_product_composition(
                                 side_effect=AssertionError("legacy direct base"),
                             ),
                             patch(
-                                'loushang.coding.composition.managed_plugin_preparation._MANAGED_CAPABILITY_COMPILER',
+                                'loushang.coding.composition.capability_plugins._MANAGED_CAPABILITY_COMPILER',
                                 side_effect=AssertionError("legacy direct Capability"),
                             ),
                             patch(
