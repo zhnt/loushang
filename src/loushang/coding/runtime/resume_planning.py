@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass
-from pathlib import Path
+from functools import partial
 from weakref import ref as ref
 
 from loushang.coding.composition.sets import CodingCompositionSetPlan
@@ -28,31 +26,18 @@ from loushang.coding.resume.activation_plan import (
 from loushang.coding.resume.activation_plan import (
     require_current_resume_plan_source as require_current_resume_plan_source,
 )
-from loushang.harness.resources.loader import ResourceLoader
 from loushang.harness.session._coding_resume_history import CodingResumeHistoryPreview
 from loushang.harness.session.agent_product_runtime import (
     _SessionPlanningConfiguration,
     _SessionPlanningSlot,
 )
 
-
-@dataclass(frozen=True, slots=True)
-class ResumePlanningConfiguration(
-    _SessionPlanningConfiguration[
-        CodingResumeHistoryPreview, CodingCompositionSetPlan, SessionActivationPlanV1
-    ]
-):
-    """Observe the same Product-owned inputs for background and foreground planning."""
-
-    current_composition: CodingCompositionSetPlan
-    workspace_root: Path
-    resource_loader: ResourceLoader
-    subject_digest: Callable[[], str]
-    policy_digest: Callable[[], str]
-    max_work_units: int = 200
-    time_budget_seconds: float = 5.0
-
-    _resource_plan = staticmethod(_activation_planner.plan_async)
+ResumePlanningConfiguration: partial[
+    _SessionPlanningConfiguration[CodingResumeHistoryPreview, CodingCompositionSetPlan, SessionActivationPlanV1]
+] = partial(
+    _SessionPlanningConfiguration,
+    resource_plan=_activation_planner.plan_async,
+)
 
 
 class ResumePlanningSlot(

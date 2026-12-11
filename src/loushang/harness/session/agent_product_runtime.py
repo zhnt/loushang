@@ -189,21 +189,18 @@ class _PreparedAgentProductResume(Generic[SessionT]):
         await self._root._run_resume_first_input(self)
 
 
+@dataclass(frozen=True, slots=True)
 class _SessionPlanningConfiguration(Generic[_PlanningHistoryT, _PlanningCompositionT, PlanningT]):
     """Apply one source and budget to either planning priority."""
 
-    __slots__ = ()
     current_composition: _PlanningCompositionT
     workspace_root: Path
     resource_loader: ResourceLoader
     subject_digest: Callable[[], str]
     policy_digest: Callable[[], str]
-    max_work_units: int
-    time_budget_seconds: float
-
-    @property
-    def _resource_plan(self) -> Callable[..., Coroutine[Any, Any, PlanningT]]:
-        raise NotImplementedError
+    max_work_units: int = 200
+    time_budget_seconds: float = 5.0
+    resource_plan: Callable[..., Coroutine[Any, Any, PlanningT]] = field(kw_only=True, repr=False)
 
     def plan(
         self, operation: Callable[..., _PlanningResultT], history: _PlanningHistoryT,
@@ -219,7 +216,7 @@ class _SessionPlanningConfiguration(Generic[_PlanningHistoryT, _PlanningComposit
         )
 
     async def foreground(self, history: _PlanningHistoryT) -> PlanningT:
-        return await self.plan(partial(self._resource_plan, priority="foreground"), history)
+        return await self.plan(partial(self.resource_plan, priority="foreground"), history)
 
 
 def _resume_planning_budget_error(work_units: int, time_seconds: float) -> str | None:
