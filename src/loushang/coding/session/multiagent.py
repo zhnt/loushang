@@ -185,10 +185,12 @@ class CodingSubagentFactory(AgentSessionSubagentFactory):
         host_environment: HostEnvironment | None = None,
         selected_exact_tool_names: tuple[str, ...],
     ) -> None:
-        resolved_cwd, build = self._prepare_product_builder(
+        self._construct_for_product(
+            super().__init__,
             cwd=cwd, session_dir=session_dir, registry=tool_registry, runtime_builder=runtime_builder,
             default_model=default_model, default_model_provider=default_model_provider,
             services=services, host_environment=host_environment,
+            approval_resolver=approval_resolver, workspace_leases=workspace_leases,
             product_label="Coding",
             exact_owner_tools=CODING_EXACT_OWNER_TOOL_NAMES, selected_exact_tools=selected_exact_tool_names,
             writable_roles=frozenset(
@@ -196,10 +198,6 @@ class CodingSubagentFactory(AgentSessionSubagentFactory):
             ),
             workspace_ceiling=lambda path, writable: workspace_execution_profile(path, writable=writable),
             role_prompt=coding_agent_type_system_prompt,
-        )
-        super().__init__(
-            cwd=resolved_cwd, runtime_builder=build,
-            approval_resolver=approval_resolver, workspace_leases=workspace_leases,
             missing_response="Coding child produced no assistant response.",
             completed_response="Coding child completed.",
         )
