@@ -987,7 +987,7 @@ class OrdinaryWorkerSessionPreparation(Generic[_WorkerBindingT]):
         *,
         product_owner: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner,
         runtime: PackageProductRuntimeBindingV1,
-        session_manager: ProductTranscriptSession,
+        session_manager: object,
         plugin_id: str,
         ordinary: _PreparedBaseSession,
         clock: Callable[[], int],
