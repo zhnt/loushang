@@ -81,7 +81,6 @@ from loushang.coding.plugin_manager.read_sdk import (
 from loushang.coding.ui.mode import run_coding_tui
 from loushang.coding.workflow import run_prompt_steps_workflow
 from loushang.harness.approval import (
-    ApprovalResolver,
     InteractiveApprovalResolver,
 )
 from loushang.harness.approval import (
@@ -105,7 +104,7 @@ from loushang.harness.cli._coding_plugin_management import (
     bind_coding_fenced_package_cli_routes,
 )
 from loushang.harness.cli.agent_args import (
-    build_agent_cli_tool_registry,
+    build_agent_cli_tool_registry as build_builtin_tool_registry,
 )
 from loushang.harness.cli.agent_args import (
     copy_agent_cli_tool_registry as copy_agent_cli_tool_registry,
@@ -129,14 +128,10 @@ from loushang.harness.cli.session_resolution import (
 )
 from loushang.harness.host.rpc import run_rpc_host
 from loushang.harness.host.rpc.runtime import run_product_rpc_host
-from loushang.harness.policy_engine import PolicyEngine
 from loushang.harness.session._coding_continuity_lifetime import (
     shutdown_coding_continuity,
 )
 from loushang.harness.tools import AGENT_DELEGATE_TOOL_NAME
-from loushang.harness.tools.workspace import (
-    WorkspaceToolRuntimeSettings,
-)
 from loushang.harness.tools.workspace import (
     workspace_tool_runtime_settings as workspace_tool_runtime_settings,
 )
@@ -169,19 +164,6 @@ _run_coding_rpc_host = partial(
     run_product_rpc_host, open_scope=_open_plugin_rpc_scope,
     package_repair_enabled=lambda: os.name == "posix",
 )
-
-
-def build_builtin_tool_registry(
-    *,
-    diagnostics_service: object | None = None,
-    settings_manager: object | None = None,
-    approval_resolver: ApprovalResolver | None = None,
-    runtime_settings: WorkspaceToolRuntimeSettings | None = None,
-) -> WorkspaceToolRegistry:
-    return build_agent_cli_tool_registry(
-        settings_manager, approval_resolver=approval_resolver, runtime_settings=runtime_settings,
-        policy_factory=PolicyEngine,
-    )
 
 
 def _load_cli_delegate_registrar() -> Callable[..., WorkspaceToolRegistry]:

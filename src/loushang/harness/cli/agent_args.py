@@ -27,7 +27,6 @@ if TYPE_CHECKING:
     from loushang.harness.cli.profile import CliArgumentSpec, CliProfile
     from loushang.harness.session.bootstrap_services import BootstrapServices
     from loushang.harness.tools.workspace.factory import WorkspaceToolRuntimeSettings
-    from loushang.harness.tools.workspace.policy import ToolPolicyEvaluator
     from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 
 AgentCliMode = Literal["text", "print", "json", "rpc", "channel"]
@@ -580,19 +579,20 @@ def cwd_bound_services_factory(
 
 
 def build_agent_cli_tool_registry(
-    settings_manager: object | None,
     *,
-    approval_resolver: ApprovalResolver | None,
-    runtime_settings: WorkspaceToolRuntimeSettings | None,
-    policy_factory: Callable[..., ToolPolicyEvaluator],
+    diagnostics_service: object | None = None,
+    settings_manager: object | None = None,
+    approval_resolver: ApprovalResolver | None = None,
+    runtime_settings: WorkspaceToolRuntimeSettings | None = None,
 ) -> WorkspaceToolRegistry:
     """Bind approval stores while leaving Tool publication to the Session."""
     from loushang.harness.approval import configure_persistent_approval_policy
+    from loushang.harness.policy_engine import PolicyEngine
     from loushang.harness.tools.workspace.factory import workspace_tool_runtime_settings
     from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 
     settings = runtime_settings or workspace_tool_runtime_settings(
-        settings_manager, policy_factory=policy_factory,
+        settings_manager, policy_factory=PolicyEngine,
     )
     resolver = (
         approval_resolver if approval_resolver is not None else settings.approval_resolver
