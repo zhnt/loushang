@@ -13,6 +13,7 @@ from loushang.harness.package_product._coding_wheel_sources import (
     _worker_source_files as _product_source_files,  # noqa: F401 (compatibility probe)
 )
 from loushang.harness.package_product._coding_wheel_sources import (
+    bind_coding_fenced_source_catalogs,
     bind_coding_installed_wheels,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
@@ -78,6 +79,7 @@ _INSTALLED_WHEELS = bind_coding_installed_wheels(
     maximum_member_bytes=lambda: _MAX_MEMBER_BYTES,
 )
 _PRODUCT_WHEEL_RECIPE = _INSTALLED_WHEELS.recipe
+_SOURCE_CATALOGS = bind_coding_fenced_source_catalogs(_INSTALLED_WHEELS)
 
 
 def build_coding_base_product_wheel() -> bytes:

@@ -43,9 +43,6 @@ from loushang.harness.package_product._coding_product_state import (
 from loushang.harness.package_product._coding_wheel_sources import (
     CODING_PACKAGE_PRODUCT_POLICY_REVISION as CODING_PACKAGE_PRODUCT_POLICY_REVISION,
 )
-from loushang.harness.package_product._coding_wheel_sources import (
-    bind_coding_fenced_source_catalogs,
-)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     CodingApplicationWorkerProductRuntimeFactory as CodingApplicationWorkerProductRuntimeFactory,
 )
@@ -71,7 +68,7 @@ from ..control.settings_store import (
     default_project_settings_path,
     open_coding_workspace_settings,
 )
-from .builtin_wheel import _INSTALLED_WHEELS
+from .builtin_wheel import _SOURCE_CATALOGS as _SOURCE_CATALOGS
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -79,8 +76,6 @@ if TYPE_CHECKING:
     open_coding_fenced_product_application_owner: Callable[..., CodingFencedProductApplicationOwner]
 
 CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH = 2
-
-_SOURCE_CATALOGS = bind_coding_fenced_source_catalogs(_INSTALLED_WHEELS)
 
 _RESUME_EPOCH_DOMAIN = b"loushang.coding.resume-epoch/v1\0"
 
