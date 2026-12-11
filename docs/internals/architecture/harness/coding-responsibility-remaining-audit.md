@@ -26,8 +26,8 @@ Embedded 和 Hosted 的首输入在 Harness Session 绑定既有 V2 Attempt、Ap
 
 相对 `9c12a38be`，Coding 减 21 行，Harness 增 49 行，生产 Python 净增 28 行。
 Coding 归属 14,763 行，距 10,000 行差 4,763 行。迁移前后同样 56 项 Embedded、Writer
-与 Plugin 结清回归均通过，四个生产文件 mypy 通过。两项 Hosted 模型恢复触发原有的
-60 秒时限，迁移前精确提交的对照待完成。
+与 Plugin 结清回归均通过，四个生产文件 mypy 通过。合跑时两项 Hosted 模型恢复触发原有的
+60 秒时限。用相同入口独立复测，两项在迁移前 `9c12a38be` 和迁移后均通过。
 
 ## Fenced Package 启动、管理与私有数据命令
 
