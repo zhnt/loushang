@@ -63,6 +63,7 @@ from loushang.coding.diagnostics.profile import (
 from loushang.coding.domain import (
     CODING_METHOD_DOMAIN_PROFILE,
 )
+from loushang.coding.interaction.model_selection import ensure_usable_session_model
 from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
 from loushang.coding.package.worker_tool_identity import (
     CODING_WORKER_QUERY_TOOL_NAME,
@@ -79,7 +80,6 @@ from loushang.coding.plugin_manager.read_sdk import (
     open_coding_plugin_management_read_client,
 )
 from loushang.coding.ui.mode import run_coding_tui
-from loushang.coding.workflow import run_prompt_steps_workflow
 from loushang.harness.approval import (
     InteractiveApprovalResolver,
 )
@@ -128,6 +128,7 @@ from loushang.harness.cli.session_resolution import (
 )
 from loushang.harness.host.rpc import run_rpc_host
 from loushang.harness.host.rpc.runtime import run_product_rpc_host
+from loushang.harness.scenario.cli import run_workflow_cli
 from loushang.harness.session._coding_continuity_lifetime import (
     shutdown_coding_continuity,
 )
@@ -150,6 +151,11 @@ from loushang.harnesswork.cli import (
 from loushang.method import MethodDomainRuntime
 
 _METHOD_DOMAIN = MethodDomainRuntime(profile=CODING_METHOD_DOMAIN_PROFILE)
+_run_prompt_steps_workflow = partial(
+    run_workflow_cli,
+    prepare_agent_session=ensure_usable_session_model,
+    command_prefix=("/bin/sh", "-c"),
+)
 
 
 def _open_plugin_rpc_scope():
@@ -230,7 +236,7 @@ async def run_cli(
     runtime_builder=default_runtime_builder,
     mode_runner=run_agent_mode,
     prompt_runner=run_prompt_command,
-    workflow_runner=run_prompt_steps_workflow,
+    workflow_runner=_run_prompt_steps_workflow,
     print_runner=run_agent_plain_mode,
     rpc_runner=run_rpc_host,
     channel_runner=run_coding_work_channel,
