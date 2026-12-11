@@ -149,6 +149,7 @@ CURRENT_SOURCE_SEAMS = (
     Path('src/loushang/coding/hosted/macos_service.py'),
     Path("src/loushang/coding/cli/lmux.py"),
     Path("src/loushang/coding/cli/lmux_command.py"),
+    APPHOST_SOURCE / "integrations/_managed_mux_command.py",
     Path("src/loushang/coding/runtime/agent_session_runtime.py"),
     HARNESS_SOURCE / "artifacts/_blob_io.py",
     HARNESS_SOURCE / "artifacts/_writer_lease.py",
