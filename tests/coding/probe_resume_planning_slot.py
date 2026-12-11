@@ -12,7 +12,7 @@ from weakref import ref
 
 import pytest
 
-import loushang.coding.runtime.resume_planning as product
+import loushang.coding.resume.activation_plan as product
 import loushang.harness.session.agent_product_runtime as core
 from loushang.harness.resources.loader import ResourceLoader
 
@@ -229,7 +229,6 @@ async def _exercise(name):
         return None
 
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(product, "asyncio", TaskApi(), raising=False)
         patch.setattr(core, "asyncio", TaskApi())
         planner = product.ResumePlanningSlot._planner
         original_checks = SimpleNamespace(
@@ -375,7 +374,7 @@ def _observe(name):
 def _guard():
     root = Path(__file__).resolve().parents[2]
     for module, name in (
-        (product, "src/loushang/coding/runtime/resume_planning.py"),
+        (product, "src/loushang/coding/resume/activation_plan.py"),
         (core, "src/loushang/harness/session/agent_product_runtime.py"),
     ):
         assert Path(module.__file__).resolve() == root / name

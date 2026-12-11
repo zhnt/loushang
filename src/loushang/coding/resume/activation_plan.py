@@ -7,6 +7,7 @@ discardable and never constitutes Writer, Plugin, Approval, or Worker authority.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 
 from loushang.coding.composition.sets import (
     CodingCompositionSetPlan,
@@ -31,6 +32,10 @@ from loushang.harness.session._resume_continuation import (
     _ActivationOwnerInputRecord,
     _ActivationOwnerSelectionRecord,
     _SessionActivationPlanRecord,
+)
+from loushang.harness.session.agent_product_runtime import (
+    _SessionPlanningConfiguration,
+    _SessionPlanningSlot,
 )
 from loushang.harness.transcript._coding_resume_projection import (
     project_coding_activation_attempt_path_v2 as project_coding_activation_attempt_path_v2,
@@ -83,6 +88,24 @@ _activation_planner: ResumeActivationPlanner[
     digest_domain=_PLAN_DIGEST_DOMAIN, label=_PLAN_LABEL,
     max_bytes=_ACTIVATION_PLAN_MAX_BYTES, max_refs=_ACTIVATION_PLAN_MAX_REFS,
 )
+
+
+ResumePlanningConfiguration: partial[
+    _SessionPlanningConfiguration[CodingResumeHistoryPreview, CodingCompositionSetPlan, SessionActivationPlanV1]
+] = partial(_SessionPlanningConfiguration, resource_plan=_activation_planner.plan_async)
+
+
+class ResumePlanningSlot(
+    _SessionPlanningSlot[
+        SessionActivationPlanV1, CodingResumeHistoryPreview,
+        CodingCompositionSetPlan, ActivationOwnerInputRefV1,
+    ],
+):
+    """Bind the shared planning waiter to Coding's original activation facts."""
+
+    _error_prefix = "coding_resume_planning"
+    _stale_plan = ResumePlanStaleError
+    _planner = _activation_planner
 
 
 build_session_activation_plan = _activation_planner.build

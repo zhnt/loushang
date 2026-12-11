@@ -19,10 +19,10 @@ from loushang.coding.hosted.catalog import (
 )
 from loushang.coding.hosted.session import CodingRealHostedSessionV1
 from loushang.coding.hosted_workspace import CodingHostedWorkspace
-from loushang.coding.resume.activation_plan import SessionActivationPlanV1
-from loushang.coding.runtime.resume_planning import (
+from loushang.coding.resume.activation_plan import (
     ResumePlanningConfiguration,
     ResumePlanningSlot,
+    SessionActivationPlanV1,
 )
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
