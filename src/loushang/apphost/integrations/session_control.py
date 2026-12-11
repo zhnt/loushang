@@ -932,7 +932,7 @@ class _ExecutionSessionServiceAdapter(
         owner: _HostedBinding[SnapshotT, EventT] | None = None,
     ) -> None:
         live_type = self._execution_live_type
-        if type(binding) not in {live_type, self._detached_goal_type}:
+        if not self.accepts_binding(binding):
             raise TypeError(f"execution requires a {self._product_label} Product binding")
         live = cast(_LiveExecutionClaim, binding) if type(binding) is live_type else None
         source = cast(_HostedBinding[SnapshotT, EventT], binding)
@@ -957,6 +957,10 @@ class _ExecutionSessionServiceAdapter(
                 live.release_failed_execution_claim()
             raise
         self._start_execution_observation(source)
+
+    @classmethod
+    def accepts_binding(cls, binding: object) -> bool:
+        return type(binding) in (cls._execution_live_type, cls._detached_goal_type)
 
     def _allows_interactive_goal(self) -> bool:
         return False
@@ -1542,14 +1546,14 @@ def _bind_hosted_execution_profile(
 
 
 class _ForegroundExecutionSessionPort(HostedSessionPortV1, HostedExecutionPortV1, Protocol):
-    pass
+    @classmethod
+    def accepts_binding(cls, binding: object) -> bool: ...
 
 
 @dataclass(frozen=True, slots=True)
 class _ForegroundExecutionPublication(Generic[SnapshotT, EventT]):
     """Publish the port appropriate to the Session held by the profile lease."""
 
-    execution_types: tuple[type[object], ...]
     publish_execution: type[_ForegroundExecutionSessionPort]
     select_execution: Callable[[HostedSessionPortV1], HostedExecutionPortV1 | None] = field(init=False)
     history_type: type[object] = CodingHostedHistoryBindingV1
@@ -1576,7 +1580,7 @@ class _ForegroundExecutionPublication(Generic[SnapshotT, EventT]):
     ) -> HostedSessionPortV1:
         if type(binding) is self.history_type:
             return self.publish_history(owner)
-        if type(binding) not in self.execution_types:
+        if not self.publish_execution.accepts_binding(binding):
             raise TypeError(f"execution requires a {product_label} Product Session")
         create = cast("Callable[..., _ForegroundExecutionSessionPort]", self.publish_execution)
         return create(binding, owner=owner)

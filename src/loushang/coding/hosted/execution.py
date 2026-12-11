@@ -75,7 +75,6 @@ def create_coding_execution_service_binding(
 _EXECUTION_PUBLICATION: _ForegroundExecutionPublication[
     CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1,
 ] = _ForegroundExecutionPublication(
-    execution_types=(CodingRealHostedSessionV1, CodingDeferredHostedSessionV1),
     publish_execution=CodingHostedExecutionSessionV1,
 )
 
