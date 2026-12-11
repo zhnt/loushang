@@ -52,10 +52,3 @@ class BatchPlanningPolicy(SessionBatchPlanningPolicy):
     _read_planning_manifest = staticmethod(read)
     _evidence_codec = EVIDENCE_CODEC
     _planning_response_proof = RESPONSE_PROOF
-
-    def planning_context(self, basis):
-        snapshot, source, tests, code = self._current_inputs(basis)
-        return snapshot, (source, tests, code)
-
-    def bind_planned_action(self, basis, proposal, snapshot, context, evidence):
-        return self._implementation(basis, proposal, snapshot, *context, evidence)

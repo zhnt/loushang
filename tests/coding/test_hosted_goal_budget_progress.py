@@ -149,7 +149,7 @@ def test_budget_material_and_cheap_progress_preserve_full_validation(tmp_path, m
                 patch.setattr(core, "_history", replace(core.history, goals={
                     "repository": replace(state, metadata=metadata)}))
                 with pytest.raises(GoalError, match="hosted execution limits"):
-                    owner._policy._current_inputs(core._basis("repository"))
+                    owner._policy._current_inventory(core._basis("repository"))
 
             (task.root / "target.py").write_text("VALUE = 99\n")
             assert (await client.progress(control, submitted.handle)).observation.validity == "not_checked"

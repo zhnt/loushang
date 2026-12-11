@@ -14,9 +14,6 @@ from loushang.harness.transcript.source_reader import (
 from loushang.harnesswork.goal.proposal import canonical_action_targets
 from loushang.harnesswork.goal.records import canonical
 from loushang.harnesswork.goal.tasks import (
-    GoalPhaseBudget,
-)
-from loushang.harnesswork.goal.tasks import (
     host_verification_request as _host_request,  # noqa: F401
 )
 from loushang.harnesswork.integrations.planning import (
@@ -57,19 +54,6 @@ from .goal import CodingGoal, CodingGoalView, _inspect_goal, _view
 from .harnesswork import _create_coding_turn_executor
 
 LIMITS = {**DEFAULT_LIMITS, "planning_intents": 8}
-_CLOSEOUT_BUDGET = GoalPhaseBudget(
-    phases=("planning", "inspect", "repair", "verification", "review", "check"),
-    required_phases={
-        "planning": ("planning", "repair", "verification", "review"),
-        "inspect": ("inspect", "planning", "repair", "verification", "review"),
-        "repair": ("repair", "verification", "review"),
-        "verification": ("verification", "review"),
-        "review": ("review",),
-    },
-    blocked_by={"planning": ("repair",), "inspect": ("repair",)},
-)
-
-
 def _repository_limits(task: RepositoryTask):
     """Optional bounded host-closeout policy, frozen with the private task."""
     return read_repository_planning_limits(
@@ -179,7 +163,6 @@ class RepositoryDomain(RepositoryCloseoutPolicy):
 
     _repository_domain = "coding"
     _repository_repair_heading = "Implement the admitted action.\n"
-    _repository_phase_budget = _CLOSEOUT_BUDGET
     _repository_review = REPOSITORY_REVIEW
     _read_repository_blob = staticmethod(read)
     _repository_limits_for_task = staticmethod(_repository_limits)

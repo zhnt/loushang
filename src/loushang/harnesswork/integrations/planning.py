@@ -1006,7 +1006,12 @@ class FixedVerificationBatchPlanningPolicy(SessionBatchPlanningPolicy, FixedVeri
             )
         return matches[-1]["result"]
 
-    def _implementation(self, basis, proposal, snapshot, source, tests, code, evidence):
+    def planning_context(self, basis):
+        snapshot, source, tests, code = self._current_inputs(basis)
+        return snapshot, (source, tests, code)
+
+    def bind_planned_action(self, basis, proposal, snapshot, context, evidence):
+        source, tests, code = context
         action = proposal.action
         if action.name == "stop":
             return PolicyStop(f"model_requested_stop:{proposal.rationale}")

@@ -82,8 +82,6 @@ class _Domain(InteractiveTaskWork):
 
 class _Policy(InteractiveSessionTaskPolicy, BatchPlanningPolicy, _Domain):
     make_prompt = staticmethod(_prompt)
-    planning_context = _Domain.planning_context
-    bind_planned_action = _Domain.bind_planned_action
 
 
 _PROFILE = SimpleNamespace(
