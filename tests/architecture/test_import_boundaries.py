@@ -1676,7 +1676,9 @@ def test_cli_product_host_operations_are_shared_and_product_neutral() -> None:
     )
     assert "bind_cli_work_host" in coding_source
     assert "WorkspaceToolRuntimeSettings" in application_source
-    assert "runtime_settings=runtime_settings" in coding_source
+    assert "build_agent_cli_tool_registry as build_builtin_tool_registry" in coding_source
+    assert "build_registry=build_builtin_tool_registry" in coding_source
+    assert "runtime_settings=runtime_settings" in application_source
     assert "record_package_source_policy_denial" in package_diagnostics_source
     assert "record_package_source_policy_denial" in package_lifecycle_source
     assert "state_ports=" not in coding_source
