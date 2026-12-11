@@ -105,6 +105,7 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
     inspect_windows_product_private_directory_identity,
 )
 from loushang.harness.resume_effects import _NativeOwnerT
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.package_candidate import WorkerPackageCandidateV1
 from loushang.harness.workspace.paths import (
     WorkspaceOperationGuard,
@@ -1070,12 +1071,20 @@ class _FencedSessionState(Protocol):
     def private_data_deletion(self) -> _JournalPath: ...
 
 
-class _WorkerCandidateReadEvidence(Protocol):
-    @property
-    def candidate(self) -> WorkerPackageCandidateV1: ...
+@dataclass(frozen=True, slots=True)
+class CodingWorkerCandidateReadEvidenceV1:
+    """Selected candidate identity observed without a Worker-use decision."""
+
+    candidate: WorkerPackageCandidateV1
+    artifact_digest: str
+    native_platform: str
 
 
-_CandidateEvidenceT = TypeVar("_CandidateEvidenceT", bound=_WorkerCandidateReadEvidence)
+_restore_identity(
+    CodingWorkerCandidateReadEvidenceV1, __name__, "loushang.coding.package_product_preview", set(),
+)
+
+
 _OptInDecisionT = TypeVar("_OptInDecisionT")
 
 
@@ -1120,12 +1129,11 @@ class _SettlementManifestReader(_FencedProductManifestCustody):
 
 
 class FencedProductManifestPreview(
-    _FencedProductManifestCustody, Generic[_CandidateEvidenceT, _OptInDecisionT],
+    _FencedProductManifestCustody, Generic[_OptInDecisionT],
 ):
     """Add Worker observations to the same read-only epoch custody."""
 
     __slots__ = ()
-    _candidate_evidence_type: type[_CandidateEvidenceT]
     _preview_source_catalogs: ClassVar[Callable[[], FencedProductSourceCatalogs]]
     _opt_in_journal: Callable[..., _ReadOnlyOptIn[_OptInDecisionT]]
 
@@ -1150,7 +1158,7 @@ class FencedProductManifestPreview(
         """Verify inert bytes of one currently selected Worker."""
         return self.selected_worker_candidate_evidence(plugin_id).candidate
 
-    def selected_worker_candidate_evidence(self, plugin_id: str) -> _CandidateEvidenceT:
+    def selected_worker_candidate_evidence(self, plugin_id: str) -> CodingWorkerCandidateReadEvidenceV1:
         if not self.worker_candidates:
             raise PermissionError("Worker candidate read was not selected")
         from .product_worker_candidate import read_selected_worker_candidate
@@ -1158,8 +1166,7 @@ class FencedProductManifestPreview(
         candidate, digest, platform = read_selected_worker_candidate(
             self.epoch_runtime, self.selected_manifests, self.policy, plugin_id,
         )
-        project = cast(Callable[..., _CandidateEvidenceT], self._candidate_evidence_type)
-        return project(candidate=candidate, artifact_digest=digest, native_platform=platform)
+        return CodingWorkerCandidateReadEvidenceV1(candidate, digest, platform)
 
     def worker_opt_in_decision(self, plugin_id: str) -> _OptInDecisionT | None:
         """Read a retained decision under the existing read-only GC guard."""
@@ -1168,19 +1175,12 @@ class FencedProductManifestPreview(
             policy=self.policy, gc_gate=self.gc_gate,
         )
 
-class _SelectedWorkerEvidence(NamedTuple):
-    candidate: WorkerPackageCandidateV1
-    artifact_digest: str
-    native_platform: str
-
-
 @dataclass(slots=True)
 class _WorkerManifestReader(
-    FencedProductManifestPreview[_SelectedWorkerEvidence, _OptInDecisionT],
+    FencedProductManifestPreview[_OptInDecisionT],
 ):
     _preview_label: str = field(kw_only=True)
     _opt_in_journal: Callable[..., _ReadOnlyOptIn[_OptInDecisionT]] = field(kw_only=True, repr=False)
-    _candidate_evidence_type = _SelectedWorkerEvidence
 
 
 _ManifestPreviewT = TypeVar("_ManifestPreviewT", bound=_FencedProductManifestCustody)
@@ -1249,7 +1249,7 @@ def open_fenced_product_worker_reader(
     source_catalogs: FencedProductSourceCatalogs[_SourceLayoutT, WindowsRecordT, LegacyAcceptanceT],
     *,
     journal: Callable[..., _ReadOnlyOptIn[_OptInDecisionT]],
-) -> FencedProductManifestPreview[_SelectedWorkerEvidence, _OptInDecisionT]:
+) -> FencedProductManifestPreview[_OptInDecisionT]:
     """Hold selected Worker and opt-in evidence under the same read-only epoch."""
     return open_fenced_product_manifest_reader(
         lifecycle,

@@ -29,6 +29,9 @@ from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionError as ProductCompositionError,
 )
 from loushang.harness.package_product._application_runtime import (
+    CodingWorkerCandidateReadEvidenceV1 as CodingWorkerCandidateReadEvidenceV1,
+)
+from loushang.harness.package_product._application_runtime import (
     FencedProductManifestPreview,
 )
 from loushang.harness.package_product._coding_package_layout import (
@@ -39,9 +42,6 @@ from loushang.harness.package_product._coding_package_layout import (
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     _LocalWheelSelectedManifestReader,  # noqa: F401 (constructor annotation)
-)
-from loushang.harness.package_product.product_worker_candidate import (
-    WorkerPackageCandidateV1,
 )
 from loushang.harness.plugin_management.current_preview import (
     PluginCurrentCompositionPreviewV1,
@@ -70,23 +70,13 @@ CodingDataResourceAdmissionPreviewV1 = PluginCurrentResourceAdmissionV1
 CodingCurrentDataResourcePreviewV1 = PluginCurrentCompositionPreviewV1
 
 
-@dataclass(frozen=True, slots=True)
-class CodingWorkerCandidateReadEvidenceV1:
-    """Selected candidate identity observed without a Worker-use decision."""
-
-    candidate: WorkerPackageCandidateV1
-    artifact_digest: str
-    native_platform: str
-
-
 @dataclass(slots=True)
 class CodingFencedProductReadOnlyPreviewOwner(
-    FencedProductManifestPreview[CodingWorkerCandidateReadEvidenceV1, CodingWorkerOptInDecisionV1]
+    FencedProductManifestPreview[CodingWorkerOptInDecisionV1]
 ):
     """Hold the existing Product epoch while inspecting exact selected bytes."""
 
     _preview_label = "Coding"
-    _candidate_evidence_type = CodingWorkerCandidateReadEvidenceV1
     _opt_in_journal = CodingWorkerOptInJournal
     _preview_source_catalogs = staticmethod(lambda: _SOURCE_CATALOGS)
 
