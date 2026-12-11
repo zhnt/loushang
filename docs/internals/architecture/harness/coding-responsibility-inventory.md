@@ -265,8 +265,8 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [managed_catalog.py](../../../../src/loushang/coding/hosted/managed/catalog.py) | C02 | 301 | B | C02 托管与受管运行接入 | f59741d1cc8f | 228 | e392695cb5f3 |
 | [managed_local.py](../../../../src/loushang/coding/hosted/managed/local.py) | C02 | 172 | B | C02 托管与受管运行接入 | 92b01ff32c7a | 182 | efdc0c98e6c7 |
 | [managed_process.py](../../../../src/loushang/coding/hosted/managed/process.py) | C02 | 164 | B | C02 托管与受管运行接入 | 5d34ff8a9094 | 196 | 91aa6c3e2851 |
-| [model_reasoning.py](../../../../src/loushang/coding/interaction/reasoning.py) | C06 | 68 | R/M | C06 其余根目录入口与策略 | c6b15f1173ea | 68 | c6b15f1173ea |
-| [model_reasoning_tui.py](../../../../src/loushang/coding/presentation/tui/reasoning.py) | C06 | 59 | R/M | C06 其余根目录入口与策略 | afb1a65f8e2d | 59 | afb1a65f8e2d |
+| [model_reasoning.py](../../../../src/loushang/harness/session/model_selection.py) | C06 | 68 | R/M | C06 其余根目录入口与策略 | c6b15f1173ea | 68 | c6b15f1173ea |
+| [model_reasoning_tui.py](../../../../src/loushang/harnesstui/selection/binding.py) | C06 | 59 | R/M | C06 其余根目录入口与策略 | afb1a65f8e2d | 59 | afb1a65f8e2d |
 | [model_selection.py](../../../../src/loushang/coding/interaction/model_selection.py) | C06 | 67 | R/M | C06 其余根目录入口与策略 | b60f807a5d06 | 67 | b60f807a5d06 |
 | [model_selection_tui.py](../../../../src/loushang/coding/presentation/tui/model_selection.py) | C06 | 90 | R/M | C06 其余根目录入口与策略 | ce44a3b0da1c | 90 | ce44a3b0da1c |
 | [multiagent.py](../../../../src/loushang/coding/session/multiagent.py) | C06 | 504 | R/M | C06 其余根目录入口与策略 | a0763bed7060 | 504 | a0763bed7060 |

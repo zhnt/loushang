@@ -28,6 +28,20 @@ def install() -> SdkModuleImports:
         source_aliases=_SOURCE_ALIASES,
         bootstrap_marker="_coding_import_bootstrap",
         facades={
+            "loushang.coding.interaction.reasoning": SdkModuleFacade.from_owner(
+                "Compatibility imports for the shared Session reasoning operations.",
+                "loushang.harness.session.model_selection",
+                ("effective_reasoning_label", "reasoning_choices", "reasoning_description",
+                 "select_reasoning_level"),
+                exports=("effective_reasoning_label", "reasoning_choices", "reasoning_description",
+                         "select_reasoning_level"),
+            ),
+            "loushang.coding.presentation.tui.reasoning": SdkModuleFacade.from_owner(
+                "Compatibility imports for the shared terminal reasoning selector.",
+                "loushang.harnesstui.selection.binding",
+                ("bind_reasoning_selection", "build_reasoning_selector"),
+                exports=("bind_reasoning_selection", "build_reasoning_selector"),
+            ),
             "loushang.coding.plugin_management_cli": SdkModuleFacade.with_compatibility_imports(
                 "Compatibility exports for Coding Plugin management bindings.",
                 (
