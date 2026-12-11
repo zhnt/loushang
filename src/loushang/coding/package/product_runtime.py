@@ -18,11 +18,6 @@ from loushang.harness.package_product._application_runtime import (
     OrdinaryProductSessionOwner,
     ProductWorkspaceWitness,
     _ProductWorkspaceOpening,
-    bind_fenced_application_opening,
-)
-from loushang.harness.package_product._coding_legacy_snapshot_member import (
-    bind_coding_disposable_product_bootstrap,
-    bind_coding_fresh_product_bootstrap,
 )
 from loushang.harness.package_product._coding_package_layout import (
     _workspace_scope_id as _workspace_scope_id,
@@ -37,7 +32,7 @@ from loushang.harness.package_product._coding_product_state import (
     CodingPackageProductStateOwners as CodingPackageProductStateOwners,
 )
 from loushang.harness.package_product._coding_product_state import (
-    bind_coding_package_management_clients,
+    bind_coding_package_entrypoints,
 )
 from loushang.harness.package_product._coding_product_state import (
     open_coding_package_product_state as open_coding_package_product_state,
@@ -153,42 +148,32 @@ class CodingProductWorkspaceWitnessV1(ProductWorkspaceWitness):
     _product_label = "Coding"
 
 
-_APPLICATION_OPENING = bind_fenced_application_opening(
+(
+    _APPLICATION_OPENING,
+    _FRESH_BOOTSTRAP,
+    open_coding_package_repair_client,
+    open_coding_arch_private_data_backup_client,
+    open_coding_windows_arch_backup_candidate_client,
+    bind_disposable_coding_product_bootstrap,
+) = bind_coding_package_entrypoints(
     source_catalogs=_SOURCE_CATALOGS,
-    state_type=CodingPackageProductStateOwners,
-    open_state=open_coding_package_product_state,
     bind_owner=CodingPosixLocalWheelProductRuntimeOwner,
     bind_application=CodingFencedProductApplicationOwner,
-    workspace_scope=_workspace_scope_id,
-    actor_id="product:coding",
-    desired_policy_revision="coding-product-desired-policy:1",
-)
-open_coding_fenced_product_application_owner = _APPLICATION_OPENING.open_application
-
-_FRESH_BOOTSTRAP = bind_coding_fresh_product_bootstrap(
     settings_paths=lambda workspace: (
         default_global_settings_path(), default_project_settings_path(workspace)
     ),
+    open_settings=lambda workspace, global_path: open_coding_workspace_settings(
+        workspace, global_settings_path=global_path,
+    ),
     policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
     runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
-    source_catalogs=_SOURCE_CATALOGS,
     read_installed_version=lambda: version("loushang"),
     open_application=lambda *args, **kwargs: open_coding_fenced_product_application_owner(
         *args, **kwargs,
     ),
 )
-(
-    open_coding_package_repair_client,
-    open_coding_arch_private_data_backup_client,
-    open_coding_windows_arch_backup_candidate_client,
-) = bind_coding_package_management_clients(_FRESH_BOOTSTRAP)
+open_coding_fenced_product_application_owner = _APPLICATION_OPENING.open_application
 _SNAPSHOT_CUTOVER = _FRESH_BOOTSTRAP.cutover
-bind_disposable_coding_product_bootstrap = bind_coding_disposable_product_bootstrap(
-    _FRESH_BOOTSTRAP,
-    open_settings=lambda workspace, global_path: open_coding_workspace_settings(
-        workspace, global_settings_path=global_path,
-    ),
-)
 
 
 __all__ = [
