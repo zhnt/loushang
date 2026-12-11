@@ -38,6 +38,7 @@ from loushang.harness.package_product._coding_wheel_sources import (
     _PRODUCT_SOURCE_IDENTITY,
     CodingExternalDataWheelCatalog,
 )
+from loushang.harness.package_product._plugin_bootstrap import _PluginBootstrapPolicy
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
@@ -59,7 +60,7 @@ if TYPE_CHECKING:
     from ._coding_posix_private_sdk import CodingArchPrivateDataBackupClientV1
     from ._coding_windows_private_sdk import CodingWindowsArchBackupCandidateClientV1
     from ._legacy_runtime import _FencedRuntime
-    from ._plugin_bootstrap import FreshProductBootstrap, _PluginBootstrapPolicy
+    from ._plugin_bootstrap import FreshProductBootstrap
 
 
 open_coding_product_worker_status_reader = partial(
@@ -187,6 +188,14 @@ class _CodingPackageEntrypoints(NamedTuple, Generic[_SessionManagerT, _RuntimeOw
     disposable: Callable[..., tuple[SettingsManager, Callable[[], None]]]
 
 
+_CODING_BUILTIN_BOOTSTRAP_POLICY = _PluginBootstrapPolicy(
+    product_id="coding",
+    operation_id_prefix="coding-builtin-bootstrap:",
+    enable_id_prefix="coding-builtin-bootstrap-enable:",
+    error_prefix="Coding builtin Product bootstrap",
+    plugin_ids=("coding.base", "coding.lsp.default", "coding.arch.default"),
+)
+
 def bind_coding_package_entrypoints(
     *,
     source_catalogs: FencedProductSourceCatalogs,
@@ -194,7 +203,6 @@ def bind_coding_package_entrypoints(
     bind_application: Callable[[_FencedRuntime, _RuntimeOwnerT], _ApplicationOwnerT],
     settings_paths: Callable[[Path], tuple[Path, Path]],
     open_settings: Callable[[Path, Path], SettingsManager],
-    policy: _PluginBootstrapPolicy,
     runtime_protocol_epoch: int,
     read_installed_version: Callable[[], str],
 ) -> _CodingPackageEntrypoints[_SessionManagerT, _RuntimeOwnerT, _ApplicationOwnerT]:
@@ -216,7 +224,7 @@ def bind_coding_package_entrypoints(
     bootstrap: FreshProductBootstrap[
         CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _SessionManagerT
     ] = bind_coding_fresh_product_bootstrap(
-        settings_paths=settings_paths, policy=policy,
+        settings_paths=settings_paths, policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
         runtime_protocol_epoch=runtime_protocol_epoch, source_catalogs=source_catalogs,
         read_installed_version=read_installed_version, open_application=opening.open_application,
     )

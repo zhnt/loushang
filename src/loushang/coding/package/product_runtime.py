@@ -29,6 +29,9 @@ from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product._coding_product_state import (
+    _CODING_BUILTIN_BOOTSTRAP_POLICY as _CODING_BUILTIN_BOOTSTRAP_POLICY,
+)
+from loushang.harness.package_product._coding_product_state import (
     CodingPackageProductStateOwners as CodingPackageProductStateOwners,
 )
 from loushang.harness.package_product._coding_product_state import (
@@ -42,9 +45,6 @@ from loushang.harness.package_product._coding_wheel_sources import (
 )
 from loushang.harness.package_product._coding_wheel_sources import (
     bind_coding_fenced_source_catalogs,
-)
-from loushang.harness.package_product._plugin_bootstrap import (
-    _PluginBootstrapPolicy,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     CodingApplicationWorkerProductRuntimeFactory as CodingApplicationWorkerProductRuntimeFactory,
@@ -81,14 +81,6 @@ if TYPE_CHECKING:
 CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH = 2
 
 _SOURCE_CATALOGS = bind_coding_fenced_source_catalogs(_INSTALLED_WHEELS)
-
-_CODING_BUILTIN_BOOTSTRAP_POLICY = _PluginBootstrapPolicy(
-    product_id="coding",
-    operation_id_prefix="coding-builtin-bootstrap:",
-    enable_id_prefix="coding-builtin-bootstrap-enable:",
-    error_prefix="Coding builtin Product bootstrap",
-    plugin_ids=("coding.base", "coding.lsp.default", "coding.arch.default"),
-)
 
 _RESUME_EPOCH_DOMAIN = b"loushang.coding.resume-epoch/v1\0"
 
@@ -167,7 +159,6 @@ class CodingProductWorkspaceWitnessV1(ProductWorkspaceWitness):
     open_settings=lambda workspace, global_path: open_coding_workspace_settings(
         workspace, global_settings_path=global_path,
     ),
-    policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
     runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     read_installed_version=lambda: version("loushang"),
 )
