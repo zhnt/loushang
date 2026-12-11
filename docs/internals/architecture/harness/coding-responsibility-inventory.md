@@ -268,7 +268,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [model_reasoning.py](../../../../src/loushang/harness/session/model_selection.py) | C06 | 68 | R/M | C06 其余根目录入口与策略 | c6b15f1173ea | 68 | c6b15f1173ea |
 | [model_reasoning_tui.py](../../../../src/loushang/harnesstui/selection/binding.py) | C06 | 59 | R/M | C06 其余根目录入口与策略 | afb1a65f8e2d | 59 | afb1a65f8e2d |
 | [model_selection.py](../../../../src/loushang/coding/interaction/model_selection.py) | C06 | 67 | R/M | C06 其余根目录入口与策略 | b60f807a5d06 | 67 | b60f807a5d06 |
-| [model_selection_tui.py](../../../../src/loushang/coding/presentation/tui/model_selection.py) | C06 | 90 | R/M | C06 其余根目录入口与策略 | ce44a3b0da1c | 90 | ce44a3b0da1c |
+| [model_selection_tui.py](../../../../src/loushang/harnesstui/selection/binding.py) | C06 | 90 | R/M | C06 其余根目录入口与策略 | ce44a3b0da1c | 90 | ce44a3b0da1c |
 | [multiagent.py](../../../../src/loushang/coding/session/multiagent.py) | C06 | 504 | R/M | C06 其余根目录入口与策略 | a0763bed7060 | 504 | a0763bed7060 |
 | [package_arch_private_cache.py](../../../../src/loushang/harness/resources/packages/plugin_lifecycle/windows_snapshot_io.py) | C08 | 55 | M | C08 插件私有数据生命周期 | 9561cb995b7a | 20 | 0b03cd6d9e3a |
 | [package_builtin_wheel.py](../../../../src/loushang/coding/package/builtin_wheel.py) | C10 | 676 | M | C10 包分发与 Product 管理 | 622f4c2d40a0 | 389 | 29f8ee890599 |

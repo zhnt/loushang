@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import inspect
 import os
 import re
 import subprocess
@@ -823,7 +824,6 @@ def test_shared_playback_support_does_not_own_coding_copy_or_budgets() -> None:
 
 def test_shared_interaction_types_are_not_redefined_in_coding_ui() -> None:
     moved_definitions = {
-        Path('src/loushang/coding/presentation/tui/model_selection.py'): ("class ModelChoice",),
         Path("src/loushang/coding/ui/screen_app.py"): (
             "def _trim_records_to_line_budget",
             "def _record_logical_line_count",
@@ -1090,9 +1090,9 @@ def test_shared_catalog_interactions_do_not_own_coding_policy_or_copy() -> None:
             "src/loushang/coding/ui/screen_surfaces.py",
         )
     )
-    model_adapter = Path('src/loushang/coding/presentation/tui/model_selection.py').read_text(
-        encoding="utf-8"
-    )
+    from loushang.coding.presentation.tui import model_selection
+
+    model_adapter = inspect.getsource(model_selection)
     agent_bindings = "\n".join(
         Path(path).read_text(encoding="utf-8")
         for path in (
@@ -1201,9 +1201,9 @@ def test_shared_model_choice_binding_owns_standard_session_acquisition() -> None
     session_binding = Path("src/loushang/harness/session/model_selection.py").read_text(
         encoding="utf-8"
     )
-    coding = Path('src/loushang/coding/presentation/tui/model_selection.py').read_text(
-        encoding="utf-8"
-    )
+    from loushang.coding.presentation.tui import model_selection
+
+    coding = inspect.getsource(model_selection)
 
     assert "loushang.coding" not in shared
     assert "loushang.coding" not in session_binding
