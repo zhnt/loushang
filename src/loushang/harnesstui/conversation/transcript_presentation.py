@@ -70,6 +70,45 @@ class WelcomePanelFactory(Protocol):
     ) -> Any: ...
 
 
+class _TranscriptLineCopy(Protocol):
+    @property
+    def user_prompt_prefix(self) -> str: ...
+    @property
+    def assistant_prefix(self) -> str: ...
+    @property
+    def error_prefix(self) -> str: ...
+    @property
+    def context_compaction_prefix(self) -> str | None: ...
+    @property
+    def tool_success_prefix(self) -> str: ...
+    @property
+    def tool_error_prefix(self) -> str: ...
+    @property
+    def worked_divider(self) -> str: ...
+
+
+def apply_transcript_line_copy(line: str, record: DisplayRecord, copy: _TranscriptLineCopy) -> str:
+    """Apply product copy to existing neutral transcript markers."""
+    if isinstance(record, UserPromptRecord) and line.startswith("> "):
+        line = copy.user_prompt_prefix + line[2:]
+    elif isinstance(record, AssistantMessageRecord) and line.startswith("* "):
+        line = copy.assistant_prefix + line[2:]
+    elif isinstance(record, ErrorRecord) and line.startswith("! Error: "):
+        line = copy.error_prefix + line[len("! Error: ") :]
+    elif isinstance(record, ContextCompactionRecord) and copy.context_compaction_prefix is not None and line.startswith("* "):
+        line = copy.context_compaction_prefix + line[2:]
+    elif isinstance(record, ToolExecutionRecord):
+        if line.startswith("- Ran "):
+            line = copy.tool_success_prefix + line[len("- Ran ") :]
+        elif line.startswith("! Ran "):
+            line = copy.tool_error_prefix + line[len("! Ran ") :]
+    elif isinstance(record, WorkedDividerRecord) and line.startswith(
+        "- Worked for "
+    ):
+        line = line.replace("-", copy.worked_divider)
+    return line
+
+
 @dataclass(frozen=True, slots=True)
 class ConversationTranscriptCopy:
     """Product-owned glyphs and rails applied to neutral transcript lines."""
@@ -187,24 +226,7 @@ class ProfiledConversationTranscriptPresentation(Generic[ContextT]):
         theme: ThemeResolver | None,
         capabilities: Any | None,
     ) -> str:
-        copy = self.profile.copy
-        if isinstance(record, UserPromptRecord) and line.startswith("> "):
-            line = copy.user_prompt_prefix + line[2:]
-        elif isinstance(record, AssistantMessageRecord) and line.startswith("* "):
-            line = copy.assistant_prefix + line[2:]
-        elif isinstance(record, ErrorRecord) and line.startswith("! Error: "):
-            line = copy.error_prefix + line[len("! Error: ") :]
-        elif isinstance(record, ContextCompactionRecord) and line.startswith("* "):
-            line = copy.context_compaction_prefix + line[2:]
-        elif isinstance(record, ToolExecutionRecord):
-            if line.startswith("- Ran "):
-                line = copy.tool_success_prefix + line[len("- Ran ") :]
-            elif line.startswith("! Ran "):
-                line = copy.tool_error_prefix + line[len("! Ran ") :]
-        elif isinstance(record, WorkedDividerRecord) and line.startswith(
-            "- Worked for "
-        ):
-            line = line.replace("-", copy.worked_divider)
+        line = apply_transcript_line_copy(line, record, self.profile.copy)
         return self.profile.style_line(
             line,
             record,
