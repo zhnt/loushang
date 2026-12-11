@@ -27,8 +27,10 @@ Python 净减 618 行。
 SDK 直接构造和预装服务入口由 Harness Session 提取设置与扩展参数，原
 Package 租约和 Session 清理顺序复用。已有定向回归 11 项通过。Windows
 私有数据命令在 Harness Package CLI 解析布局和运行时版本后直接打开原
-备份 SDK，本地模拟分派 5 项通过。最新生产版本的 Linux 代表性路线和
-原生平台仍待收取，P1–P4 完成条件与 10,000 行口径继续适用。
+备份 SDK，本地模拟分派 5 项通过。该版本的 Linux 代表性路线 214 项通过、
+8 项跳过，覆盖 Worker 查询与跨进程恢复、Resume 首输入、Hosted Goal/Method、
+Plugin 终端命令及 Work 证据。此结果未覆盖全部原生平台，P1–P4 完成条件
+与 10,000 行口径继续适用。
 [最新生产版本 Quality](https://github.com/zhnt/loushang/actions/runs/48706342454)
 
 ## Plugin lifecycle 与 Worker 兼容转发文件退出
