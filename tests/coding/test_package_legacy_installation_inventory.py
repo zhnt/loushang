@@ -224,8 +224,8 @@ def test_prompt_acceptance_binds_type_and_reopens_without_original_source(
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
     monkeypatch.setattr(
-        "loushang.coding.cli.package_cutover.resolve_coding_plugin_lifecycle_state_layout",
-        lambda _workspace: lifecycle,
+        "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+        lambda _workspace, **_options: lifecycle,
     )
     monkeypatch.setattr(
         "loushang.coding.package.product_runtime.version", lambda _package: "2.0.0"
@@ -1328,8 +1328,8 @@ def test_inventory_reads_one_verified_first_b_snapshot_after_old_roots_change(
                 {**review.to_dict(), "legacyBindingDigest": "invalid"}
             )
         monkeypatch.setattr(
-            "loushang.coding.cli.package_cutover.resolve_coding_plugin_lifecycle_state_layout",
-            lambda _workspace: lifecycle,
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+            lambda _workspace, **_options: lifecycle,
         )
         assert (
             cutover_main(
