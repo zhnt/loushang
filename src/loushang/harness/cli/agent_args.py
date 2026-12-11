@@ -357,12 +357,12 @@ class AgentCliArgumentParser:
             unknown_flags=unknown,
             extension_flag_values=project_extension_flag_values(namespace, registered),
         )
-        _, product = partition_argument_values(namespace, self.profile.root_arguments)
+        _, product = partition_argument_values(
+            namespace, (*self.profile.root_arguments, *self.private_options),
+        )
         if "capability" in product:
             del product["capability"]
             product["capability_modes"] = tuple(namespace.capability)
-        if hasattr(namespace, "agent_invocation_profile"):
-            product["agent_invocation_profile"] = namespace.agent_invocation_profile
         return make_args(**standard, **product)
 
 
