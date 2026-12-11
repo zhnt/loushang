@@ -383,14 +383,13 @@ for module in sys.modules:
 
 
 def test_feature_local_coding_tui_owners_do_not_depend_on_coding_ui() -> None:
-    modules = tuple(
-        Path("src", *module.split(".")).with_suffix(".py")
-        for module in CODING_TUI_FEATURE_OWNERS
-    )
+    from importlib import import_module
+
+    modules = tuple(import_module(module) for module in CODING_TUI_FEATURE_OWNERS)
     offenders = [
-        f"{path}:{target}"
-        for path in modules
-        for target in _absolute_import_targets(path)
+        f"{module.__name__}:{target}"
+        for module in modules
+        for target in _absolute_import_targets_from_source(inspect.getsource(module), module.__name__)
         if target.startswith("loushang.coding.ui")
     ]
     assert offenders == []
@@ -1587,7 +1586,11 @@ def _run_python_import_boundary_check(script: str) -> subprocess.CompletedProces
 
 
 def _absolute_import_targets(path: Path) -> tuple[str, ...]:
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    return _absolute_import_targets_from_source(path.read_text(encoding="utf-8"), str(path))
+
+
+def _absolute_import_targets_from_source(source: str, filename: str) -> tuple[str, ...]:
+    tree = ast.parse(source, filename=filename)
     targets: list[str] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
