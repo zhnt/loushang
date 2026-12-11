@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.language_server import (
-    create_document_outline_tool_definition,
+    create_document_outline_tool_definition as _create_document_outline_tool_definition,
 )
 from loushang.harness.tools.workspace.language_server import (
     create_inspect_symbol_tool_definition as _create_inspect_symbol_tool_definition,
@@ -28,6 +28,13 @@ def create_inspect_symbol_tool_definition(
 ) -> ToolDefinition:
     """Create the bounded semantic-query tool over an injected binding."""
     return _create_inspect_symbol_tool_definition(runtime, workspace_label="Coding workspace")
+
+
+def create_document_outline_tool_definition(
+    runtime: InspectSymbolRuntime,
+) -> ToolDefinition:
+    """Create the bounded, hierarchy-preserving document outline tool."""
+    return _create_document_outline_tool_definition(runtime)
 
 
 __all__ = [
