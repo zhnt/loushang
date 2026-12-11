@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import sys
 from datetime import UTC, datetime
+from functools import partial
 
 import pytest
 from loushang.coding.resume.activation_attempt_v2 import (
@@ -17,22 +18,23 @@ from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
-from loushang.coding.resume import embedded
 from loushang.coding.resume.activation_plan import build_session_activation_plan
-from loushang.coding.resume.embedded import (
-    EmbeddedResumeApprovalInteraction,
-    EmbeddedResumeInputCoordinator,
-)
+from loushang.coding.resume.first_input import prepare_first_input
 from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval import DenyApprovalResolver, InteractiveApprovalResolver
 from loushang.harness.config.agent import ControlConfig, SettingsManager
+from loushang.harness.session.approval_interaction import (
+    _RootResumeApprovalPresentation,
+)
 from loushang.harness.tools.workspace.factory import workspace_tool_runtime_settings
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationCoordinator,
 )
+from loushang.harnesstui.conversation.agent_binding import (
+    agent_image_parts_from_prompt_attachments,
+)
 from loushang.harnesstui.conversation.attachments import PromptImageAttachment
-from loushang.harnesstui.conversation.control import ConversationTextAction
 
 pytestmark = pytest.mark.skipif(
     sys.platform != "linux", reason="Linux owned Resume Root"
@@ -47,7 +49,7 @@ def test_embedded_permission_default_also_applies_to_current_root(tmp_path):
     settings.set_permission_profile("cautious", scope="project")
     settings.set_permission_profile("standard", scope="session")
     approval = InteractiveApprovalResolver(fallback=DenyApprovalResolver())
-    interaction = EmbeddedResumeApprovalInteraction(approval, settings)
+    interaction = _RootResumeApprovalPresentation(approval, settings)
     assert asyncio.run(interaction.apply_permission_action("set-profile:user:full_access"))
     assert interaction.permission_profile_snapshot().effective_profile.profile_id == "full_access"
     assert SettingsManager(global_settings_path=tmp_path / "user.json").get_permission_profile_id() == "full_access"
@@ -175,12 +177,12 @@ def test_embedded_coordinator_prepares_exact_v2_input_from_current_root(
             root, "prepare_resume_continuation", prepare_continuation
         )
         monkeypatch.setitem(
-            embedded.prepare_first_input.keywords,
+            prepare_first_input.keywords,
             "with_plugins",
             lambda *_args, **kwargs: plugin_settlements.append(kwargs),
         )
 
-        interaction = EmbeddedResumeApprovalInteraction(approval, settings)
+        interaction = _RootResumeApprovalPresentation(approval, settings)
 
         approval_prompts = []
 
@@ -189,16 +191,6 @@ def test_embedded_coordinator_prepares_exact_v2_input_from_current_root(
 
         presentation = interaction.bind_presenter(confirm)
         ids = iter(("a", "b", "c"))
-        coordinator = EmbeddedResumeInputCoordinator(
-            runtime=root,
-            services=services,
-            policy_evaluator=policy,
-            no_tools=no_tools,
-            worker_candidate_plugin_id=worker_plugin_id,
-            thinking_level="high",
-            now=lambda: datetime(2026, 10, 13, tzinfo=UTC),
-            id_factory=lambda: next(ids),
-        )
         attachments = (
             PromptImageAttachment(
                 bytes=b"png bytes", mime_type="image/png", path=None,
@@ -207,11 +199,26 @@ def test_embedded_coordinator_prepares_exact_v2_input_from_current_root(
         ) if history_kind == "legacy" else ()
         try:
             with root.resume_history_view_scope(path, history):
-                result = await coordinator.prepare_input(
-                    session_file=path,
+                result = await root._prepare_embedded_first_input(
+                    read_plan=partial(root.prepare_configured_resume_plan, history),
+                    settings_manager=lambda: services.settings_manager,
                     history=history,
-                    action=ConversationTextAction("continue", attachments=attachments),
-                    observe_input_identity=lambda _query: None,
+                    worker_candidate_plugin_id=worker_plugin_id,
+                    id_factory=lambda: next(ids),
+                    clock=lambda: 1_000,
+                    now=lambda: datetime(2026, 10, 13, tzinfo=UTC),
+                    prepare_first_input=prepare_first_input,
+                    read_images=partial(agent_image_parts_from_prompt_attachments, attachments),
+                    continuation_options={
+                        "session_file": path,
+                        "text": "continue",
+                        "services": services,
+                        "model": None,
+                        "thinking_level": "high",
+                        "no_tools": no_tools,
+                        "tool_policy_evaluator": policy,
+                        "observe_input_identity": lambda _query: None,
+                    },
                 )
             assert result == "prepared"
             attempt = captured["attempt"]
@@ -264,28 +271,6 @@ def test_embedded_coordinator_prepares_exact_v2_input_from_current_root(
             approval.dispose()
 
     asyncio.run(scenario())
-
-
-def test_embedded_coordinator_accepts_worker_with_native_c5_adapter(tmp_path):
-    settings = SettingsManager(
-        global_settings_path=tmp_path / "user.json",
-        project_settings_path=tmp_path / "project.json",
-    )
-    services = bootstrap.create_services(settings_manager=settings)
-    selection = CodingFencedProductApplicationSelection(worker_candidates=True)
-    root = AgentSessionRuntime(
-        session_dir=tmp_path / "sessions",
-        session_factory=lambda *_args, **_kwargs: None,
-        owned_transcripts=True,
-        product_owner_selection=selection,
-    )
-    coordinator = EmbeddedResumeInputCoordinator(
-        runtime=root,
-        services=services,
-        policy_evaluator=workspace_tool_runtime_settings(settings).policy_engine,
-        worker_candidate_plugin_id="worker.example",
-    )
-    assert coordinator.worker_candidate_plugin_id == "worker.example"
 
 
 @pytest.mark.parametrize("state", ["current", "no_selection", "stale_product", "stale_subject"])

@@ -221,7 +221,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [domain/__init__.py](../../../../src/loushang/coding/domain/__init__.py) | C25 | 23 | R/K | C25 Method Domain 与兼容入口 | a8392e2f5beb | 23 | a8392e2f5beb |
 | [domain/app.py](../../../../src/loushang/coding/domain/app.py) | C25 | 45 | R/K | C25 Method Domain 与兼容入口 | 2c0beb794397 | 45 | 2c0beb794397 |
 | `domain/work.py` | C25 | 4 | C | 旧导入已退出，产品 Work 绑定见 [Coding Work Profile](../../../../src/loushang/coding/adapters/harnesswork.py) | 8bd57b6f20b2 | 4 | 8bd57b6f20b2 |
-| [embedded_resume.py](../../../../src/loushang/coding/resume/embedded.py) | C03 | 390 | M | C03 Resume 与 SessionManager | cc89c231ae8e | 390 | cc89c231ae8e |
+| [embedded_resume.py](../../../../src/loushang/harness/session/agent_product_runtime.py) | C03 | 390 | M | C03 Resume 与 SessionManager | cc89c231ae8e | 390 | cc89c231ae8e |
 | [extension_author.py](../../../../src/loushang/coding/authoring/extension.py) | C05 | 366 | V | C05 显式 canary 与作者验证入口 | cee4f5980761 | 366 | cee4f5980761 |
 | [hosted_application.py](../../../../src/loushang/coding/hosted/application.py) | C02 | 932 | B | C02 托管与受管运行接入 | 391f0fc90f4b | 762 | d79e15a8de58 |
 | [hosted_bootstrap.py](../../../../src/loushang/coding/hosted/bootstrap.py) | C02 | 316 | B | C02 托管与受管运行接入 | 20d1a3e2578e | 313 | 3d00de7b8a94 |

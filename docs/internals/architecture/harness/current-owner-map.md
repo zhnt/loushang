@@ -6062,7 +6062,7 @@ carries the first input from current epoch and effect-owner selection through
 input identity assignment, Writer admission and the existing continuation.
 It supplies the same attempt-shape guard to live admission and effect
 settlement in both
-[Embedded](../../../../src/loushang/coding/resume/embedded.py) and
+[Embedded](../../../../src/loushang/harness/session/agent_product_runtime.py) and
 [Hosted](../../../../src/loushang/coding/hosted/resume.py).
 The existing Writer admission now negotiates participants before the fixed
 continuation opens the transcript or prepares the Session. Coding retains
