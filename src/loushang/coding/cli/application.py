@@ -117,7 +117,6 @@ from loushang.harness.cli.agent_host import (
     run_agent_cli_entry,
 )
 from loushang.harness.cli.application import (
-    bind_agent_cli_pre_runtime_operations,
     bind_cli_argument_preflight,
     build_agent_cli_runtime,
     run_agent_cli_continuity_bootstrap,
@@ -353,7 +352,6 @@ _reject_removed_legacy_resource_input, _parse_application_args = bind_cli_argume
 
 
 _CODING_FENCED_CLI_ROUTES = bind_coding_fenced_package_cli_routes(product_bootstrap=_FRESH_BOOTSTRAP)
-_run_coding_pre_runtime_operation = bind_agent_cli_pre_runtime_operations(_CODING_FENCED_CLI_ROUTES)
 
 
 _prepare_coding_host_input = partial(

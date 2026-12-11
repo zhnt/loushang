@@ -8,7 +8,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from loushang.ai.model import Capabilities, Model
-from loushang.coding.cli.__main__ import _run_coding_pre_runtime_operation, run_cli
+from loushang.coding.cli.__main__ import run_cli
+from loushang.coding.cli.application import _CODING_FENCED_CLI_ROUTES
 from loushang.coding.cli.args import parse_args
 from loushang.coding.cli.lsp import run_coding_lsp_command
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
@@ -19,6 +20,7 @@ from loushang.coding.lsp import (
 )
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.cli import AgentCliStatePreparationContext
+from loushang.harness.cli.application import bind_agent_cli_pre_runtime_operations
 
 
 def _model() -> Model:
@@ -204,7 +206,7 @@ def test_generic_cli_capability_override_activates_coding_lsp() -> None:
     )
 
     result = asyncio.run(
-        _run_coding_pre_runtime_operation(
+        bind_agent_cli_pre_runtime_operations(_CODING_FENCED_CLI_ROUTES)(
             context,
             workflow_runner=SimpleNamespace(),
         )
