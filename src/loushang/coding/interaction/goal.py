@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib as hashlib
 from collections.abc import Iterable, Mapping, Sequence
+from functools import partial
 from typing import cast
 
 from loushang.harnesstui.surface.factory import CommandResultSurface
@@ -88,12 +89,8 @@ class _SessionCommands(_ForegroundGoalCommands):
         return InteractiveGoal.attach(session=self.session)
 
 
-def parse_task(args):
-    return parse_foreground_goal_task(args, help_text=HELP)
-
-
-async def execute_goal_command(session, text):
-    return await execute_foreground_goal_command(session, text, create_commands=_SessionCommands)
+parse_task = partial(parse_foreground_goal_task, help_text=HELP)
+execute_goal_command = partial(execute_foreground_goal_command, create_commands=_SessionCommands)
 
 
 class GoalControlSurface(CommandResultSurface):
