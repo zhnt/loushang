@@ -11238,7 +11238,7 @@ input handoff, the original Writer verifies the committed attempt and input,
 then checks the displayed file, Session, leaf, ancestry and lookup identity.
 The projection runs inside the same synchronous operation scope. Coding still
 supplies the Product history and lookup types and the terminal presentation.
-[Native TUI product binding](../../../../src/loushang/coding/interaction/resume_history.py)
+[Native history regression](../../../../tests/coding/test_ui_resume_history.py)
 [Transcript proof](../../../../src/loushang/harness/transcript/_resume_continuation.py)
 
 The baseline and candidate each passed 33 focused Linux tests covering
@@ -12125,7 +12125,7 @@ a recovery boundary. Coding supplies its nominal history and input types,
 Resume preparer, presentation Profile, and live action host.
 [Shared history action host](../../../../src/loushang/harnesstui/conversation/agent_application.py)
 [Original Writer contract](../../../../src/loushang/harness/session/_resume_continuation.py)
-[Coding history screen entry](../../../../src/loushang/coding/interaction/resume_history.py)
+[Coding history screen regression](../../../../tests/coding/test_ui_resume_history.py)
 
 The same 11 non-live Linux cases passed at the baseline and at the final
 source. They cover read-only tail, the first durable input and its model

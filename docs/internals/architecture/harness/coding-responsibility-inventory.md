@@ -237,7 +237,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [hosted_session.py](../../../../src/loushang/coding/hosted/session.py) | C02 | 598 | B | A217共用完整审批展示/撤回；保原map接入与reply/close政策 | 24f236328066 | 702 | 436bccc12c7a |
 | [interaction/__init__.py](../../../../src/loushang/coding/interaction/__init__.py) | C18 | 1 | K/M | C18 交互命令与预热 | b9cd83b1e2d9 | 1 | b9cd83b1e2d9 |
 | [interaction/goal.py](../../../../src/loushang/coding/interaction/goal.py) | C18 | 287 | K/M | F07：公共观察/控制；保留命令语义 | c780d0713b77 | 287 | c780d0713b77 |
-| [interaction/resume_history.py](../../../../src/loushang/coding/interaction/resume_history.py) | C18 | 335 | K/M | C18 交互命令与预热 | e454b90d7f61 | 335 | e454b90d7f61 |
+| [interaction/resume_history.py](../../../../tests/coding/test_ui_resume_history.py) | C18 | 335 | K/M | C18 交互命令与预热 | e454b90d7f61 | 335 | e454b90d7f61 |
 | [interaction/sdk_warmup.py](../../../../src/loushang/harnesstui/conversation/agent_application.py) | C18 | 184 | K/M | C18 交互命令与预热 | d2b83176982e | 101 | aaad677cc3c5 |
 | [interaction/settings_profile.py](../../../../src/loushang/coding/interaction/settings_profile.py) | C18 | 67 | K | C18 交互命令与预热 | 2ec5e1e25f9b | 67 | 2ec5e1e25f9b |
 | [lsp/__init__.py](../../../../src/loushang/coding/lsp/__init__.py) | C13 | 119 | K/M | C13 LSP Capability | e3447984912e | 119 | e3447984912e |
