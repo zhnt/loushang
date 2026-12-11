@@ -40,8 +40,8 @@ from loushang.harnesswork.integrations.verification import (
 
 from ._goal_calculator import put, read
 from ._goal_planning_shared import BatchPlanningPolicy, PlanningToolPolicy
+from ._goal_proposal import _DECODER, Action, ProposalRejected
 from ._goal_proposal import LIMITS as DEFAULT_LIMITS
-from ._goal_proposal import Action, ProposalRejected, _strings, parse_proposal
 from ._goal_repository_review import REPOSITORY_REVIEW
 from ._goal_repository_task import REPOSITORY_REQUIREMENT_IDS as REQUIREMENTS
 from ._goal_repository_task import RepositoryTask, require_repository_closeout_budget
@@ -109,7 +109,7 @@ def validate_check_result(result, check):
 class RepositoryAction(Action):
     @classmethod
     def parse(cls, name, targets):
-        selected = _strings(targets)
+        selected = _DECODER.strings(targets)
         if not isinstance(name, str) or name not in EVIDENCE:
             raise ProposalRejected("unknown repository action")
         scope = _ACTION_SCOPES.get(name, _NO_SCOPE)
@@ -121,7 +121,7 @@ class RepositoryAction(Action):
 
 
 parse_repository_proposal = partial(
-    parse_proposal,
+    _DECODER.decode,
     action_type=RepositoryAction,
     requirement_ids=REQUIREMENTS,
     expected_evidence=EVIDENCE,
