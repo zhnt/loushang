@@ -19,8 +19,6 @@ NAMES = {
     'loushang.coding.package_builtin_wheel': 'loushang.coding.package.builtin_wheel',
     'loushang.coding.package_product_preview': 'loushang.coding.package.product_preview',
     'loushang.coding.package_product_runtime': 'loushang.coding.package.product_runtime',
-    'loushang.coding.package_product_worker_ordinary_error': 'loushang.coding.package.product_worker_ordinary_error',
-    'loushang.coding.package_product_worker_query_consumer': 'loushang.coding.package.product_worker_query_consumer',
     'loushang.coding.package_product_worker_session_composition': 'loushang.coding.package.product_worker_session_composition',
     'loushang.coding.resource_runtime': 'loushang.coding.resources.runtime',
     'loushang.coding.session_manager': 'loushang.coding.session.manager',
