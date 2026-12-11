@@ -124,7 +124,6 @@ from loushang.harness.cli.application import (
     bind_agent_cli_pre_runtime_operations,
     bind_cli_argument_preflight,
     build_agent_cli_runtime,
-    prepare_fenced_agent_cli_state,
     run_agent_cli_continuity_bootstrap,
     run_standalone_plugin_management,
 )
@@ -306,11 +305,9 @@ async def run_cli(
         AgentCliApplicationBinding[CliArgs].standard,
         parse_args=_parse_application_args,
         launch_plan=_cli_launch_plan,
-        state_ports=prepare_fenced_agent_cli_state(
-            build_services=build_default_services, build_registry=build_builtin_tool_registry,
-            package_routes=_CODING_FENCED_CLI_ROUTES, workflow_runner=workflow_runner,
-            product_catalog_operation=lambda args: args.method_listing.requested,
-        ),
+        build_services=build_default_services, build_registry=build_builtin_tool_registry,
+        package_routes=_CODING_FENCED_CLI_ROUTES, workflow_runner=workflow_runner,
+        product_catalog_operation=lambda args: args.method_listing.requested,
         runtime_builder=runtime_builder,
         format_help=_help_text,
         package_version=lambda: distribution_version("loushang"),

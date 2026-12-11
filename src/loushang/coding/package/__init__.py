@@ -5,12 +5,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from loushang.harness.session.product_composition_assembly import (
-        OrdinaryWorkerSessionPreparation,
-    )
-
     from .product_worker_session_composition import (
         CodingProductWorkerOrdinarySessionBinding,
+        OrdinaryWorkerSessionPreparation,
     )
 
 

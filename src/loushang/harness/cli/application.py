@@ -623,25 +623,6 @@ def bind_agent_cli_pre_runtime_operations(
     )
 
 
-def prepare_fenced_agent_cli_state(
-    *, build_services: Callable[[Path], object], build_registry: Callable[..., object],
-    package_routes: FencedPackageCliRoutes[_FencedCliLayoutT], workflow_runner: WorkflowCliRunner,
-    product_catalog_operation: Callable[[_FencedAgentArgsT], bool],
-) -> AgentCliStatePreparationPorts[_FencedAgentArgsT]:
-    """Bind standard CLI startup and Package operations around one management owner."""
-    management = package_routes.management
-    return AgentCliStatePreparationPorts[_FencedAgentArgsT].standard(
-        build_services=build_services,
-        product_catalog_operation=product_catalog_operation,
-        pre_runtime_operation=partial(
-            bind_agent_cli_pre_runtime_operations(package_routes), workflow_runner=workflow_runner,
-        ),
-        build_registry=build_registry,
-        build_plugin_management=partial(management.bind, read_only=False),
-        build_plugin_management_read=partial(management.bind, read_only=True),
-    )
-
-
 def prepare_agent_cli_registry(
     services: object,
     runtime_settings: WorkspaceToolRuntimeSettings,
@@ -983,37 +964,52 @@ class AgentCliApplicationBinding(Generic[AgentArgsT]):
 
     @classmethod
     def standard(
-        cls,
+        cls: type[AgentCliApplicationBinding[_FencedAgentArgsT]],
         *,
         parse_args: Callable[
             [Sequence[str], TextIO, Mapping[str, object] | None, bool],
-            CliParseResult[AgentArgsT],
+            CliParseResult[_FencedAgentArgsT],
         ],
-        launch_plan: Callable[[AgentArgsT], CliLaunchPlan],
-        state_ports: AgentCliStatePreparationPorts[AgentArgsT],
+        launch_plan: Callable[[_FencedAgentArgsT], CliLaunchPlan],
+        build_services: Callable[[Path], object],
+        build_registry: Callable[..., object],
+        package_routes: FencedPackageCliRoutes[_FencedCliLayoutT],
+        workflow_runner: WorkflowCliRunner,
+        product_catalog_operation: Callable[[_FencedAgentArgsT], bool],
         runtime_builder: Callable[..., object],
         format_help: Callable[[Mapping[str, object]], str],
         package_version: Callable[[], str],
         runtime_identity: Callable[[Path], Mapping[str, object]],
         format_runtime_identity: Callable[[Mapping[str, object]], str],
         validated_operation: Callable[
-            [CliBootstrapContext[AgentArgsT]], CliMaybeAsync[int | None]
+            [CliBootstrapContext[_FencedAgentArgsT]], CliMaybeAsync[int | None]
         ],
         source_resolver: ProblemSourceResolver,
         discover_methods: Callable[[Path], Sequence[VisibleMethodT]],
         compile_method: Callable[[VisibleMethodT], object],
         run_host: Callable[
-            [CliSessionContext[AgentArgsT, AgentCliApplicationState[AgentArgsT], object, object]],
+            [CliSessionContext[_FencedAgentArgsT, AgentCliApplicationState[_FencedAgentArgsT], object, object]],
             CliMaybeAsync[int],
         ],
         host_lifecycle: ProductHostLifecycle,
         services: object | None,
         pre_session_bootstrap: Callable[
-            [CliRuntimeContext[AgentArgsT, AgentCliApplicationState[AgentArgsT], object]],
+            [CliRuntimeContext[_FencedAgentArgsT, AgentCliApplicationState[_FencedAgentArgsT], object]],
             CliMaybeAsync[CliPhaseResult[object] | None],
         ],
-    ) -> AgentCliApplicationBinding[AgentArgsT]:
+    ) -> AgentCliApplicationBinding[_FencedAgentArgsT]:
         """Bind startup observation, standard Session operations and runtime disposal."""
+        management = package_routes.management
+        state_ports = AgentCliStatePreparationPorts[_FencedAgentArgsT].standard(
+            build_services=build_services,
+            product_catalog_operation=product_catalog_operation,
+            pre_runtime_operation=partial(
+                bind_agent_cli_pre_runtime_operations(package_routes), workflow_runner=workflow_runner,
+            ),
+            build_registry=build_registry,
+            build_plugin_management=partial(management.bind, read_only=False),
+            build_plugin_management_read=partial(management.bind, read_only=True),
+        )
         return cls(
             parse_args=parse_args,
             launch_plan=launch_plan,

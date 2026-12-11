@@ -27,6 +27,9 @@ from loushang.harness.session.composition_evidence import (
     CODING_COMPOSITION_STARTUP_TYPE,
 )
 from loushang.harness.session.product_composition_assembly import (
+    OrdinaryWorkerSessionPreparation as OrdinaryWorkerSessionPreparation,
+)
+from loushang.harness.session.product_composition_assembly import (
     _WorkerOrdinarySessionBindingMethods,
 )
 
