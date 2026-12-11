@@ -11937,7 +11937,7 @@ settlement and base history publication expose thin, callable operations
 over the existing Harness owners. The name scan alone does not remove
 the compatibility obligation. It gives no evidence that the Harness
 execution bodies are duplicated in Coding.
-[Compatibility name table](../../../../src/loushang/coding/package/_legacy_names.py)
+[Compatibility name table](../../../../src/loushang/coding/_compat/root_names.py)
 [Reserved settlement](../../../../src/loushang/harness/package_product/_windows_worker_recovery.py)
 [Windows base history owner](../../../../src/loushang/harness/package_product/_windows_worker_history.py)
 
