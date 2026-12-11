@@ -183,10 +183,6 @@ MOVED_CODING_UI_PRODUCT_MODULES: dict[str, tuple[str, ...]] = {
 }
 
 RETIRED_CODING_UI_MODULES = {
-    "loushang.coding.domain.work": ("loushang.coding.adapters.harnesswork",),
-    "loushang.coding.interaction.reasoning": ("loushang.harness.session.model_selection",),
-    "loushang.coding.presentation.tui.model_selection": ("loushang.harnesstui.selection.binding",),
-    "loushang.coding.presentation.tui.reasoning": ("loushang.harnesstui.selection.binding",),
     **RETIRED_CODING_UI_COMPATIBILITY_MODULES,
     **MOVED_CODING_UI_PRODUCT_MODULES,
 }
