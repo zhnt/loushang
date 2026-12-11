@@ -13,7 +13,14 @@ from types import SimpleNamespace
 
 import pytest
 
-KINDS = ("native_approval", "opt_in", "receipt", "supervisor", "activation_state")
+OWNERS = {
+    "native_approval": "loushang.harness.package_product._coding_worker_windows_native_approval_journal",
+    "opt_in": "loushang.harness.worker.history._windows_record_journals",
+    "receipt": "loushang.harness.worker.history._windows_record_journals",
+    "supervisor": "loushang.harness.package_product._coding_windows_worker_supervisor_journal",
+    "activation_state": "loushang.harness.package_product._coding_windows_worker_activation_state_journal",
+}
+KINDS = tuple(OWNERS)
 CLASSES = (
     "CodingWindowsWorkerNativeApprovalJournal",
     "CodingWindowsWorkerOptInJournal",
@@ -63,9 +70,7 @@ FIXTURE = Path(__file__).with_name("fixtures") / "worker_windows_journal_io_v1.j
 
 
 def observe(kind, case, root, monkeypatch):
-    module = importlib.import_module(
-        f"loushang.coding.package_product_worker_windows_{kind}_journal"
-    )
+    module = importlib.import_module(OWNERS[kind])
     # The new shared adapter is patched at its actual native boundary too.
     # Original fixtures are generated before that module exists.
     native_name = "loushang.harness.resources.packages._windows_journal_file"
