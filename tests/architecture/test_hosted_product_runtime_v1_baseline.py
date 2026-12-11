@@ -827,7 +827,6 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         Path("src/loushang/coding/cli/hosted.py"),
         Path("src/loushang/coding/cli/hosted_client.py"),
         Path("src/loushang/coding/cli/mux.py"),
-        Path("src/loushang/coding/cli/mux_service.py"),
         Path('src/loushang/coding/hosted/bootstrap.py'),
         Path('src/loushang/coding/hosted/foreground.py'),
         Path('src/loushang/coding/hosted/local.py'),

@@ -16,11 +16,35 @@ from loushang.apphost.integrations._foreground_client_control import (
     build_local_mux_parser,
     run_local_mux_entry,
 )
+from loushang.apphost.integrations._foreground_launch import (
+    run_installed_local_mux_service,
+)
 from loushang.apphost.integrations._foreground_process import (
     run_local_mux_process as _execute,  # noqa: F401 (installed evidence route)
 )
 
-from . import mux_service
+
+def _load_service_control():
+    from loushang.coding.hosted.managed.service import (
+        ServiceControlError,
+        control_managed_service,
+    )
+
+    return control_managed_service, ServiceControlError
+
+
+def _stream_service_logs(**streams):
+    from .lmux_command import ManagedMuxCommand
+
+    return ManagedMuxCommand.run_local_service_logs(**streams)
+
+
+_run_service = partial(
+    run_installed_local_mux_service,
+    command_name="loushang-mux",
+    load_control=_load_service_control,
+    stream_logs=_stream_service_logs,
+)
 
 
 def _load_mux_presentation() -> _LocalMuxPresentation[HostedMuxShellV1]:
@@ -57,7 +81,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         argv,
         build_parser=_parser,
         product_id="coding",
-        run_service=mux_service.run_command,
+        run_service=_run_service,
         prepare_foreground=_prepare_foreground,
         load_presentation=_load_mux_presentation,
     )
