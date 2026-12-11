@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Generic, Literal, Self, TypeVar
+from typing import Generic, Literal, Protocol, Self, TypeVar
 
 from loushang.foundation.json import JSONValue
 from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
@@ -94,14 +94,22 @@ from loushang.harness.transcript._resume_records import (
 )
 from loushang.harness.transcript.types import AgentTranscriptRecord
 
-if TYPE_CHECKING:
-    from loushang.harness.session.composition_evidence import (
-        CompositionStartupEvidence,
-        _FingerprintedComposition,
-    )
+_CompositionT = TypeVar("_CompositionT")
 
 
-_CompositionT = TypeVar("_CompositionT", bound="_FingerprintedComposition")
+class _WriterCompositionEvidence(Protocol[_CompositionT]):
+    """Session evidence operations borrowed by the transcript Writer."""
+
+    def fork_header(self, metadata: Mapping[str, object]) -> dict[str, JSONValue] | None: ...
+
+    def bind_choice(
+        self, writer: _ResumeContinuationTranscript, plan: _CompositionT, *,
+        build_header: Callable[[_CompositionT], dict[str, JSONValue]],
+    ) -> _CompositionT: ...
+
+    def mark_prepared(self, writer: _ResumeContinuationTranscript) -> None: ...
+
+    def require_input_ready(self, writer: _ResumeContinuationTranscript, message: object) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,7 +169,7 @@ class _CodingResumeTranscript(
     _resume_label = "Coding Resume"
     _resume_writer_capabilities = CODING_RESUME_WRITER_CAPABILITIES
 
-    _composition_startup: CompositionStartupEvidence
+    _composition_startup: _WriterCompositionEvidence[_CompositionT]
     _resolve_new_composition: Callable[[str], _CompositionT]
     _build_composition_header: Callable[[_CompositionT], dict[str, JSONValue]]
 
