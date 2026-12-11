@@ -72,6 +72,7 @@ prepare_coding_fenced_capabilities: Callable[
     _CAPABILITY_WORKSPACE.prepare_store,
     base_type=CodingBaseProductCompilation,
     prepare_state_root=prepare_coding_product_approval_state_root,
+    policy_revision=_CAPABILITY_WORKSPACE.default_policy_revision,
     revisions=_SELECTED_REVISIONS,
     resource_policy=_EXTERNAL_DATA_RESOURCES,
     missing_trust=_MISSING_SOURCE_TRUST,

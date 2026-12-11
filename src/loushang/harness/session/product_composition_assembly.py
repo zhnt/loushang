@@ -3844,6 +3844,7 @@ class CapabilityWorkspacePlanPolicy(
         session_id: str,
         clock: Callable[[], int],
         resume_parents: _PlanParentsT | None = None,
+        policy_revision: str,
         revisions: ProductSelectedRevisions,
         resource_policy: ProductDataResourcePolicy[Any],
         missing_trust: str,
@@ -3863,7 +3864,7 @@ class CapabilityWorkspacePlanPolicy(
             raise ValueError(f"{label}{capability} Session id is invalid")
         ordered_ids = self._configured_capability_ids(configurations, published=False)
         if base_compilation is None and (
-            not isinstance(self.default_policy_revision, str) or not self.default_policy_revision
+            not isinstance(policy_revision, str) or not policy_revision
         ):
             raise ValueError(f"{label} Capability policy revision is invalid")
         self.read_clock(clock)
@@ -3886,7 +3887,7 @@ class CapabilityWorkspacePlanPolicy(
                     if base_compilation is not None else ()
                 ),
                 product_id=self.product_id, product_label=self.product_label,
-                policy_revision=self.default_policy_revision, configured_plugin_ids=configurations,
+                policy_revision=policy_revision, configured_plugin_ids=configurations,
                 configure_capability=lambda plugin_id: configurations[plugin_id].to_dict(),
                 allowed_authority_ceiling=self.allowed_authority_ceiling,
                 make_tool_authority=self.make_tool_authority, base_plugin_id=self.base_plugin_id,

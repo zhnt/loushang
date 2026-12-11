@@ -970,12 +970,13 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
     if abandoned_phase == "cli_retryable":
         from loushang.coding.cli import package_repair
 
-        monkeypatch.setattr(package_repair, "version", lambda _name: "2.0.0")
+        monkeypatch.setattr(repair_sdk, "version", lambda _name: "2.0.0")
         pinned_source = Path(binding.source_identity)
         pinned_bytes = pinned_source.read_bytes()
         lifecycle_path = product.state_root / "lifecycle.jsonl"
         before_refusal = lifecycle_path.read_bytes()
-        open_owner = repair_sdk.open_coding_fenced_product_application_owner
+        repair_client_type = type(repair_sdk.open_coding_package_repair_client(workspace))
+        open_owner = repair_client_type._open_repair_application
 
         def open_then_change_source(*args, **kwargs):
             owner = open_owner(*args, **kwargs)
@@ -983,8 +984,8 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
             return owner
 
         monkeypatch.setattr(
-            repair_sdk,
-            "open_coding_fenced_product_application_owner",
+            repair_client_type,
+            "_open_repair_application",
             open_then_change_source,
         )
         try:
@@ -999,8 +1000,8 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
             assert not (product.state_root / "rebind-admissions.jsonl").exists()
         finally:
             monkeypatch.setattr(
-                repair_sdk,
-                "open_coding_fenced_product_application_owner",
+                repair_client_type,
+                "_open_repair_application",
                 open_owner,
             )
             pinned_source.write_bytes(pinned_bytes)
@@ -1660,7 +1661,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
     if scenario in cli_claimed_phase:
         from loushang.coding.cli import package_repair
 
-        monkeypatch.setattr(package_repair, "version", lambda _name: "2.0.0")
+        monkeypatch.setattr(repair_sdk, "version", lambda _name: "2.0.0")
         action = scenario.replace("cli_", "repair-", 1)
         lifecycle_path = product.state_root / "lifecycle.jsonl"
         source_path = Path(binding.source_identity)
@@ -1677,7 +1678,8 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
         )
         assert "refused" in capsys.readouterr().err
         assert lifecycle_path.read_bytes() == before_refusal
-        open_owner = repair_sdk.open_coding_fenced_product_application_owner
+        repair_client_type = type(repair_sdk.open_coding_package_repair_client(workspace))
+        open_owner = repair_client_type._open_repair_application
 
         def open_then_change_source(*args, **kwargs):
             owner = open_owner(*args, **kwargs)
@@ -1685,8 +1687,8 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
             return owner
 
         monkeypatch.setattr(
-            repair_sdk,
-            "open_coding_fenced_product_application_owner",
+            repair_client_type,
+            "_open_repair_application",
             open_then_change_source,
         )
         try:
@@ -1700,8 +1702,8 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
             assert lifecycle_path.read_bytes() == before_refusal
         finally:
             monkeypatch.setattr(
-                repair_sdk,
-                "open_coding_fenced_product_application_owner",
+                repair_client_type,
+                "_open_repair_application",
                 open_owner,
             )
             source_path.write_bytes(source_bytes)
@@ -1997,7 +1999,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                             from loushang.coding.cli import package_repair
 
                             monkeypatch.setattr(
-                                package_repair, "version", lambda _name: "2.0.0"
+                                repair_sdk, "version", lambda _name: "2.0.0"
                             )
                             assert (
                                 package_repair.main(
@@ -2014,7 +2016,8 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                             assert inspected["phase"] == "transaction_pinned"
                             assert inspected["missingNodeIds"] == []
                             assert inspected["stagedNodeCount"] == 1
-                            open_owner = repair_sdk.open_coding_fenced_product_application_owner
+                            repair_client_type = type(repair_sdk.open_coding_package_repair_client(workspace))
+                            open_owner = repair_client_type._open_repair_application
 
                             def open_then_change_source(*args, **kwargs):
                                 owner = open_owner(*args, **kwargs)
@@ -2022,8 +2025,8 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                                 return owner
 
                             monkeypatch.setattr(
-                                repair_sdk,
-                                "open_coding_fenced_product_application_owner",
+                                repair_client_type,
+                                "_open_repair_application",
                                 open_then_change_source,
                             )
                             try:
@@ -2045,8 +2048,8 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                                 assert stage_path.read_bytes() == stage_before_refusal
                             finally:
                                 monkeypatch.setattr(
-                                    repair_sdk,
-                                    "open_coding_fenced_product_application_owner",
+                                    repair_client_type,
+                                    "_open_repair_application",
                                     open_owner,
                                 )
                                 source_path.write_bytes(source_bytes)
@@ -2640,7 +2643,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                             from loushang.coding.cli import package_repair
 
                             monkeypatch.setattr(
-                                package_repair, "version", lambda _name: "2.0.0"
+                                repair_sdk, "version", lambda _name: "2.0.0"
                             )
                             assert (
                                 package_repair.main(
