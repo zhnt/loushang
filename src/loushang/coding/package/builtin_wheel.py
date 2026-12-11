@@ -10,13 +10,13 @@ from loushang.harness.package_product._coding_wheel_sources import (
     _MAX_WHEEL_BYTES as _MAX_WHEEL_BYTES,
 )
 from loushang.harness.package_product._coding_wheel_sources import (
-    _worker_source_files as _product_source_files,
+    _worker_source_files as _product_source_files,  # noqa: F401 (compatibility probe)
+)
+from loushang.harness.package_product._coding_wheel_sources import (
+    bind_coding_installed_wheels,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
-    InstalledProductWheelInventory,
-    InstalledProductWheelRecipe,
     InstalledProductWheelSpec,
-    product_wheel_metadata,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
@@ -71,22 +71,13 @@ class CodingCapabilityProductWheelArtifactV1:
     byte_count: int
 
 
-_PRODUCT_WHEEL_RECIPE = InstalledProductWheelRecipe(
+_INSTALLED_WHEELS = bind_coding_installed_wheels(
     module_file=lambda: _installed_plugin_sources.__file__,
-    package_directory="",
-    metadata_version="2.1",
-    wheel_metadata=product_wheel_metadata("loushang-coding-product"),
-    maximum_member_bytes=lambda: _MAX_MEMBER_BYTES,
-)
-
-_INSTALLED_WHEELS = InstalledProductWheelInventory(
-    files=_product_source_files,
-    recipe=_PRODUCT_WHEEL_RECIPE,
     base=_BASE_SPEC,
     capabilities=_CAPABILITY_SPECS,
-    product_id="coding",
-    trust_class="host-equivalent-local",
+    maximum_member_bytes=lambda: _MAX_MEMBER_BYTES,
 )
+_PRODUCT_WHEEL_RECIPE = _INSTALLED_WHEELS.recipe
 
 
 def build_coding_base_product_wheel() -> bytes:
