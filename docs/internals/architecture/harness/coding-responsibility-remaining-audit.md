@@ -14,6 +14,14 @@ Harness 增 671 行，全仓生产 Python 减 471 行。
 Resume、双写者拒绝、审批刷新和工作区恢复 5 项全过。精确 PR 头的本地检查在 GUI 停止，180 通过、6 失败。文档和架构独立通过。
 主线的同组三个 GUI 文件用原 5 秒时限复现三个同名超时，GitHub 原有 GUI 与必需门槛通过。
 
+## CLI 根命令工作区
+
+现有 Harness CLI 分派器统一给原 AppHost、资源、Workspace、LSP 和多代理根命令
+提供工作区。Coding 保留命令顺序和各命令需要的产品服务输入。
+
+`57494b2bc` 的 Coding 减 2 行，Harness 增 4 行，生产 Python 净增 2 行。
+Coding 归属 14,498 行，距目标差 4,498 行。两版同组各通过 34 项，Ruff 与 mypy 通过。
+
 ## CLI 参数编排
 
 Harness CLI 从同一 Profile 构建入口解析器、隔离扩展旗标、处理原命令别名，
