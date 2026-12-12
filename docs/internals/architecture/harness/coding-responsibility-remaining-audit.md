@@ -21,6 +21,13 @@ Package Product 的旧工作区准入读取同一对实时默认路径，继续�
 Windows AppHost 报告没有补齐这 8 项。四组完整执行入口保留在
 `scripts/ci/windows_worker_session_cases.py`，其工作流仍处于暂停状态。
 
+补验可在独立验证分支复用已注册的手动 Quality 入口。只执行原 Windows Worker
+Session 的 direct、recovery_hosted、recovery_direct、lifecycle 四组及原报告
+校验，共 17 项。平台为 windows-2022，四组并行，单组原上限 45 分钟。历史
+[原生 Worker 单作业](https://github.com/zhnt/loushang/actions/runs/37520786728)
+耗时约 63 分钟。GitHub 手动触发要求工作流在默认分支已有注册，独立分支可复用
+Quality 的相同路径。执行前须取得本批授权，验收后删除专用验证分支。
+
 ## 当前候选的总量与后续选择
 
 主线 `3f80ba762` 已合并 #987，Coding 归属 12,361 行。后续候选
