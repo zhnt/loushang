@@ -17,7 +17,6 @@ from loushang.apphost.integrations._canonical_transcript_catalog import (
     _HostedOwnedTranscript,
 )
 from loushang.apphost.integrations._coding_hosted_history import (
-    _HOSTED_HISTORY,
     CodingHostedCandidateBindingV1,
     CodingHostedCandidateValidatorV1,
     CodingHostedHistoryCandidateBindingV1,
@@ -57,8 +56,6 @@ from loushang.harness.transcript import (
     AgentTranscriptSessionFactory,
 )
 from loushang.harnesswork.integrations.goal_store import is_goal_journal_filename
-
-_MAX_TRANSCRIPT_BYTES = _HOSTED_HISTORY.max_bytes
 
 _HOSTED_FACTORY = CODING_SESSION_TRANSCRIPT_FACTORY._for_layout(
     session_file_factory=_session_path,

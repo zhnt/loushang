@@ -64,7 +64,6 @@ _CONTINUATION = ResumeContinuationBinding(
 
 __all__ = ["CodingResumePreparedContinuation", "prepare_coding_resume_continuation"]
 
-_WRITER_ADMISSION = _CONTINUATION.writer_admission
 prepare_coding_resume_continuation = _CONTINUATION.prepare
 
 
