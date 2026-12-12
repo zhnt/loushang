@@ -7,13 +7,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
-from loushang.coding.resume.activation_attempt import (
-    CodingActivationAttemptV1,
-    CodingResumeRecoveryRequired,
-)
 from loushang.coding.resume.history import read_coding_resume_snapshot
-from loushang.coding.resume.input_lookup import coding_resume_input_record_digest
-from loushang.coding.resume.model_outcome import observe_coding_resume_model_outcome
 
 from loushang.ai.types import UserMessage
 from loushang.coding.composition import bootstrap
@@ -27,9 +21,19 @@ from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval import DenyApprovalResolver, InteractiveApprovalResolver
 from loushang.harness.conversation import StoreCommitOutcomeUnknown
+from loushang.harness.session._coding_resume_model_outcome import (
+    observe_coding_resume_model_outcome,
+)
 from loushang.harness.session.prompt_controller import PromptController
 from loushang.harness.session.request_evidence import RESOURCE_EVIDENCE_METADATA_KEY
 from loushang.harness.transcript import user_message_text
+from loushang.harness.transcript._coding_resume_attempt import (
+    CodingActivationAttemptV1,
+    CodingResumeRecoveryRequired,
+)
+from loushang.harness.transcript._coding_resume_input_lookup import (
+    coding_resume_input_record_digest,
+)
 from loushang.harness.transcript.jsonl_file import load_agent_transcript_file
 from tests.coding.owned_transcript_support import (
     bind_owned_session_manager,

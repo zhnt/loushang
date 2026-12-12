@@ -5,26 +5,26 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
+from loushang.coding.resume.history import read_coding_resume_snapshot
 
 from loushang.ai.types import UserMessage
 from loushang.coding.composition.plan import CODING_CAPABILITY_PROFILE_METADATA_KEY
 from loushang.coding.composition.sets import resolve_coding_composition_set
-from loushang.coding.resume.activation_attempt import (
-    CodingActivationAttemptV1,
-    CodingResumeRecoveryRequired,
-    prepare_coding_activation_attempt_record,
-)
 from loushang.coding.resume.activation_plan import (
     ResumePlanStaleError,
     build_session_activation_plan,
 )
-from loushang.coding.resume.binding import (
+from loushang.coding.session.manager import SessionManager
+from loushang.harness.transcript._coding_resume_attempt import (
+    CodingActivationAttemptV1,
+    CodingResumeRecoveryRequired,
+    prepare_coding_activation_attempt_record,
+)
+from loushang.harness.transcript._coding_resume_binding import (
     CodingRuntimeBindingV1,
     coding_user_payload_digest,
     validate_coding_runtime_binding_record,
 )
-from loushang.coding.resume.history import read_coding_resume_snapshot
-from loushang.coding.session.manager import SessionManager
 from loushang.harness.transcript.jsonl_file import write_agent_transcript_export
 from loushang.harness.transcript.writer_lease import TranscriptWriterError
 from tests.coding.owned_transcript_support import (

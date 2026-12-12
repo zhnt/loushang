@@ -7,10 +7,6 @@ from datetime import UTC, datetime
 from functools import partial
 
 import pytest
-from loushang.coding.resume.activation_attempt_v2 import (
-    CodingActivationAttemptV2,
-    CodingResumeEffectOwnerV1,
-)
 
 from loushang.ai.types import ImagePart, UserMessage
 from loushang.coding.composition import bootstrap
@@ -28,6 +24,10 @@ from loushang.harness.session.approval_interaction import (
     _RootResumeApprovalPresentation,
 )
 from loushang.harness.tools.workspace.factory import workspace_tool_runtime_settings
+from loushang.harness.transcript._coding_resume_attempt_v2 import (
+    CodingActivationAttemptV2,
+    CodingResumeEffectOwnerV1,
+)
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationCoordinator,
 )

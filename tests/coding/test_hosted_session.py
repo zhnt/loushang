@@ -545,10 +545,11 @@ def test_hosted_history_candidate_transfers_through_original_factory_without_run
 
 
 def test_hosted_resume_lookup_uses_the_existing_canonical_binding(tmp_path: Path) -> None:
-    from loushang.coding.resume.input_lookup import CodingResumeInputLookupQueryV1
-
     from loushang.appservice.resume_ports import ResumeInputLookupQueryV1
     from loushang.coding.hosted.catalog import CodingHostedCatalogError
+    from loushang.harness.transcript._coding_resume_input_lookup import (
+        CodingResumeInputLookupQueryV1,
+    )
 
     async def scenario():
         binding = await _binding(tmp_path)

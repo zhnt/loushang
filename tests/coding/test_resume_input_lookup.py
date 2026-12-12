@@ -6,23 +6,23 @@ from datetime import UTC, datetime
 from functools import partial
 
 import pytest
+from loushang.coding.resume.history import read_coding_resume_snapshot
 
 from loushang.ai.types import UserMessage
-from loushang.coding.resume.activation_projection_v2 import (
-    project_coding_activation_attempt_path_v2,
-)
-from loushang.coding.resume.binding import (
+from loushang.coding.session.manager import SessionManager
+from loushang.harness.transcript._coding_resume_binding import (
     CodingRuntimeBindingV1,
     coding_user_payload_digest,
     prepare_coding_resume_user_record,
     project_coding_runtime_binding_path,
 )
-from loushang.coding.resume.history import read_coding_resume_snapshot
-from loushang.coding.resume.input_lookup import (
+from loushang.harness.transcript._coding_resume_input_lookup import (
     CodingResumeInputLookupQueryV1,
     coding_resume_input_record_digest,
 )
-from loushang.coding.session.manager import SessionManager
+from loushang.harness.transcript._coding_resume_projection import (
+    project_coding_activation_attempt_path_v2,
+)
 from loushang.harness.transcript._resume_continuation import (
     lookup_detached_resume_input,
 )

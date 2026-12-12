@@ -73,23 +73,19 @@ _PACKAGE_ALIASES = {
     'legacy_windows_receipt': 'loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt',
 }
 
-_RESUME_ALIASES = {
-    'model_outcome': 'loushang.harness.session._coding_resume_model_outcome',
-    'activation_attempt': 'loushang.harness.transcript._coding_resume_attempt',
-    'activation_attempt_v2': 'loushang.harness.transcript._coding_resume_attempt_v2',
-    'binding': 'loushang.harness.transcript._coding_resume_binding',
-    'binding_v2': 'loushang.harness.transcript._coding_resume_binding_v2',
-    'activation_projection_v2': 'loushang.harness.transcript._coding_resume_projection',
-    'input_lookup': 'loushang.harness.transcript._coding_resume_input_lookup',
-}
-
 ALIASES = {
     **{
-        f"loushang.coding.{component}{separator}{name}": target
-        for component, routes in (("package", _PACKAGE_ALIASES), ("resume", _RESUME_ALIASES))
-        for name, target in routes.items()
+        f"loushang.coding.package{separator}{name}": target
+        for name, target in _PACKAGE_ALIASES.items()
         for separator in (".", "_")
     },
+    "loushang.coding.resume_model_outcome": "loushang.harness.session._coding_resume_model_outcome",
+    "loushang.coding.resume_activation_attempt": "loushang.harness.transcript._coding_resume_attempt",
+    "loushang.coding.resume_activation_attempt_v2": "loushang.harness.transcript._coding_resume_attempt_v2",
+    "loushang.coding.resume_binding": "loushang.harness.transcript._coding_resume_binding",
+    "loushang.coding.resume_binding_v2": "loushang.harness.transcript._coding_resume_binding_v2",
+    "loushang.coding.resume_activation_projection_v2": "loushang.harness.transcript._coding_resume_projection",
+    "loushang.coding.resume_input_lookup": "loushang.harness.transcript._coding_resume_input_lookup",
     # Retain the original serialized identity for these Windows records.
     **{
         f"loushang.coding.package_product_worker_windows_{record}":

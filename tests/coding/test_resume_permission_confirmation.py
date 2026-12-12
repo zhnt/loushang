@@ -4,12 +4,12 @@ import asyncio
 from dataclasses import replace
 
 import pytest
-from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
 
 from loushang.harness.approval import DenyApprovalResolver, InteractiveApprovalResolver
 from loushang.harness.authorization import EffectiveExecutionProfile
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.tools.workspace.factory import workspace_tool_runtime_settings
+from loushang.harness.transcript._coding_resume_attempt import CodingActivationAttemptV1
 from tests.coding.resume_permission_support import (
     CodingResumePermissionConfirmation,
     coding_resume_permission_request,
