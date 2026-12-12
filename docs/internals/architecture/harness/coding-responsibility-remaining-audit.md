@@ -21,6 +21,44 @@
 计作可迁出规模。以原测试分别核对应用创建、作用域拒绝、取消、关闭失败重试
 及重开后的日志读取，生产链证据按具体行为登记。
 
+### 当前目录内的可迁移规模
+
+以 `a4529685f` 的 11,561 行为快照。对 Git 中的 Python 源文件按
+AST 统计函数和方法的语句行，同一文件内按物理行去重，排除纯字符串表达式。
+签名计从函数定义到首条语句之前，扣除已计入语句的行。此统计用于寻找操作体。
+类和模块级声明仍计入物理总量，也需要按实际职责核对。
+
+| 组件 | 物理行 | 函数体语句 | 函数签名 |
+| --- | ---: | ---: | ---: |
+| composition | 2,203 | 158 | 188 |
+| hosted | 1,400 | 140 | 73 |
+| adapters | 1,302 | 168 | 52 |
+| cli | 1,231 | 243 | 93 |
+| ui | 704 | 163 | 81 |
+| session | 606 | 117 | 64 |
+| package | 579 | 29 | 10 |
+| 其余目录及根组件 | 3,536 | 344 | 197 |
+| 合计 | 11,561 | 1,362 | 758 |
+
+最大的函数体是 `coding.cli.application.run_cli`，有 86 行语句。它组装
+CLI 入口和运行器，实际 preflight、路由、运行和 IO 生命周期由
+`harness.cli.agent_host.run_agent_cli_entry` 与现有 Application 执行。
+需要和 CLI 选用、Plugin 预览及 Session 启动一起验证同一个
+composition 决定，避免为装配声明再加一层通用接口。
+
+普通 Hosted 候选的可写 Session 由 AppHost 的
+`HostedCandidateConstruction` 执行，Coding 工厂将已准入的输入交给普通
+`create_agent_session`。首次 Resume 则由 AppHost 的
+`_HostedDeferredSession.activate` 与 Harness 的
+`_ApplicationAgentRuntime` 各持有自己的宿主状态，两者使用同一个
+`ResumeContinuationBinding` 准备并发布。产品层提供不同的入口绑定，
+同一 Writer、Plugin effect 和首输入写入机制已有共享所有者。
+
+函数体 1,362 行包含产品提示词、准入、CLI 装配和 UI 呈现。即使把它们
+全部视为候选，仍覆盖不了当前 2,294 行差额。后续验收需要一并核对模块级
+声明、公开签名和目录外产品成本，列明可退役的绑定及其消费者证据。
+上表不计作迁移减量，也不作为产品保留成本的下限。
+
 ### 目录外 772 行的历史账
 
 下表按[执行记录](coding-responsibility-convergence-progress.md)复算历次记入的
