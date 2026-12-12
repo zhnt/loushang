@@ -12,7 +12,10 @@
 本批 Coding 减 26 行，Harness 净增 13 行，生产 Python 净减 13 行。
 按既有目录外归属口径，候选归属 12,335 行，距 10,000 行差 2,335 行。
 Linux 原生 Worker 的混合历史与已激活 v2 历史两项重开回归均通过。
-完整已安装 Worker 的公共 Session、崩溃重开和结清仍需单独验收。
+同一生产源码上的 Linux 原生 `test_explicit_worker_public_coding_session_reaches_installed_product`
+也已通过（1 项，973.52 秒），从已安装 Worker 的公共 Session 选用、查询及持久化
+走到独立崩溃重开、保留证明和资源结清。旧的代表性 90 秒失败在本次没有出现，
+用例及原超时阈值原样执行。Windows 原生链路仍按现有平台证据单列。
 
 主线 `8cbe0549d` 已合并 #985，Coding 归属 12,466 行。下一批
 `4f443ac60` 将 Capability composition request 的两个发行端口检查交给现有
