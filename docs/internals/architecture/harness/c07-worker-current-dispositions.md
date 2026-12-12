@@ -70,7 +70,7 @@ Coding 内部组件化后，本表链接已定位到 `coding/package/` 的新实
 | [package_product_worker_provider.py](../../../../src/loushang/harness/package_product/_worker_product_authority.py) | 165 | `f9d3c9cddc51` | [package_product._worker_product_authority](../../../../src/loushang/harness/package_product/_worker_product_authority.py)、[worker.product_activation](../../../../src/loushang/harness/worker/product_activation.py) | Coding query 定义／provider 选择、base policy 名义外观与批准入口 | 产品能力/恢复/组合决策保留；发现独立通用证明时接回原 owner |
 | [package_product_worker_provider_host.py](../../../../src/loushang/harness/session/_worker_provider.py) | 90 | `6db4d6bd3539` | [session._worker_provider](../../../../src/loushang/harness/session/_worker_provider.py)、[worker.facet_proxy](../../../../src/loushang/harness/worker/facet_proxy.py) | prepared provider 的原名义字段、错误/指纹/release Profile | 已有共享执行/交接不重计；名义字段/签名保留，最新完整本地检查通过，原生平台待验证 |
 | [package_product_worker_query_consumer.py](../../../../src/loushang/coding/package/product_worker_query_consumer.py) | 159 | `3edc3bdf34d7` | [worker.capability_query](../../../../src/loushang/harness/worker/capability_query.py)、[worker.facet_owner](../../../../src/loushang/harness/worker/facet_owner.py)、[worker.facet_proxy](../../../../src/loushang/harness/worker/facet_proxy.py) | Coding query capability、symbol 校验、facet/owner 政策和实际 consumer | 产品能力/恢复/组合决策保留；发现独立通用证明时接回原 owner |
-| [package_product_worker_receipt.py](../../../../src/loushang/coding/package/product_worker_receipt.py) | 473 | `2ad71922a129` | [journal._rooted_io](../../../../src/loushang/harness/journal/_rooted_io.py)、[package_product._worker_product_authority](../../../../src/loushang/harness/package_product/_worker_product_authority.py)、[worker.history._receipt_store](../../../../src/loushang/harness/worker/history/_receipt_store.py) | receipt/selected payload 名义值、真实产品策略、Journal/Session/发现构造及兼容方法 | 签名/名义/信任边界保留；单项 fingerprint 校验和惰性 Journal 绑定仍可复用评估 |
+| `package_product_worker_receipt.py`（已退出） | 473 | `2ad71922a129` | [journal._rooted_io](../../../../src/loushang/harness/journal/_rooted_io.py)、[package_product._worker_product_authority](../../../../src/loushang/harness/package_product/_worker_product_authority.py)、[worker.history._receipt_store](../../../../src/loushang/harness/worker/history/_receipt_store.py) | receipt/selected payload 名义值、真实产品策略、Journal/Session/发现构造及兼容方法 | 原收据门面已退出；POSIX 收据读写及启动门由 Package Product 保管，Coding Session 装配提供实际 Transcript 类型 |
 | package_product_worker_receipt_base_v2.py | 44 | `e68d7ab4c84d` | [worker.history._receipts](../../../../src/loushang/harness/worker/history/_receipts.py) | receipt V2 回放和语义 base 名义字段／历史 Profile | 名义/wire/字段兼容保留；通用值方法已共享，字段/压行不计机制迁移 |
 | [package_product_worker_registered_c5_settlement.py](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py) | 102 | `2bdcfed63608` | [package_product._linux_worker_recovery](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py) | 注册态 C5 结算的原产品准入、证据名义外观和错误域 | 保留本行具体边界；实际机制按组件复核，不据静态零引用删除公开/历史入口 |
 | [package_product_worker_registered_payload_repair.py](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py) | 170 | `9d9e6114c026` | [package_product._linux_worker_recovery](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py)、[worker.history._retention](../../../../src/loushang/harness/worker/history/_retention.py)、[worker.journal](../../../../src/loushang/harness/worker/journal.py) | 注册态 repair intent 名义值、真实 Journal/codec/限额与公开修复入口 | 保留本行具体边界；实际机制按组件复核，不据静态零引用删除公开/历史入口 |
@@ -125,7 +125,7 @@ Coding 内部组件化后，本表链接已定位到 `coding/package/` 的新实
 | package_product_worker_windows_provisioning.py | 116 | `4f692e01aa98` | [package_product._worker_windows_attempt](../../../../src/loushang/harness/package_product/_worker_windows_attempt.py)、[worker._native_profile_bridge](../../../../src/loushang/harness/worker/_native_profile_bridge.py)、[worker.contracts](../../../../src/loushang/harness/worker/contracts.py) | Windows store 名义外观、Coding session-scope/Journal/payload Profile 及公开入口 | 准入/名义/配额保留；检查剩余入口资源范围，读取不得获得修复/删除权限 |
 | [package_product_worker_windows_provisioning_base.py](../../../../src/loushang/harness/package_product/_coding_windows_worker_provisioning_base.py) | 93 | `fe3513dd7f00` | [resources.packages.plugin_lifecycle._record_schema](../../../../src/loushang/harness/resources/packages/plugin_lifecycle/_record_schema.py)、[worker.history._base_codec](../../../../src/loushang/harness/worker/history/_base_codec.py)、[worker.history._windows_provisioning_base](../../../../src/loushang/harness/worker/history/_windows_provisioning_base.py) | Windows provisioning retained/base 名义字段与六流 Profile | 名义/wire/字段兼容保留；通用值方法已共享，字段/压行不计机制迁移 |
 | `package_product_worker_windows_provisioning_journal.py` | 37 | `b22b5ad9d2e6` | [worker._windows_provisioning_journal](../../../../src/loushang/harness/worker/_windows_provisioning_journal.py) | 原 Windows provisioning Journal/record/inspect 类型和操作兼容导出 | 保留本行具体边界；实际机制按组件复核，不据静态零引用删除公开/历史入口 |
-| [package_product_worker_windows_receipt.py](../../../../src/loushang/coding/package/product_worker_windows_receipt.py) | 141 | `2abb4e20f2fe` | [package_product._windows_worker_backend_release](../../../../src/loushang/harness/package_product/_windows_worker_backend_release.py)、[package_product._worker_product_authority](../../../../src/loushang/harness/package_product/_worker_product_authority.py) | Windows receipt owner 原名义类、opt-in/发现构造、产品批准和公开入口 | 保留本行具体边界；实际机制按组件复核，不据静态零引用删除公开/历史入口 |
+| `package_product_worker_windows_receipt.py`（已退出） | 141 | `2abb4e20f2fe` | [package_product._windows_worker_backend_release](../../../../src/loushang/harness/package_product/_windows_worker_backend_release.py)、[package_product._worker_product_authority](../../../../src/loushang/harness/package_product/_worker_product_authority.py) | Windows 收据的产品选用、opt-in 与批准 | 原收据门面已退出；Windows 收据及清理证据使用同一 Package Product 绑定 |
 | [package_product_worker_windows_receipt_base.py](../../../../src/loushang/harness/package_product/_coding_windows_worker_receipt_base.py) | 82 | `556d65fbfe38` | [resources.packages.plugin_lifecycle._record_schema](../../../../src/loushang/harness/resources/packages/plugin_lifecycle/_record_schema.py)、[worker.history._base_codec](../../../../src/loushang/harness/worker/history/_base_codec.py)、[worker.history._windows_receipt_base](../../../../src/loushang/harness/worker/history/_windows_receipt_base.py) | Windows receipt 回放/base 名义值与六流 Profile | 名义/wire/字段兼容保留；通用值方法已共享，字段/压行不计机制迁移 |
 | package_product_worker_windows_receipt_journal.py | 47 | `cfff3f4b67f7` | [worker.history._windows_record_journals](../../../../src/loushang/harness/worker/history/_windows_record_journals.py) | Windows receipt Journal 原名义类、codec、限额与错误 Profile | 保留本行具体边界；实际机制按组件复核，不据静态零引用删除公开/历史入口 |
 | [package_product_worker_windows_recovery_inventory.py](../../../../src/loushang/harness/package_product/_coding_windows_worker_retirement.py) | 263 | `b70e0a158be7` | [package_product._windows_worker_recovery](../../../../src/loushang/harness/package_product/_windows_worker_recovery.py)、[worker.activation_state_journal](../../../../src/loushang/harness/worker/activation_state_journal.py)、[worker.history._windows_recovery](../../../../src/loushang/harness/worker/history/_windows_recovery.py) | Windows snapshot/reference/GC 名义值、备份政策、只读历史 family 与退休证明接线 | 实际关联已共享；四种退休证明的惰性接线再评，未知 Job 观察保持 None |
@@ -234,6 +234,32 @@ Linux 证据仍记在 `e5c023330`，Windows 原生尚未验证。
 无新增兼容入口。Coding 归属 38,083 行，其中目录内 37,562 行、目录外
 521 行。较固定基线少 21,384 行，较本地 `main` 少 1,308 行，
 距目标还差 23,083 行。P1 原生与整体验收保持开放。
+
+## 当前主线的 P1 原生验收
+
+以 `f58b83e96` 为源码切点。普通 CLI 与 SDK 由 Harness Session 的
+`construct_ordinary_agent_session` 核对 Writer，取得或借用 Package 工厂，
+并在交付前保管该工厂。Hosted 由 AppHost `HostedCandidateConstruction`
+持有外层候选交付与清理，使用同一 Session 构造器。
+Coding 保留 Worker 的明确选用、产品 Profile、错误与精确收据类型。
+[Session 构造与工厂保管](../../../../src/loushang/harness/session/bootstrap_services.py)
+[Hosted 候选交付](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py)
+
+| 生产阶段 | 执行所有者 | 现有验收路线及证据范围 |
+| --- | --- | --- |
+| 已安装 Wheel 选用、启动和查询 | Harness Package Product 复核当前收据，Harness Session 准备并发布 Provider | Linux 的公开直接会话和 Hosted 首次会话实跑；Windows 对应 `direct` 和 `recovery_direct`。 |
+| 停用、更新、停止和释放 | Package Product 保持选中版本的围栏；Session 与 Worker 接管释放和结清 | Linux 的独立停用与更新用例；Windows 的 `recovery_hosted`、`lifecycle` 和 `windows-worker-gc-normal`。 |
+| 崩溃、重开与历史回放 | Package Product 处理原尝试的重开、回执及结清；Worker History 读回原记录 | Linux 验证同次和前次启动的崩溃恢复，以及两种 V2 历史状态；Windows 的 `recovery_direct`、`recovery_hosted` 和 `windows-worker-gc-crash`。 |
+
+Linux 的 [JUnit 报告](https://github.com/zhnt/loushang/actions/runs/49001439660/artifacts/16628960314)
+在 `28330357c` 上记录 49 项通过、0 项跳过，包含上表 Linux 路线。
+至 `f58b83e96`，Session 构造与 Package 启动绑定已更新，故该报告仍记在原源码切点。
+Windows 的 [定向报告](https://github.com/zhnt/loushang/actions/runs/49032598755/artifacts/16641099541)
+记录 39 项通过与 10 项跳过。直接选用、Hosted 首次会话、停用围栏和两条公开
+崩溃重开均在跳过项中。完整原生路线仍待验证。
+现有 Quality 手动运行仍应用暂停表，现有 Windows 原生命令、分组与报告验证见
+[Session 用例选择器](../../../../scripts/ci/windows_worker_session_cases.py)
+和 [Windows 工作流](../../../../.github/workflows/windows-shell-compatibility.yml)。
 
 ## Linux Worker 历史发布、保留和回收
 
