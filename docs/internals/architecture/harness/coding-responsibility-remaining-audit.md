@@ -39,6 +39,17 @@ Python 净增 13 行。累计候选 Coding 归属 12,436 行。
 本项生产 Python 净增 14 行。最终提交的统一组合器、LSP 精确准入和 base
 owner 注册三项定向回归通过。
 
+最终窄类型端口的两个受影响源文件 mypy 通过。
+
+`70b72b169` 与 `d4a17f920` 让 Windows Worker 的检查点、六类语义基底、
+持久基底集合与两类引用证据直接从现有 Harness Package Product owner 导入。
+退役 10 个 `coding.package.*` 源码转口，保留对象实际使用的
+`coding.package_*` 序列化模块名。迁移前后同组各通过 32 项。独立进程
+核对 10 条旧源码导入消失，22 个类使用原模块名通过所有当前 pickle 协议的
+往返。旧 pickle 样本两版均通过五类，opt-in 样本两版均因更早的
+`coding.package_product_worker_opt_in` 模块缺失失败。回归在 Linux 执行，
+Windows 原生未复验。本项生产 Python 物理行净变化为零。
+
 对该候选的 11,661 行目录内源码做 AST 复核。每份文件合并重复计数的行，
 去掉 docstring 以及函数体中的导入后，函数和方法体共 1,253 行。全部导入占
 3,356 行。即使将全部函数体行都扣除，按原归属口径仍有 11,183 行，其中还
