@@ -82,7 +82,7 @@ CODING_CAPABILITY_PLUGIN_SPECS: tuple[CodingCapabilityPluginSpec, ...] = (
     ),
 )
 
-CODING_CAPABILITY_PLUGIN_SPEC_BY_ID = {
+CODING_CAPABILITY_PLUGIN_SPEC_BY_ID: dict[str, CodingCapabilityPluginSpec] = {
     spec.plugin_id: spec for spec in CODING_CAPABILITY_PLUGIN_SPECS
 }
 CODING_CAPABILITY_PLUGIN_IDS: frozenset[str] = frozenset(CODING_CAPABILITY_PLUGIN_SPEC_BY_ID)
