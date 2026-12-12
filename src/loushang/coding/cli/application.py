@@ -40,10 +40,7 @@ from loushang.coding.composition.bootstrap import (
 from loushang.coding.composition.bootstrap import (
     create_coding_workspace_services as build_default_services,
 )
-from loushang.coding.composition.capabilities import (
-    CODING_LSP_CAPABILITY,
-    coding_capability_mount_mode,
-)
+from loushang.coding.composition.capabilities import CODING_LSP_CAPABILITY
 from loushang.coding.composition.continuity import (
     bind_coding_configured_continuity,
 )
@@ -253,7 +250,7 @@ run_coding_workspace_command = partial(
 run_coding_lsp_command = partial(
     run_language_server_report,
     usage_error=CliCommandUsageError,
-    read_mount_mode=coding_capability_mount_mode,
+    read_mount_mode=resolve_coding_composition_set("coding-standard").read_mount_mode,
     bind_discovery=bind_coding_lsp_discovery,
     program="loushang lsp",
     description="Inspect Coding LSP configuration without starting a server.",

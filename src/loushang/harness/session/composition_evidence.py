@@ -200,6 +200,20 @@ class _CompositionSetPlanRecord(Generic[_CompositionSetIdT, _CompositionPluginRe
         except KeyError as exc:
             raise ValueError(f"Unsupported {cls._product_label} composition set: {set_id!r}") from exc
 
+    def read_mount_mode(
+        self, settings_manager: object | None, capability: str,
+    ) -> CapabilityMountMode:
+        """Read Settings using the installed Product plan as the default."""
+        default = next(
+            (
+                request.mount_mode
+                for request in self.plugin_requests
+                if request.capability_id == capability and request.mount_mode is not None
+            ),
+            "disabled",
+        )
+        return configured_mount_mode(settings_manager, capability, default)
+
     @property
     def fingerprint(self) -> str:
         return composition_plan_fingerprint(
