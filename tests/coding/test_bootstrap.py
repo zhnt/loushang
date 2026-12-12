@@ -2527,7 +2527,7 @@ def test_new_session_keeps_startup_reasoning_unless_reset(
 
 
 def test_new_session_keeps_restored_reasoning_level(
-    standalone_workspace: Path, adaptive_reasoning_model: Model,
+    standalone_workspace: Path, adaptive_reasoning_model: Model, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from loushang.agent import synthetic_model_transport
     from loushang.coding.composition.bootstrap import create_agent_session_runtime
@@ -2536,9 +2536,11 @@ def test_new_session_keeps_restored_reasoning_level(
     async def stream_fn(model, context, options=None):
         return _stream_with_final_message(_assistant_message("bootstrapped"))
 
+    monkeypatch.setenv("LOUSHANG_HOME", str(standalone_workspace / "home"))
+
     async def scenario() -> None:
         workspace = standalone_workspace / "workspace"
-        workspace.mkdir()
+        workspace.mkdir(mode=0o700)
         session_dir = workspace / "sessions"
         original_runtime = create_agent_session_runtime(
             session_dir=session_dir, model=adaptive_reasoning_model, stream_fn=stream_fn,
@@ -2629,9 +2631,11 @@ def test_new_session_keeps_current_session_when_reasoning_write_fails(
     async def reject_write(manager, level):
         raise OSError("reasoning write failed")
 
+    monkeypatch.setenv("LOUSHANG_HOME", str(standalone_workspace / "home"))
+
     async def scenario() -> None:
         workspace = standalone_workspace / "workspace"
-        workspace.mkdir()
+        workspace.mkdir(mode=0o700)
         runtime = create_agent_session_runtime(
             session_dir=workspace / "sessions", model=adaptive_reasoning_model,
         )
