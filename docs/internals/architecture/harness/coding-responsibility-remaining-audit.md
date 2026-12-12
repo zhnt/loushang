@@ -117,6 +117,14 @@ AppHost 增 15 行，兼容零增量，全仓生产 Python 净增 12 行。
 较 `8cbe0549d` 减少 63 行，距 10,000 行还差 2,403 行。按生产 Python 目录
 计，候选较主线 Harness 增 30 行，AppHost 增 5 行，全仓净减 28 行。
 
+`0b55408a8` 退役 Package 的 44 条组件内重复导入。生产代码已直接使用
+Harness 的 Worker 历史、Package Product、私有数据和原生恢复组件，114 个测试
+及探针文件改为沿原 owner 导入。独立进程确认原 44 条根路径仍与原 owner 是同一
+模块，80 个历史类身份通过所有当前 pickle 协议往返。Worker 历史检查点、预备
+记录、Windows 恢复与到期日志、私有数据删除日志，前后同组各 24 项通过。Ruff
+通过。此项 Coding 兼容表净减 1 行，接收方零增量。候选归属 12,402 行，距目标
+2,402 行。本地对照采用 Linux，原生 Windows 路线另验。
+
 复核 Plugin CLI 发现、当前预览、解释与 Desired 修复。现有 `run_standalone_plugin_management`
 已负责工作区校验、操作排他、错误映射和保护下发布，`discover_local_plugins`
 负责合并目录证据，`WorkspacePluginManagementCli.repair_desired` 复用原恢复 owner。
