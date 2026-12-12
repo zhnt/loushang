@@ -1576,7 +1576,7 @@ def build_agent_cli_runtime(
     worker_composition: str,
     worker_tool_name: str,
     worker_invalid_selection: str,
-    load_resume_runtime: Callable[[], type[_ConfiguredSessionResumePlanning[Any, Any, _ResumeCompositionT, Any]]],
+    resume_runtime_type: type[_ConfiguredSessionResumePlanning[Any, Any, _ResumeCompositionT, Any]],
     resolve_composition: Callable[[str], _ResumeCompositionT],
     missing_resume_composition: str,
     enable_multiagent: bool,
@@ -1626,7 +1626,7 @@ def build_agent_cli_runtime(
     if profile is None:
         from loushang.harness.approval import InteractiveApprovalResolver
 
-        if type(approval_resolver) is InteractiveApprovalResolver and type(runtime) is load_resume_runtime():
+        if type(approval_resolver) is InteractiveApprovalResolver and type(runtime) is resume_runtime_type:
 
             def resolve_current_composition() -> _ResumeCompositionT:
                 if composition is None:

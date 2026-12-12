@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import replace as replace
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, TextIO
+from typing import Any, TextIO
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.adapters.harnesswork import (
@@ -85,6 +85,7 @@ from loushang.coding.resources.catalog import (
     prepare_coding_catalog_projection,
 )
 from loushang.coding.resources.runtime import CodingResourceLoader
+from loushang.coding.runtime import AgentSessionRuntime
 from loushang.coding.session.multiagent import (
     coding_agent_type_system_prompt,
     coding_read_only_agent_types,
@@ -191,16 +192,6 @@ def _load_cli_delegate_registrar() -> Callable[..., WorkspaceToolRegistry]:
     return register_coding_agent_delegate_tool
 
 
-if TYPE_CHECKING:
-    from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
-
-
-def _load_cli_resume_runtime() -> type[AgentSessionRuntime]:
-    from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
-
-    return AgentSessionRuntime
-
-
 def default_runtime_builder(
     *,
     args: CliArgs,
@@ -226,7 +217,7 @@ def default_runtime_builder(
             "Worker query requires a persisted Linux or Windows x86-64 Coding "
             "standard print or text Session with Tools enabled"
         ),
-        load_resume_runtime=_load_cli_resume_runtime,
+        resume_runtime_type=AgentSessionRuntime,
         resolve_composition=resolve_coding_composition_set,
         missing_resume_composition="Coding Resume composition is unavailable",
         enable_multiagent=True,
