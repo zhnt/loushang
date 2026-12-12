@@ -17,6 +17,22 @@ Linux 原生 Worker 的混合历史与已激活 v2 历史两项重开回归均�
 走到独立崩溃重开、保留证明和资源结清。旧的代表性 90 秒失败在本次没有出现，
 用例及原超时阈值原样执行。Windows 原生链路仍按现有平台证据单列。
 
+`d271157fc` 的 [GitHub Quality](https://github.com/zhnt/loushang/actions/runs/48965907786)
+通过。查验两个 Windows Targeted Platform 作业的实际选择器，覆盖 Windows 安装
+记录、pre-B 快照以及 Continuity，共 68 项通过、10 项跳过。这组结果不能覆盖
+[完整原生 Worker Session 路线](../../../../scripts/ci/windows_worker_session_cases.py)
+要求的公共 Session 查询、Hosted 与直接 Session 崩溃重开、停用和结清。
+这些用例由现有 Windows Shell workflow 执行，其路由处于暂停状态。
+最终候选定向组另通过 33 项，覆盖 LSP CLI、历史装载决策及预览设置漂移拒绝。
+
+复核 Plugin 发现、当前预览和启动服务的资源预览。三者已调用同一个
+`ProductCatalogReceiptBinding.project`，由它统一编译、绑定输入和投影。
+Plugin 发现和当前预览还分别提供其观察到的 Product ID，底层按实际 Package
+和资源准入逐项校验；启动服务使用绑定的 Product ID。仅删除 ID 参数会丢失
+现有来源检查的输入，无法退出重复运行机制，因此这条路径没有计算新减量。
+候选源码目录 11,563 行，内部 91 条去重有向边，沿用目录外归属 772 行。
+相对固定基线 `5d88cb405` 已减少 47,132 行。
+
 主线 `8cbe0549d` 已合并 #985，Coding 归属 12,466 行。下一批
 `4f443ac60` 将 Capability composition request 的两个发行端口检查交给现有
 Harness Approval issuer。Coding 保留请求名义类型、错误标签与产品准入配置，
