@@ -142,6 +142,12 @@ AppHost 原前台启动组件。Coding 保留命令数上限、错误文案与�
 涵盖预算、配置与实际仓库 Goal 验证。Coding 减 4 行，AppHost 增 12 行，
 兼容增量为零，生产 Python 净增 8 行。候选归属 12,380 行。
 
+`991ab02f9` 将 Package Store 修订选择的输入收窄为 Session 已排序的
+Plugin ID。Store 不再读取 Capability 规格对象。实际入口探针验证 Arch/LSP
+的声明顺序，以及空、重复、未知 ID 均在打开 Store 之前拒绝。Coding 和
+兼容层行数无变化，Harness 和生产 Python 各再减 3 行。上一选择改动的
+四文件 mypy 检查用可用缓存复测通过，固定对照树同组也通过。
+
 复核 Plugin CLI 发现、当前预览、解释与 Desired 修复。现有 `run_standalone_plugin_management`
 已负责工作区校验、操作排他、错误映射和保护下发布，`discover_local_plugins`
 负责合并目录证据，`WorkspacePluginManagementCli.repair_desired` 复用原恢复 owner。
