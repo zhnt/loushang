@@ -60,7 +60,7 @@ def _revision_policy() -> ProductSelectedRevisionPolicy:
 _SELECTED_REVISIONS = ProductSelectedRevisions(
     product_label="Coding",
     base_plugin_id="coding.base",
-    order_capabilities=_CAPABILITY_WORKSPACE.select_specs,
+    order_capabilities=_CAPABILITY_WORKSPACE.select_plugin_ids,
     read_policy=_revision_policy,
 )
 

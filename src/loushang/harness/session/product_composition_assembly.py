@@ -3590,6 +3590,9 @@ class CapabilityWorkspacePlanPolicy(
             )
         return tuple(spec for spec in self.specs if spec.plugin_id in selected)
 
+    def select_plugin_ids(self, plugin_ids: Iterable[str]) -> tuple[str, ...]:
+        return tuple(spec.plugin_id for spec in self.select_specs(plugin_ids))
+
     @property
     def configuration_types(self) -> dict[str, type[object]]:
         return {spec.plugin_id: spec.configuration_type for spec in self.specs}
@@ -3723,7 +3726,7 @@ class CapabilityWorkspacePlanPolicy(
         unknown = plugin_ids - configuration_types.keys()
         if published and (not plugin_ids or unknown):
             raise ValueError(invalid)
-        ordered_ids = tuple(spec.plugin_id for spec in self.select_specs(plugin_ids))
+        ordered_ids = self.select_plugin_ids(plugin_ids)
         if any(
             not isinstance(configurations[item], configuration_types[item])
             for item in ordered_ids
