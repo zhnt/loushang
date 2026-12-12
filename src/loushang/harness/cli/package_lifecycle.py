@@ -59,7 +59,6 @@ from loushang.harness.workspace.paths import require_workspace_directory
 if TYPE_CHECKING:
     from loushang.harness.cli.agent_args import AgentCliArgs
     from loushang.harness.cli.plugin_management import WorkspacePluginManagementCli
-    from loushang.harness.config.agent import SettingsManager
     from loushang.harness.package_product._application_runtime import (
         FencedOrdinaryProductApplication,
         FencedProductManagementApplication,
@@ -135,7 +134,6 @@ class PackageCutoverOperations(Generic[_CutoverLayoutT, _CutoverSnapshotT, _Cuto
     """Open only after the operator has selected a cutover or adoption route."""
 
     bootstrap: FreshProductBootstrap[_CutoverLayoutT, _CutoverSnapshotT, _CutoverSessionT]
-    open_settings: Callable[[Path], SettingsManager]
     review_routes: Mapping[str, PackageCutoverReviewRoute]
     read_local: Callable[..., _CutoverReview]
     require_local: Callable[..., None]
@@ -175,11 +173,9 @@ def bind_coding_package_cutover_operations(
         admit_coding_single_legacy_skill_snapshot,
     )
 
-    open_settings = bootstrap.open_settings
-    replay = bind_coding_legacy_product_replay(bootstrap=bootstrap, open_settings=open_settings)
+    replay = bind_coding_legacy_product_replay(bootstrap=bootstrap)
     return PackageCutoverOperations(
         bootstrap=bootstrap,
-        open_settings=open_settings,
         review_routes={
             "disabled": PackageCutoverReviewRoute(review_coding_first_b_disabled_only, None, replay.disabled[1]),
             "builtin": PackageCutoverReviewRoute(
@@ -321,7 +317,7 @@ def run_coding_package_cutover_operator(
             raise ValueError("Windows Product candidate requires Windows")
         if action in {"review", "prepare"}:
             route = ops.review_routes[cast(str, selected_kind)]
-            settings = ops.open_settings(workspace)
+            settings = ops.bootstrap.open_settings(workspace)
             return write_package_operator_result(bootstrap.review_cutover(
                 layout, epoch, windows=windows,
                 read_review=partial(
@@ -346,7 +342,7 @@ def run_coding_package_cutover_operator(
 
             return write_package_operator_result(bootstrap.review_cutover(
                 layout, epoch, windows=windows, read_review=read_local_review,
-                first_settings=ops.open_settings(workspace) if prepare_kind is not None else None,
+                first_settings=ops.bootstrap.open_settings(workspace) if prepare_kind is not None else None,
                 runtime_version=runtime_version,
                 snapshot_admission=(
                     partial(ops.admit_local, layout, plugin_id=plugin_id, resource_kind=prepare_kind)
@@ -358,7 +354,7 @@ def run_coding_package_cutover_operator(
             if windows:
                 adopt = partial(adopt, windows_candidate=True)
             receipt = adopt(
-                layout, ops.open_settings(workspace), workspace=workspace,
+                layout, ops.bootstrap.open_settings(workspace), workspace=workspace,
                 accepted_review_id=cast(str, value), runtime_version=runtime_version(),
                 runtime_protocol_epoch=bootstrap.runtime_protocol_epoch,
             )
@@ -388,7 +384,7 @@ def run_coding_package_cutover_operator(
             })
         namespace_id = bootstrap.operator(
             layout, epoch, workspace=workspace, windows=windows,
-            runtime_version=runtime_version, open_settings=ops.open_settings,
+            runtime_version=runtime_version, open_settings=ops.bootstrap.open_settings,
             replay_posix=ops.replay_posix,
         )
         return {"disposition": "fenced", "namespaceId": namespace_id, "storeId": epoch.store_id}

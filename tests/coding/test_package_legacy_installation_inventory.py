@@ -19,7 +19,6 @@ from loushang.ai.prepared_request import PreparedModelRequest
 from loushang.ai.provider.protocol import APIAdapter, ProviderRequest
 from loushang.coding.cli.package_cutover import main as cutover_main
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
-from loushang.coding.control.settings_store import open_coding_workspace_settings
 from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner,
 )
@@ -118,9 +117,7 @@ from tests.coding.test_package_legacy_local_wheel import _reacquire_legacy_wheel
 from tests.coding.test_package_legacy_lock_evidence import _decode_old_binding_heads
 
 _SCOPE = "workspace:" + "a" * 64
-_PRODUCT_REPLAY = bind_coding_legacy_product_replay(
-    bootstrap=_FRESH_BOOTSTRAP, open_settings=open_coding_workspace_settings,
-)
+_PRODUCT_REPLAY = bind_coding_legacy_product_replay(bootstrap=_FRESH_BOOTSTRAP)
 
 
 def _replay_legacy_installation(lifecycle, *, workspace, plugin_id, enable=False, **options):
