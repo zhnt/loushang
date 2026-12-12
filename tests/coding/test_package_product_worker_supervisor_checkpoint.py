@@ -7,21 +7,17 @@ import sys
 from pathlib import Path
 
 import pytest
-from loushang.coding.package.product_worker_history_checkpoint import (
-    CodingWorkerHistoryCheckpointV1,
-)
-from loushang.coding.package.product_worker_history_checkpoint_anchor import (
-    CodingWorkerCheckpointAnchorV1,
-    write_coding_worker_checkpoint_anchor,
-)
-from loushang.coding.package.product_worker_history_stream_snapshot import (
-    CODING_WORKER_HISTORY_STREAM_STEMS,
-    CodingWorkerHistoryStreamSnapshotV1,
-)
 
 from loushang.harness.journal._rooted_io import RootedFileIO
+from loushang.harness.package_product._linux_worker_history import (
+    CodingWorkerHistoryCheckpointV1,
+)
 from loushang.harness.package_product._posix_worker_journals import (
     open_coding_product_worker_supervisor_journal,
+)
+from loushang.harness.package_product._posix_worker_snapshots import (
+    CODING_WORKER_HISTORY_STREAM_STEMS,
+    CodingWorkerHistoryStreamSnapshotV1,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
@@ -30,6 +26,10 @@ from loushang.harness.worker._segmented_history import (
     CodingWorkerSegmentedHistoryV1,
     commit_coding_worker_active_segment,
     initialize_coding_worker_active_head,
+)
+from loushang.harness.worker.history._anchor import (
+    CodingWorkerCheckpointAnchorV1,
+    write_coding_worker_checkpoint_anchor,
 )
 from loushang.harness.worker.journal import (
     WorkerAttemptRecordV1,

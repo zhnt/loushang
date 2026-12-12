@@ -14,7 +14,6 @@ from loushang.coding.composition.capability_specs import (
     CODING_CAPABILITY_PLUGIN_SPEC_BY_ID,
     CODING_CAPABILITY_PLUGIN_SPECS,
     CodingCapabilityToolOwner,
-    ordered_coding_capability_plugin_specs,
 )
 from loushang.coding.composition.dependency_grants import (
     coding_plugin_distribution_evidence_resolver,
@@ -162,11 +161,9 @@ class CodingCapabilityPluginCompositionRequest:
     )
 
     def __post_init__(self) -> None:
-        if not all(
-            callable(getattr(self.approval_owner, member, None))
-            for member in ("approve_definition", "approve_activation")
-        ):
-            raise TypeError("Coding Capability composition requires an Approval owner")
+        SessionCapabilityApprovalIssuer.require_issuer_ports(
+            self.approval_owner, label="Coding Capability composition",
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -283,15 +280,8 @@ _CAPABILITY_WORKSPACE: CapabilityWorkspacePlanPolicy[
     error_factory=lambda message, code: CodingCapabilityPluginCompositionError(message, code=code),
     distribution_evidence=lambda: coding_plugin_distribution_evidence_resolver(),
     tool_owner_id=_TOOL_OWNER_ID, tool_label="Coding Tool owner",
-    tool_specs=lambda: (
-        (spec.plugin_id, spec.tool_contribution_id, spec.capability.capability_id, spec.tool_pack.owner_type)
-        for spec in CODING_CAPABILITY_PLUGIN_SPECS
-    ),
     assembly_type=CodingCapabilityPluginCompositionAssembly,
-    configuration_types={
-        spec.plugin_id: spec.configuration_type for spec in CODING_CAPABILITY_PLUGIN_SPECS
-    },
-    managed_specs=ordered_coding_capability_plugin_specs,
+    specs=CODING_CAPABILITY_PLUGIN_SPECS,
     managed_errors=_MANAGED_ASSEMBLY_ERRORS,
     make_request=CodingCapabilityPluginCompositionRequest,
     base_plugin_id=_BASE_PLUGIN_ID,

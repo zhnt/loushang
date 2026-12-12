@@ -6,24 +6,24 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from loushang.coding.package.product_worker_windows_checkpoint import (
+
+from loushang.harness.package_product._coding_windows_worker_checkpoint import (
     CodingWindowsWorkerHistoryCheckpointV1,
 )
-from loushang.coding.package.product_worker_windows_opt_in_base import (
-    CodingWindowsWorkerOptInSemanticBaseV1,
-)
-from loushang.coding.package.product_worker_windows_package_references import (
-    CodingWindowsWorkerPackageReferenceReviewV1,
-)
-from loushang.coding.package.product_worker_windows_persisted_bases import (
-    CodingWindowsWorkerPersistedBasesV1,
-)
-
 from loushang.harness.package_product._coding_windows_worker_history_join import (
     CodingWindowsWorkerHistorySemanticJoinV1,
 )
 from loushang.harness.package_product._coding_windows_worker_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
+)
+from loushang.harness.package_product._coding_windows_worker_opt_in_base import (
+    CodingWindowsWorkerOptInSemanticBaseV1,
+)
+from loushang.harness.package_product._coding_windows_worker_package_references import (
+    CodingWindowsWorkerPackageReferenceReviewV1,
+)
+from loushang.harness.package_product._coding_windows_worker_persisted_bases import (
+    CodingWindowsWorkerPersistedBasesV1,
 )
 from tests.coding.test_package_product_worker_windows_history_join import _empty_read
 from tests.coding.test_package_product_worker_windows_package_references import _inputs

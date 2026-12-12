@@ -9,19 +9,19 @@ from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 
-import loushang.coding.package.private_data_windows_backup_expiry_journal as journal
 import pytest
-from loushang.coding.package.private_data_backup_expiry_records import (
+
+import loushang.harness.package_product._coding_windows_private_expiry_journal as journal
+import loushang.harness.plugin_management._private_data_expiry_windows as core
+from loushang.harness.package_product._coding_private_retention import (
     CodingArchPrivateDataBackupExpiryConfirmationV1,
     CodingArchPrivateDataBackupExpiryPlanV1,
     CodingArchPrivateDataBackupExpiryReceiptV1,
 )
-from loushang.coding.package.private_data_deletion_preview import (
+from loushang.harness.package_product._coding_private_snapshot import (
     CodingArchPrivateDataMemberV1,
     CodingArchPrivateDataTargetSnapshotV1,
 )
-
-import loushang.harness.plugin_management._private_data_expiry_windows as core
 from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataRestorePlanV1,
     CodingWindowsArchBackupArchiveSnapshotV1,

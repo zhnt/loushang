@@ -13,10 +13,6 @@ from typing import Any, Literal
 from unittest.mock import patch
 
 import pytest
-from loushang.coding.package.epoch_layout import (
-    resolve_coding_lifecycle_pre_b_members,
-    resolve_coding_package_epoch_layout,
-)
 
 from loushang.ai.model import Capabilities, Model
 from loushang.coding.cli.package_cutover import _load_cutover_operations
@@ -54,6 +50,8 @@ from loushang.harness.package_product._coding_legacy_review import (
     CodingLegacyLocalAdoptionReviewV1,
 )
 from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_lifecycle_pre_b_members,
+    resolve_coding_package_epoch_layout,
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product._coding_wheel_sources import (

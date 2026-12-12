@@ -8,13 +8,13 @@ from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
-import loushang.coding.package.private_data_windows_backup_expiry_journal as journal
-import loushang.coding.package.private_data_windows_restore_journal as restore_journal
 import pytest
 
 import loushang.foundation.windows_private_acl as native_acl
 import loushang.harness.package_product._backup_topology as topology
 import loushang.harness.package_product._coding_windows_private_archive as backup_module
+import loushang.harness.package_product._coding_windows_private_expiry_journal as journal
+import loushang.harness.package_product._coding_windows_private_restore_journal as restore_journal
 import loushang.harness.resources.packages._private_tree_windows as native_tree
 from loushang.harness.package_product._coding_windows_private_archive import (
     CodingWindowsArchPrivateDataBackupOwner,

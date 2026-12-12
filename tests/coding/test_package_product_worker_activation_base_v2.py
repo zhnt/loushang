@@ -6,26 +6,14 @@ from dataclasses import replace
 from hashlib import sha256
 
 import pytest
-from loushang.coding.package.product_worker_activation_base_v2 import (
-    CodingWorkerActivationSemanticBaseV2,
-)
-from loushang.coding.package.product_worker_history_checkpoint import (
+
+from loushang.harness.package_product._linux_worker_history import (
     CodingWorkerHistoryCheckpointV1,
 )
-from loushang.coding.package.product_worker_history_checkpoint_anchor import (
-    CodingWorkerCheckpointAnchorV1,
-)
-from loushang.coding.package.product_worker_history_cutover_v2 import (
-    CodingWorkerStreamCutoverV2,
-)
-from loushang.coding.package.product_worker_history_retirement_preview import (
-    preview_first_coding_worker_stream_retirement_v2,
-)
-from loushang.coding.package.product_worker_history_stream_snapshot import (
+from loushang.harness.package_product._posix_worker_snapshots import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
     CodingWorkerHistoryStreamSnapshotV1,
 )
-
 from loushang.harness.worker._segmented_history import (
     CodingWorkerSealedSegmentV1,
     CodingWorkerSegmentedHistoryV1,
@@ -40,6 +28,18 @@ from loushang.harness.worker.history._activation import (
 )
 from loushang.harness.worker.history._activation import (
     validate_activation_attempt_history as validate_coding_worker_activation_attempt_history,
+)
+from loushang.harness.worker.history._activation_base import (
+    CodingWorkerActivationSemanticBaseV2,
+)
+from loushang.harness.worker.history._anchor import (
+    CodingWorkerCheckpointAnchorV1,
+)
+from loushang.harness.worker.history._cutover import (
+    CodingWorkerStreamCutoverV2,
+)
+from loushang.harness.worker.history._preview import (
+    preview_first_coding_worker_stream_retirement_v2,
 )
 from loushang.harness.worker.product_activation import (
     WorkerCleanupSettlementV1,

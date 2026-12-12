@@ -12,14 +12,6 @@ from concurrent.futures import TimeoutError as FutureTimeoutError
 from pathlib import Path
 
 import pytest
-from loushang.coding.package.epoch_layout import (
-    resolve_coding_lifecycle_pre_b_members,
-    resolve_coding_package_epoch_layout,
-    resolve_coding_package_pre_b_store_members,
-)
-from loushang.coding.plugin_manager.owner_generations import (
-    CodingOwnerGenerationEvidenceError,
-)
 
 import loushang.coding.composition.base_plugin as base_plugin_module
 import loushang.harness.session.plugin_lifecycle._coding_owner_generations as _coding_owner_generations
@@ -35,6 +27,9 @@ from loushang.foundation.platform_paths import PlatformPaths
 from loushang.harness.package_product import _legacy_runtime as plugin_startup_runtime
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleError,
+    resolve_coding_lifecycle_pre_b_members,
+    resolve_coding_package_epoch_layout,
+    resolve_coding_package_pre_b_store_members,
     resolve_coding_plugin_lifecycle_state_layout,
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
@@ -69,6 +64,9 @@ from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     build_coding_plugin_lifecycle,
     build_coding_plugin_management_application,
     package_revision_ref,
+)
+from loushang.harness.session.plugin_lifecycle._coding_owner_generations import (
+    CodingOwnerGenerationEvidenceError,
 )
 
 

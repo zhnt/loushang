@@ -9,15 +9,15 @@ import pytest
 from loushang.ai.types import UserMessage
 from loushang.coding.composition import bootstrap
 from loushang.coding.composition.sets import resolve_coding_composition_set
-from loushang.coding.resume.activation_attempt import (
+from loushang.coding.resume.activation_plan import build_session_activation_plan
+from loushang.coding.session.manager import SessionManager
+from loushang.harness.conversation import StoreCommitOutcomeUnknown
+from loushang.harness.session._coding_resume_history import read_coding_resume_snapshot
+from loushang.harness.transcript._coding_resume_attempt import (
     CodingActivationAttemptV1,
     CodingResumeRecoveryRequired,
     prepare_coding_activation_attempt_record,
 )
-from loushang.coding.resume.activation_plan import build_session_activation_plan
-from loushang.coding.resume.history import read_coding_resume_snapshot
-from loushang.coding.session.manager import SessionManager
-from loushang.harness.conversation import StoreCommitOutcomeUnknown
 from tests.coding.owned_transcript_support import (
     bind_owned_session_manager,
     create_owned_session_factory,

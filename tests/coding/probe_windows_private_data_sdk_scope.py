@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.package import private_data_windows_restore_owner as restores
+import loushang.harness.package_product._coding_windows_private_restore as restores
 from loushang.coding.package.product_runtime import _SOURCE_CATALOGS
 from loushang.harness.package_product import _coding_windows_private_sdk as clients
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -125,10 +125,8 @@ def test_restore_keeps_original_sdk_scope(fault, expected, monkeypatch, tmp_path
 @pytest.mark.parametrize("action", ("restore-confirmation", "expiry-preview"))
 @pytest.mark.parametrize("cancel", (False, True))
 def test_archive_preview_releases_the_original_read_history(action, cancel, monkeypatch, tmp_path):
-    from loushang.coding.package import (
-        private_data_windows_backup_expiry_preview as expiry,
-    )
-    from loushang.coding.package import private_data_windows_restore_preview as restore
+    import loushang.harness.package_product._coding_windows_private_expiry_preview as expiry
+    import loushang.harness.package_product._coding_windows_private_restore_preview as restore
     from loushang.harness.package_product import _private_data_custody as custody
 
     trace = []

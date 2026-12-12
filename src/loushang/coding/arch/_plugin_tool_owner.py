@@ -19,7 +19,6 @@ from loushang.harness.session.tool_owner_binding import (
     ReservedToolPackDisposalError,
     _ReservedToolPackOwner,
 )
-from loushang.harness.tools.core import ToolDefinition
 
 _TOOL_NAMES = (INSPECT_IMPORT_GRAPH_TOOL_NAME,)
 
@@ -47,9 +46,7 @@ class CodingArchToolOwner(_ReservedToolPackOwner[CodingArchToolRuntimePort]):
     _disposal_error_type = CodingArchToolOwnerError
     _disposal_error_code = "coding_arch_tool_generation_disposal_failed"
 
-    @staticmethod
-    def _definitions_for_runtime(runtime: CodingArchToolRuntimePort) -> tuple[ToolDefinition, ...]:
-        return (create_inspect_import_graph_tool_definition(runtime=runtime),)
+    _definition_factories = (lambda runtime: create_inspect_import_graph_tool_definition(runtime=runtime),)
 
 
 __all__ = [

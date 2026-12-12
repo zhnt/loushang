@@ -8,20 +8,6 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
-from loushang.coding.resume.activation_attempt import (
-    CodingActivationAttemptV1,
-    CodingResumeRecoveryRequired,
-    prepare_coding_activation_attempt_record,
-)
-from loushang.coding.resume.binding import (
-    CodingRuntimeBindingV1,
-    coding_user_payload_digest,
-)
-from loushang.coding.resume.history import read_coding_resume_snapshot
-from loushang.coding.resume.input_lookup import (
-    CodingResumeInputLookupQueryV1,
-    coding_resume_input_record_digest,
-)
 
 from loushang.ai.api_registry import get_default_api_registry
 from loushang.ai.json_codec import serialize_message
@@ -34,8 +20,22 @@ from loushang.coding.resume.activation_plan import build_session_activation_plan
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval import DenyApprovalResolver, InteractiveApprovalResolver
 from loushang.harness.conversation import StoreCommitOutcomeUnknown
+from loushang.harness.session._coding_resume_history import read_coding_resume_snapshot
 from loushang.harness.session.bash import UserBashRequest
 from loushang.harness.transcript import user_message_text
+from loushang.harness.transcript._coding_resume_attempt import (
+    CodingActivationAttemptV1,
+    CodingResumeRecoveryRequired,
+    prepare_coding_activation_attempt_record,
+)
+from loushang.harness.transcript._coding_resume_binding import (
+    CodingRuntimeBindingV1,
+    coding_user_payload_digest,
+)
+from loushang.harness.transcript._coding_resume_input_lookup import (
+    CodingResumeInputLookupQueryV1,
+    coding_resume_input_record_digest,
+)
 from loushang.harness.transcript.committer import PrebuiltUserMessageLookupResult
 from tests.coding.owned_transcript_support import (
     bind_owned_session_manager,
@@ -549,7 +549,7 @@ def test_resume_publication_requires_exact_commit_current_graph_and_owner_checks
                         snapshots = [r.payload for r in manager.get_entries() if r.kind == "model.input.prepared"]
                         assert len(snapshots) == 1
                         assert snapshots[0].source_leaf_id == "record-1"
-                        from loushang.coding.resume.model_outcome import (
+                        from loushang.harness.session._coding_resume_model_outcome import (
                             observe_coding_resume_model_outcome,
                         )
 

@@ -3,10 +3,10 @@
 from contextlib import contextmanager
 
 import pytest
-from loushang.coding.package.product_worker_history_checkpoint import (
+
+from loushang.harness.package_product._linux_worker_history import (
     CodingWorkerHistoryCheckpointError,
 )
-
 from loushang.harness.worker.history._read_v2 import (
     _CODING_HISTORY_READER as _HISTORY_READER,
 )

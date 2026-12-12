@@ -45,17 +45,16 @@ CASES = (
 
 
 def _observe(case, base, monkeypatch):
-    from loushang.coding.package.private_data_backup_records import (
+    from loushang.harness.package_product._coding_private_backup_records import (
         CodingArchPrivateDataBackupReceiptV1,
         backup_id,
     )
-    from loushang.coding.package.private_data_deletion_preview import (
+    from loushang.harness.package_product._coding_private_snapshot import (
         CodingArchPrivateDataMemberV1 as Member,
     )
-    from loushang.coding.package.private_data_deletion_preview import (
+    from loushang.harness.package_product._coding_private_snapshot import (
         CodingArchPrivateDataTargetSnapshotV1 as Snapshot,
     )
-
     from loushang.harness.plugin_management.records import PluginInstallationKeyV1
     from loushang.harness.resources.packages._tree_observation import metadata_identity
 

@@ -4,13 +4,13 @@ import json
 from functools import partial
 
 import pytest
-from loushang.coding.package.product_worker_windows_launch_intent import (
-    CodingWindowsWorkerLaunchIntentError,
-    CodingWindowsWorkerLaunchIntentV1,
-)
 
 from loushang.coding.package.product_worker_session_composition import (
     _WORKER_RECEIPTS,
+)
+from loushang.harness.package_product._coding_windows_worker_launch_intent import (
+    CodingWindowsWorkerLaunchIntentError,
+    CodingWindowsWorkerLaunchIntentV1,
 )
 
 _WINDOWS_PREPARATION = _WORKER_RECEIPTS.windows_preparation

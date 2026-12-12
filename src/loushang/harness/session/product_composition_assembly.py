@@ -209,7 +209,10 @@ if TYPE_CHECKING:
     from loushang.harness.session.plugin_lifecycle._session_lease import (
         _PluginSessionLease,
     )
-    from loushang.harness.session.tool_owner_binding import _ReservedToolPackOwner
+    from loushang.harness.session.tool_owner_binding import (
+        SessionCapabilityToolPack,
+        _ReservedToolPackOwner,
+    )
     from loushang.harness.transcript.product_session import ProductTranscriptSession
     from loushang.harness.worker._ordinary_prepare import _PendingLaunch
     from loushang.harness.worker.facet_owner import WorkerSymbolQueryProfile
@@ -2833,6 +2836,12 @@ if TYPE_CHECKING:
         @property
         def tool_catalog_id(self) -> str: ...
 
+        @property
+        def configuration_type(self) -> type[object]: ...
+
+        @property
+        def tool_pack(self) -> SessionCapabilityToolPack[_ReservedToolPackOwner]: ...
+
 
 _WorkspaceRequestT = TypeVar("_WorkspaceRequestT", bound=_WorkspaceApprovalRequest)
 _PlanParentsT = TypeVar("_PlanParentsT", bound="_PluginResumeParentMethods")
@@ -2860,8 +2869,22 @@ class CapabilityWorkspacePolicy(Generic[_CapabilityAssemblyT]):
     distribution_evidence: Callable[[], InstalledPythonDistributionEvidenceResolver]
     tool_owner_id: str
     tool_label: str
-    tool_specs: Callable[[], Iterable[tuple[str, str, str, Callable[..., _ReservedToolPackOwner]]]]
     assembly_type: type[_CapabilityAssemblyT]
+    specs: tuple[_WorkspaceCapabilitySpec, ...]
+
+    @property
+    def capability_bindings(self) -> tuple[tuple[str, str], ...]:
+        return tuple((spec.plugin_id, spec.capability.capability_id) for spec in self.specs)
+
+    @property
+    def session_tool_packs(self) -> Mapping[str, SessionCapabilityToolPack[_ReservedToolPackOwner]]:
+        return {spec.plugin_id: spec.tool_pack for spec in self.specs}
+
+    def tool_specs(self) -> Iterable[tuple[str, str, str, Callable[..., _ReservedToolPackOwner]]]:
+        return (
+            (spec.plugin_id, spec.tool_contribution_id, spec.capability.capability_id, spec.tool_pack.owner_type)
+            for spec in self.specs
+        )
 
     def resolve_definitions(
         self, seed: ProductPluginPlanSeed, *, host: type[PluginDeclarationHost],
@@ -3546,8 +3569,6 @@ class CapabilityWorkspacePlanPolicy(
 ):
     """Product policy for preparing a workspace from published or Store-selected Plugins."""
 
-    configuration_types: Mapping[str, type[object]]
-    managed_specs: Callable[[Iterable[str]], Sequence[_WorkspaceCapabilitySpec]]
     managed_errors: _ManagedPluginErrors
     make_request: type[_WorkspaceRequestT]
     base_plugin_id: str
@@ -3565,6 +3586,23 @@ class CapabilityWorkspacePlanPolicy(
     read_clock: Callable[[Callable[[], int]], int]
     preparation: Callable[..., _PreparationT]
     allowed_authority_ceiling: tuple[str, ...]
+
+    def select_specs(self, plugin_ids: Iterable[str]) -> tuple[_WorkspaceCapabilitySpec, ...]:
+        """Select the same declared Plugin order for managed and Store startup."""
+        selected = frozenset(plugin_ids)
+        unknown = selected.difference(spec.plugin_id for spec in self.specs)
+        if unknown:
+            raise ValueError(
+                f"Unknown {self.product_label} Capability Plugin ids: " + ", ".join(sorted(unknown))
+            )
+        return tuple(spec for spec in self.specs if spec.plugin_id in selected)
+
+    def select_plugin_ids(self, plugin_ids: Iterable[str]) -> tuple[str, ...]:
+        return tuple(spec.plugin_id for spec in self.select_specs(plugin_ids))
+
+    @property
+    def configuration_types(self) -> dict[str, type[object]]:
+        return {spec.plugin_id: spec.configuration_type for spec in self.specs}
 
     @property
     def _management_disabled_code(self) -> str:
@@ -3593,13 +3631,13 @@ class CapabilityWorkspacePlanPolicy(
                     authority_ceiling=tuple(sorted(spec.capability.authority_ceiling)),
                 )
             )
-            for spec in self.managed_specs(plugin_ids)
+            for spec in self.select_specs(plugin_ids)
         }
 
     def provider_definitions(self, selected_ids: frozenset[str]) -> Iterable[CapabilityDefinition]:
         return (
             spec.capability
-            for spec in self.managed_specs(selected_ids & self.configuration_types.keys())
+            for spec in self.select_specs(selected_ids & self.configuration_types.keys())
         )
 
     def make_tool_authority(self, plugin_ids: frozenset[str]) -> OwnerContributionAuthority:
@@ -3609,7 +3647,7 @@ class CapabilityWorkspacePlanPolicy(
             product_id=self.product_id,
             policy_revision=self.tool_owner_policy_revision,
             trust_classes=(self.authority_source_trust_class,),
-            collection_ids=tuple(sorted(spec.tool_catalog_id for spec in self.managed_specs(plugin_ids))),
+            collection_ids=tuple(sorted(spec.tool_catalog_id for spec in self.select_specs(plugin_ids))),
         )
 
     def finalize_selection(
@@ -3691,18 +3729,13 @@ class CapabilityWorkspacePlanPolicy(
         if not published and not configurations:
             raise ValueError(invalid)
         plugin_ids = frozenset(configurations)
-        unknown = plugin_ids - self.configuration_types.keys()
+        configuration_types = self.configuration_types
+        unknown = plugin_ids - configuration_types.keys()
         if published and (not plugin_ids or unknown):
             raise ValueError(invalid)
-        if unknown:
-            raise ValueError(
-                f"Unknown {self.product_label} Capability Plugin ids: " + ", ".join(sorted(unknown))
-            )
-        ordered_ids = tuple(
-            plugin_id for plugin_id in self.configuration_types if plugin_id in plugin_ids
-        )
+        ordered_ids = self.select_plugin_ids(plugin_ids)
         if any(
-            not isinstance(configurations[item], self.configuration_types[item])
+            not isinstance(configurations[item], configuration_types[item])
             for item in ordered_ids
         ):
             raise TypeError(f"{label} configuration type is invalid")
@@ -3782,7 +3815,7 @@ class CapabilityWorkspacePlanPolicy(
             Mapping[str, _PluginSessionLease],
         ]:
             return _resolve_managed_plugin_runtimes(
-                configurations, self.managed_specs(configurations),
+                configurations, self.select_specs(configurations),
                 session_id=session_id, package_materializer=materializer,
                 lifecycle=lifecycle, session_owner_id=session_owner_id,
                 legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,

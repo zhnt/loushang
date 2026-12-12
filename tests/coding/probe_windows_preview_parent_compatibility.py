@@ -225,7 +225,7 @@ def observe(kind, case, patch):
     )
     if shared_restore_evidence:
         bindings = importlib.import_module(
-            "loushang.coding.package.private_data_windows_restore_journal"
+            "loushang.harness.package_product._coding_windows_private_restore_journal"
         )
     elif read_expiry:
         bindings = importlib.import_module(code._CodingWindowsExpiryEvidence.__module__)
@@ -233,7 +233,7 @@ def observe(kind, case, patch):
         bindings = importlib.import_module(expiry_scope.__module__)
     elif kind == "expiry" and hasattr(code, "CodingWindowsArchBackupExpiryTransaction"):
         bindings = importlib.import_module(
-            "loushang.coding.package.private_data_windows_backup_expiry_journal"
+            "loushang.harness.package_product._coding_windows_private_expiry_journal"
         )
     else:
         bindings = code

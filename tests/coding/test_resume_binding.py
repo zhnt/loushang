@@ -6,14 +6,22 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
-from loushang.coding.resume.activation_attempt import (
+
+from loushang.ai.types import AssistantMessage, ImagePart, TextPart, Usage, UserMessage
+from loushang.coding.composition.provenance import CodingCompositionProvenanceV1
+from loushang.coding.composition.sets import resolve_coding_composition_set
+from loushang.coding.session.manager import SessionManager
+from loushang.harness.conversation import StoreCommitOutcomeUnknown
+from loushang.harness.conversation.repository import ConversationRepository
+from loushang.harness.session._coding_resume_history import read_coding_resume_snapshot
+from loushang.harness.transcript._coding_resume_attempt import (
     CodingActivationAttemptV1,
     CodingResumeRecoveryRequired,
     prepare_coding_activation_attempt_record,
     project_coding_activation_attempt_path,
     validate_coding_activation_attempt_record,
 )
-from loushang.coding.resume.binding import (
+from loushang.harness.transcript._coding_resume_binding import (
     CODING_RUNTIME_BINDING_METADATA_KEY,
     CodingRuntimeBindingV1,
     coding_user_payload_digest,
@@ -22,18 +30,10 @@ from loushang.coding.resume.binding import (
     project_coding_runtime_binding_path,
     validate_coding_runtime_binding_record,
 )
-from loushang.coding.resume.history import read_coding_resume_snapshot
-from loushang.coding.resume.input_lookup import (
+from loushang.harness.transcript._coding_resume_input_lookup import (
     CodingResumeInputLookupQueryV1,
     coding_resume_input_record_digest,
 )
-
-from loushang.ai.types import AssistantMessage, ImagePart, TextPart, Usage, UserMessage
-from loushang.coding.composition.provenance import CodingCompositionProvenanceV1
-from loushang.coding.composition.sets import resolve_coding_composition_set
-from loushang.coding.session.manager import SessionManager
-from loushang.harness.conversation import StoreCommitOutcomeUnknown
-from loushang.harness.conversation.repository import ConversationRepository
 from loushang.harness.transcript.jsonl_file import load_agent_transcript_file
 from loushang.harness.transcript.kinds import (
     CONTEXT_COMPACTION_CHECKPOINT_KIND,

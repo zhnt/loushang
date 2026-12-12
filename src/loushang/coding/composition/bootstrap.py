@@ -29,7 +29,6 @@ from loushang.coding.composition.capability_plugins import (
     CodingResumePluginParents,
     create_coding_capability_plugin_composition_request,
 )
-from loushang.coding.composition.capability_specs import CODING_CAPABILITY_PLUGIN_SPECS
 from loushang.coding.composition.external_data import (
     _FENCED_RESOURCE_COMPILERS,
 )
@@ -291,9 +290,7 @@ _PACKAGE_STARTUP = PackageStartupProfile(
     resolve_composition=resolve_coding_composition_set,
     infer_current=infer_coding_composition_set,
     resolve_kernel_prompt=_resolve_coding_kernel_prompt,
-    capability_bindings=tuple(
-        (spec.plugin_id, spec.capability.capability_id) for spec in CODING_CAPABILITY_PLUGIN_SPECS
-    ),
+    capability_bindings=capability_plugins._CAPABILITY_WORKSPACE.capability_bindings,
     read_mount=coding_capability_mount_mode,
     configuration_plugin_id="coding.lsp.default",
     resume_admission=_CodingResumeBootstrapAdmission,

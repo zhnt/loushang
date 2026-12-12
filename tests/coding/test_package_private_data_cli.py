@@ -10,17 +10,6 @@ from io import StringIO
 from pathlib import Path
 
 import pytest
-from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-from loushang.coding.package.installation_private_data import (
-    coding_arch_installation_private_data_root,
-    prepare_coding_product_arch_private_data_root,
-)
-from loushang.coding.package.private_data_backup_expiry import (
-    CodingArchPrivateDataBackupExpiryPlanV1,
-)
-from loushang.coding.package.private_data_restore import (
-    CodingArchPrivateDataRestorePlanV1,
-)
 
 from loushang.coding.cli.plugin_private_data import main as private_data_main
 from loushang.coding.package.product_runtime import (
@@ -39,11 +28,22 @@ from loushang.harness.host.rpc.commands.plugin_management_snapshot import (
 )
 from loushang.harness.host.rpc.output import RpcOutput
 from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_package_epoch_layout,
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product._coding_posix_private_archive import (
     CodingArchPrivateDataBackupOwner,
     CodingArchPrivateDataBackupReadSource,
+)
+from loushang.harness.package_product._coding_posix_private_expiry import (
+    CodingArchPrivateDataBackupExpiryPlanV1,
+)
+from loushang.harness.package_product._coding_posix_private_restore import (
+    CodingArchPrivateDataRestorePlanV1,
+)
+from loushang.harness.package_product._coding_private_installation import (
+    coding_arch_installation_private_data_root,
+    prepare_coding_product_arch_private_data_root,
 )
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,

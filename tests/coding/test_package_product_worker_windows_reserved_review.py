@@ -4,10 +4,10 @@ import json
 from dataclasses import replace
 
 import pytest
-from loushang.coding.package.product_worker_windows_launch_intent import (
+
+from loushang.harness.package_product._coding_windows_worker_launch_intent import (
     CodingWindowsWorkerLaunchIntentV1,
 )
-
 from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
     CodingWindowsWorkerRecoveryAttemptV1,
 )

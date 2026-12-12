@@ -9,9 +9,9 @@ from dataclasses import asdict
 from pathlib import Path
 from threading import Condition, Event, Thread
 
-import loushang.coding.plugin_manager.enablement_compatibility as code
 import pytest
 
+import loushang.harness.package_product._coding_plugin_enablement as code
 from loushang.harness.config.agent.manager import LegacyPluginCompatibilityProjectionV1
 from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout,

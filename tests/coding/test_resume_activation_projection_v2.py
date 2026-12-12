@@ -2,18 +2,20 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
-from loushang.coding.resume.activation_attempt_v2 import (
-    prepare_coding_activation_attempt_v2_record,
-)
-from loushang.coding.resume.activation_projection_v2 import (
-    project_coding_activation_attempt_path_v2,
-)
-from loushang.coding.resume.binding import (
-    project_coding_runtime_binding_path,
-)
-from loushang.coding.resume.binding_v2 import prepare_coding_resume_v2_user_record
 
 from loushang.ai.types import UserMessage
+from loushang.harness.transcript._coding_resume_attempt_v2 import (
+    prepare_coding_activation_attempt_v2_record,
+)
+from loushang.harness.transcript._coding_resume_binding import (
+    project_coding_runtime_binding_path,
+)
+from loushang.harness.transcript._coding_resume_binding_v2 import (
+    prepare_coding_resume_v2_user_record,
+)
+from loushang.harness.transcript._coding_resume_projection import (
+    project_coding_activation_attempt_path_v2,
+)
 from loushang.harness.transcript.types import ExtensionData
 from tests.coding.test_resume_activation_attempt_v2 import _intent
 from tests.coding.test_resume_binding_v2 import _binding
@@ -130,9 +132,9 @@ def test_bool_version_is_malformed_not_a_future_schema():
 def test_async_activation_projection_yields_and_matches_sync_validation(monkeypatch):
     import asyncio
 
-    from loushang.coding.resume import activation_projection_v2 as module
     from loushang.harness.conversation import ConversationRecord
     from loushang.harness.runtime import _owned_tasks
+    from loushang.harness.transcript import _coding_resume_projection as module
 
     async def scenario():
         records = tuple(
@@ -285,7 +287,9 @@ def test_model_input_metadata_extension_reuses_completed_activation_guard(
     ],
 )
 def test_activation_guard_extension_keeps_full_validation_fences(monkeypatch, change):
-    from loushang.coding.resume.activation_attempt import CodingResumeRecoveryRequired
+    from loushang.harness.transcript._coding_resume_attempt import (
+        CodingResumeRecoveryRequired,
+    )
 
     first, second = _neutral_record("first"), _neutral_record("second", "first")
     manager = _guard_manager((first, second))
@@ -335,7 +339,9 @@ def test_activation_guard_extension_keeps_full_validation_fences(monkeypatch, ch
 
 
 def test_bound_history_keeps_local_proof_check_after_metadata_extension():
-    from loushang.coding.resume.activation_attempt import CodingResumeRecoveryRequired
+    from loushang.harness.transcript._coding_resume_attempt import (
+        CodingResumeRecoveryRequired,
+    )
 
     manager, records, attempt = _bound_guard_manager()
     manager._resume_committed_input = None
@@ -352,9 +358,10 @@ def test_bound_history_keeps_local_proof_check_after_metadata_extension():
 def test_append_guard_checks_committed_metadata_and_selected_prefix(monkeypatch, fault):
     import asyncio
 
-    from loushang.coding.resume.activation_attempt import CodingResumeRecoveryRequired
-
     from loushang.coding.session import manager as module
+    from loushang.harness.transcript._coding_resume_attempt import (
+        CodingResumeRecoveryRequired,
+    )
 
     async def scenario():
         first = _neutral_record("first")
@@ -403,9 +410,10 @@ def test_async_activation_guard_publishes_only_the_current_completed_path(
     import asyncio
     from types import SimpleNamespace
 
-    from loushang.coding.resume.activation_attempt import CodingResumeRecoveryRequired
-
     from loushang.coding.session import manager as module
+    from loushang.harness.transcript._coding_resume_attempt import (
+        CodingResumeRecoveryRequired,
+    )
 
     async def scenario():
         manager = object.__new__(module.SessionManager)
@@ -474,12 +482,13 @@ def test_async_activation_guard_publishes_only_the_current_completed_path(
 def _bound_guard_manager():
     from types import SimpleNamespace
 
-    from loushang.coding.resume.activation_attempt_v2 import (
+    from loushang.ai.types import TextPart
+    from loushang.harness.transcript._coding_resume_attempt_v2 import (
         validate_coding_activation_attempt_v2_record,
     )
-    from loushang.coding.resume.input_lookup import coding_resume_input_record_digest
-
-    from loushang.ai.types import TextPart
+    from loushang.harness.transcript._coding_resume_input_lookup import (
+        coding_resume_input_record_digest,
+    )
 
     records = _path(
         message=UserMessage(
@@ -504,9 +513,10 @@ def _bound_guard_manager():
 def test_bound_guard_reuses_validation_and_preserves_current_input_identity(
     monkeypatch, fault
 ):
-    from loushang.coding.resume.activation_attempt import CodingResumeRecoveryRequired
-
     from loushang.ai.types import TextPart
+    from loushang.harness.transcript._coding_resume_attempt import (
+        CodingResumeRecoveryRequired,
+    )
 
     manager, records, attempt = _bound_guard_manager()
     original = manager._resume_records.project
@@ -557,9 +567,10 @@ def test_bound_guard_reuses_validation_and_preserves_current_input_identity(
 
 @pytest.mark.parametrize("fact", ["input", "intent"])
 def test_bound_guard_does_not_cache_changed_historical_sensitive_facts(fact):
-    from loushang.coding.resume.activation_attempt import CodingResumeRecoveryRequired
-
     from loushang.ai.types import TextPart
+    from loushang.harness.transcript._coding_resume_attempt import (
+        CodingResumeRecoveryRequired,
+    )
 
     manager, records, _ = _bound_guard_manager()
     manager._resume_committed_input = None
@@ -580,7 +591,9 @@ def test_bound_guard_does_not_cache_changed_historical_sensitive_facts(fact):
 def test_async_bound_guard_does_not_publish_facts_changed_while_suspended(monkeypatch):
     import asyncio
 
-    from loushang.coding.resume.activation_attempt import CodingResumeRecoveryRequired
+    from loushang.harness.transcript._coding_resume_attempt import (
+        CodingResumeRecoveryRequired,
+    )
 
     async def scenario():
         manager, records, _ = _bound_guard_manager()
@@ -608,7 +621,9 @@ def test_async_bound_guard_does_not_publish_facts_changed_while_suspended(monkey
 
 
 def test_current_input_proof_rejects_branch_changed_during_identity_hash(monkeypatch):
-    from loushang.coding.resume.activation_attempt import CodingResumeRecoveryRequired
+    from loushang.harness.transcript._coding_resume_attempt import (
+        CodingResumeRecoveryRequired,
+    )
 
     manager, records, attempt = _bound_guard_manager()
     manager.require_no_unsettled_resume_activation()
@@ -634,7 +649,9 @@ def test_current_input_proof_rejects_branch_changed_during_identity_hash(monkeyp
 def test_guard_rechecks_mutable_sensitive_facts_at_the_cached_revision(prepare):
     import asyncio
 
-    from loushang.coding.resume.activation_attempt import CodingResumeRecoveryRequired
+    from loushang.harness.transcript._coding_resume_attempt import (
+        CodingResumeRecoveryRequired,
+    )
 
     manager, records, _ = _bound_guard_manager()
     manager._resume_committed_input = None

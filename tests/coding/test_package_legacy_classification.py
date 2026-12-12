@@ -5,10 +5,6 @@ from copy import deepcopy
 from pathlib import Path
 
 import pytest
-from loushang.coding.package.epoch_layout import (
-    CodingLifecyclePreBMembersV1,
-    CodingPackagePreBStoreMembersV1,
-)
 
 from loushang.coding.package.product_runtime import (
     _SNAPSHOT_CUTOVER,
@@ -19,6 +15,8 @@ from loushang.harness.package_product._coding_legacy_classification import (
     classify_coding_legacy_workspace,
 )
 from loushang.harness.package_product._coding_package_layout import (
+    CodingLifecyclePreBMembersV1,
+    CodingPackagePreBStoreMembersV1,
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product._coding_source_snapshot import (

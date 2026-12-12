@@ -1272,16 +1272,15 @@ def test_default_runtime_builder_declares_global_cwd_and_home_session_sources(
     standalone_workspace,
     monkeypatch,
 ) -> None:
-    from loushang.coding.session.continuity import (
-        bind_coding_continuity,
-        shutdown_coding_continuity,
-    )
-
     from loushang.ai.types import UserMessage
     from loushang.coding.cli.__main__ import default_runtime_builder
     from loushang.coding.composition.bootstrap import create_services
     from loushang.coding.session.manager import SessionManager
     from loushang.harness.continuity import ContinuityQuery
+    from loushang.harness.session._coding_continuity_lifetime import (
+        bind_coding_continuity,
+        shutdown_coding_continuity,
+    )
     from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
     from loushang.harness.transcript import SessionQuery
 

@@ -14,8 +14,8 @@ from types import SimpleNamespace
 
 import pytest
 
+import loushang.harness.package_product._coding_windows_worker_payload_inventory as payload
 import loushang.harness.package_product._coding_windows_worker_recovery_inventory as recovery
-from loushang.coding.package import product_worker_windows_payload_inventory as payload
 from loushang.harness.package_product import (
     _coding_windows_worker_recovery_inventory as orphan,
 )

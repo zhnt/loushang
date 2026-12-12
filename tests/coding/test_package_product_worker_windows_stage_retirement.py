@@ -6,13 +6,13 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from loushang.coding.package.product_worker_windows_launch_intent import (
-    CodingWindowsWorkerLaunchIntentV1,
-)
 
 import loushang.harness.package_product._windows_worker_retirement as retirement_owner
 from loushang.harness.package_product import (
     _coding_windows_worker_retirement as retirement,
+)
+from loushang.harness.package_product._coding_windows_worker_launch_intent import (
+    CodingWindowsWorkerLaunchIntentV1,
 )
 from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
     CodingWindowsWorkerRecoveryAttemptV1,

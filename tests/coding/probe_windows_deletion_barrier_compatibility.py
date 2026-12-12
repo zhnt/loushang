@@ -8,10 +8,10 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 
 import pytest
-from loushang.coding.package.private_data_backup_expiry_records import (
+
+from loushang.harness.package_product._coding_private_retention import (
     CodingArchPrivateDataBackupExpiryPlanV1,
 )
-
 from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataRestorePlanV1,
 )
@@ -35,7 +35,7 @@ CASES = (
 
 def observe(case, patch):
     journal = importlib.import_module(
-        "loushang.coding.package.private_data_windows_restore_journal"
+        "loushang.harness.package_product._coding_windows_private_restore_journal"
     )
     code = importlib.import_module(
         "loushang.harness.plugin_management._private_data_expiry_windows"

@@ -29,6 +29,7 @@ from loushang.harness.multiagent import AgentPath, AgentRef, ForkTier
 from loushang.harness.transcript import AGENT_MESSAGE_KIND, AgentTranscriptRecord
 from loushang.harnesswork.goal.records import canonical, plain
 from loushang.harnesswork.integrations import planning
+from loushang.harnesswork.integrations.delegation import DelegatedChildRuntime
 from loushang.harnesswork.types import WorkOperation
 
 CASES = (
@@ -321,7 +322,7 @@ async def prepared(case, tmp_path):
     family = delegation.DelegatedSessions(
         owner, profile, RecordedBlobs(), None, "store-fixed", None
     )
-    child = delegation._ChildRuntime(
+    child = DelegatedChildRuntime(
         None, SimpleNamespace(step=None), family, child_ref()
     )
     child.session = SimpleNamespace(

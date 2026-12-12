@@ -5,7 +5,6 @@ import json
 from pathlib import Path
 
 import pytest
-from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
 
 from loushang.ai.model import Capabilities, Model
 from loushang.ai.types import TextPart, UserMessage
@@ -16,6 +15,7 @@ from loushang.coding.package.product_runtime import (
 )
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_package_epoch_layout,
     resolve_coding_plugin_lifecycle_state_layout,
 )
 
