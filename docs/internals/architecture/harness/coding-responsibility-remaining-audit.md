@@ -35,6 +35,17 @@ Hosted 与崩溃恢复的 7 项在本地按 `--skip-host-runtime` 跳过。
 owner 入参组装。Coding 再减 6 行、Harness 增 19 行、兼容增量为零，生产
 Python 净增 13 行。累计候选 Coding 归属 12,436 行。
 
+`ab93d29b4` 将类型依赖限定为 Tool Pack 的 owner 工厂，Harness 再增 1 行，
+本项生产 Python 净增 14 行。最终提交的统一组合器、LSP 精确准入和 base
+owner 注册三项定向回归通过。
+
+对该候选的 11,661 行目录内源码做 AST 复核。每份文件合并重复计数的行，
+去掉 docstring 以及函数体中的导入后，函数和方法体共 1,253 行。全部导入占
+3,356 行。即使将全部函数体行都扣除，按原归属口径仍有 11,183 行，其中还
+没有扣回函数体所包含的领域策略和公开行为。剩余 2,436 行目标需要同时核对
+声明、转口和目录外归属，继续迁移函数体本身无法补足差额。
+这只是源码形状核算。类级表达式可能执行操作，某些声明依赖也可随完整链路退出。
+
 对当前候选重新运行 `scripts/arch/analyze_import_graph.py`，使用子系统粒度，
 纳入延迟和类型导入。各方向的同一邻居只计一次。Package 的五个 Coding 出边
 是 `_plugins`、composition、control、resources、session。它们传递内置
