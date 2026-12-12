@@ -25,7 +25,6 @@ from loushang.coding.composition.base_product import (
 )
 from loushang.coding.composition.capabilities import coding_capability_mount_mode
 from loushang.coding.composition.capability_plugins import (
-    _PRODUCT_POLICY_REVISION,
     CodingCapabilityPluginCompositionError,
     CodingResumePluginParents,
     create_coding_capability_plugin_composition_request,
@@ -543,11 +542,11 @@ _create_agent_session: Callable[..., AgentSession] = partial(
         prepare_legacy_base=prepare_coding_base_plugin_session,
         bind_catalog_adapter=build_coding_initial_resource_catalog_adapter,
         legacy=LegacyCatalogPreparation(
-            default_revision=_PRODUCT_POLICY_REVISION,
+            default_revision=capability_plugins._CAPABILITY_WORKSPACE.default_policy_revision,
             make_request=create_coding_capability_plugin_composition_request,
-            management_disabled=lambda error: (
-                isinstance(error, CodingCapabilityPluginCompositionError)
-                and error.code == "coding_capability_plugins_management_disabled"
+            management_disabled=partial(
+                capability_plugins._CAPABILITY_WORKSPACE.is_management_disabled,
+                error_type=CodingCapabilityPluginCompositionError,
             ),
         ),
         fenced=FencedCatalogPreparation(

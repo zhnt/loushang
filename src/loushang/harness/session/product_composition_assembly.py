@@ -3566,6 +3566,18 @@ class CapabilityWorkspacePlanPolicy(
     preparation: Callable[..., _PreparationT]
     allowed_authority_ceiling: tuple[str, ...]
 
+    @property
+    def _management_disabled_code(self) -> str:
+        return f"{self.error_prefix}s_management_disabled"
+
+    def is_management_disabled(
+        self, error: Exception, *, error_type: type[RuntimeError],
+    ) -> bool:
+        return (
+            isinstance(error, error_type)
+            and getattr(error, "code", None) == self._management_disabled_code
+        )
+
     def provider_authorities(
         self, plugin_ids: frozenset[str],
     ) -> dict[str, CapabilityProviderOwnerAuthority]:
@@ -3794,7 +3806,7 @@ class CapabilityWorkspacePlanPolicy(
             ),
             no_selection=lambda: self.error_factory(
                 f"No requested {label} is management-enabled.",
-                f"{self.error_prefix}s_management_disabled",
+                self._management_disabled_code,
             ),
             cleanup_note_prefix=f"{label} preparation cleanup also failed: ",
             management_state_cleanup=management_state_cleanup,
@@ -3846,7 +3858,6 @@ class CapabilityWorkspacePlanPolicy(
         session_id: str,
         clock: Callable[[], int],
         resume_parents: _PlanParentsT | None = None,
-        policy_revision: str,
         revisions: ProductSelectedRevisions,
         resource_policy: ProductDataResourcePolicy[Any],
         missing_trust: str,
@@ -3865,6 +3876,7 @@ class CapabilityWorkspacePlanPolicy(
             capability = " Capability" if base_compilation is None else ""
             raise ValueError(f"{label}{capability} Session id is invalid")
         ordered_ids = self._configured_capability_ids(configurations, published=False)
+        policy_revision = self.default_policy_revision
         if base_compilation is None and (
             not isinstance(policy_revision, str) or not policy_revision
         ):
