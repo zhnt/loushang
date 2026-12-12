@@ -463,12 +463,22 @@ class SessionGoalDelegation:
             report_role=cls._report_role, domain_report_role=domain_report_role,
         )
 
+    _create_factory: ClassVar[Callable[..., SessionSubagentFactory]]
+
     def __init__(
-        self, *, session, work, allowance, blobs, reader, source_identity, selection
+        self,
+        owner,
+        profile,
+        blobs,
+        reader,
+        source_identity,
+        approval_resolver,
+        additional_tool_policy=None,
     ):
-        self.session, self.work, self.allowance = session, work, allowance
+        self.owner, self.profile = owner, profile
+        self.session, self.work, self.allowance = owner._session, owner._work, owner._allowance
         self.blobs, self.reader, self.source_identity = blobs, reader, source_identity
-        self.selection = selection
+        self.selection = profile.execution_policy.choice
         self.revision = 0
         self.gate = asyncio.Lock()
         self.children: dict[AgentRef, DelegatedChildRuntime] = {}
@@ -477,24 +487,11 @@ class SessionGoalDelegation:
         self.closing = False
         self.fenced = False
         self.cleanup_pending: set[AgentRef] = set()
-        self.model = self.model_data(session)
-
-    def _initialize_goal_family(
-        self, *, owner, profile, blobs, reader, source_identity,
-        create_factory: Callable[..., SessionSubagentFactory],
-        approval_resolver: object,
-        additional_tool_policy: PolicyEvaluator | None,
-    ) -> None:
-        self.owner, self.profile = owner, profile
-        SessionGoalDelegation.__init__(
-            self, session=owner._session, work=owner._work, allowance=owner._allowance,
-            blobs=blobs, reader=reader, source_identity=source_identity,
-            selection=profile.execution_policy.choice,
-        )
+        self.model = self.model_data(self.session)
         self._bind_child_family(
             limits=profile.execution_policy.limits,
             create_factory=partial(
-                create_factory, session_dir=owner.data_root / "sessions",
+                self._create_factory, session_dir=owner.data_root / "sessions",
                 cwd=owner.workspace, approval_resolver=approval_resolver,
             ),
             additional_tool_policy=additional_tool_policy,
