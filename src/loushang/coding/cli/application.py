@@ -71,14 +71,20 @@ from loushang.coding.package.worker_tool_identity import (
 from loushang.coding.plugin_manager.explanation import (
     CodingPluginOperationExplanationError,
 )
-from loushang.coding.plugin_manager.local_discovery import discover_coding_local_plugins
 from loushang.coding.plugin_manager.preview import (
+    _PREVIEW_SETTINGS,
     CodingCurrentPreviewError,
 )
 from loushang.coding.plugin_manager.read_sdk import (
     CodingPluginManagementReadSdkError,
     open_coding_plugin_management_read_client,
 )
+from loushang.coding.resources.catalog import (
+    CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY,
+    CodingResourceCatalogAdmissionError,
+    prepare_coding_catalog_projection,
+)
+from loushang.coding.resources.runtime import CodingResourceLoader
 from loushang.coding.session.multiagent import (
     coding_agent_type_system_prompt,
     coding_read_only_agent_types,
@@ -136,6 +142,7 @@ from loushang.harness.cli.session_resolution import (
 )
 from loushang.harness.host.rpc import run_rpc_host
 from loushang.harness.host.rpc.runtime import run_product_rpc_host
+from loushang.harness.plugin_management.current_preview import discover_local_plugins
 from loushang.harness.scenario.cli import run_workflow_cli
 from loushang.harness.session._coding_continuity_lifetime import (
     shutdown_coding_continuity,
@@ -160,6 +167,7 @@ from loushang.harnesswork.cli import (
 )
 from loushang.harnesswork.integrations.session import SessionWorkPromptCommands
 from loushang.method import MethodDomainRuntime
+from loushang.plugin._coding_data_wheel_validation import validate_coding_data_wheel
 
 _METHOD_DOMAIN = MethodDomainRuntime(profile=CODING_METHOD_DOMAIN_PROFILE)
 _run_prompt_steps_workflow = partial(
@@ -374,7 +382,16 @@ async def run_cli(
             open_client=open_coding_plugin_management_read_client,
             workspace_unavailable="Coding management workspace is unavailable",
             client_error=CodingPluginManagementReadSdkError, product_id=CODING_PRODUCT_ID,
-            discover=discover_coding_local_plugins,
+            discover=partial(
+                discover_local_plugins, product_id=CODING_PRODUCT_ID,
+                artifact_kinds=frozenset({"skill", "prompt"}),
+                validate_artifact=validate_coding_data_wheel,
+                capture_settings=_PREVIEW_SETTINGS.disabled_skills,
+                create_catalog_loader=CodingResourceLoader,
+                native_catalog_source_policy=CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY,
+                prepare_catalog=prepare_coding_catalog_projection,
+                catalog_admission_error=CodingResourceCatalogAdmissionError,
+            ),
             parse_defaults=lambda: parse_args([]),
             repair=CODING_WORKSPACE_PLUGIN_MANAGEMENT.repair_desired,
             explanation_error=CodingPluginOperationExplanationError,

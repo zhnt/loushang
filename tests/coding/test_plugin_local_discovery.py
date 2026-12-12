@@ -217,7 +217,7 @@ def test_incomplete_skill_coverage_remains_partial_in_local_discovery(
 
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "home"))
     monkeypatch.setattr(
-        "loushang.coding.plugin_manager.local_discovery.CodingResourceLoader",
+        "loushang.coding.cli.application.CodingResourceLoader",
         BoundedLoader,
     )
     workspace = tmp_path / "workspace"
