@@ -316,7 +316,6 @@ _create_resume_agent_session = partial(
     _CodingResumeBootstrapAdmission.construct_candidate,
     canonical_plan=_PACKAGE_STARTUP.canonical_plan,
     bind_factory=CodingFencedProductApplicationSelection.bind_resume_factory,
-    settings_for=lambda services: services.settings_manager,
     windows_candidate=CodingFencedProductApplicationSelection.local_windows_candidate,
     read_builder=lambda: _create_agent_session,
     cleanup_error=CodingResumeContinuationCleanupFailure,
@@ -432,8 +431,7 @@ _CODING_AGENT_PRODUCT_CONSTRUCTION = AgentProductConstructionBinding[
 
 
 _RUNTIME_STARTUP = OrdinaryAgentProductRuntimeBinding[
-    AgentSessionRuntime, SessionManager, SettingsManager, BootstrapServices,
-    AgentSession, CodingAgentInvocationProductProfile, CodingCompositionSetPlan,
+    AgentSessionRuntime, SessionManager, AgentSession, CodingAgentInvocationProductProfile, CodingCompositionSetPlan,
 ](
     runtime_factory=AgentSessionRuntime,
     worker_selection_failure=lambda: CodingWorkerOrdinaryBootstrapError(
@@ -446,12 +444,9 @@ _RUNTIME_STARTUP = OrdinaryAgentProductRuntimeBinding[
     resolve_composition=_PACKAGE_STARTUP.canonical_plan,
     resolve_invocation_composition=resolve_coding_composition_set,
     default_catalog_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
-    diagnostics_for=lambda services: services.diagnostics_service,
     use_owned_transcripts=lambda: sys.platform == "linux",
     platform_home=resolve_platform_home,
     new_session_metadata=composition_header_metadata,
-    session_cwd=lambda manager: manager.get_cwd(),
-    settings_for=lambda services: services.settings_manager,
 )
 _create_agent_session_runtime = _RUNTIME_STARTUP.build
 
