@@ -70,7 +70,7 @@ export function ProjectNavigation({ navigation, selectedId, titles, hiddenSessio
     const selected = selectedId === session.id;
     const name = sessionTitle(session);
     const project = projects.find((item) => projectKey(item) === workspace);
-    const label = workspace === TEMPORARY_WORKSPACE ? t("sidebar.temporaryChats")
+    const label = workspace === TEMPORARY_WORKSPACE ? t("sidebar.chats")
       : project?.name ?? workspaceName(project?.path ?? workspace);
     const scopeLabel = showWorkspace ? label : undefined;
     const title = name === "New Session" ? t("sidebar.newSession") : name;
@@ -180,7 +180,7 @@ export function ProjectNavigation({ navigation, selectedId, titles, hiddenSessio
       })}
     </section>
     <section className="project-navigation" aria-label={t("sidebar.chats")}>
-      <h2 className="section-label">{t("sidebar.temporaryChats")}</h2>
+      <h2 className="section-label">{t("sidebar.chats")}</h2>
       {temporarySessions.filter((session) => !session.pinned && visible(session)).map((session) => chat(TEMPORARY_WORKSPACE, session))}
     </section>
     {editing?.host === navigation.hostKey && navigation.editWorkspace

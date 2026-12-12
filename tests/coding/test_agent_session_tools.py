@@ -162,13 +162,13 @@ def test_agent_session_tracks_active_tool_names_and_runtime_tools(tmp_path) -> N
     from loushang.agent import Agent
     from loushang.ai.model import Capabilities, Model
     from loushang.coding import SessionManager
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.coding.session import AgentSession
     from loushang.harness.resources.types import ResourceBundle
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
+    )
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
     )
 
     manager = asyncio.run(
@@ -238,13 +238,13 @@ def test_agent_session_builtin_tools_command_can_restore_active_tools(tmp_path) 
     from loushang.agent import Agent
     from loushang.ai.model import Capabilities, Model
     from loushang.coding import SessionManager
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.coding.session import AgentSession
     from loushang.harness.resources.types import ResourceBundle
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
+    )
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
     )
 
     manager = asyncio.run(
@@ -322,13 +322,13 @@ def test_agent_session_exposes_standard_tool_surfaces(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.ai.model import Capabilities, Model
     from loushang.coding import SessionManager
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.coding.session import AgentSession
     from loushang.harness.resources.types import ResourceBundle
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
+    )
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
     )
 
     registry = ToolRegistry()
@@ -402,13 +402,13 @@ def test_agent_session_allowed_tool_names_filter_visible_and_active_tools(
     from loushang.agent import Agent
     from loushang.ai.model import Capabilities, Model
     from loushang.coding import SessionManager
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.coding.session import AgentSession
     from loushang.harness.resources.types import ResourceBundle
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
+    )
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
     )
 
     registry = ToolRegistry()
@@ -471,15 +471,15 @@ def test_agent_session_extension_context_register_tool_refreshes_active_tools_an
 
     from loushang.agent import Agent
     from loushang.coding import SessionManager
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.coding.session import AgentSession
     from loushang.harness.extensions.agent import ExtensionRunner, LoadedExtension
     from loushang.harness.resources.types import ResourceBundle
     from loushang.harness.tools.workspace import ToolDefinition
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
+    )
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
     )
 
     async def execute_dynamic(
@@ -1063,14 +1063,14 @@ def test_agent_session_dynamic_extension_tools_respect_allowed_tool_names(
 ) -> None:
     from loushang.agent import Agent
     from loushang.coding import SessionManager
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.coding.session import AgentSession
     from loushang.harness.extensions.agent import ExtensionRunner, LoadedExtension
     from loushang.harness.tools.workspace import ToolDefinition
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
+    )
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
     )
 
     async def execute_dynamic(
@@ -1244,13 +1244,13 @@ def test_agent_session_tracks_multiple_builtin_tool_names(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.ai.model import Capabilities, Model
     from loushang.coding import SessionManager
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.coding.session import AgentSession
     from loushang.harness.resources.types import ResourceBundle
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
+    )
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
     )
 
     manager = asyncio.run(
@@ -1311,13 +1311,13 @@ def test_agent_session_tracks_mutation_builtin_tool_names(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.ai.model import Capabilities, Model
     from loushang.coding import SessionManager
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.coding.session import AgentSession
     from loushang.harness.resources.types import ResourceBundle
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
+    )
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
     )
 
     manager = asyncio.run(
@@ -1669,9 +1669,6 @@ def test_agent_session_execute_bash_records_command_execution(tmp_path) -> None:
     from loushang.agent import Agent
     from loushang.ai.model import Capabilities, Model
     from loushang.coding import SessionManager
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.coding.session import AgentSession
     from loushang.harness.conversation import CommandExecutionRecord
     from loushang.harness.policy import PolicyDecision
@@ -1680,6 +1677,9 @@ def test_agent_session_execute_bash_records_command_execution(tmp_path) -> None:
     )
     from loushang.harness.transcript import COMMAND_EXECUTION_KIND
     from loushang.harness.workspace.exec import ExecOutputChunk, ExecResult
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
+    )
 
     class AllowingPolicyEngine:
         def evaluate(self, subject):
@@ -1841,9 +1841,6 @@ def test_agent_session_abort_bash_cancels_active_execution_and_records_command(
     from loushang.agent import Agent
     from loushang.ai.model import Capabilities, Model
     from loushang.coding import SessionManager
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.coding.session import AgentSession
     from loushang.harness.conversation import CommandExecutionRecord
     from loushang.harness.policy import PolicyDecision
@@ -1852,6 +1849,9 @@ def test_agent_session_abort_bash_cancels_active_execution_and_records_command(
     )
     from loushang.harness.transcript import COMMAND_EXECUTION_KIND
     from loushang.harness.workspace.exec import ExecOutputChunk, ExecResult
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
+    )
 
     class AllowingPolicyEngine:
         def evaluate(self, subject):

@@ -12,7 +12,9 @@ from typing import Literal
 
 import pytest
 
-import loushang.coding.plugin_manager.lifecycle as plugin_lifecycle_module
+import loushang.harness.package_product._coding_package_layout as _coding_package_layout
+import loushang.harness.session.plugin_lifecycle._coding_lifecycle as _coding_lifecycle
+import loushang.harness.session.plugin_lifecycle._coding_owner_generations as _coding_owner_generations
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.model import (
     AnthropicMessagesConfig,
@@ -23,6 +25,7 @@ from loushang.ai.model import (
 )
 from loushang.ai.model.registry import ModelRegistry as AiModelRegistry
 from loushang.ai.types import AssistantMessage, TextPart, ToolCall, Usage, UserMessage
+from loushang.harness.package_product import _legacy_runtime as plugin_startup_runtime
 from loushang.harness.tools.execution import direct_execution
 
 
@@ -236,14 +239,16 @@ def test_new_session_completes_plugin_recovery_without_a_preliminary_pass(
     # Exercise the managed Coding lifecycle on hosts that also support the
     # direct Product route (for example, Linux CI).
     monkeypatch.setattr(
-        coding_bootstrap, "_select_direct_coding_product_factory", lambda *args, **kwargs: None
+        coding_bootstrap.CodingFencedProductApplicationSelection,
+        "acquire_direct_factory_for_session",
+        lambda *args, **kwargs: None,
     )
     events: list[str] = []
     original_reconcile = (
-        plugin_lifecycle_module.CodingPluginLifecycle.reconcile_retirements
+        _coding_lifecycle.CodingPluginLifecycle.reconcile_retirements
     )
     original_complete = (
-        plugin_lifecycle_module.CodingPluginLifecycle.complete_startup_recovery
+        _coding_lifecycle.CodingPluginLifecycle.complete_startup_recovery
     )
 
     def track_reconcile(self) -> None:
@@ -255,12 +260,12 @@ def test_new_session_completes_plugin_recovery_without_a_preliminary_pass(
         original_complete(self)
 
     monkeypatch.setattr(
-        plugin_lifecycle_module.CodingPluginLifecycle,
+        _coding_lifecycle.CodingPluginLifecycle,
         "reconcile_retirements",
         track_reconcile,
     )
     monkeypatch.setattr(
-        plugin_lifecycle_module.CodingPluginLifecycle,
+        _coding_lifecycle.CodingPluginLifecycle,
         "complete_startup_recovery",
         track_complete,
     )
@@ -285,7 +290,7 @@ def test_explicit_worker_route_requires_materialized_transcript_before_product_s
         create_agent_session,
         create_agent_session_runtime,
     )
-    from loushang.coding.package.product_worker_ordinary_bootstrap import (
+    from loushang.coding.package.product_worker_ordinary_error import (
         CodingWorkerOrdinaryBootstrapError,
     )
     from loushang.coding.session.manager import SessionManager
@@ -299,7 +304,9 @@ def test_explicit_worker_route_requires_materialized_transcript_before_product_s
         raise AssertionError("Unmaterialized Worker route selected Product")
 
     monkeypatch.setattr(
-        coding_bootstrap, "_select_direct_coding_product_factory", forbidden_selection
+        coding_bootstrap.CodingFencedProductApplicationSelection,
+        "acquire_direct_factory_for_session",
+        forbidden_selection,
     )
     with pytest.raises(
         CodingWorkerOrdinaryBootstrapError,
@@ -339,10 +346,9 @@ def test_create_agent_session_activates_and_reuses_package_product_runtime(
 ) -> None:
     from typing import Any, cast
 
-    import loushang.coding.composition.bootstrap as coding_bootstrap
     from loushang.coding.composition.bootstrap import create_agent_session
     from loushang.coding.composition.plan import CODING_PRODUCT_ID
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY,
         CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
     )
@@ -385,11 +391,11 @@ def test_create_agent_session_activates_and_reuses_package_product_runtime(
                 mode="enforced",
             )
 
-    def forbid_default_materializer(_manager: object) -> None:
+    def forbid_default_materializer(**_options: object) -> None:
         raise AssertionError("Product runtime constructed a legacy materializer")
 
     monkeypatch.setattr(
-        coding_bootstrap, "_default_package_materializer", forbid_default_materializer
+        "loushang.harness.session.bootstrap_construction.resolve_session_package_install_root", forbid_default_materializer
     )
     session = create_agent_session(
         session_manager=manager,
@@ -470,7 +476,7 @@ def test_product_base_missing_selected_manifest_cannot_fall_back(
         coding_bootstrap, "prepare_managed_coding_base_plugin_assembly", reject_legacy
     )
     monkeypatch.setattr(
-        coding_bootstrap, "_default_package_materializer", reject_legacy
+        "loushang.harness.session.bootstrap_construction.resolve_session_package_install_root", reject_legacy
     )
     with pytest.raises(PackageProductRuntimeActivationError) as failure:
         create_agent_session(
@@ -494,7 +500,7 @@ def test_package_product_runtime_rejects_incompatible_resource_policy_before_eff
 ) -> None:
     import loushang.coding.composition.bootstrap as coding_bootstrap
     from loushang.coding.composition.bootstrap import create_agent_session
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY,
     )
     from loushang.coding.session.manager import SessionManager
@@ -585,7 +591,7 @@ def test_package_product_runtime_rejects_supplied_peer_materializer(
     from typing import Any, cast
 
     from loushang.coding.composition.bootstrap import create_agent_session
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY,
     )
     from loushang.coding.session.manager import SessionManager
@@ -625,7 +631,7 @@ def test_package_product_runtime_rejects_configured_legacy_sources_before_effect
         create_services,
     )
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY,
     )
     from loushang.coding.session.manager import SessionManager
@@ -826,8 +832,8 @@ def test_coding_session_mounts_workspace_and_rejects_process_cwd_outside_root(
             )
             nodes = {node.capability_id: node for node in snapshot.nodes}
             assert "coding.lsp" not in nodes
-            assert session._deferred_lsp_slot is not None
-            assert session._deferred_lsp_slot.state == "dormant"
+            assert session._deferred_tool_slot is not None
+            assert session._deferred_tool_slot.state == "dormant"
             assert tuple(
                 requirement.capability_id
                 for requirement in nodes["harness.model_input"].requirements
@@ -960,12 +966,11 @@ def test_full_session_execution_changes_files_commands_and_processes_immediately
 
 def test_full_keeps_required_workspace_containment_at_bootstrap(tmp_path: Path, monkeypatch) -> None:
     import loushang.coding.composition.bootstrap as bootstrap
-    from loushang.coding.composition import workspace_bootstrap
     from loushang.coding.control import ControlConfig, SettingsManager
     from loushang.coding.session.manager import SessionManager
     from loushang.harness.sandbox import SandboxSettings
 
-    original_bind = workspace_bootstrap.bind_coding_sandbox_runtime
+    original_bind = bootstrap.bind_coding_sandbox_runtime
     bindings = []
 
     def bind_with_test_backend(**kwargs):
@@ -975,7 +980,7 @@ def test_full_keeps_required_workspace_containment_at_bootstrap(tmp_path: Path, 
         return original_bind(**{**kwargs, "settings": SandboxSettings()})
 
     monkeypatch.setattr(
-        workspace_bootstrap, "bind_coding_sandbox_runtime", bind_with_test_backend
+        bootstrap, "bind_coding_sandbox_runtime", bind_with_test_backend
     )
 
     async def scenario() -> None:
@@ -1039,6 +1044,8 @@ def test_on_demand_lsp_discovers_installed_product_defaults(
     tmp_path,
     monkeypatch,
 ) -> None:
+    from functools import partial
+
     import loushang.coding.composition.bootstrap as coding_bootstrap
     from loushang.coding.composition.bootstrap import (
         create_agent_session,
@@ -1046,6 +1053,7 @@ def test_on_demand_lsp_discovers_installed_product_defaults(
     )
     from loushang.coding.control import ControlConfig, SettingsManager
     from loushang.coding.lsp import LspServerDefinition
+    from loushang.coding.lsp.discovery import discover_lsp_catalog
     from loushang.coding.session.manager import SessionManager
 
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "loushang-home"))
@@ -1057,17 +1065,17 @@ def test_on_demand_lsp_discovers_installed_product_defaults(
     project = tmp_path / "project"
     project.mkdir()
     captured_definitions: list[LspServerDefinition] = []
-    discover = coding_bootstrap.discover_lsp_catalog
+    bind_discovery = coding_bootstrap.bind_coding_lsp_discovery
 
     def capture_definitions(**kwargs):
-        catalog = discover(**kwargs)
+        catalog = discover_lsp_catalog(**kwargs)
         captured_definitions.extend(catalog.definitions)
         return catalog
 
     monkeypatch.setattr(
         coding_bootstrap,
-        "discover_lsp_catalog",
-        capture_definitions,
+        "bind_coding_lsp_discovery",
+        partial(bind_discovery, discover=capture_definitions),
     )
     services = create_services(
         settings_manager=SettingsManager(
@@ -1108,7 +1116,7 @@ def test_disabled_lsp_session_does_not_resolve_the_default_plugin(
     capability_mode: Literal["disabled", "always"],
     no_tools: Literal["all"] | None,
 ) -> None:
-    from loushang.coding.composition import managed_plugin_preparation
+    from loushang.coding.composition import capability_plugins
     from loushang.coding.composition.bootstrap import (
         create_agent_session,
         create_services,
@@ -1116,12 +1124,12 @@ def test_disabled_lsp_session_does_not_resolve_the_default_plugin(
     from loushang.coding.control import ControlConfig, SettingsManager
     from loushang.coding.session.manager import SessionManager
 
-    def reject_plugin_resolution(**_kwargs):
+    def reject_plugin_resolution(*_args, **_kwargs):
         raise AssertionError("disabled LSP must not resolve or import its Plugin")
 
     monkeypatch.setattr(
-        managed_plugin_preparation,
-        "prepare_coding_capability_plugin_composition",
+        capability_plugins,
+        "_MANAGED_CAPABILITY_COMPILER",
         reject_plugin_resolution,
     )
     project = tmp_path / "project"
@@ -1156,7 +1164,7 @@ def test_lsp_preparation_failure_closes_the_prepared_base_revision(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import loushang.coding.composition.bootstrap as coding_bootstrap
-    from loushang.coding.composition import managed_plugin_preparation
+    from loushang.coding.composition import capability_plugins
     from loushang.coding.composition.bootstrap import (
         create_agent_session,
         create_services,
@@ -1165,8 +1173,8 @@ def test_lsp_preparation_failure_closes_the_prepared_base_revision(
     from loushang.coding.session.manager import SessionManager
 
     prepared = []
-    with plugin_lifecycle_module._PROCESS_STARTUP_LEASES_LOCK:
-        original_lease_count = len(plugin_lifecycle_module._PROCESS_STARTUP_LEASES)
+    with plugin_startup_runtime._PROCESS_STARTUP_LEASES_LOCK:
+        original_lease_count = len(plugin_startup_runtime._PROCESS_STARTUP_LEASES)
     prepare_base = coding_bootstrap.prepare_managed_coding_base_plugin_assembly
 
     def capture_base(*args, **kwargs):
@@ -1183,8 +1191,8 @@ def test_lsp_preparation_failure_closes_the_prepared_base_revision(
         capture_base,
     )
     monkeypatch.setattr(
-        managed_plugin_preparation,
-        "prepare_coding_capability_plugin_composition",
+        capability_plugins,
+        "_MANAGED_CAPABILITY_COMPILER",
         reject_lsp,
     )
     manager = asyncio.run(
@@ -1209,17 +1217,17 @@ def test_lsp_preparation_failure_closes_the_prepared_base_revision(
     assert len(prepared) == 1
     assert prepared[0].package.revision_handle.closed is True
     lifecycle = prepared[0].management_lease.lifecycle
-    startup_lease_path = plugin_lifecycle_module._startup_lease_path(
+    startup_lease_path = _coding_owner_generations._MEMBERSHIP_POLICY.startup_path(
         lifecycle.layout,
         startup_id=lifecycle.startup_id,
     )
     assert lifecycle.layout.root.exists() is False
-    with plugin_lifecycle_module._PROCESS_STARTUP_LEASES_LOCK:
+    with plugin_startup_runtime._PROCESS_STARTUP_LEASES_LOCK:
         assert startup_lease_path not in (
-            plugin_lifecycle_module._PROCESS_STARTUP_LEASES
+            plugin_startup_runtime._PROCESS_STARTUP_LEASES
         )
         assert (
-            len(plugin_lifecycle_module._PROCESS_STARTUP_LEASES) == original_lease_count
+            len(plugin_startup_runtime._PROCESS_STARTUP_LEASES) == original_lease_count
         )
 
 
@@ -1237,19 +1245,19 @@ def test_base_assembly_failure_releases_ephemeral_startup_lease_and_root(
     from loushang.coding.session.manager import SessionManager
 
     captured_lifecycles = []
-    with plugin_lifecycle_module._PROCESS_STARTUP_LEASES_LOCK:
-        original_lease_count = len(plugin_lifecycle_module._PROCESS_STARTUP_LEASES)
+    with plugin_startup_runtime._PROCESS_STARTUP_LEASES_LOCK:
+        original_lease_count = len(plugin_startup_runtime._PROCESS_STARTUP_LEASES)
 
     def reject_base_assembly(*_args, **kwargs):
         lifecycle = kwargs["lifecycle"]
         captured_lifecycles.append(lifecycle)
-        startup_lease_path = plugin_lifecycle_module._startup_lease_path(
+        startup_lease_path = _coding_owner_generations._MEMBERSHIP_POLICY.startup_path(
             lifecycle.layout,
             startup_id=lifecycle.startup_id,
         )
-        with plugin_lifecycle_module._PROCESS_STARTUP_LEASES_LOCK:
+        with plugin_startup_runtime._PROCESS_STARTUP_LEASES_LOCK:
             assert startup_lease_path in (
-                plugin_lifecycle_module._PROCESS_STARTUP_LEASES
+                plugin_startup_runtime._PROCESS_STARTUP_LEASES
             )
         raise RuntimeError("injected base assembly failure")
 
@@ -1278,17 +1286,17 @@ def test_base_assembly_failure_releases_ephemeral_startup_lease_and_root(
         )
 
     [lifecycle] = captured_lifecycles
-    startup_lease_path = plugin_lifecycle_module._startup_lease_path(
+    startup_lease_path = _coding_owner_generations._MEMBERSHIP_POLICY.startup_path(
         lifecycle.layout,
         startup_id=lifecycle.startup_id,
     )
     assert lifecycle.layout.root.exists() is False
-    with plugin_lifecycle_module._PROCESS_STARTUP_LEASES_LOCK:
+    with plugin_startup_runtime._PROCESS_STARTUP_LEASES_LOCK:
         assert startup_lease_path not in (
-            plugin_lifecycle_module._PROCESS_STARTUP_LEASES
+            plugin_startup_runtime._PROCESS_STARTUP_LEASES
         )
         assert (
-            len(plugin_lifecycle_module._PROCESS_STARTUP_LEASES) == original_lease_count
+            len(plugin_startup_runtime._PROCESS_STARTUP_LEASES) == original_lease_count
         )
 
 
@@ -1299,14 +1307,14 @@ def test_default_base_materializer_is_not_constructed_after_package_fence(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
+
     import loushang.coding.composition.bootstrap as coding_bootstrap
-    from loushang.coding.composition import managed_plugin_preparation
     from loushang.coding.composition.bootstrap import (
         create_agent_session,
         create_services,
     )
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
     from loushang.coding.session.manager import SessionManager
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
         PackageEpochFenceJournal,
@@ -1319,10 +1327,10 @@ def test_default_base_materializer_is_not_constructed_after_package_fence(
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "home"))
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    layout = plugin_lifecycle_module.resolve_coding_plugin_lifecycle_state_layout(
+    layout = _coding_package_layout.resolve_coding_plugin_lifecycle_state_layout(
         workspace
     )
-    lifecycle = plugin_lifecycle_module.build_coding_plugin_lifecycle(layout)
+    lifecycle = _coding_lifecycle.build_coding_plugin_lifecycle(layout)
     lifecycle.release_owned_process_startup_lease()
     epoch = resolve_coding_package_epoch_layout(layout)
     PackageEpochFenceJournal(epoch.control_root / "epoch.jsonl").publish(
@@ -1348,9 +1356,6 @@ def test_default_base_materializer_is_not_constructed_after_package_fence(
         return original_materializer(**kwargs)
 
     monkeypatch.setattr(coding_bootstrap, "PackageMaterializer", materializer_spy)
-    monkeypatch.setattr(
-        managed_plugin_preparation, "CodingPackageMaterializer", materializer_spy
-    )
     manager = asyncio.run(
         SessionManager.new(
             session_dir=tmp_path / "sessions",
@@ -1379,15 +1384,15 @@ def test_standalone_runtime_fenced_default_refuses_without_legacy_fallback(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import loushang.coding.composition.bootstrap as coding_bootstrap
+    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
+
     import loushang.coding.package.product_runtime as product_runtime
     from loushang.coding.composition.bootstrap import (
         create_agent_session_runtime,
         create_services,
     )
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-    from loushang.coding.plugin_manager.lifecycle import (
+    from loushang.harness.package_product._coding_package_layout import (
         resolve_coding_plugin_lifecycle_state_layout,
     )
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
@@ -1414,7 +1419,7 @@ def test_standalone_runtime_fenced_default_refuses_without_legacy_fallback(
         product_runtime, "open_coding_fenced_product_application_owner", refuse_product
     )
     monkeypatch.setattr(
-        coding_bootstrap, "_default_package_materializer", reject_legacy
+        "loushang.harness.session.bootstrap_construction.resolve_session_package_install_root", reject_legacy
     )
 
     async def scenario() -> None:
@@ -1441,14 +1446,14 @@ def test_direct_session_fenced_default_refuses_without_legacy_fallback(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import loushang.coding.composition.bootstrap as coding_bootstrap
+    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
+
     import loushang.coding.package.product_runtime as product_runtime
     from loushang.coding.composition.bootstrap import create_agent_session
-    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-    from loushang.coding.plugin_manager.lifecycle import (
+    from loushang.coding.session.manager import SessionManager
+    from loushang.harness.package_product._coding_package_layout import (
         resolve_coding_plugin_lifecycle_state_layout,
     )
-    from loushang.coding.session.manager import SessionManager
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
         PackageEpochFenceError,
     )
@@ -1473,7 +1478,7 @@ def test_direct_session_fenced_default_refuses_without_legacy_fallback(
         product_runtime, "open_coding_fenced_product_application_owner", refuse_product
     )
     monkeypatch.setattr(
-        coding_bootstrap, "_default_package_materializer", reject_legacy
+        "loushang.harness.session.bootstrap_construction.resolve_session_package_install_root", reject_legacy
     )
     manager = asyncio.run(
         SessionManager.new(
@@ -3276,7 +3281,7 @@ def test_create_agent_session_rejects_unverified_package_roots(
         create_services,
     )
     from loushang.coding.control import SettingsManager
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CodingResourceCatalogAdmissionError,
     )
     from loushang.coding.session.manager import SessionManager
@@ -3396,7 +3401,7 @@ def test_create_agent_session_rejects_unverified_package_sources_with_filters(
         create_services,
     )
     from loushang.coding.control import SettingsManager
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CodingResourceCatalogAdmissionError,
     )
     from loushang.coding.session.manager import SessionManager
@@ -3461,7 +3466,7 @@ def test_manifest_only_plugin_source_with_legacy_resources_fails_closed(
         create_services,
     )
     from loushang.coding.control import SettingsManager
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CodingResourceCatalogAdmissionError,
     )
     from loushang.coding.session.manager import SessionManager
@@ -3666,7 +3671,7 @@ def test_create_agent_session_rejects_configured_remote_legacy_package_sources(
         create_services,
     )
     from loushang.coding.control import SettingsManager
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CodingResourceCatalogAdmissionError,
     )
     from loushang.coding.session.manager import SessionManager
@@ -3783,7 +3788,7 @@ def test_create_agent_session_marks_disabled_skills(standalone_workspace) -> Non
     from loushang.coding.session.manager import SessionManager
 
     project_root = standalone_workspace / "project"
-    skill_dir = project_root / "skills" / "debug"
+    skill_dir = project_root / ".agents" / "skills" / "debug"
     project_root.mkdir()
     skill_dir.mkdir(parents=True)
     (skill_dir / "SKILL.md").write_text("Debug skill", encoding="utf-8")
@@ -3839,7 +3844,7 @@ def test_create_agent_session_rejects_peer_exact_tool_publishers(
         create_agent_session,
         create_services,
     )
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CodingResourceCatalogAdmissionError,
     )
     from loushang.coding.resources.tool_pack import create_coding_tool_definition
@@ -3953,8 +3958,8 @@ def test_create_agent_session_defaults_custom_tools_active_without_defaulting_al
     assert {"document_outline", "inspect_symbol"} <= {
         str(item["name"]) for item in session.get_all_tool_infos()
     }
-    assert session._deferred_lsp_slot is not None
-    assert session._deferred_lsp_slot.state == "dormant"
+    assert session._deferred_tool_slot is not None
+    assert session._deferred_tool_slot.state == "dormant"
     assert "- custom_tool:" not in session.agent.system_prompt
     assert "- grep:" in session.agent.system_prompt
 
@@ -5015,6 +5020,8 @@ def test_create_agent_session_passes_compaction_settings_to_session(
         model=_model(),
     )
 
+    assert session.agent.call_options.pairing_mode == "repair"
+
     async def _fake_compact(**kwargs):
         preparation = kwargs["preparation"]
         assert preparation.first_kept_entry_id == assistant_id
@@ -5180,7 +5187,7 @@ def test_create_agent_session_records_startup_package_root_diagnostics(
         create_services,
     )
     from loushang.coding.control import SettingsManager
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CodingResourceCatalogAdmissionError,
     )
     from loushang.coding.session.manager import SessionManager
@@ -5314,6 +5321,7 @@ def test_create_agent_session_fails_closed_and_records_lockfile_diagnostics(
     assert len(diagnostics) == 1
     assert diagnostics[0].type == "warning"
     assert diagnostics[0].source_path == lockfile
+    assert diagnostics[0].occurrence_count == 1
 
 
 @pytest.mark.usefixtures("legacy_coding_route")
@@ -5368,3 +5376,96 @@ def test_create_agent_session_records_invalid_plugin_source_and_continues(
     assert diagnostics[0].type == "warning"
     assert diagnostics[0].source_path == invalid_plugin
     assert diagnostics[0].details == {"plugin_source": str(invalid_plugin)}
+
+
+@pytest.mark.usefixtures("legacy_coding_route")
+@pytest.mark.parametrize(
+    "failure", [None, "selected_packages", "evidence", "constructor", "retired_input"],
+)
+def test_catalog_session_handoff_orders_evidence_before_session_and_releases_startup(
+    tmp_path, monkeypatch, failure
+):
+    from loushang.coding.composition import bootstrap
+    from loushang.coding.control import ControlConfig, SettingsManager
+    from loushang.coding.session.manager import SessionManager
+    from loushang.harness.package_product._selected_plugin_revisions import (
+        ProductCatalogSelection,
+    )
+    from loushang.harness.session.bootstrap_construction import SessionStartupCustody
+
+    trace = []
+    startup_roots = []
+    selected_packages = SessionStartupCustody.selected_base_packages
+    session_arguments = SessionStartupCustody.session_arguments
+    capture_capabilities = ProductCatalogSelection.capture_capabilities_without_base
+    init_session = bootstrap.AgentSession.__init__
+
+    def read_selected_packages(self):
+        assert self.base_assembly is not None
+        root = self.base_assembly.management_lease.lifecycle.layout.root
+        assert root.is_dir()
+        startup_roots.append(root)
+        trace.append("selected packages")
+        if failure == "selected_packages":
+            raise RuntimeError("injected selected packages failure")
+        return selected_packages(self)
+
+    def prepare_arguments(self, **kwargs):
+        trace.append("workspace arguments")
+        return session_arguments(self, **kwargs)
+
+    def capture(self, **kwargs):
+        trace.append("package evidence")
+        if failure == "evidence":
+            raise RuntimeError("injected package evidence failure")
+        return capture_capabilities(self, **kwargs)
+
+    def initialize(self, **kwargs):
+        trace.append("session constructor")
+        if failure == "constructor":
+            raise RuntimeError("injected session constructor failure")
+        if failure == "retired_input":
+            kwargs["coding_product_desired_selections"] = (object(),)
+        return init_session(self, **kwargs)
+
+    monkeypatch.setattr(SessionStartupCustody, "selected_base_packages", read_selected_packages)
+    monkeypatch.setattr(SessionStartupCustody, "session_arguments", prepare_arguments)
+    monkeypatch.setattr(ProductCatalogSelection, "capture_capabilities_without_base", capture)
+    monkeypatch.setattr(bootstrap.AgentSession, "__init__", initialize)
+
+    async def scenario():
+        manager = await SessionManager.new(
+            session_dir=tmp_path / "sessions", cwd=str(tmp_path), persist=False
+        )
+        services = bootstrap.create_services(
+            settings_manager=SettingsManager(
+                ControlConfig(capabilities={"coding.lsp": "disabled", "coding.arch": "disabled"})
+            ),
+        )
+        active_leases = set(plugin_startup_runtime._PROCESS_STARTUP_LEASES)
+        if failure is None:
+            session = bootstrap.create_agent_session(
+                session_manager=manager, model=_model(), services=services,
+            )
+            await session.dispose()
+        else:
+            error_type, message = (
+                (TypeError, "unexpected keyword argument.*coding_product_desired_selections")
+                if failure == "retired_input"
+                else (RuntimeError, "injected .* failure")
+            )
+            with pytest.raises(error_type, match=message):
+                bootstrap.create_agent_session(
+                    session_manager=manager, model=_model(), services=services,
+                )
+        assert set(plugin_startup_runtime._PROCESS_STARTUP_LEASES) == active_leases
+
+    asyncio.run(scenario())
+    [startup_root] = startup_roots
+    assert not startup_root.exists()
+    expected = ["selected packages"]
+    if failure != "selected_packages":
+        expected.extend(("workspace arguments", "package evidence"))
+        if failure != "evidence":
+            expected.append("session constructor")
+    assert trace == expected

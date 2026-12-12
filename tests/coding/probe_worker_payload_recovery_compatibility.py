@@ -24,12 +24,23 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from loushang.coding.package import product_worker_payload as code
-from loushang.coding.package.product_worker_history_read_v2 import _HISTORY_READER
+import loushang.harness.package_product._posix_worker_journals as code
 from loushang.harness.package_product import _linux_worker_recovery as payload_custody
+from loushang.harness.package_product import _posix_worker_journals
+from loushang.harness.package_product._posix_worker_journals import (
+    _CODING_PAYLOAD_RECOVERY,
+    CodingProductWorkerSupervisorJournal,
+)
+from loushang.harness.package_product._worker_payload_records import (
+    _CODING_PAYLOAD_STORAGE,
+    CodingWorkerPayloadDebtPlanV1,
+)
+from loushang.harness.worker.history._read_v2 import (
+    _CODING_HISTORY_READER as _HISTORY_READER,
+)
 from loushang.harness.worker.history._rooted_supervisor import RootedSupervisorJournal
 from loushang.harness.worker.payload._repair import RepairJournal
-from loushang.harness.worker.payload._storage import PayloadStorage
+from loushang.harness.worker.payload._storage import _DIR_FLAGS, PayloadStorage
 from tests.coding.probe_native_release_readers_compatibility import error_graph
 from tests.harness.worker.test_journal import _identity, _settle
 
@@ -228,8 +239,8 @@ def observe(name, base, patch):
                 fault()
 
     product = Product()
-    patch.setattr(code, "PosixLocalWheelProductSessionOwner", Product)
     patch.setattr(payload_custody, "PosixLocalWheelProductSessionOwner", Product)
+    patch.setattr(_posix_worker_journals, "PosixLocalWheelProductSessionOwner", Product)
 
     class Access:
         scope_id = "session-one"
@@ -260,19 +271,22 @@ def observe(name, base, patch):
         if kind == "complete" and case not in ("supervisor-present", "review-claimed"):
             _settle(seed_journal, attempt_id=ATTEMPT, epoch=1)
 
-    def supervisor_factory(product):
+    def init_supervisor(journal, _product):
         nonlocal sup_count
         sup_count += 1
         trace.append(["supervisor-factory", sup_count])
-        j = journal()
-        original_status = j.status
+        RootedSupervisorJournal.__init__(
+            journal, root / "worker-supervisor.jsonl",
+            access=Access(), history_reader=_HISTORY_READER,
+        )
+        original_status = journal.status
 
         def status(attempt):
             trace.append(["status", attempt])
             record = original_status(attempt)
             if phase == "repair" and published and case == "supervisor-late":
                 if record is None:
-                    record = j.claim(_identity(attempt="a", epoch=1), max_attempts=1)
+                    record = journal.claim(_identity(attempt="a", epoch=1), max_attempts=1)
                 else:
                     record = dataclasses.replace(
                         record, record_revision=record.record_revision + 1
@@ -285,20 +299,20 @@ def observe(name, base, patch):
                     (stage / "bin" / "worker").write_bytes(b"changed")
             return record
 
-        j.status = status
-        return j
+        journal.status = status
 
-    patch.setattr(code, "CodingProductWorkerSupervisorJournal", supervisor_factory)
-    fd = os.open(root, code._DIR_FLAGS)
-    stage_fd = os.open(stage, code._DIR_FLAGS)
+    patch.setattr(CodingProductWorkerSupervisorJournal, "__init__", init_supervisor)
+    storage = _CODING_PAYLOAD_STORAGE
+    fd = os.open(root, _DIR_FLAGS)
+    stage_fd = os.open(stage, _DIR_FLAGS)
     try:
         if kind == "empty":
-            expected = code._verify_empty_debt(fd, ATTEMPT)
+            expected = storage._verify_empty_debt(fd, ATTEMPT)
         else:
-            code._write_payload(stage_fd, "bin/worker", body)
+            storage._write_payload(stage_fd, "bin/worker", body)
             if kind == "complete":
                 info = os.fstat(stage_fd)
-                expected = code.CodingWorkerPayloadDebtPlanV1(
+                expected = CodingWorkerPayloadDebtPlanV1(
                     ATTEMPT,
                     "bin/worker",
                     sha256(body).hexdigest(),
@@ -307,13 +321,13 @@ def observe(name, base, patch):
                     info.st_dev,
                     info.st_ino,
                 )
-                code._write_marker(stage_fd, expected)
+                storage._write_marker(stage_fd, expected)
             else:
                 (stage / "bin" / "worker").chmod(0o600)
-                expected = code._scan_unmarked_debt(fd, ATTEMPT)
+                expected = storage._scan_unmarked_debt(fd, ATTEMPT)
         if case == "payload-mode" and kind == "unmarked":
             (stage / "bin" / "worker").chmod(0o500)
-            expected = code._scan_unmarked_debt(fd, ATTEMPT)
+            expected = storage._scan_unmarked_debt(fd, ATTEMPT)
         if case in (
             "prior",
             "prior-absent",
@@ -336,7 +350,7 @@ def observe(name, base, patch):
                 if kind == "complete"
                 else (expected,)
             )
-            repair_journal = getattr(code._STORAGE, kind)
+            repair_journal = getattr(_CODING_PAYLOAD_STORAGE, kind)
             repair_journal.publish(
                 fd, expected.attempt_id, args if kind == "complete" else expected
             )
@@ -349,9 +363,9 @@ def observe(name, base, patch):
         if case == "stale-stage":
             stage.chmod(0o755)
         if case == "intent-mode":
-            (root / getattr(code._STORAGE, kind).names(ATTEMPT)[0]).chmod(0o644)
+            (root / getattr(_CODING_PAYLOAD_STORAGE, kind).names(ATTEMPT)[0]).chmod(0o644)
         if case == "intent-body":
-            (root / getattr(code._STORAGE, kind).names(ATTEMPT)[0]).write_bytes(
+            (root / getattr(_CODING_PAYLOAD_STORAGE, kind).names(ATTEMPT)[0]).write_bytes(
                 b"{}\n"
             )
         if case == "list-bad-name":
@@ -391,7 +405,7 @@ def observe(name, base, patch):
         "complete": "_remove_verified_stage",
         "unmarked": "_remove_unmarked_repair_remainder",
     }[kind]
-    original_remove = getattr(code, remove_name)
+    original_remove = getattr(storage, remove_name)
 
     def remove(*args, **kwargs):
         trace.append(["remove", kind])
@@ -598,14 +612,13 @@ def observe(name, base, patch):
 
         outputs = {"repair": capture("repair", invoke)}
         if kind != "empty":
+            read_intent = (
+                _CODING_PAYLOAD_RECOVERY.read_complete_intent
+                if kind == "complete"
+                else _CODING_PAYLOAD_RECOVERY.read_unmarked_intent
+            )
             outputs["read"] = capture(
-                "followup",
-                lambda: getattr(
-                    code,
-                    "read_coding_product_worker_"
-                    + ("payload" if kind == "complete" else "unmarked_payload")
-                    + "_repair_intent",
-                )(product, attempt_id=ATTEMPT),
+                "followup", lambda: read_intent(product, attempt_id=ATTEMPT)
             )
         outputs["reopen"] = capture(
             "followup",

@@ -1,17 +1,29 @@
 """Installed-composition queries and typed Catalog evidence projection.
 
-Product owns source selection, compilation and Catalog construction. This module
-projects their exact evidence; its query port grants no installation, activation,
-repair or live Session authority.
+The query contracts project Product and Catalog evidence without granting write
+authority. Resource Catalog owns the fenced capture and compilation sequence.
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
-from dataclasses import dataclass, field
+import os
+import re
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import AbstractContextManager, contextmanager
+from dataclasses import dataclass, field, replace
+from functools import cache, partial
 from hashlib import sha256
-from typing import TYPE_CHECKING, Literal, Protocol
+from pathlib import Path
+from typing import (
+    TYPE_CHECKING,
+    ClassVar,
+    Generic,
+    Literal,
+    Protocol,
+    TypeVar,
+    get_args,
+)
 
 from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
 from loushang.harness.plugin_management.records import (
@@ -19,24 +31,28 @@ from loushang.harness.plugin_management.records import (
     PluginPackageRevisionRefV1,
 )
 from loushang.harness.resources._catalog_records import NativeHostOrigin
+from loushang.harness.resources._loader_discovery_filesystem import (
+    _discover_native_fallback_metadata,
+)
 from loushang.harness.resources.plugins.selection import PluginInstanceRevisionRef
+from loushang.harness.workspace.paths import WorkspaceOperationGuard
 
 if TYPE_CHECKING:
-    from loushang.harness.capabilities.consumer_requirements import (
-        ProductCompositionCompilation,
-    )
     from loushang.harness.capabilities.contribution_admission import (
         OwnerContributionAdmissionRecord,
     )
-    from loushang.harness.plugin_management.ledger import PluginDesiredStateLedger
     from loushang.harness.plugin_management.package_product import (
         PackageProductSelectedRootSnapshotV1,
+    )
+    from loushang.harness.resources._catalog_input_receipt import (
+        ResourceCatalogInputReceipt,
     )
     from loushang.harness.resources._catalog_records import ResourceCatalogSnapshot
     from loushang.harness.resources.packages.product_epoch_guard import (
         PackageProductPosixFencedRuntimeOwner,
     )
     from loushang.harness.resources.packages.product_local_wheel_policy import (
+        PackageProductLocalWheelBindingV1,
         PackageProductLocalWheelPolicy,
     )
     from loushang.harness.resources.types import ResourceBundle
@@ -272,6 +288,158 @@ class PluginCurrentPreviewQueryPort(Protocol):
     ) -> PluginCurrentCompositionPreviewV1: ...
 
 
+class _PreviewOwner(Protocol):
+    @property
+    def policy(self) -> PackageProductLocalWheelPolicy: ...
+
+    @property
+    def epoch_runtime(self) -> PackageProductPosixFencedRuntimeOwner: ...
+
+    def preview_current_data_resources(
+        self, *, workspace: Path, composition_set_id: str, disabled_skills: tuple[str, ...]
+    ) -> PluginCurrentCompositionPreviewV1: ...
+
+
+_PREVIEW_OWNER_ERRORS = (OSError, RuntimeError, ValueError)
+_PREVIEW_SETTINGS_ERRORS = (*_PREVIEW_OWNER_ERRORS, TypeError)
+
+
+class _PreviewSettings(Protocol):
+    def read_capabilities(self, workspace: Path) -> Mapping[str, str]: ...
+
+    def disabled_skills(self, workspace: Path) -> tuple[tuple[str, ...], str]: ...
+
+
+class _PreviewLayout(Protocol):
+    @property
+    def scope_id(self) -> str: ...
+
+
+_PreviewLayoutT = TypeVar("_PreviewLayoutT", bound=_PreviewLayout)
+
+
+class _FencedProductPreviewQuery(Generic[_PreviewLayoutT]):
+    """Read fenced Product evidence and compare its Settings before publication."""
+
+    __slots__ = ()
+    workspace: Path
+    layout: _PreviewLayoutT
+    workspace_guard: Callable[[], None] | None
+    _preview_product_id: ClassVar[str]
+    _preview_settings: ClassVar[_PreviewSettings]
+    _preview_error: ClassVar[staticmethod[[str], RuntimeError]]
+    _preview_is_fenced: ClassVar[staticmethod[[_PreviewLayoutT], bool]]
+    _require_preview_composition: ClassVar[staticmethod[[str], object]]
+    _preview_owner: ClassVar[staticmethod[..., AbstractContextManager[_PreviewOwner]]]
+
+    def _require_preview_fence(self) -> None:
+        if not self._preview_is_fenced(self.layout):
+            raise self._preview_error("plugin_preview_product_not_fenced")
+
+    def configured_capabilities(self) -> dict[str, str]:
+        """Read composition inference inputs under the same bounded settings policy."""
+        with WorkspaceOperationGuard(self.workspace_guard):
+            self._require_preview_fence()
+            with self._map_preview_error("plugin_preview_settings_unavailable"):
+                capabilities = self._preview_settings.read_capabilities(self.workspace)
+        return dict(capabilities)
+
+    def _open_preview_owner(self) -> AbstractContextManager[_PreviewOwner]:
+        return self._preview_owner(self.layout, workspace_guard=self.workspace_guard)
+
+    @contextmanager
+    def _map_preview_error(
+        self, code: str, errors: tuple[type[Exception], ...] = _PREVIEW_SETTINGS_ERRORS
+    ) -> Iterator[None]:
+        try:
+            yield
+        except errors as error:
+            raise self._preview_error(code) from error
+
+    def _disabled_skill_settings(self, error_code: str) -> tuple[tuple[str, ...], str]:
+        with self._map_preview_error(error_code):
+            return self._capture_disabled_skill_settings()
+
+    def capture_disabled_skills(self) -> tuple[tuple[str, ...], str]:
+        """Read bounded settings for local discovery, including before a fence exists."""
+        with WorkspaceOperationGuard(self.workspace_guard):
+            return self._capture_disabled_skill_settings()
+
+    def _capture_disabled_skill_settings(self) -> tuple[tuple[str, ...], str]:
+        return self._preview_settings.disabled_skills(self.workspace)
+
+    def read_inert_kinds(
+        self, revisions: Mapping[str, PluginPackageRevisionRefV1], *,
+        artifact_kinds: frozenset[str],
+        validate_artifact: Callable[[str | Path], Mapping[str, object]],
+    ) -> tuple[dict[str, tuple[str, ...]], dict[str, str], dict[str, str]]:
+        """Classify installed data under this query's read-only workspace and epoch."""
+        with WorkspaceOperationGuard(self.workspace_guard), self._open_preview_owner() as owner:
+            result = read_inert_data_kinds(
+                owner.policy.bindings, revisions,
+                artifact_kinds=artifact_kinds, validate_artifact=validate_artifact,
+            )
+            owner.epoch_runtime.assert_current()
+            return result
+
+    def owner_revisions(self) -> tuple[str, str, str]:
+        """Read Product policy, authority, and Skill settings without composing."""
+        with WorkspaceOperationGuard(self.workspace_guard):
+            self._require_preview_fence()
+            unavailable = "plugin_preview_owner_unavailable"
+            _, settings_revision = self._disabled_skill_settings(unavailable)
+            with self._map_preview_error(unavailable), self._open_preview_owner() as owner:
+                policy_revision = owner.policy.policy_revision
+                authority_revision = owner.policy.authority_revision
+                owner.epoch_runtime.assert_current()
+            _, after_settings_revision = self._disabled_skill_settings(unavailable)
+        if settings_revision != after_settings_revision:
+            raise self._preview_error("plugin_preview_settings_stale")
+        return policy_revision, authority_revision, settings_revision
+
+    def preview_current(
+        self, request: PluginCurrentPreviewRequestV1
+    ) -> PluginCurrentCompositionPreviewV1:
+        with WorkspaceOperationGuard(self.workspace_guard):
+            if not isinstance(request, PluginCurrentPreviewRequestV1):
+                raise TypeError("Plugin current preview requires a typed request")
+            if (
+                request.product_id != self._preview_product_id
+                or request.scope_id != self.layout.scope_id
+            ):
+                raise self._preview_error("plugin_preview_scope_mismatch")
+            self._require_preview_fence()
+            if os.name != "posix":
+                raise self._preview_error("plugin_preview_platform_unsupported")
+            with self._map_preview_error(
+                "plugin_preview_composition_invalid", (TypeError, ValueError)
+            ):
+                self._require_preview_composition(request.composition_set_id)
+            disabled_skills, settings_revision = self._disabled_skill_settings(
+                "plugin_preview_settings_unavailable"
+            )
+            if self.workspace_guard is not None:
+                self.workspace_guard()
+            with self._map_preview_error(
+                "plugin_preview_owner_unavailable", _PREVIEW_OWNER_ERRORS
+            ):
+                with self._open_preview_owner() as owner:
+                    preview = owner.preview_current_data_resources(
+                        workspace=self.workspace,
+                        composition_set_id=request.composition_set_id,
+                        disabled_skills=disabled_skills,
+                    )
+            _, after_revision = self._disabled_skill_settings("plugin_preview_settings_unavailable")
+            gaps = set(preview.evidence_gaps)
+            if settings_revision != after_revision:
+                gaps.add("stale_snapshot")
+            return replace(
+                preview,
+                disabled_skill_settings_revision=settings_revision,
+                evidence_gaps=tuple(sorted(gaps)),
+            )
+
+
 def project_current_selection_evidence(
     policy: PackageProductLocalWheelPolicy,
     desired_snapshot: PluginDesiredStateSnapshotV1,
@@ -450,113 +618,6 @@ def project_current_product_resource_facts(
     return admissions, catalog_resources
 
 
-class _PreviewedComposition(Protocol):
-    @property
-    def product_composition(self) -> ProductCompositionCompilation: ...
-
-
-class _PreviewCompositionFailure(Protocol):
-    @property
-    def code(self) -> str: ...
-
-
-def observe_current_product_composition(
-    policy: PackageProductLocalWheelPolicy,
-    desired: PluginDesiredStateLedger,
-    before: PluginDesiredStateSnapshotV1,
-    *,
-    epoch: PackageProductPosixFencedRuntimeOwner,
-    requested_plugin_ids: tuple[str, ...],
-    executable_trust_classes: frozenset[str],
-    excluded_plugin_id: str,
-    observe_clock: Callable[[], int],
-    composition_set_id: str,
-    disabled_skills_known: bool,
-    compiled_plugin_ids: tuple[str, ...],
-    catalog_projection: tuple[ResourceBundle, ResourceCatalogSnapshot] | None = None,
-    product_inputs: tuple[_CurrentProductResourceInput, ...] = (),
-    compiled: _PreviewedComposition | None = None,
-    blocker: _PreviewCompositionFailure | None = None,
-) -> PluginCurrentCompositionPreviewV1:
-    """Project one preview against the same Desired and epoch authorities."""
-    from loushang.harness.capabilities.consumer_requirements import (
-        ProductCompositionError,
-    )
-
-    bundle = catalog = None
-    selections: list[PluginCurrentResourceSelectionV1] = []
-    if catalog_projection is not None:
-        bundle, catalog = catalog_projection
-        selections = project_current_product_resource_selections(
-            catalog, product_inputs
-        )
-    after, _ = desired.capture_read_only()
-    epoch.assert_current()
-    executable, gaps = project_current_selection_evidence(
-        policy,
-        before,
-        requested_plugin_ids,
-        executable_trust_classes=executable_trust_classes,
-        excluded_plugin_id=excluded_plugin_id,
-    )
-    if disabled_skills_known:
-        gaps.discard("disabled_skill_settings")
-    if blocker is not None:
-        gaps.add("resource_catalog_not_reached")
-    if before.inventory_revision != after.inventory_revision:
-        gaps.add("stale_snapshot")
-    admissions, catalog_resources = (
-        project_current_product_resource_facts(
-            compiled.product_composition.resource_admissions
-            if compiled is not None
-            else (),
-            bundle,
-        )
-        if bundle is not None
-        else ((), ())
-    )
-    return PluginCurrentCompositionPreviewV1(
-        product_id=policy.product_id,
-        scope_id=policy.project_scope_id,
-        composition_set_id=composition_set_id,
-        observed_at_unix_ns=observe_clock(),
-        desired_inventory_revision=before.inventory_revision,
-        product_policy_revision=policy.policy_revision,
-        product_authority_revision=policy.authority_revision,
-        compiled_plugin_ids=compiled_plugin_ids,
-        admitted_resources=admissions,
-        catalog_resources=catalog_resources,
-        catalog_diagnostic_codes=(
-            tuple(sorted({item.code for item in bundle.diagnostics}))
-            if bundle is not None
-            else ()
-        ),
-        catalog_generation=catalog.catalog_generation if catalog is not None else None,
-        catalog_snapshot_fingerprint=(
-            catalog.snapshot_fingerprint if catalog is not None else None
-        ),
-        selected_resources=tuple(
-            sorted(
-                selections,
-                key=lambda item: (
-                    item.installation_key.plugin_id,
-                    item.contribution_id,
-                ),
-            )
-        ),
-        requires_authorized_preflight=tuple(sorted(executable)),
-        evidence_gaps=tuple(sorted(gaps)),
-        disposition="blocked" if blocker is not None else "projected",
-        blocking_owner="product_composition" if blocker is not None else None,
-        blocking_code=blocker.code if blocker is not None else None,
-        blocking_admission_fingerprints=(
-            blocker.admission_fingerprints
-            if isinstance(blocker, ProductCompositionError)
-            else ()
-        ),
-    )
-
-
 __all__ = [
     "PluginCurrentPreviewQueryPort",
     "PluginCurrentPreviewRequestV1",
@@ -573,6 +634,11 @@ __all__ = [
 LocalKind = Literal["all", "plugin", "skill", "prompt", "theme"]
 LocalSource = Literal["all", "project_local", "user_global", "local", "builtin"]
 
+LOCAL_DISCOVERY_KINDS = get_args(LocalKind)
+LOCAL_DISCOVERY_SOURCES = get_args(LocalSource)
+DEFAULT_LOCAL_DISCOVERY_LIMIT = 200
+MAX_LOCAL_DISCOVERY_ROWS = 500
+
 
 class LocalDiscoveryEvidenceError(ValueError):
     @property
@@ -582,11 +648,30 @@ class LocalDiscoveryEvidenceError(ValueError):
 
 class _LocalDiscoveryReader(Protocol):
     @property
+    def workspace(self) -> Path: ...
+
+    def local_discovery_is_fenced(self) -> bool: ...
+
+    @property
     def scope_id(self) -> str: ...
 
     def management_snapshot(self, *, correlation_id: str) -> dict[str, object]: ...
 
     def support_status(self, *, correlation_id: str) -> dict[str, object]: ...
+
+    def bind_preview(self) -> _LocalDiscoveryPreview: ...
+
+    def assert_workspace_current(self) -> None: ...
+
+
+class _LocalDiscoveryPreview(Protocol):
+    def capture_disabled_skills(self) -> tuple[tuple[str, ...], str]: ...
+
+    def read_inert_kinds(
+        self, revisions: Mapping[str, PluginPackageRevisionRefV1], *,
+        artifact_kinds: frozenset[str],
+        validate_artifact: Callable[[str | Path], Mapping[str, object]],
+    ) -> tuple[dict[str, tuple[str, ...]], dict[str, str], dict[str, str]]: ...
 
 
 _ReadInertKinds = Callable[
@@ -803,10 +888,6 @@ class LocalDiscoveryEvidence:
 
     def project_native_catalog(self, catalog: ResourceCatalogSnapshot) -> None:
         """Project observed native resources and their live selection evidence."""
-        rows = self.rows
-        diagnostics = self.diagnostics
-        completeness = self.completeness
-        evidence = self.owner_evidence
         selected = {
             entry.primary_candidate_fingerprint for entry in catalog.effective_entries
         }
@@ -818,40 +899,41 @@ class LocalDiscoveryEvidence:
         for candidate in catalog.candidate_summaries:
             if not isinstance(candidate.content_origin, NativeHostOrigin):
                 continue
-            rows.append(
+            enabled = candidate.candidate_fingerprint in selected
+            self.rows.append(
                 {
-                    "identityKind": "native_resource",
-                    "pluginId": None,
-                    "name": candidate.canonical_name,
+                    **_native_discovery_identity(
+                        candidate.canonical_name,
+                        candidate.identity.resource_kind,
+                        candidate.source_class,
+                        candidate.content_origin.workspace_or_user_scope,
+                    ),
                     "resourceIdentity": candidate.identity.to_payload(),
-                    "resourceKind": candidate.identity.resource_kind,
-                    "resourceKinds": [candidate.identity.resource_kind],
-                    "version": None,
-                    "sourceClass": candidate.source_class,
-                    "sourceScope": candidate.content_origin.workspace_or_user_scope,
                     "candidateFingerprint": candidate.candidate_fingerprint,
                     "contentDigest": candidate.expected_content_digest,
                     "sourceEnabled": candidate.invocation_policy.enabled,
-                    "enabled": candidate.candidate_fingerprint in selected,
-                    "nativeCatalogSelection": (
-                        "selected"
-                        if candidate.candidate_fingerprint in selected
-                        else "not_selected"
-                    ),
+                    "enabled": enabled,
+                    "nativeCatalogSelection": "selected" if enabled else "not_selected",
                     "productCompatibility": "native_catalog_candidate",
-                    "productSelection": "not_checked",
                     "mergeReason": merge_reason.get(candidate.candidate_fingerprint),
                     "diagnosticCodes": sorted(
                         {item.code for item in candidate.diagnostics}
                     ),
                 }
             )
-        diagnostics.update(item.code for item in catalog.diagnostics)
-        completeness["catalog"] = (
-            "complete" if catalog.complete and not catalog.diagnostics else "partial"
+        self.diagnostics.update(item.code for item in catalog.diagnostics)
+        self.completeness["catalog"] = (
+            "complete"
+            if catalog.complete
+            and not any(
+                item.code != "skill_discovery_coverage"
+                or item.reason != "complete_within_policy"
+                for item in catalog.diagnostics
+            )
+            else "partial"
         )
-        evidence["catalogGeneration"] = catalog.catalog_generation
-        evidence["catalogSnapshotFingerprint"] = catalog.snapshot_fingerprint
+        self.owner_evidence["catalogGeneration"] = catalog.catalog_generation
+        self.owner_evidence["catalogSnapshotFingerprint"] = catalog.snapshot_fingerprint
 
     def recheck_installations(self, client: _LocalDiscoveryReader) -> None:
         rows = self.rows
@@ -945,6 +1027,252 @@ class LocalDiscoveryEvidence:
             "diagnosticCodes": sorted(diagnostics),
             "ownerEvidence": evidence,
         }
+
+
+def _native_discovery_identity(
+    name: str, kind: str, source_class: str, scope: str,
+) -> dict[str, object]:
+    return {
+        "identityKind": "native_resource",
+        "pluginId": None,
+        "name": name,
+        "resourceKind": kind,
+        "resourceKinds": [kind],
+        "version": None,
+        "sourceClass": source_class,
+        "sourceScope": scope,
+        "productSelection": "not_checked",
+    }
+
+
+def _fallback_native_row(name: str, kind: str, source_class: str, scope: str) -> dict[str, object]:
+    return {
+        **_native_discovery_identity(name, kind, source_class, scope),
+        "candidateFingerprint": None,
+        "contentDigest": None,
+        "enabled": None,
+        "nativeCatalogSelection": "not_checked",
+        "productCompatibility": "not_checked",
+        "discoveryEvidence": "fallback_metadata",
+        "diagnosticCodes": ["local_discovery_catalog_unavailable"],
+    }
+
+
+class _NativeFallbackAuthorityError(RuntimeError):
+    """A declared root changed identity or crossed its path boundary."""
+
+
+read_local_native_fallback_metadata = partial(
+    _discover_native_fallback_metadata,
+    name_pattern=re.compile(r"[a-z][a-z0-9-]{0,127}\Z"),
+    diagnostic_prefix="local_discovery_",
+    row_factory=_fallback_native_row,
+)
+
+
+class _LocalDiscoveryCatalogProjection(Protocol):
+    @property
+    def catalog(self) -> ResourceCatalogSnapshot: ...
+
+
+class _LocalDiscoveryCatalogLoader(Protocol):
+    def prepare_catalog_input_receipt(self, workspace: Path, /) -> ResourceCatalogInputReceipt: ...
+
+
+def discover_local_plugins(
+    client: _LocalDiscoveryReader,
+    *,
+    product_id: str,
+    query: str,
+    kind: LocalKind,
+    source: LocalSource,
+    limit: int,
+    artifact_kinds: frozenset[str],
+    validate_artifact: Callable[[str | Path], Mapping[str, object]],
+    create_catalog_loader: Callable[..., _LocalDiscoveryCatalogLoader],
+    native_catalog_source_policy: object,
+    prepare_catalog: Callable[..., tuple[object, _LocalDiscoveryCatalogProjection]],
+    catalog_admission_error: type[RuntimeError],
+    max_rows: int = MAX_LOCAL_DISCOVERY_ROWS,
+) -> dict[str, object]:
+    """Join scoped Product, Catalog and native fallback evidence before projection."""
+    if kind not in LOCAL_DISCOVERY_KINDS:
+        raise ValueError("Local discovery kind is invalid")
+    if source not in LOCAL_DISCOVERY_SOURCES:
+        raise ValueError("Local discovery source is invalid")
+    if type(limit) is not int or not 1 <= limit <= max_rows:
+        raise ValueError("Local discovery limit is invalid")
+    if not isinstance(query, str) or len(query) > 128 or not query.isprintable():
+        raise ValueError("Local discovery query is invalid")
+    client.assert_workspace_current()
+    workspace = client.workspace
+    discovery = LocalDiscoveryEvidence()
+
+    @cache
+    def preview_query() -> _LocalDiscoveryPreview:
+        return client.bind_preview()
+
+    try:
+        if client.local_discovery_is_fenced():
+            discovery.read_installations(
+                client, product_id=product_id,
+                read_inert_kinds=lambda revisions: preview_query().read_inert_kinds(
+                    revisions, artifact_kinds=artifact_kinds, validate_artifact=validate_artifact,
+                ) if revisions else ({}, {}, {}),
+            )
+        else:
+            discovery.diagnostics.add("local_discovery_product_not_fenced")
+    except LocalDiscoveryEvidenceError as error:
+        return blocked_local_plugin_discovery(product_id, error.code)
+
+    receipt: ResourceCatalogInputReceipt | None = None
+    try:
+        preview = preview_query()
+        disabled_skills, settings_revision = preview.capture_disabled_skills()
+        loader = create_catalog_loader(workspace_root=workspace)
+        receipt = loader.prepare_catalog_input_receipt(workspace)
+        _, projection = prepare_catalog(
+            receipt, cwd=workspace, product_id=product_id, session_id="plugin-local-discovery",
+            admission_now=None, disabled_skills=disabled_skills, source_policy=native_catalog_source_policy,
+        )
+        discovery.project_native_catalog(projection.catalog)
+        discovery.owner_evidence["disabledSkillSettingsRevision"] = settings_revision
+        _, after_settings_revision = preview.capture_disabled_skills()
+        if settings_revision != after_settings_revision:
+            discovery.completeness["catalog"] = "partial"
+            discovery.diagnostics.add("local_discovery_settings_stale")
+    except (catalog_admission_error, TypeError, ValueError):
+        return blocked_local_plugin_discovery(product_id, "local_discovery_catalog_authority_invalid")
+    except (OSError, RuntimeError):
+        discovery.completeness["catalog"] = "partial"
+        discovery.diagnostics.add("local_discovery_catalog_unavailable")
+        if receipt is not None:
+            try:
+                rows, diagnostics = read_local_native_fallback_metadata(
+                    receipt, max_rows=max_rows, authority_error=_NativeFallbackAuthorityError,
+                )
+            except _NativeFallbackAuthorityError:
+                return blocked_local_plugin_discovery(product_id, "local_discovery_catalog_authority_invalid")
+            discovery.rows.extend(rows)
+            discovery.diagnostics.update(diagnostics)
+    try:
+        discovery.recheck_installations(client)
+    except LocalDiscoveryEvidenceError as error:
+        return blocked_local_plugin_discovery(product_id, error.code)
+    client.assert_workspace_current()
+    return discovery.result(
+        product_id=product_id, scope_id=client.scope_id,
+        query=query, kind=kind, source=source, limit=limit,
+    )
+
+
+def read_inert_data_kinds(
+    bindings: Sequence[PackageProductLocalWheelBindingV1],
+    revisions: Mapping[str, PluginPackageRevisionRefV1],
+    *,
+    artifact_kinds: frozenset[str],
+    validate_artifact: Callable[[str | Path], Mapping[str, object]],
+) -> tuple[dict[str, tuple[str, ...]], dict[str, str], dict[str, str]]:
+    """Classify exact Product-bound data bytes regardless of enablement."""
+    from loushang.harness.resources.packages.product_local_wheel_policy import (
+        LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS,
+        LOCAL_DATA_WHEEL_TRUST_CLASS,
+    )
+
+    kinds: dict[str, tuple[str, ...]] = {}
+    diagnostics: dict[str, str] = {}
+    evidence: dict[str, str] = {}
+    for plugin_id, revision in revisions.items():
+        matches = tuple(
+            binding
+            for binding in bindings
+            if binding.plugin_id == plugin_id
+            and binding.source_identity == revision.package_source_identity
+            and binding.artifact_digest == revision.package_content_digest
+        )
+        if len(matches) != 1:
+            diagnostics[plugin_id] = "local_discovery_binding_unavailable"
+            continue
+        binding = matches[0]
+        legacy_kind = LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS.get(binding.source_trust_class or "")
+        if legacy_kind is not None:
+            kinds[plugin_id] = (legacy_kind,)
+            evidence[plugin_id] = "product_binding"
+            continue
+        if binding.source_trust_class != LOCAL_DATA_WHEEL_TRUST_CLASS:
+            continue
+        report = validate_artifact(binding.source_identity)
+        if (
+            report.get("valid") is not True
+            or report.get("pluginId") != plugin_id
+            or report.get("version") != revision.plugin_version
+            or report.get("sha256") != revision.package_content_digest
+            or report.get("resourceKind") not in artifact_kinds
+        ):
+            diagnostics[plugin_id] = "local_discovery_artifact_metadata_unavailable"
+            continue
+        resource_kind = report["resourceKind"]
+        assert isinstance(resource_kind, str)
+        kinds[plugin_id] = (resource_kind,)
+        evidence[plugin_id] = "inert_artifact"
+    return kinds, diagnostics, evidence
+
+
+def format_local_plugin_discovery(document: dict[str, object], output: str) -> str:
+    if output == "json":
+        return json.dumps(document, ensure_ascii=False, sort_keys=True) + "\n"
+    if output != "text":
+        raise ValueError("Local discovery format is invalid")
+    lines = [
+        f"Local discovery: {document['disposition']} "
+        f"({document['totalMatchingRows']} matching; truncated={str(document['truncated']).lower()})"
+    ]
+    rows = document.get("rows")
+    codes = document.get("diagnosticCodes")
+    if not isinstance(rows, list) or not isinstance(codes, list):
+        raise ValueError("Local discovery document is invalid")
+    for row in rows:
+        assert isinstance(row, dict)
+        if row["identityKind"] == "plugin_installation":
+            lines.append(
+                f"plugin {row['name']} version={row.get('version') or 'unknown'} "
+                f"scope={row['sourceScope']} source={row['sourceClass']} "
+                f"availability={row['sourceAvailability']} "
+                f"desired={row['desiredState']} "
+                f"compatibility={row['productCompatibility']} "
+                f"selection={row['productSelection']} "
+                f"kinds={','.join(row.get('resourceKinds', [])) or 'unknown'}"
+            )
+        else:
+            lines.append(
+                f"native {row['resourceKind']} {row['name']} "
+                f"scope={row['sourceScope']} source={row['sourceClass']} "
+                f"enabled={row.get('enabled')} "
+                f"catalog={row['nativeCatalogSelection']} "
+                f"product={row['productSelection']}"
+            )
+        for code in row.get("diagnosticCodes", []):
+            lines.append(f"  diagnostic: {code}")
+    for code in codes:
+        lines.append(f"diagnostic: {code}")
+    return "\n".join(lines) + "\n"
+
+
+def blocked_local_plugin_discovery(product_id: str, code: str) -> dict[str, object]:
+    return {
+        "discoveryVersion": 1,
+        "productId": product_id,
+        "scopeId": None,
+        "disposition": "blocked",
+        "sourceCompleteness": {"product": "blocked", "catalog": "blocked"},
+        "truncated": False,
+        "sourceTruncation": "unknown",
+        "totalMatchingRows": 0,
+        "totalMatchingRowsKnown": False,
+        "rows": [],
+        "diagnosticCodes": [code],
+        "ownerEvidence": {},
+    }
 
 
 def _matches_kind(row: dict[str, object], kind: LocalKind) -> bool:

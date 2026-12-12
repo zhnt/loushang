@@ -8,18 +8,19 @@ from __future__ import annotations
 
 import os
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.package import product_worker_windows_orphan_review as orphan
+import loushang.harness.package_product._coding_windows_worker_recovery_inventory as recovery
 from loushang.coding.package import product_worker_windows_payload_inventory as payload
-from loushang.coding.package import (
-    product_worker_windows_recovery_inventory as recovery,
+from loushang.harness.package_product import (
+    _coding_windows_worker_recovery_inventory as orphan,
 )
-from loushang.coding.package import (
-    product_worker_windows_stage_retirement as retirement,
+from loushang.harness.package_product import (
+    _coding_windows_worker_retirement as retirement,
 )
 from loushang.harness.package_product import _windows_worker_recovery as recovery_owner
 from loushang.harness.package_product import _worker_windows_attempt as product_queries
@@ -282,24 +283,23 @@ def test_orphan_join_retains_read_order_and_native_error(
             raise native_error
         return True
 
+    history = replace(retirement._HISTORY_INVENTORY, receipt=journal)
     monkeypatch.setattr(
-        orphan, "_inspect_windows_worker_recovery_inventory_under_gc_guard", inventory
+        type(history),
+        "inspect_inventory_under_guard",
+        lambda _histories, product: inventory(product),
     )
-    monkeypatch.setattr(orphan, "CodingWindowsWorkerReceiptJournal", journal)
-    monkeypatch.setattr(orphan, "observe_windows_worker_job_absent", observe)
+    monkeypatch.setattr(recovery_owner, "observe_windows_worker_job_absent", observe)
     prefix = ["current", "inventory", "journal", "root.enter", "receipts", "root.exit"]
     if case in {"native-error", "no-fence", "stale"}:
         with pytest.raises((OSError, ValueError)) as caught:
-            orphan._review_under_gc_guard(
+            history.capture_orphan_runtime(
                 product, attempt_id=_ATTEMPT, orphans=(lease,)
             )
         if case == "native-error":
             assert caught.value is native_error
             assert events == prefix + ["current", "native"]
-            monkeypatch.setattr(
-                recovery_owner, "observe_windows_worker_job_absent", observe
-            )
-            assert recovery._observe_native_job_absence("job") is None
+            assert retirement._HISTORY_INVENTORY.observe_job_absence("job") is None
         elif case == "stale":
             assert caught.value is stale_error
             assert events == prefix + ["current"]
@@ -307,7 +307,7 @@ def test_orphan_join_retains_read_order_and_native_error(
             assert str(caught.value) == "Windows Worker Product fence is unavailable"
             assert events == prefix
     else:
-        review = orphan._review_under_gc_guard(
+        review = history.capture_orphan_runtime(
             product, attempt_id=_ATTEMPT, orphans=(lease,)
         )
         assert type(review) is orphan.CodingWindowsWorkerOrphanRuntimeReviewV1
@@ -369,11 +369,11 @@ def test_retirement_root_keeps_distinct_error_contract(
             path=SimpleNamespace(samestat=lambda *_args: False),
         ),
     )
-    monkeypatch.setattr(
-        type(retirement._operations.inspection()), "require_direct", direct
-    )
+    operations = retirement._NORMAL_STAGE_RETIREMENT
+    reviews = getattr(operations, "reviews", operations)
+    monkeypatch.setattr(type(reviews.inspection()), "require_direct", direct)
     with pytest.raises((RuntimeError, OSError)) as caught:
-        retirement._inspect_retirement_attempt_ids_under_gc_guard(product)
+        retirement._NORMAL_STAGE_RETIREMENT.inspect_attempt_ids(product)
     if case == "identity":
         assert type(caught.value) is retirement.CodingWindowsWorkerStageRetirementError
         assert caught.value.code == "coding_worker_stage_retirement_root_changed"
@@ -390,7 +390,7 @@ def test_retirement_root_keeps_distinct_error_contract(
 
 
 @pytest.mark.parametrize("kind", ["payload", "native"])
-@pytest.mark.parametrize("case", ["normal", "read-error", "stale"])
+@pytest.mark.parametrize("case", ["normal", "read-error", "stale", "platform", "product"])
 def test_payload_and_native_share_original_gc_read_program(
     monkeypatch: pytest.MonkeyPatch, kind: str, case: str
 ) -> None:
@@ -416,7 +416,9 @@ def test_payload_and_native_share_original_gc_read_program(
             events.append("root.exit")
 
     class Product:
-        policy = SimpleNamespace(product_id="coding")
+        policy = SimpleNamespace(
+            product_id="foreign" if case == "product" else "coding"
+        )
         gc_gate = SimpleNamespace(guard=guard)
         epoch_runtime = SimpleNamespace(borrow_product_state_root_descriptor=borrow)
 
@@ -439,20 +441,27 @@ def test_payload_and_native_share_original_gc_read_program(
         return facts
 
     if kind == "payload":
-        module = payload
-        target = payload.inspect_coding_windows_product_worker_payload_attempts
-        leaf = "inspect_windows_worker_payload_stages"
-    else:
-        from loushang.coding.package import (
-            product_worker_windows_provisioning as native,
+        monkeypatch.setattr(
+            recovery,
+            "_HISTORY_INVENTORY",
+            replace(retirement._HISTORY_INVENTORY, inspect_payload_stages=inspect),
         )
-
-        module = native
-        target = native.inspect_coding_windows_product_worker_provisioning_attempts
-        leaf = "inspect_windows_worker_provisioning_attempts"
-    monkeypatch.setattr(module, "os", SimpleNamespace(name="nt"))
-    monkeypatch.setattr(module, "WindowsLocalWheelProductSessionOwner", Product)
-    monkeypatch.setattr(module, leaf, inspect)
+        target = retirement._HISTORY_INVENTORY.inspect_payloads
+        unavailable = "Windows Worker payload inventory requires a Product owner"
+    else:
+        target = retirement._HISTORY_INVENTORY.inspect_native
+        monkeypatch.setattr(recovery_owner, "inspect_windows_worker_provisioning_attempts", inspect)
+        unavailable = "Windows Worker Product recovery inventory is unavailable"
+    monkeypatch.setattr(
+        product_queries, "os", SimpleNamespace(name="posix" if case == "platform" else "nt")
+    )
+    monkeypatch.setattr(product_queries, "WindowsLocalWheelProductSessionOwner", Product)
+    if case in {"platform", "product"}:
+        with pytest.raises(OSError) as caught:
+            target(Product())
+        assert str(caught.value) == unavailable
+        assert not events
+        return
     if case == "normal":
         assert target(Product()) is facts
     else:

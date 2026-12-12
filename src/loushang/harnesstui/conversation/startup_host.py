@@ -466,6 +466,35 @@ class _StartupPhase:
             return self._value
 
 
+async def run_bound_screen_first_cli(
+    argv: tuple[str, ...],
+    *,
+    make_app: Callable[[str], ScreenConversationApp],
+    load_cli: Callable[[], Callable[..., Awaitable[int]]],
+    load_tui: Callable[[], Callable[..., Awaitable[int]]],
+    project_root: Path,
+    cwd: str | Path | None,
+    binding: AgentCliApplicationBinding[ArgsT] | None = None,
+    host_binding: AgentCliSessionHostBinding[ArgsT, AgentCliApplicationState[ArgsT]] | None = None,
+    host_runners: AgentCliHostRunners | None = None,
+) -> int:
+    """Prepare an existing entry binding or load the CLI after the first frame."""
+    async def prepare(run_prepared: PreparedScreenCliRunner[ArgsT]) -> int:
+        if binding is not None:
+            assert host_binding is not None and host_runners is not None
+            return await run_prepared(binding, host_binding, host_runners)
+        return await load_cli()(argv, cwd=cwd, _prepared_screen_runner=run_prepared)
+
+    async def run_tui(**kwargs: Any) -> int:
+        return await load_tui()(**kwargs)
+
+    return await run_screen_first_agent_cli(
+        argv, app=make_app(str(project_root)), prepare_cli=prepare, run_tui=run_tui,
+        lifecycle=binding.host_lifecycle if binding else ProductHostLifecycle.resolve(),
+        cwd=cwd,
+    )
+
+
 async def run_screen_first_agent_cli(
     argv: tuple[str, ...],
     *,
@@ -511,10 +540,8 @@ async def run_screen_first_agent_cli(
             stdout=cast(TextIO, output),
             stderr=cast(TextIO, errors),
         )
-        buffered_binding = replace(
-            binding,
-            host_lifecycle=buffered_lifecycle,
-            run_host=host_binding.bind(replace(host_runners, tui=attach_tui)),
+        buffered_binding = host_binding.bind_application_host(
+            binding, buffered_lifecycle, replace(host_runners, tui=attach_tui),
         )
         ports = build_agent_cli_application_ports(buffered_binding)
         runtime: object | None = None

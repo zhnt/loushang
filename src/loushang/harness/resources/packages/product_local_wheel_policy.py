@@ -7,9 +7,11 @@ and never grants a materializer fallback from an unrecognized input.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from collections.abc import Iterable
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
+from types import MappingProxyType
 from typing import Literal
 
 from packaging.version import InvalidVersion, Version
@@ -51,6 +53,34 @@ _FACT_KINDS: tuple[PackageClassificationBasisKind, ...] = (
     "existing_plugin_history",
     "independent_non_plugin_authority",
 )
+
+
+LegacyDataResourceKind = Literal["skill", "prompt", "theme"]
+LEGACY_DATA_TRUST_CLASS_BY_RESOURCE_KIND = MappingProxyType({
+    "skill": "legacy-local-reacquired",
+    "prompt": "legacy-local-reacquired-prompt",
+    "theme": "legacy-local-reacquired-theme",
+})
+LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS = MappingProxyType({
+    trust_class: kind for kind, trust_class in LEGACY_DATA_TRUST_CLASS_BY_RESOURCE_KIND.items()
+})
+LEGACY_LOCAL_DATA_TRUST_CLASSES = frozenset(LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS)
+LOCAL_DATA_WHEEL_TRUST_CLASS = "local-data-only"
+EXTERNAL_DATA_TRUST_CLASSES_ORDERED = (
+    LOCAL_DATA_WHEEL_TRUST_CLASS, *LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS,
+)
+EXTERNAL_DATA_TRUST_CLASSES = frozenset(EXTERNAL_DATA_TRUST_CLASSES_ORDERED)
+LEGACY_LOCAL_DATA_OWNER_BY_TRUST_CLASS = MappingProxyType({
+    trust_class: f"resources.{kind}"
+    for trust_class, kind in LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS.items()
+})
+EXTERNAL_DATA_RESOURCE_OWNERS = frozenset(LEGACY_LOCAL_DATA_OWNER_BY_TRUST_CLASS.values())
+
+
+def permits_external_data_owner(trust_class: str, owner: str) -> bool:
+    if trust_class == LOCAL_DATA_WHEEL_TRUST_CLASS:
+        return True
+    return LEGACY_LOCAL_DATA_OWNER_BY_TRUST_CLASS.get(trust_class) == owner
 
 
 class PackageProductRebindSourceError(RuntimeError):
@@ -181,6 +211,12 @@ class PackageProductLocalWheelDependencyV1:
             raise ValueError("Product dependency Wheel digest is invalid")
 
 
+def local_wheel_bindings_in_source_order(
+    bindings: Iterable[PackageProductLocalWheelBindingV1],
+) -> tuple[PackageProductLocalWheelBindingV1, ...]:
+    return tuple(sorted(bindings, key=lambda item: item.source_identity))
+
+
 @dataclass(frozen=True, slots=True)
 class PackageProductLocalWheelPolicy:
     """One immutable Product authority for classification, resolution, and Source."""
@@ -254,6 +290,12 @@ class PackageProductLocalWheelPolicy:
             raise ValueError("Product classifier epoch is invalid")
         # Source Authority validates that every exact path is below the root.
         self.source_authority()
+
+    def extend_bindings(
+        self, additions: Iterable[PackageProductLocalWheelBindingV1],
+    ) -> PackageProductLocalWheelPolicy:
+        """Bind admitted Sources in canonical order under the existing policy."""
+        return replace(self, bindings=local_wheel_bindings_in_source_order((*self.bindings, *additions)))
 
     @property
     def authority_revision(self) -> str:
@@ -711,6 +753,13 @@ class PackageProductLocalWheelPolicy:
             (item for item in self.bindings if item.source_identity == source),
             None,
         )
+
+
+def has_worker_candidate_binding(policy: PackageProductLocalWheelPolicy) -> bool:
+    """Report whether the Product admits any local Worker candidate Source."""
+    return any(
+        binding.source_trust_class == "local-worker-candidate" for binding in policy.bindings
+    )
 
 
 def _require_local_wheel_source(source: str) -> None:

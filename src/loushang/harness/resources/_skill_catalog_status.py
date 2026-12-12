@@ -17,6 +17,7 @@ from loushang.harness.resources._catalog_records import (
     ResourceIdentity,
     ResourceMergeDecision,
 )
+from loushang.harness.resources._skill_discovery_evidence import SkillDiscoveryEvidence
 from loushang.harness.resources.types import (
     ResourceSourceKind,
     ResourceSourceScope,
@@ -30,6 +31,7 @@ SkillCandidateStatus = Literal[
     "inactive_declaration",
     "shadowed",
     "rejected_conflict",
+    "suppressed_incomplete",
 ]
 _SKILL_CANDIDATE_STATUSES = frozenset(
     {
@@ -38,6 +40,7 @@ _SKILL_CANDIDATE_STATUSES = frozenset(
         "inactive_declaration",
         "shadowed",
         "rejected_conflict",
+        "suppressed_incomplete",
     }
 )
 
@@ -180,12 +183,17 @@ def build_skill_catalog_status_projection(
     *,
     snapshot: ResourceCatalogSnapshot,
     descriptor_bindings: tuple[ResourceProjectionDescriptorBinding, ...],
+    discovery_evidence: SkillDiscoveryEvidence | None = None,
 ) -> SkillCatalogStatusProjection:
     """Project status without re-running Catalog selection or activation policy."""
 
     if not isinstance(snapshot, ResourceCatalogSnapshot):
         raise TypeError("Skill status projection requires a Catalog snapshot")
-    if not snapshot.complete:
+    if discovery_evidence is not None:
+        discovery_evidence.validate_for(snapshot)
+    if discovery_evidence is None and (
+        not snapshot.complete or snapshot.catalog_contract_version != 2
+    ):
         raise SkillCatalogStatusProjectionError(
             "Skill status projection Catalog is incomplete"
         )
@@ -328,6 +336,8 @@ def _candidate_status(
         return "inactive_declaration"
     if decision.reason == "activation_disabled":
         return "inactive_activation"
+    if decision.reason == "skill_discovery_incomplete":
+        return "suppressed_incomplete"
     if decision.rejected:
         return "rejected_conflict"
     return "shadowed"

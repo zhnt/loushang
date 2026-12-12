@@ -5,15 +5,16 @@ from types import MappingProxyType, SimpleNamespace
 import pytest
 
 from loushang.ai.context import (
+    MessagePairingError,
     NormalizationResult,
     NormalizedContext,
     ensure_normalized_context,
     is_normalized_context,
     normalize_context,
     normalize_context_result,
+    strict_message_pairing_preserves_history,
 )
 from loushang.ai.errors import AIRequestValidationError
-from loushang.ai.tool.transform import MessagePairingError
 from loushang.ai.types import (
     AssistantMessage,
     Context,
@@ -26,6 +27,23 @@ from loushang.ai.types import (
     Usage,
     UserMessage,
 )
+
+
+def test_strict_pairing_preserves_string_history_and_reports_orphan_results() -> None:
+    message = UserMessage(role="user", content="saved text", timestamp=0)
+    assert strict_message_pairing_preserves_history([message])
+
+    orphan = ToolResultMessage(
+        role="toolResult",
+        tool_call_id="missing",
+        tool_name="read",
+        content=[],
+        is_error=False,
+        timestamp=0,
+    )
+    with pytest.raises(MessagePairingError) as failure:
+        strict_message_pairing_preserves_history([message, orphan])
+    assert failure.value.diagnostic.code == "orphaned_tool_result"
 
 
 def _usage() -> object:

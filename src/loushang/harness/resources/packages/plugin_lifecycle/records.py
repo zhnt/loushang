@@ -1548,17 +1548,15 @@ def _fingerprint(value: object) -> str:
 
 
 def _validate_canonical_json_value(value: object) -> None:
-    if value is None or isinstance(value, str | bool):
-        return
-    if isinstance(value, int) and not isinstance(value, bool):
+    if value is None or isinstance(value, (str, bool, int)):
         return
     if isinstance(value, float):
         raise TypeError("PLC9B canonical JSON does not permit floats")
-    if isinstance(value, list | tuple):
+    if isinstance(value, (list, tuple)):
         for item in value:
             _validate_canonical_json_value(item)
         return
-    if isinstance(value, Mapping):
+    if type(value) is dict or isinstance(value, Mapping):
         for key, item in value.items():
             if not isinstance(key, str):
                 raise TypeError("PLC9B canonical JSON object keys must be strings")

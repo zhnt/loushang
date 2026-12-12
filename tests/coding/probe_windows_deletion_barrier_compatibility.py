@@ -3,15 +3,16 @@
 import importlib
 import json
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace as NS
 
 import pytest
-
 from loushang.coding.package.private_data_backup_expiry_records import (
     CodingArchPrivateDataBackupExpiryPlanV1,
 )
-from loushang.coding.package.private_data_restore_records import (
+
+from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataRestorePlanV1,
 )
 from loushang.harness.plugin_management.private_data_deletion import (
@@ -37,7 +38,7 @@ def observe(case, patch):
         "loushang.coding.package.private_data_windows_restore_journal"
     )
     code = importlib.import_module(
-        "loushang.coding.package.private_data_windows_backup_expiry_recovery"
+        "loushang.harness.plugin_management._private_data_expiry_windows"
     )
     key = PluginInstallationKeyV1("coding", "workspace", "scope", "coding.arch.default")
     foreign = PluginInstallationKeyV1(
@@ -182,8 +183,16 @@ def observe(case, patch):
         trace.append("listdir")
         return (root.name,)
 
-    patch.setattr(code, "coding_arch_installation_private_data_root", lambda *a: root)
-    patch.setattr(code, "CodingWindowsArchPrivateDataDeletionTransaction", Deletion)
+    transaction_type = journal.CodingWindowsArchPrivateDataRestoreTransaction
+    bound_recovery = hasattr(transaction_type, "require_expiry_recovery")
+    binding = journal if bound_recovery else code
+    targets = getattr(transaction_type, "_targets", None)
+    if targets is not None:
+        patch.setattr(type(targets.roots), "installation_root", lambda *a: root)
+        patch.setattr(transaction_type, "_deletion_journal", staticmethod(Deletion))
+    else:
+        patch.setattr(binding, "coding_arch_installation_private_data_root", lambda *a: root)
+        patch.setattr(binding, "CodingWindowsArchPrivateDataDeletionTransaction", Deletion)
     native = importlib.import_module(
         "loushang.harness.resources.packages._private_tree_windows"
     )
@@ -192,7 +201,7 @@ def observe(case, patch):
         importlib.import_module(
             "loushang.harness.plugin_management._private_data_restore_windows"
         )
-        if hasattr(code, "require_windows_expiry_restored_target")
+        if bound_recovery or hasattr(code, "require_windows_expiry_restored_target")
         or hasattr(code, "require_windows_expiry_recovery_authority")
         else code
     )
@@ -203,18 +212,19 @@ def observe(case, patch):
     )
     patch.setattr(native, "open_windows_directory", open_directory)
     patch.setattr(native, "closing_descriptor", closing)
-    patch.setattr(type(code._native_io), "directory_identity", lambda _io, fd: (1, 2))
+    patch.setattr(type(binding._native_io), "directory_identity", lambda _io, fd: (1, 2))
     patch.setattr(native, "windows_listdir_at", names)
-    patch.setattr(
-        code, "inspect_coding_windows_arch_installation_root", lambda *a, **k: (3, 4)
-    )
-    patch.setattr(
-        code,
-        "_capture_windows_target_snapshot",
-        lambda *a, **k: NS(
-            root_identity=(3, 4, 5, 6, 7), target_id=plan.restored_target_id
-        ),
-    )
+    def inspect(*args, **kwargs):
+        return 3, 4
+
+    def capture(*args, **kwargs):
+        return NS(root_identity=(3, 4, 5, 6, 7), target_id=plan.restored_target_id)
+
+    if targets is not None:
+        patch.setattr(transaction_type, "_targets", replace(targets, inspect_root=inspect, capture=capture))
+    else:
+        patch.setattr(binding, "inspect_coding_windows_arch_installation_root", inspect)
+        patch.setattr(binding, "_capture_windows_target_snapshot", capture)
     product = NS(
         state_root=root.parent / "state",
         desired_state=NS(
@@ -227,10 +237,18 @@ def observe(case, patch):
             )
         ),
     )
+    layout = NS()
+    if bound_recovery:
+        for name in ("_require_active", "_scan_confirmations", "events", "publication_for"):
+            patch.setattr(transaction_type, name, getattr(Restore, name))
+        restore = transaction_type(layout, product, Restore.state_fd)
+    else:
+        restore = Restore()
     error = None
     try:
-        code.require_windows_arch_backup_expiry_recovery_authority(
-            NS(), product, Restore(), plan
+        code.require_windows_expiry_recovery_authority(
+            layout, product, restore, plan,
+            plan_type=CodingArchPrivateDataBackupExpiryPlanV1, label="Windows Coding Arch",
         )
     except Exception as exc:
         error = [type(exc).__name__, str(exc)]

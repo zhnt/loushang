@@ -5,6 +5,57 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import TextIO, TypeVar
+
+_MethodT = TypeVar("_MethodT")
+
+
+def rewrite_method_subcommands(argv: list[str]) -> list[str]:
+    """Translate the Method aliases before parsing the Product's root options."""
+    method_index = _method_subcommand_index(argv)
+    if method_index is None or len(argv) <= method_index + 1:
+        return argv
+    prefix = argv[:method_index]
+    command = argv[method_index + 1]
+    suffix = argv[method_index + 2 :]
+    if command == "list":
+        return [*prefix, "--list-methods", *suffix]
+    if command == "show" and suffix:
+        return [*prefix, "--show-method", suffix[0], *suffix[1:]]
+    if command == "plan" and len(suffix) >= 2 and suffix[0] == "show":
+        return [
+            *prefix,
+            "--show-method-plan",
+            suffix[1],
+            *_rewrite_method_plan_show_options(suffix[2:]),
+        ]
+    return argv
+
+
+def _rewrite_method_plan_show_options(argv: list[str]) -> list[str]:
+    rewritten: list[str] = []
+    index = 0
+    while index < len(argv):
+        token = argv[index]
+        if token == "--format":
+            rewritten.append("--show-method-plan-format")
+            if index + 1 < len(argv):
+                rewritten.append(argv[index + 1])
+                index += 2
+                continue
+        rewritten.append(token)
+        index += 1
+    return rewritten
+
+
+def _method_subcommand_index(argv: list[str]) -> int | None:
+    if argv and argv[0] == "method":
+        return 0
+    if len(argv) >= 3 and argv[0] == "--cwd" and argv[2] == "method":
+        return 2
+    if len(argv) >= 2 and argv[0].startswith("--cwd=") and argv[1] == "method":
+        return 1
+    return None
 
 
 class MethodListingError(RuntimeError):
@@ -21,6 +72,18 @@ class MethodListingRequest:
     show_plan_format: str = "text"
 
     @property
+    def requested(self) -> bool:
+        return self.list_methods or self.show_method is not None or self.show_method_plan is not None
+
+    @property
+    def structured_output(self) -> bool:
+        return (
+            (self.list_methods and self.list_format == "json")
+            or (self.show_method is not None and self.show_format == "json")
+            or (self.show_method_plan is not None and self.show_plan_format == "json")
+        )
+
+    @property
     def has_operation(self) -> bool:
         return bool(self.list_methods or self.show_method or self.show_method_plan)
 
@@ -33,8 +96,8 @@ class MethodListingResult:
 def run_method_listing(
     request: MethodListingRequest,
     *,
-    discover_methods: Callable[[], Sequence[object]],
-    compile_plan: Callable[[object], object] | None = None,
+    discover_methods: Callable[[], Sequence[_MethodT]],
+    compile_plan: Callable[[_MethodT], object] | None = None,
 ) -> MethodListingResult:
     """Run a Method catalog operation with product-supplied discovery hooks."""
 
@@ -83,7 +146,30 @@ def run_method_listing(
     return MethodListingResult(_format_method_detail(payload))
 
 
-def _find_method(methods: Sequence[object], id_or_name: str) -> object | None:
+def run_method_listing_operation(
+    request: MethodListingRequest,
+    *,
+    discover_methods: Callable[[], Sequence[_MethodT]],
+    compile_plan: Callable[[_MethodT], object],
+    stdout: TextIO,
+    stderr: TextIO,
+    format_error: Callable[[MethodListingError], str],
+) -> int | None:
+    """Dispatch catalog commands without creating an executable Session."""
+    if not request.has_operation:
+        return None
+    try:
+        result = run_method_listing(
+            request, discover_methods=discover_methods, compile_plan=compile_plan,
+        )
+    except MethodListingError as error:
+        stderr.write(f"Error: {format_error(error)}\n")
+        return 1
+    stdout.write(result.output)
+    return 0
+
+
+def _find_method(methods: Sequence[_MethodT], id_or_name: str) -> _MethodT | None:
     for method in methods:
         if (
             _safe_getattr(method, "id", None) == id_or_name

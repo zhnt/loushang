@@ -13,12 +13,12 @@ from loushang.ai.model import Capabilities, Model
 from loushang.ai.types import TextPart, UserMessage
 from loushang.coding.cli import application
 from loushang.coding.cli.args import parse_args
-from loushang.coding.cli.composition_choice import resolve_cli_composition_choice
 from loushang.coding.cli.package_cutover import main as cutover_cli_main
 from loushang.coding.composition.bootstrap import (
     create_agent_session,
     create_agent_session_runtime,
     create_services,
+    resolve_cli_composition_choice,
 )
 from loushang.coding.composition.capability_plugins import (
     CodingCapabilityPluginCompositionError,
@@ -26,32 +26,33 @@ from loushang.coding.composition.capability_plugins import (
 from loushang.coding.composition.provenance import (
     CODING_COMPOSITION_HEADER_KEY,
     composition_header_metadata,
-    historical_composition_provenance,
-    historical_startup_composition_record,
-    pinned_composition_plan,
-    startup_composition_record,
 )
 from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.package.product_runtime import (
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     open_coding_fenced_product_application_owner,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.coding.resources.tool_authority import (
     CODING_ARCH_EXACT_OWNER_TOOL_NAMES,
     CODING_LSP_EXACT_OWNER_TOOL_NAMES,
 )
 from loushang.coding.session.manager import SessionManager
+from loushang.harness.cli import plugin_preview
 from loushang.harness.config.agent import (
     ControlConfig,
     PermissionSettings,
     SettingsManager,
 )
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.plugin_management import (
     PluginDesiredStateMutationV1,
     PluginManagementCommandV1,
+)
+from loushang.harness.session.composition_evidence import (
+    CODING_COMPOSITION_STARTUP_EVIDENCE,
+    read_coding_composition_provenance,
 )
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harness.transcript.types import ExtensionData
@@ -107,7 +108,7 @@ def test_materialized_direct_session_pins_composition_before_header(tmp_path) ->
         )
         try:
             assert manager.is_persisted()
-            assert pinned_composition_plan(manager.get_header().metadata) is (
+            assert CODING_COMPOSITION_STARTUP_EVIDENCE.resolve_pinned_plan(manager.get_header().metadata, resolve=resolve_coding_composition_set) is (
                 resolve_coding_composition_set("coding-standard")
             )
             assert manager.bind_new_composition_plan(
@@ -132,32 +133,37 @@ def test_preview_uses_start_precedence_and_separates_requested_plan(
     extra: list[str],
     expected: str,
 ) -> None:
+    monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "platform"))
+
     class Query:
+        layout = resolve_coding_plugin_lifecycle_state_layout(tmp_path)
+
         def configured_capabilities(self) -> dict[str, str]:
             return {"coding.arch": "disabled"}
 
     monkeypatch.setattr(
-        application, "bind_coding_current_preview_query", lambda *_a, **_k: Query()
+        "loushang.coding.plugin_manager.read_sdk.CodingPluginManagementReadClientV1.bind_preview",
+        lambda _client: Query(),
     )
     monkeypatch.setattr(
-        application,
+        plugin_preview,
         "project_plugin_current_preview",
         lambda _query, request: {
             "compositionSetId": request.composition_set_id,
             "compiledPluginIds": [],
+            "scopeId": request.scope_id,
         },
     )
     out, err = StringIO(), StringIO()
-    result = application._run_coding_current_preview_cli(
-        parse_args(["--preview-current-plugins", *extra]),
-        project_root=tmp_path,
-        workspace_guard=lambda: None,
-        stdout=out,
-        stderr=err,
+    result = asyncio.run(
+        application.run_cli(
+            ["--preview-current-plugins", *extra], cwd=tmp_path, stdin=StringIO(), stdout=out, stderr=err,
+        )
     )
 
     assert result == 0, err.getvalue()
     document = json.loads(out.getvalue())
+    assert document["scopeId"] == Query.layout.scope_id
     assert document["compositionSetId"] == expected
     assert document["requestedComposition"]["setId"] == expected
     assert document["requestedComposition"]["planFingerprint"] == (
@@ -169,7 +175,10 @@ def test_preview_uses_start_precedence_and_separates_requested_plan(
 def test_preview_rejects_settings_drift_before_publishing(
     tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "platform"))
+
     class Query:
+        layout = resolve_coding_plugin_lifecycle_state_layout(tmp_path)
         reads = 0
 
         def configured_capabilities(self) -> dict[str, str]:
@@ -177,20 +186,19 @@ def test_preview_rejects_settings_drift_before_publishing(
             return {} if self.reads == 1 else {"coding.arch": "disabled"}
 
     monkeypatch.setattr(
-        application, "bind_coding_current_preview_query", lambda *_a, **_k: Query()
+        "loushang.coding.plugin_manager.read_sdk.CodingPluginManagementReadClientV1.bind_preview",
+        lambda _client: Query(),
     )
     monkeypatch.setattr(
-        application,
+        plugin_preview,
         "project_plugin_current_preview",
         lambda _query, _request: {"compiledPluginIds": []},
     )
     out, err = StringIO(), StringIO()
-    result = application._run_coding_current_preview_cli(
-        parse_args(["--preview-current-plugins"]),
-        project_root=tmp_path,
-        workspace_guard=lambda: None,
-        stdout=out,
-        stderr=err,
+    result = asyncio.run(
+        application.run_cli(
+            ["--preview-current-plugins"], cwd=tmp_path, stdin=StringIO(), stdout=out, stderr=err,
+        )
     )
     assert result == 1
     assert out.getvalue() == ""
@@ -204,12 +212,12 @@ def test_session_header_pins_canonical_composition_plan(set_id: str) -> None:
     plan = resolve_coding_composition_set(set_id)
     metadata = composition_header_metadata(plan)
 
-    assert pinned_composition_plan(metadata) is plan
+    assert CODING_COMPOSITION_STARTUP_EVIDENCE.resolve_pinned_plan(metadata, resolve=resolve_coding_composition_set) is plan
     metadata[CODING_COMPOSITION_HEADER_KEY]["planFingerprint"] = "0" * 64
     with pytest.raises(ValueError, match="plan has changed"):
-        pinned_composition_plan(metadata)
+        CODING_COMPOSITION_STARTUP_EVIDENCE.resolve_pinned_plan(metadata, resolve=resolve_coding_composition_set)
     with pytest.raises(ValueError, match="malformed"):
-        pinned_composition_plan({CODING_COMPOSITION_HEADER_KEY: None})
+        CODING_COMPOSITION_STARTUP_EVIDENCE.resolve_pinned_plan({CODING_COMPOSITION_HEADER_KEY: None}, resolve=resolve_coding_composition_set)
 
 
 def test_historical_composition_provenance_decodes_without_current_registry() -> None:
@@ -221,18 +229,18 @@ def test_historical_composition_provenance_decodes_without_current_registry() ->
         }
     }
 
-    evidence = historical_composition_provenance(historical)
+    evidence = read_coding_composition_provenance(historical)
     assert evidence is not None
     assert evidence.set_id == "retired-coding-set"
     assert evidence.plan_fingerprint == "a" * 64
     with pytest.raises(ValueError):
-        pinned_composition_plan(historical)
+        CODING_COMPOSITION_STARTUP_EVIDENCE.resolve_pinned_plan(historical, resolve=resolve_coding_composition_set)
 
 
 def test_historical_composition_provenance_preserves_legacy_and_rejects_bad_shape() -> None:
-    assert historical_composition_provenance({}) is None
+    assert read_coding_composition_provenance({}) is None
     with pytest.raises(ValueError, match="identity is invalid"):
-        historical_composition_provenance({
+        read_coding_composition_provenance({
             CODING_COMPOSITION_HEADER_KEY: {
                 "version": 1,
                 "setId": "retired-coding-set",
@@ -286,10 +294,11 @@ def test_new_session_persists_choice_and_resume_refuses_an_explicit_switch(
         )
         try:
             session = await created_runtime.create_session(cwd=str(workspace))
-            assert pinned_composition_plan(
-                session.session_manager.get_header().metadata
+            assert CODING_COMPOSITION_STARTUP_EVIDENCE.resolve_pinned_plan(
+                session.session_manager.get_header().metadata,
+                resolve=resolve_coding_composition_set,
             ) is resolve_coding_composition_set("coding-minimal")
-            startup = startup_composition_record(session.session_manager.get_entries())
+            startup = CODING_COMPOSITION_STARTUP_EVIDENCE.read_current_receipt(session.session_manager.get_entries(), resolve=resolve_coding_composition_set)
             assert startup is not None
             assert startup["setId"] == "coding-minimal"
             assert startup["planFingerprint"] == (
@@ -313,21 +322,21 @@ def test_new_session_persists_choice_and_resume_refuses_an_explicit_switch(
                 session.session_manager.get_leaf_id() or ""
             )
             try:
-                assert pinned_composition_plan(forked.get_header().metadata) is (
+                assert CODING_COMPOSITION_STARTUP_EVIDENCE.resolve_pinned_plan(forked.get_header().metadata, resolve=resolve_coding_composition_set) is (
                     resolve_coding_composition_set("coding-minimal")
                 )
-                assert startup_composition_record(forked.get_entries()) == startup
+                assert CODING_COMPOSITION_STARTUP_EVIDENCE.read_current_receipt(forked.get_entries(), resolve=resolve_coding_composition_set) == startup
                 fork_file = forked.get_session_file()
                 assert fork_file is not None and fork_file.is_file()
             finally:
                 await forked.dispose_runtime_profile()
             reopened_fork = await SessionManager.load(fork_file)
             try:
-                assert pinned_composition_plan(reopened_fork.get_header().metadata) is (
+                assert CODING_COMPOSITION_STARTUP_EVIDENCE.resolve_pinned_plan(reopened_fork.get_header().metadata, resolve=resolve_coding_composition_set) is (
                     resolve_coding_composition_set("coding-minimal")
                 )
                 assert (
-                    startup_composition_record(reopened_fork.get_entries()) == startup
+                    CODING_COMPOSITION_STARTUP_EVIDENCE.read_current_receipt(reopened_fork.get_entries(), resolve=resolve_coding_composition_set) == startup
                 )
             finally:
                 await reopened_fork.dispose_runtime_profile()
@@ -337,11 +346,12 @@ def test_new_session_persists_choice_and_resume_refuses_an_explicit_switch(
         resumed_runtime = create_agent_session_runtime(session_dir=session_dir)
         try:
             resumed = await resumed_runtime.restore_session(session_file)
-            assert pinned_composition_plan(
-                resumed.session_manager.get_header().metadata
+            assert CODING_COMPOSITION_STARTUP_EVIDENCE.resolve_pinned_plan(
+                resumed.session_manager.get_header().metadata,
+                resolve=resolve_coding_composition_set,
             ) is resolve_coding_composition_set("coding-minimal")
             assert (
-                startup_composition_record(resumed.session_manager.get_entries())
+                CODING_COMPOSITION_STARTUP_EVIDENCE.read_current_receipt(resumed.session_manager.get_entries(), resolve=resolve_coding_composition_set)
                 == startup
             )
         finally:
@@ -373,7 +383,7 @@ def test_resume_uses_current_model_permissions_and_resources_after_workspace_cha
     workspace.mkdir()
     agents = workspace / "AGENTS.md"
     agents.write_text("Initial workspace instructions.\n", encoding="utf-8")
-    skill = workspace / "skills" / "review" / "SKILL.md"
+    skill = workspace / ".agents" / "skills" / "review" / "SKILL.md"
     skill.parent.mkdir(parents=True)
     skill.write_text(
         "---\nname: review\ndescription: Review code\n---\nReview carefully.\n",
@@ -464,7 +474,7 @@ def test_direct_session_api_seals_choice_before_first_persisted_input(
         session = create_agent_session(
             session_manager=manager, composition_set="coding-minimal"
         )
-        assert pinned_composition_plan(manager.get_header().metadata) is (
+        assert CODING_COMPOSITION_STARTUP_EVIDENCE.resolve_pinned_plan(manager.get_header().metadata, resolve=resolve_coding_composition_set) is (
             resolve_coding_composition_set("coding-minimal")
         )
         with pytest.raises(ValueError, match="startup is not prepared"):
@@ -488,7 +498,7 @@ def test_direct_session_api_seals_choice_before_first_persisted_input(
         await session.dispose()
         restored = await SessionManager.load(session_file)
         resumed_session = create_agent_session(session_manager=restored)
-        assert pinned_composition_plan(restored.get_header().metadata) is (
+        assert CODING_COMPOSITION_STARTUP_EVIDENCE.resolve_pinned_plan(restored.get_header().metadata, resolve=resolve_coding_composition_set) is (
             resolve_coding_composition_set("coding-minimal")
         )
         await resumed_session.dispose()
@@ -522,7 +532,7 @@ def test_sealed_legacy_transcript_without_provenance_refuses_reinterpretation(
         assert len(before) == 1
         original = before[0].read_bytes()
         forked = await manager.fork(manager.get_leaf_id() or "")
-        assert pinned_composition_plan(forked.get_header().metadata) is None
+        assert CODING_COMPOSITION_STARTUP_EVIDENCE.resolve_pinned_plan(forked.get_header().metadata, resolve=resolve_coding_composition_set) is None
         after_fork = tuple((tmp_path / "sessions").glob("*.jsonl"))
         assert len(after_fork) == 2
         assert before[0].read_bytes() == original
@@ -563,7 +573,7 @@ def test_startup_receipt_rejects_malformed_or_extra_evidence(mutation) -> None:
         )
     )
     with pytest.raises(ValueError, match="startup"):
-        startup_composition_record([entry])
+        CODING_COMPOSITION_STARTUP_EVIDENCE.read_current_receipt([entry], resolve=resolve_coding_composition_set)
 
 
 def test_historical_startup_receipt_decodes_without_current_registry() -> None:
@@ -582,11 +592,11 @@ def test_historical_startup_receipt_decodes_without_current_registry() -> None:
         )
     )
 
-    decoded = historical_startup_composition_record([entry])
+    decoded = CODING_COMPOSITION_STARTUP_EVIDENCE.read_receipt([entry])
     assert decoded == record
     assert decoded is not record
     with pytest.raises(ValueError, match="startup set is unknown"):
-        startup_composition_record([entry])
+        CODING_COMPOSITION_STARTUP_EVIDENCE.read_current_receipt([entry], resolve=resolve_coding_composition_set)
 
 
 def test_current_composition_receipt_observes_owners_without_reading_or_writing_history(
@@ -604,7 +614,7 @@ def test_current_composition_receipt_observes_owners_without_reading_or_writing_
         session = create_agent_session(session_manager=manager, composition_set="coding-minimal")
         try:
             await session.prepare_model_call_runtime()
-            expected = startup_composition_record(manager.get_entries())
+            expected = CODING_COMPOSITION_STARTUP_EVIDENCE.read_current_receipt(manager.get_entries(), resolve=resolve_coding_composition_set)
             assert expected is not None
             path = manager.session_file
             assert path is not None
@@ -619,10 +629,10 @@ def test_current_composition_receipt_observes_owners_without_reading_or_writing_
                 patch.setattr(manager, "get_entries", forbidden)
                 patch.setattr(manager, "append_custom_entry", forbidden)
                 patch.setattr(session, "prepare_model_call_runtime", forbidden)
-                receipt = session._build_current_coding_composition_receipt()
+                receipt = session._build_resume_composition_receipt()
                 assert receipt == expected
                 receipt["ownerGenerations"].append({"unexpected": "caller mutation"})
-                assert session._build_current_coding_composition_receipt() == expected
+                assert session._build_resume_composition_receipt() == expected
             assert path.read_bytes() == before
             assert manager.resume_runtime_publication_pending
             assert not session.execution_available
@@ -755,7 +765,7 @@ def test_fenced_product_startup_records_effective_selection(
     workspace.mkdir()
     # Fix the project-native Resource root independently of ancestor guidance.
     (workspace / "AGENTS.md").write_text("Test project guidance\n", encoding="utf-8")
-    skill_root = workspace / "skills" / "review"
+    skill_root = workspace / ".agents" / "skills" / "review"
     skill_root.mkdir(parents=True)
     (skill_root / "SKILL.md").write_text(
         "---\nname: review\ndescription: Review code\n---\nReview carefully.\n",
@@ -779,7 +789,7 @@ def test_fenced_product_startup_records_effective_selection(
         )
         try:
             await session.prepare_model_call_runtime()
-            record = startup_composition_record(manager.get_entries())
+            record = CODING_COMPOSITION_STARTUP_EVIDENCE.read_current_receipt(manager.get_entries(), resolve=resolve_coding_composition_set)
             assert record is not None
             assert record["setId"] == set_id
             assert isinstance(record["catalogSelectionFingerprint"], str)
@@ -829,7 +839,7 @@ def test_fenced_product_startup_records_effective_selection(
             )
             try:
                 await same.prepare_model_call_runtime()
-                assert startup_composition_record(restored.get_entries()) == record
+                assert CODING_COMPOSITION_STARTUP_EVIDENCE.read_current_receipt(restored.get_entries(), resolve=resolve_coding_composition_set) == record
             finally:
                 await same.dispose()
 
@@ -850,7 +860,7 @@ def test_fenced_product_startup_records_effective_selection(
                 await changed_session.prepare_model_call_runtime()
                 assert session_file.read_bytes() == before
                 assert (
-                    historical_startup_composition_record(changed.get_entries())
+                    CODING_COMPOSITION_STARTUP_EVIDENCE.read_receipt(changed.get_entries())
                     == record
                 )
                 assert not (
@@ -904,11 +914,13 @@ def test_cli_builder_starts_explicit_minimal_and_inferred_architecture(
             )
             try:
                 session = await runtime.create_session(cwd=str(workspace))
-                assert pinned_composition_plan(
-                    session.session_manager.get_header().metadata
+                assert CODING_COMPOSITION_STARTUP_EVIDENCE.resolve_pinned_plan(
+                    session.session_manager.get_header().metadata,
+                    resolve=resolve_coding_composition_set,
                 ) is resolve_coding_composition_set(expected)
-                startup = startup_composition_record(
-                    session.session_manager.get_entries()
+                startup = CODING_COMPOSITION_STARTUP_EVIDENCE.read_current_receipt(
+                    session.session_manager.get_entries(),
+                    resolve=resolve_coding_composition_set,
                 )
                 assert startup is not None
                 assert startup["setId"] == expected
@@ -955,7 +967,7 @@ def test_disabled_base_keeps_capability_and_catalog_evidence_exact(
     workspace.mkdir()
     # Fix the project-native Resource root independently of ancestor guidance.
     (workspace / "AGENTS.md").write_text("Test project guidance\n", encoding="utf-8")
-    skill_root = workspace / "skills" / "review"
+    skill_root = workspace / ".agents" / "skills" / "review"
     skill_root.mkdir(parents=True)
     (skill_root / "SKILL.md").write_text(
         "---\nname: review\ndescription: Review code\n---\nReview carefully.\n",
@@ -1021,7 +1033,7 @@ def test_disabled_base_keeps_capability_and_catalog_evidence_exact(
             )
             try:
                 await session.prepare_model_call_runtime()
-                record = startup_composition_record(manager.get_entries())
+                record = CODING_COMPOSITION_STARTUP_EVIDENCE.read_current_receipt(manager.get_entries(), resolve=resolve_coding_composition_set)
                 assert record is not None
                 assert {
                     item["pluginId"] for item in record["selectedRevisions"]
@@ -1093,7 +1105,7 @@ def test_disabled_base_keeps_capability_and_catalog_evidence_exact(
                 match="requires restart",
             ):
                 await stale.prepare_model_call_runtime()
-            assert startup_composition_record(manager.get_entries()) is None
+            assert CODING_COMPOSITION_STARTUP_EVIDENCE.read_current_receipt(manager.get_entries(), resolve=resolve_coding_composition_set) is None
         finally:
             await stale.dispose()
             owner.close()
@@ -1161,7 +1173,7 @@ def test_resumed_session_rechecks_disabled_base_before_first_prepare(
         )
         try:
             await original.prepare_model_call_runtime()
-            assert startup_composition_record(manager.get_entries()) is not None
+            assert CODING_COMPOSITION_STARTUP_EVIDENCE.read_current_receipt(manager.get_entries(), resolve=resolve_coding_composition_set) is not None
             await manager.append_message(
                 UserMessage(
                     role="user",

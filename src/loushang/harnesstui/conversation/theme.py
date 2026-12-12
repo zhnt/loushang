@@ -1,6 +1,13 @@
-"""Shared transcript presentation defaults; no Product or terminal discovery."""
+"""Shared transcript presentation defaults; no Catalog discovery."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
 
 from loushang.tui.theme import ThemeResolver
+
+if TYPE_CHECKING:
+    from .plugin_theme import PluginThemeBinding
 
 
 def terminal_transcript_theme() -> ThemeResolver:
@@ -35,4 +42,12 @@ def terminal_transcript_theme() -> ThemeResolver:
     )
 
 
-__all__ = ["terminal_transcript_theme"]
+def __getattr__(name: str) -> object:
+    if name == "PluginThemeBinding":
+        from .plugin_theme import PluginThemeBinding
+
+        return PluginThemeBinding
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+__all__ = ["PluginThemeBinding", "terminal_transcript_theme"]

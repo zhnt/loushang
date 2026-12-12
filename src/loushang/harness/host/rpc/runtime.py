@@ -741,4 +741,32 @@ async def run_rpc_host(
     )
     return await mode.run()
 
+class RpcProductSessionScope(Protocol):
+    def bind_session(self, session: object) -> None: ...
+    def bind_preview(self, cwd: str) -> PluginCurrentPreviewQueryPort: ...
+    def bind_explanation(self, cwd: str) -> PluginOperationExplanationQueryPort: ...
+    def bind_desired(self, cwd: str) -> PluginDesiredRpcClientPort: ...
+    def bind_management(self, cwd: str) -> PluginManagementSnapshotRpcQueryPort: ...
+    def bind_package_repair(self, cwd: str) -> PackageRepairRpcClientPort: ...
+
+
+async def run_product_rpc_host(
+    *, runtime: object, stdin: TextIO, stdout: TextIO, stderr: TextIO,
+    render_tool_events: bool, open_scope: Callable[[], RpcProductSessionScope],
+    package_repair_enabled: Callable[[], bool],
+) -> int:
+    """Open one product scope and bind its optional commands for this RPC host."""
+    scope = open_scope()
+    return await run_rpc_host(
+        runtime=runtime, stdin=stdin, stdout=stdout, stderr=stderr,
+        render_tool_events=render_tool_events,
+        plugin_preview_factory=scope.bind_preview,
+        plugin_explanation_factory=scope.bind_explanation,
+        plugin_desired_factory=scope.bind_desired,
+        plugin_management_factory=scope.bind_management,
+        on_plugin_session_bound=scope.bind_session,
+        package_repair_factory=scope.bind_package_repair if package_repair_enabled() else None,
+    )
+
+
 __all__ = ["RpcHost", "run_rpc_host"]

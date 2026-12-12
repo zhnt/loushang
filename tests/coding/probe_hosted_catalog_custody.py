@@ -30,6 +30,11 @@ from unittest.mock import patch
 
 import pytest
 
+from loushang.apphost.integrations._canonical_transcript_catalog import (
+    _CanonicalClaimedCandidate,
+    _CanonicalOpenedCandidate,
+    _CanonicalTranscriptCandidate,
+)
 from tests.coding import (
     test_hosted_catalog,
     test_hosted_discovery,
@@ -211,6 +216,13 @@ OWN = (
 CASES = (*REUSED, *OWN)
 
 
+_CANDIDATE_TRACE_NAMES = {
+    _CanonicalTranscriptCandidate: "_Candidate",
+    _CanonicalClaimedCandidate: "_Claimed",
+    _CanonicalOpenedCandidate: "_Opened",
+}
+
+
 class Recorder:
     def __init__(self, root):
         self.root = root
@@ -273,7 +285,10 @@ class Recorder:
                 for field in dataclasses.fields(value)
                 if field.name not in {"_dispose_lock", "_writer_owner"}
             }
-            return {"dataclass": type(value).__name__, "fields": fields}
+            return {
+                "dataclass": _CANDIDATE_TRACE_NAMES.get(type(value), type(value).__name__),
+                "fields": fields,
+            }
         if isinstance(value, Mapping):
             return {
                 str(key): self.freeze(item, depth + 1) for key, item in value.items()
@@ -289,7 +304,10 @@ class Recorder:
         if identity not in self.object_ids:
             self.object_ids[identity] = len(self.object_ids) + 1
             self.objects.append(value)
-        return {"object": type(value).__name__, "role": self.object_ids[identity]}
+        return {
+            "object": _CANDIDATE_TRACE_NAMES.get(type(value), type(value).__name__),
+            "role": self.object_ids[identity],
+        }
 
     def error(self, error, seen=frozenset()):
         if id(error) in seen:
@@ -495,7 +513,7 @@ def instrumentation(recorder, stack):
     for name in ("inspect", "check", "close"):
         wrap(admission.TranscriptStoreAdmission, name, "store." + name)
     for name in ("verify_current", "claim", "close"):
-        wrap(hosted._Candidate, name, "candidate." + name)
+        wrap(_CanonicalTranscriptCandidate, name, "candidate." + name)
     wrap(hosted.CodingHostedCandidateBindingV1, "close", "binding.close")
 
     # Fixed input clock, without adding a new preparation or changing owners.
@@ -575,20 +593,6 @@ def instrumentation(recorder, stack):
             return value
 
         stack.enter_context(patch.object(module, name, revision))
-    original_create = hosted._create_identity
-
-    def create_identity(request):
-        value = original_create(request)
-        recorder.token(
-            value,
-            "CREATE:"
-            + recorder.string(request.creator_scope_id)
-            + ":"
-            + request.operation_id,
-        )
-        return value
-
-    stack.enter_context(patch.object(hosted, "_create_identity", create_identity))
     return hosted, managed
 
 
@@ -655,7 +659,7 @@ def own_scenario(case, root, monkeypatch, tests, recorder):
             if case == "unowned-wrapper-outside-try":
                 control.setattr(owner._legacy_transcript_type, "__init__", broken_wrapper)
             else:
-                control.setattr(hosted, "_Candidate", broken_wrapper)
+                control.setattr(owner, "_candidate_type", broken_wrapper)
             if case == "unowned-close-overrides":
                 control.setattr(binder, "dispose", bad_dispose)
             try:

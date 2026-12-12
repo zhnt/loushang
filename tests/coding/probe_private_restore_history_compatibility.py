@@ -8,11 +8,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.package.private_data_restore_confirmation import (
+from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataRestoreConfirmationJournal,
     CodingArchPrivateDataRestoreConfirmationV1,
-)
-from loushang.coding.package.private_data_restore_journal import (
     CodingArchPrivateDataRestoreEventV1,
     CodingArchPrivateDataRestoreJournal,
 )
@@ -31,7 +29,7 @@ def test_history_matches_pre_refactor_outcomes(
         ).read_text()
     )
     journal = CodingArchPrivateDataRestoreJournal(tmp_path)
-    monkeypatch.setattr(journal, "_require_safe_journal", lambda: True)
+    monkeypatch.setattr(journal, "_require_safe_journal", lambda *_: True)
     for name, case in fixture["cases"].items():
         events = tuple(
             CodingArchPrivateDataRestoreEventV1.from_dict(row) for row in case["events"]

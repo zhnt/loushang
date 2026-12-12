@@ -27,7 +27,7 @@ def test_missing_status_namespace_is_empty_without_creation(namespace, tmp_path,
 
 
 def test_status_summary_includes_services_without_mux_from_other_cwd(namespace, tmp_path, monkeypatch, capsys):
-    from loushang.coding.cli import lmux_command
+    from loushang.apphost.integrations import _managed_mux_command
 
     owner = ManagedNamespaceAdmissionV1(namespace.namespace, runtime_root=str(namespace.platform.runtime), create_if_missing=True)
     empty, populated = ManagedServiceKeyV1("coding", "/empty"), ManagedServiceKeyV1("coding", "/populated")
@@ -44,9 +44,9 @@ def test_status_summary_includes_services_without_mux_from_other_cwd(namespace, 
     def forbidden(*args, **kwargs):
         raise AssertionError("summary must not admit a service, start or connect")
 
-    monkeypatch.setattr(lmux_command, "ManagedServiceAdmissionV1", forbidden)
-    monkeypatch.setattr(lmux_command, "ManagedServiceCoordinatorV1", forbidden)
-    monkeypatch.setattr(lmux_command, "ManagedConnectionLeaseV1", forbidden)
+    monkeypatch.setattr(_managed_mux_command, "ManagedServiceAdmissionV1", forbidden)
+    monkeypatch.setattr(_managed_mux_command, "ManagedServiceCoordinatorV1", forbidden)
+    monkeypatch.setattr(_managed_mux_command, "ManagedConnectionLeaseV1", forbidden)
     before = tree(tmp_path)
     assert lmux.main(["status"]) == 0
     result = json.loads(capsys.readouterr().out)

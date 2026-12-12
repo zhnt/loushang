@@ -19,6 +19,13 @@ from hashlib import sha256
 from pathlib import Path
 
 from loushang.harness.journal import journal_file_lock
+from loushang.harness.resources.packages.plugin_lifecycle._snapshot_evidence import (
+    _build_snapshot_evidence,
+    _EpochSnapshotEvidenceStore,
+    _SnapshotReadIO,
+    _SnapshotSourceSelection,
+    _TreeEntry,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.posix_epoch_cutover import (
     PackageEpochCutoverSnapshotReceiptV1,
 )
@@ -30,7 +37,6 @@ from loushang.harness.resources.packages.plugin_lifecycle.posix_snapshot_io impo
     _copy_tree,
     _directory_identity,
     _entry_exists,
-    _expected_state_manifest,
     _fsync_tree,
     _inspect_tree,
     _open_directory_at,
@@ -43,12 +49,11 @@ from loushang.harness.resources.packages.plugin_lifecycle.posix_snapshot_io impo
     _revalidate_source,
     _strict_json_object,
     _supports_posix_rooted_io,
-    _TreeEntry,
-    _TreeInspection,
     _validate_entry_name,
     _validated_limit,
     _validated_root_path,
     _validated_snapshot_bundle,
+    _ValidatedSnapshot,
     _write_new_file,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
@@ -56,16 +61,13 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
 )
 from loushang.harness.resources.packages.plugin_lifecycle.snapshot_records import (
     PACKAGE_PRE_B_SNAPSHOT_DOMAINS,
-    PackageOfflineRestoreError,
     PackageOfflineRestoreSnapshotEvidenceV1,
 )
 
 _PAYLOAD_NAME = "payload"
 _STATE_MANIFEST_NAME = "state-manifest.json"
-_EVIDENCE_SUFFIX = ".evidence.json"
 _LOCK_NAME = ".epoch-snapshot.lock"
 _LEGACY_ROOT_POINTER_NAME = "legacy-root-pointer.json"
-_MAX_EVIDENCE_BYTES = 64 * 1024
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,8 +94,24 @@ class PackagePosixSnapshotSharedMemberV1:
             raise ValueError("Package snapshot shared member domains are invalid")
 
 
-class PackagePosixEpochSnapshotEvidenceStore:
+class PackagePosixEpochSnapshotEvidenceStore(
+    _EpochSnapshotEvidenceStore[_PinnedRoot, _ValidatedSnapshot]
+):
     """Read and verify durable pre-B evidence without opening old source roots."""
+
+    _exact_member_type = True
+    _translate_member_errors = True
+    _io = _SnapshotReadIO(
+        entry_exists=_entry_exists,
+        read_file=_read_regular_file,
+        read_json=_strict_json_object,
+        open_directory=_open_directory_at,
+        validate_member_name=_validate_entry_name,
+        validate_limit=_validated_limit,
+        open_bundle=_validated_snapshot_bundle,
+        require_domains=lambda fd: _require_domains(fd),
+        recheck_bundle=_revalidate_source,
+    )
 
     def __init__(
         self,
@@ -127,140 +145,10 @@ class PackagePosixEpochSnapshotEvidenceStore:
         finally:
             snapshot.close()
 
-    def snapshot(
-        self, snapshot_receipt_id: str
-    ) -> PackageOfflineRestoreSnapshotEvidenceV1 | None:
-        if (
-            not isinstance(snapshot_receipt_id, str)
-            or len(snapshot_receipt_id) != 64
-            or any(char not in "0123456789abcdef" for char in snapshot_receipt_id)
-        ):
-            raise ValueError("Package snapshot receipt identity is invalid")
-        root = _PinnedRoot.open(
-            self._snapshot_root,
-            expected_identities=self._snapshot_identities,
-        )
-        try:
-            name = snapshot_receipt_id + _EVIDENCE_SUFFIX
-            if not _entry_exists(root.descriptor, name):
-                return None
-            raw, _identity = _read_regular_file(
-                root.descriptor, name, maximum_bytes=_MAX_EVIDENCE_BYTES
-            )
-            evidence = PackageOfflineRestoreSnapshotEvidenceV1.from_dict(
-                _strict_json_object(raw, name="Package snapshot evidence")
-            )
-            if (
-                evidence.snapshot.receipt_id != snapshot_receipt_id
-                or evidence.snapshot.store_id != self._store_id
-                or raw != canonical_json_bytes(evidence.to_dict())
-                or evidence.snapshot.entry_count > self._maximum_entries
-                or evidence.snapshot.byte_count > self._maximum_bytes
-            ):
-                raise ValueError("Package snapshot evidence changed")
-            bundle = _validated_snapshot_bundle(
-                root, evidence, maximum_depth=self._maximum_depth
-            )
-            try:
-                _require_domains(bundle.payload_fd)
-            finally:
-                bundle.close()
-            root.assert_visible()
-            return evidence
-        finally:
-            root.close()
-
-    def read_regular_member(
-        self,
-        snapshot_receipt_id: str,
-        *,
-        domain: str,
-        member_name: str,
-        maximum_bytes: int = 2 * 1024 * 1024,
-    ) -> bytes | None:
-        """Read one bounded member only from a fully verified immutable snapshot."""
-
-        if domain not in PACKAGE_PRE_B_SNAPSHOT_DOMAINS:
-            raise ValueError("Package snapshot domain is invalid")
-        if type(member_name) is not str:
-            raise TypeError("Package snapshot member name is invalid")
-        _validate_entry_name(member_name)
-        limit = min(
-            _validated_limit(maximum_bytes, name="maximum snapshot member bytes"),
-            self._maximum_bytes,
-        )
-        evidence = self.snapshot(snapshot_receipt_id)
-        if evidence is None:
-            return None
-        root = _PinnedRoot.open(
+    def _open_read_root(self) -> _PinnedRoot:
+        return _PinnedRoot.open(
             self._snapshot_root, expected_identities=self._snapshot_identities
         )
-        try:
-            bundle = _validated_snapshot_bundle(
-                root, evidence, maximum_depth=self._maximum_depth
-            )
-            try:
-                _require_domains(bundle.payload_fd)
-                directory = _open_directory_at(bundle.payload_fd, domain)
-                try:
-                    value = (
-                        _read_regular_file(directory, member_name, maximum_bytes=limit)[
-                            0
-                        ]
-                        if _entry_exists(directory, member_name)
-                        else None
-                    )
-                finally:
-                    os.close(directory)
-                _revalidate_source(bundle, evidence, maximum_depth=self._maximum_depth)
-                root.assert_visible()
-                return value
-            finally:
-                bundle.close()
-        except PackageOfflineRestoreError:
-            raise
-        except (OSError, UnicodeError, ValueError) as exc:
-            raise PackageOfflineRestoreError(
-                "Authenticated Package snapshot member changed",
-                code="package_offline_restore_snapshot_invalid",
-                evidence_ref=evidence.evidence_id,
-            ) from exc
-        finally:
-            root.close()
-
-    def list_domain_members(
-        self, snapshot_receipt_id: str, *, domain: str
-    ) -> tuple[str, ...] | None:
-        """List immediate members only after verifying the whole immutable tree."""
-
-        if domain not in PACKAGE_PRE_B_SNAPSHOT_DOMAINS:
-            raise ValueError("Package snapshot domain is invalid")
-        evidence = self.snapshot(snapshot_receipt_id)
-        if evidence is None:
-            return None
-        root = _PinnedRoot.open(
-            self._snapshot_root, expected_identities=self._snapshot_identities
-        )
-        try:
-            bundle = _validated_snapshot_bundle(
-                root, evidence, maximum_depth=self._maximum_depth
-            )
-            try:
-                _require_domains(bundle.payload_fd)
-                prefix = domain + "/"
-                members = tuple(
-                    entry.logical_path[len(prefix) :]
-                    for entry in bundle.inspection.entries
-                    if entry.logical_path.startswith(prefix)
-                    and entry.logical_path.count("/") == 1
-                )
-                _revalidate_source(bundle, evidence, maximum_depth=self._maximum_depth)
-                root.assert_visible()
-                return members
-            finally:
-                bundle.close()
-        finally:
-            root.close()
 
 
 class PackagePosixEpochSnapshotOwner(PackagePosixEpochSnapshotEvidenceStore):
@@ -304,58 +192,15 @@ class PackagePosixEpochSnapshotOwner(PackagePosixEpochSnapshotEvidenceStore):
             if self._domain_roots["store_bytes"].name != legacy_root_pointer_name:
                 raise ValueError("Package snapshot legacy root name does not match")
         self._legacy_root_pointer_name = legacy_root_pointer_name
-        if domain_members is not None and set(domain_members) != set(
-            PACKAGE_PRE_B_SNAPSHOT_DOMAINS
-        ):
-            raise ValueError("Package snapshot member mapping requires every domain")
-        self._domain_members: dict[str, tuple[str, ...] | None] = {}
-        for domain in PACKAGE_PRE_B_SNAPSHOT_DOMAINS:
-            members = None if domain_members is None else domain_members[domain]
-            if members is not None:
-                if (
-                    type(members) is not tuple
-                    or any(type(name) is not str for name in members)
-                    or members != tuple(sorted(set(members)))
-                ):
-                    raise ValueError("Package snapshot domain members are invalid")
-                try:
-                    for name in members:
-                        _validate_entry_name(name)
-                except (OSError, UnicodeError) as exc:
-                    raise ValueError(
-                        "Package snapshot domain members are invalid"
-                    ) from exc
-            self._domain_members[domain] = members
-        if type(shared_members) is not tuple:
-            raise TypeError("Package snapshot shared members must be a tuple")
-        self._shared_members = shared_members
-        self._shared_aliases: dict[tuple[Path, str], tuple[str, ...]] = {}
-        for alias in shared_members:
-            if not isinstance(alias, PackagePosixSnapshotSharedMemberV1):
-                raise TypeError("Package snapshot shared member is invalid")
-            key = alias.source_root, alias.member_name
-            selected = (self._domain_members[domain] for domain in alias.domains)
-            if key in self._shared_aliases or any(
-                self._domain_roots[domain] != alias.source_root
-                or members is None
-                or alias.member_name not in members
-                for domain, members in zip(alias.domains, selected, strict=True)
-            ):
-                raise ValueError("Package snapshot shared member mapping is invalid")
-            self._shared_aliases[key] = alias.domains
-        if any(
-            _paths_overlap(self._snapshot_root, source)
-            for source in self._domain_roots.values()
-        ):
-            raise ValueError("Package snapshot authority overlaps source state")
-        domains = tuple(PACKAGE_PRE_B_SNAPSHOT_DOMAINS)
-        if any(
-            _paths_overlap(self._domain_roots[left], self._domain_roots[right])
-            and not self._shared_selected_source(left, right)
-            for index, left in enumerate(domains)
-            for right in domains[index + 1 :]
-        ):
-            raise ValueError("Package snapshot domain roots overlap")
+        self._source_selection = _SnapshotSourceSelection(
+            self._domain_roots,
+            domain_members,
+            shared_members,
+            shared_member_type=PackagePosixSnapshotSharedMemberV1,
+            validate_name=_validate_entry_name,
+            translate_member_errors=True,
+        )
+        self._source_selection.require_disjoint(self._snapshot_root, _paths_overlap)
         snapshot = _PinnedRoot.open(
             self._snapshot_root, expected_identities=self._snapshot_identities
         )
@@ -370,7 +215,7 @@ class PackagePosixEpochSnapshotOwner(PackagePosixEpochSnapshotEvidenceStore):
                         raise ValueError("Package snapshot source overlaps authority")
                     if any(
                         _pinned_roots_overlap(source, prior)
-                        and not self._shared_selected_source(domain, prior_domain)
+                        and not self._source_selection.share_root(domain, prior_domain)
                         for prior_domain, prior in sources
                     ):
                         raise ValueError("Package snapshot domain roots overlap")
@@ -379,61 +224,6 @@ class PackagePosixEpochSnapshotOwner(PackagePosixEpochSnapshotEvidenceStore):
             self._domain_identities = domain_identities
         finally:
             snapshot.close()
-
-    def _shared_selected_source(self, left: str, right: str) -> bool:
-        return (
-            self._domain_roots[left] == self._domain_roots[right]
-            and self._domain_members[left] is not None
-            and self._domain_members[right] is not None
-        )
-
-    def _selected_names(self, domain: str) -> frozenset[str] | None:
-        members = self._domain_members[domain]
-        return None if members is None else frozenset(members)
-
-    def _require_member_coverage(self, sources: Mapping[str, _PinnedRoot]) -> None:
-        grouped: dict[Path, list[str]] = {}
-        for domain, path in self._domain_roots.items():
-            grouped.setdefault(path, []).append(domain)
-        for path, domains in grouped.items():
-            if len(domains) == 1 and self._domain_members[domains[0]] is None:
-                continue
-            by_name: dict[str, list[str]] = {}
-            for domain in domains:
-                for name in self._domain_members[domain] or ():
-                    by_name.setdefault(name, []).append(domain)
-            duplicates = {
-                (path, name): tuple(sorted(owners))
-                for name, owners in by_name.items()
-                if len(owners) > 1
-            }
-            expected_aliases = {
-                key: owners
-                for key, owners in self._shared_aliases.items()
-                if key[0] == path
-            }
-            observed = set(os.listdir(sources[domains[0]].descriptor))
-            if duplicates != expected_aliases or set(by_name) != observed:
-                raise ValueError(
-                    "Package snapshot source member coverage is incomplete"
-                )
-
-    def _require_shared_member_inspections(
-        self, inspections: Mapping[str, _TreeInspection]
-    ) -> None:
-        for alias in self._shared_members:
-            observed = []
-            for domain in alias.domains:
-                observed.append(
-                    tuple(
-                        entry
-                        for entry in inspections[domain].entries
-                        if entry.logical_path == alias.member_name
-                        or entry.logical_path.startswith(alias.member_name + "/")
-                    )
-                )
-            if not observed[0] or any(item != observed[0] for item in observed[1:]):
-                raise OSError("Package snapshot shared member changed")
 
     def capture(
         self,
@@ -470,7 +260,7 @@ class PackagePosixEpochSnapshotOwner(PackagePosixEpochSnapshotEvidenceStore):
                 sources[domain] = _PinnedRoot.open(
                     path, expected_identities=self._domain_identities[domain]
                 )
-            self._require_member_coverage(sources)
+            self._source_selection.require_coverage(sources, os.listdir)
             if (
                 _directory_identity(sources["store_bytes"].descriptor)
                 != legacy_root_identity
@@ -482,11 +272,11 @@ class PackagePosixEpochSnapshotOwner(PackagePosixEpochSnapshotEvidenceStore):
                     maximum_entries=self._maximum_entries,
                     maximum_bytes=self._maximum_bytes,
                     maximum_depth=self._maximum_depth - 1,
-                    top_level_names=self._selected_names(domain),
+                    top_level_names=self._source_selection.selected_names(domain),
                 )
                 for domain, source in sources.items()
             }
-            self._require_shared_member_inspections(inspections)
+            self._source_selection.require_matching_aliases(inspections)
             pointer_contents = None
             if self._legacy_root_pointer_name is not None:
                 if inspections["legacy_root_pointer"].entries:
@@ -568,7 +358,7 @@ class PackagePosixEpochSnapshotOwner(PackagePosixEpochSnapshotEvidenceStore):
                         maximum_depth=self._maximum_depth,
                     )
                     _require_domains(payload_fd)
-                    self._require_member_coverage(sources)
+                    self._source_selection.require_coverage(sources, os.listdir)
                     for domain, source in sources.items():
                         source.assert_visible()
                         after = _inspect_tree(
@@ -576,50 +366,19 @@ class PackagePosixEpochSnapshotOwner(PackagePosixEpochSnapshotEvidenceStore):
                             maximum_entries=self._maximum_entries,
                             maximum_bytes=self._maximum_bytes,
                             maximum_depth=self._maximum_depth - 1,
-                            top_level_names=self._selected_names(domain),
+                            top_level_names=self._source_selection.selected_names(domain),
                         )
                         if after.entries != inspections[domain].entries:
                             raise OSError("Package snapshot source changed during copy")
-                    snapshot_id = sha256(
-                        canonical_json_bytes(
-                            {
-                                "domain": "loushang.package-posix-epoch-snapshot/v1",
-                                "storeId": self._store_id,
-                                "legacyRootIdentity": legacy_root_identity,
-                                "quiescenceReceiptId": quiescence_receipt_id,
-                                "treeDigest": copied.tree_digest,
-                            }
-                        )
-                    ).hexdigest()
-                    receipt = PackageEpochCutoverSnapshotReceiptV1.create(
+                    evidence, manifest_bytes = _build_snapshot_evidence(
+                        copied,
+                        identity_domain="loushang.package-posix-epoch-snapshot/v1",
+                        manifest_version=PACKAGE_POSIX_OFFLINE_RESTORE_STATE_MANIFEST_VERSION,
                         store_id=self._store_id,
                         legacy_root_identity=legacy_root_identity,
                         quiescence_receipt_id=quiescence_receipt_id,
-                        snapshot_id=snapshot_id,
-                        snapshot_revision=1,
-                        entry_count=copied.entry_count,
-                        byte_count=copied.byte_count,
                     )
-                    manifest = {
-                        "byteCount": receipt.byte_count,
-                        "coveredDomains": list(PACKAGE_PRE_B_SNAPSHOT_DOMAINS),
-                        "entryCount": receipt.entry_count,
-                        "legacyRootIdentity": receipt.legacy_root_identity,
-                        "manifestVersion": PACKAGE_POSIX_OFFLINE_RESTORE_STATE_MANIFEST_VERSION,
-                        "snapshotId": receipt.snapshot_id,
-                        "snapshotReceiptId": receipt.receipt_id,
-                        "snapshotRevision": receipt.snapshot_revision,
-                        "storeId": receipt.store_id,
-                        "treeDigest": copied.tree_digest,
-                    }
-                    manifest_bytes = canonical_json_bytes(manifest)
-                    evidence = PackageOfflineRestoreSnapshotEvidenceV1.create(
-                        receipt,
-                        snapshot_tree_digest=copied.tree_digest,
-                        state_manifest_digest=sha256(manifest_bytes).hexdigest(),
-                    )
-                    if manifest != _expected_state_manifest(evidence):
-                        raise AssertionError("Package snapshot manifest schema changed")
+                    receipt = evidence.snapshot
                     _write_new_file(stage_fd, _STATE_MANIFEST_NAME, manifest_bytes)
                     _fsync_tree(payload_fd, copied.entries)
                     os.fsync(payload_fd)
@@ -664,22 +423,8 @@ class PackagePosixEpochSnapshotOwner(PackagePosixEpochSnapshotEvidenceStore):
         root: _PinnedRoot,
         evidence: PackageOfflineRestoreSnapshotEvidenceV1,
     ) -> None:
-        bundle = _validated_snapshot_bundle(
-            root, evidence, maximum_depth=self._maximum_depth
-        )
-        try:
-            _require_domains(bundle.payload_fd)
-        finally:
-            bundle.close()
-        name = evidence.snapshot.receipt_id + _EVIDENCE_SUFFIX
-        expected = canonical_json_bytes(evidence.to_dict())
-        if _entry_exists(root.descriptor, name):
-            observed, _identity = _read_regular_file(
-                root.descriptor, name, maximum_bytes=_MAX_EVIDENCE_BYTES
-            )
-            if observed != expected:
-                raise ValueError("Package snapshot evidence index changed")
-        else:
+        name, expected, exists = self._checked_index(root, evidence)
+        if not exists:
             temporary_name = ".index-staging-" + secrets.token_hex(16)
             _write_new_file(root.descriptor, temporary_name, expected)
             os.fsync(root.descriptor)

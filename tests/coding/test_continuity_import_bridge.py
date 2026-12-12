@@ -24,9 +24,12 @@ from loushang.harness.continuity import (
     PreparedActivationLease,
 )
 from loushang.harness.continuity import _payload_staging as payload_staging
+from loushang.harness.session._coding_continuity_lifetime import (
+    _CONTINUITY_PAYLOAD_STAGING,
+)
 
 requires_secure_staging = pytest.mark.skipif(
-    not continuity_module._supports_continuity_directory_handles(),
+    not continuity_module.supports_coding_continuity_secure_staging(),
     reason="secure directory-relative staging is unavailable",
 )
 
@@ -274,7 +277,7 @@ def test_coding_portable_activation_bridge_rejects_product_budget_before_write(
 
 
 @pytest.mark.skipif(
-    continuity_module._supports_continuity_directory_handles(),
+    continuity_module.supports_coding_continuity_secure_staging(),
     reason="secure directory-relative staging is available",
 )
 def test_coding_portable_activation_bridge_fails_closed_without_secure_staging(
@@ -687,9 +690,9 @@ def test_coding_continuity_write_failure_preserves_unowned_files_and_closes_hand
         patch.setattr(
             payload_staging._ContinuityPayloadStaging, "_write_bytes", broken_write
         )
-        patch.setattr(continuity_module.os, "close", record_close)
+        patch.setattr(payload_staging.os, "close", record_close)
         with pytest.raises(OSError) as caught:
-            continuity_module._write_private_continuity_payload(root, payload)
+            _CONTINUITY_PAYLOAD_STAGING.write(root, payload)
     assert caught.value is fault
     assert len(closed) == 2
     assert sum(stat.S_ISREG(mode) for _, mode in closed) == 1
@@ -718,7 +721,7 @@ def test_coding_continuity_name_exhaustion_does_not_unlink_existing_file(
         b"{}\n", media_type=CONTINUITY_JSONL_MEDIA_TYPE
     )
     with pytest.raises(FileExistsError, match="namespace is exhausted"):
-        continuity_module._write_private_continuity_payload(root, payload)
+        _CONTINUITY_PAYLOAD_STAGING.write(root, payload)
     assert existing.read_bytes() == b"not owned"
 
 

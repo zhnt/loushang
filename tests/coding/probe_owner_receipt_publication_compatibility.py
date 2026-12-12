@@ -162,8 +162,11 @@ class Scenario:
             self._generation(name, plugin) for name, plugin in names
         )
         self.session._capability_owner_generations = self.generations
-        self.session._owner_publication_hooks = (
-            self.session._create_coding_owner_publication_bindings()
+        self.session._owner_publication_hooks = self.session._bind_profile_owner_publications(
+            read_base=lambda: self.session._coding_base_plugin_assembly,
+            read_capabilities=lambda: self.session._coding_capability_plugin_assembly,
+            base_plugin_id="coding.base",
+            product_label="Coding",
         )
         self.trace.append(["bound"])
         confirm = CodingCapabilityPluginCompositionAssembly.confirm_runtime_retirement
@@ -220,8 +223,8 @@ class Scenario:
                 return super().__getattribute__(name)
 
         session = object.__new__(ObservedSession)
-        session._deferred_lsp_slot = None
-        session._coding_worker_turn_tool_lease = None
+        session._deferred_tool_slot = None
+        session._worker_turn_tool_lease = None
         session._sandbox_runtime = None
         session._capability_graph_runtime = NS(
             is_closed=False, has_pending_retirements=False
@@ -369,7 +372,7 @@ class Scenario:
 
     def publication(self, kind):
         return object.__getattribute__(
-            self.session, f"_coding_{kind}_owner_publication"
+            self.session, f"_{kind}_owner_publication"
         )
 
     def state(self, label):
@@ -435,9 +438,12 @@ class Scenario:
         return self.session._commit_session_owner_generation_evidence()
 
     def require(self, kind):
-        return getattr(
-            self.session, f"_publish_coding_{kind}_owner_retirement_receipts"
-        )()
+        publication = self.publication(kind)
+        if publication is not None:
+            publication.require_published(
+                lambda: self.session._capability_owner_generations,
+                lambda: self.session._mounted_resource_candidate,
+            )
 
     def flow(self):
         committed = False

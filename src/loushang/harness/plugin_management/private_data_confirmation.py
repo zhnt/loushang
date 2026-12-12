@@ -6,26 +6,17 @@ does not delete data or authorize Package remove/GC to do so.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass, replace
+from contextlib import AbstractContextManager
+from dataclasses import dataclass
 from pathlib import Path
+from typing import ClassVar
 
 from loushang.harness.journal import (
-    DURABLE_LOCKED_JOURNAL,
-    SORTED_UNICODE_JSONL_FORMAT,
     FunctionalJournalRecordCodec,
     JournalCodecError,
     JournalLoadPolicy,
-    JsonlSnapshot,
-    append_jsonl_record,
-    journal_file_lock,
-    journal_file_read_lock,
-    load_jsonl,
 )
-from loushang.harness.journal._path_admission import (
-    private_journal_exists,
-    require_private_journal_parent,
-)
+from loushang.harness.journal.codec import decode_json_record
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionPlanV1,
@@ -33,8 +24,15 @@ from loushang.harness.plugin_management.private_data_deletion import (
 from loushang.harness.resources.packages._private_receipts_windows import (
     WindowsPrivateReceiptIO,
 )
+from loushang.harness.resources.packages.plugin_lifecycle.records import (
+    canonical_json_bytes,
+)
+
+from ._private_data_journal import _PrivateDataJournalStorage
+from .records import PluginInstallationKeyV1
 
 PRIVATE_DATA_CONFIRMATION_RECORD_VERSION = 1
+PRIVATE_DATA_CONFIRMATION_JOURNAL_NAME = "private-data-confirmations.jsonl"
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,23 +114,23 @@ _CODEC = FunctionalJournalRecordCodec(
 )
 
 
-class PluginPrivateDataConfirmationJournal:
+class PluginPrivateDataConfirmationJournal(
+    _PrivateDataJournalStorage[PluginPrivateDataConfirmationRecordV1]
+):
     """Replayable confirmation authority, injected into the deletion boundary."""
+
+    _label = "Private-data confirmation"
+    _duplicate_message = "{label} has a duplicate JSON key"
+    _unsafe_journal = "{label} journal is unsafe"
+    _unsafe_parent = "{label} parent is not private"
+    _posix_only = True
 
     def __init__(self, path: str | Path) -> None:
         candidate = Path(path)
         if not candidate.is_absolute() or ".." in candidate.parts:
             raise ValueError("Private-data confirmation journal path must be absolute")
-        self._path = candidate
-        self._unlocked_durability = replace(DURABLE_LOCKED_JOURNAL, locking=False)
+        super().__init__(candidate, codec=_CODEC)
         self._write_load_policy = JournalLoadPolicy(partial_tail="repair")
-        self._read_load_policy = JournalLoadPolicy(
-            partial_tail="raise", create_lock=False
-        )
-
-    @property
-    def path(self) -> Path:
-        return self._path
 
     def record_confirmation(
         self,
@@ -148,8 +146,7 @@ class PluginPrivateDataConfirmationJournal:
             raise TypeError("Exact private-data plan and confirmation are required")
         if confirmation.plan_fingerprint != plan.fingerprint:
             raise ValueError("Private-data confirmation plan changed")
-        self._require_private_parent()
-        with journal_file_lock(self._path, "exclusive"):
+        with self._write_lock():
             records = self._load_unlocked()
             prior = next(
                 (
@@ -173,13 +170,7 @@ class PluginPrivateDataConfirmationJournal:
                 if prior != proposed:
                     raise ValueError("Private-data confirmation identity was reused")
                 return prior
-            append_jsonl_record(
-                self._path,
-                proposed,
-                record_codec=_CODEC,
-                format_profile=SORTED_UNICODE_JSONL_FORMAT,
-                durability=self._unlocked_durability,
-            )
+            self._journal.append(proposed)
             return proposed
 
     def is_confirmed(
@@ -191,10 +182,8 @@ class PluginPrivateDataConfirmationJournal:
             confirmation, PluginPrivateDataDeletionConfirmationV1
         ):
             raise TypeError("Exact private-data plan and confirmation are required")
-        self._require_private_parent()
-        self._require_safe_existing_journal()
-        with journal_file_read_lock(self._path, "shared", create_lock=False):
-            records = self._load_unlocked(load_policy=self._read_load_policy)
+        with self._read_lock(check_existing=True):
+            records = self._load_unlocked(load_policy=self._read_policy)
         return any(
             record.plan == plan and record.confirmation == confirmation
             for record in records
@@ -203,19 +192,9 @@ class PluginPrivateDataConfirmationJournal:
     def _load_unlocked(
         self, *, load_policy: JournalLoadPolicy | None = None
     ) -> tuple[PluginPrivateDataConfirmationRecordV1, ...]:
-        if not self._require_safe_existing_journal():
+        records = self._load_existing(load_policy or self._write_load_policy)
+        if records is None:
             return ()
-        loaded: JsonlSnapshot[None, PluginPrivateDataConfirmationRecordV1] = load_jsonl(
-            self._path,
-            record_codec=_CODEC,
-            format_profile=SORTED_UNICODE_JSONL_FORMAT,
-            durability=self._unlocked_durability,
-            load_policy=replace(
-                load_policy or self._write_load_policy, collect_duplicate_keys=True
-            ),
-        )
-        records = loaded.records
-        loaded.require_unique_keys("Private-data confirmation has a duplicate JSON key")
         seen_ids: set[str] = set()
         for revision, record in enumerate(records, start=1):
             confirmation_id = record.confirmation.confirmation_id
@@ -224,21 +203,6 @@ class PluginPrivateDataConfirmationJournal:
             seen_ids.add(confirmation_id)
         return records
 
-    def _require_safe_existing_journal(self) -> bool:
-        return private_journal_exists(
-            self._path,
-            message="Private-data confirmation journal is unsafe",
-            posix_only=True,
-        )
-
-    def _require_private_parent(self) -> None:
-        require_private_journal_parent(
-            self._path,
-            message="Private-data confirmation parent is not private",
-            posix_only=True,
-        )
-
-
 __all__ = [
     "PRIVATE_DATA_CONFIRMATION_RECORD_VERSION",
     "PluginPrivateDataConfirmationJournal",
@@ -246,38 +210,99 @@ __all__ = [
 ]
 
 
-def accept_windows_private_confirmation(
-    path: Path,
-    payload: bytes,
-    record: PluginPrivateDataConfirmationRecordV1,
-    *,
-    io: WindowsPrivateReceiptIO,
-    maximum_bytes: int,
-    write_maximum_bytes: int,
-    decode: Callable[[bytes], PluginPrivateDataConfirmationRecordV1],
-    label: str,
-) -> PluginPrivateDataConfirmationRecordV1:
-    """Publish one independently admitted immutable confirmation, preserving staged retry."""
-    existing = io.read_private_receipt(
-        path, maximum_bytes=maximum_bytes, allow_unpublished_stage=True
-    )
-    if existing is not None:
-        if decode(existing) != record:
-            raise ValueError(f"{label} confirmation ID was reused")
+class WindowsPrivateDataConfirmationCustody:
+    """Persist and read one immutable confirmation inside Product custody."""
+
+    __slots__ = ()
+    _confirmation_label: ClassVar[str]
+    _confirmation_owner_id: ClassVar[str]
+    _confirmation_max_bytes: ClassVar[int] = 16 * 1024
+    _write_max_bytes: ClassVar[int]
+    _confirmation_io: ClassVar[WindowsPrivateReceiptIO]
+
+    def _require_key(self, key: PluginInstallationKeyV1) -> None:
+        raise NotImplementedError
+
+    def _require_plan(
+        self, plan: PluginPrivateDataDeletionPlanV1,
+        confirmation: PluginPrivateDataDeletionConfirmationV1,
+    ) -> None:
+        if (
+            not isinstance(plan, PluginPrivateDataDeletionPlanV1)
+            or not isinstance(confirmation, PluginPrivateDataDeletionConfirmationV1)
+            or plan.owner_id != self._confirmation_owner_id
+            or len(plan.target_id) > 80
+            or len(confirmation.confirmation_id.encode("utf-8")) > 256
+            or confirmation.plan_fingerprint != plan.fingerprint
+        ):
+            raise ValueError(f"{self._confirmation_label} confirmation plan is invalid")
+        self._require_key(plan.installation_key)
+
+    def _hold_current_target(self, plan: PluginPrivateDataDeletionPlanV1) -> AbstractContextManager[None]:
+        raise NotImplementedError
+
+    def _confirmation_descriptor(self, *, read_only: bool) -> AbstractContextManager[object]:
+        raise NotImplementedError
+
+    def _record_path(self, confirmation: PluginPrivateDataDeletionConfirmationV1) -> Path:
+        raise NotImplementedError
+
+    def record_confirmation(
+        self,
+        plan: PluginPrivateDataDeletionPlanV1,
+        confirmation: PluginPrivateDataDeletionConfirmationV1,
+        *,
+        actor_id: str,
+        policy_revision: str,
+    ) -> PluginPrivateDataConfirmationRecordV1:
+        """Accept one unchanged preview and finish any exact staged retry."""
+        self._require_plan(plan, confirmation)
+        with self._hold_current_target(plan):
+            record = PluginPrivateDataConfirmationRecordV1(
+                record_revision=1,
+                plan=plan,
+                confirmation=confirmation,
+                actor_id=actor_id,
+                policy_revision=policy_revision,
+            )
+            payload = canonical_json_bytes(record.to_dict()) + b"\n"
+            label = self._confirmation_label
+            maximum_bytes = self._confirmation_max_bytes
+            if len(payload) > maximum_bytes:
+                raise ValueError(f"{label} confirmation is too large")
+            path = self._record_path(confirmation)
+            io = self._confirmation_io
+            with self._confirmation_descriptor(read_only=False):
+                existing = io.read_private_receipt(
+                    path, maximum_bytes=maximum_bytes, allow_unpublished_stage=True
+                )
+                if existing is not None:
+                    if self._decode(existing) != record:
+                        raise ValueError(f"{label} confirmation ID was reused")
+                    return record
+                io.write_private_receipt(path, payload, maximum_bytes=self._write_max_bytes)
+                if io.read_private_receipt(path, maximum_bytes=maximum_bytes) != payload:
+                    raise ValueError(f"{label} confirmation changed")
+            return record
+
+    def is_confirmed(
+        self,
+        plan: PluginPrivateDataDeletionPlanV1,
+        confirmation: PluginPrivateDataDeletionConfirmationV1,
+    ) -> bool:
+        """Read and compare one exact receipt without writing or finishing a stage."""
+        self._require_plan(plan, confirmation)
+        with self._confirmation_descriptor(read_only=True):
+            raw = self._confirmation_io.read_private_receipt(
+                self._record_path(confirmation), maximum_bytes=self._confirmation_max_bytes
+            )
+            record = None if raw is None else self._decode(raw)
+            return record is not None and record.plan == plan and record.confirmation == confirmation
+
+    @classmethod
+    def _decode(cls, raw: bytes) -> PluginPrivateDataConfirmationRecordV1:
+        label = f"{cls._confirmation_label} confirmation"
+        record = decode_json_record(raw, PluginPrivateDataConfirmationRecordV1.from_dict, label=label)
+        if record.record_revision != 1 or raw != canonical_json_bytes(record.to_dict()) + b"\n":
+            raise ValueError(f"{label} is noncanonical")
         return record
-    io.write_private_receipt(path, payload, maximum_bytes=write_maximum_bytes)
-    if io.read_private_receipt(path, maximum_bytes=maximum_bytes) != payload:
-        raise ValueError(f"{label} confirmation changed")
-    return record
-
-
-def verify_windows_private_confirmation(
-    raw: bytes | None,
-    plan: PluginPrivateDataDeletionPlanV1,
-    confirmation: PluginPrivateDataDeletionConfirmationV1,
-    *,
-    decode: Callable[[bytes], PluginPrivateDataConfirmationRecordV1],
-) -> bool:
-    """Compare the exact immutable confirmation read under the caller's authority."""
-    record = None if raw is None else decode(raw)
-    return record is not None and record.plan == plan and record.confirmation == confirmation

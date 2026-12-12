@@ -11,6 +11,7 @@ import os
 import stat
 import sys
 from contextlib import ExitStack
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import patch
@@ -365,7 +366,7 @@ class Observer(shared.Observer):
 
 def observed(case):
     module = importlib.import_module(
-        'loushang.coding.package.product_worker_windows_partial_stage_review'
+        'loushang.harness.package_product._coding_windows_worker_retirement'
     )
     io = importlib.import_module("loushang.harness.worker.payload._windows_stage_io")
     effect = importlib.import_module(
@@ -448,7 +449,13 @@ def observed(case):
                 )
             )
         try:
-            review = module._review_partial_tree(
+            capture = getattr(module, "_review_partial_tree", None)
+            if capture is None:
+                capture = partial(
+                    module._STAGE_REVIEWS.capture_partial,
+                    record_type=module.CodingWindowsWorkerPartialStageReviewV1,
+                )
+            review = capture(
                 product,
                 attempt_id=ATTEMPT,
                 expected_stage=expected,
@@ -506,7 +513,7 @@ def observed(case):
     }, observer.raw
 
 
-PUBLIC_FQN = "loushang.coding.package_product_worker_windows_partial_stage_review.CodingWindowsWorkerPartialStageReviewV1"
+PUBLIC_FQN = "loushang.harness.package_product._coding_windows_worker_retirement.CodingWindowsWorkerPartialStageReviewV1"
 DOMAIN = b"loushang.coding-windows-worker-partial-stage-review/v1\0"
 
 

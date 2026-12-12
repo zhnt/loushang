@@ -25,7 +25,7 @@ APPHOST_CORE = {
     APPHOST / "runtime.py",
 }
 OWNER_SELECTION = Path("src/loushang/harness/worker/owner_selection.py")
-TARGET_COMPOSITION = Path('src/loushang/coding/hosted/composition.py')
+TARGET_COMPOSITION = Path('src/loushang/apphost/integrations/_coding_explicit_composition.py')
 G9_EVIDENCE = Path(
     "docs/internals/architecture/apphost/hosted-product-g9-evidence-manifest.json"
 )
@@ -534,6 +534,7 @@ def test_g9_3_inventory_disposes_every_supported_surface_and_retains_current() -
         "local_auth.py",
         "local.py",
         "_local_peer.py",
+        "app_tunnel_record.py",
         "local_record.py",
         "_local_record_files.py",
         "_local_record_values.py",
@@ -563,31 +564,29 @@ def test_g9_3_inventory_disposes_every_supported_surface_and_retains_current() -
 
     expected_imports = {
         "__future__",
-        "asyncio",
-        "contextlib",
         "dataclasses",
-        "inspect",
+        "functools",
         "loushang.apphost",
-        'loushang.coding.hosted.product',
-        'loushang.coding.composition.plan',
+        "loushang.apphost._ownership",
+        "loushang.apphost.integrations._coding_explicit_product",
+        "loushang.apphost.integrations._explicit_canary_state",
         "loushang.harness.runtime",
+        "loushang.harness.sdk_surface",
         "re",
         "typing",
     }
-    composition_imports = _imports(TARGET_COMPOSITION)
-    # AppHost owns settlement of an unpublished Product during construction.
-    assert composition_imports - {
-        "loushang.apphost._ownership",
-        "loushang.foundation._owned_tasks",
-    } == expected_imports
+    assert _imports(TARGET_COMPOSITION) == expected_imports
     for path in Path("src/loushang").rglob("*.py"):
         if path not in {
             TARGET_COMPOSITION,
-            Path('src/loushang/coding/hosted/canary.py'),
+            Path('src/loushang/apphost/integrations/_coding_explicit_canary.py'),
             # Pure historical route data is not a composition consumer.
             Path("src/loushang/coding/_compat/root_names.py"),
         }:
-            assert "apphost_composition" not in _read(path)
+            source = _read(path)
+            if path == Path("src/loushang/apphost/integrations/_explicit_canary_state.py"):
+                source = source.replace('"loushang.coding.apphost_composition",', "", 1)
+            assert "apphost_composition" not in source
 
 
 def test_g9_2_keeps_current_as_omission_and_has_no_same_attempt_retry() -> None:
@@ -641,25 +640,38 @@ def test_g9_4_retains_apphost_core_and_current_inventory_fences() -> None:
         }
         assert hosting_imports == {
             APPHOST / "launcher.py": {"loushang.hosting.contracts"},
+            APPHOST / "local_application.py": {
+                "loushang.hosting.foreground_service",
+                "loushang.hosting.service_launchd",
+            },
+            APPHOST / "managed/systemd.py": {"loushang.hosting.foreground_service"},
             APPHOST / "managed/handoff.py": {
+                "loushang.hosting.service_darwin",
                 "loushang.hosting.errors",
                 "loushang.hosting.service",
                 "loushang.hosting.service_handoff",
                 "loushang.hosting.service_windows",
             },
             APPHOST / "managed/lifecycle.py": {
+                "loushang.hosting.service_darwin",
                 "loushang.hosting.errors",
                 "loushang.hosting.service",
                 "loushang.hosting.service_group",
                 "loushang.hosting.service_windows",
             },
+            APPHOST / "managed/invocation.py": {
+                "loushang.hosting.contracts", "loushang.hosting.service_windows",
+            },
             APPHOST / "managed/bootstrap.py": {
+                "loushang.hosting.user_environment",
+                "loushang.hosting.service_darwin",
                 "loushang.hosting.errors", "loushang.hosting.service",
                 "loushang.hosting.service_handoff", "loushang.hosting.service_windows",
             },
             # Managed startup/continuation compares the original native value;
             # process creation and cleanup remain with their existing owners.
             APPHOST / "managed/mux_management.py": {
+                "loushang.hosting.service_darwin",
                 "loushang.hosting.service", "loushang.hosting.service_windows",
             },
             APPHOST / "managed/starter.py": {
@@ -668,12 +680,20 @@ def test_g9_4_retains_apphost_core_and_current_inventory_fences() -> None:
                 "loushang.hosting.service_windows",
             },
             APPHOST / "managed/stopper.py": {
+                "loushang.hosting.service_darwin",
                 "loushang.hosting.errors",
                 "loushang.hosting.service",
                 "loushang.hosting.service_group",
                 "loushang.hosting.service_windows",
             },
             APPHOST / "managed/connection.py": {"loushang.hosting.errors", "loushang.hosting.service"},
+            APPHOST / "managed/coordinator.py": {"loushang.hosting.errors"},
+            APPHOST / "integrations/_coding_explicit_canary.py": {"loushang.hosting"},
+            APPHOST / "integrations/_foreground_client_control.py": {
+                "loushang.hosting.user_environment",
+                "loushang.hosting.runtime",
+            },
+            APPHOST / "integrations/_foreground_stdio.py": {"loushang.hosting.user_environment"},
             APPHOST / "managed/defaults.py": {
                 "loushang.hosting.errors",
                 "loushang.hosting.machine_identity",
@@ -696,7 +716,7 @@ def test_g9_4_retains_apphost_core_and_current_inventory_fences() -> None:
         assert calls.isdisjoint({"getenv", "environ", "entry_points", "__import__"})
     inventory = _read(INVENTORY)
     assert "explicit installed composition owner" in inventory
-    assert '`src/loushang/coding/hosted/composition.py`' in inventory
+    assert '`src/loushang/apphost/integrations/_coding_explicit_composition.py`' in inventory
     assert "omission remains Current" in inventory
     assert "G9.3 records the" in inventory
     assert "accepted `RETAIN` decision" in inventory
@@ -735,6 +755,10 @@ def test_g9_2_evidence_manifest_and_platform_gates_are_exact() -> None:
 
 def test_g9_guard_is_part_of_the_apphost_quality_gate() -> None:
     makefile = _read(Path("Makefile"))
+    check_apphost = makefile.split("\ncheck-apphost: ", 1)[1].split("\n\n", 1)[0]
     assert "tests/architecture/test_hosted_product_runtime_g9_closure.py" in makefile
-    assert "check-apphost: lint-apphost typecheck-apphost test-apphost" in makefile
+    assert check_apphost.startswith("lint-apphost typecheck-apphost")
+    assert "$(PYTEST_RUNNER)" in check_apphost
+    assert "$(APPHOST_TARGETED_TEST_PATHS)" in check_apphost
+    assert "HOSTED-PRODUCT-G9-LINUX" in check_apphost
     assert "test-hosted-product-g9-linux-evidence" in makefile

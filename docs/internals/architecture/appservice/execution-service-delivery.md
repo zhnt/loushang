@@ -210,7 +210,7 @@ application instance; create a fresh instance ID after application restart.
 G13 recovery restores desired Session membership, never the execution ledger.
 
 Coding composition can call `create_coding_execution_service_binding` from
-`loushang.coding.hosted_execution`, then pass the result as `execution` in
+`loushang.coding.hosted.execution`, then pass the result as `execution` in
 `CodingForegroundHostedApplicationRequestV1`. This selects the real execution
 adapter on the canonical AppHost resolver. The adapter retains the exact
 AppHost lease owner, so cleanup completes before profile detach and runtime
@@ -1078,8 +1078,10 @@ Session operations stay on the existing AppServer protocol.
 Codex, acting as the implementation reviewer for the HarnessGUI, AppServer,
 and Coding boundary, reviewed the workspace inspection change on
 `feature/gui-session-inspection` against `lane/gui` revision `ea580afcd`.
-The accepted design keeps Git inspection and project toolchain discovery in
-Coding. The existing workspace operation accepts an explicit `inspect`
+That design placed Git inspection and project toolchain discovery in Coding.
+The current implementation uses Harness Workspace for the bounded Git
+observation. Coding selects the registered project and discovers its
+toolchains. The existing workspace operation accepts an explicit `inspect`
 action and returns a bounded report for a registered project. Ordinary
 workspace listings keep their existing response shape. The GUI verifies the
 returned workspace fingerprint against the selected Session before displaying

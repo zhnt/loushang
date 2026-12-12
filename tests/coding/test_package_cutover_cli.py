@@ -13,55 +13,52 @@ from typing import Any, Literal
 from unittest.mock import patch
 
 import pytest
+from loushang.coding.package.epoch_layout import (
+    resolve_coding_lifecycle_pre_b_members,
+    resolve_coding_package_epoch_layout,
+)
 
 from loushang.ai.model import Capabilities, Model
+from loushang.coding.cli.package_cutover import _load_cutover_operations
 from loushang.coding.cli.package_cutover import main as cutover_main
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
 from loushang.coding.control.settings_store import (
     default_global_settings_path,
     default_project_settings_path,
 )
-from loushang.coding.package import legacy_source_consumption as source_consumption
-from loushang.coding.package.epoch_layout import (
-    resolve_coding_lifecycle_pre_b_members,
-    resolve_coding_package_epoch_layout,
-)
-from loushang.coding.package.legacy_binding_catalog import CodingLegacyBindingError
-from loushang.coding.package.legacy_builtin_review import (
-    CodingLegacyBuiltinOnlyReviewV1,
-)
-from loushang.coding.package.legacy_lock_evidence import (
-    parse_coding_legacy_local_binding_heads,
-)
-from loushang.coding.package.legacy_removed_adoption import (
-    adopt_coding_first_b_removed_local,
-)
-from loushang.coding.package.legacy_removed_review import (
-    CodingLegacyRemovedReviewV1,
-    admit_coding_removed_local_snapshot,
-    review_coding_first_b_removed_local,
-)
-from loushang.coding.package.legacy_review import CodingLegacyLocalAdoptionReviewV1
-from loushang.coding.package.pre_b_snapshot import (
-    prepare_and_cutover_coding_package_store_from_legacy,
-    prepare_coding_package_cutover_roots,
-)
 from loushang.coding.package.product_runtime import (
+    _SNAPSHOT_CUTOVER,
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
-    _bootstrap_coding_builtin_plugin,
     open_coding_fenced_product_application_owner,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
-from loushang.coding.resources.catalog_compatibility import (
+from loushang.coding.resources.catalog import (
     CodingResourceCatalogAdmissionError,
 )
 from loushang.coding.session.manager import SessionManager
 from loushang.coding.ui.plugin_theme import select_coding_plugin_theme
 from loushang.foundation.platform_paths import resolve_platform_paths
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product import (
+    _legacy_local_migration as source_consumption_owner,
+)
 from loushang.harness.package_product import _plugin_bootstrap
+from loushang.harness.package_product._coding_legacy_builtin_review import (
+    CodingLegacyBuiltinOnlyReviewV1,
+)
+from loushang.harness.package_product._coding_legacy_removed_review import (
+    CodingLegacyRemovedReviewV1,
+    admit_coding_removed_local_snapshot,
+    review_coding_first_b_removed_local,
+)
+from loushang.harness.package_product._coding_legacy_review import (
+    CodingLegacyLocalAdoptionReviewV1,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingLegacyBindingError,
+)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,
 )
@@ -108,6 +105,8 @@ from loushang.harness.resources.packages.product_epoch_guard import (
 from loushang.harness.resources.plugins.manifest import PluginManifestParser
 from loushang.plugin import package, resource
 from loushang.tui import LoushangWelcomePanel, RenderConstraints
+from tests.coding.test_package_legacy_disabled_review import _seed_builtin_package
+from tests.coding.test_package_legacy_lock_evidence import _decode_old_binding_heads
 
 
 def _old_installed_local_source(
@@ -119,7 +118,7 @@ def _old_installed_local_source(
     legacy_manifest_disabled: bool = False,
     theme_document: str | None = None,
 ) -> tuple[Path, str]:
-    prepare_coding_package_cutover_roots(lifecycle)
+    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
     source = tmp_path / "old-source"
     source.mkdir()
     locator = (
@@ -180,7 +179,7 @@ def _old_installed_local_source(
         published[0].revision_handle.close()
     lock_bytes = (old_package / "package-lock.json").read_bytes()
     (lifecycle.package_root / "package-lock.json").write_bytes(lock_bytes)
-    [binding] = parse_coding_legacy_local_binding_heads(lock_bytes)
+    [binding] = _decode_old_binding_heads(lock_bytes)
     revision = PluginPackageRevisionRefV1(
         plugin_id=binding.plugin_id,
         plugin_version="1",
@@ -339,7 +338,7 @@ def test_removed_old_local_review_binds_install_and_remove_history(
     final_install_id = "old-install"
     final_remove_id = "old-remove"
     if reinstalled:
-        [binding] = parse_coding_legacy_local_binding_heads(
+        [binding] = _decode_old_binding_heads(
             (lifecycle.package_root / "package-lock.json").read_bytes()
         )
         final_install_id = "old-reinstall"
@@ -383,7 +382,7 @@ def test_removed_old_local_review_binds_install_and_remove_history(
     namespace_id = sha256(
         b"loushang.coding-fresh-product-epoch/v1\0" + epoch.store_id.encode()
     ).hexdigest()
-    cutover = prepare_and_cutover_coding_package_store_from_legacy(
+    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id=namespace_id,
@@ -419,7 +418,9 @@ def test_removed_old_local_review_binds_install_and_remove_history(
     changed["reviewId"] = "0" * 64
     with pytest.raises(ValueError, match="ID changed"):
         CodingLegacyRemovedReviewV1.from_dict(changed)
-    receipt = adopt_coding_first_b_removed_local(
+
+    adopt = _load_cutover_operations().review_routes["removed"].adopt
+    receipt = adopt(
         lifecycle,
         settings,
         workspace=workspace,
@@ -429,7 +430,7 @@ def test_removed_old_local_review_binds_install_and_remove_history(
     )
     assert receipt.review == review
     assert (
-        adopt_coding_first_b_removed_local(
+        adopt(
             lifecycle,
             settings,
             workspace=workspace,
@@ -470,7 +471,7 @@ def test_removed_updated_local_review_binds_final_update_head(
     _source, plugin_id = _old_installed_local_source(
         tmp_path, lifecycle, old_enabled=False
     )
-    [binding] = parse_coding_legacy_local_binding_heads(
+    [binding] = _decode_old_binding_heads(
         (lifecycle.package_root / "package-lock.json").read_bytes()
     )
     key = PluginInstallationKeyV1(
@@ -652,7 +653,7 @@ def test_removed_updated_local_accepts_real_old_management_journal_shape(
     _source, plugin_id = _old_installed_local_source(
         tmp_path, lifecycle, old_enabled=False
     )
-    [binding] = parse_coding_legacy_local_binding_heads(
+    [binding] = _decode_old_binding_heads(
         (lifecycle.package_root / "package-lock.json").read_bytes()
     )
     lifecycle.desired_state.unlink()
@@ -819,7 +820,7 @@ def test_removed_enabled_update_requires_each_old_retirement_settled(
     _source, plugin_id = _old_installed_local_source(
         tmp_path, lifecycle, old_enabled=False
     )
-    [binding] = parse_coding_legacy_local_binding_heads(
+    [binding] = _decode_old_binding_heads(
         (lifecycle.package_root / "package-lock.json").read_bytes()
     )
     lifecycle.desired_state.unlink()
@@ -979,7 +980,7 @@ def test_active_current_instance_refuses_legacy_skill_first_fence(
     _source, plugin_id = _old_installed_local_source(
         tmp_path, lifecycle, old_enabled=False
     )
-    [binding] = parse_coding_legacy_local_binding_heads(
+    [binding] = _decode_old_binding_heads(
         (lifecycle.package_root / "package-lock.json").read_bytes()
     )
     lifecycle.desired_state.unlink()
@@ -1121,7 +1122,7 @@ def test_removed_enabled_without_update_requires_old_retirement_settled(
                     if path.is_file()
                 )
             )
-    [binding] = parse_coding_legacy_local_binding_heads(
+    [binding] = _decode_old_binding_heads(
         (lifecycle.package_root / "package-lock.json").read_bytes()
     )
     lifecycle.desired_state.unlink()
@@ -1373,7 +1374,7 @@ def test_active_local_data_accepts_real_old_management_journal_shape(
     _source, plugin_id = _old_installed_local_source(
         tmp_path, lifecycle, resource_kind=resource_kind, old_enabled=False
     )
-    [binding] = parse_coding_legacy_local_binding_heads(
+    [binding] = _decode_old_binding_heads(
         (lifecycle.package_root / "package-lock.json").read_bytes()
     )
     lifecycle.desired_state.unlink()
@@ -1590,7 +1591,7 @@ def test_active_local_enabled_update_requires_settled_old_retirement(
     _source, plugin_id = _old_installed_local_source(
         tmp_path, lifecycle, old_enabled=False
     )
-    [binding] = parse_coding_legacy_local_binding_heads(
+    [binding] = _decode_old_binding_heads(
         (lifecycle.package_root / "package-lock.json").read_bytes()
     )
     lifecycle.desired_state.unlink()
@@ -1884,7 +1885,7 @@ def test_mixed_active_and_removed_old_service_updates_replay_into_product(
     active_id, removed_id = local[0][1], local[1][1]
     bindings = {
         item.plugin_id: item
-        for item in parse_coding_legacy_local_binding_heads(
+        for item in _decode_old_binding_heads(
             (lifecycle.package_root / "package-lock.json").read_bytes()
         )
     }
@@ -2147,7 +2148,7 @@ def test_builtin_only_accepts_real_old_management_journal_shape(
     workspace.mkdir(mode=0o700)
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "private-home"))
     lifecycle = resolve_coding_plugin_lifecycle_state_layout(workspace)
-    prepare_coding_package_cutover_roots(lifecycle)
+    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
     intents = PluginRetirementIntentLedger(lifecycle.retirement_intents)
     desired_ledger = PluginDesiredStateLedger(lifecycle.desired_state)
     service = PluginManagementService(
@@ -2445,7 +2446,7 @@ def test_removed_old_local_refuses_unproven_history_before_first_fence(
     _source, plugin_id = _old_installed_local_source(
         tmp_path, lifecycle, old_enabled=False
     )
-    [binding] = parse_coding_legacy_local_binding_heads(
+    [binding] = _decode_old_binding_heads(
         (lifecycle.package_root / "package-lock.json").read_bytes()
     )
     key = PluginInstallationKeyV1(
@@ -2948,7 +2949,7 @@ def test_mixed_old_local_unproven_removal_refuses_before_first_fence(
     local = _old_installed_local_skills(tmp_path, lifecycle, count=2)
     active_id = local[0][1]
     removed_id = local[1][1]
-    bindings = parse_coding_legacy_local_binding_heads(
+    bindings = _decode_old_binding_heads(
         (lifecycle.package_root / "package-lock.json").read_bytes()
     )
     active_binding = next(item for item in bindings if item.plugin_id == active_id)
@@ -3011,7 +3012,7 @@ def _old_installed_local_skills(
     count: int = 2,
     resource_kinds: tuple[str, ...] | None = None,
 ) -> tuple[tuple[Path, str], ...]:
-    prepare_coding_package_cutover_roots(lifecycle)
+    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
     if resource_kinds is not None and (
         len(resource_kinds) != count
         or any(kind not in {"skill", "prompt", "theme"} for kind in resource_kinds)
@@ -3082,7 +3083,7 @@ def _old_installed_local_skills(
             item.revision_handle.close()
     lock_bytes = (old_package / "package-lock.json").read_bytes()
     (lifecycle.package_root / "package-lock.json").write_bytes(lock_bytes)
-    bindings = parse_coding_legacy_local_binding_heads(lock_bytes)
+    bindings = _decode_old_binding_heads(lock_bytes)
     old_desired = tmp_path / "old-desired.jsonl"
     ledger = PluginDesiredStateLedger(old_desired)
     for binding in bindings:
@@ -3135,7 +3136,7 @@ def test_offline_local_disabled_skill_keeps_old_selection(
         tmp_path, lifecycle, old_enabled=False
     )
     epoch = resolve_coding_package_epoch_layout(lifecycle)
-    prepare_and_cutover_coding_package_store_from_legacy(
+    _SNAPSHOT_CUTOVER.prepare_and_commit(
         lifecycle,
         SettingsManager(
             global_settings_path=default_global_settings_path(),
@@ -3345,7 +3346,7 @@ def test_offline_local_skill_review_adoption_and_replay(
     assert capsys.readouterr().out == ""
     adoption = (*bad_adoption[:-1], review["reviewId"])
     with patch(
-        "loushang.coding.package_legacy_local_adoption.bind_coding_accepted_legacy_local_source",
+        "loushang.harness.package_product._coding_wheel_sources.CodingLegacyLocalBindingCatalog.publish_reviewed_source",
         side_effect=RuntimeError("interrupted after acceptance"),
     ):
         assert cutover_main(adoption) == 1
@@ -3363,7 +3364,7 @@ def test_offline_local_skill_review_adoption_and_replay(
     assert cutover_main(("--workspace", str(workspace))) == 1
     assert capsys.readouterr().out == ""
     with patch(
-        "loushang.coding.package_legacy_local_adoption.enable_coding_accepted_legacy_local_data_plugin",
+        "loushang.harness.package_product._legacy_local_migration._LegacyLocalInstallation.enable",
         side_effect=RuntimeError("interrupted after install"),
     ):
         assert cutover_main(adoption) == 1
@@ -3676,7 +3677,7 @@ def test_builtin_only_cli_review_is_frozen_and_does_not_claim_adoption(
     workspace.mkdir(mode=0o700)
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "private-home"))
     lifecycle = resolve_coding_plugin_lifecycle_state_layout(workspace)
-    prepare_coding_package_cutover_roots(lifecycle)
+    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
     project_settings = default_project_settings_path(workspace)
     if scoped_disable:
         project_settings.parent.mkdir(mode=0o700, exist_ok=True)
@@ -3779,7 +3780,7 @@ def test_builtin_only_cli_review_is_frozen_and_does_not_claim_adoption(
         review["reviewId"],
     )
     with patch(
-        "loushang.coding.package_legacy_builtin_adoption.open_coding_fenced_product_application_owner",
+        "loushang.harness.package_product._application_runtime.open_native_fenced_product_epoch",
         side_effect=RuntimeError("interrupted after acceptance"),
     ):
         assert cutover_main(adoption) == 1
@@ -3990,7 +3991,7 @@ def test_builtin_only_cli_refuses_unsupported_old_removal_before_first_fence(
     workspace.mkdir(mode=0o700)
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "private-home"))
     lifecycle = resolve_coding_plugin_lifecycle_state_layout(workspace)
-    prepare_coding_package_cutover_roots(lifecycle)
+    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
     old_path = tmp_path / "old-foreign.jsonl"
     old_desired = PluginDesiredStateLedger(old_path)
     old_desired.commit(
@@ -4031,7 +4032,7 @@ def test_builtin_only_cli_preserves_removed_base_as_product_tombstone(
     workspace.mkdir(mode=0o700)
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "private-home"))
     lifecycle = resolve_coding_plugin_lifecycle_state_layout(workspace)
-    prepare_coding_package_cutover_roots(lifecycle)
+    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
     old_path = tmp_path / "old-base-removed.jsonl"
     old_desired = PluginDesiredStateLedger(old_path)
     key = PluginInstallationKeyV1(
@@ -4328,7 +4329,7 @@ def test_product_session_distinguishes_unseen_and_removed_capability(
         global_settings_path=default_global_settings_path(),
         project_settings_path=default_project_settings_path(workspace),
     )
-    cutover = prepare_and_cutover_coding_package_store_from_legacy(
+    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="c" * 64,
@@ -4343,8 +4344,8 @@ def test_product_session_distinguishes_unseen_and_removed_capability(
         runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     )
     try:
-        _bootstrap_coding_builtin_plugin(owner, "coding.base", enable=base_enabled)
-        _bootstrap_coding_builtin_plugin(owner, "coding.lsp.default")
+        _seed_builtin_package(owner, "coding.base", enable=base_enabled)
+        _seed_builtin_package(owner, "coding.lsp.default")
         if arch_recorded:
             product = owner.runtime_owner.product_owner
             removed = product.management.submit(
@@ -4573,7 +4574,7 @@ def test_offline_local_skill_consumes_matching_configured_source_and_replays(
     settings_path.write_text(json.dumps(old_settings) + "\n", encoding="utf-8")
     capsys.readouterr()
 
-    original_receipt_bytes = source_consumption._receipt_bytes
+    original_receipt_bytes = source_consumption_owner._source_consumption_receipt_bytes
 
     def interrupt_before_settled(identity: dict[str, object], phase: str) -> bytes:
         if phase == "settled":
@@ -4581,7 +4582,9 @@ def test_offline_local_skill_consumes_matching_configured_source_and_replays(
         return original_receipt_bytes(identity, phase)
 
     with patch.object(
-        source_consumption, "_receipt_bytes", side_effect=interrupt_before_settled
+        source_consumption_owner,
+        "_source_consumption_receipt_bytes",
+        side_effect=interrupt_before_settled,
     ):
         assert cutover_main(adoption) == 1
     assert json.loads(settings_path.read_text()) == {
@@ -4839,7 +4842,7 @@ def test_offline_two_local_skills_require_both_explicit_adoptions(
             + "\n",
             encoding="utf-8",
         )
-        first_receipt = source_consumption._receipt_path(
+        first_receipt = source_consumption_owner._SourceConsumptionProtocol._receipt_path(
             epoch.control_root / "product-state", local[0][1]
         )
         first_receipt_bytes = first_receipt.read_bytes()
@@ -4883,7 +4886,7 @@ def test_offline_two_local_skills_require_both_explicit_adoptions(
     finally:
         between.close()
     if configured_layout == "same_scope":
-        original_receipt_bytes = source_consumption._receipt_bytes
+        original_receipt_bytes = source_consumption_owner._source_consumption_receipt_bytes
 
         def interrupt_second_settlement(
             identity: dict[str, object], phase: str
@@ -4893,8 +4896,8 @@ def test_offline_two_local_skills_require_both_explicit_adoptions(
             return original_receipt_bytes(identity, phase)
 
         with patch.object(
-            source_consumption,
-            "_receipt_bytes",
+            source_consumption_owner,
+            "_source_consumption_receipt_bytes",
             side_effect=interrupt_second_settlement,
         ):
             assert cutover_main(second_adoption) == 1
@@ -6067,7 +6070,7 @@ def test_local_skill_adoption_refuses_prompt_on_preexisting_fence(
     namespace_id = sha256(
         b"loushang.coding-fresh-product-epoch/v1\0" + epoch.store_id.encode()
     ).hexdigest()
-    prepare_and_cutover_coding_package_store_from_legacy(
+    _SNAPSHOT_CUTOVER.prepare_and_commit(
         lifecycle,
         SettingsManager(
             global_settings_path=default_global_settings_path(),
@@ -6189,7 +6192,7 @@ def test_offline_command_fences_persistent_workspace_and_replays(
     assert (epoch.control_root / "epoch.jsonl").read_bytes() == fence_bytes
 
     monkeypatch.setenv("LOUSHANG_HOME", environ["LOUSHANG_HOME"])
-    with patch("loushang.coding.cli.package_cutover.version", return_value="9.0.0"):
+    with patch("loushang.coding.package.product_runtime.version", return_value="9.0.0"):
         assert cutover_main(("--workspace", str(workspace))) == 0
     assert json.loads(capsys.readouterr().out) == result
     assert (epoch.control_root / "epoch.jsonl").read_bytes() == fence_bytes
@@ -6382,7 +6385,7 @@ def test_disabled_only_review_command_reads_frozen_first_b_without_writes(
         first["reviewId"],
     )
     with patch(
-        "loushang.coding.package_product_runtime.open_coding_fenced_product_application_owner",
+        "loushang.harness.package_product._application_runtime.open_native_fenced_product_epoch",
         side_effect=RuntimeError("interrupted after acceptance"),
     ):
         assert cutover_main(adoption) == 1
@@ -6493,8 +6496,8 @@ def test_disabled_only_review_command_reads_frozen_first_b_without_writes(
         assert session.package_product_lifecycle_mode == "enforced"
         assert session._coding_base_product_compilation is None
         assert session._coding_lsp_plugin_assembly is None
-        assert session._deferred_lsp_slot is not None
-        assert session._deferred_lsp_slot.state == "dormant"
+        assert session._deferred_tool_slot is not None
+        assert session._deferred_tool_slot.state == "dormant"
     finally:
         asyncio.run(session.dispose())
     arch_manager = asyncio.run(

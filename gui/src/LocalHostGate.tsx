@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import App, { HarnessGui } from "./App";
@@ -10,6 +10,8 @@ import { sharedSettings, webRequest } from "./client/hostApi";
 import { clientDirectoryControls, createWebLiveClient, type WebLiveClient } from "./client/webLiveClient";
 import { useTrayHosts, selectTrayHost, type HostStatus, type HostAction as Action } from "./client/trayHosts";
 import { projectKey, TEMPORARY_WORKSPACE, workspaceName, type ManagedProjectNavigation, type ProjectChat, type ProjectDirectory } from "./client/projectDirectory";
+import { LocalAppHostSettings } from "./LocalAppHostSettings";
+import { WebSettings } from "./WebSettings";
 import { TrayHostDialog } from "./TrayHostDialog";
 import "./LocalHostGate.css";
 
@@ -34,6 +36,9 @@ const errors = {
   local_record_corrupt: "localHost.errors.record",
   instance_changed: "localHost.errors.instance",
 } as const;
+const retryableHostErrors = new Set([
+  "busy", "client_disconnected", "connection_failed", "connection_unavailable", "host_unavailable", "management_unconfirmed",
+]);
 
 /** Shared Host management; conversations stay mounted during reconnect and selection. */
 export default function LocalHostGate() {
@@ -47,10 +52,14 @@ export default function LocalHostGate() {
   const [workspaceError, setWorkspaceError] = useState(false);
   const [workspacePending, setWorkspacePending] = useState(false);
   const [selection, setSelection] = useState<ManagedProjectNavigation["selection"]>(null);
+  const latestSelection = useRef(selection);
   const workspaceEpoch = useRef(0);
+  const directoryRequest = useRef<{ epoch: number; promise: Promise<ProjectDirectory | undefined> } | null>(null);
   const workspaceClients = useRef(new Map<string, WebLiveClient>());
   const workspaceMutation = useRef(false);
   const folderPicker = useRef(false);
+
+  useLayoutEffect(() => { latestSelection.current = selection; }, [selection]);
 
   function workspaceClient(path: string) {
     let selected = workspaceClients.current.get(path);
@@ -70,13 +79,35 @@ export default function LocalHostGate() {
     void webRequest({ operation: "remember-workspace", workspace: path }, connectionId.current).catch(() => {});
   }
 
-  async function refreshDirectory() {
+  function refreshDirectory() {
     const epoch = workspaceEpoch.current;
-    const result = await webRequest<ProjectDirectory>({ operation: "workspace", action: "navigation" }, connectionId.current);
+    if (directoryRequest.current?.epoch === epoch) return directoryRequest.current.promise;
+    const promise = webRequest<ProjectDirectory>({ operation: "workspace", action: "navigation" }, connectionId.current)
+      .then((result) => {
+        if (epoch !== workspaceEpoch.current) return;
+        setDirectory(result);
+        setWorkspaceError(false);
+        return result;
+      }).finally(() => {
+        if (directoryRequest.current?.promise === promise) directoryRequest.current = null;
+      });
+    directoryRequest.current = { epoch, promise };
+    return promise;
+  }
+
+  async function restoreConnection(restoreSelection: ManagedProjectNavigation["selection"]) {
+    const epoch = workspaceEpoch.current;
+    const directory = await refreshDirectory().catch(() => {
+      if (epoch === workspaceEpoch.current) setWorkspaceError(true);
+    });
     if (epoch !== workspaceEpoch.current) return;
-    setDirectory(result);
-    setWorkspaceError(false);
-    return result;
+    const path = restoreSelection?.workspace;
+    const chats = path === TEMPORARY_WORKSPACE ? directory?.temporarySessions
+      : directory?.projects.find((project) => projectKey(project) === path)?.sessions;
+    if (restoreSelection === latestSelection.current && restoreSelection?.id
+      && chats?.some((chat) => chat.id === restoreSelection.id)) {
+      openConversation(restoreSelection.workspace, restoreSelection.id);
+    } else setConnection("connected");
   }
 
   async function registerWorkspace(path: string) {
@@ -259,6 +290,7 @@ export default function LocalHostGate() {
   async function perform(action: Action, expected: string | null | undefined = host.instanceId, restoreSelection = selection) {
     if ((pending.current && (action === "status" || pendingAction.current !== "status"))) return;
     const serial = ++generation.current;
+    if (action !== "status") ++workspaceEpoch.current;
     pending.current = true;
     pendingAction.current = action;
     setBusy(action !== "status");
@@ -270,21 +302,20 @@ export default function LocalHostGate() {
       const result = await webRequest<HostStatus>(request, connectionId.current);
       if (serial !== generation.current) return;
       if (!(result.state in states)) throw new Error("management_response_invalid");
+      const wasRunning = host.state === "running" && !host.errorCode;
+      const running = result.state === "running" && !result.errorCode;
+      const replaced = result.instanceId !== host.instanceId || result.serviceInstanceId !== host.serviceInstanceId;
+      const recovered = action === "status" && running && (!wasRunning || replaced);
+      if (action === "status" && (recovered || (wasRunning && !running))) ++workspaceEpoch.current;
       setHost(result);
-      if (result.state !== "running" || result.errorCode) setConnection("disconnected");
-      if (["connect", "start", "restart"].includes(action) && result.state === "running" && !result.errorCode) {
-        const directory = await refreshDirectory().catch(() => { setWorkspaceError(true); });
-        if (serial !== generation.current) return;
-        const path = restoreSelection?.workspace;
-        const chats = path === TEMPORARY_WORKSPACE ? directory?.temporarySessions
-          : directory?.projects.find((project) => projectKey(project) === path)?.sessions;
-        if (restoreSelection?.id && chats?.some((chat) => chat.id === restoreSelection.id)) {
-          openConversation(restoreSelection.workspace, restoreSelection.id);
-        } else setConnection("connected");
-      }
+      if (!running) setConnection("disconnected");
+      if (recovered) void restoreConnection(restoreSelection).catch(() => {});
+      else if (running && ["connect", "start", "restart"].includes(action)) await restoreConnection(restoreSelection);
     } catch (error) {
       if (serial === generation.current) {
-        setHost({ state: "unknown", errorCode: typeof error === "string" ? error : "management_unconfirmed" });
+        ++workspaceEpoch.current;
+        const code = typeof error === "string" ? error : error instanceof Error ? error.message : "";
+        setHost({ state: "unknown", errorCode: /^[a-z_]+$/.test(code) ? code : "management_unconfirmed" });
         setConnection("disconnected");
       }
     } finally {
@@ -295,7 +326,7 @@ export default function LocalHostGate() {
   async function activateHost(id: string, select = true) {
     if (pending.current && pendingAction.current !== "status") throw new Error("management_busy");
     const previous = { client: clientRef.current, id: connectionId.current, connection };
-    ++generation.current;
+    const serial = ++generation.current;
     pending.current = true;
     pendingAction.current = "connect";
     setBusy(true);
@@ -307,6 +338,7 @@ export default function LocalHostGate() {
     try {
       if (select) await selectTrayHost(id);
     } catch (error) {
+      if (serial !== generation.current) return;
       clientRef.current = previous.client;
       connectionId.current = previous.id;
       setClient(previous.client);
@@ -314,6 +346,7 @@ export default function LocalHostGate() {
       pending.current = false; setBusy(false);
       throw error;
     }
+    if (serial !== generation.current) return;
     if (id !== previous.id) {
       workspaceClients.current.clear();
       setDirectory(emptyDirectory);
@@ -326,16 +359,20 @@ export default function LocalHostGate() {
     setHost({ state: "unknown", errorCode: null });
     try {
       const environment = await webRequest<{ supported: boolean; workspace: string }>({ operation: "environment" }, id);
+      if (serial !== generation.current) return;
       setWorkspace(environment.workspace);
       setSupported(environment.supported);
       pending.current = false;
       if (environment.supported) await perform("connect", null, id === previous.id ? selection : null);
       else setConnection("disconnected");
     } catch (error) {
+      if (serial !== generation.current) return;
       setHost({ state: "unknown", errorCode: "connection_failed" });
       setConnection("disconnected");
       throw error;
-    } finally { pending.current = false; setBusy(false); }
+    } finally {
+      if (serial === generation.current) { pending.current = false; setBusy(false); }
+    }
   }
 
   useEffect(() => {
@@ -354,28 +391,38 @@ export default function LocalHostGate() {
       setWorkspace(environment.workspace);
       if (environment.supported) await perform("connect", null, null);
     })().catch(() => { if (active && initialGeneration === generation.current) setHost({ state: "unknown", errorCode: "management_unavailable" }); });
-    return () => { active = false; };
+    return () => {
+      active = false;
+      ++generation.current;
+      ++workspaceEpoch.current;
+      pending.current = false;
+    };
     // Native setup is process-local; workspace edits are explicit selection.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    if (host.state !== "starting" || !supported) return;
-    const timer = window.setInterval(() => { void perform("connect"); }, 1000);
-    return () => window.clearInterval(timer);
-  }, [host.state, supported]);
+  const pollHost = useEffectEvent((action: "connect" | "status") => {
+    void perform(action, action === "status" ? null : host.instanceId);
+  });
+  const pollDirectory = useEffectEvent(() => {
+    if (workspaceMutation.current || (pending.current && pendingAction.current !== "status")) return;
+    void refreshDirectory().catch(() => {});
+  });
+  const pollHostEnabled = supported && (!host.errorCode || retryableHostErrors.has(host.errorCode));
+  const waitingForStart = host.state === "starting";
+  const directoryAvailable = host.state === "running" && !host.errorCode;
 
   useEffect(() => {
-    if (host.state !== "running" || !supported) return;
-    const timer = window.setInterval(() => { void perform("status"); }, 5000);
+    if (!pollHostEnabled) return;
+    const timer = window.setInterval(() => pollHost(waitingForStart ? "connect" : "status"), waitingForStart ? 1000 : 5000);
     return () => window.clearInterval(timer);
-  });
+  }, [pollHostEnabled, waitingForStart, selectedId]);
 
   useEffect(() => {
-    if (host.state !== "running" || host.errorCode || busy || workspacePending) return;
-    const timer = window.setInterval(() => { void refreshDirectory().catch(() => {}); }, 3000);
+    if (!directoryAvailable) return;
+    const timer = window.setInterval(() => pollDirectory(), 3000);
     return () => window.clearInterval(timer);
-  });
+  }, [directoryAvailable, selectedId]);
 
   const trayConnection: TrayConnection = busy && ["connect", "start", "restart"].includes(pendingAction.current) ? "connecting"
     : connection === "connected" ? "connected"
@@ -421,8 +468,9 @@ export default function LocalHostGate() {
           </> : null}
         </div>
       </div>
+      {isTauri() && <LocalAppHostSettings />}
       {reason ? <p role="alert">{errorLabel} <code>{reason}</code></p> : null}
-      {trayError ? <p role="alert">{i18n.t("shell:tray.webError")}</p> : null}
+      {trayError ? <p role="alert">{i18n.t(trayError === "start_web_failed" ? "shell:tray.webStartError" : "shell:tray.webError")}</p> : null}
       <section className="local-host-card local-host-info" aria-labelledby="local-host-info-title">
         <h4 id="local-host-info-title">{t("localHost.identity")}</h4>
         {host.instanceId || host.serviceInstanceId || host.pid != null ? <dl className="detail-list">
@@ -449,6 +497,7 @@ export default function LocalHostGate() {
   </>;
   const requestConnection = connectionId.current;
   return <><HarnessGui client={client} account={account} hostSettings={hostSettings}
+    webSettings={isTauri() ? <WebSettings onApplied={() => { void refreshDirectory().catch(() => {}); }} /> : undefined}
     startLocalHost={canStart ? <button type="button" className="primary-button" disabled={busy} onClick={startHost}>{t("localHost.start")}</button> : null}
     hostSettingsRequest={hostSettingsRequest} onConnectionChange={client ? setConnection : undefined}
     managedHostConnection={busy ? { status: pendingAction.current === "stop" ? "disconnected" : "connecting" }

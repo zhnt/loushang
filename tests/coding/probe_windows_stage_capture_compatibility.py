@@ -23,6 +23,10 @@ from unittest.mock import patch
 
 import pytest
 
+from loushang.harness.package_product._worker_windows_attempt import (
+    CapturedWindowsWorkerStage,
+)
+
 HERE = Path(__file__).resolve().parent
 REAL_OS = os
 ATTEMPT = "a" * 32
@@ -437,7 +441,7 @@ class OsPort:
 
 def scenario(case):
     module = importlib.import_module(
-        'loushang.coding.package.product_worker_windows_stage_review'
+        'loushang.harness.package_product._coding_windows_worker_retirement'
     )
     io = importlib.import_module("loushang.harness.worker.payload._windows_stage_io")
     consumption = importlib.import_module(
@@ -512,11 +516,11 @@ def scenario(case):
                 raise ValueError("capture construction failed")
 
             stack.enter_context(
-                patch.object(module._CapturedStageBytesV1, "__init__", broken)
+                patch.object(CapturedWindowsWorkerStage, "__init__", broken)
             )
         try:
             result = value(
-                module._capture_stage_bytes(
+                module._STAGE_REVIEWS.capture_complete(
                     product, attempt_id=ATTEMPT, expected_stage=expected, intent=intent
                 )
             )

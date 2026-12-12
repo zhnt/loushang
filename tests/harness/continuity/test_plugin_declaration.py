@@ -10,12 +10,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
 from loushang.coding.session.continuity import (
     CodingContinuityComposition,
     bind_coding_plugin_continuity,
     shutdown_coding_continuity,
 )
+
 from loushang.harness.approval.plugin_activation import (
     PluginActivationDecisionJournal,
 )

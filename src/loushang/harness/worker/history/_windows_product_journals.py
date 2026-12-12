@@ -33,6 +33,10 @@ from loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine imp
     windows_stat_at,
 )
 from loushang.harness.worker.activation_state_journal import (
+    _MAX_JOURNAL_BYTES as _MAX_ACTIVATION_BYTES,
+)
+from loushang.harness.worker.activation_state_journal import (
+    _MAX_REVISIONS,
     WorkerActivationStateJournalError,
     _canonical_json_bytes,
     _StateRecord,
@@ -49,21 +53,37 @@ from ._activation import (
     project_retained_attempts,
     validate_activation_attempt_history,
 )
+from ._supervisor import _MAX_BYTES as _MAX_SUPERVISOR_BYTES
+from ._supervisor import _MAX_RECORDS
+from ._windows_base_names import WINDOWS_WORKER_ACTIVATION_STATE_NAME as _C_NAME
+from ._windows_base_names import WINDOWS_WORKER_SUPERVISOR_NAME as _S_NAME
 
-_S_NAME = "worker-supervisor.jsonl"
 _S_LOCK = _S_NAME + ".lock"
-_C_NAME = "worker-activation-state.jsonl"
 _C_LOCK = _C_NAME + ".lock"
+_MAX_HEAD_BYTES = 256
 _HEAD = re.compile(r"worker-activation-state\.h[0-9]{8}\.json\Z")
 _T = TypeVar("_T")
 
 
 class WindowsHistoryAccess(Protocol):
+    @property
+    def state_root(self) -> Path: ...
     def guard(
         self, *, require_write: bool = False
     ) -> AbstractContextManager[object]: ...
     def assert_current(self) -> None: ...
     def borrow_state_root(self) -> AbstractContextManager[int]: ...
+
+
+@contextmanager
+def _borrow_product_root(
+    access: WindowsHistoryAccess, thread_lock: threading.Lock, *, require_write: bool = False
+) -> Iterator[tuple[int, WindowsPrivateDirectoryAcl]]:
+    """Hold Product admission and the journal's thread lock until root release."""
+    with access.guard(require_write=require_write), thread_lock:
+        access.assert_current()
+        with WindowsPrivateDirectoryAcl() as acl, access.borrow_state_root() as root:
+            yield root, acl
 
 
 def _head_name(revision: int) -> str:
@@ -89,11 +109,11 @@ _reject_duplicate_keys = _unique_json_object_hook(
 class WindowsSupervisorJournal(WorkerSupervisorJournal):
     """Reuse the Supervisor state machine with Product-pinned native I/O."""
 
-    _max_bytes: Callable[[], int]
-    _max_records: Callable[[], int]
+    _max_bytes = staticmethod(lambda: _MAX_SUPERVISOR_BYTES)
+    _max_records = staticmethod(lambda: _MAX_RECORDS)
 
-    def __init__(self, path: Path, *, access: WindowsHistoryAccess) -> None:
-        self._path = path
+    def __init__(self, *, access: WindowsHistoryAccess) -> None:
+        self._path = access.state_root / _S_NAME
         self._access = access
         self._thread_lock = threading.Lock()
         self._active_root: int | None = None
@@ -116,43 +136,37 @@ class WindowsSupervisorJournal(WorkerSupervisorJournal):
             ),
             lock_write_error="Windows Worker Supervisor lock write failed",
             lock_commit_error="Windows Worker Supervisor lock commit failed",
+            lock_marker_error=lambda: ValueError("Windows Worker Supervisor lock state changed"),
             append_error="Windows Worker Supervisor append made no progress",
         )
 
     @contextmanager
     def _exclusive(self) -> Iterator[None]:
-        with self._access.guard(require_write=True), self._thread_lock:
-            self._access.assert_current()
-            with (
-                WindowsPrivateDirectoryAcl() as acl,
-                self._access.borrow_state_root() as root,
-            ):
-                self._require_root(root, acl)
-                self._prepare_lock(root, acl)
-                with journal_file_lock_at(root, _S_LOCK, "exclusive") as lock:
-                    self._active_root = root
-                    self._active_acl = acl
-                    self._active_lock = lock
-                    try:
-                        initialized = self._file_io.validate_lock(
-                            root, acl, locked_handle=lock
-                        )
-                        raw = self._file_io.read(root, acl)
-                        self._require_lock_history(initialized, raw)
-                        self._active_raw = raw
-                        yield
-                        self._require_root(root, acl)
-                        self._access.assert_current()
-                    finally:
-                        self._active_root = None
-                        self._active_acl = None
-                        self._active_lock = None
-                        self._active_raw = None
+        with _borrow_product_root(
+            self._access, self._thread_lock, require_write=True
+        ) as (root, acl):
+            self._require_root(root, acl)
+            self._prepare_lock(root, acl)
+            with journal_file_lock_at(root, _S_LOCK, "exclusive") as lock:
+                self._active_root = root
+                self._active_acl = acl
+                self._active_lock = lock
+                try:
+                    initialized, raw = self._file_io.read_locked(root, acl, lock=lock)
+                    self._require_lock_history(initialized, raw)
+                    self._active_raw = raw
+                    yield
+                    self._require_root(root, acl)
+                    self._access.assert_current()
+                finally:
+                    self._active_root = None
+                    self._active_acl = None
+                    self._active_lock = None
+                    self._active_raw = None
 
     def _load_unlocked(self) -> tuple[WorkerAttemptRecordV1, ...]:
         root, acl, lock = self._active()
-        initialized = self._file_io.validate_lock(root, acl, locked_handle=lock)
-        raw = self._file_io.read(root, acl)
+        initialized, raw = self._file_io.read_locked(root, acl, lock=lock)
         self._require_lock_history(initialized, raw)
         self._active_raw = raw
         return self._decode(raw)
@@ -179,55 +193,36 @@ class WindowsSupervisorJournal(WorkerSupervisorJournal):
                 code="worker_supervisor_journal_capacity",
             )
         if expected is None:
-            self._mark_lock_initialized(lock)
+            self._file_io.mark_initialized(lock)
         self._file_io.append(root, acl, expected=expected, line=line)
         self._active_raw = (expected or b"") + line
 
     def inspect_records(self) -> tuple[WorkerAttemptRecordV1, ...]:
         """Read current Product history without creating a lock or journal."""
-        with self._access.guard(), self._thread_lock:
+        with _borrow_product_root(self._access, self._thread_lock) as (root, acl):
+            self._require_root(root, acl)
+            if not self._lock_exists(root):
+                self._require_root(root, acl)
+                return ()
+            with journal_file_lock_at(root, _S_LOCK, "shared") as lock:
+                initialized, raw = self._file_io.read_locked(root, acl, lock=lock)
+                self._require_lock_history(initialized, raw)
+                records = self._decode(raw)
+            self._require_root(root, acl)
             self._access.assert_current()
-            with (
-                WindowsPrivateDirectoryAcl() as acl,
-                self._access.borrow_state_root() as root,
-            ):
-                self._require_root(root, acl)
-                try:
-                    windows_stat_at(root, _S_LOCK)
-                except FileNotFoundError:
-                    try:
-                        windows_stat_at(root, _S_NAME)
-                    except FileNotFoundError:
-                        self._require_root(root, acl)
-                        return ()
-                    raise self._error(
-                        "Windows Worker Supervisor lock is missing",
-                        code="worker_supervisor_journal_corrupt",
-                    ) from None
-                with journal_file_lock_at(root, _S_LOCK, "shared") as lock:
-                    initialized = self._file_io.validate_lock(
-                        root, acl, locked_handle=lock
-                    )
-                    raw = self._file_io.read(root, acl)
-                    self._require_lock_history(initialized, raw)
-                    records = self._decode(raw)
-                self._require_root(root, acl)
-                self._access.assert_current()
-                return records
+            return records
+
+    def _lock_exists(self, root: int) -> bool:
+        return self._file_io.lock_stat(root, missing_lock_error=self._missing_lock) is not None
+
+    def _missing_lock(self) -> RuntimeError:
+        return self._error(
+            "Windows Worker Supervisor lock is missing",
+            code="worker_supervisor_journal_corrupt",
+        )
 
     def _prepare_lock(self, root: int, acl: WindowsPrivateDirectoryAcl) -> None:
-        try:
-            windows_stat_at(root, _S_LOCK)
-        except FileNotFoundError:
-            try:
-                windows_stat_at(root, _S_NAME)
-            except FileNotFoundError:
-                pass
-            else:
-                raise self._error(
-                    "Windows Worker Supervisor lock is missing",
-                    code="worker_supervisor_journal_corrupt",
-                ) from None
+        self._lock_exists(root)
         self._file_io.prepare_lock(root, acl)
 
     def _decode(self, raw: bytes | None) -> tuple[WorkerAttemptRecordV1, ...]:
@@ -299,17 +294,6 @@ class WindowsSupervisorJournal(WorkerSupervisorJournal):
                 code="worker_supervisor_journal_corrupt",
             )
 
-    @staticmethod
-    def _mark_lock_initialized(lock: BinaryIO) -> None:
-        lock.seek(0)
-        if lock.read(1) != b"\x00":
-            raise ValueError("Windows Worker Supervisor lock state changed")
-        lock.seek(0)
-        if lock.write(b"\x01") != 1:
-            raise OSError("Windows Worker Supervisor lock commit failed")
-        lock.flush()
-        windows_flush_file(lock.fileno())
-
 
 _RecoveredAttemptT = TypeVar("_RecoveredAttemptT", bound=_RetainedAttemptFields)
 
@@ -317,13 +301,13 @@ _RecoveredAttemptT = TypeVar("_RecoveredAttemptT", bound=_RetainedAttemptFields)
 class WindowsActivationStateJournal(Generic[_T]):
     """Append and reopen C5 CAS revisions under the original Windows root."""
 
-    _max_bytes: Callable[[], int]
-    _max_revisions: Callable[[], int]
-    _max_head_bytes: Callable[[], int]
+    _max_bytes = staticmethod(lambda: _MAX_ACTIVATION_BYTES)
+    _max_revisions = staticmethod(lambda: _MAX_REVISIONS)
+    _max_head_bytes = staticmethod(lambda: _MAX_HEAD_BYTES)
     _retained_type: type[_T]
 
-    def __init__(self, path: Path, *, access: WindowsHistoryAccess) -> None:
-        self._path = path
+    def __init__(self, *, access: WindowsHistoryAccess) -> None:
+        self._path = access.state_root / _C_NAME
         self._access = access
         self._thread_lock = threading.Lock()
         self._file_io = WindowsJournalFileIO(
@@ -383,29 +367,21 @@ class WindowsActivationStateJournal(Generic[_T]):
         return self._read_records_with_presence()
 
     def _read_records_with_presence(self) -> tuple[bool, tuple[_StateRecord, ...]]:
-        with self._access.guard(), self._thread_lock:
-            self._access.assert_current()
-            with (
-                WindowsPrivateDirectoryAcl() as acl,
-                self._access.borrow_state_root() as root,
-            ):
-                self._require_root(root, acl)
-                if not self._lock_exists(root):
-                    self._require_no_state_entries(root)
-                    self._require_root(root, acl)
-                    self._access.assert_current()
-                    return (False, ())
-                with journal_file_lock_at(root, _C_LOCK, "shared") as lock:
-                    initialized = self._file_io.validate_lock(
-                        root, acl, locked_handle=lock
-                    )
-                    raw = self._file_io.read(root, acl)
-                    records = self._decode_under_lock(
-                        root, acl, initialized=initialized, raw=raw
-                    )
+        with _borrow_product_root(self._access, self._thread_lock) as (root, acl):
+            self._require_root(root, acl)
+            if not self._lock_exists(root):
+                self._require_no_state_entries(root)
                 self._require_root(root, acl)
                 self._access.assert_current()
-                return (True, records)
+                return (False, ())
+            with journal_file_lock_at(root, _C_LOCK, "shared") as lock:
+                initialized, raw = self._file_io.read_locked(root, acl, lock=lock)
+                records = self._decode_under_lock(
+                    root, acl, initialized=initialized, raw=raw
+                )
+            self._require_root(root, acl)
+            self._access.assert_current()
+            return (True, records)
 
     def compare_and_swap(
         self, *, expected_revision: int, document: Mapping[str, object]
@@ -418,54 +394,48 @@ class WindowsActivationStateJournal(Generic[_T]):
         line = _canonical_json_bytes(record.to_dict()) + b"\n"
         if len(line) > self._max_bytes():
             raise WorkerActivationStateJournalError("worker_activation_state_capacity")
-        with self._access.guard(require_write=True), self._thread_lock:
-            self._access.assert_current()
-            with (
-                WindowsPrivateDirectoryAcl() as acl,
-                self._access.borrow_state_root() as root,
-            ):
+        with _borrow_product_root(
+            self._access, self._thread_lock, require_write=True
+        ) as (root, acl):
+            self._require_root(root, acl)
+            if expected_revision and (not self._lock_exists(root)):
+                self._require_no_state_entries(root)
                 self._require_root(root, acl)
-                if expected_revision and (not self._lock_exists(root)):
-                    self._require_no_state_entries(root)
+                self._access.assert_current()
+                return False
+            self._prepare_lock(root, acl)
+            with journal_file_lock_at(root, _C_LOCK, "exclusive") as lock:
+                initialized, raw = self._file_io.read_locked(root, acl, lock=lock)
+                records = self._decode_under_lock(
+                    root, acl, initialized=initialized, raw=raw
+                )
+                current_revision = len(records)
+                if current_revision != expected_revision:
                     self._require_root(root, acl)
                     self._access.assert_current()
                     return False
-                self._prepare_lock(root, acl)
-                with journal_file_lock_at(root, _C_LOCK, "exclusive") as lock:
-                    initialized = self._file_io.validate_lock(
-                        root, acl, locked_handle=lock
+                if (
+                    current_revision >= self._max_revisions()
+                    or len(raw or b"") + len(line) > self._max_bytes()
+                ):
+                    raise WorkerActivationStateJournalError(
+                        "worker_activation_state_capacity"
                     )
-                    raw = self._file_io.read(root, acl)
-                    records = self._decode_under_lock(
-                        root, acl, initialized=initialized, raw=raw
-                    )
-                    current_revision = len(records)
-                    if current_revision != expected_revision:
-                        self._require_root(root, acl)
-                        self._access.assert_current()
-                        return False
-                    if (
-                        current_revision >= self._max_revisions()
-                        or len(raw or b"") + len(line) > self._max_bytes()
-                    ):
-                        raise WorkerActivationStateJournalError(
-                            "worker_activation_state_capacity"
-                        )
-                    try:
-                        validate_activation_attempt_history((*records, record))
-                    except ValueError as exc:
-                        raise WorkerActivationStateJournalError(
-                            "worker_activation_state_history_conflict"
-                        ) from exc
-                    if not initialized:
-                        self._file_io.mark_initialized(lock)
-                    committed_raw = self._append(root, acl, expected=raw, line=line)
-                    self._publish_head(
-                        root, acl, revision=record.journal_revision, raw=committed_raw
-                    )
-                self._require_root(root, acl)
-                self._access.assert_current()
-                return True
+                try:
+                    validate_activation_attempt_history((*records, record))
+                except ValueError as exc:
+                    raise WorkerActivationStateJournalError(
+                        "worker_activation_state_history_conflict"
+                    ) from exc
+                if not initialized:
+                    self._file_io.mark_initialized(lock)
+                committed_raw = self._append(root, acl, expected=raw, line=line)
+                self._publish_head(
+                    root, acl, revision=record.journal_revision, raw=committed_raw
+                )
+            self._require_root(root, acl)
+            self._access.assert_current()
+            return True
 
     def _require_root(self, root: int, acl: WindowsPrivateDirectoryAcl) -> None:
         if type(root) is not int or root < 0:

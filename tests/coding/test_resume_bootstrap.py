@@ -16,12 +16,12 @@ from loushang.coding.resume.activation_attempt import (
 )
 from loushang.coding.resume.activation_plan import build_session_activation_plan
 from loushang.coding.resume.history import read_coding_resume_snapshot
-from loushang.coding.session.manager import (
-    SessionManager,
-    _bind_owned_session_manager,
-    _create_owned_session_factory,
-)
+from loushang.coding.session.manager import SessionManager
 from loushang.harness.conversation import StoreCommitOutcomeUnknown
+from tests.coding.owned_transcript_support import (
+    bind_owned_session_manager,
+    create_owned_session_factory,
+)
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux owned Coding Writer")
 
@@ -58,8 +58,8 @@ def test_resume_bootstrap_uses_current_plan_without_rewriting_original_header(tm
         history = read_coding_resume_snapshot(path, max_bytes=1024 * 1024)
         current = resolve_coding_composition_set("coding-minimal")
         plan = build_session_activation_plan(history, current, workspace_root=tmp_path)
-        factory = _create_owned_session_factory()
-        manager_type = _bind_owned_session_manager(factory)
+        factory = create_owned_session_factory()
+        manager_type = bind_owned_session_manager(factory)
         resumed = await manager_type._load_resume_writer(path, plan=plan, current_owner_inputs=())
         session = None
         attempt = CodingActivationAttemptV1(

@@ -6,20 +6,20 @@ from dataclasses import replace
 from hashlib import sha256
 
 import pytest
+from loushang.coding.package.product_worker_windows_supervisor_base import (
+    CodingWindowsWorkerSupervisorSemanticBaseV1,
+)
 
-from loushang.coding.package.product_worker_windows_history_preparation import (
+from loushang.harness.package_product._coding_windows_worker_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
 )
-from loushang.coding.package.product_worker_windows_history_sources import (
+from loushang.harness.package_product._coding_windows_worker_history_sources import (
     CodingWindowsWorkerHistorySemanticReadV1,
     CodingWindowsWorkerHistorySourceFileV1,
     CodingWindowsWorkerHistorySourceSnapshotV1,
 )
-from loushang.coding.package.product_worker_windows_recovery_inventory import (
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
     CodingWindowsWorkerOfflineRecoverySnapshotV1,
-)
-from loushang.coding.package.product_worker_windows_supervisor_base import (
-    CodingWindowsWorkerSupervisorSemanticBaseV1,
 )
 from loushang.harness.worker.journal import WorkerAttemptPhase, WorkerAttemptRecordV1
 

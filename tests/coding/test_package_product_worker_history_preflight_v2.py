@@ -9,21 +9,24 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
-from loushang.coding.package import product_worker_history_preflight_v2 as preflight
-from loushang.coding.package.product_worker_history_segments import (
-    CodingWorkerHistorySegmentError,
-    initialize_coding_worker_active_head,
-)
 from loushang.coding.package.product_worker_history_stream_snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
     capture_coding_worker_history_streams_under_gc_guard,
     read_coding_worker_histories_under_gc_guard,
 )
+
 from loushang.harness.journal._rooted_io import RootedFileIO
 from loushang.harness.package_product import _linux_worker_history as history_owner
+from loushang.harness.package_product import _linux_worker_history as preflight
+from loushang.harness.package_product._linux_worker_history import (
+    _PRODUCT_HISTORY_CUTOVER,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
+)
+from loushang.harness.worker._segmented_history import (
+    CodingWorkerHistorySegmentError,
+    initialize_coding_worker_active_head,
 )
 from tests.coding.test_package_product_worker_history_prepared_v2 import _sources
 
@@ -154,7 +157,7 @@ def test_product_preflight_refuses_open_closure_before_preparing(
         preflight.CodingWorkerCutoverPreflightError,
         match="coding_worker_v2_product_closure_unproven",
     ):
-        preflight.prepare_coding_product_worker_history_cutover_v2(
+        _PRODUCT_HISTORY_CUTOVER.prepare(
             product, first_retained_generations=(1, 1, 1, 1, 1)
         )
     assert calls == [
@@ -180,7 +183,7 @@ def test_product_preflight_refuses_open_closure_before_preparing(
             ),
         ),
     )
-    prepared = preflight.prepare_coding_product_worker_history_cutover_v2(
+    prepared = _PRODUCT_HISTORY_CUTOVER.prepare(
         product, first_retained_generations=(1, 1, 1, 1, 1)
     )
     assert prepared.index.checkpoint_digest == checkpoint.record_digest

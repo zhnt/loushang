@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from loushang.foundation.json import _unique_json_object_hook
 from loushang.harness.plugin_management.instance_runtime import (
@@ -25,6 +26,12 @@ from loushang.harness.plugin_management.service import (
     inspect_settled_management_capture,
 )
 
+if TYPE_CHECKING:
+    from loushang.harness.package_product._legacy_runtime import (
+        LegacyPluginLifecycleLayout,
+    )
+
+_DESIRED_JOURNAL = "desired-state.jsonl"
 _MANAGEMENT_OPERATIONS = "management-operations.jsonl"
 _INSTANCE_RUNTIME = "instance-runtime.jsonl"
 _RETIREMENT_INTENTS = "retirement-intents.jsonl"
@@ -32,9 +39,9 @@ _RETIREMENT_SETS = "retirement-sets.jsonl"
 LEGACY_DESIRED_CAPTURE_MAX_BYTES = 2 * 1024 * 1024
 LEGACY_MANAGEMENT_CAPTURE_MAX_BYTES = 2 * 1024 * 1024
 
-_SIMPLE_DESIRED_MEMBERS = ("desired-state.jsonl",)
+_SIMPLE_DESIRED_MEMBERS = (_DESIRED_JOURNAL,)
 _SERVICE_DESIRED_MEMBERS = (
-    "desired-state.jsonl",
+    _DESIRED_JOURNAL,
     "desired-state.jsonl.lock",
     _MANAGEMENT_OPERATIONS,
     "management-operations.jsonl.lock",
@@ -58,9 +65,10 @@ _SERVICE_RETIRED_RUNTIME_INSTANCE_MEMBERS = (
     *_RUNTIME_LOCK_MARKERS,
     *_SERVICE_RETIRED_INSTANCE_MEMBERS,
 )
+_PACKAGE_LOCK_MARKER = "package-lock.json.lock"
 _LOCK_HISTORY_MEMBERS = {
     ("package-lock.json",),
-    ("package-lock.json", "package-lock.json.lock"),
+    ("package-lock.json", _PACKAGE_LOCK_MARKER),
 }
 SERVICE_LOCK_MARKERS = (
     ("desired_state", "desired-state.jsonl.lock"),
@@ -108,20 +116,26 @@ def classify_management_members(
     raise error_type(f"{label} management journal shape is unsupported")
 
 
+def read_legacy_desired_journal(
+    read_member: Callable[..., bytes | None], *, bounded: bool = True,
+) -> bytes | None:
+    limit = {"maximum_bytes": LEGACY_DESIRED_CAPTURE_MAX_BYTES} if bounded else {}
+    return read_member(domain="desired_state", member_name=_DESIRED_JOURNAL, **limit)
+
+
 def decode_legacy_desired_evidence(
     raw: bytes,
     *,
-    path: Path,
+    layout: LegacyPluginLifecycleLayout,
     product_id: str,
-    scope_id: str,
-    maximum_bytes: int,
     error_type: type[ValueError],
     label: str,
 ) -> tuple[
     PluginDesiredStateSnapshotV1, str, tuple[PluginDesiredStateJournalTransition, ...]
 ]:
     """Decode complete committed history and check its Installation scope."""
-    if not isinstance(raw, bytes) or len(raw) > maximum_bytes:
+    path, scope_id = layout.desired_state, layout.scope_id
+    if not isinstance(raw, bytes) or len(raw) > LEGACY_DESIRED_CAPTURE_MAX_BYTES:
         raise error_type(f"{label} desired journal exceeds budget")
     reject_duplicate_keys = _unique_json_object_hook(
         lambda: f"{label} desired state has duplicate JSON keys",
@@ -174,12 +188,15 @@ def require_service_lock_markers(
     )
 
 
-@dataclass(frozen=True, slots=True)
-class LegacyManagementCapturePaths:
-    management_operations: Path
-    retirement_intents: Path
-    retirement_sets: Path
-    instance_runtime: Path
+def require_captured_package_lock_marker(
+    read_member: Callable[..., bytes | None], lock_members: tuple[str, ...],
+    *, error_type: type[ValueError], message: str,
+) -> None:
+    if _PACKAGE_LOCK_MARKER in lock_members:
+        require_empty_lock_markers(
+            read_member, (("lock_history", _PACKAGE_LOCK_MARKER),),
+            error_type=error_type, message=message,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,7 +210,7 @@ class _RetirementCapture(RetirementCaptureFields):
 def read_settled_management_history(
     read_member: Callable[..., bytes | None],
     *,
-    paths: LegacyManagementCapturePaths,
+    layout: LegacyPluginLifecycleLayout,
     instance_members: tuple[str, ...],
     desired_snapshot: PluginDesiredStateSnapshotV1,
     desired_transitions: tuple[PluginDesiredStateJournalTransition, ...],
@@ -204,8 +221,16 @@ def read_settled_management_history(
     instance_error: type[ValueError],
     operation_maximum_bytes: int | None = LEGACY_MANAGEMENT_CAPTURE_MAX_BYTES,
     retain_operation_digest: bool = False,
+    lock_changed_message: str | None = None,
 ) -> str | None:
     """Verify old management and retired-runtime history over existing decoders."""
+    if lock_changed_message is not None:
+        require_service_lock_markers(
+            read_member,
+            instance_members,
+            error_type=error_type,
+            message=lock_changed_message,
+        )
     maximum = LEGACY_MANAGEMENT_CAPTURE_MAX_BYTES
     operation_limit = (
         {}
@@ -230,19 +255,11 @@ def read_settled_management_history(
         if intents_raw is None or sets_raw is None:
             raise error_type(missing_messages[1])
         retirements = _RetirementCapture(
-            intents_raw, sets_raw, paths.retirement_intents, paths.retirement_sets
-        )
-    if (
-        not isinstance(operations_raw, bytes)
-        or len(operations_raw) > maximum
-        or not isinstance(paths.management_operations, Path)
-    ):
-        raise operation_error(
-            f"{operation_label} management operation evidence is invalid"
+            intents_raw, sets_raw, layout.retirement_intents, layout.retirement_sets
         )
     digest, _ = inspect_settled_management_capture(
         operations_raw,
-        path=paths.management_operations,
+        path=layout.management_operations,
         desired_transitions=desired_transitions,
         retirements=retirements,
         maximum_bytes=maximum,
@@ -257,17 +274,13 @@ def read_settled_management_history(
         )
         if runtime_raw is None or retirements is None:
             raise error_type(missing_messages[2])
-        if any(
-            not isinstance(raw, bytes) or len(raw) > maximum
-            for raw in (runtime_raw, retirements.intents_raw, retirements.sets_raw)
-        ):
-            raise instance_error("Old Instance capture is invalid")
         inspect_gracefully_retired_instance_capture(
             runtime_raw,
-            runtime_path=paths.instance_runtime,
+            runtime_path=layout.instance_runtime,
             desired_snapshot=desired_snapshot,
             desired_transitions=desired_transitions,
             retirements=retirements,
+            maximum_bytes=maximum,
             error_type=instance_error,
             label="Old Instance",
         )

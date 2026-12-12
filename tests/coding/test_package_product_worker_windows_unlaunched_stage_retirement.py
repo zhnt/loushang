@@ -6,24 +6,24 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
-from loushang.coding.package import (
-    product_worker_windows_unlaunched_stage_retirement as retirement,
-)
 from loushang.coding.package.product_worker_windows_launch_intent import (
     CodingWindowsWorkerLaunchIntentV1,
 )
-from loushang.coding.package.product_worker_windows_recovery_inventory import (
-    CodingWindowsWorkerRecoveryAttemptV1,
-)
-from loushang.coding.package.product_worker_windows_reserved_review import (
-    CodingWindowsWorkerReservedNoEffectReviewV1,
-)
-from loushang.coding.package.product_worker_windows_stage_retirement import (
-    CodingWindowsWorkerStageRetirementReceiptV1,
-    _retirement_attempt_ids_from_names,
+
+from loushang.harness.package_product import (
+    _coding_windows_worker_retirement as retirement,
 )
 from loushang.harness.package_product import _windows_worker_retirement as owner
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    CodingWindowsWorkerRecoveryAttemptV1,
+)
+from loushang.harness.package_product._coding_windows_worker_retirement import (
+    _NORMAL_STAGE_RETIREMENT as _complete_stage_retirement,
+)
+from loushang.harness.package_product._coding_windows_worker_retirement import (
+    CodingWindowsWorkerReservedNoEffectReviewV1,
+    CodingWindowsWorkerStageRetirementReceiptV1,
+)
 
 
 def _history() -> tuple[
@@ -82,7 +82,7 @@ def _history() -> tuple[
 
 def test_unlaunched_retirement_inventory_keeps_partial_publications() -> None:
     attempt_id = "a" * 32
-    assert _retirement_attempt_ids_from_names(
+    assert _complete_stage_retirement.attempt_ids_from_names(
         (
             f"worker-unlaunched-stage-retire-{attempt_id}.json.stage",
             f"worker-unlaunched-stage-root-delete-{attempt_id}.json",
@@ -95,22 +95,19 @@ def test_completed_unlaunched_retirement_requires_exact_history(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     intent, review, receipt, attempt = _history()
-    monkeypatch.setattr(type(retirement._records), "read_start", lambda *_: review)
-    monkeypatch.setattr(type(retirement._records), "read_receipt", lambda *_: receipt)
+    monkeypatch.setattr(type(retirement._UNLAUNCHED_STAGE.records), "read_start", lambda *_: review)
+    monkeypatch.setattr(type(retirement._UNLAUNCHED_STAGE.records), "read_receipt", lambda *_: receipt)
     monkeypatch.setattr(
-        type(retirement._records), "read_root_intent", lambda *_: receipt
+        type(retirement._UNLAUNCHED_STAGE.records), "read_root_intent", lambda *_: receipt
+    )
+    operations = retirement._UNLAUNCHED_STAGE
+    monkeypatch.setattr(
+        type(operations.reviews.histories.intent_records), "read_under_guard", lambda *_: intent
     )
     monkeypatch.setattr(
-        retirement,
-        "_require_completed_unlaunched_retirement_under_gc_guard",
-        replace(
-            retirement._operations, read_intent=lambda *_: intent
-        ).require_completed,
+        type(retirement._UNLAUNCHED_STAGE), "other_artifact", lambda *_: False
     )
-    monkeypatch.setattr(
-        type(retirement._operations), "other_artifact", lambda *_: False
-    )
-    retirement._require_completed_unlaunched_retirement_under_gc_guard(
+    operations.require_completed(
         None,
         attempt,  # type: ignore[arg-type]
     )
@@ -123,13 +120,13 @@ def test_completed_unlaunched_retirement_requires_exact_history(
         {"payload_directory_identity": intent.stage_identity},
     ):
         with pytest.raises(retirement.CodingWindowsWorkerUnlaunchedRetirementError):
-            retirement._require_completed_unlaunched_retirement_under_gc_guard(
+            operations.require_completed(
                 None,
                 replace(attempt, **changed),  # type: ignore[arg-type]
             )
-    monkeypatch.setattr(type(retirement._records), "read_root_intent", lambda *_: None)
+    monkeypatch.setattr(type(retirement._UNLAUNCHED_STAGE.records), "read_root_intent", lambda *_: None)
     with pytest.raises(retirement.CodingWindowsWorkerUnlaunchedRetirementError):
-        retirement._require_completed_unlaunched_retirement_under_gc_guard(
+        operations.require_completed(
             None,
             attempt,  # type: ignore[arg-type]
         )
@@ -146,7 +143,7 @@ def test_unlaunched_retirement_replays_after_root_deletion(
         state_root=tmp_path,
         assert_root_gc_authority_current=lambda: rechecks.append(True),
     )
-    records = retirement._records
+    records = retirement._UNLAUNCHED_STAGE.records
     start_path = records.start_path(product, review.attempt_id)
     intent_path = records.root_intent_path(product, review.attempt_id)
     receipt_path = records.receipt_path(product, review.attempt_id)
@@ -157,12 +154,28 @@ def test_unlaunched_retirement_replays_after_root_deletion(
         retained[path] = raw
         writes.append(path)
 
+    def read(
+        path: Path, *, maximum_bytes: int, allow_unpublished_stage: bool
+    ) -> bytes | None:
+        assert allow_unpublished_stage
+        raw = retained.get(path)
+        assert raw is None or len(raw) <= maximum_bytes
+        return raw
+
+    intents = retirement._UNLAUNCHED_STAGE.reviews.histories.intent_records
+    monkeypatch.setattr(type(intents), "read_under_guard", lambda *_: intent)
     operations = replace(
-        retirement._operations,
-        records=replace(records, read_bytes=lambda path, _limit: retained.get(path)),
-        io=SimpleNamespace(write_private_receipt=publish),
-        inspect_inventory=lambda _product: (attempt,),
-        read_intent=lambda *_: intent,
+        retirement._UNLAUNCHED_STAGE,
+        records=replace(
+            records, io=SimpleNamespace(read_private_receipt=read, write_private_receipt=publish)
+        ),
+        reviews=replace(
+            retirement._UNLAUNCHED_STAGE.reviews,
+            histories=SimpleNamespace(
+                inspect_inventory_under_guard=lambda _product: (attempt,),
+                intent_records=intents,
+            ),
+        ),
         entry_product_id=None,
     )
     monkeypatch.setattr(
@@ -180,9 +193,8 @@ def test_unlaunched_retirement_replays_after_root_deletion(
     assert removals == [True]
     assert rechecks == [True]
 
+    monkeypatch.setattr(type(intents), "read_under_guard", lambda *_: None)
     with pytest.raises(
         retirement.CodingWindowsWorkerUnlaunchedRetirementError, match="_intent_changed"
     ):
-        replace(operations, read_intent=lambda *_: None).retire(
-            product, expected_review=review
-        )
+        operations.retire(product, expected_review=review)

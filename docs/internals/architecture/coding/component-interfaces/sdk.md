@@ -64,8 +64,9 @@
 - 旧 `--extension`、`--skill`、`--prompt-template`、`--theme` 及对应 `--no-*`
   开关已从 Coding grammar 删除；CLI 会在创建 runtime 前返回
   `coding_legacy_resource_input_removed` 和 native root / verified Plugin 迁移指引
-- `register_coding_builtin_tools` 不再属于顶层稳定 SDK；Catalog-owned Coding
-  session 拒绝通过 `tool_registry` 或 `tools` 注入保留的 base Tool 名称
+- Catalog 管理 Coding Session 的 base Tool。通过 `tool_registry` 或 `tools`
+  注入保留的 base Tool 名称会被拒绝。独立工具注册表可直接调用 Harness 的
+  `WorkspaceToolRegistry.register_profile`，配合 Coding 的工作区工具 Profile。
 - `create_agent_session_result(...)` 提供 Python 风格的结构化创建结果，暴露创建期 session、resource bundle、diagnostics、cwd audit snapshot
 - `create_agent_session_services(...)` 对齐 `reference CLI` 的 cwd-bound service creation，暴露 settings/resource/diagnostics 服务包
 - `create_agent_session_services(...)` 会加载 extension registry、暴露 `extension_runner`、应用 `extension_flag_values`，并把未知 flag / string flag 缺值收敛为创建期 diagnostics

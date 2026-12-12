@@ -5,6 +5,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+from loushang.harness.capabilities.contracts import (
+    CapabilityDefinition,
+    CapabilityRequirement,
+)
 from loushang.harness.capabilities.providers import (
     CapabilityBundleProvider,
     _capability_bundle_provider_to_dict,
@@ -40,6 +44,22 @@ from loushang.harness.resources.plugins.symbol_reference import (
 
 CAPABILITY_PROVIDER_PAYLOAD_VERSION = 2
 PLUGIN_PROVIDER_SELECTION_RULE = "Plugin declaration candidate"
+
+
+def describe_plugin_capability_provider(
+    definition: CapabilityDefinition,
+    *,
+    plugin_id: str,
+    requirements: tuple[CapabilityRequirement, ...],
+    required_authorities: frozenset[str],
+    implementation_version: int = 1,
+) -> CapabilityBundleProvider:
+    """Describe a provider whose ID is the declaring Plugin's ID."""
+    return CapabilityBundleProvider.for_definition(
+        definition, provider_id=plugin_id, implementation_version=implementation_version,
+        requirements=requirements, required_authorities=required_authorities,
+        source_id=f"plugin:{plugin_id}", selection_rule=PLUGIN_PROVIDER_SELECTION_RULE,
+    )
 
 
 @dataclass(frozen=True, slots=True)

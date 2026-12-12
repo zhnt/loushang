@@ -14,7 +14,6 @@ from loushang.harness.capabilities.composition_runtime import (
     resource_capability_profile,
     standard_capability_composition_implementations,
 )
-from loushang.harness.capabilities.contracts import CapabilityContractRange
 from loushang.harness.capabilities.packs import (
     CapabilityPack,
     CapabilityPackComposition,
@@ -37,6 +36,7 @@ from loushang.harness.capabilities.resources_contracts import (
     RESOURCES_CAPABILITY_DEFINITION_V2,
     RESOURCES_CAPABILITY_DEFINITION_V3,
     RESOURCES_CAPABILITY_DEFINITION_V4,
+    RESOURCES_CAPABILITY_DEFINITION_V5,
     SKILL_ACTIVATION_FACET,
     TOOL_PACKS_FACET,
 )
@@ -195,6 +195,16 @@ class _ResourceCatalogFacetV4:
         )
 
 
+@dataclass(frozen=True)
+class _ResourceCatalogFacetV5:
+    _owner: _StagedResources = field(repr=False, compare=False)
+
+    def capture(self) -> _CapturedResourceCatalogView:
+        return _capture_resource_catalog(
+            self._owner, include_skills=True, include_status=True, allow_discovery=True
+        )
+
+
 @dataclass(frozen=True, slots=True, weakref_slot=True)
 class _CapturedResourceCatalogView:
     _generation: ResourceCatalogGenerationCapture = field(repr=False, compare=False)
@@ -219,6 +229,7 @@ def _capture_resource_catalog(
     *,
     include_skills: bool,
     include_status: bool = False,
+    allow_discovery: bool = False,
 ) -> _CapturedResourceCatalogView:
     generation = owner.candidate.capture_resource_catalog_generation()
     snapshot = generation.snapshot
@@ -226,11 +237,14 @@ def _capture_resource_catalog(
     status = generation.skill_status_projection
     if not isinstance(snapshot, ResourceCatalogSnapshot):
         raise TypeError("Resource Catalog generation snapshot is invalid")
+    if snapshot.catalog_contract_version != 2 and not allow_discovery:
+        raise ValueError("Skill discovery selection requires Resources v5")
     if include_skills:
         if not isinstance(projection, ResourceCatalogProjection):
             raise TypeError("Resource Catalog generation projection is invalid")
         skill_consumer = generation._construct_skill_catalog_consumer(
             include_status=include_status,
+            allow_discovery=allow_discovery,
         )
         if not isinstance(skill_consumer, SkillCatalogConsumer):
             raise TypeError("Resource owner returned an invalid Skill consumer")
@@ -281,6 +295,7 @@ def resources_capability_provider_binding(
     staged_candidate: StagedResourceCompositionCandidate | None = None,
     enable_skill_catalog_v3: bool = False,
     enable_skill_catalog_v4: bool = False,
+    enable_skill_catalog_v5: bool = False,
 ) -> CapabilityBundleProviderBinding:
     """Map private Profile selections into one graph-owned Bundle Provider.
 
@@ -294,7 +309,12 @@ def resources_capability_provider_binding(
         raise TypeError("Skill Catalog v3 opt-in must be a bool")
     if not isinstance(enable_skill_catalog_v4, bool):
         raise TypeError("Skill Catalog v4 opt-in must be a bool")
-    if enable_skill_catalog_v3 and enable_skill_catalog_v4:
+    if not isinstance(enable_skill_catalog_v5, bool):
+        raise TypeError("Skill Catalog v5 opt-in must be a bool")
+    if (
+        sum((enable_skill_catalog_v3, enable_skill_catalog_v4, enable_skill_catalog_v5))
+        > 1
+    ):
         raise ValueError("Skill Catalog contract opt-ins are mutually exclusive")
     focused_profile = resource_capability_profile(profile)
     if staged_candidate is not None:
@@ -309,15 +329,17 @@ def resources_capability_provider_binding(
         else staged_candidate.resource_owner_generation_binding_fingerprint
     )
     has_prepared_generation = prepared_generation_fingerprint is not None
-    if (enable_skill_catalog_v3 or enable_skill_catalog_v4) and not (
-        has_prepared_generation
-    ):
-        version = 4 if enable_skill_catalog_v4 else 3
+    if (
+        enable_skill_catalog_v3 or enable_skill_catalog_v4 or enable_skill_catalog_v5
+    ) and not (has_prepared_generation):
+        version = 5 if enable_skill_catalog_v5 else 4 if enable_skill_catalog_v4 else 3
         raise ValueError(
             f"Skill Catalog v{version} requires a prepared owner generation"
         )
     definition = (
-        RESOURCES_CAPABILITY_DEFINITION_V4
+        RESOURCES_CAPABILITY_DEFINITION_V5
+        if enable_skill_catalog_v5
+        else RESOURCES_CAPABILITY_DEFINITION_V4
         if enable_skill_catalog_v4
         else RESOURCES_CAPABILITY_DEFINITION_V3
         if enable_skill_catalog_v3
@@ -334,36 +356,10 @@ def resources_capability_provider_binding(
         )
         if implementation.slot in RESOURCE_CAPABILITY_SLOT_KEYS
     )
-    provider = CapabilityBundleProvider(
-        capability_id=(
-            RESOURCES_CAPABILITY_DEFINITION_V4.capability_id
-            if enable_skill_catalog_v4
-            else RESOURCES_CAPABILITY_DEFINITION_V3.capability_id
-            if enable_skill_catalog_v3
-            else RESOURCES_CAPABILITY_DEFINITION_V2.capability_id
-            if has_prepared_generation
-            else RESOURCES_CAPABILITY_DEFINITION.capability_id
-        ),
+    provider = CapabilityBundleProvider.for_definition(
+        definition,
         provider_id=provider_id,
         implementation_version=provider_version,
-        compatible_contract=CapabilityContractRange.exact(
-            RESOURCES_CAPABILITY_DEFINITION_V4.contract_version
-            if enable_skill_catalog_v4
-            else RESOURCES_CAPABILITY_DEFINITION_V3.contract_version
-            if enable_skill_catalog_v3
-            else RESOURCES_CAPABILITY_DEFINITION_V2.contract_version
-            if has_prepared_generation
-            else RESOURCES_CAPABILITY_DEFINITION.contract_version
-        ),
-        facets=(
-            RESOURCES_CAPABILITY_DEFINITION_V4.facets
-            if enable_skill_catalog_v4
-            else RESOURCES_CAPABILITY_DEFINITION_V3.facets
-            if enable_skill_catalog_v3
-            else RESOURCES_CAPABILITY_DEFINITION_V2.facets
-            if has_prepared_generation
-            else RESOURCES_CAPABILITY_DEFINITION.facets
-        ),
         source_id=source_id,
         selection_rule="Product resource mechanism selections",
     )
@@ -384,7 +380,11 @@ def resources_capability_provider_binding(
                 raise RuntimeError(
                     "Staged Resource owner generation changed after Provider binding"
                 )
-            if enable_skill_catalog_v3 or enable_skill_catalog_v4:
+            if (
+                enable_skill_catalog_v3
+                or enable_skill_catalog_v4
+                or enable_skill_catalog_v5
+            ):
                 bootstrap_handles = staged_candidate._root_owned_handles()
                 catalog_snapshot = bootstrap_handles.resource_catalog_snapshot
                 catalog_projection = bootstrap_handles.resource_catalog_projection
@@ -397,8 +397,11 @@ def resources_capability_provider_binding(
                 skill_projection = build_effective_skill_catalog_projection(
                     snapshot=catalog_snapshot,
                     projection=catalog_projection,
+                    discovery_evidence=catalog_projection.discovery_evidence
+                    if enable_skill_catalog_v5
+                    else None,
                 )
-                if enable_skill_catalog_v4:
+                if enable_skill_catalog_v4 or enable_skill_catalog_v5:
                     status_value = bootstrap_handles._resource_skill_status_projection
                     if not isinstance(status_value, SkillCatalogStatusProjection):
                         raise TypeError(
@@ -445,20 +448,19 @@ def resources_capability_provider_binding(
                     raise RuntimeError(
                         "Resource Catalog v2 requires a staged owner generation"
                     )
-                if enable_skill_catalog_v4:
-                    if (
-                        skill_projection is None
-                        or skill_status_projection is None
-                    ):
+                if enable_skill_catalog_v4 or enable_skill_catalog_v5:
+                    if skill_projection is None or skill_status_projection is None:
                         raise RuntimeError(
                             "Skill Catalog v4 projections are unavailable"
                         )
-                    catalog_facet: object = _ResourceCatalogFacetV4(owner)
+                    catalog_facet: object = (
+                        _ResourceCatalogFacetV5(owner)
+                        if enable_skill_catalog_v5
+                        else _ResourceCatalogFacetV4(owner)
+                    )
                 elif enable_skill_catalog_v3:
                     if skill_projection is None:
-                        raise RuntimeError(
-                            "Skill Catalog v3 projection is unavailable"
-                        )
+                        raise RuntimeError("Skill Catalog v3 projection is unavailable")
                     catalog_facet = _ResourceCatalogFacetV3(owner)
                 else:
                     catalog_facet = _ResourceCatalogFacetV2(owner)

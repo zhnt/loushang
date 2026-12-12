@@ -12,7 +12,13 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
 
-from ._snapshot import CODING_WORKER_HISTORY_STREAM_STEMS, _SnapshotMethods
+from ..contracts import WorkerOperationError
+from ._base_codec import retain_history_value_identity
+from ._snapshot import (
+    CODING_WORKER_HISTORY_STREAM_STEMS,
+    CodingWorkerHistoryStreamSnapshotV1,
+    _SnapshotMethods,
+)
 
 _ATTEMPT = re.compile(r"[0-9a-f]{32}\Z")
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
@@ -292,3 +298,26 @@ def checkpoint_chain_matches(
         != ("" if ordinal == 1 else checkpoints[ordinal - 2].record_digest)
         for ordinal, item in enumerate(checkpoints, 1)
     )
+
+
+class CodingWorkerHistoryCheckpointError(WorkerOperationError):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class CodingWorkerHistoryCheckpointV1(_CheckpointMethods):
+    stream_snapshots: tuple[CodingWorkerHistoryStreamSnapshotV1, ...]
+
+    _snapshot_type = CodingWorkerHistoryStreamSnapshotV1
+
+    @staticmethod
+    def _valid_backup_topology_revision(value: str) -> bool:
+        return value.startswith("coding-product-backup-types:")
+
+
+retain_history_value_identity(
+    __name__,
+    "product_worker_history_checkpoint",
+    CodingWorkerHistoryCheckpointError,
+    CodingWorkerHistoryCheckpointV1,
+)

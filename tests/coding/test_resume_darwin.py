@@ -12,8 +12,11 @@ from loushang.coding.composition.bootstrap import (
     create_agent_session_runtime,
     create_services,
 )
-from loushang.coding.composition.provenance import startup_composition_record
+from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.harness.config.agent import ControlConfig, SettingsManager
+from loushang.harness.session.composition_evidence import (
+    CODING_COMPOSITION_STARTUP_EVIDENCE,
+)
 from loushang.harness.transcript import load_agent_transcript_file
 
 
@@ -36,7 +39,7 @@ def test_darwin_resume_uses_current_resources_without_rewriting_history(
     workspace.mkdir()
     agents = workspace / "AGENTS.md"
     agents.write_text("Initial workspace instructions.\n", encoding="utf-8")
-    skill = workspace / "skills" / "review" / "SKILL.md"
+    skill = workspace / ".agents" / "skills" / "review" / "SKILL.md"
     skill.parent.mkdir(parents=True)
     skill.write_text(
         "---\nname: review\ndescription: Review code\n---\nReview carefully.\n",
@@ -61,8 +64,9 @@ def test_darwin_resume_uses_current_resources_without_rewriting_history(
             assert session_file is not None
             session_id = original.session_id
             header = original.session_manager.header
-            historical_receipt = startup_composition_record(
-                original.session_manager.get_entries()
+            historical_receipt = CODING_COMPOSITION_STARTUP_EVIDENCE.read_current_receipt(
+                original.session_manager.get_entries(),
+                resolve=resolve_coding_composition_set,
             )
             assert historical_receipt is not None
         finally:
@@ -83,7 +87,7 @@ def test_darwin_resume_uses_current_resources_without_rewriting_history(
         try:
             resumed = await resumed_runtime.restore_session(session_file)
             assert resumed.session_id == session_id
-            current_receipt = resumed._build_current_coding_composition_receipt()
+            current_receipt = resumed._build_resume_composition_receipt()
             assert (
                 current_receipt["catalogSelectionFingerprint"]
                 != historical_receipt["catalogSelectionFingerprint"]

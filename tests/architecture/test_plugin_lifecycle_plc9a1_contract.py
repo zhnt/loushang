@@ -16,9 +16,8 @@ CLI_BINDING = Path("src/loushang/harness/cli/plugin_management.py")
 CLI_LISTING = Path("src/loushang/harness/cli/plugin_listing.py")
 CLI_TOGGLES = Path("src/loushang/harness/cli/resource_toggles.py")
 CLI_PROFILE = Path("src/loushang/harness/cli/profile.py")
-CODING_BINDING = Path("src/loushang/coding/plugin_manager/binding.py")
-CODING_COMPATIBILITY = Path("src/loushang/coding/plugin_manager/enablement_compatibility.py")
-CODING_BOOTSTRAP = Path('src/loushang/coding/composition/bootstrap.py')
+CODING_BINDING = Path("src/loushang/harness/cli/_coding_plugin_management.py")
+CODING_COMPATIBILITY = Path("src/loushang/harness/package_product/_coding_plugin_enablement.py")
 CODING_CONTINUITY = Path('src/loushang/coding/composition/continuity.py')
 INSTALLED_CONTINUITY = Path(
     "src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py"
@@ -32,7 +31,7 @@ DESIRED_LEDGER = Path("src/loushang/harness/plugin_management/ledger.py")
 ENABLEMENT_MIGRATION = Path(
     "src/loushang/harness/plugin_management/enablement_migration.py"
 )
-CODING_LIFECYCLE = Path("src/loushang/coding/plugin_manager/lifecycle.py")
+CODING_LIFECYCLE = Path("src/loushang/harness/session/plugin_lifecycle/_coding_lifecycle.py")
 ENABLEMENT_CAPTURE = Path(
     "src/loushang/harness/plugin_management/_enablement_capture.py"
 )
@@ -68,10 +67,10 @@ def test_plc9a1_contract_and_new_owner_sites_are_indexed() -> None:
         "enablement_migration.py::PluginEnablementCompatibilityProjector" in inventory
     )
     assert (
-        "plugin_manager/enablement_compatibility.py::"
+        "package_product/_coding_plugin_enablement.py::"
         "CodingPluginEnablementCompatibilityWriter" in inventory
     )
-    assert "build_coding_plugin_management_cli_binding" in inventory
+    assert "WorkspacePluginManagementCli.bind" in inventory
     assert "bootstrap.py::_create_agent_session" in inventory
     assert "composition/continuity.py::bind_coding_configured_continuity" in inventory
 
@@ -208,10 +207,10 @@ def test_plc9a1_coding_transport_adapter_does_not_construct_owner_stores() -> No
         assert forbidden not in adapter
     assert "build_coding_plugin_management_application(" in adapter
     assert "bind_coding_plugin_enablement_compatibility(" in adapter
-    assert "class CodingPluginEnablementCompatibilityWriter:" in compatibility
+    assert "class CodingPluginEnablementCompatibilityWriter(" in compatibility
     projection = _source(CODING_COMPATIBILITY)
-    assert "def reconcile(self) -> None:" in projection
-    assert "with _capture_existing_plugin_enablement_state(" in projection
+    assert "def reconcile(self) -> None:" in capture
+    assert "_capture_existing_plugin_enablement_state" in projection
     assert "journal_file_lock_at(" in capture
     assert "_read_private_state_file(" in capture
     assert "_capture_existing_plugin_enablement_state_portable(" in capture
@@ -240,7 +239,7 @@ def test_plc9a1_coding_transport_adapter_does_not_construct_owner_stores() -> No
     assert "bind_plugin_enablement_legacy_mutation_guard" in registry
     assert "bind(self, self._assert_legacy_mutation_allowed)" in registry
     assert "authority_id" not in compatibility
-    assert "LegacyPluginCompatibilityProjectionV1(" in projection
+    assert "LegacyPluginCompatibilityProjectionV1(" in registry
     assert "self._legacy_plugin_guard_authority" in settings
     assert "if self._legacy_plugin_guard_authority is not authority" in settings
     assert "_CodingPluginEnablementCompatibilityRegistry" in compatibility
@@ -259,7 +258,7 @@ def test_plc9a1_coding_transport_adapter_does_not_construct_owner_stores() -> No
     assert "_authority=self._engine_authority" in config_runtime
     assert 'lock_suffix=".config.lock"' in config_file_transaction
     assert "def build_coding_plugin_management_application(" in lifecycle
-    assert "def project_coding_plugin_enablement_compatibility(" in lifecycle
+    assert "def project_coding_plugin_enablement_compatibility(" in compatibility
     assert "not _has_trailing_newline(raw)" in journal
 
 
@@ -278,24 +277,40 @@ def test_plc9a1_documents_and_tests_the_compatibility_floor() -> None:
 
 def test_plc9a1_all_durable_coding_callers_bind_the_fence() -> None:
     binding = _source(CODING_BINDING)
-    bootstrap = _source(CODING_BOOTSTRAP)
+    bootstrap = _source(Path("src/loushang/harness/session/bootstrap_construction.py"))
     continuity = _source(CODING_CONTINUITY)
+    lifetime = _source(Path("src/loushang/harness/continuity/_binding_lifetime.py"))
 
     assert "bind_coding_plugin_enablement_compatibility(" in binding
-    assert "resolve_coding_plugin_lifecycle_state_layout(" in bootstrap
+    assert "self.session_manager, resolve=resolve_coding_plugin_lifecycle_state_layout" in bootstrap
+    assert "self._plugin_lifecycle_layout(), self.services.settings_manager" in bootstrap
     assert "bind_coding_plugin_enablement_compatibility(" in bootstrap
-    assert "hold_installed_continuity_runtime(" in continuity
+    assert "self._plugin_lifecycle_layout(), product_runtime, session_id=self.session_id" in bootstrap
+    assert "bind_coding_configured_continuity = _CONFIGURED_CONTINUITY.bind" in continuity
+    assert "retry_coding_continuity_bootstrap = _CONFIGURED_CONTINUITY.retry" in continuity
+    assert "hold_installed_continuity_runtime(" not in continuity
     installed = _source(INSTALLED_CONTINUITY)
-    assert "resolve_installed_continuity_sources(" in installed
-    assert continuity.count("bind_coding_plugin_enablement_compatibility(") == 1
-    assert continuity.count("compatibility.reconcile()") == 1
-    assert "compatibility.reconcile if compatibility is not None else None" in continuity
+    startup = installed.split("async def bind_installed_continuity(", 1)[1].split(
+        "def _close_runtime_after_failure(", 1
+    )[0]
+    assert startup.index("resolve_installed_continuity_sources(") < startup.index(
+        "await inputs.bind_generation("
+    ) < startup.index("record_ready(")
+    assert "_close_runtime_after_failure(runtime, error, inputs.cleanup_note)" in startup
+    assert "startup=_MANAGEMENT_STARTUP" in installed
+    assert installed.count("bind_coding_plugin_enablement_compatibility(") == 1
+    assert installed.count("writer.reconcile()") == 1
+    assert "writer.reconcile if writer is not None else None" in startup
     assert installed.count("reconcile_compatibility()") == 2
     # PLC9B reads an existing composition early to hold the startup lease;
     # compatibility still reconciles before any cached composition can return.
-    assert continuity.index(
-        "compatibility.reconcile()"
-    ) < continuity.index("if existing is not None:")
+    configured = installed.split("class ConfiguredContinuityStartup:", 1)[1].split(
+        "    async def retry(", 1
+    )[0]
+    assert "await bind_installed_continuity(" in configured
+    assert configured.index("_prepare_legacy_continuity_startup(") < configured.index(
+        "if existing is not None or not sources:"
+    )
     compatibility = _source(CODING_COMPATIBILITY)
     registry = SETTINGS_MANAGER.with_name("_legacy_compatibility.py")
     assert "coding_plugin_compatibility_fence_unavailable" in compatibility or (
@@ -303,8 +318,9 @@ def test_plc9a1_all_durable_coding_callers_bind_the_fence() -> None:
         and registry.exists()
         and 'f"{error_prefix}_fence_unavailable"' in _source(registry)
     )
-    assert "_LAST_READY_STATUS_ATTRIBUTE" in continuity
-    assert "_restore_ready_status(runtime, diagnostics_service)" in continuity
+    status = _source(Path("src/loushang/harness/session/_coding_continuity_lifetime.py"))
+    assert "_LAST_READY_STATUS_ATTRIBUTE" in status
+    assert "_restore_ready_status(runtime, diagnostics)" in lifetime
 
 
 def test_plc9a1_preserves_source_aliases_and_package_command_boundary() -> None:

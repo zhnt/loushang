@@ -10,20 +10,17 @@ from unittest.mock import patch
 
 import pytest
 
-from loushang.coding.package.pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
-)
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
+    _SOURCE_CATALOGS,
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
-    admit_coding_external_dependency_wheel,
-    admit_coding_external_worker_wheel,
     open_coding_fenced_product_application_owner,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.foundation.platform_paths import resolve_platform_paths
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
@@ -78,13 +75,14 @@ def test_offline_gc_command_prepares_exact_candidate_and_replays_result(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
         namespace_id="d" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -275,20 +273,21 @@ def test_installed_gc_command_repairs_real_product_dependency_debt(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
         namespace_id="e" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+        windows_candidate=False,
     )
     source = tmp_path / "reviewworker-2-py3-none-manylinux_2_17_x86_64.whl"
     source.write_bytes(_worker_wheel(shape="dependency", version="2"))
     dependency = tmp_path / "dependency-1-py3-none-any.whl"
     dependency.write_bytes(_dependency_library_wheel())
-    admit_coding_external_worker_wheel(
-        lifecycle,
+    _SOURCE_CATALOGS.capture_worker(
+        lifecycle=lifecycle,
         source=source,
         admission=PackageProductLocalWorkerAdmissionV1(
             contribution_id="query-provider",
@@ -296,7 +295,9 @@ def test_installed_gc_command_repairs_real_product_dependency_debt(
             native_platform="linux-x86_64",
         ),
     )
-    admit_coding_external_dependency_wheel(lifecycle, source=dependency)
+    _SOURCE_CATALOGS.capture_inert_posix(
+        dependency, lifecycle, catalog=_SOURCE_CATALOGS.dependency.for_roots,
+    )
 
     owner = open_coding_fenced_product_application_owner(
         lifecycle,

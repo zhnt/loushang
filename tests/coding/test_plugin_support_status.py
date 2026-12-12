@@ -1,24 +1,27 @@
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 
 import pytest
 
-from loushang.coding.plugin_manager.operation_guidance import (
-    project_coding_plugin_operation_guidance,
+from loushang.coding.plugin_manager.explanation import (
+    CodingPluginOperationExplanationQuery,
 )
 from loushang.coding.plugin_manager.read_sdk import (
     CodingPluginManagementReadClientV1,
+    CodingPluginManagementReadSdkError,
 )
 from loushang.coding.plugin_manager.support_status import (
     project_coding_plugin_support_status,
 )
-from loushang.coding.ui.product_binding import (
-    _format_coding_plugin_operation_explanation,
-    _format_coding_plugin_support_status,
-)
+from loushang.harness.cli.plugin_explanation import render_plugin_operation_explanation
+from loushang.harness.cli.plugin_preview import render_plugin_support_status
 from loushang.harness.plugin_management.current_preview import (
     plugin_package_revision_fingerprint,
+)
+from loushang.harness.plugin_management.operation_explanation import (
+    project_plugin_operation_guidance,
 )
 from loushang.harness.plugin_management.records import PluginPackageRevisionRefV1
 
@@ -89,7 +92,7 @@ def test_support_status_refuses_to_promote_stale_or_blocked_preview() -> None:
     assert installation["productSelection"] == "blocked"
     assert installation["reasonCodes"] == ["duplicate_owner_contribution_identity"]
     assert "reasons=duplicate_owner_contribution_identity" in (
-        _format_coding_plugin_support_status(blocked)
+        render_plugin_support_status(blocked)
     )
 
 
@@ -261,7 +264,7 @@ def test_support_status_preserves_pending_operation_actor_across_surfaces() -> N
             "repairCommand": "/plugins repair a1:tui:8",
         },
     ]
-    rendered = _format_coding_plugin_support_status(status)
+    rendered = render_plugin_support_status(status)
     assert "pending a1_desired a1:cli:7 (actor=coding:cli)" in rendered
     assert "repair: loushang --repair-plugin-desired-operation a1:cli:7" in rendered
     assert "pending a1_desired a1:tui:8 (actor=coding:tui)" in rendered
@@ -294,7 +297,6 @@ def test_catalog_name_or_content_summary_cannot_claim_package_selection() -> Non
     ],
 )
 def test_read_sdk_rechecks_non_desired_owner_revisions(
-    monkeypatch: pytest.MonkeyPatch,
     owner_revisions: tuple[str, str, str],
     expected_gap: str,
 ) -> None:
@@ -305,6 +307,10 @@ def test_read_sdk_rechecks_non_desired_owner_revisions(
 
     class FakeRead:
         workspace = Path("/inert")
+        _project_support_status = staticmethod(project_coding_plugin_support_status)
+
+        def _require_read_scope(self) -> None:
+            pass
 
         def management_snapshot(self, **_kwargs: object) -> dict[str, object]:
             return management
@@ -312,17 +318,13 @@ def test_read_sdk_rechecks_non_desired_owner_revisions(
         def preview_current(self, **_kwargs: object) -> dict[str, object]:
             return preview
 
-        def _assert_workspace_identity(self) -> None:
-            pass
+        def bind_preview(self):
+            return FakeOwner()
 
     class FakeOwner:
         def owner_revisions(self) -> tuple[str, str, str]:
             return owner_revisions
 
-    monkeypatch.setattr(
-        "loushang.coding.plugin_manager.read_sdk.bind_coding_current_preview_query",
-        lambda *_args, **_kwargs: FakeOwner(),
-    )
     status = CodingPluginManagementReadClientV1.support_status(
         FakeRead(), correlation_id="test:drift"
     )
@@ -331,8 +333,9 @@ def test_read_sdk_rechecks_non_desired_owner_revisions(
     assert status["installations"][0]["productSelection"] == "stale_evidence"
 
 
+@pytest.mark.parametrize("workspace_changed", (False, True))
 def test_read_sdk_detects_management_operation_drift_without_desired_change(
-    monkeypatch: pytest.MonkeyPatch,
+    workspace_changed: bool,
 ) -> None:
     management, preview = _owner_documents()
     before = {**management, "ownerRevisions": {"desiredState": 2, "operations": 3}}
@@ -340,7 +343,15 @@ def test_read_sdk_detects_management_operation_drift_without_desired_change(
 
     class FakeRead:
         workspace = Path("/inert")
+        _project_support_status = staticmethod(project_coding_plugin_support_status)
         calls = 0
+        scope_changed = False
+
+        def _require_read_scope(self) -> None:
+            if self.scope_changed:
+                raise CodingPluginManagementReadSdkError(
+                    "Coding management workspace changed", code="coding_management_workspace_changed",
+                )
 
         def management_snapshot(self, **_kwargs: object) -> dict[str, object]:
             self.calls += 1
@@ -349,25 +360,38 @@ def test_read_sdk_detects_management_operation_drift_without_desired_change(
         def preview_current(self, **_kwargs: object) -> dict[str, object]:
             return preview
 
-        def _assert_workspace_identity(self) -> None:
-            pass
+        def bind_preview(self):
+            return FakeOwner(self)
 
     class FakeOwner:
+        def __init__(self, reader: FakeRead) -> None:
+            self.reader = reader
+
         def owner_revisions(self) -> tuple[str, str, str]:
+            self.reader.scope_changed = workspace_changed
             return ("policy:old", "authority:old", "settings:old")
 
-    monkeypatch.setattr(
-        "loushang.coding.plugin_manager.read_sdk.bind_coding_current_preview_query",
-        lambda *_args, **_kwargs: FakeOwner(),
-    )
+    reader = FakeRead()
+    if workspace_changed:
+        with pytest.raises(CodingPluginManagementReadSdkError) as error:
+            CodingPluginManagementReadClientV1.support_status(
+                reader, correlation_id="test:management-drift",
+            )
+        assert error.value.code == "coding_management_workspace_changed"
+        return
+
     status = CodingPluginManagementReadClientV1.support_status(
-        FakeRead(), correlation_id="test:management-drift"
+        reader, correlation_id="test:management-drift"
     )
     assert status["snapshotStatus"] == "stale_evidence"
     assert "management_owner_drift" in status["evidenceGaps"]
 
 
 def test_explanation_repair_is_bound_to_a1_actor_and_status() -> None:
+    project_guidance = partial(
+        project_plugin_operation_guidance,
+        repair_command=CodingPluginOperationExplanationQuery._repair_command,
+    )
     document: dict[str, object] = {
         "operationId": "test:pending",
         "operationKind": "a1_desired",
@@ -389,25 +413,25 @@ def test_explanation_repair_is_bound_to_a1_actor_and_status() -> None:
         "joinStatus": "management_only",
         "evidenceGaps": [],
     }
-    cli = project_coding_plugin_operation_guidance(document)
+    cli = project_guidance(document)
     assert cli["repairCommand"] == (
         "loushang --repair-plugin-desired-operation test:pending"
     )
     assert "Repair: loushang --repair-plugin-desired-operation test:pending" in (
-        _format_coding_plugin_operation_explanation(
+        render_plugin_operation_explanation(
             cli, operation_id="test:pending"
         )
     )
-    tui = project_coding_plugin_operation_guidance(
+    tui = project_guidance(
         {**document, "managementActorId": "coding:tui"}
     )
     assert tui["repairCommand"] == "/plugins repair test:pending"
-    completed = project_coding_plugin_operation_guidance(
+    completed = project_guidance(
         {**document, "managementDisposition": "succeeded"}
     )
     assert completed["repairCommand"] is None
 
-    a2 = project_coding_plugin_operation_guidance(
+    a2 = project_guidance(
         {
             **document,
             "operationKind": "a2_package",
@@ -426,11 +450,11 @@ def test_explanation_repair_is_bound_to_a1_actor_and_status() -> None:
     assert a2["repairCommand"] == (
         "loushang-package-repair repair-handoff test:pending"
     )
-    conflict = project_coding_plugin_operation_guidance(
+    conflict = project_guidance(
         {**a2, "joinStatus": "identity_conflict"}
     )
     assert conflict["repairCommand"] is None
-    no_commit = project_coding_plugin_operation_guidance(
+    no_commit = project_guidance(
         {**a2, "desiredCommitEvidence": "not_checked"}
     )
     assert no_commit["repairCommand"] is None

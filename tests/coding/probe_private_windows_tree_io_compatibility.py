@@ -12,16 +12,16 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-import pytest
-
-import loushang.coding.package.private_data_windows_backup as backup
 import loushang.coding.package.private_data_windows_deletion_owner as deletion
 import loushang.coding.package.private_data_windows_preview as preview
+import pytest
 from loushang.coding.package.private_data_deletion_preview import (
     CodingArchPrivateDataMemberV1,
     CodingArchPrivateDataTargetSnapshotV1,
     _identity,
 )
+
+import loushang.harness.package_product._coding_windows_private_archive as backup
 from loushang.harness.resources.packages import _file_consumption
 
 CASES = (
@@ -400,7 +400,7 @@ def run_probe(
                 OsView().close(child_fd)
                 value = None
             elif operation == "copy":
-                value = backup._copy_members(
+                value = backup._native_io.copy_members(
                     source, snapshot, input_fd, Acl(), Acl(inherit_children=True)
                 )
             elif operation == "capture":
@@ -427,7 +427,7 @@ def run_probe(
                     ],
                 }
             else:
-                value = deletion._remove_members(source, snapshot.members, snapshot)
+                value = native_io.remove_members(source, snapshot.members, snapshot)
             result = {"value": value.hex() if isinstance(value, bytes) else value}
         except Exception as error:
             result = {

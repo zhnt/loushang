@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import hashlib
+import stat
 import time
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
+from typing import ClassVar, Generic, Protocol, TypeVar
 
 from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionCompilation,
@@ -13,6 +16,9 @@ from loushang.harness.capabilities.consumer_requirements import (
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionAdmissionRecord,
     ResourceContributionSpec,
+)
+from loushang.harness.resource_catalog.bootstrap_projection import (
+    ResourceCatalogBootstrapResult,
 )
 from loushang.harness.resource_catalog.product_inputs import (
     InitialResourceCatalogProductAdapter,
@@ -37,99 +43,170 @@ from loushang.harness.resources.plugins.revisions import VerifiedRevisionHandle
 from loushang.harness.resources.plugins.selection import PluginSelection
 
 
-def bind_product_catalog_receipt(
-    receipt: ResourceCatalogInputReceipt,
-    *,
-    product_id: str,
-    product_label: str,
-    product_scope_id: str | None,
-    default_policy_revision: str,
-    product_composition: ProductCompositionCompilation | None,
-    product_snapshot_resources: tuple[ProductSelectedResourceInput, ...] | None,
-    product_selection: PluginSelection | None,
-    package_admission_now: int | None,
-    clock: Callable[[], int] | None,
-    include_native_resources: bool,
-    include_package_resources: bool,
-    include_embedded_resources: bool,
-    disabled_skills: Sequence[str],
-    reject: Callable[[Sequence[str]], Exception],
+class _CatalogSourcePolicy(Protocol):
+    @property
+    def product_policy_revision(self) -> str: ...
+    @property
+    def include_native_resources(self) -> bool: ...
+    @property
+    def include_package_resources(self) -> bool: ...
+    @property
+    def include_embedded_resources(self) -> bool: ...
+
+
+@dataclass(frozen=True, slots=True)
+class CatalogSourcePolicy:
+    """Validate the source classes admitted by a Product policy."""
+
+    policy_id: str
+    product_policy_revision: str
+    include_native_resources: bool
+    include_package_resources: bool
+    include_embedded_resources: bool
+
+    _policy_label: ClassVar[str] = "Resource Catalog source policy"
+
+    def __post_init__(self) -> None:
+        if any(
+            not isinstance(value, str) or not value.strip()
+            for value in (self.policy_id, self.product_policy_revision)
+        ):
+            raise ValueError(f"{self._policy_label} is invalid")
+        if any(not isinstance(value, bool) for value in (
+            self.include_native_resources, self.include_package_resources,
+            self.include_embedded_resources,
+        )):
+            raise TypeError(f"{self._policy_label} flags must be bools")
+
+
+_SourcePolicyT = TypeVar("_SourcePolicyT", bound=_CatalogSourcePolicy)
+
+
+@dataclass(frozen=True, slots=True)
+class ProductCatalogReceiptBinding(Generic[_SourcePolicyT]):
+    """Bind or project an original Catalog receipt under one Product policy."""
+
+    product_id: str
+    product_label: str
+    canonical_policy: Callable[[_SourcePolicyT], _SourcePolicyT]
+    reject: Callable[[Sequence[str]], Exception]
     compile_package: Callable[
         [ResourceCatalogInputReceipt, str | None, int, PluginSelection | None],
         ProductCompositionCompilation | None,
-    ],
-) -> InitialResourceCatalogProductAdapter:
-    """Admit source inputs, compile eligible Packages and bind the loader receipt."""
-    label = f"{product_label} Resource Catalog"
-    if product_scope_id is not None and (
-        not isinstance(product_scope_id, str) or not product_scope_id.strip()
-    ):
-        raise ValueError(f"{label} Product scope is invalid")
-    resolved_clock = clock or (lambda: int(time.time()))
-    if not callable(resolved_clock):
-        raise TypeError(f"{label} clock is invalid")
-    resolved_admission_now = (
-        resolved_clock() if package_admission_now is None else package_admission_now
-    )
-    if product_composition is not None and not isinstance(
-        product_composition, ProductCompositionCompilation,
-    ):
-        raise TypeError(f"{label} Product composition is invalid")
-    if product_selection is not None and not isinstance(product_selection, PluginSelection):
-        raise TypeError(f"{label} Product selection is invalid")
-    if product_composition is not None and product_selection is not None:
-        raise ValueError(f"{label} cannot receive both a composition and selection")
-    if product_snapshot_resources is not None and product_selection is not None:
-        raise ValueError(f"{label} cannot mix Product snapshot and legacy selection")
-    if product_snapshot_resources is not None and product_composition is None:
-        raise ValueError(f"{label} Product snapshot requires a composition")
-    if product_selection is not None and not include_package_resources:
-        raise ValueError(f"{label} source policy excludes Product package selection")
-    if product_composition is None and include_package_resources:
-        product_composition = compile_package(
-            receipt, product_scope_id, resolved_admission_now, product_selection
+    ]
+
+    def project(
+        self,
+        receipt: ResourceCatalogInputReceipt,
+        *,
+        cwd: Path,
+        session_id: str,
+        admission_now: int | None,
+        product_id: str,
+        disabled_skills: Sequence[str] = (),
+        product_composition: ProductCompositionCompilation | None = None,
+        product_snapshot_resources: tuple[ProductSelectedResourceInput, ...] | None = None,
+        clock: Callable[[], int] | None = None,
+        source_policy: _SourcePolicyT,
+    ) -> tuple[InitialResourceCatalogProductAdapter, ResourceCatalogBootstrapResult]:
+        """Prepare one adapter and its projection from the same admitted receipt."""
+        adapter = self.bind(
+            receipt, product_scope_id=session_id, disabled_skills=disabled_skills,
+            product_composition=product_composition, product_snapshot_resources=product_snapshot_resources,
+            package_admission_now=int(time.time()) if admission_now is None else admission_now,
+            clock=clock, source_policy=source_policy,
+        )
+        return adapter, adapter.prepare_bootstrap_projection_with_receipt(
+            product_id=product_id, session_id=session_id, cwd=cwd,
         )
 
-    admissions = (
-        tuple(product_composition.resource_admissions)
-        if product_composition is not None
-        else ()
-    )
-    if any(
-        not isinstance(item, OwnerContributionAdmissionRecord) for item in admissions
-    ):
-        raise TypeError(
-            f"{product_label} Product composition Resource admissions are invalid"
+    def bind(
+        self,
+        receipt: ResourceCatalogInputReceipt,
+        *,
+        product_scope_id: str | None = None,
+        disabled_skills: Sequence[str] = (),
+        product_composition: ProductCompositionCompilation | None = None,
+        product_snapshot_resources: tuple[ProductSelectedResourceInput, ...] | None = None,
+        product_selection: PluginSelection | None = None,
+        package_admission_now: int | None = None,
+        clock: Callable[[], int] | None = None,
+        source_policy: _SourcePolicyT,
+    ) -> InitialResourceCatalogProductAdapter:
+        """Admit source inputs, compile eligible Packages and bind the loader receipt."""
+        label = f"{self.product_label} Resource Catalog"
+        if not isinstance(receipt, ResourceCatalogInputReceipt):
+            raise TypeError(f"{label} requires an input receipt")
+        policy = self.canonical_policy(source_policy)
+        if product_scope_id is not None and (
+            not isinstance(product_scope_id, str) or not product_scope_id.strip()
+        ):
+            raise ValueError(f"{label} Product scope is invalid")
+        resolved_clock = clock or (lambda: int(time.time()))
+        if not callable(resolved_clock):
+            raise TypeError(f"{label} clock is invalid")
+        resolved_admission_now = (
+            resolved_clock() if package_admission_now is None else package_admission_now
         )
-    product_policy_revision = (
-        product_composition.authority_context.product_policy_revision
-        if product_composition is not None
-        else default_policy_revision
-    )
-    if admissions and (
-        isinstance(resolved_admission_now, bool)
-        or not isinstance(resolved_admission_now, int)
-    ):
-        raise TypeError(
-            f"{product_label} package Resource admissions require an integer time"
+        if product_composition is not None and not isinstance(
+            product_composition, ProductCompositionCompilation,
+        ):
+            raise TypeError(f"{label} Product composition is invalid")
+        if product_selection is not None and not isinstance(product_selection, PluginSelection):
+            raise TypeError(f"{label} Product selection is invalid")
+        if product_composition is not None and product_selection is not None:
+            raise ValueError(f"{label} cannot receive both a composition and selection")
+        if product_snapshot_resources is not None and product_selection is not None:
+            raise ValueError(f"{label} cannot mix Product snapshot and legacy selection")
+        if product_snapshot_resources is not None and product_composition is None:
+            raise ValueError(f"{label} Product snapshot requires a composition")
+        if product_selection is not None and not policy.include_package_resources:
+            raise ValueError(f"{label} source policy excludes Product package selection")
+        if product_composition is None and policy.include_package_resources:
+            product_composition = self.compile_package(
+                receipt, product_scope_id, resolved_admission_now, product_selection
+            )
+
+        admissions = (
+            tuple(product_composition.resource_admissions)
+            if product_composition is not None
+            else ()
         )
-    return InitialResourceCatalogProductAdapter(
-        _select_loader_catalog_inputs(
-            receipt,
-            product_id=product_id,
-            product_policy_revision=product_policy_revision,
-            product_composition=product_composition,
-            product_snapshot_resources=product_snapshot_resources,
-            admissions=admissions,
-            resolved_admission_now=resolved_admission_now,
-            include_native_resources=include_native_resources,
-            include_package_resources=include_package_resources,
-            include_embedded_resources=include_embedded_resources,
-            disabled_skills=disabled_skills,
-            reject=reject,
-        ),
-        clock=resolved_clock,
-    )
+        if any(
+            not isinstance(item, OwnerContributionAdmissionRecord) for item in admissions
+        ):
+            raise TypeError(
+                f"{self.product_label} Product composition Resource admissions are invalid"
+            )
+        product_policy_revision = (
+            product_composition.authority_context.product_policy_revision
+            if product_composition is not None
+            else policy.product_policy_revision
+        )
+        if admissions and (
+            isinstance(resolved_admission_now, bool)
+            or not isinstance(resolved_admission_now, int)
+        ):
+            raise TypeError(
+                f"{self.product_label} package Resource admissions require an integer time"
+            )
+        return InitialResourceCatalogProductAdapter(
+            _select_loader_catalog_inputs(
+                receipt,
+                product_id=self.product_id,
+                product_policy_revision=product_policy_revision,
+                product_composition=product_composition,
+                product_snapshot_resources=product_snapshot_resources,
+                admissions=admissions,
+                resolved_admission_now=resolved_admission_now,
+                include_native_resources=policy.include_native_resources,
+                include_package_resources=policy.include_package_resources,
+                include_embedded_resources=policy.include_embedded_resources,
+                disabled_skills=disabled_skills,
+                reject=self.reject,
+            ),
+            clock=resolved_clock,
+        )
 
 
 def _select_loader_catalog_inputs(
@@ -155,7 +232,11 @@ def _select_loader_catalog_inputs(
         and product_composition.authority_context.product_id != product_id
     ):
         rejection_reasons.append("foreign_product_composition")
-    if receipt.has_temporary_inputs and any(
+    if (
+        receipt.additional_extension_paths
+        or receipt.additional_prompt_template_paths
+        or receipt.additional_theme_paths
+    ) and any(
         (
             include_native_resources,
             include_package_resources,
@@ -206,7 +287,15 @@ def _select_loader_catalog_inputs(
                 handle_id=f"{product_id}-user-{index}",
                 root=root,
                 source_class="user_global",
-                root_kind=("standard" if receipt.no_context_files else "combined"),
+                root_kind=(
+                    (
+                        "standard_without_skills"
+                        if receipt.no_context_files
+                        else "combined_without_skills"
+                    )
+                    if receipt.skill_policy is not None
+                    else ("standard" if receipt.no_context_files else "combined")
+                ),
                 source_root_order=index,
             )
         )
@@ -237,7 +326,66 @@ def _select_loader_catalog_inputs(
                     handle_id=f"{product_id}-project-standard",
                     root=project_root,
                     source_class="project_local",
-                    root_kind="standard",
+                    root_kind="standard_without_skills"
+                    if receipt.skill_policy is not None
+                    else "standard",
+                )
+            )
+
+    if include_native_resources and not receipt.no_skills:
+        skill_specs = list(receipt.skill_roots)
+        from loushang.harness.resources.skill_discovery import SkillDiscoveryRoot
+
+        for raw_path in receipt.additional_skill_paths:
+            path = raw_path if raw_path.is_absolute() else receipt.cwd / raw_path
+            if path.name == "SKILL.md":
+                path = path.parent
+            skill_specs.append(SkillDiscoveryRoot(path, "temporary"))
+        for index, spec in enumerate(dict.fromkeys(skill_specs)):
+            if any(
+                spec.path.absolute().is_relative_to(root)
+                for root in receipt.skill_denied_roots
+            ):
+                if spec.scope == "temporary":
+                    rejection_reasons.append("skill_root_authorization_denied")
+                continue
+            unavailable = False
+            try:
+                if (
+                    spec.path.parent.name in {".agents", ".loushang"}
+                    and spec.path.parent.is_symlink()
+                ):
+                    rejection_reasons.append("symlinked_skill_namespace")
+                    continue
+                metadata = spec.path.lstat()
+            except FileNotFoundError:
+                if spec.scope == "temporary":
+                    rejection_reasons.append("explicit_skill_root_unavailable")
+                continue
+            except PermissionError:
+                unavailable = True
+            if not unavailable and not stat.S_ISDIR(metadata.st_mode):
+                rejection_reasons.append("invalid_skill_root")
+                continue
+            native_roots.append(
+                ProductNativeResourceRootSpec(
+                    handle_id=f"{product_id}-skill-{index}",
+                    root=spec.path,
+                    source_class=(
+                        "project_local"
+                        if spec.scope == "project"
+                        else "user_global"
+                        if spec.scope == "user"
+                        else "temporary"
+                    ),
+                    root_kind="skills",
+                    unavailable=unavailable,
+                    denied_roots=receipt.skill_denied_roots,
+                    admission_base=spec.path.parent.parent
+                    if spec.scope != "temporary"
+                    and spec.path.parent.name in {".agents", ".loushang"}
+                    else None,
+                    source_root_order=spec.distance,
                 )
             )
 
@@ -274,6 +422,7 @@ def _select_loader_catalog_inputs(
         ),
         context_file_names=receipt.context_file_names,
         disabled_skill_selectors=tuple(item for item in disabled_skills if item),
+        skill_discovery_policy=receipt.skill_policy,
     )
 
 

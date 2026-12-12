@@ -18,12 +18,12 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from loushang.agent import Agent, PrepareModelCallFn
+from loushang.agent.types import AgentState
 from loushang.ai.api_registry import APIRegistry
 from loushang.ai.model import Model, ModelSelection
 from loushang.ai.prepared_request import PreparedRequestLimits
-from loushang.ai.types import AssistantMessage
+from loushang.ai.types import AssistantMessage, Context, Tool
 from loushang.ai.utils import is_context_overflow
-from loushang.ai.utils.capabilities import validate_image_input_compatibility
 from loushang.harness.approval import ApprovalResolver
 from loushang.harness.capabilities import StagedResourceCompositionCandidate
 from loushang.harness.capabilities.prompt_assembly import SkillPromptSummary
@@ -72,6 +72,7 @@ from loushang.harness.session.bindings import (
     SessionMaintenanceBinding,
     SessionModelBinding,
 )
+from loushang.harness.session.bootstrap_utils import registry_default_tool_profile
 from loushang.harness.session.command_controller import SessionCommandController
 from loushang.harness.session.command_sources import ExtensionCommandProvider
 from loushang.harness.session.diagnostics import (
@@ -128,9 +129,11 @@ from loushang.harness.transcript import (
     ProductTranscriptSession,
     TranscriptCompactionPolicy,
 )
+from loushang.harness.transcript.interaction import require_model_history_compatibility
 from loushang.harness.workspace.exec import ExecService
 
 if TYPE_CHECKING:
+    from loushang.harness.config.agent import SettingsManager
     from loushang.harness.session.tool_controller import SessionToolController
 
 AsyncEvent = Callable[[object], Awaitable[None]]
@@ -152,6 +155,71 @@ class ProductCompactionExecutor(Protocol):
         prepare_model_call: PrepareModelCallFn | None = None,
         request_limits: PreparedRequestLimits | None = None,
     ) -> CompactionResult: ...
+
+
+class _CompactionAgent(Protocol):
+    @property
+    def state(self) -> AgentState: ...
+
+
+@dataclass(frozen=True, slots=True)
+class ConfiguredSessionCompaction:
+    """Bind live settings and Agent context to a Product's summary profiles."""
+
+    agent: _CompactionAgent
+    settings: SettingsManager | None
+    summarize: Callable[..., Awaitable[CompactionResult]]
+    probe: Callable[[CompactionPreparation, object, PreparedRequestLimits | None], bool]
+
+    async def execute(
+        self,
+        *,
+        preparation: CompactionPreparation,
+        model: object,
+        headers: Mapping[str, str] | None,
+        signal: object | None,
+        custom_instructions: str | None = None,
+        prepare_model_call: PrepareModelCallFn | None = None,
+        request_limits: PreparedRequestLimits | None = None,
+    ) -> CompactionResult:
+        strategy = (
+            self.settings.get_compaction_settings().strategy
+            if self.settings is not None else "local_separate"
+        )
+        provider_context = None
+        if strategy == "provider":
+            state = self.agent.state
+            provider_context = Context(
+                system_prompt=state.system_prompt,
+                tools=[
+                    Tool(name=tool.name, description=tool.description, parameters=tool.parameters)
+                    for tool in state.tools
+                ],
+                provider_window=state.provider_window,
+            )
+        return await self.summarize(
+            preparation=preparation,
+            model=model,
+            headers=headers,
+            signal=signal,
+            custom_instructions=custom_instructions,
+            prepare_model_call=prepare_model_call,
+            request_limits=request_limits,
+            strategy=strategy,
+            provider_context=provider_context,
+        )
+
+    def single_call_capacity(
+        self,
+        preparation: CompactionPreparation,
+        model: object,
+        request_limits: PreparedRequestLimits | None,
+    ) -> bool:
+        return bool(
+            self.settings is not None
+            and self.settings.get_compaction_settings().strategy == "local_combined"
+            and self.probe(preparation, model, request_limits)
+        )
 
 
 class ModelDetailRegistryPort(Protocol):
@@ -288,6 +356,9 @@ class SessionProductInputs:
     execute_branch_summary: BranchSummaryExecutor
     before_agent_start_system_prompt_options: Callable[[], dict[str, object]]
     turn_performance: TurnStartPerformanceRuntime | None = None
+    install_selected_model: Callable[[Model], None] | None = None
+    prepare_turn_model: Callable[[], Awaitable[None]] | None = None
+    require_turn_model: Callable[[], None] | None = None
 
 
 @dataclass(frozen=True)
@@ -419,23 +490,10 @@ def _legacy_composition_inputs(
     default_activate_new_tools = remaining.pop("default_activate_new_tools", None)
     default_tool_profile = remaining.pop("default_tool_profile", None)
     if default_tool_profile is None:
-        default_tool_profile = DefaultToolProfileSnapshot(
-            profile_id="legacy.session.tools.default",
-            profile_revision=0,
-            static_default_names=tuple(
-                definition.name
-                for definition in (
-                    tool_registry.list_enabled_definitions()
-                    if tool_registry is not None
-                    else ()
-                )
-            ),
-            automatic_selection_policy_fingerprint="legacy.session.tools.auto.v1",
-            automatic_selection_enabled=(
-                active_tool_names is None
-                if default_activate_new_tools is None
-                else default_activate_new_tools
-            ),
+        default_tool_profile = registry_default_tool_profile(
+            tool_registry, profile_id="legacy.session.tools.default",
+            policy_fingerprint="legacy.session.tools.auto.v1",
+            active=active_tool_names, activate_new=default_activate_new_tools,
         )
     foundation = SessionFoundationInputs(
         resource_loader=take("resource_loader"),
@@ -503,6 +561,9 @@ def _legacy_composition_inputs(
             "before_agent_start_system_prompt_options"
         ),
         turn_performance=remaining.pop("turn_performance", None),
+        install_selected_model=remaining.pop("install_selected_model", None),
+        prepare_turn_model=remaining.pop("prepare_turn_model", None),
+        require_turn_model=remaining.pop("require_turn_model", None),
     )
     if remaining:
         unexpected = ", ".join(sorted(remaining))
@@ -660,6 +721,8 @@ def compose_session_runtime(ports: SessionCompositionPorts) -> SessionCompositio
         )
 
     async def compact_before_prompt() -> AutoCompactionOutcome:
+        if ports.product.require_turn_model is not None:
+            ports.product.require_turn_model()
         message = _last_assistant_message(agent.state.messages)
         if message is None:
             return AutoCompactionOutcome()
@@ -696,6 +759,7 @@ def compose_session_runtime(ports: SessionCompositionPorts) -> SessionCompositio
             ),
             compact_before_prompt_async=compact_before_prompt,
             turn_performance=ports.product.turn_performance,
+            prepare_turn_model=ports.product.prepare_turn_model,
         ),
         after_turn_policy=AfterTurnPolicyPort(
             emit_extension_agent_event=extension_event_sink.emit_agent_event,
@@ -920,7 +984,7 @@ def _build_product_bindings(
     selection_runtime = AgentTranscriptSelectionRuntime(
         session=session,
         get_model=lambda: agent.model,
-        set_model=lambda model: setattr(agent, "model", model),
+        set_model=product.install_selected_model or (lambda model: setattr(agent, "model", model)),
         get_thinking_level=lambda: agent.thinking_level,
         set_thinking_level_value=lambda level: setattr(agent, "thinking_level", level),
         get_model_catalog=lambda: product.model_registry,
@@ -945,6 +1009,10 @@ def _build_product_bindings(
             source=source,
         )
 
+    compact_manual = partial(
+        _compact_manual, session_runtime, maintenance.compaction_runtime,
+        require_turn_model=product.require_turn_model,
+    )
     extension_composition = compose_agent_session_extensions(
         AgentSessionExtensionCompositionPorts(
             agent=agent,
@@ -972,11 +1040,7 @@ def _build_product_bindings(
                 foundation_inputs.dispatch_event,
                 name,
             ),
-            compact=partial(
-                _compact_manual,
-                session_runtime,
-                maintenance.compaction_runtime,
-            ),
+            compact=compact_manual,
             execute_branch_summary=product.execute_branch_summary,
             record_runtime_diagnostic=(
                 foundation_inputs.record_extension_runtime_diagnostic
@@ -1033,11 +1097,7 @@ def _build_product_bindings(
         set_auto_compaction_enabled_callback=(
             ports.settings.set_auto_compaction_enabled
         ),
-        compact_callback=partial(
-            _compact_manual,
-            session_runtime,
-            maintenance.compaction_runtime,
-        ),
+        compact_callback=compact_manual,
         abort_compaction_callback=maintenance.compaction_runtime.abort,
     )
     session_inspector = AgentSessionInspector(
@@ -1292,7 +1352,11 @@ async def _compact_manual(
     session_runtime: SessionRuntime,
     compaction_runtime: AgentTranscriptCompactionRuntime,
     custom_instructions: str | None = None,
+    *,
+    require_turn_model: Callable[[], None] | None = None,
 ) -> CompactionResult:
+    if require_turn_model is not None:
+        require_turn_model()
     session_runtime.abort()
     await session_runtime.wait_for_idle()
     result = await compaction_runtime.compact(
@@ -1319,13 +1383,11 @@ async def apply_agent_session_model_selection(
         resolved = selection_runtime.resolve_model(
             cast(Model | ModelSelection, selection)
         )
-        window = agent.state.provider_window
-        if window is not None and not window.matches(resolved):
-            raise ValueError(
-                "Selected model is incompatible with the active provider "
-                "compaction checkpoint"
-            )
-        validate_image_input_compatibility(resolved, agent.state.messages)
+        require_model_history_compatibility(
+            resolved,
+            messages=agent.state.messages,
+            provider_window=agent.state.provider_window,
+        )
         previous = agent.model
         await selection_runtime.apply_model(resolved)
         await refresh_extension_runtime("model_selection_changed")

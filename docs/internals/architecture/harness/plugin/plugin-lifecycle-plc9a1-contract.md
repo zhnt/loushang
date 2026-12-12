@@ -114,9 +114,9 @@ as `already_authoritative` and is never re-enabled by a Product default. A
 never-seen disabled Installation is published to an exact immutable revision,
 seeded disabled, and left unmounted.
 
-`src/loushang/coding/plugin_manager/enablement_compatibility.py::CodingPluginEnablementCompatibilityWriter`
-retains the Coding migration admission and domain projection. Its capture already
-delegates to the shared Plugin Management owner. On POSIX that owner pins the existing
+`src/loushang/harness/package_product/_coding_plugin_enablement.py::CodingPluginEnablementCompatibilityWriter`
+binds the deployed Coding projection to the existing Plugin Management capture
+and Config registry. On POSIX the capture owner pins the existing
 private workspace root with a no-follow directory handle. On Windows it
 validates every directory component from the private state base through the
 workspace root, then opens the root with `CreateFileW`,

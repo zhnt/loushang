@@ -5,27 +5,26 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
-import loushang.coding.package.product_worker_activation_state_journal as activation_module
-from loushang.coding.package.product_worker_activation_state_journal import (
-    CodingProductWorkerActivationStateJournal,
-)
 from loushang.coding.package.product_worker_history_deletion_v2 import (
     CodingWorkerV2DeletionLedger,
 )
 from loushang.coding.package.product_worker_history_read_v2 import (
     read_coding_worker_v2_retained_history,
 )
-from loushang.coding.package.product_worker_history_segments import (
+
+from loushang.harness.worker._segmented_history import (
     _head_name,
     _segment_name,
 )
-from loushang.coding.package.product_worker_history_v2_names import (
-    DELETION_LEDGER_NAME,
-    PRODUCT_OWNER_INDEX_NAME,
-)
 from loushang.harness.worker.activation_state_journal import (
     WorkerActivationStateJournalError,
+)
+from loushang.harness.worker.history._activation_store import (
+    CodingProductWorkerActivationStateJournal,
+)
+from loushang.harness.worker.history._v2_names import (
+    DELETION_LEDGER_NAME,
+    PRODUCT_OWNER_INDEX_NAME,
 )
 from loushang.harness.worker.product_activation import _AttemptKey
 from tests.coding.test_package_product_worker_activation_base_v2 import _states
@@ -79,7 +78,7 @@ def test_activation_v2_cas_after_retired_segment_deletion(
     with pytest.raises(WorkerActivationStateJournalError, match="history_conflict"):
         journal.compare_and_swap(expected_revision=6, document=reused)
 
-    monkeypatch.setattr(activation_module, "_MAX_REVISIONS", 1)
+    monkeypatch.setattr(CodingProductWorkerActivationStateJournal, "_max_history_records", lambda self: 1)
     rotated = _next_state(next_state)
     assert journal.compare_and_swap(expected_revision=6, document=rotated)
     assert journal.load_read_only() == rotated

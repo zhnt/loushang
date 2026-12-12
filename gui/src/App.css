@@ -195,6 +195,27 @@ body:has([role="menu"], .account-popover, dialog[open]) .workspace-scroll {
 .activity-summary strong { overflow: hidden; color: var(--ink); font-size: 13px; font-weight: 570; text-overflow: ellipsis; white-space: nowrap; }
 .activity-summary small { margin-top: 3px; color: var(--faint); font-size: 12px; }
 .run-indicator.running { color: var(--control-focus); animation: spin 1.25s linear infinite; }
+details > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline-end: 6px;
+  list-style: none;
+  cursor: pointer;
+}
+details > summary::-webkit-details-marker { display: none; }
+details > summary::after {
+  content: "";
+  flex: none;
+  inline-size: 6px;
+  block-size: 6px;
+  margin-inline-start: auto;
+  border: solid var(--muted);
+  border-width: 0 1px 1px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+details[open] > summary::after { transform: translateY(1px) rotate(225deg); }
+
 .activity-list { display: grid; gap: 9px; margin: 0; padding: 0 1px 12px 28px; list-style: none; }
 .activity-list li { display: grid; grid-template-columns: 23px minmax(0, 1fr) auto; align-items: start; gap: 5px; color: var(--faint); font-size: 12px; }
 .activity-list li > div { min-width: 0; display: grid; gap: 3px; }
@@ -252,7 +273,8 @@ body:has([role="menu"], .account-popover, dialog[open]) .workspace-scroll {
 .dock-header strong { font-size: 14px; font-weight: 600; }
 .dock-header-actions { display: flex; align-items: center; gap: 4px; }
 .dock-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding-inline: 16px; border-bottom: 1px solid var(--line); }
-.dock-tabs button { position: relative; padding: 0 2px; border: 0; border-radius: 6px 6px 0 0; color: var(--muted); background: transparent; font-size: 13px; }
+.dock-tabs button { position: relative; min-width: 0; padding: 0 2px; border: 0; border-radius: 6px 6px 0 0; color: var(--muted); background: transparent; font-size: 13px; }
+.dock-tabs button > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .dock-tabs button:hover { color: var(--ink); background: var(--control-hover); }
 .dock-tabs button[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
 .dock-tabs button[aria-pressed="true"]::after { position: absolute; inset: auto 0 -1px; height: 2px; content: ""; background: var(--control-focus); }
@@ -539,7 +561,7 @@ body:has([role="menu"], .account-popover, dialog[open]) .workspace-scroll {
 .user-choice > p { margin-bottom: 0; color: var(--muted); }
 .goal-start p { margin: 0 0 8px; color: var(--muted); font-size: 13px; }
 .goal-work { margin: 12px 12px 0; font-size: 12px; }
-.goal-work > summary { display: list-item; padding-block: 6px; font-weight: 680; }
+.goal-work > summary { padding-block: 6px; font-weight: 680; }
 .goal-work table { width: 100%; border-collapse: collapse; text-align: start; }
 .goal-work :is(th, td) { padding: 6px 4px; border-top: 1px solid var(--line); vertical-align: top; text-align: start; }
 .goal-work code { display: block; max-width: 14ch; overflow: hidden; text-overflow: ellipsis; }
@@ -610,23 +632,17 @@ body:has([role="menu"], .account-popover, dialog[open]) .workspace-scroll {
 
 .choice-receipt > summary {
   display: flex;
-  align-items: flex-start;
   gap: 4px;
-  inline-size: fit-content;
   max-inline-size: 100%;
   margin-inline-start: -4px;
   padding: 4px;
   border-radius: 5px;
-  list-style: none;
   overflow-wrap: anywhere;
   cursor: pointer;
 }
 
-.choice-receipt > summary::-webkit-details-marker { display: none; }
 .choice-receipt > summary:hover { background: var(--control-hover); color: var(--ink-secondary); }
 .choice-receipt > summary:focus-visible { outline: 1px solid var(--control-focus); outline-offset: 2px; }
-.choice-receipt > summary .ui-icon { inline-size: 16px; block-size: 16px; flex: none; margin-block-start: 2px; }
-.choice-receipt:not([open]) > summary .ui-icon { transform: rotate(-90deg); }
 
 .choice-receipt > p {
   margin: 4px 0 0;
@@ -754,12 +770,7 @@ body:has([role="menu"], .account-popover, dialog[open]) .workspace-scroll {
   padding: 6px 0;
 }
 .environment-technical > summary { cursor: pointer; min-height: 36px; font-weight: 600; font-size: 13px; }
-.environment-technical > summary .ui-icon,
-.inspection-file-row .ui-icon { width: 15px; height: 15px; flex: none; color: var(--muted); }
-.environment-technical > summary::-webkit-details-marker,
-.inspection-file-row::-webkit-details-marker { display: none; }
-.environment-technical[open] > summary .ui-icon,
-.inspection-files details[open] > summary .ui-icon { transform: rotate(180deg); }
+
 
 .review-notice {
   display: grid;
@@ -815,7 +826,7 @@ summary.inspection-file-row:focus-visible,
 .execution-note { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
 .execution-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .execution-section .execution-detail { padding: 6px 0 0; }
-.execution-section details > summary { display: list-item; color: var(--muted); cursor: pointer; font-size: 12px; }
+.execution-section details > summary { color: var(--muted); cursor: pointer; font-size: 12px; }
 .execution-section :is(.goal-work, .goal-work-note) { margin-inline: 0; }
 .execution-section .goal-technical { padding-inline: 0; }
 .execution-section dl { display: grid; grid-template-columns: minmax(90px, auto) minmax(0, 1fr); gap: 6px 10px; margin: 6px 0; font-size: 12px; }
@@ -825,6 +836,23 @@ summary.inspection-file-row:focus-visible,
 .goal-review-entry { margin-block-start: 8px; }
 .tool-approval:focus-visible, .user-choice:focus-visible { outline: 2px solid var(--control-focus); outline-offset: 2px; }
 
+.dock-attachments { padding: 12px 16px; }
+.dock-attachments > ul { list-style: none; padding: 0; margin: 0; }
+.dock-attachments li { padding-block: 6px; border-bottom: 1px solid var(--line); }
+.dock-attachments .attachment-item { display: flex; align-items: center; gap: 8px; }
+.dock-attachments :is(.attachment-label, .attachment-thumb) {
+  display: flex; align-items: center; gap: 10px;
+  max-inline-size: 100%; min-height: 38px; padding: 3px 6px;
+  border: 0; border-radius: 6px; background: transparent;
+  color: var(--ink); font-size: var(--font-size-small); text-align: start;
+}
+.dock-attachments button:is(.attachment-label, .attachment-thumb):hover { background: var(--control-hover); }
+.dock-attachments :is(.attachment-label, .attachment-thumb) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock-attachments :is(.attachment-thumb img, .attachment-label .ui-icon) { inline-size: 30px; block-size: 30px; flex: none; }
+.dock-attachments .attachment-label .ui-icon { padding: 6px; background: var(--panel); border-radius: 5px; }
+.dock-attachments .attachment-item > small { color: var(--muted); white-space: nowrap; }
+.dock-attachments .attachment-item > button:last-of-type { margin-inline-start: auto; }
+.dock-attachments :is(p, [role="status"]) { color: var(--muted); font-size: 12px; }
 .attachment-list { display: flex; flex-wrap: wrap; align-items: start; gap: 8px; }
 .attachment-item { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
 .attachment-item > .icon-button { flex: 0 0 25px; }
@@ -872,3 +900,16 @@ summary.inspection-file-row:focus-visible,
 .session-tool-list small { margin-inline-start: 8px; }
 .session-tool-description { display: block; margin-top: 3px; font-size: 12px; }
 .session-controls-progress { margin-top: 16px; }
+
+.settings-preference input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 9px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+}
+.settings-preference input[type="checkbox"] { justify-self: end; }
+.web-settings-hint { color: var(--ink-secondary); font-size: 12px; line-height: 1.5; }

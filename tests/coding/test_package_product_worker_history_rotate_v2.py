@@ -9,36 +9,34 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
-from loushang.coding.package.pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
+from loushang.coding.package.product_worker_history_stream_snapshot import (
+    CODING_WORKER_HISTORY_STREAM_STEMS,
 )
+
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     open_coding_fenced_product_application_owner,
 )
-from loushang.coding.package.product_worker_history_rotate_v2 import (
-    CodingWorkerV2SealError,
-    seal_coding_product_worker_v1_history_for_v2,
+from loushang.harness.config.agent import SettingsManager
+from loushang.harness.journal._rooted_io import RootedFile
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
-from loushang.coding.package.product_worker_history_segments import (
+from loushang.harness.package_product._linux_worker_history import (
+    _PRODUCT_HISTORY_CUTOVER,
+    CodingWorkerV2SealError,
+)
+from loushang.harness.worker._segmented_history import (
     CodingWorkerHistorySegmentError,
     _head_bytes,
     commit_coding_worker_active_segment,
     read_coding_worker_segmented_history,
     seal_coding_worker_active_segment,
 )
-from loushang.coding.package.product_worker_history_stream_snapshot import (
-    CODING_WORKER_HISTORY_STREAM_STEMS,
-)
-from loushang.coding.package.product_worker_history_v2_names import (
+from loushang.harness.worker.history._v2_names import (
     PREPARATION_INTENT_NAME,
     PREPARED_INDEX_NAME,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
-)
-from loushang.harness.config.agent import SettingsManager
-from loushang.harness.journal._rooted_io import RootedFile
 from tests.coding.test_package_product_worker_history_commit_v2 import _product
 from tests.coding.test_package_product_worker_history_stage_v2 import _rooted
 
@@ -73,9 +71,9 @@ def test_product_seals_five_low_volume_streams_once(
     _sources(tmp_path)
     calls: list[str] = []
     product = _product(tmp_path, monkeypatch, calls)
-    assert seal_coding_product_worker_v1_history_for_v2(product) == (1,) * 5
+    assert _PRODUCT_HISTORY_CUTOVER.seal_history(product) == (1,) * 5
     assert _generations(tmp_path) == (1,) * 5
-    assert seal_coding_product_worker_v1_history_for_v2(product) == (1,) * 5
+    assert _PRODUCT_HISTORY_CUTOVER.seal_history(product) == (1,) * 5
     assert _generations(tmp_path) == (1,) * 5
     assert calls.count("runtime-enter") == 2
     assert calls.count("gc-enter") == 2
@@ -93,13 +91,14 @@ def test_real_fenced_product_seals_five_streams_without_worker_runtime(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -111,7 +110,7 @@ def test_real_fenced_product_seals_five_streams_without_worker_runtime(
     try:
         product = owner.runtime_owner.product_owner
         _sources(product.state_root)
-        assert seal_coding_product_worker_v1_history_for_v2(product) == (1,) * 5
+        assert _PRODUCT_HISTORY_CUTOVER.seal_history(product) == (1,) * 5
         assert _generations(product.state_root) == (1,) * 5
     finally:
         owner.close()
@@ -146,7 +145,7 @@ def test_product_seal_returns_minimal_cutoff_after_prior_stream_rotation(
             rooted, stem=stem, stream_id=stem, history=history, last_revision=2
         )
     product = _product(tmp_path, monkeypatch, [])
-    assert seal_coding_product_worker_v1_history_for_v2(product) == (1,) * 5
+    assert _PRODUCT_HISTORY_CUTOVER.seal_history(product) == (1,) * 5
     assert _generations(tmp_path) == (1, 1, 1, 2, 1)
 
 
@@ -171,8 +170,8 @@ def test_product_seal_resumes_exact_empty_successor_after_interruption(
     with monkeypatch.context() as interrupted:
         interrupted.setattr(RootedFile, "atomic_write", pause_third_manifest)
         with pytest.raises(OSError, match="third manifest"):
-            seal_coding_product_worker_v1_history_for_v2(product)
-    assert seal_coding_product_worker_v1_history_for_v2(product) == (1,) * 5
+            _PRODUCT_HISTORY_CUTOVER.seal_history(product)
+    assert _PRODUCT_HISTORY_CUTOVER.seal_history(product) == (1,) * 5
     assert _generations(tmp_path) == (1,) * 5
 
 
@@ -182,7 +181,7 @@ def test_product_seal_refuses_empty_stream_before_mutation(
     _sources(tmp_path, empty_stem=CODING_WORKER_HISTORY_STREAM_STEMS[-1])
     product = _product(tmp_path, monkeypatch, [])
     with pytest.raises(CodingWorkerV2SealError, match="stream_empty"):
-        seal_coding_product_worker_v1_history_for_v2(product)
+        _PRODUCT_HISTORY_CUTOVER.seal_history(product)
     assert _generations(tmp_path) == (0,) * 5
 
 
@@ -197,7 +196,7 @@ def test_product_seal_refuses_incomplete_stream_before_mutation(
         rooted.sibling(stem + ".head.json").atomic_write(_head_bytes(stem, 0, raw))
     product = _product(tmp_path, monkeypatch, [])
     with pytest.raises(CodingWorkerV2SealError, match="stream_incomplete"):
-        seal_coding_product_worker_v1_history_for_v2(product)
+        _PRODUCT_HISTORY_CUTOVER.seal_history(product)
     assert _generations(tmp_path) == (0,) * 5
 
 
@@ -221,7 +220,7 @@ def test_product_seal_refuses_active_runtime_lease_before_gc_write(
         product.epoch_runtime.registry, "exclusive_runtime_quiescence", occupied
     )
     with pytest.raises(CodingWorkerV2SealError, match="runtime_active"):
-        seal_coding_product_worker_v1_history_for_v2(product)
+        _PRODUCT_HISTORY_CUTOVER.seal_history(product)
     assert calls == ["runtime-enter", "runtime-exit"]
     assert _generations(tmp_path) == (0,) * 5
 
@@ -234,7 +233,7 @@ def test_product_seal_refuses_staged_cutover(
         rooted.sibling(PREPARATION_INTENT_NAME).create_new(b"staged")
     product = _product(tmp_path, monkeypatch, [])
     with pytest.raises(CodingWorkerV2SealError, match="preparation_present"):
-        seal_coding_product_worker_v1_history_for_v2(product)
+        _PRODUCT_HISTORY_CUTOVER.seal_history(product)
     assert _generations(tmp_path) == (0,) * 5
 
 
@@ -246,7 +245,7 @@ def test_product_seal_refuses_orphaned_preparation_artifact(
         rooted.sibling(PREPARED_INDEX_NAME).create_new(b"orphan")
     product = _product(tmp_path, monkeypatch, [])
     with pytest.raises(CodingWorkerV2SealError, match="artifact_present"):
-        seal_coding_product_worker_v1_history_for_v2(product)
+        _PRODUCT_HISTORY_CUTOVER.seal_history(product)
     assert _generations(tmp_path) == (0,) * 5
 
 
@@ -271,11 +270,11 @@ def test_product_seal_refuses_changed_unpublished_successor(
     with monkeypatch.context() as interrupted:
         interrupted.setattr(RootedFile, "atomic_write", pause_first_manifest)
         with pytest.raises(OSError, match="first manifest"):
-            seal_coding_product_worker_v1_history_for_v2(product)
+            _PRODUCT_HISTORY_CUTOVER.seal_history(product)
     (tmp_path / (CODING_WORKER_HISTORY_STREAM_STEMS[0] + ".g00000001.jsonl")).write_bytes(
         b"changed"
     )
     with pytest.raises(
         CodingWorkerHistorySegmentError, match="unpublished_successor_changed"
     ):
-        seal_coding_product_worker_v1_history_for_v2(product)
+        _PRODUCT_HISTORY_CUTOVER.seal_history(product)

@@ -9,8 +9,12 @@ from types import SimpleNamespace
 
 import pytest
 
-import loushang.coding.plugin_manager.local_discovery as coding
 import loushang.harness.resources._loader_discovery_filesystem as core
+from loushang.harness.plugin_management.current_preview import (
+    MAX_LOCAL_DISCOVERY_ROWS,
+    _NativeFallbackAuthorityError,
+    read_local_native_fallback_metadata,
+)
 
 ORACLE = Path(__file__).parent / "fixtures" / "native_fallback_observations_v1.jsonl"
 
@@ -170,10 +174,12 @@ def run_case(monkeypatch, scenario, fail_at=None, error_number=errno.EIO):
 
     outcome, rows, diagnostics = None, None, None
     with monkeypatch.context() as patch:
-        patch.setattr(coding, "os", fake_os, raising=False)
         patch.setattr(core, "os", fake_os, raising=False)
         try:
-            rows, diagnostics = coding._fallback_native_metadata(Receipt())
+            rows, diagnostics = read_local_native_fallback_metadata(
+                Receipt(), max_rows=MAX_LOCAL_DISCOVERY_ROWS,
+                authority_error=_NativeFallbackAuthorityError,
+            )
         except BaseException as error:
             outcome = describe(error)
     return {
@@ -185,7 +191,13 @@ def run_case(monkeypatch, scenario, fail_at=None, error_number=errno.EIO):
     }
 
 
-RECORDS = [json.loads(line) for line in ORACLE.read_text().splitlines()]
+RECORDS = [
+    json.loads(line.replace(
+        "loushang.coding.plugin_local_discovery._NativeFallbackAuthorityError",
+        "loushang.harness.plugin_management.current_preview._NativeFallbackAuthorityError",
+    ))
+    for line in ORACLE.read_text().splitlines()
+]
 
 
 @pytest.mark.parametrize(

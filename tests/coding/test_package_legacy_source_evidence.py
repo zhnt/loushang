@@ -6,27 +6,28 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding.package.legacy_classification import CodingScopedLegacyDisableV1
-from loushang.coding.package.legacy_installation_inventory import (
-    CodingLegacyInventoryError,
-    read_coding_legacy_installation_inventory,
+from loushang.coding.package.product_runtime import (
+    _SNAPSHOT_CUTOVER,
 )
-from loushang.coding.package.legacy_snapshot_member import (
+from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_legacy_classification import (
+    CodingScopedLegacyDisableV1,
+)
+from loushang.harness.package_product._coding_legacy_installation_inventory import (
+    CodingLegacyInventoryError,
+    _read_legacy_inventory,
+)
+from loushang.harness.package_product._coding_legacy_snapshot_member import (
     list_coding_first_b_snapshot_domain_members,
 )
-from loushang.coding.package.legacy_source_evidence import (
+from loushang.harness.package_product._coding_legacy_source_evidence import (
     CodingLegacySourceEvidenceError,
     parse_coding_legacy_source_evidence,
     read_coding_legacy_source_evidence,
 )
-from loushang.coding.package.pre_b_snapshot import (
-    prepare_and_cutover_coding_package_store_from_legacy,
-    prepare_coding_package_cutover_roots,
-)
-from loushang.coding.plugin_manager.lifecycle import (
+from loushang.harness.package_product._coding_package_layout import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
-from loushang.harness.config.agent import SettingsManager
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
@@ -41,7 +42,7 @@ def test_first_b_source_settings_survive_mutable_settings_change(
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    epoch = prepare_coding_package_cutover_roots(lifecycle)
+    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
     (lifecycle.package_root / "installed").mkdir(mode=0o700)
     global_path = tmp_path / "global-settings.json"
     project_path = workspace / ".loushang" / "settings.json"
@@ -52,7 +53,7 @@ def test_first_b_source_settings_survive_mutable_settings_change(
         global_settings_path=global_path,
         project_settings_path=project_path,
     )
-    cutover = prepare_and_cutover_coding_package_store_from_legacy(
+    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="a" * 64,
@@ -80,7 +81,7 @@ def test_first_b_source_settings_survive_mutable_settings_change(
             lifecycle, owner, domain="store_bytes"
         ) == ("installed",)
         with pytest.raises(CodingLegacyInventoryError, match="without a binding lock"):
-            read_coding_legacy_installation_inventory(lifecycle, owner)
+            _read_legacy_inventory(lifecycle, owner)
         evidence = read_coding_legacy_source_evidence(
             lifecycle,
             owner,

@@ -6,22 +6,20 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-
-from loushang.coding.package.pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
-)
 from loushang.coding.package.private_data_deletion_journal import (
     CodingArchPrivateDataDeletionJournal,
 )
+
 from loushang.coding.package.product_runtime import (
-    open_coding_builtin_product_runtime_owner,
+    _APPLICATION_OPENING,
+    _FRESH_BOOTSTRAP,
     open_coding_fenced_product_application_owner,
     open_coding_package_product_state,
 )
-from loushang.coding.plugin_manager.lifecycle import (
+from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_package_layout import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
-from loushang.harness.config.agent import SettingsManager
 from loushang.harness.plugin_management.private_data_confirmation import (
     PluginPrivateDataConfirmationJournal,
 )
@@ -39,13 +37,14 @@ def test_confirmation_owner_is_pinned_to_fenced_product_state_without_issuance(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -69,13 +68,15 @@ def test_confirmation_owner_is_pinned_to_fenced_product_state_without_issuance(
             ),
         )
         with pytest.raises(ValueError, match="state authority changed"):
-            open_coding_builtin_product_runtime_owner(
+            _APPLICATION_OPENING.bind_runtime(
                 lifecycle,
                 owner.epoch_runtime,
                 foreign,
                 workspace=workspace,
                 runtime_version="2.0.0",
                 runtime_protocol_epoch=2,
+                include_capabilities=True,
+                include_worker_candidates=False,
             )
         foreign_deletion = replace(
             state,
@@ -84,13 +85,15 @@ def test_confirmation_owner_is_pinned_to_fenced_product_state_without_issuance(
             ),
         )
         with pytest.raises(ValueError, match="state authority changed"):
-            open_coding_builtin_product_runtime_owner(
+            _APPLICATION_OPENING.bind_runtime(
                 lifecycle,
                 owner.epoch_runtime,
                 foreign_deletion,
                 workspace=workspace,
                 runtime_version="2.0.0",
                 runtime_protocol_epoch=2,
+                include_capabilities=True,
+                include_worker_candidates=False,
             )
         assert not expected.exists()
         assert not state.private_data_deletion.path.exists()

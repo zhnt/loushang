@@ -6,19 +6,26 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-
 from loushang.coding.package.product_worker_history_deletion_v2 import (
     CodingWorkerV2DeletionLedger,
-)
-from loushang.coding.package.product_worker_history_prepared_v2 import (
-    CodingWorkerPreparedProductCutoverV2,
 )
 from loushang.coding.package.product_worker_history_read_v2 import (
     CodingWorkerV2ReadError,
     read_coding_worker_v2_retained_history,
     verify_coding_worker_v2_precommit_history,
 )
-from loushang.coding.package.product_worker_history_segments import (
+from loushang.coding.package.product_worker_history_stream_snapshot import (
+    CODING_WORKER_HISTORY_STREAM_STEMS,
+)
+
+from loushang.harness.journal._rooted_io import RootedFile
+from loushang.harness.package_product._linux_worker_history import (
+    _PRODUCT_HISTORY_CUTOVER,
+)
+from loushang.harness.resources.packages.plugin_lifecycle.records import (
+    canonical_json_bytes,
+)
+from loushang.harness.worker._segmented_history import (
     _head_bytes,
     _head_name,
     _segment_name,
@@ -26,20 +33,13 @@ from loushang.coding.package.product_worker_history_segments import (
     read_coding_worker_segmented_history,
     seal_coding_worker_active_segment,
 )
-from loushang.coding.package.product_worker_history_stage_v2 import (
-    stage_coding_worker_v2_preparation,
+from loushang.harness.worker.history._opt_in import opt_in_line
+from loushang.harness.worker.history._prepared import (
+    CodingWorkerPreparedProductCutoverV2,
 )
-from loushang.coding.package.product_worker_history_stream_snapshot import (
-    CODING_WORKER_HISTORY_STREAM_STEMS,
-)
-from loushang.coding.package.product_worker_history_v2_names import (
+from loushang.harness.worker.history._v2_names import (
     DELETION_LEDGER_NAME,
     PRODUCT_OWNER_INDEX_NAME,
-)
-from loushang.coding.package.product_worker_opt_in import _opt_in_line
-from loushang.harness.journal._rooted_io import RootedFile
-from loushang.harness.resources.packages.plugin_lifecycle.records import (
-    canonical_json_bytes,
 )
 from tests.coding.test_package_product_worker_history_prepared_v2 import _sources
 from tests.coding.test_package_product_worker_history_stage_v2 import _rooted
@@ -75,7 +75,7 @@ def _write_sources(
     )
     rooted.sibling("worker-history-checkpoint-owner.json").create_new(anchor.to_bytes())
     if stage:
-        stage_coding_worker_v2_preparation(rooted, prepared=prepared)
+        _PRODUCT_HISTORY_CUTOVER.stage_under_guard(rooted, prepared=prepared)
     return prepared
 
 
@@ -181,7 +181,7 @@ def test_v2_reader_follows_committed_append_and_later_rotation(
         stem = "worker-opt-in"
         active = rooted.sibling(_segment_name(stem, 1))
         previous = active.read_bytes(max_bytes=32 * 1024 * 1024)
-        line = _opt_in_line(
+        line = opt_in_line(
             _allow(
                 plugin_id="plugin-b",
                 revision=5,

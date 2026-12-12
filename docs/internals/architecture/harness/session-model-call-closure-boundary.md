@@ -207,16 +207,18 @@ and Transcript usage remain owned by their original components. This is an
 MC-07 adapter, not an additional sampling purpose or an independent transport.
 
 Current-Session Goal attach also imports `loushang.ai.api.stream` in
-`src/loushang/coding/adapters/goal.py::CodingGoal._attach` solely to compare
+`src/loushang/coding/adapters/goal.py::_ordinary_goal_transport` solely to compare
 the original Session transport by identity. The delivered
 [Current-Session integration](../goal-method-work/current-session-implementation-review.md)
 retains that transport and accepts either the standard stream or a
 prepared-request-conformant delegate. This identity reference does not invoke
 the model or add a sampling entrypoint.
 
-The direct-import inventory therefore records both exact Product modules in
-addition to the three shared modules, distinguishing delegation from the
-identity-only reference. Existing checks in
+The shared Work allowance also recognizes the standard stream by identity in
+`src/loushang/harness/session/call_allowance.py::conforming_default_stream`.
+Only that built-in transport receives the standard prepared-request wrapper.
+Other delegates retain their own conformance. The direct-import inventory
+records these exact references. Existing checks in
 `tests/coding/test_work_shell.py` cover transparent delegation, Work-level
 allowance exhaustion, sticky cancellation, and the original Work/Session
 pipeline. Registering this adapter does not authorize other Product call sites.

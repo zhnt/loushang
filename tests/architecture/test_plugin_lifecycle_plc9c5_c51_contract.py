@@ -24,12 +24,7 @@ WORKER_ROOT = Path("src/loushang/harness/worker")
 WORKER_FACADE = WORKER_ROOT / "__init__.py"
 IMPLEMENTATION = WORKER_ROOT / "product_activation.py"
 NATIVE_BRIDGE = WORKER_ROOT / "_native_profile_bridge.py"
-CODING_CANARY = Path('src/loushang/coding/hosted/_worker_canary.py')
-CODING_APPHOST_PRODUCT = Path('src/loushang/coding/hosted/product.py')
-CODING_APPHOST_CANARY = Path('src/loushang/coding/hosted/canary.py')
-CODING_PRODUCT_START_GATE = Path(
-    "src/loushang/coding/package/product_worker_start_gate.py"
-)
+CODING_APPHOST_PRODUCT = Path('src/loushang/apphost/integrations/_coding_explicit_product.py')
 CONTRACT_TEST = Path("tests/harness/worker/test_product_activation.py")
 VERIFIER = Path("scripts/dev/verify_plc9c5_manifest.py")
 VERIFIER_TEST = Path("tests/dev/test_verify_plc9c5_manifest.py")
@@ -632,6 +627,7 @@ def test_c51_has_only_the_accepted_product_consumers() -> None:
         WORKER_ROOT / "history/_activation.py",
         WORKER_ROOT / "history/_receipt_store.py",
         WORKER_ROOT / "history/_receipts.py",
+        WORKER_ROOT / "history/_retention.py",
         WORKER_ROOT / "history/_windows_record_journals.py",
         WORKER_ROOT / "history/_windows_recovery.py",
     }
@@ -641,11 +637,14 @@ def test_c51_has_only_the_accepted_product_consumers() -> None:
         WORKER_ROOT / "payload/_selected_payload.py",
     }
     relocated_consumers = {
-        Path('src/loushang/coding/package/worker_preparation_inputs.py'),
+        Path("src/loushang/apphost/integrations/session_product.py"),
+        Path("src/loushang/harness/package_product/_application_runtime.py"),
+        Path("src/loushang/harness/package_product/_coding_windows_worker_receipt_base.py"),
         Path("src/loushang/harness/package_product/_worker_windows_attempt.py"),
         Path("src/loushang/harness/session/_worker_operator_query.py"),
         Path("src/loushang/harness/session/_worker_provider.py"),
         Path("src/loushang/harness/session/composition_evidence.py"),
+        Path("src/loushang/harness/session/product_composition_assembly.py"),
         *lifecycle_consumers,
     }
     consumers: set[Path] = set()
@@ -658,31 +657,28 @@ def test_c51_has_only_the_accepted_product_consumers() -> None:
             name in text for name in C51_IMPLEMENTATION_NAMES
         ):
             consumers.add(path)
-    assert consumers - {
-        Path("src/loushang/harness/package_product/_worker_product_authority.py"),
-    } == {
+    common_consumers = {
         NATIVE_BRIDGE,
-        CODING_CANARY,
         CODING_APPHOST_PRODUCT,
-        CODING_APPHOST_CANARY,
         *history_consumers,
         *relocated_consumers,
-        Path("src/loushang/coding/package/product_worker_capability.py"),
-        Path("src/loushang/coding/package/product_worker_operator_query.py"),
-        Path("src/loushang/coding/package/product_worker_pending_host.py"),
-        Path("src/loushang/coding/package/product_worker_windows_pending_host.py"),
-        Path("src/loushang/coding/package/product_worker_policy.py"),
-        Path("src/loushang/coding/package/product_worker_resume.py"),
-        Path("src/loushang/coding/package/product_worker_provider.py"),
-        Path("src/loushang/coding/package/product_worker_session_composition.py"),
-        Path("src/loushang/coding/package/product_worker_receipt.py"),
-        Path("src/loushang/coding/package/product_worker_windows_provisioning.py"),
-        Path("src/loushang/coding/package/product_worker_windows_launch_intent.py"),
-        Path("src/loushang/coding/package/product_worker_windows_payload.py"),
-        CODING_PRODUCT_START_GATE,
         Path("src/loushang/harness/package_product/_linux_worker_recovery.py"),
         Path("src/loushang/harness/package_product/_windows_worker_recovery.py"),
     }
+    original_entrypoints = {
+        Path("src/loushang/coding/package/product_worker_session_composition.py"),
+        Path("src/loushang/coding/package/product_worker_pending_host.py"),
+        Path("src/loushang/coding/package/product_worker_windows_pending_host.py"),
+    }
+    shared_consumers = common_consumers | {
+        Path("src/loushang/harness/package_product/_worker_history_access.py"),
+        # Resume reads the admitted Worker's receipt through its Session binding.
+        Path("src/loushang/harness/session/_resume_continuation.py"),
+    }
+    active_consumers = consumers - {
+        Path("src/loushang/harness/package_product/_worker_product_authority.py"),
+    }
+    assert active_consumers in (common_consumers | original_entrypoints, shared_consumers)
     for path in WORKER_ROOT.rglob("*.py"):
         if path in {
             IMPLEMENTATION, WORKER_FACADE, NATIVE_BRIDGE,

@@ -10,20 +10,21 @@ import json
 import pickle
 import subprocess
 import sys
+from io import BytesIO
 from pathlib import Path
 
 import pytest
-
-from loushang.coding.package.product_worker_activation_history import (
-    CodingProductWorkerRetainedAttemptV1,
-)
 from loushang.coding.package.product_worker_history_checkpoint import (
     CodingWorkerHistoryCheckpointV1,
 )
 from loushang.coding.package.product_worker_history_stream_snapshot import (
     CodingWorkerHistoryStreamSnapshotV1,
 )
-from loushang.coding.package.product_worker_supervisor_base_v2 import (
+
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1,
+)
+from loushang.harness.worker.history._supervisor import (
     CodingWorkerSupervisorKeyBaseV2,
     CodingWorkerSupervisorSemanticBaseV2,
 )
@@ -32,6 +33,45 @@ _FIXTURE = Path(__file__).with_name("fixtures") / "worker_history_public_values_
 _FAILURES = json.loads(
     _FIXTURE.with_name("worker_history_record_failures_v1.json").read_text()
 )
+
+
+_RETIRED_HISTORY_MODULES = {
+    "loushang.coding.package_product_worker_activation_history": "loushang.harness.worker.history._activation",
+    "loushang.coding.package_product_worker_activation_state_journal": "loushang.harness.worker.history._activation_store",
+    "loushang.coding.package_product_worker_start_gate_journal": "loushang.harness.worker.history._start_gate",
+    "loushang.coding.package_product_worker_policy": "loushang.harness.worker.product_facts",
+    "loushang.coding.package_product_worker_history_prepared_v2": "loushang.harness.worker.history._prepared",
+    "loushang.coding.package_product_worker_history_stage_v2": "loushang.harness.worker.history._preparation",
+    "loushang.coding.package_product_worker_opt_in": "loushang.harness.worker.history._opt_in",
+    "loushang.coding.package_product_worker_opt_in_base_v2": "loushang.harness.worker.history._opt_in",
+    "loushang.coding.package_product_worker_receipt": "loushang.harness.worker.history._receipts",
+    "loushang.coding.package_product_worker_receipt_base_v2": "loushang.harness.worker.history._receipts",
+    "loushang.coding.package_product_worker_start_gate_base_v2": "loushang.harness.worker.history._start_gate",
+    "loushang.coding.package_product_worker_supervisor_base_v2": "loushang.harness.worker.history._supervisor",
+}
+
+
+def _history_value_module(module: str, name: str | None = None) -> str:
+    if module == "loushang.coding.package_product_worker_opt_in" and name == "CodingWorkerOptInJournal":
+        return "loushang.harness.worker.history._opt_in_store"
+    if (
+        module == "loushang.coding.package_product_worker_history_prepared_v2"
+        and name in {"CodingWorkerV2PreparationIntent", "CodingWorkerV2PreparationError"}
+    ):
+        return "loushang.harness.worker.history._preparation"
+    return _RETIRED_HISTORY_MODULES.get(module, module)
+
+
+def _current_observed_type(fqn: str) -> str:
+    module, separator, name = fqn.rpartition(".")
+    return _history_value_module(module, name) + separator + name
+
+
+class _FrozenObservationReader(pickle.Unpickler):
+    """Read inert test observations with the current class identities."""
+
+    def find_class(self, module, name):
+        return super().find_class(_history_value_module(module, name), name)
 
 
 @pytest.fixture(scope="module")
@@ -93,18 +133,20 @@ def samples(observations):
         if recipe is None:
             if name.startswith("composite_"):
                 cls = getattr(
-                    importlib.import_module(observation["module"]), observation["name"]
+                    importlib.import_module(_history_value_module(observation["module"], observation["name"])),
+                    observation["name"],
                 )
                 if observation["bytes"] is not None:
                     result[name] = cls.from_bytes(bytes.fromhex(observation["bytes"]))
                 elif observation["dict"] is not None:
                     result[name] = cls.from_dict(observation["dict"])
                 else:
-                    value = pickle.loads(bytes.fromhex(observation["pickle"]["4"]))
+                    value = _FrozenObservationReader(BytesIO(bytes.fromhex(observation["pickle"]["4"]))).load()
                     result[name] = dataclasses.replace(value)
             continue
         cls = getattr(
-            importlib.import_module(observation["module"]), observation["name"]
+            importlib.import_module(_history_value_module(observation["module"], observation["name"])),
+            observation["name"],
         )
         if recipe["mode"] == "record":
             value = cls.from_dict(observation["dict"])
@@ -148,7 +190,7 @@ def test_original_public_value_contract(name, samples, observations):
     value = samples[name]
     expected = observations["values"][name]
     cls = type(value)
-    assert cls.__module__ == expected["module"]
+    assert cls.__module__ == _history_value_module(expected["module"], expected["name"])
     assert cls.__name__ == expected["name"]
     assert str(inspect.signature(cls)) == expected["signature"]
     assert cls.__annotations__ == expected["annotations"]
@@ -178,9 +220,25 @@ def test_original_public_value_contract(name, samples, observations):
         assert value.to_bytes() == bytes.fromhex(expected["bytes"])
     for protocol, raw in expected["pickle"].items():
         # Fixtures contain only locally constructed inert original-source values.
-        loaded = pickle.loads(bytes.fromhex(raw))
-        assert type(loaded) is cls
-        assert loaded == value
+        retired_module = expected["module"] if expected["module"] in _RETIRED_HISTORY_MODULES else None
+        if name == "composite_intent":
+            retired_module = "loushang.coding.package_product_worker_history_stage_v2"
+        if retired_module is not None:
+            with pytest.raises(ModuleNotFoundError) as removed:
+                pickle.loads(bytes.fromhex(raw))
+            assert removed.value.name in {retired_module, *_RETIRED_HISTORY_MODULES}
+            loaded = _FrozenObservationReader(BytesIO(bytes.fromhex(raw))).load()
+            assert type(loaded) is cls
+            assert loaded == value
+        else:
+            try:
+                loaded = pickle.loads(bytes.fromhex(raw))
+            except ModuleNotFoundError as removed:
+                # Composite values may contain a retired record as a nested field.
+                assert removed.name in _RETIRED_HISTORY_MODULES
+                loaded = _FrozenObservationReader(BytesIO(bytes.fromhex(raw))).load()
+            assert type(loaded) is cls
+            assert loaded == value
         assert pickle.loads(pickle.dumps(value, protocol=int(protocol))) == value
 
 
@@ -201,7 +259,7 @@ def test_original_activation_and_opt_in_constructor_signatures():
     for name, signature in expected.items():
         module, _, cls = name.rpartition(".")
         assert (
-            str(inspect.signature(getattr(importlib.import_module(module), cls)))
+            str(inspect.signature(getattr(importlib.import_module(_history_value_module(module, cls)), cls)))
             == signature
         )
 
@@ -210,6 +268,7 @@ def test_shared_history_cold_import_has_no_coding_dependency():
     probe = """
 import importlib.abc
 import sys
+from io import BytesIO
 
 class RefuseCoding(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
@@ -301,6 +360,9 @@ def test_original_record_admission_and_first_error(cls, incoming, expected):
                 "frozen": frozen,
             }
         }
+    expected = copy.deepcopy(expected)
+    if "value" in expected:
+        expected["value"]["public_type"] = _current_observed_type(expected["value"]["public_type"])
     assert json.loads(json.dumps(actual)) == expected
     assert incoming == before
 
@@ -308,32 +370,38 @@ def test_original_record_admission_and_first_error(cls, incoming, expected):
 def test_receipt_base_preserves_call_time_codec_capacity(
     samples, observations, monkeypatch
 ):
-    from loushang.coding.package import product_worker_receipt as module
+    from loushang.harness.worker.history import _receipts
 
-    monkeypatch.setattr(module, "_MAX_RECEIPTS", 0)
+    monkeypatch.setattr(_receipts, "_MAX_RECEIPTS", 0)
     segments = observations["values"]["receipt_replay"]["recipe"]["segments"]
     with pytest.raises(ValueError, match="receipt V2 segment is invalid") as error:
         samples["receipt_base"].replay_retained(
             tuple(bytes.fromhex(x) for x in segments)
         )
-    assert type(error.value.__cause__) is module.CodingWorkerReceiptError
+    assert type(error.value.__cause__) is _receipts.CodingWorkerReceiptError
     assert error.value.__cause__.code == "coding_worker_receipt_capacity"
 
 
 @pytest.mark.parametrize("stream", ["opt_in", "start_gate"])
 def test_v2_parsers_preserve_import_time_capacity(stream, observations, monkeypatch):
     suffix = "opt_in" if stream == "opt_in" else "start_gate_journal"
-    module = importlib.import_module(f"loushang.coding.package_product_worker_{suffix}")
-    base = importlib.import_module(
-        f"loushang.coding.package_product_worker_{stream}_base_v2"
+    module = importlib.import_module(_history_value_module(f"loushang.coding.package_product_worker_{suffix}"))
+    owner = importlib.import_module(
+        f"loushang.harness.worker.history._{stream}_store"
     )
-    monkeypatch.setattr(module, "_MAX_EVENTS", 0)
+    monkeypatch.setattr(owner, "_MAX_EVENTS", 0)
     segments = observations["values"][f"{stream}_replay"]["recipe"]["segments"]
     raw = bytes.fromhex(segments[0])
     if stream == "opt_in":
-        assert base._parse_opt_in_segment(raw)
+        from loushang.harness.worker.history._opt_in import parse_opt_in_segment
+
+        assert parse_opt_in_segment(raw, decision_type=module.CodingWorkerOptInDecisionV1)
     else:
-        assert base._parse_start_gate_segment(raw, first_revision=4)
+        from loushang.harness.worker.history._start_gate import parse_start_gate_segment
+
+        assert parse_start_gate_segment(
+            raw, first_revision=4, record_type=module.CodingWorkerStartGateRecordV1
+        )
 
 
 def _base_wire_cases(wire):
@@ -381,7 +449,7 @@ def _base_wire_parameters():
         for spec in json.loads(_FIXTURE.with_name(name).read_text())["values"].values():
             if "wire" not in spec:
                 continue
-            cls = getattr(importlib.import_module(spec["module"]), spec["name"])
+            cls = getattr(importlib.import_module(_history_value_module(spec["module"], spec["name"])), spec["name"])
             cases = dict(_base_wire_cases(spec["wire"]))
             assert set(cases) == set(spec["outcomes"])
             for label, raw in cases.items():
@@ -392,6 +460,8 @@ def _base_wire_parameters():
 
 @pytest.mark.parametrize("cls,raw,expected", list(_base_wire_parameters()))
 def test_original_base_wire_admission_and_error_order(cls, raw, expected):
+    if "type" in expected:
+        expected = {**expected, "type": _current_observed_type(expected["type"])}
     assert _base_wire_observation(cls, raw) == expected
 
 
@@ -401,10 +471,11 @@ def _large_stream_value():
     from loushang.coding.package.product_worker_history_cutover_v2 import (
         CodingWorkerStreamCutoverV2,
     )
-    from loushang.coding.package.product_worker_history_segments import (
+
+    from loushang.harness.worker._segmented_history import (
         CodingWorkerSealedSegmentV1,
     )
-    from loushang.coding.package.product_worker_history_stream_snapshot import (
+    from loushang.harness.worker.history._snapshot import (
         _stream_fingerprint,
     )
 
@@ -461,9 +532,6 @@ def test_original_stream_encoder_retains_asymmetric_capacity():
 
 
 def test_no_effect_product_restriction_stays_in_coding(samples):
-    from loushang.coding.package.product_worker_no_effect_closure import (
-        is_coding_worker_no_effect_closure,
-    )
     from loushang.harness.worker.history._no_effect import is_no_effect_closure
 
     proof = samples["composite_proof"]
@@ -496,5 +564,5 @@ def test_no_effect_product_restriction_stays_in_coding(samples):
         policy_fingerprint=policy.fingerprint,
     )
     facts = dict(gate=gate, activation=activation, supervisor=None, receipt=record)
-    assert not is_coding_worker_no_effect_closure(**facts)
+    assert not is_no_effect_closure(**facts, product_id="coding")
     assert is_no_effect_closure(**facts, product_id="other-product")

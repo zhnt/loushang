@@ -29,6 +29,7 @@ selector = load_script("select_checks")
 guard = load_script("verify_gate")
 docs = load_script("check_docs")
 runner = load_script("run_checks")
+local_runner = load_script("check_changed")
 worker_sessions = load_script("windows_worker_session_cases")
 shard_hash = load_script("shard_hash")
 
@@ -166,10 +167,10 @@ class ScopeTests(unittest.TestCase):
 
     def test_existing_cross_package_support_paths_keep_their_owner(self):
         self.assertIn(
-            "harness", self.selected("src/loushang/coding/_product_worker_canary.py")
+            "harness", self.selected("src/loushang/foundation/runtime_scope.py")
         )
         self.assertIn(
-            "appservice", self.selected("src/loushang/coding/appservice_adapter.py")
+            "apphost", self.selected("src/loushang/apphost/integrations/session_control.py")
         )
         self.assertIn(
             "harnesstui", self.selected("tests/harness/session/test_footer.py")
@@ -220,7 +221,8 @@ class ScopeTests(unittest.TestCase):
                     {"docs", "appservice", "host_runtime"},
                 )
         self.assertIn("$(APPSERVICE_TEST_PATHS)", lint)
-        self.assertIn("$(PYTEST_RUNNER) $(APPSERVICE_TEST_PATHS)", makefile)
+        self.assertIn("APPSERVICE_PYTEST_PATHS = $(APPSERVICE_TEST_PATHS)", makefile)
+        self.assertIn("$(PYTEST_RUNNER) $(APPSERVICE_PYTEST_PATHS)", makefile)
         # No broad tests/dev exception: unknown tools still get full validation.
         self.assertEqual(self.selected("tests/dev/test_unknown_tool.py"),
                          set(selector.select([], full=True)["checks"]))
@@ -268,8 +270,10 @@ class ScopeTests(unittest.TestCase):
     def test_coding_package_windows_paths_select_native_windows_gate(self):
         for path in (
             "src/loushang/coding/package/pre_b_snapshot.py",
-            "src/loushang/coding/package/installation_private_data.py",
+            "src/loushang/harness/package_product/_coding_private_installation.py",
             "src/loushang/coding/package/legacy_windows_receipt.py",
+            "src/loushang/harness/package_product/_coding_legacy_snapshot_member.py",
+            "src/loushang/harness/package_product/_coding_legacy_local_acceptance.py",
             "src/loushang/coding/package/external_worker_wheel.py",
             "src/loushang/coding/cli/package_cutover.py",
             "tests/coding/test_package_windows_pre_b_snapshot.py",
@@ -282,11 +286,10 @@ class ScopeTests(unittest.TestCase):
 
     def test_windows_product_private_owner_changes_select_native_gate(self):
         for path in (
-            "src/loushang/coding/package/private_data_windows_preview.py",
+            "src/loushang/harness/package_product/_coding_windows_private_target.py",
             "src/loushang/coding/package/private_data_windows_backup.py",
-            "src/loushang/coding/package/private_data_windows_backup_expiry_owner.py",
-            "src/loushang/coding/package/private_data_windows_backup_expiry_recovery.py",
-            "src/loushang/coding/package/private_data_backup_records.py",
+            "src/loushang/harness/package_product/_coding_windows_private_expiry.py",
+            "src/loushang/harness/package_product/_coding_private_backup_records.py",
             "src/loushang/foundation/windows_private_acl.py",
             "src/loushang/harness/package_product/product_local_wheel_runtime.py",
         ):
@@ -664,7 +667,8 @@ class ScopeTests(unittest.TestCase):
         paths = (
             "src/loushang/coding/package/product_worker_windows_launch_intent.py",
             "src/loushang/coding/package/product_worker_native_release.py",
-            "src/loushang/coding/package/product_worker_policy.py",
+            "src/loushang/harness/package_product/_coding_worker_native_release.py",
+            "src/loushang/harness/package_product/_coding_worker_windows_installed_backend.py",
             "src/loushang/plugin/_coding_local_worker_wheel.py",
             "src/loushang/coding/package/product_worker_windows_gc_history.py",
             "src/loushang/coding/package/product_worker_windows_opt_in_owner.py",
@@ -1162,6 +1166,54 @@ class SuiteSelectionTests(unittest.TestCase):
         (host_command,) = runner.commands("host_runtime", plan=plan)
         self.assertIn(
             "--ignore=tests/coding/test_screen_coding_tui_app.py", host_command
+        )
+
+    def test_local_harness_reuses_the_full_check_only_when_selected(self):
+        original = runner.commands("unit_harness")
+        deduplicated = runner.commands("unit_harness", harness_already_checked=True)
+        self.assertEqual(deduplicated[:-1], original[:-1])
+        self.assertEqual(
+            [arg for arg in deduplicated[-1] if arg != "--deselect=tests/harness/"],
+            original[-1],
+        )
+        self.assertIn("--deselect=tests/harness/", deduplicated[-1])
+        self.assertEqual(
+            runner.commands("unit_coding", harness_already_checked=True),
+            runner.commands("unit_coding"),
+        )
+
+    def test_local_appservice_reuses_apphost_only_after_success(self):
+        for apphost_selected, apphost_fails in ((False, False), (True, False), (True, True)):
+            with self.subTest(selected=apphost_selected, fails=apphost_fails):
+                plan = {
+                    "checks": {"apphost": apphost_selected, "appservice": True},
+                    "unit_packages": [], "e2e": False, "reasons": {},
+                }
+                failure = subprocess.CalledProcessError(1, ["make", "check-apphost"])
+                with (
+                    tempfile.TemporaryDirectory() as temporary,
+                    patch.object(local_runner, "ROOT", Path(temporary)),
+                    patch.object(local_runner, "local_paths", return_value=[]),
+                    patch.object(local_runner, "select", return_value=plan),
+                    patch.object(sys, "argv", ["check_changed.py"]),
+                    patch.object(local_runner, "run", side_effect=failure if apphost_fails else None) as run,
+                    contextlib.redirect_stdout(io.StringIO()),
+                ):
+                    if apphost_fails:
+                        with self.assertRaises(subprocess.CalledProcessError):
+                            local_runner.main()
+                        run.assert_called_once_with(
+                            "apphost", harness_already_checked=False, apphost_already_checked=False,
+                        )
+                    else:
+                        local_runner.main()
+                        self.assertEqual(run.call_count, 2 if apphost_selected else 1)
+                        self.assertEqual(run.call_args.args, ("appservice",))
+                        self.assertEqual(run.call_args.kwargs["apphost_already_checked"], apphost_selected)
+        self.assertEqual(runner.commands("appservice"), [["make", "check-appservice"]])
+        self.assertEqual(
+            runner.commands("appservice", apphost_already_checked=True),
+            [["make", "check-appservice-after-apphost"]],
         )
 
     def test_coding_module_matrix_partitions_the_complete_offline_suite(self):

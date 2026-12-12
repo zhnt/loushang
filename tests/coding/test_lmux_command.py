@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from loushang.apphost.integrations import _managed_mux_command
 from loushang.coding.cli import lmux
 
 
@@ -79,6 +80,31 @@ def test_help_does_not_resolve_namespace(tmp_path, monkeypatch, capsys):
     assert caught.value.code == 0
     assert "attach" in capsys.readouterr().out
     assert not list(tmp_path.iterdir())
+
+
+def test_provision_tunnel_retains_original_credential_on_duplicate(tmp_path, monkeypatch, capsys):
+    from loushang.apphost.managed import defaults
+    from loushang.appserver.app_tunnel_record import read_app_tunnel_record
+
+    platform = tmp_path / "platform"
+    platform.mkdir(mode=0o700)
+    monkeypatch.setenv("LOUSHANG_HOME", str(platform))
+    monkeypatch.setattr(defaults, "linux_machine_key", lambda **kwargs: "a" * 32)
+
+    assert lmux.main(["server", "provision-tunnel", "--port", "41234"]) == 0
+    path = Path(capsys.readouterr().out.strip())
+    original = path.read_bytes()
+    record = read_app_tunnel_record(platform)
+    assert record is not None
+    assert (record.product_id, record.application_id, record.port) == (
+        "coding", "coding.default", 41234,
+    )
+
+    with pytest.raises(SystemExit) as duplicate:
+        lmux.main(["server", "provision-tunnel", "--port", "41235"])
+    assert duplicate.value.code == 2
+    assert "app tunnel directory already exists" in capsys.readouterr().err
+    assert path.read_bytes() == original
 
 
 @pytest.mark.parametrize("args", [[], ["new", "-s", "dev"], ["attach"], ["attach", "-t", "dev"]])
@@ -290,7 +316,10 @@ def test_close_status_accepts_non_tty_without_confirmation(monkeypatch):
     from loushang.coding.cli import lmux_command
 
     calls = []
-    monkeypatch.setattr(lmux_command, "execute", lambda args, **k: calls.append(args.action) or 0)
+    monkeypatch.setattr(
+        lmux_command.ManagedMuxCommand, "run_command",
+        lambda args, **streams: calls.append(args.action) or 0,
+    )
     assert lmux.main(["close-status", "--server", "a" * 64, "--operation", "b" * 32]) == 0
     assert calls == ["close-status"]
 
@@ -459,18 +488,19 @@ def test_close_confirmation_race_rejects_original_preview(managed_cli, monkeypat
     from time import monotonic
 
     from loushang.appserver.remote_client import RemoteAppClientV1
+    from loushang.coding.hosted.managed import process
     from loushang.harnesstui.mux import terminal
 
-    module, commands = managed_cli
+    _, commands = managed_cli
     diagnostic = Path.cwd() / "close-failure-probe.jsonl"
-    factory = module.coding_managed_process_request
+    factory = process.coding_managed_process_request
 
     def probed(*args, **kwargs):
         request = factory(*args, **kwargs)
         return replace(request, argv=(request.argv[0], str(Path(__file__).with_name("_managed_close_probe.py")),
                                       *request.argv[3:], str(diagnostic)))
 
-    monkeypatch.setattr(module, "coding_managed_process_request", probed)
+    monkeypatch.setattr(process, "coding_managed_process_request", probed)
 
     async def screen(shell, **kwargs):
         await shell.start()
@@ -531,10 +561,10 @@ def test_stop_confirmation_requires_complete_line_before_operation(managed_cli, 
 
     from loushang.apphost.managed.contracts import ManagedServiceKeyV1
 
-    module, commands = managed_cli
+    _, commands = managed_cli
     # A pending durable service is sufficient to test confirmation; no process
     # needs to be launched or terminated for this input-boundary regression.
-    monkeypatch.setattr(module, "_execute", lambda *a, **k: 0)
+    monkeypatch.setattr(_managed_mux_command, "run_local_mux_process", lambda *a, **k: 0)
     assert lmux.main(["new", "-s", "pending"]) == 0
     service = commands[-1].service
     assert service is None  # Native admission handles settled by command finalizer.
@@ -673,12 +703,12 @@ def test_automatic_selection_does_not_replace_frozen_observation(managed_cli, mo
 
 
 def test_runner_construction_failure_settles_original_native_owners(managed_cli, monkeypatch):
-    module, commands = managed_cli
+    _, commands = managed_cli
 
     def fail(*a, **k):
         raise RuntimeError("private failure")
 
-    monkeypatch.setattr(module, "_execute", fail)
+    monkeypatch.setattr(_managed_mux_command, "run_local_mux_process", fail)
     assert lmux.main(["new", "-s", "pending"]) == 1
     command = commands[0]
     assert command.native_closed and command.namespace is command.service is command.journal is None
@@ -686,7 +716,7 @@ def test_runner_construction_failure_settles_original_native_owners(managed_cli,
 
 
 def test_runner_refuses_to_enter_settles_original_native_owners(managed_cli, monkeypatch):
-    from loushang.coding.cli import mux
+    from loushang.apphost.integrations import _foreground_process
 
     _, commands = managed_cli
 
@@ -698,7 +728,7 @@ def test_runner_refuses_to_enter_settles_original_native_owners(managed_cli, mon
         def close(self):
             pass
 
-    monkeypatch.setattr(mux.asyncio, "Runner", Runner)
+    monkeypatch.setattr(_foreground_process.asyncio, "Runner", Runner)
     assert lmux.main(["new", "-s", "pending"]) == 1
     assert commands[0].native_closed and commands[0].namespace is None
 
@@ -706,9 +736,9 @@ def test_runner_refuses_to_enter_settles_original_native_owners(managed_cli, mon
 def test_bare_preserves_pending_names_in_selector_instead_of_creating_main(managed_cli, monkeypatch, capsys):
     from io import StringIO
 
-    module, commands = managed_cli
+    _, commands = managed_cli
     with monkeypatch.context() as patch:
-        patch.setattr(module, "_execute", lambda *a, **k: 1)
+        patch.setattr(_managed_mux_command, "run_local_mux_process", lambda *a, **k: 1)
         assert lmux.main(["new", "-s", "pending"]) == 1
     capsys.readouterr()
     stdin = StringIO("\n")
@@ -730,8 +760,8 @@ def test_ls_damaged_namespace_is_not_an_empty_first_start(managed_cli, monkeypat
     )
     from tests.apphost.test_managed_namespace_admission import tree
 
-    module, commands = managed_cli
-    monkeypatch.setattr(module, "_execute", lambda *a, **k: 1)
+    _, commands = managed_cli
+    monkeypatch.setattr(_managed_mux_command, "run_local_mux_process", lambda *a, **k: 1)
     assert lmux.main(["new", "-s", "pending"]) == 1
     namespace = commands[0].defaults.namespace
     source = Path(resolve_managed_registry_root(namespace) if missing == "registry" else resolve_managed_admission_root(namespace))

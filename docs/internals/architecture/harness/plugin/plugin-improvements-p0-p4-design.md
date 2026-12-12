@@ -33,7 +33,7 @@ bag, universal Profile runtime, or cross-owner atomic transaction.
 | Baseline code at `7a3673aa` | What it established | Gap addressed here |
 | --- | --- | --- |
 | [Management service](../../../../../src/loushang/harness/plugin_management/service.py) and [read model](../../../../../src/loushang/harness/plugin_management/application.py) | Durable A1 Desired State operations; Installation, revision, skew, debt, and unknown-dimension projections | A user journey and consistent explanation across its supported surfaces |
-| [Coding CLI Product operations](../../../../../src/loushang/coding/cli/application.py) and [TUI commands](../../../../../src/loushang/coding/plugin_manager/ui.py) | Fenced Product install/update/uninstall and bounded `/plugins` enable/disable/remove/repair routes | Public Wheel validation, chained command receipts, and stage-aware partial-failure guidance; the lifecycle path itself already works |
+| [Coding CLI Product operations](../../../../../src/loushang/coding/cli/application.py) and [TUI commands](../../../../../src/loushang/harness/cli/_coding_plugin_management.py) | Fenced Product install/update/uninstall and bounded `/plugins` enable/disable/remove/repair routes | Public Wheel validation, chained command receipts, and stage-aware partial-failure guidance; the lifecycle path itself already works |
 | [Preview](../../../../../src/loushang/harness/plugin_management/current_preview.py) and [support status](../../../../../src/loushang/coding/plugin_manager/support_status.py) | Read-only Product projection; `partial_evidence` or `stale_evidence`; `productUse` remains `not_checked` | Exact evidence wording and optional Session-owned use proof |
 | [Author CLI](../../../../../src/loushang/plugin/__main__.py) and [offline smoke](../../../../../src/loushang/coding/authoring/plugin_smoke.py) | Init, data Wheel build, package-directory validation, and disposable Product use proof | Validate the built Wheel publicly and carry its exact identity into a target workspace without confusing smoke with target admission |
 | [Composition sets](../../../../../src/loushang/coding/composition/sets.py) and [Coding bootstrap](../../../../../src/loushang/coding/composition/bootstrap.py) | Three Product-owned inert sets and Session assembly; CLI can preview a chosen set | Product-controlled, visible selection for a *new* ordinary Session |
@@ -417,3 +417,35 @@ The experience review required a public Wheel validation path, a reproducible
 offline target run, actor-aware repair, and a discoverable local-inventory
 route. These findings are incorporated above. This review closes design
 contradictions; it is not Product rollout approval or implementation evidence.
+
+## Local discovery evidence custody
+
+The implementation at the `27bd2eb9e` baseline uses the existing Harness
+Plugin Management discovery owner to observe the installed inventory, check
+its revisions, project the native Catalog, and choose the evidence-backed
+fallback. The coordinator reads settings before and after Catalog projection.
+It rechecks the original management owner and workspace before returning.
+Outputs retain the existing version, error precedence and rendering.
+
+Coding binds the workspace fence, the selected Product's read-only wheel
+authority, the inert data Wheel validator and allowed kinds, and the native
+Catalog and fallback inputs. Loader remains the physical scan owner. The
+change adds no installer or live Session authority.
+
+Production Python changes by −146 lines in Coding and +190 lines in Harness,
+for +44 system lines. The shared entry adds typed bindings for the actual
+Product and Catalog input producers. Against the original owner, 21
+controlled observations matched both the ordered calls and output, including
+invalid requests, stale settings, absent authority, and fallback failures.
+
+## Installed preview manifest custody
+
+The Package Product application owner opens the POSIX read-only epoch, runs
+the supplied workspace check, and binds the exact Source and manifest readers.
+It rechecks the epoch and the workspace guard before handing the epoch to the
+preview client. Coding supplies its Product Source policy and candidate
+selection. The original epoch scope closes failed handoffs.
+
+Against `65df15f43`, production Python decreases by 14 lines in Coding and
+increases by 46 in Harness. The wider trial added 117 system lines, including
+four separate compilation and Catalog adapters. That trial was withdrawn.

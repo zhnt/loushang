@@ -295,6 +295,7 @@ def observe(case, base, patch):
                 ),
             )
             instance._owned_transcript_factory = object()
+            instance._transcript_session_type = instance._owned_transcript_factory
             instance._product_owner_selection = NS(
                 resume_epoch_fingerprint=lambda path: "b" * 64
             )
@@ -352,7 +353,6 @@ def observe(case, base, patch):
             return continuation
 
         patch.setattr(domain, "prepare_coding_resume_continuation", native_prepare)
-        patch.setattr(code, "_bind_owned_session_manager", lambda factory: factory)
         kwargs = dict(
             session_file=base / "saved.jsonl",
             plan=plan,
@@ -383,7 +383,9 @@ def observe(case, base, patch):
                 trace.append(["transition-error"])
                 raise OSError("transition value failed")
 
-            patch.setattr(code, "SessionLifecycleTransition", fail_transition)
+            from loushang.harness.session import agent_product_runtime
+
+            patch.setattr(agent_product_runtime, "SessionLifecycleTransition", fail_transition)
         if case == "bind-error":
 
             async def bypass(transition, build):

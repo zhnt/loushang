@@ -2,23 +2,58 @@
 
 from __future__ import annotations
 
+import asyncio
 import inspect
+import time
 from collections.abc import Awaitable, Callable
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
-from typing import Generic, Protocol, TextIO, TypeVar, cast
+from functools import partial
+from pathlib import Path
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Generic,
+    Literal,
+    Protocol,
+    Self,
+    TextIO,
+    TypeVar,
+    cast,
+)
 
 from loushang.harness.approval import ApprovalOutcome
+from loushang.harness.continuity import StableContinuityReference
+from loushang.harness.diagnostics.observability_runtime import (
+    session_interaction_log_context,
+)
+from loushang.harness.host.types import HostActionResult
 from loushang.harness.presentation import RenderableToolDefinition
 from loushang.harness.session import (
     SessionApprovalInteractionPort,
     SessionInputCapabilities,
     SessionInputCapability,
+    SessionOperationAvailability,
+    SessionOperationCapability,
     SessionOperationResolver,
 )
+from loushang.harness.session._resume_continuation import (
+    _DisplayedResumeHistory,
+    _PublishedResumeInput,
+    _ResumeContinuationSession,
+)
+from loushang.harness.session.model_resolution import get_resume_model_recovery
 from loushang.harness.session.model_selection import (
+    current_session_builtin_sdk,
     get_session_model_identity,
     get_session_model_selection,
+    is_sdk_loaded,
+    load_sdk_symbols,
     model_identity_data,
+)
+from loushang.harness.transcript._resume_continuation import (
+    _ResumeViewHistory,
+    require_resume_history_extension,
 )
 from loushang.harnesstui.approval import build_permissions_surface_view
 from loushang.harnesstui.commands.catalog import (
@@ -26,25 +61,48 @@ from loushang.harnesstui.commands.catalog import (
     snapshot_conversation_command_catalog,
 )
 from loushang.harnesstui.commands.presentation import format_commands
+from loushang.harnesstui.conversation.action_presentation import (
+    ConversationActionResultPresenter,
+    ConversationTracebackPolicy,
+)
 from loushang.harnesstui.conversation.agent_binding import (
     agent_session_history_records,
     build_agent_plain_conversation_projection,
+    build_agent_screen_action_host,
     build_agent_screen_conversation_projection,
     cooperative_agent_screen_event_listener,
 )
 from loushang.harnesstui.conversation.application_host import (
+    ActionHostScreenRunner,
     InstalledConversationHistory,
     PreparedPlainConversationRun,
     PreparedScreenConversationRun,
     PreparedScreenSurfacePort,
+    _ScreenSdkPreparation,
+    run_prepared_plain_conversation,
+    run_prepared_screen_conversation,
 )
-from loushang.harnesstui.conversation.control import ConversationActionHost
-from loushang.harnesstui.conversation.host import ConversationScreenRunProfile
+from loushang.harnesstui.conversation.control import (
+    ConversationActionHost,
+    ConversationTextAction,
+)
+from loushang.harnesstui.conversation.controller import (
+    ConversationUiController,
+    SessionConversationControllerFactory,
+)
+from loushang.harnesstui.conversation.debug_action import ScreenDebugActions
+from loushang.harnesstui.conversation.host import (
+    ConversationScreenRunProfile,
+    run_action_host_conversation_screen,
+)
 from loushang.harnesstui.conversation.input_policy import (
     ConversationCapabilities,
+    ConversationCapability,
     ConversationInputCapabilities,
+    ConversationOperation,
 )
 from loushang.harnesstui.conversation.intents import (
+    PromptIntent,
     QuitIntent,
     parse_conversation_intent,
 )
@@ -103,11 +161,21 @@ from loushang.harnesstui.surface.workflow import (
     normalize_standard_conversation_surface_command,
     strip_available_models_heading,
 )
-from loushang.tui import ApprovalChoice
+from loushang.tui import ApprovalChoice, CompletionProvider
+from loushang.tui.launch import TuiLaunchProfile, run_tui_launch_shell
+from loushang.tui.prompt import run_non_interactive_prompt_loop
 from loushang.tui.transcript import DisplayRecord
+
+if TYPE_CHECKING:
+    from loushang.harness.session import AgentProductSession
+    from loushang.harness.session.transcript_lifecycle import (
+        ResolvedDiscoveredSessionFile,
+    )
+    from loushang.harness.transcript.types import AgentTranscriptRecord
 
 Cleanup = Callable[[], None]
 SurfaceT = TypeVar("SurfaceT", bound=PreparedScreenSurfacePort)
+_ScreenAppT = TypeVar("_ScreenAppT", bound=ScreenConversationApp)
 AgentScreenApprovalHandler = Callable[[dict[str, object]], Awaitable[bool | None]]
 PrepareAgentSession = Callable[[object], object | Awaitable[object]]
 _AgentScreenCompletionProviderLoader = Callable[
@@ -155,6 +223,314 @@ def _project_session_input_capabilities(
         steer=declared.supports(SessionInputCapability.STEER),
         follow_up=declared.supports(SessionInputCapability.FOLLOW_UP),
     )
+
+
+def project_agent_screen_capabilities(
+    binding_key: tuple[str, ...],
+    resolver: SessionOperationResolver,
+    *,
+    clipboard_declared: bool,
+    product_commands_declared: bool,
+) -> ConversationCapabilities:
+    """Project declarations without resolving operations or pending approvals."""
+    availability = resolver.availability
+    if availability is None:
+        availability = SessionOperationAvailability.standard()
+    inputs = resolver.input_capabilities
+    has_input = availability.supports(SessionOperationCapability.INPUT)
+
+    def declared(operation: ConversationOperation, supported: bool) -> ConversationCapability:
+        return ConversationCapability(
+            operation, "available" if supported else "unavailable",
+            "supported" if supported else "not_supported",
+        )
+
+    return ConversationCapabilities(binding_key, (
+        ConversationCapability("transcript", "read_only", "read_only"),
+        declared("submit", has_input),
+        declared("steer", has_input and inputs.supports(SessionInputCapability.STEER)),
+        declared("follow_up", has_input and inputs.supports(SessionInputCapability.FOLLOW_UP)),
+        declared(
+            "interrupt", availability.supports(SessionOperationCapability.LIFECYCLE)
+            and availability.supports(SessionOperationCapability.QUEUE),
+        ),
+        ConversationCapability("approval_details", "unavailable", "not_projected"),
+        ConversationCapability("approve", "unavailable", "not_projected"),
+        ConversationCapability("deny", "unavailable", "not_projected"),
+        declared("image_paste", True) if clipboard_declared else
+        ConversationCapability("image_paste", "unavailable", "not_projected"),
+        declared("product_commands", product_commands_declared),
+    ))
+
+
+def _apply_screen_startup_labels(app: ScreenConversationApp, startup: ConversationStartupView) -> None:
+    app.state.model_label = startup.model_label
+    app.state.cwd = startup.cwd
+    app.state.branch = startup.branch
+    app.state.session_label = startup.session_label
+
+
+@dataclass(frozen=True, slots=True)
+class AgentScreenControls(Generic[SurfaceT]):
+    action_host: ConversationActionHost
+    build_surface: Callable[[StatusProvider], SurfaceT]
+    get_operations: SessionOperationResolver
+    sdk_preparation: _ScreenSdkPreparation
+
+
+class AgentScreenSdkPreparation(_ScreenSdkPreparation):
+    """Join the current Agent session to the screen's after-ready SDK waiter."""
+
+    _selection_failure_event = "sdk_warmup.selection_failed"
+    _load_failure_event = "sdk_warmup.failed"
+
+    def __init__(
+        self, *, app: ScreenConversationApp, session_provider: Callable[[], object],
+        task_name: str, record_failure: Callable[[str, Exception], None],
+    ) -> None:
+        super().__init__(app=app)
+        self.session_provider = session_provider
+        self._sdk_preparation_task_name = task_name
+        self._record_failure = record_failure
+
+    @classmethod
+    def attach(
+        cls, *, app: ScreenConversationApp, session_provider: Callable[[], object],
+        task_name: str, record_failure: Callable[[str, Exception], None],
+    ) -> Self:
+        warmup = cls(
+            app=app, session_provider=session_provider, task_name=task_name,
+            record_failure=record_failure,
+        )
+        app.on_session_ready = warmup.after_ready
+        return warmup
+
+    def _select_sdk_preparation(self) -> tuple[str, str] | None:
+        return current_session_builtin_sdk(self.session_provider())
+
+    def _sdk_preparation_loaded(self, package: str) -> bool:
+        return is_sdk_loaded(package)
+
+    def _load_sdk_preparation(self, api: str) -> Awaitable[object]:
+        return load_sdk_symbols(api)
+
+    def _record_sdk_preparation_failure(self, event: str, error: Exception) -> None:
+        self._record_failure(event, error)
+
+
+class _ContinuityReferenceSource(Protocol):
+    def reference(self) -> StableContinuityReference: ...
+
+
+class _ScreenContinuityComposition(Protocol):
+    @property
+    def hub(self) -> _ContinuityReferenceSource: ...
+
+
+def bind_agent_screen_controller(
+    app: ScreenConversationApp, /, *,
+    build_controller: SessionConversationControllerFactory,
+    session: object,
+    runtime: object,
+    cwd: str,
+    verbose: bool,
+) -> ConversationUiController:
+    """Bind live actions and command records to the same screen."""
+    return build_controller(
+        session=session, runtime=runtime, verbose=verbose,
+        plugin_workspace=cwd, on_bash_record=app.append_command_execution_record,
+    )
+
+
+class AgentScreenSessionBinding:
+    """Keep startup and live screen observations on one Agent runtime binding."""
+
+    def __init__(self, *, runtime: object, session: object) -> None:
+        self._runtime = runtime
+        self._session = session
+        self.event_source = RebindableEventSource(session)
+
+    def current_session(self) -> object:
+        return current_agent_runtime_session(self._runtime, self._session)
+
+    def current_approval(self) -> SessionApprovalInteractionPort | None:
+        return getattr(self.current_session(), "approval_interaction", None)
+
+    def bind_controls(
+        self,
+        *,
+        app: ScreenConversationApp,
+        build_controller: SessionConversationControllerFactory,
+        cwd: str,
+        stderr: TextIO,
+        verbose: bool,
+        build_debug: Callable[[], ScreenDebugActions[Path]],
+        sdk_task_name: str,
+        record_sdk_failure: Callable[[str, Exception], None],
+        build_surface: Callable[
+            [StatusProvider, Callable[[str], Awaitable[HostActionResult]],
+             Callable[[dict[str, Any]], Awaitable[bool | None]],
+             Callable[[], SessionApprovalInteractionPort | None],
+             Callable[[], None]],
+            SurfaceT,
+        ],
+    ) -> AgentScreenControls[SurfaceT]:
+        """Bind input, approval, and model-change callbacks to this live Session."""
+        controller = bind_agent_screen_controller(
+            app, build_controller=build_controller, session=self._session,
+            runtime=self._runtime, cwd=cwd, verbose=verbose,
+        )
+        sdk_preparation = AgentScreenSdkPreparation.attach(
+            app=app, session_provider=self.current_session,
+            task_name=sdk_task_name, record_failure=record_sdk_failure,
+        )
+        action_host = build_agent_screen_action_host(
+            presenter=app, controller=controller, stderr=stderr,
+            verbose=verbose, debug=build_debug(),
+        )
+
+        def surface(status: StatusProvider) -> SurfaceT:
+            return build_surface(
+                status, lambda text: controller.dispatch(PromptIntent(text)),
+                lambda event: handle_agent_screen_approval(self.current_approval(), event),
+                self.current_approval, sdk_preparation.observe_current,
+            )
+
+        return AgentScreenControls(
+            action_host=action_host, build_surface=surface,
+            get_operations=controller.get_operations, sdk_preparation=sdk_preparation,
+        )
+
+    @classmethod
+    async def run_startup(
+        cls,
+        *,
+        runtime: object,
+        session: object,
+        load_startup: Callable[[], Awaitable[ConversationStartupView]],
+        get_continuity: Callable[[object], _ScreenContinuityComposition | None],
+        bind_continuity: Callable[..., Awaitable[_ScreenContinuityComposition]],
+        default_session_directory: Callable[[], Path],
+        startup_app: _ScreenAppT | None,
+        app_type: type[_ScreenAppT],
+        build_controls: Callable[
+            [AgentScreenSessionBinding, str, _ScreenAppT, StableContinuityReference],
+            AgentScreenControls[SurfaceT],
+        ],
+        present: Callable[[_ScreenAppT, object], None],
+        completion_provider: Callable[..., Awaitable[object]],
+        profile: ConversationScreenRunProfile,
+        trace: TraceFn,
+        stdin: TextIO,
+        stdout: TextIO,
+        screen_runner: ActionHostScreenRunner,
+        product_id: str,
+        clipboard_declared: bool,
+        resume_command_prefix: tuple[str, ...],
+        report_rebind_problem: _AgentScreenRebindProblemReporter,
+    ) -> int:
+        """Run one screen with its original Continuity reference and live session."""
+        current = current_agent_runtime_session(runtime, session)
+        startup = await load_startup()
+        composition = get_continuity(runtime)
+        if composition is None:
+            composition = await bind_continuity(
+                runtime,
+                settings_manager=getattr(current, "settings_manager", None),
+                session_dir=getattr(runtime, "session_dir", default_session_directory()),
+                cwd=startup.cwd,
+                diagnostics_service=getattr(current, "diagnostics_service", None),
+            )
+        binding = cls(runtime=runtime, session=session)
+
+        async def load_completion(current: object, cwd: str) -> object:
+            try:
+                return await completion_provider(current, base_path=Path(cwd))
+            except Exception as error:
+                report_rebind_problem("completion_provider_failed", error)
+                return CompletionProvider(())
+
+        continuity = composition.hub.reference()
+        try:
+            app = startup_app or app_type(
+                model_label=startup.model_label,
+                cwd=startup.cwd,
+                branch=startup.branch,
+                session_label=startup.session_label,
+                now=time.monotonic,
+            )
+            current = binding.current_session()
+            present(app, current)
+            app.state.session_id = session_observability_id(current)
+            completion = await load_completion(session, startup.cwd)
+            if startup_app is not None:
+                _apply_screen_startup_labels(app, startup)
+            controls = build_controls(binding, startup.cwd, app, continuity)
+            prepared = AgentScreenConversationApplicationBinding(
+                session=session,
+                app=app,
+                action_host=controls.action_host,
+                build_surface=controls.build_surface,
+                startup=startup,
+                interaction_context=session_interaction_log_context(
+                    session_id=startup.session_observability_id, cwd=startup.cwd, mode="tui",
+                ),
+                profile=profile,
+                trace=trace,
+                stdout=stdout,
+                now=time.monotonic,
+                completion_provider=completion,
+                cooperative_large_deltas=True,
+                capability_provider=binding.bind_capability_provider(
+                    lambda: controls.get_operations,
+                    binding_prefix=(product_id, str(id(app))),
+                    clipboard_declared=clipboard_declared,
+                    product_commands_declared=True,
+                ),
+                resume_command_prefix=resume_command_prefix,
+                session_provider=binding.current_session,
+                get_operations=controls.get_operations,
+                approval_interaction_provider=binding.current_approval,
+                event_source=binding.event_source,
+                runtime=runtime,
+                completion_provider_loader=load_completion,
+                report_rebind_problem=report_rebind_problem,
+                on_session_rebound=controls.sdk_preparation.observe_current,
+            ).prepare()
+            return await controls.sdk_preparation.run_prepared(
+                prepared,
+                stdin=stdin,
+                stdout=stdout,
+                run=run_prepared_screen_conversation,
+                screen_runner=screen_runner,
+            )
+        finally:
+            continuity.release()
+
+    def bind_capability_provider(
+        self,
+        read_resolver: Callable[[], SessionOperationResolver],
+        *,
+        binding_prefix: tuple[str, ...],
+        clipboard_declared: bool,
+        product_commands_declared: bool,
+    ) -> Callable[[], ConversationCapabilities]:
+        observed_session: object | None = None
+        generation = 0
+
+        def project() -> ConversationCapabilities:
+            nonlocal observed_session, generation
+            active = self.current_session()
+            if active is not observed_session:
+                observed_session = active
+                generation += 1
+            return project_agent_screen_capabilities(
+                (*binding_prefix, str(generation)), read_resolver(),
+                clipboard_declared=clipboard_declared,
+                product_commands_declared=product_commands_declared,
+            )
+
+        return project
 
 
 @dataclass(frozen=True, slots=True)
@@ -280,6 +656,12 @@ class AgentScreenConversationApplicationBinding(Generic[SurfaceT]):
                 else projection.handle
             )
 
+        def on_start() -> None:
+            recovery = get_resume_model_recovery(active_session())
+            if recovery is not None:
+                self.app.add_status(recovery.message)
+            _trace_start(self.trace, self.startup, interactive=True)
+
         return PreparedScreenConversationRun(
             app=self.app,
             action_host=self.action_host,
@@ -308,7 +690,7 @@ class AgentScreenConversationApplicationBinding(Generic[SurfaceT]):
             on_history_installed=lambda history: _trace_installed_history(
                 self.trace, history
             ),
-            on_start=lambda: _trace_start(self.trace, self.startup, interactive=True),
+            on_start=on_start,
             on_clean_exit=lambda exit_code: write_clean_exit_resume_hint(
                 stdout=self.stdout,
                 exit_code=exit_code,
@@ -829,13 +1211,13 @@ async def refresh_agent_screen_session(
         manager.get_branch(),
         tool_definition_resolver=(tool_resolver if callable(tool_resolver) else None),
     )
-    app.state.model_label = snapshot.model_label
-    app.state.cwd = snapshot.cwd
-    app.state.branch = snapshot.branch
-    app.state.session_label = snapshot.session_label
+    _apply_screen_startup_labels(app, snapshot)
     app.state.session_id = snapshot.session_observability_id
     app.state.permission_profile = permission_profile_id(approval_interaction)
     app.install_resumed_history(history)
+    recovery = get_resume_model_recovery(session)
+    if recovery is not None:
+        app.add_status(recovery.message)
     event_source.rebind(session)
     app.request_render("product")
 
@@ -869,6 +1251,18 @@ class AgentPlainConversationRenderer(
     ) -> None: ...
 
 
+class _PlainStartupAppFactory(Protocol):
+    def __call__(
+        self,
+        *,
+        cwd: str,
+        event_renderer: object,
+        emit: StableEmit,
+        trace: TraceFn,
+        now: Callable[[], float],
+    ) -> PlainConversationApp: ...
+
+
 @dataclass(frozen=True, slots=True)
 class AgentPlainConversationApplicationBinding:
     """Prepare shared Agent plain state around a Product renderer and app."""
@@ -880,11 +1274,49 @@ class AgentPlainConversationApplicationBinding:
     build_app: PlainAppFactory
     trace: TraceFn
 
+    @classmethod
+    async def run_startup(
+        cls,
+        *,
+        session: object,
+        renderer: AgentPlainConversationRenderer,
+        load_startup: Callable[[], Awaitable[ConversationStartupView]],
+        build_app: _PlainStartupAppFactory,
+        trace: TraceFn,
+        stdin: TextIO,
+        stdout: TextIO,
+    ) -> int:
+        startup = await load_startup()
+        binding = cls(
+            session=session, renderer=renderer, startup=startup,
+            interaction_context=session_interaction_log_context(
+                session_id=startup.session_observability_id, cwd=startup.cwd, mode="tui",
+            ),
+            build_app=lambda event_renderer, emit: build_app(
+                cwd=startup.cwd, event_renderer=event_renderer, emit=emit,
+                trace=trace, now=time.monotonic,
+            ),
+            trace=trace,
+        )
+        return await binding.run(stdin=stdin, stdout=stdout)
+
+    async def run(self, *, stdin: TextIO, stdout: TextIO) -> int:
+        return await run_prepared_plain_conversation(
+            self.prepare(), stdin=stdin, stdout=stdout,
+            prompt_runner=run_non_interactive_prompt_loop,
+        )
+
     def prepare(self) -> PreparedPlainConversationRun:
         event_renderer = build_agent_plain_conversation_projection(
             self.renderer,
             tool_definition_resolver=getattr(self.session, "get_tool_definition", None),
         )
+        def on_start() -> None:
+            recovery = get_resume_model_recovery(self.session)
+            if recovery is not None:
+                self.renderer.render_status(recovery.message)
+            _trace_start(self.trace, self.startup, interactive=False)
+
         return PreparedPlainConversationRun(
             event_source=self.session,
             event_listener=event_renderer.handle,
@@ -898,8 +1330,471 @@ class AgentPlainConversationApplicationBinding:
                 model_label=self.startup.model_label,
             ),
             trace=self.trace,
-            on_start=lambda: _trace_start(self.trace, self.startup, interactive=False),
+            on_start=on_start,
         )
+
+
+@dataclass(frozen=True, slots=True)
+class AgentTerminalApplication(Generic[_ScreenAppT, SurfaceT]):
+    """Own the terminal launch from route selection through prepared conversation cleanup."""
+
+    load_startup: Callable[..., Awaitable[ConversationStartupView]]
+    get_continuity: Callable[[object], _ScreenContinuityComposition | None]
+    bind_continuity: Callable[..., Awaitable[_ScreenContinuityComposition]]
+    default_session_directory: Callable[[], Path]
+    app_type: type[_ScreenAppT]
+    build_controls: Callable[..., AgentScreenControls[SurfaceT]]
+    present: Callable[[_ScreenAppT, object], None]
+    completion_provider: Callable[..., Awaitable[object]]
+    build_plain: Callable[..., tuple[AgentPlainConversationRenderer, _PlainStartupAppFactory]]
+    trace: TraceFn
+    product_id: str
+    resume_command_prefix: tuple[str, ...]
+    report_rebind_problem: _AgentScreenRebindProblemReporter
+    error_prefix: str
+
+    async def run(
+        self,
+        *,
+        runtime: object,
+        session: object,
+        stdin: TextIO,
+        stdout: TextIO,
+        stderr: TextIO,
+        verbose: bool,
+        profile: ConversationScreenRunProfile,
+        clipboard_declared: bool,
+        startup_app: _ScreenAppT | None = None,
+        screen_runner: ActionHostScreenRunner = run_action_host_conversation_screen,
+    ) -> int:
+        load_startup = partial(self.load_startup, runtime=runtime, session=session)
+
+        async def run_screen() -> int:
+            return await AgentScreenSessionBinding.run_startup(
+                runtime=runtime, session=session, load_startup=load_startup,
+                get_continuity=self.get_continuity, bind_continuity=self.bind_continuity,
+                default_session_directory=self.default_session_directory,
+                startup_app=startup_app, app_type=self.app_type,
+                build_controls=partial(
+                    self.build_controls, runtime=runtime, session=session, stderr=stderr, verbose=verbose,
+                ),
+                present=self.present, completion_provider=self.completion_provider,
+                profile=profile, trace=self.trace, stdin=stdin, stdout=stdout,
+                screen_runner=screen_runner, product_id=self.product_id,
+                clipboard_declared=clipboard_declared, resume_command_prefix=self.resume_command_prefix,
+                report_rebind_problem=self.report_rebind_problem,
+            )
+
+        async def run_plain() -> int:
+            renderer, build_app = self.build_plain(
+                runtime=runtime, session=session, stdout=stdout, stderr=stderr, verbose=verbose,
+            )
+            return await AgentPlainConversationApplicationBinding.run_startup(
+                session=session, renderer=renderer, load_startup=load_startup,
+                build_app=build_app, trace=self.trace, stdin=stdin, stdout=stdout,
+            )
+
+        return await run_tui_launch_shell(
+            stdin=stdin, stdout=stdout, stderr=stderr, verbose=verbose,
+            profile=TuiLaunchProfile(run_screen, run_plain, self.error_prefix),
+        )
+
+
+class _ScreenResumeHistory(_DisplayedResumeHistory, _ResumeViewHistory, Protocol):
+    pass
+
+
+class _ObservedResumeInput(
+    _PublishedResumeInput[_ResumeContinuationSession[Any]], Protocol
+):
+    @property
+    def input_lookup_query(self) -> object: ...
+
+
+class _ResumeOutcome(Protocol):
+    @property
+    def input_record_id(self) -> str | None: ...
+
+    @property
+    def status(self) -> str: ...
+
+
+class _PreparedResume(Protocol):
+    @property
+    def continuation(self) -> _ObservedResumeInput: ...
+
+    @property
+    def session(self) -> AgentProductSession: ...
+
+    @property
+    def consumed(self) -> bool: ...
+
+    async def consume(self) -> object: ...
+    async def abort(self) -> None: ...
+    async def run_first_input(self) -> None: ...
+
+
+_HistoryT = TypeVar("_HistoryT", bound=_ScreenResumeHistory)
+_HistoryCo = TypeVar("_HistoryCo", bound=_ScreenResumeHistory, covariant=True)
+_QueryT = TypeVar("_QueryT")
+
+
+class _ResumeRuntime(Protocol[_HistoryCo]):
+    @property
+    def current_session(self) -> AgentProductSession | None: ...
+
+    def resolve_discovered_session_source(self, session_ref: str | Path) -> ResolvedDiscoveredSessionFile: ...
+
+    async def dispose_session_runtime(self) -> None: ...
+
+    async def preview_resume_history(self, session_id: str | Path) -> _HistoryCo: ...
+
+    def resume_history_view_scope(
+        self, session_ref: str | Path, history: _DisplayedResumeHistory, *,
+        require_current_view: Callable[[], None] | None = None,
+    ) -> AbstractContextManager[None]: ...
+
+_PreparedT = TypeVar("_PreparedT", bound=_PreparedResume)
+RESUME_RECOVERY_REQUIRED = "The submitted input needs recovery before another input."
+
+
+def resume_recovery_message(status: str, *, saved_input: bool) -> str:
+    if status == "conflict":
+        return "Saved input identity conflicts with history. Recovery is required before another input."
+    if not saved_input:
+        return "Saved input state is unknown. Recovery is required before another input."
+    outcome = (
+        "First model result is unknown."
+        if status == "unknown"
+        else f"First model call recorded as {status.removeprefix('observed_')}."
+    )
+    return f"Saved input found. {outcome} Recovery is required before another input."
+
+
+class ResumeHistoryActions(Generic[_PreparedT, _HistoryT, _QueryT]):
+    """Own display transition and cleanup around a Product's native Resume."""
+
+    def __init__(
+        self,
+        *,
+        runtime: _ResumeRuntime[_HistoryT],
+        target: Path,
+        history: _HistoryT | None,
+        recent_records: tuple[AgentTranscriptRecord, ...],
+        app: ScreenConversationApp,
+        prepare_input: Callable[[ConversationTextAction, Callable[[_QueryT], None]], Awaitable[_PreparedT]] | None,
+        query_type: type[_QueryT],
+        observe_outcome: Callable[[_HistoryT, _QueryT], _ResumeOutcome],
+        stderr: TextIO,
+        events: RebindableEventSource,
+        build_live: Callable[[], ConversationActionHost],
+    ) -> None:
+        self._runtime = runtime
+        self._target = target
+        self._history = history
+        self._prepare_input = prepare_input
+        self._query_type = query_type
+        self._observe_outcome = observe_outcome
+        self._query: _QueryT | None = None
+        self._recovery: _ResumeOutcome | None = None
+        self._app = app
+        self._events = events
+        self._records = agent_session_history_records(
+            recent_records if history is None else history.selected_records
+        )
+        self._prepared: _PreparedT | None = None
+        self._phase: Literal[
+            "history", "preparing", "active", "recovery_required", "closed"
+        ] = "history"
+        self._task: asyncio.Task[object] | None = None
+        self._presenter = ConversationActionResultPresenter(
+            target=app,
+            stderr=stderr,
+            traceback_policy=ConversationTracebackPolicy(False),
+        )
+        self._live = build_live()
+
+    def _can_prepare_input(self) -> bool:
+        if self._history is None:
+            self._error(
+                "Writable continuation is unavailable until the selected "
+                "history can be fully verified."
+            )
+            return False
+        if self._prepare_input is None:
+            raise RuntimeError("Verified Resume history has no input preparer")
+        return True
+
+    def _observe_input(self, query: _QueryT) -> None:
+        if type(query) is not self._query_type or self._query is not None:
+            raise ValueError("Resume input identity observation differs from the first input")
+        self._query = query
+
+    async def _prepare_history_input(
+        self, action: ConversationTextAction, current_view: Callable[[], None]
+    ) -> _PreparedT:
+        history = self._history
+        prepare_input = self._prepare_input
+        assert history is not None and prepare_input is not None
+        with self._runtime.resume_history_view_scope(
+            self._target, history, require_current_view=current_view,
+        ):
+            return await prepare_input(action, self._observe_input)
+
+    def _committed_history_records(
+        self, prepared: _PreparedT
+    ) -> tuple[DisplayRecord, ...]:
+        history = self._history
+        assert history is not None
+        continuation = prepared.continuation
+        return continuation.session._resume_transcript._project_committed_resume_history_view(
+            continuation.attempt_id,
+            continuation.input_record_id,
+            target=self._target,
+            history=history,
+            input_changed=lambda: self._query != continuation.input_lookup_query,
+            project=agent_session_history_records,
+        )
+
+    async def _observe_recovery(self) -> str:
+        """Refresh the displayed branch through its original read entry."""
+        self._recovery = None
+        if self._query is None:
+            return RESUME_RECOVERY_REQUIRED
+        try:
+            refreshed = await self._runtime.preview_resume_history(self._target)
+            if self._history is None:
+                raise ValueError("Resume recovery history target changed")
+            require_resume_history_extension(self._history, refreshed)
+            self._recovery = self._observe_outcome(refreshed, self._query)
+            if self._recovery.input_record_id is not None:
+                self._records = agent_session_history_records(refreshed.selected_records)
+        except Exception:
+            return "Unable to verify the saved input. Recovery is required before another input."
+        return resume_recovery_message(
+            self._recovery.status, saved_input=self._recovery.input_record_id is not None,
+        )
+
+    def _error(self, message: str) -> None:
+        self._presenter.present(
+            HostActionResult(error_message=message),
+            failure_status=lambda value: value,
+        )
+
+    def materialize(self) -> tuple[DisplayRecord, ...]:
+        prepared = self._prepared
+        if prepared is not None:
+            session = prepared.session
+            if session is not None and self._runtime.current_session is session:
+                self._records = agent_session_history_records(
+                    session.session_manager.get_active_entries(),
+                )
+        return self._records
+
+    async def submit(self, action: ConversationTextAction) -> int | None:
+        intent = parse_conversation_intent(action.text)
+        if isinstance(intent, QuitIntent):
+            return 0
+        if self._phase == "active":
+            return await self._live.submit(action)
+        if self._phase != "history":
+            self._error(RESUME_RECOVERY_REQUIRED)
+            return None
+        if intent is None:
+            return None
+        if not isinstance(intent, PromptIntent):
+            self._error("This command needs an active session.")
+            return None
+        if not self._can_prepare_input():
+            return None
+        self._phase = "preparing"
+        self._task = asyncio.current_task()
+        self._app.begin_run()
+        try:
+
+            def current_view() -> None:
+                if (
+                    self._phase != "preparing"
+                    or self._task is None
+                    or self._task.cancelling()
+                ):
+                    raise asyncio.CancelledError(
+                        "Resume history view is no longer current"
+                    )
+
+            prepared = await self._prepare_history_input(action, current_view)
+            self._prepared = prepared
+            # Install persisted history instead of resubmitting or echoing its input.
+            self._records = self._committed_history_records(prepared)
+            await prepared.consume()
+            self._app.install_resumed_history(self._records)
+            self._app.state.model_label = model_identity_data(
+                prepared.session.agent.model
+            ).label
+            self._events.rebind(prepared.session)
+            if self._events.last_rebind_error is not None:
+                raise RuntimeError(
+                    "Unable to subscribe to the current session"
+                ) from self._events.last_rebind_error
+            await prepared.run_first_input()
+            self._phase = (
+                "active"
+                if prepared.session.execution_available
+                else "recovery_required"
+            )
+            if self._phase == "active":
+                self._app.state.input_capabilities = ConversationInputCapabilities()
+            else:
+                message = await self._observe_recovery()
+                await self._runtime.dispose_session_runtime()
+                self._app.install_resumed_history(self._records)
+                self._error(message)
+        except BaseException as error:
+            if self._phase != "closed":
+                self._phase = "recovery_required"
+            try:
+                message = (
+                    await self._observe_recovery()
+                    if self._phase != "closed"
+                    else RESUME_RECOVERY_REQUIRED
+                )
+            finally:
+                try:
+                    if self._prepared is not None:
+                        if self._prepared.consumed:
+                            await self._runtime.dispose_session_runtime()
+                        else:
+                            await self._prepared.abort()
+                except BaseException as cleanup:
+                    error.add_note(f"Native Resume cleanup retained: {cleanup!r}")
+            self._app.install_resumed_history(self._records)
+            self._error(
+                "Request cancelled."
+                if isinstance(error, asyncio.CancelledError)
+                else str(error)
+            )
+            if self._phase != "closed":
+                self._error(message)
+            if isinstance(error, asyncio.CancelledError):
+                raise
+        finally:
+            self._task = None
+            self._app.complete_run()
+        return None
+
+    async def steer(self, action: ConversationTextAction) -> int | None:
+        if self._phase == "active":
+            return await self._live.steer(action)
+        self._error("Wait for the first continuation input to finish.")
+        return None
+
+    async def follow_up(self, action: ConversationTextAction) -> int | None:
+        if self._phase == "active":
+            return await self._live.follow_up(action)
+        self._error("Wait for the first continuation input to finish.")
+        return None
+
+    async def abort(self) -> None:
+        if self._task is not None:
+            self._task.cancel()
+        elif self._phase == "active":
+            await self._live.abort()
+
+    def close(self) -> None:
+        self._phase = "closed"
+        if self._task is not None:
+            self._task.cancel()
+
+
+class _RecentResumeRecords(Protocol):
+    @property
+    def records(self) -> tuple[AgentTranscriptRecord, ...]: ...
+
+
+def prepare_resume_history_screen(
+    *,
+    runtime: _ResumeRuntime[_HistoryT],
+    session_ref: str | Path,
+    history: _HistoryT | _RecentResumeRecords,
+    history_type: type[_HistoryT],
+    query_type: type[_QueryT],
+    observe_outcome: Callable[[_HistoryT, _QueryT], _ResumeOutcome],
+    app: ScreenConversationApp,
+    prepare_input: Callable[
+        [ConversationTextAction, Callable[[_QueryT], None]], Awaitable[_PreparedT]
+    ] | None,
+    surface: PreparedScreenSurfacePort,
+    stderr: TextIO,
+    profile: ConversationScreenRunProfile,
+    approval_interaction: SessionApprovalInteractionPort | None,
+    build_controller: SessionConversationControllerFactory,
+    selected_session_error: str,
+) -> PreparedScreenConversationRun:
+    """Prepare one history-to-live transition on an unselected application runtime."""
+
+    if runtime.current_session is not None:
+        raise ValueError(selected_session_error)
+    target = runtime.resolve_discovered_session_source(session_ref).path
+    events = RebindableEventSource(None)
+    actions = ResumeHistoryActions(
+        runtime=runtime,
+        target=target,
+        history=history if isinstance(history, history_type) else None,
+        recent_records=history.records,
+        app=app,
+        prepare_input=prepare_input,
+        query_type=query_type,
+        observe_outcome=observe_outcome,
+        stderr=stderr,
+        events=events,
+        build_live=lambda: build_agent_screen_action_host(
+            presenter=app,
+            controller=bind_agent_screen_controller(
+                app, build_controller=build_controller, session=None,
+                runtime=runtime, cwd=app.state.cwd, verbose=False,
+            ),
+            stderr=stderr,
+            verbose=False,
+        ),
+    )
+
+    def bind() -> Callable[[], None]:
+        approval_cleanup = bind_agent_screen_approval_presenter(
+            approval_interaction,
+            cast(AgentScreenApprovalSurface, surface),
+            default_action="Approve resumed session",
+        )
+
+        def cleanup() -> None:
+            try:
+                approval_cleanup()
+            finally:
+                actions.close()
+
+        return cleanup
+
+    return PreparedScreenConversationRun(
+        app=app,
+        action_host=actions,
+        surface=surface,
+        event_source=events,
+        event_listener_factory=lambda: cooperative_agent_screen_event_listener(
+            build_agent_screen_conversation_projection(app)
+        ),
+        interaction_context=nullcontext(),
+        profile=profile,
+        should_exit=lambda text: isinstance(
+            parse_conversation_intent(text), QuitIntent
+        ),
+        trace=lambda name, **data: None,
+        input_capabilities=ConversationInputCapabilities(steer=False, follow_up=False),
+        history_records=actions.materialize(),
+        transcript_source_factory=lambda: MaterializedTranscriptSource(
+            materialize_records=actions.materialize,
+            active_window_state=app.state,
+        ),
+        bind_presenter=bind,
+    )
 
 
 def _screen_should_exit(text: str) -> bool:
@@ -940,6 +1835,7 @@ __all__ = [
     "AgentScreenApprovalHandler",
     "AgentScreenApprovalSurface",
     "AgentScreenConversationApplicationBinding",
+    "AgentScreenSdkPreparation",
     "PrepareAgentSession",
     "bind_agent_screen_approval_presenter",
     "bind_agent_screen_session_transition",

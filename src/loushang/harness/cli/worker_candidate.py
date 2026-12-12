@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
-from argparse import ArgumentParser, Namespace, _SubParsersAction
-from collections.abc import Callable, Mapping
-from contextlib import ExitStack
+import platform
+import sys
+from argparse import SUPPRESS, ArgumentParser, Namespace, _SubParsersAction
+from collections.abc import Callable, Coroutine, Mapping, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import Literal, Protocol, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Generic, Literal, Protocol, TypeVar, cast
 
+from loushang.harness.package_product._application_runtime import (
+    hold_fenced_application_product,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
     WindowsLocalWheelProductSessionOwner,
@@ -19,30 +25,57 @@ from loushang.harness.package_product.product_runtime import (
     PackageProductSelectedManifestReadPort,
 )
 from loushang.harness.package_product.product_worker_candidate import (
-    ProductWorkerOptInFacts,
+    NativeWorkerReleaseInput,
     _capture_worker_candidate_installations,
     _change_worker_candidate_lifecycle,
     _install_worker_candidate,
+    _observe_installed_worker_candidate,
     _update_worker_candidate,
     _worker_candidate_revision_matches,
 )
 from loushang.harness.plugin_management.package_product import (
     PackageProductRuntimeReadError,
 )
-from loushang.harness.resources.packages._file_consumption import (
-    closing_descriptor,
-    read_exact_bounded_file,
-)
-from loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine import (
-    open_windows_directory,
-    open_windows_regular_file_at,
-)
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWorkerAdmissionV1,
 )
+from loushang.harness.worker.history._native_approval import _NativeReviewMethods
 from loushang.harness.worker.package_candidate import WorkerPackageCandidateV1
+from loushang.harness.worker.product_facts import (
+    ProductWorkerOptInFacts,
+)
 
 from .package_lifecycle import package_operator_error_code, run_package_operator_command
+from .worker_recovery import (
+    add_posix_worker_recovery_commands,
+    add_windows_worker_recovery_commands,
+    execute_posix_worker_recovery_action,
+    execute_windows_worker_recovery_action,
+)
+
+if TYPE_CHECKING:
+    from loushang.harness.package_product._application_runtime import (
+        FencedProductSourceCatalogs,
+    )
+    from loushang.harness.package_product._coding_package_layout import (
+        CodingPluginLifecycleStateLayout,
+    )
+    from loushang.harness.package_product._linux_worker_native_release import (
+        A,
+        C,
+        M,
+        R,
+        _ApprovalDecisionT,
+        _LinuxWorkerNativeReleaseCustody,
+        _ProductRootedNativeApprovalRecords,
+    )
+    from loushang.harness.package_product._plugin_bootstrap import (
+        FreshProductBootstrap,
+    )
+    from loushang.harness.package_product._windows_worker_backend_release import (
+        _WindowsBackendInstalledMethods,
+    )
+
 
 _CHANGE_ACTIONS = (
     "candidate-install",
@@ -57,6 +90,33 @@ WORKER_CANDIDATE_OPT_IN_ACTIONS = (
     "candidate-allow",
     "candidate-revoke",
 )
+
+_LINUX_CANDIDATE_HELP = {
+    "candidate-capture": "capture one inert Product Worker Wheel candidate",
+    "candidate-install": "install one captured Worker candidate disabled",
+    "candidate-update": "update one installed Worker from an exact revision",
+    "candidate-enable": "enable one exact installed Worker candidate",
+    "candidate-disable": "disable one exact installed Worker candidate",
+    "candidate-remove": "remove one Worker candidate from Desired State",
+}
+_WINDOWS_CANDIDATE_HELP = {
+    "candidate-capture": "capture one inert Worker Wheel",
+    "candidate-install": "install one captured Worker disabled",
+    "candidate-update": "update one exact installed Worker revision",
+    "candidate-enable": "enable one exact installed Worker",
+    "candidate-disable": "disable one exact installed Worker",
+    "candidate-remove": "remove one Worker from Desired State",
+}
+_LINUX_OPT_IN_HELP = {
+    "candidate-status": "read one explicit Product Worker opt-in decision",
+    "candidate-allow": "allow one selected Worker candidate, without routing Sessions",
+    "candidate-revoke": "revoke one Product Worker candidate opt-in",
+}
+_WINDOWS_OPT_IN_HELP = {
+    "candidate-status": "read one Worker opt-in",
+    "candidate-allow": "allow one selected Worker",
+    "candidate-revoke": "revoke one Worker opt-in",
+}
 
 
 def add_worker_candidate_commands(
@@ -117,42 +177,155 @@ def add_native_worker_review_commands(
     approve.add_argument("--expected-generation", type=int, required=True)
 
 
-@dataclass(frozen=True, slots=True)
-class NativeWorkerReleaseInput:
-    """Freeze the bytes presented to the Product's review and approval owners."""
+_ReleaseReviewT = TypeVar("_ReleaseReviewT", bound=_NativeReviewMethods)
 
-    label: str
-    maximum_bytes: int
-    native_platform: Literal["linux-x86_64", "windows-amd64"]
 
-    def read(self, value: str) -> bytes:
-        path = Path(value).expanduser().absolute()
-        windows = self.native_platform == "windows-amd64"
-        with ExitStack() as custody:
-            if windows:
-                parent = open_windows_directory(path.parent, writable=False)
-                custody.enter_context(closing_descriptor(parent))
-                descriptor = open_windows_regular_file_at(
-                    parent, path.name, create_new=False, write=False
-                )
-            else:
-                descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
-            return read_exact_bounded_file(
-                custody.enter_context(closing_descriptor(descriptor)),
-                self.maximum_bytes,
-                label=self.label,
-                check_regular=not windows,
+class _ReleaseReviewIdentity(Protocol):
+    @property
+    def review_id(self) -> str: ...
+
+
+_ReviewIdentityT = TypeVar("_ReviewIdentityT", bound=_ReleaseReviewIdentity)
+
+
+def inspect_native_worker_release(
+    release_input: NativeWorkerReleaseInput,
+    args: Namespace,
+    inspect_release: Callable[[bytes], _ReviewIdentityT],
+    *,
+    require_review_id: bool,
+    changed_message: str,
+) -> tuple[bytes, _ReviewIdentityT]:
+    """Capture the Wheel once and validate an operator's exact review reference."""
+    wheel = release_input.read(args.wheel)
+    review = inspect_release(wheel)
+    if require_review_id and args.review_id != review.review_id:
+        raise ValueError(changed_message)
+    return wheel, review
+
+
+def execute_linux_worker_release_action(
+    product: PosixLocalWheelProductSessionOwner,
+    args: Namespace,
+    *,
+    release_input: NativeWorkerReleaseInput,
+    custody: _LinuxWorkerNativeReleaseCustody[A, _ReleaseReviewT, C, M, R],
+    open_approval: Callable[
+        [PosixLocalWheelProductSessionOwner],
+        _ProductRootedNativeApprovalRecords[A, _ApprovalDecisionT],
+    ],
+    label: str,
+) -> dict[str, object]:
+    """Drive operator actions through the original Linux Product approval and custody."""
+    approval = open_approval(product)
+    action = args.action
+    if action == "status":
+        return native_worker_approval_document(approval.current())
+    if action == "repair-install":
+        decision = approval.current()
+        if decision is None or decision.action != "approve" or decision.approval is None:
+            raise ValueError(f"{label} native release approval is absent")
+        reader = custody.repair(product, approval_owner=approval, approved=decision.approval)
+        return {"nativeClosure": reader.current_closure().to_dict()}
+
+    approved = None
+    if action != "revoke":
+        wheel, review = inspect_native_worker_release(
+            release_input,
+            args,
+            lambda body: custody.review(product, wheel=body),
+            require_review_id=action == "approve",
+            changed_message=f"{label} native release review changed",
+        )
+        if action == "review":
+            return {"nativeReleaseReview": review.to_dict()}
+        approved = review.approval
+        if action == "install":
+            decision = approval.current()
+            if (
+                decision is None
+                or decision.action != "approve"
+                or decision.approval != approved
+            ):
+                raise ValueError(f"{label} native release approval is not current")
+            reader = custody.install(
+                product, approval_owner=approval, approved=approved, wheel=wheel
             )
+            return {"nativeClosure": reader.current_closure().to_dict()}
+        if action != "approve":
+            raise ValueError(f"{label} native command is unsupported")
+    return native_worker_approval_document(
+        approval.change(
+            operation_id=args.operation_id,
+            expected_generation=args.expected_generation,
+            action=action,
+            approval=approved,
+        )
+    )
 
 
 class _WorkerCandidateRecord(Protocol):
     def to_dict(self) -> dict[str, object]: ...
 
 
-class _CaptureWorkerCandidate(Protocol):
-    def __call__(
-        self, *, source: Path, admission: PackageProductLocalWorkerAdmissionV1
+def native_worker_approval_document(
+    decision: _WorkerCandidateRecord | None,
+) -> dict[str, object]:
+    return {"approvalDecision": None if decision is None else decision.to_dict()}
+
+
+class _WindowsReleaseApproval(Protocol):
+    def current(self) -> _WorkerCandidateRecord | None: ...
+
+    def approve(
+        self, *, loushang_wheel: bytes, review_id: str,
+        operation_id: str, expected_generation: int,
     ) -> _WorkerCandidateRecord: ...
+
+    def revoke(self, *, operation_id: str, expected_generation: int) -> _WorkerCandidateRecord: ...
+
+
+def execute_windows_worker_release_action(
+    product: WindowsLocalWheelProductSessionOwner,
+    args: Namespace,
+    *,
+    release_input: NativeWorkerReleaseInput,
+    open_approval: Callable[[WindowsLocalWheelProductSessionOwner], _WindowsReleaseApproval],
+    backend_type: type[_WindowsBackendInstalledMethods],
+) -> dict[str, object]:
+    """Drive operator actions through the original Windows approval and installer."""
+    action = args.action
+    if action == "release-status":
+        return native_worker_approval_document(open_approval(product).current())
+    if action == "release-revoke":
+        return native_worker_approval_document(
+            open_approval(product).revoke(
+                operation_id=args.operation_id, expected_generation=args.expected_generation
+            )
+        )
+    if action not in {"release-review", "release-approve", "release-install"}:
+        raise ValueError("Windows Worker candidate action is unsupported")
+    wheel, review = inspect_native_worker_release(
+        release_input,
+        args,
+        lambda body: backend_type._review_release(product, loushang_wheel=body),
+        require_review_id=action != "release-review",
+        changed_message="Windows Worker backend review changed",
+    )
+    if action == "release-review":
+        return {"nativeReleaseReview": review.to_dict()}
+    if action == "release-approve":
+        return native_worker_approval_document(
+            open_approval(product).approve(
+                loushang_wheel=wheel, review_id=args.review_id,
+                operation_id=args.operation_id, expected_generation=args.expected_generation,
+            )
+        )
+    native = backend_type._install(product, loushang_wheel=wheel, review_id=args.review_id)
+    return {
+        "nativeClosure": native.native_closure().to_dict(),
+        "approvalGeneration": native.approval_generation,
+    }
 
 
 class _OptInAuthority(Protocol):
@@ -172,7 +345,133 @@ class _OptInAuthority(Protocol):
     ) -> _WorkerCandidateRecord: ...
 
 
-_LayoutT = TypeVar("_LayoutT")
+_ProductT = TypeVar(
+    "_ProductT", PosixLocalWheelProductSessionOwner, WindowsLocalWheelProductSessionOwner
+)
+_ProductContraT = TypeVar(
+    "_ProductContraT", PosixLocalWheelProductSessionOwner,
+    WindowsLocalWheelProductSessionOwner, contravariant=True,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class _NativeWorkerCandidateActions(Generic[_ProductT]):
+    product_type: type[_ProductT]
+    execute: Callable[[_ProductT, Namespace], dict[str, object]]
+    open_status: Callable[
+        [CodingPluginLifecycleStateLayout, FencedProductSourceCatalogs],
+        AbstractContextManager[_CandidateStatusReader],
+    ] | None = None
+
+
+class _WorkerCandidateCommand(Protocol):
+    def __call__(self, argv: Sequence[str] | None = None) -> int: ...
+
+
+def bind_coding_posix_candidate_command(
+    *,
+    error_type: type[NativeWorkerCandidateCommandError],
+    product_bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
+    load_query: Callable[[], _WorkerQuery[PosixLocalWheelProductSessionOwner]],
+) -> tuple[NativeWorkerCandidateOperator, _NativeWorkerCandidateActions[PosixLocalWheelProductSessionOwner], _WorkerCandidateCommand]:
+    """Bind the Linux entry, including its selected Session query operation."""
+    from loushang.harness.package_product import _worker_product_authority
+    from loushang.harness.package_product._coding_product_state import (
+        open_coding_product_worker_status_reader,
+    )
+    from loushang.harness.package_product._coding_worker_installed_native import (
+        _PRODUCT_NATIVE_RELEASE,
+    )
+    from loushang.harness.package_product._coding_worker_native_approval import (
+        CodingWorkerNativeApprovalJournal,
+    )
+    from loushang.harness.package_product._linux_worker_recovery import (
+        _REGISTERED_RECOVERY,
+    )
+    from loushang.harness.package_product._posix_worker_journals import (
+        _CODING_GATED_RECOVERY,
+    )
+
+    operator = NativeWorkerCandidateOperator.coding_linux(error_type)
+    execute = operator.bind_product_actions(
+        opt_in_owner=lambda product: _worker_product_authority.CodingWorkerProductOptInOwner(product),
+        recover=partial(
+            execute_posix_worker_recovery_action,
+            gated_recovery=_CODING_GATED_RECOVERY, registered_recovery=_REGISTERED_RECOVERY,
+        ),
+        release=partial(
+            execute_linux_worker_release_action,
+            release_input=NativeWorkerReleaseInput(
+                "Coding Worker native Wheel", 4 * 1024 * 1024, "linux-x86_64",
+            ),
+            custody=_PRODUCT_NATIVE_RELEASE,
+            open_approval=CodingWorkerNativeApprovalJournal, label=operator.label,
+        ),
+        load_query=load_query,
+    )
+    actions = _NativeWorkerCandidateActions(
+        PosixLocalWheelProductSessionOwner, execute, open_coding_product_worker_status_reader,
+    )
+    command = operator._bind_coding_command(
+        read_bootstrap=lambda: product_bootstrap, actions=actions,
+    )
+    return operator, actions, command
+
+
+def bind_coding_windows_candidate_command(
+    *,
+    error_type: type[NativeWorkerCandidateCommandError],
+    read_bootstrap: Callable[[], FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any]],
+) -> tuple[_NativeWorkerCandidateActions[WindowsLocalWheelProductSessionOwner], _WorkerCandidateCommand]:
+    """Bind the Windows entry to its installed owners and offline recovery."""
+    from loushang.harness.package_product import _worker_product_authority
+    from loushang.harness.package_product._coding_windows_worker_retirement import (
+        _NORMAL_STAGE_RETIREMENT,
+        _RECOVER_CRASH,
+    )
+    from loushang.harness.package_product._coding_worker_windows_installed_backend import (
+        CodingWindowsWorkerInstalledBackendV1,
+    )
+    from loushang.harness.package_product._coding_worker_windows_native_approval_owner import (
+        CodingWindowsWorkerNativeApprovalOwner,
+    )
+
+    operator = NativeWorkerCandidateOperator.coding_windows(error_type)
+    execute = operator.bind_product_actions(
+        opt_in_owner=lambda product: _worker_product_authority.CodingWindowsWorkerProductOptInOwner(product),
+        recover=partial(
+            execute_windows_worker_recovery_action,
+            recover_crash=_RECOVER_CRASH,
+            retirement=_NORMAL_STAGE_RETIREMENT,
+        ),
+        release=partial(
+            execute_windows_worker_release_action,
+            release_input=NativeWorkerReleaseInput(
+                "Windows Worker backend Wheel", 64 * 1024 * 1024, "windows-amd64",
+            ),
+            open_approval=CodingWindowsWorkerNativeApprovalOwner,
+            backend_type=CodingWindowsWorkerInstalledBackendV1,
+        ),
+    )
+    actions = _NativeWorkerCandidateActions(WindowsLocalWheelProductSessionOwner, execute)
+    return actions, operator._bind_coding_command(
+        read_bootstrap=read_bootstrap, actions=actions,
+    )
+
+
+class _WorkerQuery(Protocol[_ProductContraT]):
+    def __call__(
+        self, *, product: _ProductContraT, workspace: Path, plugin_id: str,
+        session_file: Path, symbol: str,
+    ) -> Coroutine[object, object, str]: ...
+
+
+class NativeWorkerCandidateCommandError(ValueError):
+    """Keep the stable code and original diagnostic message for operator refusal."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,22 +489,162 @@ class NativeWorkerCandidateOperator:
     ordinary_session_routing: str | None = None
     compact: bool = False
 
+    @classmethod
+    def coding_linux(
+        cls, error_type: Callable[[str, str], Exception],
+    ) -> NativeWorkerCandidateOperator:
+        return cls(
+            product_id="coding", native_platform="linux-x86_64", label="Coding Worker",
+            error_type=error_type, error_prefix="coding_worker",
+            not_directory="Coding workspace is not a directory",
+            refused="Coding Worker native command refused",
+            failure_code="coding_worker_native_command_unavailable",
+            ordinary_session_routing="python_sdk_explicit_linux", compact=True,
+        )
+
+    @classmethod
+    def coding_windows(
+        cls, error_type: Callable[[str, str], Exception],
+    ) -> NativeWorkerCandidateOperator:
+        return cls(
+            product_id="coding", native_platform="windows-amd64", label="Windows Worker",
+            error_type=error_type, error_prefix="windows_worker",
+            not_directory="Coding workspace must be a directory",
+            refused="Windows Worker candidate refused",
+            failure_code="windows_worker_candidate_recovery_unavailable",
+        )
+
+    def command_parser(
+        self, *, program: str, workspace_help: str
+    ) -> tuple[ArgumentParser, _SubParsersAction[ArgumentParser]]:
+        parser = ArgumentParser(prog=program)
+        if self.native_platform == "windows-amd64":
+            parser.add_argument("--workspace", required=True, help=workspace_help)
+            parser.add_argument("--windows-candidate", action="store_true", help=SUPPRESS)
+        else:
+            parser.add_argument("--workspace", default=".", help=workspace_help)
+        return parser, parser.add_subparsers(dest="action", required=True)
+
+    def operator_parser(self, *, program: str, workspace_help: str) -> ArgumentParser:
+        """Register the supported native actions in their published help order."""
+        parser, actions = self.command_parser(program=program, workspace_help=workspace_help)
+        windows = self.native_platform == "windows-amd64"
+        if windows:
+            add_windows_worker_recovery_commands(actions)
+            selection = actions.add_parser(
+                "candidate-selection", help="read one exact selected Worker candidate"
+            )
+            selection.add_argument("--plugin-id", required=True)
+
+        add_worker_candidate_commands(
+            actions,
+            help_text=_WINDOWS_CANDIDATE_HELP if windows else _LINUX_CANDIDATE_HELP,
+            native_platform_option=None if windows else self.native_platform,
+        )
+        release_prefix = "release-" if windows else ""
+        actions.add_parser(
+            release_prefix + "status",
+            help="read the exact native approval" if windows else "read the current Product approval decision",
+        )
+        add_native_worker_review_commands(
+            actions,
+            prefix=release_prefix,
+            review_help="review the installed backend Wheel" if windows else "verify and review one native Wheel",
+            approve_help="approve one exact review" if windows else "approve one unchanged review",
+        )
+        if windows:
+            install = actions.add_parser("release-install", help="install the approved backend")
+            install.add_argument("--wheel", required=True)
+            install.add_argument("--review-id", required=True)
+        revoke = actions.add_parser(
+            release_prefix + "revoke",
+            help="revoke native approval" if windows else "revoke the current release approval",
+        )
+        revoke.add_argument("--operation-id", required=True)
+        revoke.add_argument("--expected-generation", type=int, required=True)
+        add_worker_candidate_opt_in_commands(
+            actions, help_text=_WINDOWS_OPT_IN_HELP if windows else _LINUX_OPT_IN_HELP
+        )
+        if not windows:
+            query = actions.add_parser(
+                "query", help="query an installed, selected Worker in an existing Session"
+            )
+            for argument in ("--plugin-id", "--session-file", "--symbol"):
+                query.add_argument(argument, required=True)
+            install = actions.add_parser("install", help="install the approved native Wheel")
+            install.add_argument("--wheel", required=True)
+            actions.add_parser("repair-install", help="finish one complete staged install")
+            add_posix_worker_recovery_commands(actions)
+        return parser
+
+    def _bind_coding_command(
+        self, *,
+        read_bootstrap: Callable[[], FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any]],
+        actions: _NativeWorkerCandidateActions[_ProductT],
+    ) -> _WorkerCandidateCommand:
+        """Bind an installed entry point to the native operator and its original owners."""
+        windows = self.native_platform == "windows-amd64"
+
+        def main(argv: Sequence[str] | None = None) -> int:
+            return self.run(
+                argv,
+                program="loushang-worker-windows-candidate" if windows else "loushang-worker-native",
+                workspace_help="fenced Coding workspace",
+                product_bootstrap=read_bootstrap(), actions=actions,
+                platform_unavailable=(
+                    "windows_worker_candidate_platform_closed" if windows else "platform_unsupported"
+                ),
+                product_unavailable=(
+                    "Windows Worker candidate Product is unavailable" if windows
+                    else "Coding Worker native Product owner is unsupported"
+                ),
+            )
+
+        return main
+
     def run(
         self,
-        args: Namespace,
+        argv: Sequence[str] | None,
         *,
-        resolve_layout: Callable[[Path], _LayoutT],
-        admit: Callable[[_LayoutT], _CaptureWorkerCandidate],
-        execute: Callable[[_LayoutT, Path, Namespace], dict[str, object]],
+        program: str,
+        workspace_help: str,
+        product_bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
+        actions: _NativeWorkerCandidateActions[_ProductT],
+        platform_unavailable: str,
+        product_unavailable: str,
     ) -> int:
-        """Keep inert capture outside the native Product application lifetime."""
+        """Keep inert capture and read-only inspection outside Product write custody."""
+        args = self.operator_parser(
+            program=program, workspace_help=workspace_help
+        ).parse_args(argv)
+        windows = self.native_platform == "windows-amd64"
+        admitted = (
+            os.name == "nt" and platform.machine().lower() in {"x86_64", "amd64"}
+            if windows
+            else os.name == "posix" and sys.platform.startswith("linux")
+        )
+        if not admitted:
+            sys.stderr.write(f"{self.refused}: {platform_unavailable}\n")
+            return 1
 
         def dispatch(workspace: Path) -> dict[str, object]:
-            layout = resolve_layout(workspace)
+            layout = product_bootstrap.resolve_layout(workspace)
+            if args.action == "candidate-status" and actions.open_status is not None:
+                with actions.open_status(layout, product_bootstrap.source_catalogs) as owner:
+                    return self.read_candidate_status(owner, args.plugin_id)
             if args.action != "candidate-capture":
-                return execute(layout, workspace, args)
-            binding = admit(layout)(
-                source=Path(args.wheel).expanduser().absolute(),
+                application = product_bootstrap.open_installed_application(
+                    layout, workspace=workspace, worker_candidates=True, windows_candidate=windows,
+                )
+                with hold_fenced_application_product(
+                    application,
+                    actions.product_type,
+                    exact_type=windows,
+                    error=product_unavailable,
+                ) as product:
+                    return actions.execute(product, args)
+            binding = product_bootstrap.source_catalogs.capture_worker(
+                Path(args.wheel).expanduser().absolute(), layout,
                 admission=PackageProductLocalWorkerAdmissionV1(
                     contribution_id=args.contribution_id,
                     owner_id=args.owner_id,
@@ -227,6 +666,43 @@ class NativeWorkerCandidateOperator:
             compact=self.compact,
         )
 
+    def read_candidate_status(
+        self, owner: _CandidateStatusReader, plugin_id: str,
+    ) -> dict[str, object]:
+        return read_worker_candidate_status(
+            owner, plugin_id, ordinary_session_routing=self.ordinary_session_routing,
+        )
+
+    def bind_product_actions(
+        self,
+        *,
+        opt_in_owner: Callable[[_ProductT], _OptInAuthority],
+        recover: Callable[[_ProductT, Namespace], dict[str, object] | None],
+        release: Callable[[_ProductT, Namespace], dict[str, object]],
+        load_query: Callable[[], _WorkerQuery[_ProductT]] | None = None,
+    ) -> Callable[[_ProductT, Namespace], dict[str, object]]:
+        """Dispatch candidate, Session query, recovery and release under the Product lease."""
+
+        def execute(product: _ProductT, args: Namespace) -> dict[str, object]:
+            result = self.execute_candidate_action(
+                product, args, opt_in_owner=partial(opt_in_owner, product)
+            )
+            if result is not None:
+                return result
+            if load_query is not None and args.action == "query":
+                answer = asyncio.run(load_query()(
+                    product=product,
+                    workspace=product.workspace,
+                    plugin_id=args.plugin_id,
+                    session_file=Path(args.session_file).expanduser(),
+                    symbol=args.symbol,
+                ))
+                return {"workerQuery": {"text": answer}}
+            result = recover(product, args)
+            return release(product, args) if result is None else result
+
+        return execute
+
     def execute_candidate_action(
         self,
         product: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner,
@@ -235,6 +711,10 @@ class NativeWorkerCandidateOperator:
         opt_in_owner: Callable[[], _OptInAuthority],
     ) -> dict[str, object] | None:
         """Execute the common candidate actions before the native operator's own routes."""
+        if self.native_platform == "windows-amd64" and args.action == "candidate-selection":
+            return self.read_candidate_selection(
+                cast(WindowsLocalWheelProductSessionOwner, product), args.plugin_id
+            )
         if args.action in WORKER_CANDIDATE_CHANGE_ACTIONS:
             return self._change_candidate(product, args, opt_in_owner=opt_in_owner)
         if args.action not in WORKER_CANDIDATE_OPT_IN_ACTIONS:
@@ -259,6 +739,21 @@ class NativeWorkerCandidateOperator:
         return worker_candidate_opt_in_document(
             decision, ordinary_session_routing=self.ordinary_session_routing
         )
+
+    def read_candidate_selection(
+        self, product: WindowsLocalWheelProductSessionOwner, plugin_id: str
+    ) -> dict[str, object]:
+        """Verify selected bytes without issuing a Worker-use receipt."""
+        candidate, artifact_digest = _observe_installed_worker_candidate(
+            product, plugin_id, product_id=self.product_id,
+            native_platform=self.native_platform, label=self.label,
+        )
+        return {
+            "candidateSelection": worker_candidate_selection_document(
+                candidate, artifact_digest=artifact_digest,
+            ),
+            "productUse": "not_checked",
+        }
 
     def _change_candidate(
         self,

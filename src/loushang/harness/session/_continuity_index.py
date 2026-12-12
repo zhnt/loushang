@@ -3,14 +3,23 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from collections import OrderedDict
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
+from functools import partial
 from pathlib import Path
-from typing import ClassVar, Protocol
+from typing import TYPE_CHECKING, ClassVar, Protocol, cast
 
+from loushang.foundation.platform_paths import resolve_platform_paths
 from loushang.harness.continuity.activation import CallbackPreparedActivationLease
+from loushang.harness.continuity.composition import canonical_session_directory
+from loushang.harness.continuity.import_provider import ContinuityActivationPayload
 from loushang.harness.continuity.types import (
+    ContinuityArtifactReference,
     ContinuityDiagnostic,
+    ContinuityPreview,
+    ContinuityPreviewSection,
+    ContinuityProviderSourceDescriptor,
     ContinuitySummary,
     ContinuityTarget,
     ProviderPage,
@@ -18,9 +27,12 @@ from loushang.harness.continuity.types import (
     ProviderQuery,
 )
 from loushang.harness.conversation import IndexedProjection
+from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.runtime import SessionOperationResult
+from loushang.harness.session.composition_evidence import _CompositionChoice
 from loushang.harness.transcript import (
     AgentTranscriptSessionCatalog,
+    SessionAssetHealthSummary,
     SessionIndexPage,
     SessionQuery,
     SessionSummary,
@@ -28,6 +40,44 @@ from loushang.harness.transcript import (
     session_summary_authority_is_current,
     session_summary_revision,
 )
+from loushang.harness.transcript.interaction import readonly_transcript_history_text
+from loushang.harness.transcript.session_catalog import (
+    _PreviewHistory,
+    _ResumeHistoryHeader,
+    observe_transcript_history,
+    read_transcript_history_or_recent,
+)
+
+if TYPE_CHECKING:
+    from loushang.harness.continuity._binding_lifetime import (
+        _ContinuityCompositionLifetime,
+    )
+    from loushang.harness.continuity._payload_staging import _ContinuityPayloadStaging
+
+
+class _IndexedHistoryHeader(_ResumeHistoryHeader, Protocol):
+    @property
+    def product_identity(self) -> str: ...
+
+    @property
+    def composition(self) -> _CompositionChoice | None: ...
+
+
+class _PreviewSnapshotReader(Protocol):
+    def __call__(self, path: Path, /, *, max_bytes: int) -> _PreviewHistory: ...
+
+
+class _PreviewHistoryRuntime(Protocol):
+    async def preview_resume_history(
+        self, path: str | Path, /, *, max_bytes: int,
+    ) -> _PreviewHistory: ...
+
+    async def preview_resume_recent_page(self, path: str | Path, /) -> _PreviewHistory: ...
+
+
+class _SelectedHistory(_PreviewHistory, Protocol):
+    @property
+    def selected_records(self) -> Sequence[object]: ...
 
 
 class _PreparedIndexedSession(Protocol):
@@ -71,15 +121,87 @@ class _IndexedSessionRuntime(Protocol):
     ) -> _PreparedIndexedSession: ...
 
 
+class _StagedSessionContinuityActivation:
+    """Hand a provider's private payload to the original Session restore route."""
+
+    _payload_staging: ClassVar[_ContinuityPayloadStaging]
+    _maximum_import_bytes: ClassVar[int]
+    _settlement_error_label: ClassVar[str]
+
+    def __init__(
+        self,
+        runtime: _IndexedSessionRuntime,
+        *,
+        temporary_root: str | Path | None,
+        fallback_cwd: str | Path | None,
+        max_bytes: int,
+    ) -> None:
+        label = self._payload_staging.label
+        if isinstance(max_bytes, bool) or not isinstance(max_bytes, int):
+            raise TypeError(f"{label} import limit must be an integer")
+        if not 1 <= max_bytes <= self._maximum_import_bytes:
+            raise ValueError(f"{label} import limit is invalid")
+        self._runtime = runtime
+        temporary_path = Path(
+            temporary_root
+            if temporary_root is not None
+            else resolve_platform_paths().temporary / "continuity-import"
+        ).expanduser()
+        # Leave the final component unresolved so staging can reject a symlink.
+        absolute = Path(os.path.abspath(temporary_path))
+        self._temporary_root = absolute.parent.resolve(strict=False) / absolute.name
+        self._fallback_cwd = canonical_session_directory(fallback_cwd)
+        self._max_bytes = max_bytes
+
+    async def prepare(
+        self,
+        target: ContinuityTarget,
+        payload: ContinuityActivationPayload,
+        source: ContinuityProviderSourceDescriptor,
+    ) -> CallbackPreparedActivationLease:
+        staging = self._payload_staging
+        label = staging.label
+        if not isinstance(target, ContinuityTarget):
+            raise TypeError(f"{label} activation target is invalid")
+        if not isinstance(payload, ContinuityActivationPayload):
+            raise TypeError(f"{label} activation payload is invalid")
+        if not isinstance(source, ContinuityProviderSourceDescriptor):
+            raise TypeError(f"{label} activation source is invalid")
+        if source.provider_id != target.provider_id:
+            raise ValueError(f"{label} activation source does not own target")
+        if payload.byte_size > self._max_bytes:
+            raise ValueError(f"{label} activation exceeds Product limit")
+        return await CallbackPreparedActivationLease._from_staged_payload(
+            target=target,
+            payload=payload,
+            staging=staging,
+            root=self._temporary_root,
+            prepare=lambda path: self._runtime.prepare_restore_session_operation(
+                path,
+                fallback_cwd=self._fallback_cwd,
+                missing_cwd="fallback" if self._fallback_cwd is not None else "error",
+            ),
+            settlement_error_label=self._settlement_error_label,
+        )
+
+
 class _IndexedSessionContinuity:
-    """Retain and revalidate the original catalog identity through an operation."""
+    """Own the original indexed identity through preview, activation and deletion."""
 
     _provider_id: ClassVar[str]
+    _domain_id: ClassVar[str]
+    _conflicted_target_error: ClassVar[type[RuntimeError]]
     _product_label: ClassVar[str]
     _max_preview_cache: ClassVar[int]
     _requires_messages: ClassVar[bool]
     _stale_target_error: ClassVar[type[RuntimeError]]
     _index_status_diagnostics: ClassVar[Mapping[str, tuple[str, str]]]
+    _preview_history_bytes: ClassVar[int]
+    _preview_recent_type: ClassVar[type[_PreviewHistory]]
+    _preview_runtime_type: Callable[[], type[_PreviewHistoryRuntime]]
+    _read_preview_header: Callable[[Path], _IndexedHistoryHeader]
+    _read_preview_snapshot: _PreviewSnapshotReader
+    _read_preview_recent: Callable[[Path], _PreviewHistory]
 
     def __init__(
         self,
@@ -97,13 +219,214 @@ class _IndexedSessionContinuity:
         )
 
     def _summarize(self, indexed: IndexedProjection[SessionSummary]) -> ContinuitySummary:
-        raise NotImplementedError
+        summary = indexed.projection
+        return ContinuitySummary(
+            target=ContinuityTarget(
+                provider_id=self._provider_id,
+                opaque_id=summary.session_id,
+                revision=session_summary_revision(summary, indexed.source_revision),
+            ),
+            domain_ids=(self._domain_id,),
+            primary_domain_id=self._domain_id,
+            title=_summary_title(summary),
+            updated_at=summary.updated_at,
+            created_at=summary.created_at,
+            subtitle=_session_subtitle(summary),
+            excerpt=summary.last_message_preview or summary.first_message,
+            status=_session_status(summary),
+            actions=(
+                ("activate", "delete")
+                if summary.discovery is None or summary.discovery.mode == "canonical"
+                else ("activate",)
+            ),
+        )
 
     def _discovery_diagnostics(self, page: SessionIndexPage) -> list[ContinuityDiagnostic]:
-        raise NotImplementedError
+        return [
+            ContinuityDiagnostic(
+                code=f"{self._domain_id}_session_discovery_{issue.code}",
+                message=f"Ignored Session source {issue.source_id}: {issue.detail}.",
+                provider_id=self._provider_id,
+            )
+            for issue in page.discovery_issues
+        ]
 
     def _require_summary_allowed(self, summary: SessionSummary, *, deleting: bool) -> None:
-        raise NotImplementedError
+        discovery = summary.discovery
+        if discovery is None:
+            return
+        if not discovery.resumable:
+            raise self._conflicted_target_error(
+                "This Session ID has different transcripts in multiple discovery "
+                "sources. Select an exact path or resolve the conflict before resume."
+            )
+        if deleting and discovery.mode != "canonical":
+            raise RuntimeError(
+                "Compatibility Sessions are read-only; resume them before deletion."
+            )
+
+    async def _preview_history(
+        self, summary: SessionSummary, path: Path, rows: list[tuple[str, str]],
+    ) -> tuple[str | None, bool]:
+        """Use the original reader custody and observe the same transcript authority."""
+        runtime = self._runtime
+        max_bytes = self._preview_history_bytes
+
+        async def read_history() -> _PreviewHistory:
+            runtime_type = self._preview_runtime_type()
+            if isinstance(runtime, runtime_type):
+                return await read_transcript_history_or_recent(
+                    partial(runtime_type.preview_resume_history, runtime, path, max_bytes=max_bytes),
+                    lambda: runtime_type.preview_resume_recent_page(runtime, path),
+                )
+            return await read_transcript_history_or_recent(
+                partial(settled_io, self._read_preview_snapshot, path, max_bytes=max_bytes),
+                lambda: settled_io(self._read_preview_recent, path),
+            )
+
+        recent_page_type = self._preview_recent_type
+        history, observed, changed = await observe_transcript_history(
+            session_id=summary.session_id,
+            authority_fingerprint=summary.authority_fingerprint,
+            read_header=lambda: settled_io(self._read_preview_header, path),
+            read_history=read_history,
+            recent_page_type=recent_page_type,
+        )
+        if history is None:
+            rows.append(("History identity", "Changed; refresh" if changed else "Unavailable"))
+            return None, changed
+
+        identity = (
+            self._product_label if history.product_identity == self._domain_id else "Unverified"
+        )
+        rows.append(("History identity", identity))
+        composition = history.composition
+        rows.append((
+            "Historical composition",
+            composition.set_id if composition is not None else "Legacy unknown",
+        ))
+        if isinstance(observed, recent_page_type):
+            text = readonly_transcript_history_text(observed.records)
+            rows.append(("Recent history", "Unverified tail preview"))
+            return text, changed
+        if observed is None:
+            if not changed:
+                rows.append(("Recent history", "Bounded preview unavailable"))
+            return None, changed
+
+        text = readonly_transcript_history_text(cast(_SelectedHistory, observed).selected_records)
+        start_planning = getattr(self._runtime, "start_configured_resume_planning", None)
+        if callable(start_planning):
+            try:
+                planning_started = await start_planning(observed)
+            except (OSError, RuntimeError, TypeError, ValueError):
+                rows.append(("Resume preparation", "Unavailable"))
+            else:
+                if planning_started is True:
+                    rows.append(("Resume preparation", "In progress"))
+        return text, changed
+
+    async def preview(self, target: ContinuityTarget) -> ContinuityPreview:
+        indexed = self._cached_target(target)
+        summary = indexed.projection
+        history_changed = False
+        history_text: str | None = None
+        rows = [
+            ("Session ID", summary.session_id),
+            ("Workspace", summary.cwd or "Unknown"),
+            (
+                "Messages",
+                str(summary.message_count)
+                if summary.counts_exact
+                else f"at least {summary.message_count}",
+            ),
+            (
+                "Entries",
+                str(summary.entry_count)
+                if summary.counts_exact
+                else f"at least {summary.entry_count}",
+            ),
+        ]
+        discovery = summary.discovery
+        if discovery is not None:
+            mode = "canonical" if discovery.mode == "canonical" else "compatibility"
+            rows.extend(
+                (
+                    ("Storage", f"{discovery.origin.capitalize()} {mode}"),
+                    ("Health", discovery.health.replace("_", " ").title()),
+                )
+            )
+            if discovery.aliases:
+                rows.append(("Compatible copies", str(len(discovery.aliases))))
+            if discovery.conflicts:
+                rows.append(("Conflicting copies", str(len(discovery.conflicts))))
+        if summary.session_file is not None:
+            history_text, history_changed = await self._preview_history(
+                summary, summary.session_file, rows
+            )
+        inspect_assets = getattr(
+            self._runtime,
+            "inspect_discovered_session_assets",
+            None,
+        )
+        if callable(inspect_assets) and summary.session_file is not None:
+            try:
+                asset_health = await settled_io(
+                    inspect_assets,
+                    summary.session_file,
+                )
+            except (OSError, ValueError):
+                asset_health = SessionAssetHealthSummary(state="unavailable")
+            if isinstance(asset_health, SessionAssetHealthSummary):
+                rows.append(("Assets", _asset_health_label(asset_health)))
+        if summary.model:
+            provider = summary.model.get("provider")
+            model_id = summary.model.get("model_id")
+            if provider and model_id:
+                rows.append(("Model", f"{provider}/{model_id}"))
+        if summary.authority_fingerprint is not None:
+            history_changed = (
+                not session_summary_authority_is_current(summary) or history_changed
+            )
+        artifacts = (
+            (
+                ContinuityArtifactReference(
+                    label="Transcript",
+                    reference=str(summary.session_file),
+                ),
+            )
+            if summary.session_file is not None
+            else ()
+        )
+        revision = session_summary_revision(summary, indexed.source_revision)
+        return ContinuityPreview(
+            target=target,
+            revision=revision,
+            heading=_summary_title(summary),
+            sections=(
+                ContinuityPreviewSection(
+                    kind="text",
+                    text=(
+                        "History changed; refresh"
+                        if history_changed
+                        else history_text
+                        or summary.last_message_preview
+                        or summary.first_message
+                    ),
+                ),
+                ContinuityPreviewSection(
+                    kind="key_value",
+                    title=f"{self._product_label} session",
+                    rows=tuple(rows),
+                ),
+                ContinuityPreviewSection(
+                    kind="artifacts",
+                    artifacts=artifacts,
+                ),
+            ),
+            stale=revision != target.revision or history_changed,
+        )
+
 
     async def query(
         self, request: ProviderQuery
@@ -170,6 +493,31 @@ class _IndexedSessionContinuity:
             query_snapshot=page.query_snapshot,
             diagnostics=tuple(diagnostics),
         )
+
+    @classmethod
+    async def resolve_bound_history_source(
+        cls,
+        composition: _ContinuityCompositionLifetime,
+        target: ContinuityTarget,
+        *,
+        composition_type: type[_ContinuityCompositionLifetime],
+    ) -> str | Path:
+        """Resolve an exact native provider from the admitted bound composition."""
+        label = cls._product_label
+        if not isinstance(composition, composition_type):
+            raise TypeError(f"{label} continuity composition is invalid")
+        if not isinstance(target, ContinuityTarget):
+            raise TypeError(f"{label} continuity target is invalid")
+        if target.provider_id != cls._provider_id:
+            raise RuntimeError(f"History-first Resume requires a native {label} session target")
+        providers = tuple(
+            bound.provider
+            for bound in composition.hub.composition.continuity_providers
+            if bound.provider.descriptor.provider_id == cls._provider_id
+        )
+        if len(providers) != 1 or type(providers[0]) is not cls:
+            raise RuntimeError(f"Native {label} continuity authority is unavailable")
+        return await cast("_IndexedSessionContinuity", providers[0]).resolve_history_source(target)
 
     async def resolve_history_source(
         self,
@@ -314,7 +662,47 @@ def _same_session_reference(
     )
 
 
-def canonical_session_directory(cwd: str | Path | None) -> str | None:
+def _summary_title(summary: SessionSummary) -> str:
+    for value in (summary.name, summary.first_message, summary.session_id[:8]):
+        if isinstance(value, str) and (normalized := " ".join(value.split())):
+            return normalized[:512]
+    return summary.session_id[:8]
+
+
+def _session_status(summary: SessionSummary) -> str | None:
+    discovery = summary.discovery
+    if discovery is None:
+        return "Needs attention" if summary.has_diagnostics else None
+    if discovery.health == "conflict":
+        return "Conflict"
+    if discovery.health == "needs_attention":
+        return "Needs attention"
+    if summary.has_diagnostics:
+        return "Needs attention"
+    if discovery.health == "legacy":
+        return f"Legacy · {discovery.origin}"
+    return None
+
+
+def _session_subtitle(summary: SessionSummary) -> str | None:
+    discovery = summary.discovery
+    if discovery is None or discovery.mode == "canonical":
+        return summary.cwd or None
+    origin = discovery.origin.capitalize()
+    return f"{summary.cwd or 'Unknown workspace'} · {origin} compatibility"
+
+
+def _asset_health_label(health: SessionAssetHealthSummary) -> str:
+    if health.state == "none":
+        return "None"
+    if health.state == "unavailable":
+        return "Unavailable (preview budget or read boundary)"
+    suffix = f" · {health.object_count} objects · {health.total_bytes} bytes"
+    if health.state == "available":
+        return f"Available{suffix}"
+    if health.state == "partial":
+        return f"Present (integrity checked on resume){suffix}"
     return (
-        str(Path(cwd).expanduser().resolve(strict=False)) if cwd is not None else None
+        f"{health.state.title()}{suffix} · "
+        f"{health.missing} missing · {health.corrupt} corrupt"
     )

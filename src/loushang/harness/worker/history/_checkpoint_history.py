@@ -26,11 +26,16 @@ from .._segmented_history import (
 )
 from ._anchor import (
     ANCHOR_NAME,
+    CodingWorkerCheckpointAnchorV1,
     _AnchorMethods,
     read_checkpoint_anchor,
     write_checkpoint_anchor,
 )
-from ._checkpoint import _CheckpointMethods
+from ._checkpoint import (
+    CodingWorkerHistoryCheckpointError,
+    CodingWorkerHistoryCheckpointV1,
+    _CheckpointMethods,
+)
 from ._snapshot import CODING_WORKER_HISTORY_STREAM_STEMS, _SnapshotMethods
 
 if TYPE_CHECKING:
@@ -391,3 +396,10 @@ class CheckpointHistory(Generic[_CheckpointT, _AnchorT]):
             settle_lag=False,
         )
         return records
+
+
+_CODING_CHECKPOINT_HISTORY = CheckpointHistory(
+    CodingWorkerHistoryCheckpointV1,
+    CodingWorkerCheckpointAnchorV1,
+    CodingWorkerHistoryCheckpointError,
+)

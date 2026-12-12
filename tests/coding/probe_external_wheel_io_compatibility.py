@@ -49,7 +49,7 @@ pytestmark = pytest.mark.skipif(
 
 
 def observe(kind, operation, scenario, root, monkeypatch):
-    module = importlib.import_module(f"loushang.coding.package_external_{kind}_wheel")
+    module = importlib.import_module("loushang.harness.package_product._coding_wheel_sources")
     cls = getattr(module, f"CodingExternal{kind.title()}WheelCatalog")
     owner = cls.__new__(cls)
     root.mkdir(mode=0o700)
@@ -199,7 +199,7 @@ def observe(kind, operation, scenario, root, monkeypatch):
         if operation == "publish":
             patch.setattr(owner, "_verify_controlled", verify)
         elif kind == "dependency":
-            patch.setattr(module, "_verify_wheel_body", verify_wheel)
+            patch.setattr(owner, "_verify_source_body", verify_wheel)
         try:
             if operation == "publish":
                 owner._publish_controlled(record, body)
@@ -265,7 +265,7 @@ def test_existing_target_is_verified_after_staging_unlinked(
     tmp_path,
     monkeypatch,
 ):
-    module = importlib.import_module(f"loushang.coding.package_external_{kind}_wheel")
+    module = importlib.import_module("loushang.harness.package_product._coding_wheel_sources")
     cls = getattr(module, f"CodingExternal{kind.title()}WheelCatalog")
     owner = cls.__new__(cls)
     root = tmp_path / "source"
@@ -283,7 +283,7 @@ def test_existing_target_is_verified_after_staging_unlinked(
     )
     if kind == "dependency":
         # Wheel metadata is domain policy, tested by the original catalog suite.
-        monkeypatch.setattr(module, "_verify_wheel_body", lambda *_: None)
+        monkeypatch.setattr(owner, "_verify_source_body", lambda *_: None)
     if same_bytes:
         owner._publish_controlled(record, body)
     else:

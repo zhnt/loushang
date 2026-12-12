@@ -8,49 +8,70 @@ history validator and keeps its native publication/transaction admission.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Generic, Literal, Protocol, Self, TypeVar
+from typing import ClassVar, Literal, Self, TypeVar
 
-from loushang.harness.journal import (
-    DURABLE_LOCKED_JOURNAL,
-    SORTED_UNICODE_JSONL_FORMAT,
-    JournalLoadPolicy,
-    JournalRecordCodec,
-    JsonlJournal,
-    JsonlSnapshot,
-    journal_file_lock,
-    journal_file_read_lock,
-)
-from loushang.harness.journal._path_admission import (
-    private_journal_exists,
-    require_private_journal_parent,
-)
+from loushang.harness.journal import JournalRecordCodec
 
+from ._private_data_journal import _DEFAULT_MAX_RECORDS, _PrivateDataJournalStorage
+from ._private_data_records import (
+    PRIVATE_DATA_INSTALLATION_KEY_FIELD,
+    PrivateDataRestoreRecordWire,
+    _matches_restore_source,
+    _valid_digest,
+    private_data_identity_digest,
+)
 from .records import PluginInstallationKeyV1
 
+PRIVATE_DATA_RESTORE_JOURNAL_NAME = "private-data-restores.jsonl"
+PRIVATE_DATA_RESTORE_CONFIRMATION_JOURNAL_NAME = "private-data-restore-confirmations.jsonl"
+_MAX_RESTORE_JOURNAL_BYTES = 32 * 1024 * 1024
 
-class PrivateDataRestoreEvent(Protocol):
-    @property
-    def revision(self) -> int: ...
 
-    @property
-    def phase(self) -> Literal["started", "completed"]: ...
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class PrivateDataRestoreEvent(PrivateDataRestoreRecordWire):
+    __slots__ = ()
+    _plugin_id: ClassVar[str]
 
-    @property
-    def installation_key(self) -> PluginInstallationKeyV1: ...
+    revision: int
+    phase: Literal["started", "completed"]
+    installation_key: PluginInstallationKeyV1
+    backup_id: str
+    deletion_receipt_id: str
+    restore_id: str
+    record_digest: str
+    record_version: int = 1
 
-    @property
-    def backup_id(self) -> str: ...
+    _unsigned_order = (
+        "backupId",
+        "deletionReceiptId",
+        "installationKey",
+        "phase",
+        "recordVersion",
+        "restoreId",
+        "revision",
+    )
 
-    @property
-    def deletion_receipt_id(self) -> str: ...
-
-    @property
-    def restore_id(self) -> str: ...
-
-    @property
-    def record_digest(self) -> str: ...
+    def __post_init__(self) -> None:
+        if (
+            type(self.revision) is not int
+            or self.revision < 1
+            or self.phase not in {"started", "completed"}
+            or not _matches_restore_source(
+                self.installation_key,
+                self.backup_id,
+                self.deletion_receipt_id,
+                plugin_id=self._plugin_id,
+            )
+            or self.restore_id
+            != self._restore_id_for(
+                self.installation_key, self.backup_id, self.deletion_receipt_id
+            )
+            or self.record_version != 1
+            or self.record_digest != self._digest_document(self._unsigned())
+        ):
+            raise ValueError(f"{self._label} restore event is invalid")
 
     @classmethod
     def create(
@@ -61,35 +82,133 @@ class PrivateDataRestoreEvent(Protocol):
         installation_key: PluginInstallationKeyV1,
         backup_id: str,
         deletion_receipt_id: str,
-    ) -> Self: ...
+    ) -> Self:
+        return cls._seal(
+            revision=revision,
+            phase=phase,
+            installation_key=installation_key,
+            backup_id=backup_id,
+            deletion_receipt_id=deletion_receipt_id,
+            restore_id=cls._restore_id_for(
+                installation_key, backup_id, deletion_receipt_id
+            ),
+            record_version=1,
+        )
 
 
-class PrivateDataRestoreConfirmation(Protocol):
-    @property
-    def revision(self) -> int: ...
+_CONFIRMATION_FIELDS = (
+    "backupId",
+    "deletionReceiptId",
+    "installationKey",
+    "restoreCompletionDigest",
+    "restoredTargetId",
+    "restoreId",
+)
 
-    @property
-    def restore_id(self) -> str: ...
 
-    @property
-    def confirmation_id(self) -> str: ...
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class PrivateDataRestoreConfirmation(PrivateDataRestoreRecordWire):
+    __slots__ = ()
+    _plugin_id: ClassVar[str]
+    _confirmation_prefix: ClassVar[str]
+    _confirmation_domain: ClassVar[bytes]
 
-    @property
-    def installation_key(self) -> PluginInstallationKeyV1: ...
+    revision: int
+    installation_key: PluginInstallationKeyV1
+    backup_id: str
+    deletion_receipt_id: str
+    restore_id: str
+    restore_completion_digest: str
+    restored_target_id: str
+    confirmation_id: str
+    record_digest: str
+    record_version: int = 1
 
-    @property
-    def backup_id(self) -> str: ...
+    _unsigned_order = (
+        *_CONFIRMATION_FIELDS,
+        "confirmationId",
+        "recordVersion",
+        "revision",
+    )
 
-    @property
-    def deletion_receipt_id(self) -> str: ...
+    def __post_init__(self) -> None:
+        if (
+            type(self.revision) is not int
+            or self.revision < 1
+            or not _matches_restore_source(
+                self.installation_key,
+                self.backup_id,
+                self.deletion_receipt_id,
+                plugin_id=self._plugin_id,
+            )
+            or not isinstance(self.restore_id, str)
+            or self.restore_id
+            != self._restore_id_for(
+                self.installation_key, self.backup_id, self.deletion_receipt_id
+            )
+            or not _valid_digest(self.restore_completion_digest)
+            or not isinstance(self.restored_target_id, str)
+            or not self.restored_target_id.startswith("present:")
+            or self.record_version != 1
+            or self.confirmation_id != self._expected_id()
+            or self.record_digest != self._digest_document(self._unsigned())
+        ):
+            raise ValueError(f"{self._label} restore confirmation is invalid")
 
-    @property
-    def restore_completion_digest(self) -> str: ...
+    @classmethod
+    def create(
+        cls,
+        *,
+        revision: int,
+        installation_key: PluginInstallationKeyV1,
+        backup_id: str,
+        deletion_receipt_id: str,
+        restore_id: str,
+        restore_completion_digest: str,
+        restored_target_id: str,
+    ) -> Self:
+        values: dict[str, object] = {
+            "installation_key": installation_key,
+            "backup_id": backup_id,
+            "deletion_receipt_id": deletion_receipt_id,
+            "restore_id": restore_id,
+            "restore_completion_digest": restore_completion_digest,
+            "restored_target_id": restored_target_id,
+        }
+        return cls._seal(
+            **values,
+            revision=revision,
+            record_version=1,
+            confirmation_id=cls._confirmation_id(cls._encode_values(values)),
+        )
 
-    @property
-    def restored_target_id(self) -> str: ...
+    def _facts(self) -> dict[str, object]:
+        document = self._unsigned()
+        return {key: document[key] for key in _CONFIRMATION_FIELDS}
 
-    def matches_restore_result(self, other: Self) -> bool: ...
+    def _expected_id(self) -> str:
+        return self._confirmation_id(self._facts())
+
+    def matches_restore_result(self, other: Self) -> bool:
+        return (
+            self.to_dict()
+            == {
+                **other.to_dict(),
+                "revision": self.revision,
+                "recordDigest": self.record_digest,
+            }
+            and self.confirmation_id == other.confirmation_id
+        )
+
+    @classmethod
+    def _confirmation_id(cls, facts: dict[str, object]) -> str:
+        return cls._confirmation_prefix + private_data_identity_digest(
+            cls._confirmation_domain, facts
+        )
+
+
+PrivateDataRestoreEvent._bind_wire_schema(PRIVATE_DATA_INSTALLATION_KEY_FIELD)
+PrivateDataRestoreConfirmation._bind_wire_schema(PRIVATE_DATA_INSTALLATION_KEY_FIELD)
 
 
 _EventT = TypeVar("_EventT", bound=PrivateDataRestoreEvent)
@@ -141,8 +260,13 @@ def validate_restore_history(
             pending = None
 
 
-class PrivateDataRestoreJournal(Generic[_EventT]):
+class PrivateDataRestoreJournal(_PrivateDataJournalStorage[_EventT]):
     """Keep exact begin/complete retries; native effects remain with Resources."""
+
+    _journal_label = "restore"
+    _duplicate_message = "{label} restore event repeats a field"
+    _unsafe_journal = "{label} restore journal is unsafe"
+    _unsafe_parent = "{label} restore Product state is not private"
 
     def __init__(
         self,
@@ -152,30 +276,18 @@ class PrivateDataRestoreJournal(Generic[_EventT]):
         codec: JournalRecordCodec[_EventT],
         identity_for: Callable[[PluginInstallationKeyV1, str, str], str],
         label: str,
-        max_events: int,
-        max_bytes: int,
+        max_events: int = _DEFAULT_MAX_RECORDS,
+        max_bytes: int = _MAX_RESTORE_JOURNAL_BYTES,
     ) -> None:
-        self._path = path
+        super().__init__(path, codec=codec)
+        self._label = label
+        self._max_records = max_events
+        self._max_bytes = max_bytes
         self._event_type = event_type
         self._identity_for = identity_for
-        self._label = label
-        self._max_events = max_events
-        self._max_bytes = max_bytes
-        self._journal: JsonlJournal[None, _EventT] = JsonlJournal(
-            path,
-            record_codec=codec,
-            format_profile=SORTED_UNICODE_JSONL_FORMAT,
-            durability=replace(DURABLE_LOCKED_JOURNAL, locking=False),
-        )
-        self._load_policy = JournalLoadPolicy(partial_tail="raise", create_lock=False)
-
-    @property
-    def path(self) -> Path:
-        return self._path
 
     def events(self) -> tuple[_EventT, ...]:
-        self._require_private_parent()
-        with journal_file_read_lock(self._path, "shared", create_lock=False):
+        with self._read_lock():
             return self._load_unlocked()
 
     def require_started(self, restore_id: str, *, error: str) -> None:
@@ -206,8 +318,7 @@ class PrivateDataRestoreJournal(Generic[_EventT]):
         deletion_receipt_id: str,
     ) -> _EventT:
         restore_id = self._identity_for(key, backup_id, deletion_receipt_id)
-        self._require_private_parent()
-        with journal_file_lock(self._path, "exclusive"):
+        with self._write_lock():
             events = self._load_unlocked()
             if any(
                 item.deletion_receipt_id == deletion_receipt_id
@@ -228,7 +339,7 @@ class PrivateDataRestoreJournal(Generic[_EventT]):
             )
             if existing is not None:
                 return existing
-            if len(events) >= self._max_events:
+            if len(events) >= self._max_records:
                 raise ValueError(f"{self._label} restore journal is full")
             started = self._event_type.create(
                 revision=len(events) + 1,
@@ -243,8 +354,7 @@ class PrivateDataRestoreJournal(Generic[_EventT]):
     def complete(self, started: _EventT) -> _EventT:
         if started.phase != "started":
             raise ValueError(f"{self._label} restore start is required")
-        self._require_private_parent()
-        with journal_file_lock(self._path, "exclusive"):
+        with self._write_lock():
             events = self._load_unlocked()
             if (
                 events
@@ -252,7 +362,7 @@ class PrivateDataRestoreJournal(Generic[_EventT]):
                 and events[-1].restore_id == started.restore_id
             ):
                 return events[-1]
-            if not events or events[-1] != started or len(events) >= self._max_events:
+            if not events or events[-1] != started or len(events) >= self._max_records:
                 raise ValueError(f"{self._label} restore start changed")
             completed = self._event_type.create(
                 revision=len(events) + 1,
@@ -268,15 +378,9 @@ class PrivateDataRestoreJournal(Generic[_EventT]):
         self._journal.append(event)
 
     def _load_unlocked(self) -> tuple[_EventT, ...]:
-        if not self._require_safe_journal():
-            return ()
-        loaded: JsonlSnapshot[None, _EventT] = self._journal.load(
-            load_policy=replace(self._load_policy, collect_duplicate_keys=True)
+        events = self._load_bounded(
+            self._read_policy, max_bytes=self._max_bytes, max_records=lambda: self._max_records
         )
-        loaded.require_unique_keys(f"{self._label} restore event repeats a field")
-        events: tuple[_EventT, ...] = loaded.records
-        if len(events) > self._max_events:
-            raise ValueError(f"{self._label} restore journal is full")
         validate_restore_history(
             events,
             bind_deletion_backup=False,
@@ -286,24 +390,21 @@ class PrivateDataRestoreJournal(Generic[_EventT]):
         )
         return events
 
-    def _require_safe_journal(self) -> bool:
-        return private_journal_exists(
-            self._path,
-            message=f"{self._label} restore journal is unsafe",
-            posix_only=False,
-            max_bytes=self._max_bytes,
-        )
-
-    def _require_private_parent(self) -> None:
-        require_private_journal_parent(
-            self._path,
-            message=f"{self._label} restore Product state is not private",
-            posix_only=False,
-        )
+def find_latest_restore_confirmation(
+    records: tuple[_ConfirmationT, ...], confirmation_id: str,
+) -> _ConfirmationT | None:
+    return next(
+        (item for item in reversed(records) if item.confirmation_id == confirmation_id), None
+    )
 
 
-class PrivateDataRestoreConfirmationJournal(Generic[_ConfirmationT]):
+class PrivateDataRestoreConfirmationJournal(_PrivateDataJournalStorage[_ConfirmationT]):
     """Record one exact verified tree result per completed restore."""
+
+    _journal_label = "restore confirmation"
+    _duplicate_message = "{label} restore confirmation repeats a field"
+    _unsafe_journal = "{label} restore confirmation journal is unsafe"
+    _unsafe_parent = "{label} restore confirmation root is not private"
 
     def __init__(
         self,
@@ -312,29 +413,17 @@ class PrivateDataRestoreConfirmationJournal(Generic[_ConfirmationT]):
         record_type: type[_ConfirmationT],
         codec: JournalRecordCodec[_ConfirmationT],
         label: str,
-        max_records: int,
-        max_bytes: int,
+        max_records: int = _DEFAULT_MAX_RECORDS,
+        max_bytes: int = _MAX_RESTORE_JOURNAL_BYTES,
     ) -> None:
-        self._path = path
-        self._record_type = record_type
+        super().__init__(path, codec=codec)
         self._label = label
         self._max_records = max_records
         self._max_bytes = max_bytes
-        self._journal: JsonlJournal[None, _ConfirmationT] = JsonlJournal(
-            path,
-            record_codec=codec,
-            format_profile=SORTED_UNICODE_JSONL_FORMAT,
-            durability=replace(DURABLE_LOCKED_JOURNAL, locking=False),
-        )
-        self._load_policy = JournalLoadPolicy(partial_tail="raise", create_lock=False)
-
-    @property
-    def path(self) -> Path:
-        return self._path
+        self._record_type = record_type
 
     def records(self) -> tuple[_ConfirmationT, ...]:
-        self._require_private_parent()
-        with journal_file_read_lock(self._path, "shared", create_lock=False):
+        with self._read_lock():
             return self._load_unlocked()
 
     def revision_for(self, restore_id: str) -> int:
@@ -352,14 +441,7 @@ class PrivateDataRestoreConfirmationJournal(Generic[_ConfirmationT]):
         *,
         message: str,
     ) -> _ConfirmationT:
-        matched = next(
-            (
-                item
-                for item in reversed(self.records())
-                if item.confirmation_id == confirmation_id
-            ),
-            None,
-        )
+        matched = find_latest_restore_confirmation(self.records(), confirmation_id)
         if (
             matched is None
             or matched.installation_key != key
@@ -375,8 +457,7 @@ class PrivateDataRestoreConfirmationJournal(Generic[_ConfirmationT]):
     def record(self, confirmation: _ConfirmationT) -> _ConfirmationT:
         if not isinstance(confirmation, self._record_type):
             raise TypeError(f"{self._label} restore confirmation is required")
-        self._require_private_parent()
-        with journal_file_lock(self._path, "exclusive"):
+        with self._write_lock():
             records = self._load_unlocked()
             previous = self._result_for(records, confirmation.restore_id)
             if previous is not None:
@@ -401,32 +482,12 @@ class PrivateDataRestoreConfirmationJournal(Generic[_ConfirmationT]):
         )
 
     def _load_unlocked(self) -> tuple[_ConfirmationT, ...]:
-        if not private_journal_exists(
-            self._path,
-            message=f"{self._label} restore confirmation journal is unsafe",
-            posix_only=False,
-            max_bytes=self._max_bytes,
-        ):
-            return ()
-        loaded: JsonlSnapshot[None, _ConfirmationT] = self._journal.load(
-            load_policy=replace(self._load_policy, collect_duplicate_keys=True)
+        records = self._load_bounded(
+            self._read_policy, max_bytes=self._max_bytes, max_records=lambda: self._max_records
         )
-        loaded.require_unique_keys(
-            f"{self._label} restore confirmation repeats a field"
-        )
-        records = loaded.records
-        if len(records) > self._max_records:
-            raise ValueError(f"{self._label} restore confirmation journal is full")
         seen: set[str] = set()
         for revision, record in enumerate(records, 1):
             if record.revision != revision or record.restore_id in seen:
                 raise ValueError(f"{self._label} restore confirmations changed")
             seen.add(record.restore_id)
         return records
-
-    def _require_private_parent(self) -> None:
-        require_private_journal_parent(
-            self._path,
-            message=f"{self._label} restore confirmation root is not private",
-            posix_only=False,
-        )

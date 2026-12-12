@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import ClassVar, Literal
 
 from loushang.harness.capabilities.contracts import CapabilityRequirement
 from loushang.harness.capabilities.graph_planning import PlannedCapability
@@ -119,6 +119,19 @@ class CapabilityFacetSet:
         if facet_id not in self.requirement.facets:
             raise KeyError(f"facet is outside the Consumer requirement: {facet_id}")
         return self._lease.require().require(facet_id)
+
+
+@dataclass(frozen=True, slots=True)
+class ExactCapabilityConsumerView:
+    """Retain a Consumer lease for the exact requirement selected by its profile."""
+
+    facets: CapabilityFacetSet
+    _consumer_requirement: ClassVar[CapabilityRequirement]
+    _consumer_label: ClassVar[str]
+
+    def __post_init__(self) -> None:
+        if self.facets.requirement != self._consumer_requirement:
+            raise ValueError(f"{self._consumer_label} Consumer received the wrong facet view")
 
 
 @dataclass
@@ -253,6 +266,7 @@ def _require_sha256_fingerprint(value: object, *, name: str) -> str:
 __all__ = [
     "CapabilityFacetSet",
     "CapabilityGraphBindingAttempt",
+    "ExactCapabilityConsumerView",
     "GraphBindingAttemptState",
     "MountGraphSnapshot",
     "MountLifecycleState",

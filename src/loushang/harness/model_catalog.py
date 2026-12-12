@@ -22,7 +22,12 @@ from loushang.ai.model.registry import (
     get_default_model_registry,
     resolve_model_ref,
 )
-from loushang.ai.model.selection import ModelSelection
+from loushang.ai.model.selection import (
+    ModelSelection,
+    model_selection_ref,
+    normalize_model_selection,
+    parse_model_selection_reference,
+)
 from loushang.foundation.observability import get_log
 from loushang.harness.runtime.registration import (
     RegistrationDisposalResult,
@@ -32,6 +37,32 @@ from loushang.harness.runtime.registration import (
 )
 
 log = get_log(__name__).bind(component="ModelCatalog")
+
+
+def reload_workspace_model_layer(catalog: ModelCatalog, project_root: Path) -> None:
+    """Use the configured project and user model directories for one workspace."""
+    catalog.reload_if_project_layer(
+        user_dir=Path.home() / ".loushang" / "models",
+        project_dir=project_root / ".loushang" / "models",
+    )
+
+
+def canonical_model_reference(
+    value: str,
+    *,
+    provider: str | None,
+    registry: AiModelRegistry | None,
+) -> str:
+    """Complete a model reference using the catalog's selection contract."""
+    selection = parse_model_selection_reference(value, provider=provider, registry=registry)
+    assert selection is not None
+    return model_selection_ref(selection)
+
+
+def model_reference_from_selection(value: object | None) -> str | None:
+    """Project an existing selection to a complete model reference."""
+    selection = normalize_model_selection(value)
+    return model_selection_ref(selection) if selection is not None else None
 
 
 @dataclass(frozen=True)
@@ -438,4 +469,4 @@ class ModelCatalog:
             raise
 
 
-__all__ = ["ModelCatalog"]
+__all__ = ["AiModelRegistry", "ModelCatalog", "ModelSelection", "canonical_model_reference"]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from hashlib import sha256
 from typing import ClassVar, Self, cast
 
@@ -15,13 +16,19 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
 
-from ._base_codec import _BaseWireMethods, _unchanged
-from ._prepared import _PreparedMethods
+from ._base_codec import (
+    _BaseWireMethods,
+    _unchanged,
+    retain_history_value_identity,
+    wire_history_record,
+)
+from ._prepared import CodingWorkerPreparedProductCutoverV2, _PreparedMethods
 
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 _MAX_BYTES = 1024 * 1024
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _DeletionLedgerMethods(_BaseWireMethods):
     __slots__ = ()
 
@@ -39,8 +46,8 @@ class _DeletionLedgerMethods(_BaseWireMethods):
     _wire_max_bytes = _MAX_BYTES
 
     @classmethod
-    def _make_wire_schema(cls) -> RecordSchema:
-        return RecordSchema.for_dataclass(
+    def _bind_record_schema(cls) -> None:
+        cls._wire_schema = RecordSchema.for_dataclass(
             cls,
             _unchanged,
             RecordField(
@@ -130,3 +137,20 @@ class _DeletionLedgerMethods(_BaseWireMethods):
             retired_seals=retired,
             record_digest=sha256(canonical_json_bytes(unsigned)).hexdigest(),
         )
+
+
+@wire_history_record
+class CodingWorkerV2DeletionLedger(_DeletionLedgerMethods):
+    _prepared_type = CodingWorkerPreparedProductCutoverV2
+
+
+retain_history_value_identity(
+    __name__,
+    "product_worker_history_deletion_v2",
+    CodingWorkerV2DeletionLedger,
+)
+
+
+__all__ = [
+    "CodingWorkerV2DeletionLedger",
+]

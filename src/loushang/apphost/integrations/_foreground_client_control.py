@@ -7,18 +7,106 @@ The public Product wrapper carries no duplicate lifecycle state.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import signal
+import stat
 import sys
 import time
-from collections.abc import Awaitable, Callable
+from argparse import ArgumentParser, Namespace
+from collections.abc import Awaitable, Callable, Sequence
 from contextlib import redirect_stdout, suppress
+from functools import partial
+from pathlib import Path
 from typing import TYPE_CHECKING, Generic, Protocol, TextIO, TypeAlias, TypeVar
+
+from loushang.appserver.local import LocalAppClientConnectionV1, LocalConnectionModeV1
+from loushang.appserver.local_record import LocalConnectionDirectoryV1
+from loushang.appserver.protocol import (
+    AppErrorCodeV1,
+    AppServiceError,
+    MuxAttachV1,
+    MuxCloseV1,
+    MuxCreateV1,
+    MuxReadV1,
+    MuxSelectorV1,
+    MuxSpaceV1,
+    SessionScopeV1,
+    WorkspaceRequestV1,
+)
 
 if TYPE_CHECKING:
     from loushang.apphost.launcher import HostedForegroundClientV1
+    from loushang.apphost.local_application import _LocalApplicationStartup
     from loushang.appserver.client import AppServicePortV1, SessionDiscoveryPortV1
-    from loushang.appserver.protocol import MuxSelectorV1, MuxSpaceV1
+
+    from ._canonical_transcript_identity import CanonicalTranscriptScope
+
+from ._foreground_launch import (
+    _ScopedForegroundLaunch,
+    add_local_mux_arguments,
+    add_local_mux_service_arguments,
+    build_foreground_execution_child_request,
+    local_mux_notification_socket,
+    require_foreground_startup_remaining,
+    require_local_mux_arguments,
+    resolve_foreground_launch_arguments,
+)
+from ._foreground_process import run_local_mux_process
+
+
+class _LaunchLocation(Protocol):
+    @property
+    def argv(self) -> tuple[str, ...]: ...
+    @property
+    def cwd(self) -> str: ...
+
+
+LaunchRequestT = TypeVar("LaunchRequestT", bound=_LaunchLocation)
+
+
+def _launch_identity(request: _LaunchLocation) -> tuple[int, ...]:
+    executable, cwd = os.stat(request.argv[0]), os.stat(request.cwd)
+    if not stat.S_ISREG(executable.st_mode) or not stat.S_ISDIR(cwd.st_mode):
+        raise ValueError("hosted_launch_changed")
+    return (
+        executable.st_dev, executable.st_ino, executable.st_mode,
+        executable.st_size, executable.st_mtime_ns,
+        cwd.st_dev, cwd.st_ino, cwd.st_mode,
+    )
+
+
+class _PreparedLaunch(Generic[LaunchRequestT]):
+    def __init__(self, request: LaunchRequestT, identity: tuple[int, ...]) -> None:
+        self.request = request
+        self._identity, self._closed = identity, False
+
+    async def verify_current(self) -> None:
+        if self._closed or _launch_identity(self.request) != self._identity:
+            raise ValueError("hosted_launch_changed")
+
+    async def close(self) -> None:
+        self._closed = True
+
+
+class _LaunchPreparation(Generic[LaunchRequestT]):
+    """Recheck the whole admitted request, not sealed execution or sandboxing.
+
+    Preserve the venv interpreter's path; resolving its symlink can select a
+    different installation. Isolated Python ignores workspace/PYTHONPATH and
+    user-site imports. The installed environment itself remains trusted.
+    """
+
+    def __init__(self, request: LaunchRequestT) -> None:
+        self._request = request
+        self._identity = _launch_identity(request)
+        self._used = False
+
+    async def prepare(self, request: LaunchRequestT) -> _PreparedLaunch[LaunchRequestT]:
+        if self._used or type(request) is not type(self._request) or request != self._request:
+            raise ValueError("hosted_launch_not_admitted")
+        self._used = True
+        return _PreparedLaunch(self._request, self._identity)
 
 
 class _Shell(Protocol):
@@ -26,6 +114,204 @@ class _Shell(Protocol):
 
 
 ShellT = TypeVar("ShellT", bound=_Shell)
+_MuxScopes = tuple[tuple[SessionScopeV1, str], ...]
+_LocalMuxPresentation: TypeAlias = tuple[
+    Callable[[LocalAppClientConnectionV1, MuxSelectorV1, _MuxScopes], ShellT],
+    Callable[[ShellT, TextIO], Awaitable[int]],
+]
+
+
+def emit_local_mux_value(value: object, stream: TextIO) -> None:
+    # ASCII JSON escapes terminal control sequences.
+    print(json.dumps(value, ensure_ascii=True, sort_keys=True), file=stream, flush=True)
+
+
+def mux_member_scopes(mux: MuxSpaceV1) -> _MuxScopes:
+    return tuple(
+        dict.fromkeys(
+            (member.session.scope, member.session.scope_fingerprint)
+            for member in mux.members
+        )
+    )
+
+
+def _mux_summary(mux: MuxSpaceV1) -> dict[str, object]:
+    return {
+        "muxId": mux.mux_space_id,
+        "name": mux.name,
+        "revision": mux.revision,
+        "members": len(mux.members),
+    }
+
+
+class _LocalMuxClientCommand(Generic[ShellT]):
+    """Own the authenticated local connection through command or terminal settlement."""
+
+    def __init__(
+        self,
+        root: Path,
+        endpoint: str,
+        action: str,
+        name: str | None,
+        output: TextIO,
+        *,
+        product_id: str,
+    ) -> None:
+        self._directory = LocalConnectionDirectoryV1(root)
+        self._connection = LocalAppClientConnectionV1(
+            self._directory,
+            endpoint,
+            expected_product_id=product_id,
+            mode=LocalConnectionModeV1.STOP
+            if action == "stop"
+            else LocalConnectionModeV1.APP,
+        )
+        self._action, self._name, self._output = action, name, output
+        self.cleanup_pending = True
+
+    async def _attachment_scopes(
+        self,
+        selector: MuxSelectorV1,
+    ) -> _MuxScopes:
+        if self._connection.scopes:
+            return tuple(
+                (item.scope, item.fingerprint) for item in self._connection.scopes
+            )
+        client = self._connection.client
+        mux = await client.read_mux(MuxReadV1(selector))
+        scopes = mux_member_scopes(mux)
+        if scopes:
+            return scopes
+
+        # An empty logical Workspace Mux can have no member-derived scope.
+        workspaces = await client.workspace(WorkspaceRequestV1("workspaces"))
+        for item in workspaces.workspaces:
+            if item.workspace is not None and item.workspace.get("muxName") == mux.name:
+                return ((item.scope, item.scope_fingerprint),)
+        raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+
+    async def run(
+        self,
+        load_presentation: Callable[[], _LocalMuxPresentation[ShellT]],
+    ) -> None:
+        shell = None
+        try:
+            await self._connection.start()
+            if self._action == "stop":
+                emit_local_mux_value({"status": "stop_requested"}, self._output)
+                return
+            client = self._connection.client
+            if self._action == "attach":
+                bind_shell, run_shell = load_presentation()
+                selector = MuxSelectorV1(name=self._name)
+                shell = bind_shell(
+                    self._connection, selector, await self._attachment_scopes(selector)
+                )
+                if await run_shell(shell, self._output):
+                    raise RuntimeError("interactive connection ended")
+            elif self._action == "list":
+                emit_local_mux_value(
+                    {
+                        "muxes": [
+                            _mux_summary(item)
+                            for item in (await client.list_muxes()).mux_spaces
+                        ]
+                    },
+                    self._output,
+                )
+            elif self._action == "create":
+                assert self._name is not None
+                emit_local_mux_value(
+                    _mux_summary(await client.create_mux(MuxCreateV1(self._name))),
+                    self._output,
+                )
+            elif self._action == "close":
+                selector = MuxSelectorV1(name=self._name)
+                await client.attach_mux(MuxAttachV1(selector))
+                await client.close_mux(MuxCloseV1(selector))
+                emit_local_mux_value(
+                    {"status": "mux_closed", "name": self._name}, self._output
+                )
+            else:
+                raise ValueError("unsupported local management action")
+        finally:
+            try:
+                if shell is not None:
+                    await shell.close()
+            finally:
+                await self._connection.close()
+                self._directory.close()
+            self.cleanup_pending = False
+
+
+def build_local_mux_parser(
+    *, program: str, description: str, default_application_id: str,
+) -> ArgumentParser:
+    parser = ArgumentParser(prog=program, description=description)
+    commands, serve = add_local_mux_arguments(
+        parser, default_application_id=default_application_id,
+    )
+    add_local_mux_service_arguments(commands, serve)
+    return parser
+
+
+def run_local_mux_entry(
+    argv: Sequence[str] | None = None, *,
+    build_parser: Callable[[], ArgumentParser],
+    product_id: str,
+    run_service: Callable[[ArgumentParser, Namespace], int],
+    prepare_foreground: Callable[
+        [Callable[[], tuple[Path, Path, str, Path, Path]], Path, str, bool],
+        tuple[Callable[[], dict[str, object]], Callable[[], _LocalApplicationStartup]],
+    ],
+    load_presentation: Callable[[], _LocalMuxPresentation[ShellT]],
+) -> int:
+    """Route one local command to its existing foreground or client owner."""
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.action == "service":
+        return run_service(parser, args)
+    output = sys.stdout
+    require_local_mux_arguments(parser, args, stdin=sys.stdin, stdout=output)
+    try:
+        root = args.connection_root.expanduser().resolve()
+        if args.action == "serve":
+            from loushang.apphost.managed.systemd import (
+                run_systemd_foreground_application,
+            )
+
+            notify = local_mux_notification_socket(parser, args)
+            describe, create_command = prepare_foreground(
+                partial(resolve_foreground_launch_arguments, args),
+                root, args.endpoint, args.session_discovery,
+            )
+            if args.describe:
+                emit_local_mux_value(describe(), output)
+                return 0
+            from loushang.hosting.user_environment import load_user_environment
+
+            load_user_environment()
+            command = create_command()
+
+            def ready() -> None:
+                emit_local_mux_value({"status": "ready", **describe()}, output)
+
+            return run_local_mux_process(
+                partial(run_systemd_foreground_application, command, notify, ready),
+                lambda: command.cleanup_pending,
+            )
+        client = _LocalMuxClientCommand[ShellT](
+            root, args.endpoint, args.action, getattr(args, "name", None), output,
+            product_id=product_id,
+        )
+    except (ValueError, OSError):
+        parser.error("invalid local command configuration")
+    except Exception:
+        print("local_configuration_unavailable", file=sys.stderr)
+        return 1
+    return run_local_mux_process(partial(client.run, load_presentation), lambda: client.cleanup_pending)
+
+
 _ShellArg = TypeVar("_ShellArg", bound=_Shell, contravariant=True)
 _ShellFactory: TypeAlias = Callable[
     ["AppServicePortV1", "MuxSpaceV1", "SessionDiscoveryPortV1"], ShellT
@@ -44,6 +330,19 @@ class _TerminalRunner(Protocol[_ShellArg]):
     ) -> int: ...
 
 
+class _BindForegroundPresentation(Protocol[ShellT]):
+    def __call__(
+        self,
+        connection: HostedForegroundClientV1,
+        *,
+        product_id: str,
+        read_launch_scopes: Callable[[], tuple[CanonicalTranscriptScope, ...]],
+    ) -> tuple[
+        Callable[[type[MuxSelectorV1]], _ShellFactory[ShellT]],
+        Callable[[], _TerminalRunner[ShellT]],
+    ]: ...
+
+
 class _Command(Protocol):
     @property
     def cleanup_pending(self) -> bool: ...
@@ -59,6 +358,39 @@ def _observe(task: asyncio.Task[object]) -> None:
 
 
 class _ForegroundClientControl(Generic[ShellT]):
+    @classmethod
+    def for_launch(
+        cls,
+        launch: _ScopedForegroundLaunch[CanonicalTranscriptScope],
+        *,
+        module: str,
+        mux_name: str,
+        started_at: float,
+        product_id: str,
+        bind_presentation: _BindForegroundPresentation[ShellT],
+    ) -> _ForegroundClientControl[ShellT]:
+        """Bind one bounded process owner to its authoritative mux selector."""
+        require_foreground_startup_remaining(started_at, now=time.monotonic())
+        from loushang.apphost.launcher import HostedForegroundClientV1
+        from loushang.appserver.protocol import MuxSelectorV1
+        from loushang.appserver.protocol.connection_profile import (
+            AppConnectionProfileV1,
+        )
+        from loushang.hosting.runtime import create_process_host
+
+        selector = MuxSelectorV1(name=mux_name)
+        request = build_foreground_execution_child_request(launch, module=module)
+        preparation = _LaunchPreparation(request)
+        remaining = require_foreground_startup_remaining(started_at, now=time.monotonic())
+        owner = HostedForegroundClientV1(
+            request, host=create_process_host(max_processes=1), preparation=preparation,
+            startup_timeout=remaining, profile=AppConnectionProfileV1.STDIO_DISCOVERY_EXECUTION,
+        )
+        bind_shell, bind_terminal = bind_presentation(
+            owner, product_id=product_id, read_launch_scopes=lambda: launch.scopes,
+        )
+        return cls(owner, selector, started_at, bind_shell, bind_terminal)
+
     def __init__(
         self,
         owner: HostedForegroundClientV1,
@@ -76,10 +408,7 @@ class _ForegroundClientControl(Generic[ShellT]):
         self._closing = self._settled = False
 
     def _remaining(self) -> float:
-        remaining = 30 - (time.monotonic() - self._started_at)
-        if not 0 < remaining <= 30:
-            raise TimeoutError("hosted_startup_timeout")
-        return remaining
+        return require_foreground_startup_remaining(self._started_at, now=time.monotonic())
 
     def _admit_next(self) -> None:
         if self._closing:
@@ -125,9 +454,7 @@ class _ForegroundClientControl(Generic[ShellT]):
         # No await between the close fence and publication of the UI owner.
         self._shell = make_shell(client, selected, discovery)
 
-    async def run(
-        self, public_owner: _Command, *, stdin: TextIO, stdout: TextIO
-    ) -> int:
+    async def run(self, *, stdin: TextIO, stdout: TextIO) -> int:
         run_hosted_mux_shell = self._bind_terminal()
 
         if self._startup is not None or self._closing:
@@ -147,11 +474,11 @@ class _ForegroundClientControl(Generic[ShellT]):
                 self._shell,
                 stdin=stdin,
                 stdout=stdout,
-                settlement=public_owner.close,
+                settlement=self.close,
                 startup_deadline=deadline,
             )
         finally:
-            await public_owner.close()
+            await self.close()
         facts = self._owner.diagnostics
         return status or int(facts.forced_exit or facts.exit_code != 0)
 

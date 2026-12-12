@@ -8,21 +8,87 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from typing import ClassVar, Self, cast
+from dataclasses import field
+from typing import ClassVar, Protocol, Self, TypeVar, cast, dataclass_transform
 
+from loushang.foundation.dataclass_records import compatibility_record
+from loushang.harness.journal import FunctionalJournalRecordCodec
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    RecordField,
     RecordSchema,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
+from loushang.harness.sdk_surface import _restore_identity
 
 _MAX_BASE_BYTES = 128 * 1024 * 1024
 _BASE_ERRORS = (KeyError, TypeError, ValueError, UnicodeError)
+history_record = compatibility_record
+
+
+def retain_history_value_identity(owner: str, legacy_name: str, *values: object) -> None:
+    """Preserve deployed Coding value identifiers while Worker owns their definitions."""
+    legacy = f"loushang.coding.package_{legacy_name}"
+    seen: set[int] = set()
+    for value in values:
+        _restore_identity(value, owner, legacy, seen)
+
+
+class _HistoryJournalRecord(Protocol):
+    def to_dict(self) -> dict[str, object]: ...
+
+    @classmethod
+    def from_dict(cls, value: object) -> Self: ...
+
+
+_JournalRecordT = TypeVar("_JournalRecordT", bound=_HistoryJournalRecord)
+
+
+def history_journal_codec(
+    record_type: type[_JournalRecordT], *, message: str, code: str,
+) -> FunctionalJournalRecordCodec[_JournalRecordT]:
+    """Bind one Worker record schema to the existing journal error contract."""
+    return FunctionalJournalRecordCodec.with_decode_error(
+        encoder=record_type.to_dict,
+        decoder=lambda value: record_type.from_dict(value),
+        message=message,
+        code=code,
+    )
 
 
 def _unchanged(value: object) -> object:
     return value
+
+
+class _HistorySchemaBinding(Protocol):
+    @classmethod
+    def _bind_record_schema(cls) -> None: ...
+
+
+_WireRecordT = TypeVar("_WireRecordT", bound=_HistorySchemaBinding)
+
+
+def bind_history_schema(record_type: type[_WireRecordT]) -> type[_WireRecordT]:
+    """Bind a Worker wire schema once the concrete record fields are defined."""
+    record_type._bind_record_schema()
+    return record_type
+
+
+@dataclass_transform(frozen_default=True, field_specifiers=(field,))
+def wire_history_record(record_type: type[_WireRecordT]) -> type[_WireRecordT]:
+    """Preserve nominal Worker record fields and bind their wire schema once."""
+    return bind_history_schema(history_record(record_type))
+
+
+def _record_tuple_field(
+    attribute: str, decode_item: Callable[[object], object]
+) -> RecordField:
+    return RecordField(
+        attribute,
+        decoder=lambda items: tuple(decode_item(item) for item in items),
+        encoder=lambda values: [value.to_dict() for value in values],
+    )
 
 
 class _BaseWireMethods:

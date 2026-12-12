@@ -8,16 +8,16 @@ from hashlib import sha256
 from pathlib import Path
 
 import pytest
-
 from loushang.coding.package.private_data_backup_expiry import (
     CodingArchPrivateDataBackupExpiryPlanV1,
 )
-from loushang.coding.package.private_data_backup_expiry_journal import (
-    CodingArchPrivateDataBackupExpiryJournal,
-    CodingArchPrivateDataBackupExpiryReceiptV1,
-)
 from loushang.coding.package.private_data_deletion_preview import (
     _capture_target_snapshot,
+)
+
+from loushang.harness.plugin_management._arch_private_data_records import (
+    CodingArchPrivateDataBackupExpiryJournal,
+    CodingArchPrivateDataBackupExpiryReceiptV1,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 

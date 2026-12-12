@@ -97,6 +97,7 @@ from loushang.harness.transcript.types import (
     ApplicationMessage,
     SessionImagePart,
 )
+from loushang.harness.workspace.hosted import HostedWorkspace
 
 BindingInputT = TypeVar("BindingInputT")
 ProductBindingT = TypeVar("ProductBindingT")
@@ -116,6 +117,8 @@ class ProductTranscriptSession(
     provide the immutable binding input used when branching an existing
     transcript.
     """
+
+    _hosted_workspace: HostedWorkspace | None = None
 
     def __init__(
         self,
@@ -279,6 +282,24 @@ class ProductTranscriptSession(
         cls,
     ) -> AgentTranscriptSessionFactory[BindingInputT, ProductBindingT]:
         raise NotImplementedError("Product transcript sessions must bind a factory")
+
+    @classmethod
+    def _bind_application_session_type(
+        cls,
+        factory: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT],
+        *,
+        template: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT],
+    ) -> type[Self]:
+        """Give one application its owned Writer and transient transcript factories."""
+        application_type = cast(
+            "type[_ApplicationProductTranscriptSession[BindingInputT, ProductBindingT]]",
+            type(
+                "ApplicationSessionManager",
+                (_ApplicationProductTranscriptSession, cls),
+                {"__module__": cls.__module__},
+            ),
+        )
+        return cast(type[Self], application_type._bind_owned_factories(factory, template=template))
 
     @classmethod
     def _factory_for_persistence(
@@ -577,7 +598,20 @@ class ProductTranscriptSession(
         return self.session_file
 
     def get_cwd(self) -> str:
+        if self._hosted_workspace is not None:
+            return str(self._hosted_workspace.available_cwd())
         return self.cwd
+
+    def _bind_hosted_workspace(self, workspace: HostedWorkspace | None) -> None:
+        self._hosted_workspace = workspace
+
+    def package_product_workspace(self) -> Path:
+        if self._hosted_workspace is not None:
+            return self._hosted_workspace.anchor
+        return Path(self.get_cwd())
+
+    def legacy_plugin_workspace(self) -> Path | None:
+        return self._hosted_workspace.legacy_plugin_origin if self._hosted_workspace is not None else None
 
     def is_persisted(self) -> bool:
         return self.persist and self.session_file is not None and self.is_materialized
@@ -923,6 +957,18 @@ class _ApplicationProductTranscriptSession(
 ):
     _application_factory: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT]
     _transient_factory: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT]
+
+    @classmethod
+    def _bind_owned_factories(
+        cls,
+        factory: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT],
+        *,
+        template: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT],
+    ) -> type[Self]:
+        """Pair the application's Writer factory with its read-only transient binding."""
+        cls._transient_factory = template._for_read_only_transients()
+        cls._application_factory = factory
+        return cls
 
     @classmethod
     def _factory_for_persistence(

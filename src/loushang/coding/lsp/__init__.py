@@ -1,8 +1,5 @@
 """Language-extensible semantic code intelligence for the Coding product."""
 
-from loushang.coding.lsp.binding import CodingLspBinding
-from loushang.coding.lsp.catalog import LspCatalog
-from loushang.coding.lsp.client import LspClient
 from loushang.coding.lsp.discovery import (
     LspAdmissionRecord,
     LspCatalogSnapshot,
@@ -13,8 +10,25 @@ from loushang.coding.lsp.discovery import (
     discover_lsp_catalog,
     product_default_lsp_definitions,
 )
-from loushang.coding.lsp.documents import DocumentSnapshot, LspDocumentManager
-from loushang.coding.lsp.model import (
+from loushang.coding.lsp.tools import (
+    DOCUMENT_OUTLINE_TOOL_NAME,
+    INSPECT_SYMBOL_TOOL_NAME,
+    MAX_DOCUMENT_OUTLINE_DEPTH,
+    MAX_DOCUMENT_OUTLINE_RESULTS,
+    MAX_HOVER_CONTENT_CHARACTERS,
+    MAX_INSPECT_SYMBOL_RESULTS,
+    CodingLspTools,
+    create_document_outline_tool_definition,
+    create_inspect_symbol_tool_definition,
+)
+from loushang.harness.workspace.process._lsp_binding import CodingLspBinding
+from loushang.harness.workspace.process._lsp_catalog import LspCatalog
+from loushang.harness.workspace.process._lsp_client import LspClient
+from loushang.harness.workspace.process._lsp_documents import (
+    DocumentSnapshot,
+    LspDocumentManager,
+)
+from loushang.harness.workspace.process._lsp_model import (
     CodeDiagnostic,
     CodeHover,
     CodeLocation,
@@ -31,37 +45,32 @@ from loushang.coding.lsp.model import (
     LspServerSelection,
     LspUnavailableError,
 )
-from loushang.coding.lsp.ports import (
+from loushang.harness.workspace.process._lsp_ports import (
     AuthorizedProcessLauncher,
     ProcessExit,
     ProcessHandle,
     ProcessLaunchRequest,
     ProcessStderrTail,
 )
-from loushang.coding.lsp.runtime import (
+from loushang.harness.workspace.process._lsp_runtime import (
     CodingLspRuntime,
     ProcessLauncherBinder,
     bind_coding_lsp_runtime,
 )
-from loushang.coding.lsp.selector import LspSelector
-from loushang.coding.lsp.status import (
+from loushang.harness.workspace.process._lsp_selector import LspSelector
+from loushang.harness.workspace.process._lsp_status import (
     LspServerRuntimeState,
     LspServerRuntimeStatus,
     LspSessionStatus,
     disabled_lsp_session_status,
 )
-from loushang.coding.lsp.supervisor import LspRuntimeHandle, LspServerSupervisor
-from loushang.coding.lsp.tools import (
-    DOCUMENT_OUTLINE_TOOL_NAME,
-    INSPECT_SYMBOL_TOOL_NAME,
-    MAX_DOCUMENT_OUTLINE_DEPTH,
-    MAX_DOCUMENT_OUTLINE_RESULTS,
-    MAX_HOVER_CONTENT_CHARACTERS,
-    MAX_INSPECT_SYMBOL_RESULTS,
-    CodingLspTools,
-    create_document_outline_tool_definition,
-    create_inspect_symbol_tool_definition,
+from loushang.harness.workspace.process._lsp_supervisor import (
+    LspRuntimeHandle,
+    LspServerSupervisor,
 )
+
+_SESSION_COMMAND_NAME = "lsp"
+_SESSION_DISABLED_MESSAGE = "Coding LSP is disabled for this session."
 
 __all__ = [
     "AuthorizedProcessLauncher",

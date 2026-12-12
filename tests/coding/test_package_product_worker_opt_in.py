@@ -7,8 +7,6 @@ from dataclasses import replace
 from hashlib import sha256
 
 import pytest
-
-import loushang.coding.package.product_worker_opt_in as opt_in_module
 from loushang.coding.package.product_worker_history_checkpoint import (
     CodingWorkerHistoryCheckpointV1,
 )
@@ -16,22 +14,11 @@ from loushang.coding.package.product_worker_history_checkpoint_anchor import (
     CodingWorkerCheckpointAnchorV1,
     write_coding_worker_checkpoint_anchor,
 )
-from loushang.coding.package.product_worker_history_segments import (
-    _head_bytes,
-    commit_coding_worker_active_segment,
-    initialize_coding_worker_active_head,
-)
 from loushang.coding.package.product_worker_history_stream_snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
     CodingWorkerHistoryStreamSnapshotV1,
 )
-from loushang.coding.package.product_worker_opt_in import (
-    CodingWorkerOptInDecisionV1,
-    CodingWorkerOptInJournal,
-    CodingWorkerOptInJournalError,
-    _opt_in_line,
-)
-from loushang.coding.package.product_worker_policy import CodingWorkerOptInV1
+
 from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationError,
@@ -40,6 +27,18 @@ from loushang.harness.plugin_management.package_gc_reservation import (
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
+from loushang.harness.worker._segmented_history import (
+    _head_bytes,
+    commit_coding_worker_active_segment,
+    initialize_coding_worker_active_head,
+)
+from loushang.harness.worker.history._opt_in import (
+    CodingWorkerOptInDecisionV1,
+    CodingWorkerOptInJournalError,
+    opt_in_line,
+)
+from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
+from loushang.harness.worker.product_facts import CodingWorkerOptInV1
 
 
 def test_worker_opt_in_writer_fences_anchored_checkpoint_ids(tmp_path) -> None:
@@ -168,7 +167,7 @@ def test_worker_opt_in_writer_fences_anchored_checkpoint_ids(tmp_path) -> None:
         action="allow",
         opt_in=opt_in,
     )
-    forked_raw = _opt_in_line(forked)
+    forked_raw = opt_in_line(forked)
     journal.path.write_bytes(forked_raw)
     head_path.write_bytes(_head_bytes("worker-opt-in", 0, forked_raw))
     try:
@@ -388,7 +387,7 @@ def test_worker_opt_in_rotates_without_resetting_generation_or_operation_id(
         scope_id="workspace:" + "a" * 64,
         gc_gate=gate,
     )
-    monkeypatch.setattr(opt_in_module, "_MAX_EVENTS", 1)
+    monkeypatch.setattr(CodingWorkerOptInJournal, "_max_history_records", lambda self: 1)
     opt_in = CodingWorkerOptInV1(
         plugin_id="example.worker",
         contribution_id="query-provider",
@@ -459,7 +458,7 @@ def test_worker_opt_in_refuses_lost_active_revocation(
         scope_id="workspace:" + "a" * 64,
         gc_gate=gate,
     )
-    monkeypatch.setattr(opt_in_module, "_MAX_EVENTS", 1)
+    monkeypatch.setattr(CodingWorkerOptInJournal, "_max_history_records", lambda self: 1)
     opt_in = CodingWorkerOptInV1(
         plugin_id="example.worker",
         contribution_id="query-provider",
@@ -551,7 +550,7 @@ def test_worker_opt_in_recovers_after_manifest_publish_interruption(
         scope_id="workspace:" + "a" * 64,
         gc_gate=gate,
     )
-    monkeypatch.setattr(opt_in_module, "_MAX_EVENTS", 1)
+    monkeypatch.setattr(CodingWorkerOptInJournal, "_max_history_records", lambda self: 1)
     opt_in = CodingWorkerOptInV1(
         plugin_id="example.worker",
         contribution_id="query-provider",

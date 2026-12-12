@@ -1,7 +1,7 @@
 """Private Product-owned catalogs over existing Journal and controlled Source IO.
 
-Concrete Products retain record classes, codecs, kind admission and policy.
-The catalogs share binding identities, namespace checks and Source publication.
+Concrete Products retain record classes, kind admission and policy.
+The catalogs use those classes for the wire codec, identity and publication.
 """
 
 from __future__ import annotations
@@ -12,11 +12,12 @@ import re
 import stat
 from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
 from contextlib import suppress
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
+    Any,
     ClassVar,
     Generic,
     Literal,
@@ -26,6 +27,7 @@ from typing import (
     cast,
 )
 
+from packaging.utils import InvalidWheelFilename, parse_wheel_filename
 from packaging.version import Version
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
@@ -50,6 +52,9 @@ from loushang.harness.plugin_management.application import (
 )
 from loushang.harness.plugin_management.ledger import PluginDesiredStateLedger
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
+from loushang.harness.resources.packages._private_directory import (
+    require_private_directory_descriptor,
+)
 from loushang.harness.resources.packages._private_receipts_windows import (
     WindowsPrivateReceiptIO,
 )
@@ -57,6 +62,7 @@ from loushang.harness.resources.packages.plugin_lifecycle._controlled_source_io 
     file_identity as _file_identity,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._controlled_source_io import (
+    open_private_source_directory,
     publish_controlled_source,
     read_controlled_source,
     verify_private_controlled_source,
@@ -85,12 +91,14 @@ from loushang.harness.resources.packages.product_epoch_guard import (
 )
 from loushang.harness.resources.packages.product_legacy_source_wheel import (
     _LegacyLocalWheelFields,
+    _LegacyWheelCapture,
 )
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWheelBindingV1,
     PackageProductLocalWheelDependencyV1,
     PackageProductLocalWheelPolicy,
     PackageProductLocalWorkerAdmissionV1,
+    local_wheel_bindings_in_source_order,
 )
 from loushang.harness.resources.packages.product_windows_epoch_guard import (
     PackageProductWindowsFencedRuntimeOwner,
@@ -99,8 +107,12 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
 from ._legacy_runtime import _LegacyEpoch, matches_epoch_layout
 
 if TYPE_CHECKING:
+    from loushang.harness.resources.packages.plugin_lifecycle.wheel import (
+        PackageInspectionBudgetV1,
+    )
+
     from ._application_runtime import FencedSourceCatalogRoots
-    from ._legacy_inventory import _BindingHead
+    from ._legacy_inventory import LegacyInventoryEvidence, _BindingHead
     from ._legacy_local_migration import _AcceptedSource
 
 
@@ -128,6 +140,12 @@ class _SourceRecord(_CatalogRecord, Protocol):
     @property
     def original_source(self) -> str: ...
 
+    @classmethod
+    def _record_codec(cls) -> FunctionalJournalRecordCodec[Self]: ...
+
+    @classmethod
+    def create(cls, *args: Any, **kwargs: Any) -> Self: ...
+
 
 class _LegacyRecord(_CatalogRecord, Protocol):
     @property
@@ -152,6 +170,9 @@ LegacyAcceptanceT = TypeVar("LegacyAcceptanceT", bound="_AcceptedSource")
 
 
 class _PluginSourceRecord(_SourceRecord, Protocol):
+    _wheel_name: ClassVar[re.Pattern[str]]
+    _max_wheel_filename: ClassVar[int]
+
     @property
     def plugin_id(self) -> str: ...
     @property
@@ -201,12 +222,6 @@ def plugin_wheel_source_fields_match(
 
 RecordT = TypeVar("RecordT", bound=_SourceRecord)
 PluginRecordT = TypeVar("PluginRecordT", bound=_PluginSourceRecord)
-
-
-def local_wheel_bindings_in_source_order(
-    bindings: Iterable[PackageProductLocalWheelBindingV1],
-) -> tuple[PackageProductLocalWheelBindingV1, ...]:
-    return tuple(sorted(bindings, key=lambda item: item.source_identity))
 
 
 def project_local_source_policy_group(
@@ -266,11 +281,16 @@ class _WheelSourceBindingMethods:
     def _record_codec(cls) -> FunctionalJournalRecordCodec[Self]:
         return FunctionalJournalRecordCodec(encoder=cls.to_dict, decoder=cls.from_dict)
 
+    @classmethod
+    def _bind_record_schema(cls, *overrides: RecordField) -> None:
+        cls._binding_schema = RecordSchema.for_dataclass(cls, lambda value: value, *overrides)
+
     def _require_binding_identity(self) -> None:
         if self.record_id != wheel_source_binding_digest(self.to_dict()):
             raise ValueError(f"{self._binding_label} binding identity changed")
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _ExternalWheelBindingMethods(_WheelSourceBindingMethods):
     """Seal captured Wheel Source metadata before constructing its nominal receipt."""
 
@@ -281,7 +301,6 @@ class _ExternalWheelBindingMethods(_WheelSourceBindingMethods):
     scope_id: str
     original_source: str
     wheel_filename: str
-    artifact_digest: str
 
     @classmethod
     def _wheel_identity_fields(cls, wheel_filename: str) -> dict[str, str]:
@@ -311,12 +330,15 @@ class _ExternalWheelBindingMethods(_WheelSourceBindingMethods):
         )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _DataWheelBindingMethods(_ExternalWheelBindingMethods):
     """Use the controlled Plugin filename as the original binding identity."""
 
     __slots__ = ()
     plugin_id: str
     version: str
+    artifact_digest: str
+    record_id: str
     _wheel_name: ClassVar[re.Pattern[str]]
     _max_wheel_filename: ClassVar[int]
     _data_trust_class: ClassVar[str]
@@ -345,6 +367,10 @@ class _DataWheelBindingMethods(_ExternalWheelBindingMethods):
         )
 
 
+_DataWheelBindingMethods._bind_record_schema()
+
+
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WorkerWheelBindingMethods(_WheelSourceBindingMethods):
     """Validate and seal an inert Worker Wheel Source and its exact admission."""
 
@@ -359,6 +385,7 @@ class _WorkerWheelBindingMethods(_WheelSourceBindingMethods):
     version: str
     artifact_digest: str
     admission: PackageProductLocalWorkerAdmissionV1
+    record_id: str
 
     _binding_label = "External Worker Wheel"
     _sort_binding_fields = True
@@ -416,18 +443,6 @@ class _WorkerWheelBindingMethods(_WheelSourceBindingMethods):
             admission=admission,
         )
 
-    @classmethod
-    def _worker_schema(cls) -> RecordSchema:
-        return RecordSchema.for_dataclass(
-            cls,
-            lambda value: value,
-            RecordField(
-                "admission",
-                decoder=PackageProductLocalWorkerAdmissionV1._from_record_payload,
-                encoder=PackageProductLocalWorkerAdmissionV1._to_record_payload,
-            ),
-        )
-
     def policy_binding(self, source_root: Path) -> PackageProductLocalWheelBindingV1:
         return project_plugin_wheel_binding(
             self,
@@ -435,6 +450,15 @@ class _WorkerWheelBindingMethods(_WheelSourceBindingMethods):
             trust_class="local-worker-candidate",
             admission=self.admission,
         )
+
+
+_WorkerWheelBindingMethods._bind_record_schema(
+    RecordField(
+        "admission",
+        decoder=PackageProductLocalWorkerAdmissionV1._from_record_payload,
+        encoder=PackageProductLocalWorkerAdmissionV1._to_record_payload,
+    ),
+)
 
 
 def plugin_wheel_identity_fields(
@@ -470,6 +494,7 @@ class _SourceCatalogReadScopes(Generic[CatalogRecordT]):
     path: Path
     _label: str
     _error_factory: Callable[[str], Exception]
+    _codec: JournalRecordCodec[CatalogRecordT]
     _read_only = False
     _read_errors: tuple[type[BaseException], ...] = (
         JournalFileError,
@@ -507,10 +532,19 @@ class _SourceCatalogReadScopes(Generic[CatalogRecordT]):
 
 class _PosixSourceCatalog(_SourceCatalogReadScopes[RecordT]):
     _label: str
-    _path_label: str
+    _source_label: str
+    _record_type: type[RecordT]
     _error_factory: Callable[[str], Exception]
-    _codec: JournalRecordCodec[RecordT]
+    _product_journal_name: str
     _catalog_regular_single_link = False
+
+    @classmethod
+    def for_roots(cls, roots: FencedSourceCatalogRoots, *, read_only: bool = False) -> Self:
+        return cls(
+            roots.state_root / cls._product_journal_name,
+            **roots.identity,
+            read_only=read_only,
+        )
 
     def __init__(
         self,
@@ -523,7 +557,7 @@ class _PosixSourceCatalog(_SourceCatalogReadScopes[RecordT]):
         read_only: bool = False,
     ) -> None:
         if not path.is_absolute() or not source_root.is_absolute():
-            raise ValueError(f"{self._path_label} catalog paths must be absolute")
+            raise ValueError(f"{self._source_label} catalog paths must be absolute")
         self.path = path
         self.source_root = source_root
         self.store_id = store_id
@@ -531,6 +565,7 @@ class _PosixSourceCatalog(_SourceCatalogReadScopes[RecordT]):
         self.scope_id = scope_id
         self._read_only = read_only
         self._durability = replace(DURABLE_LOCKED_JOURNAL, locking=False)
+        self._codec = self._record_type._record_codec()
 
     def _assert_epoch(
         self, epoch_runtime: PackageProductPosixFencedRuntimeOwner
@@ -593,17 +628,13 @@ class _StableWheelSource(Generic[RecordT]):
     store_id: str
     namespace_id: str
     scope_id: str
-    _create_binding: Callable[..., RecordT]
+    _record_type: type[RecordT]
     _persist_admission = False
     _binding_limit = 125
     _error_factory: Callable[[str], Exception]
     _source_read_errors: tuple[type[BaseException], ...] = (OSError,)
     _source_read_error_suffix = "Source changed"
-    _wheel_name: re.Pattern[str]
-    _max_wheel_filename: int
-
-    def _max_source_bytes(self) -> int:
-        raise NotImplementedError
+    _max_source_bytes: Callable[[], int]
 
     def _validate_source_name(self, filename: str) -> None:
         pass
@@ -617,7 +648,7 @@ class _StableWheelSource(Generic[RecordT]):
         admission: PackageProductLocalWorkerAdmissionV1 | None,
     ) -> RecordT:
         extra = {"admission": admission} if self._persist_admission else {}
-        return self._create_binding(
+        return self._record_type.create(
             record_revision=revision,
             store_id=self.store_id,
             namespace_id=self.namespace_id,
@@ -634,25 +665,6 @@ class _StableWheelSource(Generic[RecordT]):
             and os.path.normpath(str(source)) == str(source)
             and not source.is_relative_to(self.source_root)
         )
-
-    def _require_worker_capture_source(
-        self,
-        source: Path,
-        admission: PackageProductLocalWorkerAdmissionV1,
-        *,
-        native_platform: str,
-        required_suffix: str = "",
-    ) -> None:
-        if (
-            not isinstance(admission, PackageProductLocalWorkerAdmissionV1)
-            or admission.native_platform != native_platform
-            or not isinstance(source, Path)
-            or not self._is_external_source(source)
-            or self._wheel_name.fullmatch(source.name) is None
-            or (required_suffix and not source.name.endswith(required_suffix))
-            or len(source.name) > self._max_wheel_filename
-        ):
-            raise self._error_factory(f"{self._source_label} Source is invalid")
 
     def _existing_capture(
         self,
@@ -766,22 +778,10 @@ class _WheelSourceCatalog(_PosixSourceCatalog[RecordT], _StableWheelSource[Recor
             return record
 
     def _open_directory(self, *, create: bool) -> int:
-        directory = os.open(
-            self.source_root,
-            os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+        return open_private_source_directory(
+            self.source_root, owner_uid=os.geteuid,
+            unsafe=lambda: self._error_factory(f"{self._label} root is unsafe"),
         )
-        try:
-            root = os.fstat(directory)
-            if (
-                not stat.S_ISDIR(root.st_mode)
-                or stat.S_IMODE(root.st_mode) & 0o077
-                or root.st_uid != os.geteuid()
-            ):
-                raise self._error_factory(f"{self._label} root is unsafe")
-        except BaseException:
-            os.close(directory)
-            raise
-        return directory
 
     def _publish_controlled(self, record: RecordT, body: bytes) -> None:
         directory = self._open_directory(create=True)
@@ -806,12 +806,33 @@ class _WheelSourceCatalog(_PosixSourceCatalog[RecordT], _StableWheelSource[Recor
         )
 
 
-class _PluginSourcePolicy(Generic[PluginRecordT]):
-    _label: str
+class _PluginSourcePolicy(_StableWheelSource[PluginRecordT]):
     _product_id: str
-    _error_factory: Callable[[str], Exception]
-    source_root: Path
-    scope_id: str
+
+    def _matches_source_filename(self, name: str, *, required_suffix: str = "") -> bool:
+        record = self._record_type
+        return (
+            record._wheel_name.fullmatch(name) is not None
+            and (not required_suffix or name.endswith(required_suffix))
+            and len(name) <= record._max_wheel_filename
+        )
+
+    def _require_worker_capture_source(
+        self,
+        source: Path,
+        admission: PackageProductLocalWorkerAdmissionV1,
+        *,
+        native_platform: str,
+        required_suffix: str = "",
+    ) -> None:
+        if (
+            not isinstance(admission, PackageProductLocalWorkerAdmissionV1)
+            or admission.native_platform != native_platform
+            or not isinstance(source, Path)
+            or not self._is_external_source(source)
+            or not self._matches_source_filename(source.name, required_suffix=required_suffix)
+        ):
+            raise self._error_factory(f"{self._source_label} Source is invalid")
 
     def records(self) -> tuple[PluginRecordT, ...]:
         raise NotImplementedError
@@ -838,15 +859,7 @@ class _PluginSourcePolicy(Generic[PluginRecordT]):
                 raise self._error_factory(f"{self._label} Plugin id collides")
             self._verify_controlled(record)
         self._check_policy_current()
-        return replace(
-            base,
-            bindings=local_wheel_bindings_in_source_order(
-                (
-                    *base.bindings,
-                    *(item.policy_binding(self.source_root) for item in records),
-                )
-            ),
-        )
+        return base.extend_bindings(item.policy_binding(self.source_root) for item in records)
 
 
 class _PluginWheelSourceCatalog(
@@ -878,17 +891,7 @@ class _PosixWorkerSourceCatalog(_PluginWheelSourceCatalog[PluginRecordT]):
 
 
 class _DataWheelSourceCatalog(_PluginWheelSourceCatalog[PluginRecordT]):
-    _record_type: type[PluginRecordT]
     _error_factory: type[Exception]
-    _product_journal_name: str
-
-    @classmethod
-    def for_roots(cls, roots: FencedSourceCatalogRoots, *, read_only: bool = False) -> Self:
-        return cls(
-            roots.state_root / cls._product_journal_name,
-            **roots.identity,
-            read_only=read_only,
-        )
 
     def project_policy_group(
         self, policy: PackageProductLocalWheelPolicy, *, trust_class: str
@@ -904,11 +907,7 @@ class _DataWheelSourceCatalog(_PluginWheelSourceCatalog[PluginRecordT]):
         )
 
     def _admit_capture_source(self, source: Path) -> bool:
-        return (
-            super()._admit_capture_source(source)
-            and self._wheel_name.fullmatch(source.name) is not None
-            and len(source.name) <= self._max_wheel_filename
-        )
+        return super()._admit_capture_source(source) and self._matches_source_filename(source.name)
 
     def capture(
         self,
@@ -999,7 +998,31 @@ class _DataWheelSourceCatalog(_PluginWheelSourceCatalog[PluginRecordT]):
         )
 
 
+_DEPENDENCY_WHEEL_FILENAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.whl\Z")
+
+
+def dependency_wheel_identity(filename: str, *, maximum_length: int) -> tuple[str, str]:
+    """Validate a catalog filename before selecting a project and version."""
+    invalid_filename = "Dependency Wheel filename is invalid"
+    if (
+        not isinstance(filename, str)
+        or len(filename) > maximum_length
+        or _DEPENDENCY_WHEEL_FILENAME.fullmatch(filename) is None
+    ):
+        raise ValueError(invalid_filename)
+    try:
+        project_name, version, _, _ = parse_wheel_filename(filename)
+    except InvalidWheelFilename as exc:
+        raise ValueError(invalid_filename) from exc
+    return project_name, str(version)
+
+
 class _DependencySourceRecord(_SourceRecord, Protocol):
+    _dependency_directory: ClassVar[str]
+
+    @classmethod
+    def _wheel_identity(cls, wheel_filename: str) -> tuple[str, str]: ...
+
     @property
     def project_name(self) -> str: ...
     @property
@@ -1009,17 +1032,23 @@ class _DependencySourceRecord(_SourceRecord, Protocol):
     ) -> PackageProductLocalWheelDependencyV1: ...
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _DependencyWheelBindingMethods(_ExternalWheelBindingMethods):
     """Prove that a controlled dependency retains its exact project/version."""
 
     __slots__ = ()
     project_name: str
     version: str
+    artifact_digest: str
+    record_id: str
     _dependency_directory: ClassVar[str]
+    _max_wheel_filename: ClassVar[int]
 
-    @staticmethod
-    def _wheel_identity(wheel_filename: str) -> tuple[str, str]:
-        raise NotImplementedError
+    @classmethod
+    def _wheel_identity(cls, wheel_filename: str) -> tuple[str, str]:
+        return dependency_wheel_identity(
+            wheel_filename, maximum_length=cls._max_wheel_filename
+        )
 
     @classmethod
     def _wheel_identity_fields(cls, wheel_filename: str) -> dict[str, str]:
@@ -1053,11 +1082,15 @@ class _DependencyWheelBindingMethods(_ExternalWheelBindingMethods):
         )
 
 
+_DependencyWheelBindingMethods._bind_record_schema()
+
+
 DependencyRecordT = TypeVar("DependencyRecordT", bound=_DependencySourceRecord)
 
 
 class _DependencyWheelSourceCatalog(_WheelSourceCatalog[DependencyRecordT]):
     _product_id: str
+    _inspection_budget: PackageInspectionBudgetV1
     _source_read_errors = (OSError, ValueError)
     _source_read_error_suffix = "Source changed or is invalid"
     _binding_limit = 128
@@ -1080,30 +1113,49 @@ class _DependencyWheelSourceCatalog(_WheelSourceCatalog[DependencyRecordT]):
         if any(self._record_key(item) == key for item in records):
             raise self._error_factory(f"{self._label} version is already bound")
 
-    def _directory_name(self) -> str:
-        raise NotImplementedError
+    def _validate_source_name(self, filename: str) -> None:
+        self._record_type._wheel_identity(filename)
+
+    def _verify_source_body(self, filename: str, body: bytes) -> None:
+        from loushang.harness.resources.packages.plugin_lifecycle.wheel import (
+            PackageWheelVerificationError,
+            inspect_package_wheel_bytes,
+        )
+
+        project_name, version = self._record_type._wheel_identity(filename)
+        try:
+            inspected = inspect_package_wheel_bytes(
+                body,
+                wheel_filename=filename,
+                budgets=self._inspection_budget,
+                max_artifact_bytes=self._max_source_bytes(),
+            )
+        except PackageWheelVerificationError as exc:
+            raise self._error_factory("Dependency Wheel metadata is invalid") from exc
+        if inspected.distribution != project_name or Version(inspected.version) != Version(
+            version
+        ):
+            raise self._error_factory("Dependency Wheel metadata identity changed")
 
     def _open_directory(self, *, create: bool) -> int:
+        name = self._record_type._dependency_directory
         root_fd = super()._open_directory(create=create)
         try:
             if create:
                 with suppress(FileExistsError):
-                    os.mkdir(self._directory_name(), 0o700, dir_fd=root_fd)
+                    os.mkdir(name, 0o700, dir_fd=root_fd)
             directory_fd = os.open(
-                self._directory_name(),
+                name,
                 os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
                 dir_fd=root_fd,
             )
         finally:
             os.close(root_fd)
         try:
-            directory = os.fstat(directory_fd)
-            if (
-                not stat.S_ISDIR(directory.st_mode)
-                or stat.S_IMODE(directory.st_mode) & 0o077
-                or directory.st_uid != os.geteuid()
-            ):
-                raise self._error_factory("Dependency Wheel directory is unsafe")
+            require_private_directory_descriptor(
+                directory_fd, owner_uid=os.geteuid,
+                unsafe=lambda: self._error_factory("Dependency Wheel directory is unsafe"),
+            )
         except BaseException:
             os.close(directory_fd)
             raise
@@ -1113,7 +1165,7 @@ class _DependencyWheelSourceCatalog(_WheelSourceCatalog[DependencyRecordT]):
         directory = self._open_directory(create=False)
         os.close(directory)
         body = read_controlled_source(
-            self.source_root / self._directory_name() / record.wheel_filename,
+            self.source_root / self._record_type._dependency_directory / record.wheel_filename,
             digest=record.artifact_digest,
             max_bytes=self._max_source_bytes(),
             label=self._label,
@@ -1158,12 +1210,9 @@ class _WorkerSourceRecord(_PluginSourceRecord, Protocol):
 WindowsRecordT = TypeVar("WindowsRecordT", bound=_WorkerSourceRecord)
 
 
-class _WindowsWorkerSourceCatalog(
-    _StableWheelSource[WindowsRecordT], _PluginSourcePolicy[WindowsRecordT]
-):
+class _WindowsWorkerSourceCatalog(_PluginSourcePolicy[WindowsRecordT]):
     _receipt_io: WindowsPrivateReceiptIO
     _source_files: ExactProductSourceFiles
-    _record_type: type[WindowsRecordT]
     _receipt_write_maximum: int
     _publication_label: str
     _persist_admission = True
@@ -1395,7 +1444,6 @@ class _LegacyLocalSourceCatalog(
     _new_binding: Callable[..., LegacyRecordT]
     _max_wheel_bytes: Callable[[], int]
     _wheel_filename_pattern: re.Pattern[str]
-    _duplicate_key_hook: Callable[[list[tuple[str, object]]], dict[str, object]]
     _unlocked_durability: JournalDurabilityProfile
     _load_policy: JournalLoadPolicy
     _read_errors: tuple[type[BaseException], ...] = ()
@@ -1436,6 +1484,47 @@ class _LegacyLocalSourceCatalog(
         return cls(
             roots.state_root / cls._product_journal_name,
             **roots.identity,
+            policy_revision=policy_revision,
+            acceptance_reader=acceptance_reader,
+        )
+
+    @classmethod
+    def publish_reviewed_source(
+        cls,
+        *,
+        plugin_id: str,
+        acceptance_reader: Callable[[str], LegacyAcceptanceT | None],
+        reacquire: Callable[[], tuple[LegacyInventoryEvidence, int, _LegacyWheelCapture]],
+        epoch_runtime: PackageProductPosixFencedRuntimeOwner,
+        resolve_epoch: Callable[[], _LegacyEpoch],
+        read_scope_id: Callable[[], str],
+        policy_revision: str,
+    ) -> LegacyRecordT:
+        """Reopen approval and bind the recaptured local Wheel in its original epoch."""
+        from loushang.harness.plugin_authoring.resource_item import (
+            _inspect_legacy_local_data_wheel,
+        )
+
+        accepted = acceptance_reader(plugin_id)
+        if accepted is None:
+            raise cls._error_factory("Legacy local Source has no accepted review")
+        evidence, position, capture = reacquire()
+        binding, desired_state, _ = evidence.inventory.active_local[position]
+        try:
+            resource_kind, _ = _inspect_legacy_local_data_wheel(capture)
+        except (OSError, ValueError) as exc:
+            raise cls._error_factory(
+                "Legacy local Source Resource type is unsupported"
+            ) from exc
+        return cls.publish_from_accepted_review(
+            cls._candidate_type._from_capture(capture),
+            accepted=accepted,
+            binding=binding,
+            desired_state=desired_state,
+            inspected_kind=resource_kind,
+            epoch_runtime=epoch_runtime,
+            resolve_epoch=resolve_epoch,
+            scope_id=read_scope_id(),
             policy_revision=policy_revision,
             acceptance_reader=acceptance_reader,
         )
@@ -1570,15 +1659,10 @@ class _LegacyLocalSourceCatalog(
                 os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
             )
             try:
-                root_before = os.fstat(descriptor)
-                if (
-                    not stat.S_ISDIR(root_before.st_mode)
-                    or stat.S_IMODE(root_before.st_mode) & 63
-                    or root_before.st_uid != os.geteuid()
-                ):
-                    raise self._error_factory(
-                        "Legacy Product Source root is not private"
-                    )
+                root_before = require_private_directory_descriptor(
+                    descriptor, owner_uid=os.geteuid,
+                    unsafe=lambda: self._error_factory("Legacy Product Source root is not private"),
+                )
                 try:
                     os.stat(
                         candidate.filename, dir_fd=descriptor, follow_symlinks=False
@@ -1679,7 +1763,7 @@ class _LegacyLocalSourceCatalog(
             append_jsonl_record(
                 self.path,
                 proposed,
-                record_codec=self._record_codec(),
+                record_codec=self._codec,
                 format_profile=SORTED_UNICODE_JSONL_FORMAT,
                 durability=self._unlocked_durability,
             )
@@ -1728,15 +1812,7 @@ class _LegacyLocalSourceCatalog(
             self._verify_artifact(
                 self.source_root, record.wheel_filename, record.artifact_digest
             )
-        return replace(
-            base,
-            bindings=local_wheel_bindings_in_source_order(
-                (
-                    *base.bindings,
-                    *(item.to_policy_binding(self.source_root) for item in records),
-                )
-            ),
-        )
+        return base.extend_bindings(item.to_policy_binding(self.source_root) for item in records)
 
     def _load_unlocked(
         self, *, load_policy: JournalLoadPolicy | None = None
@@ -1746,13 +1822,15 @@ class _LegacyLocalSourceCatalog(
         try:
             loaded: JsonlSnapshot[None, LegacyRecordT] = load_jsonl(
                 self.path,
-                record_codec=self._record_codec(),
+                record_codec=self._codec,
                 format_profile=SORTED_UNICODE_JSONL_FORMAT,
                 durability=self._unlocked_durability,
-                load_policy=load_policy or self._load_policy,
+                load_policy=replace(
+                    load_policy or self._load_policy, collect_duplicate_keys=True
+                ),
             )
+            loaded.require_unique_keys("Legacy Product binding has duplicate JSON keys")
             records = loaded.records
-            self._require_unique_json_keys(self.path)
             identities: set[str] = set()
             for revision, record in enumerate(records, start=1):
                 if (
@@ -1777,9 +1855,6 @@ class _LegacyLocalSourceCatalog(
                 "Legacy Product binding catalog is corrupt"
             ) from exc
 
-    def _record_codec(self) -> JournalRecordCodec[LegacyRecordT]:
-        raise NotImplementedError
-
     def _verify_artifact(self, root: Path, filename: str, expected_digest: str) -> None:
         verify_private_controlled_source(
             root,
@@ -1790,9 +1865,3 @@ class _LegacyLocalSourceCatalog(
             filename_pattern=self._wheel_filename_pattern,
             max_bytes=self._max_wheel_bytes,
         )
-
-    def _require_unique_json_keys(self, path: Path) -> None:
-        with path.open("r", encoding="utf-8") as handle:
-            for line in handle:
-                if line.strip():
-                    json.loads(line, object_pairs_hook=self._duplicate_key_hook)

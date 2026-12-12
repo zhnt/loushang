@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import loushang.coding.package.product_worker_start_gate_journal as gate_module
+import loushang.harness.package_product._posix_worker_journals as gate_module
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
@@ -131,9 +131,7 @@ def observe_append(case, root, patch):
                 trace.append("activation-load")
                 raise OSError("stop at original activation load")
 
-        patch.setattr(
-            gate_module, "CodingProductWorkerActivationStateJournal", Activation
-        )
+        patch.setattr(type(journal), "_activation_type", staticmethod(Activation))
     result = None
     error = None
     try:

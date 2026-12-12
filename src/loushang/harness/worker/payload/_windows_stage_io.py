@@ -15,7 +15,12 @@ from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.journal._io_loops import write_all
 from loushang.harness.resources.packages._file_consumption import read_bounded_prefix
 from loushang.harness.resources.packages._private_tree_windows import (
+    SIMPLE_WINDOWS_DIRECTORY_ATTRIBUTES,
+    SIMPLE_WINDOWS_FILE_ATTRIBUTES,
     supports_simple_windows_attributes,
+)
+from loushang.harness.resources.packages._private_tree_windows import (
+    windows_file_identity as identity,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
@@ -38,6 +43,10 @@ from loushang.harness.worker.contracts import WorkerRuntimeBindingV1
 
 StageT = TypeVar("StageT")
 FileIdentity = tuple[int, int, int, int, int]
+WINDOWS_PAYLOAD_STAGE_PREFIX = "worker-payload-"
+WINDOWS_PAYLOAD_MARKER = "worker-payload.json"
+WINDOWS_PAYLOAD_MARKER_MAX_BYTES = 1024
+_STAGE_NAME = re.compile(WINDOWS_PAYLOAD_STAGE_PREFIX + r"([0-9a-f]{32})\Z")
 
 
 class LaunchIntent(Protocol):
@@ -79,16 +88,6 @@ def marker_bytes(
     )
 
 
-def identity(metadata: os.stat_result) -> FileIdentity:
-    return (
-        metadata.st_dev,
-        metadata.st_ino,
-        metadata.st_nlink,
-        metadata.st_size,
-        metadata.st_mtime_ns,
-    )
-
-
 @dataclass(frozen=True, slots=True)
 class WindowsStageInspection:
     intent_type: type[LaunchIntent]
@@ -96,8 +95,8 @@ class WindowsStageInspection:
     error_prefix: str
     max_payload_bytes: int
     read_chunk: int = 1024 * 1024
-    directory_attributes: int = 0x00000010 | 0x00000020 | 0x00002000
-    file_attributes: int = 0x00000020 | 0x00000080 | 0x00002000
+    directory_attributes: int = SIMPLE_WINDOWS_DIRECTORY_ATTRIBUTES
+    file_attributes: int = SIMPLE_WINDOWS_FILE_ATTRIBUTES
 
     def verify_marker(
         self, raw: bytes, *, intent: LaunchIntent, stage_identity: tuple[int, int]
@@ -234,7 +233,6 @@ def create_windows_payload_stage(
     root: int,
     acl: WindowsPrivateDirectoryAcl,
     root_path: Callable[[], Path],
-    stage_name: str,
     parts: list[str],
     entrypoint: str,
     body: bytes,
@@ -243,7 +241,6 @@ def create_windows_payload_stage(
     owner_id: str,
     payload_digest: str,
     receipt_fingerprint: str,
-    marker_name: str,
     complete: Callable[[WorkerRuntimeBindingV1, tuple[int, int]], StageT],
     error_type: type[RuntimeError],
     error_prefix: str = "worker_payload",
@@ -253,6 +250,7 @@ def create_windows_payload_stage(
     root_path and complete may revalidate Product authority. Keep both path
     getter evaluations and run complete synchronously before stage close.
     """
+    stage_name = WINDOWS_PAYLOAD_STAGE_PREFIX + attempt_id
     stage = open_windows_directory(
         stage_name,
         dir_fd=root,
@@ -326,7 +324,7 @@ def create_windows_payload_stage(
         )
         marker_fd = open_windows_regular_file_at(
             stage,
-            marker_name,
+            WINDOWS_PAYLOAD_MARKER,
             create_new=True,
             write=True,
             security_descriptor=acl.security_descriptor,
@@ -381,10 +379,10 @@ class _PayloadAttemptFactory(Protocol[_InventoryCo]):
 def inventory_windows_payload_stages(
     state_root: Path,
     *,
+    platform: str,
     directory_fd: int,
     record_type: _PayloadAttemptFactory[StageT],
     maximum_attempts: Callable[[], int],
-    name_pattern: re.Pattern[str],
     error_type: type[RuntimeError],
     error_prefix: str,
 ) -> tuple[StageT, ...]:
@@ -393,6 +391,14 @@ def inventory_windows_payload_stages(
     Caller supplies an admitted pinned root. Do not certify child ACLs,
     attributes or contents: this read confers no launch/deletion authority.
     """
+    if (
+        platform != "nt"
+        or not isinstance(state_root, Path)
+        or not state_root.is_absolute()
+        or type(directory_fd) is not int
+        or directory_fd < 0
+    ):
+        raise OSError("Windows Worker payload inventory requires a pinned root")
     with WindowsPrivateDirectoryAcl() as acl:
         acl.validate(directory_fd)
         _require_inventory_visible_root(
@@ -405,17 +411,17 @@ def inventory_windows_payload_stages(
             raise error_type(error_prefix + "_inventory_unsafe")
         names = windows_listdir_at(directory_fd)
         prefixed = tuple(
-            name for name in names if name.casefold().startswith("worker-payload-")
+            name for name in names if name.casefold().startswith(WINDOWS_PAYLOAD_STAGE_PREFIX)
         )
         if (
             len(prefixed) > maximum_attempts()
             or len({name.casefold() for name in prefixed}) != len(prefixed)
-            or any(name_pattern.fullmatch(name) is None for name in prefixed)
+            or any(_STAGE_NAME.fullmatch(name) is None for name in prefixed)
         ):
             raise error_type(error_prefix + "_inventory_unsafe")
         result = []
         for name in sorted(prefixed):
-            match = name_pattern.fullmatch(name)
+            match = _STAGE_NAME.fullmatch(name)
             assert match is not None
             before = windows_stat_at(directory_fd, name)
             stage = open_windows_directory(

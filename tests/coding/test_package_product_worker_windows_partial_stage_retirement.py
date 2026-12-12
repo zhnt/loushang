@@ -4,16 +4,14 @@ from dataclasses import replace
 
 import pytest
 
-from loushang.coding.package import (
-    product_worker_windows_partial_stage_retirement as retirement,
+from loushang.harness.package_product import (
+    _coding_windows_worker_retirement as retirement,
 )
-from loushang.coding.package.product_worker_windows_partial_stage_review import (
-    CodingWindowsWorkerPartialStageReviewV1,
-)
-from loushang.coding.package.product_worker_windows_recovery_inventory import (
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
     CodingWindowsWorkerRecoveryAttemptV1,
 )
-from loushang.coding.package.product_worker_windows_stage_retirement import (
+from loushang.harness.package_product._coding_windows_worker_retirement import (
+    CodingWindowsWorkerPartialStageReviewV1,
     CodingWindowsWorkerStageRetirementReceiptV1,
 )
 
@@ -48,15 +46,15 @@ def test_windows_worker_partial_retirement_requires_all_exact_receipts(
         supervisor_revision=None,
         supervisor_process_settled=None,
     )
-    monkeypatch.setattr(type(retirement._records), "read_start", lambda *_: review)
-    monkeypatch.setattr(type(retirement._records), "read_receipt", lambda *_: receipt)
+    monkeypatch.setattr(type(retirement._PARTIAL_STAGE.records), "read_start", lambda *_: review)
+    monkeypatch.setattr(type(retirement._PARTIAL_STAGE.records), "read_receipt", lambda *_: receipt)
     monkeypatch.setattr(
-        type(retirement._records), "read_root_intent", lambda *_: receipt
+        type(retirement._PARTIAL_STAGE.records), "read_root_intent", lambda *_: receipt
     )
     monkeypatch.setattr(
-        type(retirement._operations), "other_artifact", lambda *_: False
+        type(retirement._PARTIAL_STAGE), "other_artifact", lambda *_: False
     )
-    retirement._require_completed_partial_retirement_under_gc_guard(  # type: ignore[arg-type]
+    retirement._PARTIAL_STAGE.require_completed(  # type: ignore[arg-type]
         None, attempt
     )
 
@@ -68,11 +66,11 @@ def test_windows_worker_partial_retirement_requires_all_exact_receipts(
             retirement.CodingWindowsWorkerPartialStageRetirementError,
             match="coding_worker_partial_retirement_history_unverified",
         ):
-            retirement._require_completed_partial_retirement_under_gc_guard(  # type: ignore[arg-type]
+            retirement._PARTIAL_STAGE.require_completed(  # type: ignore[arg-type]
                 None, changed
             )
-    monkeypatch.setattr(type(retirement._records), "read_root_intent", lambda *_: None)
+    monkeypatch.setattr(type(retirement._PARTIAL_STAGE.records), "read_root_intent", lambda *_: None)
     with pytest.raises(retirement.CodingWindowsWorkerPartialStageRetirementError):
-        retirement._require_completed_partial_retirement_under_gc_guard(  # type: ignore[arg-type]
+        retirement._PARTIAL_STAGE.require_completed(  # type: ignore[arg-type]
             None, attempt
         )

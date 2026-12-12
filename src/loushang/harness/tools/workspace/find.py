@@ -1,3 +1,4 @@
+import asyncio
 import fnmatch
 import os
 import shutil
@@ -261,6 +262,7 @@ async def _walk_matching_paths(
             pattern=pattern,
             operations=operations,
             respect_ignore=use_external_tools,
+            signal=signal,
         )
 
     if len(all_matches) < limit:
@@ -375,20 +377,27 @@ async def _walk_matching_paths_with_operations(
     pattern: str,
     operations: FindOperations,
     respect_ignore: bool,
+    signal: object | None = None,
 ) -> list[dict[str, str]]:
-    all_matches: list[dict[str, str]] = []
-    ignore_matcher = load_ignore_matcher(root) if respect_ignore else None
-    candidates = sorted(
-        await resolve_operation(operations.walk_files(root)), key=lambda item: str(item)
-    )
-    for candidate in candidates:
-        if ignore_matcher is not None and ignore_matcher.is_ignored(candidate):
-            continue
-        relative = _relative_path(candidate, root)
-        if not _path_matches_pattern(relative, pattern):
-            continue
-        all_matches.append({"path": relative})
-    return all_matches
+    # Resolve async capability adapters on their owner loop, then consume their
+    # potentially blocking filesystem iterator in a worker, including sorting,
+    # ignore discovery, and matching across a large tree.
+    paths = await resolve_operation(operations.walk_files(root))
+
+    def collect() -> list[dict[str, str]]:
+        raise_if_operation_aborted(signal)
+        ignore_matcher = load_ignore_matcher(root) if respect_ignore else None
+        all_matches: list[dict[str, str]] = []
+        for candidate in sorted(paths, key=lambda item: str(item)):
+            raise_if_operation_aborted(signal)
+            if ignore_matcher is not None and ignore_matcher.is_ignored(candidate):
+                continue
+            relative = _relative_path(candidate, root)
+            if _path_matches_pattern(relative, pattern):
+                all_matches.append({"path": relative})
+        return all_matches
+
+    return await asyncio.to_thread(collect)
 
 
 async def _walk_matching_paths_with_glob_operations(

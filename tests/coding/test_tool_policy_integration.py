@@ -48,12 +48,12 @@ def _tool_context_provider_with_events(*, cwd: str, events: list[dict[str, objec
 
 
 def test_global_policy_engine_blocks_write_tool_before_mutation(tmp_path) -> None:
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.harness.policy_engine import PolicyEngine
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
+    )
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
     )
 
     registry = _bind_workspace_scope(
@@ -87,12 +87,12 @@ def test_global_policy_engine_blocks_write_tool_before_mutation(tmp_path) -> Non
 
 
 def test_global_policy_engine_blocks_bash_by_tool_name(tmp_path) -> None:
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.harness.policy_engine import PolicyEngine
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
+    )
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
     )
 
     registry = _bind_workspace_scope(
@@ -115,13 +115,13 @@ def test_global_policy_engine_blocks_bash_by_tool_name(tmp_path) -> None:
 def test_default_tool_registration_does_not_enable_policy_by_default(tmp_path) -> None:
     import asyncio
 
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
     )
     from loushang.harness.workspace.exec import ExecResult
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
+    )
 
     class RecordingExecService:
         def __init__(self) -> None:
@@ -147,12 +147,12 @@ def test_default_tool_registration_does_not_enable_policy_by_default(tmp_path) -
 
 
 def test_default_approval_resolver_denies_ask_policy_before_write(tmp_path) -> None:
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.harness.policy_engine import PolicyEngine
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
+    )
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
     )
 
     registry = _bind_workspace_scope(
@@ -193,13 +193,13 @@ def test_default_approval_resolver_denies_ask_policy_before_write(tmp_path) -> N
 
 
 def test_sync_approval_resolver_can_allow_ask_policy_for_write(tmp_path) -> None:
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.harness.approval import ApprovalDecision
     from loushang.harness.policy_engine import PolicyEngine
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
+    )
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
     )
 
     class AllowingResolver:
@@ -238,9 +238,6 @@ def test_sync_approval_resolver_can_allow_ask_policy_for_write(tmp_path) -> None
 def test_live_child_context_overrides_the_root_definition_approval_actor(
     tmp_path,
 ) -> None:
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.harness.approval import (
         ActorBoundApprovalResolver,
         ApprovalDecision,
@@ -249,6 +246,9 @@ def test_live_child_context_overrides_the_root_definition_approval_actor(
     from loushang.harness.tools.workspace import ToolContext
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
+    )
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
     )
 
     class AllowingResolver:
@@ -292,13 +292,13 @@ def test_live_child_context_overrides_the_root_definition_approval_actor(
 
 
 def test_ask_policy_allow_emits_tool_approval_audit_events(tmp_path) -> None:
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.harness.approval import ApprovalDecision
     from loushang.harness.policy_engine import PolicyEngine
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
+    )
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
     )
 
     class AllowingResolver:
@@ -354,12 +354,12 @@ def test_ask_policy_allow_emits_tool_approval_audit_events(tmp_path) -> None:
 
 
 def test_deny_policy_emits_tool_policy_evaluated_audit_event(tmp_path) -> None:
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.harness.policy_engine import PolicyEngine
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
+    )
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
     )
 
     events: list[dict[str, object]] = []
@@ -397,13 +397,13 @@ def test_deny_policy_emits_tool_policy_evaluated_audit_event(tmp_path) -> None:
 
 
 def test_async_approval_resolver_can_deny_ask_policy_for_write(tmp_path) -> None:
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.harness.approval import ApprovalDecision
     from loushang.harness.policy_engine import PolicyEngine
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
+    )
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
     )
 
     class DenyingResolver:
@@ -448,9 +448,6 @@ def test_async_approval_resolver_can_deny_ask_policy_for_write(tmp_path) -> None
 
 
 def test_interactive_approval_resolver_can_allow_ask_policy_for_write(tmp_path) -> None:
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.harness.approval import (
         HeadlessApprovalResolver,
         InteractiveApprovalResolver,
@@ -458,6 +455,9 @@ def test_interactive_approval_resolver_can_allow_ask_policy_for_write(tmp_path) 
     from loushang.harness.policy_engine import PolicyEngine
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
+    )
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
     )
 
     presented: dict[str, object] = {}
@@ -500,9 +500,6 @@ def test_interactive_approval_resolver_can_allow_ask_policy_for_write(tmp_path) 
 
 
 def test_interactive_approval_resolver_can_deny_ask_policy_for_write(tmp_path) -> None:
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.harness.approval import (
         HeadlessApprovalResolver,
         InteractiveApprovalResolver,
@@ -510,6 +507,9 @@ def test_interactive_approval_resolver_can_deny_ask_policy_for_write(tmp_path) -
     from loushang.harness.policy_engine import PolicyEngine
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
+    )
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
     )
 
     presented: dict[str, object] = {}
@@ -562,13 +562,13 @@ def test_interactive_approval_resolver_can_deny_ask_policy_for_write(tmp_path) -
 
 
 def test_headless_approval_resolver_modes_are_stable(tmp_path) -> None:
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.harness.approval import HeadlessApprovalResolver
     from loushang.harness.policy_engine import PolicyEngine
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
+    )
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
     )
 
     allow_registry = _bind_workspace_scope(

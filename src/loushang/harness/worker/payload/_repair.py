@@ -7,6 +7,7 @@ import stat
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
+from hashlib import sha256
 from typing import Generic, TypeVar
 
 from loushang.harness.journal._io_loops import write_all
@@ -20,6 +21,14 @@ _FILE_FLAGS = (
     else -1
 )
 _ValueT = TypeVar("_ValueT")
+
+
+def repair_record_bytes(document: dict[str, object]) -> bytes:
+    return canonical_json_bytes(document) + b"\n"
+
+
+def repair_record_digest(document: dict[str, object]) -> str:
+    return sha256(repair_record_bytes(document)).hexdigest()
 
 
 def read_repair_file(
@@ -137,7 +146,7 @@ class RepairJournal(Generic[_ValueT]):
                 raise self.error_type(self.stale_code)
             self.settle(root_fd, attempt_id, value)
             return
-        body = canonical_json_bytes(self.encode(value)) + b"\n"
+        body = repair_record_bytes(self.encode(value))
         if self.write_maximum is not None and len(body) > self.write_maximum:
             raise self.error_type(self.error_code)
         try:

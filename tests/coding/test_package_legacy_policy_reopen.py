@@ -7,25 +7,20 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding.package.legacy_binding_catalog import (
+from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
+    open_coding_fenced_product_application_owner,
+)
+from loushang.harness.config.agent import SettingsManager
+from loushang.harness.journal import journal_file_lock
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
     CodingLegacyBindingError,
     CodingLegacyLocalBindingCatalog,
     CodingLegacyLocalBindingV1,
 )
-from loushang.coding.package.legacy_local_wheel import (
-    reacquire_coding_legacy_local_plugin_wheel,
-)
-from loushang.coding.package.pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
-)
-from loushang.coding.package.product_runtime import (
-    open_coding_fenced_product_application_owner,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
-)
-from loushang.harness.config.agent import SettingsManager
-from loushang.harness.journal import journal_file_lock
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
@@ -34,6 +29,7 @@ from loushang.harness.resources.plugins.dependencies import (
 )
 from loushang.harness.resources.plugins.manifest import PluginManifestParser
 from loushang.harness.resources.plugins.revisions import PluginRevisionStore
+from tests.coding.test_package_legacy_local_wheel import _reacquire_legacy_wheel
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX Product cutover")
@@ -50,13 +46,14 @@ def test_product_refuses_unaccepted_legacy_source_binding(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     original_owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -82,7 +79,7 @@ def test_product_refuses_unaccepted_legacy_source_binding(
     published.revision_handle.close()
     assert published.manifest_digest is not None
     dependency_lock = PluginDependencyClosureLock(published.content_digest, ())
-    candidate = reacquire_coding_legacy_local_plugin_wheel(
+    candidate = _reacquire_legacy_wheel(
         original_source,
         legacy_package_root=lifecycle.package_root,
         staging_parent=source_root,

@@ -4,305 +4,36 @@ import ast
 import json
 from pathlib import Path
 
-from tests.architecture._source_imports import imported_modules, resolved_imports
+from tests.architecture._source_imports import (
+    coding_package_sources,
+    imported_modules,
+    read_python_source,
+    resolved_imports,
+)
 
-CANARY = Path('src/loushang/coding/hosted/_worker_canary.py')
+CANARY = Path("tests/harness/worker/coding_canary_support.py")
 CANARY_LIFECYCLE = Path("src/loushang/harness/worker/_product_attempt_lifecycle.py")
-APPHOST_PRODUCT = Path('src/loushang/coding/hosted/product.py')
-APPHOST_CANARY = Path('src/loushang/coding/hosted/canary.py')
+APPHOST_PRODUCT = Path('src/loushang/apphost/integrations/_coding_explicit_product.py')
 CODING_ROOT = Path("src/loushang/coding")
 WORKER_ROOT = Path("src/loushang/harness/worker")
 HOSTING_ROOT = Path("src/loushang/hosting")
 PRODUCT_WORKER_BOUNDED_IMPORTS = {
-    CODING_ROOT / "package/product_worker_windows_native_approval_owner.py": {
-        "loushang.harness.worker.history._native_approval",
-    },
-    CODING_ROOT / "package/product_worker_windows_reserved_settlement.py": {
-        "loushang.harness.worker.history._windows_stage_review_wire",
-    },
-    CODING_ROOT / "package/product_worker_windows_base_files.py": {
-        "loushang.harness.worker.history._windows_sources",
-    },
-    CODING_ROOT / "package/product_worker_windows_payload_inventory.py": {
-        "loushang.harness.worker.payload._windows_stage_io",
-    },
-    CODING_ROOT / "package/product_worker_windows_history_join.py": {
-        "loushang.harness.worker.history._windows_history_join",
-    },
-    CODING_ROOT / "package/product_worker_windows_history_sources.py": {
-        "loushang.harness.worker.history._windows_sources"
-    },
-    CODING_ROOT / "package/product_worker_windows_gc_history.py": {
-        "loushang.harness.worker.history._windows_sources",
-        "loushang.harness.worker.history._windows_recovery"
-    },
-    CODING_ROOT / "package/product_worker_windows_opt_in_base.py": {
-        "loushang.harness.worker.history._windows_opt_in_base",
-    },
-    CODING_ROOT / "package/product_worker_windows_receipt_base.py": {
-        "loushang.harness.worker.history._windows_receipt_base",
-    },
-    CODING_ROOT / "package/product_worker_windows_launch_intent_base.py": {
-        "loushang.harness.worker.history._windows_launch_intent_base",
-    },
-    CODING_ROOT / "package/product_worker_windows_provisioning_base.py": {
-        "loushang.harness.worker.history._windows_provisioning_base",
-    },
-    CODING_ROOT / "package/product_worker_windows_stage_retirement.py": {
-        'loushang.harness.worker.history._base_codec',
-        'loushang.harness.worker.history._windows_recovery',
-    },
-    CODING_ROOT / "package/product_worker_windows_stage_review.py": {
-        'loushang.harness.worker.history._windows_stage_review_wire',
-        'loushang.harness.worker.payload._windows_stage_io',
-    },
-    CODING_ROOT / "package/product_worker_history_segments.py": {
-        "loushang.harness.worker._segmented_history",
-    },
-    CODING_ROOT / "package/product_worker_policy.py": {
-        "loushang.harness.worker.product_activation"
-    },
-    CODING_ROOT / "package/product_worker_receipt.py": {
-        "loushang.harness.worker.history._receipt_store",
-        "loushang.harness.worker.history._receipts",
-        "loushang.harness.worker.product_activation",
-    },
-    # Resume binds to the original C5 owner and reads its existing settlement;
-    # neither consumer introduces a second Worker activation authority.
-    CODING_ROOT / "package/product_worker_resume.py": {
-        "loushang.harness.worker.product_activation"
+    # Retained Product inputs use bounded history types at their existing entry points.
+    CODING_ROOT / "package/product_preview.py": {
+        "loushang.harness.worker.history._opt_in",
+        "loushang.harness.worker.history._opt_in_store",
     },
     CODING_ROOT / 'resume/continuation.py': {
         "loushang.harness.worker.activation_state_journal"
-    },
-    CODING_ROOT / "package/product_worker_activation_state_journal.py": {
-        "loushang.harness.worker.activation_state_journal",
-        "loushang.harness.worker.history._activation_store",
-    },
-    CODING_ROOT / "package/product_worker_activation_base_v2.py": {
-        "loushang.harness.worker.activation_state_journal",
-        "loushang.harness.worker.history._activation_base",
-    },
-    CODING_ROOT / "package/product_worker_activation_history.py": {
-        "loushang.harness.worker.activation_state_journal",
-        "loushang.harness.worker.history._activation",
-    },
-    CODING_ROOT / "package/product_worker_windows_activation_state_journal.py": {
-        "loushang.harness.worker.activation_state_journal",
-        "loushang.harness.worker.history._windows_product_journals",
-    },
-    CODING_ROOT / "package/product_worker_windows_c5_base.py": {
-        "loushang.harness.worker.activation_state_journal",
-        "loushang.harness.worker.history._windows_c5_base",
-    },
-    CODING_ROOT / "package/product_worker_history_retention.py": {"loushang.harness.worker.history._retention", "loushang.harness.worker.journal"},
-    CODING_ROOT / "package/product_worker_history_prepared_v2.py": {
-        "loushang.harness.worker.history._prepared"
-    },
-    CODING_ROOT / "package/product_worker_no_effect_closure.py": {
-        "loushang.harness.worker.history._no_effect",
-        "loushang.harness.worker.journal",
-    },
-    CODING_ROOT / "package/product_worker_registered_payload_repair.py": {"loushang.harness.worker.history._retention", "loushang.harness.worker.journal", "loushang.harness.worker.payload._repair", "loushang.harness.worker.payload._records"},
-    CODING_ROOT / "package/product_worker_registered_recovery.py": {
-        "loushang.harness.worker.history._retention",
-        "loushang.harness.worker.journal",
-    },
-    CODING_ROOT / "package/product_worker_start_gate.py": {
-        "loushang.harness.worker.contracts",
-        "loushang.harness.worker.product_activation",
-    },
-    CODING_ROOT / "package/product_worker_start_gate_journal.py": {
-        "loushang.harness.worker.gated_start",
-        "loushang.harness.worker.history._start_gate",
-        "loushang.harness.worker.history._start_gate_store",
-    },
-    CODING_ROOT / "package/product_worker_supervisor_journal.py": {
-        "loushang.harness.worker.history._rooted_supervisor",
-        "loushang.harness.worker.history._supervisor",
-    },
-    CODING_ROOT / "package/product_worker_supervisor_base_v2.py": {
-        "loushang.harness.worker.history._supervisor",
-        "loushang.harness.worker.journal",
-    },
-    CODING_ROOT / "package/product_worker_windows_supervisor_base.py": {
-        "loushang.harness.worker.history._windows_supervisor_base",
-        "loushang.harness.worker.journal",
-    },
-    CODING_ROOT / "package/product_worker_start_gate_recovery.py": {"loushang.harness.worker.journal", "loushang.harness.worker.history._start_gate"},
-    CODING_ROOT / "package/product_worker_native_release.py": {
-        "loushang.harness.worker._linux_native_release"
-    },
-    CODING_ROOT / "package/product_worker_native_approval.py": {
-        "loushang.harness.worker.history._native_approval"
-    },
-    CODING_ROOT / "package/product_worker_payload.py": {
-        'loushang.harness.worker.contracts',
-        'loushang.harness.worker.journal',
-        'loushang.harness.worker.payload._records',
-        'loushang.harness.worker.payload._selected_payload',
-        'loushang.harness.worker.payload._storage',
-    },
-    CODING_ROOT / "package/product_worker_capability.py": {
-        "loushang.harness.worker.capability_query",
-        "loushang.harness.worker.contracts",
-        "loushang.harness.worker.facet_owner",
-        "loushang.harness.worker.product_activation",
-    },
-    CODING_ROOT / "package/product_worker_provider.py": {
-        "loushang.harness.worker.product_activation",
-    },
-    CODING_ROOT / "package/product_worker_provider_host.py": {
-        "loushang.harness.worker.facet_proxy",
     },
     CODING_ROOT / "package/product_worker_query_consumer.py": {
         "loushang.harness.worker.capability_query",
         "loushang.harness.worker.facet_owner",
         "loushang.harness.worker.facet_proxy",
     },
-    CODING_ROOT / "package/product_worker_operator_query.py": {
-        "loushang.harness.worker.capability_query",
+    CODING_ROOT / "package/product_worker_ordinary_error.py": {
         "loushang.harness.worker.contracts",
-        "loushang.harness.worker.product_activation",
     },
-    CODING_ROOT / "package/product_worker_pending_host.py": {
-        'loushang.harness.worker._ordinary_prepare',
-        'loushang.harness.worker.capability_query',
-        'loushang.harness.worker.product_activation',
-    },
-    CODING_ROOT / "package/product_worker_windows_pending_host.py": {
-        'loushang.harness.worker._ordinary_prepare',
-        'loushang.harness.worker.capability_query',
-        'loushang.harness.worker.history._windows_product_journals',
-        'loushang.harness.worker.product_activation',
-    },
-    CODING_ROOT / "package/product_worker_session_composition.py": {
-        "loushang.harness.worker.capability_query",
-        "loushang.harness.worker.product_activation",
-    },
-    CODING_ROOT / "package/product_worker_windows_provisioning.py": {
-        "loushang.harness.worker._native_profile_bridge",
-        "loushang.harness.worker.history._windows_recovery",
-        "loushang.harness.worker.payload._selected_payload",
-        "loushang.harness.worker.contracts",
-        "loushang.harness.worker.product_activation",
-    },
-    CODING_ROOT / "package/product_worker_windows_provisioning_journal.py": {
-        "loushang.harness.worker._windows_provisioning_journal",
-    },
-    CODING_ROOT / "package/product_worker_windows_launch_intent.py": {
-        'loushang.harness.worker.contracts',
-        'loushang.harness.worker.history._base_codec',
-        'loushang.harness.worker.product_activation',
-        "loushang.harness.worker.history._windows_launch_intent_base",
-    },
-    CODING_ROOT / "package/product_worker_windows_payload.py": {
-        'loushang.harness.worker.contracts',
-        'loushang.harness.worker.journal',
-        'loushang.harness.worker.payload._selected_payload',
-        'loushang.harness.worker.payload._windows_stage_io',
-        'loushang.harness.worker.product_activation',
-    },
-    CODING_ROOT / "package/product_worker_windows_receipt_journal.py": {
-        "loushang.harness.worker.history._windows_record_journals",
-    },
-    CODING_ROOT / "package/product_worker_windows_opt_in_journal.py": {
-        "loushang.harness.worker.history._windows_record_journals",
-    },
-    CODING_ROOT / "package/product_worker_windows_native_approval_journal.py": {
-        "loushang.harness.worker.history._windows_record_journals",
-    },
-    CODING_ROOT / "package/product_worker_windows_recovery_inventory.py": {
-        "loushang.harness.worker.history._windows_recovery",
-        "loushang.harness.worker.activation_state_journal",
-        "loushang.harness.worker.journal",
-    },
-    CODING_ROOT / "package/product_worker_windows_supervisor_journal.py": {
-        "loushang.harness.worker.history._windows_product_journals",
-    },
-    CODING_ROOT / "package/product_worker_windows_orphan_review.py": {
-        "loushang.harness.worker.history._windows_recovery",
-    },
-    CODING_ROOT / "package/product_worker_windows_crash_cleanup_review.py": {
-        'loushang.harness.worker.history._windows_recovery',
-    },
-    CODING_ROOT / "package/product_worker_windows_crash_stage_review.py": {
-        'loushang.harness.worker.history._windows_recovery',
-        'loushang.harness.worker.history._windows_stage_review_wire',
-    },
-    CODING_ROOT / "package/product_worker_windows_crash_supervisor_settlement.py": {
-        "loushang.harness.worker.history._windows_product_journals",
-        "loushang.harness.worker.journal",
-    },
-    CODING_ROOT / "package/product_worker_history_checkpoint.py": {
-        "loushang.harness.worker.history._checkpoint_commands",
-        "loushang.harness.worker.history._checkpoint_history",
-        "loushang.harness.worker.history._checkpoint",
-    },
-    CODING_ROOT / "package/product_worker_history_checkpoint_anchor.py": {
-        "loushang.harness.worker.history._anchor"
-    },
-    CODING_ROOT / "package/product_worker_history_cutover_v2.py": {
-        "loushang.harness.worker.history._cutover"
-    },
-    CODING_ROOT / "package/product_worker_history_deletion_v2.py": {
-        "loushang.harness.worker.history._deletion"
-    },
-    CODING_ROOT / "package/product_worker_history_read_v2.py": {
-        "loushang.harness.worker.history._publication",
-        "loushang.harness.worker.history._read_v2"
-    },
-    CODING_ROOT / "package/product_worker_history_retirement_preview.py": {
-        "loushang.harness.worker.history._preview"
-    },
-    CODING_ROOT / "package/product_worker_history_stage_v2.py": {
-        "loushang.harness.worker.history._preparation"
-    },
-    CODING_ROOT / "package/product_worker_history_stream_snapshot.py": {
-        "loushang.harness.worker.history._snapshot",
-        "loushang.harness.worker.history._snapshot_io",
-    },
-    CODING_ROOT / "package/product_worker_history_v2_names.py": {
-        "loushang.harness.worker.history._v2_names"
-    },
-    CODING_ROOT / "package/product_worker_no_effect_archive_v2.py": {
-        "loushang.harness.worker.history._no_effect"
-    },
-    CODING_ROOT / "package/product_worker_opt_in.py": {
-        "loushang.harness.worker.history._opt_in",
-        "loushang.harness.worker.history._opt_in_store",
-    },
-    CODING_ROOT / "package/product_worker_opt_in_base_v2.py": {
-        "loushang.harness.worker.history._opt_in"
-    },
-    CODING_ROOT / "package/product_worker_receipt_base_v2.py": {
-        "loushang.harness.worker.history._receipts"
-    },
-    CODING_ROOT / "package/product_worker_start_gate_base_v2.py": {
-        "loushang.harness.worker.history._start_gate"
-    },
-    CODING_ROOT / 'package/product_worker_windows_checkpoint.py': {
-        'loushang.harness.worker.history._base_codec',
-        'loushang.harness.worker.history._windows_checkpoint',
-        'loushang.harness.worker.history._windows_sources',
-    },
-    CODING_ROOT / 'package/product_worker_windows_history_cutover_record.py': {
-        'loushang.harness.worker.history._windows_persisted',
-    },
-    CODING_ROOT / 'package/product_worker_windows_history_preparation.py': {
-        'loushang.harness.worker.history._base_codec',
-        'loushang.harness.worker.history._windows_checkpoint',
-    },
-    CODING_ROOT / 'package/product_worker_windows_partial_stage_review.py': {
-        'loushang.harness.worker.history._windows_stage_review_wire',
-    },
-    CODING_ROOT / 'package/product_worker_windows_reserved_review.py': {
-        'loushang.harness.worker.history._windows_stage_review_wire',
-    },
-    CODING_ROOT / "package/product_worker_windows_persisted_bases.py": {
-        "loushang.harness.worker.history._windows_persisted",
-    },
-    CODING_ROOT / "package/product_worker_gc_references.py": {"loushang.harness.worker.history._retention"},
 }
 BEHAVIOR = Path("tests/harness/worker/test_coding_product_worker_canary.py")
 DOCUMENT = Path(
@@ -354,7 +85,7 @@ C54_CASES = {
 
 
 def _read(path: Path) -> str:
-    return path.read_text(encoding="utf-8")
+    return read_python_source(path)
 
 
 def _imports(path: Path) -> set[str]:
@@ -434,7 +165,7 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
     assert source.count("def bind_coding_product_worker_canary(") == 1
     worker_consumers = {
         path
-        for path in CODING_ROOT.rglob("*.py")
+        for path in coding_package_sources(CODING_ROOT)
         if any(
             imported.startswith("loushang.harness.worker")
             for imported in _imports(path)
@@ -454,45 +185,37 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
             "loushang.harness.worker.history._publication.HistoryPublication",
         }
     }
-    history_proofs = "loushang.harness.worker.history._windows_semantic_contracts"
-    fingerprints = {"native_matches_intent", "launch_matches_intent"}
-    no_effect = fingerprints | {"no_effect_history_matches"}
-    proof_members = {
-        CODING_ROOT / "package/product_worker_windows_crash_stage_review.py": {"launch_matches_intent"},
-        CODING_ROOT / "package/product_worker_windows_crash_stage_retirement.py": fingerprints,
-        CODING_ROOT / "package/product_worker_windows_reserved_review.py": no_effect,
-        CODING_ROOT / "package/product_worker_windows_stage_retirement.py": fingerprints,
-        CODING_ROOT / "package/product_worker_windows_unlaunched_stage_retirement.py": no_effect,
-    }
-    optional_retirement_proofs = {
-        path
-        for path, names in proof_members.items()
-        if path in worker_consumers
-        and not any(
-            isinstance(node, ast.Import)
-            and any(alias.name == history_proofs for alias in node.names)
-            for node in ast.walk(ast.parse(_read(path), filename=str(path)))
-        )
-        and {
-            imported
-            for imported in resolved_imports(path)
-            if imported == history_proofs or imported.startswith(history_proofs + ".")
-        }
-        <= {history_proofs, *(history_proofs + "." + name for name in names)}
-    }
-    optional_retirement_consumers = {
-        path for path in optional_retirement_proofs
-        if path not in PRODUCT_WORKER_BOUNDED_IMPORTS
-        and {
-            imported for imported in _imports(path)
-            if imported.startswith("loushang.harness.worker")
-        } == {history_proofs}
-    }
-    assert worker_consumers - optional_initial_seal - optional_retirement_consumers == {
-        CANARY,
-        APPHOST_PRODUCT,
-        APPHOST_CANARY,
+    # Older trees re-exported the journal through Resume without using it.
+    retired_resume_consumer = {CODING_ROOT / "resume/continuation.py"}
+    assert (
+        worker_consumers
+    ) - optional_initial_seal - retired_resume_consumer == {
         *PRODUCT_WORKER_BOUNDED_IMPORTS,
+    } - retired_resume_consumer
+    # These adapters use the common wire codec for their existing nominal records.
+    windows_wire_records = {
+        "product_worker_windows_opt_in_base.py",
+        "product_worker_windows_receipt_base.py",
+        "product_worker_windows_launch_intent_base.py",
+        "product_worker_windows_provisioning_base.py",
+        "product_worker_windows_c5_base.py",
+        "product_worker_windows_supervisor_base.py",
+    }
+    bounded_history_types = {
+        "product_worker_windows_opt_in_base.py": ("_opt_in", "_OptInReplayFields"),
+        "product_worker_windows_receipt_base.py": ("_receipts", "_ReceiptReplayFields"),
+    }
+    # Released delegates may drop specific imports transferred to the original owners.
+    retired_dependencies = {
+        "product_worker_query_consumer.py": {"loushang.harness.worker.capability_query"},
+        "product_worker_windows_activation_state_journal.py": {
+            "loushang.harness.worker.activation_state_journal",
+        },
+        "continuation.py": {"loushang.harness.worker.activation_state_journal"},
+        "product_worker_windows_provisioning_base.py": {
+            "loushang.harness.worker._windows_provisioning_journal",
+        },
+        "product_worker_start_gate_recovery.py": {"loushang.harness.worker.journal"},
     }
     for path, allowed in PRODUCT_WORKER_BOUNDED_IMPORTS.items():
         actual = {
@@ -500,9 +223,30 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
             for imported in _imports(path)
             if imported.startswith("loushang.harness.worker")
         }
-        if path in optional_retirement_proofs:
-            actual.discard(history_proofs)
-        assert actual == allowed
+        record_helpers = {}
+        if path.name in windows_wire_records:
+            record_helpers["_base_codec"] = {"bind_history_schema", "history_record"}
+        if path.name in bounded_history_types:
+            module, symbol = bounded_history_types[path.name]
+            record_helpers[module] = {symbol}
+        if record_helpers:
+            source = _read(path)
+            loaded_modules = {
+                alias.name
+                for node in ast.walk(ast.parse(source, filename=str(path)))
+                if isinstance(node, ast.Import)
+                for alias in node.names
+            }
+            imported_symbols = resolved_imports(path, source)
+            for module, symbols in record_helpers.items():
+                full_module = f"loushang.harness.worker.history.{module}"
+                allowed_symbols = {f"{full_module}.{symbol}" for symbol in symbols}
+                actual_symbols = {
+                    name for name in imported_symbols if name.startswith(full_module + ".")
+                }
+                if full_module not in loaded_modules and actual_symbols <= allowed_symbols:
+                    actual.discard(full_module)
+        assert allowed - retired_dependencies.get(path.name, set()) <= actual <= allowed
     assert not any(
         imported.startswith("loushang.hosting") for imported in _imports(CANARY)
     )
@@ -532,12 +276,15 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
 
 def test_c54_default_is_current_and_selection_is_exact() -> None:
     binding = _function_source(CANARY, "bind_coding_product_worker_canary")
-    selected = _function_source(CANARY_LIFECYCLE, "_bind_selected_worker_components")
+    route = _function_source(CANARY_LIFECYCLE, "_classify_worker_attempt_route")
+    selected = _function_source(CANARY_LIFECYCLE, "_bind_product_worker_attempt")
     assert "policy: ProductWorkerActivationPolicyV1 | None = None" in binding
-    assert 'code="coding_worker_product_missing"' in binding
-    assert "policy.product_id != CODING_PRODUCT_ID" in binding
-    assert "policy.enabled" in binding
-    assert "receipt.policy != policy" in binding
+    assert "_bind_product_worker_attempt(" in binding
+    assert "_classify_worker_attempt_route(" in selected
+    assert 'return "worker_product_missing", "current"' in route
+    assert "product_id=CODING_PRODUCT_ID" in binding and "policy.product_id != product_id" in route
+    assert "policy.enabled" in route
+    assert "receipt.policy != policy" in route
     assert "posix_profile_id=CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID" in binding
     assert "policy.native_profile_id not in (posix_profile_id, windows_profile_id)" in selected
     assert "ProductWorkerActivationCoordinator(" in selected
@@ -551,33 +298,42 @@ def test_c54_default_is_current_and_selection_is_exact() -> None:
 
 
 def test_c54_session_and_entrypoint_evidence_are_pathless_and_shared() -> None:
-    session = _function_source(CANARY, "_validate_session")
+    binding = _function_source(CANARY, "bind_coding_product_worker_canary")
+    session = _function_source(CANARY_LIFECYCLE, "_validate_worker_attempt_session")
+    locator_source = Path("src/loushang/harness/transcript/_attached_discovery.py")
+    locator = _function_source(
+        locator_source,
+        "_require_session_locator",
+    )
     fingerprint = _function_source(
-        CANARY,
+        Path("src/loushang/harness/package_product/_worker_product_authority.py"),
         "coding_product_worker_session_fingerprint",
     )
     entrypoint = _class_method_source(
-        CANARY,
-        "CodingProductWorkerCanary",
+        CANARY_LIFECYCLE,
+        "_ProductWorkerAttemptLifecycle",
         "receipt_for_entrypoint",
     )
-    for token in (
-        "validate_product_session",
-        "session_discovery.resumable",
-        "session_discovery.conflicts",
-        "locator.conversation_id",
-        "locator.revision",
-        "coding_product_worker_session_fingerprint",
-    ):
-        assert token in session
-    assert "discovery.to_dict()" in fingerprint
-    assert "return self._receipt" in entrypoint
-    assert "CODING_PRODUCT_WORKER_CANARY_ENTRYPOINTS" in entrypoint
-    status = _class_method_source(
-        CANARY,
-        "CodingProductWorkerCanaryStatusV1",
-        "to_dict",
+    assert "validate_product_session" in session
+    assert "session_fingerprint=coding_product_worker_session_fingerprint" in binding
+    assert "fingerprint=session_fingerprint" in session
+    assert "_read_worker_session_locator(" in session and "locator.revision" in (
+        _function_source(locator_source, "_read_worker_session_locator")
     )
+    for token in ("discovery.resumable", "discovery.conflicts", "locator.conversation_id"):
+        assert token in locator
+    assert "worker_session_discovery_fingerprint(" in fingerprint
+    shared_fingerprint = _function_source(
+        Path("src/loushang/harness/package_product/_worker_product_authority.py"),
+        "worker_session_discovery_fingerprint",
+    )
+    assert "discovery.to_dict()" in shared_fingerprint
+    assert "return self._receipt" in entrypoint
+    assert "entrypoint not in self._entrypoints" in entrypoint
+    assert "_entrypoints = CODING_PRODUCT_WORKER_CANARY_ENTRYPOINTS" in _read(CANARY)
+    status_owner = WORKER_ROOT / "_coding_canary_status.py"
+    assert "class CodingProductWorkerCanaryStatusV1(_WorkerReadinessStatus)" in _read(status_owner)
+    status = _class_method_source(CANARY_LIFECYCLE, "_WorkerReadinessStatus", "to_dict")
     for forbidden in ("path", "cwd", "sessionFile", "environment", "handle"):
         assert forbidden not in status
 
@@ -607,7 +363,7 @@ def test_c54_health_precedes_domain_publication_and_ambiguity_is_reclaimed() -> 
 
 
 def test_c54_rollback_recovery_and_no_fallback_are_fixed() -> None:
-    assert _literal_collection(CANARY, "_ROLLBACK_STEPS") == (
+    assert _literal_collection(CANARY_LIFECYCLE, "_ROLLBACK_STEPS") == (
         "R1-LATCH-FUTURE",
         "R2-FENCE-ATTEMPTS",
         "R3-REVOKE-DRAIN",
@@ -616,7 +372,7 @@ def test_c54_rollback_recovery_and_no_fallback_are_fixed() -> None:
         "R6-SETTLE-READINESS",
         "R7-ISSUE-CURRENT",
     )
-    assert _literal_collection(CANARY, "_RECOVERY_STEPS") == (
+    assert _literal_collection(CANARY_LIFECYCLE, "_RECOVERY_STEPS") == (
         "V1-PRIOR-ABSENT",
         "V2-EXACT-REAPED",
         "V3-SAMEBOOT-UNKNOWN",
@@ -640,17 +396,13 @@ def test_c54_rollback_recovery_and_no_fallback_are_fixed() -> None:
     )
     assert "current_owner.start" not in rollback
     recover = _class_method_source(CANARY_LIFECYCLE, "_ProductWorkerAttemptLifecycle", "recover")
-    assert (
-        "steps != self._expected_recovery_steps()" in recover
-        and "return _RECOVERY_STEPS" in _class_method_source(
-            CANARY, "CodingProductWorkerCanary", "_expected_recovery_steps"
-        )
-    )
+    assert "steps != _RECOVERY_STEPS" in recover
     assert (
         'self._lifecycle_code("worker_recovery_incomplete")' in recover
-        and 'return "coding_" + reason' in _class_method_source(
-            CANARY, "CodingProductWorkerCanary", "_lifecycle_code"
+        and "return cls._lifecycle_code_prefix + reason" in _class_method_source(
+            CANARY_LIFECYCLE, "_ProductWorkerAttemptLifecycle", "_lifecycle_code"
         )
+        and '_lifecycle_code_prefix = "coding_"' in _read(CANARY)
     )
 
 

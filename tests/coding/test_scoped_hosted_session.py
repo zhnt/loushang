@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
+from loushang.apphost.integrations.session_control import CodingHostedSessionV1
 from loushang.appserver.protocol import (
     InteractionOutcomeV1,
     InteractionRespondV1,
@@ -15,7 +16,6 @@ from loushang.appserver.protocol import (
 )
 from loushang.appservice import AppServiceV1
 from loushang.appservice.client_scope import ScopedAppServiceV1
-from loushang.coding.hosted.service_adapter import CodingHostedSessionV1
 from loushang.harness.approval import ApprovalRequest
 
 from .test_hosted_session import _binding

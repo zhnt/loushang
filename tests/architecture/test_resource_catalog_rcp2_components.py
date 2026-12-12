@@ -30,10 +30,9 @@ PRODUCT_COMPOSITION_ASSEMBLY_PATH = Path(
 EXTENSION_RESOURCE_SOURCE_PATH = RESOURCE_ROOT / "_catalog_extension_source.py"
 EXTENSION_RESOURCE_RUNTIME_PATH = Path("src/loushang/harness/extensions/resources.py")
 CODING_SHADOW_ADAPTER_PATH = Path('src/loushang/coding/resources/catalog.py')
-CODING_PACKAGE_CATALOG_PATH = Path(
-    "src/loushang/coding/composition/package_catalog.py"
-)
 CODING_BOOTSTRAP_PATH = Path('src/loushang/coding/composition/bootstrap.py')
+CODING_PRODUCT_PREVIEW_PATH = Path("src/loushang/coding/package/product_preview.py")
+CATALOG_LOADER_INPUTS_PATH = ORCHESTRATION_ROOT / "_loader_inputs.py"
 CODING_BASE_PRODUCT_COMPOSITION_PATH = Path(
     'src/loushang/coding/composition/base_product.py'
 )
@@ -47,7 +46,6 @@ CODING_BASE_PLUGIN_PATH = Path('src/loushang/coding/composition/base_plugin.py')
 CODING_CAPABILITY_PLUGIN_COMPOSITION_PATH = Path(
     'src/loushang/coding/composition/capability_plugins.py'
 )
-CODING_LSP_PLUGIN_OPT_IN_PATH = Path("src/loushang/coding/lsp/_plugin_opt_in.py")
 
 
 def test_rcp2_first_party_definitions_are_owned_narrow_component_seams() -> None:
@@ -142,20 +140,28 @@ def test_rcp2_shadow_runner_is_private_and_has_no_production_importer() -> None:
         allowed = set()
         if path in {
             AGENT_PRODUCT_SESSION_PATH,
-            CODING_PACKAGE_CATALOG_PATH,
             SESSION_BOOTSTRAP_CONSTRUCTION_PATH,
         }:
             allowed.add("loushang.harness.resource_catalog.session_bootstrap")
         if path in {
             CODING_SHADOW_ADAPTER_PATH,
-            CODING_PACKAGE_CATALOG_PATH,
             SESSION_BOOTSTRAP_CONSTRUCTION_PATH,
         }:
             allowed.add("loushang.harness.resource_catalog.product_inputs")
         if path == CODING_SHADOW_ADAPTER_PATH:
             # KD009 §12: the existing Catalog owner binds the loader receipt.
             allowed.add("loushang.harness.resource_catalog._loader_inputs")
-        if path == ORCHESTRATION_ROOT / "_loader_inputs.py":
+        if path == SESSION_BOOTSTRAP_CONSTRUCTION_PATH:
+            # Startup uses the loader's source policy type during Catalog admission.
+            allowed.add("loushang.harness.resource_catalog._loader_inputs")
+        if path in {
+            CODING_PRODUCT_PREVIEW_PATH,
+            CODING_SHADOW_ADAPTER_PATH,
+            SESSION_BOOTSTRAP_CONSTRUCTION_PATH,
+            CATALOG_LOADER_INPUTS_PATH,
+        }:
+            allowed.add("loushang.harness.resource_catalog.bootstrap_projection")
+        if path == CATALOG_LOADER_INPUTS_PATH:
             allowed.update(
                 {
                     "loushang.harness.resource_catalog.product_inputs",
@@ -166,8 +172,8 @@ def test_rcp2_shadow_runner_is_private_and_has_no_production_importer() -> None:
             CODING_BASE_PRODUCT_COMPOSITION_PATH,
             CODING_EXTERNAL_DATA_PRODUCT_COMPOSITION_PATH,
             CODING_SHADOW_ADAPTER_PATH,
-            CODING_PACKAGE_CATALOG_PATH,
             CODING_BOOTSTRAP_PATH,
+            PRODUCT_COMPOSITION_ASSEMBLY_PATH,
         }:
             allowed.add("loushang.harness.resource_catalog.product_snapshot_source")
         restricted = {
@@ -244,7 +250,6 @@ def test_rcp4_joint_generation_has_one_private_session_bootstrap_adapter() -> No
     assert session_bootstrap_importers == {
         AGENT_PRODUCT_SESSION_PATH,
         PRODUCT_INPUTS_PATH,
-        CODING_PACKAGE_CATALOG_PATH,
         SESSION_BOOTSTRAP_CONSTRUCTION_PATH,
     }
     imports = _imported_modules(JOINT_GENERATION_PATH)
@@ -271,9 +276,8 @@ def test_rcp4_product_input_adapter_is_explicit_private_and_source_narrow() -> N
         path
         for path in production_paths
         if "loushang.harness.resource_catalog.product_inputs" in _imported_modules(path)
-    } - {ORCHESTRATION_ROOT / "_loader_inputs.py"} == {
+    } - {CATALOG_LOADER_INPUTS_PATH} == {
         CODING_SHADOW_ADAPTER_PATH,
-        CODING_PACKAGE_CATALOG_PATH,
         SESSION_BOOTSTRAP_CONSTRUCTION_PATH,
     }
     imports = _imported_modules(PRODUCT_INPUTS_PATH)
@@ -301,7 +305,10 @@ def test_rcp4_product_input_adapter_is_explicit_private_and_source_narrow() -> N
     assert "acquire_admitted_package_resource" in source
     assert "package_resources" in source
     coding_source = CODING_SHADOW_ADAPTER_PATH.read_text(encoding="utf-8")
-    assert "prepare_coding_initial_resource_catalog_adapter" in coding_source
+    assert "build_coding_initial_resource_catalog_adapter" in coding_source
+    assert "_CATALOG_RECEIPTS.bind" in coding_source
+    assert "_CATALOG_RECEIPTS.project" in coding_source
+    assert "prepare_coding_initial_resource_catalog_adapter" not in coding_source
     bootstrap_source = CODING_BOOTSTRAP_PATH.read_text(encoding="utf-8")
     assert "resource_authority_mode" not in bootstrap_source
     assert "loushang.coding.resource_authority" not in _imported_modules(
@@ -309,7 +316,11 @@ def test_rcp4_product_input_adapter_is_explicit_private_and_source_narrow() -> N
     )
     assert not Path("src/loushang/coding/resource_authority.py").exists()
     assert "enable_initial_resource_catalog_shadow" not in bootstrap_source
-    assert "initial_resource_catalog_product_composition_assembly" in bootstrap_source
+    assert "bind_catalog_adapter=build_coding_initial_resource_catalog_adapter" in bootstrap_source
+    session_bootstrap = SESSION_BOOTSTRAP_CONSTRUCTION_PATH.read_text(encoding="utf-8")
+    assert "initial_resource_catalog_product_composition_assembly" in session_bootstrap
+    assert "return self.bind_catalog_adapter(" in session_bootstrap
+    assert "product_composition=composition" in session_bootstrap
     assert "initial_resource_catalog_product_composition:" not in bootstrap_source
     assert "initial_resource_catalog_package_admissions" not in bootstrap_source
 
@@ -320,23 +331,30 @@ def test_rcp4_plc5_product_composition_assembly_is_one_private_product_root() ->
     }
 
     assert PRODUCT_COMPOSITION_ASSEMBLY_PATH.is_file()
-    assert {
+    importers = {
         path
         for path in production_paths
         if "loushang.harness.session.product_composition_assembly"
         in _imported_modules(path)
-    } - {Path("src/loushang/coding/package/product_worker_session_composition.py")} == {
-        CODING_BOOTSTRAP_PATH,
+    } - {
+        Path("src/loushang/coding/package/product_worker_session_composition.py"),
+        # The fenced capability binding no longer re-exports the plan seed.
+        CODING_PRODUCT_CAPABILITY_COMPOSITION_PATH,
+    }
+    common_importers = {
         CODING_BASE_PLUGIN_PATH,
         CODING_CAPABILITY_PLUGIN_COMPOSITION_PATH,
         CODING_BASE_PRODUCT_COMPOSITION_PATH,
-        CODING_EXTERNAL_DATA_PRODUCT_COMPOSITION_PATH,
-        CODING_PRODUCT_CAPABILITY_COMPOSITION_PATH,
-        CODING_LSP_PLUGIN_OPT_IN_PATH,
         CODING_SHADOW_ADAPTER_PATH,
-        CODING_PACKAGE_CATALOG_PATH,
-        Path("src/loushang/coding/composition/managed_plugin_preparation.py"),
+        # Resume types its staged base Session using the same prepared input.
+        Path("src/loushang/harness/session/_resume_continuation.py"),
+        Path("src/loushang/harness/session/_worker_provider.py"),
+        Path("src/loushang/harness/session/agent_product.py"),
+        Path("src/loushang/harness/session/bootstrap_construction.py"),
+        Path("src/loushang/harness/session/plugin_lifecycle/_composition_cleanup.py"),
     }
+    tool_owner_binding = Path("src/loushang/harness/session/tool_owner_binding.py")
+    assert importers == common_importers | {tool_owner_binding}
     imports = _imported_modules(PRODUCT_COMPOSITION_ASSEMBLY_PATH)
     assert not imports & {
         "time",

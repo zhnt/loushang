@@ -73,7 +73,7 @@ def test_local_command_keeps_product_runtime_selection_lazy_and_trusted(tmp_path
             package_product_runtime_factory_for_session=select,
         )
         factory = command._attempt._request.foreground.session_factory
-        assert factory._package_product_runtime_factory_for_session is select
+        assert factory._runtime_factory is select
         assert called == []
         await command.close()
         assert not tuple(tmp_path.iterdir())
@@ -84,7 +84,6 @@ def test_local_command_keeps_product_runtime_selection_lazy_and_trusted(tmp_path
 def test_local_command_product_selection_failure_never_uses_legacy_materializer(
     tmp_path, monkeypatch
 ):
-    import loushang.coding.composition.bootstrap as coding_bootstrap
 
     legacy_calls = []
     selected = []
@@ -97,7 +96,7 @@ def test_local_command_product_selection_failure_never_uses_legacy_materializer(
         selected.append(manager.get_header().conversation_id)
         return None
 
-    monkeypatch.setattr(coding_bootstrap, "_default_package_materializer", reject_legacy)
+    monkeypatch.setattr("loushang.harness.session.bootstrap_construction.resolve_session_package_install_root", reject_legacy)
 
     async def scenario():
         root = tmp_path.resolve()

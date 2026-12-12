@@ -14,12 +14,12 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from hashlib import sha256
-from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Generic, Literal, Protocol, TypeVar, cast
+from typing import TYPE_CHECKING, ClassVar, Generic, Literal, NamedTuple, TypeVar, cast
 
 import loushang.harness.worker.payload._recovery as _recovery
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
+    hold_offline_product_gc_guard,
 )
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationSnapshotV1,
@@ -34,17 +34,23 @@ from loushang.harness.resources.packages.plugin_lifecycle.lease_registry import 
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.contracts import ManagedWorkerLaunchRequestV1
-from loushang.harness.worker.history._activation import _RetainedAttemptFields
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1,
+    _RetainedAttemptFields,
+)
 from loushang.harness.worker.history._activation_store import SegmentedActivationJournal
+from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._no_effect import is_no_effect_closure
 from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptRecordV1,
     _ReceiptRecordMethods,
     is_receipt_fingerprint,
 )
 from loushang.harness.worker.history._retention import (
     AttemptReference,
-    RegisteredRepairReference,
+    RegisteredOrphanReviewMethods,
     RetentionReviewMethods,
     registered_repair_matches_no_effect_closure,
 )
@@ -54,6 +60,9 @@ from loushang.harness.worker.history._start_gate import (
     OrphanGatedRecoveryReviewMethods,
     _StartGateRecordMethods,
 )
+from loushang.harness.worker.history._start_gate import (
+    CodingWorkerStartGateRecordV1 as CodingWorkerStartGateRecordV1,
+)
 from loushang.harness.worker.journal import (
     WorkerAttemptRecordV1,
     WorkerSupervisorJournal,
@@ -62,8 +71,8 @@ from loushang.harness.worker.payload._records import (
     EmptyPayloadPlan,
     PayloadPlan,
     PayloadReview,
+    RegisteredPayloadRepairIntentMethods,
 )
-from loushang.harness.worker.payload._repair import RepairJournal
 from loushang.harness.worker.payload._selected_payload import (
     _MaterializedPayload,
     _PendingPayload,
@@ -71,7 +80,14 @@ from loushang.harness.worker.payload._selected_payload import (
     materialize_selected_payload,
     plan_selected_payload_launch,
 )
-from loushang.harness.worker.payload._storage import _DIR_FLAGS, PayloadStorage
+from loushang.harness.worker.payload._storage import (
+    _DIR_FLAGS,
+    REGISTERED_REPAIR_PREFIX,
+    PayloadStorage,
+)
+from loushang.harness.worker.payload._storage import (
+    registered_payload_repair_names as registered_payload_repair_names,
+)
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationCoordinator,
     ProductWorkerActivationReceiptV1,
@@ -84,11 +100,34 @@ from loushang.hosting.machine_identity import linux_machine_key
 from loushang.hosting.service_group import linux_current_boot_id
 
 from ._linux_worker_history import (
+    CodingWorkerGatedRecoveryError,
+    CodingWorkerGatedRecoveryReviewV1,
+    CodingWorkerHistoryRetentionReviewV1,
     HistoryProofBindings,
+    _history_proof_bindings,
     require_settled_history,
     review_gated_offline,
     review_history,
     review_history_under_guard,
+    unrecognized_worker_state_name,
+)
+from ._worker_history_access import (
+    PosixProductActivationStateStore,
+)
+from ._worker_payload_records import (
+    CodingWorkerPayloadDebtPlanV1,
+    CodingWorkerRegisteredOrphanReviewV1,
+    CodingWorkerRegisteredPayloadRepairIntentV1,
+    CodingWorkerRegisteredRecoveryError,
+)
+from ._worker_payload_records import (
+    CodingWorkerRegisteredPayloadRepairError as CodingWorkerRegisteredPayloadRepairError,
+)
+from ._worker_payload_records import (
+    decode_registered_payload_repair_record as decode_registered_payload_repair_record,
+)
+from ._worker_payload_records import (
+    registered_payload_repair_matches_no_effect_closure as registered_payload_repair_matches_no_effect_closure,
 )
 from ._worker_product_authority import (
     ClosedProductWorkerCrashRecoveryAuthority,
@@ -103,107 +142,160 @@ if TYPE_CHECKING:
     from _typeshed import DataclassInstance
 HistoryReview = RetentionReviewMethods[AttemptReference]
 HistoryT = TypeVar("HistoryT")
+_CleanupEvidenceT = TypeVar("_CleanupEvidenceT", bound="CleanupEvidenceAuthority")
 _ATTEMPT = re.compile("[0-9a-f]{32}\\Z")
-
-
-class RegisteredReview(Protocol):
-    @property
-    def attempt_id(self) -> str: ...
-
-    @property
-    def gate_record(self) -> _StartGateRecordMethods | None: ...
-
-    @property
-    def activation_attempt(self) -> _RetainedAttemptFields | None: ...
-
-    @property
-    def supervisor_attempt(self) -> WorkerAttemptRecordV1 | None: ...
-
-    @property
-    def receipt_record(self) -> _ReceiptRecordMethods | None: ...
-
-    @property
-    def orphan_lease(self) -> PackageEpochRuntimeLeaseV1 | None: ...
-
-    @property
-    def payload_plan(self) -> PayloadPlan | None: ...
-
-    @property
-    def host_identity(self) -> str: ...
-
-    @property
-    def current_boot_identity(self) -> str: ...
-
-    @property
-    def runtime_epoch(self) -> int: ...
-
-    @property
-    def store_root_identity(self) -> str: ...
-
-    @property
-    def unrecognized_worker_state_names(self) -> tuple[str, ...]: ...
-
-    @property
-    def repaired_orphan_lease(self) -> PackageEpochRuntimeLeaseV1 | None: ...
-
-    @property
-    def repaired_owner_revision(self) -> int | None: ...
-
-    @property
-    def registered_candidate(self) -> bool: ...
-
-    @property
-    def repair_candidate(self) -> bool: ...
-
-    @property
-    def payload_repair_candidate(self) -> bool: ...
-
-
-class RegisteredIntent(RegisteredRepairReference, Protocol):
-    @property
-    def lease_id(self) -> str: ...
+_POSIX_CLEANUP_HOST_DOMAIN = "loushang.coding.worker.cleanup/v1"
+_POSIX_CLEANUP_AUTHORITY_ID = "coding.posix-worker.cleanup-evidence.v1"
+_POSIX_CLEANUP_AUTHORITY_FINGERPRINT = sha256(
+    b"loushang.coding.posix-worker.cleanup-evidence/v1"
+).hexdigest()
 
 
 @dataclass(frozen=True, slots=True)
 class RecoveryBindings(Generic[HistoryT]):
     history: HistoryProofBindings[HistoryT]
-    registered_review: Callable[..., RegisteredReview]
-    intent: Callable[..., RegisteredIntent]
+    registered_review: Callable[..., RegisteredOrphanReviewMethods]
     recovery_error: type[Exception]
-    payload_error: type[Exception]
     registered_c5_error: type[Exception]
     crash_c5_error: type[Exception]
-    cleanup_type: Callable[..., CleanupEvidenceAuthority[HistoryT]]
-    under_guard_type: type[UnderGuardCleanupEvidenceAuthority[HistoryT]]
-    registered_cleanup_type: type[RegisteredCleanupEvidenceAuthority[HistoryT]]
-    state_store_type: Callable[..., ProductActivationStateStore]
+    evidence_authority_id: str
+    evidence_authority_fingerprint: str
+    state_store_type: Callable[..., PosixProductActivationStateStore]
     host_domain: str
     cleanup_owner_message: str
 
+    def bind_evidence_type(self, base: type[_CleanupEvidenceT]) -> type[_CleanupEvidenceT]:
+        """Keep identity in plain class attributes for the original static admission."""
+        return type(
+            base.__name__,
+            (base,),
+            {
+                "authority_id": self.evidence_authority_id,
+                "authority_fingerprint": self.evidence_authority_fingerprint,
+            },
+        )
 
-def _activation_journal(
-    bindings: RecoveryBindings[HistoryT], path: Path, *, scope_id: str, store_id: str
-) -> SegmentedActivationJournal:
-    return bindings.history.activation_type()(
-        path, scope_id=scope_id, store_id=store_id
+    def activation_coordinator(
+        self,
+        product: PosixLocalWheelProductSessionOwner,
+        evidence: CleanupEvidenceAuthority[HistoryT],
+    ) -> ProductWorkerActivationCoordinator:
+        return ProductWorkerActivationCoordinator(
+            authority=ClosedLinuxCrashRecoveryAuthority(product),
+            evidence_authority=evidence,
+            trusted_evidence_authority_id=self.evidence_authority_id,
+            trusted_evidence_authority_fingerprint=self.evidence_authority_fingerprint,
+            state_store=self.state_store_type(product),
+        )
+
+
+class CodingWorkerCrashC5SettlementError(ValueError):
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+class CodingWorkerRegisteredC5SettlementError(ValueError):
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+_c5_sdk_exports: set[int] = set()
+for _c5_error, _c5_module in (
+    (CodingWorkerCrashC5SettlementError, "crash_c5_settlement"),
+    (CodingWorkerRegisteredC5SettlementError, "registered_c5_settlement"),
+):
+    _restore_identity(
+        _c5_error, __name__, f"loushang.coding.package_product_worker_{_c5_module}",
+        _c5_sdk_exports,
     )
 
 
-def _registered_journal(
-    bindings: RecoveryBindings[HistoryT],
-) -> RepairJournal[RegisteredIntent]:
-    return cast(RepairJournal[RegisteredIntent], bindings.history.registered())
-
-
-def _read_receipt(
-    bindings: RecoveryBindings[HistoryT],
-    product: PosixLocalWheelProductSessionOwner,
+def bind_coding_registered_recovery(
     *,
-    receipt_fingerprint: str,
-) -> _ReceiptRecordMethods | None:
-    return _read_history_receipt(
-        bindings.history, product, receipt_fingerprint=receipt_fingerprint
+    history: HistoryProofBindings[HistoryT],
+) -> RecoveryBindings[HistoryT]:
+    """Settle registered attempts through the original Product C5 state owner."""
+    from ._worker_history_access import CodingProductWorkerActivationStateStore
+    return RecoveryBindings(
+        history=history,
+        registered_review=CodingWorkerRegisteredOrphanReviewV1,
+        recovery_error=CodingWorkerRegisteredRecoveryError,
+        registered_c5_error=CodingWorkerRegisteredC5SettlementError,
+        crash_c5_error=CodingWorkerCrashC5SettlementError,
+        evidence_authority_id=_POSIX_CLEANUP_AUTHORITY_ID,
+        evidence_authority_fingerprint=_POSIX_CLEANUP_AUTHORITY_FINGERPRINT,
+        state_store_type=CodingProductWorkerActivationStateStore,
+        host_domain=_POSIX_CLEANUP_HOST_DOMAIN,
+        cleanup_owner_message="Coding Worker cleanup requires its Linux Product owner",
     )
+
+
+_RegisteredReviewT = TypeVar("_RegisteredReviewT", bound=RegisteredOrphanReviewMethods)
+_RegisteredAttemptT = TypeVar("_RegisteredAttemptT", bound=_RetainedAttemptFields)
+_RegisteredIntentT = TypeVar("_RegisteredIntentT", bound=RegisteredPayloadRepairIntentMethods)
+
+
+@dataclass(frozen=True, slots=True)
+class PosixRegisteredWorkerRecovery(Generic[_RegisteredReviewT, _RegisteredAttemptT, _RegisteredIntentT]):
+    """Open the selected Product's recovery bindings at the start of each operation."""
+
+    bindings: Callable[[], RecoveryBindings]
+
+    def review(
+        self, product: PosixLocalWheelProductSessionOwner, *, attempt_id: str,
+    ) -> _RegisteredReviewT:
+        """Join the exact C5, gate, payload and orphan lease without writes."""
+        return cast(
+            _RegisteredReviewT, review_registered_orphan(self.bindings(), product, attempt_id=attempt_id),
+        )
+
+    def repair_orphan(
+        self, product: PosixLocalWheelProductSessionOwner, *, expected_review: _RegisteredReviewT,
+    ) -> PackageEpochRuntimeLeaseV1:
+        """Repair the exact orphan lease while leaving payload and C5 for their owners."""
+        return repair_registered_orphan(self.bindings(), product, expected_review=expected_review)
+
+    def read_payload_intent(
+        self, product: PosixLocalWheelProductSessionOwner, *, attempt_id: str,
+    ) -> _RegisteredIntentT | None:
+        """Read the durable repair intent, including during partial stage deletion."""
+        return cast(
+            "_RegisteredIntentT | None", read_registered_intent(self.bindings(), product, attempt_id=attempt_id),
+        )
+
+    def repair_payload(
+        self, product: PosixLocalWheelProductSessionOwner, *, expected_review: _RegisteredReviewT,
+    ) -> _RegisteredIntentT:
+        """Commit the exact repair intent before removing its verified original stage."""
+        return cast(
+            _RegisteredIntentT, repair_registered_payload(self.bindings(), product, expected_review=expected_review),
+        )
+
+    def settle_registered_c5(
+        self, product: PosixLocalWheelProductSessionOwner, *, attempt_id: str,
+    ) -> _RegisteredAttemptT:
+        """Settle a registered attempt with exact no-effect evidence under custody."""
+        return cast(
+            _RegisteredAttemptT, settle_registered_c5(self.bindings(), product, attempt_id=attempt_id),
+        )
+
+    def settle_crash_c5(
+        self, product: PosixLocalWheelProductSessionOwner, *, attempt_id: str,
+    ) -> _RegisteredAttemptT:
+        """Retire and settle C5 under one offline runtime and GC transaction."""
+        return cast(
+            _RegisteredAttemptT, settle_crash_c5(self.bindings(), product, attempt_id=attempt_id),
+        )
+
+    def recover_no_effect(
+        self, product: PosixLocalWheelProductSessionOwner, *, attempt_id: str,
+    ) -> _RegisteredAttemptT:
+        """Retry the lease, payload and C5 settlement using their original owners."""
+        return cast(
+            _RegisteredAttemptT, recover_registered_no_effect(self.bindings(), product, attempt_id=attempt_id),
+        )
 
 
 def _read_history_receipt(
@@ -273,12 +365,12 @@ class CleanupEvidenceAuthority(Generic[HistoryT]):
             return False
         try:
             with self._product.pinned_state_root_gc_read() as root_fd:
-                if self._bindings.history.payload()._stage_exists(root_fd, attempt_id):
+                if self._bindings.history.payload._stage_exists(root_fd, attempt_id):
                     return False
-                completed = self._bindings.history.payload().complete.read(
+                completed = self._bindings.history.payload.complete.read(
                     root_fd, attempt_id
                 )
-        except (self._bindings.history.payload().error_type, OSError, ValueError):
+        except (self._bindings.history.payload.error_type, OSError, ValueError):
             return False
         return bool(
             completed is not None
@@ -332,7 +424,7 @@ class CleanupEvidenceAuthority(Generic[HistoryT]):
         current_boot_identity: str | None,
     ) -> bool:
         if (
-            type(witness) is not self._bindings.history.review()
+            type(witness) is not self._bindings.history.review
             or type(receipt_fingerprint) is not str
             or type(attempt_id) is not str
             or (type(owner_generation) is not int)
@@ -486,7 +578,7 @@ class RegisteredCleanupEvidenceAuthority(UnderGuardCleanupEvidenceAuthority[Hist
         product: PosixLocalWheelProductSessionOwner,
         *,
         bindings: RecoveryBindings[HistoryT],
-        review: RegisteredReview,
+        review: RegisteredOrphanReviewMethods,
         active_runtime_lease_ids: tuple[str, ...],
         gc_snapshot: PluginPackageGcReservationSnapshotV1,
     ) -> None:
@@ -515,7 +607,7 @@ class RegisteredCleanupEvidenceAuthority(UnderGuardCleanupEvidenceAuthority[Hist
         review = self._registered_review
         c5 = review.activation_attempt
         if (
-            type(witness) is not self._bindings.history.review()
+            type(witness) is not self._bindings.history.review
             or c5 is None
             or (not review.payload_repair_candidate)
             or (attempt_id != review.attempt_id)
@@ -547,38 +639,66 @@ class RegisteredCleanupEvidenceAuthority(UnderGuardCleanupEvidenceAuthority[Hist
         return verify(**arguments)
 
 
-class ProductActivationStateStore:
-    """Product epoch/GC custody around the original C5 journal, with no new state."""
+def _activation_documents_for(
+    journal: SegmentedActivationJournal, attempt_id: str
+) -> tuple[Mapping[str, object], ...] | None:
+    state = journal.load()
+    attempts = None if state is None else state.get("attempts")
+    if not isinstance(attempts, Mapping):
+        return None
+    return tuple(
+        item for item in attempts.values()
+        if isinstance(item, Mapping) and item.get("attemptId") == attempt_id
+    )
 
-    def __init__(
-        self,
-        product: PosixLocalWheelProductSessionOwner,
-        journal: SegmentedActivationJournal,
-    ) -> None:
-        self._product = product
-        self._journal = journal
 
-    @property
-    def path(self) -> Path:
-        return self._journal.path
+def _retained_activation_attempts_for(
+    journal: SegmentedActivationJournal, attempt_id: str
+) -> tuple[_RetainedAttemptFields, ...]:
+    return tuple(
+        item for item in journal.retained_attempts_read_only() if item.attempt_id == attempt_id
+    )
 
-    def load(self) -> Mapping[str, object] | None:
-        with self._product.gc_gate.guard(require_write=True):
-            self._product.assert_root_gc_authority_current()
-            current = self._journal.load()
-            self._product.assert_root_gc_authority_current()
-            return current
 
-    def compare_and_swap(
-        self, *, expected_revision: int, document: Mapping[str, object]
-    ) -> bool:
-        with self._product.gc_gate.guard(require_write=True):
-            self._product.assert_root_gc_authority_current()
-            committed = self._journal.compare_and_swap(
-                expected_revision=expected_revision, document=document
-            )
-            self._product.assert_root_gc_authority_current()
-            return committed
+class _RegisteredHistory(NamedTuple):
+    gate: _StartGateRecordMethods | None
+    supervisor: WorkerAttemptRecordV1 | None
+    activation_attempts: tuple[_RetainedAttemptFields, ...]
+    receipt: _ReceiptRecordMethods | None
+
+
+def _read_registered_history(
+    bindings: RecoveryBindings[HistoryT],
+    product: PosixLocalWheelProductSessionOwner,
+    attempt_id: str,
+    *,
+    registry: PackageEpochRuntimeLeaseRegistry | None = None,
+) -> _RegisteredHistory:
+    gate = bindings.history.gates(product).current(attempt_id)
+    supervisor = bindings.history.supervisor(product).status(attempt_id)
+    if registry is None:
+        registry = product.epoch_runtime.registry
+    journal = bindings.history.open_activation_journal(product, store_id=registry.store_id)
+    matching = _retained_activation_attempts_for(journal, attempt_id)
+    receipt = (
+        None if gate is None else _read_history_receipt(
+            bindings.history, product, receipt_fingerprint=gate.receipt_fingerprint
+        )
+    )
+    return _RegisteredHistory(gate, supervisor, matching, receipt)
+
+
+def _orphan_for_receipt(
+    orphans: tuple[PackageEpochRuntimeLeaseV1, ...],
+    receipt: _ReceiptRecordMethods | None,
+) -> PackageEpochRuntimeLeaseV1 | None:
+    if receipt is None:
+        return None
+    matching = tuple(
+        lease for lease in orphans
+        if lease.runtime_id == receipt.receipt.policy.product_runtime_id
+    )
+    return matching[0] if len(matching) == 1 else None
 
 
 def review_registered_orphan(
@@ -586,7 +706,7 @@ def review_registered_orphan(
     product: PosixLocalWheelProductSessionOwner,
     *,
     attempt_id: str,
-) -> RegisteredReview:
+) -> RegisteredOrphanReviewMethods:
     """Join exact C5, gate, payload, and orphan lease without changing them."""
     if (
         not sys.platform.startswith("linux")
@@ -602,61 +722,23 @@ def review_registered_orphan(
     orphans = registry.review_orphans(store_id=registry.store_id)
     with product.gc_gate.guard():
         product.assert_root_gc_authority_current()
-        gate = bindings.history.gates(product).current(attempt_id)
-        supervisor = bindings.history.supervisor(product).status(attempt_id)
-        journal = _activation_journal(
-            bindings,
-            product.state_root / "worker-activation-state.jsonl",
-            scope_id=product.policy.project_scope_id,
-            store_id=registry.store_id,
-        )
-        matching = tuple(
-            (
-                item
-                for item in journal.retained_attempts_read_only()
-                if item.attempt_id == attempt_id
-            )
+        gate, supervisor, matching, receipt = _read_registered_history(
+            bindings, product, attempt_id, registry=registry
         )
         c5 = matching[0] if len(matching) == 1 else None
-        receipt = (
-            None
-            if gate is None
-            else _read_receipt(
-                bindings, product, receipt_fingerprint=gate.receipt_fingerprint
-            )
-        )
-        matching_orphans = (
-            ()
-            if receipt is None
-            else tuple(
-                (
-                    item
-                    for item in orphans
-                    if item.runtime_id == receipt.receipt.policy.product_runtime_id
-                )
-            )
-        )
+        orphan = _orphan_for_receipt(orphans, receipt)
         with product.pinned_state_root_gc_read() as root_fd:
-            bindings.history.payload()._require_private_visible_root(
+            bindings.history.payload._require_private_visible_root(
                 product.state_root, root_fd
             )
             state_names = tuple(os.listdir(root_fd))
-            unrecognized = tuple(
-                sorted(
-                    (
-                        name
-                        for name in state_names
-                        if name.casefold().startswith(("worker-", ".worker-"))
-                        and (not bindings.history.known_state_name(name))
-                    )
-                )
-            )
-            prior_repair = _registered_journal(bindings).read(root_fd, attempt_id)
+            unrecognized = tuple(sorted(filter(unrecognized_worker_state_name, state_names)))
+            prior_repair = bindings.history.registered.read(root_fd, attempt_id)
             plan = (
                 prior_repair.plan
                 if prior_repair is not None
-                else bindings.history.payload()._verify_debt(root_fd, attempt_id)
-                if bindings.history.payload()._stage_exists(root_fd, attempt_id)
+                else bindings.history.payload._verify_debt(root_fd, attempt_id)
+                if bindings.history.payload._stage_exists(root_fd, attempt_id)
                 else None
             )
         fence = product.epoch_runtime.cutover_result.fence
@@ -664,7 +746,7 @@ def review_registered_orphan(
             raise bindings.recovery_error(
                 f"{bindings.history.product_id}_worker_registered_fence_unavailable"
             )
-        evidence = bindings.cleanup_type(product)
+        evidence = CleanupEvidenceAuthority(product, bindings)
         product.assert_root_gc_authority_current()
         review = bindings.registered_review(
             attempt_id=attempt_id,
@@ -672,7 +754,7 @@ def review_registered_orphan(
             activation_attempt=c5,
             supervisor_attempt=supervisor,
             receipt_record=receipt,
-            orphan_lease=matching_orphans[0] if len(matching_orphans) == 1 else None,
+            orphan_lease=orphan,
             payload_plan=plan,
             host_identity=evidence.host_identity,
             current_boot_identity=evidence.boot_identity,
@@ -689,7 +771,7 @@ def review_registered_orphan(
         )
     )
     return cast(
-        RegisteredReview,
+        RegisteredOrphanReviewMethods,
         replace(
             cast("DataclassInstance", review),
             repaired_orphan_lease=None if repaired is None else repaired[1],
@@ -702,7 +784,7 @@ def repair_registered_orphan(
     bindings: RecoveryBindings[HistoryT],
     product: PosixLocalWheelProductSessionOwner,
     *,
-    expected_review: RegisteredReview,
+    expected_review: RegisteredOrphanReviewMethods,
 ) -> PackageEpochRuntimeLeaseV1:
     """Repair only the dead runtime lease; payload and C5 remain separate."""
     if type(expected_review) is not bindings.registered_review:
@@ -741,8 +823,8 @@ def recover_registered_no_effect(
 
 
 def _expected_intent(
-    bindings: RecoveryBindings[HistoryT], review: RegisteredReview
-) -> RegisteredIntent:
+    bindings: RecoveryBindings[HistoryT], review: RegisteredOrphanReviewMethods
+) -> RegisteredPayloadRepairIntentMethods:
     if (
         not review.payload_repair_candidate
         or review.payload_plan is None
@@ -751,11 +833,14 @@ def _expected_intent(
         or (review.activation_attempt is None)
         or (review.repaired_orphan_lease is None)
     ):
-        raise bindings.payload_error(
+        raise bindings.history.registered.error_type(
             f"{bindings.history.product_id}_worker_registered_payload_repair_unproven"
         )
     c5 = review.activation_attempt
-    return bindings.intent(
+    create_intent: Callable[..., RegisteredPayloadRepairIntentMethods] = (
+        bindings.history.registered_intent_type
+    )
+    return create_intent(
         plan=review.payload_plan,
         gate_record_digest=review.gate_record.record_digest,
         receipt_record_digest=review.receipt_record.record_digest,
@@ -772,45 +857,26 @@ def read_registered_intent(
     product: PosixLocalWheelProductSessionOwner,
     *,
     attempt_id: str,
-) -> RegisteredIntent | None:
+) -> RegisteredPayloadRepairIntentMethods | None:
     """Read the durable record, including during a partial stage deletion."""
     with product.gc_gate.guard():
         product.assert_root_gc_authority_current()
         with product.pinned_state_root_gc_read() as root_fd:
-            bindings.history.payload()._require_private_visible_root(
+            bindings.history.payload._require_private_visible_root(
                 product.state_root, root_fd
             )
-            return _registered_journal(bindings).read(root_fd, attempt_id)
+            return bindings.history.registered.read(root_fd, attempt_id)
 
 
 def _require_same_registered_evidence(
     bindings: RecoveryBindings[HistoryT],
     product: PosixLocalWheelProductSessionOwner,
-    review: RegisteredReview,
+    review: RegisteredOrphanReviewMethods,
 ) -> None:
-    gate = bindings.history.gates(product).current(review.attempt_id)
-    supervisor = bindings.history.supervisor(product).status(review.attempt_id)
-    journal = _activation_journal(
-        bindings,
-        product.state_root / "worker-activation-state.jsonl",
-        scope_id=product.policy.project_scope_id,
-        store_id=product.epoch_runtime.registry.store_id,
+    gate, supervisor, matching, receipt = _read_registered_history(
+        bindings, product, review.attempt_id
     )
-    matching = tuple(
-        (
-            item
-            for item in journal.retained_attempts_read_only()
-            if item.attempt_id == review.attempt_id
-        )
-    )
-    receipt = (
-        None
-        if gate is None
-        else _read_receipt(
-            bindings, product, receipt_fingerprint=gate.receipt_fingerprint
-        )
-    )
-    evidence = bindings.cleanup_type(product)
+    evidence = CleanupEvidenceAuthority(product, bindings)
     if (
         gate != review.gate_record
         or supervisor is not None
@@ -820,7 +886,7 @@ def _require_same_registered_evidence(
         or (evidence.host_identity != review.host_identity)
         or (evidence.boot_identity != review.current_boot_identity)
     ):
-        raise bindings.payload_error(
+        raise bindings.history.registered.error_type(
             f"{bindings.history.product_id}_worker_registered_payload_repair_stale"
         )
 
@@ -829,85 +895,76 @@ def repair_registered_payload(
     bindings: RecoveryBindings[HistoryT],
     product: PosixLocalWheelProductSessionOwner,
     *,
-    expected_review: RegisteredReview,
-) -> RegisteredIntent:
+    expected_review: RegisteredOrphanReviewMethods,
+) -> RegisteredPayloadRepairIntentMethods:
     """Publish exact intent, then remove only the verified original stage."""
     if type(expected_review) is not bindings.registered_review:
         raise TypeError("Registered Worker payload review must be exact")
     intent = _expected_intent(bindings, expected_review)
+    journal = bindings.history.registered
     registry = product.epoch_runtime.registry
     with registry.exclusive_runtime_quiescence(store_id=registry.store_id) as quiet:
         if (
             quiet.active_runtime_lease_ids
             or quiet.owner_revision != expected_review.repaired_owner_revision
         ):
-            raise bindings.payload_error(
+            raise journal.error_type(
                 f"{bindings.history.product_id}_worker_registered_payload_runtime_changed"
             )
         product.assert_root_gc_authority_current()
         with product.gc_gate.guard(require_write=True):
             _require_same_registered_evidence(bindings, product, expected_review)
             with product.pinned_state_root_gc_read() as root_fd:
-                bindings.history.payload()._require_private_visible_root(
+                bindings.history.payload._require_private_visible_root(
                     product.state_root, root_fd
                 )
-                if any(
-                    (
-                        name.casefold().startswith(("worker-", ".worker-"))
-                        and (not bindings.history.known_state_name(name))
-                        for name in os.listdir(root_fd)
-                    )
-                ):
-                    raise bindings.payload_error(
+                if any(unrecognized_worker_state_name(name) for name in os.listdir(root_fd)):
+                    raise journal.error_type(
                         f"{bindings.history.product_id}_worker_registered_payload_inventory_changed"
                     )
-                prior = _registered_journal(bindings).read(root_fd, intent.attempt_id)
+                prior = journal.read(root_fd, intent.attempt_id)
                 if prior is not None and prior != intent:
-                    raise bindings.payload_error(
+                    raise journal.error_type(
                         f"{bindings.history.product_id}_worker_registered_payload_repair_stale"
                     )
-                if not bindings.history.payload()._stage_exists(
+                if not bindings.history.payload._stage_exists(
                     root_fd, intent.attempt_id
                 ):
                     if prior is None:
-                        raise bindings.payload_error(
+                        raise journal.error_type(
                             f"{bindings.history.product_id}_worker_registered_payload_stage_absent"
                         )
-                    _registered_journal(bindings).settle(
-                        root_fd, intent.attempt_id, intent
-                    )
+                    journal.settle(root_fd, intent.attempt_id, intent)
                     return intent
                 if (
                     prior is None
-                    and bindings.history.payload()._verify_debt(
+                    and bindings.history.payload._verify_debt(
                         root_fd, intent.attempt_id
                     )
                     != intent.plan
                 ):
-                    raise bindings.payload_error(
+                    raise journal.error_type(
                         f"{bindings.history.product_id}_worker_registered_payload_plan_stale"
                     )
                 stage_name = f"worker-payload-{intent.attempt_id}"
                 stage_fd = os.open(stage_name, _DIR_FLAGS, dir_fd=root_fd)
                 try:
-                    bindings.history.payload()._verify_complete_repair_remainder(
+                    bindings.history.payload._verify_complete_repair_remainder(
                         root_fd, stage_fd, stage_name, intent.plan
                     )
-                    _registered_journal(bindings).publish(
-                        root_fd, intent.attempt_id, intent
-                    )
+                    journal.publish(root_fd, intent.attempt_id, intent)
                     _require_same_registered_evidence(
                         bindings, product, expected_review
                     )
-                    bindings.history.payload()._verify_complete_repair_remainder(
+                    bindings.history.payload._verify_complete_repair_remainder(
                         root_fd, stage_fd, stage_name, intent.plan
                     )
                     if prior is None:
-                        bindings.history.payload()._remove_verified_stage(
+                        bindings.history.payload._remove_verified_stage(
                             root_fd, stage_fd, stage_name, intent.plan
                         )
                     else:
-                        bindings.history.payload()._remove_partial_stage(
+                        bindings.history.payload._remove_partial_stage(
                             root_fd, stage_fd, stage_name, intent.plan.entrypoint
                         )
                 finally:
@@ -920,7 +977,7 @@ def _require_registered_witness(
     bindings: RecoveryBindings[HistoryT],
     product: PosixLocalWheelProductSessionOwner,
     *,
-    review: RegisteredReview,
+    review: RegisteredOrphanReviewMethods,
     witness: HistoryT,
 ) -> None:
     """Accept the one expected transient unbound-gate shape and no other debt."""
@@ -976,7 +1033,7 @@ def _require_registered_witness(
                     if name.endswith(f"-{review.attempt_id}.json")
                 )
             )
-            != (f"worker-registered-repair-{review.attempt_id}.json",)
+            != (f"{REGISTERED_REPAIR_PREFIX}{review.attempt_id}.json",)
         )
     ):
         raise bindings.registered_c5_error(
@@ -993,9 +1050,9 @@ def _require_registered_witness(
             f"{bindings.history.product_id}_worker_registered_c5_backup_unverified"
         )
     with product.pinned_state_root_gc_read() as root_fd:
-        if bindings.history.payload()._stage_exists(
+        if bindings.history.payload._stage_exists(
             root_fd, review.attempt_id
-        ) or _registered_journal(bindings).read(
+        ) or bindings.history.registered.read(
             root_fd, review.attempt_id
         ) != _expected_intent(bindings, review):
             raise bindings.registered_c5_error(
@@ -1004,19 +1061,24 @@ def _require_registered_witness(
 
 
 @contextmanager
-def _registered_c5_write_guard(
+def _c5_write_guard(
     bindings: RecoveryBindings[HistoryT],
     product: PosixLocalWheelProductSessionOwner,
     registry: PackageEpochRuntimeLeaseRegistry,
-    review: RegisteredReview,
+    *,
+    registered_review: RegisteredOrphanReviewMethods | None = None,
 ) -> Iterator[PackageEpochRuntimeQuiescenceV1]:
     with registry.exclusive_runtime_quiescence(store_id=registry.store_id) as quiet:
-        if (
-            quiet.active_runtime_lease_ids
-            or quiet.owner_revision != review.repaired_owner_revision
+        if quiet.active_runtime_lease_ids or (
+            registered_review is not None
+            and quiet.owner_revision != registered_review.repaired_owner_revision
         ):
-            raise bindings.registered_c5_error(
-                f"{bindings.history.product_id}_worker_registered_c5_runtime_changed"
+            if registered_review is not None:
+                raise bindings.registered_c5_error(
+                    f"{bindings.history.product_id}_worker_registered_c5_runtime_changed"
+                )
+            raise bindings.crash_c5_error(
+                f"{bindings.history.product_id}_worker_crash_c5_runtime_active"
             )
         with product.gc_gate.guard(require_write=True):
             product.assert_root_gc_authority_current()
@@ -1027,7 +1089,7 @@ def _registered_c5_write_guard(
 def _reopen_settled_registered_c5(
     bindings: RecoveryBindings[HistoryT],
     product: PosixLocalWheelProductSessionOwner,
-    review: RegisteredReview,
+    review: RegisteredOrphanReviewMethods,
 ) -> _RetainedAttemptFields:
     c5 = review.activation_attempt
     gate = review.gate_record
@@ -1057,13 +1119,13 @@ def _reopen_settled_registered_c5(
         raise bindings.registered_c5_error(
             f"{bindings.history.product_id}_worker_registered_c5_recovery_incomplete"
         )
-    with _registered_c5_write_guard(bindings, product, registry, review):
+    with _c5_write_guard(bindings, product, registry, registered_review=review):
         with product.pinned_state_root_gc_read() as root_fd:
-            intent = _registered_journal(bindings).read(root_fd, review.attempt_id)
+            intent = bindings.history.registered.read(root_fd, review.attempt_id)
             names = tuple(os.listdir(root_fd))
             if (
                 intent is None
-                or bindings.history.payload()._stage_exists(
+                or bindings.history.payload._stage_exists(
                     root_fd, review.attempt_id
                 )
                 or (
@@ -1082,19 +1144,8 @@ def _reopen_settled_registered_c5(
                     f"{bindings.history.product_id}_worker_registered_c5_settlement_unverified"
                 )
         require_settled_history(bindings.history, product, observed_names=names)
-        journal = _activation_journal(
-            bindings,
-            product.state_root / "worker-activation-state.jsonl",
-            scope_id=product.policy.project_scope_id,
-            store_id=registry.store_id,
-        )
-        if tuple(
-            (
-                item
-                for item in journal.retained_attempts_read_only()
-                if item.attempt_id == review.attempt_id
-            )
-        ) != (c5,):
+        journal = bindings.history.open_activation_journal(product, store_id=registry.store_id)
+        if _retained_activation_attempts_for(journal, review.attempt_id) != (c5,):
             raise bindings.registered_c5_error(
                 f"{bindings.history.product_id}_worker_registered_c5_settlement_changed"
             )
@@ -1127,8 +1178,8 @@ def settle_registered_c5(
             f"{bindings.history.product_id}_worker_registered_c5_recovery_incomplete"
         )
     registry = product.epoch_runtime.registry
-    with _registered_c5_write_guard(bindings, product, registry, review) as quiet:
-        evidence = bindings.registered_cleanup_type(
+    with _c5_write_guard(bindings, product, registry, registered_review=review) as quiet:
+        evidence = bindings.bind_evidence_type(RegisteredCleanupEvidenceAuthority)(
             product,
             bindings=bindings,
             review=review,
@@ -1139,25 +1190,12 @@ def settle_registered_c5(
         _require_registered_witness(
             bindings, product, review=review, witness=witness
         )
-        journal = _activation_journal(
-            bindings,
-            product.state_root / "worker-activation-state.jsonl",
-            scope_id=product.policy.project_scope_id,
-            store_id=registry.store_id,
-        )
-        state = journal.load()
-        attempts = None if state is None else state.get("attempts")
-        if not isinstance(attempts, Mapping):
+        journal = bindings.history.open_activation_journal(product, store_id=registry.store_id)
+        exact = _activation_documents_for(journal, attempt_id)
+        if exact is None:
             raise bindings.registered_c5_error(
                 f"{bindings.history.product_id}_worker_registered_c5_state_unavailable"
             )
-        exact = tuple(
-            (
-                item
-                for item in attempts.values()
-                if isinstance(item, Mapping) and item.get("attemptId") == attempt_id
-            )
-        )
         if (
             len(exact) != 1
             or exact[0].get("phase") != "registered"
@@ -1170,13 +1208,7 @@ def settle_registered_c5(
             raise bindings.registered_c5_error(
                 f"{bindings.history.product_id}_worker_registered_c5_attempt_changed"
             )
-        coordinator = ProductWorkerActivationCoordinator(
-            authority=ClosedLinuxCrashRecoveryAuthority(product),
-            evidence_authority=evidence,
-            trusted_evidence_authority_id=evidence.authority_id,
-            trusted_evidence_authority_fingerprint=evidence.authority_fingerprint,
-            state_store=bindings.state_store_type(product),
-        )
+        coordinator = bindings.activation_coordinator(product, evidence)
         receipt = review.receipt_record.receipt
         coordinator.recover_registered_no_effect(
             receipt=receipt,
@@ -1185,13 +1217,7 @@ def settle_registered_c5(
             current_boot_identity=evidence.boot_identity,
             witness=witness,
         )
-        retained = tuple(
-            (
-                item
-                for item in journal.retained_attempts_read_only()
-                if item.attempt_id == attempt_id
-            )
-        )
+        retained = _retained_activation_attempts_for(journal, attempt_id)
         if (
             len(retained) != 1
             or retained[0].phase != "settled"
@@ -1219,22 +1245,14 @@ def settle_crash_c5(
             f"{bindings.history.product_id}_worker_crash_c5_product_unsupported"
         )
     registry = product.epoch_runtime.registry
-    with registry.exclusive_runtime_quiescence(store_id=registry.store_id) as quiet:
-        if quiet.active_runtime_lease_ids:
-            raise bindings.crash_c5_error(
-                f"{bindings.history.product_id}_worker_crash_c5_runtime_active"
-            )
-        with product.gc_gate.guard(require_write=True):
-            product.assert_root_gc_authority_current()
-            result = _settle_crash_c5_under_guard(
-                bindings,
-                product,
-                attempt_id=attempt_id,
-                active_runtime_lease_ids=quiet.active_runtime_lease_ids,
-                gc_snapshot=product.gc_gate.snapshot(),
-            )
-            product.assert_root_gc_authority_current()
-            return result
+    with _c5_write_guard(bindings, product, registry) as quiet:
+        return _settle_crash_c5_under_guard(
+            bindings,
+            product,
+            attempt_id=attempt_id,
+            active_runtime_lease_ids=quiet.active_runtime_lease_ids,
+            gc_snapshot=product.gc_gate.snapshot(),
+        )
 
 
 def _settle_crash_c5_under_guard(
@@ -1261,8 +1279,8 @@ def _settle_crash_c5_under_guard(
         raise bindings.crash_c5_error(
             f"{bindings.history.product_id}_worker_crash_c5_recovery_incomplete"
         )
-    record = _read_receipt(
-        bindings, product, receipt_fingerprint=gate.receipt_fingerprint
+    record = _read_history_receipt(
+        bindings.history, product, receipt_fingerprint=gate.receipt_fingerprint
     )
     if (
         record is None
@@ -1275,11 +1293,11 @@ def _settle_crash_c5_under_guard(
             f"{bindings.history.product_id}_worker_crash_c5_receipt_changed"
         )
     with product.pinned_state_root_gc_read() as root_fd:
-        if bindings.history.payload()._stage_exists(root_fd, attempt_id):
+        if bindings.history.payload._stage_exists(root_fd, attempt_id):
             raise bindings.crash_c5_error(
                 f"{bindings.history.product_id}_worker_crash_c5_payload_live"
             )
-        completed = bindings.history.payload().complete.read(root_fd, attempt_id)
+        completed = bindings.history.payload.complete.read(root_fd, attempt_id)
     if (
         completed is None
         or completed[0].receipt_fingerprint != record.receipt.fingerprint
@@ -1289,36 +1307,24 @@ def _settle_crash_c5_under_guard(
         raise bindings.crash_c5_error(
             f"{bindings.history.product_id}_worker_crash_c5_payload_unproven"
         )
-    journal = _activation_journal(
-        bindings,
-        product.state_root / "worker-activation-state.jsonl",
-        scope_id=product.policy.project_scope_id,
-        store_id=product.epoch_runtime.registry.store_id,
+    journal = bindings.history.open_activation_journal(
+        product, store_id=product.epoch_runtime.registry.store_id
     )
-    retained = tuple(
-        (
-            item
-            for item in journal.retained_attempts_read_only()
-            if item.attempt_id == attempt_id
-        )
-    )
+    retained = _retained_activation_attempts_for(journal, attempt_id)
     if len(retained) != 1:
         raise bindings.crash_c5_error(
             f"{bindings.history.product_id}_worker_crash_c5_attempt_unavailable"
         )
     [c5] = retained
     receipt = record.receipt
-    evidence = bindings.under_guard_type(
+    evidence = bindings.bind_evidence_type(UnderGuardCleanupEvidenceAuthority)(
         product,
         bindings=bindings,
         active_runtime_lease_ids=active_runtime_lease_ids,
         gc_snapshot=gc_snapshot,
     )
     if (
-        c5.receipt_fingerprint != receipt.fingerprint
-        or c5.policy_fingerprint != receipt.policy.fingerprint
-        or c5.owner_generation != receipt.policy.owner_selection_generation
-        or (c5.cleanup_contract_version != 1)
+        not c5._matches_receipt(receipt, cleanup_contract_version=1)
         or (c5.host_identity != evidence.host_identity)
         or (c5.boot_identity != gate.identity.boot_id)
         or (
@@ -1334,19 +1340,11 @@ def _settle_crash_c5_under_guard(
         raise bindings.crash_c5_error(
             f"{bindings.history.product_id}_worker_crash_c5_attempt_changed"
         )
-    state = journal.load()
-    attempts = None if state is None else state.get("attempts")
-    if not isinstance(attempts, Mapping):
+    exact = _activation_documents_for(journal, attempt_id)
+    if exact is None:
         raise bindings.crash_c5_error(
             f"{bindings.history.product_id}_worker_crash_c5_state_unavailable"
         )
-    exact = tuple(
-        (
-            item
-            for item in attempts.values()
-            if isinstance(item, Mapping) and item.get("attemptId") == attempt_id
-        )
-    )
     if (
         len(exact) != 1
         or exact[0].get("evidenceAuthorityId") != evidence.authority_id
@@ -1363,13 +1361,7 @@ def _settle_crash_c5_under_guard(
                 f"{bindings.history.product_id}_worker_crash_c5_settlement_unverified"
             )
         return c5
-    coordinator = ProductWorkerActivationCoordinator(
-        authority=ClosedLinuxCrashRecoveryAuthority(product),
-        evidence_authority=evidence,
-        trusted_evidence_authority_id=evidence.authority_id,
-        trusted_evidence_authority_fingerprint=evidence.authority_fingerprint,
-        state_store=bindings.state_store_type(product),
-    )
+    coordinator = bindings.activation_coordinator(product, evidence)
     generation = receipt.policy.owner_selection_generation
     coordinator.retire_exact(
         receipt=receipt, attempt_id=attempt_id, owner_generation=generation
@@ -1412,11 +1404,7 @@ def _settle_crash_c5_under_guard(
             ),
             witness=witness,
         )
-    [settled] = (
-        item
-        for item in journal.retained_attempts_read_only()
-        if item.attempt_id == attempt_id
-    )
+    [settled] = _retained_activation_attempts_for(journal, attempt_id)
     if settled.phase != "settled":
         raise bindings.crash_c5_error(
             f"{bindings.history.product_id}_worker_crash_c5_settlement_unverified"
@@ -1442,30 +1430,22 @@ _NativeT = TypeVar("_NativeT", bound=ProductWorkerNativeLaunchMaterialFacts)
 
 
 @dataclass(frozen=True, slots=True)
-class PosixProductWorkerPayloadCustody(
+class PosixProductWorkerPayloadRecovery(
     Generic[
         _PayloadPlanT,
         _EmptyPlanT,
         _UnmarkedReviewT,
         _PayloadReviewT,
-        _PosixLeaseT,
-        _PosixPendingT,
     ]
 ):
-    """Fixed complete Product operations over original payload/storage owners."""
-
-    _entry_receipt_owner_type = cast(type[object] | None, None)
-    _entry_label = "Worker"
+    """Review and settle durable payload debt under the offline Product guard."""
 
     storage: PayloadStorage
     supervisor: Callable[[PosixLocalWheelProductSessionOwner], WorkerSupervisorJournal]
     recovery_type: Callable[..., _PayloadReviewT]
-    lease_type: Callable[..., _PosixLeaseT]
-    pending_type: type[_PosixPendingT]
-    receipt_error_type: type[Exception]
     error_prefix: str
-    stale_message: str
     product_required_message: str
+    _entry_label: str = "Worker"
 
     def review_complete(
         self, product: PosixLocalWheelProductSessionOwner, *, attempt_id: str
@@ -1488,127 +1468,6 @@ class PosixProductWorkerPayloadCustody(
             return self.recovery_type(
                 plan=cast("_PayloadPlanT", plan), attempt_record=record
             )
-
-    @contextmanager
-    def materialize(
-        self,
-        *,
-        receipt_owner: _PosixWorkerProductReceiptAuthority[
-            _ReceiptT, _SelectedT, _NativeT
-        ],
-        receipt: ProductWorkerActivationReceiptV1,
-        attempt_id: str,
-    ) -> Iterator[_PosixLeaseT]:
-        """Copy a current Product selection into one private, exact attempt root."""
-        if self._entry_receipt_owner_type is not None:
-            if not isinstance(receipt_owner, self._entry_receipt_owner_type):
-                raise TypeError(
-                    f"{self._entry_label} Product receipt owner is required"
-                )
-            if (
-                not isinstance(attempt_id, str)
-                or _ATTEMPT.fullmatch(attempt_id) is None
-            ):
-                raise ValueError(f"{self._entry_label} attempt identity is invalid")
-        product = receipt_owner.product_owner
-        state_root = product.state_root
-        with materialize_selected_payload(
-            self.storage,
-            root=state_root,
-            authority=receipt_owner,
-            receipt=receipt,
-            attempt_id=attempt_id,
-            guard=lambda write: (
-                product.gc_gate.guard(require_write=True)
-                if write
-                else product.gc_gate.guard()
-            ),
-            assert_current=lambda: product.assert_root_gc_authority_current(),
-            supervisor=lambda: self.supervisor(product),
-            lease_factory=self.lease_type,
-            error_prefix=self.error_prefix,
-        ) as lease:
-            yield lease
-
-    def plan(
-        self,
-        *,
-        receipt_owner: _PosixWorkerProductReceiptAuthority[
-            _ReceiptT, _SelectedT, _NativeT
-        ],
-        receipt: ProductWorkerActivationReceiptV1,
-        attempt_id: str,
-    ) -> _PosixPendingT:
-        """Read current Product authority without creating a payload or Worker."""
-        if self._entry_receipt_owner_type is not None and (
-            not isinstance(receipt_owner, self._entry_receipt_owner_type)
-            or not isinstance(receipt, ProductWorkerActivationReceiptV1)
-            or type(attempt_id) is not str
-            or _ATTEMPT.fullmatch(attempt_id) is None
-        ):
-            raise TypeError(
-                f"{self._entry_label} pending launch requires Product evidence"
-            )
-        product = receipt_owner.product_owner
-        return plan_selected_payload_launch(
-            self.storage,
-            authority=receipt_owner,
-            receipt=receipt,
-            attempt_id=attempt_id,
-            guard=lambda write: (
-                product.gc_gate.guard(require_write=True)
-                if write
-                else product.gc_gate.guard()
-            ),
-            assert_current=lambda: product.assert_root_gc_authority_current(),
-            supervisor=lambda: self.supervisor(product),
-            pending_factory=cast(Callable[..., _PosixPendingT], self.pending_type),
-            error_prefix=self.error_prefix,
-        )
-
-    def bind(
-        self,
-        *,
-        receipt_owner: _PosixWorkerProductReceiptAuthority[
-            _ReceiptT, _SelectedT, _NativeT
-        ],
-        receipt: ProductWorkerActivationReceiptV1,
-        payload_lease: _PosixLeaseT,
-        supervisor_epoch: int,
-        pending_launch: _PosixPendingT | None = None,
-    ) -> ManagedWorkerLaunchRequestV1:
-        """Bind the Product receipt and live payload copy to one supervised attempt."""
-        if self._entry_receipt_owner_type is not None and (
-            not isinstance(receipt_owner, self._entry_receipt_owner_type)
-            or not isinstance(receipt, ProductWorkerActivationReceiptV1)
-            or not isinstance(payload_lease, cast(type[_PosixLeaseT], self.lease_type))
-        ):
-            raise self.storage.error_type(self.error_prefix + "_binding_mismatch")
-        if (
-            payload_lease.receipt_fingerprint != receipt.fingerprint
-            or payload_lease.runtime.package_root
-            != receipt_owner.product_owner.state_root
-            / f"worker-payload-{payload_lease.attempt_id}"
-        ):
-            raise self.storage.error_type(self.error_prefix + "_binding_mismatch")
-        return bind_selected_payload_request(
-            self.storage,
-            authority=receipt_owner,
-            receipt=receipt,
-            payload_lease=payload_lease,
-            supervisor_epoch=supervisor_epoch,
-            pending_launch=pending_launch,
-            pending_type=self.pending_type,
-            guard=lambda write: (
-                receipt_owner.product_owner.gc_gate.guard(require_write=True)
-                if write
-                else receipt_owner.product_owner.gc_gate.guard()
-            ),
-            supervisor=lambda: self.supervisor(receipt_owner.product_owner),
-            receipt_error_type=self.receipt_error_type,
-            stale_message=self.stale_message,
-            error_prefix=self.error_prefix,
-        )
 
     def preview_complete(
         self, product: PosixLocalWheelProductSessionOwner, *, attempt_id: str
@@ -1656,7 +1515,7 @@ class PosixProductWorkerPayloadCustody(
         expected_review: _UnmarkedReviewT,
     ) -> _UnmarkedReviewT:
         """Remove an exact pre-marker stage under offline, unclaimed authority."""
-        if self._entry_receipt_owner_type is not None and not isinstance(
+        if not isinstance(
             expected_review,
             cast(type[_UnmarkedReviewT], self.storage.values.review_type),
         ):
@@ -1734,7 +1593,7 @@ class PosixProductWorkerPayloadCustody(
         expected_plan: _PayloadPlanT,
     ) -> _PayloadPlanT:
         """Delete an exact stage only after its Supervisor recorded process exit."""
-        if self._entry_receipt_owner_type is not None and not isinstance(
+        if not isinstance(
             expected_plan, cast(type[_PayloadPlanT], self.storage.values.plan_type)
         ):
             raise TypeError(f"{self._entry_label} payload debt plan is required")
@@ -1781,7 +1640,7 @@ class PosixProductWorkerPayloadCustody(
         self, product: PosixLocalWheelProductSessionOwner, *, expected_plan: _EmptyPlanT
     ) -> _EmptyPlanT:
         """Remove an exact empty stage only when Supervisor never claimed it."""
-        if self._entry_receipt_owner_type is not None and not isinstance(
+        if not isinstance(
             expected_plan, cast(type[_EmptyPlanT], self.storage.values.empty_type)
         ):
             raise TypeError(f"{self._entry_label} empty payload debt plan is required")
@@ -1840,16 +1699,12 @@ class PosixProductWorkerPayloadCustody(
     ) -> Iterator[None]:
         if not isinstance(product, PosixLocalWheelProductSessionOwner):
             raise TypeError(self.product_required_message)
-        registry = product.epoch_runtime.registry
-        with registry.exclusive_runtime_quiescence(
-            store_id=registry.store_id
-        ) as quiescence:
-            if quiescence.active_runtime_lease_ids:
-                raise self.storage.error_type(self.error_prefix + "_runtime_active")
-            product.assert_root_gc_authority_current()
-            with product.gc_gate.guard(require_write=require_write):
-                yield
-            product.assert_root_gc_authority_current()
+        with hold_offline_product_gc_guard(
+            product,
+            active_error=lambda: self.storage.error_type(self.error_prefix + "_runtime_active"),
+            require_write=require_write,
+        ):
+            yield
 
     def _under_payload_root(
         self,
@@ -1868,8 +1723,135 @@ class PosixProductWorkerPayloadCustody(
             return operation(self.storage, root_fd, **arguments)
 
 
+_GatedReviewT = TypeVar("_GatedReviewT", bound=GatedRecoveryReviewMethods)
 _GatedOrphanT = TypeVar("_GatedOrphanT", bound=OrphanGatedRecoveryReviewMethods)
 
+
+@dataclass(frozen=True, slots=True)
+class PosixProductWorkerPayloadCustody(Generic[_PosixLeaseT, _PosixPendingT]):
+    """Prepare one selected live launch against the original payload owner."""
+
+    recovery: PosixProductWorkerPayloadRecovery
+    lease_type: Callable[..., _PosixLeaseT]
+    pending_type: type[_PosixPendingT]
+    receipt_error_type: type[Exception]
+    stale_message: str
+    _entry_receipt_owner_type: type[object]
+
+    @contextmanager
+    def materialize(
+        self,
+        *,
+        receipt_owner: _PosixWorkerProductReceiptAuthority[
+            _ReceiptT, _SelectedT, _NativeT
+        ],
+        receipt: ProductWorkerActivationReceiptV1,
+        attempt_id: str,
+    ) -> Iterator[_PosixLeaseT]:
+        """Copy a current Product selection into one private, exact attempt root."""
+        if not isinstance(receipt_owner, self._entry_receipt_owner_type):
+            raise TypeError(f"{self.recovery._entry_label} Product receipt owner is required")
+        if not isinstance(attempt_id, str) or _ATTEMPT.fullmatch(attempt_id) is None:
+            raise ValueError(f"{self.recovery._entry_label} attempt identity is invalid")
+        product = receipt_owner.product_owner
+        state_root = product.state_root
+        with materialize_selected_payload(
+            self.recovery.storage,
+            root=state_root,
+            authority=receipt_owner,
+            receipt=receipt,
+            attempt_id=attempt_id,
+            guard=lambda write: (
+                product.gc_gate.guard(require_write=True)
+                if write
+                else product.gc_gate.guard()
+            ),
+            assert_current=lambda: product.assert_root_gc_authority_current(),
+            supervisor=lambda: self.recovery.supervisor(product),
+            lease_factory=self.lease_type,
+            error_prefix=self.recovery.error_prefix,
+        ) as lease:
+            yield lease
+
+    def plan(
+        self,
+        *,
+        receipt_owner: _PosixWorkerProductReceiptAuthority[
+            _ReceiptT, _SelectedT, _NativeT
+        ],
+        receipt: ProductWorkerActivationReceiptV1,
+        attempt_id: str,
+    ) -> _PosixPendingT:
+        """Read current Product authority without creating a payload or Worker."""
+        if (
+            not isinstance(receipt_owner, self._entry_receipt_owner_type)
+            or not isinstance(receipt, ProductWorkerActivationReceiptV1)
+            or type(attempt_id) is not str
+            or _ATTEMPT.fullmatch(attempt_id) is None
+        ):
+            raise TypeError(
+                f"{self.recovery._entry_label} pending launch requires Product evidence"
+            )
+        product = receipt_owner.product_owner
+        return plan_selected_payload_launch(
+            self.recovery.storage,
+            authority=receipt_owner,
+            receipt=receipt,
+            attempt_id=attempt_id,
+            guard=lambda write: (
+                product.gc_gate.guard(require_write=True)
+                if write
+                else product.gc_gate.guard()
+            ),
+            assert_current=lambda: product.assert_root_gc_authority_current(),
+            supervisor=lambda: self.recovery.supervisor(product),
+            pending_factory=cast(Callable[..., _PosixPendingT], self.pending_type),
+            error_prefix=self.recovery.error_prefix,
+        )
+
+    def bind(
+        self,
+        *,
+        receipt_owner: _PosixWorkerProductReceiptAuthority[
+            _ReceiptT, _SelectedT, _NativeT
+        ],
+        receipt: ProductWorkerActivationReceiptV1,
+        payload_lease: _PosixLeaseT,
+        supervisor_epoch: int,
+        pending_launch: _PosixPendingT | None = None,
+    ) -> ManagedWorkerLaunchRequestV1:
+        """Bind the Product receipt and live payload copy to one supervised attempt."""
+        if (
+            not isinstance(receipt_owner, self._entry_receipt_owner_type)
+            or not isinstance(receipt, ProductWorkerActivationReceiptV1)
+            or not isinstance(payload_lease, cast(type[_PosixLeaseT], self.lease_type))
+        ):
+            raise self.recovery.storage.error_type(self.recovery.error_prefix + "_binding_mismatch")
+        if (
+            payload_lease.receipt_fingerprint != receipt.fingerprint
+            or payload_lease.runtime.package_root
+            != receipt_owner.product_owner.state_root
+            / f"worker-payload-{payload_lease.attempt_id}"
+        ):
+            raise self.recovery.storage.error_type(self.recovery.error_prefix + "_binding_mismatch")
+        return bind_selected_payload_request(
+            self.recovery.storage,
+            authority=receipt_owner,
+            receipt=receipt,
+            payload_lease=payload_lease,
+            supervisor_epoch=supervisor_epoch,
+            pending_launch=pending_launch,
+            pending_type=self.pending_type,
+            guard=lambda write: (
+                receipt_owner.product_owner.gc_gate.guard(require_write=True)
+                if write
+                else receipt_owner.product_owner.gc_gate.guard()
+            ),
+            supervisor=lambda: self.recovery.supervisor(receipt_owner.product_owner),
+            receipt_error_type=self.receipt_error_type,
+            stale_message=self.stale_message,
+            error_prefix=self.recovery.error_prefix,
+        )
 
 def read_gated_review_under_guard(
     history: Callable[[], HistoryProofBindings[HistoryT]],
@@ -1883,170 +1865,277 @@ def read_gated_review_under_guard(
     )
 
 
-def _read_gated_receipt(
-    history: Callable[[], HistoryProofBindings[HistoryT]],
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    receipt_fingerprint: str,
-    product_required_message: str,
-    receipt_invalid_message: str,
-) -> _ReceiptRecordMethods | None:
-    _require_receipt_lookup_input(
-        product,
-        receipt_fingerprint,
-        product_required_message=product_required_message,
-        receipt_invalid_message=receipt_invalid_message,
-    )
-    return history().receipts(product).find_retained_record(receipt_fingerprint)
+@dataclass(frozen=True, slots=True)
+class PosixWorkerGatedRecovery(Generic[HistoryT, _GatedReviewT, _GatedOrphanT]):
+    """Join the start gate, retained receipt, orphan lease and staged payload."""
 
+    history: Callable[[], HistoryProofBindings[HistoryT]]
+    custody: PosixProductWorkerPayloadRecovery
+    gated_review_type: type[_GatedReviewT]
+    orphan_type: type[_GatedOrphanT]
+    payload_plan_type: type[PayloadPlan]
+    error_type: type[RuntimeError]
+    error_prefix: str
+    abandoned_failure_code: str
+    receipt_invalid_message: str
 
-def review_gated_orphan_runtime(
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    attempt_id: str,
-    history: Callable[[], HistoryProofBindings[HistoryT]],
-    storage: PayloadStorage,
-    record_type: Callable[..., _GatedOrphanT],
-    product_required_message: str,
-    receipt_invalid_message: str,
-) -> _GatedOrphanT:
-    if not isinstance(product, PosixLocalWheelProductSessionOwner):
-        raise TypeError(product_required_message)
-    registry = product.epoch_runtime.registry
-    orphans = registry.review_orphans(store_id=registry.store_id)
-    with product.gc_gate.guard():
-        product.assert_root_gc_authority_current()
-        gated = read_gated_review_under_guard(history, product, attempt_id=attempt_id)
-        gate = gated.gate_record
-        receipt = (
-            None
-            if gate is None
-            else _read_gated_receipt(
-                history,
-                product,
-                receipt_fingerprint=gate.receipt_fingerprint,
-                product_required_message=product_required_message,
-                receipt_invalid_message=receipt_invalid_message,
-            )
+    def failure(self, code: str) -> RuntimeError:
+        return self.error_type(f"{self.error_prefix}_{code}")
+
+    def _read_review(
+        self, product: PosixLocalWheelProductSessionOwner, *, attempt_id: str
+    ) -> _GatedReviewT:
+        return cast(
+            _GatedReviewT,
+            read_gated_review_under_guard(self.history, product, attempt_id=attempt_id),
         )
-        matching = (
-            ()
-            if receipt is None
-            else tuple(
-                (
-                    lease
-                    for lease in orphans
-                    if lease.runtime_id == receipt.receipt.policy.product_runtime_id
+
+    def _read_receipt(
+        self, product: PosixLocalWheelProductSessionOwner, *, receipt_fingerprint: str
+    ) -> _ReceiptRecordMethods | None:
+        _require_receipt_lookup_input(
+            product,
+            receipt_fingerprint,
+            product_required_message=self.custody.product_required_message,
+            receipt_invalid_message=self.receipt_invalid_message,
+        )
+        return (
+            self.history().receipts(product).find_retained_record(receipt_fingerprint)
+        )
+
+    def review_orphan(
+        self, product: PosixLocalWheelProductSessionOwner, *, attempt_id: str
+    ) -> _GatedOrphanT:
+        """Join orphan facts without repairing the lease or settling the attempt."""
+        if not isinstance(product, PosixLocalWheelProductSessionOwner):
+            raise TypeError(self.custody.product_required_message)
+        registry = product.epoch_runtime.registry
+        orphans = registry.review_orphans(store_id=registry.store_id)
+        with product.gc_gate.guard():
+            product.assert_root_gc_authority_current()
+            gated = self._read_review(product, attempt_id=attempt_id)
+            gate = gated.gate_record
+            receipt = (
+                None
+                if gate is None
+                else self._read_receipt(
+                    product,
+                    receipt_fingerprint=gate.receipt_fingerprint,
                 )
             )
-        )
-        plan = None
-        if gate is not None:
-            with storage.open_root(lambda: product.state_root) as root_fd:
-                plan = storage._verify_debt(root_fd, gate.attempt_id)
-        fence = product.epoch_runtime.cutover_result.fence
-        assert fence is not None
-        return record_type(
-            gated_review=gated,
-            receipt_record=receipt,
-            orphan_lease=matching[0] if len(matching) == 1 else None,
-            payload_plan=plan,
-            current_runtime_epoch=fence.epoch,
-            current_store_root_identity=fence.fenced_root_identity,
-        )
+            orphan = _orphan_for_receipt(orphans, receipt)
+            plan = None
+            if gate is not None:
+                with self.custody.storage.open_root(
+                    lambda: product.state_root
+                ) as root_fd:
+                    plan = self.custody.storage._verify_debt(root_fd, gate.attempt_id)
+            fence = product.epoch_runtime.cutover_result.fence
+            assert fence is not None
+            make_review = cast("Callable[..., _GatedOrphanT]", self.orphan_type)
+            return make_review(
+                gated_review=gated,
+                receipt_record=receipt,
+                orphan_lease=orphan,
+                payload_plan=plan,
+                current_runtime_epoch=fence.epoch,
+                current_store_root_identity=fence.fenced_root_identity,
+            )
 
-
-def repair_gated_orphan_runtime(
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    expected_review: OrphanGatedRecoveryReviewMethods,
-    history: Callable[[], HistoryProofBindings[HistoryT]],
-    storage: PayloadStorage,
-    record_type: Callable[..., _GatedOrphanT],
-    product_required_message: str,
-    receipt_invalid_message: str,
-    error_type: type[RuntimeError],
-    error_prefix: str,
-) -> PackageEpochRuntimeLeaseV1:
-    current = review_gated_orphan_runtime(
-        product,
-        attempt_id=expected_review.gated_review.attempt_id,
-        history=history,
-        storage=storage,
-        record_type=record_type,
-        product_required_message=product_required_message,
-        receipt_invalid_message=receipt_invalid_message,
-    )
-    if current != expected_review:
-        raise error_type(error_prefix + "_orphan_runtime_review_stale")
-    if not current.repair_candidate or current.orphan_lease is None:
-        raise error_type(error_prefix + "_orphan_runtime_unproven")
-    product.epoch_runtime.registry.repair_orphan(current.orphan_lease.lease_id)
-    return current.orphan_lease
-
-
-def review_gated_recovery(
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    attempt_id: str,
-    history: Callable[[], HistoryProofBindings[HistoryT]],
-    custody: PosixProductWorkerPayloadCustody,
-) -> GatedRecoveryReviewMethods:
-    """Reopen exact histories while Product runtimes are quiescent."""
-    with custody.offline(product):
-        return read_gated_review_under_guard(history, product, attempt_id=attempt_id)
-
-
-def settle_gated_attempt(
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    expected_review: GatedRecoveryReviewMethods,
-    expected_plan: PayloadPlan,
-    history: Callable[[], HistoryProofBindings[HistoryT]],
-    custody: PosixProductWorkerPayloadCustody,
-    storage: PayloadStorage,
-    error_type: type[RuntimeError],
-    error_prefix: str,
-    failure_code: str,
-) -> WorkerAttemptRecordV1:
-    with custody.offline(product):
-        current = read_gated_review_under_guard(
-            history, product, attempt_id=expected_review.attempt_id
+    def repair_orphan(
+        self,
+        product: PosixLocalWheelProductSessionOwner,
+        *,
+        expected_review: _GatedOrphanT,
+    ) -> PackageEpochRuntimeLeaseV1:
+        """Repair only the dead lease after a fresh review of the exact evidence."""
+        if type(expected_review) is not self.orphan_type:
+            raise TypeError("Worker orphan runtime repair requires an exact review")
+        current = self.review_orphan(
+            product, attempt_id=expected_review.gated_review.attempt_id
         )
         if current != expected_review:
-            raise error_type(error_prefix + "_gated_recovery_review_stale")
-        if not current.settlement_candidate:
-            raise error_type(error_prefix + "_gated_recovery_unproven")
-        gate = current.gate_record
-        attempt = current.attempt_record
-        assert gate is not None and attempt is not None
-        if expected_plan.attempt_id != gate.attempt_id:
-            raise error_type(error_prefix + "_gated_recovery_attempt_mismatch")
-        with storage.open_root(lambda: product.state_root) as root_fd:
-            plan = storage._verify_debt(root_fd, gate.attempt_id)
-            if (
-                plan != expected_plan
-                or plan.receipt_fingerprint != gate.receipt_fingerprint
-            ):
-                raise error_type(error_prefix + "_gated_recovery_payload_mismatch")
-            journal = custody.supervisor(product)
-            if attempt.phase in _GATED_ACTIVE_PHASES:
-                attempt = journal.transition(
+            raise self.failure("orphan_runtime_review_stale")
+        if not current.repair_candidate or current.orphan_lease is None:
+            raise self.failure("orphan_runtime_unproven")
+        product.epoch_runtime.registry.repair_orphan(current.orphan_lease.lease_id)
+        return current.orphan_lease
+
+    def review(
+        self, product: PosixLocalWheelProductSessionOwner, *, attempt_id: str
+    ) -> _GatedReviewT:
+        """Reopen exact histories while Product runtimes are quiescent."""
+        with self.custody.offline(product):
+            return self._read_review(product, attempt_id=attempt_id)
+
+    def review_payload(
+        self, product: PosixLocalWheelProductSessionOwner, *, attempt_id: str
+    ) -> tuple[_GatedReviewT, PayloadPlan, str]:
+        """Make the operator review identity over the existing read-only facts."""
+        review = self.review(product, attempt_id=attempt_id)
+        plan = self.custody.preview_complete(product, attempt_id=attempt_id)
+        fence = product.epoch_runtime.cutover_result.fence
+        if fence is None:
+            raise ValueError(
+                f"{self.custody._entry_label} Worker Product fence is unavailable"
+            )
+        return (
+            review,
+            plan,
+            review.payload_settlement_review_id(
+                product_scope_id=product.policy.project_scope_id,
+                store_root_identity=fence.fenced_root_identity,
+                plan=plan,
+            ),
+        )
+
+    def settle(
+        self,
+        product: PosixLocalWheelProductSessionOwner,
+        *,
+        expected_review: _GatedReviewT,
+        expected_plan: PayloadPlan,
+    ) -> WorkerAttemptRecordV1:
+        """Settle proven process exit without deleting the payload."""
+        if (
+            type(expected_review) is not self.gated_review_type
+            or type(expected_plan) is not self.payload_plan_type
+        ):
+            raise TypeError("Worker gated recovery requires exact review and debt plan")
+        with self.custody.offline(product):
+            current = self._read_review(product, attempt_id=expected_review.attempt_id)
+            if current != expected_review:
+                raise self.failure("gated_recovery_review_stale")
+            if not current.settlement_candidate:
+                raise self.failure("gated_recovery_unproven")
+            gate = current.gate_record
+            attempt = current.attempt_record
+            assert gate is not None and attempt is not None
+            if expected_plan.attempt_id != gate.attempt_id:
+                raise self.failure("gated_recovery_attempt_mismatch")
+            with self.custody.storage.open_root(lambda: product.state_root) as root_fd:
+                plan = self.custody.storage._verify_debt(root_fd, gate.attempt_id)
+                if (
+                    plan != expected_plan
+                    or plan.receipt_fingerprint != gate.receipt_fingerprint
+                ):
+                    raise self.failure("gated_recovery_payload_mismatch")
+                journal = self.custody.supervisor(product)
+                if attempt.phase in _GATED_ACTIVE_PHASES:
+                    attempt = journal.transition(
+                        gate.attempt_id,
+                        expected_phase=attempt.phase,
+                        next_phase="failed",
+                        expected_record_revision=attempt.record_revision,
+                        expected_supervisor_epoch=attempt.supervisor_epoch,
+                        failure_code=self.abandoned_failure_code,
+                    )
+                return journal.transition(
                     gate.attempt_id,
                     expected_phase=attempt.phase,
-                    next_phase="failed",
+                    next_phase="process_settled",
                     expected_record_revision=attempt.record_revision,
                     expected_supervisor_epoch=attempt.supervisor_epoch,
-                    failure_code=failure_code,
+                    failure_code=attempt.failure_code,
                 )
-            return journal.transition(
-                gate.attempt_id,
-                expected_phase=attempt.phase,
-                next_phase="process_settled",
-                expected_record_revision=attempt.record_revision,
-                expected_supervisor_epoch=attempt.supervisor_epoch,
-                failure_code=attempt.failure_code,
-            )
+
+
+@history_record
+class CodingWorkerOrphanRuntimeReviewV1(OrphanGatedRecoveryReviewMethods):
+    """Pre-quiescence join for one crashed Product Worker runtime lease."""
+
+    gated_review: CodingWorkerGatedRecoveryReviewV1
+    receipt_record: CodingWorkerReceiptRecordV1 | None
+    payload_plan: CodingWorkerPayloadDebtPlanV1 | None
+    _product_id = "coding"
+
+
+
+def _recovery_bindings() -> RecoveryBindings[CodingWorkerHistoryRetentionReviewV1]:
+    return bind_coding_registered_recovery(history=_history_proof_bindings())
+
+
+_REGISTERED_RECOVERY: PosixRegisteredWorkerRecovery[
+    CodingWorkerRegisteredOrphanReviewV1,
+    CodingProductWorkerRetainedAttemptV1,
+    CodingWorkerRegisteredPayloadRepairIntentV1,
+] = PosixRegisteredWorkerRecovery(bindings=_recovery_bindings)
+
+
+def review_coding_product_worker_registered_orphan(
+    product: PosixLocalWheelProductSessionOwner, *, attempt_id: str,
+) -> CodingWorkerRegisteredOrphanReviewV1:
+    return _REGISTERED_RECOVERY.review(product, attempt_id=attempt_id)
+
+
+def repair_coding_product_worker_registered_orphan(
+    product: PosixLocalWheelProductSessionOwner, *,
+    expected_review: CodingWorkerRegisteredOrphanReviewV1,
+) -> PackageEpochRuntimeLeaseV1:
+    return _REGISTERED_RECOVERY.repair_orphan(product, expected_review=expected_review)
+
+
+def recover_coding_product_worker_registered_no_effect(
+    product: PosixLocalWheelProductSessionOwner, *, attempt_id: str,
+) -> CodingProductWorkerRetainedAttemptV1:
+    return _REGISTERED_RECOVERY.recover_no_effect(product, attempt_id=attempt_id)
+
+
+def settle_coding_product_worker_crash_c5(
+    product: PosixLocalWheelProductSessionOwner, *, attempt_id: str,
+) -> CodingProductWorkerRetainedAttemptV1:
+    return _REGISTERED_RECOVERY.settle_crash_c5(product, attempt_id=attempt_id)
+
+
+def settle_coding_product_worker_registered_c5(
+    product: PosixLocalWheelProductSessionOwner, *, attempt_id: str,
+) -> CodingProductWorkerRetainedAttemptV1:
+    return _REGISTERED_RECOVERY.settle_registered_c5(product, attempt_id=attempt_id)
+
+
+def read_coding_product_worker_registered_payload_repair_intent(
+    product: PosixLocalWheelProductSessionOwner, *, attempt_id: str,
+) -> CodingWorkerRegisteredPayloadRepairIntentV1 | None:
+    return _REGISTERED_RECOVERY.read_payload_intent(product, attempt_id=attempt_id)
+
+
+def repair_coding_product_worker_registered_payload_debt(
+    product: PosixLocalWheelProductSessionOwner, *,
+    expected_review: CodingWorkerRegisteredOrphanReviewV1,
+) -> CodingWorkerRegisteredPayloadRepairIntentV1:
+    return _REGISTERED_RECOVERY.repair_payload(product, expected_review=expected_review)
+
+
+# Compatibility exports have concrete signatures and can be pickled at the
+# original SDK paths. New callers invoke the recovery owner directly.
+for _operation, _legacy_name in (
+    (settle_coding_product_worker_crash_c5, "crash_c5_settlement"),
+    (settle_coding_product_worker_registered_c5, "registered_c5_settlement"),
+):
+    _restore_identity(
+        _operation, __name__, f"loushang.coding.package_product_worker_{_legacy_name}", set(),
+    )
+
+
+def bind_coding_posix_gated_recovery(
+    custody: PosixProductWorkerPayloadRecovery,
+) -> PosixWorkerGatedRecovery[
+    CodingWorkerHistoryRetentionReviewV1,
+    CodingWorkerGatedRecoveryReviewV1,
+    CodingWorkerOrphanRuntimeReviewV1,
+]:
+    """Recover a gated attempt against the same payload authority used at launch."""
+    return PosixWorkerGatedRecovery(
+        history=_history_proof_bindings,
+        custody=custody,
+        gated_review_type=CodingWorkerGatedRecoveryReviewV1,
+        orphan_type=CodingWorkerOrphanRuntimeReviewV1,
+        payload_plan_type=CodingWorkerPayloadDebtPlanV1,
+        error_type=CodingWorkerGatedRecoveryError,
+        error_prefix="coding_worker",
+        abandoned_failure_code="coding_worker_host_lost",
+        receipt_invalid_message="Coding Worker receipt fingerprint is invalid",
+    )
 
 
 def _require_receipt_lookup_input(
@@ -2060,3 +2149,15 @@ def _require_receipt_lookup_input(
         raise TypeError(product_required_message)
     if not is_receipt_fingerprint(receipt_fingerprint):
         raise ValueError(receipt_invalid_message)
+
+
+class CodingPosixWorkerCleanupEvidenceAuthority(
+    CleanupEvidenceAuthority[CodingWorkerHistoryRetentionReviewV1]
+):
+    """Revalidate one original Linux attempt before C5 tree settlement."""
+
+    authority_id = _POSIX_CLEANUP_AUTHORITY_ID
+    authority_fingerprint = _POSIX_CLEANUP_AUTHORITY_FINGERPRINT
+
+    def __init__(self, product: PosixLocalWheelProductSessionOwner) -> None:
+        super().__init__(product, bind_coding_registered_recovery(history=_history_proof_bindings()))

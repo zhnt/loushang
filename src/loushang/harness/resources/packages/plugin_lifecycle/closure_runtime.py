@@ -487,10 +487,12 @@ class PackageClosureLifecycleOwner:
     ):
         if not isinstance(execution, PackageClosureExecutionRequestV2):
             raise TypeError("Package closure execution request is required")
-        status = self._kernel.status(execution.artifact.operation_id)
-        request = self._kernel.journal.request(execution.artifact.operation_id)
-        if status is None or request is None:
+        operation = self._kernel.journal._operation_for_transaction(
+            execution.artifact.operation_id
+        )
+        if operation is None:
             raise ValueError("Package lifecycle operation does not exist")
+        request, status = operation
         if execution.artifact.request_fingerprint != status.request_fingerprint:
             return PackageClosureExecutionResult(
                 status=_local_refusal(

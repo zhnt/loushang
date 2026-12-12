@@ -30,8 +30,15 @@ describe("system tray projection", () => {
     expect(view.currentLabel).toBe("当前 Host：Local · 正在连接…");
     expect(view.hosts[0].label).toBe("Local ✓ · 正在连接…");
     expect(view.webUrl).toBeNull();
+    expect(view.webLocal).toBe(true);
     expect(view.hosts[0].stop).toBe(false);
     expect(view.hosts[0].reconnect).toBe(false);
+  });
+  it("only offers a configured link for a selected remote Host", () => {
+    const remote = { ...local, id: "office", webUrl: "https://office.example" };
+    const view = trayProjection({ userName: "", language: "en", hosts: [remote] }, 1);
+    expect(view.webLocal).toBe(false);
+    expect(view.webUrl).toBe(remote.webUrl);
   });
   it("keeps unknown and unsupported services non-actionable", () => {
     expect(availableTrayAction({ ...local, service: "unknown" }, "start")).toBe(false);

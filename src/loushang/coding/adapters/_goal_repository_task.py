@@ -1,97 +1,50 @@
-"""Private, frozen local repository task inputs; no scheduler or model calls."""
+"""Coding policy and the original Repository Goal task entry points."""
 
 from __future__ import annotations
 
-import hashlib
-import json
-import stat
-from pathlib import Path
+import hashlib as hashlib
+from functools import partial
 
 from loushang.harness.workspace.git import observe_git_inventory
-from loushang.harnesswork.goal import GoalError, Requirement
+from loushang.harness.workspace.inspection import workspace_digest as workspace_digest
+from loushang.harnesswork.goal.tasks import (
+    TrustedReviewRecord,
+    decode_closeout_budget_v1,
+)
+from loushang.harnesswork.integrations.repository_task import (
+    FrozenRepositoryTaskInputs,
+    RepositoryTaskInputs,
+)
+from loushang.harnesswork.integrations.repository_task import (
+    is_task_file as is_task_file,
+)
+from loushang.harnesswork.integrations.repository_task import (
+    require_accepted_manifest as require_accepted_manifest,
+)
+
+inventory = observe_git_inventory
+digest = workspace_digest
+REPOSITORY_REQUIREMENT_IDS = frozenset(f"RC-0{i}" for i in range(1, 7))
+REPOSITORY_REVIEW = TrustedReviewRecord(
+    requirements=REPOSITORY_REQUIREMENT_IDS,
+    approval_coverage=frozenset({"RC-05", "RC-06"}),
+)
 
 
-def digest(value: bytes) -> str:
-    return hashlib.sha256(value).hexdigest()
+require_repository_closeout_budget = partial(
+    decode_closeout_budget_v1, max_work_intents=6, max_planning_intents=2,
+)
 
 
-def inventory(root: Path) -> dict[str, str]:
-    """Include tracked and nonignored new files, preserving symlink identity."""
-    return observe_git_inventory(root)
-
-
-class RepositoryTask:
-    """An explicitly selected accepted package, never discovered from model text."""
+class RepositoryTask(RepositoryTaskInputs):
+    """The local Coding Repository Goal policy over admitted repository inputs."""
 
     policy_id = "coding-repository-review/v1"
 
-    def __init__(self, manifest: Path, expected_digest: str):
-        self.path = manifest.resolve()
-        self.digest = expected_digest
-        self.verify()
-        self.config = json.loads(self.path.read_bytes())
-        if (
-            type(self.config.get("version")) is not int
-            or self.config["version"] != 1
-            or self.config.get("accepted") is not True
-        ):
-            raise GoalError("repository task package is not accepted")
-        self.root = Path(self.config["workspace"]).resolve()
-        self.allowed = tuple(self.config["allowed_files"])
-        self.readable = tuple(self.config["read_files"])
-        if not set(self.allowed) <= set(self.readable):
-            raise GoalError("write scope must be readable")
-        for name in self.readable:
-            path = Path(name)
-            if path.is_absolute() or ".." in path.parts or not name:
-                raise GoalError("invalid task file scope")
-        self.requirements = tuple(
-            Requirement(row["id"], row["text"]) for row in self.config["requirements"]
-        )
 
-    def verify(self):
-        if digest(self.path.read_bytes()) != self.digest:
-            raise GoalError("task manifest changed")
-        config = json.loads(self.path.read_bytes())
-        for name, expected in config["protected"].items():
-            path = self.path.parent / name
-            if (
-                Path(name).is_absolute()
-                or ".." in Path(name).parts
-                or path.is_symlink()
-            ):
-                raise GoalError("invalid protected task path")
-            if digest(path.read_bytes()) != expected:
-                raise GoalError("protected task input changed")
-
-    def snapshot(self):
-        self.verify()
-        current = inventory(self.root)
-        baseline = self.config["workspace_start"]
-        if set(current) != set(baseline):
-            raise GoalError("repository file set changed")
-        if any(
-            current[name] != value
-            for name, value in baseline.items()
-            if name not in self.allowed
-        ):
-            raise GoalError("protected repository file changed")
-        for name in self.allowed:
-            info = (self.root / name).lstat()
-            if (
-                not stat.S_ISREG(info.st_mode)
-                or info.st_nlink != 1
-                or info.st_size > 1024 * 1024
-            ):
-                raise GoalError("task target is not a bounded regular file")
-        return {name: current[name] for name in self.allowed}
-
-    def material(self):
-        return {
-            "acceptance": self.config["requirements"],
-            "allowed_files": self.allowed,
-            "files": self.read_files(self.readable, None),
-        }
-
-    def read_files(self, names, snapshot):
-        return {name: (self.root / name).read_text() for name in names}
+class HostedRepositoryTask(FrozenRepositoryTaskInputs, RepositoryTask):
+    _hosted_requirement_ids = REPOSITORY_REQUIREMENT_IDS
+    _hosted_requirement_error = "hosted task requires unique RC-01 through RC-06"
+    _decode_hosted_closeout_budget = staticmethod(partial(
+        require_repository_closeout_budget, invalid="hosted task requires closeout budget",
+    ))

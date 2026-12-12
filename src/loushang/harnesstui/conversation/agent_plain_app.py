@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Protocol, TextIO
 
 from loushang.harness.commands import CommandDef, CommandEffect
+from loushang.harness.events.recording_policy import is_cancelled_error_message
 from loushang.harness.session import SessionOperationResolver
 from loushang.harnesstui.commands.catalog import (
     ConversationCommandCatalog,
@@ -25,11 +26,15 @@ from loushang.harnesstui.commands.presentation import (
     command_completion_item,
     format_commands,
 )
+from loushang.harnesstui.conversation.controller import (
+    SessionConversationControllerFactory,
+)
 from loushang.harnesstui.conversation.debug_action import (
     DebugActionCopy,
     DebugActionHandler,
     DebugActionPorts,
 )
+from loushang.harnesstui.conversation.history import bind_command_record_presenter
 from loushang.harnesstui.conversation.host import (
     build_standard_conversation_host_profile,
 )
@@ -38,6 +43,11 @@ from loushang.harnesstui.conversation.info import (
     ConversationLocalActionRegistry,
     ConversationLocalActionResult,
     InfoPanelPresenter,
+    bind_conversation_hotkeys,
+)
+from loushang.harnesstui.conversation.input_policy import (
+    DEFAULT_CONVERSATION_INPUT_POLICY,
+    ConversationInputPolicy,
 )
 from loushang.harnesstui.conversation.intents import (
     AbortIntent,
@@ -73,9 +83,11 @@ from loushang.harnesstui.conversation.session_view import (
 )
 from loushang.harnesstui.selection.binding import (
     format_available_session_models,
+    select_session_model_preference,
 )
 from loushang.harnesstui.selection.interaction import ModelInteractionChooser
 from loushang.tui import CompletionProvider
+from loushang.tui.transcript import DisplayRecord
 
 
 class AgentPlainEventRenderer(Protocol):
@@ -144,12 +156,13 @@ def build_agent_plain_conversation_ports(
     now: Callable[[], float],
     controller: PlainConversationController[ConversationIntent],
     get_operations: SessionOperationResolver,
-    select_model: Callable[[str, ModelInteractionChooser | None], Awaitable[str]],
-    hotkeys: Callable[[], str],
+    select_model: Callable[[str, ModelInteractionChooser | None], Awaitable[str]] | None = None,
+    hotkeys: Callable[[], str] | None = None,
+    input_policy: ConversationInputPolicy = DEFAULT_CONVERSATION_INPUT_POLICY,
     debug_status: Callable[[Path, tuple[str, ...]], str],
     enable_debug: Callable[..., Path],
     disable_debug: Callable[[], None],
-    suppress_cancelled_error: Callable[[str | None], bool],
+    suppress_cancelled_error: Callable[[str | None], bool] = is_cancelled_error_message,
     settings_manager: object | None = None,
     completion_provider: CompletionProvider | None = None,
     model_palette_chooser: ModelInteractionChooser | None = None,
@@ -182,12 +195,16 @@ def build_agent_plain_conversation_ports(
         get_operations=get_operations,
         command_effect=catalog.effect_for_route,
         snapshot_commands=snapshot_commands,
-        select_model=select_model,
+        select_model=select_model if select_model is not None else (
+            lambda query, chooser: select_session_model_preference(session, query=query, choose=chooser)
+        ),
         format_models=lambda query: format_available_session_models(
             session,
             query=query,
         ),
-        hotkeys=hotkeys,
+        hotkeys=hotkeys if hotkeys is not None else bind_conversation_hotkeys(
+            lambda: session, policy=input_policy,
+        ),
         debug_status=debug_status,
         enable_debug=enable_debug,
         disable_debug=disable_debug,
@@ -201,6 +218,51 @@ def build_agent_plain_conversation_ports(
         model_palette_chooser=model_palette_chooser,
         command_palette_chooser=command_palette_chooser,
         info_panel_presenter=info_panel_presenter,
+    )
+
+
+class _PlainSessionRenderer(PlainConversationRenderer, Protocol):
+    def render_display_record(self, record: DisplayRecord) -> None: ...
+
+
+def build_agent_plain_session_app(
+    *,
+    build_controller: SessionConversationControllerFactory,
+    input_policy: ConversationInputPolicy,
+    debug_status: Callable[..., str],
+    runtime: object | None,
+    session: object,
+    renderer: _PlainSessionRenderer,
+    event_renderer: AgentPlainEventRenderer,
+    stderr: TextIO,
+    verbose: bool,
+    cwd: str,
+    emit: StableEmit,
+    trace: TraceFn,
+    now: Callable[[], float],
+    enable_debug: Callable[..., Path],
+    disable_debug: Callable[[], None],
+    completion_provider: CompletionProvider | None = None,
+    model_palette_chooser: ModelInteractionChooser | None = None,
+    command_palette_chooser: CommandPaletteChooser | None = None,
+    info_panel_presenter: InfoPanelPresenter | None = None,
+) -> PlainConversationApp:
+    """Bind one plain terminal to a standard Agent session and record presenter."""
+    controller = build_controller(
+        runtime=runtime, session=session, verbose=verbose, plugin_workspace=cwd,
+        on_bash_record=bind_command_record_presenter(lambda: renderer.render_display_record),
+    )
+    return build_agent_plain_conversation_app(
+        ports=build_agent_plain_conversation_ports(
+            session=session, renderer=renderer, event_renderer=event_renderer,
+            stderr=stderr, verbose=verbose, emit=emit, trace=trace, now=now,
+            controller=controller, get_operations=controller.get_operations,
+            input_policy=input_policy,
+            debug_status=lambda path, scopes: debug_status(path, scopes=scopes, cwd=cwd),
+            enable_debug=enable_debug, disable_debug=disable_debug,
+            completion_provider=completion_provider, model_palette_chooser=model_palette_chooser,
+            command_palette_chooser=command_palette_chooser, info_panel_presenter=info_panel_presenter,
+        )
     )
 
 
@@ -423,5 +485,6 @@ __all__ = [
     "AgentPlainConversationCopy",
     "AgentPlainConversationPorts",
     "build_agent_plain_conversation_ports",
+    "build_agent_plain_session_app",
     "build_agent_plain_conversation_app",
 ]

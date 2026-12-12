@@ -9,6 +9,7 @@ import pytest
 
 from loushang.apphost.application import HostedApplicationError
 from loushang.coding.cli import hosted
+from loushang.coding.hosted import bootstrap as hosted_bootstrap
 
 from .test_hosted_command import _argv
 
@@ -40,11 +41,11 @@ def test_stdio_command_keeps_product_runtime_selection_lazy_and_trusted(tmp_path
             raise AssertionError("construction must not select a Session runtime")
 
         launch, _ = hosted.parse_launch(_argv(tmp_path))
-        command = hosted.CodingHostedCommandV1(
+        command = hosted._build_stdio_command(
             launch, package_product_runtime_factory_for_session=select
         )
         factory = command._attempt._request.foreground.session_factory
-        assert factory._package_product_runtime_factory_for_session is select
+        assert factory._runtime_factory is select
         assert called == []
         await command.close()
         assert not tuple(tmp_path.iterdir())
@@ -65,9 +66,9 @@ def test_G17_COMPAT_main_passes_explicit_discovery_selection(
         return sentinel
 
     sentinel = object()
-    monkeypatch.setattr(hosted, "CodingHostedCommandV1", command)
+    monkeypatch.setattr(hosted, "_build_stdio_command", command)
     monkeypatch.setattr(
-        hosted, "execute_hosted_command", lambda value: 17 if value is sentinel else 1
+        hosted, "execute_foreground_stdio_command", lambda value: 17 if value is sentinel else 1
     )
     flags = ["--session-discovery"] if enabled else []
     assert hosted.main([*_argv(tmp_path), *flags]) == 17
@@ -92,12 +93,12 @@ def test_G17_COMPAT_command_rejects_non_boolean_activation_before_bootstrap(
     launch, _ = hosted.parse_launch(_argv(tmp_path))
     calls = []
     monkeypatch.setattr(
-        hosted,
+        hosted_bootstrap,
         "create_coding_hosted_attempt",
         lambda *args, **kwargs: calls.append(kwargs),
     )
     with pytest.raises(TypeError, match="invalid discovery activation"):
-        hosted.CodingHostedCommandV1(launch, session_discovery=value)
+        hosted._build_stdio_command(launch, session_discovery=value)
     assert not calls and not tuple(tmp_path.iterdir())
 
 
@@ -138,10 +139,12 @@ def test_G17_COMPAT_missing_port_keeps_command_cleanup_ownership(tmp_path, monke
             assert kwargs["session_discovery"] is True
             return Attempt()
 
-        monkeypatch.setattr(hosted, "create_coding_hosted_attempt", bootstrap)
-        monkeypatch.setattr(hosted, "InheritedStdioTransportV1", Transport)
+        monkeypatch.setattr(hosted_bootstrap, "create_coding_hosted_attempt", bootstrap)
+        monkeypatch.setattr(
+            "loushang.apphost.integrations._foreground_stdio.InheritedStdioTransportV1", Transport
+        )
         launch, _ = hosted.parse_launch(_argv(tmp_path))
-        command = hosted.CodingHostedCommandV1(
+        command = hosted._build_stdio_command(
             launch, session_discovery=True, session_execution=True
         )
         with pytest.raises(

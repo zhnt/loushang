@@ -20,7 +20,7 @@ WINDOWS_RAW = HOSTING_ROOT / "_win32_process.py"
 WINDOWS_PROCESS = HOSTING_ROOT / "_windows_process.py"
 WINDOWS_NATIVE = Path("tests/hosting/test_windows_lpac_preparation_native.py")
 BRIDGE = Path("src/loushang/harness/worker/_native_profile_bridge.py")
-CODING_CANARY = Path('src/loushang/coding/hosted/_worker_canary.py')
+CODING_CANARY = Path("tests/harness/worker/coding_canary_support.py")
 
 _PROFILE = "windows-lpac-contained-pe-v1"
 
@@ -182,7 +182,8 @@ def test_h65c_runtime_symbols_have_one_friend_without_reverse_dependency() -> No
         and path != LEGACY
         and _PROFILE in _read(path)
     }
-    assert profile_consumers == {BRIDGE, CODING_CANARY}
+    # The bridge and Coding canary both consume the one shared profile identity.
+    assert profile_consumers == {Path("src/loushang/harness/worker/product_activation.py")}
     assert "_WindowsLpacProvisioner" not in _read(CODING_CANARY)
     hosting_imports = {
         imported for path in HOSTING_ROOT.rglob("*.py") for imported in _imports(path)

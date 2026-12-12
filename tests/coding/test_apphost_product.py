@@ -7,6 +7,13 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from loushang.coding.hosted.product import (
+    CodingAppHostProductBindingV1,
+    CodingAppHostProductError,
+    CodingAppHostProductFactoryV1,
+    CodingAppHostWorkerAttemptV1,
+    coding_apphost_product_registration,
+)
 
 from loushang.apphost import (
     AdmissionIdentityV1,
@@ -29,20 +36,14 @@ from loushang.apphost import (
     SessionIdentityEnvelopeV1,
     SessionIdentityProjectionV1,
 )
-from loushang.coding.hosted._worker_canary import (
-    CodingProductWorkerCanary,
-    CodingProductWorkerCanaryStatusV1,
-)
-from loushang.coding.hosted.product import (
-    CodingAppHostProductBindingV1,
-    CodingAppHostProductError,
-    CodingAppHostProductFactoryV1,
-    CodingAppHostWorkerAttemptV1,
-    coding_apphost_product_registration,
-)
 from loushang.harness.worker import (
     ProductWorkerActivationPolicyV1,
     ProductWorkerActivationReceiptV1,
+)
+from tests.harness.worker.coding_canary_support import (
+    CodingProductWorkerCanary,
+    CodingProductWorkerCanaryStatusV1,
+    bind_coding_product_worker_canary,
 )
 
 _DIGEST_A = "a" * 64
@@ -1144,3 +1145,19 @@ def test_g8_real_coding_canary_joins_and_closes_through_product_factory() -> Non
 def test_g8_concrete_canary_satisfies_attempt_port_shape() -> None:
     for name in ("receipt_for_entrypoint", "recover", "start", "close"):
         assert callable(getattr(CodingProductWorkerCanary, name))
+
+
+def test_g8_default_canary_keeps_current_owner_without_an_attempt() -> None:
+    canary = bind_coding_product_worker_canary()
+    assert canary.status.to_dict() == {
+        "attemptId": None,
+        "code": "coding_worker_product_missing",
+        "effectiveOwner": "current",
+        "ownerGeneration": None,
+        "readiness": "current",
+        "receiptFingerprint": None,
+        "requestedOwner": "current",
+        "required": False,
+        "statusVersion": 1,
+    }
+    assert canary.receipt_for_entrypoint("product") is None

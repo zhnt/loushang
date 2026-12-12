@@ -6,7 +6,6 @@ from dataclasses import replace
 from hashlib import sha256
 
 import pytest
-
 from loushang.coding.package.product_worker_history_checkpoint import (
     CodingWorkerHistoryCheckpointV1,
 )
@@ -19,21 +18,20 @@ from loushang.coding.package.product_worker_history_cutover_v2 import (
 from loushang.coding.package.product_worker_history_retirement_preview import (
     preview_first_coding_worker_stream_retirement_v2,
 )
-from loushang.coding.package.product_worker_history_segments import (
-    CodingWorkerSealedSegmentV1,
-    CodingWorkerSegmentedHistoryV1,
-    CodingWorkerSegmentManifestV1,
-)
 from loushang.coding.package.product_worker_history_stream_snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
     CodingWorkerHistoryStreamSnapshotV1,
 )
-from loushang.coding.package.product_worker_receipt import (
-    CodingWorkerReceiptRecordV1,
-    _linux_receipt_line,
+
+from loushang.harness.worker._segmented_history import (
+    CodingWorkerSealedSegmentV1,
+    CodingWorkerSegmentedHistoryV1,
+    CodingWorkerSegmentManifestV1,
 )
-from loushang.coding.package.product_worker_receipt_base_v2 import (
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptRecordV1,
     CodingWorkerReceiptSemanticBaseV2,
+    receipt_line,
 )
 from tests.harness.worker.test_product_activation import _receipt
 
@@ -54,8 +52,8 @@ def _history() -> tuple[
     CodingWorkerSegmentedHistoryV1, tuple[CodingWorkerReceiptRecordV1, ...]
 ]:
     records = (_record(1), _record(2), _record(3))
-    old = b"".join(_linux_receipt_line(item) for item in records[:2])
-    active = _linux_receipt_line(records[2])
+    old = b"".join(receipt_line(item) for item in records[:2])
+    active = receipt_line(records[2])
     seal = CodingWorkerSealedSegmentV1(
         generation=0,
         first_revision=1,
@@ -169,6 +167,6 @@ def test_receipt_base_rejects_source_change_sequence_gap_and_noncanonical_bytes(
             history=changed, scope_id="scope-1", first_retained_generation=1
         )
     with pytest.raises(ValueError, match="segment is invalid"):
-        base.replay_retained((_linux_receipt_line(_record(4)),))
+        base.replay_retained((receipt_line(_record(4)),))
     with pytest.raises(ValueError, match="bytes are invalid"):
         CodingWorkerReceiptSemanticBaseV2.from_bytes(base.to_bytes() + b" ")

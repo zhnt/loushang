@@ -2,275 +2,89 @@
 
 from __future__ import annotations
 
-import argparse
-import asyncio
-import json
-import os
-import sys
-from collections.abc import Callable, Coroutine, Sequence
-from contextlib import redirect_stdout
+from collections.abc import Callable, Sequence
+from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, TextIO
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from loushang.apphost.local_application import _LocalApplicationStartup
     from loushang.harnesstui.mux.shell import HostedMuxShellV1
 
-from loushang.appserver.local import LocalAppClientConnectionV1, LocalConnectionModeV1
-from loushang.appserver.local_record import LocalConnectionDirectoryV1, LocalRecordError
-from loushang.appserver.protocol import (
-    AppErrorCodeV1,
-    AppServiceError,
-    MuxAttachV1,
-    MuxCloseV1,
-    MuxCreateV1,
-    MuxReadV1,
-    MuxSelectorV1,
-    MuxSpaceV1,
-    SessionScopeV1,
-    WorkspaceRequestV1,
+from loushang.apphost.integrations._foreground_client_control import (
+    _LocalMuxPresentation,
+    build_local_mux_parser,
+    run_local_mux_entry,
+)
+from loushang.apphost.integrations._foreground_launch import (
+    run_installed_local_mux_service,
+)
+from loushang.apphost.integrations._foreground_process import (
+    run_local_mux_process as _execute,  # noqa: F401 (installed evidence route)
 )
 
-from . import mux_service
 
-
-def _emit(value: dict[str, object], stream: TextIO) -> None:
-    # ASCII JSON escapes terminal control sequences and never contains a key/path.
-    print(json.dumps(value, ensure_ascii=True, sort_keys=True), file=stream, flush=True)
-
-
-def _mux(value: MuxSpaceV1) -> dict[str, object]:
-    return {
-        "muxId": value.mux_space_id,
-        "name": value.name,
-        "revision": value.revision,
-        "members": len(value.members),
-    }
-
-
-class _ClientCommand:
-    def __init__(
-        self, root: Path, endpoint: str, action: str, name: str | None, output: TextIO
-    ) -> None:
-        self._directory = LocalConnectionDirectoryV1(root)
-        self._connection = LocalAppClientConnectionV1(
-            self._directory,
-            endpoint,
-            expected_product_id="coding",
-            mode=LocalConnectionModeV1.STOP
-            if action == "stop"
-            else LocalConnectionModeV1.APP,
-        )
-        self._action, self._name, self._output = action, name, output
-        self._shell: HostedMuxShellV1 | None = None
-        self.cleanup_pending = True
-
-    async def _attachment_scopes(
-        self, selector: MuxSelectorV1,
-    ) -> tuple[tuple[SessionScopeV1, str], ...]:
-        if self._connection.scopes:
-            return tuple((item.scope, item.fingerprint) for item in self._connection.scopes)
-        client = self._connection.client
-        mux = await client.read_mux(MuxReadV1(selector))
-        scopes = tuple(dict.fromkeys(
-            (member.session.scope, member.session.scope_fingerprint) for member in mux.members
-        ))
-        if scopes:
-            return scopes
-
-        # A managed Host advertises no static scopes. An empty project Mux
-        # has the scope of its matching logical Workspace in that Host.
-        workspaces = await client.workspace(WorkspaceRequestV1("workspaces"))
-        for item in workspaces.workspaces:
-            if item.workspace is not None and item.workspace.get("muxName") == mux.name:
-                return ((item.scope, item.scope_fingerprint),)
-        raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
-
-    async def run(self) -> None:
-        try:
-            await self._connection.start()
-            if self._action == "stop":
-                _emit({"status": "stop_requested"}, self._output)
-                return
-            client = self._connection.client
-            if self._action == "attach":
-                from loushang.harnesstui.conversation.theme import (
-                    terminal_transcript_theme,
-                )
-                from loushang.harnesstui.mux.shell import HostedMuxShellV1
-                from loushang.harnesstui.mux.terminal import run_hosted_mux_shell
-
-                selector = MuxSelectorV1(name=self._name)
-                self._shell = HostedMuxShellV1(
-                    client,
-                    selector=selector,
-                    product_id="coding",
-                    scopes=await self._attachment_scopes(selector),
-                    discovery_client=self._connection.discovery_client,
-                    execution_client=self._connection.execution_client,
-                    transcript_theme=terminal_transcript_theme(),
-                )
-                status = await run_hosted_mux_shell(
-                    self._shell, stdin=sys.stdin, stdout=self._output
-                )
-                if status:
-                    raise RuntimeError("interactive connection ended")
-            elif self._action == "list":
-                muxes = (await client.list_muxes()).mux_spaces
-                _emit({"muxes": [_mux(item) for item in muxes]}, self._output)
-            elif self._action == "create":
-                assert self._name is not None
-                _emit(
-                    _mux(await client.create_mux(MuxCreateV1(self._name))), self._output
-                )
-            elif self._action == "close":
-                selector = MuxSelectorV1(name=self._name)
-                await client.attach_mux(MuxAttachV1(selector))
-                await client.close_mux(MuxCloseV1(selector))
-                _emit({"status": "mux_closed", "name": self._name}, self._output)
-            else:
-                raise ValueError("unsupported local management action")
-        finally:
-            try:
-                if self._shell is not None:
-                    await self._shell.close()
-            finally:
-                await self._connection.close()
-                self._directory.close()
-            self.cleanup_pending = False
-
-
-def _execute(
-    operation: Callable[[], Coroutine[object, object, None]],
-    pending: Callable[[], bool],
-) -> int:
-    """Process-only runner: never turn unresolved cleanup into a clean exit."""
-    runner = asyncio.Runner()
-    status = 0
-    with redirect_stdout(sys.stderr):
-        try:
-            runner.run(operation())
-        except KeyboardInterrupt:
-            status = 130
-            print("local_interrupted", file=sys.stderr)
-        except (AppServiceError, LocalRecordError) as error:
-            status = 1
-            print(error.code.value, file=sys.stderr)
-        except Exception:
-            status = 1
-            print("local_operation_failed", file=sys.stderr)
-        finally:
-            if pending():
-                print("local_cleanup_incomplete", file=sys.stderr, flush=True)
-                os._exit(status or 1)
-            runner.close()
-    return status
-
-
-def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="loushang-mux",
-        description="Explicit local Coding workspace management and interactive attach.",
+def _load_service_control():
+    from loushang.coding.hosted.managed.service import (
+        ServiceControlError,
+        control_managed_service,
     )
-    parser.add_argument(
-        "--connection-root",
-        type=Path,
-        help="exact private connection-record directory; parent must exist",
-    )
-    parser.add_argument(
-        "--endpoint", help="explicit application endpoint name"
-    )
-    commands = parser.add_subparsers(dest="action", required=True)
-    serve = commands.add_parser(
-        "serve", help="run the application in this foreground process"
-    )
-    serve.add_argument("--workspace", required=True, type=Path)
-    serve.add_argument("--application-root", required=True, type=Path)
-    serve.add_argument("--application-id", default="coding.default")
-    serve.add_argument("--cwd-sessions", required=True, type=Path)
-    serve.add_argument("--home-sessions", required=True, type=Path)
-    serve.add_argument(
-        "--session-discovery", action="store_true",
-        help="explicitly advertise bounded discovery in the authenticated record",
-    )
-    serve.add_argument(
-        "--describe", action="store_true", help="print path-free selectors without IO"
-    )
-    commands.add_parser("list", help="list named muxes without attaching")
-    create = commands.add_parser("create", help="create an empty named mux")
-    create.add_argument("name")
-    attach = commands.add_parser(
-        "attach", help="control one mux in this terminal; exit only detaches"
-    )
-    attach.add_argument("name")
-    close = commands.add_parser(
-        "close", help="close a mux and its execution; not detach"
-    )
-    close.add_argument("name")
-    close.add_argument(
-        "--yes",
-        action="store_true",
-        required=True,
-        help="confirm the destructive intent",
-    )
-    commands.add_parser(
-        "stop",
-        help="request application stop; acknowledgement is not completed cleanup",
-    )
-    mux_service.register_arguments(commands, serve)
-    return parser
+
+    return control_managed_service, ServiceControlError
 
 
+def _stream_service_logs(**streams):
+    from .lmux_command import ManagedMuxCommand
+
+    return ManagedMuxCommand.run_local_service_logs(**streams)
+
+
+_run_service = partial(
+    run_installed_local_mux_service,
+    command_name="loushang-mux",
+    load_control=_load_service_control,
+    stream_logs=_stream_service_logs,
+)
+
+
+def _load_mux_presentation() -> _LocalMuxPresentation[HostedMuxShellV1]:
+    from loushang.harnesstui.mux.launch import bind_local_mux_presentation
+
+    return bind_local_mux_presentation(product_id="coding")
+
+
+def _prepare_foreground(
+    resolve_launch: Callable[[], tuple[Path, Path, str, Path, Path]],
+    root: Path,
+    endpoint: str,
+    session_discovery: bool,
+) -> tuple[Callable[[], dict[str, object]], Callable[[], _LocalApplicationStartup]]:
+    from loushang.apphost.integrations._coding_launch import (
+        prepare_coding_foreground_local_mux,
+    )
+
+    from ..hosted.local import CodingLocalCommandV1
+
+    return prepare_coding_foreground_local_mux(
+        resolve_launch, root, endpoint, session_discovery, make_command=CodingLocalCommandV1,
+    )
+
+
+_parser = partial(
+    build_local_mux_parser,
+    program="loushang-mux",
+    description="Explicit local Coding workspace management and interactive attach.",
+    default_application_id="coding.default",
+)
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = _parser()
-    args = parser.parse_args(argv)
-    if args.action == "service":
-        return mux_service.run_command(parser, args)
-    if args.connection_root is None or args.endpoint is None:
-        parser.error("--connection-root and --endpoint are required for this command")
-    output = sys.stdout
-    if args.action == "attach" and (not sys.stdin.isatty() or not output.isatty()):
-        parser.error("interactive attach requires terminal input and output")
-    try:
-        root = args.connection_root.expanduser().resolve()
-        if args.action == "serve":
-            notify_socket = mux_service.foreground_notification_socket(parser, args)
-            # Management/help paths do not import the real Product/model bootstrap.
-            from ..hosted.bootstrap import CodingHostedLaunchV1
-            from ..hosted.local import CodingLocalCommandV1, CodingLocalLaunchV1
-
-            launch = CodingLocalLaunchV1(
-                CodingHostedLaunchV1(
-                    args.workspace.expanduser().resolve(),
-                    args.application_root.expanduser().resolve(),
-                    args.application_id,
-                    args.cwd_sessions.expanduser().resolve(),
-                    args.home_sessions.expanduser().resolve(),
-                ),
-                root,
-                args.endpoint,
-                session_discovery=args.session_discovery,
-            )
-            if args.describe:
-                _emit(launch.describe(), output)
-                return 0
-            command = CodingLocalCommandV1(launch)
-
-            def ready() -> None:
-                _emit({"status": "ready", **launch.describe()}, output)
-
-            return _execute(
-                lambda: mux_service.run_host(command, notify_socket, ready),
-                lambda: command.cleanup_pending,
-            )
-        client = _ClientCommand(
-            root, args.endpoint, args.action, getattr(args, "name", None), output
-        )
-    except (ValueError, OSError):
-        parser.error("invalid local command configuration")
-    except Exception:
-        print("local_configuration_unavailable", file=sys.stderr)
-        return 1
-    return _execute(client.run, lambda: client.cleanup_pending)
+    return run_local_mux_entry(
+        argv,
+        build_parser=_parser,
+        product_id="coding",
+        run_service=_run_service,
+        prepare_foreground=_prepare_foreground,
+        load_presentation=_load_mux_presentation,
+    )
 
 
 if __name__ == "__main__":

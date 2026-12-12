@@ -8,20 +8,11 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
-
-from loushang.ai.api_registry import get_default_api_registry
-from loushang.ai.json_codec import serialize_message
-from loushang.ai.model import Auth, Capabilities, Model
-from loushang.ai.prepared_request import PreparedModelRequest
-from loushang.ai.types import UserMessage
-from loushang.coding.composition.bootstrap import _create_resume_agent_session
-from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.resume.activation_attempt import (
     CodingActivationAttemptV1,
     CodingResumeRecoveryRequired,
     prepare_coding_activation_attempt_record,
 )
-from loushang.coding.resume.activation_plan import build_session_activation_plan
 from loushang.coding.resume.binding import (
     CodingRuntimeBindingV1,
     coding_user_payload_digest,
@@ -31,20 +22,29 @@ from loushang.coding.resume.input_lookup import (
     CodingResumeInputLookupQueryV1,
     coding_resume_input_record_digest,
 )
-from loushang.coding.resume.permission_confirmation import (
-    CodingResumePermissionConfirmation,
-    coding_resume_permission_request,
-)
-from loushang.coding.session.manager import (
-    SessionManager,
-    _bind_owned_session_manager,
-    _create_owned_session_factory,
-)
+
+from loushang.ai.api_registry import get_default_api_registry
+from loushang.ai.json_codec import serialize_message
+from loushang.ai.model import Auth, Capabilities, Model
+from loushang.ai.prepared_request import PreparedModelRequest
+from loushang.ai.types import UserMessage
+from loushang.coding.composition.bootstrap import _create_resume_agent_session
+from loushang.coding.composition.sets import resolve_coding_composition_set
+from loushang.coding.resume.activation_plan import build_session_activation_plan
+from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval import DenyApprovalResolver, InteractiveApprovalResolver
 from loushang.harness.conversation import StoreCommitOutcomeUnknown
 from loushang.harness.session.bash import UserBashRequest
 from loushang.harness.transcript import user_message_text
 from loushang.harness.transcript.committer import PrebuiltUserMessageLookupResult
+from tests.coding.owned_transcript_support import (
+    bind_owned_session_manager,
+    create_owned_session_factory,
+)
+from tests.coding.resume_permission_support import (
+    CodingResumePermissionConfirmation,
+    coding_resume_permission_request,
+)
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux owned Coding Writer")
 
@@ -68,7 +68,7 @@ def test_resume_publication_requires_exact_commit_current_graph_and_owner_checks
 
     async def scenario():
         if mode.startswith("published_preflight") or mode.startswith("preflight_"):
-            skill = tmp_path / "skills" / "review" / "SKILL.md"
+            skill = tmp_path / ".agents" / "skills" / "review" / "SKILL.md"
             skill.parent.mkdir(parents=True)
             skill.write_text("---\nname: review\ndescription: Review changes\n---\nReview actual source bytes.\n")
             (tmp_path / "AGENTS.md").write_text("Project guidance\n")
@@ -86,8 +86,8 @@ def test_resume_publication_requires_exact_commit_current_graph_and_owner_checks
         plan = build_session_activation_plan(
             read_coding_resume_snapshot(path, max_bytes=1024 * 1024), composition, workspace_root=tmp_path,
         )
-        factory = _create_owned_session_factory()
-        manager_type = _bind_owned_session_manager(factory)
+        factory = create_owned_session_factory()
+        manager_type = bind_owned_session_manager(factory)
         manager = None
         attempt = CodingActivationAttemptV1(
             attempt_id="attempt-1", request_id="input-1", session_id=header.conversation_id,
@@ -431,14 +431,14 @@ def test_resume_publication_requires_exact_commit_current_graph_and_owner_checks
 
                 monkeypatch.setattr(manager, "lookup_prebuilt_user_message", observe_input)
             if mode == "receipt_changed":
-                build = session._build_current_coding_composition_receipt
+                build = session._build_resume_composition_receipt
 
-                def changed_receipt():
-                    receipt = build()
+                def changed_receipt(*, prepared_catalog_snapshot=None):
+                    receipt = build(prepared_catalog_snapshot=prepared_catalog_snapshot)
                     receipt["catalogSelectionFingerprint"] = "c" * 64
                     return receipt
 
-                monkeypatch.setattr(session, "_build_current_coding_composition_receipt", changed_receipt)
+                monkeypatch.setattr(session, "_build_resume_composition_receipt", changed_receipt)
             if mode == "publication_cancelled":
                 entered, release = asyncio.Event(), asyncio.Event()
                 lookup = manager.lookup_prebuilt_user_message

@@ -17,11 +17,22 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager, suppress
 from dataclasses import dataclass
 from enum import Enum
+from functools import partial
 from hashlib import sha256
 from types import TracebackType
-from typing import TYPE_CHECKING, Literal, Protocol, Self, cast
+from typing import TYPE_CHECKING, ClassVar, Literal, Protocol, Self, cast
 
-from loushang.harness.resume_effects import ResumeEffectParentContextV1
+from loushang.harness.resume_effects import (
+    WORKER_RESUME_EFFECT_OWNER_ID as WORKER_RESUME_EFFECT_OWNER_ID,
+)
+from loushang.harness.resume_effects import (
+    WORKER_RESUME_PHASES,
+    NativeResumeIntentEffects,
+    ResumeEffectParentContextV1,
+    _NativeOwnerT,
+    resume_effect_membership_digest,
+    resume_effect_scope_digest,
+)
 
 if TYPE_CHECKING:
     from .contracts import WorkerLaunchIdentityV1
@@ -30,6 +41,7 @@ PRODUCT_WORKER_ACTIVATION_POLICY_VERSION = 1
 PRODUCT_WORKER_ACTIVATION_RECEIPT_VERSION = 1
 PRODUCT_WORKER_ACTIVATION_STATE_VERSION = 2
 PRODUCT_WORKER_RESUME_STATE_VERSION = 3
+_RESUME_PARENT_CONTRACT_DIGEST = sha256(b"harness.worker-activation.resume-context/v1").hexdigest()
 WORKER_CLEANUP_SETTLEMENT_VERSION = 1
 WORKER_CLEANUP_DEBT_VERSION = 1
 WORKER_CLEANUP_SETTLEMENT_V2_VERSION = 2
@@ -40,6 +52,8 @@ _OPAQUE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._:@+-]*[A-Za-z0-9])?")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _HEX32 = re.compile(r"[0-9a-f]{32}")
 _MAX_TEXT = 128
+_POSIX_QUERY_CONTAINED_PROFILE_ID = "posix-static-query-contained-elf-v1"
+_WINDOWS_LPAC_PROFILE_ID = "windows-lpac-contained-pe-v1"
 _POLICY_CLOSURE_DOMAIN = "loushang.worker.native-policy-closure.v1"
 _POLICY_DOMAIN = "loushang.product-worker-activation-policy/v1"
 _RECEIPT_DOMAIN = "loushang.product-worker-activation-receipt/v1"
@@ -1818,6 +1832,19 @@ class ProductWorkerActivationCoordinator:
         _require_opaque(product_scope_id, name="Product scope id")
         return _resume_scope_digest(product_id, product_scope_id)
 
+    @classmethod
+    def resume_effect_owner(
+        cls, *, product_id: str, product_scope_id: str,
+        owner_type: Callable[[str, str, str, tuple[str, ...]], _NativeOwnerT],
+    ) -> _NativeOwnerT:
+        """Freeze the C5 obligation without opening its journal."""
+        return owner_type(
+            WORKER_RESUME_EFFECT_OWNER_ID,
+            cls.resume_parent_scope_digest(product_id=product_id, product_scope_id=product_scope_id),
+            cls.resume_parent_contract_digest_value(),
+            WORKER_RESUME_PHASES,
+        )
+
     @property
     def resume_parent_contract_digest(self) -> str:
         return self.resume_parent_contract_digest_value()
@@ -1826,7 +1853,7 @@ class ProductWorkerActivationCoordinator:
     def resume_parent_contract_digest_value() -> str:
         """Return the protocol digest without opening a Worker state owner."""
 
-        return sha256(b"harness.worker-activation.resume-context/v1").hexdigest()
+        return _RESUME_PARENT_CONTRACT_DIGEST
 
     def enroll_resume_parent(
         self,
@@ -1950,16 +1977,10 @@ class ProductWorkerActivationCoordinator:
 
         if context is None:
             return None
-        if (
-            type(context) is not ResumeEffectParentContextV1
-            or context.product_id != receipt.policy.product_id
-            or context.owner_id != "harness.worker-activation"
-            or context.scope_digest
-            != self.resume_parent_scope_digest(
-                product_id=receipt.policy.product_id,
-                product_scope_id=receipt.policy.product_scope_id,
-            )
-            or context.contract_digest != self.resume_parent_contract_digest
+        if type(context) is not ResumeEffectParentContextV1 or not _matches_worker_resume_receipt(
+            context, receipt.policy,
+            scope_digest=self.resume_parent_scope_digest,
+            contract_digest=lambda: self.resume_parent_contract_digest,
         ):
             raise failure("parent_context_mismatch")
         existing = ProductWorkerActivationCoordinator._resume_parent_if_known(
@@ -2675,30 +2696,36 @@ def _transition_attempt(attempt: dict[str, object], target: str) -> None:
 
 
 def _resume_scope_digest(product_id: str, product_scope_id: str) -> str:
-    return sha256(
-        b"loushang.worker-activation.resume-scope/v1\0"
-        + json.dumps(
-            {
-                "ownerId": "harness.worker-activation",
-                "productId": product_id,
-                "productScopeId": product_scope_id,
-            },
-            sort_keys=True,
-            separators=(",", ":"),
-            ensure_ascii=False,
-        ).encode()
-    ).hexdigest()
+    return resume_effect_scope_digest(
+        b"loushang.worker-activation.resume-scope/v1\0",
+        {
+            "ownerId": WORKER_RESUME_EFFECT_OWNER_ID,
+            "productId": product_id,
+            "productScopeId": product_scope_id,
+        },
+    )
 
 
-def _resume_membership_digest(
-    context: ResumeEffectParentContextV1, keys: tuple[str, ...]
-) -> str:
-    return sha256(
-        b"loushang.worker-activation.resume-membership/v1\0"
-        + context.digest.encode()
-        + b"\0"
-        + json.dumps(list(keys), separators=(",", ":")).encode()
-    ).hexdigest()
+_resume_membership_digest = partial(
+    resume_effect_membership_digest, b"loushang.worker-activation.resume-membership/v1\0"
+)
+
+
+def _matches_worker_resume_receipt(
+    context: ResumeEffectParentContextV1, policy: ProductWorkerActivationPolicyV1, *,
+    scope_digest: Callable[..., str],
+    contract_digest: Callable[[], str],
+    require_session: bool = False,
+) -> bool:
+    return (
+        context.product_id == policy.product_id
+        and (not require_session or context.session_id == policy.session_id)
+        and context.owner_id == WORKER_RESUME_EFFECT_OWNER_ID
+        and context.scope_digest == scope_digest(
+            product_id=policy.product_id, product_scope_id=policy.product_scope_id
+        )
+        and context.contract_digest == contract_digest()
+    )
 
 
 def _require_resume_context(
@@ -2707,9 +2734,8 @@ def _require_resume_context(
     if type(context) is not ResumeEffectParentContextV1:
         raise TypeError("Worker Resume requires an exact typed context")
     if (
-        context.owner_id != "harness.worker-activation"
-        or context.contract_digest
-        != sha256(b"harness.worker-activation.resume-context/v1").hexdigest()
+        context.owner_id != WORKER_RESUME_EFFECT_OWNER_ID
+        or context.contract_digest != _RESUME_PARENT_CONTRACT_DIGEST
         or context.scope_digest
         != _resume_scope_digest(context.product_id, product_scope_id)
     ):
@@ -3317,30 +3343,32 @@ def _fingerprint(domain: str, document: Mapping[str, object]) -> str:
 
 
 class _WorkerResumeSettlementMethods:
-    """Methods on the same Product binding; the C5 coordinator owns settlement."""
+    """Bind exact Product Resume context to the original C5 coordinator."""
 
-    def _initialize_settlement(
+    _invalid_settlement_inputs: ClassVar[str]
+    _invalid_settlement_owner: ClassVar[str]
+
+    @staticmethod
+    def _settlement_failure(code: str) -> Exception:
+        raise NotImplementedError
+
+    def __init__(
         self,
         *,
         receipt: ProductWorkerActivationReceiptV1,
         context: ResumeEffectParentContextV1,
-        invalid_inputs: str,
     ) -> None:
         if (
             type(receipt) is not ProductWorkerActivationReceiptV1
             or type(context) is not ResumeEffectParentContextV1
-            or context.product_id != receipt.policy.product_id
-            or context.session_id != receipt.policy.session_id
-            or context.owner_id != "harness.worker-activation"
-            or context.scope_digest
-            != ProductWorkerActivationCoordinator.resume_parent_scope_digest(
-                product_id=receipt.policy.product_id,
-                product_scope_id=receipt.policy.product_scope_id,
+            or not _matches_worker_resume_receipt(
+                context, receipt.policy,
+                scope_digest=ProductWorkerActivationCoordinator.resume_parent_scope_digest,
+                contract_digest=ProductWorkerActivationCoordinator.resume_parent_contract_digest_value,
+                require_session=True,
             )
-            or context.contract_digest
-            != ProductWorkerActivationCoordinator.resume_parent_contract_digest_value()
         ):
-            raise TypeError(invalid_inputs)
+            raise TypeError(self._invalid_settlement_inputs)
         self._receipt = receipt
         self._context = context
         self._coordinator: ProductWorkerActivationCoordinator | None = None
@@ -3355,23 +3383,35 @@ class _WorkerResumeSettlementMethods:
         """Return whether one pending Host supplied the exact frozen inputs."""
         return receipt == self._receipt and context == self._context
 
-    def _bind_settlement(
-        self,
-        coordinator: ProductWorkerActivationCoordinator,
-        *,
-        invalid_owner: str,
-        failure: Callable[[str], Exception],
-    ) -> None:
+    @classmethod
+    def _matches_pending_parent(
+        cls,
+        receipt: ProductWorkerActivationReceiptV1,
+        context: ResumeEffectParentContextV1 | None,
+        settlement: object,
+    ) -> bool:
+        """Check the original C5 receipt and optional frozen parent before preparing."""
+        if context is None:
+            return settlement is None
+        return (
+            type(context) is ResumeEffectParentContextV1
+            and settlement is not None
+            and isinstance(settlement, cls)
+            and settlement.matches(receipt=receipt, context=context)
+        )
+
+    def bind(self, coordinator: ProductWorkerActivationCoordinator) -> None:
+        """Retain the actual attempt owner after native evidence is bound."""
         if not isinstance(coordinator, ProductWorkerActivationCoordinator):
-            raise TypeError(invalid_owner)
+            raise TypeError(self._invalid_settlement_owner)
         snapshot = ProductWorkerActivationCoordinator._resume_parent_if_known(
             coordinator, self._context
         )
         if snapshot is None:
-            raise failure("parent_missing")
+            raise self._settlement_failure("parent_missing")
         with self._lock:
             if self._coordinator is not None and self._coordinator is not coordinator:
-                raise failure("settlement_owner_changed")
+                raise self._settlement_failure("settlement_owner_changed")
             self._coordinator = coordinator
 
     def _require_current_settlement(
@@ -3387,6 +3427,32 @@ class _WorkerResumeSettlementMethods:
             receipt=self._receipt,
             failure=failure,
         )
+
+    @staticmethod
+    def require_intent_settlement(
+        intent: NativeResumeIntentEffects[_NativeOwnerT] | None,
+        settlement: _WorkerResumeSettlementMethods | None,
+        *,
+        require_unique: bool,
+        unsupported: Callable[[], Exception],
+        failure: Callable[[str], Exception],
+    ) -> None:
+        """Prove the frozen Worker obligation before consulting its C5 owner."""
+        worker = () if intent is None else tuple(
+            owner for owner in intent.effect_owners
+            if owner.owner_id == WORKER_RESUME_EFFECT_OWNER_ID
+        )
+        if not worker and settlement is None:
+            return
+        if (
+            settlement is None
+            or intent is None
+            or not worker
+            or (require_unique and len(worker) != 1)
+            or intent.parent_context(worker[-1]) != settlement._context
+        ):
+            raise unsupported()
+        settlement._require_current_settlement(failure=failure)
 
 
 def _json_clone(value: Mapping[str, object] | None) -> dict[str, object]:

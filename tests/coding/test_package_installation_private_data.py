@@ -6,27 +6,25 @@ import stat
 from pathlib import Path
 
 import pytest
-
-from loushang.ai.model import Capabilities, Model
-from loushang.ai.types import TextPart, UserMessage
-from loushang.coding.arch import INSPECT_IMPORT_GRAPH_TOOL_NAME
-from loushang.coding.composition.bootstrap import create_agent_session, create_services
 from loushang.coding.package.installation_private_data import (
     coding_arch_installation_private_data_root,
     coding_arch_session_private_data_root,
     prepare_coding_product_arch_private_data_root,
 )
-from loushang.coding.package.pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
-)
+
+from loushang.ai.model import Capabilities, Model
+from loushang.ai.types import TextPart, UserMessage
+from loushang.coding.arch import INSPECT_IMPORT_GRAPH_TOOL_NAME
+from loushang.coding.composition.bootstrap import create_agent_session, create_services
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     open_coding_fenced_product_application_owner,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import ControlConfig, SettingsManager
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,
 )
@@ -87,13 +85,14 @@ def test_product_arch_cache_writes_beneath_exact_installation(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -308,13 +307,14 @@ def test_arch_private_root_refuses_a_foreign_installation_scope(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,

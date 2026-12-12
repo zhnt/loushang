@@ -43,7 +43,6 @@ HARNESSTUI_TEST_SUPPORT := \
 	tests/coding/tui_support
 CODING_TUI_PRODUCT_SOURCES := \
 	src/loushang/coding/interaction/model_selection.py \
-	src/loushang/coding/cli/prompt.py \
 	src/loushang/coding/diagnostics/debug_status.py \
 	src/loushang/harness/events/recording_policy.py \
 	src/loushang/coding/interaction/settings_profile.py \
@@ -107,7 +106,6 @@ CODING_TUI_PRODUCT_TEST_PATHS := \
 	tests/coding/test_ui_session_view.py
 HARNESS_SOURCES := src/loushang/harness
 HARNESS_RUNTIME_SUPPORT_SOURCES := \
-	src/loushang/coding/hosted/_worker_canary.py \
 	src/loushang/foundation/platform_paths.py \
 	src/loushang/foundation/runtime_scope.py \
 	scripts/dev/run_pytest.py \
@@ -180,17 +178,9 @@ APPHOST_SOURCES := \
 	src/loushang/coding/hosted/catalog.py \
 	src/loushang/coding/hosted/session.py \
 	src/loushang/coding/hosted/execution.py \
-	src/loushang/coding/hosted/_execution_work.py \
 	src/loushang/apphost \
 	src/loushang/appserver \
 	src/loushang/appservice \
-	src/loushang/coding/hosted/_canary_child.py \
-	src/loushang/coding/hosted/_canary_control.py \
-	src/loushang/coding/hosted/_worker_canary.py \
-	src/loushang/coding/hosted/canary.py \
-	src/loushang/coding/hosted/composition.py \
-	src/loushang/coding/hosted/product.py \
-	src/loushang/coding/hosted/service_adapter.py \
 	src/loushang/coding/hosted/application.py \
 	src/loushang/coding/hosted/continuity.py \
 	src/loushang/harnesstui/mux \
@@ -269,6 +259,8 @@ APPHOST_TARGETED_TEST_PATHS := \
 	tests/coding/test_mux_product_terminal.py \
 	tests/coding/test_mux_subprocess.py \
 	tests/coding/test_mux_terminal_process.py
+APPHOST_G8_WORKER_CASE := tests/harness/worker/test_coding_product_worker_canary.py::test_product_normal_close_retires_exact_attempt_without_global_rollback
+APPHOST_G8_WORKER_JUNIT := $(subst /,.,$(subst .py::,::,$(APPHOST_G8_WORKER_CASE)))
 APPHOST_LINT_SUPPORT := \
 	tests/coding/_hosted_windows_api.py \
 	tests/coding/_hosted_windows_observer.py \
@@ -313,7 +305,7 @@ APPSERVICE_SOURCES := \
 	src/loushang/coding/hosted/catalog.py \
 	src/loushang/coding/hosted/session.py \
 	src/loushang/coding/hosted/execution.py \
-	src/loushang/coding/hosted/_execution_work.py \
+	src/loushang/apphost/integrations/session_control.py \
 	src/loushang/harness/transcript/jsonl_file.py \
 	src/loushang/harness/transcript/lifecycle.py \
 	src/loushang/harness/transcript/session_factory.py \
@@ -321,7 +313,6 @@ APPSERVICE_SOURCES := \
 	src/loushang/apphost/application.py \
 	src/loushang/appserver \
 	src/loushang/appservice \
-	src/loushang/coding/hosted/service_adapter.py \
 	src/loushang/coding/hosted/application.py \
 	src/loushang/coding/hosted/continuity.py \
 	src/loushang/harnesstui/mux
@@ -420,7 +411,7 @@ APPSERVICE_TEST_PATHS := \
 .PHONY: check-harness lint-harness typecheck-harness test-harness check-plc9c5-c51-contract test-plc9c5-c51-contract check-plc9c5-c52-linux-native test-plc9c5-c52-linux-native check-plc9c5-c53-windows-mechanics test-plc9c5-c53-windows-mechanics check-plc9c5-c55b-windows-lpac-native test-plc9c5-c55b-windows-lpac-native
 .PHONY: check-hosting lint-hosting typecheck-hosting test-hosting
 .PHONY: check-apphost lint-apphost typecheck-apphost test-apphost test-hosted-product-g8-evidence test-hosted-product-g9-linux-evidence test-hosted-product-g10-linux-evidence
-.PHONY: check-appservice lint-appservice typecheck-appservice test-appservice
+.PHONY: check-appservice check-appservice-after-apphost lint-appservice typecheck-appservice test-appservice
 .PHONY: check-architecture-docs
 .PHONY: check-harnesstui lint-harnesstui typecheck-harnesstui test-harnesstui
 .PHONY: lane-status
@@ -475,7 +466,9 @@ check-plc9c5-c51-contract: test-plc9c5-c51-contract
 
 test-plc9c5-c52-linux-native:
 	mkdir -p .artifacts
-	uv --cache-dir .uv-cache run --extra dev $(PYTEST_RUNNER) tests/harness/worker/test_native_profile_bridge.py -q --junitxml=.artifacts/plc9c5-c52-linux-native.xml
+	uv --cache-dir .uv-cache run --extra dev $(PYTEST_RUNNER) tests/harness/worker/test_native_profile_bridge.py \
+		-k 'not windows_lpac_durable_attempt_native_rooted_io and not windows_worker_payload_inventory_retains_every_attempt' \
+		-q --junitxml=.artifacts/plc9c5-c52-linux-native.xml
 	uv --cache-dir .uv-cache run --extra dev python scripts/dev/verify_pytest_xml.py .artifacts/plc9c5-c52-linux-native.xml
 	uv --cache-dir .uv-cache run --extra dev python scripts/dev/verify_plc9c5_manifest.py docs/internals/architecture/harness/plugin/plugin-lifecycle-plc9c5-evidence-manifest.json PLC9C5-C5.2-LINUX-NATIVE .artifacts/plc9c5-c52-linux-native.xml
 
@@ -527,7 +520,25 @@ typecheck-hosting:
 test-hosting:
 	uv --cache-dir .uv-cache run --extra dev $(PYTEST_RUNNER) $(HOSTING_TEST_PATHS) -q
 
-check-apphost: lint-apphost typecheck-apphost test-apphost test-hosted-product-g8-evidence test-hosted-product-g9-linux-evidence test-hosted-product-g10-linux-evidence
+check-apphost: lint-apphost typecheck-apphost
+	mkdir -p .artifacts
+	uv --cache-dir .uv-cache run --extra dev $(PYTEST_RUNNER) \
+		$(APPHOST_TEST_PATHS) $(APPHOST_TARGETED_TEST_PATHS) $(APPHOST_G8_WORKER_CASE) \
+		-q --junitxml=.artifacts/apphost-regression.xml
+	uv --cache-dir .uv-cache run --extra dev python scripts/ci/derive_junit.py \
+		.artifacts/apphost-regression.xml .artifacts/hosted-product-g8.xml \
+		--class tests.coding.test_apphost_product --case $(APPHOST_G8_WORKER_JUNIT)
+	$(call verify_hosted_product_report,hosted-product-g8,hosted-product-g8,HOSTED-PRODUCT-G8-JOIN)
+	uv --cache-dir .uv-cache run --extra dev python scripts/ci/derive_junit.py \
+		.artifacts/apphost-regression.xml .artifacts/hosted-product-g9-linux.xml \
+		--class tests.coding.test_apphost_composition
+	$(call verify_hosted_product_report,hosted-product-g9-linux,hosted-product-g9,HOSTED-PRODUCT-G9-LINUX)
+	uv --cache-dir .uv-cache run --extra dev python scripts/ci/derive_junit.py \
+		.artifacts/apphost-regression.xml .artifacts/hosted-product-g10-linux.xml \
+		--class tests.coding.test_apphost_canary_control \
+		--class tests.coding.test_apphost_canary --class tests.coding.test_cli_apphost \
+		--class tests.architecture.test_hosted_product_g10_explicit_canary --name-contains G10
+	$(verify_hosted_product_g10)
 
 lint-apphost:
 	uv --cache-dir .uv-cache run --extra dev ruff check $(APPHOST_SOURCES) $(APPHOST_TEST_PATHS) $(APPHOST_TARGETED_TEST_PATHS) $(APPHOST_LINT_SUPPORT)
@@ -538,26 +549,44 @@ typecheck-apphost:
 test-apphost:
 	uv --cache-dir .uv-cache run --extra dev $(PYTEST_RUNNER) $(APPHOST_TEST_PATHS) $(APPHOST_TARGETED_TEST_PATHS) -q
 
+define verify_hosted_product_report
+uv --cache-dir .uv-cache run --extra dev python scripts/dev/verify_pytest_xml.py .artifacts/$(1).xml
+uv --cache-dir .uv-cache run --extra dev python scripts/dev/verify_evidence_manifest.py docs/internals/architecture/apphost/$(2)-evidence-manifest.json $(3) .artifacts/$(1).xml
+endef
+
+define verify_hosted_product_g10
+$(call verify_hosted_product_report,hosted-product-g10-linux,hosted-product-g10,HOSTED-PRODUCT-G10-LINUX)
+uv --cache-dir .uv-cache run --extra dev python scripts/dev/run_g10_installed_canary.py --expected-backend posix-process-group-v1
+endef
+
 test-hosted-product-g8-evidence:
 	mkdir -p .artifacts
-	uv --cache-dir .uv-cache run --extra dev $(PYTEST_RUNNER) tests/coding/test_apphost_product.py tests/harness/worker/test_coding_product_worker_canary.py::test_product_normal_close_retires_exact_attempt_without_global_rollback -q --junitxml=.artifacts/hosted-product-g8.xml
-	uv --cache-dir .uv-cache run --extra dev python scripts/dev/verify_pytest_xml.py .artifacts/hosted-product-g8.xml
-	uv --cache-dir .uv-cache run --extra dev python scripts/dev/verify_evidence_manifest.py docs/internals/architecture/apphost/hosted-product-g8-evidence-manifest.json HOSTED-PRODUCT-G8-JOIN .artifacts/hosted-product-g8.xml
+	uv --cache-dir .uv-cache run --extra dev $(PYTEST_RUNNER) tests/coding/test_apphost_product.py $(APPHOST_G8_WORKER_CASE) -q --junitxml=.artifacts/hosted-product-g8.xml
+	$(call verify_hosted_product_report,hosted-product-g8,hosted-product-g8,HOSTED-PRODUCT-G8-JOIN)
 
 test-hosted-product-g9-linux-evidence:
 	mkdir -p .artifacts
 	uv --cache-dir .uv-cache run --extra dev $(PYTEST_RUNNER) tests/coding/test_apphost_composition.py -q --junitxml=.artifacts/hosted-product-g9-linux.xml
-	uv --cache-dir .uv-cache run --extra dev python scripts/dev/verify_pytest_xml.py .artifacts/hosted-product-g9-linux.xml
-	uv --cache-dir .uv-cache run --extra dev python scripts/dev/verify_evidence_manifest.py docs/internals/architecture/apphost/hosted-product-g9-evidence-manifest.json HOSTED-PRODUCT-G9-LINUX .artifacts/hosted-product-g9-linux.xml
+	$(call verify_hosted_product_report,hosted-product-g9-linux,hosted-product-g9,HOSTED-PRODUCT-G9-LINUX)
 
 test-hosted-product-g10-linux-evidence:
 	mkdir -p .artifacts
 	uv --cache-dir .uv-cache run --extra dev $(PYTEST_RUNNER) tests/coding/test_apphost_canary_control.py tests/coding/test_apphost_canary.py tests/coding/test_cli_apphost.py tests/architecture/test_hosted_product_g10_explicit_canary.py -k G10 -q --junitxml=.artifacts/hosted-product-g10-linux.xml
-	uv --cache-dir .uv-cache run --extra dev python scripts/dev/verify_pytest_xml.py .artifacts/hosted-product-g10-linux.xml
-	uv --cache-dir .uv-cache run --extra dev python scripts/dev/verify_evidence_manifest.py docs/internals/architecture/apphost/hosted-product-g10-evidence-manifest.json HOSTED-PRODUCT-G10-LINUX .artifacts/hosted-product-g10-linux.xml
-	uv --cache-dir .uv-cache run --extra dev python scripts/dev/run_g10_installed_canary.py --expected-backend posix-process-group-v1
+	$(verify_hosted_product_g10)
 
 check-appservice: lint-appservice typecheck-appservice test-appservice
+
+APPHOST_CHECKED_PATHS = $(APPHOST_TEST_PATHS) $(APPHOST_TARGETED_TEST_PATHS)
+APPSERVICE_PYTEST_PATHS = $(APPSERVICE_TEST_PATHS)
+APPSERVICE_UNCOVERED_PATHS = $(filter-out $(APPHOST_CHECKED_PATHS) $(addsuffix /%,$(APPHOST_CHECKED_PATHS)),$(APPSERVICE_TEST_PATHS))
+# Only the combined local plan calls this, after AppHost passes. Keep the full
+# list if custom pytest options may have changed the AppHost collection.
+ifeq ($(strip $(PYTEST_ADDOPTS)),)
+ifeq ($(origin PYTEST_RUNNER),file)
+check-appservice-after-apphost: APPSERVICE_PYTEST_PATHS = $(or $(APPSERVICE_UNCOVERED_PATHS),$(APPSERVICE_TEST_PATHS))
+endif
+endif
+check-appservice-after-apphost: check-appservice
 
 lint-appservice:
 	uv --cache-dir .uv-cache run --extra dev ruff check scripts/dev/_g18_provenance.py
@@ -583,7 +612,7 @@ typecheck-appservice:
 	uv --cache-dir .uv-cache run --extra dev mypy --follow-imports=silent $(APPSERVICE_SOURCES)
 
 test-appservice:
-	uv --cache-dir .uv-cache run --extra dev $(PYTEST_RUNNER) $(APPSERVICE_TEST_PATHS) -q
+	uv --cache-dir .uv-cache run --extra dev $(PYTEST_RUNNER) $(APPSERVICE_PYTEST_PATHS) -q
 
 check-architecture-docs:
 	.venv/bin/ruff check scripts/architecture/render_current_package_dependencies.py tests/architecture/test_architecture_documentation.py

@@ -23,15 +23,28 @@ def main() -> None:
     artifact.write_text(json.dumps(plan, indent=2) + "\n")
     pending = []
     scopes = list(plan["checks"].items())
-    scopes.extend((f"unit_{package}", True) for package in plan["unit_packages"])
+    # The local Coding regression includes the same offline inventory as its
+    # PR unit route, with E2E smoke additionally eligible in the full route.
+    scopes.extend(
+        (f"unit_{package}", True)
+        for package in plan["unit_packages"]
+        if package != "coding" or not plan["checks"]["coding"]
+    )
     scopes.append(("e2e_smoke", plan["e2e"]))
+    apphost_already_checked = False
     for scope, selected in scopes:
         if not selected:
             continue
         reason = "; ".join(plan["reasons"].get(scope, ["PR fast route"]))
         print(f"{scope}: {reason}", flush=True)
+        # The full Harness scope runs first and includes tests/harness.
+        harness_already_checked = scope == "unit_harness" and plan["checks"]["harness"]
+        prior_coverage = {
+            "harness_already_checked": harness_already_checked,
+            "apphost_already_checked": apphost_already_checked,
+        }
         try:
-            planned = commands(scope)
+            planned = commands(scope, **prior_coverage)
         except ValueError:
             pending.append(scope)
             continue
@@ -39,7 +52,9 @@ def main() -> None:
             for command in planned:
                 print("  " + " ".join(command))
         else:
-            run(scope)
+            run(scope, **prior_coverage)
+        if scope == "apphost":
+            apphost_already_checked = True
     if pending:
         print(
             "Platform/installation/real-LSP checks still required in Actions: "

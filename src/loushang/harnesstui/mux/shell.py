@@ -172,18 +172,17 @@ class HostedMuxShellV1:
         try:
             self.refresh_capability_completions()
             self._handle(event)
+            return
         except AppServiceError as error:
             self.notice = error.code.value
-            if self.picker.visible:
-                self.picker.status = self.notice
         except (ValueError, KeyError) as error:
             self.notice = (
                 str(error)
                 if str(error) in {"draft_limit", "action_queue_full"}
                 else "invalid_or_unavailable_action"
             )
-            if self.picker.visible:
-                self.picker.status = self.notice
+        if self.picker.visible:
+            self.picker.status = self.notice
 
     def resize(self, width: int, height: int) -> None:
         self._router.width, self._router.height = width, height
@@ -661,4 +660,7 @@ class HostedMuxShellV1:
         self._settled = True
 
 
-__all__ = ["HostedMuxShellV1"]
+# The launch bindings resolve HostedMuxShellV1 when imported.
+from .launch import bind_foreground_mux_shell, bind_mux_connection_shell  # noqa: E402
+
+__all__ = ["HostedMuxShellV1", "bind_foreground_mux_shell", "bind_mux_connection_shell"]

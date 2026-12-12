@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from copy import deepcopy
 from dataclasses import dataclass, replace
+from hashlib import sha256
 from pathlib import Path
 from threading import RLock
-from typing import Any, Literal, cast
+from typing import Any, Literal, Self, cast
 
 from loushang.agent import ThinkingLevel
 from loushang.ai.model import ModelSelection
@@ -53,6 +55,7 @@ from loushang.harness.config.agent.types import (
 )
 from loushang.harness.config.engine import merge_config_patch
 from loushang.harness.config.runtime import ConfigTransactionResult
+from loushang.harness.config.store import read_optional_settings_leaf
 from loushang.harness.permissions import (
     PermissionProfileCeiling,
     PermissionProfileId,
@@ -115,8 +118,78 @@ class SettingsError:
     error: Exception
 
 
+@dataclass(frozen=True, slots=True)
+class PreviewSettingsReader:
+    """Capture the configured Agent settings used by preview and discovery."""
+
+    global_path: Callable[[], Path]
+    project_path: Callable[[Path], Path]
+    disabled_skills_domain: bytes
+    maximum_bytes: int
+
+    def read_leaf(self, path: Path) -> bytes | None:
+        return read_optional_settings_leaf(
+            path,
+            maximum_bytes=self.maximum_bytes,
+            unsafe_message="Plugin preview settings file is unsafe",
+            oversized_message="Plugin preview settings file is too large",
+        )
+
+    def read(self, workspace: Path) -> ControlConfig:
+        settings = CONTROL_CONFIG_CODEC.default()
+        for layer, path in (
+            ("global", self.global_path()),
+            ("project", self.project_path(workspace)),
+        ):
+            body = self.read_leaf(path)
+            if body is None:
+                continue
+            document = json.loads(body.decode("utf-8"))
+            if not isinstance(document, dict):
+                raise ValueError("Plugin preview settings must be a JSON object")
+            result = CONTROL_CONFIG_CODEC.apply(settings, document, layer=layer)
+            if result.issues:
+                raise ValueError("Plugin preview settings have invalid fields")
+            settings = result.value
+        return settings
+
+    def read_capabilities(self, workspace: Path) -> Mapping[str, str]:
+        return self.read(workspace).capabilities
+
+    def disabled_skills(self, workspace: Path) -> tuple[tuple[str, ...], str]:
+        disabled = self.read(workspace).disabled_skills
+        digest = sha256(self.disabled_skills_domain)
+        digest.update(json.dumps(disabled, ensure_ascii=True, separators=(",", ":")).encode("utf-8"))
+        return disabled, f"sha256:{digest.hexdigest()}"
+
+
 class SettingsManager:
     """Manage the standard settings shared by Agent-backed products."""
+
+    @classmethod
+    def for_workspace(
+        cls,
+        workspace: Path | None,
+        *,
+        default_global_path: Callable[[], Path],
+        default_project_path: Callable[[Path], Path],
+        global_settings_path: str | Path | None = None,
+        project_settings_path: str | Path | None = None,
+    ) -> Self:
+        """Open the layered settings using explicit overrides or Product paths."""
+        global_path = (
+            Path(global_settings_path)
+            if global_settings_path is not None
+            else default_global_path()
+        )
+        if project_settings_path is not None:
+            project_settings_path = Path(project_settings_path)
+        elif workspace:
+            project_settings_path = default_project_path(workspace)
+        return cls(
+            global_settings_path=global_path,
+            project_settings_path=project_settings_path,
+        )
 
     def __init__(
         self,
@@ -278,6 +351,7 @@ class SettingsManager:
         package_sources: Iterable[PackageSourceConfig | str | Mapping[str, object]]
         | Unset = UNSET,
         plugin_sources: Iterable[str] | Unset = UNSET,
+        skills: Mapping[str, object] | Unset = UNSET,
         disabled_skills: Iterable[str] | Unset = UNSET,
         disabled_plugins: Iterable[str] | Unset = UNSET,
     ) -> None:
@@ -337,6 +411,7 @@ class SettingsManager:
                     package_roots=package_roots,
                     package_sources=package_sources,
                     plugin_sources=plugin_sources,
+                    skills=skills,
                     disabled_skills=disabled_skills,
                     disabled_plugins=disabled_plugins,
                 )
@@ -1079,6 +1154,10 @@ class SettingsManager:
 
     def get_session_settings(self) -> dict[str, Any]:
         return self._config.scope("session").patch
+
+    def get_skill_discovery_max_depth(self) -> int | None:
+        """Resolve explicit configuration; Harness owns the unset default."""
+        return self._settings.skills.discovery.max_depth
 
     def subscribe(self, listener: SettingsListener) -> Callable[[], None]:
         return self._config.subscribe(listener)

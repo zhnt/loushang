@@ -13,7 +13,7 @@ from loushang.coding.composition.capability_plugins import (
     require_coding_resume_plugin_effect_settlement,
 )
 from loushang.coding.composition.product_capability_plugins import (
-    _prepare_product_approval_state_root,
+    prepare_coding_product_approval_state_root,
 )
 from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.resume.activation_attempt import CodingResumeRecoveryRequired
@@ -26,11 +26,7 @@ from loushang.coding.resume.activation_plan import build_session_activation_plan
 from loushang.coding.resume.binding import coding_user_payload_digest
 from loushang.coding.resume.binding_v2 import CodingRuntimeBindingV2
 from loushang.coding.resume.history import read_coding_resume_snapshot
-from loushang.coding.session.manager import (
-    SessionManager,
-    _bind_owned_session_manager,
-    _create_owned_session_factory,
-)
+from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval.plugin_activation import PluginActivationDecisionJournal
 from loushang.harness.approval.plugin_execution import (
     PluginApprovalAuthorizationV1,
@@ -42,6 +38,10 @@ from loushang.harness.resources.plugins.selection import (
     PluginInstanceRevisionRef,
 )
 from loushang.harness.resume_effects import ResumeEffectParentContextV1
+from tests.coding.owned_transcript_support import (
+    bind_owned_session_manager,
+    create_owned_session_factory,
+)
 
 
 def _parents(root, session_id, clock):
@@ -80,7 +80,7 @@ def _parents(root, session_id, clock):
 
 
 def test_both_native_enrollments_form_one_preparation_prerequisite(tmp_path):
-    root = _prepare_product_approval_state_root(tmp_path / "state")
+    root = prepare_coding_product_approval_state_root(tmp_path / "state")
     definition, activation, parents = _parents(root, "session-1", lambda: 1000)
     definition.enroll_resume_parent(parents.definition, expected_journal_revision=0)
     activation.enroll_resume_parent(parents.activation, expected_journal_revision=0)
@@ -94,7 +94,7 @@ def test_both_native_enrollments_form_one_preparation_prerequisite(tmp_path):
 def test_product_parent_enrollment_is_retryable_and_seals_exact_empty_membership(
     tmp_path,
 ):
-    root = _prepare_product_approval_state_root(tmp_path / "state")
+    root = prepare_coding_product_approval_state_root(tmp_path / "state")
     definition, activation, parents = _parents(root, "session-1", lambda: 1000)
 
     parents.enroll(session_id="session-1", state_root=root, clock=lambda: 1000)
@@ -132,7 +132,7 @@ def test_product_freezes_exact_native_plugin_owner_obligations_without_io(tmp_pa
 def test_product_reconciles_audited_builtin_plugin_startup_in_original_journals(
     tmp_path,
 ):
-    state_root = _prepare_product_approval_state_root(tmp_path / "state")
+    state_root = prepare_coding_product_approval_state_root(tmp_path / "state")
     session_id = "session-1"
     owners = prepare_coding_resume_plugin_effect_owners(
         session_id=session_id, state_root=state_root
@@ -320,7 +320,7 @@ def test_missing_native_enrollment_refuses_before_any_definition_use(
     tmp_path,
     missing_owner,
 ):
-    root = _prepare_product_approval_state_root(tmp_path / "state")
+    root = prepare_coding_product_approval_state_root(tmp_path / "state")
     definition, activation, parents = _parents(root, "session-1", lambda: 1000)
     if missing_owner != "definition":
         definition.enroll_resume_parent(parents.definition, expected_journal_revision=0)
@@ -336,7 +336,7 @@ def test_missing_native_enrollment_refuses_before_any_definition_use(
 
 
 def test_mixed_native_parents_cannot_represent_one_frozen_intent(tmp_path):
-    root = _prepare_product_approval_state_root(tmp_path / "state")
+    root = prepare_coding_product_approval_state_root(tmp_path / "state")
     _, _, parents = _parents(root, "session-1", lambda: 1000)
     with pytest.raises(ValueError, match="one intent"):
         CodingResumePluginParents(
@@ -390,8 +390,8 @@ def test_transcript_writer_commits_and_reloads_explicit_v2_intent_and_binding(
             subject_digest="f" * 64,
             effect_owners=owners,
         )
-        factory = _create_owned_session_factory()
-        manager_type = _bind_owned_session_manager(factory)
+        factory = create_owned_session_factory()
+        manager_type = bind_owned_session_manager(factory)
         manager = None
         try:
             manager = await manager_type._load_resume_writer(
@@ -456,8 +456,8 @@ def test_transcript_writer_commits_and_reloads_explicit_v2_intent_and_binding(
 def test_transcript_writer_refuses_future_capability_before_source_io(tmp_path):
     source = tmp_path / "history.jsonl"
     source.write_bytes(b"unterminated")
-    factory = _create_owned_session_factory()
-    manager_type = _bind_owned_session_manager(factory)
+    factory = create_owned_session_factory()
+    manager_type = bind_owned_session_manager(factory)
 
     async def scenario():
         try:

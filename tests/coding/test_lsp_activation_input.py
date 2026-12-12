@@ -12,14 +12,16 @@ import pytest
 
 from loushang.agent import synthetic_model_transport
 from loushang.ai.model import Capabilities, Model
-from loushang.coding.composition import bootstrap, managed_plugin_preparation
+from loushang.coding.composition import bootstrap, capability_plugins
 from loushang.coding.control import ControlConfig, SettingsManager
 from loushang.coding.session.manager import SessionManager
 from loushang.coding.ui.product_binding import (
     build_coding_ui_controller,
-    build_screen_coding_action_host,
 )
 from loushang.coding.ui.screen_app import ScreenCodingTuiApp
+from loushang.harnesstui.conversation.agent_binding import (
+    build_agent_screen_action_host,
+)
 from loushang.tui import strip_control_sequences
 from loushang.tui.transcript import WorkedDividerRecord
 from tests.coding.tui_support.scenario_binding import run_coding_test_screen
@@ -55,7 +57,7 @@ def test_lsp_admission_keeps_input_timer_and_escape_live(
             ),
         )
         await session.prepare_model_call_runtime()
-        slot = session._deferred_lsp_slot
+        slot = session._deferred_tool_slot
         assert slot is not None and slot.state == "dormant"
         loop = asyncio.get_running_loop()
         ui_thread = threading.get_ident()
@@ -63,7 +65,7 @@ def test_lsp_admission_keeps_input_timer_and_escape_live(
             asyncio.Event() for _ in range(6)
         )
         release = threading.Event()
-        prepare = managed_plugin_preparation.prepare_coding_capability_plugin_composition
+        prepare = capability_plugins._MANAGED_CAPABILITY_COMPILER
 
         def controlled_prepare(*args, **kwargs):
             assert threading.get_ident() != ui_thread
@@ -73,8 +75,8 @@ def test_lsp_admission_keeps_input_timer_and_escape_live(
             return prepare(*args, **kwargs)
 
         monkeypatch.setattr(
-            managed_plugin_preparation,
-            "prepare_coding_capability_plugin_composition",
+            capability_plugins,
+            "_MANAGED_CAPABILITY_COMPILER",
             controlled_prepare,
         )
         clock = [10.0]
@@ -107,7 +109,7 @@ def test_lsp_admission_keeps_input_timer_and_escape_live(
             now=lambda: clock[0],
         )
         output = Output()
-        host = build_screen_coding_action_host(
+        host = build_agent_screen_action_host(
             presenter=app,
             controller=build_coding_ui_controller(session=session),
             stderr=StringIO(),

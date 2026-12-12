@@ -80,7 +80,7 @@ function ReviewFile({ file, patch }: { readonly file: Change; readonly patch?: s
   const label = <FileLabel file={file} />;
   return <li>{patch ? <details>
     <summary className="inspection-file-row">
-      {label}<UiIcon name="chevron-down" />
+      {label}
     </summary>
     <DiffText patch={patch} />
   </details> : <div className="inspection-file-row">{label}</div>}</li>;

@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import json
 import re
+import secrets
 from collections.abc import Callable
+from dataclasses import dataclass
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
-from typing import ClassVar, Self, TypeVar, cast
+from typing import TYPE_CHECKING, ClassVar, Self, TypeVar, cast
 
 from loushang.harness.journal import (
     JournalCodecError,
@@ -24,16 +27,27 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
 )
 
 from .._segmented_history import CodingWorkerSegmentedHistoryV1
+from ..contracts import WorkerOperationError
 from ..product_activation import (
     ProductWorkerActivationPolicyV1,
     ProductWorkerActivationReceiptV1,
 )
-from ._base_codec import _BaseWireMethods, _unchanged
+from ._base_codec import (
+    _BaseWireMethods,
+    _unchanged,
+    history_journal_codec,
+    history_record,
+    wire_history_record,
+)
+
+if TYPE_CHECKING:
+    from ._opt_in import _OptInDecisionMethods
 
 _MAX_RECEIPTS = 4096
 _MAX_RECEIPT_SEGMENT_BYTES = 32 * 1024 * 1024
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
-_SOURCE_PATH = Path("worker-activation-receipts.jsonl")
+WORKER_RECEIPT_JOURNAL_NAME = "worker-activation-receipts.jsonl"
+_SOURCE_PATH = Path(WORKER_RECEIPT_JOURNAL_NAME)
 _STRICT_LOAD = JournalLoadPolicy(partial_tail="raise", create_lock=False)
 
 
@@ -41,6 +55,7 @@ def is_receipt_fingerprint(value: object) -> bool:
     return type(value) is str and _DIGEST.fullmatch(value) is not None
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _ReceiptRecordMethods:
     __slots__ = ()
 
@@ -147,6 +162,52 @@ def latest_receipt_record(
     )
 
 
+def first_receipt_record(
+    records: tuple[_ReceiptT, ...], fingerprint: str | None
+) -> _ReceiptT | None:
+    """Find the first exact fingerprint in the already admitted history."""
+    if fingerprint is None:
+        return None
+    return next((item for item in records if item.receipt.fingerprint == fingerprint), None)
+
+
+def historical_opt_in_matches_receipt(
+    record: _ReceiptRecordMethods, decision: _OptInDecisionMethods | None
+) -> bool:
+    """Verify that a retained allow belongs to the issued receipt."""
+    if decision is None or decision.action != "allow":
+        return False
+    policy = record.receipt.policy
+    return (
+        decision.decision_digest == record.opt_in_decision_digest
+        and decision.plugin_id == policy.plugin_id
+        and decision.scope_id == record.scope_id
+        and decision.generation == policy.owner_selection_generation
+        and decision.kill_switch_generation == policy.kill_switch_generation
+    )
+
+
+def receipt_matches_issuance(
+    record: _ReceiptRecordMethods,
+    policy: ProductWorkerActivationPolicyV1,
+    decision_digest: str,
+) -> bool:
+    """Match the admitted policy and opt-in decision of a prior receipt."""
+    return (
+        record.opt_in_decision_digest == decision_digest
+        and record.receipt.policy.fingerprint == policy.fingerprint
+    )
+
+
+def new_activation_receipt(
+    policy: ProductWorkerActivationPolicyV1, sequence: int
+) -> ProductWorkerActivationReceiptV1:
+    """Mint the common Worker receipt after a journal admits the sequence."""
+    return ProductWorkerActivationReceiptV1(
+        policy=policy, issue_sequence=sequence, issue_nonce=secrets.token_hex(16)
+    )
+
+
 def decode_receipt_history(
     raw: bytes,
     *,
@@ -197,8 +258,6 @@ def parse_receipt_segment(
     first_revision: int,
     record_codec: JournalRecordCodec[_ReceiptT],
     error_type: type[RuntimeError],
-    max_receipts: int,
-    max_segment_bytes: int,
 ) -> tuple[_ReceiptT, ...]:
     if type(raw) is not bytes:
         raise ValueError("Coding Worker receipt V2 segment is invalid")
@@ -211,8 +270,8 @@ def parse_receipt_segment(
             first_revision=first_revision,
             record_codec=record_codec,
             error_type=error_type,
-            max_receipts=max_receipts,
-            max_segment_bytes=max_segment_bytes,
+            max_receipts=_MAX_RECEIPTS,
+            max_segment_bytes=_MAX_RECEIPT_SEGMENT_BYTES,
         )
     except (
         error_type,
@@ -232,6 +291,7 @@ def parse_receipt_segment(
     return records
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _ReceiptReplayFields:
     __slots__ = ()
 
@@ -240,6 +300,7 @@ class _ReceiptReplayFields:
     receipt_fingerprints: frozenset[str]
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _ReceiptBaseMethods(_BaseWireMethods):
     __slots__ = ()
 
@@ -247,8 +308,8 @@ class _ReceiptBaseMethods(_BaseWireMethods):
     _wire_lists = ("retiredReceiptFingerprints",)
 
     @classmethod
-    def _make_wire_schema(cls) -> RecordSchema:
-        return RecordSchema.for_dataclass(
+    def _bind_record_schema(cls) -> None:
+        cls._wire_schema = RecordSchema.for_dataclass(
             cls,
             _unchanged,
             RecordField("retired_receipt_fingerprints", encoder=list, decoder=tuple),
@@ -365,3 +426,35 @@ class _ReceiptBaseMethods(_BaseWireMethods):
             retained_records=tuple(retained),
             receipt_fingerprints=frozenset(fingerprints),
         )
+
+
+class CodingWorkerReceiptError(WorkerOperationError):
+    pass
+
+
+@history_record
+class CodingWorkerReceiptRecordV1(_ReceiptRecordMethods):
+    pass
+
+
+_CODING_RECEIPT_CODEC = history_journal_codec(
+    CodingWorkerReceiptRecordV1,
+    message="Coding Worker receipt record is invalid",
+    code="coding_worker_receipt_record_invalid",
+)
+
+
+_parse_coding_receipt_segment = partial(
+    parse_receipt_segment, record_codec=_CODING_RECEIPT_CODEC, error_type=CodingWorkerReceiptError,
+)
+
+
+@history_record
+class CodingWorkerReceiptReplayV2(_ReceiptReplayFields):
+    retained_records: tuple[CodingWorkerReceiptRecordV1, ...]
+
+
+@wire_history_record
+class CodingWorkerReceiptSemanticBaseV2(_ReceiptBaseMethods):
+    _replay_type = CodingWorkerReceiptReplayV2
+    _decode_segment = staticmethod(_parse_coding_receipt_segment)

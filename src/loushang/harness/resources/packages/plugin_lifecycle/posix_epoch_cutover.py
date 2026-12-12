@@ -18,6 +18,9 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Literal, Protocol, cast
 
+from loushang.harness.resources.packages._private_directory import (
+    require_private_directory_descriptor,
+)
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
     RecordSchema,
@@ -892,13 +895,9 @@ def _directory_identity(descriptor: int) -> str:
 
 
 def _require_private_directory(descriptor: int) -> None:
-    metadata = os.fstat(descriptor)
-    if (
-        not stat.S_ISDIR(metadata.st_mode)
-        or stat.S_IMODE(metadata.st_mode) & 0o077
-        or metadata.st_uid != os.geteuid()
-    ):
-        raise _identity_changed()
+    require_private_directory_descriptor(
+        descriptor, owner_uid=os.geteuid, unsafe=_identity_changed
+    )
 
 
 def _supports_posix_rooted_io() -> bool:

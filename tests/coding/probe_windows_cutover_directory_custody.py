@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import loushang.coding.package.source_snapshot as product
+import loushang.harness.package_product._coding_source_snapshot as product
 import loushang.harness.resources.packages.plugin_lifecycle.windows_epoch_cutover as core
 
 EVIDENCE = Path(__file__).parent
@@ -162,13 +162,14 @@ def _observe(config):
     yielded = None
     payload = config.get("payload", "6162636465")
     with pytest.MonkeyPatch.context() as patch:
-        for module in (product, core):
-            for name, value in replacements.items():
-                patch.setattr(module, name, value, raising=False)
+        for name, value in replacements.items():
+            patch.setattr(core, name, value, raising=False)
         try:
-            context = product.hold_coding_windows_private_cutover_directory(
+            context = core._hold_windows_private_cutover_directory(
                 PurePosixPath("/private-parent"),
                 prefix=config.get("prefix", "coding-pre-b-projection-"),
+                projection_name=product._source_projection.projection_name,
+                projection_label=f"{product._source_projection.label} Source projection",
                 projection_contents=None if payload is None else bytes.fromhex(payload),
             )
             effects.trace.append(["constructed"])
@@ -209,7 +210,15 @@ def _guard():
         assert Path(module.__file__).resolve() == root / name
 
 
-_RECORDS = [json.loads(line) for line in EXPECTED.read_text().splitlines()[1:]]
+# These two frozen observations exercise only the retired Coding wrapper's
+# platform and test-prefix guards. Production selects the native path before
+# opening the ACL-checked directory.
+_RETIRED_WRAPPER_GUARDS = {"case-099", "case-100"}
+_RECORDS = [
+    record
+    for line in EXPECTED.read_text().splitlines()[1:]
+    if (record := json.loads(line))["id"] not in _RETIRED_WRAPPER_GUARDS
+]
 
 
 @pytest.mark.parametrize("record", _RECORDS, ids=lambda record: record["id"])

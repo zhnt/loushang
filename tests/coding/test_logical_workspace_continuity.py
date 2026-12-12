@@ -9,10 +9,6 @@ from hashlib import sha256
 from secrets import token_hex
 
 import pytest
-from loushang.coding.managed_bootstrap import (
-    CodingManagedApplicationLaunchV1,
-    create_coding_managed_attempt,
-)
 from loushang.coding.managed_local import (
     CodingManagedLocalCommandV1,
     CodingManagedLocalLaunchV1,
@@ -20,6 +16,9 @@ from loushang.coding.managed_local import (
 
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.types import ToolCall, ToolResultMessage
+from loushang.apphost.integrations._coding_launch import (
+    CodingManagedApplicationLaunchV1,
+)
 from loushang.appserver.local import LocalAppClientConnectionV1
 from loushang.appserver.local_record import LocalConnectionDirectoryV1
 from loushang.appserver.managed_mux import ManagedMuxCreateV1
@@ -41,6 +40,8 @@ from loushang.appserver.protocol import (
 )
 from loushang.appservice.execution_contract import ExecutionStatusV1
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
+from loushang.coding.hosted import workspace_catalog
+from loushang.coding.hosted.bootstrap import create_coding_managed_attempt
 from loushang.harness.transcript import lifecycle
 
 from .test_hosted_session import _model, _stream, synthetic_model_transport
@@ -137,6 +138,8 @@ def test_workspace_continuity_survives_directory_loss_and_rebinding(standalone_w
 
     controls = {}
     approvals = {}
+    platform = tmp_path / "platform"
+    capability_wheel = "coding_arch_default-1-py3-none-any.whl"
 
     async def control(client, mux_name, identity):
         key = (client, mux_name, identity)
@@ -187,7 +190,9 @@ def test_workspace_continuity_survives_directory_loss_and_rebinding(standalone_w
             mux = project.workspace["muxName"]
             legacy = (await client.workspace(WorkspaceRequestV1("open", str(old)))).workspaces[0]
             original = await member(client, replace(legacy, workspace=project.workspace), "gui-draft-original", title="新会话")
+            project_sources = set(platform.rglob(capability_wheel))
             chat = await member(client, default, "gui-draft-chat", title="New Session")
+            previous_chat_source, = set(platform.rglob(capability_wheel)) - project_sources
             await talk(client, mux, original, "before")
             await talk(client, "gui-temporary", chat, "default-before")
             for name, identity in ((mux, original), ("gui-temporary", chat)):
@@ -196,6 +201,12 @@ def test_workspace_continuity_survives_directory_loss_and_rebinding(standalone_w
                     while (await client.snapshot_session(request)).title != "real Coding response":
                         await asyncio.sleep(0.01)
 
+        # An older Product generation can leave its own plugin bytes in place.
+        previous_chat_source.write_bytes(b"incompatible previous release")
+        monkeypatch.setattr(
+            workspace_catalog, "_default_chat_context_id",
+            lambda: sha256(b"next coding distribution").hexdigest()[:32],
+        )
         shutil.rmtree(old)
         async with host() as client:
             directory = await client.list_muxes()
@@ -207,7 +218,12 @@ def test_workspace_continuity_survives_directory_loss_and_rebinding(standalone_w
             assert retained.scope_fingerprint == project.scope_fingerprint
             snapshot = await talk(client, mux, original, "missing")
             assert {"before", "missing"} <= {row.text for row in snapshot.records}
-            await talk(client, "gui-temporary", chat, "default-after")
+            snapshot = await talk(client, "gui-temporary", chat, "default-after")
+            assert {"default-before", "default-after"} <= {item.text for item in snapshot.records}
+            new_chat = await member(client, default, "new-chat-after-update", existing_mux=True)
+            assert new_chat.scope_fingerprint == chat.scope_fingerprint
+            await talk(client, "gui-temporary", new_chat, "new-chat-first-message")
+            assert previous_chat_source.read_bytes() == b"incompatible previous release"
             fresh = await member(client, retained, "new-while-missing", existing_mux=True)
             assert fresh.scope_fingerprint == retained.scope_fingerprint
             assert fresh.scope_fingerprint != original.scope_fingerprint

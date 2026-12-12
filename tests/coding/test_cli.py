@@ -18,19 +18,16 @@ from loushang.ai.model import Capabilities, Model
 from loushang.harness.runtime import SessionOperationResult
 
 
-def test_lazy_plain_prompt_runners_preserve_keyword_contract() -> None:
+def test_plain_prompt_runners_preserve_harness_work_keyword_contract() -> None:
     from loushang.coding.cli import application
-    from loushang.coding.cli import prompt as prompt_command
+    from loushang.harnesswork.integrations.session import SessionWorkPromptCommands
 
     for name in ("run_prompt_command", "run_prompt_plan_command"):
-        wrapper = inspect.signature(getattr(application, name))
-        implementation = inspect.signature(getattr(prompt_command, name))
-        assert tuple(
-            (parameter.name, parameter.kind, parameter.default)
-            for parameter in wrapper.parameters.values()
-        ) == tuple(
-            (parameter.name, parameter.kind, parameter.default)
-            for parameter in implementation.parameters.values()
+        bound = getattr(application, name)
+        implementation = getattr(SessionWorkPromptCommands, name)
+        assert bound.__func__ is implementation
+        assert tuple(inspect.signature(bound).parameters.values()) == tuple(
+            list(inspect.signature(implementation).parameters.values())[1:]
         )
 
 
@@ -1275,13 +1272,14 @@ def test_default_runtime_builder_declares_global_cwd_and_home_session_sources(
     standalone_workspace,
     monkeypatch,
 ) -> None:
-    from loushang.ai.types import UserMessage
-    from loushang.coding.cli.__main__ import default_runtime_builder
-    from loushang.coding.composition.bootstrap import create_services
     from loushang.coding.session.continuity import (
         bind_coding_continuity,
         shutdown_coding_continuity,
     )
+
+    from loushang.ai.types import UserMessage
+    from loushang.coding.cli.__main__ import default_runtime_builder
+    from loushang.coding.composition.bootstrap import create_services
     from loushang.coding.session.manager import SessionManager
     from loushang.harness.continuity import ContinuityQuery
     from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
@@ -1792,6 +1790,7 @@ def test_delegate_agent_command_reaches_real_cli_dispatch_without_legacy_flags(
     standalone_workspace: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from loushang.ai.model import ModelSelection
     from loushang.coding.adapters.agent_invocation import (
         CodingCliAgentInvocationAdapter,
     )
@@ -1805,6 +1804,7 @@ def test_delegate_agent_command_reaches_real_cli_dispatch_without_legacy_flags(
 
     workspace = standalone_workspace / "workspace"
     workspace.mkdir()
+    (workspace / "AGENTS.md").write_text("Local review guidance.\n", encoding="utf-8")
     project_settings = workspace / ".loushang" / "settings.json"
     project_settings.parent.mkdir()
     project_settings.write_text(
@@ -1830,6 +1830,21 @@ def test_delegate_agent_command_reaches_real_cli_dispatch_without_legacy_flags(
     executable = standalone_workspace / "loushang"
     executable.write_text("#!/bin/sh\n", encoding="utf-8")
     executable.chmod(0o755)
+    selection = ModelSelection("faux", "anthropic-messages", "faux-model")
+    catalog_path = project_settings.parent / "models" / "faux.json"
+    catalog_path.parent.mkdir()
+    catalog_path.write_text(
+        json.dumps({"providers": {"faux": {"endpoints": {
+            "anthropic-messages": {
+                "api": "anthropic-messages",
+                "baseUrl": "https://models.example.invalid",
+                "models": {"faux-model": {
+                    "displayName": "Faux", "capabilities": {"input": ["text"], "stream": True},
+                }},
+            },
+        }}}}),
+        encoding="utf-8",
+    )
     prepared = CodingCliAgentInvocationAdapter(
         workspace_root=workspace,
         parent_allowed_tools=("read", "grep"),
@@ -1840,7 +1855,7 @@ def test_delegate_agent_command_reaches_real_cli_dispatch_without_legacy_flags(
             task="review the parser",
         ),
         default_cwd=str(workspace),
-        model=None,
+        model=selection,
     )
     monkeypatch.setenv("LOUSHANG_HOME", str(standalone_workspace / "user-home"))
     captured_args = []
@@ -1854,6 +1869,7 @@ def test_delegate_agent_command_reaches_real_cli_dispatch_without_legacy_flags(
         session = kwargs["session"]
         captured_sessions.append(session)
         await session.prepare_model_call_runtime()
+        assert session.get_model_selection() == selection
         assert session.get_active_tool_names() == ["read", "grep"]
         assert {item.name for item in session.get_all_tools()} == {"read", "grep"}
         assert session.resource_bundle is not None
@@ -1892,7 +1908,7 @@ def test_delegate_agent_command_reaches_real_cli_dispatch_without_legacy_flags(
             print_runner=print_runner,
         )
 
-        assert exit_code == 0
+        assert exit_code == 0, stderr.getvalue()
         assert stderr.getvalue() == ""
 
     asyncio.run(scenario())
@@ -1997,7 +2013,7 @@ def test_cli_base_tool_owner_uses_settings_without_direct_registry_publication(
 ) -> None:
     import asyncio
 
-    import loushang.coding.composition.base_owners as base_owners
+    import loushang.harness.session.tool_owner_binding as tool_owner_binding
     from loushang.coding.cli import application as cli_main
     from loushang.coding.composition.bootstrap import (
         create_agent_session,
@@ -2007,15 +2023,15 @@ def test_cli_base_tool_owner_uses_settings_without_direct_registry_publication(
     from loushang.coding.session.manager import SessionManager
 
     captured: dict[str, object] = {}
-    create_definitions = base_owners.create_coding_builtin_tool_definitions
+    create_definitions = tool_owner_binding.create_builtin_workspace_tool_definitions
 
-    def capture_definitions(*, options=None):
+    def capture_definitions(profile, *, options=None):
         captured["options"] = options
-        return create_definitions(options=options)
+        return create_definitions(profile, options=options)
 
     monkeypatch.setattr(
-        base_owners,
-        "create_coding_builtin_tool_definitions",
+        tool_owner_binding,
+        "create_builtin_workspace_tool_definitions",
         capture_definitions,
     )
     manager = SettingsManager(
@@ -8480,8 +8496,10 @@ def test_run_cli_lists_project_skill_provenance_as_json(standalone_workspace) ->
     assert stderr.getvalue() == ""
 
 
+@pytest.mark.parametrize("output_format", ["json", "report-json"])
 def test_run_cli_lists_skills_from_real_catalog_session(
     standalone_workspace,
+    output_format: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from loushang.ai.model import Endpoint, Model, ModelSelection, Provider
@@ -8490,7 +8508,7 @@ def test_run_cli_lists_skills_from_real_catalog_session(
     from loushang.coding.composition.bootstrap import create_services
     from loushang.coding.control import ControlConfig, SettingsManager
 
-    skill_dir = standalone_workspace / "skills" / "review"
+    skill_dir = standalone_workspace / ".agents" / "skills" / "review"
     skill_dir.mkdir(parents=True)
     (skill_dir / "SKILL.md").write_text(
         "---\nname: review\ndescription: Review through the real Catalog.\n---\n"
@@ -8538,7 +8556,7 @@ def test_run_cli_lists_skills_from_real_catalog_session(
                 "--no-session",
                 "--list-skills",
                 "--list-skills-format",
-                "json",
+                output_format,
             ],
             stdin=StringIO(""),
             stdout=stdout,
@@ -8550,7 +8568,11 @@ def test_run_cli_lists_skills_from_real_catalog_session(
 
     asyncio.run(scenario())
 
-    skills = {item["name"]: item for item in json.loads(stdout.getvalue())}
+    result = json.loads(stdout.getvalue())
+    if output_format == "report-json":
+        assert result["discovery"]["complete"]
+        result = result["skills"]
+    skills = {item["name"]: item for item in result}
     assert "standard" in skills
     skill = skills["review"]
     assert (skill["name"], skill["status"], skill["effective"]) == (
@@ -9009,10 +9031,10 @@ def test_run_cli_lists_pending_plugin_operation_without_recovery(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from loushang.coding.cli.__main__ import run_cli
-    from loushang.coding.plugin_manager.lifecycle import (
+    from loushang.harness.journal import journal_file_lock
+    from loushang.harness.package_product._coding_package_layout import (
         resolve_coding_plugin_lifecycle_state_layout,
     )
-    from loushang.harness.journal import journal_file_lock
     from loushang.harness.plugin_management import (
         PluginDesiredStateMutationV1,
         PluginInstallationKeyV1,
@@ -9384,8 +9406,7 @@ def test_run_cli_reports_migration_in_progress_code(
     from loushang.coding.cli.__main__ import run_cli
     from loushang.coding.composition.bootstrap import create_services
     from loushang.coding.control import SettingsManager
-    from loushang.coding.plugin_manager.lifecycle import (
-        build_coding_plugin_lifecycle,
+    from loushang.harness.package_product._coding_package_layout import (
         resolve_coding_plugin_lifecycle_state_layout,
     )
     from loushang.harness.plugin_management import (
@@ -9394,6 +9415,9 @@ def test_run_cli_reports_migration_in_progress_code(
         PluginManagementCommandV1,
         PluginPackageRevisionRefV1,
         plugin_enablement_legacy_input_fingerprint,
+    )
+    from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+        build_coding_plugin_lifecycle,
     )
 
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "home"))
@@ -9473,13 +9497,15 @@ def test_run_cli_reports_compatibility_publish_failure_after_commit(
     from loushang.coding.cli.__main__ import run_cli
     from loushang.coding.composition.bootstrap import create_services
     from loushang.coding.control import SettingsManager
-    from loushang.coding.plugin_manager.lifecycle import (
-        build_coding_plugin_lifecycle,
+    from loushang.harness.package_product._coding_package_layout import (
         resolve_coding_plugin_lifecycle_state_layout,
     )
     from loushang.harness.plugin_management import (
         PluginPackageRevisionRefV1,
         plugin_enablement_legacy_input_fingerprint,
+    )
+    from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+        build_coding_plugin_lifecycle,
     )
 
     class FailingCompatibilitySettingsManager(SettingsManager):
@@ -9598,7 +9624,7 @@ def test_run_cli_plugin_aliases_only_change_source_configuration(
     from loushang.coding.cli.__main__ import run_cli
     from loushang.coding.composition.bootstrap import create_services
     from loushang.coding.control import SettingsManager
-    from loushang.coding.plugin_manager.lifecycle import (
+    from loushang.harness.package_product._coding_package_layout import (
         resolve_coding_plugin_lifecycle_state_layout,
     )
 
@@ -10273,13 +10299,15 @@ def test_run_cli_persists_skill_and_plugin_toggles(
     from loushang.coding.cli.__main__ import run_cli
     from loushang.coding.composition.bootstrap import create_services
     from loushang.coding.control import SettingsManager
-    from loushang.coding.plugin_manager.lifecycle import (
-        build_coding_plugin_lifecycle,
+    from loushang.harness.package_product._coding_package_layout import (
         resolve_coding_plugin_lifecycle_state_layout,
     )
     from loushang.harness.plugin_management import (
         PluginPackageRevisionRefV1,
         plugin_enablement_legacy_input_fingerprint,
+    )
+    from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+        build_coding_plugin_lifecycle,
     )
 
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "home"))

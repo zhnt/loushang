@@ -14,6 +14,7 @@ import loushang.coding.composition.bootstrap as product
 from loushang.coding.control import ControlConfig, SettingsManager
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
+from loushang.harness.session import bootstrap_services as shared_bootstrap
 from tests.coding.test_bootstrap import _model
 
 pytestmark = pytest.mark.skipif(
@@ -92,7 +93,7 @@ def test_direct_failed_handoff_retains_same_actual_owner(
     monkeypatch.setattr(AgentSession, "register_runtime_tools", injected)
     if phase == "snapshot":
         monkeypatch.setattr(
-            product, "build_standard_agent_session_result", fail_snapshot
+            shared_bootstrap, "build_standard_agent_session_result", fail_snapshot
         )
 
     def build(manager):

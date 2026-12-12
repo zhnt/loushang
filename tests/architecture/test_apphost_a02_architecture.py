@@ -21,6 +21,7 @@ OPTIONAL = {
     APPHOST / "continuity.py",
     APPHOST / "foreground.py",
     APPHOST / "local.py",
+    APPHOST / "local_application.py",
     APPHOST / "hosted.py",
     APPHOST / "launcher.py",
     APPHOST / "workspace_registry.py",
@@ -153,12 +154,10 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
         )
     }
     execution_work = "loushang.apphost.integrations.session_control"
+    session_projection = "loushang.apphost.integrations._session_projection"
     optional_execution_consumers = {
         path for path in apphost_consumers
-        if path in {
-            Path('src/loushang/coding/hosted/_execution_work.py'),
-            Path('src/loushang/coding/hosted/resume.py'),
-        }
+        if path == Path('src/loushang/coding/hosted/resume.py')
         and (
             {
                 imported for imported in resolved_imports(path)
@@ -167,29 +166,84 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
             - (
                 {
                     execution_work + "._DeferredSessionControl",
-                    execution_work + "._HostedApprovalPresentation",
+                    execution_work + "._HostedDeferredSession",
+                    execution_work + "._HostedResumeActivation",
+                    execution_work + "._HostedResumePreparationInput",
+                    session_projection,
+                    session_projection + "._HostedDeferredPresentation",
+                    session_projection + ".CodingHostedEventProjectionV1",
+                    session_projection + ".CodingHostedSnapshotProjectionV1",
+                    "loushang.apphost.integrations.resource_access",
+                    "loushang.apphost.integrations.resource_access.HostedResourceAccess",
+                    "loushang.apphost.integrations.resource_tools",
+                    "loushang.apphost.integrations.resource_tools.HostReferencePolicy",
+                    "loushang.apphost.integrations.resource_tools.bind_hosted_session_tools",
                 }
-                if path == Path('src/loushang/coding/hosted/resume.py')
-                else set()
             )
         ) <= {
             execution_work,
-            execution_work + (
-                "._HostedResumeInputExecutionWork"
-                if path == Path('src/loushang/coding/hosted/resume.py')
-                else "._HostedPromptExecutionWork"
-            ),
+            execution_work + "._HostedResumeInputExecutionWork",
+            execution_work + ".read_interactive_goal_recovery",
         }
     }
-    assert apphost_consumers - optional_execution_consumers == {
-        Path('src/loushang/coding/hosted/client_settings.py'),
+    # The execution adapter supplies these projections. Its Product subclasses
+    # can drop the legacy direct imports without failing the consumer inventory.
+    legacy_projection_consumers = {
+        Path("src/loushang/coding/hosted/goal.py"),
+        Path("src/loushang/coding/hosted/method.py"),
+    }
+    fixed_work_imports = {
+        "goal_recovery.py": {
+            execution_work + ".read_interactive_goal_recovery",
+            execution_work + ".unavailable_goal_recovery",
+        },
+        "_goal_config.py": {
+            execution_work + "._HostedGoalSetup",
+            "loushang.apphost.integrations._foreground_launch.validate_foreground_goal_configuration",
+            "loushang.apphost.integrations._foreground_launch.validate_foreground_goal_deadline",
+            "loushang.apphost.integrations._foreground_launch.validate_foreground_goal_roots",
+        },
+        "_repository_config.py": {
+            "loushang.apphost.integrations._foreground_launch.admit_foreground_repository_task",
+            "loushang.apphost.integrations._foreground_launch.validate_foreground_goal_deadline",
+        },
+        "goal_review.py": {"loushang.apphost.integrations._goal_commands.summarize_review"},
+        "_method_config.py": {
+            "loushang.apphost.integrations._fixed_method._HostedFixedMethodSelection",
+        },
+    }
+    fixed_work_consumers = {
+        path for path in apphost_consumers
+        if path.parent == Path("src/loushang/coding/hosted")
+        and path.name in fixed_work_imports
+        and {
+            imported for imported in resolved_imports(path)
+            if imported.startswith("loushang.apphost.")
+        } <= (
+            fixed_work_imports[path.name]
+            | {imported.rsplit(".", 1)[0] for imported in fixed_work_imports[path.name]}
+        )
+        and "loushang.apphost" not in resolved_imports(path)
+    }
+    expected_consumers = (
+        apphost_consumers - optional_execution_consumers
+        - legacy_projection_consumers - fixed_work_consumers
+    )
+    installed_canary = {
+        path for path in apphost_consumers
+        if path == Path("src/loushang/coding/cli/apphost.py")
+        and {
+            name for name in resolved_imports(path)
+            if name == "loushang.apphost" or name.startswith("loushang.apphost.")
+        } <= {
+            "loushang.apphost.integrations._coding_explicit_canary",
+            "loushang.apphost.integrations._coding_explicit_canary.run_installed_canary_operation",
+        }
+    }
+    assert expected_consumers - installed_canary == {
         # G1: desktop composition over the existing managed lifecycle owners.
         Path('src/loushang/coding/hosted/managed/service.py'),
         Path('src/loushang/coding/hosted/macos_service.py'),
-        Path('src/loushang/coding/hosted/canary.py'),
-        Path('src/loushang/coding/hosted/composition.py'),
-        Path('src/loushang/coding/hosted/product.py'),
-        Path('src/loushang/coding/hosted/service_adapter.py'),
         Path('src/loushang/coding/hosted/application.py'),
         # COD-KD-HMW-001: explicit application-local Method composition.
         Path('src/loushang/coding/hosted/method_application.py'),
@@ -202,13 +256,14 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
         Path('src/loushang/coding/hosted/execution.py'),
         Path("src/loushang/coding/cli/hosted.py"),
         Path("src/loushang/coding/cli/hosted_client.py"),
+        Path("src/loushang/coding/cli/mux.py"),
+        Path("src/loushang/coding/ui/cli.py"),  # Explicit loushang-tui service entry.
+        Path("src/loushang/coding/hosted/foreground.py"),
         Path('src/loushang/coding/hosted/bootstrap.py'),
         Path('src/loushang/coding/hosted/local.py'),
         # Accepted optional lmux deployment composition; never a core edge.
         Path("src/loushang/coding/cli/lmux.py"),
         Path("src/loushang/coding/cli/lmux_command.py"),
-        Path("src/loushang/coding/cli/lmux_stop_all.py"),
-        Path('src/loushang/coding/hosted/managed/bootstrap.py'),
         Path('src/loushang/coding/hosted/managed/catalog.py'),
         Path('src/loushang/coding/hosted/workspace_catalog.py'),
         Path('src/loushang/coding/hosted/managed/local.py'),

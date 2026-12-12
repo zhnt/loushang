@@ -55,14 +55,15 @@ def _observe(case, base, monkeypatch):
     from loushang.coding.package.private_data_deletion_preview import (
         CodingArchPrivateDataTargetSnapshotV1 as Snapshot,
     )
+
     from loushang.harness.plugin_management.records import PluginInstallationKeyV1
     from loushang.harness.resources.packages._tree_observation import metadata_identity
 
     code = importlib.import_module(
-        'loushang.coding.package.private_data_windows_archive_snapshot'
+        'loushang.harness.plugin_management._arch_private_data_records'
     )
     backup = importlib.import_module(
-        'loushang.coding.package.private_data_windows_backup'
+        'loushang.harness.package_product._coding_windows_private_archive'
     )
     engine = importlib.import_module(
         "loushang.harness.plugin_management._private_data_backup_windows"
@@ -70,7 +71,6 @@ def _observe(case, base, monkeypatch):
     native = importlib.import_module(
         "loushang.harness.resources.packages._private_tree_windows"
     )
-    migrated = hasattr(engine.WindowsPrivateArchiveIO, "capture_archive")
     trace, opened = [], {}
     verifies, captures, manifest_opens, inspections = [0], [0], [0], [0]
     parent = base / "backups"
@@ -275,31 +275,21 @@ def _observe(case, base, monkeypatch):
     class TracedArchive(old_archive):
         __slots__ = ()
 
+        @classmethod
+        def _archive_manifest_type(cls):
+            return TracedMember
+
         def __post_init__(self):
             trace.append("project-archive")
             if case == "archive_projection_failure":
                 raise ValueError("archive projection rejected")
             super().__post_init__()
 
-    monkeypatch.setattr(code, "CodingArchPrivateDataMemberV1", TracedMember)
-    monkeypatch.setattr(code, "CodingWindowsArchBackupArchiveSnapshotV1", TracedArchive)
-    monkeypatch.setattr(code, "backup_parent", lambda *_: parent)
     profile = replace(
         profile,
         capture=lambda path, expected: observed_capture(path, expected_root=expected),
     )
     monkeypatch.setattr(backup, "_archive_io", profile)
-    if migrated:
-        monkeypatch.setattr(code, "_archive_io", profile)
-    else:
-        for symbol, value in (
-            ("_directory_identity", identity),
-            ("_capture_windows_target_snapshot", observed_capture),
-            ("_require_no_named_directory_streams", no_streams),
-            ("_require_simple_windows_metadata", simple),
-            ("_require_same_windows_metadata", same),
-        ):
-            monkeypatch.setattr(code, symbol, value)
     io = type(profile.io)
     monkeypatch.setattr(io, "directory_identity", lambda self, fd: identity(fd))
     monkeypatch.setattr(
@@ -314,7 +304,7 @@ def _observe(case, base, monkeypatch):
     monkeypatch.setattr(engine.WindowsPrivateArchiveIO, "verify_archive", verify)
     monkeypatch.setattr(os, "close", close)
     monkeypatch.setattr(os, "read", read)
-    for module in {engine, native} if migrated else {code, engine, native}:
+    for module in (engine, native):
         for symbol, value in (
             ("WindowsPrivateDirectoryAcl", ACL),
             ("open_windows_directory", directory),
@@ -334,8 +324,9 @@ def _observe(case, base, monkeypatch):
         (archive_path / "foreign").write_text("unclaimed")
 
     try:
-        result = code.capture_windows_arch_backup_archive(
-            SimpleNamespace(), key, name_value, source, receipt
+        result = profile.capture_archive(
+            parent, name_value, key, source, receipt,
+            snapshot_type=TracedArchive,
         )
         assert result.root_identity == metadata_identity(archive_path.stat())
         assert result.files == capture(

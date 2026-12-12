@@ -30,6 +30,7 @@ from loushang.harness.resources._skill_catalog_status import (
     SkillCatalogStatusProjection,
     SkillCatalogStatusSummary,
 )
+from loushang.harness.resources._skill_discovery_evidence import SkillDiscoveryEvidence
 from loushang.harness.resources.skill_actions import (
     MAX_SKILL_ACTION_SCRIPT_BYTES,
     CatalogManagedSkillAction,
@@ -63,6 +64,7 @@ class _ResourceCatalogLoadConsumer(Protocol):
     def load_handle(self, identity: ResourceIdentity) -> ResourceLoadHandle: ...
 
     async def load(self, handle: ResourceLoadHandle) -> LoadedResource: ...
+
 
 @dataclass(frozen=True, slots=True)
 class SkillCatalogSummary:
@@ -252,8 +254,16 @@ class SkillCatalogConsumer:
             raise TypeError("Skill Consumer requires a Resource Catalog snapshot")
         if not isinstance(projection, EffectiveSkillCatalogProjection):
             raise TypeError("Skill Consumer requires a body-free Skill projection")
-        if not snapshot.complete:
+        evidence = getattr(catalog, "discovery_evidence", None)
+        if evidence is not None:
+            if not isinstance(evidence, SkillDiscoveryEvidence):
+                raise TypeError("Invalid Skill discovery evidence")
+            evidence.validate_for(snapshot)
+        if evidence is None and (
+            not snapshot.complete or snapshot.catalog_contract_version != 2
+        ):
             raise SkillCatalogConsumerError("Skill Consumer Catalog is incomplete")
+        self._discovery_evidence = evidence
         if (
             projection.catalog_generation != snapshot.catalog_generation
             or projection.catalog_snapshot_fingerprint != snapshot.snapshot_fingerprint
@@ -289,9 +299,9 @@ class SkillCatalogConsumer:
                 status_projection=status_projection,
             )
         self._managed_action_owner_identity: object | None = None
-        self._managed_action_owner_capability: (
-            _CatalogActionOwnerCapability | None
-        ) = None
+        self._managed_action_owner_capability: _CatalogActionOwnerCapability | None = (
+            None
+        )
         self._managed_action_owner_liveness: _CatalogActionOwnerLiveness | None = None
 
     @classmethod
@@ -334,7 +344,25 @@ class SkillCatalogConsumer:
 
         return self._skills
 
-    def list_skill_statuses(self) -> tuple[SkillCatalogStatusSummary, ...]:
+    def discovery_report(self) -> dict[str, object]:
+        if self._discovery_evidence is None:
+            return {
+                "version": 1,
+                "complete": self._catalog_snapshot.complete,
+                "roots": [],
+            }
+        self._discovery_evidence.validate_for(self._catalog_snapshot)
+        report = self._discovery_evidence.report()
+        report["diagnostics"] = [
+            item.to_payload()
+            for item in self._catalog_snapshot.diagnostics
+            if item.code != "skill_discovery_coverage"
+        ]
+        return report
+
+    def list_skill_statuses(
+        self, *, include_suppressed: bool = False
+    ) -> tuple[SkillCatalogStatusSummary, ...]:
         """Return every Catalog Skill candidate from an exact-v4 capture."""
 
         statuses = self._skill_statuses
@@ -342,7 +370,32 @@ class SkillCatalogConsumer:
             raise SkillCatalogConsumerError(
                 "Skill status projection is not available from this Catalog capture"
             )
-        return statuses
+        return (
+            statuses
+            if include_suppressed
+            else tuple(
+                item for item in statuses if item.status != "suppressed_incomplete"
+            )
+        )
+
+    def unavailable_reason(self, name: str) -> str:
+        for status in self.list_skill_statuses(include_suppressed=True):
+            if name in {
+                status.name,
+                status.id,
+                status.canonical_name,
+                str(status.source_path),
+            }:
+                return status.status_reason
+        if self._discovery_evidence is not None:
+            if any(
+                item.status != "complete_within_policy"
+                for item in self._discovery_evidence.coverage
+            ):
+                return "discovery_incomplete"
+            if any(item.pruned for item in self._discovery_evidence.coverage):
+                return "not_discovered_within_depth"
+        return "not_discovered"
 
     def get_effective_skill(self, name: str) -> SkillCatalogSummary | None:
         if not isinstance(name, str) or not name:
@@ -578,12 +631,17 @@ def build_effective_skill_catalog_projection(
     *,
     snapshot: ResourceCatalogSnapshot,
     projection: ResourceCatalogProjection,
+    discovery_evidence: SkillDiscoveryEvidence | None = None,
 ) -> EffectiveSkillCatalogProjection:
     if not isinstance(snapshot, ResourceCatalogSnapshot):
         raise TypeError("Skill projection requires a Resource Catalog snapshot")
     if not isinstance(projection, ResourceCatalogProjection):
         raise TypeError("Skill projection requires a compatibility projection")
-    if not snapshot.complete:
+    if discovery_evidence is not None:
+        discovery_evidence.validate_for(snapshot)
+    if discovery_evidence is None and (
+        not snapshot.complete or snapshot.catalog_contract_version != 2
+    ):
         raise SkillCatalogConsumerError("Skill projection Catalog is incomplete")
     if (
         projection.catalog_generation != snapshot.catalog_generation

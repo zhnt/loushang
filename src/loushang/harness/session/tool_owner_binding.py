@@ -1,11 +1,11 @@
-"""Connect admitted Tool packs to existing Session and registration owners."""
+"""Bind admitted Tool and Command packs to the Session generation lifecycle."""
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from functools import partial
-from typing import ClassVar, Generic, Protocol, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, Self, TypeVar, cast
 
 from loushang.harness.capabilities.component_host import (
     CapabilityComponentAdmissionStart,
@@ -16,6 +16,11 @@ from loushang.harness.capabilities.contracts import (
 )
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionAdmissionRecord,
+)
+from loushang.harness.capabilities.deferred_slot import (
+    DeferredCapabilityDeclaration,
+    DeferredCapabilitySlot,
+    PreparedDeferredCapability,
 )
 from loushang.harness.capabilities.graph_binding import RuntimeCapabilityGraphBinder
 from loushang.harness.capabilities.graph_planning import (
@@ -36,9 +41,12 @@ from loushang.harness.capabilities.workspace_contracts import (
     WORKSPACE_PROCESS_LAUNCH_FACET,
     WORKSPACE_READ_FACET,
     WORKSPACE_SEARCH_FACET,
+    WORKSPACE_SESSION_COMPOSITION_REQUIREMENT,
     WORKSPACE_WRITE_FACET,
 )
+from loushang.harness.commands import SessionCommandDescriptor
 from loushang.harness.config.agent import CapabilityMountMode
+from loushang.harness.resources.source import SourceInfo
 from loushang.harness.runtime._owned_tasks import _run_owned_sync
 from loushang.harness.runtime.registration import (
     OwnerGenerationRetirementReceipt,
@@ -47,9 +55,13 @@ from loushang.harness.runtime.registration import (
     RegistrationScope,
     rollback_registration_scope,
 )
-from loushang.harness.tools.core import ToolDefinition
+from loushang.harness.session.command_controller import CommandExecutionResult
+from loushang.harness.tools.core import ToolDefinition, project_tool_definition
 from loushang.harness.tools.workspace.bash import BashOperations
-from loushang.harness.tools.workspace.factory import ToolsOptions
+from loushang.harness.tools.workspace.factory import ToolsOptions, WorkspaceToolProfile
+from loushang.harness.tools.workspace.selection import (
+    create_builtin_workspace_tool_definitions,
+)
 from loushang.harness.workspace.exec import AuthorizedProcessExecBackend, ExecService
 from loushang.harness.workspace.generation_bindings import GenerationBoundOperationSet
 from loushang.harness.workspace.operations import (
@@ -61,6 +73,10 @@ from loushang.harness.workspace.operations import (
     WriteOperations,
 )
 from loushang.harness.workspace.process import AuthorizedProcessLauncher
+from loushang.harness.workspace.process._lsp_status import (
+    LspSessionStatus,
+    disabled_lsp_session_status,
+)
 
 from .capability_composition_inputs import (
     PreparedSessionCapabilityComponent,
@@ -81,6 +97,23 @@ from .capability_composition_inputs import (
 )
 from .command_controller import SessionCommandGenerationRegistry
 from .plugin_lifecycle._composition_cleanup import _PublishedCapabilityComposition
+
+if TYPE_CHECKING:
+    from loushang.harness.diagnostics.service import DiagnosticsService
+    from loushang.harness.package_product.product_runtime import (
+        PackageProductRuntimeBindingV1,
+    )
+    from loushang.harness.session.bootstrap_construction import (
+        CatalogPreparedSessionPlugins,
+    )
+    from loushang.harness.session.product_composition_assembly import (
+        ProductPluginCompositionAssembly,
+        StoreBaseSessionCompilation,
+        _PreparedBasePluginComposition,
+    )
+    from loushang.harness.workspace.process._lsp_runtime import CodingLspSessionAccess
+
+    from .agent_product import AgentProductSession
 
 
 class SessionToolRegistrationPort(Protocol):
@@ -126,11 +159,54 @@ class DeferredToolRegistrationSlot:
         )
 
 
+class _PreparedCapabilityToolOwners(Protocol):
+    def tool_owner_for(self, plugin_id: str) -> object | None: ...
+
+
+_PackOwnerT = TypeVar("_PackOwnerT", bound="_ReservedToolPackOwner", covariant=True)
+
+
+@dataclass(frozen=True, slots=True)
+class SessionCapabilityToolPack(Generic[_PackOwnerT]):
+    """Product requirements for one prepared Tool owner and its Session slot."""
+
+    owner_type: type[_PackOwnerT]
+    slot_type: type[DeferredToolRegistrationSlot]
+    plugin_label: str
+
+
+PreparedCapabilityToolPacks = Mapping[
+    str, tuple["_ReservedToolPackOwner", type[DeferredToolRegistrationSlot]]
+]
+
+
+def select_prepared_capability_tool_packs(
+    assembly: _PreparedCapabilityToolOwners | None,
+    packs: Mapping[str, SessionCapabilityToolPack[_ReservedToolPackOwner]],
+) -> dict[str, tuple[_ReservedToolPackOwner, type[DeferredToolRegistrationSlot]]]:
+    """Select admitted Tool owners in Product registration order."""
+    selected: dict[str, tuple[_ReservedToolPackOwner, type[DeferredToolRegistrationSlot]]] = {}
+    if assembly is None:
+        return selected
+    for plugin_id, pack in packs.items():
+        owner = assembly.tool_owner_for(plugin_id)
+        if owner is None:
+            continue
+        if not isinstance(owner, pack.owner_type):
+            raise TypeError(f"{pack.plugin_label} Plugin selected an invalid Tool owner")
+        selected[plugin_id] = (owner, pack.slot_type)
+    return selected
+
+
 @dataclass(frozen=True, slots=True)
 class PreparedOwnerBindings:
     generations: tuple[SessionCapabilityOwnerGenerationBinding, ...]
     command_registry: SessionCommandGenerationRegistry | None
     tool_slots: tuple[DeferredToolRegistrationSlot, ...]
+
+    def bind_tool_slots(self, controller: Callable[[], SessionToolRegistrationPort]) -> None:
+        for slot in self.tool_slots:
+            slot.bind(controller())
 
 
 _ToolOwnerBinding = tuple[
@@ -170,6 +246,73 @@ def prepare_session_owner_bindings(
     if base_slot is not None:
         slots.append(base_slot)
     return PreparedOwnerBindings(tuple(generations), command_registry, tuple(slots))
+
+
+class _BaseOwnerPacks(Protocol):
+    @property
+    def tool(self) -> _WorkspaceToolPackOwner | None: ...
+    @property
+    def command(self) -> _StandardCommandPackOwner | None: ...
+
+
+class _RegistrationPluginAssembly(Protocol):
+    @property
+    def plugin_assembly(self) -> ProductPluginCompositionAssembly: ...
+
+
+class _BindBasePacks(Protocol):
+    def __call__(
+        self, base: _PreparedBasePluginComposition[Any] | StoreBaseSessionCompilation[Any], /, *,
+        published: ProductPluginCompositionAssembly | None,
+        clock: Callable[[], int], tool_options: ToolsOptions,
+    ) -> _BaseOwnerPacks: ...
+
+
+def prepare_catalog_owner_bindings(
+    *,
+    plugins: CatalogPreparedSessionPlugins[Any, Any, Any, Any, Any, Any, Any],
+    has_catalog_bootstrap: bool,
+    bind_base_packs: _BindBasePacks,
+    base_slot: type[DeferredToolRegistrationSlot],
+    capability_packs: PreparedCapabilityToolPacks,
+    settings: object | None,
+    diagnostics: DiagnosticsService | None,
+    product_label: str,
+) -> PreparedOwnerBindings:
+    """Prepare the selected base and Capability registrations for one Session."""
+    legacy_base = plugins.primary
+    legacy_session: _RegistrationPluginAssembly | None = plugins.legacy
+    capabilities: _RegistrationPluginAssembly | None = plugins.capabilities
+    product_base: StoreBaseSessionCompilation[Any] | None = (
+        plugins.base.compilation if plugins.base is not None else None
+    )
+    plugin_assembly = (
+        capabilities.plugin_assembly if capabilities is not None
+        else legacy_session.plugin_assembly if legacy_session is not None else None
+    )
+    base = product_base if product_base is not None else legacy_base
+    owners = None
+    if base is not None:
+        clock = plugins.clock
+        if clock is None or (product_base is None and plugin_assembly is None):
+            raise ValueError(f"{product_label} base owner inputs are unavailable")
+        options = ToolsOptions.for_session_owner(
+            settings, diagnostics_service=diagnostics, host_environment=base.host_environment,
+        )
+        owners = bind_base_packs(
+            base, published=plugin_assembly, clock=clock, tool_options=options,
+        )
+    return prepare_session_owner_bindings(
+        require_command_registry=has_catalog_bootstrap or owners is not None,
+        base_tool=(
+            (owners.tool.bind, base_slot) if owners is not None and owners.tool is not None else None
+        ),
+        base_command=owners.command.bind if owners is not None and owners.command is not None else None,
+        capability_tools=tuple(
+            (owner.bind, slot) for owner, slot in capability_packs.values()
+        ),
+    )
+
 
 @dataclass(frozen=True, slots=True)
 class _ToolPackSourceInfo:
@@ -307,71 +450,269 @@ def workspace_options_from_capture(
     ), operation_set
 
 
-def stage_workspace_tool_generation(
-    admission: OwnerContributionAdmissionRecord,
-    scope_id: str,
-    captures: tuple[SessionCapabilityConsumerCapture, ...],
-    *,
-    requirement: CapabilityRequirement,
-    options: ToolsOptions,
-    tool_names: Callable[[], tuple[str, ...]],
-    registration: SessionToolRegistrationPort,
-    build_definitions: Callable[[ToolsOptions], list[ToolDefinition]],
-    generation_family: object,
-    label: str,
-    stale_generation_message: str,
-    failed_generation_message: str,
-) -> RegistrationScopeGeneration:
-    """Capture admitted operations and stage one revocable registration generation."""
-    capture = _require_tool_consumer(
-        captures, admission, requirement, label=label, invalid_capture_type_error=False
-    )
-    options, operation_set = workspace_options_from_capture(
-        options, capture, label=label, stale_message=stale_generation_message
-    )
-    names = tool_names()
-    scope = RegistrationScope(
-        product_contribution_registration_owner(admission, scope_id)
-    )
-    source_info = _ToolPackSourceInfo(
-        admission.plugin_id, admission.contribution_id, admission.fingerprint
-    )
-    try:
-        by_name = {item.name: item for item in build_definitions(options)}
-        if set(by_name) != set(names):
-            raise RuntimeError(f"{label} catalog changed admitted identities")
-        for name in names:
-            scope.add(
-                registration.stage_runtime_tool(
-                    by_name[name], owner=scope.owner, source_info=source_info
-                )
-            )
-    except BaseException as error:
-        operation_set.invalidate(failed_generation_message)
-        rollback_registration_scope(
-            scope, error, incomplete_note=f"{label} rollback remains incomplete"
-        )
-        raise
-    return RegistrationScopeGeneration(
-        scope,
-        generation_family,
-        invalidate=partial(operation_set.invalidate, stale_generation_message),
-    )
-
-
-class _ToolOwnerBoundState(Protocol):
+class _PackOwnerBoundState(Protocol):
     _bound: bool
 
 
-class _ReservedToolPackOwner:
-    """Validate and bind one reserved Tool pack using its Product's facts."""
+def _claim_tool_registration(
+    state: _PackOwnerBoundState, registration: SessionToolRegistrationPort, *, label: str
+) -> None:
+    if state._bound:
+        raise RuntimeError(f"{label} owner was already bound")
+    if not callable(getattr(registration, "stage_runtime_tool", None)):
+        raise TypeError(f"{label} owner registration port is invalid")
+    state._bound = True
+
+
+def require_reserved_owner_admission(
+    admission: OwnerContributionAdmissionRecord,
+    *,
+    owner_id: str,
+    plugin_id: str,
+    kind: str,
+    contribution_id: str,
+    collection_id: str,
+    identities: tuple[str, ...],
+    requirements: tuple[CapabilityRequirement, ...],
+    label: str,
+) -> None:
+    if not isinstance(admission, OwnerContributionAdmissionRecord):
+        raise TypeError(f"{label} owner requires an exact admission")
+    if (
+        admission.owner_id != owner_id
+        or admission.contribution_kind != kind
+        or admission.plugin_id != plugin_id
+        or admission.contribution_id != contribution_id
+        or admission.candidate.contribution.collection_id != collection_id
+        or admission.admitted_identities != identities
+        or admission.requirements != requirements
+    ):
+        raise ValueError(f"{label} owner admission is not the reserved pack")
+
+
+def require_owner_scope(
+    admission: OwnerContributionAdmissionRecord, scope_id: str, *, label: str
+) -> None:
+    if not isinstance(scope_id, str) or not scope_id.strip():
+        raise ValueError(f"{label} owner scope id must not be empty")
+    if admission.candidate.scope_id != scope_id:
+        raise ValueError(f"{label} owner scope does not match admission")
+
+
+class _StandardPackOwner:
+    """Use one authority and retirement contract for standard Session packs."""
 
     __slots__ = ()
     admission: OwnerContributionAdmissionRecord
     authority_gate: SessionCapabilityOwnerAuthorityGate
-    mode: CapabilityMountMode
     scope_id: str
     _bound: bool
+    _owner_id: ClassVar[str]
+    _plugin_id: ClassVar[str]
+    _catalog_id: ClassVar[str]
+    _label: ClassVar[str]
+    _generation_family: ClassVar[object]
+    _disposal_error: ClassVar[Callable[[], Exception]]
+
+    def _require_authority(self) -> None:
+        if not isinstance(self.authority_gate, SessionCapabilityOwnerAuthorityGate):
+            raise TypeError(f"{self._label} owner requires an authority gate")
+        require_owner_scope(self.admission, self.scope_id, label=self._label)
+
+    def _bind_scope(
+        self,
+        stage: Callable[
+            [tuple[SessionCapabilityConsumerCapture, ...]], RegistrationScopeGeneration
+        ],
+        *,
+        label: str,
+    ) -> SessionCapabilityOwnerGenerationBinding:
+        return bind_owner_registration_scope(
+            self.admission,
+            self.authority_gate,
+            stage=stage,
+            generation_family=self._generation_family,
+            label=self._label,
+            disposal_label=label,
+            disposal_error=type(self)._disposal_error,
+            inactive_retirement_message=f"{self._label} retirement evidence requires a live generation",
+        )
+
+
+@dataclass(slots=True)
+class _StandardCommandPackOwner(_StandardPackOwner):
+    """Stage the shared standard Command catalog for an exact Product admission."""
+
+    admission: OwnerContributionAdmissionRecord
+    authority_gate: SessionCapabilityOwnerAuthorityGate = field(repr=False)
+    scope_id: str
+    _bound: bool = field(default=False, init=False, repr=False)
+    _contribution_id: ClassVar[str]
+    _command_names: ClassVar[tuple[str, ...]]
+
+    def __post_init__(self) -> None:
+        require_reserved_owner_admission(
+            self.admission,
+            owner_id=self._owner_id,
+            plugin_id=self._plugin_id,
+            kind="command_pack",
+            contribution_id=self._contribution_id,
+            collection_id=self._catalog_id,
+            identities=self._command_names,
+            requirements=(),
+            label=self._label,
+        )
+        self._require_authority()
+
+    def bind(
+        self, registry: SessionCommandGenerationRegistry
+    ) -> SessionCapabilityOwnerGenerationBinding:
+        label = f"{self._label} Command"
+        if self._bound:
+            raise RuntimeError(f"{label} owner was already bound")
+        if not isinstance(registry, SessionCommandGenerationRegistry):
+            raise TypeError(f"{label} registration port is invalid")
+        self._bound = True
+        return self._bind_scope(partial(self._stage, registry=registry), label=label)
+
+    def _stage(
+        self,
+        captures: tuple[SessionCapabilityConsumerCapture, ...],
+        *,
+        registry: SessionCommandGenerationRegistry,
+    ) -> RegistrationScopeGeneration:
+        label = f"{self._label} Command"
+        if captures:
+            raise ValueError(f"{label} owner declares no Consumers")
+        scope = registry.stage_standard_pack_scope(
+            self.admission,
+            scope_id=self.scope_id,
+            pack_id=self._catalog_id,
+            expected_names=self._command_names,
+            label=label,
+        )
+        return RegistrationScopeGeneration(scope, self._generation_family)
+
+
+@dataclass(slots=True)
+class _WorkspaceToolPackOwner(_StandardPackOwner):
+    """Bind an admitted Workspace pack to revocable Session operations."""
+
+    admission: OwnerContributionAdmissionRecord
+    authority_gate: SessionCapabilityOwnerAuthorityGate = field(repr=False)
+    options: ToolsOptions = field(default_factory=ToolsOptions, repr=False)
+    scope_id: str = ""
+    _bound: bool = field(default=False, init=False, repr=False)
+    _tool_packs: ClassVar[Mapping[str, tuple[str, ...]]]
+    _tool_profile: ClassVar[WorkspaceToolProfile]
+    _requirement: ClassVar[CapabilityRequirement] = replace(
+        WORKSPACE_SESSION_COMPOSITION_REQUIREMENT,
+        facets=tuple(sorted(WORKSPACE_SESSION_COMPOSITION_REQUIREMENT.facets)),
+        optional=False,
+    )
+
+    def __post_init__(self) -> None:
+        names = self._tool_identities()
+        require_reserved_owner_admission(
+            self.admission,
+            owner_id=self._owner_id,
+            plugin_id=self._plugin_id,
+            kind="tool_pack",
+            contribution_id=self.admission.contribution_id,
+            collection_id=self._catalog_id,
+            identities=names,
+            requirements=(self._requirement,),
+            label=self._label,
+        )
+        if not isinstance(self.options, ToolsOptions):
+            raise TypeError(f"{self._label} Tool owner options are invalid")
+        self._require_authority()
+
+    def bind(
+        self, registration: SessionToolRegistrationPort
+    ) -> SessionCapabilityOwnerGenerationBinding:
+        label = f"{self._label} Tool"
+        _claim_tool_registration(self, registration, label=label)
+        return self._bind_scope(partial(self._stage, registration=registration), label=label)
+
+    def _stage(
+        self,
+        captures: tuple[SessionCapabilityConsumerCapture, ...],
+        *,
+        registration: SessionToolRegistrationPort,
+    ) -> RegistrationScopeGeneration:
+        admission, scope_id = self.admission, self.scope_id
+        label = f"{self._label} Tool"
+        stale_message = f"{self._label} workspace operation generation is stale."
+        capture = _require_tool_consumer(
+            captures,
+            admission,
+            self._requirement,
+            label=label,
+            invalid_capture_type_error=False,
+        )
+        options, operation_set = workspace_options_from_capture(
+            self.options, capture, label=label, stale_message=stale_message
+        )
+        names = self._tool_identities()
+        scope = RegistrationScope(
+            product_contribution_registration_owner(admission, scope_id)
+        )
+        source_info = _ToolPackSourceInfo(
+            admission.plugin_id, admission.contribution_id, admission.fingerprint
+        )
+        try:
+            by_name = {item.name: item for item in self._tool_definitions(options)}
+            if set(by_name) != set(names):
+                raise RuntimeError(f"{label} catalog changed admitted identities")
+            for name in names:
+                scope.add(
+                    registration.stage_runtime_tool(
+                        by_name[name], owner=scope.owner, source_info=source_info
+                    )
+                )
+        except BaseException as error:
+            operation_set.invalidate(
+                f"{self._label} workspace operation generation failed staging."
+            )
+            rollback_registration_scope(
+                scope, error, incomplete_note=f"{label} rollback remains incomplete"
+            )
+            raise
+        return RegistrationScopeGeneration(
+            scope,
+            self._generation_family,
+            invalidate=partial(operation_set.invalidate, stale_message),
+        )
+
+    def _tool_identities(self) -> tuple[str, ...]:
+        identities = self._tool_packs.get(self.admission.contribution_id)
+        if identities is None:
+            raise ValueError(f"{self._label} Tool owner admission is not a reserved pack")
+        return identities
+
+    def _tool_definitions(self, options: ToolsOptions) -> list[ToolDefinition]:
+        return create_builtin_workspace_tool_definitions(self._tool_profile, options=options)
+
+
+class ReservedToolPackDisposalError(RuntimeError):
+    def __init__(self, message: str, *, code: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+_ToolRuntimeT = TypeVar("_ToolRuntimeT")
+
+
+@dataclass(slots=True)
+class _ReservedToolPackOwner(Generic[_ToolRuntimeT]):
+    """Validate and bind one reserved Tool pack using its Product's facts."""
+
+    admission: OwnerContributionAdmissionRecord
+    authority_gate: SessionCapabilityOwnerAuthorityGate = field(repr=False)
+    mode: CapabilityMountMode
+    scope_id: str
+    _bound: bool = field(default=False, init=False, repr=False)
     _owner_id: ClassVar[str]
     _plugin_id: ClassVar[str]
     _contribution_id: ClassVar[str]
@@ -379,57 +720,64 @@ class _ReservedToolPackOwner:
     _tool_names: ClassVar[tuple[str, ...]]
     _requirement: ClassVar[CapabilityRequirement]
     _label: ClassVar[str]
-    _disposal_error: ClassVar[Callable[[], Exception]]
-    _generation_family: ClassVar[Callable[[], object]]
+    _disposal_error_type: ClassVar[type[ReservedToolPackDisposalError]]
+    _disposal_error_code: ClassVar[str]
+    _tool_runtime_facet: ClassVar[str]
+
+    @classmethod
+    def _disposal_error(cls) -> ReservedToolPackDisposalError:
+        return cls._disposal_error_type(
+            f"{cls._label} generation disposal remains incomplete.",
+            code=cls._disposal_error_code,
+        )
 
     def __post_init__(self) -> None:
-        if not isinstance(self.admission, OwnerContributionAdmissionRecord):
-            raise TypeError(f"{self._label} owner requires an exact admission")
-        admission = self.admission
-        if (
-            admission.owner_id != self._owner_id
-            or admission.contribution_kind != "tool_pack"
-            or admission.plugin_id != self._plugin_id
-            or admission.contribution_id != self._contribution_id
-            or admission.candidate.contribution.collection_id != self._catalog_id
-            or admission.admitted_identities != self._tool_names
-            or admission.requirements != (self._requirement,)
-        ):
-            raise ValueError(f"{self._label} owner admission is not the reserved pack")
+        require_reserved_owner_admission(
+            self.admission,
+            owner_id=self._owner_id,
+            plugin_id=self._plugin_id,
+            kind="tool_pack",
+            contribution_id=self._contribution_id,
+            collection_id=self._catalog_id,
+            identities=self._tool_names,
+            requirements=(self._requirement,),
+            label=self._label,
+        )
         if not isinstance(self.authority_gate, SessionCapabilityOwnerAuthorityGate):
             raise TypeError(f"{self._label} owner requires an authority gate")
         if self.mode not in {"on_demand", "always"}:
             raise ValueError(f"{self._label} owner requires an enabled mount mode")
-        if not isinstance(self.scope_id, str) or not self.scope_id.strip():
-            raise ValueError(f"{self._label} owner scope id must not be empty")
-        if admission.candidate.scope_id != self.scope_id:
-            raise ValueError(f"{self._label} owner scope does not match admission")
+        require_owner_scope(self.admission, self.scope_id, label=self._label)
 
     def bind(
         self,
         registration: SessionToolRegistrationPort,
     ) -> SessionCapabilityOwnerGenerationBinding:
         """Claim registration once; the Graph still stages the complete pack."""
-        if self._bound:
-            raise RuntimeError(f"{self._label} owner was already bound")
-        if not callable(getattr(registration, "stage_runtime_tool", None)):
-            raise TypeError(f"{self._label} owner registration port is invalid")
-        state: _ToolOwnerBoundState = self
-        state._bound = True
+        _claim_tool_registration(self, registration, label=self._label)
         return bind_admitted_tool_pack(
             self,
             self.authority_gate,
             registration=registration,
             definitions_from_captures=self._definitions_from_captures,
-            generation_family=type(self)._generation_family(),
+            generation_family=type(self),
             label=self._label,
             disposal_error=type(self)._disposal_error,
         )
 
-    def _tool_definitions(
-        self, facets: CapabilityFacetSet
-    ) -> tuple[ToolDefinition, ...]:
+    @staticmethod
+    def _definitions_for_runtime(runtime: _ToolRuntimeT) -> tuple[ToolDefinition, ...]:
         raise NotImplementedError
+
+    @classmethod
+    def describe_dormant_tools(cls, runtime: _ToolRuntimeT) -> list[dict[str, object]]:
+        """Project the reserved pack using its live definition factory."""
+        return [
+            project_tool_definition(
+                definition, SourceInfo(path=f"<{cls._plugin_id}:{definition.name}>", source="plugin"),
+            )
+            for definition in cls._definitions_for_runtime(runtime)
+        ]
 
     def _definitions_from_captures(
         self,
@@ -438,7 +786,8 @@ class _ReservedToolPackOwner:
         capture = _require_tool_consumer(
             captures, self.admission, self._requirement, label=self._label
         )
-        definitions = self._tool_definitions(capture.facets)
+        runtime = cast(_ToolRuntimeT, capture.facets.require(self._tool_runtime_facet))
+        definitions = self._definitions_for_runtime(runtime)
         if tuple(item.name for item in definitions) != self._tool_names:
             raise RuntimeError(f"{self._label} factories changed admitted identities")
         return definitions
@@ -448,6 +797,134 @@ _DeferredAssemblyT = TypeVar(
     "_DeferredAssemblyT", bound=_PublishedCapabilityComposition
 )
 _DeferredAccessT = TypeVar("_DeferredAccessT")
+_DeferredCandidateT = TypeVar("_DeferredCandidateT", bound=PreparedDeferredCapability)
+
+
+async def activate_requested_deferred_tools(
+    slot: DeferredCapabilitySlot[_DeferredCandidateT] | None,
+    *,
+    requested_tools: Iterable[str],
+    capability_tools: Iterable[str],
+    is_allowed: Callable[[str], bool],
+    prepare_session: Callable[[], Awaitable[None]],
+    denied: str,
+) -> _DeferredCandidateT | None:
+    """Admit the requested capability tools before starting the retained slot."""
+    requested = set(requested_tools).intersection(capability_tools)
+    if slot is None or not requested:
+        return None
+    if any(not is_allowed(name) for name in requested):
+        raise ValueError(denied)
+    await prepare_session()
+    return await slot.activate(retry=slot.state == "failed")
+
+
+def include_dormant_tool_infos(
+    slot: DeferredCapabilitySlot[_DeferredCandidateT] | None,
+    infos: list[dict[str, object]],
+    *,
+    describe: Callable[[], Iterable[dict[str, object]]],
+    is_allowed: Callable[[str], bool],
+) -> list[dict[str, object]]:
+    """Describe advertised tools during dormancy without creating a generation."""
+    if slot is None or slot.active is not None:
+        return infos
+    known = {item.get("name") for item in infos}
+    return [
+        *infos,
+        *(item for item in describe() if item["name"] not in known and is_allowed(str(item["name"]))),
+    ]
+
+
+class _SessionLanguageServerAccess:
+    """Publish a borrowed language-server view while the capability graph owns its lifetime."""
+
+    _lsp_access: CodingLspSessionAccess | None
+    _coding_lsp_plugin_capture: CapabilityFacetSet | None
+    _capability_graph_runtime: RuntimeCapabilityGraphRuntime
+    _deferred_tool_slot: DeferredCapabilitySlot[PreparedDeferredCapability] | None
+
+    _language_server_plugin_id: ClassVar[str]
+    _language_server_requirement: ClassVar[CapabilityRequirement]
+    _read_language_server_access: ClassVar[staticmethod[[CapabilityFacetSet], CodingLspSessionAccess]]
+    _coding_lsp_plugin_assembly: _PublishedCapabilityComposition | None
+
+    _language_server_command_name: ClassVar[str]
+    _language_server_disabled_message: ClassVar[str]
+
+    def _product_session_commands(self) -> Mapping[
+        str, tuple[Callable[[], SessionCommandDescriptor], Callable[[str], Awaitable[object | None]]]
+    ]:
+        from loushang.harness.session.commands.catalog import (
+            language_server_command_descriptor,
+        )
+
+        name = self._language_server_command_name
+        return {name: (partial(language_server_command_descriptor, name), self.execute_lsp_command)}
+
+    async def execute_lsp_command(self, args: str) -> CommandExecutionResult:
+        from loushang.harness.session.command_controller import (
+            run_session_language_server_command,
+        )
+
+        return await run_session_language_server_command(
+            self._language_server_command_access(), args,
+            command=self._language_server_command_name,
+            disabled_status=disabled_lsp_session_status,
+            disabled_message=self._language_server_disabled_message,
+        )
+
+    def _prepare_language_server_view(
+        self, assembly: _PublishedCapabilityComposition | None, selected: Collection[str],
+    ) -> None:
+        self._clear_retired_profile_access()
+        self._coding_lsp_plugin_assembly = assembly if self._language_server_plugin_id in selected else None
+
+    def _publish_language_server_access(self, assembly: _PublishedCapabilityComposition) -> None:
+        if assembly.tool_owners.get(self._language_server_plugin_id) is not None and self._coding_lsp_plugin_capture is None:
+            capture = self._capability_graph_runtime.capture(self._language_server_requirement)
+            self._lsp_access = self._read_language_server_access(capture)
+            self._coding_lsp_plugin_capture = capture
+
+    def _bind_deferred_tool_access(self, generation: PreparedDeferredCapability) -> None:
+        self._lsp_access = cast(
+            "_DeferredSessionCapabilityGeneration[_PublishedCapabilityComposition, CodingLspSessionAccess]",
+            generation,
+        ).access
+
+    def get_lsp_status(self) -> LspSessionStatus:
+        if self._lsp_access is not None:
+            return self._lsp_access.status()
+        if self._deferred_tool_slot is not None:
+            return LspSessionStatus(enabled=True)
+        return disabled_lsp_session_status()
+
+    async def stop_lsp_server(
+        self,
+        *,
+        definition_id: str,
+        workspace_root: str,
+    ) -> bool:
+        if self._lsp_access is None:
+            return False
+        return await self._lsp_access.stop(
+            definition_id=definition_id,
+            workspace_root=workspace_root,
+        )
+
+    def _language_server_command_access(self) -> CodingLspSessionAccess | None:
+        from loushang.harness.workspace.process._lsp_runtime import _DORMANT_LSP_ACCESS
+
+        return self._lsp_access or (
+            _DORMANT_LSP_ACCESS if self._deferred_tool_slot is not None else None
+        )
+
+    def _clear_deferred_profile_access(self) -> None:
+        self._lsp_access = None
+
+    def _clear_retired_profile_access(self) -> None:
+        self._coding_lsp_plugin_capture = None
+        self._lsp_access = None
 
 
 @dataclass(slots=True)
@@ -502,6 +979,59 @@ class _DeferredSessionCapabilityGeneration(
     _owner_start: SessionCapabilityOwnerAdmissionStart | None = field(
         default=None, init=False, repr=False
     )
+
+    @classmethod
+    def defer(
+        cls,
+        session: AgentProductSession,
+        *,
+        session_id: str,
+        workspace_binding: CapabilityBundleProviderBinding,
+        assemble: Callable[[], tuple[_DeferredAssemblyT, Callable[[], None] | None]],
+    ) -> DeferredCapabilitySlot[Self]:
+        return DeferredCapabilitySlot(
+            DeferredCapabilityDeclaration(
+                capability_id=cls._capability.capability_id,
+                facet_ids=cls._capability.facets,
+                tool_names=cls._tool_owner_type._tool_names,
+            ),
+            lambda: cls(
+                session_id=session_id,
+                profile_fingerprint=session._capability_graph_runtime.profile_fingerprint,
+                workspace_binding=workspace_binding,
+                registration=session._composition.tool_controller,
+                assembly_factory=partial(_run_owned_sync, assemble),
+            ),
+        )
+
+    @classmethod
+    def install_selected(
+        cls,
+        session: AgentProductSession,
+        *,
+        session_id: str,
+        workspace_binding: CapabilityBundleProviderBinding,
+        assemble: Callable[[], tuple[_DeferredAssemblyT, Callable[[], None] | None]],
+        runtime: PackageProductRuntimeBindingV1 | None,
+        management_cleanup: Callable[[], None] | None,
+        retain_cleanup: Callable[[Callable[[], None] | None], None],
+        install: Callable[[DeferredCapabilitySlot[Self]], None],
+    ) -> None:
+        """Transfer management cleanup before probing the selected Plugin."""
+        retain_cleanup(management_cleanup)
+        if runtime is not None:
+            selected = runtime.capture_plugin_desired_selection_for(cls._plugin_id)
+            if selected.desired_state != "installed_enabled":
+                if management_cleanup is not None:
+                    management_cleanup()
+                    retain_cleanup(None)
+                return
+        install(cls.defer(
+            session,
+            session_id=session_id,
+            workspace_binding=workspace_binding,
+            assemble=assemble,
+        ))
 
     async def prepare(self) -> None:
         if self.assembly is not None or self.graph is not None:

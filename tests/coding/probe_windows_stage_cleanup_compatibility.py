@@ -8,12 +8,16 @@ import importlib
 import json
 import sys
 from contextlib import ExitStack
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import patch
 
 import pytest
 
+from loushang.harness.package_product._worker_windows_attempt import (
+    CapturedWindowsWorkerStage,
+)
 from tests.coding import probe_windows_reserved_capture_compatibility as reserved_shared
 from tests.coding import probe_windows_stage_capture_compatibility as shared
 
@@ -57,10 +61,10 @@ def observed(case):
     role, body, number = case.split("-")
     mask = int(number)
     full = importlib.import_module(
-        'loushang.coding.package.product_worker_windows_stage_review'
+        'loushang.harness.package_product._coding_windows_worker_retirement'
     )
     reserved = importlib.import_module(
-        'loushang.coding.package.product_worker_windows_reserved_review'
+        'loushang.harness.package_product._coding_windows_worker_retirement'
     )
     effect = importlib.import_module(
         "loushang.harness.package_product._worker_windows_attempt"
@@ -126,7 +130,7 @@ def observed(case):
             patches.enter_context(patch.object(io, name, observer.streams))
         if body != "normal":
             target = (
-                full._CapturedStageBytesV1
+                CapturedWindowsWorkerStage
                 if role == "full"
                 else reserved.CodingWindowsWorkerReservedNoEffectReviewV1
             )
@@ -144,7 +148,7 @@ def observed(case):
             patches.enter_context(patch.object(target, "__init__", constructor))
         try:
             if role == "full":
-                captured = full._capture_stage_bytes(
+                captured = full._STAGE_REVIEWS.capture_complete(
                     product,
                     attempt_id=shared.ATTEMPT,
                     expected_stage=identity,
@@ -152,8 +156,14 @@ def observed(case):
                 )
                 result = shared.value(captured)["fields"]
             else:
+                capture = getattr(reserved, "_capture_reserved_stage", None)
+                if capture is None:
+                    capture = partial(
+                        reserved._STAGE_REVIEWS.capture_reserved,
+                        record_type=reserved.CodingWindowsWorkerReservedNoEffectReviewV1,
+                    )
                 result = reserved_shared.value(
-                    reserved._capture_reserved_stage(
+                    capture(
                         product,
                         intent=intent,
                         native_revision=1,

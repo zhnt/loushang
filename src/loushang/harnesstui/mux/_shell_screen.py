@@ -101,12 +101,9 @@ class HostedMuxScreenV1(ScreenConversationApp):
 
     def _approval_key(self) -> tuple[object, ...] | None:
         mux, window = self.shell.state, self.shell.state.active_window
-        if (
-            mux.snapshot_required
-            or window is None
-            or not window.pending_interaction_id
-            or not window.pending_interaction_text
-        ):
+        if mux.snapshot_required or window is None:
+            return None
+        if not (window.pending_interaction_id and window.pending_interaction_text):
             return None
         return (
             mux.attachment_id,

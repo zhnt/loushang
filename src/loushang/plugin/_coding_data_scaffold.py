@@ -2,27 +2,19 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from loushang.harness.plugin_authoring.resource_item import (
+    AuthoredResourceScaffold,
+)
+
 CodingDataKind = Literal["skill", "prompt", "theme"]
 
-_SIMPLE_ID = re.compile(r"[a-z][a-z0-9]*\Z")
-_RESOURCE_NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*\Z")
-_VERSION = re.compile(r"[0-9]+(?:\.[0-9]+){0,2}\Z")
-
-
 @dataclass(frozen=True, slots=True)
-class CodingDataScaffold:
+class CodingDataScaffold(AuthoredResourceScaffold[CodingDataKind]):
     kind: CodingDataKind
-    plugin_id: str
-    version: str
-    resource_name: str
-    source_path: Path
-    build_command: tuple[str, ...]
-    smoke_command: tuple[str, ...]
 
 
 def create_coding_data_scaffold(
@@ -41,18 +33,15 @@ def create_coding_data_scaffold(
 
     if kind not in {"skill", "prompt", "theme"}:
         raise ValueError("Coding data scaffold kind must be skill, prompt, or theme")
-    root = Path(destination).expanduser().absolute()
-    resolved_plugin_id = plugin_id if plugin_id is not None else root.name
-    if _SIMPLE_ID.fullmatch(resolved_plugin_id) is None:
-        raise ValueError("Coding data Plugin ID must be simple lowercase ASCII")
-    name = resource_name if resource_name is not None else resolved_plugin_id
-    if _RESOURCE_NAME.fullmatch(name) is None:
-        raise ValueError("Coding data Resource name must be lowercase kebab-case")
-    if _VERSION.fullmatch(version) is None:
-        raise ValueError("Coding data version must be numeric")
-    if root.exists() or root.is_symlink():
-        raise FileExistsError(f"Author source directory already exists: {root}")
+    return CodingDataScaffold.create(
+        destination, kind=kind, plugin_id=plugin_id, resource_name=resource_name, version=version,
+        label="Coding data", render=lambda name: _render_source(kind, name),
+        product_id="coding", author_program="loushang-plugin",
+        smoke_program="loushang-coding-plugin-smoke",
+    )
 
+
+def _render_source(kind: CodingDataKind, name: str) -> tuple[Path, str]:
     relative_source = (
         Path("skills") / name / "SKILL.md"
         if kind == "skill"
@@ -60,7 +49,6 @@ def create_coding_data_scaffold(
         if kind == "prompt"
         else Path("themes") / f"{name}.json"
     )
-    source = root / relative_source
     source_body = (
         f"---\nname: {name}\ndescription: Describe when to use this Skill.\n"
         f"---\n# {name}\n\nWrite the steps this Skill should guide.\n"
@@ -69,40 +57,7 @@ def create_coding_data_scaffold(
         if kind == "prompt"
         else '{"schemaVersion":1,"tokens":{"welcome.title":{"color":"red","bold":true}}}\n'
     )
-    root.mkdir(mode=0o700)
-    source.parent.mkdir(parents=True)
-    source.write_text(source_body, encoding="utf-8")
-    command = (
-        "loushang-plugin",
-        f"build-coding-{kind}",
-        str(source),
-        "--plugin-id",
-        resolved_plugin_id,
-        "--version",
-        version,
-        "--output-dir",
-        str(root / "dist"),
-    )
-    wheel_path = root / "dist" / f"{resolved_plugin_id}-{version}-py3-none-any.whl"
-    smoke_command = (
-        "loushang-coding-plugin-smoke",
-        str(wheel_path),
-        "--kind",
-        kind,
-        "--plugin-id",
-        resolved_plugin_id,
-        "--resource-name",
-        name,
-    )
-    return CodingDataScaffold(
-        kind=kind,
-        plugin_id=resolved_plugin_id,
-        version=version,
-        resource_name=name,
-        source_path=source,
-        build_command=command,
-        smoke_command=smoke_command,
-    )
+    return relative_source, source_body
 
 
 __all__ = ["CodingDataKind", "CodingDataScaffold", "create_coding_data_scaffold"]

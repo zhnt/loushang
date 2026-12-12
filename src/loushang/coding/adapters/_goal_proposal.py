@@ -2,16 +2,30 @@
 
 from __future__ import annotations
 
-import json
+import json as json
 from collections.abc import Collection
 from dataclasses import dataclass
+from functools import partial
 
 from loushang.harnesswork.goal import GoalError
+from loushang.harnesswork.goal.proposal import (
+    PlanningAction,
+    PlanningProposal,
+    PlanningProposalDecoder,
+    canonical_action_targets,
+)
 from loushang.harnesswork.goal.records import canonical
 
 POLICY_ID = "coding-calculator-model-planning/v1"
 TARGETS = frozenset({"subtraction", "clamp"})
 REQUIREMENT_IDS = frozenset({"R-SUB", "R-CLAMP", "R-FILES"})
+_FOCUS_SCOPE = (TARGETS, "unknown or empty inspection/check targets", None)
+_NO_SCOPE: tuple[Collection[str], str, int | None] = ((), "verify_all/stop do not take targets", 0)
+_ACTION_SCOPES: dict[str, tuple[Collection[str], str, int | None]] = {
+    "inspect": _FOCUS_SCOPE,
+    "check": _FOCUS_SCOPE,
+    "repair": (("calculator",), "repair requires whole-calculator scope", 1),
+}
 EXPECTED_EVIDENCE = {
     "inspect": frozenset({"goal_inspection_report"}),
     "check": frozenset({"report", "validation"}),
@@ -28,76 +42,22 @@ LIMITS = {
     "repair_calls": 12,
     "provider_attempts": 3,
 }
-_KEYS = {
-    "next_action",
-    "targets",
-    "requirement_ids",
-    "rationale",
-    "expected_evidence",
-    "remaining_route",
-    "change_reason",
-    "evidence_refs",
-}
 
 
 class ProposalRejected(GoalError):
     """A model candidate cannot be consumed; its text is still retained evidence."""
 
 
-def _text(value: object, *, empty: bool = False) -> str:
-    if type(value) is not str:
-        raise ProposalRejected("expected proposal string")
-    try:
-        size = len(value.encode("utf-8"))
-    except UnicodeError as error:
-        raise ProposalRejected("invalid proposal Unicode") from error
-    if size > 2048 or (not empty and not value.strip()):
-        raise ProposalRejected("proposal string empty or too long")
-    return value
-
-
-def _strings(value: object) -> tuple[str, ...]:
-    if not isinstance(value, list):
-        raise ProposalRejected("expected proposal string array")
-    result = tuple(_text(item) for item in value)
-    if len(result) != len(set(result)):
-        raise ProposalRejected("duplicate proposal array entry")
-    return result
-
-
-def _object(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ProposalRejected("duplicate proposal key")
-        result[key] = value
-    return result
-
-
-def _constant(value):
-    raise ProposalRejected("nonfinite proposal value")
-
-
 @dataclass(frozen=True)
-class Action:
-    name: str
-    targets: tuple[str, ...]
+class Action(PlanningAction):
 
     @classmethod
     def parse(cls, name: object, targets: object) -> Action:
-        name = _text(name)
+        name = _DECODER.text(name)
         if name not in EXPECTED_EVIDENCE:
             raise ProposalRejected("unknown planning action")
-        selected = tuple(sorted(_strings(targets)))
-        if name in {"inspect", "check"}:
-            if not selected or not set(selected) <= TARGETS:
-                raise ProposalRejected("unknown or empty inspection/check targets")
-        elif name == "repair":
-            if selected != ("calculator",):
-                raise ProposalRejected("repair requires whole-calculator scope")
-        elif selected:
-            raise ProposalRejected("verify_all/stop do not take targets")
-        return cls(name, selected)
+        scope = _ACTION_SCOPES.get(name, _NO_SCOPE)
+        return cls(name, canonical_action_targets(_DECODER.strings(targets), *scope, rejection=ProposalRejected))
 
     @property
     def required_requirements(self) -> frozenset[str]:
@@ -112,86 +72,24 @@ class Action:
         """Comparison only: check focus and verification role aren't new execution."""
         if self.name in {"check", "verify_all"}:
             return "check_all", ()
-        return self.name, self.targets
-
-    def data(self) -> dict[str, object]:
-        return {"action": self.name, "targets": list(self.targets)}
+        return super().effect
 
 
 @dataclass(frozen=True)
-class Proposal:
+class Proposal(PlanningProposal[Action]):
     action: Action
-    requirement_ids: tuple[str, ...]
-    rationale: str
-    expected_evidence: tuple[str, ...]
     remaining_route: tuple[Action, ...]
-    change_reason: str
-    evidence_refs: tuple[str, ...]
-
-    def data(self) -> dict[str, object]:
-        return {
-            "next_action": self.action.name,
-            "targets": list(self.action.targets),
-            "requirement_ids": list(self.requirement_ids),
-            "rationale": self.rationale,
-            "expected_evidence": list(self.expected_evidence),
-            "remaining_route": [item.data() for item in self.remaining_route],
-            "change_reason": self.change_reason,
-            "evidence_refs": list(self.evidence_refs),
-        }
 
 
-def parse_proposal(
-    raw: bytes,
-    *,
-    known_evidence: Collection[str],
+_DECODER = PlanningProposalDecoder(ProposalRejected, Proposal)
+
+
+parse_proposal = partial(
+    _DECODER.decode,
     action_type=Action,
     requirement_ids=REQUIREMENT_IDS,
     expected_evidence=EXPECTED_EVIDENCE,
-) -> Proposal:
-    """Decode only model-owned fields. Identity and authority come from the owner."""
-    if not raw or len(raw) > 16 * 1024:
-        raise ProposalRejected("proposal exceeds response limit or is empty")
-    try:
-        value = json.loads(
-            raw.decode("utf-8"), object_pairs_hook=_object, parse_constant=_constant
-        )
-    except (ValueError, UnicodeError, RecursionError) as error:
-        raise ProposalRejected("invalid single JSON proposal") from error
-    if not isinstance(value, dict) or set(value) != _KEYS:
-        raise ProposalRejected("proposal fields do not match v1")
-    action = action_type.parse(value["next_action"], value["targets"])
-    requirements = _strings(value["requirement_ids"])
-    if not set(
-        requirements
-    ) <= requirement_ids or not action.required_requirements <= set(requirements):
-        raise ProposalRejected("requirements do not cover action scope")
-    expected = _strings(value["expected_evidence"])
-    # Templates fix evidence expectations; a model cannot create a new proof kind.
-    if set(expected) != expected_evidence[action.name]:
-        raise ProposalRejected("expected evidence does not match action contract")
-    route = value["remaining_route"]
-    if not isinstance(route, list) or not 1 <= len(route) <= 6:
-        raise ProposalRejected("route must contain one to six actions")
-    actions = []
-    for entry in route:
-        if not isinstance(entry, dict) or set(entry) != {"action", "targets"}:
-            raise ProposalRejected("invalid route entry")
-        actions.append(action_type.parse(entry["action"], entry["targets"]))
-    if actions[0] != action:
-        raise ProposalRejected("route does not begin with selected action")
-    refs = _strings(value["evidence_refs"])
-    if not set(refs) <= set(known_evidence):
-        raise ProposalRejected("proposal cites unknown evidence")
-    return Proposal(
-        action,
-        requirements,
-        _text(value["rationale"]),
-        expected,
-        tuple(actions),
-        _text(value["change_reason"], empty=True),
-        refs,
-    )
+)
 
 
 def planning_instructions() -> str:

@@ -1,5 +1,6 @@
 """Coding's declarative selections for shared Product runtimes."""
 
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.harness.capabilities import standard_capability_composition_plan
 from loushang.harness.runtime import (
     SIDE_QUESTION_PROVIDER_SLOT,
@@ -9,10 +10,10 @@ from loushang.harness.transcript import (
     AgentTranscriptProfileRuntime,
     AgentTranscriptRuntimeSpec,
 )
-
-CODING_PRODUCT_ID = "coding"
-CODING_RUNTIME_PROFILE_METADATA_KEY = "runtimeProfile"
-CODING_CAPABILITY_PROFILE_METADATA_KEY = "capabilityProfile"
+from loushang.harness.transcript.runtime_profile import (
+    CODING_CAPABILITY_PROFILE_METADATA_KEY,
+    CODING_RUNTIME_PROFILE_METADATA_KEY,
+)
 
 CODING_TRANSCRIPT_RUNTIME = AgentTranscriptProfileRuntime(
     AgentTranscriptRuntimeSpec(

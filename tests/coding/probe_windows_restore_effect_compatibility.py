@@ -56,7 +56,8 @@ def _observe(case, base, monkeypatch):
     from loushang.coding.package.private_data_deletion_preview import (
         CodingArchPrivateDataTargetSnapshotV1 as Snapshot,
     )
-    from loushang.coding.package.private_data_restore_records import (
+
+    from loushang.harness.plugin_management._arch_private_data_records import (
         CodingArchPrivateDataRestorePlanV1,
     )
     from loushang.harness.plugin_management.records import PluginInstallationKeyV1
@@ -281,9 +282,19 @@ def _observe(case, base, monkeypatch):
             trace.append("transaction-exit")
 
     monkeypatch.setattr(os, "close", close)
-    monkeypatch.setattr(
-        owner_module, "CodingWindowsArchPrivateDataReadPreview", lambda *_: None
-    )
+    owner_type = owner_module.CodingWindowsArchPrivateDataRestoreOwner
+    if hasattr(owner_type, "_bind_product"):
+        monkeypatch.setattr(owner_type, "_bind_product", staticmethod(lambda *_: None))
+        monkeypatch.setattr(owner_type, "_root_for", staticmethod(lambda *_: root))
+    else:
+        monkeypatch.setattr(
+            owner_module,
+            "_bind_arch_private_data_product"
+            if hasattr(owner_module, "_bind_arch_private_data_product")
+            else "CodingWindowsArchPrivateDataReadPreview",
+            lambda *_: None,
+        )
+        monkeypatch.setattr(owner_module, "coding_arch_installation_private_data_root", lambda *_: root)
     monkeypatch.setattr(
         owner_module.CodingWindowsArchPrivateDataRestoreJournal,
         "transaction",
@@ -294,11 +305,13 @@ def _observe(case, base, monkeypatch):
         "__post_init__",
         lambda self: None,
     )
-    for module in {owner_module, adapter}:
-        monkeypatch.setattr(
-            module, "coding_arch_installation_private_data_root", lambda *_: root
-        )
-    monkeypatch.setattr(adapter, "backup_parent", lambda *_: backup)
+    targets = getattr(cls, "_targets", None)
+    if targets is not None:
+        monkeypatch.setattr(type(targets.roots), "installation_root", lambda *_: root)
+        monkeypatch.setattr(cls, "_archive_parent_for", staticmethod(lambda *_: backup))
+    else:
+        monkeypatch.setattr(adapter, "coding_arch_installation_private_data_root", lambda *_: root)
+        monkeypatch.setattr(adapter, "backup_parent", lambda *_: backup)
     if not migrated:
         monkeypatch.setattr(owner_module, "backup_parent", lambda *_: backup)
     for module in {phase_owner, archive_owner, native_owner}:
@@ -316,12 +329,20 @@ def _observe(case, base, monkeypatch):
             )
         if hasattr(module, "windows_flush_directory"):
             monkeypatch.setattr(module, "windows_flush_directory", flush)
-    monkeypatch.setattr(
-        binding_owner, "_prepare_windows_arch_restore_generation_intent", intent
-    )
-    monkeypatch.setattr(
-        binding_owner, "_publish_windows_arch_restored_root_receipt", publish_root
-    )
+    if hasattr(cls, "_root_lineage"):
+        root_lineage = type(cls._root_lineage)
+        monkeypatch.setattr(
+            cls, "_root_generation_paths", lambda *_args, **_kwargs: (root, root.parent)
+        )
+        monkeypatch.setattr(root_lineage, "prepare_restore_intent", intent)
+        monkeypatch.setattr(root_lineage, "publish_restored_receipt", publish_root)
+    else:
+        monkeypatch.setattr(
+            binding_owner, "_prepare_windows_arch_restore_generation_intent", intent
+        )
+        monkeypatch.setattr(
+            binding_owner, "_publish_windows_arch_restored_root_receipt", publish_root
+        )
     for method, value in (
         ("_require_plan_current", current),
         ("begin", begin),
@@ -332,12 +353,17 @@ def _observe(case, base, monkeypatch):
     ):
         monkeypatch.setattr(cls, method, value)
     if migrated:
-        monkeypatch.setattr(adapter, "_capture_windows_target_snapshot", capture)
+        if targets is not None:
+            monkeypatch.setattr(cls, "_targets", replace(targets, capture=capture))
+            archive_owner_type, archive_attribute = cls, "_restore_archive_io"
+        else:
+            monkeypatch.setattr(adapter, "_capture_windows_target_snapshot", capture)
+            archive_owner_type, archive_attribute = adapter, "_archive_io"
         monkeypatch.setattr(
-            adapter,
-            "_archive_io",
+            archive_owner_type,
+            archive_attribute,
             replace(
-                adapter._archive_io,
+                getattr(archive_owner_type, archive_attribute),
                 capture=lambda path, expected: capture(path, expected_root=expected),
             ),
         )

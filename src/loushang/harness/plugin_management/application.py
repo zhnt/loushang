@@ -285,6 +285,15 @@ class PluginBackupRetentionSnapshotV1:
             raise ValueError("Backup records must be sorted and unique by Installation")
 
 
+    def require_only_installation(
+        self, installation_key: PluginInstallationKeyV1, *, foreign: str
+    ) -> PluginBackupRetentionRecordV1:
+        [record] = self.records
+        if record.installation_key != installation_key:
+            raise ValueError(foreign)
+        return record
+
+
 class PluginBackupRetentionProjectionSourcePort(Protocol):
     def snapshot(self) -> PluginBackupRetentionSnapshotV1: ...
 

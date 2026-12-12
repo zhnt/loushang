@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+from loushang.harness.worker.contracts import WorkerOperationError
 
-class CodingWorkerOrdinaryBootstrapError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+
+class CodingWorkerOrdinaryBootstrapError(WorkerOperationError):
+    pass
 
 
 __all__ = ["CodingWorkerOrdinaryBootstrapError"]

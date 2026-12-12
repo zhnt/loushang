@@ -52,17 +52,13 @@ jobs:
           src/loushang/harness/worker/owner_selection.py
           src/loushang/harness/worker/session.py
           src/loushang/harness/worker/supervisor.py
-          src/loushang/coding/package/product_worker_native_release.py
-          src/loushang/coding/package/product_worker_native_approval.py
-          src/loushang/coding/package/product_worker_installed_native.py
-          src/loushang/coding/package/product_worker_native_install.py
+          src/loushang/harness/package_product/_coding_worker_native_release.py
+          src/loushang/harness/package_product/_coding_worker_native_approval.py
+          src/loushang/harness/package_product/_coding_worker_installed_native.py
+          src/loushang/harness/package_product/_linux_worker_native_release.py
           src/loushang/coding/cli/package_worker_native.py
           src/loushang/coding/package/product_worker_payload.py
           src/loushang/coding/package/product_worker_start_gate.py
-          src/loushang/coding/package/product_worker_start_gate_journal.py
-          src/loushang/coding/package/product_worker_start_gate_recovery.py
-          src/loushang/coding/package/product_worker_cleanup_evidence.py
-          src/loushang/coding/package/product_worker_crash_c5_settlement.py
           src/loushang/harness/resources/packages/product_epoch_guard.py
           src/loushang/coding/package/product_worker_capability.py
           src/loushang/coding/package/product_worker_provider.py
@@ -115,15 +111,11 @@ jobs:
           src/loushang/harness/worker/supervisor.py
           src/loushang/coding/package/product_worker_payload.py
           src/loushang/coding/package/product_worker_start_gate.py
-          src/loushang/coding/package/product_worker_start_gate_journal.py
-          src/loushang/coding/package/product_worker_start_gate_recovery.py
-          src/loushang/coding/package/product_worker_cleanup_evidence.py
-          src/loushang/coding/package/product_worker_crash_c5_settlement.py
           src/loushang/harness/resources/packages/product_epoch_guard.py
-          src/loushang/coding/package/product_worker_native_approval.py
-          src/loushang/coding/package/product_worker_native_release.py
-          src/loushang/coding/package/product_worker_installed_native.py
-          src/loushang/coding/package/product_worker_native_install.py
+          src/loushang/harness/package_product/_coding_worker_native_approval.py
+          src/loushang/harness/package_product/_coding_worker_native_release.py
+          src/loushang/harness/package_product/_coding_worker_installed_native.py
+          src/loushang/harness/package_product/_linux_worker_native_release.py
           src/loushang/coding/cli/package_worker_native.py
           src/loushang/coding/package/product_worker_capability.py
           src/loushang/coding/package/product_worker_provider.py

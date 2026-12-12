@@ -3,23 +3,28 @@ from __future__ import annotations
 from dataclasses import replace
 
 import pytest
+from loushang.coding.resume.activation_attempt import CodingResumeRecoveryRequired
+from loushang.coding.resume.activation_attempt_v2 import (
+    CodingActivationAttemptV2,
+    CodingResumeEffectOwnerV1,
+)
 
-from loushang.coding.package.product_worker_resume import (
+from loushang.harness.session._worker_provider import (
     CodingWorkerResumeParentError,
     CodingWorkerResumeSettlementBinding,
-    enroll_coding_worker_resume_parent,
-    prepare_coding_worker_resume_effect_owner,
-    seal_coding_worker_resume_parent,
+    _parent_failure,
 )
-from loushang.coding.resume.activation_attempt import CodingResumeRecoveryRequired
-from loushang.coding.resume.activation_attempt_v2 import CodingActivationAttemptV2
 from loushang.harness.worker import activation_state_journal as journal_module
+from loushang.harness.worker.product_activation import (
+    ProductWorkerActivationCoordinator,
+)
 from tests.harness.worker.test_product_activation import _ATTEMPT_A, _coordinator
 from tests.harness.worker.test_resume_parent_context import _fixture, _lease
 
 
 def _attempt_and_context(receipt):
-    owner = prepare_coding_worker_resume_effect_owner(
+    owner = ProductWorkerActivationCoordinator.resume_effect_owner(
+        owner_type=CodingResumeEffectOwnerV1,
         product_id=receipt.policy.product_id,
         product_scope_id=receipt.policy.product_scope_id,
     )
@@ -42,14 +47,14 @@ def test_coding_worker_parent_enrollment_is_idempotent_and_seals_native_membersh
 ):
     journal, receipt, coordinator, context = _fixture(tmp_path)
 
-    enrolled = enroll_coding_worker_resume_parent(
-        coordinator=coordinator,
+    enrolled = coordinator.observe_or_enroll_resume_parent(
+        failure=_parent_failure,
         receipt=receipt,
         context=context,
     )
     committed = journal.path.read_bytes()
-    recovered = enroll_coding_worker_resume_parent(
-        coordinator=coordinator,
+    recovered = coordinator.observe_or_enroll_resume_parent(
+        failure=_parent_failure,
         receipt=receipt,
         context=context,
     )
@@ -68,8 +73,8 @@ def test_coding_worker_parent_enrollment_is_idempotent_and_seals_native_membersh
         native_profile_catalog_revision=receipt.policy.native_profile_catalog_revision,
         native_profile_id=receipt.policy.native_profile_id,
     )
-    sealed = seal_coding_worker_resume_parent(
-        coordinator=coordinator,
+    sealed = coordinator.seal_current_resume_parent(
+        failure=_parent_failure,
         context=context,
     )
     assert sealed is not None
@@ -91,8 +96,8 @@ def test_coding_worker_parent_recovers_lost_enrollment_ack(tmp_path, monkeypatch
             raise OSError("lost durable acknowledgement")
 
     monkeypatch.setattr(journal_module, "append_jsonl_record", lost_ack)
-    snapshot = enroll_coding_worker_resume_parent(
-        coordinator=coordinator,
+    snapshot = coordinator.observe_or_enroll_resume_parent(
+        failure=_parent_failure,
         receipt=receipt,
         context=context,
     )
@@ -104,8 +109,8 @@ def test_coding_worker_parent_recovers_lost_enrollment_ack(tmp_path, monkeypatch
 
 def test_coding_worker_parent_recovers_lost_seal_ack(tmp_path, monkeypatch):
     journal, receipt, coordinator, context = _fixture(tmp_path)
-    enroll_coding_worker_resume_parent(
-        coordinator=coordinator,
+    coordinator.observe_or_enroll_resume_parent(
+        failure=_parent_failure,
         receipt=receipt,
         context=context,
     )
@@ -123,14 +128,14 @@ def test_coding_worker_parent_recovers_lost_seal_ack(tmp_path, monkeypatch):
     with monkeypatch.context() as patch:
         patch.setattr(journal_module, "append_jsonl_record", lost_ack)
         with pytest.raises(OSError, match="acknowledgement"):
-            seal_coding_worker_resume_parent(
-                coordinator=coordinator,
+            coordinator.seal_current_resume_parent(
+                failure=_parent_failure,
                 context=context,
             )
 
     recovered, _ = _coordinator(receipt=receipt, store=journal)
-    sealed = seal_coding_worker_resume_parent(
-        coordinator=recovered,
+    sealed = recovered.seal_current_resume_parent(
+        failure=_parent_failure,
         context=context,
     )
     assert sealed is not None
@@ -146,8 +151,8 @@ def test_coding_worker_parent_rejects_scope_mismatch_without_owner_write(tmp_pat
         CodingWorkerResumeParentError,
         match="coding_worker_resume_parent_context_mismatch",
     ):
-        enroll_coding_worker_resume_parent(
-            coordinator=coordinator,
+        coordinator.observe_or_enroll_resume_parent(
+            failure=_parent_failure,
             receipt=receipt,
             context=replace(context, scope_digest="f" * 64),
         )
@@ -161,8 +166,8 @@ def test_coding_worker_settlement_accepts_exact_original_c5_outcome(
 ):
     journal, receipt, coordinator, _unused = _fixture(tmp_path)
     attempt, context = _attempt_and_context(receipt)
-    enroll_coding_worker_resume_parent(
-        coordinator=coordinator,
+    coordinator.observe_or_enroll_resume_parent(
+        failure=_parent_failure,
         receipt=receipt,
         context=context,
     )
@@ -191,7 +196,7 @@ def test_coding_worker_settlement_accepts_exact_original_c5_outcome(
             ),
             native_profile_id=receipt.policy.native_profile_id,
         )
-    seal_coding_worker_resume_parent(coordinator=coordinator, context=context)
+    coordinator.seal_current_resume_parent(context=context, failure=_parent_failure)
     settlement = CodingWorkerResumeSettlementBinding(
         receipt=receipt,
         context=context,
@@ -205,8 +210,8 @@ def test_coding_worker_settlement_accepts_exact_original_c5_outcome(
 def test_coding_worker_settlement_refuses_unsealed_original_membership(tmp_path):
     _journal, receipt, coordinator, _unused = _fixture(tmp_path)
     attempt, context = _attempt_and_context(receipt)
-    enroll_coding_worker_resume_parent(
-        coordinator=coordinator,
+    coordinator.observe_or_enroll_resume_parent(
+        failure=_parent_failure,
         receipt=receipt,
         context=context,
     )

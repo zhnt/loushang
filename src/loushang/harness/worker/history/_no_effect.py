@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import ClassVar, Self, cast
 
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
@@ -12,11 +13,22 @@ from loushang.harness.resources.packages.plugin_lifecycle._record_schema import 
 )
 
 from ..journal import WorkerAttemptRecordV1
-from ._activation import _RetainedAttemptFields
-from ._base_codec import _BASE_ERRORS, _BaseWireMethods, _unchanged
-from ._opt_in import _OptInDecisionMethods
-from ._receipts import _ReceiptRecordMethods
-from ._start_gate import _StartGateRecordMethods
+from ._activation import CodingProductWorkerRetainedAttemptV1, _RetainedAttemptFields
+from ._base_codec import (
+    _BASE_ERRORS,
+    _BaseWireMethods,
+    _record_tuple_field,
+    _unchanged,
+    retain_history_value_identity,
+    wire_history_record,
+)
+from ._opt_in import CodingWorkerOptInDecisionV1, _OptInDecisionMethods
+from ._receipts import (
+    CodingWorkerReceiptRecordV1,
+    _ReceiptRecordMethods,
+    historical_opt_in_matches_receipt,
+)
+from ._start_gate import CodingWorkerStartGateRecordV1, _StartGateRecordMethods
 
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 
@@ -118,15 +130,7 @@ class _NoEffectProofMethods:
                 supervisor=None,
                 product_id=self._product_id,
             )
-            or self.historical_allow.action != "allow"
-            or self.historical_allow.decision_digest
-            != self.receipt.opt_in_decision_digest
-            or self.historical_allow.plugin_id != self.receipt.receipt.policy.plugin_id
-            or self.historical_allow.scope_id != self.receipt.scope_id
-            or self.historical_allow.generation
-            != self.receipt.receipt.policy.owner_selection_generation
-            or self.historical_allow.kill_switch_generation
-            != self.receipt.receipt.policy.kill_switch_generation
+            or not historical_opt_in_matches_receipt(self.receipt, self.historical_allow)
         ):
             raise ValueError("Coding Worker no-effect V2 proof is invalid")
 
@@ -168,6 +172,7 @@ class _NoEffectProofMethods:
         )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _NoEffectArchiveMethods(_BaseWireMethods):
     __slots__ = ()
 
@@ -184,15 +189,11 @@ class _NoEffectArchiveMethods(_BaseWireMethods):
     _wire_errors = (*_BASE_ERRORS, RecursionError)
 
     @classmethod
-    def _make_wire_schema(cls) -> RecordSchema:
-        return RecordSchema.for_dataclass(
+    def _bind_record_schema(cls) -> None:
+        cls._wire_schema = RecordSchema.for_dataclass(
             cls,
             _unchanged,
-            RecordField(
-                "proofs",
-                encoder=lambda xs: [x.to_dict() for x in xs],
-                decoder=lambda xs: tuple(cls._proof_type.from_dict(x) for x in xs),
-            ),
+            _record_tuple_field("proofs", lambda x: cls._proof_type.from_dict(x)),
         )
 
     def __post_init__(self) -> None:
@@ -214,3 +215,31 @@ class _NoEffectArchiveMethods(_BaseWireMethods):
             or self.version != 2
         ):
             raise ValueError("Coding Worker no-effect V2 archive is invalid")
+
+
+@dataclass(frozen=True, slots=True)
+class CodingWorkerNoEffectProofV2(_NoEffectProofMethods):
+    gate: CodingWorkerStartGateRecordV1
+    receipt: CodingWorkerReceiptRecordV1
+    activation: CodingProductWorkerRetainedAttemptV1
+    historical_allow: CodingWorkerOptInDecisionV1
+    repair_intent_digest: str
+    _retained_type = CodingProductWorkerRetainedAttemptV1
+    _decision_type = CodingWorkerOptInDecisionV1
+    _receipt_record_type = CodingWorkerReceiptRecordV1
+    _gate_record_type = CodingWorkerStartGateRecordV1
+    _product_id = "coding"
+
+
+@wire_history_record
+class CodingWorkerNoEffectArchiveV2(_NoEffectArchiveMethods):
+    proofs: tuple[CodingWorkerNoEffectProofV2, ...]
+    _proof_type = CodingWorkerNoEffectProofV2
+
+
+retain_history_value_identity(
+    __name__,
+    "product_worker_no_effect_archive_v2",
+    CodingWorkerNoEffectProofV2,
+    CodingWorkerNoEffectArchiveV2,
+)

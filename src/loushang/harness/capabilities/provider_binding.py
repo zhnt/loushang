@@ -6,7 +6,7 @@ import inspect
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from threading import Lock
-from typing import Literal, TypeAlias
+from typing import Literal, Protocol, TypeAlias, TypeVar, cast
 
 from loushang.harness.capabilities.contracts import CapabilityRequirement
 from loushang.harness.capabilities.providers import CapabilityBundleProvider
@@ -72,6 +72,76 @@ class CapabilityBundleValue:
             if facet.facet_id == facet_id:
                 return facet.value
         raise KeyError(f"Capability Bundle does not provide facet: {facet_id}")
+
+
+_OwnerT = TypeVar("_OwnerT")
+_OwnerCo = TypeVar("_OwnerCo", covariant=True)
+
+
+class _OwnedFacetView(Protocol[_OwnerCo]):
+    @property
+    def _owner(self) -> _OwnerCo: ...
+
+
+def bind_owned_bundle_facets(
+    owner: _OwnerT,
+    views: tuple[tuple[str, Callable[[_OwnerT], _OwnedFacetView[_OwnerT]]], ...],
+) -> CapabilityBundleValue:
+    return CapabilityBundleValue(
+        tuple(CapabilityFacetBinding(facet_id, view(owner)) for facet_id, view in views)
+    )
+
+
+def require_owned_bundle_runtime(
+    value: CapabilityBundleValue,
+    views: tuple[tuple[str, type[_OwnedFacetView[_OwnerT]]], ...],
+    *,
+    label: str,
+) -> _OwnerT:
+    """Verify the ordered facet types before authorizing runtime disposal."""
+    if not isinstance(value, CapabilityBundleValue):
+        raise TypeError(f"{label} disposer requires a Bundle value")
+    facets = tuple(value.require(facet_id) for facet_id, _ in views)
+    if any(
+        not isinstance(facet, view)
+        for facet, (_, view) in zip(facets, views, strict=True)
+    ):
+        raise TypeError(f"{label} Bundle contains a foreign access view")
+    first, *others = cast(tuple[_OwnedFacetView[_OwnerT], ...], facets)
+    owner = first._owner
+    if any(facet._owner is not owner for facet in others):
+        raise ValueError(f"{label} Bundle facets do not share one runtime")
+    return owner
+
+
+def require_provider_configuration(
+    value: object, *, fields: frozenset[str], name: str, error: type[ValueError]
+) -> Mapping[str, object]:
+    if not isinstance(value, Mapping) or any(not isinstance(key, str) for key in value):
+        raise error(f"{name} must be an object with exact fields")
+    if frozenset(value) != fields:
+        raise error(f"{name} fields do not match the v1 contract")
+    return cast(Mapping[str, object], value)
+
+
+def require_product_provider_context(
+    context: object, *, product_id: str, product_label: str, label: str,
+) -> CapabilityProviderContext:
+    """Validate the declared Product before reading inputs or capabilities."""
+    if not isinstance(context, CapabilityProviderContext):
+        raise TypeError(f"{label} requires a Provider context")
+    if context.product_id != product_id:
+        raise ValueError(f"{label} is restricted to the {product_label} Product")
+    return context
+
+
+def require_provider_facet_members(
+    value: object, members: tuple[str, ...], *, label: str
+) -> None:
+    """Validate callable operations on a projected capability facet."""
+    for member in members:
+        if not callable(getattr(value, member, None)):
+            raise TypeError(f"{label} is invalid")
 
 
 VisibilityState = Literal["staged", "visible", "retired"]
@@ -209,6 +279,20 @@ class CapabilityProviderContext:
             if dependency.capability_id == capability_id:
                 return dependency
         raise KeyError(f"Provider has no declared dependency: {capability_id}")
+
+
+def require_provider_dependency_facets(
+    context: CapabilityProviderContext,
+    requirement: CapabilityRequirement,
+    facets: tuple[tuple[str, str, tuple[str, ...]], ...],
+    *, label: str,
+) -> tuple[object, ...]:
+    """Resolve every declared facet before checking its operations, in order."""
+    dependency = context.dependency(requirement.capability)
+    values = tuple(dependency.require(facet_id) for facet_id, _, _ in facets)
+    for value, (_, name, members) in zip(values, facets, strict=True):
+        require_provider_facet_members(value, members, label=f"{label} {name} facet")
+    return values
 
 
 CapabilityProviderFactory: TypeAlias = Callable[

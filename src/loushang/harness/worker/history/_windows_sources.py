@@ -21,7 +21,25 @@ from loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine imp
     windows_regular_file_stream_names,
     windows_stat_at,
 )
+from loushang.harness.worker.history._windows_base_names import (
+    WINDOWS_WORKER_ACTIVATION_STATE_NAME,
+    WINDOWS_WORKER_BASE_NAMES,
+    WINDOWS_WORKER_BASE_STAGE_NAMES,
+    WINDOWS_WORKER_SUPERVISOR_NAME,
+)
+from loushang.harness.worker.history._windows_base_names import (
+    WINDOWS_WORKER_BASE_FILES as WINDOWS_WORKER_BASE_FILES,
+)
+from loushang.harness.worker.history._windows_base_names import (
+    WINDOWS_WORKER_HISTORY_CUTOVER_NAME as WINDOWS_WORKER_HISTORY_CUTOVER_NAME,
+)
 from loushang.harness.worker.history._windows_semantic_contracts import _DIGEST
+
+from ._base_codec import history_record
+
+_MAX_FILES = 8192
+_MAX_FILE_BYTES = 64 * 1024 * 1024
+_MAX_TOTAL_BYTES = 256 * 1024 * 1024
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,11 +84,11 @@ class WindowsHistorySourceCapture(Generic[_SourceT]):
         self.names.require_known(before)
         if (
             (
-                "worker-history-preparation-v1.json.stage" in before
+                f"{WINDOWS_WORKER_HISTORY_PREPARATION_NAME}.stage" in before
                 and not allow_preparation_stage
             )
             or (
-                "worker-history-checkpoint-v1.json.stage" in before
+                f"{WINDOWS_WORKER_HISTORY_CHECKPOINT_NAME}.stage" in before
                 and not allow_checkpoint_stage
             )
             or (not allow_base_stage and self.base_stage_names.intersection(before))
@@ -143,26 +161,12 @@ class WindowsHistorySourceCapture(Generic[_SourceT]):
             raise ValueError("Windows Worker history inventory changed")
 
 
+WINDOWS_WORKER_HISTORY_PREPARATION_NAME = "worker-history-preparation-v1.json"
+WINDOWS_WORKER_HISTORY_PREPARATION_MAX_BYTES = 8 * 1024 * 1024
 WINDOWS_WORKER_HISTORY_CHECKPOINT_NAME = "worker-history-checkpoint-v1.json"
 WINDOWS_WORKER_HISTORY_CHECKPOINT_MAX_BYTES = 8 * 1024 * 1024
 WINDOWS_WORKER_SEMANTIC_BASE_MAX_BYTES = 32 * 1024 * 1024
-WINDOWS_WORKER_HISTORY_CUTOVER_NAME = "worker-history-cutover-v1.json"
 WINDOWS_WORKER_HISTORY_CUTOVER_MAX_BYTES = 4096
-
-WINDOWS_WORKER_BASE_FILES = (
-    ("optIn", "worker-history-base-opt-in-v1.json"),
-    ("receipt", "worker-history-base-receipt-v1.json"),
-    ("supervisor", "worker-history-base-supervisor-v1.json"),
-    ("c5", "worker-history-base-c5-v1.json"),
-    ("launchIntent", "worker-history-base-launch-intent-v1.json"),
-    ("nativeProvisioning", "worker-history-base-native-provisioning-v1.json"),
-)
-
-WINDOWS_WORKER_BASE_NAMES = frozenset(name for _, name in WINDOWS_WORKER_BASE_FILES)
-
-WINDOWS_WORKER_BASE_STAGE_NAMES = frozenset(
-    name + ".stage" for name in WINDOWS_WORKER_BASE_NAMES
-)
 
 WINDOWS_WORKER_RETIREMENT_STEMS = (
     "worker-stage",
@@ -172,27 +176,47 @@ WINDOWS_WORKER_RETIREMENT_STEMS = (
 )
 
 WINDOWS_WORKER_RETIREMENT_NAME = re.compile(
-    r"(?:worker-stage|worker-partial-stage|worker-unlaunched-stage|worker-crash-stage)-(?:retire|root-delete|retired)-"
-    r"([0-9a-f]{32})\.json(?:\.stage)?\Z"
+    rf"(?:{'|'.join(WINDOWS_WORKER_RETIREMENT_STEMS)})-"
+    r"(?:retire|root-delete|retired)-([0-9a-f]{32})\.json(?:\.stage)?\Z"
 )
 
 WINDOWS_WORKER_RETIREMENT_NAME_PREFIXES = tuple(
     stem + "-" for stem in WINDOWS_WORKER_RETIREMENT_STEMS
 )
 
-_INTENT = re.compile(r"worker-launch-intent-[0-9a-f]{32}\.json\Z")
+WINDOWS_WORKER_LAUNCH_INTENT_PREFIX = "worker-launch-intent-"
+WINDOWS_WORKER_LAUNCH_INTENT_NAME = re.compile(
+    WINDOWS_WORKER_LAUNCH_INTENT_PREFIX + r"([0-9a-f]{32})\.json\Z"
+)
+
+
+def windows_worker_launch_intent_name(attempt_id: str) -> str:
+    return f"{WINDOWS_WORKER_LAUNCH_INTENT_PREFIX}{attempt_id}.json"
 
 _NATIVE = re.compile(r"worker-native-provisioning-[0-9a-f]{32}\.jsonl(?:\.lock)?\Z")
 
 _C5_HEAD = re.compile(r"worker-activation-state\.h[0-9]{8}\.json\Z")
 
+WINDOWS_WORKER_NON_SOURCE_NAMES = (
+    frozenset(
+        {
+            WINDOWS_WORKER_HISTORY_PREPARATION_NAME,
+            f"{WINDOWS_WORKER_HISTORY_PREPARATION_NAME}.stage",
+            WINDOWS_WORKER_HISTORY_CHECKPOINT_NAME,
+            f"{WINDOWS_WORKER_HISTORY_CHECKPOINT_NAME}.stage",
+        }
+    )
+    | WINDOWS_WORKER_BASE_NAMES
+    | WINDOWS_WORKER_BASE_STAGE_NAMES
+)
+
 _WINDOWS_HISTORY_EXACT = (
     frozenset(
         {
-            "worker-activation-state.jsonl",
-            "worker-activation-state.jsonl.lock",
-            "worker-supervisor.jsonl",
-            "worker-supervisor.jsonl.lock",
+            WINDOWS_WORKER_ACTIVATION_STATE_NAME,
+            WINDOWS_WORKER_ACTIVATION_STATE_NAME + ".lock",
+            WINDOWS_WORKER_SUPERVISOR_NAME,
+            WINDOWS_WORKER_SUPERVISOR_NAME + ".lock",
             "worker-activation-receipts.jsonl",
             "worker-activation-receipts.jsonl.lock",
             "worker-opt-in.jsonl",
@@ -200,43 +224,31 @@ _WINDOWS_HISTORY_EXACT = (
             "worker-native-release-approvals.jsonl",
             "worker-native-release-approvals.jsonl.lock",
             "worker-native-backend-release-v1.whl",
-            "worker-history-preparation-v1.json",
-            "worker-history-preparation-v1.json.stage",
-            "worker-history-checkpoint-v1.json",
-            "worker-history-checkpoint-v1.json.stage",
         }
     )
-    | WINDOWS_WORKER_BASE_NAMES
-    | WINDOWS_WORKER_BASE_STAGE_NAMES
-)
-
-WINDOWS_WORKER_NON_SOURCE_NAMES = (
-    frozenset(
-        {
-            "worker-history-preparation-v1.json",
-            "worker-history-preparation-v1.json.stage",
-            "worker-history-checkpoint-v1.json",
-            "worker-history-checkpoint-v1.json.stage",
-        }
-    )
-    | WINDOWS_WORKER_BASE_NAMES
-    | WINDOWS_WORKER_BASE_STAGE_NAMES
+    | WINDOWS_WORKER_NON_SOURCE_NAMES
 )
 
 
 def windows_worker_history_names() -> WindowsHistoryNames:
     return WindowsHistoryNames(
         _WINDOWS_HISTORY_EXACT,
-        (_INTENT, _NATIVE, _C5_HEAD, WINDOWS_WORKER_RETIREMENT_NAME),
+        (
+            WINDOWS_WORKER_LAUNCH_INTENT_NAME,
+            _NATIVE,
+            _C5_HEAD,
+            WINDOWS_WORKER_RETIREMENT_NAME,
+        ),
     )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WindowsHistorySourceFileMethods:
     __slots__ = ()
 
     @staticmethod
     def _file_limit() -> int:
-        raise NotImplementedError
+        return _MAX_FILE_BYTES
 
     name: str
     size: int
@@ -260,7 +272,7 @@ class _WindowsHistorySourceFileMethods:
         return {"name": self.name, "size": self.size, "sha256": self.sha256_digest}
 
     @classmethod
-    def _from_file_dict(cls, value: object) -> Self:
+    def from_dict(cls, value: object) -> Self:
         if type(value) is not dict or set(value) != {"name", "size", "sha256"}:
             raise ValueError("Windows Worker history source file is invalid")
         return cast(Callable[..., Self], cls)(
@@ -270,13 +282,14 @@ class _WindowsHistorySourceFileMethods:
         )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WindowsHistorySourceSnapshotMethods:
     __slots__ = ()
     _source_file_type: ClassVar[type[_WindowsHistorySourceFileMethods]]
 
     @staticmethod
     def _source_limits() -> tuple[int, int, int]:
-        raise NotImplementedError
+        return _MAX_FILES, _MAX_FILE_BYTES, _MAX_TOTAL_BYTES
 
     @classmethod
     def _source_reader(
@@ -330,7 +343,7 @@ class _WindowsHistorySourceSnapshotMethods:
         return {**self._unsigned_dict(), "snapshotDigest": self.snapshot_digest}
 
     @classmethod
-    def _from_source_dict(cls, value: object) -> Self:
+    def from_dict(cls, value: object) -> Self:
         if (
             type(value) is not dict
             or set(value)
@@ -349,13 +362,13 @@ class _WindowsHistorySourceSnapshotMethods:
             store_id=value["storeId"],
             lease_owner_revision=value["leaseOwnerRevision"],
             files=tuple(
-                cls._source_file_type._from_file_dict(item) for item in value["files"]
+                cls._source_file_type.from_dict(item) for item in value["files"]
             ),
             snapshot_digest=value["snapshotDigest"],
         )
 
     @classmethod
-    def _from_files(
+    def create(
         cls,
         *,
         scope_id: str,
@@ -378,6 +391,7 @@ class _WindowsHistorySourceSnapshotMethods:
         )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WindowsHistorySettlementMethods:
     __slots__ = ()
     _source_snapshot_type: ClassVar[type[_WindowsHistorySourceSnapshotMethods]]
@@ -402,7 +416,7 @@ class _WindowsHistorySettlementMethods:
             raise ValueError("Windows Worker history settlement review is invalid")
 
     @classmethod
-    def _from_snapshot(
+    def create(
         cls, source_snapshot: _WindowsHistorySourceSnapshotMethods
     ) -> Self:
         return cast(Callable[..., Self], cls)(
@@ -416,3 +430,25 @@ class _WindowsHistorySettlementMethods:
                 )
             ).hexdigest(),
         )
+
+
+@history_record
+class CodingWindowsWorkerHistorySourceFileV1(_WindowsHistorySourceFileMethods):
+    pass
+
+
+@history_record
+class CodingWindowsWorkerHistorySourceSnapshotV1(_WindowsHistorySourceSnapshotMethods):
+    _source_file_type = CodingWindowsWorkerHistorySourceFileV1
+
+    files: tuple[CodingWindowsWorkerHistorySourceFileV1, ...]
+
+
+@history_record
+class CodingWindowsWorkerHistorySettlementReviewV1(_WindowsHistorySettlementMethods):
+    """Momentary source and settled-attempt proof; grants no cutover."""
+
+    _source_snapshot_type = CodingWindowsWorkerHistorySourceSnapshotV1
+    _review_kind = "coding-windows-worker-settled-history/v1"
+
+    source_snapshot: CodingWindowsWorkerHistorySourceSnapshotV1

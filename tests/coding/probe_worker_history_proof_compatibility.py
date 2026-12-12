@@ -26,36 +26,33 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 
 import pytest
-
-from loushang.coding.package import product_worker_history_retention as code
-from loushang.coding.package import product_worker_posix_gc_history as gc_code
-from loushang.coding.package import product_worker_start_gate_recovery as gated_code
 from loushang.coding.package.product_backup_types import _topology_bytes
-from loushang.coding.package.product_worker_activation_state_journal import (
-    CodingProductWorkerActivationStateJournal,
-)
 from loushang.coding.package.product_worker_installed_native import (
     CodingProductInstalledWorkerReleaseReader,
 )
 from loushang.coding.package.product_worker_native_release import (
     CodingWorkerNativeReleaseError,
 )
-from loushang.coding.package.product_worker_opt_in import (
-    CodingWorkerOptInJournal,
-    _opt_in_line,
+
+from loushang.coding.package import product_worker_history_retention as code
+from loushang.harness.journal import _rooted_io
+from loushang.harness.package_product import _linux_worker_history as gc_code
+from loushang.harness.package_product._linux_worker_history import (
+    _history_proof_bindings,
+    prepare_history_cutover_under_guard,
+    require_committed_v2_history,
 )
-from loushang.coding.package.product_worker_payload import _STORAGE
-from loushang.coding.package.product_worker_receipt import (
-    CodingWorkerReceiptRecordV1,
-    _linux_receipt_line,
+from loushang.harness.package_product._linux_worker_recovery import (
+    read_gated_review_under_guard,
 )
-from loushang.coding.package.product_worker_start_gate_journal import (
+from loushang.harness.package_product._posix_worker_journals import (
+    _CODING_GATED_RECOVERY,
+    CodingProductWorkerSupervisorJournal,
     CodingWorkerStartGateJournal,
 )
-from loushang.coding.package.product_worker_supervisor_journal import (
-    CodingProductWorkerSupervisorJournal,
+from loushang.harness.package_product._worker_payload_records import (
+    _CODING_PAYLOAD_STORAGE,
 )
-from loushang.harness.journal import _rooted_io
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
@@ -66,12 +63,24 @@ from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
 from loushang.harness.worker.gated_start import WorkerNativeProcessIdentityV1
-from loushang.harness.worker.history._opt_in_store import OptInJournal
+from loushang.harness.worker.history._activation_store import (
+    CodingProductWorkerActivationStateJournal,
+)
+from loushang.harness.worker.history._opt_in import opt_in_line
+from loushang.harness.worker.history._opt_in_store import (
+    CodingWorkerOptInJournal,
+    OptInJournal,
+)
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptRecordV1,
+    receipt_line,
+)
 from loushang.harness.worker.history._snapshot_io import SnapshotHistory
 from loushang.harness.worker.product_activation import (
     WorkerCleanupSettlementV1,
     _AttemptKey,
 )
+from tests.coding._worker_registered_identity import LEGACY_REGISTERED_IDENTITIES
 from tests.coding.test_package_product_worker_activation_segments import (
     _next_state,
     _registered_attempt,
@@ -399,11 +408,11 @@ def observe(name, base, patch):
         if inject("snapshot-error"):
             fault()
         if inject("snapshot-mismatch"):
-            from loushang.coding.package.product_worker_history_segments import (
+            from loushang.harness.worker._segmented_history import (
                 _head_bytes,
                 _head_name,
             )
-            from loushang.coding.package.product_worker_opt_in import (
+            from loushang.harness.worker.history._opt_in import (
                 CodingWorkerOptInDecisionV1,
             )
 
@@ -419,7 +428,7 @@ def observe(name, base, patch):
             )
             with _rooted(root) as rooted:
                 target = rooted.sibling("worker-opt-in.jsonl")
-                raw = target.read_bytes(max_bytes=1024 * 1024) + _opt_in_line(revoke)
+                raw = target.read_bytes(max_bytes=1024 * 1024) + opt_in_line(revoke)
                 target.atomic_write(raw)
                 target.sibling(_head_name("worker-opt-in", 0)).atomic_write(
                     _head_bytes("worker-opt-in", 0, raw)
@@ -511,7 +520,7 @@ def observe(name, base, patch):
     patch.setattr(_rooted_io.RootedFile, "read_bytes", read)
     patch.setattr(_rooted_io.RootedFileIO, "cleanup", cleanup)
     patch.setattr(CodingProductInstalledWorkerReleaseReader, "current_closure", native)
-    for module in (code, gc_code, gated_code):
+    for module in (code, gc_code):
         if hasattr(module, "worker_native_group_status_after_restart"):
             patch.setattr(
                 module, "worker_native_group_status_after_restart", native_status
@@ -540,11 +549,12 @@ def observe(name, base, patch):
         from loushang.coding.package.product_worker_history_deletion_v2 import (
             CodingWorkerV2DeletionLedger,
         )
-        from loushang.coding.package.product_worker_history_segments import (
+
+        from loushang.harness.worker._segmented_history import (
             _head_name,
             _segment_name,
         )
-        from loushang.coding.package.product_worker_history_v2_names import (
+        from loushang.harness.worker.history._v2_names import (
             DELETION_LEDGER_NAME,
             PRODUCT_OWNER_INDEX_NAME,
         )
@@ -601,7 +611,7 @@ def observe(name, base, patch):
         )
 
         def write_stream(stem, raw):
-            from loushang.coding.package.product_worker_history_segments import (
+            from loushang.harness.worker._segmented_history import (
                 _head_bytes,
                 _head_name,
             )
@@ -615,9 +625,9 @@ def observe(name, base, patch):
             (root / (stem + ".jsonl.lock")).touch(mode=0o600)
 
         if case != "opt-in-missing":
-            write_stream("worker-opt-in", _opt_in_line(decision))
+            write_stream("worker-opt-in", opt_in_line(decision))
         if case != "missing-receipt":
-            write_stream("worker-activation-receipts", _linux_receipt_line(recorded))
+            write_stream("worker-activation-receipts", receipt_line(recorded))
         no_effect = case.startswith("archive-") or case in {
             "no-effect",
             "repair-empty",
@@ -718,20 +728,20 @@ def observe(name, base, patch):
             for f in root.glob("worker-activation-state*"):
                 f.unlink()
         if case == "repair-empty":
-            from loushang.coding.package.product_worker_payload import (
+            from loushang.harness.package_product._worker_payload_records import (
                 CodingWorkerEmptyPayloadDebtPlanV1,
             )
 
             value = CodingWorkerEmptyPayloadDebtPlanV1(ATTEMPT, 1, 2)
             fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
             try:
-                _STORAGE.empty.publish(fd, ATTEMPT, value)
+                _CODING_PAYLOAD_STORAGE.empty.publish(fd, ATTEMPT, value)
             finally:
                 os.close(fd)
         if case in {"repair-bad", "repair-stage"}:
             (root / f"worker-empty-repair-{ATTEMPT}.json").write_bytes(b"{}")
         if case == "repair-unmarked":
-            from loushang.coding.package.product_worker_payload import (
+            from loushang.harness.package_product._worker_payload_records import (
                 CodingWorkerUnmarkedPayloadDebtReviewV1,
                 CodingWorkerUnmarkedPayloadMemberV1,
             )
@@ -748,11 +758,11 @@ def observe(name, base, patch):
             )
             fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
             try:
-                _STORAGE.unmarked.publish(fd, ATTEMPT, value)
+                _CODING_PAYLOAD_STORAGE.unmarked.publish(fd, ATTEMPT, value)
             finally:
                 os.close(fd)
         if case == "repair-complete":
-            from loushang.coding.package.product_worker_payload import (
+            from loushang.harness.package_product._worker_payload_records import (
                 CodingWorkerPayloadDebtPlanV1,
             )
             from loushang.harness.resources.packages.plugin_lifecycle.records import (
@@ -766,7 +776,7 @@ def observe(name, base, patch):
             assert record is not None
             fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
             try:
-                _STORAGE.complete.publish(
+                _CODING_PAYLOAD_STORAGE.complete.publish(
                     fd,
                     ATTEMPT,
                     (value, sha256(canonical_json_bytes(record.to_dict())).hexdigest()),
@@ -778,12 +788,11 @@ def observe(name, base, patch):
             "repair-registered-mismatch",
             "repair-registered-duplicate",
         }:
-            from loushang.coding.package.product_worker_payload import (
-                CodingWorkerPayloadDebtPlanV1,
-            )
-            from loushang.coding.package.product_worker_registered_payload_repair import (
+            from loushang.harness.package_product._linux_worker_recovery import (
                 CodingWorkerRegisteredPayloadRepairIntentV1,
-                _repair_journal,
+            )
+            from loushang.harness.package_product._worker_payload_records import (
+                CodingWorkerPayloadDebtPlanV1,
             )
 
             value = CodingWorkerPayloadDebtPlanV1(
@@ -803,7 +812,7 @@ def observe(name, base, patch):
             )
             fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
             try:
-                _repair_journal().publish(fd, ATTEMPT, intent)
+                _history_proof_bindings().registered.publish(fd, ATTEMPT, intent)
             finally:
                 os.close(fd)
         if case == "repair-stage":
@@ -813,7 +822,7 @@ def observe(name, base, patch):
             "global-supervisor-active",
             "global-opt-in-unverified",
         }:
-            from loushang.coding.package.product_worker_history_segments import (
+            from loushang.harness.worker._segmented_history import (
                 _head_bytes,
                 _head_name,
             )
@@ -832,7 +841,7 @@ def observe(name, base, patch):
             )
             with _rooted(root) as rooted:
                 target = rooted.sibling("worker-activation-receipts.jsonl")
-                raw = target.read_bytes(max_bytes=1024 * 1024) + _linux_receipt_line(
+                raw = target.read_bytes(max_bytes=1024 * 1024) + receipt_line(
                     second_record
                 )
                 target.atomic_write(raw)
@@ -917,30 +926,29 @@ def observe(name, base, patch):
             from loushang.coding.package.product_worker_history_checkpoint import (
                 publish_coding_product_worker_history_checkpoint,
             )
-            from loushang.coding.package.product_worker_history_commit_v2 import (
-                commit_coding_worker_v2_owner_under_guard,
-            )
             from loushang.coding.package.product_worker_history_deletion_v2 import (
                 CodingWorkerV2DeletionLedger,
             )
-            from loushang.coding.package.product_worker_history_preflight_v2 import (
-                _prepare_coding_product_worker_history_cutover_under_guard,
+
+            from loushang.harness.package_product._linux_worker_history import (
+                _PRODUCT_HISTORY_CUTOVER,
+                CodingWorkerCutoverPreflightError,
             )
-            from loushang.coding.package.product_worker_history_segments import (
+            from loushang.harness.resources.packages.plugin_lifecycle.records import (
+                canonical_json_bytes,
+            )
+            from loushang.harness.worker._segmented_history import (
                 CodingWorkerSegmentManifestV1,
                 _head_name,
                 _segment_name,
                 read_coding_worker_segmented_history,
                 seal_coding_worker_active_segment,
             )
-            from loushang.coding.package.product_worker_history_stage_v2 import (
-                stage_coding_worker_v2_preparation,
+            from loushang.harness.worker.history._prepared import (
+                CodingWorkerPreparedProductCutoverV2,
             )
-            from loushang.coding.package.product_worker_history_v2_names import (
+            from loushang.harness.worker.history._v2_names import (
                 DELETION_LEDGER_NAME,
-            )
-            from loushang.harness.resources.packages.plugin_lifecycle.records import (
-                canonical_json_bytes,
             )
 
             opt_in = CodingWorkerOptInJournal(
@@ -988,16 +996,19 @@ def observe(name, base, patch):
                 product, attempt_id=ATTEMPT
             )
             with gate.guard(require_write=True):
-                prepared = _prepare_coding_product_worker_history_cutover_under_guard(
+                prepared = prepare_history_cutover_under_guard(
+                    _history_proof_bindings(),
                     product,
+                    prepared_type=CodingWorkerPreparedProductCutoverV2,
+                    error_type=CodingWorkerCutoverPreflightError,
                     first_retained_generations=(1, 1, 1, 1, 0),
                     active_runtime_lease_ids=(),
                     gc_snapshot=gate.snapshot(),
                 )
                 assert prepared.no_effect_archive is not None
                 with _rooted(root) as rooted:
-                    stage_coding_worker_v2_preparation(rooted, prepared=prepared)
-                    commit_coding_worker_v2_owner_under_guard(rooted, prepared=prepared)
+                    _PRODUCT_HISTORY_CUTOVER.stage_under_guard(rooted, prepared=prepared)
+                    _PRODUCT_HISTORY_CUTOVER.commit_under_guard(rooted, prepared=prepared)
                     if case in {"archive-retired", "archive-missing-ledger"}:
                         for stem in (
                             "worker-opt-in",
@@ -1128,7 +1139,9 @@ def observe(name, base, patch):
                         product
                     ).require_settled(observed_names=names)
             elif program == "gated":
-                result = gated_code._review_offline(product, attempt_id=ATTEMPT)
+                result = read_gated_review_under_guard(
+                    _CODING_GATED_RECOVERY.history, product, attempt_id=ATTEMPT
+                )
                 value = {
                     "review": normalize(result),
                     "settlement_candidate": result.settlement_candidate,
@@ -1139,8 +1152,8 @@ def observe(name, base, patch):
                 fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
                 try:
                     value = normalize(
-                        gc_code._require_committed_v2_history(
-                            state_root=root, root_fd=fd
+                        require_committed_v2_history(
+                            _history_proof_bindings(), state_root=root, root_fd=fd
                         )
                     )
                 finally:
@@ -1190,9 +1203,19 @@ def reflect():
         for cls in (
             code.CodingWorkerAttemptReferenceV1,
             code.CodingWorkerHistoryRetentionReviewV1,
-            gated_code.CodingWorkerGatedRecoveryReviewV1,
+            gc_code.CodingWorkerGatedRecoveryReviewV1,
         )
     }
+
+
+# The original proof digest includes Python type names alongside operational facts.
+_RETIRED_RECORD_IDENTITIES = {
+    **LEGACY_REGISTERED_IDENTITIES,
+    "loushang.harness.worker.history._activation.CodingProductWorkerRetainedAttemptV1":
+        "loushang.coding.package_product_worker_activation_history.CodingProductWorkerRetainedAttemptV1",
+    "loushang.harness.worker.history._start_gate.CodingWorkerStartGateRecordV1":
+        "loushang.coding.package_product_worker_start_gate_journal.CodingWorkerStartGateRecordV1",
+}
 
 
 TEMPORARY = re.compile(r"(?P<stem>\.[^/\s']+)\.(?P<nonce>[0-9a-f]{24})\.tmp")
@@ -1206,7 +1229,7 @@ def canonical_observation(value):
             symbol = names.setdefault(match[0], len(names) + 1)
             return match["stem"] + f".<TMP{symbol}>.tmp"
 
-        return TEMPORARY.sub(replace, text)
+        return TEMPORARY.sub(replace, _RETIRED_RECORD_IDENTITIES.get(text, text))
 
     def visit(item):
         if isinstance(item, str):

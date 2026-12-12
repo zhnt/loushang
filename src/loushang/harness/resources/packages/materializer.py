@@ -16,7 +16,7 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal, Protocol, TypedDict, TypeVar, cast
+from typing import Any, ClassVar, Literal, Protocol, TypedDict, TypeVar, cast
 
 from loushang.harness.journal import DURABLE_LOCKED_JOURNAL, journal_file_lock
 from loushang.harness.policy import PolicyDecision
@@ -997,11 +997,7 @@ class PackageMaterializer:
         )
 
     def prepare_remote_source(self, source: str) -> PackageMaterializationRecord:
-        if not is_remote_package_source(source):
-            raise ValueError(
-                f"Package materialization requires a remote source: {source}"
-            )
-        record = self._source_record(source)
+        record = self._new_materialization_record(source)
         with self._legacy_write_guard():
             self._records[_record_key(source)] = record
             self._save_lockfile()
@@ -1022,42 +1018,41 @@ class PackageMaterializer:
     async def materialize_temporary_remote_source(
         self, source: str
     ) -> PackageMaterializationRecord:
-        if not is_remote_package_source(source):
-            raise ValueError(
-                f"Package materialization requires a remote source: {source}"
-            )
         return await self._run_backend_for_record(
-            self._source_record(source), persist=False
+            self._new_materialization_record(source), persist=False
         )
 
     def materialize_temporary_remote_source_sync(
         self, source: str
     ) -> PackageMaterializationRecord:
-        if not is_remote_package_source(source):
-            raise ValueError(
-                f"Package materialization requires a remote source: {source}"
-            )
         return self._run_backend_for_record_sync(
-            self._source_record(source), persist=False
+            self._new_materialization_record(source), persist=False
         )
 
     async def update_remote_source(self, source: str) -> PackageMaterializationRecord:
-        record = self.get_record(source)
-        if record is None:
-            record = self.prepare_remote_source(source)
         return await self._run_backend_for_record(
-            record.with_lifecycle("materialization_pending", error_message=None),
+            self._pending_update_record(source),
             action="update",
         )
 
     def update_remote_source_sync(self, source: str) -> PackageMaterializationRecord:
+        return self._run_backend_for_record_sync(
+            self._pending_update_record(source),
+            action="update",
+        )
+
+    def _new_materialization_record(self, source: str) -> PackageMaterializationRecord:
+        if not is_remote_package_source(source):
+            raise ValueError(
+                f"Package materialization requires a remote source: {source}"
+            )
+        return self._source_record(source)
+
+    def _pending_update_record(self, source: str) -> PackageMaterializationRecord:
         record = self.get_record(source)
         if record is None:
             record = self.prepare_remote_source(source)
-        return self._run_backend_for_record_sync(
-            record.with_lifecycle("materialization_pending", error_message=None),
-            action="update",
-        )
+        return record.with_lifecycle("materialization_pending", error_message=None)
 
     def remove_remote_source(self, source: str) -> PackageMaterializationRecord:
         record = self.get_record(source)
@@ -1290,23 +1285,7 @@ class PackageMaterializer:
         action: PackageProgressAction = "install",
     ) -> PackageMaterializationRecord:
         source = record.source
-        decision = self._security_policy.evaluate_package_source(source)
-        if decision.disposition != "allow":
-            record = record.with_lifecycle(
-                "failed", error_message=decision.reason, security="denied"
-            )
-            self._emit_progress(
-                "error",
-                action,
-                source,
-                message=record.error_message,
-                target_path=record.target_path,
-            )
-            if persist:
-                self._records[_record_key(source)] = record
-                self._save_lockfile()
-            return record
-        backend = self._backend_for_record(record)
+        record, backend = self._admit_backend(record, action=action, persist=persist)
         if backend is None:
             return record
         with self._legacy_write_guard():
@@ -1323,17 +1302,7 @@ class PackageMaterializer:
                     result = await result
             except Exception as exc:
                 result = record.with_lifecycle("failed", error_message=str(exc))
-            self._emit_progress(
-                "error" if result.lifecycle == "failed" else "complete",
-                action,
-                source,
-                message=result.error_message,
-                target_path=result.target_path,
-            )
-            if persist:
-                self._records[_record_key(source)] = result
-                self._save_lockfile()
-            return result
+            return self._finish_backend(source, result, action=action, persist=persist)
 
     def _run_backend_for_record_sync(
         self,
@@ -1343,23 +1312,7 @@ class PackageMaterializer:
         action: PackageProgressAction = "install",
     ) -> PackageMaterializationRecord:
         source = record.source
-        decision = self._security_policy.evaluate_package_source(source)
-        if decision.disposition != "allow":
-            record = record.with_lifecycle(
-                "failed", error_message=decision.reason, security="denied"
-            )
-            self._emit_progress(
-                "error",
-                action,
-                source,
-                message=record.error_message,
-                target_path=record.target_path,
-            )
-            if persist:
-                self._records[_record_key(source)] = record
-                self._save_lockfile()
-            return record
-        backend = self._backend_for_record(record)
+        record, backend = self._admit_backend(record, action=action, persist=persist)
         if backend is None:
             return record
         with self._legacy_write_guard():
@@ -1378,17 +1331,42 @@ class PackageMaterializer:
                     )
             except Exception as exc:
                 result = record.with_lifecycle("failed", error_message=str(exc))
-            self._emit_progress(
-                "error" if result.lifecycle == "failed" else "complete",
-                action,
-                source,
-                message=result.error_message,
-                target_path=result.target_path,
-            )
-            if persist:
-                self._records[_record_key(source)] = result
-                self._save_lockfile()
-            return result
+            return self._finish_backend(source, result, action=action, persist=persist)
+
+    def _admit_backend(
+        self,
+        record: PackageMaterializationRecord,
+        *,
+        action: PackageProgressAction,
+        persist: bool,
+    ) -> tuple[PackageMaterializationRecord, PackageMaterializerBackend | None]:
+        decision = self._security_policy.evaluate_package_source(record.source)
+        if decision.disposition == "allow":
+            return record, self._backend_for_record(record)
+        denied = record.with_lifecycle(
+            "failed", error_message=decision.reason, security="denied"
+        )
+        return self._finish_backend(record.source, denied, action=action, persist=persist), None
+
+    def _finish_backend(
+        self,
+        source: str,
+        result: PackageMaterializationRecord,
+        *,
+        action: PackageProgressAction,
+        persist: bool,
+    ) -> PackageMaterializationRecord:
+        self._emit_progress(
+            "error" if result.lifecycle == "failed" else "complete",
+            action,
+            source,
+            message=result.error_message,
+            target_path=result.target_path,
+        )
+        if persist:
+            self._records[_record_key(source)] = result
+            self._save_lockfile()
+        return result
 
     def _source_record(self, source: str) -> PackageMaterializationRecord:
         identity = PackageSourceIdentity.parse(source)
@@ -1860,6 +1838,37 @@ class PackageMaterializer:
                 temp_path.unlink()
 
 
+class ProfiledPackageMaterializer(PackageMaterializer):
+    """Bind a product's plugin sources to the standard package materializer."""
+
+    _default_dependency_grants: ClassVar[Callable[[], PluginDependencyGrantResolver]]
+    _default_distribution_evidence: ClassVar[
+        Callable[[], InstalledPythonDistributionEvidenceResolver]
+    ]
+
+    def __init__(
+        self,
+        *,
+        security_policy: PackageSourcePolicy | None = None,
+        **kwargs: Any,
+    ) -> None:
+        if security_policy is None:
+            from loushang.harness.resources.packages.security import (
+                PackageSecurityPolicy,
+            )
+
+            security_policy = PackageSecurityPolicy()
+        kwargs.setdefault(
+            "co_distributed_dependency_grant_resolver",
+            type(self)._default_dependency_grants(),
+        )
+        kwargs.setdefault(
+            "installed_distribution_evidence_resolver",
+            type(self)._default_distribution_evidence(),
+        )
+        super().__init__(security_policy=security_policy, **kwargs)
+
+
 def _merge_lockfile_delta(
     target: dict[str, _LockValueT],
     *,
@@ -1931,42 +1940,41 @@ def plugin_source_identity(source: str | Path | PluginSource) -> str:
     return f"local:{path.expanduser().resolve()}"
 
 
-def collect_source_identities(
-    sources: Mapping[str, tuple[str | Path, str]], *, source_label: str
-) -> dict[str, tuple[str, str]]:
-    """Observe the declared roots in their original order before issuing grants."""
-    identities: dict[str, tuple[str, str]] = {}
-    for plugin_id, (source, error_code) in sources.items():
-        path = Path(source).expanduser()
-        try:
-            resolved = path.resolve(strict=True)
-        except (OSError, RuntimeError) as error:
-            raise ValueError(f"{source_label} root does not exist") from error
-        if not resolved.is_dir():
-            raise ValueError(f"{source_label} root is invalid")
-        identities[plugin_id] = (plugin_source_identity(resolved), error_code)
-    return identities
+class ExactSourceDependencyGrantResolver:
+    """Bind a declared distribution grant to each reserved Plugin's exact source."""
 
+    def __init__(
+        self,
+        sources: Mapping[str, tuple[str | Path, str]],
+        *,
+        distribution: str,
+        source_label: str,
+    ) -> None:
+        identities: dict[str, tuple[str, str]] = {}
+        for plugin_id, (source, error_code) in sources.items():
+            path = Path(source).expanduser()
+            try:
+                resolved = path.resolve(strict=True)
+            except (OSError, RuntimeError) as error:
+                raise ValueError(f"{source_label} root does not exist") from error
+            if not resolved.is_dir():
+                raise ValueError(f"{source_label} root is invalid")
+            identities[plugin_id] = (plugin_source_identity(resolved), error_code)
+        self._source_identities = identities
+        self._distribution = distribution
+        self._source_label = source_label
 
-def resolve_exact_source_grant(
-    identities: Mapping[str, tuple[str, str]],
-    *,
-    plugin_id: str,
-    source_identity: str,
-    distribution: str,
-    source_label: str,
-) -> tuple[str, ...]:
-    """Grant the Product-declared distribution for the exact original source."""
-    expected = identities.get(plugin_id)
-    if expected is None:
-        return ()
-    expected_identity, error_code = expected
-    if source_identity != expected_identity:
-        raise PluginDependencyGrantError(
-            f"The reserved {source_label} id came from a foreign source",
-            code=error_code,
-        )
-    return (distribution,)
+    def resolve(self, *, plugin_id: str, source_identity: str) -> tuple[str, ...]:
+        expected = self._source_identities.get(plugin_id)
+        if expected is None:
+            return ()
+        expected_identity, error_code = expected
+        if source_identity != expected_identity:
+            raise PluginDependencyGrantError(
+                f"The reserved {self._source_label} id came from a foreign source",
+                code=error_code,
+            )
+        return (self._distribution,)
 
 
 def _plugin_binding_history_key(binding: PluginSourceBinding) -> str:

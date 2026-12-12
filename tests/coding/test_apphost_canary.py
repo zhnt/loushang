@@ -10,13 +10,13 @@ from typing import Any, cast
 
 import pytest
 
-from loushang.coding.hosted._canary_child import main as child_main
-from loushang.coding.hosted.canary import (
+from loushang.apphost.integrations._coding_explicit_canary import (
     CodingAppHostCanaryReportV1,
     CodingAppHostCanaryRequestV1,
-    _child_environment,
     run_coding_apphost_canary,
 )
+from loushang.harness._worker_probe_child import main as child_main
+from loushang.hosting.process_probe import python_module_probe_request
 
 
 def _run(request: CodingAppHostCanaryRequestV1, **kwargs: object) -> Any:
@@ -315,12 +315,14 @@ def test_child_protocol_accepts_only_one_exact_nonce(
 
 
 def test_child_environment_is_generated_from_a_minimal_noncredential_allowlist(
-    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "must-not-cross")
     monkeypatch.setenv("PYTHONPATH", "/must/not/cross")
     monkeypatch.setenv("PATH", "/must/not/cross")
-    environment = dict(_child_environment())
+    request = python_module_probe_request("test_probe", (), cwd=tmp_path)
+    assert request is not None
+    environment = dict(request.effective_environment)
     assert environment["PYTHONIOENCODING"] == "utf-8"
     assert environment["PYTHONUTF8"] == "1"
     assert {"AWS_SECRET_ACCESS_KEY", "PYTHONPATH", "PATH"}.isdisjoint(environment)

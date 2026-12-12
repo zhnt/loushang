@@ -6,7 +6,8 @@ import asyncio
 import inspect
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Protocol, TextIO
+from functools import partial
+from typing import Protocol, TextIO, cast
 
 from loushang.channel import (
     ChannelDelivery,
@@ -19,11 +20,20 @@ from loushang.channel import (
     ChannelOperationCancelRequest,
     ChannelOperationRequest,
 )
+from loushang.channel.adapters.runtime_events import AgentRuntimeChannelProjection
 from loushang.channel.types import ChannelEnvelope
+from loushang.harness.session import JsonEventView, require_active_session_control
+from loushang.harnesswork.event_log import EventLogBackend, InMemoryEventLogBackend
+from loushang.harnesswork.integrations.agent_session import (
+    create_agent_session_work_runtime,
+)
 from loushang.harnesswork.integrations.session import (
+    SessionIdReader,
     SessionOperationInProgressError,
     SessionPromptPort,
+    SessionWorkProfile,
     SessionWorkRuntime,
+    build_cli_session_work,
 )
 from loushang.harnesswork.types import WorkEvent, WorkOperation
 
@@ -39,6 +49,16 @@ class SessionWorkChannelSession(SessionPromptPort, Protocol):
 
     @property
     def session_id(self) -> str: ...
+
+
+class _SessionWorkFactory(Protocol):
+    def __call__(
+        self,
+        *,
+        session: SessionPromptPort,
+        event_log: EventLogBackend,
+        session_id: SessionIdReader,
+    ) -> SessionWorkRuntime: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -294,6 +314,64 @@ async def run_session_work_channel_host(
         await port.aclose()
 
 
+async def run_active_session_work_channel(
+    *,
+    runtime: object,
+    profile: SessionWorkChannelProfile,
+    build_work_runtime: _SessionWorkFactory | SessionWorkProfile,
+    stdin: TextIO,
+    stdout: TextIO,
+    stderr: TextIO | None = None,
+    event_view: JsonEventView = "full",
+    event_select: Sequence[str] | str | None = None,
+    work_event_log: EventLogBackend | None = None,
+    work_runtime: SessionWorkRuntime | None = None,
+) -> int:
+    return await _run_profiled_session_work_channel(
+        profile, build_work_runtime, runtime=runtime, stdin=stdin, stdout=stdout,
+        stderr=stderr, event_view=event_view, event_select=event_select,
+        work_event_log=work_event_log, work_runtime=work_runtime,
+    )
+
+
+async def _run_profiled_session_work_channel(
+    profile: SessionWorkChannelProfile,
+    build_work_runtime: _SessionWorkFactory | SessionWorkProfile,
+    /,
+    *,
+    runtime: object,
+    stdin: TextIO,
+    stdout: TextIO,
+    stderr: TextIO | None = None,
+    event_view: JsonEventView = "full",
+    event_select: Sequence[str] | str | None = None,
+    work_event_log: EventLogBackend | None = None,
+    work_runtime: SessionWorkRuntime | None = None,
+) -> int:
+    """Run the Channel against the active Session and its selected Work backend."""
+    session = cast(SessionWorkChannelSession, require_active_session_control(runtime))
+    event_log = work_event_log or InMemoryEventLogBackend()
+    open_work = (
+        partial(create_agent_session_work_runtime, profile=build_work_runtime)
+        if isinstance(build_work_runtime, SessionWorkProfile)
+        else build_work_runtime
+    )
+    resolved_runtime = work_runtime or build_cli_session_work(
+        session, event_log, open_work=open_work,
+    )
+    return await run_session_work_channel_host(
+        session=session,
+        runtime=resolved_runtime,
+        profile=profile,
+        project_runtime_envelopes=AgentRuntimeChannelProjection(
+            event_view=event_view, event_select=event_select,
+        ),
+        stdin=stdin,
+        stdout=stdout,
+        stderr=stderr,
+    )
+
+
 def _turn_payload(
     payload: object,
     *,
@@ -317,5 +395,6 @@ __all__ = [
     "SessionWorkChannelPort",
     "SessionWorkChannelProfile",
     "SessionWorkChannelSession",
+    "run_active_session_work_channel",
     "run_session_work_channel_host",
 ]

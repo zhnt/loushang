@@ -7,21 +7,19 @@ from pathlib import Path
 
 import pytest
 
-import loushang.coding.package.product_worker_supervisor_journal as supervisor_module
-from loushang.coding.package.pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
-)
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     open_coding_fenced_product_application_owner,
-)
-from loushang.coding.package.product_worker_payload import (
-    open_coding_product_worker_supervisor_journal,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.journal._rooted_io import RootedFile
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._posix_worker_journals import (
+    CodingProductWorkerSupervisorJournal,
+    open_coding_product_worker_supervisor_journal,
+)
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationError,
 )
@@ -41,13 +39,14 @@ def _product(tmp_path: Path):
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     return open_coding_fenced_product_application_owner(
         lifecycle,
@@ -116,7 +115,7 @@ def test_product_supervisor_reopens_sealed_history_and_refuses_changed_bytes(
     owner = _product(tmp_path)
     try:
         product = owner.runtime_owner.product_owner
-        monkeypatch.setattr(supervisor_module, "_MAX_RECORDS", 2)
+        monkeypatch.setattr(CodingProductWorkerSupervisorJournal, "_max_history_records", lambda self: 2)
         identity = _identity(attempt="1", epoch=1)
         journal = open_coding_product_worker_supervisor_journal(product)
         claimed = journal.claim(identity, max_attempts=3)
@@ -177,7 +176,7 @@ def test_product_supervisor_reopens_after_manifest_publication_interruption(
     owner = _product(tmp_path)
     try:
         product = owner.runtime_owner.product_owner
-        monkeypatch.setattr(supervisor_module, "_MAX_RECORDS", 1)
+        monkeypatch.setattr(CodingProductWorkerSupervisorJournal, "_max_history_records", lambda self: 1)
         identity = _identity(attempt="1", epoch=1)
         journal = open_coding_product_worker_supervisor_journal(product)
         claimed = journal.claim(identity, max_attempts=3)

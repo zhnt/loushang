@@ -31,6 +31,13 @@ from loushang.apphost.application import (
     HostedApplicationRuntimeV1,
 )
 from loushang.apphost.continuity import HostedApplicationContinuityActivationV1
+from loushang.apphost.integrations._canonical_transcript_identity import (
+    canonical_session_identity_from_envelope,
+)
+from loushang.apphost.integrations._session_projection import (
+    CodingHostedEventProjectionV1,
+    CodingHostedSnapshotProjectionV1,
+)
 from loushang.appserver.protocol import (
     AppErrorCodeV1,
     AppServiceError,
@@ -53,11 +60,6 @@ from loushang.coding.hosted.application import (
 from loushang.coding.hosted.continuity import (
     CodingHostedContinuityRequestV1,
     create_coding_hosted_continuity_attempt,
-)
-from loushang.coding.hosted.service_adapter import (
-    CodingHostedEventProjectionV1,
-    CodingHostedSnapshotProjectionV1,
-    coding_hosted_identity_from_envelope,
 )
 from loushang.harness.events import RuntimeEvent
 from loushang.harnesstui.mux import open_hosted_mux_profile
@@ -354,10 +356,11 @@ class _Binding:
 
     @property
     def identity(self) -> SessionIdentityV1:
-        return coding_hosted_identity_from_envelope(
+        return canonical_session_identity_from_envelope(
             self._payload.envelope,
             discovery_scope=self._payload.scope,
             scope_fingerprint=self._payload.scope_fingerprint,
+            product_id="coding", label="Coding",
         )
 
     @property

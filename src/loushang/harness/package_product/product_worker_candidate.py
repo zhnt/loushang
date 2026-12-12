@@ -2,24 +2,30 @@
 
 from __future__ import annotations
 
+import os
 import secrets
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
+from collections.abc import Mapping as Mapping
+from contextlib import ExitStack
+from dataclasses import dataclass
 from pathlib import Path
-from re import Pattern
+from re import Pattern as Pattern
 from typing import Literal, Protocol
 
 from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
 from loushang.harness.plugin_management.operations import (
-    PluginManagementCommandV1,
     PluginManagementOperationEventV1,
 )
 from loushang.harness.plugin_management.records import (
-    PluginDesiredStateMutationV1,
     PluginInstallationKeyV1,
     PluginInstallationStateV1,
     PluginPackageRevisionRefV1,
 )
 from loushang.harness.plugin_management.updates import PluginUpdateOperationEventV2
+from loushang.harness.resources.packages._file_consumption import (
+    closing_descriptor,
+    read_exact_bounded_file,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.committed_sets import (
     PackageCommittedSetJournal,
 )
@@ -28,6 +34,10 @@ from loushang.harness.resources.packages.plugin_lifecycle.journal import (
 )
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     PackageLifecycleRequestV2,
+)
+from loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine import (
+    open_windows_directory,
+    open_windows_regular_file_at,
 )
 from loushang.harness.resources.packages.product_contract import (
     PackageProductEntrypoint,
@@ -56,6 +66,15 @@ from loushang.harness.worker.package_candidate import (
     WorkerPackageCandidateV1,
     verify_worker_package_candidate,
 )
+from loushang.harness.worker.product_facts import (
+    ProductWorkerNativeClosureFacts as ProductWorkerNativeClosureFacts,
+)
+from loushang.harness.worker.product_facts import (
+    ProductWorkerOptInFacts as ProductWorkerOptInFacts,
+)
+from loushang.harness.worker.product_facts import (
+    _ProductWorkerFactPolicy as _ProductWorkerFactPolicy,
+)
 
 from ._plugin_bootstrap import route_project_package
 from .product_local_wheel_runtime import (
@@ -63,93 +82,43 @@ from .product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
     WindowsLocalWheelProductSessionOwner,
     _LocalWheelSelectedManifestReader,
+    local_wheel_product_desired_command,
 )
-from .product_runtime import hold_local_wheel_product_runtime
+from .product_runtime import (
+    PackageProductRuntimeBindingV1,
+    hold_local_wheel_product_runtime,
+)
+
+_WORKER_MANIFEST_MAX_FILES = 16
+_WORKER_MANIFEST_MAX_BYTES = 16 * 1024 * 1024
 
 
-class ProductWorkerOptInFacts:
-    __slots__ = ()
-    owner_id: str
-    plugin_id: str
-    contribution_id: str
-    artifact_digest: str
-    native_platform: str
-    require_worker: bool
-    owner_selection_generation: int
-    kill_switch_generation: int
+@dataclass(frozen=True, slots=True)
+class NativeWorkerReleaseInput:
+    """Freeze the bytes presented to the Product's review and approval owners."""
 
-    def to_dict(self) -> dict[str, object]:
-        raise NotImplementedError
+    label: str
+    maximum_bytes: int
+    native_platform: Literal["linux-x86_64", "windows-amd64"]
 
-    def _validate_opt_in(
-        self,
-        *,
-        max_text: int,
-        identifier: Pattern[str],
-        digest: Pattern[str],
-        native_profiles: Mapping[str, str],
-        label: str,
-    ) -> None:
-        for value in (self.plugin_id, self.contribution_id, self.owner_id):
-            if (
-                not isinstance(value, str)
-                or len(value) > max_text
-                or identifier.fullmatch(value) is None
-            ):
-                raise ValueError(f"{label} opt-in identity is invalid")
-        if (
-            not isinstance(self.artifact_digest, str)
-            or digest.fullmatch(self.artifact_digest) is None
-        ):
-            raise ValueError(f"{label} opt-in digest is invalid")
-        if (
-            not isinstance(self.native_platform, str)
-            or self.native_platform not in native_profiles
-        ):
-            raise ValueError(f"{label} opt-in platform is unsupported")
-        if (
-            type(self.owner_selection_generation) is not int
-            or self.owner_selection_generation < 1
-            or type(self.kill_switch_generation) is not int
-            or self.kill_switch_generation < 0
-            or type(self.require_worker) is not bool
-        ):
-            raise ValueError(f"{label} opt-in generation or requiredness is invalid")
-
-
-class ProductWorkerNativeClosureFacts:
-    __slots__ = ()
-    native_platform: str
-    native_profile_catalog_revision: str
-    containment_launcher_digest: str
-    containment_profile_digest: str
-
-    def to_dict(self) -> dict[str, object]:
-        raise NotImplementedError
-
-    def _validate_native_closure(
-        self,
-        *,
-        max_text: int,
-        opaque: Pattern[str],
-        digest: Pattern[str],
-        native_profiles: Mapping[str, str],
-        label: str,
-    ) -> None:
-        if (
-            not isinstance(self.native_platform, str)
-            or self.native_platform not in native_profiles
-            or not isinstance(self.native_profile_catalog_revision, str)
-            or len(self.native_profile_catalog_revision) > max_text
-            or opaque.fullmatch(self.native_profile_catalog_revision) is None
-        ):
-            raise ValueError(f"{label} native closure identity is invalid")
-        for value in (
-            self.containment_launcher_digest,
-            self.containment_profile_digest,
-        ):
-            if not isinstance(value, str) or digest.fullmatch(value) is None:
-                raise ValueError(f"{label} native closure digest is invalid")
+    def read(self, value: str) -> bytes:
+        path = Path(value).expanduser().absolute()
+        windows = self.native_platform == "windows-amd64"
+        with ExitStack() as custody:
+            if windows:
+                parent = open_windows_directory(path.parent, writable=False)
+                custody.enter_context(closing_descriptor(parent))
+                descriptor = open_windows_regular_file_at(
+                    parent, path.name, create_new=False, write=False
+                )
+            else:
+                descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+            return read_exact_bounded_file(
+                custody.enter_context(closing_descriptor(descriptor)),
+                self.maximum_bytes,
+                label=self.label,
+                check_regular=not windows,
+            )
 
 
 class ProductWorkerNativeLaunchMaterialFacts:
@@ -158,6 +127,7 @@ class ProductWorkerNativeLaunchMaterialFacts:
     closure: ProductWorkerNativeClosureFacts
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class ProductWorkerSelectedPayloadFacts:
     __slots__ = ()
     configuration: PluginLocalWorkerConfiguration
@@ -177,6 +147,20 @@ def verify_product_selected_worker_candidate(
     ``selected``. It must recheck the selected root before issuing a receipt.
     """
 
+    candidate, _, _ = _read_product_selected_worker_payload_facts(
+        selected, contribution_id=contribution_id, native_platform=native_platform,
+    )
+    return candidate
+
+
+def _read_product_selected_worker_payload_facts(
+    selected: PackageProductSelectedPluginManifestV1,
+    *,
+    contribution_id: str,
+    native_platform: WorkerNativeExecutablePlatform,
+) -> tuple[WorkerPackageCandidateV1, PluginLocalWorkerConfiguration, bytes]:
+    """Return the configuration and bytes from the same verified selection."""
+
     if not isinstance(selected, PackageProductSelectedPluginManifestV1):
         raise WorkerPackageCandidateError("worker_candidate_selection_invalid")
     try:
@@ -192,10 +176,8 @@ def verify_product_selected_worker_candidate(
         configuration = manifest.contribution_index.items[0].worker_configuration
         assert configuration is not None
         prefix = "" if root == "." else f"{root}/"
-        verify_worker_native_executable_format(
-            members[f"{prefix}{configuration.entrypoint}"],
-            platform=native_platform,
-        )
+        executable = members[f"{prefix}{configuration.entrypoint}"]
+        verify_worker_native_executable_format(executable, platform=native_platform)
     except WorkerNativeExecutableFormatError as exc:
         raise WorkerPackageCandidateError(
             "worker_candidate_executable_format_invalid"
@@ -208,7 +190,17 @@ def verify_product_selected_worker_candidate(
         or candidate.manifest_digest != selected.manifest.manifest_digest
     ):
         raise WorkerPackageCandidateError("worker_candidate_selection_mismatch")
-    return candidate
+    return candidate, configuration, executable
+
+
+def _capture_selected_worker_manifest(
+    runtime: PackageProductRuntimeBindingV1, plugin_id: str
+) -> PackageProductSelectedPluginManifestV1:
+    return runtime.capture_selected_plugin_manifest_for(
+        plugin_id,
+        max_files=_WORKER_MANIFEST_MAX_FILES,
+        max_total_bytes=_WORKER_MANIFEST_MAX_BYTES,
+    )
 
 
 def read_selected_worker_candidate(
@@ -221,7 +213,9 @@ def read_selected_worker_candidate(
 
     runtime.assert_current()
     selected = selected_manifests.capture_selected_manifest_for_plugin(
-        plugin_id, max_files=16, max_total_bytes=16 * 1024 * 1024
+        plugin_id,
+        max_files=_WORKER_MANIFEST_MAX_FILES,
+        max_total_bytes=_WORKER_MANIFEST_MAX_BYTES,
     )
     matches = tuple(
         binding
@@ -250,25 +244,6 @@ def read_selected_worker_candidate(
         selected.snapshot.root_ref.artifact_digest,
         admission.native_platform,
     )
-
-
-def _read_product_selected_worker_payload_facts(
-    selected: PackageProductSelectedPluginManifestV1,
-    *,
-    contribution_id: str,
-    native_platform: WorkerNativeExecutablePlatform,
-) -> tuple[WorkerPackageCandidateV1, PluginLocalWorkerConfiguration, bytes | None]:
-    """Return inert payload facts; the caller retains receipt/GC authority."""
-    candidate = verify_product_selected_worker_candidate(
-        selected, contribution_id=contribution_id, native_platform=native_platform
-    )
-    manifest = selected.verified_manifest()
-    configuration = manifest.contribution_index.items[0].worker_configuration
-    assert configuration is not None
-    root = manifest.root_relative_path.as_posix()
-    prefix = "" if root == "." else f"{root}/"
-    body = dict(selected.snapshot.files).get(f"{prefix}{configuration.entrypoint}")
-    return candidate, configuration, body
 
 
 __all__ = ["WorkerPackageCandidateV1", "verify_product_selected_worker_candidate"]
@@ -311,33 +286,22 @@ def _capture_worker_opt_in_selection(
     bindings = tuple(
         binding
         for binding in candidates
-        if binding.source_identity == revision.package_source_identity
-        and binding.artifact_digest == revision.package_content_digest
+        if _worker_candidate_revision_matches(revision, binding)
     )
     if len(bindings) != 1:
         raise error_type(f"{error_prefix}_opt_in_candidate_unavailable")
     binding = bindings[0]
     admission = binding.worker_admission
     assert admission is not None
-    crosswalks = (
-        tuple(
-            item
-            for item in product.gc_bindings.for_revision(revision)
-            if item.request.product_id == product_id
-            and item.request.scope_id == key.scope_id
-            and item.request.plugin_id == plugin_id
-            and item.desired_transition_revision <= snapshot.inventory_revision
-        )
-        if revision is not None
-        else ()
+    crosswalks = tuple(
+        item
+        for item in product.gc_bindings.for_revision(revision)
+        if item.request.product_id == product_id
+        and item.request.scope_id == key.scope_id
+        and item.request.plugin_id == plugin_id
+        and item.desired_transition_revision <= snapshot.inventory_revision
     )
-    if (
-        selected.desired_state != "installed_enabled"
-        or revision is None
-        or revision.package_source_identity != binding.source_identity
-        or revision.package_content_digest != binding.artifact_digest
-        or not crosswalks
-    ):
+    if not crosswalks:
         raise error_type(f"{error_prefix}_opt_in_selection_unavailable")
     committed_ids = {item.request.committed_set_id for item in crosswalks}
     committed = tuple(
@@ -371,11 +335,10 @@ def _observe_installed_worker_candidate(
     """Verify selected bytes through the existing Product runtime custody."""
     installed = tuple(
         item
-        for item in product.desired_state.snapshot().installations
-        if item.installation_key.product_id == product_id
-        and item.installation_key.installation_scope == "workspace"
-        and item.installation_key.plugin_id == plugin_id
-        and item.selection.desired_state == "installed_enabled"
+        for item in _worker_candidate_installations(
+            product.desired_state.snapshot(), product_id=product_id, plugin_id=plugin_id
+        )
+        if item.selection.desired_state == "installed_enabled"
         and item.selection.package_revision is not None
     )
     if len(installed) != 1:
@@ -388,8 +351,7 @@ def _observe_installed_worker_candidate(
         if binding.plugin_id == plugin_id
         and binding.source_trust_class == "local-worker-candidate"
         and binding.worker_admission is not None
-        and binding.source_identity == revision.package_source_identity
-        and binding.artifact_digest == revision.package_content_digest
+        and _worker_candidate_revision_matches(revision, binding)
     )
     if len(bindings) != 1:
         raise ValueError(f"{label} candidate selection is unavailable")
@@ -400,13 +362,11 @@ def _observe_installed_worker_candidate(
     with hold_local_wheel_product_runtime(
         product, product_id=product_id, session_id=session_id
     ) as runtime:
-        selected = runtime.capture_selected_plugin_manifest_for(
-            plugin_id, max_files=16, max_total_bytes=16 * 1024 * 1024
-        )
-        revision = selected.snapshot.package_revision
+        selected = _capture_selected_worker_manifest(runtime, plugin_id)
         if (
-            revision.package_source_identity != binding.source_identity
-            or revision.package_content_digest != binding.artifact_digest
+            not _worker_candidate_revision_matches(
+                selected.snapshot.package_revision, binding
+            )
             or selected.snapshot.root_ref.artifact_digest != binding.artifact_digest
         ):
             raise ValueError(f"{label} candidate selection changed")
@@ -604,37 +564,20 @@ def _change_worker_candidate_lifecycle(
             or prior.result is None
             or prior.result.disposition != "succeeded"
             or prior.result.transition is None
-            or (
-                previous
-                := prior.result.transition.previous_state.selection.package_revision
+            or not _worker_candidate_revision_matches(
+                prior.result.transition.previous_state.selection.package_revision, binding
             )
-            is None
-            or previous.package_source_identity != binding.source_identity
-            or previous.package_content_digest != binding.artifact_digest
         ):
             raise ValueError(f"{label} candidate removal changed")
         return prior.to_dict(), snapshot.inventory_revision
 
-    desired_state: Literal["installed_enabled", "installed_disabled", "absent"]
-    if action == "enable":
-        desired_state = "installed_enabled"
-    elif action == "disable":
-        desired_state = "installed_disabled"
-    else:
-        desired_state = "absent"
     operation = product.management.submit(
-        PluginManagementCommandV1(
+        local_wheel_product_desired_command(
+            product,
             action=action,
-            mutation=PluginDesiredStateMutationV1(
-                operation_id=operation_id,
-                idempotency_key=operation_id,
-                expected_inventory_revision=expected_inventory_revision,
-                installation_key=selected.installation_key,
-                desired_state=desired_state,
-                package_revision=None,
-                actor_id=product.actor_id,
-                policy_revision=product.desired_policy_revision,
-            ),
+            operation_id=operation_id,
+            expected_inventory_revision=expected_inventory_revision,
+            installation_key=selected.installation_key,
         )
     )
     if (

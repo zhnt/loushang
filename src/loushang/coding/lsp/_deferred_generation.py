@@ -3,12 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Never
 
-from loushang.coding.composition.capability_plugins import (
-    CodingCapabilityPluginCompositionAssembly,
-)
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.lsp._plugin_tool_owner import CodingLspToolOwner
 from loushang.coding.lsp._provider_api import (
     CODING_LSP_CAPABILITY_DEFINITION,
@@ -16,52 +12,20 @@ from loushang.coding.lsp._provider_api import (
     CODING_LSP_TOOL_RUNTIME_REQUIREMENT,
     CodingLspSessionCapabilityConsumer,
 )
-from loushang.coding.lsp.runtime import CodingLspSessionAccess
-from loushang.coding.lsp.tools import (
-    create_document_outline_tool_definition,
-    create_inspect_symbol_tool_definition,
-)
 from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
+from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
+    _PublishedCapabilityComposition,
+)
 from loushang.harness.session.tool_owner_binding import (
     _DeferredSessionCapabilityGeneration,
 )
-from loushang.harness.tools.core import project_tool_definition
-
-
-def dormant_lsp_tool_infos() -> list[dict[str, object]]:
-    """Product-owned discovery metadata without creating a Provider or Tool lease."""
-
-    runtime = _DormantLspToolRuntime()
-    return [
-        {
-            **project_tool_definition(definition),
-            "sourceInfo": {
-                "path": f"<coding.lsp.default:{definition.name}>",
-                "source": "plugin",
-                "scope": "project",
-                "origin": "top-level",
-                "baseDir": None,
-            },
-        }
-        for definition in (
-            create_document_outline_tool_definition(runtime),
-            create_inspect_symbol_tool_definition(runtime),
-        )
-    ]
-
-
-class _DormantLspToolRuntime:
-    async def inspect_symbol(self, **_kwargs: object) -> Never:
-        raise RuntimeError("activate the LSP tools before calling them")
-
-    async def document_outline(self, **_kwargs: object) -> Never:
-        raise RuntimeError("activate the LSP tools before calling them")
+from loushang.harness.workspace.process._lsp_runtime import CodingLspSessionAccess
 
 
 @dataclass(slots=True)
 class CodingDeferredLspGeneration(
     _DeferredSessionCapabilityGeneration[
-        CodingCapabilityPluginCompositionAssembly, CodingLspSessionAccess
+        _PublishedCapabilityComposition, CodingLspSessionAccess
     ]
 ):
     _product_id = CODING_PRODUCT_ID

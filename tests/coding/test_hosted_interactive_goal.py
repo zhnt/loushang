@@ -12,6 +12,9 @@ import pytest
 
 from loushang.ai.api_registry import get_default_api_registry
 from loushang.apphost.errors import CleanupIncompleteError
+from loushang.apphost.integrations._coding_launch import (
+    CodingManagedApplicationLaunchV1,
+)
 from loushang.appserver.protocol import (
     AppErrorCodeV1,
     AppServiceError,
@@ -26,11 +29,8 @@ from loushang.appserver.protocol import (
 from loushang.appservice.execution_contract import ExecutionRequestV1, ExecutionStatusV1
 from loushang.coding.adapters.goal import GoalConstructionError
 from loushang.coding.adapters.interactive_goal import InteractiveGoal
+from loushang.coding.hosted.bootstrap import create_coding_managed_attempt
 from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
-from loushang.coding.hosted.managed.bootstrap import (
-    CodingManagedApplicationLaunchV1,
-    create_coding_managed_attempt,
-)
 from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
 from loushang.coding.hosted.session import CodingHostedHistoryBindingV1
 from loushang.harness.events.session import ToolPolicyAuditEvent
@@ -231,7 +231,7 @@ def test_managed_goal_uses_original_session_and_tool_policy(tmp_path, blocked, m
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Managed-owned transcript fixture")
-@pytest.mark.parametrize("failure", ["attach", "create"])
+@pytest.mark.parametrize("failure", ["attach", "finalize_attachment", "create"])
 def test_failed_goal_construction_keeps_cleanup_owner(tmp_path, monkeypatch, failure):
     async def scenario():
         async with _managed(tmp_path) as (_, client, _, address, hosted, adapter, _):
@@ -244,6 +244,9 @@ def test_failed_goal_construction_keeps_cleanup_owner(tmp_path, monkeypatch, fai
             async def fail_construction(*args, **kwargs):
                 raise GoalError("construction failed")
 
+            def fail_attachment_finalization(owner):
+                raise GoalError("attachment finalization failed")
+
             async def close_with_failure(owner):
                 if broken:
                     raise OSError("Goal cleanup failed")
@@ -252,6 +255,8 @@ def test_failed_goal_construction_keeps_cleanup_owner(tmp_path, monkeypatch, fai
             monkeypatch.setattr(InteractiveGoal, "close", close_with_failure)
             if failure == "attach":
                 monkeypatch.setattr(InteractiveGoal, "_assemble_session", fail_construction)
+            elif failure == "finalize_attachment":
+                monkeypatch.setattr(InteractiveGoal, "_finalize_attached_goal", fail_attachment_finalization)
             else:
                 monkeypatch.setattr(InteractiveGoal, "create_task", fail_construction)
             try:
@@ -723,7 +728,9 @@ def test_hosted_review_checks_authority_and_required_evidence_then_joins_review_
         InteractiveGoalCommandV1,
         InteractiveGoalReviewSubmissionV1,
     )
-    from loushang.coding.adapters.interactive_goal import _ReportWork
+    from loushang.harnesswork.integrations.session_goal import (
+        _InteractiveTaskReportWork,
+    )
 
     async def scenario():
         async with _managed(tmp_path) as (app, client, selector, address, hosted, adapter, _):
@@ -789,7 +796,7 @@ def test_hosted_review_checks_authority_and_required_evidence_then_joins_review_
             assert all(batch.source["phase"] != "review" for batch in owner.controller.history.batches)
             assert (await plan("after-missing-evidence")).review_available
             summary = await port.interactive_goal_review(address, instance, gid)
-            original_execute = _ReportWork.execute
+            original_execute = _InteractiveTaskReportWork.execute
 
             async def fail_recording_work(executor, operation, context):
                 await original_execute(executor, operation, context)
@@ -797,7 +804,7 @@ def test_hosted_review_checks_authority_and_required_evidence_then_joins_review_
                     raise GoalError("injected Review Work failure after producing its report")
 
             with monkeypatch.context() as patch:
-                patch.setattr(_ReportWork, "execute", fail_recording_work)
+                patch.setattr(_InteractiveTaskReportWork, "execute", fail_recording_work)
                 failure = InteractiveGoalReviewSubmissionV1(
                     gid, summary.review_token, "failed-work", "reject", "Fix the greeting",
                 )
@@ -816,7 +823,7 @@ def test_hosted_review_checks_authority_and_required_evidence_then_joins_review_
                     await asyncio.Future()
                 await original_execute(executor, operation, context)
 
-            monkeypatch.setattr(_ReportWork, "execute", hold_review)
+            monkeypatch.setattr(_InteractiveTaskReportWork, "execute", hold_review)
             reject = InteractiveGoalReviewSubmissionV1(gid, summary.review_token, "close-review", "reject", "Fix the greeting")
             receipt = await port.submit_interactive_goal_review(address, instance, reject)
             assert receipt.command.status == "running"
@@ -833,9 +840,11 @@ def test_hosted_review_checks_authority_and_required_evidence_then_joins_review_
 @pytest.mark.skipif(sys.platform != "linux", reason="Managed-owned transcript fixture")
 @pytest.mark.parametrize("accept", [False, True], ids=["review-required", "completed"])
 def test_hosted_goal_cold_projection_preserves_original_journals(tmp_path, monkeypatch, accept):
-    from loushang.coding.adapters._goal_store import goal_journal_path
-    from loushang.coding.hosted import goal_recovery as hosted_goal_recovery
-    from loushang.coding.hosted.goal_recovery import read_interactive_goal_recovery
+    from loushang.apphost.integrations.session_control import (
+        read_interactive_goal_recovery,
+    )
+    from loushang.harnesswork.integrations import goal_store
+    from loushang.harnesswork.integrations.goal_store import goal_journal_path
 
     async def scenario():
         async with _managed(tmp_path) as (_, client, _, address, hosted, adapter, session_id):
@@ -868,16 +877,16 @@ def test_hosted_goal_cold_projection_preserves_original_journals(tmp_path, monke
             assert original == (journal.read_bytes(), work.read_bytes(), adapter.calls)
             assert binding._goal._interactive_goal_owner is None
 
-            original_read = hosted_goal_recovery._read
+            original_read = goal_store._read_recovery_journal
 
-            def change_work_during_read(path, stamp):
-                data = original_read(path, stamp)
+            def change_work_during_read(path, stamp, *, max_bytes):
+                data = original_read(path, stamp, max_bytes=max_bytes)
                 if path == work:
                     work.write_bytes(original[1] + b"\n")
                 return data
 
             with monkeypatch.context() as patch:
-                patch.setattr(hosted_goal_recovery, "_read", change_work_during_read)
+                patch.setattr(goal_store, "_read_recovery_journal", change_work_during_read)
                 changed = read_interactive_goal_recovery(directory, session_id)
                 assert changed.reason_code == "source_changed" and changed.goal_id is None
             work.write_bytes(original[1])

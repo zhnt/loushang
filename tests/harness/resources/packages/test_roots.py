@@ -413,9 +413,9 @@ def test_configured_plugin_mount_uses_leased_content_addressed_snapshot(
         return original_read_text(path, encoding=encoding, errors=errors)
 
     monkeypatch.setattr(Path, "read_text", reject_path_reopen)
-    bundle = loader.discover_resources(tmp_path)
-    receipt = loader._take_initial_resource_catalog_input_receipt()
+    receipt = loader.preview_catalog_input_receipt(tmp_path)
     assert receipt.catalog_plugin_package_inputs == (catalog_input,)
+    bundle = loader.discover_resources(tmp_path)
     assert [descriptor.text for descriptor in bundle.prompts] == ["review v1"]
     assert bundle.prompts[0].revision_ref is not None
     assert bundle.prompts[0].revision_ref.content_digest == mount.content_digest

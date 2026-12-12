@@ -136,14 +136,29 @@ def test_resource_catalog_internals_remain_confined_to_migration_modules() -> No
         input_receipt,
         f"{input_receipt}.ResourceCatalogInputReceipt",
     }
-    reviewed_catalog_imports[Path("src/loushang/coding/composition/package_catalog.py")] = {
+    # Older discovery pipelines produced a second receipt alongside the snapshot.
+    reviewed_catalog_imports[RESOURCE_ROOT / "_loader_pipeline.py"] = {
         input_receipt,
+        f"{input_receipt}.CatalogPluginPackageInput",
+        f"{input_receipt}.LegacyPackageResourceCandidateFact",
         f"{input_receipt}.ResourceCatalogInputReceipt",
+        f"{input_receipt}._package_resource_facts_for",
     }
     records = "loushang.harness.resources._catalog_records"
     reviewed_catalog_imports[Path("src/loushang/harness/session/composition_evidence.py")] = {
         records,
         f"{records}.ResourceCatalogSnapshot",
+        f"{records}.fingerprint_catalog_value",
+    }
+    reviewed_catalog_imports[RESOURCE_ROOT / "skill_discovery.py"] = {
+        records,
+        f"{records}.fingerprint_catalog_value",
+    }
+    reviewed_catalog_imports[RESOURCE_ROOT / "_skill_discovery_evidence.py"] = {
+        records,
+        f"{records}.ResourceCatalogSnapshot",
+        f"{records}.ResourceSourceSnapshot",
+        f"{records}.catalog_snapshot_fingerprint",
         f"{records}.fingerprint_catalog_value",
     }
     optional_consumers = {
@@ -158,15 +173,13 @@ def test_resource_catalog_internals_remain_confined_to_migration_modules() -> No
         <= reviewed_catalog_imports[path]
     }
     expected_consumers = {
-        # Existing Product preview/discovery consume immutable Catalog data.
+        # Existing Product preview consumes immutable Catalog data.
         Path("src/loushang/coding/package/product_preview.py"),
-        Path("src/loushang/coding/plugin_manager/local_discovery.py"),
-        # Original Session fingerprints its selected snapshot for Resume use.
-        Path("src/loushang/coding/session/agent_session.py"),
+        # Resume fingerprints the selected Catalog snapshot in Harness.
+        Path("src/loushang/harness/session/_resume_continuation.py"),
         Path('src/loushang/coding/resources/catalog.py'),
         # Product-selected Store bytes enter through this explicit Catalog source.
         Path("src/loushang/harness/resource_catalog/product_snapshot_source.py"),
-        RESOURCE_ROOT / "_loader_pipeline.py",
         RESOURCE_ROOT / "loader.py",
     }
     # A182 accepts the exact moved evidence owner, preserving the old source.

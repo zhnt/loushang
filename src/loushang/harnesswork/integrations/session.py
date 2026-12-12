@@ -7,10 +7,21 @@ import inspect
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
+from functools import partial
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Literal,
+    Protocol,
+    TextIO,
+    TypeVar,
+    cast,
+)
 from uuid import uuid4
 
+from loushang.foundation._owned_tasks import _join_for_execution_settlement
 from loushang.harness.events import RuntimeEvent, project_session_runtime_event
+from loushang.harness.session.bindings import prompt_session_id
 from loushang.harnesswork.event_log import EventLogBackend
 from loushang.harnesswork.integrations.transcript import (
     CONTRACT_KEY,
@@ -71,13 +82,20 @@ class SessionPromptPort(Protocol):
 class PreparedSessionWorkTurn(Protocol):
     """Domain turn fields projected into a shared session Work turn."""
 
-    prepared_prompt: str
-    method_id: str | None
-    plan_id: str | None
-    step_id: str | None
-    step_index: int | None
-    step_title: str | None
-    metadata: Mapping[str, object]
+    @property
+    def prepared_prompt(self) -> str: ...
+    @property
+    def method_id(self) -> str | None: ...
+    @property
+    def plan_id(self) -> str | None: ...
+    @property
+    def step_id(self) -> str | None: ...
+    @property
+    def step_index(self) -> int | None: ...
+    @property
+    def step_title(self) -> str | None: ...
+    @property
+    def metadata(self) -> Mapping[str, object]: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,6 +136,12 @@ class SessionWorkTurn:
     streaming_behavior: str | None = None
     source: str | None = None
     follow_up_messages: tuple[str, ...] = ()
+
+    def for_prompt_message(self, text: str, index: int) -> SessionWorkTurn:
+        """Keep images and Work metadata on the first message only."""
+        if index:
+            return SessionWorkTurn(text=text)
+        return self if self.text is text else replace(self, text=text)
 
     def to_operation(
         self,
@@ -199,6 +223,31 @@ class SessionWorkTurn:
         )
 
 
+def build_session_work_plan_spec(
+    turns: Sequence[SessionWorkTurn],
+    *,
+    profile: SessionWorkProfile,
+    run_id: str | None = None,
+    include_initial_scope: bool = True,
+) -> WorkRunSpec:
+    """Capture a multi-step run and the first turn's original scope evidence."""
+    if not turns:
+        raise ValueError("a session plan requires at least one turn")
+    first = turns[0]
+    initial = (
+        first.to_run_spec(profile=profile, run_id=run_id)
+        if include_initial_scope else WorkRunSpec()
+    )
+    return WorkRunSpec(
+        run_id=run_id,
+        method_id=first.method_id,
+        plan_id=first.plan_id,
+        run_event_payload=initial.run_event_payload,
+        scope_event_payload=initial.scope_event_payload,
+        steps=tuple(turn.to_step_spec(profile=profile) for turn in turns),
+    )
+
+
 SessionTurnHook = Callable[
     [SessionWorkTurn, int, int],
     Awaitable[None] | None,
@@ -234,6 +283,31 @@ class SessionTurnExecutor:
     _cooperation: dict[str, _TurnCooperation] = field(
         default_factory=dict, init=False, repr=False, compare=False
     )
+
+    def prepare_submission(
+        self,
+        *,
+        session_id: str,
+        operation_id: str,
+        planned: bool = False,
+        include_initial_scope: bool = True,
+        source: WorkTranscriptSource | None = None,
+    ) -> tuple[WorkOperation, WorkRunSpec, SessionTurnExecutor]:
+        """Join the original turns, Work specification, and optional transcript handoff."""
+        first = self.turns[0]
+        operation = first.to_operation(
+            profile=self.profile, session_id=session_id, operation_id=operation_id,
+        )
+        spec = (
+            build_session_work_plan_spec(
+                self.turns, profile=self.profile, include_initial_scope=include_initial_scope,
+            )
+            if planned else first.to_run_spec(profile=self.profile, run_id=None)
+        )
+        operation, executor = prepare_session_work_source(
+            operation, spec=spec, session=self.session, executor=self, source=source,
+        )
+        return operation, spec, executor
 
     def _is_cancelled(self, context: WorkExecutionContext) -> bool:
         state = self._cooperation.get(context.run_id)
@@ -290,7 +364,7 @@ class SessionTurnExecutor:
                     raise asyncio.CancelledError
                 record_events.clear()
                 collection_errors.clear()
-                active_turn = turn if message_index == 0 else SessionWorkTurn(text=text)
+                active_turn = turn.for_prompt_message(text, message_index)
                 await _call_turn_hook(
                     self.before_turn,
                     active_turn,
@@ -459,13 +533,15 @@ def prepare_session_work_source(
     spec: WorkRunSpec,
     session: SessionPromptPort,
     executor: SessionTurnExecutor,
-    source: WorkTranscriptSource,
+    source: WorkTranscriptSource | None,
 ) -> tuple[WorkOperation, SessionTurnExecutor]:
     """Freeze source handoffs before admission, without executing or reading.
 
     Product wrappers must be assembled around the returned standard executor;
     this function never inspects arbitrary wrapper chains or owns a runtime.
     """
+    if source is None:
+        return operation, executor
     if type(executor) is not SessionTurnExecutor or executor.session is not session:
         raise WorkTranscriptError(
             "source requires the standard executor for this Session"
@@ -670,16 +746,8 @@ class SessionWorkRuntime:
             before_turn=before_turn,
             after_turn=after_turn,
         )
-        first_spec = first.to_run_spec(profile=self.profile, run_id=run_id)
-        spec = WorkRunSpec(
-            run_id=run_id,
-            method_id=first.method_id,
-            plan_id=first.plan_id,
-            run_event_payload=first_spec.run_event_payload,
-            scope_event_payload=first_spec.scope_event_payload,
-            steps=tuple(
-                turn.to_step_spec(profile=self.profile) for turn in resolved_turns
-            ),
+        spec = build_session_work_plan_spec(
+            resolved_turns, profile=self.profile, run_id=run_id
         )
         accepted = await self.accept_operation(
             operation,
@@ -726,6 +794,36 @@ async def submit_session_turn(
     return await resolved_runtime.submit_turn(turn, session_id=session_id)
 
 
+class _OpenPromptWork(Protocol):
+    def __call__(
+        self,
+        *,
+        session: SessionPromptPort,
+        event_log: EventLogBackend,
+        session_id: SessionIdReader,
+    ) -> SessionWorkRuntime: ...
+
+
+class _RecordedPromptSession(SessionPromptPort, Protocol):
+    @property
+    def session_id(self) -> str: ...
+
+
+def build_cli_session_work(
+    session: object,
+    event_log: object,
+    *,
+    open_work: _OpenPromptWork,
+) -> SessionWorkRuntime:
+    """Bind the host's admitted Session and event log to their original Work profile."""
+    recorded = cast(_RecordedPromptSession, session)
+    return open_work(
+        session=recorded,
+        event_log=cast(EventLogBackend, event_log),
+        session_id=lambda: recorded.session_id,
+    )
+
+
 class SessionWorkHostPort:
     """Bind generic host turn arguments to a session Work runtime."""
 
@@ -738,6 +836,112 @@ class SessionWorkHostPort:
     def _runtime(self) -> SessionWorkRuntime:
         runtime = self._runtime_or_factory
         return runtime() if callable(runtime) else runtime
+
+    @classmethod
+    def bind_prompt_recording(
+        cls,
+        session: SessionPromptPort,
+        first_turn: SessionWorkTurn,
+        *,
+        session_id: SessionIdReader,
+        event_log: EventLogBackend | None,
+        work_runtime: SessionWorkRuntime | None,
+        open_work: Callable[[EventLogBackend], SessionWorkRuntime],
+    ) -> Callable[[str, int, int], Awaitable[None]]:
+        """Select direct or recorded prompt submission before binding message turns."""
+        runtime = None if event_log is None else work_runtime or partial(open_work, event_log)
+        return cls.bind_prompt_messages(
+            session, first_turn, session_id=session_id, work_runtime=runtime,
+        )
+
+    @classmethod
+    def bind_prompt_plan(
+        cls,
+        *,
+        session_id: SessionIdReader,
+        work_runtime: SessionWorkRuntime | None,
+        open_work: Callable[[], SessionWorkRuntime],
+    ) -> Callable[
+        [Sequence[object], SessionTurnHook, SessionTurnHook],
+        Awaitable[None],
+    ]:
+        """Submit the complete fixed plan through one lazily selected Work owner."""
+        port = cls(lambda: work_runtime or open_work())
+        return partial(port.submit_plan, session_id=session_id)
+
+    @classmethod
+    async def run_prompt(
+        cls,
+        host: Callable[..., Awaitable[int]],
+        *,
+        session: SessionPromptPort,
+        first_turn: SessionWorkTurn,
+        follow_up_messages: Sequence[str],
+        session_id: SessionIdReader | None = None,
+        event_log: EventLogBackend | None,
+        work_runtime: SessionWorkRuntime | None,
+        open_work: _OpenPromptWork,
+    ) -> int:
+        """Let the existing host render prompts while Work owns their submission."""
+        if session_id is None:
+            session_id = partial(prompt_session_id, session)
+        return await host(
+            session=session,
+            prompts=(first_turn.text, *follow_up_messages),
+            submit=cls.bind_prompt_recording(
+                session, first_turn, session_id=session_id,
+                event_log=event_log, work_runtime=work_runtime,
+                open_work=lambda log: open_work(
+                    session=session, event_log=log, session_id=session_id,
+                ),
+            ),
+        )
+
+    @classmethod
+    async def run_prompt_plan(
+        cls,
+        host: Callable[..., Awaitable[int]],
+        *,
+        session: SessionPromptPort,
+        turns: Sequence[SessionWorkTurn],
+        session_id: SessionIdReader | None = None,
+        event_log: EventLogBackend,
+        work_runtime: SessionWorkRuntime | None,
+        open_work: _OpenPromptWork,
+    ) -> int:
+        """Send all prepared turns through one existing Work plan submission."""
+        if session_id is None:
+            session_id = partial(prompt_session_id, session)
+        return await host(
+            session=session,
+            turns=turns,
+            submit_plan=cls.bind_prompt_plan(
+                session_id=session_id, work_runtime=work_runtime,
+                open_work=lambda: open_work(
+                    session=session, event_log=event_log, session_id=session_id,
+                ),
+            ),
+            turn_text=lambda turn: require_session_work_turn(turn).text,
+        )
+
+    @staticmethod
+    def bind_prompt_messages(
+        session: SessionPromptPort,
+        first_turn: SessionWorkTurn,
+        *,
+        session_id: SessionIdReader,
+        work_runtime: SessionWorkRuntime | Callable[[], SessionWorkRuntime] | None,
+    ) -> Callable[[str, int, int], Awaitable[None]]:
+        """Keep first-turn attachments and Work metadata out of follow-up turns."""
+        async def submit(text: str, turn_index: int, _turn_count: int) -> None:
+            await submit_session_turn(
+                session,
+                first_turn.for_prompt_message(text, turn_index),
+                session_id=session_id() if work_runtime is not None else "",
+                work_runtime=work_runtime,
+            )
+
+        return submit
 
     async def submit_turn(
         self,
@@ -778,14 +982,112 @@ class SessionWorkHostPort:
     async def submit_plan(
         self,
         turns: Sequence[object],
+        before_turn: SessionTurnHook | None = None,
+        after_turn: SessionTurnHook | None = None,
         *,
-        session_id: str,
-        after_turn: Callable[[object, int, int], Awaitable[None]],
+        session_id: str | SessionIdReader,
     ) -> None:
-        await self._runtime().submit_plan(
-            tuple(require_session_work_turn(turn) for turn in turns),
-            session_id=session_id,
+        runtime = self._runtime()
+        prepared = tuple(require_session_work_turn(turn) for turn in turns)
+        resolved_id = session_id() if callable(session_id) else session_id
+        await runtime.submit_plan(
+            prepared,
+            session_id=resolved_id,
+            before_turn=before_turn,
             after_turn=after_turn,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class SessionWorkPromptCommands:
+    """Bind plain prompt rendering to the original direct and recorded Work routes."""
+
+    build_renderer: Callable[[TextIO, TextIO], object]
+    prepare_session: Callable[[object], Awaitable[object]]
+    open_work: _OpenPromptWork
+    plain_prompt: Callable[..., Awaitable[int]]
+    plain_prompt_plan: Callable[..., Awaitable[int]]
+
+    def _bind_host(
+        self, host: Callable[..., Awaitable[int]], *,
+        runtime: object, session: object, stdout: TextIO, stderr: TextIO,
+        verbose: bool, dispose: bool,
+    ) -> Callable[..., Awaitable[int]]:
+        return partial(
+            host,
+            runtime=runtime, renderer=self.build_renderer(stdout, stderr),
+            prepare=partial(self.prepare_session, session),
+            stderr=stderr, verbose=verbose, dispose=dispose,
+        )
+
+    async def run_prompt_command(
+        self,
+        *,
+        runtime: Any,
+        session: Any,
+        prompt: str,
+        stdout: TextIO,
+        stderr: TextIO,
+        images: list[object] | None = None,
+        follow_up_messages: Sequence[str] = (),
+        verbose: bool = False,
+        work_event_log: EventLogBackend | None = None,
+        work_runtime: SessionWorkRuntime | None = None,
+        method_id: str | None = None,
+        plan_id: str | None = None,
+        step_id: str | None = None,
+        step_index: int | None = None,
+        step_title: str | None = None,
+        planned_constraint: Mapping[str, object] | None = None,
+        audit_policy: Mapping[str, object] | None = None,
+        plan_facts: Mapping[str, object] | None = None,
+        step_facts: Mapping[str, object] | None = None,
+        dispose: bool = True,
+    ) -> int:
+        """Run one prompt with the selected renderer and Work recording policy."""
+        host = self._bind_host(
+            self.plain_prompt, runtime=runtime, session=session,
+            stdout=stdout, stderr=stderr, verbose=verbose, dispose=dispose,
+        )
+        first_turn = SessionWorkTurn(
+            text=prompt,
+            images=images,
+            method_id=method_id,
+            plan_id=plan_id,
+            step_id=step_id,
+            step_index=step_index,
+            step_title=step_title,
+            planned_constraint=planned_constraint,
+            audit_policy=audit_policy,
+            plan_facts=plan_facts,
+            step_facts=step_facts,
+        )
+        return await SessionWorkHostPort.run_prompt(
+            host, session=session, first_turn=first_turn, follow_up_messages=follow_up_messages,
+            event_log=work_event_log, work_runtime=work_runtime, open_work=self.open_work,
+        )
+
+    async def run_prompt_plan_command(
+        self,
+        *,
+        runtime: Any,
+        session: Any,
+        turns: Sequence[SessionWorkTurn],
+        stdout: TextIO,
+        stderr: TextIO,
+        work_event_log: EventLogBackend,
+        work_runtime: SessionWorkRuntime | None = None,
+        verbose: bool = False,
+        dispose: bool = True,
+    ) -> int:
+        """Render the prepared plan while Work retains the plan submission."""
+        host = self._bind_host(
+            self.plain_prompt_plan, runtime=runtime, session=session,
+            stdout=stdout, stderr=stderr, verbose=verbose, dispose=dispose,
+        )
+        return await SessionWorkHostPort.run_prompt_plan(
+            host, session=session, turns=turns,
+            event_log=work_event_log, work_runtime=work_runtime, open_work=self.open_work,
         )
 
 
@@ -890,6 +1192,7 @@ __all__ = [
     "SessionWorkProfile",
     "SessionWorkRuntime",
     "SessionWorkTurn",
+    "build_session_work_plan_spec",
     "project_prepared_session_work_turns",
     "require_session_work_turn",
     "submit_session_turn",
@@ -1012,16 +1315,8 @@ class _RetainedSessionPlan:
     async def _settle_plan(self) -> None:
         task = self.task
         if task is not None:
-            try:
-                await asyncio.shield(task)
-            except asyncio.CancelledError:
-                if not task.done():
-                    raise
+            if await _join_for_execution_settlement(task):
                 self.cancelled = True
-            except Exception:
-                # Business failure is not by itself cleanup debt. The original
-                # runtime and Session below still have to establish quiescence.
-                pass
             if not self.submit_started:
                 self.not_submitted = True
             run = self.runtime.work_runtime.get_run_for_operation(self.execution_id)

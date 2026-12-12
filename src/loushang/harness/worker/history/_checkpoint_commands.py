@@ -6,7 +6,7 @@ import os
 import stat
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Generic, Protocol, cast
 
 from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
@@ -25,6 +25,7 @@ from .._segmented_history import (
     rollback_coding_worker_uncommitted_active_tail,
     seal_coding_worker_active_segment,
 )
+from . import _checkpoint_history
 from ._anchor import read_checkpoint_anchor, write_checkpoint_anchor
 from ._checkpoint_history import _STEM, CheckpointHistory, _AnchorT, _CheckpointT
 from ._receipts import _ReceiptRecordMethods
@@ -85,9 +86,21 @@ class CheckpointReview(Protocol):
 class CheckpointCommands(Generic[_CheckpointT, _AnchorT]):
     history: CheckpointHistory[_CheckpointT, _AnchorT]
     snapshots: SnapshotHistory
-    max_record_bytes: int
-    max_segment_bytes: int
-    max_active_records: int
+    max_record_bytes: int = field(default_factory=lambda: _checkpoint_history._MAX_RECORD_BYTES)
+    max_segment_bytes: int = field(default_factory=lambda: _checkpoint_history._MAX_SEGMENT_BYTES)
+    max_active_records: int = field(default_factory=lambda: _checkpoint_history._MAX_ACTIVE_RECORDS)
+
+    def read_writer_fence(
+        self, rooted: RootedFile, *, scope_id: str, store_id: str
+    ) -> tuple[_CheckpointT, ...]:
+        return self.history.read_writer_fence(
+            rooted,
+            scope_id=scope_id,
+            store_id=store_id,
+            max_record_bytes=self.max_record_bytes,
+            max_segment_bytes=self.max_segment_bytes,
+            max_active_records=self.max_active_records,
+        )
 
     def _read_records(
         self,
@@ -140,6 +153,16 @@ class CheckpointCommands(Generic[_CheckpointT, _AnchorT]):
                 return self._read_records(rooted, scope_id=scope_id, store_id=store_id)
             raise exc
 
+    def _require_source_prefix(
+        self,
+        access: CheckpointCommandAccess,
+        previous: tuple[_SnapshotMethods, ...],
+        *,
+        current: tuple[_SnapshotMethods, ...],
+    ) -> None:
+        if not self.snapshots.verify_extensions(access, previous=previous, current=current):
+            raise self.history.error_type("coding_worker_checkpoint_source_rewritten")
+
     def candidate(
         self,
         access: CheckpointCommandAccess,
@@ -150,14 +173,10 @@ class CheckpointCommands(Generic[_CheckpointT, _AnchorT]):
     ) -> _CheckpointT:
         if review.receipt_record is None or review.worker_backup_references is None:
             raise self.history.error_type("coding_worker_checkpoint_closure_unproven")
-        if records and (
-            not self.snapshots.verify_extensions(
-                access,
-                previous=records[-1].stream_snapshots,
-                current=review.history_stream_snapshots,
+        if records:
+            self._require_source_prefix(
+                access, records[-1].stream_snapshots, current=review.history_stream_snapshots
             )
-        ):
-            raise self.history.error_type("coding_worker_checkpoint_source_rewritten")
         seen_operations = {
             item for record in records for item in record.new_opt_in_operation_ids
         }
@@ -227,12 +246,7 @@ class CheckpointCommands(Generic[_CheckpointT, _AnchorT]):
         )
         if records:
             current = self.snapshots.capture(access)
-            if not self.snapshots.verify_extensions(
-                access, previous=records[-1].stream_snapshots, current=current
-            ):
-                raise self.history.error_type(
-                    "coding_worker_checkpoint_source_rewritten"
-                )
+            self._require_source_prefix(access, records[-1].stream_snapshots, current=current)
         return records
 
     def publish(
@@ -428,12 +442,7 @@ class CheckpointCommands(Generic[_CheckpointT, _AnchorT]):
             raise self.history.error_type("coding_worker_checkpoint_anchor_missing")
         if records:
             current = self.snapshots.capture(access)
-            if not self.snapshots.verify_extensions(
-                access, previous=records[-1].stream_snapshots, current=current
-            ):
-                raise self.history.error_type(
-                    "coding_worker_checkpoint_source_rewritten"
-                )
+            self._require_source_prefix(access, records[-1].stream_snapshots, current=current)
         rollback_coding_worker_uncommitted_active_tail(
             rooted,
             stem=_STEM,

@@ -10,38 +10,27 @@ from io import StringIO
 from pathlib import Path
 
 import pytest
-
-from loushang.coding.cli.plugin_private_data import main as private_data_main
 from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
 from loushang.coding.package.installation_private_data import (
     coding_arch_installation_private_data_root,
     prepare_coding_product_arch_private_data_root,
 )
-from loushang.coding.package.pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
-)
-from loushang.coding.package.private_data_backup import (
-    CodingArchPrivateDataBackupOwner,
-    CodingArchPrivateDataBackupReadSource,
-)
 from loushang.coding.package.private_data_backup_expiry import (
     CodingArchPrivateDataBackupExpiryPlanV1,
-)
-from loushang.coding.package.private_data_backup_sdk import (
-    open_coding_arch_private_data_backup_client,
 )
 from loushang.coding.package.private_data_restore import (
     CodingArchPrivateDataRestorePlanV1,
 )
+
+from loushang.coding.cli.plugin_private_data import main as private_data_main
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+    open_coding_arch_private_data_backup_client,
     open_coding_fenced_product_application_owner,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.coding.plugin_manager.read_sdk import (
-    bind_coding_plugin_management_rpc_query,
+    open_coding_plugin_management_read_client,
 )
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
@@ -49,6 +38,13 @@ from loushang.harness.host.rpc.commands.plugin_management_snapshot import (
     RpcPluginManagementSnapshotCommands,
 )
 from loushang.harness.host.rpc.output import RpcOutput
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_posix_private_archive import (
+    CodingArchPrivateDataBackupOwner,
+    CodingArchPrivateDataBackupReadSource,
+)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,
 )
@@ -80,13 +76,14 @@ def test_cli_preview_confirm_delete_uses_fenced_product_and_replays(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         layout,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version=installed_version,
         runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+        windows_candidate=False,
     )
     key = PluginInstallationKeyV1(
         product_id="coding",
@@ -136,7 +133,7 @@ def test_cli_preview_confirm_delete_uses_fenced_product_and_replays(
         output = StringIO()
         RpcPluginManagementSnapshotCommands(
             get_cwd=lambda: str(workspace),
-            bind_query=bind_coding_plugin_management_rpc_query,
+            bind_query=open_coding_plugin_management_read_client,
             output=RpcOutput(output),
         ).snapshot(
             "rpc:backup-status",
@@ -655,13 +652,14 @@ def test_backup_sdk_status_refuses_partial_epoch_without_writing(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         layout,
         settings,
         workspace=workspace,
         namespace_id="b" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+        windows_candidate=False,
     )
     epoch = resolve_coding_package_epoch_layout(layout)
     journal = epoch.control_root / "epoch.jsonl"
@@ -682,9 +680,6 @@ def test_private_data_reads_refuse_partial_epoch_without_product_recovery(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    import loushang.coding.cli.plugin_private_data as private_cli_module
-    import loushang.coding.package.private_data_backup_sdk as backup_sdk_module
-
     workspace = tmp_path / "workspace"
     workspace.mkdir(mode=0o700)
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "private-home"))
@@ -693,13 +688,14 @@ def test_private_data_reads_refuse_partial_epoch_without_product_recovery(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         layout,
         settings,
         workspace=workspace,
         namespace_id="b" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+        windows_candidate=False,
     )
     epoch = resolve_coding_package_epoch_layout(layout)
     journal = epoch.control_root / "epoch.jsonl"
@@ -710,10 +706,10 @@ def test_private_data_reads_refuse_partial_epoch_without_product_recovery(
         raise AssertionError("read command opened writable Product")
 
     monkeypatch.setattr(
-        private_cli_module, "open_coding_fenced_product_application_owner", forbid_product
+        type(_FRESH_BOOTSTRAP), "open_installed_application", forbid_product
     )
     monkeypatch.setattr(
-        backup_sdk_module, "open_coding_fenced_product_application_owner", forbid_product
+        type(client), "_open_application", staticmethod(forbid_product)
     )
 
     def control_snapshot() -> tuple[tuple[str, int, bytes | None], ...]:
@@ -781,13 +777,14 @@ def test_private_data_preview_refuses_missing_read_lock_without_creating_it(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         layout,
         settings,
         workspace=workspace,
         namespace_id="b" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+        windows_candidate=False,
     )
     epoch = resolve_coding_package_epoch_layout(layout)
     common = ("--workspace", str(workspace), "--plugin-id", "coding.arch.default")
@@ -828,13 +825,14 @@ def test_private_data_preview_refuses_partial_state_without_repair(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         layout,
         settings,
         workspace=workspace,
         namespace_id="b" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+        windows_candidate=False,
     )
     state_root = resolve_coding_package_epoch_layout(layout).control_root / "product-state"
     journal = state_root / partial_journal
@@ -853,8 +851,6 @@ def test_private_data_preview_refuses_partial_state_without_repair(
 def test_backup_sdk_refuses_replaced_fenced_workspace_at_owner_boundaries(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import loushang.coding.package.private_data_backup_sdk as backup_sdk_module
-
     workspace = tmp_path / "workspace"
     workspace.mkdir(mode=0o700)
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "private-home"))
@@ -863,16 +859,20 @@ def test_backup_sdk_refuses_replaced_fenced_workspace_at_owner_boundaries(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         layout,
         settings,
         workspace=workspace,
         namespace_id="b" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+        windows_candidate=False,
     )
     client = open_coding_arch_private_data_backup_client(workspace)
     original = tmp_path / "original-workspace"
+    status = client.status()
+    assert status.installation_key == client.installation_key
+    assert status.status == "unknown"
     workspace.rename(original)
     workspace.mkdir(mode=0o700)
     before = tuple(workspace.rglob("*"))
@@ -886,7 +886,7 @@ def test_backup_sdk_refuses_replaced_fenced_workspace_at_owner_boundaries(
 
     workspace.rmdir()
     original.rename(workspace)
-    open_product = backup_sdk_module.open_coding_fenced_product_application_owner
+    open_product = client._open_application
 
     def replace_after_product_open(*args: object, **kwargs: object):
         application = open_product(*args, **kwargs)
@@ -898,9 +898,9 @@ def test_backup_sdk_refuses_replaced_fenced_workspace_at_owner_boundaries(
     before_backup = tuple(backup_root.rglob("*")) if backup_root.exists() else ()
     with monkeypatch.context() as patch:
         patch.setattr(
-            backup_sdk_module,
-            "open_coding_fenced_product_application_owner",
-            replace_after_product_open,
+            type(client),
+            "_open_application",
+            staticmethod(replace_after_product_open),
         )
         with pytest.raises(RuntimeError) as changed_during_open:
             client.retain()
@@ -913,7 +913,7 @@ def test_backup_sdk_refuses_replaced_fenced_workspace_at_owner_boundaries(
 
     workspace.rmdir()
     (tmp_path / "moved-during-open").rename(workspace)
-    read_status = backup_sdk_module.CodingArchPrivateDataBackupReadSource.snapshot
+    read_status = CodingArchPrivateDataBackupReadSource.snapshot
 
     def replace_after_status_read(source: CodingArchPrivateDataBackupReadSource):
         result = read_status(source)
@@ -923,7 +923,7 @@ def test_backup_sdk_refuses_replaced_fenced_workspace_at_owner_boundaries(
 
     with monkeypatch.context() as patch:
         patch.setattr(
-            backup_sdk_module.CodingArchPrivateDataBackupReadSource,
+            CodingArchPrivateDataBackupReadSource,
             "snapshot",
             replace_after_status_read,
         )

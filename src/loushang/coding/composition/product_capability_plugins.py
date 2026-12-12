@@ -2,494 +2,78 @@
 
 from __future__ import annotations
 
-import hashlib
-import os
-import stat
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field, replace
-from pathlib import Path
-from typing import cast
+from collections.abc import Callable
+from functools import partial
 
 from loushang.coding.composition.base_product import (
+    _EXTERNAL_DATA_RESOURCES,
     CodingBaseProductCompilation,
-    CodingBaseProductSessionAssembly,
-    _bind_coding_external_resource_owners,
-)
-from loushang.coding.composition.base_product import (
-    _resource_bodies as _resource_bodies,
 )
 from loushang.coding.composition.capability_plugins import (
-    _PRODUCT_POLICY_REVISION,
-    CodingCapabilityPluginCompositionAssembly,
+    _CAPABILITY_WORKSPACE,
+    _DEFAULT_DEFINITION_ENTRYPOINT,
     CodingCapabilityPluginCompositionPreparation,
-    CodingResumePluginParents,
-    _capability_configuration_entries,
-    _prepare_capability_plugin_plan,
-)
-from loushang.coding.composition.capability_plugins import (
-    _read_clock as _read_clock,
-)
-from loushang.coding.composition.capability_plugins import (
-    _tool_owner_authority as _tool_owner_authority,
-)
-from loushang.coding.composition.capability_plugins import (
-    create_coding_capability_plugin_composition_request as create_coding_capability_plugin_composition_request,
+    create_coding_capability_plugin_composition_request,
 )
 from loushang.coding.composition.capability_specs import (
-    CodingCapabilityPluginConfig,
-    CodingCapabilityPluginSpec,
+    CODING_CAPABILITY_PLUGIN_SPEC_BY_ID,
+    ordered_coding_capability_plugin_specs,
 )
-from loushang.coding.composition.capability_specs import (
-    ordered_coding_capability_plugin_specs as ordered_coding_capability_plugin_specs,
+from loushang.coding.composition.dependency_grants import (
+    coding_plugin_distribution_evidence_resolver,
 )
-from loushang.coding.package.legacy_data_trust import (
+from loushang.harness.approval._plugin_resume_parents import (
+    coding_session_plugin_state_relative_path as coding_session_plugin_state_relative_path,
+)
+from loushang.harness.approval._plugin_resume_parents import (
+    prepare_coding_product_approval_state_root as prepare_coding_product_approval_state_root,
+)
+from loushang.harness.package_product._selected_plugin_revisions import (
+    ProductSelectedRevisionPolicy,
+    ProductSelectedRevisions,
+)
+from loushang.harness.resources.packages.product_local_wheel_policy import (
+    EXTERNAL_DATA_RESOURCE_OWNERS,
     EXTERNAL_DATA_TRUST_CLASSES,
     permits_external_data_owner,
 )
-from loushang.coding.package.product_revisions import (
-    open_coding_product_builtin_resolution as open_coding_product_builtin_resolution,
-)
-from loushang.coding.package.product_revisions import (
-    open_coding_product_capability_resolution as open_coding_product_capability_resolution,
-)
-from loushang.harness.capabilities.contribution_admission import (
-    OwnerContributionAuthority,
-    OwnerContributionCandidateEnvelope,
-)
-from loushang.harness.capabilities.provider_binding import (
-    CapabilityBundleProviderBinding,
-)
-from loushang.harness.config.agent import CapabilityMountMode
-from loushang.harness.machine_resources.control_plane import (
-    prepare_private_directory_chain,
-)
-from loushang.harness.package_product._selected_plugin_revisions import (
-    SelectedProductPreparationScope as SelectedProductPreparationScope,
-)
-from loushang.harness.package_product._selected_plugin_revisions import (
-    select_external_resource_owners,
-)
-from loushang.harness.package_product._selected_plugin_revisions import (
-    selected_runtime_recheck as selected_runtime_recheck,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PackageProductSelectedPluginManifestV1,
-)
-from loushang.harness.package_product.product_runtime import (
-    PackageProductRuntimeBindingV1,
-)
-from loushang.harness.resources.packages._private_tree_windows import (
-    prepare_private_windows_directory_chain,
-)
-from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
-from loushang.harness.resources.plugins.selection import (
-    PluginSelection,
-    PluginSourceTrustSnapshotV1,
-)
-from loushang.harness.resources.plugins.types import PublishedPluginPackage
-from loushang.harness.session.product_composition_assembly import (
-    ProductContributionOwnerBinding,
-    ProductPluginPlanSeed,
-    build_product_plugin_selection_plan,
-    project_product_owner_candidates,
-)
 
-_MAX_FILES = 64
-_MAX_BYTES = 1024 * 1024
+_MISSING_SOURCE_TRUST = "Coding Product Capability trust is missing"
 
 
-def coding_session_plugin_state_relative_path(session_id: str) -> Path:
-    """Return the historical Product Plugin location without creating it."""
-    state_id = hashlib.sha256(
-        b"loushang.coding-capability-plugin-state/v1\0" + session_id.encode("utf-8")
-    ).hexdigest()
-    return Path("plugin-state", "coding-capability-plugins", state_id)
+def _revision_policy() -> ProductSelectedRevisionPolicy:
+    """Declare closed Product values and original owner constructors, with no IO."""
+    from loushang.coding.package.builtin_wheel import _INSTALLED_WHEELS
 
-
-def prepare_coding_product_approval_state_root(state_root: Path) -> Path:
-    """Prepare the canonical native approval root on this host platform."""
-
-    if os.name == "nt":
-        return _prepare_windows_product_approval_state_root(state_root)
-    if os.name != "posix":
-        raise RuntimeError("Coding Product approval state needs a native owner")
-    root = prepare_private_directory_chain(state_root)
-    metadata = root.lstat()
-    if (
-        not stat.S_ISDIR(metadata.st_mode)
-        or metadata.st_uid != os.getuid()
-        or stat.S_IMODE(metadata.st_mode) & 0o077
-    ):
-        raise ValueError("Coding Product approval state is not private")
-    return root
-
-
-def _prepare_product_approval_state_root(state_root: Path) -> Path:
-    """Compatibility alias for existing internal callers and tests."""
-
-    return prepare_coding_product_approval_state_root(state_root)
-
-
-def _prepare_windows_product_approval_state_root(state_root: Path) -> Path:
-    if not isinstance(state_root, Path) or not state_root.is_absolute():
-        raise ValueError("Coding Product approval state root is invalid")
-    return prepare_private_windows_directory_chain(
-        state_root / "product-private",
-        max_missing=8,
-        label="Coding Product approval state",
+    return ProductSelectedRevisionPolicy(
+        product_label="Coding",
+        wheels=_INSTALLED_WHEELS,
+        definition_entrypoint=_DEFAULT_DEFINITION_ENTRYPOINT,
+        capability_spec=CODING_CAPABILITY_PLUGIN_SPEC_BY_ID.__getitem__,
+        distribution_resolver=coding_plugin_distribution_evidence_resolver,
+        distribution_name="loushang",
+        external_trust_classes=EXTERNAL_DATA_TRUST_CLASSES,
+        permits_external_owner=permits_external_data_owner,
+        external_resource_owners=EXTERNAL_DATA_RESOURCE_OWNERS,
     )
 
 
-@dataclass(slots=True)
-class CodingBuiltinProductCompositionPreparation:
-    """One Product composition shared by base resources and Capability owners."""
-
-    base_compilation: CodingBaseProductCompilation
-    capability_preparation: CodingCapabilityPluginCompositionPreparation = field(
-        repr=False
-    )
-
-    def bind_workspace(
-        self,
-        workspace_binding: CapabilityBundleProviderBinding,
-        *,
-        host_boot_id: str,
-        tool_modes: Mapping[str, CapabilityMountMode],
-        clock: Callable[[], int],
-    ) -> CodingBuiltinProductSessionAssembly:
-        capability_assembly = self.capability_preparation.bind_workspace(
-            workspace_binding,
-            host_boot_id=host_boot_id,
-            tool_modes=tool_modes,
-            clock=clock,
-        )
-        return CodingBuiltinProductSessionAssembly(
-            base_session=CodingBaseProductSessionAssembly(
-                compilation=self.base_compilation,
-                workspace_binding=workspace_binding,
-                session_inputs=capability_assembly.session_inputs,
-            ),
-            capability_assembly=capability_assembly,
-        )
-
-    def close(self) -> None:
-        self.capability_preparation.close()
+_SELECTED_REVISIONS = ProductSelectedRevisions(
+    product_label="Coding",
+    base_plugin_id="coding.base",
+    order_capabilities=ordered_coding_capability_plugin_specs,
+    read_policy=_revision_policy,
+)
 
 
-@dataclass(slots=True)
-class CodingBuiltinProductSessionAssembly:
-    base_session: CodingBaseProductSessionAssembly
-    capability_assembly: CodingCapabilityPluginCompositionAssembly
-
-    def abort_unpublished(self) -> None:
-        self.capability_assembly.abort_unpublished()
-
-
-def prepare_coding_builtin_product_composition(
-    product_runtime: PackageProductRuntimeBindingV1,
-    *,
-    base_compilation: CodingBaseProductCompilation,
-    session_id: str,
-    configurations: Mapping[str, CodingCapabilityPluginConfig],
-    external_data_plugin_ids: tuple[str, ...] = (),
-    state_root: Path,
-    clock: Callable[[], int],
-    resume_parents: CodingResumePluginParents | None = None,
-) -> CodingBuiltinProductCompositionPreparation:
-    """Compile all first-party Product selections before binding host Providers."""
-
-    if not isinstance(base_compilation, CodingBaseProductCompilation):
-        raise TypeError("Coding Product base compilation is invalid")
-    return cast(
-        CodingBuiltinProductCompositionPreparation,
-        _prepare_fenced_capabilities(
-            product_runtime,
-            session_id=session_id,
-            configurations=configurations,
-            state_root=state_root,
-            clock=clock,
-            resume_parents=resume_parents,
-            base_compilation=base_compilation,
-            external_data_plugin_ids=external_data_plugin_ids,
-        ),
-    )
-
-
-def prepare_coding_product_capability_plugin_composition(
-    product_runtime: PackageProductRuntimeBindingV1,
-    *,
-    session_id: str,
-    configurations: Mapping[str, CodingCapabilityPluginConfig],
-    state_root: Path,
-    clock: Callable[[], int],
-    product_policy_revision: str = _PRODUCT_POLICY_REVISION,
-    resume_parents: CodingResumePluginParents | None = None,
-) -> CodingCapabilityPluginCompositionPreparation:
-    """Approve exact B-selected Definitions and compile inert Provider inputs.
-
-    The Product runtime owns Store selection and its lease. This preparation
-    owns only verified revision handles and Approval journals; activation still
-    requires the normal host-Provider binding and Session graph publication.
-    """
-
-    return cast(
-        CodingCapabilityPluginCompositionPreparation,
-        _prepare_fenced_capabilities(
-            product_runtime,
-            session_id=session_id,
-            configurations=configurations,
-            state_root=state_root,
-            clock=clock,
-            resume_parents=resume_parents,
-            product_policy_revision=product_policy_revision,
-        ),
-    )
-
-
-def _prepare_fenced_capabilities(
-    product_runtime: PackageProductRuntimeBindingV1,
-    *,
-    session_id: str,
-    configurations: Mapping[str, CodingCapabilityPluginConfig],
-    state_root: Path,
-    clock: Callable[[], int],
-    resume_parents: CodingResumePluginParents | None,
-    product_policy_revision: str = _PRODUCT_POLICY_REVISION,
-    base_compilation: CodingBaseProductCompilation | None = None,
-    external_data_plugin_ids: tuple[str, ...] = (),
-) -> (
-    CodingCapabilityPluginCompositionPreparation
-    | CodingBuiltinProductCompositionPreparation
-):
-    if not isinstance(session_id, str) or not session_id.strip():
-        if base_compilation is None:
-            raise ValueError("Coding Product Capability Session id is invalid")
-        raise ValueError("Coding Product Session id is invalid")
-    if not isinstance(configurations, Mapping) or not configurations:
-        raise ValueError("Coding Product Capability configuration is invalid")
-    specs = ordered_coding_capability_plugin_specs(configurations)
-    if any(
-        not isinstance(configurations[spec.plugin_id], spec.configuration_type)
-        for spec in specs
-    ):
-        raise TypeError("Coding Product Capability configuration type is invalid")
-    if base_compilation is None and (
-        not isinstance(product_policy_revision, str) or not product_policy_revision
-    ):
-        raise ValueError("Coding Product Capability policy revision is invalid")
-    _read_clock(clock)
-    root = _prepare_product_approval_state_root(state_root)
-
-    def open_runtime() -> PluginRuntimeResolution:
-        plugin_ids = tuple(spec.plugin_id for spec in specs)
-        if base_compilation is None:
-            return open_coding_product_capability_resolution(
-                product_runtime, plugin_ids=plugin_ids
-            )
-        return open_coding_product_builtin_resolution(
-            product_runtime,
-            capability_plugin_ids=plugin_ids,
-            external_data_plugin_ids=external_data_plugin_ids,
-        )
-
-    capture: SelectedProductPreparationScope[
-        CodingCapabilityPluginSpec | PublishedPluginPackage
-    ] = SelectedProductPreparationScope(
-        product_runtime=product_runtime,
-        open_runtime=open_runtime,
-        selection_id=lambda item: (
-            item.plugin_id
-            if isinstance(item, CodingCapabilityPluginSpec)
-            else item.manifest.name
-        ),
-        selection_items=lambda runtime: (
-            specs if base_compilation is None else runtime.packages
-        ),
-        maximum_files=lambda: _MAX_FILES,
-        maximum_bytes=lambda: _MAX_BYTES,
-        label="Coding Product Capability",
-    )
-    with capture as (runtime, selected):
-        base = None
-        if base_compilation is None:
-            trust_revisions = {
-                item.source_trust_snapshot.source_trust_policy_revision
-                for item in selected
-                if item.source_trust_snapshot is not None
-            }
-            if len(trust_revisions) != 1:
-                raise ValueError("Coding Product Capability trust policy changed")
-        else:
-            by_id = {item.manifest.name: item for item in selected}
-            base = by_id["coding.base"]
-            if (
-                base != base_compilation.selected_manifest
-                or base_compilation.plan.selected_plugin_ids != ("coding.base",)
-                or base_compilation.plan.context.scope_id
-                != f"session:{session_id.strip()}"
-            ):
-                raise ValueError("Coding Product base selection changed")
-            trust_revisions = {
-                _required_trust(item).source_trust_policy_revision for item in selected
-            }
-            if len(trust_revisions) != 1:
-                raise ValueError("Coding Product trust policy changed")
-        plugin_ids = frozenset(configurations)
-        if base_compilation is None:
-            scope_id = f"session:{session_id.strip()}"
-        else:
-            scope_id = base_compilation.plan.context.scope_id
-            product_policy_revision = base_compilation.plan.context.policy_revision
-        tool_authority = _tool_owner_authority(plugin_ids)
-        seed = _product_plan_seed(
-            runtime,
-            selected,
-            configurations=configurations,
-            scope_id=scope_id,
-            product_policy_revision=product_policy_revision,
-            tool_authority=tool_authority,
-            base_compilation=base_compilation,
-        )
-        request = create_coding_capability_plugin_composition_request(
-            clock=clock,
-            plugin_ids=plugin_ids,
-            product_policy_revision=product_policy_revision,
-            source_trust_policy_revision=next(iter(trust_revisions)),
-        )
-        external_selected = (
-            tuple(by_id[item] for item in external_data_plugin_ids)
-            if base is not None
-            else ()
-        )
-        def project_store_owners(
-            selection: PluginSelection,
-        ) -> tuple[OwnerContributionCandidateEnvelope, ...] | None:
-            if base is None:
-                return None
-            return project_product_owner_candidates(
-                selection,
-                selected_manifests=(base, *external_selected),
-                selection_changed="Coding Product base owner changed Store selection",
-            )
-
-        capability_preparation = _prepare_capability_plugin_plan(
-            request,
-            seed,
-            runtime=runtime,
-            plugin_ids=plugin_ids,
-            tool_authority=tool_authority,
-            state_root=root,
-            clock=clock,
-            resume_parents=resume_parents,
-            project_store_owners=project_store_owners,
-        )
-        capability_preparation.selection_recheck = selected_runtime_recheck(runtime)
-        if base_compilation is None:
-            return capability_preparation
-        assert base is not None
-        product = capability_preparation.product
-        combined_base = replace(
-            base_compilation,
-            plan=capability_preparation.selection.plan,
-            product_composition=product.product_composition,
-            owner_bindings=product.request.contribution_request.owner_bindings,
-            resource_bodies=_resource_bodies(
-                base,
-                product.product_composition,
-                external_selected=external_selected,
-            ),
-            selected_capability_manifests=tuple(
-                by_id[plugin_id] for plugin_id in sorted(plugin_ids)
-            ),
-            selected_external_data_manifests=external_selected,
-        )
-        return CodingBuiltinProductCompositionPreparation(
-            base_compilation=combined_base,
-            capability_preparation=capability_preparation,
-        )
-
-
-def _product_plan_seed(
-    runtime: PluginRuntimeResolution,
-    selected: tuple[PackageProductSelectedPluginManifestV1, ...],
-    *,
-    configurations: Mapping[str, CodingCapabilityPluginConfig],
-    scope_id: str,
-    product_policy_revision: str,
-    tool_authority: OwnerContributionAuthority,
-    base_compilation: CodingBaseProductCompilation | None = None,
-) -> ProductPluginPlanSeed:
-    pairs = tuple(
-        sorted(
-            zip(runtime.packages, runtime.bindings, strict=True),
-            key=lambda item: item[0].manifest.name,
-        )
-    )
-    base_plan = None
-    base_owner_bindings: tuple[ProductContributionOwnerBinding, ...] = ()
-    selected_data_ids: set[str] = set()
-    if base_compilation is not None:
-        base_plan = base_compilation.plan
-        selected_data_ids, external_trust = select_external_resource_owners(
-            selected,
-            trust_classes=EXTERNAL_DATA_TRUST_CLASSES,
-            permits_owner=permits_external_data_owner,
-            base_owner_ids=(
-                admission.owner_id
-                for admission in base_compilation.product_composition.resource_admissions
-                if admission.plugin_id == "coding.base"
-            ),
-            base_trust_class="host-equivalent-local",
-        )
-        base_owner_bindings = _bind_coding_external_resource_owners(
-            base_compilation.owner_bindings, external_trust
-        )
-    by_id = {item.manifest.name: item for item in selected}
-    plugin_ids = tuple(sorted(by_id))
-    plan = build_product_plugin_selection_plan(
-        product_id="coding" if base_plan is None else base_plan.context.product_id,
-        scope_id=scope_id,
-        policy_revision=product_policy_revision,
-        plugin_ids=plugin_ids,
-        instance_refs=tuple(
-            by_id[plugin_id].snapshot.instance_revision_ref for plugin_id in plugin_ids
-        ),
-        source_trust=(_required_trust(by_id[plugin_id]) for plugin_id in plugin_ids),
-        additions=_capability_configuration_entries(
-            (
-                package
-                for package, _ in pairs
-                if base_plan is None
-                or package.manifest.name in configurations
-                or package.manifest.name in selected_data_ids
-            ),
-            configurations,
-        ),
-        allowed_authority_ceiling=("filesystem", "process"),
-        base=base_plan,
-    )
-    return ProductPluginPlanSeed.from_package_bindings(
-        plan,
-        pairs,
-        owner_bindings=(
-            *base_owner_bindings,
-            ProductContributionOwnerBinding(authority=tool_authority),
-        ),
-    )
-
-
-def _required_trust(
-    selected: PackageProductSelectedPluginManifestV1,
-) -> PluginSourceTrustSnapshotV1:
-    trust = selected.source_trust_snapshot
-    if not isinstance(trust, PluginSourceTrustSnapshotV1):
-        raise ValueError("Coding Product Capability trust is missing")
-    return trust
-
-
-__all__ = [
-    "CodingBuiltinProductCompositionPreparation",
-    "CodingBuiltinProductSessionAssembly",
-    "prepare_coding_builtin_product_composition",
-    "prepare_coding_product_capability_plugin_composition",
-]
+prepare_coding_fenced_capabilities: Callable[
+    ..., tuple[CodingBaseProductCompilation | None, CodingCapabilityPluginCompositionPreparation]
+] = partial(
+    _CAPABILITY_WORKSPACE.prepare_store,
+    base_type=CodingBaseProductCompilation,
+    prepare_state_root=prepare_coding_product_approval_state_root,
+    revisions=_SELECTED_REVISIONS,
+    resource_policy=_EXTERNAL_DATA_RESOURCES,
+    missing_trust=_MISSING_SOURCE_TRUST,
+    approval_request=create_coding_capability_plugin_composition_request,
+)

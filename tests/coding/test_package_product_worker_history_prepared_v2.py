@@ -6,31 +6,31 @@ from dataclasses import replace
 from hashlib import sha256
 
 import pytest
-
 from loushang.coding.package.product_worker_history_checkpoint import (
     CodingWorkerHistoryCheckpointV1,
 )
 from loushang.coding.package.product_worker_history_checkpoint_anchor import (
     CodingWorkerCheckpointAnchorV1,
 )
-from loushang.coding.package.product_worker_history_prepared_v2 import (
-    CodingWorkerPreparedProductCutoverV2,
-)
 from loushang.coding.package.product_worker_history_retirement_preview import (
     CodingWorkerRetirementPreviewError,
-)
-from loushang.coding.package.product_worker_history_segments import (
-    CodingWorkerSealedSegmentV1,
-    CodingWorkerSegmentedHistoryV1,
-    CodingWorkerSegmentManifestV1,
 )
 from loushang.coding.package.product_worker_history_stream_snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
     CodingWorkerHistoryStreamSnapshotV1,
 )
-from loushang.coding.package.product_worker_receipt import (
+
+from loushang.harness.worker._segmented_history import (
+    CodingWorkerSealedSegmentV1,
+    CodingWorkerSegmentedHistoryV1,
+    CodingWorkerSegmentManifestV1,
+)
+from loushang.harness.worker.history._prepared import (
+    CodingWorkerPreparedProductCutoverV2,
+)
+from loushang.harness.worker.history._receipts import (
     CodingWorkerReceiptRecordV1,
-    _linux_receipt_line,
+    receipt_line,
 )
 from tests.coding.test_package_product_worker_activation_base_v2 import (
     _history as _activation_history,
@@ -63,7 +63,7 @@ def _sources() -> tuple[
         opt_in_decision_digest="a" * 64,
         receipt=receipt,
     )
-    receipt_raw = _linux_receipt_line(receipt_record)
+    receipt_raw = receipt_line(receipt_record)
     receipt_history = CodingWorkerSegmentedHistoryV1(
         manifest=CodingWorkerSegmentManifestV1(
             stream_id="worker-activation-receipts",
@@ -247,7 +247,7 @@ def test_prepared_cutover_requires_retained_receipt_allow_reference(
     )
     old_history = histories[1]
     assert old_history.manifest is not None
-    raw = _linux_receipt_line(record)
+    raw = receipt_line(record)
     receipt_history = CodingWorkerSegmentedHistoryV1(
         manifest=CodingWorkerSegmentManifestV1(
             stream_id="worker-activation-receipts",

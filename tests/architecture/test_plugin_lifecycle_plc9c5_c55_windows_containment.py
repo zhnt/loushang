@@ -24,7 +24,7 @@ HOSTING_ROOT = SOURCE_ROOT / "hosting"
 WORKER_ROOT = SOURCE_ROOT / "harness" / "worker"
 BRIDGE = WORKER_ROOT / "_native_profile_bridge.py"
 PRODUCT_ACTIVATION = WORKER_ROOT / "product_activation.py"
-CODING_CANARY = SOURCE_ROOT / "coding" / 'hosted/_worker_canary.py'
+CODING_CANARY = Path("tests/harness/worker/coding_canary_support.py")
 WINDOWS_PREPARATION = HOSTING_ROOT / "_windows_launch_preparation.py"
 LEGACY_APPCONTAINER = (
     SOURCE_ROOT / "harness" / "sandbox" / "package_windows_legacy_runtime.py"
@@ -218,9 +218,9 @@ def test_c55c_has_one_friend_bridge_and_one_product_dispatch() -> None:
         and path != LEGACY_APPCONTAINER
         and _PLANNED_PROFILE in _read(path)
     }
-    assert profile_consumers == {BRIDGE, CODING_CANARY}
+    assert profile_consumers == {PRODUCT_ACTIVATION}
     coding = _read(CODING_CANARY)
-    assert "_bind_windows_lpac_contained_product_worker_profile" in coding
+    assert "_bind_product_worker_attempt(" in coding
     assert "loushang.hosting" not in "\n".join(sorted(_imports(CODING_CANARY)))
     assert "_WindowsLpacProvisioner" not in coding
     assert "windows-restricted-direct-import-pe-v1" in production
@@ -265,11 +265,7 @@ def test_c55c_versions_cleanup_and_closes_only_after_native_settlement() -> None
         "_native_cleanup_witness_arguments",
         "_bind_windows_lpac_contained_product_worker_profile",
     ):
-        assert token in (
-            canary
-            if token == "_bind_windows_lpac_contained_product_worker_profile"
-            else attempt_lifecycle
-        )
+        assert token in attempt_lifecycle
     assert 'phase="settled"' in bridge
     assert "worker_native_containment_unsettled" in bridge
     assert "windows-restricted-direct-import-pe-v1" not in canary

@@ -5,6 +5,10 @@ import sys
 from datetime import UTC, datetime
 
 import pytest
+from loushang.coding.resume.activation_attempt import (
+    CodingActivationAttemptV1,
+    CodingResumeRecoveryRequired,
+)
 
 from loushang.ai.types import UserMessage
 from loushang.coding.composition import bootstrap
@@ -12,22 +16,18 @@ from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
-from loushang.coding.resume.activation_attempt import (
-    CodingActivationAttemptV1,
-    CodingResumeRecoveryRequired,
-)
 from loushang.coding.resume.activation_plan import build_session_activation_plan
 from loushang.coding.resume.continuation import CodingResumeContinuationCleanupFailure
-from loushang.coding.resume.permission_confirmation import (
-    CodingResumePermissionConfirmation,
-    coding_resume_permission_request,
-)
 from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval import DenyApprovalResolver, InteractiveApprovalResolver
 from loushang.harness.session.lifecycle import PreparedSessionOperationStateError
 from loushang.harness.transcript.jsonl_file import load_agent_transcript_file
+from tests.coding.resume_permission_support import (
+    CodingResumePermissionConfirmation,
+    coding_resume_permission_request,
+)
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux owned Resume Writer")
 
@@ -226,6 +226,8 @@ def test_selected_resume_epoch_is_native_readonly_and_never_repairs_tail(tmp_pat
 
 @pytest.mark.parametrize("existing_epoch", [False, True])
 def test_formal_epoch_rechecks_original_approval_before_epoch_state_recovery(tmp_path, monkeypatch, existing_epoch):
+    from dataclasses import replace
+
     from loushang.coding.package import product_runtime as product
     from loushang.harness.plugin_management.service import PluginManagementService
 
@@ -238,7 +240,7 @@ def test_formal_epoch_rechecks_original_approval_before_epoch_state_recovery(tmp
         finally:
             startup.close()
     selection = CodingFencedProductApplicationSelection()
-    open_state = product.open_coding_package_product_state
+    opening = product._APPLICATION_OPENING
     recover = PluginManagementService.recover
     recover_calls = []
     snapshots = []
@@ -257,12 +259,20 @@ def test_formal_epoch_rechecks_original_approval_before_epoch_state_recovery(tmp
         existed = state.exists()
         approval.dispose()
         try:
-            return open_state(lifecycle, epoch_runtime, **kwargs)
+            return opening.open_state(lifecycle, epoch_runtime, **kwargs)
         finally:
             snapshots.append((existed, before, state.exists(), snapshot()))
 
     monkeypatch.setattr(PluginManagementService, "recover", observe_recovery)
-    monkeypatch.setattr(product, "open_coding_package_product_state", revoke_before_state)
+    bootstrap = replace(
+        product._FRESH_BOOTSTRAP,
+        open_application=replace(opening, open_state=revoke_before_state).open_application,
+    )
+    monkeypatch.setattr(
+        CodingFencedProductApplicationSelection,
+        "_open_product_workspace",
+        staticmethod(bootstrap.select_session_workspace),
+    )
     try:
         with pytest.raises(PermissionError, match="Root approval subject"):
             selection.prepare_resume_epoch(tmp_path, require_current_admission=approval.require_current_root_subject)
@@ -317,7 +327,7 @@ def test_root_owns_native_resume_preparation_and_delivery(tmp_path, monkeypatch,
 
     async def scenario():
         if mode == "legacy":
-            from loushang.coding.plugin_manager.lifecycle import (
+            from loushang.harness.package_product._coding_package_layout import (
                 resolve_coding_plugin_lifecycle_state_layout,
             )
 
@@ -533,7 +543,8 @@ def test_root_owns_native_resume_preparation_and_delivery(tmp_path, monkeypatch,
                         await root.dispose_session_runtime()
                         assert candidate.session_manager._lifecycle_session._disposed
                 elif mode == "stale":
-                    await root.new_session(cwd=str(tmp_path))
+                    current = await root.new_session(cwd=str(tmp_path))
+                    assert type(candidate.session_manager) is type(current.session_manager)
                     with pytest.raises(PreparedSessionOperationStateError):
                         await prepared.consume()
                     assert root.current_session is not candidate

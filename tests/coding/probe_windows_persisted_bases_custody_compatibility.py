@@ -13,27 +13,29 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
-
 import loushang.coding.package.legacy_windows_receipt as receipt_module
-import loushang.coding.package.product_worker_windows_history_cutover_record as cutover_module
 import loushang.coding.package.product_worker_windows_persisted_bases as code
-import loushang.harness.package_product._worker_windows_attempt as core
-import loushang.harness.resources.packages._private_receipts_windows as receipt_io_module
+import pytest
 from loushang.coding.package.product_backup_types import (
     CodingWorkerBackupReferenceObservationV1,
 )
-from loushang.coding.package.product_worker_windows_history_join import (
-    CodingWindowsWorkerHistorySemanticJoinV1,
-)
-from loushang.coding.package.product_worker_windows_history_preparation import (
-    CodingWindowsWorkerHistoryPreparationV1,
-)
-from loushang.coding.package.product_worker_windows_history_sources import (
-    _coding_windows_worker_desired_history_digest,
-)
 from loushang.coding.package.product_worker_windows_package_references import (
     CodingWindowsWorkerPackageReferenceReviewV1,
+)
+
+import loushang.harness.package_product._coding_windows_worker_history_cutover_record as cutover_module
+import loushang.harness.package_product._coding_windows_worker_persisted_bases as retained_owner
+import loushang.harness.package_product._windows_worker_history as history
+import loushang.harness.package_product._worker_windows_attempt as core
+import loushang.harness.resources.packages._private_receipts_windows as receipt_io_module
+from loushang.harness.package_product._coding_windows_worker_history_join import (
+    CodingWindowsWorkerHistorySemanticJoinV1,
+)
+from loushang.harness.package_product._coding_windows_worker_history_preparation import (
+    CodingWindowsWorkerHistoryPreparationV1,
+)
+from loushang.harness.package_product._windows_worker_references import (
+    windows_worker_desired_history_digest as _coding_windows_worker_desired_history_digest,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
@@ -176,7 +178,7 @@ def observe(spec, monkeypatch):
     if spec.get("corrupt"):
         files[spec["corrupt"]] = b"{}"
     original_lstat = Path.lstat
-    original_cutover_codec = code._persisted_cutover_codec
+    original_cutover_codec = code._PERSISTED_HISTORY.cutover_codec
     original_names = WindowsHistoryNames.require_known
     original_ctor = code.CodingWindowsWorkerPersistedBasesV1.__init__
     classes = [
@@ -248,7 +250,8 @@ def observe(spec, monkeypatch):
             borrow_product_state_root_descriptor=lambda: Scope("root", root),
         ),
     )
-    object.__setattr__(product, "gc_gate", SimpleNamespace(guard=guard))
+    gc_snapshot = object()
+    object.__setattr__(product, "gc_gate", SimpleNamespace(guard=guard, snapshot=lambda: gc_snapshot))
 
     class Acl:
         def __init__(self):
@@ -340,6 +343,14 @@ def observe(spec, monkeypatch):
         event("cutover-validate")
         return original_validate(self, result)
 
+    def reprove_checkpoint(_commands, owner, *, quiescence, gc_snapshot: object, allow_checkpoint_stage):
+        assert owner is product and not allow_checkpoint_stage
+        assert not quiescence.active_runtime_lease_ids
+        assert gc_snapshot is product.gc_gate.snapshot()
+        assert scopes == {"quiescence", "gc"}
+        event("reprove-checkpoint")
+        return object() if spec.get("changed_checkpoint") else seeded.checkpoint
+
     def bind_cutover_codec():
         event("cutover-binding")
         return original_cutover_codec()
@@ -349,7 +360,7 @@ def observe(spec, monkeypatch):
         fake_os = SimpleNamespace(
             name="posix" if spec.get("platform") else "nt", fstat=fstat, path=os.path
         )
-        for module in (code, core):
+        for module in (history, core):
             patch.setattr(module, "os", fake_os)
             if hasattr(module, "WindowsPrivateDirectoryAcl"):
                 patch.setattr(module, "WindowsPrivateDirectoryAcl", Acl)
@@ -399,18 +410,28 @@ def observe(spec, monkeypatch):
             "require_persisted_bases",
             validate,
         )
-        patch.setattr(code, "_persisted_cutover_codec", bind_cutover_codec)
+        persisted_history = replace(
+            code._PERSISTED_HISTORY, cutover_codec=bind_cutover_codec,
+        )
         try:
-            if spec.get("under"):
+            if spec.get("review"):
+                patch.setattr(
+                    history.WindowsProductWorkerHistoryCommands,
+                    "checkpoint_under_guard", reprove_checkpoint,
+                )
+                outcome = persisted_history.review_cutover_candidate(
+                    product, record_type=cutover_module.CodingWindowsWorkerHistoryCutoverRecordV1,
+                )
+            elif spec.get("under"):
                 outcome = (
-                    code._read_coding_windows_worker_persisted_bases_under_gc_guard(
+                    persisted_history.read_under_guard(
                         product, spec.get("root", root), require_cutover=require_cutover
                     )
                 )
             elif require_cutover:
-                outcome = code.read_coding_windows_worker_persisted_cutover(product)
+                outcome = persisted_history.read_cutover(product)
             else:
-                outcome = code.read_coding_windows_worker_persisted_bases(product)
+                outcome = persisted_history.read_bases(product)
         except BaseException as caught:
             error = error_data(caught)
     assert trace.fired == [
@@ -423,6 +444,7 @@ def observe(spec, monkeypatch):
             "missing",
             "corrupt",
             "changed",
+            "changed_checkpoint",
             "root_changed",
             "names_changed",
             "active",
@@ -442,17 +464,22 @@ def observe(spec, monkeypatch):
             error,
             trace,
         )
-        actual = (
-            outcome[1]
-            if require_cutover and not spec.get("under")
-            else outcome[0]
-            if spec.get("under")
-            else outcome
-        )
-        assert (
-            type(actual) is code.CodingWindowsWorkerPersistedBasesV1
-            and actual == seeded
-        )
+        if spec.get("review"):
+            assert outcome == cutover_module.CodingWindowsWorkerHistoryCutoverRecordV1.from_persisted_bases(
+                seeded
+            )
+        else:
+            actual = (
+                outcome[1]
+                if require_cutover and not spec.get("under")
+                else outcome[0]
+                if spec.get("under")
+                else outcome
+            )
+            assert (
+                type(actual) is code.CodingWindowsWorkerPersistedBasesV1
+                and actual == seeded
+            )
     return dict(
         trace=list(trace),
         fired=trace.fired,
@@ -467,10 +494,15 @@ def observe(spec, monkeypatch):
 def source_guard():
     root = Path(__file__).resolve().parents[2]
     for module, relative in (
-        (code, "src/loushang/coding/package/product_worker_windows_persisted_bases.py"),
+        (
+            retained_owner,
+            "src/loushang/harness/package_product/_coding_windows_worker_persisted_bases.py",
+        ),
         (core, "src/loushang/harness/package_product/_worker_windows_attempt.py"),
     ):
         assert Path(module.__file__).resolve() == root / relative
+    assert code.CodingWindowsWorkerPersistedBasesV1 is retained_owner.CodingWindowsWorkerPersistedBasesV1
+    assert code._PERSISTED_HISTORY is retained_owner._PERSISTED_HISTORY
 
 
 _ROWS = json.loads(gzip.decompress(EXPECTED.read_bytes()))
@@ -482,3 +514,16 @@ def test_replay(row, monkeypatch):
     assert json.dumps(observe(row["spec"], monkeypatch), sort_keys=True) == json.dumps(
         row["result"], sort_keys=True
     )
+
+
+@pytest.mark.parametrize("changed_checkpoint", [False, True])
+def test_cutover_review_revalidates_sources_between_pinned_reads(changed_checkpoint, monkeypatch):
+    observed = observe({"review": True, "changed_checkpoint": changed_checkpoint}, monkeypatch)
+    events = [row[0] for row in observed["trace"]]
+    root_events = [event for event in events if event.startswith("root-") and event != "root-path"]
+    assert observed["pending_scopes"] == []
+    assert events.index("gc-enter") < events.index("root-enter") < events.index("root-exit")
+    assert events.index("root-exit") < events.index("reprove-checkpoint") < events.index("gc-exit")
+    assert root_events == ["root-enter", "root-exit"] * (1 if changed_checkpoint else 2)
+    if changed_checkpoint:
+        assert observed["error"]["args"] == ["Windows Worker cutover source changed"]

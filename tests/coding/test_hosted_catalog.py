@@ -21,9 +21,9 @@ from loushang.coding.hosted.catalog import (
     CodingHostedCandidateValidatorV1,
     CodingHostedCatalogError,
     CodingHostedHistoryCandidateBindingV1,
-    CodingHostedResumeCatalogV1,
     CodingHostedScopeV1,
     CodingHostedSessionCatalogV1,
+    _NativeResumeCatalog,
 )
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.transcript.jsonl_file import (
@@ -41,7 +41,7 @@ from loushang.harness.transcript.jsonl_file import (
 def test_hosted_readonly_binding_preserves_selected_branch_and_delivery_fence(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, delivery_fault: str,
 ) -> None:
-    from loushang.coding.hosted.service_adapter import CodingHostedSessionV1
+    from loushang.apphost.integrations.session_control import CodingHostedSessionV1
     from loushang.harness.conversation import ConversationRecord
     from loushang.harness.transcript import AGENT_MESSAGE_KIND
 
@@ -130,9 +130,8 @@ def test_hosted_resume_catalog_transfers_history_and_original_writer_owner(
     async def scenario() -> None:
         scope = _scope(tmp_path)
         scope.session_dir.mkdir(mode=0o700)
-        catalog = CodingHostedSessionCatalogV1((scope,), owned_transcripts=True)
-        routed = CodingHostedResumeCatalogV1(catalog)
-        created = await routed.create_candidate(_intent(scope))
+        catalog = _NativeResumeCatalog((scope,), owned_transcripts=True)
+        created = await catalog.create_candidate(_intent(scope))
         created_claim = await created.claim()
         assert type(created_claim.opaque_binding) is CodingHostedCandidateBindingV1
         manager = created_claim.opaque_binding.take_manager()
@@ -145,13 +144,13 @@ def test_hosted_resume_catalog_transfers_history_and_original_writer_owner(
         await created_claim.close()
         await created.close()
 
-        rows = await routed.list_identities((scope.discovery_scope,), limit=256)
+        rows = await catalog.list_identities((scope.discovery_scope,), limit=256)
 
         async def reject_writable_open(*args, **kwargs):
             raise AssertionError("Hosted Resume opened a Writer during history display")
 
         monkeypatch.setattr(catalog, "_open", reject_writable_open)
-        candidate = await routed.open_candidate(rows[0].reference)
+        candidate = await catalog.open_candidate(rows[0].reference)
         claimed = await candidate.claim()
         opaque = claimed.opaque_binding
         assert type(opaque) is CodingHostedHistoryCandidateBindingV1
@@ -164,14 +163,29 @@ def test_hosted_resume_catalog_transfers_history_and_original_writer_owner(
         ] == [
             "history first"
         ]
+        assert source.writer_factory is catalog._owned_factory
         assert source.writer_factory.owns_persistent_sessions
-        assert issubclass(source.manager_type, SessionManager)
+        assert source.manager_type is catalog._owned_transcript_type
         source.require_current_source()
+
+        previous_display = source.history_binding
+        context = source.writer_factory._discover_owned_context(source.record.path)
+        async with source.writer_factory._owned_source(context) as writer:
+            manager = source.manager_type(lifecycle_session=writer)
+            await manager.append_thinking_level_change("low")
+            with pytest.raises(CodingHostedCatalogError):
+                source.require_current_source()
+            await source.refresh_after_model_change(manager)
+            assert source.history.records == tuple(manager.get_entries())
+            source.require_current_source()
+        with pytest.raises(RuntimeError, match="coding_hosted_session_closed"):
+            _ = previous_display.resume_history
         await claimed.close()
         await candidate.close()
         await source.close()
         with pytest.raises(CodingHostedCatalogError):
             source.require_current_source()
+        await catalog.close()
 
     asyncio.run(scenario())
 
@@ -304,8 +318,8 @@ def test_canonical_hosted_history_previews_changed_environment_without_activatio
         )
         assert model_observation.status == "unknown"
         assert model_observation.invocation_id is None
+        from loushang.apphost.integrations.session_control import CodingHostedSessionV1
         from loushang.appserver.protocol import AppErrorCodeV1, AppServiceError
-        from loushang.coding.hosted.service_adapter import CodingHostedSessionV1
 
         async def reject_writable_open(*args, **kwargs):
             raise AssertionError("historical display acquired writable candidate")

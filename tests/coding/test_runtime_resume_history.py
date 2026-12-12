@@ -12,11 +12,11 @@ from loushang.coding.composition.plan import (
     CODING_CAPABILITY_PROFILE_METADATA_KEY,
 )
 from loushang.coding.composition.provenance import CODING_COMPOSITION_HEADER_KEY
-from loushang.coding.runtime import agent_session_runtime as runtime_module
 from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
 from loushang.coding.session.continuity import bind_coding_continuity
 from loushang.harness.continuity import ContinuityQuery
 from loushang.harness.conversation import ConversationHeader, ConversationRecord
+from loushang.harness.session.agent_product_runtime import _CodingRuntimeResumeHistory
 from loushang.harness.transcript import (
     AGENT_MESSAGE_KIND,
     write_agent_transcript_export,
@@ -95,8 +95,8 @@ def test_embedded_history_preserves_selected_path_without_writer_or_cwd_repair(t
 @pytest.mark.parametrize("read_mode", ["snapshot", "recent_page"])
 def test_embedded_history_rejects_changed_source_at_delivery(tmp_path, monkeypatch, read_mode):
     owner, path, header, records = _fixture(tmp_path)
-    reader_name = "read_coding_resume_snapshot" if read_mode == "snapshot" else "read_coding_resume_recent_page"
-    original = getattr(runtime_module, reader_name)
+    reader_name = "_read_resume_snapshot" if read_mode == "snapshot" else "_read_resume_recent_page"
+    original = getattr(_CodingRuntimeResumeHistory, reader_name)
     preview = owner.preview_resume_history if read_mode == "snapshot" else owner.preview_resume_recent_page
 
     def changed(*args, **kwargs):
@@ -104,7 +104,7 @@ def test_embedded_history_rejects_changed_source_at_delivery(tmp_path, monkeypat
         write_agent_transcript_export(path, header, records[:-1])
         return result
 
-    monkeypatch.setattr(runtime_module, reader_name, changed)
+    monkeypatch.setattr(_CodingRuntimeResumeHistory, reader_name, staticmethod(changed))
 
     async def scenario():
         try:
@@ -122,7 +122,7 @@ def test_real_embedded_continuity_preview_uses_runtime_history_owner(tmp_path, m
     before = path.read_bytes()
     owner.refresh_session_index()
     composition = bind_coding_continuity(owner)
-    original = runtime_module.read_coding_resume_snapshot
+    original = _CodingRuntimeResumeHistory._read_resume_snapshot
     calls = 0
 
     def observe(*args, **kwargs):
@@ -130,7 +130,7 @@ def test_real_embedded_continuity_preview_uses_runtime_history_owner(tmp_path, m
         calls += 1
         return original(*args, **kwargs)
 
-    monkeypatch.setattr(runtime_module, "read_coding_resume_snapshot", observe)
+    monkeypatch.setattr(_CodingRuntimeResumeHistory, "_read_resume_snapshot", staticmethod(observe))
 
     async def scenario():
         try:
@@ -156,8 +156,8 @@ def test_embedded_history_root_retains_cancelled_waiter_and_fences_delivery(tmp_
     entered = threading.Event()
     release = threading.Event()
     finished = threading.Event()
-    reader_name = "read_coding_resume_snapshot" if read_mode == "snapshot" else "read_coding_resume_recent_page"
-    original = getattr(runtime_module, reader_name)
+    reader_name = "_read_resume_snapshot" if read_mode == "snapshot" else "_read_resume_recent_page"
+    original = getattr(_CodingRuntimeResumeHistory, reader_name)
     preview = owner.preview_resume_history if read_mode == "snapshot" else owner.preview_resume_recent_page
     calls = 0
 
@@ -172,7 +172,7 @@ def test_embedded_history_root_retains_cancelled_waiter_and_fences_delivery(tmp_
         finally:
             finished.set()
 
-    monkeypatch.setattr(runtime_module, reader_name, blocked)
+    monkeypatch.setattr(_CodingRuntimeResumeHistory, reader_name, staticmethod(blocked))
 
     async def scenario():
         first = asyncio.create_task(preview(path))
@@ -295,7 +295,7 @@ def test_root_recent_page_handles_history_above_snapshot_budget(tmp_path, monkey
     owner.refresh_session_index()
     composition = bind_coding_continuity(owner)
     before_names = {item.name for item in tmp_path.iterdir()}
-    original_reader = runtime_module.read_coding_resume_recent_page
+    original_reader = _CodingRuntimeResumeHistory._read_resume_recent_page
     reads = []
 
     def observed(*args, **kwargs):
@@ -303,7 +303,7 @@ def test_root_recent_page_handles_history_above_snapshot_budget(tmp_path, monkey
         reads.append(args[0])
         return original_reader(*args, **kwargs)
 
-    monkeypatch.setattr(runtime_module, "read_coding_resume_recent_page", observed)
+    monkeypatch.setattr(_CodingRuntimeResumeHistory, "_read_resume_recent_page", staticmethod(observed))
 
     async def scenario():
         try:

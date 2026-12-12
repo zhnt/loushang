@@ -31,7 +31,7 @@ def test_server_start_is_scriptable(monkeypatch):
     calls = []
     monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
     monkeypatch.setattr(sys.stdout, "isatty", lambda: False)
-    monkeypatch.setattr(lmux_command, "execute", lambda args, **kw: calls.append(args) or 0)
+    monkeypatch.setattr(lmux_command.ManagedMuxCommand, "run_command", lambda args, **kw: calls.append(args) or 0)
     assert lmux.main(["server", "start"]) == 0
     assert calls[0].action == "server" and not hasattr(calls[0], "workspace")
 
@@ -40,7 +40,7 @@ def test_server_start_is_scriptable(monkeypatch):
 def test_invalid_trace_duration_rejects_before_defaults(monkeypatch, duration):
     from loushang.coding.cli import lmux_command
 
-    monkeypatch.setattr(lmux_command, "execute", lambda *a, **kw: pytest.fail("invalid trace executed"))
+    monkeypatch.setattr(lmux_command.ManagedMuxCommand, "run_command", lambda *a, **kw: pytest.fail("invalid trace executed"))
     with pytest.raises(SystemExit) as caught:
         CLI_MAIN(["server", "start", "--trace-for", duration])
     assert caught.value.code == 2
@@ -159,14 +159,16 @@ def test_real_empty_service_start_reuse_then_new(managed_cli, tmp_path, monkeypa
 
 
 def test_coordinator_construction_failure_closes_original_admission(managed_cli, tmp_path, monkeypatch, capsys):
-    module, commands = managed_cli
+    from loushang.apphost.integrations import _managed_mux_command
+
+    _, commands = managed_cli
     retained = []
 
     def fail(journal, *args, **kwargs):
         retained.extend((commands[-1].namespace, commands[-1].service))
         raise RuntimeError("injected coordinator construction failure")
 
-    monkeypatch.setattr(module, "ManagedServiceCoordinatorV1", fail)
+    monkeypatch.setattr(_managed_mux_command, "ManagedServiceCoordinatorV1", fail)
     assert lmux.main(["server", "start"]) == 1
     assert capsys.readouterr().err == "lmux_unavailable\n"
     assert commands[-1].native_closed and commands[-1].starter is None

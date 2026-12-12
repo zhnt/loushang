@@ -19,7 +19,7 @@ from dataclasses import dataclass, field, replace
 from hashlib import sha256
 from pathlib import Path
 from threading import Lock
-from typing import ClassVar, Never, Protocol, cast
+from typing import ClassVar, Literal, Never, Protocol, cast
 
 from packaging.markers import default_environment
 from packaging.tags import sys_tags
@@ -56,12 +56,15 @@ from loushang.harness.package_product.product_worker_wheel_admission import (
 )
 from loushang.harness.plugin_authoring.resource_item import (
     ResourceItemDeclarationPayload,
+    data_wheel_required_files,
+    read_data_wheel_resource_declaration,
 )
 from loushang.harness.plugin_management.assembly import (
     PluginDesiredStateBindings,
     bind_plugin_desired_state,
 )
 from loushang.harness.plugin_management.ledger import PluginDesiredStateLedger
+from loushang.harness.plugin_management.operations import PluginManagementCommandV1
 from loushang.harness.plugin_management.package_gc_binding import (
     PluginPackageGcBindingJournal,
 )
@@ -79,7 +82,9 @@ from loushang.harness.plugin_management.package_product import (
     PluginManagementCommandSubmitPort,
     PluginManagementPackageDesiredStateAdapter,
 )
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
+from loushang.harness.plugin_management.records import (
+    PluginInstallationKeyV1,
+)
 from loushang.harness.plugin_management.service import PluginManagementService
 from loushang.harness.resources.packages.plugin_lifecycle.acquisition import (
     PackageAcquisitionBudgetV1,
@@ -209,7 +214,11 @@ from loushang.harness.resources.packages.product_lifecycle import (
     PackageProductTransactionRoute,
 )
 from loushang.harness.resources.packages.product_local_wheel_policy import (
+    EXTERNAL_DATA_TRUST_CLASSES,
+    LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS,
+    LOCAL_DATA_WHEEL_TRUST_CLASS,
     PackageProductLocalWheelPolicy,
+    has_worker_candidate_binding,
 )
 from loushang.harness.resources.packages.product_pinned_adoption_binding import (
     PackageProductPinnedAdoptionBindingJournal,
@@ -249,6 +258,7 @@ from loushang.harness.resources.plugins.manifest import (
 )
 from loushang.harness.resources.plugins.selection import PluginSourceTrustSnapshotV1
 from loushang.harness.resources.theme_document import parse_theme_document_v1
+from loushang.harness.sdk_surface import _restore_identity
 
 
 @dataclass(frozen=True, slots=True)
@@ -317,9 +327,7 @@ class PackageProductSelectedPluginManifestV1:
                 raise ValueError("Selected Plugin declaration changed root bytes")
             if PluginDeclarationDocumentCodec.decode_bytes(body) != document:
                 raise ValueError("Selected Plugin declaration changed captured bytes")
-            if not _declarations_match_reservations(
-                parsed.name, reservations_by_path[path], document
-            ):
+            if not document.matches_reservations(parsed.name, reservations_by_path[path]):
                 raise ValueError("Selected Plugin declaration changed reservation")
         return parsed
 
@@ -328,7 +336,11 @@ class PackageProductSelectedPluginManifestV1:
     ) -> tuple[tuple[PluginContributionReservation, PluginDeclaration], ...]:
         """Return exact path-free reservation/declaration pairs from captured bytes."""
 
-        manifest = self.verified_manifest()
+        return self._data_only_declaration_pairs(self.verified_manifest())
+
+    def _data_only_declaration_pairs(
+        self, manifest: InertPluginFileManifest
+    ) -> tuple[tuple[PluginContributionReservation, PluginDeclaration], ...]:
         root = manifest.root_relative_path.as_posix()
         prefix = "" if root == "." else f"{root}/"
         documents = dict(self.declaration_documents)
@@ -349,32 +361,6 @@ class PackageProductSelectedPluginManifestV1:
         return tuple(pairs)
 
 
-def _declarations_match_reservations(
-    plugin_id: str,
-    reservations: list[PluginContributionReservation],
-    document: PluginDeclarationDocument,
-) -> bool:
-    expected = {item.contribution_id: item for item in reservations}
-    actual = {item.contribution_id: item for item in document.declarations}
-    return set(expected) == set(actual) and all(
-        declaration.plugin_id == plugin_id
-        and declaration.kind == reservation.kind
-        and declaration.owner == reservation.owner
-        and declaration.reservation_fingerprint == reservation.fingerprint
-        and declaration.source_descriptor_fingerprint
-        == reservation.source_descriptor_fingerprint
-        and declaration.source_kind == "document"
-        and (
-            declaration.contribution_execution_model is None
-            or declaration.contribution_execution_model
-            == reservation.contribution_execution_model
-        )
-        and declaration.worker_configuration == reservation.worker_configuration
-        for contribution_id, reservation in expected.items()
-        for declaration in (actual[contribution_id],)
-    )
-
-
 def _admit_external_data_only_candidate(
     policy: PackageProductLocalWheelPolicy,
     request: PackageProductTransactionRoute,
@@ -384,15 +370,7 @@ def _admit_external_data_only_candidate(
 
     source = request.ingress.source_locator
     bindings = tuple(item for item in policy.bindings if item.source_identity == source)
-    legacy_kinds = {
-        "legacy-local-reacquired": "skill",
-        "legacy-local-reacquired-prompt": "prompt",
-        "legacy-local-reacquired-theme": "theme",
-    }
-    if len(bindings) != 1 or bindings[0].source_trust_class not in {
-        "local-data-only",
-        *legacy_kinds,
-    }:
+    if len(bindings) != 1 or bindings[0].source_trust_class not in EXTERNAL_DATA_TRUST_CLASSES:
         return
     binding = bindings[0]
 
@@ -405,7 +383,8 @@ def _admit_external_data_only_candidate(
         reject()
     wheel = closure.candidates[0]
     tree = wheel.transfer_manifest
-    legacy = binding.source_trust_class in legacy_kinds
+    legacy_kind = LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS.get(binding.source_trust_class or "")
+    legacy = legacy_kind is not None
     root = (
         binding.plugin_manifest_path.removesuffix("/plugin.json")
         if legacy
@@ -414,16 +393,7 @@ def _admit_external_data_only_candidate(
     distribution = root.replace("_", "-") if legacy else binding.plugin_id
     if legacy and not re.fullmatch(r"loushang_legacy_[0-9a-f]{24}", root):
         reject()
-    dist_info = f"{root}-{tree.version}.dist-info"
-    metadata_paths = {
-        f"{dist_info}/WHEEL",
-        f"{dist_info}/METADATA",
-        f"{dist_info}/RECORD",
-    }
-    fixed_paths = {
-        f"{root}/plugin.json",
-        f"{root}/declarations/resources.json",
-    }
+    fixed_paths = data_wheel_required_files(root, tree.version)
     if (
         tree.node_id != "root"
         or tree.distribution != distribution
@@ -456,7 +426,7 @@ def _admit_external_data_only_candidate(
                 and path.endswith(".json")
             )
         )
-        if path not in metadata_paths | fixed_paths and not resource_path:
+        if path not in fixed_paths and not resource_path:
             reject()
         if entry.byte_count > 1024 * 1024:
             reject()
@@ -468,78 +438,20 @@ def _admit_external_data_only_candidate(
         ):
             reject()
         files[path] = body
-    if not fixed_paths | metadata_paths <= files.keys():
+    if not fixed_paths <= files.keys():
         reject()
     try:
-        manifest = PluginManifestParser().parse_file_set(
-            files, manifest_logical_path=f"{root}/plugin.json"
+        _, document = read_data_wheel_resource_declaration(
+            files, root=root, plugin_id=binding.plugin_id, version=tree.version,
+            reject=reject,
         )
-        if (
-            manifest.name != binding.plugin_id
-            or manifest.version != tree.version
-            or len(manifest.contribution_index.items) != 1
-        ):
-            reject()
-        reservation = manifest.contribution_index.items[0]
-        if (
-            reservation.kind != "resource_item"
-            or reservation.contribution_execution_model != "data_only"
-            or reservation.declaration_source.kind != "document"
-            or reservation.declaration_source.relative_path.as_posix()
-            != "declarations/resources.json"
-            or reservation.requested_authorities
-            or reservation.configuration
-            or reservation.worker_configuration is not None
-        ):
-            reject()
-        document = PluginDeclarationDocumentCodec.decode_bytes(
-            files[f"{root}/declarations/resources.json"]
-        )
-        if not _declarations_match_reservations(
-            binding.plugin_id, [reservation], document
-        ):
-            reject()
         declaration = document.declarations[0]
         payload = ResourceItemDeclarationPayload.from_dict(dict(declaration.payload))
-        if legacy and payload.resource_kind != legacy_kinds.get(
-            binding.source_trust_class or ""
-        ):
+        if legacy and payload.resource_kind != legacy_kind:
             reject()
-        if payload.owner_namespace != f"resources.{payload.resource_kind}":
-            reject()
-        if payload.resource_kind == "skill":
-            expected_body = f"{root}/{payload.locator}/SKILL.md"
-            admissible = (
-                payload.locator_kind == "directory"
-                and payload.schema_id == "loushang.resource.skill"
-                and payload.media_type == "text/markdown"
-            )
-        elif payload.resource_kind == "prompt":
-            expected_body = f"{root}/{payload.locator}"
-            admissible = (
-                payload.locator_kind == "file"
-                and payload.schema_id == "loushang.resource.prompt"
-                and payload.media_type == "text/markdown"
-                and payload.locator.startswith("prompts/")
-                and len(payload.locator.split("/")) == 2
-                and payload.locator.endswith(".md")
-            )
-        elif payload.resource_kind == "theme":
-            expected_body = f"{root}/{payload.locator}"
-            admissible = (
-                payload.locator_kind == "file"
-                and payload.schema_id == "loushang.resource.theme"
-                and payload.media_type == "application/json"
-                and payload.locator.startswith("themes/")
-                and len(payload.locator.split("/")) == 2
-                and payload.locator.endswith(".json")
-            )
-        else:
-            reject()
-        if not admissible or set(files) - fixed_paths - metadata_paths != {
-            expected_body
-        }:
-            reject()
+        expected_body = payload.require_data_wheel_body(
+            root, files.keys() - fixed_paths, reject=reject,
+        )
         if payload.resource_kind == "theme":
             parse_theme_document_v1(files[expected_body])
     except (
@@ -643,12 +555,7 @@ class _LocalWheelSelectedManifestReader:
                 and any(
                     binding.plugin_id == item.installation_key.plugin_id
                     and binding.source_trust_class
-                    in {
-                        "local-data-only",
-                        "legacy-local-reacquired",
-                        "legacy-local-reacquired-prompt",
-                        "legacy-local-reacquired-theme",
-                    }
+                    in EXTERNAL_DATA_TRUST_CLASSES
                     and binding.source_identity
                     == item.selection.package_revision.package_source_identity
                     and binding.artifact_digest
@@ -696,6 +603,36 @@ class _LocalWheelSelectedManifestReader:
         max_files: int,
         max_total_bytes: int,
     ) -> PackageProductSelectedPluginManifestV1:
+        return self._capture_selected_manifest(
+            installation_key, max_files=max_files, max_total_bytes=max_total_bytes,
+        )
+
+    def capture_pinned_manifest(
+        self,
+        selected: PackageProductSelectedPluginManifestV1,
+        *,
+        max_files: int,
+        max_total_bytes: int,
+    ) -> PackageProductSelectedPluginManifestV1:
+        if self.read_only:
+            raise PermissionError(
+                "Read-only Product manifest reader has no live recheck"
+            )
+        if not isinstance(selected, PackageProductSelectedPluginManifestV1):
+            raise TypeError("Product selected Plugin manifest is required")
+        return self._capture_selected_manifest(
+            selected.snapshot.installation_key, max_files=max_files,
+            max_total_bytes=max_total_bytes, pinned=selected.snapshot,
+        )
+
+    def _capture_selected_manifest(
+        self,
+        installation_key: PluginInstallationKeyV1,
+        *,
+        max_files: int,
+        max_total_bytes: int,
+        pinned: PackageProductSelectedRootSnapshotV1 | None = None,
+    ) -> PackageProductSelectedPluginManifestV1:
         if (
             not isinstance(installation_key, PluginInstallationKeyV1)
             or installation_key.product_id != self.policy.product_id
@@ -705,19 +642,18 @@ class _LocalWheelSelectedManifestReader:
                 "Product Plugin manifest scope changed",
                 code="package_product_root_scope_changed",
             )
-        snapshot = (
-            self.root_reader.capture_selected_root_read_only(
-                installation_key,
-                max_files=max_files,
-                max_total_bytes=max_total_bytes,
+        if pinned is not None:
+            snapshot = self.root_reader.capture_pinned_root(
+                pinned, max_files=max_files, max_total_bytes=max_total_bytes,
             )
-            if self.read_only
-            else self.root_reader.capture_selected_root(
-                installation_key,
-                max_files=max_files,
-                max_total_bytes=max_total_bytes,
+        elif self.read_only:
+            snapshot = self.root_reader.capture_selected_root_read_only(
+                installation_key, max_files=max_files, max_total_bytes=max_total_bytes,
             )
-        )
+        else:
+            snapshot = self.root_reader.capture_selected_root(
+                installation_key, max_files=max_files, max_total_bytes=max_total_bytes,
+            )
         matches = tuple(
             binding
             for binding in self.policy.bindings
@@ -769,9 +705,7 @@ class _LocalWheelSelectedManifestReader:
                     "Selected Plugin declaration document is invalid",
                     code="package_product_declaration_invalid",
                 ) from exc
-            if not _declarations_match_reservations(
-                manifest.name, reservations, document
-            ):
+            if not document.matches_reservations(manifest.name, reservations):
                 raise PackageProductRuntimeReadError(
                     "Selected Plugin declaration changed its manifest reservation",
                     code="package_product_declaration_mismatch",
@@ -1316,7 +1250,7 @@ def _compose_local_wheel_product(
             if binding.source_identity == request.ingress.source_locator
         )
         return len(bindings) == 1 and bindings[0].source_trust_class in {
-            "local-data-only",
+            LOCAL_DATA_WHEEL_TRUST_CLASS,
             "local-worker-candidate",
         }
 
@@ -1764,8 +1698,87 @@ class PosixLocalWheelProductSessionOwner:
         return metadata.st_dev, metadata.st_ino
 
 
+class _NativeProductRuntimeFactory:
+    """Issue or release one native Session lease under its original lock."""
+
+    __slots__ = ()
+    expected_session_id: str
+    expected_cwd: Path
+    policy: PackageProductLocalWheelPolicy
+    runtime_lease: PackageProductRuntimeLease | PackageWindowsProductRuntimeLease
+    epoch_runtime: (
+        PackageProductPosixFencedRuntimeOwner | PackageProductWindowsFencedRuntimeOwner | None
+    )
+    _create_lock: Lock
+    _create_started: bool
+    _binding_issued: bool
+    _workspace_label: ClassVar[str] = "Package Product Session"
+
+    def _workspace_matches(self) -> bool:
+        raise NotImplementedError
+
+    def _require_current_workspace(self, changed: str) -> None:
+        if not self._workspace_matches():
+            raise ValueError(changed)
+        if self.epoch_runtime is not None:
+            self.epoch_runtime.assert_current()
+
+    def _check_binding_request(self, request: PackageProductRuntimeRequestV1) -> None:
+        if not isinstance(request, PackageProductRuntimeRequestV1):
+            raise TypeError("Package Product runtime request is required")
+        if (
+            request.product_id != self.policy.product_id
+            or request.session_id != self.expected_session_id
+            or request.cwd != str(self.expected_cwd)
+        ):
+            raise ValueError("Package Product Session or workspace identity changed")
+        self._require_current_workspace("Package Product Session or workspace identity changed")
+
+    def _begin_binding(self) -> None:
+        if self._create_started:
+            raise ValueError("Package Product runtime factory already used")
+        object.__setattr__(self, "_create_started", True)
+
+    def _finish_binding(
+        self,
+        binding: PackageProductRuntimeBindingV1,
+        request: PackageProductRuntimeRequestV1,
+        *,
+        admission: PackageEpochRuntimeAdmissionRequestV1 | None = None,
+    ) -> PackageProductRuntimeBindingV1:
+        self._require_current_workspace("Package Product workspace changed during composition")
+        if admission is None:
+            admission = self.runtime_lease.admission_request
+        bound = replace(
+            binding,
+            session_id=request.session_id,
+            product_runtime_id=admission.runtime_id,
+            on_dispose=self.runtime_lease.release,
+        )
+        object.__setattr__(self, "_binding_issued", True)
+        return bound
+
+    def dispose_unbound_runtime(self) -> None:
+        """Release the lease if Session bootstrap rejects before binding exists."""
+        with self._create_lock:
+            if self._binding_issued:
+                return
+            object.__setattr__(self, "_create_started", True)
+            self.runtime_lease.release()
+
+    def assert_workspace_current(self) -> None:
+        """Recheck the workspace identity captured for this Product Session."""
+        self._require_current_workspace(f"{self._workspace_label} workspace identity changed")
+
+    def admit_session_workspace(self, session_id: str, *, changed: str) -> Path:
+        if self.expected_session_id != session_id:
+            raise ValueError(changed)
+        self.assert_workspace_current()
+        return self.expected_cwd
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
-class PosixLocalWheelProductRuntimeFactory:
+class PosixLocalWheelProductRuntimeFactory(_NativeProductRuntimeFactory):
     """Bind one Session to Product-supplied owners of a fenced local Store."""
 
     expected_session_id: str
@@ -1834,17 +1847,7 @@ class PosixLocalWheelProductRuntimeFactory:
     def create(
         self, request: PackageProductRuntimeRequestV1
     ) -> PackageProductRuntimeBindingV1:
-        if not isinstance(request, PackageProductRuntimeRequestV1):
-            raise TypeError("Package Product runtime request is required")
-        if (
-            request.product_id != self.policy.product_id
-            or request.session_id != self.expected_session_id
-            or request.cwd != str(self.expected_cwd)
-            or self._current_cwd_identity() != self._cwd_identity
-        ):
-            raise ValueError("Package Product Session or workspace identity changed")
-        if self.epoch_runtime is not None:
-            self.epoch_runtime.assert_current()
+        self._check_binding_request(request)
         cutover = self.cutover_result
         fence = cutover.fence
         switch = cutover.switch_receipt
@@ -1871,9 +1874,7 @@ class PosixLocalWheelProductRuntimeFactory:
         ):
             raise ValueError("Package Product POSIX cutover evidence changed")
         with self._create_lock:
-            if self._create_started:
-                raise ValueError("Package Product runtime factory already used")
-            object.__setattr__(self, "_create_started", True)
+            self._begin_binding()
             binding = compose_posix_local_wheel_product(
                 state_root=self.state_root,
                 plugin_store_root=self.plugin_store_root,
@@ -1894,27 +1895,9 @@ class PosixLocalWheelProductRuntimeFactory:
                 desired_policy_revision=self.desired_policy_revision,
                 recovery_identity=self.recovery_identity,
             )
-            if self._current_cwd_identity() != self._cwd_identity:
-                raise ValueError("Package Product workspace changed during composition")
-            if self.epoch_runtime is not None:
-                self.epoch_runtime.assert_current()
-            bound = replace(
-                binding,
-                session_id=request.session_id,
-                product_runtime_id=admission_request.runtime_id,
-                on_dispose=self.runtime_lease.release,
+            return self._finish_binding(
+                binding, request, admission=admission_request
             )
-            object.__setattr__(self, "_binding_issued", True)
-            return bound
-
-    def dispose_unbound_runtime(self) -> None:
-        """Release the lease if Session bootstrap rejects before binding exists."""
-
-        with self._create_lock:
-            if self._binding_issued:
-                return
-            object.__setattr__(self, "_create_started", True)
-            self.runtime_lease.release()
 
     def _current_cwd_identity(self) -> tuple[int, int] | None:
         try:
@@ -1925,13 +1908,8 @@ class PosixLocalWheelProductRuntimeFactory:
             return None
         return metadata.st_dev, metadata.st_ino
 
-    def assert_workspace_current(self) -> None:
-        """Recheck the workspace identity captured for this Product Session."""
-
-        if self._current_cwd_identity() != self._cwd_identity:
-            raise ValueError("Package Product Session workspace identity changed")
-        if self.epoch_runtime is not None:
-            self.epoch_runtime.assert_current()
+    def _workspace_matches(self) -> bool:
+        return self._current_cwd_identity() == self._cwd_identity
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1996,14 +1974,10 @@ class WindowsLocalWheelProductSessionOwner:
     def assert_private_data_read_authority_current(self) -> None:
         """Recheck the selected Windows Product without preparing absent roots."""
 
-        self.epoch_runtime.assert_current()
-        if _windows_workspace_identities(self.workspace) != self._workspace_identities:
-            raise ValueError("Windows Package Product workspace changed")
-        inspect_windows_product_private_directory_identity(
-            self.epoch_runtime.control_root / "product-state"
+        assert_windows_private_data_read_authority(
+            self.epoch_runtime, self.workspace, self._workspace_identities,
+            state_root=self.epoch_runtime.control_root / "product-state",
         )
-        self.epoch_runtime.selected_store_root()
-        self.epoch_runtime.assert_current()
 
     def assert_session_runtime_current(
         self, runtime: PackageProductRuntimeBindingV1
@@ -2078,6 +2052,43 @@ class WindowsLocalWheelProductSessionOwner:
         return _settled_install_command_id(self, operation_id=operation_id, plugin_id=plugin_id)
 
 
+@contextmanager
+def hold_offline_product_gc_guard(
+    product: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner,
+    *,
+    active_error: Callable[[], Exception],
+    require_write: bool,
+) -> Iterator[None]:
+    """Hold runtime quiescence and the GC guard in their original lock order."""
+    registry = product.epoch_runtime.registry
+    with registry.exclusive_runtime_quiescence(store_id=registry.store_id) as quiescence:
+        if quiescence.active_runtime_lease_ids:
+            raise active_error()
+        product.assert_root_gc_authority_current()
+        with product.gc_gate.guard(require_write=require_write):
+            yield
+        product.assert_root_gc_authority_current()
+
+
+def local_wheel_product_desired_command(
+    product: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner,
+    *,
+    action: Literal["enable", "disable", "remove"],
+    operation_id: str,
+    expected_inventory_revision: int,
+    installation_key: PluginInstallationKeyV1,
+) -> PluginManagementCommandV1:
+    """Bind a state-only command to the existing Product management authority."""
+    return PluginManagementCommandV1.for_desired_action(
+        action,
+        operation_id=operation_id,
+        expected_inventory_revision=expected_inventory_revision,
+        installation_key=installation_key,
+        actor_id=product.actor_id,
+        policy_revision=product.desired_policy_revision,
+    )
+
+
 def _settled_install_command_id(
     product: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner,
     *,
@@ -2133,7 +2144,7 @@ def _settled_install_command_id(
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class WindowsLocalWheelProductRuntimeFactory:
+class WindowsLocalWheelProductRuntimeFactory(_NativeProductRuntimeFactory):
     """Transfer one Windows runtime lease to one Product Session binding."""
 
     expected_session_id: str
@@ -2155,6 +2166,7 @@ class WindowsLocalWheelProductRuntimeFactory:
     _create_lock: Lock = field(default_factory=Lock, init=False, repr=False)
     _create_started: bool = field(default=False, init=False, repr=False)
     _binding_issued: bool = field(default=False, init=False, repr=False)
+    _workspace_label = "Windows Package Product Session"
 
     def __post_init__(self) -> None:
         if (
@@ -2169,36 +2181,18 @@ class WindowsLocalWheelProductRuntimeFactory:
             raise ValueError("Windows Package Product Session factory is invalid")
         self.epoch_runtime.assert_current()
 
-    def assert_workspace_current(self) -> None:
-        """Recheck the Windows directory chain captured for this Session."""
-
-        if (
+    def _workspace_matches(self) -> bool:
+        return (
             _windows_workspace_identities(self.expected_cwd)
-            != self.expected_workspace_identities
-        ):
-            raise ValueError(
-                "Windows Package Product Session workspace identity changed"
-            )
-        self.epoch_runtime.assert_current()
+            == self.expected_workspace_identities
+        )
 
     def create(
         self, request: PackageProductRuntimeRequestV1
     ) -> PackageProductRuntimeBindingV1:
-        if not isinstance(request, PackageProductRuntimeRequestV1):
-            raise TypeError("Package Product runtime request is required")
-        if (
-            request.product_id != self.policy.product_id
-            or request.session_id != self.expected_session_id
-            or request.cwd != str(self.expected_cwd)
-            or _windows_workspace_identities(self.expected_cwd)
-            != self.expected_workspace_identities
-        ):
-            raise ValueError("Package Product Session or workspace identity changed")
-        self.epoch_runtime.assert_current()
+        self._check_binding_request(request)
         with self._create_lock:
-            if self._create_started:
-                raise ValueError("Package Product runtime factory already used")
-            object.__setattr__(self, "_create_started", True)
+            self._begin_binding()
             host = self.host_inputs
             binding = compose_windows_local_wheel_product(
                 epoch_runtime=self.epoch_runtime,
@@ -2218,27 +2212,24 @@ class WindowsLocalWheelProductRuntimeFactory:
                 desired_policy_revision=self.desired_policy_revision,
                 recovery_identity=self.recovery_identity,
             )
-            if (
-                _windows_workspace_identities(self.expected_cwd)
-                != self.expected_workspace_identities
-            ):
-                raise ValueError("Package Product workspace changed during composition")
-            self.epoch_runtime.assert_current()
-            bound = replace(
-                binding,
-                session_id=request.session_id,
-                product_runtime_id=self.runtime_lease.admission_request.runtime_id,
-                on_dispose=self.runtime_lease.release,
-            )
-            object.__setattr__(self, "_binding_issued", True)
-            return bound
+            return self._finish_binding(binding, request)
 
-    def dispose_unbound_runtime(self) -> None:
-        with self._create_lock:
-            if self._binding_issued:
-                return
-            object.__setattr__(self, "_create_started", True)
-            self.runtime_lease.release()
+
+def assert_windows_private_data_read_authority(
+    epoch: PackageProductWindowsFencedRuntimeOwner,
+    workspace: Path,
+    workspace_identities: tuple[tuple[int, int], ...],
+    *,
+    state_root: Path,
+    state_identity: tuple[int, int] | None = None,
+) -> None:
+    epoch.observe_current_epoch_fence()
+    if _windows_workspace_identities(workspace) != workspace_identities:
+        raise ValueError("Windows Package Product workspace changed")
+    observed = inspect_windows_product_private_directory_identity(state_root)
+    if state_identity is not None and observed != state_identity:
+        raise ValueError("Windows Package Product state changed")
+    epoch.observe_current_epoch_fence()
 
 
 def _windows_workspace_identities(path: Path) -> tuple[tuple[int, int], ...]:
@@ -2333,10 +2324,7 @@ def _repair_ordinary_posix_runtime_leases(
                 )
         finally:
             os.close(root_fd)
-        if any(
-            binding.source_trust_class == "local-worker-candidate"
-            for binding in product.policy.bindings
-        ):
+        if has_worker_candidate_binding(product.policy):
             raise RuntimeError(
                 f"{error_prefix} Worker recovery requires explicit review"
             )
@@ -2393,10 +2381,7 @@ def _repair_ordinary_windows_runtime_leases(
                             f"{error_prefix} Worker recovery requires explicit review"
                         )
                     product.assert_root_gc_authority_current()
-                    if any(
-                        binding.source_trust_class == "local-worker-candidate"
-                        for binding in product.policy.bindings
-                    ):
+                    if has_worker_candidate_binding(product.policy):
                         raise RuntimeError(
                             f"{error_prefix} Worker recovery requires explicit review"
                         )
@@ -2441,10 +2426,10 @@ class _ApplicationProductSelection(Protocol):
     def close(self) -> None: ...
 
 
+@dataclass(slots=True)
 class _SessionProductRuntimeRelease:
     """Release the original lease before its owning application selection."""
 
-    __slots__ = ()
     release: Callable[[], None]
     selection: _ApplicationProductSelection
 
@@ -2484,12 +2469,15 @@ class _IssuedProductRuntimeBinding(Protocol):
     _binding_issued: bool
 
 
+@dataclass(init=False, repr=False, eq=False)
 class _SessionOwnedProductRuntimeFactory(_WorkerProductRuntimeFactorySelection):
     """Transfer a single Session's application owner with its native binding."""
 
     __slots__ = ()
-    _binding_issued: bool
-    _lock: Lock
+    factory: PosixLocalWheelProductRuntimeFactory | WindowsLocalWheelProductRuntimeFactory
+    selection: _ApplicationProductSelection
+    _binding_issued: bool = False
+    _lock: Lock = field(default_factory=Lock, repr=False)
 
     def create(
         self, request: PackageProductRuntimeRequestV1
@@ -2506,7 +2494,8 @@ class _SessionOwnedProductRuntimeFactory(_WorkerProductRuntimeFactorySelection):
                     raise ValueError(
                         f"{self._product_label} Product runtime release is missing"
                     )
-                owned = replace(binding, on_dispose=self._dispose_binding(release))
+                dispose = _SessionProductRuntimeRelease(release, self.selection).dispose
+                owned = replace(binding, on_dispose=dispose)
             except BaseException as error:
                 try:
                     binding.dispose_runtime()
@@ -2527,14 +2516,14 @@ class _SessionOwnedProductRuntimeFactory(_WorkerProductRuntimeFactorySelection):
             self.factory.dispose_unbound_runtime()
             self.selection.close()
 
-    def _dispose_binding(self, release: Callable[[], None]) -> Callable[[], None]:
-        raise NotImplementedError
 
-
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _ApplicationWorkerProductRuntimeFactory(_WorkerProductRuntimeFactorySelection):
     """Borrow an application-owned factory without disposing its selection."""
 
     __slots__ = ()
+    factory: PosixLocalWheelProductRuntimeFactory | WindowsLocalWheelProductRuntimeFactory
+    selection: _ApplicationProductSelection
 
     def create(
         self, request: PackageProductRuntimeRequestV1
@@ -2543,3 +2532,27 @@ class _ApplicationWorkerProductRuntimeFactory(_WorkerProductRuntimeFactorySelect
 
     def dispose_unbound_runtime(self) -> None:
         self.factory.dispose_unbound_runtime()
+
+
+@dataclass(slots=True)
+class CodingSessionOwnedProductRuntimeFactory(_SessionOwnedProductRuntimeFactory):
+    """Transfer the selected Coding Product with a single Session lease."""
+
+    _product_label = "Coding"
+
+
+@dataclass(frozen=True, slots=True)
+class CodingApplicationWorkerProductRuntimeFactory(_ApplicationWorkerProductRuntimeFactory):
+    """Borrow the native factory while the Coding application retains its selection."""
+
+    _product_label = "Coding"
+
+
+_seen_factory_identities: set[int] = set()
+for _factory in (
+    CodingSessionOwnedProductRuntimeFactory,
+    CodingApplicationWorkerProductRuntimeFactory,
+):
+    _restore_identity(
+        _factory, __name__, "loushang.coding.package_product_runtime", _seen_factory_identities,
+    )

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Protocol
 
 from loushang.appserver.protocol import (
@@ -148,6 +149,24 @@ def _matches(view: ExecutionBindingViewV1, source: ExecutionSourceSnapshotV1) ->
     # Initial idle, accepted B after completed A, and service-only B outcomes
     # all match retained Q, not every historical/displayed terminal summary.
     return source.observation == view.quiescent
+
+
+@dataclass(slots=True)
+class _ExecutionSnapshotAttachment:
+    buffer: ExecutionSnapshotBufferV1
+    unsubscribe_content: Callable[[], None]
+    unsubscribe_metadata: Callable[[], None]
+    closed: bool = False
+
+    def close(self) -> None:
+        if self.closed:
+            return
+        self.closed = True
+        self.buffer.invalidate()
+        try:
+            self.unsubscribe_content()
+        finally:
+            self.unsubscribe_metadata()
 
 
 async def capture_execution_snapshot(

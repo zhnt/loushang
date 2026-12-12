@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import inspect
-import re
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from enum import Enum
@@ -33,18 +31,33 @@ from loushang.foundation._owned_tasks import (
     _task_failed_or_cancelled as _phase_task_failed,
 )
 
-from ._ownership import _method_descriptor as _method_descriptor
-from ._ownership import _report_task_needs_retry
-from .contracts import AppHostShutdownBudgetV1, AppHostShutdownReportV1
+from ._ownership import (
+    _report_task_needs_retry,
+    _require_async_method,
+    _settlement_completed,
+)
+from .contracts import (
+    _OPAQUE_TOKEN,
+    _STABLE_ID,
+    AppHostShutdownBudgetV1,
+    AppHostShutdownReportV1,
+)
+from .integrations._foreground_launch import (
+    _validate_application_launch_roots as _validate_application_launch_roots,
+)
 
 if TYPE_CHECKING:
     from loushang.appservice import client_scope
 
 HOSTED_APPLICATION_CONTRACT_VERSION = "loushang.apphost.application/v1"
 
-_STABLE_ID = re.compile(r"[a-z0-9](?:[a-z0-9._-]{0,127})\Z")
-_OPAQUE_TOKEN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._~-]{0,511})\Z")
 _CONSTRUCTION_TOKEN = object()
+
+
+def _require_hosted_timeouts(*timeouts: float, label: str) -> None:
+    for value in timeouts:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value <= 60:
+            raise ValueError(f"invalid {label} timeout")
 
 
 class HostedApplicationShutdownPhase(str, Enum):
@@ -122,21 +135,14 @@ class HostedApplicationRequestV1:
             raise ValueError("invalid hosted application Product identity")
         if _OPAQUE_TOKEN.fullmatch(self.generation_id) is None:
             raise ValueError("invalid hosted application generation identity")
-        _require_async_method(self.apphost, "shutdown")
-        _require_async_method(self.resolver, "open_session")
-        _require_async_method(self.product_owner, "close")
+        _require_async_method(self.apphost, "shutdown", label="hosted application")
+        _require_async_method(self.resolver, "open_session", label="hosted application")
+        _require_async_method(self.product_owner, "close", label="hosted application")
         if type(self.shutdown_budget) is not AppHostShutdownBudgetV1:
             raise TypeError("invalid hosted application shutdown budget")
-        for value in (
-            self.phase_timeout_seconds,
-            self.service_close_timeout_seconds,
-        ):
-            if (
-                isinstance(value, bool)
-                or not isinstance(value, (int, float))
-                or not 0 < value <= 60
-            ):
-                raise ValueError("invalid hosted application timeout")
+        _require_hosted_timeouts(
+            self.phase_timeout_seconds, self.service_close_timeout_seconds, label="hosted application"
+        )
         if self.service_id_factory is not None and not callable(
             self.service_id_factory
         ):
@@ -177,12 +183,9 @@ class HostedApplicationShutdownReportV1:
             AppHostShutdownReportV1
         ):
             raise TypeError("invalid nested AppHost shutdown report")
-        expected = (
-            not self.timed_out_phases
-            and not self.failed_phases
-            and self.apphost_shutdown is not None
-            and self.apphost_shutdown.completed
-            and self.product_cleanup_complete
+        expected = _settlement_completed(
+            self.apphost_shutdown, ready=self.product_cleanup_complete,
+            blocked=bool(self.timed_out_phases or self.failed_phases),
         )
         if self.completed != expected:
             raise ValueError("inconsistent hosted application shutdown report")
@@ -294,6 +297,15 @@ class HostedApplicationRuntimeV1:
                 self._service, close_timeout=self._scope_close_timeout
             )
             self._client = None
+
+    async def _publish_client_scopes(self, prepare: Callable[[], None]) -> None:
+        """Settle an unpublished application if preparation or activation fails."""
+        try:
+            prepare()
+            self.enable_client_scopes()
+        except BaseException:
+            await self.close()
+            raise
 
     def open_client_scope(self) -> client_scope.ScopedAppServicePortV1:
         """Create one owned client through the explicitly selected mode."""
@@ -471,12 +483,8 @@ def _shutdown_report(
     timed_out_tuple = tuple(timed_out)
     failed_tuple = tuple(failed)
     return HostedApplicationShutdownReportV1(
-        completed=(
-            not timed_out_tuple
-            and not failed_tuple
-            and apphost is not None
-            and apphost.completed
-            and product_complete
+        completed=_settlement_completed(
+            apphost, ready=product_complete, blocked=bool(timed_out_tuple or failed_tuple),
         ),
         timed_out_phases=timed_out_tuple,
         failed_phases=failed_tuple,
@@ -523,11 +531,6 @@ def _apphost_phase_needs_retry(task: asyncio.Task[object]) -> bool:
         return True
     result = task.result()
     return type(result) is not AppHostShutdownReportV1 or not result.completed
-
-
-def _require_async_method(value: object, name: str) -> None:
-    if not inspect.iscoroutinefunction(_method_descriptor(value, name)):
-        raise TypeError(f"hosted application {name} port is invalid")
 
 
 __all__ = [

@@ -4,11 +4,19 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Protocol, cast
 
 from loushang.harnesswork.types import WorkOperation, WorkRun, WorkRunSpec, WorkStepSpec
 
-from .records import GoalBatch, GoalHeader, GoalRecord, GoalState, basis_data, document
+from .records import (
+    GoalBatch,
+    GoalHeader,
+    GoalRecord,
+    GoalState,
+    basis_data,
+    document,
+    goal_work_identity,
+)
 
 # Shared physical exclusion protocol; implementations still own roots and I/O.
 GOAL_LOCK_DIRECTORY = ".goal-writers"
@@ -24,6 +32,9 @@ class GoalBasis:
     @property
     def identity(self) -> Mapping[str, object]:
         return basis_data(self.header, self.goal, self.sequence)
+
+    def work_identity(self, operation_id: str) -> dict[str, object]:
+        return goal_work_identity(self.goal.id, self.goal.revision, self.goal.epoch, operation_id)
 
 
 @dataclass(frozen=True)
@@ -93,6 +104,18 @@ class GoalAssessment:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "proof", document(self.proof))
+
+
+def goal_assessment_validity(
+    state: GoalState, assessment: GoalAssessment, *, unresolved: bool, busy: bool,
+) -> str:
+    if unresolved or busy:
+        return "unknown"
+    if assessment.status == "satisfied":
+        return "current"
+    if assessment.status == "needs_user":
+        return cast(str, assessment.proof.get("validity", "unknown"))
+    return "outdated" if state.status == "completed" else "not_satisfied"
 
 
 class NextWorkPolicy(Protocol):

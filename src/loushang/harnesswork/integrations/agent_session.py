@@ -1,22 +1,25 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import cast
+from typing import TYPE_CHECKING, Any, cast
 
 from loushang.agent.json_codec import serialize_tool_result
 from loushang.agent.types import AgentToolResult
-from loushang.ai.json_codec import serialize_assistant_message_event, serialize_message
-from loushang.ai.types import AssistantMessageEvent, Message
+from loushang.agent.types import StreamFn as StreamFn
 from loushang.foundation.json import (
     JsonValueError,
     require_json_mapping,
     require_json_value,
 )
 from loushang.harness.events import RuntimeEvent, project_session_runtime_event
+from loushang.harness.session.event_serialization import (
+    serialize_ai_message,
+    serialize_assistant_event,
+)
 from loushang.harness.transcript import create_agent_transcript_message_codec
-from loushang.harnesswork.event_log import EventLogBackend
+from loushang.harnesswork.event_log import EventLogBackend, EventLogEntry
 from loushang.harnesswork.integrations.session import (
     SessionPromptPort,
     SessionWorkProfile,
@@ -24,6 +27,9 @@ from loushang.harnesswork.integrations.session import (
 )
 from loushang.harnesswork.integrations.transcript import WorkTranscriptSource
 from loushang.harnesswork.types import DeliveryHint, WorkEventFact, WorkRecordingPolicy
+
+if TYPE_CHECKING:
+    from loushang.agent import Agent
 
 AgentMessageSerializer = Callable[[object], Mapping[str, object]]
 
@@ -35,6 +41,41 @@ class AgentWorkFactProjectionContext:
 
 
 _TRANSCRIPT_MESSAGE_CODEC = create_agent_transcript_message_codec()
+_AGENT_INVOCATION_COMPLETED = "AgentInvocationCompleted"
+
+
+def agent_provider_window_is_open(agent: object) -> bool:
+    return cast("Agent", agent).state.provider_window is not None
+
+
+def read_agent_stream(agent: object) -> StreamFn:
+    return cast("Agent", agent).stream_fn
+
+
+def agent_stream_supports_prepared_requests(stream: StreamFn) -> bool:
+    from loushang.agent.model_transport import is_prepared_request_conformant
+
+    return is_prepared_request_conformant(stream)
+
+
+def first_agent_invocation_failure(
+    entries: Iterable[EventLogEntry], *, run_id: str, session_id: str,
+) -> str | None:
+    """Read the first model-call error recorded for the original Work run."""
+    for entry in entries:
+        if (
+            entry.run_id != run_id
+            or entry.session_id != session_id
+            or entry.payload.get("kind") != _AGENT_INVOCATION_COMPLETED
+        ):
+            continue
+        payload = cast(Mapping[str, Any], entry.payload.get("payload", {}))
+        for message in payload.get("messages", []):
+            if message.get("stopReason") == "error":
+                info = message.get("errorInfo") or {}
+                code = info.get("code", "unknown")
+                return code if isinstance(code, str) else "unknown"
+    return None
 
 
 def project_agent_runtime_event_to_work_facts(
@@ -56,19 +97,42 @@ def project_agent_runtime_event_to_work_facts(
     )
 
 
+def agent_work_utc_now() -> datetime:
+    """Use the same default clock when reopening a Session Work binding."""
+    return datetime.now(UTC)
+
+
 def create_agent_session_work_runtime(
     *,
     session: SessionPromptPort,
     event_log: EventLogBackend,
     profile: SessionWorkProfile,
     session_id: Callable[[], str] = lambda: "",
-    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    clock: Callable[[], datetime] = agent_work_utc_now,
     cancellation_timeout: float | None = 30.0,
     transcript_source: WorkTranscriptSource | None = None,
     recording_policy: WorkRecordingPolicy | None = None,
 ) -> SessionWorkRuntime:
     """Bind a Product profile to the existing session Work runtime."""
+    return _create_profiled_agent_session_work_runtime(
+        profile, session=session, event_log=event_log, session_id=session_id,
+        clock=clock, cancellation_timeout=cancellation_timeout,
+        transcript_source=transcript_source, recording_policy=recording_policy,
+    )
 
+
+def _create_profiled_agent_session_work_runtime(
+    profile: SessionWorkProfile,
+    /,
+    *,
+    session: SessionPromptPort,
+    event_log: EventLogBackend,
+    session_id: Callable[[], str] = lambda: "",
+    clock: Callable[[], datetime] = agent_work_utc_now,
+    cancellation_timeout: float | None = 30.0,
+    transcript_source: WorkTranscriptSource | None = None,
+    recording_policy: WorkRecordingPolicy | None = None,
+) -> SessionWorkRuntime:
     existing = getattr(session, "work_execution_backend", None)
     if existing is not None:
         if not isinstance(existing, SessionWorkRuntime):
@@ -116,7 +180,7 @@ def project_agent_event_to_work_facts(
         return [
             _event(
                 context,
-                kind="AgentInvocationCompleted",
+                kind=_AGENT_INVOCATION_COMPLETED,
                 delivery_hint="coalesce",
                 payload={
                     "source_type": source_type,
@@ -420,7 +484,7 @@ def _serialize_message(
     encoded = (
         serializer(value)
         if serializer is not None
-        else serialize_message(cast(Message, value))
+        else serialize_ai_message(value)
     )
     return cast(
         dict[str, object],
@@ -440,7 +504,7 @@ def _serialize_assistant_event(value: object) -> dict[str, object]:
             ),
         )
     except JsonValueError:
-        encoded = serialize_assistant_message_event(cast(AssistantMessageEvent, value))
+        encoded = serialize_assistant_event(value)
         return cast(
             dict[str, object],
             require_json_mapping(

@@ -13,13 +13,14 @@ from types import SimpleNamespace
 import pytest
 
 import loushang.coding.package.product_worker_history_checkpoint as checkpoint
-import loushang.coding.package.product_worker_history_segments as segments
 import loushang.coding.package.product_worker_history_stream_snapshot as snapshots
 import loushang.harness.package_product._linux_worker_history as history_owner
+import loushang.harness.worker._segmented_history as segments
 from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
+from loushang.harness.worker.history import _checkpoint_history
 from tests.coding.test_package_product_worker_history_commit_v2 import _product
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux checkpoint IO")
@@ -91,7 +92,7 @@ def observe_checkpoint(case, root, patch):
         calls.clear()
     if case == "seal-next":
         revision = 2
-        patch.setattr(checkpoint, "_MAX_ACTIVE_RECORDS", 1)
+        patch.setattr(_checkpoint_history, "_MAX_ACTIVE_RECORDS", 1)
     if case == "source-tampered":
         (root / "worker-opt-in.jsonl").write_bytes(b"{}\n")
 

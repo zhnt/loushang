@@ -4,9 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from functools import partial
 
 from loushang.ai.model import ModelSelection, normalize_model_selection
 from loushang.harness.session.model_selection import (
+    ModelSelectionApplyResult,
+    apply_session_model_selection,
+    ensure_usable_session_model,
     iter_available_model_details,
     iter_available_model_selections,
 )
@@ -37,6 +41,15 @@ async def preferred_model_candidates(
         return [preferred_selection]
     candidates: list[object] = list(selections)
     return candidates
+
+
+async def ensure_preferred_session_model(
+    session: object, *, preferred_models: Sequence[PreferredModel],
+) -> ModelSelection | None:
+    """Select a usable model with the caller's preferred identities."""
+    return await ensure_usable_session_model(
+        session, candidates=partial(preferred_model_candidates, preferred_models=preferred_models),
+    )
 
 
 async def available_model_details(session: object) -> list[object]:
@@ -86,6 +99,23 @@ def preferred_model_selection(
     return None
 
 
+async def apply_session_model_preference(
+    session: object,
+    selection: object,
+    *,
+    settings_manager: object | None = None,
+    scope: str = "global",
+) -> ModelSelectionApplyResult:
+    """Switch the live model, then save its default through the selected Settings owner."""
+    if settings_manager is None:
+        settings_manager = getattr(session, "settings_manager", None)
+    persist = getattr(settings_manager, "set_default_model", None)
+    return await apply_session_model_selection(
+        session, selection,
+        persist=(lambda model: persist(model, scope=scope)) if callable(persist) else None,
+    )
+
+
 def persistence_warning_message(result: object) -> str | None:
     """Format a non-fatal default-model persistence failure."""
 
@@ -124,8 +154,10 @@ def _preferred_selection(preferred: PreferredModel) -> ModelSelection:
 __all__ = [
     "PreferredModel",
     "available_model_details",
+    "ensure_preferred_session_model",
     "preferred_model_candidates",
     "preferred_model_details",
     "preferred_model_selection",
+    "apply_session_model_preference",
     "persistence_warning_message",
 ]

@@ -13,6 +13,7 @@ pub struct Service {
     pub dist: Option<PathBuf>,
     pub backend: Backend,
     pub stop: watch::Sender<bool>,
+    pub management_token: Option<String>,
 }
 fn response(status: StatusCode, body: impl Into<Bytes>, mime: &str) -> Response<Full<Bytes>> {
     Response::builder()
@@ -64,9 +65,25 @@ impl Service {
         else {
             return failure(StatusCode::BAD_REQUEST, "invalid_request");
         };
-        if value.get("operation").and_then(|v| v.as_str()) == Some("shutdown-adapter") {
-            let _ = self.stop.send(true);
-            return response(StatusCode::OK, "{\"result\":{}}", "application/json");
+        let owns = self.management_token.as_deref().is_some_and(|secret| {
+            value.get("token").and_then(serde_json::Value::as_str) == Some(secret)
+        });
+        match value.get("operation").and_then(serde_json::Value::as_str) {
+            Some("managed-web-status") => {
+                return response(
+                    StatusCode::OK,
+                    serde_json::json!({"result":{"managed":owns}}).to_string(),
+                    "application/json",
+                );
+            }
+            Some("shutdown-adapter") => {
+                if self.management_token.is_some() && !owns {
+                    return failure(StatusCode::FORBIDDEN, "forbidden");
+                }
+                let _ = self.stop.send(true);
+                return response(StatusCode::OK, "{\"result\":{}}", "application/json");
+            }
+            _ => {}
         }
         let backend = self.backend.clone();
         let reply = tokio::task::spawn_blocking(move || backend.call(value.into()))

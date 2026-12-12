@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Mapping
 from typing import Generic, Protocol, TypeVar
 
 from loushang.harness.capabilities import StagedResourceCompositionCandidate
@@ -20,9 +20,8 @@ OwnerGenerations = tuple[StagedSessionCapabilityOwnerGeneration, ...]
 OwnerContributions = tuple[tuple[str, tuple[str, ...]], ...]
 ReceiptT = TypeVar("ReceiptT")
 ReceiptContraT = TypeVar("ReceiptContraT", contravariant=True)
-OwnerCapture = Callable[
-    [OwnerGenerations, StagedResourceCompositionCandidate | None, bool], ReceiptT
-]
+MountedResource = Callable[[], StagedResourceCompositionCandidate | None]
+OwnerCapture = Callable[[OwnerGenerations, MountedResource, bool], ReceiptT]
 
 
 class _OwnerEvidenceTarget(Protocol[ReceiptContraT]):
@@ -33,6 +32,21 @@ class _OwnerEvidenceTarget(Protocol[ReceiptContraT]):
     def retire_owner_generations(self, receipts: ReceiptContraT) -> None: ...
 
 
+class _ResourceEvidenceTarget(_OwnerEvidenceTarget[OwnerReceipts], Protocol):
+    @property
+    def owner_contributions(self) -> OwnerContributions: ...
+
+
+class _BaseOwnerEvidence(Protocol):
+    @property
+    def management_lease(self) -> _ResourceEvidenceTarget | None: ...
+
+
+class _CapabilityOwnerEvidence(Protocol):
+    @property
+    def management_leases(self) -> Mapping[str, _OwnerEvidenceTarget[OwnerReceipts]]: ...
+
+
 class _OwnerPublicationHooks(Protocol):
     def prepare_from(
         self,
@@ -41,6 +55,12 @@ class _OwnerPublicationHooks(Protocol):
     ) -> None: ...
 
     def commit_after_graph(self) -> None: ...
+
+    def require_published(
+        self,
+        read_generations: Callable[[], OwnerGenerations],
+        read_resource: MountedResource,
+    ) -> None: ...
 
 
 class _OwnerLeaseSet:
@@ -117,7 +137,7 @@ class _OwnerPublication(Generic[ReceiptT]):
     ) -> None:
         # A present empty lease set still captures and becomes prepared.
         # Repeated stage does not reset previously successful flags.
-        self._receipts = self._capture(generations, candidate, True)
+        self._receipts = self._capture(generations, lambda: candidate, True)
         self._target.prepare_owner_generations(self._receipts)
         self._prepared = True
 
@@ -132,9 +152,8 @@ class _OwnerPublication(Generic[ReceiptT]):
 
     def require_published(
         self,
-        inputs: Callable[
-            [], tuple[OwnerGenerations, StagedResourceCompositionCandidate | None]
-        ],
+        read_generations: Callable[[], OwnerGenerations],
+        read_resource: MountedResource,
     ) -> None:
         if self._has_targets is not None and not self._has_targets():
             return
@@ -143,8 +162,7 @@ class _OwnerPublication(Generic[ReceiptT]):
             self._error = None
             raise error
         if not self._receipts:
-            generations, candidate = inputs()
-            self._receipts = self._capture(generations, candidate, False)
+            self._receipts = self._capture(read_generations(), read_resource, False)
         if not self._prepared:
             self._target.prepare_owner_generations(self._receipts)
             self._prepared = True
@@ -164,30 +182,34 @@ class _OwnerPublication(Generic[ReceiptT]):
 
 
 def _single_owner_publication(
-    lease: _OwnerEvidenceTarget[OwnerReceipts],
+    read_base: Callable[[], _BaseOwnerEvidence | None],
     *,
     plugin_id: str,
-    owner_contributions: Callable[[], OwnerContributions | None],
-    resource_owner_prefix: str,
     missing_candidate_message: str,
-) -> _OwnerPublication[OwnerReceipts]:
+) -> _OwnerPublication[OwnerReceipts] | None:
+    """Pin the original base lease while reading current mounted Resources."""
+    assembly = read_base()
+    if assembly is None or assembly.management_lease is None:
+        return None
+
     def capture(
         generations: OwnerGenerations,
-        candidate: StagedResourceCompositionCandidate | None,
+        read_resource: MountedResource,
         prepared: bool,
     ) -> OwnerReceipts:
+        candidate = read_resource()
         receipts = capture_owner_generation_receipts(
             generations, plugin_id, prepared=prepared
         )
-        owners = owner_contributions()
-        if owners is None:
+        base = read_base()
+        if base is None or base.management_lease is None:
             return ()
         resource_ids = tuple(
             sorted(
                 {
                     contribution_id
-                    for owner_reference, contribution_ids in owners
-                    if owner_reference.startswith(resource_owner_prefix)
+                    for owner_reference, contribution_ids in base.management_lease.owner_contributions
+                    if owner_reference.startswith("resources.")
                     for contribution_id in contribution_ids
                 }
             )
@@ -202,18 +224,24 @@ def _single_owner_publication(
             )
         return tuple(sorted(receipts, key=_receipt_identity))
 
-    return _OwnerPublication(lease, capture, ())
+    return _OwnerPublication(assembly.management_lease, capture, ())
 
 
 def _owner_set_publication(
-    leases: Mapping[str, _OwnerEvidenceTarget[OwnerReceipts]],
-    plugin_ids: Callable[[], Iterable[str]],
-) -> _OwnerPublication[OwnerReceiptGroups]:
+    read_capabilities: Callable[[], _CapabilityOwnerEvidence | None],
+) -> _OwnerPublication[OwnerReceiptGroups] | None:
+    """Pin the original Capability leases and capture current participating IDs."""
+    capabilities = read_capabilities()
+    if capabilities is None:
+        return None
+
     def capture(
         generations: OwnerGenerations,
-        _candidate: StagedResourceCompositionCandidate | None,
+        _read_resource: MountedResource,
         prepared: bool,
     ) -> OwnerReceiptGroups:
+        assembly = read_capabilities()
+        plugin_ids = () if assembly is None else assembly.management_leases
         return {
             plugin_id: tuple(
                 sorted(
@@ -223,8 +251,8 @@ def _owner_set_publication(
                     key=_receipt_identity,
                 )
             )
-            for plugin_id in plugin_ids()
+            for plugin_id in plugin_ids
         }
 
-    target = _OwnerLeaseSet(leases)
+    target = _OwnerLeaseSet(capabilities.management_leases)
     return _OwnerPublication(target, capture, {}, target.has_targets)

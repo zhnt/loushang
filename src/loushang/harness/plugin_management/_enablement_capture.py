@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Iterator
-from contextlib import ExitStack, contextmanager
+from collections.abc import Callable, Hashable, Iterator
+from contextlib import AbstractContextManager, ExitStack, contextmanager, nullcontext
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol, TypeVar
+from typing import ClassVar, Generic, Literal, Protocol, TypeVar, cast
 
 from loushang.harness.journal import journal_file_lock_at, read_journal_file_at
 from loushang.harness.journal.jsonl import _read_private_regular_text_at
@@ -20,6 +21,16 @@ from loushang.harness.resources.packages._private_directory import (
     _supports_portable_private_state_io,
 )
 
+from .enablement_migration import (
+    PluginEnablementCompatibilityProjectionV1,
+    PluginEnablementCompatibilityProjector,
+    assert_captured_legacy_mutation_allowed,
+    decode_plugin_enablement_migration_snapshots,
+)
+from .ledger import decode_plugin_desired_state_snapshot
+from .package_gc_reservation import PluginPackageGcReservationJournal
+from .records import PluginInstallationKeyV1
+
 
 class _EnablementCaptureLayout(Protocol):
     @property
@@ -32,9 +43,121 @@ class _EnablementCaptureLayout(Protocol):
     def desired_state(self) -> Path: ...
     @property
     def enablement_migration(self) -> Path: ...
+    @property
+    def scope_id(self) -> str: ...
+    @property
+    def package_gc_reservations(self) -> Path: ...
 
 
-CaptureT = TypeVar("CaptureT")
+@dataclass(frozen=True, slots=True)
+class _EnablementCapture:
+    desired_raw: str
+    migration_raw: str
+
+
+class _EnablementWriterLayout(_EnablementCaptureLayout, Hashable, Protocol):
+    pass
+
+
+_EnablementLayoutT = TypeVar("_EnablementLayoutT", bound=_EnablementWriterLayout)
+_EnablementWriterT = TypeVar("_EnablementWriterT")
+_EnablementWriterContra = TypeVar("_EnablementWriterContra", contravariant=True)
+
+
+class _CompatibilityReconciler(Protocol[_EnablementWriterContra]):
+    def reconcile(
+        self,
+        writer: _EnablementWriterContra,
+        *,
+        capture: Callable[[], AbstractContextManager[_EnablementCapture | None]],
+        project: Callable[[_EnablementCapture], tuple[PluginEnablementCompatibilityProjectionV1, frozenset[str]]],
+        coordination_missing: Callable[[], Exception],
+    ) -> None: ...
+
+
+
+class LegacyPluginEnablementWriter(Generic[_EnablementLayoutT, _EnablementWriterT]):
+    """Publish the derived enablement view and guard mutations of its old settings."""
+
+    __slots__ = ()
+    layout: _EnablementLayoutT
+    _registry: _CompatibilityReconciler[_EnablementWriterT]
+    _product_id: ClassVar[str]
+    _installation_scope: ClassVar[Literal["process", "tenant", "workspace"]]
+
+    @staticmethod
+    def _capture_existing(layout: _EnablementLayoutT) -> AbstractContextManager[_EnablementCapture | None]:
+        raise NotImplementedError
+
+    @staticmethod
+    def _project_captured(
+        layout: _EnablementLayoutT, capture: _EnablementCapture,
+    ) -> tuple[PluginEnablementCompatibilityProjectionV1, frozenset[str]]:
+        raise NotImplementedError
+
+    def _coordination_missing(self) -> Exception:
+        raise NotImplementedError
+
+    def reconcile(self) -> None:
+        self._registry.reconcile(
+            cast(_EnablementWriterT, self), capture=lambda: self._capture_existing(self.layout),
+            project=lambda capture: self._project_captured(self.layout, capture),
+            coordination_missing=self._coordination_missing,
+        )
+
+    def _assert_legacy_mutation_allowed(self, plugin_id: str) -> None:
+        key = PluginInstallationKeyV1(
+            product_id=self._product_id,
+            installation_scope=self._installation_scope,
+            scope_id=self.layout.scope_id,
+            plugin_id=plugin_id,
+        )
+        with self._capture_existing(self.layout) as capture:
+            if capture is not None:
+                assert_captured_legacy_mutation_allowed(
+                    capture.migration_raw, path=self.layout.enablement_migration, key=key,
+                )
+
+
+def project_captured_plugin_enablement(
+    layout: _EnablementCaptureLayout,
+    capture: _EnablementCapture | None,
+    *,
+    product_id: str,
+    installation_scope: Literal["process", "tenant", "workspace"],
+) -> tuple[PluginEnablementCompatibilityProjectionV1, frozenset[str]]:
+    """Replay only the committed records from one already-authorized capture."""
+    if capture is None:
+        return PluginEnablementCompatibilityProjectionV1(0, 0, ()), frozenset()
+    desired = decode_plugin_desired_state_snapshot(
+        capture.desired_raw,
+        path=layout.desired_state,
+        gc_gate=PluginPackageGcReservationJournal(layout.package_gc_reservations),
+    )
+    return PluginEnablementCompatibilityProjector.from_snapshots(
+        desired,
+        decode_plugin_enablement_migration_snapshots(
+            capture.migration_raw, path=layout.enablement_migration
+        ),
+        product_id=product_id,
+        installation_scope=installation_scope,
+        scope_id=layout.scope_id,
+    )
+
+
+def project_existing_plugin_enablement(
+    layout: _EnablementCaptureLayout,
+    *,
+    product_id: str,
+    installation_scope: Literal["process", "tenant", "workspace"],
+    capture: _EnablementCapture | None,
+    open_capture: Callable[[], AbstractContextManager[_EnablementCapture | None]],
+) -> tuple[PluginEnablementCompatibilityProjectionV1, frozenset[str]]:
+    """Replay while the fresh capture's locks are held, or use the caller's capture."""
+    with nullcontext(capture) if capture is not None else open_capture() as captured:
+        return project_captured_plugin_enablement(
+            layout, captured, product_id=product_id, installation_scope=installation_scope,
+        )
 
 
 def _plugin_enablement_capture_lock_names(
@@ -71,14 +194,13 @@ def _capture_existing_plugin_enablement_state(
     layout: _EnablementCaptureLayout,
     *,
     error_factory: _PrivateStateErrorFactory,
-    capture_factory: Callable[[str, str], CaptureT],
-) -> Iterator[CaptureT | None]:
+) -> Iterator[_EnablementCapture | None]:
     """Pin one private root and capture compatibility ledgers beneath it."""
 
     if not _supports_descriptor_relative_private_state_io():
         if _supports_portable_private_state_io():
             with _capture_existing_plugin_enablement_state_portable(
-                layout, error_factory=error_factory, capture_factory=capture_factory
+                layout, error_factory=error_factory
             ) as capture:
                 yield capture
             return
@@ -109,7 +231,7 @@ def _capture_existing_plugin_enablement_state(
                         create=True,
                     )
                 )
-            yield capture_factory(
+            yield _EnablementCapture(
                 _read_private_state_file(
                     descriptor,
                     layout.desired_state.name,
@@ -130,8 +252,7 @@ def _capture_existing_plugin_enablement_state_portable(
     layout: _EnablementCaptureLayout,
     *,
     error_factory: _PrivateStateErrorFactory,
-    capture_factory: Callable[[str, str], CaptureT],
-) -> Iterator[CaptureT | None]:
+) -> Iterator[_EnablementCapture | None]:
     """Capture through lock and journal children rooted at one Windows handle."""
 
     directory_chain = _capture_existing_private_directory_chain(
@@ -164,7 +285,7 @@ def _capture_existing_plugin_enablement_state_portable(
                 _assert_private_directory_chain_stable(
                     directory_chain, error_factory=error_factory
                 )
-                capture = capture_factory(
+                capture = _EnablementCapture(
                     read_journal_file_at(
                         descriptor,
                         layout.desired_state.name,

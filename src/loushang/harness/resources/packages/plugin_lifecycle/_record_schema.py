@@ -10,6 +10,10 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, fields
 from typing import TypeVar, cast
 
+from loushang.foundation.dataclass_records import (
+    compatibility_record as compatibility_record,
+)
+
 RecordT = TypeVar("RecordT")
 ValueDecoder = Callable[..., object]
 

@@ -12,7 +12,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.package import product_worker_windows_history_sources as sources
+from loushang.harness.package_product import (
+    _coding_windows_worker_history_sources as sources,
+)
+from loushang.harness.worker.history import _windows_sources as history_sources
 from tests.coding.probe_windows_recovery_value_compatibility import canonical, outcome
 
 pytestmark = pytest.mark.skipif(
@@ -284,14 +287,14 @@ def observe_sources(case, directory, patch):
         bound.setattr(os, "fstat", fstat)
         bound.setattr(os, "fdopen", fdopen)
         if case == "file-count":
-            bound.setattr(sources, "_MAX_FILES", 1)
+            bound.setattr(history_sources, "_MAX_FILES", 1)
         if case == "file-cap":
-            bound.setattr(sources, "_MAX_FILE_BYTES", 3)
+            bound.setattr(history_sources, "_MAX_FILE_BYTES", 3)
         if case == "total-cap":
-            bound.setattr(sources, "_MAX_TOTAL_BYTES", 6)
+            bound.setattr(history_sources, "_MAX_TOTAL_BYTES", 6)
         result = outcome(
             lambda: (
-                sources._capture_coding_windows_worker_history_sources_under_gc_guard(
+                sources._HISTORY_SOURCES.capture_sources_under_guard(
                     Product(),
                     store_id="store-a",
                     lease_owner_revision=2,

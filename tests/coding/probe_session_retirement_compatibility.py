@@ -16,6 +16,7 @@ import pytest
 
 import loushang.coding.session.continuity as continuity
 from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
+from loushang.harness.continuity.plugin_runtime import ContinuityPluginLifecycleError
 from loushang.harness.session.product_runtime import ProductSessionRuntime
 
 EXPECTED = Path(__file__).parent / "fixtures" / "session_retirement_v1.json.gz"
@@ -619,7 +620,7 @@ async def observe_outer(case):
     elif case == "outer-composition-cancel-inner-error":
         assert isinstance(caught, InputError), error_value(caught)
     elif case == "outer-reservation-errors":
-        assert type(caught) is continuity.ContinuityPluginLifecycleError
+        assert type(caught) is ContinuityPluginLifecycleError
         assert caught.code == "coding_continuity_binding_cleanup_retryable"
     elif case in {
         "outer-lookup-typeerror",

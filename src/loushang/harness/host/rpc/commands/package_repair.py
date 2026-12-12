@@ -4,45 +4,30 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from typing import Any, Protocol, cast
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Generic, Protocol, TypeVar, cast
 
+from loushang.harness.host.rpc.arguments import request_exact_string
 from loushang.harness.host.rpc.output import RpcOutput
-from loushang.harness.host.rpc.routing import LegacyRpcHandler
+from loushang.harness.host.rpc.routing import LegacyRpcHandler, _WorkspacePin
 from loushang.harness.resources.packages.product_contract import (
     PACKAGE_REPAIR_ACTIONS_V1,
     PACKAGE_REPAIR_INSPECTIONS_V1,
+    PackageRepairActionV1,
+    PackageRepairResultPort,
+    is_package_operator_code,
+    package_operator_error_code,
+    package_repair_result_document,
 )
 
 _COMMAND = "repair_plugin_package_v1"
-_SAFE_CODE = re.compile(r"[a-z][a-z0-9_]{1,127}\Z")
 _SAFE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}\Z")
 _ACTIONS = frozenset(PACKAGE_REPAIR_ACTIONS_V1)
 
 
-class PackageRepairRpcResultPort(Protocol):
-    @property
-    def operation_id(self) -> str: ...
-
-    @property
-    def phase(self) -> str: ...
-
-    @property
-    def disposition(self) -> str | None: ...
-
-    @property
-    def decision_id(self) -> str | None: ...
-
-    @property
-    def failure_code(self) -> str | None: ...
-
-    @property
-    def checkpoint_id(self) -> str | None: ...
-
-    @property
-    def missing_node_ids(self) -> tuple[str, ...]: ...
-
-    @property
-    def staged_node_count(self) -> int | None: ...
+class PackageRepairRpcResultPort(PackageRepairResultPort, Protocol):
+    """Package repair evidence supplied by a Product RPC binding."""
 
 
 class PackageRepairRpcClientPort(Protocol):
@@ -55,6 +40,52 @@ class PackageRepairRpcClientPort(Protocol):
     async def perform(
         self, action: str, operation_id: str
     ) -> PackageRepairRpcResultPort: ...
+
+
+_LocalRepairResultCo = TypeVar(
+    "_LocalRepairResultCo", bound=PackageRepairRpcResultPort, covariant=True,
+)
+
+
+class _PackageRepairWorkspaceLayout(Protocol):
+    @property
+    def scope_id(self) -> str: ...
+
+
+class _LocalPackageRepairClient(_WorkspacePin, Protocol[_LocalRepairResultCo]):
+    @property
+    def layout(self) -> _PackageRepairWorkspaceLayout: ...
+
+    async def aperform(
+        self, action: PackageRepairActionV1, operation_id: str,
+    ) -> _LocalRepairResultCo: ...
+
+
+@dataclass(frozen=True, slots=True)
+class PackageRepairRpcClientBinding(Generic[_LocalRepairResultCo]):
+    """Expose only a bound local repair client's Product and workspace scope."""
+
+    local: _LocalPackageRepairClient[_LocalRepairResultCo]
+    product_id: str
+
+    @classmethod
+    def bind_workspace_opener(
+        cls,
+        open_local: Callable[[Path], _LocalPackageRepairClient[_LocalRepairResultCo]],
+        *,
+        product_id: str,
+    ) -> Callable[[Path], PackageRepairRpcClientBinding[_LocalRepairResultCo]]:
+        def open_workspace(workspace: Path) -> PackageRepairRpcClientBinding[_LocalRepairResultCo]:
+            return cls(open_local(workspace), product_id)
+
+        return open_workspace
+
+    @property
+    def scope_id(self) -> str:
+        return self.local.layout.scope_id
+
+    async def perform(self, action: str, operation_id: str) -> _LocalRepairResultCo:
+        return await self.local.aperform(cast(PackageRepairActionV1, action), operation_id)
 
 
 class RpcPackageRepairCommands:
@@ -77,10 +108,10 @@ class RpcPackageRepairCommands:
     async def repair_plugin_package(
         self, command_id: str | None, payload: dict[str, Any]
     ) -> None:
-        correlation = _request_string(payload.get("correlationId", command_id))
-        product_id = _request_string(payload.get("productId"))
-        scope_id = _request_string(payload.get("scopeId"))
-        operation_id = _request_string(payload.get("operationId"))
+        correlation = request_exact_string(payload.get("correlationId", command_id))
+        product_id = request_exact_string(payload.get("productId"))
+        scope_id = request_exact_string(payload.get("scopeId"))
+        operation_id = request_exact_string(payload.get("operationId"))
         action = payload.get("action")
         if (
             correlation is None
@@ -105,10 +136,9 @@ class RpcPackageRepairCommands:
                 result, action=cast(str, action), operation_id=operation_id
             )
         except Exception as exc:
-            code = getattr(exc, "code", None)
-            if not isinstance(code, str) or _SAFE_CODE.fullmatch(code) is None:
-                code = "package_repair_unavailable"
-            self._error(command_id, code)
+            self._error(command_id, package_operator_error_code(
+                exc, fallback="package_repair_unavailable",
+            ))
             return
         self._output.success(
             command=_COMMAND,
@@ -122,19 +152,12 @@ class RpcPackageRepairCommands:
         )
 
 
-def _request_string(value: object) -> str | None:
-    return (
-        value if isinstance(value, str) and value and value == value.strip() else None
-    )
-
-
 def _safe_result(
     result: PackageRepairRpcResultPort, *, action: str, operation_id: str
 ) -> dict[str, object]:
     if (
         result.operation_id != operation_id
-        or not isinstance(result.phase, str)
-        or _SAFE_CODE.fullmatch(result.phase) is None
+        or not is_package_operator_code(result.phase)
     ):
         raise ValueError("Package repair result changed identity")
     if action in PACKAGE_REPAIR_INSPECTIONS_V1:
@@ -156,14 +179,11 @@ def _safe_result(
             or result.disposition is not None
         ):
             raise ValueError("Package repair inspection result is invalid")
-        return {
-            "operationId": operation_id,
-            "phase": result.phase,
-            "checkpointId": result.checkpoint_id,
-            "missingNodeIds": list(result.missing_node_ids),
-            "stagedNodeCount": result.staged_node_count,
-        }
-    if action == "repair-handoff":
+        return package_repair_result_document(
+            result, operation_id=operation_id, inspection=True
+        )
+    exact_handoff = action == "repair-handoff"
+    if exact_handoff:
         if (
             result.phase != "committed"
             or result.decision_id is not None
@@ -176,35 +196,21 @@ def _safe_result(
             )
         ):
             raise ValueError("Exact Package handoff result is invalid")
-        return {
-            "operationId": operation_id,
-            "phase": result.phase,
-            "decisionId": None,
-            "disposition": result.disposition,
-            "failureCode": result.failure_code,
-        }
-    if (
+    elif (
         result.staged_node_count is not None
-        or not isinstance(result.disposition, str)
-        or _SAFE_CODE.fullmatch(result.disposition) is None
+        or not is_package_operator_code(result.disposition)
         or not isinstance(result.decision_id, str)
         or _SAFE_ID.fullmatch(result.decision_id) is None
         or (
             result.failure_code is not None
-            and (
-                not isinstance(result.failure_code, str)
-                or _SAFE_CODE.fullmatch(result.failure_code) is None
-            )
+            and not is_package_operator_code(result.failure_code)
         )
     ):
         raise ValueError("Package repair mutation result is invalid")
-    return {
-        "operationId": operation_id,
-        "phase": result.phase,
-        "decisionId": result.decision_id,
-        "disposition": result.disposition,
-        "failureCode": result.failure_code,
-    }
+    document = package_repair_result_document(
+        result, operation_id=operation_id, inspection=False, exact_handoff=exact_handoff
+    )
+    return {"operationId": operation_id, "phase": document["phase"], **document}
 
 
 __all__ = [

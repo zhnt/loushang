@@ -9,14 +9,20 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from hashlib import sha256
+from operator import attrgetter
+from pathlib import Path
+from typing import TypeVar
 
-from loushang.harness.journal._rooted_io import RootedFile
+from loushang.harness.journal import JournalLoadPolicy, JournalRecordCodec, decode_jsonl
+from loushang.harness.journal._rooted_io import RootedFile, bind_private_journal
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 _STREAM = re.compile(r"[a-z][a-z0-9-]{1,63}\Z")
@@ -27,10 +33,8 @@ _MAX_GENERATIONS = 65536
 _MAX_DIRECTORY_ENTRIES = 131072
 
 
-class CodingWorkerHistorySegmentError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerHistorySegmentError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)
@@ -185,6 +189,66 @@ class CodingWorkerUncommittedActiveAppendV1:
     appended_line: bytes
 
 
+_RecordT = TypeVar("_RecordT")
+
+
+def _replay_worker_history_segments(
+    history: CodingWorkerSegmentedHistoryV1,
+    read_segment: Callable[[bytes, int], tuple[_RecordT, ...]],
+    *,
+    sealed_revision_error: Callable[[], Exception],
+) -> tuple[_RecordT, ...]:
+    """Validate the committed boundary before decoding the next generation."""
+    records: list[_RecordT] = []
+    for generation, raw in enumerate(history.segments):
+        records.extend(read_segment(raw, len(records) + 1))
+        if (
+            history.manifest is not None
+            and generation < history.active_generation
+            and len(records) != history.manifest.sealed[generation].last_revision
+        ):
+            raise sealed_revision_error()
+    return tuple(records)
+
+
+def _decode_numbered_worker_history(
+    history: CodingWorkerSegmentedHistoryV1,
+    *,
+    path: Path,
+    record_codec: JournalRecordCodec[_RecordT],
+    load_policy: JournalLoadPolicy,
+    max_records: Callable[[], int],
+    encode_line: Callable[[_RecordT], bytes],
+    segment_error: Callable[[], Exception],
+    sealed_revision_error: Callable[[], Exception] | None = None,
+    revision_of: Callable[[_RecordT], int] = attrgetter("journal_revision"),
+) -> tuple[_RecordT, ...]:
+    """Reopen the original codec with exact committed lines and revision order."""
+    def read_segment(raw: bytes, first_revision: int) -> tuple[_RecordT, ...]:
+        records = decode_jsonl(
+            raw.decode("utf-8"), target=path,
+            record_codec=record_codec, load_policy=load_policy,
+        ).records
+        lines = raw.splitlines(keepends=True)
+        if (
+            len(records) > max_records()
+            or len(records) != len(lines)
+            or any(
+                revision_of(record) != revision or line != encode_line(record)
+                for revision, (record, line) in enumerate(
+                    zip(records, lines, strict=True), first_revision
+                )
+            )
+        ):
+            raise segment_error()
+        return records
+
+    return _replay_worker_history_segments(
+        history, read_segment,
+        sealed_revision_error=sealed_revision_error or segment_error,
+    )
+
+
 def _segment_name(stem: str, generation: int) -> str:
     return f"{stem}.jsonl" if generation == 0 else f"{stem}.g{generation:08d}.jsonl"
 
@@ -243,6 +307,98 @@ def initialize_coding_worker_active_head(
     if rooted.sibling(_segment_name(stem, 0)).read_bytes(max_bytes=1) != b"":
         raise CodingWorkerHistorySegmentError("coding_worker_segment_head_changed")
     rooted.sibling(_head_name(stem, 0)).create_new(_head_bytes(stream_id, 0, b""))
+
+
+def _acquire_worker_history_stream_lock(
+    rooted: RootedFile,
+    *,
+    journal_name: str,
+    stem: str,
+    v2_owned: bool,
+    error_type: type[RuntimeError],
+    error_prefix: str,
+    create_lock: bool = True,
+    require_v1_pair: bool = False,
+) -> None:
+    """Open the existing V2 lock or initialize a head for a new V1 writer."""
+    lock_name = journal_name + ".lock"
+    missing = error_prefix + "lock_missing"
+    if v2_owned:
+        try:
+            rooted.sibling(lock_name).acquire_lock(
+                exclusive=create_lock, suffix="", create=False
+            )
+        except FileNotFoundError as exc:
+            raise error_type(missing) from exc
+        return
+
+    if not create_lock or require_v1_pair:
+        try:
+            rooted.stat()
+        except FileNotFoundError:
+            try:
+                rooted.sibling(lock_name).stat()
+            except FileNotFoundError:
+                pass
+            else:
+                raise error_type(error_prefix + "orphan_lock") from None
+            if not create_lock:
+                return
+        else:
+            try:
+                if not create_lock:
+                    rooted.acquire_lock(exclusive=False, suffix=".lock", create=False)
+                    return
+                rooted.sibling(lock_name).stat()
+            except FileNotFoundError as exc:
+                raise error_type(missing) from exc
+
+    created = rooted.acquire_lock(
+        exclusive=True, suffix=".lock", initialize_empty_target_if_new=True
+    )
+    if created:
+        initialize_coding_worker_active_head(rooted, stem=stem, stream_id=stem)
+
+
+@contextmanager
+def _bind_worker_history_stream(
+    path: Path,
+    *,
+    stem: str,
+    root_label: str,
+    error_type: type[RuntimeError],
+    error_prefix: str,
+    owner_exists: Callable[[RootedFile], bool],
+    create_lock: bool = True,
+    require_v1_pair: bool = False,
+    reject_open: bool = False,
+) -> Iterator[RootedFile]:
+    """Hold the original private parent and the stream's matching lock."""
+    with bind_private_journal(
+        path, error_type=error_type, label=root_label, reject_open=reject_open,
+    ) as rooted:
+        _acquire_worker_history_stream_lock(
+            rooted, journal_name=path.name, stem=stem, v2_owned=owner_exists(rooted),
+            error_type=error_type, error_prefix=error_prefix, create_lock=create_lock,
+            require_v1_pair=require_v1_pair,
+        )
+        yield rooted
+
+
+def _read_worker_history_for_journal(
+    rooted: RootedFile,
+    *,
+    stem: str,
+    max_segment_bytes: int,
+    error_type: type[RuntimeError],
+) -> CodingWorkerSegmentedHistoryV1:
+    """Open the physical history with the caller's exact error identity."""
+    try:
+        return read_coding_worker_segmented_history(
+            rooted, stem=stem, stream_id=stem, max_segment_bytes=max_segment_bytes,
+        )
+    except CodingWorkerHistorySegmentError as exc:
+        raise error_type(exc.code) from exc
 
 
 def commit_coding_worker_active_segment(

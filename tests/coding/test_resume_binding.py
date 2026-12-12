@@ -4,13 +4,8 @@ import asyncio
 import base64
 from dataclasses import replace
 from datetime import UTC, datetime
-from types import SimpleNamespace
 
 import pytest
-
-from loushang.ai.types import AssistantMessage, ImagePart, TextPart, Usage, UserMessage
-from loushang.coding.composition.provenance import CodingCompositionProvenanceV1
-from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.resume.activation_attempt import (
     CodingActivationAttemptV1,
     CodingResumeRecoveryRequired,
@@ -32,6 +27,10 @@ from loushang.coding.resume.input_lookup import (
     CodingResumeInputLookupQueryV1,
     coding_resume_input_record_digest,
 )
+
+from loushang.ai.types import AssistantMessage, ImagePart, TextPart, Usage, UserMessage
+from loushang.coding.composition.provenance import CodingCompositionProvenanceV1
+from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.conversation import StoreCommitOutcomeUnknown
 from loushang.harness.conversation.repository import ConversationRepository
@@ -436,12 +435,17 @@ def test_unbound_attempt_stops_bootstrap_before_product_factory_selection(
     tmp_path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from loushang.coding.composition import bootstrap
+    from loushang.harness.session.bootstrap_services import (
+        construct_ordinary_agent_session,
+    )
 
     def forbidden_factory(*args, **kwargs):
         pytest.fail("unresolved Resume reached Product runtime factory selection")
 
     monkeypatch.setattr(
-        bootstrap, "_select_direct_coding_product_factory", forbidden_factory,
+        bootstrap.CodingFencedProductApplicationSelection,
+        "acquire_direct_factory_for_session",
+        forbidden_factory,
     )
 
     async def scenario() -> None:
@@ -454,11 +458,12 @@ def test_unbound_attempt_stops_bootstrap_before_product_factory_selection(
             with pytest.raises(CodingResumeRecoveryRequired):
                 bootstrap.create_agent_session(session_manager=manager)
             with pytest.raises(CodingResumeRecoveryRequired):
-                bootstrap._build_with_package_product_selection(
-                    SimpleNamespace(factory_for_session=forbidden_factory),
+                construct_ordinary_agent_session(
                     manager,
-                    SimpleNamespace(),
-                    forbidden_factory,
+                    require_writer=manager.require_no_unsettled_resume_activation,
+                    acquire_factory=forbidden_factory,
+                    read_builder=forbidden_factory,
+                    read_options=forbidden_factory,
                 )
             assert len(manager.get_entries()) == 1
         finally:
@@ -470,10 +475,7 @@ def test_unbound_attempt_stops_bootstrap_before_product_factory_selection(
 def test_unbound_attempt_stops_model_preparation_before_runtime_effects(tmp_path) -> None:
     from loushang.coding.session.agent_session import AgentSession
 
-    class PreparationSentinel:
-        def __init__(self, manager: SessionManager) -> None:
-            self._coding_session_manager = manager
-
+    class PreparationSentinel(AgentSession):
         def __getattr__(self, name: str):
             pytest.fail(f"unresolved Resume reached runtime preparation: {name}")
 
@@ -484,8 +486,10 @@ def test_unbound_attempt_stops_model_preparation_before_runtime_effects(tmp_path
         )
         try:
             await _append_test_activation_attempt(manager)
+            session = object.__new__(PreparationSentinel)
+            session.session_manager = manager
             with pytest.raises(CodingResumeRecoveryRequired):
-                await AgentSession.prepare_model_call_runtime(PreparationSentinel(manager))
+                await session.prepare_model_call_runtime()
             assert len(manager.get_entries()) == 1
         finally:
             await manager.dispose_runtime_profile()
@@ -919,21 +923,19 @@ def test_staged_resume_first_input_uses_the_session_append_path(tmp_path) -> Non
                 await manager.append_message(UserMessage(role="user", content="next", timestamp=2.0))
             from loushang.coding.session import AgentSession
 
-            with pytest.raises(CodingResumeRecoveryRequired, match="runtime.publication_pending"):
-                await AgentSession.prepare_model_call_runtime(SimpleNamespace(_coding_session_manager=manager))
             inert = object.__new__(AgentSession)
-            inert._coding_session_manager = manager
+            inert.session_manager = manager
             # Each boundary fails before it can reach extension hooks, shell
             # services, or compaction setup; the inert binding has none of them.
+            with pytest.raises(CodingResumeRecoveryRequired, match="runtime.publication_pending"):
+                await inert.prepare_model_call_runtime()
             with pytest.raises(CodingResumeRecoveryRequired, match="runtime.publication_pending"):
                 await AgentSession._before_bash(inert, None)
             with pytest.raises(CodingResumeRecoveryRequired, match="runtime.publication_pending"):
                 await AgentSession._exec_command_from_extension(inert, "forbidden-command")
             with pytest.raises(CodingResumeRecoveryRequired, match="runtime.publication_pending"):
                 await AgentSession.compact(inert)
-            binding = object.__new__(AgentSession)
-            binding._coding_session_manager = manager
-            assert binding.execution_available is False
+            assert inert.execution_available is False
             assert len(manager.get_entries()) == 2
             path = manager.session_file
             assert path is not None

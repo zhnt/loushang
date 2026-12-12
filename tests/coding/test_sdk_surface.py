@@ -83,13 +83,13 @@ elif {first!r} == 'concurrent-bootstrap':
         start.wait()
         value = getattr(coding, name)
         owner = sys.modules['loushang.coding.bootstrap']
-        managed = sys.modules['loushang.coding.composition.managed_plugin_preparation']
+        managed = sys.modules['loushang.harness.session.bootstrap_construction']
         return (name, value, owner, managed._SESSION_MANAGER_PLUGIN_OWNER_LOCK,
                 owner._CODING_PLUGIN_HOST_BOOT_ID)
     with ThreadPoolExecutor(max_workers=len(names)) as pool:
         resolved = list(pool.map(resolve, names))
     owner = sys.modules['loushang.coding.bootstrap']
-    managed = sys.modules['loushang.coding.composition.managed_plugin_preparation']
+    managed = sys.modules['loushang.harness.session.bootstrap_construction']
     for name, value, module, lock, boot_id in resolved:
         assert module is owner and value is getattr(owner, name)
         assert lock is managed._SESSION_MANAGER_PLUGIN_OWNER_LOCK

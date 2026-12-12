@@ -11,8 +11,15 @@ from pathlib import Path
 
 import pytest
 
-import loushang.coding.package.product_worker_payload as payload
-import loushang.coding.package.product_worker_registered_payload_repair as registered
+import loushang.harness.package_product._linux_worker_recovery as registered
+import loushang.harness.package_product._worker_payload_records as payload
+from loushang.harness.package_product._linux_worker_history import (
+    _history_proof_bindings,
+)
+from loushang.harness.package_product._worker_payload_records import (
+    _CODING_PAYLOAD_STORAGE,
+)
+from loushang.harness.worker.payload._storage import _DIR_FLAGS
 
 pytestmark = pytest.mark.skipif(
     sys.platform != "linux", reason="Linux Worker repair profiles"
@@ -78,13 +85,13 @@ def sample(kind):
 
 def profile(kind):
     if kind == "registered":
-        journal = registered._repair_journal()
+        journal = _history_proof_bindings().registered
         return (
-            registered._names,
+            journal.names,
             journal.read,
             lambda fd, intent: journal.publish(fd, intent.attempt_id, intent),
         )
-    journal = getattr(payload._STORAGE, kind)
+    journal = getattr(_CODING_PAYLOAD_STORAGE, kind)
     if kind == "complete":
         return (
             journal.names,
@@ -106,7 +113,7 @@ def observe_repair(kind, case, root, patch):
     names, read, publish = profile(kind)
     expected = sample(kind)
     name, staged = names(ATTEMPT)
-    fd = os.open(root, payload._DIR_FLAGS)
+    fd = os.open(root, _DIR_FLAGS)
     trace = []
     fired = False
     original_link, original_sync, original_unlink = os.link, os.fsync, os.unlink

@@ -15,38 +15,37 @@ from types import SimpleNamespace
 
 import pytest
 
-import loushang.coding.package.product_worker_payload as worker_payload_module
+import loushang.harness.session._worker_operator_query as operator_query
 from loushang.ai.types import UserMessage
 from loushang.coding.cli.package_worker_native import (
-    _read_candidate_status_document,
+    _CANDIDATE_OPERATOR,
 )
 from loushang.coding.cli.package_worker_native import (
     main as worker_native_main,
 )
-from loushang.coding.package.pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
-)
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     open_coding_fenced_product_application_owner,
 )
-from loushang.coding.package.product_worker_activation_state_journal import (
-    CodingProductWorkerActivationStateJournal,
-)
-from loushang.coding.package.product_worker_operator_query import (
+from loushang.coding.package.product_worker_session_composition import (
+    CodingWorkerProductReceiptOwner,
     query_coding_product_worker,
 )
-from loushang.coding.package.product_worker_payload import (
-    CodingWorkerPayloadDebtPlanV1,
+from loushang.coding.session.manager import SessionManager
+from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._posix_worker_journals import (
     open_coding_product_worker_supervisor_journal,
     repair_coding_product_worker_unmarked_payload_debt,
     review_coding_product_worker_unmarked_payload_debt,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
+from loushang.harness.package_product._worker_payload_records import (
+    _CODING_PAYLOAD_STORAGE,
+    CodingWorkerPayloadDebtPlanV1,
 )
-from loushang.coding.session.manager import SessionManager
-from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
@@ -61,11 +60,73 @@ from loushang.harness.resources.packages.plugin_lifecycle.store_settlements impo
 )
 from loushang.harness.session import AgentProductSession
 from loushang.harness.worker.contracts import WorkerLaunchIdentityV1
+from loushang.harness.worker.history._activation_store import (
+    CodingProductWorkerActivationStateJournal,
+)
 
 _ROOT = Path(__file__).resolve().parents[2]
 _BUILDER = _ROOT / "scripts/dev/build_posix_containment_launcher.py"
 _WHEEL_BUILDER = _ROOT / "scripts/dev/build_posix_native_release_wheel.py"
 _AUTHOR_WORKER_SOURCE = _ROOT / "examples/plugins/coding_worker_query/query_worker.c"
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux Worker operator selection")
+@pytest.mark.parametrize("fail_factory", [False, True])
+def test_worker_operator_query_retains_detached_selection_and_disposes_runtime(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fail_factory: bool
+) -> None:
+    session_file = tmp_path / "transcript.jsonl"
+    session_file.touch()
+    product = object.__new__(PosixLocalWheelProductSessionOwner)
+    events: list[str] = []
+    runtime = SimpleNamespace(
+        activate=lambda: events.append("activate"),
+        dispose_runtime=lambda: events.append("dispose"),
+    )
+    async def dispose_transcript() -> None:
+        events.append("dispose_transcript")
+
+    manager = SimpleNamespace(
+        get_header=lambda: SimpleNamespace(conversation_id="test-session"),
+        runtime_disposed=False,
+        dispose_runtime_profile=dispose_transcript,
+    )
+
+    async def load(file: Path) -> SimpleNamespace:
+        assert file == session_file
+        return manager
+
+    def open_receipt_owner(**options: object) -> SimpleNamespace:
+        assert events == ["activate"]
+        assert options["product_owner"] is product
+        assert options["runtime"] is runtime
+        assert options["session_manager"] is manager
+        assert options["active_session"] is False
+        return SimpleNamespace(issue=lambda: events.append("issue"))
+
+    def create_runtime(_request: object) -> SimpleNamespace:
+        if fail_factory:
+            raise operator_query.CodingWorkerOperatorQueryError("factory_refused")
+        return runtime
+
+    monkeypatch.setattr(SessionManager, "load", staticmethod(load))
+    monkeypatch.setattr(
+        PosixLocalWheelProductSessionOwner, "factory_for_session",
+        lambda *_args, **_kwargs: SimpleNamespace(create=create_runtime),
+    )
+    monkeypatch.setattr(
+        CodingWorkerProductReceiptOwner, "_open_product_selected",
+        staticmethod(open_receipt_owner),
+    )
+    with pytest.raises(operator_query.CodingWorkerOperatorQueryError) as error:
+        asyncio.run(query_coding_product_worker(
+            product=product, workspace=tmp_path, plugin_id="reviewworker",
+            session_file=session_file, symbol="alpha",
+        ))
+    assert error.value.code == ("factory_refused" if fail_factory else "coding_worker_query_not_selected")
+    assert events == (
+        ["dispose_transcript"] if fail_factory else ["activate", "issue", "dispose", "dispose_transcript"]
+    )
 
 
 def test_worker_candidate_status_marks_changed_desired_revision_stale() -> None:
@@ -94,7 +155,7 @@ def test_worker_candidate_status_marks_changed_desired_revision_stale() -> None:
                 native_platform="linux-x86_64",
             )
 
-    observed = _read_candidate_status_document(_ReadOwner(), "reviewworker")
+    observed = _CANDIDATE_OPERATOR.read_candidate_status(_ReadOwner(), "reviewworker")
     assert observed["snapshotStatus"] == "stale_evidence"
     assert observed["candidateSelection"] == {"stage": "stale_evidence"}
     assert observed["candidateOptInAlignment"] == "stale_evidence"
@@ -127,7 +188,7 @@ def test_worker_candidate_status_marks_changed_opt_in_decision_stale() -> None:
                 native_platform="linux-x86_64",
             )
 
-    observed = _read_candidate_status_document(_ReadOwner(), "reviewworker")
+    observed = _CANDIDATE_OPERATOR.read_candidate_status(_ReadOwner(), "reviewworker")
     assert observed["snapshotStatus"] == "stale_evidence"
     assert observed["candidateSelection"] == {"stage": "stale_evidence"}
     assert observed["candidateOptInAlignment"] == "stale_evidence"
@@ -171,7 +232,7 @@ def test_worker_candidate_status_marks_old_opt_in_identity_mismatch() -> None:
                 native_platform="linux-x86_64",
             )
 
-    observed = _read_candidate_status_document(_ReadOwner(), "reviewworker")
+    observed = _CANDIDATE_OPERATOR.read_candidate_status(_ReadOwner(), "reviewworker")
     assert observed["candidateSelection"]["stage"] == "observed_in_read"
     assert observed["candidateOptInAlignment"] == "identity_mismatch"
     assert observed["productUse"] == "not_checked"
@@ -219,13 +280,14 @@ def test_worker_native_cli_repairs_empty_pre_marker_stage_across_processes(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         layout,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         layout,
@@ -385,7 +447,7 @@ def test_worker_native_cli_repairs_empty_pre_marker_stage_across_processes(
         with monkeypatch.context() as patch:
             # The shared storage owns deletion; the Coding name is a bound alias.
             patch.setattr(
-                type(worker_payload_module._STORAGE),
+                type(_CODING_PAYLOAD_STORAGE),
                 "_remove_unmarked_repair_remainder",
                 interrupt_unmarked_repair,
             )
@@ -436,7 +498,7 @@ def test_worker_native_cli_repairs_empty_pre_marker_stage_across_processes(
         body = b"settled CLI payload fixture"
         stage_fd = os.open(complete_stage, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
-            worker_payload_module._write_payload(stage_fd, "bin/worker", body)
+            _CODING_PAYLOAD_STORAGE._write_payload(stage_fd, "bin/worker", body)
             metadata = os.fstat(stage_fd)
             complete_plan = CodingWorkerPayloadDebtPlanV1(
                 attempt_id=complete_attempt,
@@ -447,7 +509,7 @@ def test_worker_native_cli_repairs_empty_pre_marker_stage_across_processes(
                 stage_device=metadata.st_dev,
                 stage_inode=metadata.st_ino,
             )
-            worker_payload_module._write_marker(stage_fd, complete_plan)
+            _CODING_PAYLOAD_STORAGE._write_marker(stage_fd, complete_plan)
         finally:
             os.close(stage_fd)
         journal = open_coding_product_worker_supervisor_journal(product)
@@ -530,13 +592,14 @@ def test_worker_native_operator_cli_reopens_product_across_processes(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         layout,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+        windows_candidate=False,
     )
     source = tmp_path / "reviewworker-1-py3-none-manylinux_2_17_x86_64.whl"
     compiler = shutil.which("cc")

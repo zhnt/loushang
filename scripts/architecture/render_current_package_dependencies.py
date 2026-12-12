@@ -23,7 +23,9 @@ def _dependency_graph() -> dict[str, tuple[str, ...]]:
     if source_parent not in sys.path:
         sys.path.insert(0, source_parent)
 
-    from loushang.coding.arch import analyze_import_graph
+    from loushang.harness.tools.workspace.import_graph.analysis import (
+        analyze_import_graph,
+    )
 
     observed = analyze_import_graph(
         SOURCE_ROOT,
@@ -41,7 +43,7 @@ def _dependency_graph() -> dict[str, tuple[str, ...]]:
         )
     )
     package_set = frozenset(package_nodes)
-    dependencies = {package: set() for package in package_nodes}
+    dependencies: dict[str, set[str]] = {package: set() for package in package_nodes}
     for edge in observed.edges:
         if not edge.source.startswith(prefix) or not edge.target.startswith(prefix):
             continue
@@ -80,10 +82,10 @@ def render() -> str:
         "- Authority: generated — Current package/import fact",
         "- Design status: not-applicable",
         "- Implementation status: not-applicable",
-        "- Sources: `loushang.coding.arch`, `src/loushang/**/*.py`, `pyproject.toml`",
+        "- Sources: `loushang.harness.tools.workspace.import_graph`, `src/loushang/**/*.py`, `pyproject.toml`",
         "",
         "This document records physical Python packages and source-observed import",
-        "dependency edges classified by `coding.arch`.",
+        "dependency edges classified by the Harness workspace import graph.",
         "It is not the semantic runtime sequence and",
         "does not make an observed dependency architecturally desirable. Intended",
         "and forbidden direction remains governed by architecture tests and accepted",

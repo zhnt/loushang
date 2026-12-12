@@ -32,6 +32,7 @@ class CapabilitySeam:
     providers: tuple[SymbolRef, ...]
     consumers: tuple[ConsumerRole, ...]
     production_mounts: tuple[SymbolRef, ...] = ()
+    worker_query_profile: SymbolRef | None = None
 
     @property
     def mount_status(self) -> str:
@@ -107,8 +108,8 @@ SOURCE_BACKED_SEAMS = (
             "CODING_WORKER_QUERY_DEFINITION"
         ),
         providers=(
-            "loushang.coding.package.product_worker_provider:"
-            "coding_worker_query_capability_provider",
+            "loushang.harness.worker.facet_owner:"
+            "WorkerSymbolQueryProfile.provider",
         ),
         consumers=(
             (
@@ -121,8 +122,12 @@ SOURCE_BACKED_SEAMS = (
             ),
         ),
         production_mounts=(
-            "loushang.coding.package.product_worker_operator_query:"
+            "loushang.coding.package.product_worker_session_composition:"
             "query_coding_product_worker",
+        ),
+        worker_query_profile=(
+            "loushang.coding.package.product_worker_query_consumer:"
+            "_CODING_WORKER_QUERY_PROFILE"
         ),
     ),
     CapabilitySeam(
@@ -238,6 +243,29 @@ SOURCE_BACKED_SEAMS = (
                     "RESOURCES_SKILL_STATUS_CATALOG_LOAD_REQUIREMENT",
                 ),
             ),
+        ),
+    ),
+    CapabilitySeam(
+        definition=(
+            "loushang.harness.capabilities.resources_contracts:"
+            "RESOURCES_CAPABILITY_DEFINITION_V5"
+        ),
+        providers=(
+            "loushang.harness.capabilities.resources_provider:"
+            "resources_capability_provider_binding",
+        ),
+        consumers=(
+            (
+                "loushang.harness.capabilities.resources_consumers:"
+                "ResourceSkillDiscoveryCatalogCapabilityConsumer",
+                (
+                    "loushang.harness.capabilities.resources_contracts:"
+                    "RESOURCES_SKILL_DISCOVERY_CATALOG_LOAD_REQUIREMENT",
+                ),
+            ),
+        ),
+        production_mounts=(
+            "loushang.harness.session.agent_product:AgentProductSession",
         ),
     ),
     CapabilitySeam(
@@ -393,7 +421,7 @@ def load_catalog_entries() -> tuple[tuple[CapabilitySeam, CapabilityDefinition],
                 f"{definition.capability_id}@{definition.contract_version}"
             )
         capability_versions.add(identity)
-        _validate_providers(seam)
+        _validate_providers(seam, definition)
         _validate_consumers(seam, definition)
         _validate_production_mounts(seam)
         loaded.append((seam, definition))
@@ -505,12 +533,13 @@ def _validate_production_mounts(seam: CapabilitySeam) -> None:
             )
 
 
-def _validate_providers(seam: CapabilitySeam) -> None:
+def _validate_providers(seam: CapabilitySeam, definition: CapabilityDefinition) -> None:
     if not seam.providers:
         raise RuntimeError(f"Capability has no Provider: {_label(seam.definition)}")
     definition_symbol = _parts(seam.definition)[1]
     for provider in seam.providers:
-        if not callable(_resolve(provider)):
+        factory = _resolve(provider)
+        if not callable(factory):
             raise TypeError(f"catalog Provider is not callable: {_label(provider)}")
         tree = _parse_source(provider)
         provider_call = any(
@@ -519,11 +548,70 @@ def _validate_providers(seam: CapabilitySeam) -> None:
             and _mentions(node, definition_symbol)
             for node in ast.walk(tree)
         )
-        if not provider_call:
-            raise RuntimeError(
-                f"catalog Provider does not construct {definition_symbol}: "
-                f"{_label(provider)}"
-            )
+        if provider_call or _uses_definition_factory(
+            tree, _parts(provider)[1], definition_symbol
+        ):
+            continue
+        if seam.worker_query_profile is not None:
+            from loushang.harness.worker.facet_owner import WorkerSymbolQueryProfile
+
+            profile = _resolve(seam.worker_query_profile)
+            # This factory declares inert metadata and takes only a Plugin ID.
+            if isinstance(profile, WorkerSymbolQueryProfile) and profile.definition is definition:
+                plugin_id = "catalog-proof"
+                if factory is WorkerSymbolQueryProfile.provider:
+                    actual = factory(profile, plugin_id)
+                else:
+                    actual = factory(plugin_id)
+                if actual == profile.provider(plugin_id, implementation_version=1):
+                    continue
+        raise RuntimeError(
+            f"catalog Provider does not construct {definition_symbol}: "
+            f"{_label(provider)}"
+        )
+
+
+def _uses_definition_factory(
+    tree: ast.Module, provider_symbol: str, definition_symbol: str
+) -> bool:
+    for function in tree.body:
+        if not isinstance(function, ast.FunctionDef) or function.name != provider_symbol:
+            continue
+        assignments = {
+            target.id: statement.value
+            for statement in function.body
+            if isinstance(statement, ast.Assign)
+            for target in statement.targets
+            if isinstance(target, ast.Name)
+        }
+        for node in ast.walk(function):
+            match node:
+                case ast.Call(
+                    func=ast.Name(id="describe_plugin_capability_provider"),
+                    args=[argument],
+                ) if _mentions(argument, definition_symbol):
+                    return any(
+                        isinstance(statement, ast.ImportFrom)
+                        and statement.module == "loushang.harness.plugin_authoring.capability_provider"
+                        and any(
+                            imported.name == "describe_plugin_capability_provider"
+                            and imported.asname is None
+                            for imported in statement.names
+                        )
+                        for statement in tree.body
+                    )
+                case ast.Call(
+                    func=ast.Attribute(
+                        value=ast.Name(id="CapabilityBundleProvider"),
+                        attr="for_definition",
+                    ),
+                    args=[argument],
+                ):
+                    if isinstance(argument, ast.Name):
+                        argument = assignments.get(argument.id, argument)
+                    if _mentions(argument, definition_symbol):
+                        return True
+    return False
 
 
 def _validate_consumers(
@@ -627,7 +715,10 @@ def _label(reference: SymbolRef) -> str:
 def _resolve(reference: SymbolRef) -> object:
     module, symbol = _parts(reference)
     try:
-        return getattr(importlib.import_module(module), symbol)
+        value: object = importlib.import_module(module)
+        for name in symbol.split("."):
+            value = getattr(value, name)
+        return value
     except AttributeError as error:
         raise RuntimeError(f"missing catalog symbol: {_label(reference)}") from error
 

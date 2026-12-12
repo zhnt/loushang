@@ -12,17 +12,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-
 from loushang.coding.package.product_worker_windows_payload_inventory import (
     CodingWindowsWorkerPayloadInventoryError,
     inspect_windows_worker_payload_stages,
 )
-from loushang.coding.package.product_worker_windows_provisioning_journal import (
-    WindowsWorkerProvisioningStateJournal,
-    WindowsWorkerProvisioningStateJournalError,
-    _inventory_identity,
-    inspect_windows_worker_provisioning_attempts,
-)
+
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine import (
     open_windows_directory,
@@ -55,6 +49,12 @@ from loushang.harness.worker._native_profile_bridge import (
     _windows_lpac_provisioning_identity,
     _WindowsLpacRuntimeBindings,
     _WindowsNativeContainmentSettlementWitness,
+)
+from loushang.harness.worker._windows_provisioning_journal import (
+    WindowsWorkerProvisioningStateJournal,
+    WindowsWorkerProvisioningStateJournalError,
+    _inventory_identity,
+    inspect_windows_worker_provisioning_attempts,
 )
 from loushang.harness.worker.hosting_adapter import (
     _map_worker_request,

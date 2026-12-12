@@ -22,42 +22,36 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 
 import pytest
-
-from loushang.coding.package import product_worker_activation_state as activation
-from loushang.coding.package import product_worker_cleanup_evidence as cleanup
-from loushang.coding.package import product_worker_crash_c5_settlement as crash
-from loushang.coding.package import (
-    product_worker_registered_c5_settlement as registered_c5,
-)
-from loushang.coding.package import product_worker_registered_payload_repair as repair
-from loushang.coding.package import product_worker_registered_recovery as registered
 from loushang.coding.package.product_backup_types import _topology_bytes
-from loushang.coding.package.product_worker_activation_state_journal import (
-    CodingProductWorkerActivationStateJournal,
-)
 from loushang.coding.package.product_worker_installed_native import (
     CodingProductInstalledWorkerReleaseReader,
 )
 from loushang.coding.package.product_worker_native_release import (
     CodingWorkerNativeReleaseError,
 )
-from loushang.coding.package.product_worker_opt_in import _opt_in_line
-from loushang.coding.package.product_worker_payload import (
-    _STORAGE,
-    CodingWorkerPayloadDebtPlanV1,
-)
-from loushang.coding.package.product_worker_receipt import (
-    CodingWorkerReceiptRecordV1,
-    _linux_receipt_line,
-)
-from loushang.coding.package.product_worker_start_gate_journal import (
-    CodingWorkerStartGateJournal,
-)
-from loushang.coding.package.product_worker_supervisor_journal import (
-    CodingProductWorkerSupervisorJournal,
+
+from loushang.coding.package import product_worker_crash_c5_settlement as crash
+from loushang.coding.package import (
+    product_worker_registered_c5_settlement as registered_c5,
 )
 from loushang.harness.journal import _rooted_io
 from loushang.harness.package_product import _linux_worker_history as history
+from loushang.harness.package_product import _linux_worker_recovery as cleanup
+from loushang.harness.package_product import _linux_worker_recovery as registered
+from loushang.harness.package_product import _linux_worker_recovery as repair
+from loushang.harness.package_product import _worker_history_access as activation
+from loushang.harness.package_product._linux_worker_recovery import (
+    RegisteredCleanupEvidenceAuthority,
+    _expected_intent,
+)
+from loushang.harness.package_product._posix_worker_journals import (
+    CodingProductWorkerSupervisorJournal,
+    CodingWorkerStartGateJournal,
+)
+from loushang.harness.package_product._worker_payload_records import (
+    _CODING_PAYLOAD_STORAGE,
+    CodingWorkerPayloadDebtPlanV1,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
@@ -74,8 +68,20 @@ from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
 from loushang.harness.worker.gated_start import WorkerNativeProcessIdentityV1
+from loushang.harness.worker.history._activation_store import (
+    CodingProductWorkerActivationStateJournal,
+)
+from loushang.harness.worker.history._opt_in import opt_in_line
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptRecordV1,
+    receipt_line,
+)
 from loushang.harness.worker.payload._repair import RepairJournal
 from loushang.harness.worker.product_activation import _AttemptKey, _initial_state
+from tests.coding._worker_registered_identity import (
+    LEGACY_REGISTERED_IDENTITIES,
+    original_registered_module,
+)
 from tests.coding.test_package_product_worker_activation_segments import (
     _next_state,
     _registered_attempt,
@@ -527,7 +533,7 @@ def observe(name, base, patch):
     )
 
     def write_stream(stem, raw):
-        from loushang.coding.package.product_worker_history_segments import (
+        from loushang.harness.worker._segmented_history import (
             _head_bytes,
             _head_name,
         )
@@ -538,8 +544,8 @@ def observe(name, base, patch):
             target.sibling(_head_name(stem, 0)).create_new(_head_bytes(stem, 0, raw))
         (root / (stem + ".jsonl.lock")).touch(mode=0o600)
 
-    write_stream("worker-opt-in", _opt_in_line(decision))
-    write_stream("worker-activation-receipts", _linux_receipt_line(recorded))
+    write_stream("worker-opt-in", opt_in_line(decision))
+    write_stream("worker-activation-receipts", receipt_line(recorded))
     identity = dataclasses.replace(
         _identity(attempt="a", epoch=1),
         plugin_id=policy.plugin_id,
@@ -612,8 +618,8 @@ def observe(name, base, patch):
         policyFingerprint=policy.fingerprint,
         hostIdentity="host-a",
         bootIdentity=BOOT,
-        evidenceAuthorityId=cleanup._AUTHORITY_ID,
-        evidenceAuthorityFingerprint=cleanup._AUTHORITY_FINGERPRINT,
+        evidenceAuthorityId=cleanup._POSIX_CLEANUP_AUTHORITY_ID,
+        evidenceAuthorityFingerprint=cleanup._POSIX_CLEANUP_AUTHORITY_FINGERPRINT,
     )
     state = _next_state(initial)
     state["attempts"] = {key: attempt}
@@ -650,7 +656,9 @@ def observe(name, base, patch):
         )
         fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
         try:
-            repair._repair_journal().publish(fd, intent.attempt_id, intent)
+            registered._recovery_bindings().history.registered.publish(
+                fd, intent.attempt_id, intent
+            )
         finally:
             os.close(fd)
     else:
@@ -658,7 +666,7 @@ def observe(name, base, patch):
         stage_fd = os.open(stage, os.O_RDONLY | os.O_DIRECTORY)
         root_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
         try:
-            _STORAGE._write_payload(stage_fd, "bin/worker", b"fixed-payload")
+            _CODING_PAYLOAD_STORAGE._write_payload(stage_fd, "bin/worker", b"fixed-payload")
             metadata = os.fstat(stage_fd)
             plan = CodingWorkerPayloadDebtPlanV1(
                 ATTEMPT,
@@ -669,7 +677,7 @@ def observe(name, base, patch):
                 metadata.st_dev,
                 metadata.st_ino,
             )
-            _STORAGE._write_marker(stage_fd, plan)
+            _CODING_PAYLOAD_STORAGE._write_marker(stage_fd, plan)
             if not is_registered:
                 status = supervisor.status(ATTEMPT)
                 assert status is not None
@@ -679,9 +687,9 @@ def observe(name, base, patch):
                         if case == "intent-hash" and program != "cleanup"
                         else sha256(canonical_json_bytes(status.to_dict())).hexdigest()
                     )
-                    _STORAGE.complete.publish(root_fd, ATTEMPT, (plan, digest))
+                    _CODING_PAYLOAD_STORAGE.complete.publish(root_fd, ATTEMPT, (plan, digest))
                 if case != "live-payload":
-                    _STORAGE._remove_verified_stage(root_fd, stage_fd, stage_name, plan)
+                    _CODING_PAYLOAD_STORAGE._remove_verified_stage(root_fd, stage_fd, stage_name, plan)
         finally:
             os.close(stage_fd)
             os.close(root_fd)
@@ -692,16 +700,17 @@ def observe(name, base, patch):
         review = registered.review_coding_product_worker_registered_orphan(
             product, attempt_id=ATTEMPT
         )
-        intent = repair._expected_intent(review)
+        bindings = registered._recovery_bindings()
+        intent = _expected_intent(bindings, review)
         if case == "changed-prior":
             intent = dataclasses.replace(intent, lease_id="f" * 64)
         fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
         try:
-            repair._repair_journal().publish(fd, intent.attempt_id, intent)
+            bindings.history.registered.publish(fd, intent.attempt_id, intent)
             if case == "stage-absent" or program == "registered-verify":
                 sf = os.open(stage, os.O_RDONLY | os.O_DIRECTORY)
                 try:
-                    _STORAGE._remove_verified_stage(fd, sf, stage_name, plan)
+                    _CODING_PAYLOAD_STORAGE._remove_verified_stage(fd, sf, stage_name, plan)
                 finally:
                     os.close(sf)
         finally:
@@ -732,30 +741,30 @@ def observe(name, base, patch):
         from loushang.coding.package.product_worker_history_checkpoint import (
             publish_coding_product_worker_history_checkpoint,
         )
-        from loushang.coding.package.product_worker_history_commit_v2 import (
-            commit_coding_worker_v2_owner_under_guard,
-        )
         from loushang.coding.package.product_worker_history_deletion_v2 import (
             CodingWorkerV2DeletionLedger,
         )
-        from loushang.coding.package.product_worker_history_preflight_v2 import (
-            _prepare_coding_product_worker_history_cutover_under_guard,
+
+        from loushang.harness.package_product._linux_worker_history import (
+            _PRODUCT_HISTORY_CUTOVER,
+            CodingWorkerCutoverPreflightError,
+            _history_proof_bindings,
         )
-        from loushang.coding.package.product_worker_history_segments import (
+        from loushang.harness.worker._segmented_history import (
             CodingWorkerSegmentManifestV1,
             _head_name,
             _segment_name,
             read_coding_worker_segmented_history,
             seal_coding_worker_active_segment,
         )
-        from loushang.coding.package.product_worker_history_stage_v2 import (
-            stage_coding_worker_v2_preparation,
-        )
-        from loushang.coding.package.product_worker_history_v2_names import (
-            DELETION_LEDGER_NAME,
-        )
-        from loushang.coding.package.product_worker_opt_in import (
+        from loushang.harness.worker.history._opt_in_store import (
             CodingWorkerOptInJournal,
+        )
+        from loushang.harness.worker.history._prepared import (
+            CodingWorkerPreparedProductCutoverV2,
+        )
+        from loushang.harness.worker.history._v2_names import (
+            DELETION_LEDGER_NAME,
         )
 
         closed = registered.recover_coding_product_worker_registered_no_effect(
@@ -805,16 +814,19 @@ def observe(name, base, patch):
             )
         publish_coding_product_worker_history_checkpoint(product, attempt_id=ATTEMPT)
         with gate.guard(require_write=True):
-            prepared = _prepare_coding_product_worker_history_cutover_under_guard(
+            prepared = history.prepare_history_cutover_under_guard(
+                _history_proof_bindings(),
                 product,
+                prepared_type=CodingWorkerPreparedProductCutoverV2,
+                error_type=CodingWorkerCutoverPreflightError,
                 first_retained_generations=(1, 1, 1, 1, 0),
                 active_runtime_lease_ids=(),
                 gc_snapshot=gate.snapshot(),
             )
             assert prepared.no_effect_archive is not None
             with _rooted(root) as rooted:
-                stage_coding_worker_v2_preparation(rooted, prepared=prepared)
-                commit_coding_worker_v2_owner_under_guard(rooted, prepared=prepared)
+                _PRODUCT_HISTORY_CUTOVER.stage_under_guard(rooted, prepared=prepared)
+                _PRODUCT_HISTORY_CUTOVER.commit_under_guard(rooted, prepared=prepared)
                 if case == "retired":
                     for stem in (
                         "worker-opt-in",
@@ -928,7 +940,8 @@ def observe(name, base, patch):
                 ) as quiet:
                     with gate.guard(require_write=True):
                         bindings = registered._recovery_bindings()
-                        evidence = bindings.registered_cleanup_type(
+                        evidence_type = bindings.bind_evidence_type(RegisteredCleanupEvidenceAuthority)
+                        evidence = evidence_type(
                             product,
                             bindings=bindings,
                             review=review,
@@ -951,7 +964,7 @@ def observe(name, base, patch):
                             evidence_authority_fingerprint=evidence.authority_fingerprint,
                         )
             elif program == "v2-reopen":
-                from loushang.coding.package.product_worker_posix_gc_history import (
+                from loushang.harness.package_product._linux_worker_history import (
                     CodingPosixWorkerGcHistoryAuthority,
                 )
 
@@ -1055,7 +1068,7 @@ def canonical_observation(value):
             symbol = names.setdefault(match[0], len(names) + 1)
             return match["stem"] + f".<TMP{symbol}>.tmp"
 
-        text = temporary.sub(replace, text)
+        text = temporary.sub(replace, LEGACY_REGISTERED_IDENTITIES.get(text, text))
         try:
             body = bytes.fromhex(text)
         except ValueError:
@@ -1101,7 +1114,7 @@ def fingerprint(value):
 def reflect():
     return {
         cls.__name__: dict(
-            module=cls.__module__,
+            module=original_registered_module(cls.__module__, cls.__name__),
             qualname=cls.__qualname__,
             annotations=cls.__annotations__,
             fields=[f.name for f in dataclasses.fields(cls)],

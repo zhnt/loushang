@@ -4,25 +4,27 @@ from __future__ import annotations
 
 import os
 import stat
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 
 import pytest
-
-import loushang.coding.package.private_data_windows_backup_expiry_recovery as recovery
-import loushang.harness.plugin_management._private_data_restore_windows as restore_proofs
-import loushang.harness.resources.packages._private_tree_windows as native_tree
 from loushang.coding.package.private_data_backup_expiry_records import (
     CodingArchPrivateDataBackupExpiryPlanV1,
 )
-from loushang.coding.package.private_data_restore_records import (
-    CodingArchPrivateDataRestorePlanV1,
+from loushang.coding.package.private_data_windows_backup_expiry_journal import (
+    CodingWindowsArchBackupExpiryTransaction,
 )
 from loushang.coding.package.private_data_windows_restore_journal import (
     CodingWindowsArchPrivateDataRestoreTransaction,
 )
-from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
+
+import loushang.harness.plugin_management._private_data_restore_windows as restore_proofs
+import loushang.harness.resources.packages._private_tree_windows as native_tree
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
@@ -86,14 +88,6 @@ def test_windows_expiry_recovery_checks_restored_bytes_without_archive(
     publication = SimpleNamespace(
         parent_identity=(1, 4), stage_identity=restored_identity
     )
-    restore = SimpleNamespace(
-        state_fd=9,
-        _plan_type=CodingArchPrivateDataRestorePlanV1,
-        _require_active=lambda: None,
-        _scan_confirmations=lambda: ((confirmation,), None),
-        events=lambda: (started, completed),
-        publication_for=lambda event, restore_plan: publication,
-    )
     desired = SimpleNamespace(
         inventory_revision=3,
         installation=lambda key: SimpleNamespace(
@@ -116,15 +110,17 @@ def test_windows_expiry_recovery_checks_restored_bytes_without_archive(
         def validate(self, descriptor: int) -> None:
             return None
 
-    monkeypatch.setattr(
-        recovery, "coding_arch_installation_private_data_root", lambda layout, key: root
-    )
+    transaction_type = CodingWindowsArchPrivateDataRestoreTransaction
+    targets = transaction_type._targets
+    monkeypatch.setattr(type(targets.roots), "installation_root", lambda *_args: root)
     monkeypatch.setattr(native_tree, "WindowsPrivateDirectoryAcl", FakeAcl)
     monkeypatch.setattr(
-        recovery,
-        "CodingWindowsArchPrivateDataDeletionTransaction",
-        lambda state_root, state_fd: SimpleNamespace(
-            events=lambda: (deletion,), _close=lambda: None
+        transaction_type,
+        "_deletion_journal",
+        staticmethod(
+            lambda state_root, state_fd: SimpleNamespace(
+                events=lambda: (deletion,), _close=lambda: None
+            )
         ),
     )
     monkeypatch.setattr(
@@ -150,46 +146,56 @@ def test_windows_expiry_recovery_checks_restored_bytes_without_archive(
     monkeypatch.setattr(
         native_tree, "windows_listdir_at", lambda descriptor: ("restored",)
     )
-    monkeypatch.setattr(
-        recovery,
-        "inspect_coding_windows_arch_installation_root",
-        lambda layout, key, state_root: restored_identity[:2],
-    )
     current = SimpleNamespace(
         root_identity=restored_identity, target_id=plan.restored_target_id
     )
     monkeypatch.setattr(
-        recovery,
-        "_capture_windows_target_snapshot",
-        lambda path, expected_root: current,
+        transaction_type,
+        "_targets",
+        replace(
+            targets,
+            inspect_root=lambda layout, key, state_root: restored_identity[:2],
+            capture=lambda path, expected_root: current,
+        ),
     )
     layout_mock = cast(CodingPluginLifecycleStateLayout, SimpleNamespace())
     product_mock = cast(WindowsLocalWheelProductSessionOwner, product)
-    restore_mock = cast(CodingWindowsArchPrivateDataRestoreTransaction, restore)
-
-    recovery.require_windows_arch_backup_expiry_recovery_authority(
-        layout_mock, product_mock, restore_mock, plan
+    restore = CodingWindowsArchPrivateDataRestoreTransaction(
+        layout_mock, product_mock, 9
     )
+    monkeypatch.setattr(
+        CodingWindowsArchPrivateDataRestoreTransaction,
+        "_scan_confirmations",
+        lambda self: ((confirmation,), None),
+    )
+    monkeypatch.setattr(
+        CodingWindowsArchPrivateDataRestoreTransaction,
+        "events",
+        lambda self: (started, completed),
+    )
+    monkeypatch.setattr(
+        CodingWindowsArchPrivateDataRestoreTransaction,
+        "publication_for",
+        lambda self, event, restore_plan: publication,
+    )
+
+    expiry = CodingWindowsArchBackupExpiryTransaction(layout_mock, product_mock, restore)
+    expiry._require_recovery_authority(plan)
+    with pytest.raises(ValueError, match="restore owner changed"):
+        foreign_product = cast(WindowsLocalWheelProductSessionOwner, SimpleNamespace())
+        replace(expiry, product=foreign_product)._require_recovery_authority(plan)
     current.target_id = "present:" + "0" * 64
     with pytest.raises(ValueError, match="restored bytes changed"):
-        recovery.require_windows_arch_backup_expiry_recovery_authority(
-            layout_mock, product_mock, restore_mock, plan
-        )
+        expiry._require_recovery_authority(plan)
     current.target_id = plan.restored_target_id
     desired.inventory_revision = 4
     with pytest.raises(ValueError, match="Desired State changed"):
-        recovery.require_windows_arch_backup_expiry_recovery_authority(
-            layout_mock, product_mock, restore_mock, plan
-        )
+        expiry._require_recovery_authority(plan)
     desired.inventory_revision = 3
     deletion_receipt.receipt_id = "arch-deletion:foreign"
     with pytest.raises(ValueError, match="confirmation changed"):
-        recovery.require_windows_arch_backup_expiry_recovery_authority(
-            layout_mock, product_mock, restore_mock, plan
-        )
+        expiry._require_recovery_authority(plan)
     deletion_receipt.receipt_id = confirmation.deletion_receipt_id
     publication.stage_identity = (1, 6, stat.S_IFDIR | 0o700, 0, 1)
     with pytest.raises(ValueError, match="root binding changed"):
-        recovery.require_windows_arch_backup_expiry_recovery_authority(
-            layout_mock, product_mock, restore_mock, plan
-        )
+        expiry._require_recovery_authority(plan)

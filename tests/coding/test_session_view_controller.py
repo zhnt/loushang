@@ -163,6 +163,7 @@ def test_session_view_controller_builds_usage_and_pi_stats(tmp_path) -> None:
 
     usage = controller.get_context_usage()
     stats = controller.build_session_stats()
+    assert controller.build_token_usage_totals() == stats.tokens
 
     assert usage is not None
     assert usage.message_count == 3

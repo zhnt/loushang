@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import json
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
@@ -124,6 +125,14 @@ class MethodDomainRuntime:
         self._method_compiler = method_compiler or MethodCompiler()
         self._method_projector = method_projector or MethodProjector()
 
+    def discover_methods(self, workspace: Path) -> list[MethodDescriptor]:
+        return self._method_loader.discover_methods(workspace)
+
+    def compile_method(self, descriptor: MethodDescriptor) -> MethodPlan:
+        return self._method_compiler.compile(
+            descriptor, context=MethodContext(domain=self._profile.domain),
+        )
+
     def prepare_turn(
         self,
         request: MethodDomainRequest,
@@ -133,6 +142,46 @@ class MethodDomainRuntime:
     def prepare_turns(
         self,
         request: MethodDomainRequest,
+    ) -> tuple[MethodDomainPreparedTurn, ...]:
+        return self._prepare_turns(request, self.discover_methods)
+
+    def prepare_selected_turns(
+        self, prompt: str, workspace: Path, selection: str | None,
+    ) -> tuple[MethodDomainPreparedTurn, ...]:
+        """Prepare a selected Method or a plain turn for an off selection."""
+        policy = MethodPolicy.explicit(selection) if selection else MethodPolicy.off()
+        return self.prepare_turns(MethodDomainRequest(prompt, workspace, method_policy=policy))
+
+    def prepare_configured_turns(
+        self, prompt: str, workspace: Path, *, explicit_method: str | None,
+        disabled: bool, settings_manager: object | None,
+    ) -> tuple[MethodDomainPreparedTurn, ...]:
+        policy = resolve_method_policy(
+            explicit_method=explicit_method, disabled=disabled,
+            settings_manager=settings_manager,
+        )
+        return self.prepare_turns(MethodDomainRequest(prompt, workspace, method_policy=policy))
+
+    def prepare_recorded_turns(
+        self, record: Path, workspace: Path, make_prompt: Callable[[], str],
+    ) -> tuple[MethodDomainPreparedTurn, ...]:
+        """Compile only the recorded Method, independent of workspace discovery."""
+        descriptor = MethodDescriptor(**json.loads(record.read_bytes()))
+        return self.prepare_fixed_turns(make_prompt(), workspace, descriptor)
+
+    def prepare_fixed_turns(
+        self, prompt: str, workspace: Path, descriptor: MethodDescriptor,
+    ) -> tuple[MethodDomainPreparedTurn, ...]:
+        """Prepare an admitted descriptor without discovering Methods in the workspace."""
+        request = MethodDomainRequest(
+            prompt, workspace, method_policy=MethodPolicy.explicit(descriptor.id),
+        )
+        return self._prepare_turns(request, lambda _: [descriptor])
+
+    def _prepare_turns(
+        self,
+        request: MethodDomainRequest,
+        discover: Callable[[Path], list[MethodDescriptor]],
     ) -> tuple[MethodDomainPreparedTurn, ...]:
         policy = request.method_policy or MethodPolicy.explicit(request.method)
         if policy.mode == "off":
@@ -149,9 +198,7 @@ class MethodDomainRuntime:
             return (MethodDomainPreparedTurn(prepared_prompt=request.user_input),)
 
         cwd = request.cwd or self._cwd or Path.cwd()
-        descriptor = MethodSelector(
-            self._method_loader.discover_methods(cwd)
-        ).select(method_name)
+        descriptor = MethodSelector(discover(cwd)).select(method_name)
         if descriptor is None:
             raise ValueError(f"method not found: {method_name}")
 

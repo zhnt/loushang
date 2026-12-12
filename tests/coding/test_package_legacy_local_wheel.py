@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import json
 import os
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 
 import pytest
 
-from loushang.coding.package.legacy_local_wheel import (
-    reacquire_coding_legacy_local_plugin_wheel,
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingLegacyLocalWheelCandidateV1,
 )
 from loushang.harness.resources.packages.materializer import PackageMaterializer
 from loushang.harness.resources.packages.plugin_lifecycle.acquisition import (
@@ -21,6 +22,9 @@ from loushang.harness.resources.packages.plugin_lifecycle.wheel import (
     PackageInspectionBudgetV1,
     PackageWheelVerifier,
 )
+from loushang.harness.resources.packages.product_legacy_source_wheel import (
+    _reacquire_legacy_local_plugin_wheel,
+)
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWheelBindingV1,
     PackageProductLocalWheelPolicy,
@@ -30,6 +34,11 @@ from loushang.harness.resources.plugins.dependencies import (
 )
 from loushang.harness.resources.plugins.manifest import PluginManifestParser
 from loushang.harness.resources.plugins.revisions import PluginRevisionStore
+
+_reacquire_legacy_wheel = partial(
+    _reacquire_legacy_local_plugin_wheel,
+    record_type=CodingLegacyLocalWheelCandidateV1,
+)
 
 
 def _source(tmp_path: Path) -> Path:
@@ -78,8 +87,8 @@ def test_reacquired_local_tree_becomes_product_verified_wheel(tmp_path: Path) ->
         expected_dependency_lock=dependency_lock,
     )
 
-    candidate = reacquire_coding_legacy_local_plugin_wheel(source, **kwargs)
-    assert candidate == reacquire_coding_legacy_local_plugin_wheel(source, **kwargs)
+    candidate = _reacquire_legacy_wheel(source, **kwargs)
+    assert candidate == _reacquire_legacy_wheel(source, **kwargs)
     assert candidate.source_content_digest == digest
     assert candidate.original_source_identity == f"local:{source}"
     assert candidate.manifest_digest == manifest_digest
@@ -161,7 +170,7 @@ def test_reacquisition_matches_real_pre_b_local_binding(tmp_path: Path) -> None:
     staging = tmp_path / "private-staging"
     staging.mkdir(mode=0o700)
 
-    candidate = reacquire_coding_legacy_local_plugin_wheel(
+    candidate = _reacquire_legacy_wheel(
         source,
         legacy_package_root=old_package,
         staging_parent=staging,
@@ -201,23 +210,23 @@ def test_reacquisition_refuses_changed_source_and_old_store_as_source(
 
     (source / "resources" / "prompts" / "review.md").write_text("changed")
     with pytest.raises(ValueError, match="Source identity changed"):
-        reacquire_coding_legacy_local_plugin_wheel(
+        _reacquire_legacy_wheel(
             source,
             **{**kwargs, "expected_source_identity": "local:/some/other/source"},
         )
     with pytest.raises(ValueError, match="revision changed"):
-        reacquire_coding_legacy_local_plugin_wheel(source, **kwargs)
+        _reacquire_legacy_wheel(source, **kwargs)
     assert list(staging.iterdir()) == []
 
     with pytest.raises(ValueError, match="Store bytes"):
-        reacquire_coding_legacy_local_plugin_wheel(
+        _reacquire_legacy_wheel(
             old_package,
             **{**kwargs, "expected_source_identity": f"local:{old_package}"},
         )
     assert list(staging.iterdir()) == []
 
     with pytest.raises(ValueError, match="overlaps protected inputs"):
-        reacquire_coding_legacy_local_plugin_wheel(
+        _reacquire_legacy_wheel(
             source, **{**kwargs, "staging_parent": old_package}
         )
     assert list(old_package.iterdir()) == []
@@ -240,7 +249,7 @@ def test_reacquisition_refuses_dependency_and_unsafe_stage(tmp_path: Path) -> No
     )
 
     with pytest.raises(ValueError, match="dependency closure"):
-        reacquire_coding_legacy_local_plugin_wheel(
+        _reacquire_legacy_wheel(
             source,
             legacy_package_root=old_package,
             staging_parent=staging,
@@ -252,7 +261,7 @@ def test_reacquisition_refuses_dependency_and_unsafe_stage(tmp_path: Path) -> No
         )
     staging.chmod(0o770)
     with pytest.raises(ValueError, match="not private"):
-        reacquire_coding_legacy_local_plugin_wheel(
+        _reacquire_legacy_wheel(
             source,
             legacy_package_root=old_package,
             staging_parent=staging,
@@ -293,7 +302,7 @@ def test_reacquisition_refuses_unrepresentable_or_unbounded_tree(
     staging.mkdir(mode=0o700)
 
     with pytest.raises(ValueError, match=message):
-        reacquire_coding_legacy_local_plugin_wheel(
+        _reacquire_legacy_wheel(
             source,
             legacy_package_root=old_package,
             staging_parent=staging,

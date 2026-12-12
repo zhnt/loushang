@@ -7,20 +7,59 @@ import json
 import traceback
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import TextIO
+from typing import TextIO, cast
 
 from loushang.harness.host.product_host import dispose_runtime_or_session
 from loushang.harness.scenario.fake_runtime import FakeWorkflowAdapter
 from loushang.harness.scenario.loader import load_workflow, resolve_workflow_files
-from loushang.harness.scenario.protocols import CommandRunner, WorkflowAdapter
+from loushang.harness.scenario.protocols import (
+    CommandRunner,
+    CommandRunResult,
+    WorkflowAdapter,
+)
 from loushang.harness.scenario.runner import (
     AgentSessionWorkflowAdapter,
     run_workflow,
 )
 from loushang.harness.scenario.schema import WorkflowResult
+from loushang.harness.workspace.exec import ExecRequest, ExecService
 
 WorkflowCliRunner = Callable[..., Awaitable[int]]
-AgentSessionPreparer = Callable[[object], Awaitable[None]]
+AgentSessionPreparer = Callable[[object], Awaitable[object]]
+
+
+def bind_workflow_command_runner(
+    session: object | None,
+    *,
+    command_prefix: tuple[str, ...],
+) -> CommandRunner:
+    """Bind scenario commands to the Session's workspace execution policy."""
+    get_exec_service = getattr(session, "get_exec_service", None)
+    exec_service = (
+        cast(ExecService, get_exec_service()) if callable(get_exec_service) else None
+    )
+
+    async def run_command(
+        command: str,
+        *,
+        cwd: Path,
+        timeout_s: float | None,
+    ) -> CommandRunResult:
+        result = await (exec_service or ExecService()).execute(
+            ExecRequest(
+                command=(*command_prefix, command),
+                cwd=str(cwd),
+                timeout_seconds=timeout_s,
+            )
+        )
+        return CommandRunResult(
+            exit_code=result.exit_code,
+            stdout=result.stdout,
+            stderr=result.stderr,
+            error=f"timed out after {timeout_s}s: {command}" if result.timed_out else None,
+        )
+
+    return run_command
 
 
 async def run_fake_workflow_cli(
@@ -70,8 +109,12 @@ async def run_workflow_cli(
     output_mode: str = "text",
     prepare_agent_session: AgentSessionPreparer | None = None,
     command_runner: CommandRunner | None = None,
+    command_prefix: tuple[str, ...] | None = None,
 ) -> int:
     """Run a workflow matrix through the existing scenario runner."""
+
+    if command_runner is None and command_prefix is not None:
+        command_runner = bind_workflow_command_runner(session, command_prefix=command_prefix)
 
     exit_code = 0
     try:
@@ -241,6 +284,7 @@ def _workflow_result_payload(result: WorkflowResult) -> dict[str, object]:
 
 
 __all__ = [
+    "bind_workflow_command_runner",
     "AgentSessionPreparer",
     "WorkflowCliRunner",
     "dispose_runtime_or_session",

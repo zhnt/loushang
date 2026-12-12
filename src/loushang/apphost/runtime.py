@@ -11,6 +11,8 @@ from typing import Any, cast
 from ._ownership import (
     DependentCloseChain,
     RetryableCloser,
+    _observe_background_result,
+    _ProductBindingView,
     read_static_property,
 )
 from .catalog import AppHostCatalogV1, _RuntimeCatalogLease
@@ -98,10 +100,10 @@ class _RuntimeCleanupRegistry:
             ) from None
 
 
-class _BoundProfileView:
+class _BoundProfileView(_ProductBindingView[object]):
     """Frozen non-owning Product view passed to one profile callback."""
 
-    __slots__ = ("_binding_key", "_opaque_binding")
+    __slots__ = ()
 
     def __init__(self, raw: object, expected: SessionBindingKeyV1) -> None:
         try:
@@ -111,16 +113,7 @@ class _BoundProfileView:
             opaque_binding = read_static_property(raw, "opaque_binding")
         except BaseException:
             raise ProductIncompatibleError() from None
-        self._binding_key = binding_key
-        self._opaque_binding = opaque_binding
-
-    @property
-    def binding_key(self) -> SessionBindingKeyV1:
-        return self._binding_key
-
-    @property
-    def opaque_binding(self) -> object:
-        return self._opaque_binding
+        super().__init__(binding_key, opaque_binding)
 
 
 class _BoundRuntime:
@@ -927,11 +920,6 @@ def _shutdown_needs_retry(
         return not task.result().completed
     except BaseException:
         return True
-
-
-def _observe_background_result(task: asyncio.Task[Any]) -> None:
-    if not task.cancelled():
-        task.exception()
 
 
 __all__ = ["AppHostRuntimeV1"]

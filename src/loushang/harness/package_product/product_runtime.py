@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from threading import Lock
-from typing import TYPE_CHECKING, Protocol, TypeVar
+from typing import TYPE_CHECKING, Protocol, TypeVar, cast
 from uuid import uuid4
 
 from loushang.harness.package_product.product_rebind_preflight import (
@@ -26,6 +26,7 @@ from loushang.harness.resources.packages.product_activation import (
     PackageProductExactHandoffRecoveryV1,
 )
 from loushang.harness.resources.packages.product_contract import (
+    PACKAGE_REPAIR_INSPECTIONS_V1,
     PackageProductLifecycleInventoryPort,
     PackageProductLifecycleMode,
     PackageProductLifecycleOperationPort,
@@ -1419,6 +1420,39 @@ class PackageProductRuntimeBindingV1:
                 )
             self._selected_manifest_reader.assert_selected_manifest_current(selected)
 
+    def capture_pinned_plugin_manifest(
+        self,
+        selected: PackageProductSelectedPluginManifestV1,
+        *,
+        max_files: int,
+        max_total_bytes: int,
+    ) -> PackageProductSelectedPluginManifestV1:
+        """Recapture the pinned selection through the active manifest reader."""
+
+        with self._dispose_lock:
+            if self._disposed or not self.lifecycle.active:
+                raise PackageProductRuntimeActivationError(
+                    "Package Product runtime is inactive",
+                    code="package_product_runtime_inactive",
+                )
+            reader = self._selected_manifest_reader
+            if reader is None:
+                raise PackageProductRuntimeActivationError(
+                    "Package Product selected-manifest reader is unavailable",
+                    code="package_product_manifest_reader_unavailable",
+                )
+            capture_pinned: Callable[..., PackageProductSelectedPluginManifestV1] | None = (
+                getattr(reader, "capture_pinned_manifest", None)
+            )
+            if capture_pinned is not None:
+                return capture_pinned(
+                    selected, max_files=max_files, max_total_bytes=max_total_bytes,
+                )
+            reader.assert_selected_manifest_current(selected)
+            return reader.capture_selected_manifest_for_plugin(
+                selected.manifest.name, max_files=max_files, max_total_bytes=max_total_bytes,
+            )
+
     def dispose_runtime(self) -> None:
         """Release the Product-owned runtime authority at most once."""
 
@@ -1553,38 +1587,22 @@ async def _perform_package_repair(
                     else "package_handoff_aborted"
                 ),
             )
-        if action == "inspect-staging":
-            observed = await runtime.inspect_staging_rebind_claim(
-                operation_id, max_bytes=max_bytes
+        if action in {"inspect-staging", "inspect-published", "repair-staging", "repair-published"}:
+            staged = action in {"inspect-staging", "repair-staging"}
+            inspect_claim = (
+                runtime.inspect_staging_rebind_claim if staged else runtime.inspect_published_set_rebind_claim
             )
-            checkpoint = observed.checkpoint
-            return result_factory(
-                operation_id=operation_id,
-                phase=checkpoint.status.phase,
-                checkpoint_id=checkpoint.checkpoint_id,
-                missing_node_ids=checkpoint.missing_node_ids,
-                staged_node_count=len(checkpoint.receipts),
-            )
-        if action == "inspect-published":
-            observed_published = await runtime.inspect_published_set_rebind_claim(
-                operation_id, max_bytes=max_bytes
-            )
-            published_checkpoint = observed_published.checkpoint
-            return result_factory(
-                operation_id=operation_id,
-                phase=published_checkpoint.status.phase,
-                checkpoint_id=published_checkpoint.checkpoint_id,
-                missing_node_ids=(),
-                staged_node_count=len(published_checkpoint.receipts),
-            )
-        if action in {"repair-staging", "repair-published"}:
-            if action == "repair-staging":
-                await runtime.inspect_staging_rebind_claim(
-                    operation_id, max_bytes=max_bytes
-                )
-            else:
-                await runtime.inspect_published_set_rebind_claim(
-                    operation_id, max_bytes=max_bytes
+            observation = await inspect_claim(operation_id, max_bytes=max_bytes)
+            if action in PACKAGE_REPAIR_INSPECTIONS_V1:
+                checkpoint = observation.checkpoint
+                return result_factory(
+                    operation_id=operation_id,
+                    phase=checkpoint.status.phase,
+                    checkpoint_id=checkpoint.checkpoint_id,
+                    missing_node_ids=(
+                        cast("PackageStagingCheckpointV1", checkpoint).missing_node_ids if staged else ()
+                    ),
+                    staged_node_count=len(checkpoint.receipts),
                 )
             staged_selection = runtime.prepare_staging_adoption(
                 operation_id, max_bytes=max_bytes
@@ -1708,10 +1726,19 @@ def dispose_unbound_factory_after_failure(
 
 
 @contextmanager
-def guard_unbound_factory(factory: PackageProductRuntimeFactoryPort | None) -> Iterator[None]:
-    """Release an untransferred factory if the caller's construction fails."""
+def guard_unbound_factory(
+    factory: PackageProductRuntimeFactoryPort | None = None,
+    *,
+    admit: Callable[[], None] | None = None,
+    acquire: Callable[[], PackageProductRuntimeFactoryPort | None] | None = None,
+) -> Iterator[PackageProductRuntimeFactoryPort | None]:
+    """Guard an existing factory or admit and acquire one for construction."""
     try:
-        yield
+        if admit is not None:
+            admit()
+        if factory is None and acquire is not None:
+            factory = acquire()
+        yield factory
     except BaseException as failure:
         dispose_unbound_factory_after_failure(factory, failure)
         raise

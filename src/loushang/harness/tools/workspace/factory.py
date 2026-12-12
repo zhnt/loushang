@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal, TypedDict
 
@@ -92,6 +92,22 @@ def _identity_tool_definition(definition: ToolDefinition) -> ToolDefinition:
     return definition
 
 
+def workspace_tool_copy(
+    overrides: Mapping[str, tuple[str, str]],
+) -> Callable[[ToolDefinition], ToolDefinition]:
+    """Bind description and prompt overrides, leaving all other Tool fields intact."""
+    copy = dict(overrides)
+
+    def decorate(definition: ToolDefinition) -> ToolDefinition:
+        text = copy.get(definition.name)
+        if text is None:
+            return definition
+        description, prompt_snippet = text
+        return replace(definition, description=description, prompt_snippet=prompt_snippet)
+
+    return decorate
+
+
 @dataclass(frozen=True)
 class WorkspaceToolProfile:
     """Product selections and definition decoration for workspace tools."""
@@ -152,6 +168,26 @@ class ToolsOptions:
     shell: ShellToolOptions | None = None
     shell_operations: BashOperations | None = None
     host_environment: HostEnvironment | None = None
+
+    @classmethod
+    def for_session_owner(
+        cls,
+        settings: object | None,
+        *,
+        host_environment: HostEnvironment,
+        diagnostics_service: DiagnosticsService | None,
+    ) -> ToolsOptions:
+        """Read the standard workspace settings for an admitted Tool owner."""
+        external_tool_policy = getattr(settings, "get_external_tool_policy", None)
+        shell_path = getattr(settings, "get_shell_path", None)
+        command_prefix = getattr(settings, "get_shell_command_prefix", None)
+        return cls(
+            diagnostics_service=diagnostics_service,
+            external_tool_policy=external_tool_policy() if callable(external_tool_policy) else None,
+            host_environment=host_environment,
+            shell_path=shell_path() if callable(shell_path) else None,
+            command_prefix=command_prefix() if callable(command_prefix) else None,
+        )
 
 
 @dataclass(frozen=True)

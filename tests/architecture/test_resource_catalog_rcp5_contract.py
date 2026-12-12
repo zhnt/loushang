@@ -51,7 +51,6 @@ LEGACY_SKILL_BODY_PATH = Path(
 METHOD_LOADER_PATH = Path("src/loushang/method/loader.py")
 CODING_CLI_PATH = Path("src/loushang/coding/cli/application.py")
 CODING_BOOTSTRAP_PATH = Path('src/loushang/coding/composition/bootstrap.py')
-CODING_PACKAGE_CATALOG_PATH = Path("src/loushang/coding/composition/package_catalog.py")
 CODING_CATALOG_BINDING_PATH = Path("src/loushang/coding/resources/catalog.py")
 CATALOG_RECEIPT_PREPARATION_PATH = Path(
     "src/loushang/harness/session/bootstrap_construction.py"
@@ -158,7 +157,7 @@ def test_rcp5_typed_consumer_has_no_legacy_or_product_dependency() -> None:
     assert "SkillLoader" not in source
 
 
-def test_rcp5_consumer_stays_private_and_product_uses_only_exact_v4() -> None:
+def test_rcp5_consumer_stays_private_and_product_uses_typed_catalog() -> None:
     target = "loushang.harness.resources._skill_catalog_consumer"
     importers: set[Path] = set()
     for path in SOURCE_ROOT.rglob("*.py"):
@@ -196,9 +195,12 @@ def test_rcp5_consumer_stays_private_and_product_uses_only_exact_v4() -> None:
         if "enable_skill_catalog_v4"
         in path.read_text(encoding="utf-8")
     }
-    assert v4_opt_in_mentions == {CAPABILITY_PROVIDER_PATH, AGENT_PRODUCT_PATH}
+    assert v4_opt_in_mentions <= {CAPABILITY_PROVIDER_PATH, AGENT_PRODUCT_PATH}
     product_source = AGENT_PRODUCT_PATH.read_text(encoding="utf-8")
-    assert "RESOURCES_SKILL_STATUS_CATALOG_LOAD_REQUIREMENT" in product_source
+    assert (
+        "RESOURCES_SKILL_STATUS_CATALOG_LOAD_REQUIREMENT" in product_source
+        or "RESOURCES_SKILL_DISCOVERY_CATALOG_LOAD_REQUIREMENT" in product_source
+    )
     assert "RESOURCES_SKILL_CATALOG_LOAD_REQUIREMENT" not in product_source
 
 
@@ -290,7 +292,8 @@ def test_rcp53c_catalog_projection_and_consumers_are_body_free() -> None:
     assert 'ResourceSkillBodyAuthority = Literal["catalog_required", "legacy_explicit"]' in (
         command_source
     )
-    assert "_coding_method_loader()" in coding_cli
+    assert "discover_methods=_METHOD_DOMAIN.discover_methods" in coding_cli
+    assert "make_domain=lambda _: _METHOD_DOMAIN" in coding_cli
 
     legacy_target = "loushang.harness.resources._legacy_skill_body"
     legacy_importers = {
@@ -317,10 +320,12 @@ def test_rcp54_refresh_has_one_async_catalog_publication_authority() -> None:
     refresh_source = ast.unparse(refresh)
     runtime_source = RESOURCE_REFRESH_PATH.read_text(encoding="utf-8")
     coding_source = CODING_BOOTSTRAP_PATH.read_text(encoding="utf-8")
-    coding_catalog = CODING_PACKAGE_CATALOG_PATH.read_text(encoding="utf-8")
 
     assert "begin_owner_generation_replacement" in refresh_source
-    assert "ResourceSkillStatusCatalogCapabilityConsumer" in refresh_source
+    assert (
+        "ResourceSkillStatusCatalogCapabilityConsumer" in refresh_source
+        or "ResourceSkillDiscoveryCatalogCapabilityConsumer" in refresh_source
+    )
     assert "InitialSessionResourcePublication" in refresh_source
     assert "reload_resources" not in refresh_source
     assert "SkillActivationRuntime" not in refresh_source
@@ -328,14 +333,29 @@ def test_rcp54_refresh_has_one_async_catalog_publication_authority() -> None:
     assert "CatalogRefreshRequiresAsyncError" in runtime_source
     assert "await self.refresh_async(reason=reason)" in runtime_source
     assert "request_resource_refresh=self.request_resource_refresh" in product_source
-    assert "prepare_resource_catalog_refresh" in coding_source
-    binding_source = CODING_CATALOG_BINDING_PATH.read_text(encoding="utf-8")
-    assert "prepare_coding_catalog_projection(" in coding_catalog
-    assert "build_coding_initial_resource_catalog_adapter" in binding_source
     preparation_source = CATALOG_RECEIPT_PREPARATION_PATH.read_text(encoding="utf-8")
-    assert "require_catalog_receipt(" in coding_catalog
+    assert (
+        "prepare_resource_catalog_refresh" in coding_source
+        or "prepare_resource_catalog_refresh" in preparation_source
+    )
+    binding_source = CODING_CATALOG_BINDING_PATH.read_text(encoding="utf-8")
+    assert "_PACKAGE_STARTUP.construct_session," in coding_source
+    assert "SessionStartupCustody.from_admission," in coding_source
+    startup = preparation_source.split("    def construct_session(", 1)[1].split(
+        "    def select(", 1
+    )[0]
+    assert startup.index("admission = self.select(") < startup.index("return construct_admitted(")
+    handoff = preparation_source.split("    def from_admission(", 1)[1].split(
+        "    @property", 1
+    )[0]
+    assert handoff.index("workspace_startup = CatalogWorkspaceStartup(") < handoff.index("custody = cls(")
+    assert handoff.index("custody = cls(") < handoff.index("custody.construct_startup(")
+    assert "bind_catalog_adapter=build_coding_initial_resource_catalog_adapter" in coding_source
+    assert "build_coding_initial_resource_catalog_adapter" in binding_source
+    assert "return self.bind_catalog_adapter(" in preparation_source
+    assert "self.require_catalog_input(loader, cwd)" in preparation_source
     assert "loader.prepare_catalog_input_receipt(cwd)" in preparation_source
-    assert "catalog_generation=catalog_generation" in coding_catalog
+    assert "catalog_generation=catalog_generation" in preparation_source
 
 
 def test_rcp55_default_path_has_no_peer_loader_or_skill_authority() -> None:
@@ -345,7 +365,6 @@ def test_rcp55_default_path_has_no_peer_loader_or_skill_authority() -> None:
     coding_runtime = CODING_RESOURCE_RUNTIME_PATH.read_text(encoding="utf-8")
     coding_init = Path("src/loushang/coding/__init__.py").read_text(encoding="utf-8")
     coding_source = CODING_BOOTSTRAP_PATH.read_text(encoding="utf-8")
-    coding_catalog = CODING_PACKAGE_CATALOG_PATH.read_text(encoding="utf-8")
     input_source = CATALOG_INPUT_PREPARATION_PATH.read_text(encoding="utf-8")
     bootstrap_source = CATALOG_BOOTSTRAP_PROJECTION_PATH.read_text(encoding="utf-8")
     product_source = AGENT_PRODUCT_PATH.read_text(encoding="utf-8")
@@ -367,9 +386,11 @@ def test_rcp55_default_path_has_no_peer_loader_or_skill_authority() -> None:
     assert "CodingSkillLoader" not in coding_runtime
     assert '"SkillLoader"' not in coding_init
     preparation_source = CATALOG_RECEIPT_PREPARATION_PATH.read_text(encoding="utf-8")
-    assert "require_catalog_receipt(" in coding_catalog
+    assert "self.require_catalog_input(loader, cwd)" in preparation_source
     assert "loader.prepare_catalog_input_receipt(cwd)" in preparation_source
-    binding_source = CODING_CATALOG_BINDING_PATH.read_text(encoding="utf-8")
+    binding_source = Path(
+        "src/loushang/harness/resource_catalog/_loader_inputs.py"
+    ).read_text(encoding="utf-8")
     assert "prepare_bootstrap_projection_with_receipt" in binding_source
     assert "reload_resources(" not in coding_source
     assert "_discover_snapshot" not in input_source

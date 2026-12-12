@@ -11,8 +11,8 @@ from dataclasses import dataclass
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
-from typing import Any, Literal
 
+from loushang.foundation.json import _unique_json_object_hook
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.journal._io_loops import write_all as _complete_write
 from loushang.harness.resources.packages._file_consumption import (
@@ -21,12 +21,22 @@ from loushang.harness.resources.packages._file_consumption import (
     borrowed_binary_stream,
     closing_descriptor,
     consume_file,
+    open_relative_directory,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._snapshot_evidence import (
+    _copy_verified_snapshot_contents,
+    _EntryKind,
+    _flush_snapshot_directories,
+    _NativeIdentity,
+    _SnapshotBundleReader,
+    _state_manifest,
+    _TreeEntry,
+    _TreeInspection,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.snapshot_records import (
-    PACKAGE_PRE_B_SNAPSHOT_DOMAINS,
     PackageOfflineRestoreError,
     PackageOfflineRestoreSnapshotEvidenceV1,
 )
@@ -51,19 +61,11 @@ DEFAULT_PACKAGE_WINDOWS_OFFLINE_RESTORE_MAX_BYTES = 16 * 1024 * 1024 * 1024
 
 DEFAULT_PACKAGE_WINDOWS_OFFLINE_RESTORE_MAX_DEPTH = 128
 
-_PAYLOAD_NAME = "payload"
 
-_STATE_MANIFEST_NAME = "state-manifest.json"
-
-_MAX_STATE_MANIFEST_BYTES = 1024 * 1024
-
-_NativeIdentity = tuple[int, int]
-
-_EntryKind = Literal["directory", "file"]
-
-
-def _write_inherited_private_snapshot(path: Path, encoded: bytes) -> None:
+def write_coding_arch_private_windows_snapshot(path: Path, encoded: bytes) -> None:
     """Replace one file using its parent's private ACL and original buffered flush."""
+    if os.name != "nt":
+        raise OSError("Windows Coding Arch private cache writer is unavailable")
     temporary_path: Path | None = None
     with WindowsPrivateDirectoryAcl(inherit_children=True) as acl:
         parent_fd = open_windows_directory(path.parent, read_control=True)
@@ -93,39 +95,6 @@ def _write_inherited_private_snapshot(path: Path, encoded: bytes) -> None:
             if temporary_path is not None:
                 with suppress(FileNotFoundError):
                     temporary_path.unlink()
-
-
-@dataclass(frozen=True, slots=True)
-class _TreeEntry:
-    logical_path: str
-    kind: _EntryKind
-    mode: int
-    content_digest: str | None = None
-    byte_count: int | None = None
-
-    def to_dict(self) -> dict[str, object]:
-        if self.kind == "directory":
-            return {
-                "kind": self.kind,
-                "logicalPath": self.logical_path,
-                "mode": self.mode,
-            }
-        return {
-            "byteCount": self.byte_count,
-            "contentDigest": self.content_digest,
-            "kind": self.kind,
-            "logicalPath": self.logical_path,
-            "mode": self.mode,
-        }
-
-
-@dataclass(frozen=True, slots=True)
-class _TreeInspection:
-    entries: tuple[_TreeEntry, ...]
-    identities: dict[tuple[str, ...], _NativeIdentity]
-    tree_digest: str
-    entry_count: int
-    byte_count: int
 
 
 @dataclass(slots=True)
@@ -249,97 +218,21 @@ class _PinnedWindowsRoot:
         self._closed = True
 
 
-def _validated_snapshot_bundle(
-    source_root: _PinnedWindowsRoot,
-    snapshot: PackageOfflineRestoreSnapshotEvidenceV1,
-    *,
-    maximum_depth: int,
-) -> _ValidatedSnapshot:
-    bundle_fd: int | None = None
-    payload_fd: int | None = None
-    try:
-        bundle_fd = _open_directory_at(
-            source_root.descriptor,
-            snapshot.snapshot.snapshot_id,
-        )
-        if set(windows_listdir_at(bundle_fd)) != {_PAYLOAD_NAME, _STATE_MANIFEST_NAME}:
-            raise OSError("Snapshot bundle membership changed")
-        payload_fd = _open_directory_at(bundle_fd, _PAYLOAD_NAME)
-        inspection = _inspect_tree(
-            payload_fd,
-            maximum_entries=snapshot.snapshot.entry_count,
-            maximum_bytes=snapshot.snapshot.byte_count,
-            maximum_depth=maximum_depth,
-        )
-        if (
-            inspection.tree_digest != snapshot.snapshot_tree_digest
-            or inspection.entry_count != snapshot.snapshot.entry_count
-            or inspection.byte_count != snapshot.snapshot.byte_count
-        ):
-            raise OSError("Snapshot payload identity changed")
-        manifest_bytes, _ = _read_regular_file(
-            bundle_fd,
-            _STATE_MANIFEST_NAME,
-            maximum_bytes=_MAX_STATE_MANIFEST_BYTES,
-        )
-        expected = _expected_state_manifest(snapshot)
-        if (
-            sha256(manifest_bytes).hexdigest() != snapshot.state_manifest_digest
-            or manifest_bytes != canonical_json_bytes(expected)
-            or _strict_json_object(manifest_bytes, name="snapshot state manifest")
-            != expected
-        ):
-            raise OSError("Snapshot state manifest changed")
-        return _ValidatedSnapshot(
-            bundle_fd=bundle_fd,
-            payload_fd=payload_fd,
-            inspection=inspection,
-        )
-    except Exception as exc:
-        if payload_fd is not None:
-            os.close(payload_fd)
-        if bundle_fd is not None:
-            os.close(bundle_fd)
-        raise PackageOfflineRestoreError(
-            "Authenticated Package snapshot bundle is invalid",
-            code="package_offline_restore_snapshot_invalid",
-            evidence_ref=snapshot.evidence_id,
-        ) from exc
-
-
-def _revalidate_source(
-    source: _ValidatedSnapshot,
-    snapshot: PackageOfflineRestoreSnapshotEvidenceV1,
-    *,
-    maximum_depth: int,
+def _check_snapshot_state_manifest(
+    manifest_bytes: bytes, snapshot: PackageOfflineRestoreSnapshotEvidenceV1
 ) -> None:
-    try:
-        if set(windows_listdir_at(source.bundle_fd)) != {
-            _PAYLOAD_NAME,
-            _STATE_MANIFEST_NAME,
-        }:
-            raise OSError("Snapshot bundle membership changed")
-        observed = _inspect_tree(
-            source.payload_fd,
-            maximum_entries=snapshot.snapshot.entry_count,
-            maximum_bytes=snapshot.snapshot.byte_count,
-            maximum_depth=maximum_depth,
-        )
-        if observed.entries != source.inspection.entries:
-            raise OSError("Snapshot tree changed during restore")
-        manifest, _ = _read_regular_file(
-            source.bundle_fd,
-            _STATE_MANIFEST_NAME,
-            maximum_bytes=_MAX_STATE_MANIFEST_BYTES,
-        )
-        if sha256(manifest).hexdigest() != snapshot.state_manifest_digest:
-            raise OSError("Snapshot state manifest changed during restore")
-    except Exception as exc:
-        raise PackageOfflineRestoreError(
-            "Authenticated Package snapshot changed during restore",
-            code="package_offline_restore_snapshot_invalid",
-            evidence_ref=snapshot.evidence_id,
-        ) from exc
+    expected = _state_manifest(
+        snapshot.snapshot,
+        snapshot.snapshot_tree_digest,
+        version=PACKAGE_WINDOWS_OFFLINE_RESTORE_STATE_MANIFEST_VERSION,
+    )
+    if (
+        sha256(manifest_bytes).hexdigest() != snapshot.state_manifest_digest
+        or manifest_bytes != canonical_json_bytes(expected)
+        or _strict_json_object(manifest_bytes, name="snapshot state manifest")
+        != expected
+    ):
+        raise OSError("Snapshot state manifest changed")
 
 
 def _inspect_tree(
@@ -490,41 +383,19 @@ def _copy_tree(
                     before = os.fstat(source_file)
                     if _native_identity(before) != inspection.identities[parts]:
                         raise OSError("Snapshot file identity changed before copy")
-                    digest = sha256()
-                    byte_count = 0
-                    while chunk := os.read(source_file, 64 * 1024):
-                        _write_all(target_file, chunk)
-                        digest.update(chunk)
-                        byte_count += len(chunk)
-                        if (
-                            entry.byte_count is not None
-                            and byte_count > entry.byte_count
-                        ):
-                            raise OSError("Snapshot file grew during copy")
-                    after = os.fstat(source_file)
-                    if _stable_file_metadata(before) != _stable_file_metadata(after):
-                        raise OSError("Snapshot file changed during copy")
-                    if (
-                        byte_count != entry.byte_count
-                        or digest.hexdigest() != entry.content_digest
-                    ):
-                        raise OSError("Snapshot file content changed during copy")
+                    _copy_verified_snapshot_contents(
+                        source_file, target_file, entry, before,
+                        write=_write_all, stable_metadata=_stable_file_metadata,
+                    )
                     windows_flush_file(target_file)
             finally:
                 os.close(source_file)
 
 
 def _flush_tree(root_fd: int, entries: tuple[_TreeEntry, ...]) -> None:
-    directories = [
-        tuple(entry.logical_path.split("/"))
-        for entry in entries
-        if entry.kind == "directory"
-    ]
-    for parts in sorted(
-        directories, key=lambda value: (len(value), value), reverse=True
-    ):
-        with closing_descriptor(_open_relative_directory(root_fd, parts)) as descriptor:
-            windows_flush_directory(descriptor)
+    _flush_snapshot_directories(
+        root_fd, entries, open_relative=_open_relative_directory, flush=windows_flush_directory,
+    )
 
 
 def _remove_owned_namespace(
@@ -578,24 +449,6 @@ def _remove_directory_contents(directory_fd: int) -> None:
             windows_unlink_at(directory_fd, name)
         else:
             raise OSError("Owned staging namespace contains an unsafe entry")
-
-
-def _expected_state_manifest(
-    snapshot: PackageOfflineRestoreSnapshotEvidenceV1,
-) -> dict[str, object]:
-    receipt = snapshot.snapshot
-    return {
-        "byteCount": receipt.byte_count,
-        "coveredDomains": list(PACKAGE_PRE_B_SNAPSHOT_DOMAINS),
-        "entryCount": receipt.entry_count,
-        "legacyRootIdentity": receipt.legacy_root_identity,
-        "manifestVersion": PACKAGE_WINDOWS_OFFLINE_RESTORE_STATE_MANIFEST_VERSION,
-        "snapshotId": receipt.snapshot_id,
-        "snapshotReceiptId": receipt.receipt_id,
-        "snapshotRevision": receipt.snapshot_revision,
-        "storeId": receipt.store_id,
-        "treeDigest": snapshot.snapshot_tree_digest,
-    }
 
 
 def _read_regular_file(
@@ -661,14 +514,7 @@ def _write_all(descriptor: int, contents: bytes) -> None:
 
 
 def _strict_json_object(payload: bytes, *, name: str) -> dict[str, object]:
-    def reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-        result: dict[str, Any] = {}
-        for key, value in pairs:
-            if key in result:
-                raise ValueError(f"Duplicate field in {name}")
-            result[key] = value
-        return result
-
+    reject_duplicates = _unique_json_object_hook(lambda: f"Duplicate field in {name}")
     try:
         value = json.loads(payload, object_pairs_hook=reject_duplicates)
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -752,16 +598,7 @@ def _open_directory_at(
 
 
 def _open_relative_directory(root_fd: int, parts: tuple[str, ...]) -> int:
-    current = os.dup(root_fd)
-    try:
-        for part in parts:
-            child = _open_directory_at(current, part)
-            os.close(current)
-            current = child
-        return current
-    except Exception:
-        os.close(current)
-        raise
+    return open_relative_directory(root_fd, parts, open_child=_open_directory_at)
 
 
 def _entry_exists(directory_fd: int, name: str) -> bool:
@@ -840,3 +677,15 @@ def _materialization_error(message: str) -> PackageOfflineRestoreError:
 
 
 __all__: tuple[str, ...] = ()
+
+
+_bundle_reader = _SnapshotBundleReader(
+    list_directory=windows_listdir_at,
+    open_directory=_open_directory_at,
+    inspect_tree=_inspect_tree,
+    read_file=_read_regular_file,
+    check_manifest=_check_snapshot_state_manifest,
+    make_bundle=_ValidatedSnapshot,
+)
+_validated_snapshot_bundle = _bundle_reader.open
+_revalidate_source = _bundle_reader.recheck

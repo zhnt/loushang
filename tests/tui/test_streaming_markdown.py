@@ -174,7 +174,7 @@ def test_streaming_independent_inline_bullet_burst_matches_commonmark_without_bu
 def test_independent_inline_bullet_item_matches_commonmark(body: str) -> None:
     source = "".join(f"- {body}{index}\n" for index in range(12))
     expected, _index = markdown_renderer._parse_markdown_it_blocks(
-        markdown_renderer._MARKDOWN_PARSER.parse(source),
+        markdown_renderer._shared_markdown_parser().parse(source),
         0,
         stop_type=None,
         source_lines=source.split("\n"),
@@ -222,7 +222,7 @@ def test_large_independent_list_delta_splits_without_changing_markdown() -> None
         streamed += chunk
         state.parse(streamed)
     expected, _index = markdown_renderer._parse_markdown_it_blocks(
-        markdown_renderer._MARKDOWN_PARSER.parse(source),
+        markdown_renderer._shared_markdown_parser().parse(source),
         0,
         stop_type=None,
         source_lines=source.split("\n"),
@@ -339,7 +339,7 @@ def test_streaming_plain_bullet_burst_matches_commonmark_without_bulk_parse(
 ) -> None:
     source = "".join(f"- item {index} detail {index}\n" for index in range(512))
     expected, _index = markdown_renderer._parse_markdown_it_blocks(
-        markdown_renderer._MARKDOWN_PARSER.parse(source),
+        markdown_renderer._shared_markdown_parser().parse(source),
         0,
         stop_type=None,
         source_lines=source.split("\n"),
@@ -370,7 +370,7 @@ def test_streaming_plain_bullet_burst_matches_commonmark_without_bulk_parse(
 )
 def test_plain_bullet_completion_matches_commonmark_blocks(source: str) -> None:
     expected, _index = markdown_renderer._parse_markdown_it_blocks(
-        markdown_renderer._MARKDOWN_PARSER.parse(source),
+        markdown_renderer._shared_markdown_parser().parse(source),
         0,
         stop_type=None,
         source_lines=source.split("\n"),

@@ -1,15 +1,22 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from functools import partial
 
 import pytest
 
-from loushang.coding.package.product_worker_windows_reserved_review import (
+from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerReservedNoEffectReviewV1,
-)
-from loushang.coding.package.product_worker_windows_reserved_settlement import (
     CodingWindowsWorkerReservedSettlementError,
-    _settled_document,
+)
+from loushang.harness.worker.history._windows_stage_review_wire import (
+    windows_worker_reserved_settled_document,
+)
+
+_settled_document = partial(
+    windows_worker_reserved_settled_document,
+    error_type=CodingWindowsWorkerReservedSettlementError,
+    history_error="coding_worker_reserved_settlement_history_changed",
 )
 
 

@@ -1,24 +1,46 @@
-"""CLI contracts and projections for immediate collaboration recipes."""
+"""CLI execution and presentation for immediate collaboration recipes."""
 
 from __future__ import annotations
 
 import json
 from argparse import SUPPRESS, Namespace
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
-from typing import Literal, TextIO
+from typing import TYPE_CHECKING, Literal, Protocol, TextIO, TypeVar, cast
 
 from loushang.foundation.reasoning import THINKING_LEVELS
+from loushang.harness.cli.agent_args import (
+    resolve_agent_cli_model_selection,
+    resolve_cli_session_dir,
+)
 from loushang.harness.cli.parser import (
     CliCommandUsageError,
     RaisingArgumentParser,
     extract_root_command,
+    write_usage_error,
+)
+from loushang.harness.cli.session_resolution import prepare_platform_session_directory
+from loushang.harness.environment import resolve_platform_paths
+from loushang.harness.model_catalog import (
+    AiModelRegistry,
+    ModelSelection,
+    canonical_model_reference,
 )
 from loushang.harness.multiagent import (
+    AgentTypeRegistry,
     CollaborationRecipe,
+    ImmediateRecipeExecutor,
     RecipeExecutionResult,
+    RecipeRunRequest,
+    core_recipe_catalog,
 )
+from loushang.harness.multiagent.executor import bind_fresh_recipe_context
+from loushang.harness.tools.workspace.factory import workspace_tool_runtime_settings
+
+if TYPE_CHECKING:
+    from loushang.harness.session.bootstrap_services import BootstrapServices
 
 MultiAgentOutputFormat = Literal["plain", "json"]
 
@@ -57,6 +79,217 @@ class MultiAgentRunCommand:
 
 
 MultiAgentCliCommand = MultiAgentRecipesCommand | MultiAgentRunCommand
+
+
+_ServicesT = TypeVar("_ServicesT")
+
+
+class _RecipeSessionRuntime(Protocol):
+    async def create_session(self, *, cwd: str) -> object: ...
+
+    async def dispose_session_runtime(self, *, metadata: dict[str, object]) -> None: ...
+
+
+def resolve_multiagent_cli_model_selection(
+    command: MultiAgentRunCommand,
+    registry: AiModelRegistry | None = None,
+) -> ModelSelection | None:
+    """Resolve a standard model or the explicitly selected local check model."""
+    if command.provider != "scripted":
+        return resolve_agent_cli_model_selection(command, registry)
+    from ._multiagent_scripted import SCRIPTED_MODEL
+
+    if command.model not in {None, SCRIPTED_MODEL.model_id}:
+        raise ValueError("--provider scripted uses the fixed multiagent-check model")
+    return SCRIPTED_MODEL
+
+
+def prepare_multiagent_session_runtime(
+    command: MultiAgentRunCommand,
+    services: object,
+    model: ModelSelection | None,
+    *,
+    build_tool_registry: Callable[..., object],
+    runtime_builder: Callable[..., _RecipeSessionRuntime],
+    scripted_provider: bool = False,
+) -> Callable[[], _RecipeSessionRuntime]:
+    """Prepare the ephemeral runtime and workspace policy for a single recipe."""
+    if scripted_provider and command.provider == "scripted":
+        from ._multiagent_scripted import (
+            scripted_multiagent_services,
+            scripted_multiagent_stream,
+        )
+
+        services = scripted_multiagent_services(cast("BootstrapServices", services))
+        runtime_builder = partial(runtime_builder, stream_fn=scripted_multiagent_stream)
+    settings_manager = getattr(services, "settings_manager", None)
+    tool_settings = workspace_tool_runtime_settings(settings_manager)
+    session_dir = (
+        resolve_cli_session_dir(command.session_dir, settings_manager=settings_manager)
+        if command.session_dir or settings_manager is not None else None
+    )
+    platform_sessions = resolve_platform_paths().data / "sessions"
+    if session_dir is None or session_dir == platform_sessions:
+        session_dir = platform_sessions
+        prepare_platform_session_directory(platform_sessions)
+    tool_registry = build_tool_registry(
+        diagnostics_service=getattr(services, "diagnostics_service", None),
+        settings_manager=settings_manager,
+    )
+    return partial(
+        runtime_builder, session_dir=session_dir, model=model, thinking_level=command.thinking,
+        tool_registry=tool_registry, services=services, persist=False, enable_multiagent=True,
+        approval_resolver=tool_settings.approval_resolver,
+        tool_policy_evaluator=tool_settings.policy_engine,
+    )
+
+
+async def run_multiagent_command(
+    argv: Sequence[str],
+    *,
+    stdin: TextIO | None = None,
+    stdout: TextIO,
+    stderr: TextIO,
+    cwd: str | Path | None = None,
+    services: _ServicesT | None = None,
+    build_services: Callable[[Path], _ServicesT],
+    build_tool_registry: Callable[..., object],
+    runtime_builder: Callable[..., _RecipeSessionRuntime],
+    read_agent_types: Callable[[], AgentTypeRegistry],
+    role_prompt: Callable[[str], str],
+    product_label: str,
+) -> int:
+    """Run a recipe in one ephemeral Product session and release its ownership."""
+
+    try:
+        command = parse_multiagent_command(argv)
+    except MultiAgentCliUsageError as error:
+        return write_usage_error(stderr, error)
+
+    if isinstance(command, MultiAgentRecipesCommand):
+        if command.help:
+            stdout.write(multiagent_recipes_help())
+        else:
+            write_multiagent_recipe_catalog(
+                stdout,
+                core_recipe_catalog().values(),
+                output_format=command.output_format,
+            )
+        return 0
+    if command.help:
+        stdout.write(multiagent_run_help())
+        return 0
+
+    project_root = Path(command.cwd or cwd or Path.cwd()).expanduser().resolve()
+    if not project_root.is_dir():
+        stderr.write(f"Error: not a directory: {project_root}\n")
+        return 2
+    try:
+        resolved_services = services or build_services(project_root)
+    except Exception as error:
+        stderr.write(f"Error: failed to prepare collaboration runtime: {error}\n")
+        return 1
+
+    selection_registry = getattr(
+        getattr(resolved_services, "model_registry", None), "ai_registry", None
+    )
+    try:
+        prompt = resolve_multiagent_prompt(
+            command.prompt, command.attachments, cwd=project_root
+        )
+        catalog = core_recipe_catalog()
+        recipe = catalog.resolve(command.recipe_id)
+        if recipe is None:
+            available = ", ".join(item.recipe_id for item in catalog.values())
+            raise ValueError(
+                f"unknown collaboration recipe {command.recipe_id!r}; available: {available}"
+            )
+        replicas = resolve_multiagent_replicas(
+            command.replicas, command.count, recipe=recipe
+        )
+        role_models = _resolve_role_models(command, registry=selection_registry)
+        default_model = resolve_multiagent_cli_model_selection(command, selection_registry)
+    except (KeyError, OSError, UnicodeError, ValueError) as error:
+        stderr.write(f"Error: {error}\n")
+        return 2
+
+    try:
+        create_runtime = prepare_multiagent_session_runtime(
+            command, resolved_services, default_model, scripted_provider=True,
+            build_tool_registry=build_tool_registry, runtime_builder=runtime_builder,
+        )
+    except Exception as error:
+        stderr.write(f"Error: failed to prepare collaboration runtime: {error}\n")
+        return 1
+
+    runtime = None
+    exit_code = 1
+    try:
+        runtime = create_runtime()
+        session = await runtime.create_session(cwd=str(project_root))
+        collaboration = getattr(session, "multiagent_runtime", None)
+        if collaboration is None:
+            raise RuntimeError(f"{product_label} multi-agent runtime was not installed")
+        build_context = bind_fresh_recipe_context(
+            read_agent_types=read_agent_types, role_prompt=role_prompt, product_label=product_label,
+        )
+        result = await ImmediateRecipeExecutor(collaboration, build_context=build_context).run(
+            recipe,
+            RecipeRunRequest(
+                prompt=prompt,
+                replicas=replicas,
+                agent_models=role_models,
+                max_parallel=command.max_parallel,
+                timeout=command.timeout,
+            ),
+        )
+        write_multiagent_recipe_result(
+            stdout, result, output_format=command.output_format
+        )
+        exit_code = 0 if result.status == "completed" else 1
+    except TimeoutError as error:
+        _write_execution_error(
+            stderr,
+            f"collaboration recipe timed out after {command.timeout:g}s",
+            error,
+        )
+    except Exception as error:
+        _write_execution_error(stderr, str(error), error)
+    finally:
+        if runtime is not None:
+            try:
+                await runtime.dispose_session_runtime(
+                    metadata={"source": "multiagent_recipe"}
+                )
+            except Exception as error:
+                _write_execution_error(
+                    stderr, f"failed to release recipe runtime: {error}", error
+                )
+                exit_code = 1
+    return exit_code
+
+
+def _write_execution_error(stderr: TextIO, message: str, error: BaseException) -> None:
+    stderr.write(f"Error: {message}\n")
+    for note in getattr(error, "__notes__", ()):
+        stderr.write(f"{note}\n")
+
+
+def _resolve_role_models(
+    command: MultiAgentRunCommand,
+    *,
+    registry: AiModelRegistry | None,
+) -> dict[str, str]:
+    result: dict[str, str] = {}
+    for role, value in command.agent_models.items():
+        result[role] = canonical_model_reference(
+            value,
+            provider=command.provider
+            if "/" not in value and ":" not in value
+            else None,
+            registry=registry,
+        )
+    return result
 
 
 def extract_multiagent_argv(argv: Sequence[str]) -> tuple[str, ...] | None:
@@ -450,6 +683,7 @@ __all__ = [
     "parse_multiagent_command",
     "resolve_multiagent_prompt",
     "resolve_multiagent_replicas",
+    "run_multiagent_command",
     "write_multiagent_recipe_catalog",
     "write_multiagent_recipe_result",
 ]

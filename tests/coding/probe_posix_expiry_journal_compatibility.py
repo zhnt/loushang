@@ -48,11 +48,12 @@ FIXTURE = Path(__file__).with_name("fixtures") / "posix_expiry_journal_v1.json"
 
 def observe(case, base, monkeypatch):
     mod = importlib.import_module(
-        'loushang.coding.package.private_data_backup_expiry_journal'
+        'loushang.harness.plugin_management._arch_private_data_records'
     )
     from loushang.coding.package.private_data_deletion_preview import (
         CodingArchPrivateDataTargetSnapshotV1,
     )
+
     from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
     root = base / "state"
@@ -152,10 +153,10 @@ def observe(case, base, monkeypatch):
         elif case == "other_actor":
             confirm(actor="operator:two")
         elif case == "capacity_after_open":
-            monkeypatch.setattr(mod, "_MAX_RECORDS", 1)
+            monkeypatch.setattr(type(owner), "_max_records", property(lambda _: 1))
             call("begin", plan, confirmation, archive)
         elif case == "bytes_after_open":
-            monkeypatch.setattr(mod, "_MAX_BYTES", 1)
+            monkeypatch.setattr(type(owner), "_max_bytes", property(lambda _: 1))
             call("events")
         else:
             started = call("begin", plan, confirmation, archive)

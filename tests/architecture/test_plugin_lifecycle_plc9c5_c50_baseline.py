@@ -4,7 +4,11 @@ import ast
 import re
 from pathlib import Path
 
-from tests.architecture._source_imports import resolved_imports
+from tests.architecture._source_imports import (
+    coding_package_sources,
+    read_python_source,
+    resolved_imports,
+)
 
 BASELINE = Path(
     "docs/internals/architecture/harness/plugin/plugin-lifecycle-plc9c5-c50-baseline.md"
@@ -30,9 +34,8 @@ HARNESS_ROOT = SOURCE_ROOT / "harness"
 WORKER_ROOT = HARNESS_ROOT / "worker"
 SANDBOX_RUNTIME = HARNESS_ROOT / "sandbox/runtime.py"
 CODING_ROOT = SOURCE_ROOT / "coding"
-CODING_CANARY = CODING_ROOT / 'hosted/_worker_canary.py'
+CANARY_FIXTURE = Path("tests/harness/worker/coding_canary_support.py")
 CODING_APPHOST_PRODUCT = CODING_ROOT / 'hosted/product.py'
-CODING_APPHOST_CANARY = CODING_ROOT / 'hosted/canary.py'
 HOSTING_ROOT = SOURCE_ROOT / "hosting"
 APPHOST_ROOT = SOURCE_ROOT / "apphost"
 AUTHOR_ROOT = SOURCE_ROOT / "plugin"
@@ -56,7 +59,7 @@ MAKEFILE = Path("Makefile")
 
 EXPECTED_CURRENT_SOURCE_PATHS = {
     'src/loushang/coding/composition/bootstrap.py',
-    'src/loushang/coding/hosted/_worker_canary.py',
+    'src/loushang/harness/worker/_product_attempt_lifecycle.py',
     "src/loushang/coding/cli/application.py",
     'src/loushang/coding/session/manager.py',
     "src/loushang/harness/capabilities/component_host.py",
@@ -433,7 +436,7 @@ EXPECTED_DRILL_LEDGER = (
 
 
 def _read(path: Path) -> str:
-    return path.read_text(encoding="utf-8")
+    return read_python_source(path)
 
 
 def _section(text: str, heading: str) -> str:
@@ -815,7 +818,8 @@ def test_c50_freezes_dependency_and_native_shape_decisions() -> None:
 def test_c50_guard_transitions_are_exact_through_c54() -> None:
     production_sources = tuple(SOURCE_ROOT.rglob("*.py"))
     source = "\n".join(_read(path) for path in production_sources)
-    assert source.count("def bind_coding_product_worker_canary(") == 1
+    assert "def bind_coding_product_worker_canary(" not in source
+    assert _read(CANARY_FIXTURE).count("def bind_coding_product_worker_canary(") == 1
     c51_source = _read(WORKER_ROOT / "product_activation.py")
     for token in (
         RESERVED_TRANSITION_TOKENS
@@ -824,7 +828,7 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
     ):
         assert token in c51_source
     assert "ProductWorkerNativeProfilePort" in _read(NATIVE_PROFILE_BRIDGE)
-    assert "def bind_coding_product_worker_canary(" in _read(CODING_CANARY)
+    assert "def _bind_product_worker_attempt(" in _read(WORKER_ROOT / "_product_attempt_lifecycle.py")
 
     composition_names = {
         "HostingManagedWorkerSessionAdapter",
@@ -839,7 +843,6 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
         and any(name in _read(path) for name in composition_names)
     }
     assert outside_worker == {
-        CODING_CANARY,
         Path("src/loushang/harness/session/_worker_operator_query.py"),
         Path("src/loushang/harness/session/_worker_provider.py"),
     }
@@ -865,20 +868,171 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
         <= {
             "loushang.harness.worker.history._native_approval",
             "loushang.harness.worker.history._native_approval._DIGEST",
+            "loushang.harness.worker.history._native_approval.NATIVE_APPROVAL_JOURNAL_NAME",
             "loushang.harness.worker.history._native_approval._NativeApprovalMethods",
             "loushang.harness.worker.history._native_approval._NativeDecision",
             "loushang.harness.worker.history._native_approval._NativeReviewMethods",
+            "loushang.harness.worker.history._windows_record_journals",
+            "loushang.harness.worker.history._windows_record_journals.WindowsNativeApprovalRecords",
+            "loushang.harness.worker.product_facts",
+            "loushang.harness.worker.product_facts.ProductWorkerNativeClosureFacts",
         }
+    }
+    worker = "loushang.harness.worker"
+    optional_product_edges = {
+        HARNESS_ROOT / "package_product/_coding_product_state.py": {
+            f"{worker}.history._opt_in_store",
+            f"{worker}.history._opt_in_store.CodingWorkerOptInJournal",
+        },
+        HARNESS_ROOT / "package_product/_application_runtime.py": {
+            f"{worker}.package_candidate",
+            f"{worker}.package_candidate.WorkerPackageCandidateV1",
+            f"{worker}.product_activation",
+            f"{worker}.product_activation.ProductWorkerActivationCoordinator",
+        },
+        HARNESS_ROOT / "package_product/_worker_history_access.py": {
+            f"{worker}.history._activation_store.CodingProductWorkerActivationStateJournal",
+            f"{worker}.history._read_v2",
+            f"{worker}.history._read_v2._CODING_HISTORY_READER",
+            f"{worker}.history._receipt_store",
+            f"{worker}.history._receipt_store.ReceiptHistory",
+            f"{worker}.history._receipts",
+            f"{worker}.history._receipts.CodingWorkerReceiptError",
+            f"{worker}.history._receipts.CodingWorkerReceiptRecordV1",
+            f"{worker}.history._receipts._CODING_RECEIPT_CODEC",
+            f"{worker}.history._receipts.WORKER_RECEIPT_JOURNAL_NAME",
+            f"{worker}.history._activation_store",
+            f"{worker}.history._activation_store.SegmentedActivationJournal",
+            f"{worker}.history._windows_product_journals",
+            f"{worker}.history._windows_product_journals.WindowsActivationStateJournal",
+            f"{worker}.history._windows_product_journals.WindowsHistoryAccess",
+            f"{worker}.product_activation",
+            f"{worker}.product_activation._ActivationStateStore",
+        },
+        HARNESS_ROOT / "package_product/_posix_worker_snapshots.py": {
+            f"{worker}.history._snapshot.CODING_WORKER_HISTORY_STREAM_STEMS",
+            f"{worker}.history._read_v2",
+            f"{worker}.history._read_v2._CODING_HISTORY_READER",
+            f"{worker}.history._snapshot.CodingWorkerHistoryStreamSnapshotV1",
+            f"{worker}._segmented_history",
+            f"{worker}._segmented_history.CodingWorkerSegmentedHistoryV1",
+            f"{worker}.history._snapshot",
+            f"{worker}.history._snapshot._SnapshotMethods",
+            f"{worker}.history._snapshot_io",
+            f"{worker}.history._snapshot_io.SnapshotHistory",
+        },
+        HARNESS_ROOT / "package_product/_posix_worker_journals.py": {
+            f"{worker}.contracts",
+            f"{worker}.contracts.WorkerOperationError",
+            f"{worker}.history._activation_store.CodingProductWorkerActivationStateJournal",
+            f"{worker}.history._base_codec",
+            f"{worker}.history._base_codec.history_journal_codec",
+            f"{worker}.history._read_v2._CODING_HISTORY_READER",
+            f"{worker}.history._receipts",
+            f"{worker}.history._receipts.CodingWorkerReceiptError",
+            f"{worker}.history._start_gate.CodingWorkerStartGateRecordV1",
+            f"{worker}.history._activation_store",
+            f"{worker}.history._activation_store.SegmentedActivationJournal",
+            f"{worker}.history._read_v2",
+            f"{worker}.history._read_v2.RetainedHistoryReader",
+            f"{worker}.history._rooted_supervisor",
+            f"{worker}.history._rooted_supervisor.RootedSupervisorJournal",
+            f"{worker}.history._start_gate",
+            f"{worker}.history._start_gate._StartGateRecordMethods",
+            f"{worker}.history._start_gate_store",
+            f"{worker}.history._start_gate_store.StartGateHistory",
+        },
+        HARNESS_ROOT / "session/agent_product.py": {
+            f"{worker}.facet_owner",
+            f"{worker}.facet_owner.WorkerSymbolQueryProfile",
+            f"{worker}.facet_proxy",
+            f"{worker}.facet_proxy._WorkerSymbolFacetConsumer",
+        },
+        HARNESS_ROOT / "plugin_authoring/worker_wheel.py": {
+            f"{worker}.native_executable_format",
+            f"{worker}.native_executable_format.WorkerNativeExecutablePlatform",
+            f"{worker}.native_executable_format.verify_worker_native_executable_format",
+        },
+    }
+    native_approval = f"{worker}.history._native_approval"
+    native_release_approval = {
+        native_approval, f"{native_approval}.CodingWorkerNativeReleaseApprovalV1",
+    }
+    native_release_review = {
+        native_approval, f"{native_approval}.CodingWorkerNativeReleaseReviewV1",
+    }
+    native_approval_decision = {
+        native_approval, f"{native_approval}.CodingWorkerNativeApprovalDecisionV1",
+    }
+    native_closure = {
+        f"{worker}.product_facts", f"{worker}.product_facts.CodingWorkerNativeClosureV1",
+    }
+    native_custody_edges = {
+        "_coding_worker_installed_native.py": native_release_approval | native_release_review | native_closure,
+        "_coding_worker_native_approval.py": native_release_approval | native_release_review | native_approval_decision | {
+            f"{worker}.contracts",
+            f"{worker}.contracts.WorkerOperationError",
+            f"{worker}.history._base_codec",
+            f"{worker}.history._base_codec.history_journal_codec",
+            f"{native_approval}.NATIVE_APPROVAL_MAX_EVENTS",
+        },
+        "_coding_worker_native_release.py": native_closure | {
+            f"{worker}._linux_native_release",
+            f"{worker}._linux_native_release._LinuxNativeReleaseVerifier",
+        },
+        "_coding_worker_windows_backend_release.py": native_release_approval | native_release_review,
+        "_coding_worker_windows_installed_backend.py": native_release_review | native_closure,
+        "_coding_worker_windows_native_approval_journal.py": native_release_approval | native_approval_decision | {
+            f"{worker}.history._windows_record_journals",
+            f"{worker}.history._windows_record_journals.WindowsNativeApprovalRecords",
+        },
+        "_coding_worker_windows_native_approval_owner.py": native_approval_decision,
+    }
+    native_custody_paths = set()
+    for module, expected in native_custody_edges.items():
+        path = HARNESS_ROOT / "package_product" / module
+        assert {edge for edge in resolved_imports(path) if edge.startswith(worker)} == expected
+        native_custody_paths.add(path)
+    bounded_product_edges = {
+        path
+        for path, allowed in optional_product_edges.items()
+        if path in worker_consumers
+        and {
+            imported
+            for imported in resolved_imports(path)
+            if imported.startswith(worker)
+        } <= allowed
     }
     assert (
         worker_consumers
         - optional_backend_release
+        - bounded_product_edges
+        - native_custody_paths
         - {HARNESS_ROOT / "package_product/_worker_product_authority.py"}
     ) == {
         SANDBOX_RUNTIME,
         HARNESS_ROOT / "cli/worker_candidate.py",
         HARNESS_ROOT / "package_product/product_worker_candidate.py",
         HARNESS_ROOT / "package_product/product_worker_wheel_admission.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_activation_state_journal.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_c5_base.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_checkpoint.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_history_cutover_record.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_history_join.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_history_preparation.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_history_sources.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_launch_intent.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_launch_intent_base.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_opt_in_base.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_payload_inventory.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_persisted_bases.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_provisioning_base.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_receipt_base.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_recovery_inventory.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_retirement.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_supervisor_base.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_supervisor_journal.py",
+        HARNESS_ROOT / "package_product/_worker_payload_records.py",
         Path("src/loushang/harness/package_product/_linux_worker_history.py"),
         Path("src/loushang/harness/package_product/_windows_worker_history.py"),
         Path("src/loushang/harness/package_product/_windows_worker_recovery.py"),
@@ -887,7 +1041,9 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
         Path("src/loushang/harness/package_product/_linux_worker_native_release.py"),
         Path("src/loushang/harness/package_product/_linux_worker_recovery.py"),
         Path("src/loushang/harness/package_product/_worker_windows_attempt.py"),
+        HARNESS_ROOT / "session/_resume_continuation.py",
         Path("src/loushang/harness/session/_worker_operator_query.py"),
+        Path("src/loushang/harness/session/_resume_continuation.py"),
         Path("src/loushang/harness/session/_worker_provider.py"),
         Path("src/loushang/harness/session/composition_evidence.py"),
         HARNESS_ROOT / "session/product_composition_assembly.py",
@@ -928,7 +1084,7 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
 
     coding_worker_consumers = {
         path
-        for path in CODING_ROOT.rglob("*.py")
+        for path in coding_package_sources(CODING_ROOT)
         if any(
             imported.startswith("loushang.harness.worker")
             for imported in _imports_containing(path, "worker")
@@ -978,89 +1134,14 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
             ),
         }
     }
-    assert coding_worker_consumers - optional_initial_seal - optional_retirement_proofs == {
-        CODING_CANARY,
-        CODING_APPHOST_PRODUCT,
-        CODING_APPHOST_CANARY,
-        CODING_ROOT / "package/product_worker_capability.py",
-        CODING_ROOT / "package/product_worker_activation_state_journal.py",
-        CODING_ROOT / "package/product_worker_activation_history.py",
-        CODING_ROOT / "package/product_worker_activation_base_v2.py",
-        CODING_ROOT / "package/product_worker_history_prepared_v2.py",
-        CODING_ROOT / "package/product_worker_history_retention.py",
-        CODING_ROOT / "package/product_worker_history_segments.py",
-        CODING_ROOT / "package/product_worker_no_effect_closure.py",
-        CODING_ROOT / "package/product_worker_registered_payload_repair.py",
-        CODING_ROOT / "package/product_worker_registered_recovery.py",
-        CODING_ROOT / "package/product_worker_native_release.py",
-        CODING_ROOT / "package/product_worker_payload.py",
-        CODING_ROOT / "package/product_worker_policy.py",
-        CODING_ROOT / "package/product_worker_resume.py",
-        CODING_ROOT / "package/product_worker_provider.py",
-        CODING_ROOT / "package/product_worker_provider_host.py",
+    # Older trees re-exported the journal through Resume without using it.
+    retired_resume_consumer = {CODING_ROOT / "resume/continuation.py"}
+    assert (
+        coding_worker_consumers
+    ) - optional_initial_seal - optional_retirement_proofs - retired_resume_consumer == {
+        CODING_ROOT / "package/product_preview.py",
         CODING_ROOT / "package/product_worker_query_consumer.py",
-        CODING_ROOT / "package/product_worker_operator_query.py",
-        CODING_ROOT / "package/product_worker_pending_host.py",
-        CODING_ROOT / "package/product_worker_windows_pending_host.py",
-        CODING_ROOT / "package/product_worker_windows_activation_state_journal.py",
-        CODING_ROOT / "package/product_worker_windows_c5_base.py",
-        CODING_ROOT / "package/product_worker_session_composition.py",
-        CODING_ROOT / "package/product_worker_receipt.py",
-        CODING_ROOT / "package/product_worker_start_gate.py",
-        CODING_ROOT / "package/product_worker_start_gate_journal.py",
-        CODING_ROOT / "package/product_worker_supervisor_journal.py",
-        CODING_ROOT / "package/product_worker_supervisor_base_v2.py",
-        CODING_ROOT / "package/product_worker_start_gate_recovery.py",
-        CODING_ROOT / "package/product_worker_windows_provisioning.py",
-        CODING_ROOT / "package/product_worker_windows_provisioning_journal.py",
-        CODING_ROOT / "package/product_worker_windows_crash_cleanup_review.py",
-        CODING_ROOT / "package/product_worker_windows_crash_stage_review.py",
-        CODING_ROOT / "package/product_worker_windows_crash_supervisor_settlement.py",
-        CODING_ROOT / "package/product_worker_windows_launch_intent.py",
-        CODING_ROOT / "package/product_worker_windows_payload.py",
-        CODING_ROOT / "package/product_worker_windows_history_sources.py",
-        CODING_ROOT / "package/product_worker_windows_base_files.py",
-        CODING_ROOT / "package/product_worker_windows_gc_history.py",
-        CODING_ROOT / "package/product_worker_windows_history_join.py",
-        CODING_ROOT / "package/product_worker_windows_opt_in_base.py",
-        CODING_ROOT / "package/product_worker_windows_receipt_base.py",
-        CODING_ROOT / "package/product_worker_windows_launch_intent_base.py",
-        CODING_ROOT / "package/product_worker_windows_provisioning_base.py",
-        CODING_ROOT / "package/product_worker_windows_stage_retirement.py",
-        CODING_ROOT / "package/product_worker_windows_stage_review.py",
-        CODING_ROOT / "package/product_worker_windows_receipt_journal.py",
-        CODING_ROOT / "package/product_worker_windows_opt_in_journal.py",
-        CODING_ROOT / "package/product_worker_windows_native_approval_journal.py",
-        CODING_ROOT / "package/product_worker_windows_recovery_inventory.py",
-        CODING_ROOT / "package/product_worker_windows_orphan_review.py",
-        CODING_ROOT / "package/product_worker_windows_supervisor_base.py",
-        CODING_ROOT / "package/product_worker_windows_supervisor_journal.py",
-        CODING_ROOT / 'resume/continuation.py',
-        CODING_ROOT / "package/product_worker_history_checkpoint.py",
-        CODING_ROOT / "package/product_worker_history_checkpoint_anchor.py",
-        CODING_ROOT / "package/product_worker_history_cutover_v2.py",
-        CODING_ROOT / "package/product_worker_history_deletion_v2.py",
-        CODING_ROOT / "package/product_worker_history_read_v2.py",
-        CODING_ROOT / "package/product_worker_history_retirement_preview.py",
-        CODING_ROOT / "package/product_worker_history_stage_v2.py",
-        CODING_ROOT / "package/product_worker_history_stream_snapshot.py",
-        CODING_ROOT / "package/product_worker_history_v2_names.py",
-        CODING_ROOT / "package/product_worker_no_effect_archive_v2.py",
-        CODING_ROOT / "package/product_worker_opt_in.py",
-        CODING_ROOT / "package/product_worker_opt_in_base_v2.py",
-        CODING_ROOT / "package/product_worker_receipt_base_v2.py",
-        CODING_ROOT / "package/product_worker_start_gate_base_v2.py",
-        CODING_ROOT / "package/product_worker_windows_history_preparation.py",
-        CODING_ROOT / "package/product_worker_windows_reserved_review.py",
-        CODING_ROOT / "package/product_worker_windows_reserved_settlement.py",
-        CODING_ROOT / "package/product_worker_windows_partial_stage_review.py",
-        CODING_ROOT / "package/product_worker_windows_history_cutover_record.py",
-        CODING_ROOT / "package/product_worker_windows_persisted_bases.py",
-        CODING_ROOT / "package/product_worker_windows_checkpoint.py",
-        Path("src/loushang/coding/package/product_worker_gc_references.py"),
-        Path("src/loushang/coding/package/product_worker_native_approval.py"),
-        Path("src/loushang/coding/package/product_worker_windows_native_approval_owner.py"),
-        Path("src/loushang/coding/package/product_worker_windows_payload_inventory.py"),
+        CODING_ROOT / "package/product_worker_ordinary_error.py",
     }
     hosting_consumers = {
         path
@@ -1070,39 +1151,67 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
             for imported in _imports_containing(path, "hosting")
         )
     }
-    optional_shared_receipt_owner = {
-        CODING_ROOT / "package/product_worker_windows_receipt.py",
-    }
-    assert hosting_consumers - optional_shared_receipt_owner == {
-        CODING_ROOT / 'hosted/managed/service.py',
-        CODING_APPHOST_CANARY,
-        CODING_ROOT / "package/product_worker_windows_backend_release.py",
-        CODING_ROOT / "package/product_worker_windows_installed_backend.py",
-        CODING_ROOT / "package/product_worker_windows_receipt.py",
-        CODING_ROOT / "package/product_worker_windows_orphan_review.py",
-        CODING_ROOT / "cli/hosted_client.py",
+    optional_shared_hosting_consumers = {
         CODING_ROOT / "control/sandbox.py",
+    }
+    foreground_launch = APPHOST_ROOT / "integrations/_foreground_launch.py"
+    if {
+        imported for imported in _imports_containing(foreground_launch, "hosting")
+        if imported.startswith("loushang.hosting")
+    } <= {"loushang.hosting.contracts", "loushang.hosting.contracts.ProcessLaunchRequest"}:
+        optional_shared_hosting_consumers.add(foreground_launch)
+    canary_owner = APPHOST_ROOT / "integrations/_coding_explicit_canary.py"
+    if {
+        imported for imported in _imports_containing(canary_owner, "hosting")
+        if imported.startswith("loushang.hosting")
+    } <= {"loushang.hosting", "loushang.hosting.create_process_host"}:
+        optional_shared_hosting_consumers.add(canary_owner)
+    assert hosting_consumers - optional_shared_hosting_consumers == {
+        APPHOST_ROOT / "managed/coordinator.py",
+        APPHOST_ROOT / "integrations/_foreground_client_control.py",
+        APPHOST_ROOT / "integrations/_foreground_stdio.py",
         APPHOST_ROOT / "launcher.py",
+        APPHOST_ROOT / "local_application.py",
         APPHOST_ROOT / "managed/handoff.py",
         APPHOST_ROOT / "managed/lifecycle.py",
         APPHOST_ROOT / "managed/bootstrap.py",
+        APPHOST_ROOT / "managed/invocation.py",
         APPHOST_ROOT / "managed/starter.py",
         APPHOST_ROOT / "managed/stopper.py",
         APPHOST_ROOT / "managed/defaults.py",
         APPHOST_ROOT / "managed/connection.py",
         APPHOST_ROOT / "managed/mux_management.py",
-        CODING_ROOT / 'hosted/managed/process.py',
-    } - optional_shared_receipt_owner
+        CODING_ROOT / "hosted/macos_service.py",
+        APPHOST_ROOT / "managed/systemd.py",
+    }
     # Managed AppHost composition consumes public Hosting contracts only. Keep the reviewed
     # module and symbol edges exact rather than exempting the managed package.
     managed_edges = {
-        CODING_ROOT / 'hosted/managed/service.py': {"errors": {"HostingError"}},
+        APPHOST_ROOT / "managed/coordinator.py": {"errors": {"HostingError"}},
+        APPHOST_ROOT / "integrations/_foreground_client_control.py": {
+            "runtime": {"create_process_host"},
+            "user_environment": {"load_user_environment"},
+        },
+        APPHOST_ROOT / "integrations/_foreground_stdio.py": {
+            "user_environment": {"load_user_environment"},
+        },
+        APPHOST_ROOT / "local_application.py": {
+            "foreground_service": {"foreground_stop_signals"},
+            "service_launchd": {"LaunchdUserJob", "require_stopped_legacy_user_job"},
+        },
+        CODING_ROOT / "hosted/macos_service.py": {
+            "service_launchd": {"LaunchdJobError", "LaunchdUserJob"},
+        },
+        APPHOST_ROOT / "managed/systemd.py": {
+            "foreground_service": {"notify_systemd_ready"},
+        },
         APPHOST_ROOT / "managed/starter.py": {
             "contracts": {"ProcessLaunchRequest"},
-            "service_process": {"LinuxServiceProcessV1"},
+            "service_process": {"DarwinServiceProcessV1", "LinuxServiceProcessV1"},
             "service_windows": {"WindowsServiceLaunchRequestV1", "WindowsServiceProcessV1"},
         },
         APPHOST_ROOT / "managed/stopper.py": {
+            "service_darwin": {"DarwinServiceObserverV1"},
             "errors": {"HostingError"},
             "service": {"ServiceObserverV1", "reopen_service_observer"},
             "service_group": {"LinuxServiceGroupObservationV1"},
@@ -1110,35 +1219,40 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         },
         APPHOST_ROOT / "managed/defaults.py": {
             "errors": {"HostingError", "HostingFailureCategory"},
-            "machine_identity": {"linux_machine_key", "windows_machine_key"},
+            "machine_identity": {"darwin_machine_key", "linux_machine_key", "windows_machine_key"},
         },
         APPHOST_ROOT / "managed/connection.py": {
             "errors": {"HostingError"},
             "service": {"ServiceObserverV1", "reopen_service_observer"},
         },
         APPHOST_ROOT / "managed/mux_management.py": {
+            "service_darwin": {"DarwinServiceIdentityV1"},
             "service": {"LinuxServiceIdentityV1", "ServiceIdentityV1"},
             "service_windows": {"WindowsServiceIdentityV1"},
         },
         APPHOST_ROOT / "managed/handoff.py": {
+            "service_darwin": {"DarwinServiceIdentityV1"},
             "errors": {"HostingError"},
             "service": {"LinuxServiceIdentityV1", "ServiceIdentityV1"},
             "service_handoff": {"ServiceChildHandoffV1", "ServiceHandoffPhaseV1"},
             "service_windows": {"WindowsServiceIdentityV1"},
         },
         APPHOST_ROOT / "managed/lifecycle.py": {
+            "service_darwin": {"DarwinServiceIdentityV1", "darwin_service_group_absent"},
             "errors": {"HostingError"},
             "service": {"LinuxServiceIdentityV1", "ServiceIdentityV1"},
             "service_group": {"linux_service_group_recovery_status"},
             "service_windows": {"WindowsServiceIdentityV1", "windows_service_job_settled"},
         },
         APPHOST_ROOT / "managed/bootstrap.py": {
+            "service_darwin": {"DarwinServiceObserverV1"},
             "errors": {"HostingError"},
             "service": {"LinuxServiceObserverV1", "ServiceObserverV1"},
             "service_handoff": {"require_service_channel"},
-            "service_windows": {"WindowsServiceObserverV1"},
+            "service_windows": {"WindowsServiceObserverV1", "read_windows_service_startup"},
+            "user_environment": {"load_user_environment"},
         },
-        CODING_ROOT / 'hosted/managed/process.py': {
+        APPHOST_ROOT / "managed/invocation.py": {
             "contracts": {
                 "ProcessLaunchRequest",
                 "ProcessStreamSpec",
@@ -1146,7 +1260,7 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
                 "ProcessStdoutMode",
                 "ProcessStderrMode",
             },
-            "service_windows": {"WindowsServiceLaunchRequestV1", "read_windows_service_startup"},
+            "service_windows": {"WindowsServiceLaunchRequestV1"},
         },
     }
     for path, modules in managed_edges.items():

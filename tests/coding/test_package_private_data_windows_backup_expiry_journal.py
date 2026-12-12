@@ -3,16 +3,14 @@
 from __future__ import annotations
 
 import stat
+from contextlib import contextmanager, nullcontext
 from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
-
 import loushang.coding.package.private_data_windows_backup_expiry_journal as journal
-import loushang.coding.package.private_data_windows_backup_expiry_preview as preview
-import loushang.harness.plugin_management._private_data_expiry_windows as core
+import pytest
 from loushang.coding.package.private_data_backup_expiry_records import (
     CodingArchPrivateDataBackupExpiryConfirmationV1,
     CodingArchPrivateDataBackupExpiryPlanV1,
@@ -22,10 +20,10 @@ from loushang.coding.package.private_data_deletion_preview import (
     CodingArchPrivateDataMemberV1,
     CodingArchPrivateDataTargetSnapshotV1,
 )
-from loushang.coding.package.private_data_restore_records import (
+
+import loushang.harness.plugin_management._private_data_expiry_windows as core
+from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataRestorePlanV1,
-)
-from loushang.coding.package.private_data_windows_archive_snapshot import (
     CodingWindowsArchBackupArchiveSnapshotV1,
 )
 from loushang.harness.plugin_management._private_data_expiry import (
@@ -35,6 +33,41 @@ from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
+
+_EXPECTED_EXPIRY_EVENT_BYTES = 16 * 1024 * 1024
+
+
+@pytest.mark.parametrize("fail", (False, True))
+def test_expiry_transaction_keeps_restore_scope_through_exit(monkeypatch, fail):
+    journal_type = journal.CodingWindowsArchBackupExpiryJournal
+    restore_journal = journal.CodingWindowsArchPrivateDataRestoreJournal
+    layout, product, restore = object(), object(), object()
+    events = []
+
+    def admit(self):
+        assert self.layout is layout and self.product is product
+        events.append("admit")
+
+    @contextmanager
+    def borrow(self):
+        assert self.layout is layout and self.product is product
+        events.append("restore open")
+        try:
+            yield restore
+        finally:
+            events.append("restore close")
+
+    monkeypatch.setattr(journal_type, "__post_init__", admit)
+    monkeypatch.setattr(restore_journal, "__post_init__", lambda self: None)
+    monkeypatch.setattr(restore_journal, "transaction", borrow)
+    expected = pytest.raises(RuntimeError, match="expiry interrupted") if fail else nullcontext()
+    with expected, journal_type(layout, product).transaction() as active:
+        assert active.layout is layout and active.product is product
+        assert active.restore is restore
+        events.append("expiry in original scope")
+        if fail:
+            raise RuntimeError("expiry interrupted")
+    assert events == ["admit", "restore open", "expiry in original scope", "restore close"]
 
 
 def _candidate() -> tuple[
@@ -135,28 +168,70 @@ def test_windows_expiry_events_require_exact_sequence_and_archive() -> None:
         replace(events[3], receipt=None)
 
 
+@pytest.mark.parametrize("changed", [False, True])
+def test_windows_expiry_recaptures_archive_from_admitted_parent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, changed: bool
+) -> None:
+    plan, _confirmation, archive = _candidate()
+    cls = journal.CodingWindowsArchBackupExpiryTransaction
+    layout = SimpleNamespace()
+    txn = cls(layout, SimpleNamespace(), SimpleNamespace())
+    calls = []
+    acl = object()
+    manifest, source = object(), object()
+    observed = (
+        replace(archive, root_identity=(1, 5, stat.S_IFDIR | 0o700, 0, 1))
+        if changed else archive
+    )
+
+    def check_plan(self, submitted):
+        assert self is txn and submitted is plan
+        calls.append("plan")
+
+    def read_manifest(fd, name, access):
+        assert (fd, name, access) == (19, plan.backup_id, acl)
+        calls.append("manifest")
+        return manifest, source
+
+    def capture(parent, name, key, tree, receipt, *, snapshot_type):
+        assert (parent, key, name, tree, receipt) == (
+            tmp_path, plan.installation_key, plan.backup_id, source, manifest
+        )
+        assert snapshot_type is type(archive)
+        calls.append("capture")
+        return observed
+
+    monkeypatch.setattr(cls, "_require_current_plan", check_plan)
+    monkeypatch.setattr(cls, "_archive_io", SimpleNamespace(
+        read_manifest=read_manifest, capture_archive=capture
+    ))
+    if changed:
+        with pytest.raises(ValueError, match="Windows Coding Arch backup archive changed"):
+            txn._require_pre_effect_archive(plan, tmp_path, 19, acl)
+    else:
+        assert txn._require_pre_effect_archive(plan, tmp_path, 19, acl) is archive
+    assert calls == ["plan", "manifest", "capture"]
+
+
 def test_windows_expiry_confirm_and_start_are_replayable_under_product_gate(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     plan, confirmation, archive = _candidate()
     saved: dict[str, bytes] = {}
-    monkeypatch.setattr(
-        journal.CodingWindowsArchPrivateDataBackupExpiryPreview,
-        "__post_init__",
-        lambda self: None,
-    )
-    monkeypatch.setattr(
-        preview, "coding_arch_installation_private_data_root", lambda *_: tmp_path
-    )
+    monkeypatch.setattr(journal, "_bind_arch_private_data_product", lambda *_: None)
+    layout = SimpleNamespace()
+    product = SimpleNamespace(state_root=tmp_path)
     manifest = SimpleNamespace(
         receipt_id=plan.backup_receipt_id, source_target_id=plan.source_target_id
     )
     source = SimpleNamespace(target_id=plan.source_target_id)
     monkeypatch.setattr(
-        preview, "_archive_io",
-        SimpleNamespace(read_expiry_manifest=lambda *args, **kwargs: (manifest, source)),
+        journal.CodingWindowsArchBackupExpiryTransaction, "_archive_io",
+        SimpleNamespace(
+            read_expiry_manifest=lambda *args, **kwargs: (manifest, source),
+            capture_archive=lambda *args, **kwargs: archive,
+        ),
     )
-    monkeypatch.setattr(preview, "capture_windows_arch_backup_archive", lambda *_: archive)
     key = plan.installation_key
     deletion = SimpleNamespace(
         plan=SimpleNamespace(installation_key=key),
@@ -181,6 +256,8 @@ def test_windows_expiry_confirm_and_start_are_replayable_under_product_gate(
         return SimpleNamespace(confirmation_id=confirmation_id)
 
     restore = SimpleNamespace(
+        layout=layout,
+        product=SimpleNamespace(state_root=tmp_path),
         state_fd=5,
         _require_active=lambda: None,
         _label="Windows Coding Arch",
@@ -188,6 +265,7 @@ def test_windows_expiry_confirm_and_start_are_replayable_under_product_gate(
         _deletion_history=lambda: (deletion,),
         _backup_parent=lambda _: tmp_path,
         _plan_type=CodingArchPrivateDataRestorePlanV1,
+        _confirmation_type=journal.CodingWindowsArchPrivateDataRestoreTransaction._confirmation_type,
         completed_plan_revision_for=lambda _: 2,
         verify_confirmation=verify_confirmation,
         _completed_restore=lambda _: (
@@ -204,7 +282,7 @@ def test_windows_expiry_confirm_and_start_are_replayable_under_product_gate(
     )
 
     def publish(path: Path, raw: bytes, *, maximum_bytes: int) -> None:
-        assert len(raw) <= maximum_bytes == journal._MAX_EVENT_BYTES
+        assert len(raw) <= maximum_bytes == _EXPECTED_EXPIRY_EVENT_BYTES
         if path.name + ".stage" in saved and saved[path.name + ".stage"] != raw:
             raise ValueError("receipt stage conflicts")
         saved.pop(path.name + ".stage", None)
@@ -218,10 +296,14 @@ def test_windows_expiry_confirm_and_start_are_replayable_under_product_gate(
         lambda self, path, raw, **kwargs: publish(path, raw, **kwargs),
     )
     transaction = journal.CodingWindowsArchBackupExpiryTransaction(
-        SimpleNamespace(),  # type: ignore[arg-type]
-        SimpleNamespace(state_root=tmp_path),  # type: ignore[arg-type]
+        layout,  # type: ignore[arg-type]
+        product,  # type: ignore[arg-type]
         restore,  # type: ignore[arg-type]
     )
+    with pytest.raises(ValueError, match="backup expiry restore owner changed"):
+        transaction.confirm(plan, actor_id="operator:test", policy_revision="test:1")
+    assert not saved
+    restore.product = product
     assert (
         transaction.confirm(plan, actor_id="operator:test", policy_revision="test:1")
         == confirmation
@@ -314,4 +396,4 @@ def test_windows_expiry_event_accepts_full_archive_with_long_nested_names() -> N
         2, "started", plan, confirmation, archive
     )
     payload = canonical_json_bytes(event.to_dict()) + b"\n"
-    assert 4 * 1024 * 1024 < len(payload) <= journal._MAX_EVENT_BYTES
+    assert 4 * 1024 * 1024 < len(payload) <= _EXPECTED_EXPIRY_EVENT_BYTES

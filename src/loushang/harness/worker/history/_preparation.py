@@ -9,7 +9,7 @@ from functools import partial
 from hashlib import sha256
 from typing import ClassVar, Generic, Self, TypeVar, cast
 
-from loushang.harness.journal._rooted_io import RootedFile
+from loushang.harness.journal._rooted_io import RootedFile, read_optional_bytes
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
     RecordSchema,
@@ -18,9 +18,32 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
 
-from ._base_codec import _BaseWireMethods, _unchanged
-from ._no_effect import _NoEffectArchiveMethods
-from ._prepared import _PreparedMethods, _SemanticBaseV2
+from ..contracts import WorkerOperationError
+from ._activation import (
+    CodingProductWorkerRetainedAttemptV1 as CodingProductWorkerRetainedAttemptV1,
+)
+from ._base_codec import (
+    _BaseWireMethods,
+    _unchanged,
+    retain_history_value_identity,
+    wire_history_record,
+)
+from ._cutover import _StreamCutoverMethods
+from ._no_effect import (
+    CodingWorkerNoEffectArchiveV2,
+    CodingWorkerNoEffectProofV2,
+    _NoEffectArchiveMethods,
+)
+from ._opt_in import CodingWorkerOptInDecisionV1 as CodingWorkerOptInDecisionV1
+from ._prepared import (
+    CodingWorkerPreparedProductCutoverV2,
+    _PreparedMethods,
+    _SemanticBaseV2,
+    _TypedBasesV2,
+)
+from ._receipts import CodingWorkerReceiptRecordV1 as CodingWorkerReceiptRecordV1
+from ._snapshot import CODING_WORKER_HISTORY_STREAM_STEMS
+from ._start_gate import CodingWorkerStartGateRecordV1 as CodingWorkerStartGateRecordV1
 from ._v2_names import (
     NO_EFFECT_ARCHIVE_NAME,
     PREPARATION_ARTIFACT_NAMES,
@@ -38,6 +61,7 @@ _MAX_STREAM_BYTES = 1024 * 1024
 _MAX_INDEX_BYTES = 4096
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _PreparationIntentMethods(_BaseWireMethods):
     __slots__ = ()
 
@@ -55,8 +79,8 @@ class _PreparationIntentMethods(_BaseWireMethods):
     _wire_max_bytes = _MAX_INTENT_BYTES
 
     @classmethod
-    def _make_wire_schema(cls) -> RecordSchema:
-        return RecordSchema.for_dataclass(
+    def _bind_record_schema(cls) -> None:
+        cls._wire_schema = RecordSchema.for_dataclass(
             cls,
             _unchanged,
             RecordField(
@@ -147,13 +171,6 @@ def _artifact_bytes(
     return tuple(result)
 
 
-def _optional_bytes(rooted: RootedFile, name: str, *, limit: int) -> bytes | None:
-    try:
-        return rooted.sibling(name).read_bytes(max_bytes=limit)
-    except FileNotFoundError:
-        return None
-
-
 def _artifact_limit(
     name: str,
     *,
@@ -182,11 +199,16 @@ class PreparationHistory(Generic[_PreparedT, _IntentT]):
     intent_type: type[_IntentT]
     error_type: type[RuntimeError]
 
+    @property
+    def stream_type(self) -> type[_StreamCutoverMethods]:
+        return self.prepared_type._index_type._stream_type
+
+    @staticmethod
+    def owner_bytes(rooted: RootedFile, *, max_index_bytes: int = _MAX_INDEX_BYTES) -> bytes | None:
+        return read_optional_bytes(rooted, PRODUCT_OWNER_INDEX_NAME, max_bytes=max_index_bytes)
+
     def _require_no_owner(self, rooted: RootedFile, *, max_index_bytes: int) -> None:
-        if (
-            _optional_bytes(rooted, PRODUCT_OWNER_INDEX_NAME, limit=max_index_bytes)
-            is not None
-        ):
+        if self.owner_bytes(rooted, max_index_bytes=max_index_bytes) is not None:
             raise self.error_type("coding_worker_v2_owner_already_present")
 
     def _require_no_artifacts(
@@ -198,15 +220,14 @@ class PreparationHistory(Generic[_PreparedT, _IntentT]):
         max_stream_bytes: int,
     ) -> None:
         if any(
-            _optional_bytes(
-                rooted,
-                name,
-                limit=_artifact_limit(
+            read_optional_bytes(
+                rooted, name,
+                max_bytes=_artifact_limit(
                     name,
                     max_index_bytes=max_index_bytes,
                     max_base_bytes=max_base_bytes,
                     max_stream_bytes=max_stream_bytes,
-                ),
+                )
             )
             is not None
             for name in (*PREPARATION_ARTIFACT_NAMES, NO_EFFECT_ARCHIVE_NAME)
@@ -231,8 +252,8 @@ class PreparationHistory(Generic[_PreparedT, _IntentT]):
             max_stream_bytes=max_stream_bytes,
         )
         self._require_no_owner(rooted, max_index_bytes=max_index_bytes)
-        existing_intent = _optional_bytes(
-            rooted, name=PREPARATION_INTENT_NAME, limit=max_intent_bytes
+        existing_intent = read_optional_bytes(
+            rooted, PREPARATION_INTENT_NAME, max_bytes=max_intent_bytes
         )
         if existing_intent is None:
             self._require_no_artifacts(
@@ -245,7 +266,7 @@ class PreparationHistory(Generic[_PreparedT, _IntentT]):
         elif existing_intent != intent.to_bytes():
             raise self.error_type("coding_worker_v2_preparation_changed")
         for name, raw in _artifact_bytes(prepared):
-            existing = _optional_bytes(rooted, name=name, limit=artifact_limit(name))
+            existing = read_optional_bytes(rooted, name, max_bytes=artifact_limit(name))
             if existing is None:
                 rooted.sibling(name).create_new(raw)
             elif existing != raw:
@@ -277,8 +298,8 @@ class PreparationHistory(Generic[_PreparedT, _IntentT]):
             max_stream_bytes=max_stream_bytes,
         )
         self._require_no_owner(rooted, max_index_bytes=max_index_bytes)
-        raw_intent = _optional_bytes(
-            rooted, name=PREPARATION_INTENT_NAME, limit=max_intent_bytes
+        raw_intent = read_optional_bytes(
+            rooted, PREPARATION_INTENT_NAME, max_bytes=max_intent_bytes
         )
         if raw_intent is None:
             self._require_no_artifacts(
@@ -291,9 +312,7 @@ class PreparationHistory(Generic[_PreparedT, _IntentT]):
         intent = self.intent_type.from_bytes(raw_intent)
         if (
             NO_EFFECT_ARCHIVE_NAME not in dict(intent.artifact_digests)
-            and _optional_bytes(
-                rooted, name=NO_EFFECT_ARCHIVE_NAME, limit=max_base_bytes
-            )
+            and read_optional_bytes(rooted, NO_EFFECT_ARCHIVE_NAME, max_bytes=max_base_bytes)
             is not None
         ):
             raise self.error_type("coding_worker_v2_preparation_changed")
@@ -342,8 +361,8 @@ class PreparationHistory(Generic[_PreparedT, _IntentT]):
     ) -> _PreparedT | None:
         """Verify all staged bytes; this never selects V2 as Product authority."""
 
-        raw_intent = _optional_bytes(
-            rooted, name=PREPARATION_INTENT_NAME, limit=max_intent_bytes
+        raw_intent = read_optional_bytes(
+            rooted, PREPARATION_INTENT_NAME, max_bytes=max_intent_bytes
         )
         if raw_intent is None:
             self._require_no_artifacts(
@@ -356,22 +375,21 @@ class PreparationHistory(Generic[_PreparedT, _IntentT]):
         intent = self.intent_type.from_bytes(raw_intent)
         archive_named = NO_EFFECT_ARCHIVE_NAME in dict(intent.artifact_digests)
         archive_present = (
-            _optional_bytes(rooted, name=NO_EFFECT_ARCHIVE_NAME, limit=max_base_bytes)
+            read_optional_bytes(rooted, NO_EFFECT_ARCHIVE_NAME, max_bytes=max_base_bytes)
             is not None
         )
         if archive_named != archive_present:
             raise self.error_type("coding_worker_v2_preparation_changed")
         artifacts: dict[str, bytes] = {}
         for name, digest in intent.artifact_digests:
-            raw = _optional_bytes(
-                rooted,
-                name=name,
-                limit=_artifact_limit(
+            raw = read_optional_bytes(
+                rooted, name,
+                max_bytes=_artifact_limit(
                     name,
                     max_index_bytes=max_index_bytes,
                     max_base_bytes=max_base_bytes,
                     max_stream_bytes=max_stream_bytes,
-                ),
+                )
             )
             if raw is None:
                 raise self.error_type("coding_worker_v2_preparation_incomplete")
@@ -381,34 +399,21 @@ class PreparationHistory(Generic[_PreparedT, _IntentT]):
         index = self.prepared_type._index_type.from_bytes(
             artifacts[PREPARED_INDEX_NAME]
         )
-        bases = (
-            self.prepared_type._opt_in_type.from_bytes(
-                artifacts[semantic_base_name("worker-opt-in")]
-            ),
-            self.prepared_type._receipt_type.from_bytes(
-                artifacts[semantic_base_name("worker-activation-receipts")]
-            ),
-            self.prepared_type._activation_type.from_bytes(
-                artifacts[semantic_base_name("worker-activation-state")]
-            ),
-            self.prepared_type._gate_type.from_bytes(
-                artifacts[semantic_base_name("worker-start-gates")]
-            ),
-            self.prepared_type._supervisor_type.from_bytes(
-                artifacts[semantic_base_name("worker-supervisor")]
+        stream_type = self.stream_type
+        bases = cast(
+            _TypedBasesV2,
+            tuple(
+                base_type.from_bytes(artifacts[semantic_base_name(stem)])
+                for stem, base_type in zip(
+                    CODING_WORKER_HISTORY_STREAM_STEMS,
+                    stream_type._semantic_base_types(),
+                    strict=True,
+                )
             ),
         )
         streams = tuple(
-            self.prepared_type._stream_type.from_bytes(
-                artifacts[stream_cutover_name(stem)]
-            )
-            for stem in (
-                "worker-opt-in",
-                "worker-activation-receipts",
-                "worker-activation-state",
-                "worker-start-gates",
-                "worker-supervisor",
-            )
+            stream_type.from_bytes(artifacts[stream_cutover_name(stem)])
+            for stem in CODING_WORKER_HISTORY_STREAM_STEMS
         )
         prepared = cast(Callable[..., _PreparedT], self.prepared_type)(
             index=index,
@@ -417,7 +422,7 @@ class PreparationHistory(Generic[_PreparedT, _IntentT]):
             no_effect_archive=(
                 None
                 if NO_EFFECT_ARCHIVE_NAME not in artifacts
-                else self.prepared_type._archive_type.from_bytes(
+                else self.prepared_type._index_type._archive_type.from_bytes(
                     artifacts[NO_EFFECT_ARCHIVE_NAME]
                 )
             ),
@@ -431,6 +436,19 @@ class PreparationHistory(Generic[_PreparedT, _IntentT]):
             raise self.error_type("coding_worker_v2_preparation_changed")
         return prepared
 
+    def require_prepared(
+        self,
+        rooted: RootedFile,
+        *,
+        error_type: type[Exception],
+        missing: str,
+    ) -> _PreparedT:
+        """Revalidate the prepared bytes and keep the caller's missing-record error."""
+        prepared = self.read(rooted)
+        if prepared is None:
+            raise error_type(missing)
+        return prepared
+
     def read_bound_archive(self, rooted: RootedFile) -> _NoEffectArchiveMethods | None:
         """Read only the archive selected by the committed Product owner index."""
         owner = self.prepared_type._index_type.from_bytes(
@@ -440,3 +458,44 @@ class PreparationHistory(Generic[_PreparedT, _IntentT]):
         if prepared is None or prepared.index != owner:
             raise ValueError("Coding Worker no-effect V2 archive owner differs")
         return prepared.no_effect_archive
+
+
+class CodingWorkerV2PreparationError(WorkerOperationError):
+    pass
+
+
+@wire_history_record
+class CodingWorkerV2PreparationIntent(_PreparationIntentMethods):
+    _prepared_type = CodingWorkerPreparedProductCutoverV2
+
+
+_CODING_PREPARATION_HISTORY = PreparationHistory(
+    CodingWorkerPreparedProductCutoverV2,
+    CodingWorkerV2PreparationIntent,
+    CodingWorkerV2PreparationError,
+)
+
+
+def read_bound_coding_worker_no_effect_archive_v2(
+    rooted: RootedFile,
+) -> CodingWorkerNoEffectArchiveV2 | None:
+    """Read only the archive selected by the committed Product owner index."""
+    return cast(
+        CodingWorkerNoEffectArchiveV2 | None,
+        _CODING_PREPARATION_HISTORY.read_bound_archive(rooted),
+    )
+
+
+
+retain_history_value_identity(
+    __name__,
+    "product_worker_no_effect_archive_v2",
+    read_bound_coding_worker_no_effect_archive_v2,
+)
+
+
+__all__ = [
+    "CodingWorkerNoEffectArchiveV2",
+    "CodingWorkerNoEffectProofV2",
+    "read_bound_coding_worker_no_effect_archive_v2",
+]

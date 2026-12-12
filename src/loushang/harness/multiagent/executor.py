@@ -8,13 +8,14 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Protocol
 
-from .context import SubagentContextPlan
+from .context import ForkedHistory, SubagentContextPlan
 from .recipes import CollaborationRecipe, RecipeRole
 from .types import (
     AgentCompletionNotice,
     AgentPath,
     AgentRecord,
     AgentRef,
+    AgentTypeRegistry,
     ControlCaller,
     HostCaller,
 )
@@ -23,6 +24,30 @@ RecipeContextBuilder = Callable[
     [RecipeRole, str | None],
     SubagentContextPlan[Any] | None,
 ]
+
+
+def bind_fresh_recipe_context(
+    *,
+    read_agent_types: Callable[[], AgentTypeRegistry],
+    role_prompt: Callable[[str], str],
+    product_label: str,
+) -> RecipeContextBuilder:
+    """Capture the Product's role admission for fresh recipe child Sessions."""
+    types = read_agent_types()
+
+    def build(role: RecipeRole, model: str | None) -> SubagentContextPlan[Any]:
+        agent_type = role.agent_type
+        spec = types.resolve(agent_type)
+        if spec is None:
+            raise ValueError(f"{product_label} recipe agent type is not admitted: {agent_type}")
+        return SubagentContextPlan(
+            system_prompt=role_prompt(agent_type),
+            model=model,
+            history=ForkedHistory.empty(),
+            allowed_tools=spec.allowed_tools,
+        )
+
+    return build
 
 
 class ImmediateRecipeRuntime(Protocol):
@@ -430,4 +455,5 @@ __all__ = [
     "RecipeExecutionError",
     "RecipeExecutionResult",
     "RecipeRunRequest",
+    "bind_fresh_recipe_context",
 ]

@@ -5,26 +5,25 @@ from copy import deepcopy
 from pathlib import Path
 
 import pytest
-
 from loushang.coding.package.epoch_layout import (
     CodingLifecyclePreBMembersV1,
     CodingPackagePreBStoreMembersV1,
 )
-from loushang.coding.package.legacy_classification import (
+
+from loushang.coding.package.product_runtime import (
+    _SNAPSHOT_CUTOVER,
+)
+from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_legacy_classification import (
     CodingScopedLegacyDisableV1,
     classify_coding_legacy_workspace,
 )
-from loushang.coding.package.pre_b_snapshot import (
-    hold_coding_pre_b_snapshot_owner,
-    prepare_coding_package_cutover_roots,
-)
-from loushang.coding.package.source_snapshot import (
-    hold_coding_pre_b_source_configuration,
-)
-from loushang.coding.plugin_manager.lifecycle import (
+from loushang.harness.package_product._coding_package_layout import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
-from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_source_snapshot import (
+    _source_projection,
+)
 
 
 def _projection(tmp_path: Path) -> dict[str, object]:
@@ -147,7 +146,7 @@ def test_classification_consumes_locked_persistent_source_projection(
     )
     lifecycle, package = _members(tmp_path)
 
-    with hold_coding_pre_b_source_configuration(
+    with _source_projection.hold(
         manager,
         global_settings_path=global_path,
         project_settings_path=project_path,
@@ -175,7 +174,7 @@ def test_snapshot_preparation_carries_exact_legacy_classification(
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    prepare_coding_package_cutover_roots(lifecycle)
+    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
     lifecycle.desired_state.write_bytes(b"old desired state\n")
     global_path = tmp_path / "global-settings.json"
     project_path = workspace / ".loushang" / "settings.json"
@@ -187,7 +186,7 @@ def test_snapshot_preparation_carries_exact_legacy_classification(
     projection_parent = tmp_path / "projection"
     projection_parent.mkdir(mode=0o700)
 
-    with hold_coding_pre_b_snapshot_owner(
+    with _SNAPSHOT_CUTOVER.hold_snapshot(
         lifecycle, settings, projection_parent=projection_parent
     ) as prepared:
         classification = prepared.legacy_classification

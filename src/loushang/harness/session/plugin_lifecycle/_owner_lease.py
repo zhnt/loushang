@@ -18,7 +18,12 @@ class _OwnerLeasePolicy:
     product_label: str
     error_code_prefix: str
     make_error: Callable[[str, str], RuntimeError]
-    normalize_identifier: Callable[[str, str], str]
+
+
+def _require_session_identifier(value: str, *, name: str) -> str:
+    if not isinstance(value, str) or not value or value.strip() != value:
+        raise ValueError(f"{name} must be non-empty")
+    return value
 
 
 _PROCESS_SESSION_OWNER_LEASES_LOCK = threading.Lock()
@@ -58,8 +63,8 @@ class _SessionOwnerLease(AbstractContextManager[None]):
                 raise RuntimeError(
                     f"Closed {self._policy.product_label} Session owner cannot claim a runtime"
                 )
-            normalized_claim_id = self._policy.normalize_identifier(
-                claim_id, "Session runtime claim id"
+            normalized_claim_id = _require_session_identifier(
+                claim_id, name="Session runtime claim id"
             )
             if self._runtime_claim_id == normalized_claim_id:
                 return
@@ -114,7 +119,7 @@ def _acquire_session_owner_lease(
     lease_type: type[LeaseT],
 ) -> LeaseT:
     policy = lease_type._policy
-    normalized_owner_id = policy.normalize_identifier(owner_id, "Session owner id")
+    normalized_owner_id = _require_session_identifier(owner_id, name="Session owner id")
     with _PROCESS_SESSION_OWNER_LEASES_LOCK:
         existing = _PROCESS_SESSION_OWNER_LEASES.get(lease_path)
         if existing is not None:

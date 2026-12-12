@@ -12,13 +12,17 @@ import json
 from dataclasses import fields
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
+from loushang.apphost.integrations.session_control import (
+    _HostedResumeInputExecutionWork,
+)
 from loushang.appserver.protocol import AckV1
+from loushang.appservice.client_scope import ScopedAppServicePortV1
 from loushang.appservice.execution_guard import ExecutionControlV1
 from loushang.coding.hosted import _execution_work as ordinary
-from loushang.coding.hosted import resume
 from tests.coding.test_hosted_execution import _message
 
 HERE = Path(__file__).resolve().parent
@@ -206,7 +210,7 @@ def observe(case):
             self.agent = Agent()
             self.is_streaming = False
 
-        async def execute_prompt(self, text, *, source, check_cancelled):
+        async def execute_prompt(self, text, *, source, check_cancelled, images=None):
             event("execute", text, source, check_cancelled.__self__ is work)
             check_cancelled()
             self.is_streaming = True
@@ -260,7 +264,7 @@ def observe(case):
                 arguments["subject_digest"],
                 arguments["submission_id"],
             )
-            return resume._ActivatedHostedResumeV1(session, "attempt-1", "input-1")
+            return SimpleNamespace(session=session, attempt_id="attempt-1", input_record_id="input-1")
 
         def start_title_if_unnamed(self):
             event("title_start")
@@ -293,15 +297,27 @@ def observe(case):
             start_title=start_title,
         )
     else:
-        work = resume._HostedResumeExecutionWorkV1(
-            Binding(),
-            "original input",
-            cancel_requested,
-            scope,
-            subject_control,
-            "subject-1",
-            "submission-1",
-        )
+        binding = Binding()
+        with (
+            patch.object(
+                ScopedAppServicePortV1,
+                "current_resume_subject",
+                return_value=(scope, subject_control, "subject-1"),
+            ),
+            patch.object(
+                ScopedAppServicePortV1,
+                "current_resume_submission_id",
+                return_value="submission-1",
+            ),
+        ):
+            work = _HostedResumeInputExecutionWork.from_current_subject(
+                "original input",
+                cancel_requested,
+                activate=binding.activate,
+                on_success=binding.start_title_if_unnamed,
+                images=None,
+                input_metadata=None,
+            )
 
     def state():
         fields = vars(work)

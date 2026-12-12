@@ -6,13 +6,8 @@ from dataclasses import replace
 from hashlib import sha256
 
 import pytest
-
 from loushang.coding.package.product_worker_activation_base_v2 import (
     CodingWorkerActivationSemanticBaseV2,
-)
-from loushang.coding.package.product_worker_activation_history import (
-    project_coding_worker_retained_attempts,
-    validate_coding_worker_activation_attempt_history,
 )
 from loushang.coding.package.product_worker_history_checkpoint import (
     CodingWorkerHistoryCheckpointV1,
@@ -26,18 +21,25 @@ from loushang.coding.package.product_worker_history_cutover_v2 import (
 from loushang.coding.package.product_worker_history_retirement_preview import (
     preview_first_coding_worker_stream_retirement_v2,
 )
-from loushang.coding.package.product_worker_history_segments import (
-    CodingWorkerSealedSegmentV1,
-    CodingWorkerSegmentedHistoryV1,
-    CodingWorkerSegmentManifestV1,
-)
 from loushang.coding.package.product_worker_history_stream_snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
     CodingWorkerHistoryStreamSnapshotV1,
 )
+
+from loushang.harness.worker._segmented_history import (
+    CodingWorkerSealedSegmentV1,
+    CodingWorkerSegmentedHistoryV1,
+    CodingWorkerSegmentManifestV1,
+)
 from loushang.harness.worker.activation_state_journal import (
     _canonical_json_bytes,
     _StateRecord,
+)
+from loushang.harness.worker.history._activation import (
+    project_coding_worker_retained_attempts,
+)
+from loushang.harness.worker.history._activation import (
+    validate_activation_attempt_history as validate_coding_worker_activation_attempt_history,
 )
 from loushang.harness.worker.product_activation import (
     WorkerCleanupSettlementV1,

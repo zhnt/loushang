@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import ClassVar, Literal, Protocol, runtime_checkable
 
 from loushang.harness.plugin_management.application import (
     PluginManagementSourceRecordV1,
@@ -20,6 +20,7 @@ from loushang.harness.resources.plugins import (
     remote_plugin_name,
 )
 from loushang.harness.resources.plugins._strict_json import StrictPluginJsonCodec
+from loushang.harness.sdk_surface import _restore_identity
 
 
 class ConfiguredPluginSourceIdentityConflict(ValueError):
@@ -60,6 +61,94 @@ class ConfiguredPluginSourceProfile:
             raise ValueError("Configured Plugin Sources must be non-empty strings")
 
 
+class ConfiguredPluginSourceProjection:
+    """Read one settings snapshot and project its Sources for management."""
+
+    __slots__ = ()
+    settings_manager: object | None
+    scope_id: str
+    workspace_root: Path
+    _product_id: ClassVar[str]
+    _installation_scope: ClassVar[Literal["process", "tenant", "workspace"]]
+    _owner_revision_namespace: ClassVar[str]
+    _settings_port: ClassVar[type]
+
+    @staticmethod
+    def _source_error(message: str, reason: str) -> Exception:
+        raise NotImplementedError
+
+    def snapshot(self) -> PluginManagementSourceSnapshotV1:
+        profile = ConfiguredPluginSourceProfile(
+            product_id=self._product_id,
+            installation_scope=self._installation_scope,
+            scope_id=self.scope_id,
+            workspace_root=self.workspace_root,
+            source_strings=self._configured_sources(),
+            owner_revision_namespace=self._owner_revision_namespace,
+        )
+        try:
+            return project_configured_plugin_sources(profile)
+        except ConfiguredPluginSourceIdentityConflict as exc:
+            raise self._source_error(str(exc), "source_identity_conflict") from exc
+
+    def _configured_sources(self) -> tuple[str, ...]:
+        manager = self.settings_manager
+        if manager is None:
+            return ()
+        if not isinstance(manager, self._settings_port):
+            raise self._source_error(
+                "configured Plugin Source settings owner is invalid", "sources_owner_invalid"
+            )
+        settings = getattr(manager, "get_settings")()
+        return configured_plugin_strings(
+            getattr(settings, "plugin_sources", None),
+            invalid=lambda: self._source_error(
+                "configured Plugin Sources are invalid", "sources_invalid"
+            ),
+        )
+
+
+class CodingPluginManagementCliError(RuntimeError):
+    """Stable Product failure while projecting configured Plugin Sources."""
+
+    def __init__(self, message: str, *, code: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+@runtime_checkable
+class CodingConfiguredPluginSourceSettingsPort(Protocol):
+    """Coding settings owner used only to capture the current Source list."""
+
+    def get_settings(self) -> object: ...
+
+
+@dataclass(frozen=True, slots=True)
+class CodingConfiguredPluginSourceProjection(ConfiguredPluginSourceProjection):
+    settings_manager: object | None
+    scope_id: str
+    workspace_root: Path
+
+    _product_id = "coding"
+    _installation_scope = "workspace"
+    _owner_revision_namespace = "coding-settings"
+    _settings_port = CodingConfiguredPluginSourceSettingsPort
+    @staticmethod
+    def _source_error(message: str, reason: str) -> CodingPluginManagementCliError:
+        return CodingPluginManagementCliError(message, code=f"coding_plugin_{reason}")
+
+
+_seen_coding_source_types: set[int] = set()
+for _source_type in (
+    CodingPluginManagementCliError,
+    CodingConfiguredPluginSourceSettingsPort,
+    CodingConfiguredPluginSourceProjection,
+):
+    _restore_identity(
+        _source_type, __name__, "loushang.coding.plugin_management_cli", _seen_coding_source_types,
+    )
+
+
 def resolve_configured_plugin_local_path(
     source: str,
     cwd: str | Path,
@@ -93,6 +182,58 @@ def resolve_configured_plugin_local_path(
     return ((base or Path(cwd)) / path).expanduser().resolve()
 
 
+def configured_plugin_strings(
+    raw: object,
+    *,
+    invalid: Callable[[], Exception],
+    trim: bool = False,
+) -> tuple[str, ...]:
+    """Validate a settings list with the caller's whitespace contract."""
+    if not isinstance(raw, (list, tuple)):
+        raise invalid()
+    result: list[str] = []
+    for item in raw:
+        if not isinstance(item, str):
+            raise invalid()
+        value = item.strip() if trim else item
+        if not value:
+            raise invalid()
+        result.append(value)
+    return tuple(result)
+
+
+def read_configured_plugin_selection(
+    settings_manager: object | None,
+    *,
+    cwd: str | Path,
+    invalid: Callable[[str], Exception],
+) -> tuple[tuple[str, ...], frozenset[str]]:
+    """Resolve ordered source input and disabled ids from one settings snapshot."""
+    get_settings = getattr(settings_manager, "get_settings", None)
+    if not callable(get_settings):
+        return (), frozenset()
+    settings = get_settings()
+    raw_sources = getattr(settings, "plugin_sources", ())
+    raw_disabled = getattr(settings, "disabled_plugins", ())
+    sources = configured_plugin_strings(
+        raw_sources, trim=True, invalid=lambda: invalid("plugin_sources_invalid")
+    )
+    disabled = configured_plugin_strings(
+        raw_disabled, trim=True, invalid=lambda: invalid("disabled_plugins_invalid")
+    )
+    resolved = dict.fromkeys(
+        source
+        if is_remote_plugin_source(source)
+        else str(
+            resolve_configured_plugin_local_path(
+                source, cwd, settings_manager=settings_manager
+            )
+        )
+        for source in sources
+    )
+    return tuple(resolved), frozenset(disabled)
+
+
 def project_configured_plugin_sources(
     profile: ConfiguredPluginSourceProfile,
 ) -> PluginManagementSourceSnapshotV1:
@@ -106,9 +247,11 @@ def project_configured_plugin_sources(
         local_path: Path | None = None
         if remote:
             source = PluginSource(url=raw_source, kind="remote")
+            location = raw_source
         else:
             local_path = resolve_configured_plugin_local_path(raw_source, profile.workspace_root)
             source = PluginSource(path=local_path)
+            location = str(local_path)
         inspection = authority.inspect(source)
         plugin = inspection.plugin
         if plugin is None:
@@ -133,11 +276,6 @@ def project_configured_plugin_sources(
         )
         if key in records:
             raise ConfiguredPluginSourceIdentityConflict(plugin_id)
-        if remote:
-            location = raw_source
-        else:
-            assert local_path is not None
-            location = str(local_path)
         records[key] = PluginManagementSourceRecordV1(
             installation_key=key,
             source_identity=(f"remote:{raw_source}" if remote else f"local:{location}"),

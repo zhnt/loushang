@@ -7,8 +7,21 @@ No credentials, file descriptors, Product factories or environment are decoded.
 from __future__ import annotations
 
 import json
+import os
+import sys
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from pathlib import Path
+from typing import Any, Protocol
+
+from loushang.hosting.contracts import (
+    ProcessLaunchRequest,
+    ProcessStderrMode,
+    ProcessStdinMode,
+    ProcessStdoutMode,
+    ProcessStreamSpec,
+)
+from loushang.hosting.service_windows import WindowsServiceLaunchRequestV1
 
 from .contracts import (
     _HEX32,
@@ -17,8 +30,9 @@ from .contracts import (
     ManagedNamespaceV1,
     ManagedServiceKeyV1,
     _match,
+    _path,
 )
-from .paths import resolve_managed_paths
+from .paths import _resolve_managed_invocation_paths
 
 _VERSION = "loushang.managed-child/v1"
 _VERSION_SCRATCH = "loushang.managed-child/v2"
@@ -53,8 +67,7 @@ class ManagedChildInvocationV1:
 
     def __post_init__(self) -> None:
         # Reuse the exact identity and lexical layout checks, without native IO.
-        resolve_managed_paths(self.namespace, self.service, self.instance, runtime_root=self.runtime_root,
-                              temporary_override=self.temporary_override)
+        _resolve_managed_invocation_paths(self)
         _match(self.attempt_id, _HEX32)
         _validate_trace_deadline(self.trace_deadline_ms)
 
@@ -135,4 +148,118 @@ def _constant(value: str) -> Any:
     raise ManagedContractError()
 
 
-__all__ = ["ManagedChildInvocationV1"]
+def _require_managed_product_invocation(
+    invocation: ManagedChildInvocationV1, product_id: str
+) -> None:
+    if type(invocation) is not ManagedChildInvocationV1 or invocation.service.product_id != product_id:
+        raise ManagedContractError()
+
+
+def build_managed_child_launch_request(
+    invocation: ManagedChildInvocationV1,
+    descriptor: int,
+    *,
+    product_id: str,
+    module: str,
+    executable: str,
+    environment: Mapping[str, str],
+    session_root: Path | None,
+    default_session_directory: str,
+) -> ProcessLaunchRequest | WindowsServiceLaunchRequestV1:
+    """Build pure launch material for a selected Product's managed child."""
+    _require_managed_product_invocation(invocation, product_id)
+    require_managed_descriptor(descriptor)
+    _path(executable)
+    selected = (
+        session_root if session_root is not None
+        else Path(invocation.namespace.platform_home) / default_session_directory
+    )
+    if not isinstance(selected, Path):
+        raise ManagedContractError()
+    _path(str(selected))
+    effective = {**environment, **managed_child_environment(invocation)}
+    executable_args = (executable, "-m", module)
+    invocation_json = invocation.to_json()
+    windows = sys.platform == "win32"
+    arguments = ("--inherited", str(descriptor)) if windows else (invocation_json, str(selected), str(descriptor))
+    request = ProcessLaunchRequest(
+        (*executable_args, *arguments), invocation.namespace.platform_home, tuple(effective.items()),
+        ProcessStreamSpec(ProcessStdinMode.CLOSED, ProcessStdoutMode.DISCARD, ProcessStderrMode.DISCARD),
+    )
+    if windows:
+        startup = json.dumps([invocation_json, str(selected)], ensure_ascii=False, separators=(",", ":"))
+        return WindowsServiceLaunchRequestV1(request, startup.encode("utf-8"))
+    return request
+
+
+def require_managed_descriptor(value: int) -> None:
+    maximum = 2**64 if sys.platform == "win32" else 2**31
+    if type(value) is not int or not 3 <= value < maximum:
+        raise ManagedContractError()
+
+
+def managed_child_environment(invocation: ManagedChildInvocationV1) -> dict[str, str]:
+    paths = _resolve_managed_invocation_paths(invocation)
+    return {
+        "LOUSHANG_HOME": invocation.namespace.platform_home,
+        "LOUSHANG_RUNTIME_DIR": invocation.runtime_root,
+        "LOUSHANG_TMPDIR": str(paths.temporary),
+    }
+
+
+def bind_managed_child_launch_request(
+    *, product_id: str, module: str, default_session_directory: str,
+) -> Callable[..., ProcessLaunchRequest | WindowsServiceLaunchRequestV1]:
+    def request(
+        invocation: ManagedChildInvocationV1, descriptor: int, *, executable: str,
+        environment: Mapping[str, str], session_root: Path | None = None,
+    ) -> ProcessLaunchRequest | WindowsServiceLaunchRequestV1:
+        return build_managed_child_launch_request(
+            invocation, descriptor, product_id=product_id, module=module,
+            executable=executable, environment=environment, session_root=session_root,
+            default_session_directory=default_session_directory,
+        )
+
+    return request
+
+
+class _InstalledChildLaunchRequest(Protocol):
+    def __call__(
+        self, invocation: ManagedChildInvocationV1, descriptor: int, /, *,
+        executable: str, environment: Mapping[str, str],
+    ) -> ProcessLaunchRequest | WindowsServiceLaunchRequestV1: ...
+
+
+def bind_installed_managed_launch_context(
+    read_request: Callable[[], _InstalledChildLaunchRequest],
+    *,
+    environment: Mapping[str, str] | None = None,
+) -> Callable[[ManagedChildInvocationV1, int], ProcessLaunchRequest | WindowsServiceLaunchRequestV1]:
+    """Bind the installed executable and the requesting process's environment."""
+    selected_environment = os.environ if environment is None else environment
+
+    def request(invocation: ManagedChildInvocationV1, descriptor: int):
+        return read_request()(
+            invocation, descriptor, executable=sys.executable, environment=selected_environment,
+        )
+
+    return request
+
+
+@dataclass(frozen=True, slots=True)
+class InstalledManagedLaunchProfile:
+    """Share the selected child and start admission across installed entrypoints."""
+
+    product_id: str
+    application_id: str
+    endpoint: str
+    read_request: Callable[[], _InstalledChildLaunchRequest]
+    check_start: Callable[[str], None]
+
+    def request_factory(
+        self, *, environment: Mapping[str, str] | None = None,
+    ) -> Callable[[ManagedChildInvocationV1, int], ProcessLaunchRequest | WindowsServiceLaunchRequestV1]:
+        return bind_installed_managed_launch_context(self.read_request, environment=environment)
+
+
+__all__ = ["ManagedChildInvocationV1", "build_managed_child_launch_request"]

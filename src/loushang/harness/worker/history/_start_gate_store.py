@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Generic, Literal, TypeVar, cast
@@ -16,24 +16,22 @@ from loushang.harness.journal import (
     JournalLoadPolicy,
     JournalRecordCodec,
     append_jsonl_record,
-    decode_jsonl,
 )
-from loushang.harness.journal._rooted_io import RootedFile, bind_private_journal
+from loushang.harness.journal._rooted_io import RootedFile
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
 
 from .._segmented_history import (
-    CodingWorkerHistorySegmentError,
     CodingWorkerSegmentedHistoryV1,
+    _bind_worker_history_stream,
+    _decode_numbered_worker_history,
+    _read_worker_history_for_journal,
     append_coding_worker_active_record,
-    initialize_coding_worker_active_head,
-    read_coding_worker_segmented_history,
 )
 from ..gated_start import WorkerNativeProcessIdentityV1
 from ._activation_store import SegmentedActivationJournal
 from ._checkpoint import _CheckpointMethods
-from ._checkpoint_history import _CodedFailure
 from ._read_v2 import RetainedHistoryReader
 from ._rooted_supervisor import WorkerHistoryAccess
 from ._start_gate import (
@@ -242,37 +240,29 @@ class StartGateHistory(Generic[_RecordT]):
         )
         return record
 
+    def _retained_records(self, rooted: RootedFile) -> tuple[_RecordT, ...]:
+        if not self._v2_owner_exists(rooted):
+            return self._load(rooted)
+        _history, replay = self._load_v2_state(rooted)
+        prepared = self._history_reader.preparation.require_prepared(
+            rooted,
+            error_type=self._error_type,
+            missing="coding_worker_gate_v2_preparation_absent",
+        )
+        archive = prepared.no_effect_archive
+        archived_gates = () if archive is None else tuple(item.gate for item in archive.proofs)
+        return cast(tuple[_RecordT, ...], (*replay.current_records, *archived_gates))
+
     def current(self, attempt_id: str) -> _RecordT | None:
         if type(attempt_id) is not str or _ATTEMPT.fullmatch(attempt_id) is None:
             raise ValueError("Worker gate attempt ID is invalid")
         with self._access.guard(require_write=False):
             self._access.assert_current()
             with self._bound_journal(create_lock=False) as rooted:
-                if self._v2_owner_exists(rooted):
-                    _history, replay = self._load_v2_state(rooted)
-                    prepared = self._history_reader.preparation.read(rooted)
-                    if prepared is None:
-                        raise self._error_type(
-                            "coding_worker_gate_v2_preparation_absent"
-                        )
-                    archive = prepared.no_effect_archive
-                    records = cast(
-                        tuple[_RecordT, ...],
-                        (
-                            *replay.current_records,
-                            *(
-                                ()
-                                if archive is None
-                                else (item.gate for item in archive.proofs)
-                            ),
-                        ),
-                    )
-                else:
-                    records = self._load(rooted)
                 return next(
                     (
                         record
-                        for record in reversed(records)
+                        for record in reversed(self._retained_records(rooted))
                         if record.attempt_id == attempt_id
                     ),
                     None,
@@ -284,28 +274,7 @@ class StartGateHistory(Generic[_RecordT]):
         with self._access.guard(require_write=False):
             self._access.assert_current()
             with self._bound_journal(create_lock=False) as rooted:
-                latest: dict[str, _RecordT]
-                if self._v2_owner_exists(rooted):
-                    _history, replay = self._load_v2_state(rooted)
-                    prepared = self._history_reader.preparation.read(rooted)
-                    if prepared is None:
-                        raise self._error_type(
-                            "coding_worker_gate_v2_preparation_absent"
-                        )
-                    latest = {
-                        record.attempt_id: cast(_RecordT, record)
-                        for record in replay.current_records
-                    }
-                    archive = prepared.no_effect_archive
-                    if archive is not None:
-                        latest.update(
-                            (item.attempt_id, cast(_RecordT, item.gate))
-                            for item in archive.proofs
-                        )
-                else:
-                    latest = {}
-                    for record in self._load(rooted):
-                        latest[record.attempt_id] = record
+                latest = {record.attempt_id: record for record in self._retained_records(rooted)}
                 self._access.assert_current()
                 return tuple(
                     sorted(latest.values(), key=lambda record: record.journal_revision)
@@ -318,58 +287,14 @@ class StartGateHistory(Generic[_RecordT]):
             rooted, self._access, error_type=self._error_type
         )
 
-    @contextmanager
-    def _bound_journal(self, *, create_lock: bool = True) -> Iterator[RootedFile]:
-        with bind_private_journal(
-            self._path,
-            error_type=self._error_type,
-            label="coding_worker_start_gate_root",
-            durable=True,
-            reject_open=True,
-        ) as rooted:
-            if self._v2_owner_exists(rooted):
-                try:
-                    rooted.sibling(self._path.name + ".lock").acquire_lock(
-                        exclusive=create_lock, suffix="", create=False
-                    )
-                except FileNotFoundError as exc:
-                    raise self._error_type(
-                        "coding_worker_start_gate_lock_missing"
-                    ) from exc
-            elif create_lock:
-                created = rooted.acquire_lock(
-                    exclusive=True,
-                    suffix=".lock",
-                    initialize_empty_target_if_new=True,
-                )
-                if created:
-                    initialize_coding_worker_active_head(
-                        rooted,
-                        stem="worker-start-gates",
-                        stream_id="worker-start-gates",
-                    )
-            else:
-                try:
-                    rooted.stat()
-                except FileNotFoundError:
-                    try:
-                        rooted.sibling(self._path.name + ".lock").stat()
-                    except FileNotFoundError:
-                        pass
-                    else:
-                        raise self._error_type(
-                            "coding_worker_start_gate_orphan_lock"
-                        ) from None
-                else:
-                    try:
-                        rooted.acquire_lock(
-                            exclusive=False, suffix=".lock", create=False
-                        )
-                    except FileNotFoundError as exc:
-                        raise self._error_type(
-                            "coding_worker_start_gate_lock_missing"
-                        ) from exc
-            yield rooted
+    def _bound_journal(
+        self, *, create_lock: bool = True
+    ) -> AbstractContextManager[RootedFile]:
+        return _bind_worker_history_stream(
+            self._path, stem="worker-start-gates", root_label="coding_worker_start_gate_root",
+            error_type=self._error_type, error_prefix="coding_worker_start_gate_",
+            owner_exists=self._v2_owner_exists, create_lock=create_lock, reject_open=True,
+        )
 
     def _load(self, rooted: RootedFile) -> tuple[_RecordT, ...]:
         records, _history = self._load_history(rooted)
@@ -391,7 +316,7 @@ class StartGateHistory(Generic[_RecordT]):
                 stem="worker-start-gates",
                 scope_id=self._access.scope_id,
                 store_id=self._access.store_id,
-                replay_type=self._history_reader.preparation.prepared_type._gate_type._replay_type,
+                replay_type=self._history_reader.preparation.stream_type._gate_type._replay_type,
                 failure=failure,
             )
             return history, replay
@@ -399,47 +324,20 @@ class StartGateHistory(Generic[_RecordT]):
     def _load_history(
         self, rooted: RootedFile
     ) -> tuple[tuple[_RecordT, ...], CodingWorkerSegmentedHistoryV1]:
+        history = _read_worker_history_for_journal(
+            rooted, stem="worker-start-gates",
+            max_segment_bytes=self._max_history_bytes(), error_type=self._error_type,
+        )
         try:
-            history = read_coding_worker_segmented_history(
-                rooted,
-                stem="worker-start-gates",
-                stream_id="worker-start-gates",
-                max_segment_bytes=self._max_history_bytes(),
+            records = _decode_numbered_worker_history(
+                history,
+                path=self._path, record_codec=self._record_codec,
+                load_policy=self._load_policy,
+                max_records=self._max_history_records,
+                encode_line=lambda record: canonical_json_bytes(record.to_dict()) + b"\n",
+                segment_error=lambda: ValueError("Worker gate history changed"),
+                sealed_revision_error=lambda: ValueError("Worker gate sealed revision changed"),
             )
-        except CodingWorkerHistorySegmentError as exc:
-            raise self._error_type(cast(_CodedFailure, exc).code) from exc
-        try:
-            all_records: list[_RecordT] = []
-            for generation, raw in enumerate(history.segments):
-                segment_records: tuple[_RecordT, ...] = decode_jsonl(
-                    raw.decode("utf-8"),
-                    target=self._path,
-                    record_codec=self._record_codec,
-                    load_policy=self._load_policy,
-                ).records
-                lines = raw.splitlines(keepends=True)
-                first_revision = len(all_records) + 1
-                if (
-                    len(segment_records) > self._max_history_records()
-                    or len(lines) != len(segment_records)
-                    or any(
-                        record.journal_revision != index
-                        or line != canonical_json_bytes(record.to_dict()) + b"\n"
-                        for index, (record, line) in enumerate(
-                            zip(segment_records, lines, strict=True), first_revision
-                        )
-                    )
-                ):
-                    raise ValueError("Worker gate history changed")
-                all_records.extend(segment_records)
-                if (
-                    history.manifest is not None
-                    and generation < history.active_generation
-                    and len(all_records)
-                    != history.manifest.sealed[generation].last_revision
-                ):
-                    raise ValueError("Worker gate sealed revision changed")
-            records = tuple(all_records)
             fold_start_gate_records(records)
             return records, history
         except (JournalCodecError, UnicodeError, ValueError) as exc:
@@ -450,7 +348,10 @@ class StartGateHistory(Generic[_RecordT]):
     def _activation_journal(self) -> SegmentedActivationJournal:
         raise NotImplementedError("the original activation journal owner is required")
 
-    def _append_with_activation_history(
+    def _require_append_admission(self) -> None:
+        raise NotImplementedError("the original Worker append admission is required")
+
+    def append(
         self,
         *,
         phase: Literal["intent", "bound"],
@@ -462,6 +363,7 @@ class StartGateHistory(Generic[_RecordT]):
         native_closure_digest: str,
         identity: WorkerNativeProcessIdentityV1 | None = None,
     ) -> _RecordT:
+        self._require_append_admission()
         with self._append_position(
             phase=phase,
             attempt_id=attempt_id,

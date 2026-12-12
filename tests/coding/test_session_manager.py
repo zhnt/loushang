@@ -8,14 +8,12 @@ from functools import wraps
 
 async def _delete_session_with_owner(session_file, *, current_session_file=None):
     """Keep the Linux maintenance authority for the entire test operation."""
-    from loushang.coding.session.manager import (
-        SessionManager,
-        _create_owned_session_factory,
-    )
+    from loushang.coding.session.manager import SessionManager
+    from tests.coding.owned_transcript_support import create_owned_session_factory
 
     if sys.platform != "linux":
         return await SessionManager.delete_session(session_file, current_session_file=current_session_file)
-    maintenance = _create_owned_session_factory()
+    maintenance = create_owned_session_factory()
     try:
         return await SessionManager.delete_session(
             session_file, current_session_file=current_session_file, maintenance_owner=maintenance,
@@ -786,9 +784,9 @@ async def test_session_manager_delete_session_file_preserves_stable_lock(
     assert lock_file.exists()
 
     if sys.platform == "linux":
-        from loushang.coding.session.manager import _create_owned_session_factory
+        from tests.coding.owned_transcript_support import create_owned_session_factory
 
-        maintenance = _create_owned_session_factory()
+        maintenance = create_owned_session_factory()
         try:
             assert await SessionManager.delete_session(session_file, maintenance_owner=maintenance) is True
             assert session_file.exists() is False

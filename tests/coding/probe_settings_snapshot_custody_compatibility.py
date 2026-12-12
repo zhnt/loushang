@@ -14,8 +14,8 @@ from types import SimpleNamespace
 
 import pytest
 
-import loushang.coding.package.source_snapshot as code
 import loushang.harness.config.store as core
+import loushang.harness.package_product._coding_source_snapshot as code
 import loushang.harness.resources.packages._file_consumption as consumption
 import loushang.harness.resources.packages.plugin_lifecycle.windows_epoch_cutover as win_epoch
 import loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine as win_io
@@ -278,7 +278,7 @@ def observe(spec, tmp_path, monkeypatch):
             code if old_reader else core, "json", SimpleNamespace(loads=parse)
         )
         try:
-            result = code.read_coding_settings_patch_without_writes(
+            result = code._source_projection.read_patch(
                 Path("relative") if spec.get("relative") else path
             )
         except BaseException as caught:

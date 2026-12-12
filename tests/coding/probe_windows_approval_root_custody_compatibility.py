@@ -12,6 +12,7 @@ from types import SimpleNamespace
 import pytest
 
 import loushang.coding.composition.product_capability_plugins as code
+import loushang.harness.resources.packages._private_directory as directories_owner
 import loushang.harness.resources.packages._private_tree_windows as core
 
 EXPECTED = Path(__file__).parent / "fixtures" / "windows_approval_root_custody_v1.json"
@@ -177,19 +178,18 @@ def observe(spec, monkeypatch):
         else state
     )
     errors, results, phases = [], [], []
-    program = code._prepare_windows_product_approval_state_root
+    program = code.prepare_coding_product_approval_state_root
     with monkeypatch.context() as patch:
         patch.setattr(Path, "exists", exists)
         patch.setattr(Path, "stat", stat)
-        for module in (code, core):
-            for name, replacement in (
-                ("WindowsPrivateDirectoryAcl", Acl),
-                ("open_windows_directory", open_directory),
-                ("windows_flush_directory", flush),
-            ):
-                if hasattr(module, name):
-                    patch.setattr(module, name, replacement)
-            patch.setattr(module, "os", SimpleNamespace(fstat=fstat, close=close))
+        patch.setattr(directories_owner, "os", SimpleNamespace(name="nt"))
+        for name, replacement in (
+            ("WindowsPrivateDirectoryAcl", Acl),
+            ("open_windows_directory", open_directory),
+            ("windows_flush_directory", flush),
+        ):
+            patch.setattr(core, name, replacement)
+        patch.setattr(core, "os", SimpleNamespace(fstat=fstat, close=close))
         for phase in range(2 if spec.get("retry") else 1):
             event("phase", phase)
             try:
@@ -228,6 +228,7 @@ def source_guard():
     root = Path(__file__).resolve().parents[2]
     for module, relative in (
         (code, 'src/loushang/coding/composition/product_capability_plugins.py'),
+        (directories_owner, "src/loushang/harness/resources/packages/_private_directory.py"),
         (core, "src/loushang/harness/resources/packages/_private_tree_windows.py"),
     ):
         assert Path(module.__file__).resolve() == root / relative

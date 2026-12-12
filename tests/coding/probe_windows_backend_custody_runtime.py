@@ -33,6 +33,7 @@ from loushang.coding.package.product_worker_native_approval import (
 from loushang.coding.package.product_worker_native_approval import (
     CodingWorkerNativeReleaseReviewV1 as Review,
 )
+from loushang.harness.package_product import _worker_history_access
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner as Product,
 )
@@ -341,9 +342,13 @@ def observe(data, monkeypatch):
     monkeypatch.setattr(
         Product, "assert_root_gc_authority_current", lambda self: tap("root.assert")
     )
-    for module in (release, installed, approval_owner):
-        if hasattr(module, "os"):
-            monkeypatch.setattr(module, "os", NS(name=data.get("platform", "nt")))
+    platform = NS(name=data.get("platform", "nt"))
+    if hasattr(_worker_history_access, "require_windows_worker_candidate_product"):
+        monkeypatch.setattr(_worker_history_access, "os", platform)
+    else:
+        for module in (release, installed, approval_owner):
+            if hasattr(module, "os"):
+                monkeypatch.setattr(module, "os", platform)
 
     def images():
         tap("image.capture")
@@ -441,6 +446,20 @@ def observe(data, monkeypatch):
             events = self._read_records(directory_fd=directory_fd)
             return events[-1] if events else None
 
+        def change(
+            self, *, directory_fd, operation_id, expected_generation, action, approval,
+        ):
+            tap("journal.change", directory_fd, operation_id, expected_generation, action, approval)
+            state["decision"] = action
+            return Decision.create(
+                journal_revision=2,
+                scope_id="scope",
+                operation_id=operation_id,
+                generation=expected_generation + 1,
+                action=action,
+                approval=approval,
+            )
+
     monkeypatch.setattr(
         approval_owner, "CodingWindowsWorkerNativeApprovalJournal", Journal
     )
@@ -497,6 +516,16 @@ def observe(data, monkeypatch):
             return approval_owner.CodingWindowsWorkerNativeApprovalOwner(
                 product
             ).current()
+        if route in {"approve", "revoke"}:
+            owner = approval_owner.CodingWindowsWorkerNativeApprovalOwner(product)
+            if route == "approve":
+                return owner.approve(
+                    loushang_wheel=wheel,
+                    review_id="wrong" if data.get("wrong_review") else review.review_id,
+                    operation_id="approve-release",
+                    expected_generation=1,
+                )
+            return owner.revoke(operation_id="revoke-release", expected_generation=1)
         if route == "install":
             return installed.install_coding_windows_worker_backend_release(
                 product,
@@ -554,3 +583,47 @@ def test_original_windows_backend_custody(name, data, monkeypatch):
     assert json.dumps(actual, sort_keys=True, ensure_ascii=False) == json.dumps(
         expected, sort_keys=True, ensure_ascii=False
     )
+
+
+@pytest.mark.parametrize(
+    ("data", "writes", "errors"),
+    (
+        ({"route": "approve"}, 1, (None,)),
+        ({"route": "approve", "wrong_review": True}, 0, ("ValueError",)),
+        ({"route": "approve", "faults": {"material.members#1": "OSError"}}, 0, ("OSError",)),
+        (
+            {"route": "approve", "faults": {"journal.change#1": "OSError"}, "retry": True},
+            2,
+            ("OSError", None),
+        ),
+        ({"route": "revoke"}, 1, (None,)),
+        (
+            {"route": "revoke", "faults": {"journal.change#1": "OSError"}, "retry": True},
+            2,
+            ("OSError", None),
+        ),
+    ),
+)
+def test_windows_backend_decision_custody(data, writes, errors, monkeypatch):
+    actual = observe(data, monkeypatch)
+    assert not actual["active"]
+    assert tuple(
+        result["error"]["type"].rsplit(".", 1)[-1] if result["error"] else None
+        for result in actual["results"]
+    ) == errors
+    trace = actual["trace"]
+    decisions = [event for event in trace if event[0].startswith("journal.change#")]
+    assert len(decisions) == writes
+    for _, args, active in decisions:
+        assert active == ["gc", "epoch"]
+        assert args[:4] == [91, f'{data["route"]}-release', 1, data["route"]]
+        assert (args[4] is None) is (data["route"] == "revoke")
+    assert sum(
+        event[0].startswith("gc.enter#") and event[1] == [{"require_write": True}]
+        for event in trace
+    ) == writes
+    captures = [event for event in trace if event[0].startswith("image.capture#")]
+    assert bool(captures) is (data["route"] == "approve")
+    for result in actual["results"]:
+        if result["result"] is not None:
+            assert result["result"]["fields"]["generation"] == 2

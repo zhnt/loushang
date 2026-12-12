@@ -3,11 +3,13 @@ from types import SimpleNamespace
 
 import pytest
 
+from loushang.apphost.integrations import (
+    _resource_client_reference as client_references,
+)
+from loushang.apphost.integrations.resource_access import HostedResourceAccess
 from loushang.appserver.execution.model import ResourceRefV1
 from loushang.appserver.execution.resources import SessionResourceQueryV1
 from loushang.appserver.protocol import AppErrorCodeV1, AppServiceError
-from loushang.coding.hosted import client_references
-from loushang.coding.hosted.resources import HostedResourceAccess
 
 
 def test_client_directory_is_scoped_and_pending_requests_settle(tmp_path, monkeypatch):

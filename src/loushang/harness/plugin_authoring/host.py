@@ -6,6 +6,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
+from loushang.harness.approval._plugin_issuance import (
+    bind_selected_approval_instances as bind_selected_approval_instances,
+)
 from loushang.harness.approval.plugin_execution import (
     PluginApprovalAuthorizationV1,
     PluginApprovalDecisionRecordV1,

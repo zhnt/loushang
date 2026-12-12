@@ -9,6 +9,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol, cast
 
+from loushang.harness.commands import CommandEffectKind
 from loushang.harness.conversation import CommandExecutionRecord
 from loushang.harness.host.types import HostActionResult
 from loushang.harness.session import (
@@ -16,6 +17,11 @@ from loushang.harness.session import (
     SessionOperationUnavailableError,
     SessionPromptRequest,
     command_execution_record_from_result,
+)
+from loushang.harness.session.operations import _bind_session_operations
+from loushang.harnesstui.commands.catalog import (
+    ConversationCommandCatalog,
+    SessionCommandsProvider,
 )
 from loushang.harnesstui.conversation.intents import (
     AbortIntent,
@@ -31,6 +37,104 @@ SessionCommandDispatcher = Callable[
 ]
 BashExecutor = Callable[[str, bool], Awaitable[None]]
 CommandAbort = Callable[[], None | Awaitable[None]]
+_LocalCommandDispatcher = Callable[[str, bool], Awaitable[HostActionResult | None]]
+_LocalSessionCommand = Callable[[object, str], Awaitable[HostActionResult]]
+
+
+class _WorkspaceCommandBinder(Protocol):
+    def __call__(self, *, current_session: Callable[[], object]) -> _LocalCommandDispatcher: ...
+
+
+class SessionConversationControllerFactory(Protocol):
+    def __call__(
+        self, *, session: object, runtime: object | None, verbose: bool,
+        plugin_workspace: str, on_bash_record: Callable[[CommandExecutionRecord], None],
+    ) -> ConversationUiController: ...
+
+
+async def dispatch_current_session_command(
+    get_session: Callable[[], object],
+    execute: Callable[[object, str], Awaitable[HostActionResult]],
+    text: str,
+    *,
+    has_attachments: bool,
+    attachment_error: str,
+    stale_result_error: str,
+) -> HostActionResult:
+    """Bind a local command and its result to the original active Session."""
+    if has_attachments:
+        return HostActionResult(error_message=attachment_error)
+    session = get_session()
+    result = await execute(session, text)
+    if get_session() is not session:
+        return HostActionResult(error_message=stale_result_error)
+    return result
+
+
+def bind_local_session_command_dispatch(
+    get_session: Callable[[], object],
+    *,
+    read_session_command: Callable[[str], _LocalSessionCommand | None],
+    attachment_error: str,
+    stale_result_error: str,
+    workspace_command: str,
+    dispatch_workspace: _LocalCommandDispatcher,
+) -> _LocalCommandDispatcher:
+    """Route local commands before falling back to the ordinary Session input."""
+
+    async def dispatch(text: str, has_attachments: bool) -> HostActionResult | None:
+        command = read_session_command(text)
+        if command is not None:
+            return await dispatch_current_session_command(
+                get_session, command, text, has_attachments=has_attachments,
+                attachment_error=attachment_error, stale_result_error=stale_result_error,
+            )
+        if text == workspace_command or text.startswith(workspace_command + " "):
+            return await dispatch_workspace(text, has_attachments)
+        return None
+
+    return dispatch
+
+
+def bind_session_command_actions(
+    get_session: Callable[[], object],
+    *,
+    dispatch_local: _LocalCommandDispatcher,
+    cancel_local: Callable[[object], Awaitable[None]],
+) -> tuple[SessionCommandDispatcher, CommandAbort]:
+    """Give local commands priority and keep command cleanup on the captured Session."""
+
+    async def dispatch(intent: object) -> HostActionResult | None:
+        text = getattr(intent, "text", None)
+        has_attachments = bool(getattr(intent, "images", None))
+        if isinstance(text, str):
+            result = await dispatch_local(text, has_attachments)
+            if result is not None:
+                return result
+        if has_attachments:
+            return None
+        session = get_session()
+        list_commands = getattr(session, "list_commands", None)
+        execute = getattr(session, "execute_command_async", None)
+        if not callable(list_commands) or not callable(execute):
+            return None
+        return await dispatch_catalog_session_command(
+            intent, session_commands=list_commands, execute=execute,
+        )
+
+    async def abort() -> None:
+        session = get_session()
+        try:
+            await cancel_local(session)
+        finally:
+            command_execution = getattr(session, "command_execution", None)
+            abort_command = getattr(command_execution, "abort", None)
+            if not callable(abort_command):
+                abort_command = getattr(session, "abort_bash", None)
+            if callable(abort_command):
+                abort_command()
+
+    return dispatch, abort
 
 
 def bind_user_bash_executor(
@@ -54,6 +158,40 @@ def bind_user_bash_executor(
             )
 
     return execute
+
+
+async def dispatch_catalog_session_command(
+    intent: object,
+    *,
+    session_commands: SessionCommandsProvider,
+    execute: Callable[[str, str], object],
+) -> HostActionResult | None:
+    """Resolve and display a standard Session command using explicit host ports."""
+    effect = ConversationCommandCatalog(session_commands=session_commands).effect_for_route(
+        "dispatch", intent
+    )
+    if effect is None or effect.kind is not CommandEffectKind.SESSION:
+        return None
+    if effect.command.source not in {"builtin", "extension"}:
+        return None
+    invocation_name = effect.payload.get("invocation_name")
+    args = effect.payload.get("args", "")
+    if not isinstance(invocation_name, str) or not isinstance(args, str):
+        return None
+    execution = await _maybe_await(execute(invocation_name, args))
+    result = getattr(execution, "result", None)
+    if result is None and not hasattr(execution, "result"):
+        result = execution
+    if isinstance(result, dict):
+        display = result.get("display")
+        if isinstance(display, str) and display:
+            return HostActionResult(status_message=display)
+        message = result.get("message")
+        if isinstance(message, str) and message:
+            if result.get("status") == "error":
+                return HostActionResult(error_message=message)
+            return HostActionResult(status_message=message)
+    return HostActionResult(status_message=f"Command /{invocation_name} completed.")
 
 
 class _TextIntent(Protocol):
@@ -275,6 +413,45 @@ def build_standard_conversation_ui_controller(
     )
 
 
+def _build_session_conversation_ui_controller(
+    *,
+    session: object,
+    runtime: object | None,
+    read_session_command: Callable[[str], _LocalSessionCommand | None],
+    attachment_error: str,
+    stale_result_error: str,
+    workspace_command: str,
+    bind_workspace: _WorkspaceCommandBinder,
+    cancel_local: Callable[[object], Awaitable[None]],
+    on_bash_record: Callable[[CommandExecutionRecord], None] | None,
+    verbose: bool,
+    problem_code_prefix: str,
+    problem_logger: Any,
+) -> ConversationUiController:
+    """Attach Session command, shell and cancellation actions together."""
+    current, operations = _bind_session_operations(session=session, runtime=runtime)
+    dispatch_local = bind_local_session_command_dispatch(
+        current,
+        read_session_command=read_session_command,
+        attachment_error=attachment_error,
+        stale_result_error=stale_result_error,
+        workspace_command=workspace_command,
+        dispatch_workspace=bind_workspace(current_session=current),
+    )
+    dispatch, abort = bind_session_command_actions(
+        current, dispatch_local=dispatch_local, cancel_local=cancel_local,
+    )
+    return build_standard_conversation_ui_controller(
+        get_operations=operations,
+        dispatch_session_command=dispatch,
+        execute_bash=bind_user_bash_executor(current, on_record=on_bash_record),
+        abort_command=abort,
+        verbose=verbose,
+        problem_code_prefix=problem_code_prefix,
+        problem_logger=problem_logger,
+    )
+
+
 async def _maybe_await(value: Any) -> Any:
     if inspect.isawaitable(value):
         return await value
@@ -287,6 +464,9 @@ __all__ = [
     "ConversationUiController",
     "ImageParts",
     "SessionCommandDispatcher",
+    "bind_session_command_actions",
     "bind_user_bash_executor",
     "build_standard_conversation_ui_controller",
+    "dispatch_catalog_session_command",
+    "dispatch_current_session_command",
 ]

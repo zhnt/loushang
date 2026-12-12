@@ -117,21 +117,54 @@ function countActions(action: string) {
   return native.invoke.mock.calls.filter(([, args]) => args?.request?.request?.action === action).length;
 }
 
+async function advance(ms: number) {
+  await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+}
+
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
   native.invoke.mockReset(); native.create.mockClear(); native.listeners.clear(); native.realShell = false;
+  let running = false;
   installMock(async (command, args) => {
     if (command === "offline_account") return { name: "desktop-user", id: "local-test-id" };
     if (command === "sync_tray") return;
     if (command === "environment") return { supported: true, workspace: "/workspace" };
-    return ["connect", "status", "stop"].includes(args.request.action)
-      ? { state: "not_running", errorCode: null, workspace: "/workspace" }
-      : { state: "running", errorCode: null, workspace: "/workspace", instanceId: "instance-1", serviceInstanceId: "service-1", pid: 123 };
+    const { action } = args.request;
+    if (action === "stop") running = false;
+    if (action === "start" || action === "restart") running = true;
+    return running || !["connect", "status", "stop"].includes(action)
+      ? { state: "running", errorCode: null, workspace: "/workspace", instanceId: "instance-1", serviceInstanceId: "service-1", pid: 123 }
+      : { state: "not_running", errorCode: null, workspace: "/workspace" };
   });
 });
 
 describe("local managed Host presentation", () => {
+  it("saves the desktop AppHost lifecycle preference from Host settings", async () => {
+    const implementation = native.invoke.getMockImplementation()!;
+    let enabled = false;
+    native.invoke.mockImplementation(async (command, args) => {
+      if (command !== "local_apphost_settings") return implementation(command, args);
+      enabled = args?.followDesktop ?? enabled;
+      return enabled;
+    });
+
+    render(<LocalHostGate />);
+    await screen.findByText("Disconnected workspace");
+    const settings = openHostSettings();
+    const checkbox = await settings.findByRole("checkbox", { name: "Start and stop AppHost with the desktop app" });
+    expect(checkbox).not.toBeChecked();
+    expect(checkbox).toHaveAccessibleDescription(/local AppHost.*disconnects Web and TUI/i);
+
+    fireEvent.click(checkbox);
+    await waitFor(() => expect(checkbox).toBeChecked());
+    expect(native.invoke).toHaveBeenCalledWith("local_apphost_settings", { followDesktop: true });
+
+    fireEvent.click(checkbox);
+    await waitFor(() => expect(checkbox).not.toBeChecked());
+    expect(native.invoke).toHaveBeenCalledWith("local_apphost_settings", { followDesktop: false });
+  });
+
   it("finishes connecting when navigation fails and clears the warning after recovery", async () => {
     installMock(async (command) => {
       if (command === "offline_account") return { name: "desktop-user", id: "local-test-id" };
@@ -166,6 +199,7 @@ describe("local managed Host presentation", () => {
   });
 
   it("waits for another client to finish starting the Host", async () => {
+    vi.useFakeTimers();
     let checks = 0;
     installMock(async (command, args) => {
       if (command === "offline_account") return { name: "desktop-user", id: "local-test-id" };
@@ -176,12 +210,190 @@ describe("local managed Host presentation", () => {
       }
       return { state: "running", errorCode: null, instanceId: "instance-1" };
     });
-    render(<LocalHostGate />);
-    const settings = openHostSettings();
-    expect(await settings.findByText("Host starting")).toBeVisible();
-    expect(await settings.findByText("Running", {}, { timeout: 3000 })).toBeVisible();
-    expect(countActions("connect")).toBeGreaterThanOrEqual(2);
-    expect(countActions("start")).toBe(0);
+    try {
+      render(<LocalHostGate />);
+      await advance(0);
+      const settings = openHostSettings();
+      expect(settings.getByText("Host starting")).toBeVisible();
+      await advance(999);
+      expect(countActions("connect")).toBe(1);
+      await advance(1);
+      expect(settings.getByText("Running")).toBeVisible();
+      expect(countActions("connect")).toBe(2);
+      expect(countActions("start")).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("discovers a Host started independently after opening the frontend", async () => {
+    vi.useFakeTimers();
+    let running = false;
+    try {
+      installMock(async (command) => {
+        if (command === "offline_account") return { name: "desktop-user", id: "local-test-id" };
+        if (command === "sync_tray") return;
+        if (command === "environment") return { supported: true, workspace: "/workspace" };
+        return running
+          ? { state: "running", errorCode: null, instanceId: "instance-1" }
+          : { state: "not_running", errorCode: null };
+      });
+      const { unmount } = render(<LocalHostGate />);
+      await advance(0);
+      const settings = openHostSettings();
+      expect(settings.getByRole("button", { name: "Start and connect" })).toBeVisible();
+      running = true;
+      await advance(4999);
+      expect(countActions("status")).toBe(0);
+      await advance(1);
+      expect(settings.getByText("Running")).toBeVisible();
+      expect(countActions("status")).toBe(1);
+      expect(countActions("start")).toBe(0);
+      const directories = countActions("navigation");
+      unmount();
+      await advance(15_000);
+      expect(countActions("status")).toBe(1);
+      expect(countActions("navigation")).toBe(directories);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("polls status independently of the directory and follows external changes", async () => {
+    vi.useFakeTimers();
+    const running = (id: number) => ({ state: "running", errorCode: null,
+      instanceId: `instance-${id}`, serviceInstanceId: `service-${id}` });
+    let reply: { state: string; errorCode: string | null; instanceId?: string } = running(1);
+    let holdNavigation = false;
+    let finishNavigation!: () => void;
+    try {
+      installMock(async (command) => {
+        if (command === "offline_account") return { name: "desktop-user", id: "local-test-id" };
+        if (command === "sync_tray") return;
+        if (command === "environment") return { supported: true, workspace: "/workspace" };
+        return reply;
+      });
+      const invoke = native.invoke.getMockImplementation()!;
+      native.invoke.mockImplementation((command, args) => {
+        if (holdNavigation && args?.request?.request?.action === "navigation") {
+          return new Promise((resolve) => { finishNavigation = () => resolve(invoke(command, args)); });
+        }
+        return invoke(command, args);
+      });
+      render(<LocalHostGate />);
+      await advance(0);
+      const settings = openHostSettings();
+      const firstChat = screen.getByRole("button", { name: "Project A chat" });
+      const secondChat = screen.getByRole("button", { name: "Project B chat" });
+      fireEvent.click(firstChat);
+      const initialDirectories = countActions("navigation");
+      await advance(3000);
+      expect(countActions("navigation")).toBe(initialDirectories + 1);
+      await advance(2000);
+      expect(countActions("status")).toBe(1);
+      await advance(1000);
+      expect(countActions("navigation")).toBe(initialDirectories + 2);
+      await advance(3000);
+      const directoriesBeforeRestart = countActions("navigation");
+      reply = running(2);
+      holdNavigation = true;
+      await advance(1000);
+      expect(settings.getByText("instance-2")).toBeVisible();
+      expect(countActions("navigation")).toBe(directoriesBeforeRestart + 1);
+      fireEvent.click(secondChat);
+      await advance(2000);
+      expect(countActions("navigation")).toBe(directoriesBeforeRestart + 1);
+      await advance(3000);
+      expect(countActions("status")).toBe(3);
+      holdNavigation = false;
+      await act(async () => finishNavigation());
+      expect(secondChat).toHaveAttribute("aria-current", "true");
+
+      reply = { state: "not_running", errorCode: null };
+      await advance(5000);
+      expect(settings.getByRole("button", { name: "Start and connect" })).toBeVisible();
+      reply = { state: "unknown", errorCode: "connection_failed" };
+      await advance(5000);
+      expect(settings.getByRole("alert")).toHaveTextContent("connection_failed");
+      reply = running(3);
+      await advance(5000);
+      expect(settings.getByText("instance-3")).toBeVisible();
+
+      reply = { state: "unknown", errorCode: "authentication_failed" };
+      await advance(5000);
+      expect(settings.getByRole("alert")).toHaveTextContent("authentication_failed");
+      const statusChecks = countActions("status");
+      await advance(15_000);
+      expect(countActions("status")).toBe(statusChecks);
+      expect(countActions("start")).toBe(0);
+      expect(countActions("restart")).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("fences an in-flight poll across a manual restart and a Host switch", async () => {
+    vi.useFakeTimers();
+    const running = (instanceId: string) => ({ state: "running", errorCode: null, instanceId });
+    let selectedId = "local";
+    let finishStatus!: (reply: ReturnType<typeof running>) => void;
+    let finishRestart!: (reply: ReturnType<typeof running>) => void;
+    try {
+      installMock(async (command, args) => {
+        if (command === "offline_account") return { name: "desktop-user", id: "local-test-id" };
+        if (command === "sync_tray") return;
+        if (command === "environment") return { supported: true, workspace: "/workspace" };
+        if (args.request.action === "status") return new Promise((resolve) => { finishStatus = resolve; });
+        if (args.request.action === "restart") return new Promise((resolve) => { finishRestart = resolve; });
+        return running("local-instance");
+      });
+      const localInvoke = native.invoke.getMockImplementation()!;
+      native.invoke.mockImplementation((command, args) => {
+        const request = args?.request;
+        if (request?.operation === "connections/select" || request?.operation === "connections/list") {
+          if (request.operation === "connections/select") selectedId = request.connectionId;
+          return Promise.resolve({ selectedId, connections: [
+            { id: "local", name: "Local", kind: "local", webUrl: null },
+            { id: "remote", name: "Remote", kind: "remote", webUrl: null },
+          ] });
+        }
+        if (request?.connectionId === "remote") {
+          if (request.request.operation === "environment") return Promise.resolve({ supported: true, workspace: "/remote" });
+          if (request.request.operation === "manage") return Promise.resolve(running("remote-instance"));
+        }
+        return localInvoke(command, args);
+      });
+
+      render(<LocalHostGate />);
+      await advance(0);
+      const settings = openHostSettings();
+      await advance(5000);
+      const oldStatus = finishStatus;
+      fireEvent.click(settings.getByRole("button", { name: "Restart Host" }));
+      fireEvent.click(within(settings.getByRole("alertdialog")).getByRole("button", { name: "Restart Host" }));
+      expect(native.invoke).toHaveBeenCalledWith("client_settings", management("restart", "/workspace", "local-instance"));
+      await act(async () => oldStatus(running("stale-before-restart")));
+      const connects = countActions("connect");
+      await advance(6000);
+      expect(countActions("connect")).toBe(connects);
+      expect(settings.getByText("Host starting")).toBeVisible();
+      await act(async () => finishRestart(running("local-restarted")));
+      expect(settings.getByText("local-restarted")).toBeVisible();
+
+      await advance(5000);
+      expect(finishStatus).not.toBe(oldStatus);
+      const updates = native.invoke.mock.calls.filter(([command]) => command === "sync_tray");
+      const projection = updates[updates.length - 1]?.[1].projection;
+      await act(async () => native.listeners.get("gui://tray-host-action")?.({
+        payload: { revision: projection.revision, hostId: "remote", action: "enable" },
+      }));
+      expect(settings.getByText("remote-instance")).toBeVisible();
+      await act(async () => finishStatus(running("stale-before-switch")));
+      expect(settings.queryByText("stale-before-switch")).toBeNull();
+      expect(settings.getByText("remote-instance")).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("offers Start when the recorded Host has exited", async () => {
@@ -253,9 +465,11 @@ describe("local managed Host presentation", () => {
     fireEvent.click(start);
     await waitFor(() => expect(screen.getByRole("button", { name: "New Session" })).toBeEnabled());
     const hostInfo = within(settings.getByRole("region", { name: "Host information" }));
-    expect(hostInfo.getByText("123")).toBeVisible();
-    expect(hostInfo.getByText("instance-1", { exact: true })).toBeVisible();
-    expect(hostInfo.getByText("service-1", { exact: true })).toBeVisible();
+    await waitFor(() => {
+      expect(hostInfo.getByText("123")).toBeVisible();
+      expect(hostInfo.getByText("instance-1", { exact: true })).toBeVisible();
+      expect(hostInfo.getByText("service-1", { exact: true })).toBeVisible();
+    });
     expect(native.create).not.toHaveBeenCalled();
     expect(native.invoke).toHaveBeenCalledWith("client_settings", management("start"));
   });
@@ -290,6 +504,7 @@ describe("local managed Host presentation", () => {
     render(<LocalHostGate />);
     const projects = within(screen.getByRole("region", { name: "Projects" }));
     const chats = within(screen.getByRole("region", { name: "Chats" }));
+    expect(chats.getByRole("heading", { name: "Chats" })).toBeVisible();
     fireEvent.click(await projects.findByRole("button", { name: "Project B chat" }));
     expect(native.create).toHaveBeenCalledWith("/previous", "local");
     expect(projects.getByRole("button", { name: "Project A chat" })).toBeVisible();

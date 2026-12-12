@@ -13,7 +13,20 @@ from types import SimpleNamespace
 
 import pytest
 
-KINDS = ("native_approval", "opt_in", "receipt", "supervisor", "activation_state")
+OWNERS = {
+    "native_approval": "loushang.harness.package_product._coding_worker_windows_native_approval_journal",
+    "opt_in": "loushang.harness.worker.history._windows_record_journals",
+    "receipt": "loushang.harness.worker.history._windows_record_journals",
+    "supervisor": "loushang.harness.package_product._coding_windows_worker_supervisor_journal",
+    "activation_state": "loushang.harness.package_product._coding_windows_worker_activation_state_journal",
+}
+RETIRED_ERRORS = {
+    "loushang.coding.package_product_worker_receipt.CodingWorkerReceiptError":
+        "loushang.harness.worker.history._receipts.CodingWorkerReceiptError",
+    "loushang.coding.package_product_worker_opt_in.CodingWorkerOptInJournalError":
+        "loushang.harness.worker.history._opt_in.CodingWorkerOptInJournalError",
+}
+KINDS = tuple(OWNERS)
 CLASSES = (
     "CodingWindowsWorkerNativeApprovalJournal",
     "CodingWindowsWorkerOptInJournal",
@@ -63,9 +76,7 @@ FIXTURE = Path(__file__).with_name("fixtures") / "worker_windows_journal_io_v1.j
 
 
 def observe(kind, case, root, monkeypatch):
-    module = importlib.import_module(
-        f"loushang.coding.package_product_worker_windows_{kind}_journal"
-    )
+    module = importlib.import_module(OWNERS[kind])
     # The new shared adapter is patched at its actual native boundary too.
     # Original fixtures are generated before that module exists.
     native_name = "loushang.harness.resources.packages._windows_journal_file"
@@ -77,7 +88,11 @@ def observe(kind, case, root, monkeypatch):
     operation, fault = case.split(":")
     root.mkdir(mode=0o700)
     cls = getattr(module, CLASSES[KINDS.index(kind)])
-    name = module._NAME if kind in {"supervisor", "activation_state"} else cls._name
+    names = {
+        "supervisor": "worker-supervisor.jsonl",
+        "activation_state": "worker-activation-state.jsonl",
+    }
+    name = names[kind] if kind in names else cls._name
     lock_name = name + ".lock"
     path, lock_path = root / name, root / lock_name
     if operation == "read" and fault != "missing":
@@ -233,6 +248,11 @@ def observe(kind, case, root, monkeypatch):
                         "loushang.harness.worker.history._windows_product_journals"
                     )
                 )
+                access_module = importlib.import_module(
+                    "loushang.harness.package_product._worker_history_access"
+                )
+                targets.append(access_module)
+                patch.setattr(access_module, "WindowsLocalWheelProductSessionOwner", Product)
             elif importlib.util.find_spec(
                 "loushang.harness.worker.history._windows_record_journals"
             ):
@@ -262,12 +282,10 @@ def observe(kind, case, root, monkeypatch):
             for target in targets:
                 if hasattr(target, "windows_listdir_at"):
                     patch.setattr(target, "windows_listdir_at", listdir)
+            patch.setattr(cls, "_max_bytes", staticmethod(lambda: 8))
             if kind in {"supervisor", "activation_state"}:
-                patch.setattr(module, "_MAX_BYTES", 8)
-                patch.setattr(module, "WindowsLocalWheelProductSessionOwner", Product)
                 owner = cls(Product())
             else:
-                patch.setattr(cls, "_max_bytes", staticmethod(lambda: 8))
                 owner = cls(path, scope_id="scope-a")
             io = getattr(owner, "_file_io", owner)
             acl = ACL()
@@ -352,6 +370,9 @@ def observe(kind, case, root, monkeypatch):
 def test_original_windows_worker_file_contract(kind, case, tmp_path, monkeypatch):
     expected = json.loads(FIXTURE.read_text())
     prior = expected[f"{kind}:{case}"]
+    result = prior["result"]
+    if isinstance(result, dict) and result.get("error") in RETIRED_ERRORS:
+        result["error"] = RETIRED_ERRORS[result["error"]]
     # Original wrappers closed the FD implicitly. The shared owner keeps it
     # with closefd=False and explicitly closes it after closing the wrapper.
     # All original events, bytes, errors and leak assertions stay intact.

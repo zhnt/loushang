@@ -178,6 +178,17 @@ def require_profile_operation(
         raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
 
 
+def _stdio_connection_profile(
+    session_discovery: bool, session_execution: bool,
+) -> AppConnectionProfileV1:
+    if session_execution:
+        return (
+            AppConnectionProfileV1.STDIO_DISCOVERY_EXECUTION
+            if session_discovery else AppConnectionProfileV1.STDIO_EXECUTION
+        )
+    return AppConnectionProfileV1.STDIO_DISCOVERY if session_discovery else AppConnectionProfileV1.STDIO
+
+
 def _local_connection_profile(
     session_discovery: bool, session_execution: bool, mux_management: bool,
     mux_closure: bool, resume_input_lookup: bool,

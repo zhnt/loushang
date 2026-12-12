@@ -7,37 +7,26 @@ how the Coding product selects and configures that reusable capability.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
-from dataclasses import replace
-from typing import Any, cast
+from typing import Any
 
 from loushang.agent.types import AgentTool
-from loushang.harness.diagnostics.service import DiagnosticsService
-from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentProbe
+from loushang.harness.capabilities.tool_profiles import DefaultToolProfileSnapshot
+from loushang.harness.environment import HostEnvironment
 from loushang.harness.tools.authoring import ToolContextProvider
 from loushang.harness.tools.contribution import ToolPackDefinition
 from loushang.harness.tools.core import ToolDefinition
-from loushang.harness.tools.workspace.external_tools import (
-    ExternalToolDownloader,
-    ExternalToolPolicy,
-    ExternalToolResolver,
-)
 from loushang.harness.tools.workspace.factory import (
     CORE_WORKSPACE_TOOL_NAMES,
     ToolName,
     ToolsOptions,
     WorkspaceToolProfile,
-    create_profiled_workspace_tool_definition,
-    create_profiled_workspace_tool_definitions,
-    create_profiled_workspace_tools,
+    workspace_tool_copy,
 )
-from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harness.tools.workspace.selection import (
+    WorkspaceToolFactory,
     platform_tool_names,
     platform_tool_profile,
 )
-from loushang.harness.workspace.exec import ExecService
-from loushang.harness.workspace.operations import ToolOperations
 
 CODING_TOOL_NAMES: tuple[ToolName, ...] = CORE_WORKSPACE_TOOL_NAMES
 CODING_BUILTIN_TOOL_NAMES: tuple[ToolName, ...] = (
@@ -63,8 +52,17 @@ CODING_DEFAULT_ACTIVE_TOOL_NAMES: tuple[str, ...] = (
     "write",
 )
 
+CODING_SESSION_TOOL_DEFAULTS = DefaultToolProfileSnapshot(
+    profile_id="coding.tools.default",
+    profile_revision=0,
+    static_default_names=CODING_DEFAULT_ACTIVE_TOOL_NAMES,
+    automatic_selection_policy_fingerprint="coding.tools.legacy-auto.v1",
+    automatic_selection_enabled=True,
+    automatic_selection_excluded_names=CODING_BUILTIN_TOOL_NAMES,
+)
+
 # File tools keep their Harness-owned argument descriptions and prompt snippets.
-_CODING_TOOL_TEXT: dict[ToolName, tuple[str, str]] = {
+_CODING_TOOL_TEXT: dict[str, tuple[str, str]] = {
     "bash": (
         "Execute a shell command through the coding exec service.",
         "- bash: Execute shell commands. Prefer a single command string; use cwd for the working directory.",
@@ -76,31 +74,19 @@ _CODING_TOOL_TEXT: dict[ToolName, tuple[str, str]] = {
 }
 
 
-def _decorate_coding_tool_definition(
-    definition: ToolDefinition,
-) -> ToolDefinition:
-    tool_text = _CODING_TOOL_TEXT.get(cast(ToolName, definition.name))
-    if tool_text is None:
-        return definition
-    description, prompt_snippet = tool_text
-    return replace(
-        definition,
-        description=description,
-        prompt_snippet=prompt_snippet,
-    )
-
-
 CODING_WORKSPACE_TOOL_PROFILE = WorkspaceToolProfile(
     profile_id="coding.workspace",
     tool_names=CODING_TOOL_NAMES,
     builtin_tool_names=CODING_BUILTIN_TOOL_NAMES,
     pack_id="coding.builtin",
-    decorate_definition=_decorate_coding_tool_definition,
+    decorate_definition=workspace_tool_copy(_CODING_TOOL_TEXT),
 )
 CODING_BUILTIN_TOOL_PACK = ToolPackDefinition(
     name=CODING_WORKSPACE_TOOL_PROFILE.pack_id,
     tools=CODING_WORKSPACE_TOOL_PROFILE.builtin_tool_names,
 )
+_TOOL_FACTORY = WorkspaceToolFactory(CODING_WORKSPACE_TOOL_PROFILE)
+_WINDOWS_BUILTIN_TOOL_PACK_ID = "coding.builtin.windows"
 
 
 def coding_workspace_tool_profile(
@@ -116,25 +102,7 @@ def coding_default_active_tool_names(
 ) -> tuple[str, ...]:
     """Return Coding's Product-selected default Tool intent for one host."""
 
-    return coding_platform_tool_names(CODING_DEFAULT_ACTIVE_TOOL_NAMES, environment)
-
-
-def coding_platform_tool_names(
-    tool_names: Iterable[str],
-    environment: HostEnvironment,
-) -> tuple[str, ...]:
-    """Resolve platform-neutral Coding Tool intents for one execution host."""
-
-    return platform_tool_names(tool_names, environment)
-
-
-def _profile_from_options(options: ToolsOptions | None) -> WorkspaceToolProfile:
-    environment = options.host_environment if options is not None else None
-    return (
-        coding_workspace_tool_profile(environment)
-        if environment is not None
-        else CODING_WORKSPACE_TOOL_PROFILE
-    )
+    return platform_tool_names(CODING_DEFAULT_ACTIVE_TOOL_NAMES, environment)
 
 
 def create_coding_tool_definition(
@@ -144,34 +112,13 @@ def create_coding_tool_definition(
 ) -> ToolDefinition:
     """Create a workspace definition with Coding's selected copy."""
 
-    return create_profiled_workspace_tool_definition(
-        _profile_from_options(options),
-        tool_name,
-        options=options,
-    )
+    return _TOOL_FACTORY.definition(tool_name, options=options)
 
 
 def create_coding_tool_definitions(
     *, options: ToolsOptions | None = None
 ) -> list[ToolDefinition]:
-    return create_profiled_workspace_tool_definitions(
-        _profile_from_options(options),
-        options=options,
-    )
-
-
-def create_coding_builtin_tool_definitions(
-    *,
-    options: ToolsOptions | None = None,
-) -> list[ToolDefinition]:
-    """Create the complete admitted ``coding.builtin`` pack generation."""
-
-    profile = _profile_from_options(options)
-    return create_profiled_workspace_tool_definitions(
-        profile,
-        options=options,
-        tool_names=profile.builtin_tool_names,
-    )
+    return _TOOL_FACTORY.definitions(options=options)
 
 
 def create_coding_tools(
@@ -181,55 +128,7 @@ def create_coding_tools(
     context_provider: ToolContextProvider | None = None,
     model: object | None = None,
 ) -> list[AgentTool[Any]]:
-    return create_profiled_workspace_tools(
-        _profile_from_options(options),
-        cwd=cwd,
-        options=options,
-        context_provider=context_provider,
-        model=model,
-    )
-
-
-def register_coding_builtin_tools(
-    registry: WorkspaceToolRegistry,
-    *,
-    exec_service: ExecService | None = None,
-    diagnostics_service: DiagnosticsService | None = None,
-    operations: ToolOperations | None = None,
-    external_tool_resolver: ExternalToolResolver | None = None,
-    external_tool_downloader: ExternalToolDownloader | None = None,
-    external_tool_policy: ExternalToolPolicy | None = None,
-    allow_external_tool_downloads: bool = False,
-    require_external_tools: bool = False,
-    host_environment: HostEnvironment | None = None,
-    shell_path: str | None = None,
-    command_prefix: str | None = None,
-) -> WorkspaceToolRegistry:
-    """Compatibility helper for standalone registries, not Coding Sessions.
-
-    Catalog-owned Coding construction rejects these reserved identities when
-    supplied through ``tool_registry`` or ``tools``. New callers should use
-    the public tool-definition factories for non-Session authoring.
-    """
-    resolved_environment = host_environment or LocalHostEnvironmentProbe().detect()
-    profile = coding_workspace_tool_profile(resolved_environment)
-    options = ToolsOptions(
-        exec_service=exec_service or ExecService(),
-        diagnostics_service=diagnostics_service,
-        operations=operations,
-        external_tool_resolver=external_tool_resolver,
-        external_tool_downloader=external_tool_downloader,
-        external_tool_policy=external_tool_policy,
-        allow_external_tool_downloads=allow_external_tool_downloads,
-        require_external_tools=require_external_tools,
-        host_environment=resolved_environment,
-        shell_path=shell_path,
-        command_prefix=command_prefix,
-    )
-    return registry.register_profile(
-        profile,
-        options=options,
-    )
+    return _TOOL_FACTORY.tools(cwd=cwd, options=options, context_provider=context_provider, model=model)
 
 
 __all__ = [
@@ -240,10 +139,8 @@ __all__ = [
     "CODING_TOOL_NAMES",
     "CODING_WORKSPACE_TOOL_PROFILE",
     "coding_default_active_tool_names",
-    "coding_platform_tool_names",
     "coding_workspace_tool_profile",
     "create_coding_tool_definition",
     "create_coding_tool_definitions",
-    "create_coding_builtin_tool_definitions",
     "create_coding_tools",
 ]

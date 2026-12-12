@@ -11,7 +11,7 @@ from dataclasses import replace
 from loushang.harnesswork.run_projection import project_work_runs
 
 from .contracts import GoalFacts, PolicyStop
-from .records import GoalError, plain
+from .records import GoalError, canonical, plain
 
 
 class BatchPlanningPolicy:
@@ -25,6 +25,138 @@ class BatchPlanningPolicy:
 
     rejection_error: type[ValueError]
 
+    @staticmethod
+    def _goal_batches(basis, facts):
+        return (batch for batch in facts.batches if batch.goal_id == basis.goal.id)
+
+    def _observation_runs(self, basis, facts):
+        for batch in self._goal_batches(basis, facts):
+            yield batch, self._run(batch, facts), None
+
+    def _planning_call_failure(self, batch, run):
+        return None
+
+    def _validate_observed_proposal(self, batch, proposal, evidence):
+        pass
+
+    def _observed_work(self, basis, batch, run, evidence, knowledge, context):
+        raise NotImplementedError
+
+    def _project_observations(self, basis, facts):
+        """Project original Work in order and apply the domain's progress rules."""
+        evidence, routes, rejections = [], [], []
+        planning = invalid = stalled = 0
+        knowledge = {}
+        for batch, run, context in self._observation_runs(basis, facts):
+            phase = batch.source.get("phase")
+            planning += phase == "planning"
+            if run is None:
+                continue
+            if phase == "planning":
+                if run.status == "cancelled":
+                    continue
+                failure = self._planning_call_failure(batch, run)
+                if failure is not None:
+                    evidence.append({
+                        "id": batch.operation_id,
+                        "phase": "planning_call_failure",
+                        "revision": batch.revision,
+                        "epoch": batch.epoch,
+                        "error_code": failure,
+                    })
+                    continue
+                try:
+                    proposal = self._proposal(batch, run)
+                    self._validate_observed_proposal(batch, proposal, evidence)
+                    routes.append(
+                        {"proposal_id": batch.operation_id, "proposal": proposal.data()}
+                    )
+                except self.rejection_error as error:
+                    invalid += 1
+                    rejections.append(
+                        {"proposal_id": batch.operation_id, "reason": str(error)}
+                    )
+                continue
+            item, progress = self._observed_work(
+                basis, batch, run, evidence, knowledge, context
+            )
+            if item is not None:
+                invalid = 0
+                evidence.append(item)
+                if progress is not None:
+                    stalled = 0 if progress else stalled + 1
+        return evidence, routes, rejections, planning, invalid, stalled
+
+    @staticmethod
+    def _implementation_observation(batch, run):
+        return {
+            "id": batch.operation_id,
+            "phase": batch.source.get("phase"),
+            "status": run.status,
+            "revision": batch.revision,
+            "epoch": batch.epoch,
+            "action": plain(batch.source.get("action")),
+        }
+
+    def _project_repository_work(
+        self, batch, run, knowledge, context, *, read_verification, require_review,
+    ):
+        """Read the original Work reports and project repository phase progress."""
+        phase = batch.source.get("phase")
+        item = self._implementation_observation(batch, run)
+        if phase in {"check", "verification"}:
+            result = read_verification(batch, run)
+            item["result"] = result
+            key = canonical(
+                {
+                    "inventory": result["inventory"],
+                    "check": result["check"],
+                    "failures": [r["failed"] for r in result["results"]],
+                }
+            )
+            progress = key not in knowledge
+        elif phase in {"inspect", "repair"}:
+            if context and run.status != "completed":
+                item["result"] = {
+                    "status": "partial",
+                    "reason": "delegated_work_not_completed",
+                }
+                return item, False
+            result = self._report(batch, run, "repository_report")
+            if result["before"] != plain(batch.source["inventory"]):
+                raise GoalError("repository execution input mismatch")
+            item["result"] = result
+            key = canonical({"inventory": result["after"], "phase": phase})
+            progress = (
+                result["before"] != result["after"]
+                if phase == "repair"
+                else key not in knowledge
+            )
+        elif phase == "review":
+            if run.status != "completed":
+                raise GoalError("review Work did not complete")
+            result, record = self._report_with_record(batch, run, "repository_review")
+            value = result["review"]
+            require_review(value)
+            item["result"] = value
+            item["report_ref"] = {
+                "run_id": record.run_id,
+                "sequence": record.sequence,
+                "event_id": record.event_id,
+                "blob": record.blob.manifest_entry(),
+            }
+            key = canonical(
+                {
+                    "review_findings": value["findings"],
+                    "inventory": value["identity"]["inventory"],
+                }
+            )
+            progress = value["decision"] == "rejected" and key not in knowledge
+        else:
+            raise GoalError("unknown repository Work phase")
+        knowledge[key] = True
+        return item, progress
+
     def trace(self, basis, facts):
         """One read-only projection for live and detached original records."""
         if facts.busy or facts.unresolved:
@@ -34,9 +166,7 @@ class BatchPlanningPolicy:
                 basis, facts
             )
             batches = []
-            for batch in facts.batches:
-                if batch.goal_id != basis.goal.id:
-                    continue
+            for batch in self._goal_batches(basis, facts):
                 run = self._run(batch, facts)
                 batches.append(
                     {
@@ -97,6 +227,9 @@ class BatchPlanningPolicy:
         return run
 
     def _report(self, batch, run, role):
+        return self._report_with_record(batch, run, role)[0]
+
+    def _report_with_record(self, batch, run, role):
         reports = self.planning_report_records(batch.operation_id, role)
         if len(reports) != 1 or reports[0].run_id != run.run_id:
             raise GoalError(f"{role}: required original evidence missing or ambiguous")
@@ -109,7 +242,7 @@ class BatchPlanningPolicy:
             or value.get("run_id") != run.run_id
         ):
             raise GoalError("planning report identity/version mismatch")
-        return value
+        return value, reports[0]
 
     def _proposal(self, batch, run):
         report = self._report(batch, run, "goal_planning_report")
@@ -152,9 +285,7 @@ class BatchPlanningPolicy:
                 return PolicyStop("planning_invalid_limit")
             if stalled >= self.limits["no_progress"]:
                 return PolicyStop("planning_no_progress_limit")
-            batches = [
-                batch for batch in work_facts.batches if batch.goal_id == basis.goal.id
-            ]
+            batches = list(self._goal_batches(basis, work_facts))
             latest = batches[-1] if batches else None
             if (
                 latest is not None

@@ -63,7 +63,7 @@ def test_owned_catalog_retains_raw_session_when_wrapper_and_cleanup_fail(tmp_pat
             if stage == "manager":
                 patch.setattr(owner._owned_transcript_type, "__init__", fail)
             else:
-                patch.setattr(module, "_Candidate", fail)
+                patch.setattr(owner, "_candidate_type", fail)
             patch.setattr(runtime._binder, "dispose", failed_cleanup)
             with pytest.raises(ValueError, match="wrapper failed") as failure:
                 await owner.create_candidate(_intent(scope))

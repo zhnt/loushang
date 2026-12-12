@@ -41,7 +41,10 @@ def test_blocked_log_does_not_block_activation_or_application_close(binding):
             with pytest.raises(ManagedChildError, match="cleanup_incomplete"):
                 await owner.close()
             assert app.closed.is_set() and owner.cleanup_pending
-            assert journal.read().evidence.application_cleanup_completed
+            observed = await asyncio.to_thread(
+                journal.read, deadline=monotonic() + 2, wait_for_lock=True,
+            )
+            assert observed.evidence.application_cleanup_completed
             assert events == [("starting", None)]
         finally:
             release.set()

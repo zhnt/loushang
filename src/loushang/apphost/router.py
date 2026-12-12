@@ -11,6 +11,7 @@ from ._ownership import (
     CloseGroup,
     RetryableCloser,
     _ClaimedCandidateView,
+    _observe_background_result,
     _OpenedCandidateView,
     bind_native_async,
     read_static_property,
@@ -31,6 +32,7 @@ from .contracts import (
     SessionDiscoveryScope,
     SessionIdentityEnvelopeV1,
     SessionIdentityProjectionV1,
+    _session_binding_key,
 )
 from .errors import (
     AppHostError,
@@ -185,11 +187,7 @@ class _RuntimeCandidateRoute:
         self._provisional = provisional
         self._opened = False
         self._close_group: CloseGroup | None = None
-        self.binding_key = SessionBindingKeyV1(
-            product_id=envelope.product_id,
-            continuity_id=envelope.continuity_id,
-            session_id=envelope.session_id,
-        )
+        self.binding_key = _session_binding_key(envelope)
 
     async def acquire_current(self) -> _RuntimeCatalogLease:
         provisional = self._provisional
@@ -774,11 +772,7 @@ async def _prepare(
     raw_opened = await admission.validate(_ClaimedSnapshot(claimed), envelope)
     opened = await _bind_opened_or_settle(raw_opened, cleanup)
     stack.push_closer(opened.closer)
-    expected = SessionBindingKeyV1(
-        product_id=envelope.product_id,
-        continuity_id=envelope.continuity_id,
-        session_id=envelope.session_id,
-    )
+    expected = _session_binding_key(envelope)
     if opened.binding_key != expected:
         raise ProductIncompatibleError()
     return _PreparedProductRoute(
@@ -880,11 +874,6 @@ def _primary_category(error: BaseException | None) -> AppHostFailureCategory | N
     if isinstance(error, CleanupIncompleteError) and error.primary_category is not None:
         return error.primary_category
     return error.category if isinstance(error, AppHostError) else None
-
-
-def _observe_background_result(task: asyncio.Task[None]) -> None:
-    if not task.cancelled():
-        task.exception()
 
 
 def _require_product_id(product_id: str) -> None:

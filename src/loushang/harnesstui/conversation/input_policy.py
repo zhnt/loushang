@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal, TypeAlias
 
@@ -110,10 +111,21 @@ class ConversationInputCapabilities:
 
 
 @dataclass(frozen=True, slots=True)
+class LocalCommandSubmissionPolicy:
+    """Describe a text-only local command with controls available during a run."""
+
+    matches: Callable[[str], bool]
+    allowed_while_running: Callable[[str], bool]
+    attachment_error: str
+    running_error: str
+
+
+@dataclass(frozen=True, slots=True)
 class ConversationInputPolicy:
     """Choose the primary running-submit action with a deterministic fallback."""
 
     primary_running_submit: RunningSubmitMode = "steer"
+    load_local_command_policy: Callable[[], LocalCommandSubmissionPolicy] | None = None
 
     def resolve_running_submit(
         self,

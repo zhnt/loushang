@@ -13,6 +13,7 @@ import os
 import time
 import uuid
 from pathlib import Path
+from weakref import WeakKeyDictionary
 
 TRACE_ENV = "LOUSHANG_TEST_BOUNDARY_TRACE"
 MAX_RECORDS = 256
@@ -77,14 +78,17 @@ def install():
     _writer = BoundaryTrace(root)
 
     from loushang.agent import Agent
+    from loushang.apphost.integrations.session_control import (
+        CodingExecutionWorkV1,
+        CodingHostedSessionV1,
+        _HostedResumeInputExecutionWork,
+    )
     from loushang.appservice._operations import _OwnedAppOperations
     from loushang.appservice.client_scope import AppClientScopeV1
     from loushang.appservice.execution_service import ScopedExecutionClientV1
     from loushang.appservice.runtime import AppServiceV1
-    from loushang.coding.hosted._execution_work import CodingExecutionWorkV1
     from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
-    from loushang.coding.hosted.resume import _HostedResumeExecutionWorkV1
-    from loushang.coding.hosted.service_adapter import CodingHostedSessionV1
+    from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
 
     original_start = CodingHostedSessionV1.start_turn
     original_projection = CodingHostedSessionV1._observe_projection
@@ -94,8 +98,16 @@ def install():
     original_admit = _OwnedAppOperations.admit
     original_finish = Agent._finish_run
     original_execution_run = CodingExecutionWorkV1.run
-    original_resume_execution_run = _HostedResumeExecutionWorkV1.run
+    original_resume_execution_run = _HostedResumeInputExecutionWork.run
+    original_resume_work = CodingDeferredHostedSessionV1.create_execution_work
     original_submit_execution = ScopedExecutionClientV1.submit_execution
+    resume_inputs = WeakKeyDictionary()
+
+    def create_resume_work(self, text, *args, **kwargs):
+        work = original_resume_work(self, text, *args, **kwargs)
+        if isinstance(work, _HostedResumeInputExecutionWork):
+            resume_inputs[work] = (self.identity.session_id, text)
+        return work
 
     def wrap_rpc(original):
         async def rpc(self, request):
@@ -223,10 +235,11 @@ def install():
         lambda work: work.session.session_id,
         lambda work: work.text,
     )
-    _HostedResumeExecutionWorkV1.run = wrap_execution_run(
+    CodingDeferredHostedSessionV1.create_execution_work = create_resume_work
+    _HostedResumeInputExecutionWork.run = wrap_execution_run(
         original_resume_execution_run,
-        lambda work: work._binding.identity.session_id,
-        lambda work: work._text,
+        lambda work: resume_inputs[work][0],
+        lambda work: resume_inputs[work][1],
     )
     CodingHostedSessionV1._observe_projection = wrap_projection(original_projection)
     CodingHostedExecutionSessionV1._observe_projection = wrap_projection(

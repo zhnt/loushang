@@ -7,26 +7,37 @@ problem sink. Products may supply source classification and output directories.
 
 from __future__ import annotations
 
+import shlex
 import time
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+from loushang.foundation.observability import LogContext, ObservabilityLog, log_context
+from loushang.foundation.observability.problem_text import (
+    is_problem_log_line,
+    recent_problem_store_lines,
+)
 from loushang.foundation.observability.records import ProblemRecord
 from loushang.foundation.observability.runtime import (
     disable_debug_file,
     enable_debug_file,
+    get_problem_store,
     observability_runtime_context,
     parse_scopes,
     path_from_args_or_env,
     session_log_label,
     value_from_args_or_env,
 )
+from loushang.foundation.runtime_scope import RuntimeScope, RuntimeSweepReport
 from loushang.harness.diagnostics.observability_bridge import (
     DiagnosticsProblemStore,
     diagnostic_source_for_problem,
+)
+from loushang.harness.diagnostics.runtime_provenance import (
+    format_runtime_provenance_text,
 )
 from loushang.harness.diagnostics.types import DiagnosticSource
 from loushang.harness.environment import resolve_platform_paths
@@ -190,10 +201,126 @@ def _problem_sink(
     )
 
 
+def session_interaction_log_context(
+    *, session_id: str | None, cwd: str, mode: str,
+) -> AbstractContextManager[LogContext]:
+    """Bind an interaction to its session while retaining the surrounding sinks."""
+    return log_context(session_id=session_id, cwd=cwd, mode=mode)
+
+
+def runtime_scope_log_context(scope: RuntimeScope) -> AbstractContextManager[LogContext]:
+    return log_context(run_id=scope.run_id)
+
+
+def log_runtime_sweep(logger: ObservabilityLog, report: RuntimeSweepReport) -> None:
+    logger.debug_event(
+        "runtime", "sweep",
+        inspected=report.inspected, active=report.active, removed=report.removed,
+        removed_bytes=report.removed_bytes, skipped=report.skipped, failed=report.failed,
+    )
+
+
+def format_session_debug_status(
+    debug_path: Path,
+    *,
+    scopes: tuple[str, ...] = ("all",),
+    cwd: str | None = None,
+    read_runtime_identity: Callable[[], Mapping[str, object]],
+    export_command: Callable[[str, Path], str],
+) -> str:
+    lines = [
+        "Debug logging enabled:",
+        str(debug_path),
+        str(debug_path.parent / "latest"),
+        f"Scopes: {','.join(scopes)}",
+        "",
+        format_runtime_provenance_text(read_runtime_identity()),
+    ]
+    if cwd:
+        lines.extend(
+            [
+                "",
+                "Diagnostics bundle:",
+                export_command(cwd, debug_path),
+            ]
+        )
+    recent = recent_debug_problem_lines(debug_path)
+    if recent:
+        lines.append("")
+        lines.append("Recent debug problems:")
+        lines.extend(recent)
+    return "\n".join(lines)
+
+
+def format_debug_export_command(
+    *, cwd: str, debug_path: Path, program: str, relative_output: Path,
+) -> str:
+    root = Path(cwd).expanduser().resolve(strict=False)
+    output_path = root / relative_output
+    parts = [
+        program,
+        "diag",
+        "export",
+        "--cwd",
+        str(root),
+        "--output",
+        str(output_path),
+        "--debug-file",
+        str(debug_path),
+    ]
+    return " ".join(shlex.quote(part) for part in parts)
+
+
+
+def bind_session_debug_reporting(
+    *,
+    program: str,
+    relative_output: Path,
+    read_identity: Callable[[str | None], Mapping[str, object]],
+):
+    """Use one export profile for the status report and standalone command text."""
+    def debug_export_command(*, cwd: str, debug_path: Path) -> str:
+        return format_debug_export_command(
+            cwd=cwd, debug_path=debug_path, program=program, relative_output=relative_output,
+        )
+
+    def debug_status_text(
+        debug_path: Path,
+        *,
+        scopes: tuple[str, ...] = ("all",),
+        cwd: str | None = None,
+        runtime_identity: Mapping[str, object] | None = None,
+    ) -> str:
+        return format_session_debug_status(
+            debug_path, scopes=scopes, cwd=cwd,
+            read_runtime_identity=lambda: read_identity(cwd) if runtime_identity is None else runtime_identity,
+            export_command=lambda root, path: debug_export_command(cwd=root, debug_path=path),
+        )
+
+    return debug_status_text, debug_export_command
+
+def recent_debug_problem_lines(debug_path: Path, *, limit: int = 8) -> list[str]:
+    problem_lines = recent_problem_store_lines(get_problem_store(), limit=limit)
+    if problem_lines:
+        return problem_lines
+    try:
+        lines = debug_path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    summaries = [line for line in lines if is_problem_log_line(line)]
+    return summaries[-limit:]
+
+
 __all__ = [
     "ProblemSourceResolver",
     "disable_session_debug",
     "enable_session_debug",
+    "format_debug_export_command",
+    "format_session_debug_status",
+    "log_runtime_sweep",
+    "recent_debug_problem_lines",
+    "runtime_scope_log_context",
+    "session_interaction_log_context",
     "session_observability_context",
     "startup_observability_context",
 ]

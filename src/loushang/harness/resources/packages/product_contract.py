@@ -11,7 +11,7 @@ import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from hashlib import sha256
-from typing import Literal, Protocol, TypeVar, get_args
+from typing import Literal, Protocol, TypeGuard, TypeVar, get_args
 
 PACKAGE_PRODUCT_INTENT_VERSION = 1
 PACKAGE_PRODUCT_RETRY_INTENT_VERSION = 1
@@ -69,6 +69,97 @@ PACKAGE_REPAIR_ACTIONS_V1: tuple[PackageRepairActionV1, ...] = get_args(
     PackageRepairActionV1
 )
 PACKAGE_REPAIR_INSPECTIONS_V1 = frozenset({"inspect-staging", "inspect-published"})
+
+
+_OPERATOR_ERROR_CODE = re.compile(r"[a-z][a-z0-9_]{1,127}\Z")
+
+
+def is_package_operator_code(value: object) -> TypeGuard[str]:
+    return isinstance(value, str) and _OPERATOR_ERROR_CODE.fullmatch(value) is not None
+
+
+def package_operator_error_code(error: Exception, *, fallback: str) -> str:
+    """Expose only operator-safe codes, with the transport's original fallback."""
+    code = getattr(error, "code", None)
+    return code if is_package_operator_code(code) else fallback
+
+
+class PackageRepairResultPort(Protocol):
+    @property
+    def operation_id(self) -> str: ...
+
+    @property
+    def phase(self) -> str: ...
+
+    @property
+    def disposition(self) -> str | None: ...
+
+    @property
+    def decision_id(self) -> str | None: ...
+
+    @property
+    def failure_code(self) -> str | None: ...
+
+    @property
+    def checkpoint_id(self) -> str | None: ...
+
+    @property
+    def missing_node_ids(self) -> tuple[str, ...]: ...
+
+    @property
+    def staged_node_count(self) -> int | None: ...
+
+
+def package_repair_result_document(
+    result: PackageRepairResultPort,
+    *,
+    operation_id: str,
+    inspection: bool,
+    exact_handoff: bool = False,
+) -> dict[str, object]:
+    """Project the checkpoint or settlement fields of an admitted result."""
+
+    if inspection:
+        return {
+            "operationId": operation_id,
+            "phase": result.phase,
+            "checkpointId": result.checkpoint_id,
+            "missingNodeIds": list(result.missing_node_ids),
+            "stagedNodeCount": result.staged_node_count,
+        }
+    return {
+        "operationId": operation_id,
+        "decisionId": None if exact_handoff else result.decision_id,
+        "phase": result.phase,
+        "disposition": result.disposition,
+        "failureCode": result.failure_code,
+    }
+
+
+@dataclass(frozen=True, slots=True)
+class PackageRepairResultV1:
+    """One admitted operation's checkpoint or terminal settlement."""
+
+    operation_id: str
+    phase: str
+    disposition: str | None = None
+    decision_id: str | None = None
+    failure_code: str | None = None
+    checkpoint_id: str | None = None
+    missing_node_ids: tuple[str, ...] = ()
+    staged_node_count: int | None = None
+
+    @property
+    def committed(self) -> bool:
+        return self.disposition == "committed"
+
+    def to_dict(self) -> dict[str, object]:
+        return package_repair_result_document(
+            self,
+            operation_id=self.operation_id,
+            inspection=self.staged_node_count is not None,
+        )
+
 
 T = TypeVar("T")
 

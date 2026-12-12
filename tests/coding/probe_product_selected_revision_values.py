@@ -20,9 +20,11 @@ import pytest
 
 from loushang.coding.composition import dependency_grants as grants
 from loushang.coding.package import builtin_wheel as wheels
-from loushang.coding.package import product_revisions as revisions
+from loushang.harness.package_product._selected_plugin_revisions import (
+    ProductSelectedRevisionHandle,
+)
 
-MODULES = (wheels, revisions, grants)
+MODULES = (wheels, grants)
 CASES = (
     "reflection",
     "artifact-base",
@@ -213,7 +215,7 @@ def _handle(root_relative="pkg"):
         manifest=SimpleNamespace(root_relative_path=PurePosixPath(root_relative)),
         verified_manifest=verified,
     )
-    handle = revisions._ProductSelectedRevisionHandle(witness, selected)
+    handle = ProductSelectedRevisionHandle(witness, selected)
     return witness, handle
 
 
@@ -314,7 +316,10 @@ def _member_case(case):
 
         try:
             with patch.object(Path, "read_bytes", read):
-                body = wheels._read_member(root, relative)
+                body = wheels._product_source_files.read_installed_member(
+                    root, relative,
+                    maximum_bytes=wheels._PRODUCT_WHEEL_RECIPE.maximum_member_bytes,
+                )
             return {"bytes": body, "nlink": path.lstat().st_nlink}
         except BaseException as error:
             serialized = json.dumps(_exception(error), default=str)
@@ -393,4 +398,24 @@ _EXPECTED = json.loads(
 
 @pytest.mark.parametrize("case", CASES)
 def test_original_product_revision_values(case):
-    assert observe(case) == _EXPECTED["observations"][case]
+    expected = _EXPECTED["observations"][case]
+    if case == "reflection":
+        # Retired test adapters. The legacy value fixture remains frozen.
+        result = dict(expected["result"])
+        result.pop("loushang.coding.package_product_revisions")
+        key = "loushang.coding.package_builtin_wheel"
+        retired = {
+            "coding_base_product_local_wheel_policy",
+            "coding_builtin_product_local_wheel_policy",
+            "inspect_posix_coding_base_product_wheel",
+            "inspect_posix_coding_capability_product_wheels",
+            "inspect_windows_coding_base_product_wheel",
+            "inspect_windows_coding_capability_product_wheels",
+            "prepare_posix_coding_base_product_wheel",
+            "prepare_posix_coding_capability_product_wheels",
+            "prepare_windows_coding_base_product_wheel",
+            "prepare_windows_coding_capability_product_wheels",
+        }
+        result[key] = {name: value for name, value in result[key].items() if name not in retired}
+        expected = {"result": result}
+    assert observe(case) == expected

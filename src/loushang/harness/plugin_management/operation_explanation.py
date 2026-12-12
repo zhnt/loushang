@@ -6,6 +6,7 @@ selection, or Session consumption. Those owners need their own evidence.
 
 from __future__ import annotations
 
+import shlex
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -304,12 +305,13 @@ class PluginOperationExplanationProjector:
         if not isinstance(correlation_id, str) or not correlation_id:
             raise ValueError("Plugin operation correlation id is required")
         package = self._package.explain_operation(operation_id)
-        management_operation_id = (
-            package_product_command_identity(operation_id, package.request_fingerprint)[
-                0
-            ]
+        expected_command = (
+            package_product_command_identity(operation_id, package.request_fingerprint)
             if package.request_fingerprint is not None
-            else operation_id
+            else None
+        )
+        management_operation_id = (
+            operation_id if expected_command is None else expected_command[0]
         )
         result = self._management.operation(
             management_operation_id, correlation_id=correlation_id
@@ -370,13 +372,6 @@ class PluginOperationExplanationProjector:
             handoff_evidence = "absent"
         else:
             desired = receipt.request.desired_request
-            expected_command = (
-                package_product_command_identity(
-                    operation_id, package.request_fingerprint
-                )
-                if package.request_fingerprint is not None
-                else None
-            )
             if (
                 desired.operation_id != operation_id
                 or desired.request_fingerprint != package.request_fingerprint
@@ -479,6 +474,79 @@ def _management_command_matches_handoff(
             and revision.package_content_digest == desired.root_ref.artifact_digest
         )
     return False
+
+
+def is_repair_operation_id(operation_id: str) -> bool:
+    return bool(operation_id) and operation_id.isascii() and operation_id.isprintable()
+
+
+def render_desired_operation_repair(
+    actor_id: str,
+    operation_id: str,
+    *,
+    cli_actor: str,
+    tui_actor: str,
+    cli_command: str,
+    tui_command: str,
+) -> str | None:
+    if not is_repair_operation_id(operation_id):
+        return None
+    if actor_id == cli_actor:
+        return cli_command + " " + shlex.quote(operation_id)
+    if actor_id == tui_actor and " " not in operation_id:
+        return tui_command + " " + operation_id
+    return None
+
+
+def resolve_plugin_operation_repair_command(
+    document: dict[str, object],
+    *,
+    desired_command: Callable[[str, str], str | None],
+    package_actor_id: str,
+    handoff_command: Callable[[str], str],
+    invalid_identity: str,
+) -> str | None:
+    """Offer an operator command only when the original owner evidence permits it."""
+    operation_id = document.get("operationId")
+    kind = document.get("operationKind")
+    actor_id = document.get("managementActorId")
+    if (
+        not isinstance(operation_id, str)
+        or not is_repair_operation_id(operation_id)
+        or kind not in {"a1_desired", "a2_package", "unknown"}
+        or (actor_id is not None and not isinstance(actor_id, str))
+    ):
+        raise ValueError(invalid_identity)
+    package = document.get("package")
+    if (
+        kind == "a1_desired"
+        and actor_id is not None
+        and document.get("managementStatus") == "observed"
+        and document.get("managementDisposition") is None
+        and document.get("managementProgressCode")
+        in {"command_accepted", "desired_state_committing"}
+    ):
+        return desired_command(actor_id, operation_id)
+    if (
+        kind == "a2_package"
+        and actor_id == package_actor_id
+        and document.get("joinStatus") == "same_identity"
+        and document.get("handoffEvidence") == "incomplete"
+        and document.get("desiredCommitEvidence")
+        in {"owner_receipt", "verified_transition"}
+        and isinstance(package, dict)
+        and package.get("disposition") == "committed"
+    ):
+        return handoff_command(operation_id)
+    return None
+
+
+def project_plugin_operation_guidance(
+    document: dict[str, object],
+    *,
+    repair_command: Callable[[dict[str, object]], str | None],
+) -> dict[str, object]:
+    return {**document, "repairCommand": repair_command(document)}
 
 
 def project_plugin_operation_explanation(

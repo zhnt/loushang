@@ -9,6 +9,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from loushang.coding.resume.history import read_coding_resume_snapshot
 
 from loushang.agent import synthetic_model_transport
 from loushang.ai.api_registry import get_default_api_registry
@@ -28,6 +29,7 @@ from loushang.apphost import (
     SessionCreateIntentV1,
     SessionCreateRequestV1,
 )
+from loushang.apphost.integrations.session_control import CodingHostedSessionV1
 from loushang.appserver.protocol import (
     AppServiceError,
     InteractionOutcomeV1,
@@ -42,12 +44,13 @@ from loushang.coding.hosted.catalog import (
     CodingHostedSessionCatalogV1,
 )
 from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
-from loushang.coding.hosted.service_adapter import CodingHostedSessionV1
 from loushang.coding.hosted.session import (
     CodingHostedHistoryBindingV1,
     CodingRealHostedSessionFactoryV1,
 )
-from loushang.coding.resume.history import read_coding_resume_snapshot
+from loushang.coding.package.product_runtime import (
+    CodingFencedProductApplicationSelection,
+)
 from loushang.coding.session.agent_session import AgentSession
 from loushang.harness.approval import ApprovalRequest
 from loushang.harness.config.agent import SettingsManager
@@ -542,9 +545,10 @@ def test_hosted_history_candidate_transfers_through_original_factory_without_run
 
 
 def test_hosted_resume_lookup_uses_the_existing_canonical_binding(tmp_path: Path) -> None:
+    from loushang.coding.resume.input_lookup import CodingResumeInputLookupQueryV1
+
     from loushang.appservice.resume_ports import ResumeInputLookupQueryV1
     from loushang.coding.hosted.catalog import CodingHostedCatalogError
-    from loushang.coding.resume.input_lookup import CodingResumeInputLookupQueryV1
 
     async def scenario():
         binding = await _binding(tmp_path)
@@ -571,12 +575,14 @@ def test_hosted_resume_lookup_uses_the_existing_canonical_binding(tmp_path: Path
 def test_G14_PRODUCT_real_agent_session_streams_and_persists_messages(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, record_property,
 ) -> None:
-    import loushang.coding.composition.package_catalog as package_catalog_module
+    import loushang.coding.composition.product_capability_plugins as product_capability_plugins
     import loushang.coding.hosted.session as hosted_module
-    import loushang.coding.package.product_runtime as product_runtime_module
     import loushang.harness.package_product._plugin_bootstrap as plugin_bootstrap_module
     from loushang.harness.capabilities.component_runtime import (
         CapabilityOwnerComponentBinder,
+    )
+    from loushang.harness.resource_catalog.product_inputs import (
+        InitialResourceCatalogProductAdapter,
     )
     from loushang.harness.resource_catalog.session_bootstrap import (
         InitialSessionResourceCatalogBootstrap,
@@ -616,19 +622,19 @@ def test_G14_PRODUCT_real_agent_session_streams_and_persists_messages(
         return wrapper
 
     monkeypatch.setattr(
-        CodingRealHostedSessionFactoryV1,
-        "_default_product_factory_for_session",
+        CodingFencedProductApplicationSelection,
+        "factory_for_session",
         timed_sync(
             "product-owner-selection",
-            CodingRealHostedSessionFactoryV1._default_product_factory_for_session,
+            CodingFencedProductApplicationSelection.factory_for_session,
         ),
     )
     monkeypatch.setattr(
-        product_runtime_module,
-        "_bootstrap_coding_product_for_session",
+        plugin_bootstrap_module.FreshProductBootstrap,
+        "prepare_session_workspace",
         timed_sync(
             "product-bootstrap",
-            product_runtime_module._bootstrap_coding_product_for_session,
+            plugin_bootstrap_module.FreshProductBootstrap.prepare_session_workspace,
         ),
     )
     monkeypatch.setattr(
@@ -645,19 +651,19 @@ def test_G14_PRODUCT_real_agent_session_streams_and_persists_messages(
         timed_sync("agent-session-construction", hosted_module.create_agent_session),
     )
     monkeypatch.setattr(
-        package_catalog_module,
-        "prepare_coding_catalog_projection",
+        InitialResourceCatalogProductAdapter,
+        "prepare_bootstrap_projection",
         timed_sync(
             "product-catalog-projection",
-            package_catalog_module.prepare_coding_catalog_projection,
+            InitialResourceCatalogProductAdapter.prepare_bootstrap_projection,
         ),
     )
     monkeypatch.setattr(
-        package_catalog_module,
-        "prepare_coding_builtin_product_composition",
+        product_capability_plugins,
+        "prepare_coding_fenced_capabilities",
         timed_sync(
             "product-catalog-composition",
-            package_catalog_module.prepare_coding_builtin_product_composition,
+            product_capability_plugins.prepare_coding_fenced_capabilities,
         ),
     )
     monkeypatch.setattr(
@@ -747,7 +753,7 @@ def test_windows_hosted_ordinary_session_enters_fresh_b_product(
 ) -> None:
     import loushang.coding.composition.bootstrap as coding_bootstrap
     import loushang.coding.package.product_runtime as product_runtime
-    from loushang.coding.plugin_manager.lifecycle import (
+    from loushang.harness.package_product._coding_package_layout import (
         resolve_ephemeral_coding_plugin_lifecycle_state_layout,
     )
 
@@ -772,7 +778,7 @@ def test_windows_hosted_ordinary_session_enters_fresh_b_product(
     monkeypatch.setattr(
         coding_bootstrap, "prepare_managed_coding_base_plugin_assembly", reject_legacy
     )
-    monkeypatch.setattr(coding_bootstrap, "_default_package_materializer", reject_legacy)
+    monkeypatch.setattr("loushang.harness.session.bootstrap_construction.resolve_session_package_install_root", reject_legacy)
 
     async def scenario() -> None:
         candidate, claimed, identity, factory = await _construction(tmp_path)
@@ -796,10 +802,184 @@ def test_windows_hosted_ordinary_session_enters_fresh_b_product(
     asyncio.run(scenario())
 
 
+def test_hosted_close_fences_candidates_before_retrying_selection_cleanup(monkeypatch):
+    from loushang.apphost.integrations import _canonical_transcript_catalog
+    from loushang.coding.hosted.catalog import CodingHostedCatalogError
+    from loushang.coding.package.product_runtime import (
+        CodingFencedProductApplicationSelection,
+    )
+
+    attempts = []
+    close_selection = CodingFencedProductApplicationSelection.close
+
+    def close(selection):
+        attempts.append(selection)
+        if len(attempts) == 1:
+            raise RuntimeError("temporarily unable to close the Product selection")
+        close_selection(selection)
+
+    def require_candidate(*args, **kwargs):
+        pytest.fail("A fenced factory reached candidate admission")
+
+    monkeypatch.setattr(CodingFencedProductApplicationSelection, "close", close)
+    monkeypatch.setattr(_canonical_transcript_catalog, "require_hosted_construction_candidate", require_candidate)
+    factory = CodingRealHostedSessionFactoryV1(
+        services_factory=lambda _: pytest.fail("A fenced factory opened services"),
+    )
+
+    async def scenario():
+        with pytest.raises(RuntimeError, match="temporarily unable"):
+            await factory.close()
+        with pytest.raises(CodingHostedCatalogError):
+            await factory.create_session(
+                binding_key=SessionBindingKeyV1("coding", "continuity", "session"),
+                opaque_session_binding=object(),
+            )
+        await factory.close()
+        await factory.close()
+        assert len(attempts) == 2 and attempts[0] is attempts[1]
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("stage", ("workspace", "publication"))
+def test_hosted_factory_close_fences_unpublished_writable_candidate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stage: str,
+) -> None:
+    from types import SimpleNamespace
+
+    from loushang.apphost.integrations import _canonical_transcript_catalog as canonical
+    from loushang.coding.hosted.catalog import CodingHostedCatalogError
+
+    async def scenario() -> None:
+        candidate, claimed, identity, factory = await _construction(tmp_path)
+        opening = asyncio.Event()
+        continue_opening = asyncio.Event()
+        if stage == "workspace":
+            target = canonical
+            name = "prepare_hosted_workspace_opening"
+            factory = CodingRealHostedSessionFactoryV1(
+                services_factory=lambda _: pytest.fail("Closed factory opened services"),
+            )
+        else:
+            target = type(claimed.opaque_binding)
+            name = "prepare_session_publication"
+            selection = factory.runtime_selection
+            monkeypatch.setattr(type(selection), "factory_for_session", lambda *a, **kw: None)
+
+            def build(**opened):
+                return SimpleNamespace(
+                    agent=SimpleNamespace(model=None),
+                    dispose=opened["session_manager"].dispose_runtime_profile,
+                )
+
+            monkeypatch.setattr(factory, "_build_writable", build)
+        original = getattr(target, name)
+
+        async def wait_for_shutdown(*args, **kwargs):
+            result = await original(*args, **kwargs)
+            opening.set()
+            await continue_opening.wait()
+            return result
+
+        monkeypatch.setattr(target, name, wait_for_shutdown)
+        pending = asyncio.create_task(factory.create_session(
+            binding_key=SessionBindingKeyV1(
+                identity.product_id, identity.continuity_id, identity.session_id,
+            ),
+            opaque_session_binding=claimed.opaque_binding,
+        ))
+        ready = asyncio.create_task(opening.wait())
+        try:
+            await asyncio.wait((ready, pending), return_when=asyncio.FIRST_COMPLETED)
+            if pending.done():
+                await pending
+                pytest.fail("Candidate published before reaching the guarded stage")
+            await factory.close()
+            continue_opening.set()
+            with pytest.raises(CodingHostedCatalogError):
+                await pending
+            if stage == "publication":
+                with pytest.raises(CodingHostedCatalogError):
+                    claimed.opaque_binding.manager_for_construction()
+        finally:
+            continue_opening.set()
+            ready.cancel()
+            await asyncio.gather(pending, ready, return_exceptions=True)
+            await claimed.close()
+            await candidate.close()
+
+    asyncio.run(asyncio.wait_for(scenario(), 20))
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux owned transcript Writer")
+def test_hosted_factory_close_retires_unpublished_resume_binding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from loushang.coding.hosted.catalog import (
+        CodingHostedCatalogError,
+        _NativeResumeCatalog,
+    )
+
+    from .test_hosted_catalog import _intent, _scope
+
+    async def scenario() -> None:
+        scope = _scope(tmp_path)
+        scope.session_dir.mkdir(mode=0o700)
+        catalog = _NativeResumeCatalog((scope,), owned_transcripts=True)
+        created = await catalog.create_candidate(_intent(scope))
+        await created.close()
+        rows = await catalog.list_identities((scope.discovery_scope,), limit=1)
+        candidate = await catalog.open_candidate(rows[0].reference)
+        claimed = await candidate.claim()
+        identity = claimed.opaque_binding.record.identity
+        planning = asyncio.Event()
+        continue_planning = asyncio.Event()
+        closed = []
+
+        def build_resume(source, _workspace, _open_services):
+            class Binding:
+                async def start_background_planning(self) -> None:
+                    planning.set()
+                    await continue_planning.wait()
+
+                async def close(self) -> None:
+                    await source.close()
+                    closed.append(source)
+            return Binding()
+
+        factory = CodingRealHostedSessionFactoryV1(
+            services_factory=lambda _: pytest.fail("Test binding opened services"),
+        )
+        monkeypatch.setattr(factory, "_bind_resume", build_resume)
+        pending = asyncio.create_task(factory.create_session(
+            binding_key=SessionBindingKeyV1(
+                identity.product_id, identity.continuity_id, identity.session_id,
+            ),
+            opaque_session_binding=claimed.opaque_binding,
+        ))
+        try:
+            await planning.wait()
+            await factory.close()
+            continue_planning.set()
+            with pytest.raises(CodingHostedCatalogError):
+                await pending
+            [source] = closed
+            with pytest.raises(CodingHostedCatalogError):
+                source.require_current_source()
+        finally:
+            continue_planning.set()
+            await asyncio.gather(pending, return_exceptions=True)
+            await claimed.close()
+            await candidate.close()
+            await catalog.close()
+
+    asyncio.run(asyncio.wait_for(scenario(), 20))
+
+
 def test_hosted_product_runtime_requires_a_session_factory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import loushang.coding.composition.bootstrap as coding_bootstrap
 
     async def scenario() -> None:
         candidate, claimed, identity, _ = await _construction(tmp_path)
@@ -813,7 +993,7 @@ def test_hosted_product_runtime_requires_a_session_factory(
             raise AssertionError("Hosted Product selection reached legacy startup")
 
         monkeypatch.setattr(
-            coding_bootstrap, "_default_package_materializer", reject_legacy
+            "loushang.harness.session.bootstrap_construction.resolve_session_package_install_root", reject_legacy
         )
         factory = CodingRealHostedSessionFactoryV1(
             services_factory=lambda cwd: create_services(
@@ -846,10 +1026,10 @@ def test_hosted_product_runtime_requires_a_session_factory(
 def test_hosted_fenced_default_refuses_invalid_product_without_legacy_fallback(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import loushang.coding.composition.bootstrap as coding_bootstrap
-    import loushang.coding.package.product_runtime as product_runtime
     from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-    from loushang.coding.plugin_manager.lifecycle import (
+
+    import loushang.coding.package.product_runtime as product_runtime
+    from loushang.harness.package_product._coding_package_layout import (
         resolve_coding_plugin_lifecycle_state_layout,
     )
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
@@ -907,7 +1087,7 @@ def test_hosted_fenced_default_refuses_invalid_product_without_legacy_fallback(
         product_runtime, "open_coding_fenced_product_application_owner", refuse_product
     )
     monkeypatch.setattr(
-        coding_bootstrap, "_default_package_materializer", reject_legacy
+        "loushang.harness.session.bootstrap_construction.resolve_session_package_install_root", reject_legacy
     )
 
     async def scenario() -> None:
@@ -931,7 +1111,8 @@ def test_hosted_default_preserves_effective_old_settings_without_product_cutover
     tmp_path: Path,
 ) -> None:
     from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-    from loushang.coding.plugin_manager.lifecycle import (
+
+    from loushang.harness.package_product._coding_package_layout import (
         resolve_coding_plugin_lifecycle_state_layout,
     )
 
@@ -998,7 +1179,7 @@ def test_hosted_product_runtime_missing_selection_cannot_fall_back(
         raise AssertionError("Hosted Product startup reached legacy Plugin path")
 
     monkeypatch.setattr(
-        coding_bootstrap, "_default_package_materializer", reject_legacy
+        "loushang.harness.session.bootstrap_construction.resolve_session_package_install_root", reject_legacy
     )
     monkeypatch.setattr(
         coding_bootstrap, "prepare_managed_coding_base_plugin_assembly", reject_legacy
@@ -1039,9 +1220,8 @@ def test_G14_OWNERSHIP_failed_session_construction_retains_cleanup_for_retry(
     monkeypatch: pytest.MonkeyPatch,
     record_property,
 ) -> None:
-    import loushang.coding.composition.package_catalog as package_catalog_module
+    import loushang.coding.composition.product_capability_plugins as product_capability_plugins
     import loushang.coding.hosted.session as module
-    import loushang.coding.package.product_runtime as product_runtime_module
     import loushang.harness.package_product._plugin_bootstrap as plugin_bootstrap_module
 
     began = time.perf_counter()
@@ -1068,19 +1248,19 @@ def test_G14_OWNERSHIP_failed_session_construction_retains_cleanup_for_retry(
         return wrapper
 
     monkeypatch.setattr(
-        CodingRealHostedSessionFactoryV1,
-        "_default_product_factory_for_session",
+        CodingFencedProductApplicationSelection,
+        "factory_for_session",
         timed_sync(
             "product-owner-selection",
-            CodingRealHostedSessionFactoryV1._default_product_factory_for_session,
+            CodingFencedProductApplicationSelection.factory_for_session,
         ),
     )
     monkeypatch.setattr(
-        product_runtime_module,
-        "_bootstrap_coding_product_for_session",
+        plugin_bootstrap_module.FreshProductBootstrap,
+        "prepare_session_workspace",
         timed_sync(
             "product-bootstrap",
-            product_runtime_module._bootstrap_coding_product_for_session,
+            plugin_bootstrap_module.FreshProductBootstrap.prepare_session_workspace,
         ),
     )
     monkeypatch.setattr(
@@ -1097,13 +1277,18 @@ def test_G14_OWNERSHIP_failed_session_construction_retains_cleanup_for_retry(
         timed_sync("agent-session-construction", module.create_agent_session),
     )
     monkeypatch.setattr(
-        package_catalog_module,
-        "prepare_coding_builtin_product_composition",
+        product_capability_plugins,
+        "prepare_coding_fenced_capabilities",
         timed_sync(
             "product-catalog-composition",
-            package_catalog_module.prepare_coding_builtin_product_composition,
+            product_capability_plugins.prepare_coding_fenced_capabilities,
         ),
     )
+
+    def reject_binding(*args, **kwargs):
+        raise RuntimeError("binding construction failed")
+
+    monkeypatch.setattr(CodingRealHostedSessionFactoryV1, "_project_writable", staticmethod(reject_binding))
 
     async def scenario() -> None:
         candidate, claimed, identity, factory = await _construction(tmp_path)
@@ -1120,11 +1305,7 @@ def test_G14_OWNERSHIP_failed_session_construction_retains_cleanup_for_retry(
             await original_dispose(session)
             phase("dispose-done")
 
-        def reject_binding(*args):
-            raise RuntimeError("binding construction failed")
-
         monkeypatch.setattr(AgentSession, "dispose", failing_dispose)
-        monkeypatch.setattr(module, "CodingRealHostedSessionV1", reject_binding)
         with pytest.raises(RuntimeError, match="temporary cleanup failure"):
             await factory.create_session(
                 binding_key=SessionBindingKeyV1(

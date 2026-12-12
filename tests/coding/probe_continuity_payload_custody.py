@@ -20,11 +20,13 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from loushang.coding.session import continuity as product
 from loushang.harness.continuity import (
     CONTINUITY_BUNDLE_MEDIA_TYPE,
     CONTINUITY_JSONL_MEDIA_TYPE,
     ContinuityActivationPayload,
+)
+from loushang.harness.session._coding_continuity_lifetime import (
+    _CONTINUITY_PAYLOAD_STAGING,
 )
 
 OBSERVATIONS = json.loads(
@@ -378,11 +380,11 @@ def observe(case, base, patch):
     async def asynchronous():
         nonlocal phase, info
         if case in {"async-remove-cancel", "async-remove-error"}:
-            staged = product._write_private_continuity_payload(root, payload)
+            staged = _CONTINUITY_PAYLOAD_STAGING.write(root, payload)
             info = stage_info(staged)
             phase = "remove"
             task = asyncio.create_task(
-                product._remove_private_continuity_payload_atomic(staged)
+                _CONTINUITY_PAYLOAD_STAGING.remove_atomic(staged)
             )
         else:
             if case == "async-done-error":
@@ -402,7 +404,7 @@ def observe(case, base, patch):
 
                 patch.setattr(asyncio, "shield", cancel_on_completion)
             task = asyncio.create_task(
-                product._write_private_continuity_payload_atomic(root, payload)
+                _CONTINUITY_PAYLOAD_STAGING.write_atomic(root, payload)
             )
         if case in {
             "async-cancel-success",
@@ -422,14 +424,14 @@ def observe(case, base, patch):
         if case == "async-success":
             info = stage_info(staged)
             phase = "remove"
-            await product._remove_private_continuity_payload_atomic(staged)
+            await _CONTINUITY_PAYLOAD_STAGING.remove_atomic(staged)
 
     try:
         try:
             if case.startswith("async-"):
                 asyncio.run(asynchronous())
             else:
-                staged = product._write_private_continuity_payload(root, payload)
+                staged = _CONTINUITY_PAYLOAD_STAGING.write(root, payload)
                 info = stage_info(staged)
                 phase = "remove"
                 if case == "remove-missing":
@@ -444,7 +446,7 @@ def observe(case, base, patch):
                     root.rename(base / "moved")
                     root.mkdir(mode=0o700)
                     (root / name).write_bytes(b"unowned new root")
-                product._remove_private_continuity_payload(staged)
+                _CONTINUITY_PAYLOAD_STAGING.remove(staged)
             error = None
         except BaseException as exc:
             error = error_graph(exc, normalize)

@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from loushang.apphost.integrations._managed_mux_command import _ManagedMuxStopBatch
 from loushang.apphost.managed import stopper as stop_module
 from loushang.apphost.managed._files import ManagedStorageError
 from loushang.apphost.managed.contracts import (
@@ -19,7 +20,6 @@ from loushang.apphost.managed.discovery import (
     ManagedServiceObservationV1,
 )
 from loushang.coding.cli import lmux
-from loushang.coding.cli import lmux_stop_all as module
 
 from .test_lmux_command import managed_cli as managed_cli
 from .test_lmux_command import mux_workspace as mux_workspace
@@ -75,7 +75,7 @@ def batch(namespace, monkeypatch):
 
     monkeypatch.setattr(stop_module, "ManagedServiceJournalV1", Journal)
     monkeypatch.setattr(stop_module, "ManagedServiceStopOperationV1", Stopper)
-    owner = module.StopAll(SimpleNamespace(registry=object()), namespace,
+    owner = _ManagedMuxStopBatch(SimpleNamespace(registry=object()), namespace,
         ManagedDiscoverySnapshotV1(tuple(observations), ()), deadline=monotonic() + 30, emit=results.append)
     return owner, behavior, events, results
 
@@ -341,8 +341,8 @@ def test_confirmation_rejects_successor_without_native_or_stop_effect(namespace,
 
 @pytest.mark.parametrize("answer", ["\n", "no\n", "yes", "yesxxxxx\n"])
 def test_batch_cancel_has_no_stop_owner(namespace, monkeypatch, answer):
+    from loushang.apphost.integrations import _managed_mux_command
     from loushang.apphost.managed.namespace_admission import ManagedNamespaceAdmissionV1
-    from loushang.coding.cli import lmux_command
 
     admission = ManagedNamespaceAdmissionV1(namespace.namespace, runtime_root=str(namespace.platform.runtime),
                                             create_if_missing=True)
@@ -354,5 +354,5 @@ def test_batch_cancel_has_no_stop_owner(namespace, monkeypatch, answer):
     monkeypatch.setattr(stdin, "isatty", lambda: True)
     monkeypatch.setattr(sys, "stdin", stdin)
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
-    monkeypatch.setattr(lmux_command, "StopAll", lambda *a, **kw: pytest.fail("cancel allocated batch"))
+    monkeypatch.setattr(_managed_mux_command, "_ManagedMuxStopBatch", lambda *a, **kw: pytest.fail("cancel allocated batch"))
     assert lmux.main(["stop", "--all"]) == 0

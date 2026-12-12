@@ -3,14 +3,20 @@
 from __future__ import annotations
 
 import inspect
-import sys
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from loushang.coding.adapters._goal_repository import RepositoryProfile
-from loushang.coding.adapters._goal_repository_hosted_task import HostedRepositoryTask
-from loushang.coding.hosted._goal_config import CodingHostedGoalV1, _finite_positive
+from loushang.apphost.integrations._foreground_launch import (
+    admit_foreground_repository_task,
+    validate_foreground_goal_deadline,
+)
+from loushang.coding.adapters._goal_repository import (
+    RepositoryDomain,
+    RepositoryProfile,
+)
+from loushang.coding.adapters._goal_repository_task import HostedRepositoryTask
+from loushang.coding.hosted._goal_config import CodingHostedGoalV1
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,13 +36,9 @@ class CodingHostedRepositoryGoalV1(CodingHostedGoalV1):
     closeout_reserve_seconds: float = 0.0
 
     def _validate_deadline(self) -> None:
-        reserve = self.closeout_reserve_seconds
-        if (
-            not _finite_positive(self.deadline_seconds)
-            or type(reserve) not in (int, float)
-            or not 0 <= reserve < self.deadline_seconds
-        ):
-            raise ValueError("invalid repository Goal deadline or closeout reserve")
+        validate_foreground_goal_deadline(
+            self.deadline_seconds, closeout_reserve=self.closeout_reserve_seconds,
+        )
 
     def __post_init__(self):
         super(CodingHostedRepositoryGoalV1, self).__post_init__()
@@ -51,64 +53,12 @@ class CodingHostedRepositoryGoalV1(CodingHostedGoalV1):
 
     def prepare(self, launch):
         self.validate_roots(launch)
-        task = HostedRepositoryTask(self.manifest, self.expected_sha256)
-        config = task.config
-        temporary = Path(config["temporary_root"]).resolve()
-        roots = (
-            self.workspace,
-            self.data_root,
-            launch.application_root,
-            task.path.parent,
-            temporary,
-            *(s.session_dir for s in launch.scopes),
-        )
-        if task.root != self.workspace or any(
-            a.is_relative_to(b) or b.is_relative_to(a)
-            for i, a in enumerate(roots)
-            for b in roots[i + 1 :]
-        ):
-            raise ValueError("repository task and storage roots must not overlap")
-        if Path(config["python"]).resolve() != Path(sys.executable).resolve():
-            raise ValueError("task interpreter must be the trusted host interpreter")
-        if not temporary.is_dir():
-            raise ValueError("dedicated check temporary root required")
-        # Compile the protected Method using the original domain compiler.
-        import json
-        from types import SimpleNamespace
+        return self._prepare_for_admitted_launch(launch)
 
-        from loushang.method.runtime import (
-            MethodDomainProfile,
-            MethodDomainRequest,
-            MethodDomainRuntime,
-            MethodPolicy,
+    def _prepare_for_admitted_launch(self, launch):
+        task = admit_foreground_repository_task(
+            launch, workspace=self.workspace, data_root=self.data_root,
+            open_task=lambda: HostedRepositoryTask(self.manifest, self.expected_sha256),
+            prepare_repair_turn=RepositoryDomain.prepare_repair_turn,
         )
-        from loushang.method.types import MethodDescriptor
-
-        descriptor = MethodDescriptor(
-            **json.loads((task.path.parent / "method.json").read_bytes())
-        )
-        turns = MethodDomainRuntime(
-            profile=MethodDomainProfile(domain="coding"),
-            method_loader=SimpleNamespace(discover_methods=lambda cwd: [descriptor]),
-        ).prepare_turns(
-            MethodDomainRequest(
-                "Validate protected Method",
-                task.root,
-                method_policy=MethodPolicy.explicit(descriptor.id),
-            )
-        )
-        from loushang.harnesswork.integrations.session import (
-            project_prepared_session_work_turns,
-        )
-
-        prepared = project_prepared_session_work_turns(
-            turns, images=None, follow_up_messages=()
-        )
-        if (
-            len(prepared) != 1
-            or prepared[0].step_id != "repair"
-            or prepared[0].planned_constraint
-            or prepared[0].audit_policy
-        ):
-            raise ValueError("hosted repository requires the single repair Method")
         return RepositoryProfile(task)

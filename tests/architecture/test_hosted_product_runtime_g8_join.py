@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import ast
 import json
+from dataclasses import fields
 from pathlib import Path
 
 G8 = Path("docs/internals/architecture/apphost/product-worker-join-g8.md")
 APPHOST_SCOPE = Path("docs/internals/architecture/apphost/README.md")
 PLAN = Path("docs/internals/architecture/drafts/hosted-product-runtime-v1-plan.md")
 APPHOST = Path("src/loushang/apphost")
-CODING_JOIN = Path('src/loushang/coding/hosted/product.py')
+CODING_JOIN = Path('src/loushang/apphost/integrations/_coding_explicit_product.py')
 EVIDENCE = Path(
     "docs/internals/architecture/apphost/hosted-product-g8-evidence-manifest.json"
 )
@@ -142,7 +143,10 @@ def test_g8_concrete_join_preserves_dependency_and_activation_boundaries() -> No
         for name in imports
     )
     assert not any(
-        name.startswith("loushang.apphost.")
+        name.startswith("loushang.apphost.") and name not in {
+            "loushang.apphost._ownership",
+            "loushang.apphost.integrations.session_product",
+        }
         for name in imports
     )
     for path in APPHOST.rglob("*.py"):
@@ -160,17 +164,16 @@ def test_g8_concrete_join_preserves_dependency_and_activation_boundaries() -> No
 
 def test_g8_join_adopts_before_inspection_and_recovers_before_effect() -> None:
     source = _read(CODING_JOIN)
-    assert source.index("owner = _WorkerAttemptOwner(raw)") < source.index(
-        "receipt = owner.receipt()"
+    lifecycle = _read(Path("src/loushang/harness/worker/_product_attempt_lifecycle.py"))
+    assert lifecycle.index("owners.adopt(self)") < lifecycle.index(
+        'receipt = read_receipt("product")'
     )
-    assert source.index("await owner.recover()") < source.index(
-        "status = await owner.start("
-    )
+    assert lifecycle.index("await recover()") < lifecycle.index("await start(")
     custody = _read(Path("src/loushang/harness/runtime/_owned_tasks.py"))
     assert "self._active: set[_ProductOwnerT]" in custody
     assert "self._debt: set[_ProductOwnerT]" in custody
-    assert "_UnpublishedProductOwners[_WorkerAttemptOwner]" in source
-    assert "await self.settle_pending_cleanup()" in source
+    assert "_UnpublishedProductOwners[_BoundProductWorkerAttempt[_StatusT]]" in lifecycle
+    assert "await self.settle_pending_cleanup()" in lifecycle
     assert "product_factory: CodingAppHostProductFactoryV1" in source
     assert "attempt_factory: CodingAppHostWorkerAttemptFactoryV1" not in source[
         source.index("def coding_apphost_product_registration(") :
@@ -178,20 +181,10 @@ def test_g8_join_adopts_before_inspection_and_recovers_before_effect() -> None:
 
 
 def test_g8_profile_projection_is_frozen_pathless_and_noncontrolling() -> None:
-    module = ast.parse(_read(CODING_JOIN), filename=str(CODING_JOIN))
-    projection = next(
-        node
-        for node in module.body
-        if isinstance(node, ast.ClassDef)
-        and node.name == "CodingAppHostProductBindingV1"
-    )
-    fields = {
-        node.target.id
-        for node in projection.body
-        if isinstance(node, ast.AnnAssign)
-        and isinstance(node.target, ast.Name)
-    }
-    assert fields == {
+    from loushang.coding.hosted.product import CodingAppHostProductBindingV1
+
+    projected_fields = {field.name for field in fields(CodingAppHostProductBindingV1)}
+    assert projected_fields == {
         "binding_key",
         "receipt_fingerprint",
         "attempt_id",
@@ -203,7 +196,7 @@ def test_g8_profile_projection_is_frozen_pathless_and_noncontrolling() -> None:
         "status_code",
         "join_version",
     }
-    assert fields.isdisjoint(
+    assert projected_fields.isdisjoint(
         {
             "canary",
             "supervisor",

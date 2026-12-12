@@ -15,13 +15,13 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
-from typing import Any, BinaryIO, Literal, TypedDict, Unpack, cast
+from typing import Any, BinaryIO, Literal, Self, TypedDict, Unpack, cast
 from uuid import uuid4
 
 from loushang.harness.journal import journal_file_lock
 
 from .exec import ExecLaunchError, ExecRequest, ExecResult, ExecService
-from .git import GitPaths, find_git_paths, list_git_worktree_paths
+from .git import GitPaths, find_git_paths, iter_git_numstat, list_git_worktree_paths
 
 GitWorkspaceStatus = Literal[
     "allocating",
@@ -134,8 +134,43 @@ class _Artifact:
         )
 
 
+def require_git_workspace_directory(cwd: str | Path) -> Path:
+    """Canonicalize the working directory before inspecting Git state."""
+    directory = Path(cwd).expanduser().resolve()
+    if not directory.is_dir():
+        raise NotADirectoryError(errno.ENOTDIR, "Not a directory", str(directory))
+    return directory
+
+
+def default_git_workspace_state_root(product_id: str) -> Path:
+    """Resolve the durable workspace state independently of the current repository."""
+    configured = os.environ.get("XDG_STATE_HOME")
+    base = Path(configured).expanduser() if configured else Path.home() / ".local" / "state"
+    return (base / "loushang" / product_id / "git-workspaces").resolve()
+
+
 class GitWorkspaceManager:
     """Git-only mechanics with persistent records and no Product dependency."""
+
+    @classmethod
+    def for_workspace(
+        cls,
+        default_state_root: Callable[[], Path],
+        *,
+        cwd: str | Path,
+        exec_service: ExecService | None = None,
+        state_root: str | Path | None = None,
+        managed_root: str | Path | None = None,
+        uuid_factory: _UuidFactory | None = None,
+        timeout_seconds: float = 60.0,
+    ) -> Self:
+        """Open management using the same resolved roots for CLI and leases."""
+        root = Path(state_root).expanduser().resolve() if state_root is not None else default_state_root()
+        checkouts = Path(managed_root).expanduser().resolve() if managed_root is not None else root / "checkouts"
+        return cls(
+            cwd=cwd, state_root=root, managed_root=checkouts, exec_service=exec_service,
+            uuid_factory=uuid_factory, timeout_seconds=timeout_seconds,
+        )
 
     def __init__(
         self,
@@ -147,9 +182,7 @@ class GitWorkspaceManager:
         uuid_factory: _UuidFactory | None = None,
         timeout_seconds: float = 60.0,
     ) -> None:
-        resolved_cwd = Path(cwd).expanduser().resolve()
-        if not resolved_cwd.is_dir():
-            raise NotADirectoryError(20, "Not a directory", str(resolved_cwd))
+        resolved_cwd = require_git_workspace_directory(cwd)
         git_paths = find_git_paths(resolved_cwd)
         if git_paths is None:
             raise GitWorkspaceError(f"Git workspace requires a repository: {cwd}")
@@ -1143,13 +1176,10 @@ def _validate_touched_paths(
 
 def _parse_numstat_paths(output: str) -> tuple[str, ...]:
     paths: list[str] = []
-    for row in output.split("\0"):
-        if not row:
-            continue
-        fields = row.split("\t", 2)
-        if len(fields) != 3 or not fields[2]:
+    for row in iter_git_numstat(output):
+        if row is None or not row[2]:
             raise GitWorkspaceError("artifact patch path summary is invalid")
-        paths.append(fields[2])
+        paths.append(row[2])
     return tuple(paths)
 
 

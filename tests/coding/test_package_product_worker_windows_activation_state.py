@@ -8,33 +8,29 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from loushang.coding.package.product_worker_windows_activation_state_journal import (
+    CodingWindowsWorkerActivationStateJournal,
+)
 
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
     open_coding_fenced_product_application_owner,
 )
-from loushang.coding.package.product_worker_activation_state import (
-    open_coding_windows_product_worker_activation_state_store,
-)
-from loushang.coding.package.product_worker_windows_activation_state_journal import (
-    CodingWindowsWorkerActivationStateJournal,
-)
-from loushang.coding.package.product_worker_windows_gc_history import (
-    CodingWindowsWorkerGcHistoryAuthority,
-)
-from loushang.coding.package.product_worker_windows_pending_host import (
-    CodingWindowsWorkerPendingHostError,
-    _require_windows_host_c5_recovered,
-)
-from loushang.coding.package.product_worker_windows_recovery_inventory import (
-    inspect_coding_windows_product_worker_offline_recovery,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
-)
+from loushang.coding.package.product_worker_session_composition import _ORDINARY_WORKER
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_windows_worker_activation_state_journal import (
+    CodingWindowsWorkerActivationStateStore,
+    open_coding_windows_product_worker_activation_state_store,
+)
+from loushang.harness.package_product._coding_windows_worker_retirement import (
+    CodingWindowsWorkerGcHistoryAuthority,
+    inspect_coding_windows_product_worker_offline_recovery,
+)
 from loushang.harness.package_product.product_gc_executor import (
     PackageProductGcExecutionError,
 )
@@ -45,6 +41,9 @@ from loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine imp
     open_windows_regular_file_at,
     windows_flush_directory,
     windows_flush_file,
+)
+from loushang.harness.session._worker_provider import (
+    CodingWindowsWorkerPendingHostError,
 )
 from loushang.harness.worker.activation_state_journal import (
     WorkerActivationStateJournalError,
@@ -74,7 +73,7 @@ def test_windows_product_c5_state_reopens_and_refuses_complete_record_loss(
     )
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -96,7 +95,9 @@ def test_windows_product_c5_state_reopens_and_refuses_complete_record_loss(
             journal = CodingWindowsWorkerActivationStateJournal(product)
             assert journal.load() is None
             assert journal.load_with_presence_read_only() == (False, None)
-            _require_windows_host_c5_recovered(product)
+            CodingWindowsWorkerActivationStateStore.require_recovered(
+                product, failure=_ORDINARY_WORKER.windows.policy.recovery_required,
+            )
             assert journal.retained_attempts_read_only() == ()
             assert not any(
                 name.startswith("worker-activation-state")
@@ -117,7 +118,9 @@ def test_windows_product_c5_state_reopens_and_refuses_complete_record_loss(
                     journal._prepare_lock(root, acl)
             assert journal.load_with_presence_read_only() == (True, None)
             with pytest.raises(CodingWindowsWorkerPendingHostError) as existing_c5:
-                _require_windows_host_c5_recovered(product)
+                CodingWindowsWorkerActivationStateStore.require_recovered(
+                    product, failure=_ORDINARY_WORKER.windows.policy.recovery_required,
+                )
             assert existing_c5.value.code == (
                 "coding_worker_pending_c5_owner_requires_recovery"
             )

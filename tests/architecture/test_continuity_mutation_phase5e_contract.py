@@ -10,7 +10,7 @@ MUTATION = Path("src/loushang/harness/continuity/mutation.py")
 PLUGIN_PROVIDER = Path("src/loushang/harness/continuity/plugin_provider.py")
 PLUGIN_RUNTIME = Path("src/loushang/harness/continuity/plugin_runtime.py")
 PRODUCT_JOURNAL = Path("src/loushang/harness/plugin_management/continuity_mutation.py")
-CODING = Path('src/loushang/coding/session/continuity.py')
+CODING_BINDING = Path("src/loushang/harness/session/_coding_continuity_lifetime.py")
 
 
 def test_phase5e_contract_is_indexed_and_freezes_all_authority_layers() -> None:
@@ -42,7 +42,7 @@ def test_phase5e_dependency_direction_is_enforced_by_ast() -> None:
     provider_imports = _imports(PLUGIN_PROVIDER)
     runtime_imports = _imports(PLUGIN_RUNTIME)
     journal_imports = _imports(PRODUCT_JOURNAL)
-    coding_imports = _imports(CODING)
+    coding_imports = _imports(CODING_BINDING)
 
     assert not any(
         item.startswith("loushang.harness.plugin_management")
@@ -92,7 +92,7 @@ def test_phase5e_generation_gate_and_recovery_are_real_code_paths() -> None:
 
 
 def test_phase5e_coding_binding_is_explicit_and_activation_compatible() -> None:
-    coding = CODING.read_text(encoding="utf-8")
+    coding = CODING_BINDING.read_text(encoding="utf-8")
     binding_lifetime = PLUGIN_RUNTIME.with_name("_binding_lifetime.py").read_text(
         encoding="utf-8"
     )

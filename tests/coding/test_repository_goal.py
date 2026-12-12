@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -15,7 +16,6 @@ from loushang.ai.api_registry import get_default_api_registry
 from loushang.ai.json_codec import serialize_message
 from loushang.ai.model import Auth, Capabilities, Model
 from loushang.ai.prepared_request import PreparedModelRequest
-from loushang.coding.adapters import _goal_repository_driver as driver
 from loushang.coding.adapters._goal_repository import (
     inspect_repository_goal,
     open_repository_goal,
@@ -28,11 +28,61 @@ from loushang.coding.adapters._goal_repository_task import (
     inventory,
 )
 from loushang.harnesswork.goal import GoalError
+from loushang.harnesswork.integrations import _repository_verifier as driver
 
 
 @pytest.fixture
 def tmp_path(standalone_workspace: Path) -> Path:
     return standalone_workspace
+
+
+def test_repository_cold_read_retains_reader_when_close_fails(tmp_path, monkeypatch):
+    from loushang.coding.adapters._goal_repository import (
+        RepositoryProfile,
+        RepositorySourceCleanupError,
+    )
+    from loushang.harnesswork.integrations import planning
+
+    class Reader:
+        attempts = 0
+
+        def close(self):
+            self.attempts += 1
+            if self.attempts == 1:
+                raise close_error
+
+    reader = Reader()
+    close_error = OSError("close interrupted")
+    read_error = ValueError("read interrupted")
+    task = task_package(tmp_path)
+    profile = RepositoryProfile(task)
+    transcript = tmp_path / "retained.jsonl"
+    history = SimpleNamespace(header=SimpleNamespace(session_id="retained"))
+    state = SimpleNamespace()
+    basis = SimpleNamespace(header=SimpleNamespace(policy_id=profile.policy_id), goal=state)
+
+    def open_reader(session_file, session_id):
+        assert (session_file, session_id) == (transcript, "retained")
+        return reader
+
+    def assess_now(basis, facts):
+        assert policy.source_reader is reader
+        raise read_error
+
+    policy = SimpleNamespace(assess_now=assess_now)
+    monkeypatch.setattr(profile, "policy", lambda **kwargs: policy)
+    monkeypatch.setattr(planning, "open_goal_transcript_reader", open_reader)
+    monkeypatch.setattr(planning, "read_planning_transcript",
+                        lambda *args: SimpleNamespace(session_file=transcript))
+
+    with pytest.raises(RepositorySourceCleanupError) as caught:
+        profile.inspect(task.root, tmp_path, history, basis, None, None, None)
+    assert caught.value.owner is reader
+    assert caught.value.error is close_error
+    assert caught.value.__cause__ is close_error
+    assert close_error.__context__ is read_error
+    caught.value.owner.close()
+    assert reader.attempts == 2
 
 
 def task_package(tmp_path, *, initial="VALUE = 1\n"):
@@ -680,6 +730,23 @@ def test_task_protected_inputs_and_extra_file_are_rejected(tmp_path):
         task.snapshot()
 
 
+def test_task_admission_uses_the_digest_checked_manifest(tmp_path, monkeypatch):
+    task = task_package(tmp_path)
+    changed = dict(task.config, allowed_files=[], protected={})
+    changed_bytes = json.dumps(changed).encode()
+    readings = iter((task.path.read_bytes(), changed_bytes, changed_bytes))
+    read_bytes = Path.read_bytes
+
+    def read(path):
+        return next(readings) if path == task.path else read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", read)
+    admitted = RepositoryTask(task.path, task.digest)
+    assert admitted.config == task.config
+    with pytest.raises(GoalError, match="manifest changed"):
+        admitted.verify()
+
+
 def test_model_cannot_supply_review_or_arbitrary_command():
     value = {
         "next_action": "bash",
@@ -963,8 +1030,8 @@ def test_rejected_review_reaches_next_plan_and_survives_cold_read(
 
 @pytest.mark.parametrize("fault", ["publish_failed", "busy", "missing_blob"])
 def test_review_failure_never_becomes_approval(tmp_path, monkeypatch, fault):
-    from loushang.coding.adapters import _goal_repository_review as reviews
     from loushang.coding.adapters._work_evidence import project_work_evidence
+    from loushang.harnesswork.integrations.session_goal import _RepositoryReviewWork
 
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "platform"))
     task, adapter = task_package(tmp_path), Adapter()
@@ -989,26 +1056,26 @@ def test_review_failure_never_becomes_approval(tmp_path, monkeypatch, fault):
                 findings=[],
             )
             if fault == "publish_failed":
-                original = reviews.publish_report
+                original = owner._policy._publish_operation_report
 
                 def failed(*a, **kw):
                     original(*a, **kw)
                     raise OSError("append acknowledgement unknown")
 
-                monkeypatch.setattr(reviews, "publish_report", failed)
+                monkeypatch.setattr(owner._policy, "_publish_operation_report", failed)
                 await owner.submit_review("g", **args)
                 assert owner.controller.query("g").status != "completed"
                 assert (await owner.query("g")).validity == "unknown"
             elif fault == "busy":
                 entered, release = asyncio.Event(), asyncio.Event()
-                original = reviews.ReviewWork.execute
+                original = _RepositoryReviewWork.execute
 
                 async def slow(executor, operation, context):
                     entered.set()
                     await release.wait()
                     return await original(executor, operation, context)
 
-                monkeypatch.setattr(reviews.ReviewWork, "execute", slow)
+                monkeypatch.setattr(_RepositoryReviewWork, "execute", slow)
                 pending = asyncio.create_task(owner.submit_review("g", **args))
                 await entered.wait()
                 try:
@@ -1224,9 +1291,9 @@ def test_delegated_goal_reuse_fresh_inherit_and_cold_proof(tmp_path, monkeypatch
             task=task, data_root=tmp_path / "data", session_id=sid, goal_id="g"
         )
         assert cold.validity == "current", cold
-        from loushang.coding.adapters._goal_store import goal_journal_path
         from loushang.coding.adapters.goal import read_goal_work_sources
         from loushang.harness.transcript.source_reader import TranscriptSourceReader
+        from loushang.harnesswork.integrations.goal_store import goal_journal_path
 
         reader = TranscriptSourceReader(
             session_file=Path(owner._session.session_manager.get_session_file()),
@@ -1840,9 +1907,9 @@ def test_host_verification_zero_model_closeout_and_request_identity(
 ):
     from dataclasses import replace
 
-    from loushang.coding.adapters._goal_store import goal_journal_path
     from loushang.harnesswork.goal import GoalBasis, GoalFacts
     from loushang.harnesswork.goal.records import plain, replay
+    from loushang.harnesswork.integrations.goal_store import goal_journal_path
 
     def corrupt_source(data):
         if "host_verification" in data.get("source", {}):
@@ -2009,7 +2076,7 @@ def test_host_verification_failures_never_complete_or_replay(
                     await owner.verify_current("g", **args)
                 assert (
                     owner._policy.pending_verification is None
-                    and not owner._repository_busy
+                    and not owner._goal_command_active
                 )
             else:
                 await owner.verify_current("g", **args)
@@ -2073,10 +2140,10 @@ def test_host_verification_failures_never_complete_or_replay(
 def test_host_verification_capacity_and_source_contract():
     from types import SimpleNamespace as NS
 
-    from loushang.coding.adapters._goal_repository import (
-        RepositoryDomain,
-        _host_intent,
-        _host_request,
+    from loushang.coding.adapters._goal_repository import RepositoryDomain
+    from loushang.harnesswork.goal.tasks import host_verification_intent as _host_intent
+    from loushang.harnesswork.goal.tasks import (
+        host_verification_request as _host_request,
     )
 
     request = _host_request("g", "v", 1, 1, {"target.py": "digest"})
@@ -2185,7 +2252,7 @@ def test_host_verification_cancelled_waiter_keeps_original_work(tmp_path, monkey
             with pytest.raises(asyncio.CancelledError):
                 await pending
             assert owner._policy.pending_verification is None
-            assert not owner._repository_busy
+            assert not owner._goal_command_active
             assert (await owner.verify_current("g", **args)).outcome == "pending"
             assert len(owner.controller.history.batches) == 1
             release.set()
@@ -2394,8 +2461,6 @@ def test_frozen_closeout_budget_matches_model_input_and_admission(
     ],
 )
 def test_closeout_budget_refuses_invalid_or_expanded_limits(tmp_path, change):
-    from types import SimpleNamespace
-
     from loushang.coding.adapters._goal_repository import _repository_limits
 
     content = json.dumps(
@@ -2410,8 +2475,10 @@ def test_closeout_budget_refuses_invalid_or_expanded_limits(tmp_path, change):
     ).encode()
     path = tmp_path / "manifest.json"
     path.write_bytes(content)
+    task = RepositoryTask.__new__(RepositoryTask)
+    task.path, task.digest = path, digest(content)
     with pytest.raises(GoalError, match="invalid repository closeout budget"):
-        _repository_limits(SimpleNamespace(path=path, digest=digest(content)))
+        _repository_limits(task)
 
 
 def test_closeout_budget_stops_before_first_model_call(tmp_path, monkeypatch):

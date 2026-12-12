@@ -31,6 +31,23 @@ the receipt and request to the native profile, constructs the activation
 coordinator, and assembles the Hosting route. The Hosting adapter retains the
 private H6 managed-capture seam.
 
+At commit `6168e449c`, the Harness binding returned the launch request,
+native profile, coordinator and Session router to Coding. Coding constructed
+the attempt and projected its initial status. The current binding returns
+the complete attempt to the same explicit embedding entry point. The Worker
+lifecycle also constructs the current-owner result for inactive routes.
+Coding supplies the admitted Product identity, Session validation, profile
+IDs, status type and error vocabulary.
+
+The before/after Worker suite on Linux passed the same 29 cases, including
+ordered rollback, incomplete recovery, required rejection, optional degradation
+and normal close. Windows-native execution requires its own platform route.
+The production delta across `249800823` and `5c8f35ce9` is Coding −62 lines,
+Harness +58 and system −4. The existing Coding entry signature serves as
+the compatibility boundary. Both changes reuse the existing lifecycle and
+status projection. The ordinary Session graph uses its own production entry
+and is outside this result.
+
 ```text
 Coding Product policy
   -> Harness Worker attempt lifecycle

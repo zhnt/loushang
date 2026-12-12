@@ -8,7 +8,6 @@ operation plumbing; Product subclasses retain their policies and content.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
-from contextlib import suppress
 from pathlib import Path
 from typing import Any, Protocol, cast
 
@@ -17,6 +16,7 @@ from loushang.ai.model import (
     Model,
     ModelSelection,
     available_thinking_levels,
+    model_selection_ref,
     normalize_model_selection,
 )
 from loushang.ai.types import AssistantMessage
@@ -90,6 +90,12 @@ from loushang.harness.session.extension_bridge import AgentSessionExtensionBridg
 from loushang.harness.session.facade import (
     SessionFacade,
 )
+from loushang.harness.session.inspection import TokenUsageTotals
+from loushang.harness.session.model_resolution import (
+    ResumeModelRecovery,
+    resolve_default_model,
+    resolve_recorded_session_model,
+)
 from loushang.harness.session.operations_runtime import (
     SessionOperations,
     SessionOperationsPorts,
@@ -111,6 +117,7 @@ from loushang.harness.transcript import (
     TranscriptNavigationResult,
     normalize_branch_summary_output,
 )
+from loushang.harness.transcript.interaction import require_model_history_compatibility
 from loushang.harness.workspace.exec import (
     ExecRequest,
     ExecResult,
@@ -143,6 +150,8 @@ class AgentSessionAdapterMixin(SessionFacade[Any, Any, Any, Any, Any, Any, Any])
     _package_materializer: PackageMaterializer | None
     _resource_loader: ResourceLoader | None
     _session_default_model: Model
+    _use_default_model: bool
+    resume_model_recovery: ResumeModelRecovery | None = None
     _settings_controller: SessionSettingsBinding
     _tool_registry: WorkspaceToolRegistry | None
     resource_bundle: ResourceBundle | None
@@ -180,6 +189,12 @@ class AgentSessionAdapterMixin(SessionFacade[Any, Any, Any, Any, Any, Any, Any])
     ) -> tuple[ToolDefinition, ...]:
         """Register live-bound tools without exposing composition internals."""
 
+        admit = self._peer_runtime_tool_admission()
+        if admit is not None:
+            # Products with an admission rule preflight the entire batch before mutation.
+            tools = tuple(tools)
+            for tool in tools:
+                admit(tool)
         definitions = tuple(
             self._composition.tool_controller.register_runtime_tool(
                 tool,
@@ -194,37 +209,93 @@ class AgentSessionAdapterMixin(SessionFacade[Any, Any, Any, Any, Any, Any, Any])
         return definitions
 
     def _apply_agent_transcript_context(
-        self, session_context: AgentTranscriptContext
+        self,
+        session_context: AgentTranscriptContext,
+        *,
+        model_override: Model | None = None,
     ) -> None:
-        resolved_model = self._session_default_model
-        if session_context.model is not None:
-            selection = ModelSelection(
-                provider=session_context.model["provider"],
-                endpoint_id=session_context.model["endpoint_id"],
-                model_id=session_context.model["model_id"],
+        recorded = normalize_model_selection(session_context.model)
+        resolved = model_override or self._session_default_model
+        recovery = None
+        catalog = self.model_registry
+        if recorded is not None and model_override is None:
+            saved = (
+                resolve_recorded_session_model(
+                    recorded, self._session_default_model, build_model=catalog.build_model,
+                )
+                if catalog is not None else None
             )
-            if self.model_registry is not None:
-                with suppress(KeyError):
-                    resolved_model = self.model_registry.build_model(selection)
-            # An explicitly supplied Model may live outside the registry.
-            if normalize_model_selection(resolved_model) != selection:
-                raise ValueError(f"Saved model is unavailable: {selection.provider}:{selection.endpoint_id}:{selection.model_id}")
-        if (
-            session_context.provider_window is not None
-            and not session_context.provider_window.matches(resolved_model)
-        ):
-            raise ValueError(
-                "Session provider compaction checkpoint requires its original model route"
-            )
+            if saved is not None:
+                resolved = saved
+            elif normalize_model_selection(resolved) != recorded:
+                resolved, recovery = self._recover_missing_session_model(recorded, session_context)
+
+        window = session_context.provider_window
+        if window is not None and not window.matches(resolved):
+            message = "Session provider compaction checkpoint requires its original model route"
+            if model_override is not None:
+                raise ValueError(message)
+            if recorded is not None:
+                message += f" ({model_selection_ref(recorded)})"
+            recovery = ResumeModelRecovery(recorded, blocked_reason=f"{message}. History is available.")
+
         self.agent.state.set_messages(list(session_context.messages))
-        self.agent.state.provider_window = session_context.provider_window
+        self.agent.state.provider_window = window
         if self.session_manager.get_entries():
             level = session_context.thinking_level
             self.agent.thinking_level = (
                 cast(ThinkingLevel, level)
-                if level in available_thinking_levels(resolved_model) else None
+                if level in available_thinking_levels(resolved) else None
             )
-        self.agent.model = resolved_model
+        self.agent.model = resolved
+        self.resume_model_recovery = recovery
+
+    def _recover_missing_session_model(
+        self, recorded: ModelSelection, context: AgentTranscriptContext,
+    ) -> tuple[Model, ResumeModelRecovery]:
+        manager = self._settings_controller.settings_manager
+        catalog = self.model_registry
+        replacement = (
+            resolve_default_model(
+                normalize_model_selection(getattr(manager.get_settings(), "default_model", None)),
+                build_model=catalog.build_model,
+            ).model
+            if self._use_default_model and manager is not None and catalog is not None
+            else None
+        )
+        selection = normalize_model_selection(replacement)
+        message = f"Saved model is unavailable: {model_selection_ref(recorded)}."
+        if replacement is not None and selection is not None:
+            try:
+                require_model_history_compatibility(
+                    replacement, messages=context.messages, provider_window=context.provider_window,
+                )
+            except ValueError as error:
+                message += f" The default model cannot continue this history. {error}."
+            else:
+                level = context.thinking_level
+                return replacement, ResumeModelRecovery(
+                    recorded, replacement=selection,
+                    reasoning_reset=level is not None and level not in available_thinking_levels(replacement),
+                )
+        return self._session_default_model, ResumeModelRecovery(
+            recorded, blocked_reason=f"{message} Select a compatible model to continue.",
+        )
+
+    def get_model_selection(self) -> ModelSelection | None:
+        recovery = self.resume_model_recovery
+        if recovery is not None and recovery.blocked_reason is not None:
+            return None
+        return self._composition.selection_runtime.get_model_selection()
+
+    def _require_resumed_model(self) -> None:
+        recovery = self.resume_model_recovery
+        if recovery is not None and recovery.blocked_reason is not None:
+            raise ValueError(recovery.blocked_reason)
+
+    def _install_selected_model(self, model: Model) -> None:
+        self.agent.model = model
+        self.resume_model_recovery = None
 
     def _refresh_agent_messages(self) -> None:
         context = self.session_manager.build_session_context()
@@ -321,6 +392,10 @@ class AgentSessionAdapterMixin(SessionFacade[Any, Any, Any, Any, Any, Any, Any])
 
     def get_context_usage(self):
         return super().get_context_usage()
+
+    def get_session_token_usage(self) -> TokenUsageTotals:
+        """Expose cumulative usage without building a full inspection report."""
+        return self._composition.session_inspector.build_token_usage_totals()
 
     def export_to_jsonl(self, output_path: str | None = None) -> str:
         return export_session_to_jsonl(self, output_path)
@@ -476,9 +551,18 @@ class AgentSessionAdapterMixin(SessionFacade[Any, Any, Any, Any, Any, Any, Any])
     def _default_active_tool_names(self) -> list[str]:
         return self._composition.tool_controller.default_active_tool_names()
 
+    def _peer_runtime_tool_admission(self) -> Callable[[object], None] | None:
+        return None
+
+    def _require_peer_runtime_tool(self, tool: object) -> None:
+        admit = self._peer_runtime_tool_admission()
+        if admit is not None:
+            admit(tool)
+
     def _register_extension_runtime_tool(
         self, tool: object, source_info: object | None = None
     ) -> None:
+        self._require_peer_runtime_tool(tool)
         definition = self._composition.tool_controller.register_runtime_tool(
             tool, source_info=source_info
         )
@@ -493,6 +577,7 @@ class AgentSessionAdapterMixin(SessionFacade[Any, Any, Any, Any, Any, Any, Any])
         owner: RegistrationOwner | str,
         source_info: object | None = None,
     ) -> RegistrationLease:
+        self._require_peer_runtime_tool(tool)
         session_id = str(self.session_manager.get_session_record().session_id)
         resolved_owner = (
             owner
@@ -523,6 +608,7 @@ class AgentSessionAdapterMixin(SessionFacade[Any, Any, Any, Any, Any, Any, Any])
         owner: RegistrationOwner,
         source_info: object | None = None,
     ) -> RegistrationLease | None:
+        self._require_peer_runtime_tool(tool)
         return self._composition.tool_controller.adopt_runtime_tool(
             tool,
             owner=owner,
@@ -535,6 +621,7 @@ class AgentSessionAdapterMixin(SessionFacade[Any, Any, Any, Any, Any, Any, Any])
         owner: RegistrationOwner,
         source_info: object | None = None,
     ) -> RegistrationLease:
+        self._require_peer_runtime_tool(tool)
         return self._composition.tool_controller.stage_runtime_tool(
             tool,
             owner=owner,

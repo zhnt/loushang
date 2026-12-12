@@ -21,7 +21,7 @@ waitable. It supplies reusable mechanisms and tests before introducing a new
 submission service. Existing `HostedSessionPortV1`, `start_turn`, wire codecs,
 client scopes and Coding composition retain their current contracts.
 
-`loushang.coding.hosted_execution.CodingHostedExecutionSessionV1` is the optional
+`loushang.coding.hosted.execution.CodingHostedExecutionSessionV1` is the optional
 real Product implementation. Its constructor takes exclusive ownership of one
 `CodingRealHostedSessionV1`; an application selects it explicitly and supplies
 the resulting port behind its existing authorization boundary. It must not also

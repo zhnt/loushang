@@ -5,7 +5,7 @@ from dataclasses import replace
 
 import pytest
 
-from loushang.coding.package.product_worker_windows_partial_stage_review import (
+from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerPartialStageReviewError,
     CodingWindowsWorkerPartialStageReviewV1,
 )

@@ -9,7 +9,6 @@ from typing import cast
 from loushang.agent import ThinkingLevel
 from loushang.ai.model import ModelSelection
 from loushang.foundation.reasoning import THINKING_LEVELS
-from loushang.harness.commands import SessionCommandDescriptor
 from loushang.harness.context import serialize_context_usage_payload
 from loushang.harness.diagnostics.types import DiagnosticDraft
 from loushang.harness.extensions.context import ExtensionRuntimeBindings
@@ -37,7 +36,7 @@ class ExtensionRuntimeBindingFactory:
     set_session_name: Callable[[str | None], Awaitable[None]]
     get_session_name: Callable[[], str | None]
     set_label: Callable[[str, str | None], Awaitable[None]]
-    list_commands: Callable[[], list[SessionCommandDescriptor]]
+    list_commands: Callable[[], Sequence[object]]
     request_resource_refresh: Callable[[], None]
     shutdown: Callable[[], None]
     record_diagnostic: Callable[[DiagnosticDraft], None]

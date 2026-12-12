@@ -60,7 +60,6 @@ CODING_CAPABILITY_COMPOSER_PATH = Path(
 )
 CODING_CAPABILITY_SPECS_PATH = Path('src/loushang/coding/composition/capability_specs.py')
 CODING_BOOTSTRAP_PATH = Path('src/loushang/coding/composition/bootstrap.py')
-CODING_LSP_COMPATIBILITY_PATH = Path("src/loushang/coding/lsp/_plugin_opt_in.py")
 PAP4_CONTRACT_PATH = Path(
     "docs/internals/architecture/harness/plugin/plugin-capability-admission-pap4-contract.md"
 )
@@ -116,7 +115,7 @@ EXPECTED_PLUGIN_PACKAGE_BOUNDARY_SINK_OWNERS = {
         "PluginDeclarationCoordinator._read_and_decode_document",
     ): "plugin-declaration-coordinator",
     (
-        Path("src/loushang/harness/plugin_authoring/_offline_smoke.py"),
+        Path("src/loushang/harness/plugin_authoring/input_capture.py"),
         "capture_authoring_input",
     ): "plugin-authoring-smoke-input",
     (
@@ -194,7 +193,7 @@ EXPECTED_PLUGIN_PACKAGE_BOUNDARY_SINK_OWNERS = {
 }
 EXPECTED_PLUGIN_PACKAGE_BOUNDARY_SINK_CALL_COUNTS = {
     (
-        Path("src/loushang/harness/plugin_authoring/_offline_smoke.py"),
+        Path("src/loushang/harness/plugin_authoring/input_capture.py"),
         "capture_authoring_input",
         "path_read",
     ): 1,
@@ -391,12 +390,6 @@ PLC9B_BOUNDARY_SINKS = (
         {"json_decode": 1, "path_read": 1},
     ),
     (
-        "store_settlements.py",
-        "_assert_no_duplicate_json_keys",
-        "PackageStoreSettlementJournal",
-        {"json_decode": 1, "path_read": 1},
-    ),
-    (
         "transaction_pins.py",
         "_assert_no_duplicate_json_keys",
         "PackageTransactionPinJournal",
@@ -568,7 +561,6 @@ PLC9B_BOUNDARY_OWNERS = {
     "PackageLifecycleJournal",
     "PackageQuarantineCleanupJournal",
     "PackageRetentionHandoffJournal",
-    "PackageStoreSettlementJournal",
     "PackageTransactionPinJournal",
     "package-posix-epoch-cutover-owner",
     "package-posix-snapshot-io",
@@ -612,6 +604,18 @@ for _qualified in (
 # Post-PLC9B owner inventory for exact Product, migration, and management reads.
 # These sites are explicitly classified; the scan still rejects every new sink.
 PLC9_CLOSURE_BOUNDARY_SINKS = (
+    (
+        "plugin_authoring/_offline_smoke.py",
+        "smoke_worker_candidate_selection.command",
+        "plugin-authoring-smoke-input",
+        {"json_decode": 1},
+    ),
+    (
+        "config/agent/manager.py",
+        "PreviewSettingsReader.read",
+        "plugin-current-preview-settings",
+        {"json_decode": 1},
+    ),
     (
         "plugin_management/instance_runtime.py",
         "decode_plugin_instance_runtime_capture",
@@ -662,19 +666,7 @@ PLC9_CLOSURE_BOUNDARY_SINKS = (
     ),
     (
         "resources/packages/plugin_lifecycle/posix_epoch_snapshot.py",
-        "PackagePosixEpochSnapshotEvidenceStore.list_domain_members",
-        "PackagePosixEpochSnapshotEvidenceStore",
-        {"path_read": 1},
-    ),
-    (
-        "resources/packages/plugin_lifecycle/posix_epoch_snapshot.py",
-        "PackagePosixEpochSnapshotEvidenceStore.read_regular_member",
-        "PackagePosixEpochSnapshotEvidenceStore",
-        {"path_read": 1},
-    ),
-    (
-        "resources/packages/plugin_lifecycle/posix_epoch_snapshot.py",
-        "PackagePosixEpochSnapshotEvidenceStore.snapshot",
+        "PackagePosixEpochSnapshotEvidenceStore._open_read_root",
         "PackagePosixEpochSnapshotEvidenceStore",
         {"path_read": 1},
     ),
@@ -878,28 +870,22 @@ PLC9_CLOSURE_BOUNDARY_SINKS = (
         {"path_read": 2},
     ),
     (
-        "resources/packages/plugin_lifecycle/_exact_product_source.py",
-        "ExactProductSourceFiles._open_posix",
-        "ExactProductSourceFiles",
+        "resources/packages/plugin_lifecycle/_controlled_source_io.py",
+        "open_private_source_directory",
+        "package-controlled-source-boundary",
         {"path_read": 1},
     ),
     (
         "resources/packages/plugin_lifecycle/_exact_product_source.py",
-        "ExactProductSourceFiles.inspect_posix",
+        "ExactProductSourceFiles._access_posix",
         "ExactProductSourceFiles",
-        {"path_read": 1},
+        {"path_read": 2},
     ),
     (
         "resources/packages/plugin_lifecycle/_exact_product_source.py",
         "ExactProductSourceFiles.inspect_windows",
         "ExactProductSourceFiles",
         {"path_read": 1},
-    ),
-    (
-        "resources/packages/plugin_lifecycle/_exact_product_source.py",
-        "ExactProductSourceFiles.publish_posix",
-        "ExactProductSourceFiles",
-        {"path_read": 2},
     ),
     (
         "resources/packages/plugin_lifecycle/_exact_product_source.py",
@@ -949,6 +935,7 @@ PLC9_CLOSURE_BOUNDARY_OWNERS = {
     "PluginManagementService",
     "PluginRetirementIntentLedger",
     "PluginRetirementSetLedger",
+    "plugin-current-preview-settings",
     "package-pinned-local-wheel-source-boundary",
 }
 for _relative, _qualified, _owner, _counts in PLC9_CLOSURE_BOUNDARY_SINKS:
@@ -1007,11 +994,6 @@ EXPECTED_EXTENSION_DECLARATION_METHODS = {
     "register_message_renderer",
 }
 EXPECTED_LIVE_BINDING_SINK_INVENTORY = {
-    (
-        Path('src/loushang/coding/composition/bootstrap.py'),
-        "_create_agent_session",
-        "register_tool",
-    ),
     (
         Path("src/loushang/harness/bootstrap.py"),
         "register_extension_tools",
@@ -1079,7 +1061,12 @@ EXPECTED_LIVE_BINDING_SINK_INVENTORY = {
     ),
     (
         Path("src/loushang/harness/session/bootstrap_construction.py"),
-        "_register_workspace_tool",
+        "AgentProductConstructionRuntime.construct",
+        "register_tool",
+    ),
+    (
+        Path("src/loushang/harness/session/bootstrap_construction.py"),
+        "prepare_root_session_startup_tools",
         "register_tool",
     ),
     (
@@ -1488,26 +1475,34 @@ def _is_plugin_package_boundary_sink(
     return reads_file or parses_json
 
 
+def _plugin_boundary_units(
+    sources: Mapping[Path, str],
+) -> Iterator[tuple[Path, ast.Module, list[tuple[str, tuple[ast.AST, ...]]]]]:
+    # Keep the existing preview decoder in scope after it moved to Agent settings.
+    settings = Path("src/loushang/harness/config/agent/manager.py")
+    for path, source in sources.items():
+        boundary = any(path.is_relative_to(root) for root in PLUGIN_PACKAGE_BOUNDARY_ROOTS)
+        if not boundary and path != settings:
+            continue
+        tree = _source_tree(path, source)
+        units = [("<module>", _code_unit_nodes(tree.body))] if boundary else []
+        units.extend(
+            (name, _code_unit_nodes(function.body))
+            for name, function in _qualified_functions(source, filename=path)
+            if boundary or name == "PreviewSettingsReader.read"
+        )
+        yield path, tree, units
+
+
 def _plugin_package_boundary_sink_sites(
     sources: Mapping[Path, str],
 ) -> set[tuple[Path, str]]:
     sites: set[tuple[Path, str]] = set()
-    for path, source in sources.items():
-        if not any(path.is_relative_to(root) for root in PLUGIN_PACKAGE_BOUNDARY_ROOTS):
-            continue
-        tree = _source_tree(path, source)
+    for path, tree, units in _plugin_boundary_units(sources):
         json_modules, json_decoders = _import_aliases(tree)
-        if _is_plugin_package_boundary_sink(
-            _code_unit_nodes(tree.body),
-            json_modules=json_modules,
-            json_decoders=json_decoders,
-        ):
-            sites.add((path, "<module>"))
-        for qualified, function in _qualified_functions(source, filename=path):
+        for qualified, nodes in units:
             if _is_plugin_package_boundary_sink(
-                _code_unit_nodes(function.body),
-                json_modules=json_modules,
-                json_decoders=json_decoders,
+                nodes, json_modules=json_modules, json_decoders=json_decoders,
             ):
                 sites.add((path, qualified))
     return sites
@@ -1602,21 +1597,13 @@ def _plugin_package_boundary_sink_call_counts(
     sources: Mapping[Path, str],
 ) -> dict[tuple[Path, str, str], int]:
     inventory: dict[tuple[Path, str, str], int] = {}
-    for path, source in sources.items():
-        if not any(path.is_relative_to(root) for root in PLUGIN_PACKAGE_BOUNDARY_ROOTS):
-            continue
-        tree = _source_tree(path, source)
+    for path, tree, units in _plugin_boundary_units(sources):
         json_modules, json_decoders = _import_aliases(tree)
         json_decoder_classes = _json_decoder_class_aliases(tree)
         json_decoder_instances = _json_decoder_instance_aliases(
             tree,
             json_modules=json_modules,
             json_decoder_classes=json_decoder_classes,
-        )
-        units = [("<module>", _code_unit_nodes(tree.body))]
-        units.extend(
-            (qualified, _code_unit_nodes(function.body))
-            for qualified, function in _qualified_functions(source, filename=path)
         )
         for qualified, nodes in units:
             for call in (node for node in nodes if isinstance(node, ast.Call)):
@@ -2334,7 +2321,6 @@ def test_plc7_uses_one_neutral_composer_and_has_no_direct_arch_publisher() -> No
     composer = CODING_CAPABILITY_COMPOSER_PATH.read_text(encoding="utf-8")
     specs = CODING_CAPABILITY_SPECS_PATH.read_text(encoding="utf-8")
     bootstrap = CODING_BOOTSTRAP_PATH.read_text(encoding="utf-8")
-    compatibility = CODING_LSP_COMPATIBILITY_PATH.read_text(encoding="utf-8")
     bootstrap_tree = ast.parse(bootstrap, filename=str(CODING_BOOTSTRAP_PATH))
 
     assert "CODING_LSP_CAPABILITY_DEFINITION" not in composer
@@ -2343,9 +2329,9 @@ def test_plc7_uses_one_neutral_composer_and_has_no_direct_arch_publisher() -> No
     assert "CODING_LSP_CAPABILITY_DEFINITION" in specs
     assert "CODING_ARCH_CAPABILITY_DEFINITION" in specs
     assert "ordered_coding_capability_plugin_specs" in composer
-    assert "prepare_coding_capability_plugin_composition" in bootstrap
+    assert "_CAPABILITY_WORKSPACE.prepare_managed" in composer
+    assert "prepare_managed_plugins" in bootstrap
     assert "prepare_coding_lsp_plugin_opt_in" not in bootstrap
-    assert "_assembly_request" not in compatibility
     assert not any(
         isinstance(node, ast.Call)
         and (
@@ -3503,6 +3489,23 @@ def test_current_plugin_package_boundary_sinks_have_qualified_owners() -> None:
     sites = _plugin_package_boundary_sink_sites(sources)
     owners = EXPECTED_PLUGIN_PACKAGE_BOUNDARY_SINK_OWNERS
     counts = EXPECTED_PLUGIN_PACKAGE_BOUNDARY_SINK_CALL_COUNTS
+    publication_owners = set()
+    writer = (Path("src/loushang/harness/resources/packages/_wheel_archive.py"), "write_new_wheel")
+    if writer in sites:
+        # An exclusive-create open is output publication. A read in its place
+        # still falls under the original package read restrictions.
+        functions = dict(_qualified_functions(sources[writer[0]], filename=writer[0]))
+        has_exclusive_create = any(
+            isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Attribute) and call.func.attr == "open"
+            and call.args and isinstance(call.args[0], ast.Constant) and call.args[0].value == "xb"
+            for call in _code_unit_nodes(functions[writer[1]].body)
+        )
+        if has_exclusive_create:
+            owners = owners | {writer: "package-wheel-author-publication"}
+            counts = counts | {(*writer, "path_read"): 1}
+            publication_owners.add("package-wheel-author-publication")
+
     windows_cutover_temporary_root = (
         Path("src/loushang/harness/resources/packages/plugin_lifecycle/windows_epoch_cutover.py"),
         "_hold_windows_private_cutover_directory",
@@ -3527,7 +3530,7 @@ def test_current_plugin_package_boundary_sinks_have_qualified_owners() -> None:
 
     assert _plugin_package_boundary_sink_call_counts(sources) == counts
     assert sites == set(owners)
-    assert set(owners.values()) == PLC9B_BOUNDARY_OWNERS | PLC9_CLOSURE_BOUNDARY_OWNERS | {
+    assert set(owners.values()) == publication_owners | PLC9B_BOUNDARY_OWNERS | PLC9_CLOSURE_BOUNDARY_OWNERS | {
         "package-catalog",
         "package-manifest-parser",
         "package-materializer",
@@ -4532,7 +4535,7 @@ def test_plc6e_catalog_session_has_no_peer_exact_tool_or_command_publisher() -> 
             ):
                 standard_command_catalog_calls.append(path)
     coding_sdk = Path("src/loushang/coding/__init__.py").read_text(encoding="utf-8")
-    coding_bootstrap = Path('src/loushang/coding/composition/bootstrap.py').read_text(
+    catalog_bootstrap = Path("src/loushang/harness/session/bootstrap_construction.py").read_text(
         encoding="utf-8"
     )
     tool_pack = Path('src/loushang/coding/resources/tool_pack.py').read_text(encoding="utf-8")
@@ -4552,12 +4555,19 @@ def test_plc6e_catalog_session_has_no_peer_exact_tool_or_command_publisher() -> 
     assert '"AgentSession",' not in coding_sdk
     assert '"register_coding_builtin_tools",' not in coding_sdk
     assert '"register_coding_builtin_tools",' not in tool_pack
-    assert "peer_exact_tool_publisher" in coding_bootstrap
+    assert "peer_exact_tool_publisher" in catalog_bootstrap
     assert set(command_stage_calls) == {command_owner}
     assert set(standard_command_catalog_calls) == {command_owner}
-    owner_binding = Path(
-        "src/loushang/coding/composition/owner_binding.py"
+    coding_session = Path(
+        "src/loushang/coding/session/agent_session.py"
     ).read_text(encoding="utf-8")
-    assert "build_coding_base_plugin_owners(" in owner_binding
-    assert "SessionCommandGenerationRegistry()" in owner_binding
+    assert "prepare_catalog_owner_bindings" not in coding_session
+    assert "initialize_prepared_agent_session(" in coding_session
+    assert "bind_base_packs=_BIND_BASE_REGISTRATIONS" in coding_session
+    assert "build_coding_base_plugin_owners" not in coding_session
+    assert "prepare_registrations=partial(\n            prepare_catalog_owner_bindings," in catalog_bootstrap
+    session_bindings = Path("src/loushang/harness/session/tool_owner_binding.py").read_text(
+        encoding="utf-8"
+    )
+    assert "SessionCommandGenerationRegistry()" in session_bindings
     assert "command_generations=self._command_generation_registry" in agent_product

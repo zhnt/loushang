@@ -10,28 +10,27 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
-from loushang.coding.package.product_worker_history_commit_v2 import (
-    commit_coding_worker_v2_owner_under_guard,
-)
 from loushang.coding.package.product_worker_history_deletion_v2 import (
     CodingWorkerV2DeletionLedger,
 )
 from loushang.coding.package.product_worker_history_read_v2 import (
     CodingWorkerV2ReadError,
 )
-from loushang.coding.package.product_worker_history_segments import (
-    _head_name,
-    _segment_name,
-)
-from loushang.coding.package.product_worker_history_v2_names import DELETION_LEDGER_NAME
-from loushang.coding.package.product_worker_posix_gc_history import (
+
+from loushang.harness.package_product._linux_worker_history import (
+    _PRODUCT_HISTORY_CUTOVER,
     CodingPosixWorkerGcHistoryAuthority,
-    _require_committed_v2_history,
+    _history_proof_bindings,
+    require_committed_v2_history,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
+from loushang.harness.worker._segmented_history import (
+    _head_name,
+    _segment_name,
+)
+from loushang.harness.worker.history._v2_names import DELETION_LEDGER_NAME
 from tests.coding.test_package_product_worker_history_commit_v2 import _locks
 from tests.coding.test_package_product_worker_history_read_v2 import _write_sources
 from tests.coding.test_package_product_worker_history_stage_v2 import _rooted
@@ -44,10 +43,12 @@ def test_v2_gc_requires_five_streams_before_old_attempt_closure(
     with _rooted(tmp_path) as rooted:
         prepared = _write_sources(rooted)
         _locks(rooted)
-        commit_coding_worker_v2_owner_under_guard(rooted, prepared=prepared)
+        _PRODUCT_HISTORY_CUTOVER.commit_under_guard(rooted, prepared=prepared)
     root_fd = os.open(tmp_path, os.O_RDONLY | os.O_DIRECTORY)
     try:
-        _require_committed_v2_history(state_root=tmp_path, root_fd=root_fd)
+        require_committed_v2_history(
+            _history_proof_bindings(), state_root=tmp_path, root_fd=root_fd
+        )
     finally:
         os.close(root_fd)
 
@@ -85,7 +86,7 @@ def test_v2_gc_accepts_exact_deletion_debt_but_refuses_unlogged_loss(
     with _rooted(tmp_path) as rooted:
         prepared = _write_sources(rooted)
         _locks(rooted)
-        commit_coding_worker_v2_owner_under_guard(rooted, prepared=prepared)
+        _PRODUCT_HISTORY_CUTOVER.commit_under_guard(rooted, prepared=prepared)
     with _rooted(tmp_path) as rooted:
         stem = "worker-supervisor"
         rooted.sibling(_segment_name(stem, 0)).unlink()
@@ -101,6 +102,8 @@ def test_v2_gc_accepts_exact_deletion_debt_but_refuses_unlogged_loss(
 def _require_committed_v2_history_for_test(state_root: Path) -> None:
     root_fd = os.open(state_root, os.O_RDONLY | os.O_DIRECTORY)
     try:
-        _require_committed_v2_history(state_root=state_root, root_fd=root_fd)
+        require_committed_v2_history(
+            _history_proof_bindings(), state_root=state_root, root_fd=root_fd
+        )
     finally:
         os.close(root_fd)

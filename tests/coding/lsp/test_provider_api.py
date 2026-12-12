@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -20,8 +21,11 @@ from loushang.coding.lsp._provider_api import (
     create_coding_lsp_provider,
     dispose_coding_lsp_provider,
 )
-from loushang.coding.lsp.model import LspServerDefinition
 from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
+from loushang.harness.capabilities.language_server_provider import (
+    bind_language_server_provider_bundle,
+    dispose_language_server_provider_bundle,
+)
 from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleValue,
     CapabilityDependencyBinding,
@@ -37,6 +41,7 @@ from loushang.harness.runtime.registration import (
     RegistrationOwner,
     RegistrationScope,
 )
+from loushang.harness.workspace.process._lsp_model import LspServerDefinition
 
 
 class _WorkspaceRead:
@@ -179,9 +184,9 @@ def test_plugin_config_rejects_noncanonical_json(
     assert captured.value.code == "invalid_coding_lsp_plugin_configuration"
 
 
-def test_private_provider_publishes_one_lazy_complete_bundle(tmp_path: Path) -> None:
-    read = _WorkspaceRead()
-    process = _WorkspaceProcessLaunch()
+def _context(
+    tmp_path: Path, read: _WorkspaceRead, process: _WorkspaceProcessLaunch,
+) -> CapabilityProviderContext:
     workspace = CapabilityBundleValue(
         (
             CapabilityFacetBinding("read", read),
@@ -194,7 +199,7 @@ def test_private_provider_publishes_one_lazy_complete_bundle(tmp_path: Path) -> 
         runtime_id="runtime-test",
         generation=1,
     )
-    context = CapabilityProviderContext(
+    return CapabilityProviderContext(
         product_id="coding",
         runtime_id="runtime-test",
         generation=1,
@@ -208,7 +213,11 @@ def test_private_provider_publishes_one_lazy_complete_bundle(tmp_path: Path) -> 
         binding_inputs=_config(tmp_path).to_dict(),
     )
 
-    bundle = create_coding_lsp_provider(context)
+
+def test_private_provider_publishes_one_lazy_complete_bundle(tmp_path: Path) -> None:
+    read = _WorkspaceRead()
+    process = _WorkspaceProcessLaunch()
+    bundle = create_coding_lsp_provider(_context(tmp_path, read, process))
 
     assert bundle.facet_ids == (
         CODING_LSP_SEMANTIC_FACET,
@@ -232,6 +241,27 @@ def test_private_provider_publishes_one_lazy_complete_bundle(tmp_path: Path) -> 
 
     assert session.status().disposed is True
     assert process.start_count == 0
+
+
+def test_lsp_disposer_rejects_a_bundle_owned_by_another_product(tmp_path: Path) -> None:
+    context = _context(tmp_path, _WorkspaceRead(), _WorkspaceProcessLaunch())
+    bundle = bind_language_server_provider_bundle(
+        replace(context, product_id="other"),
+        product_id="other",
+        product_label="Other",
+        workspace_requirement=CODING_LSP_WORKSPACE_REQUIREMENT,
+        read_config=CodingLspPluginConfigV1.from_mapping,
+    )
+    session = bundle.require(CODING_LSP_SEMANTIC_FACET)
+
+    try:
+        with pytest.raises(TypeError, match="Coding LSP Provider Bundle contains a foreign access view"):
+            asyncio.run(dispose_coding_lsp_provider(bundle))
+        assert session.status().disposed is False
+    finally:
+        asyncio.run(dispose_language_server_provider_bundle(
+            bundle, product_id="other", product_label="Other",
+        ))
 
 
 def test_private_provider_rejects_a_foreign_product(tmp_path: Path) -> None:

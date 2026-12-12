@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable, Mapping
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from hashlib import sha256
 from typing import TYPE_CHECKING, ClassVar, Literal, Self, TypeVar, cast
 
@@ -24,7 +24,14 @@ from loushang.harness.worker.payload._records import PayloadPlan
 
 from .._segmented_history import CodingWorkerSegmentedHistoryV1
 from ..gated_start import WorkerNativeProcessIdentityV1
-from ._base_codec import _BASE_ERRORS, _BaseWireMethods, _unchanged
+from ._base_codec import (
+    _BASE_ERRORS,
+    _BaseWireMethods,
+    _record_tuple_field,
+    _unchanged,
+    history_record,
+    wire_history_record,
+)
 from ._receipts import _ReceiptRecordMethods
 
 if TYPE_CHECKING:
@@ -72,6 +79,7 @@ def _identity_from_dict(value: object) -> WorkerNativeProcessIdentityV1:
     )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _StartGateRecordMethods:
     __slots__ = ()
 
@@ -269,6 +277,7 @@ def parse_start_gate_segment(
     return tuple(records)
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _StartGateReplayFields:
     __slots__ = ()
 
@@ -277,6 +286,7 @@ class _StartGateReplayFields:
     retired_attempt_ids: frozenset[str]
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _StartGateBaseMethods(_BaseWireMethods):
     __slots__ = ()
 
@@ -285,15 +295,11 @@ class _StartGateBaseMethods(_BaseWireMethods):
     _wire_errors = (*_BASE_ERRORS, RecursionError)
 
     @classmethod
-    def _make_wire_schema(cls) -> RecordSchema:
-        return RecordSchema.for_dataclass(
+    def _bind_record_schema(cls) -> None:
+        cls._wire_schema = RecordSchema.for_dataclass(
             cls,
             _unchanged,
-            RecordField(
-                "current_records",
-                encoder=lambda xs: [x.to_dict() for x in xs],
-                decoder=lambda xs: tuple(cls._record_type.from_dict(x) for x in xs),
-            ),
+            _record_tuple_field("current_records", lambda x: cls._record_type.from_dict(x)),
             RecordField("retired_attempt_ids", encoder=list, decoder=tuple),
         )
 
@@ -435,6 +441,7 @@ _GATED_ACTIVE_PHASES = frozenset(
 _GATED_RECOVERABLE_PHASES = _GATED_ACTIVE_PHASES | {"failed", "fenced"}
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class GatedRecoveryReviewMethods:
     __slots__ = ()
     attempt_id: str
@@ -503,9 +510,10 @@ class GatedRecoveryReviewMethods:
         )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class OrphanGatedRecoveryReviewMethods:
     __slots__ = ()
-    _product_id: str
+    _product_id: ClassVar[str]
     gated_review: GatedRecoveryReviewMethods
     receipt_record: _ReceiptRecordMethods | None
     orphan_lease: PackageEpochRuntimeLeaseV1 | None
@@ -558,3 +566,23 @@ class OrphanGatedRecoveryReviewMethods:
             and (plan.attempt_id == gate.attempt_id)
             and (plan.receipt_fingerprint == gate.receipt_fingerprint)
         )
+
+
+@history_record
+class CodingWorkerStartGateRecordV1(_StartGateRecordMethods):
+    pass
+
+
+@history_record
+class CodingWorkerStartGateReplayV2(_StartGateReplayFields):
+    current_records: tuple[CodingWorkerStartGateRecordV1, ...]
+
+
+@wire_history_record
+class CodingWorkerStartGateSemanticBaseV2(_StartGateBaseMethods):
+    current_records: tuple[CodingWorkerStartGateRecordV1, ...]
+
+    _record_type = CodingWorkerStartGateRecordV1
+    _replay_type = CodingWorkerStartGateReplayV2
+
+CodingWorkerStartGateRecordV1.__module__ = __name__

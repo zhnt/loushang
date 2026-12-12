@@ -12,27 +12,21 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
-from loushang.coding.package import (
-    product_worker_windows_crash_stage_retirement as crash,
-)
-from loushang.coding.package import (
-    product_worker_windows_partial_stage_retirement as partial,
-)
-from loushang.coding.package import product_worker_windows_payload as payload
-from loushang.coding.package import product_worker_windows_stage_retirement as full
-from loushang.coding.package import product_worker_windows_stage_review as review_module
-from loushang.coding.package import (
-    product_worker_windows_unlaunched_stage_retirement as unlaunched,
-)
 from loushang.coding.package.product_worker_windows_launch_intent import (
     CodingWindowsWorkerLaunchIntentV1,
 )
-from loushang.coding.package.product_worker_windows_partial_stage_review import (
-    CodingWindowsWorkerPartialStageReviewV1,
+
+import loushang.harness.package_product._worker_payload_records as payload
+from loushang.harness.package_product import _coding_windows_worker_retirement as full
+from loushang.harness.package_product import (
+    _coding_windows_worker_retirement as review_module,
 )
-from loushang.coding.package.product_worker_windows_reserved_review import (
+from loushang.harness.package_product._coding_windows_worker_retirement import (
+    CodingWindowsWorkerPartialStageReviewV1,
     CodingWindowsWorkerReservedNoEffectReviewV1,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
+    _receipt_io,
 )
 from loushang.harness.worker.payload._windows_stage_io import (
     marker_bytes,
@@ -277,14 +271,19 @@ class NativeModel:
             read_windows_private_receipt=self.receipt_read,
             write_windows_private_receipt=self.receipt_write,
         )
-        modules = [full, partial, unlaunched, crash, review_module, payload]
+        modules = [full, review_module, payload]
         modules.append(
             importlib.import_module(
                 "loushang.harness.package_product._windows_worker_retirement"
             )
         )
         patch.setattr(
-            type(full._receipt_io),
+            type(_receipt_io),
+            "read_private_receipt",
+            lambda _io, *args, **kwargs: self.receipt_read(*args, **kwargs),
+        )
+        patch.setattr(
+            type(_receipt_io),
             "write_private_receipt",
             lambda _io, *args, **kwargs: self.receipt_write(*args, **kwargs),
         )
@@ -409,24 +408,24 @@ def observe_stage(role, case, patch):
 
         def execute():
             if role == "partial":
-                return partial._remove_remaining_stage(
+                return full._PARTIAL_STAGE.remove_remaining(
                     product, fs.root_handle, review, receipt
                 )
             if role == "unlaunched":
-                return unlaunched._remove_remaining_stage(
+                return full._UNLAUNCHED_STAGE.remove_remaining(
                     product, fs.root_handle, review, intent, receipt
                 )
             options = (
                 {}
                 if role == "complete"
                 else dict(
-                    root_delete_intent_path=crash._root_intent_path(product, ATTEMPT),
-                    read_root_delete_intent=lambda: crash._read_root_intent(
+                    root_delete_intent_path=full._CRASH_STAGE.records.root_intent_path(product, ATTEMPT),
+                    read_root_delete_intent=lambda: full._CRASH_STAGE.records.read_root_intent(
                         product, ATTEMPT
                     ),
                 )
             )
-            return full._remove_remaining_stage(
+            return full._NORMAL_STAGE_RETIREMENT.remove_remaining(
                 product, fs.root_handle, review, intent, receipt, **options
             )
 
@@ -498,7 +497,7 @@ def observe_bytes(case, patch):
             }[case]
             read = getattr(full, "_read_exact", None)
             if read is None:
-                read = full._retirement().read_exact
+                read = full._NORMAL_STAGE_RETIREMENT.physical().read_exact
 
             def action():
                 return value.append(read(descriptor, size).hex())
@@ -518,7 +517,7 @@ def observe_bytes(case, patch):
             def action():
                 return value.append(
                     list(
-                        review_module._inspection().read_checked_file(
+                        review_module._STAGE_REVIEWS.inspection().read_checked_file(
                             fs.directory and fs.handle(fs.directory),
                             "worker.exe",
                             type(
@@ -568,7 +567,7 @@ def observe_bytes(case, patch):
 
             def action():
                 return value.append(
-                    review_module._inspection().verify_marker(
+                    review_module._STAGE_REVIEWS.inspection().verify_marker(
                         body, intent=intent, stage_identity=(1, 10)
                     )
                 )

@@ -1,6 +1,5 @@
 """CLI grammar exports without eager application/runtime imports."""
 
-from importlib import import_module as _import_module
 from typing import TYPE_CHECKING
 from typing import Any as _Any
 
@@ -8,15 +7,16 @@ if TYPE_CHECKING:
     from loushang.coding.cli.args import CliArgs as CliArgs
     from loushang.coding.cli.args import parse_args as parse_args
 
-__all__ = ["CliArgs", "parse_args"]
+_EXPORTS = dict.fromkeys(("CliArgs", "parse_args"), "loushang.coding.cli.args")
+__all__ = list(_EXPORTS)
 
 
 def __getattr__(name: str) -> _Any:
-    if name not in __all__:
+    if name not in _EXPORTS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    value = getattr(_import_module("loushang.coding.cli.args"), name)
-    globals()[name] = value
-    return value
+    from loushang.harness.sdk_surface import resolve_sdk_export
+
+    return resolve_sdk_export(name, _EXPORTS, globals())
 
 
 def __dir__() -> list[str]:

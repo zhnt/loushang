@@ -4,9 +4,11 @@ import asyncio
 import sys
 from contextlib import suppress
 from datetime import UTC, datetime
+from functools import partial
 from io import StringIO
 
 import pytest
+from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
 
 from loushang.ai.api_registry import get_default_api_registry
 from loushang.ai.model import Auth, Capabilities, Model
@@ -14,23 +16,27 @@ from loushang.ai.prepared_request import PreparedModelRequest
 from loushang.ai.types import UserMessage
 from loushang.coding.composition import bootstrap
 from loushang.coding.composition.sets import resolve_coding_composition_set
-from loushang.coding.interaction.resume_history import (
-    build_coding_resume_history_screen,
-)
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
-from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
 from loushang.coding.resume.activation_plan import build_session_activation_plan
-from loushang.coding.resume.permission_confirmation import (
-    CodingResumePermissionConfirmation,
-    coding_resume_permission_request,
-)
 from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
+from loushang.coding.ui.product_binding import build_coding_ui_controller
 from loushang.coding.ui.screen_app import ScreenCodingTuiApp
+from loushang.coding.ui.screen_input import CODING_SCREEN_RUN_PROFILE
 from loushang.harness.approval import DenyApprovalResolver, InteractiveApprovalResolver
+from loushang.harness.session._coding_resume_history import CodingResumeHistoryPreview
+from loushang.harness.session._coding_resume_model_outcome import (
+    observe_coding_resume_model_outcome,
+)
+from loushang.harness.transcript._coding_resume_input_lookup import (
+    CodingResumeInputLookupQueryV1,
+)
+from loushang.harnesstui.conversation.agent_application import (
+    prepare_resume_history_screen,
+)
 from loushang.harnesstui.conversation.application_host import (
     run_prepared_screen_conversation,
 )
@@ -40,8 +46,24 @@ from loushang.tui.transcript import (
     ErrorRecord,
     UserPromptRecord,
 )
+from tests.coding.resume_permission_support import (
+    CodingResumePermissionConfirmation,
+    coding_resume_permission_request,
+)
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux owned Resume Writer")
+
+
+_prepare_history_screen = partial(
+    prepare_resume_history_screen,
+    history_type=CodingResumeHistoryPreview,
+    query_type=CodingResumeInputLookupQueryV1,
+    observe_outcome=observe_coding_resume_model_outcome,
+    profile=CODING_SCREEN_RUN_PROFILE,
+    approval_interaction=None,
+    selected_session_error="History screen requires an unselected native Root",
+    build_controller=build_coding_ui_controller,
+)
 
 
 class _TerminalSurface:
@@ -91,7 +113,7 @@ def test_unverified_tail_screen_is_read_only_and_never_prepares_writer(
                 branch=None,
                 session_label=manager.header.conversation_id,
             )
-            prepared = build_coding_resume_history_screen(
+            prepared = _prepare_history_screen(
                 runtime=root,
                 session_ref=path,
                 history=page,
@@ -274,7 +296,7 @@ def test_native_screen_history_then_one_original_resume_input(tmp_path, monkeypa
                     monkeypatch.setattr(AgentSession, "subscribe", failed_subscribe)
                 return prepared
 
-            run = build_coding_resume_history_screen(
+            run = _prepare_history_screen(
                 runtime=root, session_ref=path, history=history, app=app,
                 prepare_input=prepare_input, surface=_TerminalSurface(), stderr=StringIO(),
             )

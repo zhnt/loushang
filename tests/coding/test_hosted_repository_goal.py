@@ -492,14 +492,11 @@ def test_review_return_after_absolute_deadline_does_not_admit_work(
     tmp_path, monkeypatch
 ):
     import time
-    from types import SimpleNamespace
 
-    from loushang.coding.hosted import _goal_work as _hosted_goal_work
+    from loushang.apphost.integrations import session_control
 
     clock = time.monotonic()
-    monkeypatch.setattr(
-        _hosted_goal_work, "time", SimpleNamespace(monotonic=lambda: clock)
-    )
+    monkeypatch.setattr(session_control, "_hosted_goal_clock", lambda: clock)
 
     async def scenario():
         async def reviewer(material):
@@ -572,7 +569,7 @@ def test_frozen_task_config_and_checked_read_boundary(tmp_path):
 
 
 def test_cancellation_during_original_review_work(tmp_path, monkeypatch):
-    from loushang.coding.adapters._goal_repository_review import ReviewWork
+    from loushang.harnesswork.integrations.session_goal import _RepositoryReviewWork
 
     async def scenario():
         entered = asyncio.Event()
@@ -584,7 +581,7 @@ def test_cancellation_during_original_review_work(tmp_path, monkeypatch):
             entered.set()
             await asyncio.Event().wait()
 
-        monkeypatch.setattr(ReviewWork, "execute", execute)
+        monkeypatch.setattr(_RepositoryReviewWork, "execute", execute)
         launch, config, task = package(tmp_path)
         app, scope, control = await application(
             launch, config, implementation_adapter(task, "VALUE = 1\n")
@@ -621,7 +618,7 @@ def test_task_manifest_digest_before_following_members(tmp_path):
 def test_review_request_material_size_bound(tmp_path):
     from types import SimpleNamespace
 
-    from loushang.coding.hosted._repository_work import review_material
+    from loushang.harnesswork.integrations.session_goal import _RepositoryGoalLifetime
 
     launch, config, _ = package(tmp_path)
     task = config.prepare(launch).task
@@ -634,31 +631,22 @@ def test_review_request_material_size_bound(tmp_path):
     }
     owner = SimpleNamespace(
         _profile=SimpleNamespace(task=task),
-        review_basis=lambda goal: (identity, True),
-        controller=SimpleNamespace(
-            history=SimpleNamespace(batches=[SimpleNamespace(operation_id="op")])
-        ),
-        _work=SimpleNamespace(
-            get_run_for_operation=lambda op: SimpleNamespace(run_id="run")
-        ),
-        _policy=SimpleNamespace(
-            _verification=lambda batch, run: {
-                "passed": True,
-                "detail": "x" * (4 * 1024 * 1024),
-            }
+        _review_evidence=lambda goal: (
+            identity, {"passed": True, "detail": "x" * (4 * 1024 * 1024)},
         ),
     )
     with pytest.raises(ValueError, match="exceeds limit"):
-        review_material(owner, "repository")
+        _RepositoryGoalLifetime.capture_review_request(owner, "repository")
 
 
 def test_unknown_repository_step_is_not_echoed():
+    from loushang.apphost.integrations.session_control import _project_private_goal_work
     from loushang.appserver.method_work import (
         MethodWorkObservationV1,
         WorkRunObservationV1,
         WorkStepObservationV1,
     )
-    from loushang.coding.hosted.goal import _repository_observation
+    from loushang.coding.hosted.goal import _REPOSITORY_VISIBLE_STEPS
 
     work = WorkRunObservationV1(
         "op",
@@ -671,7 +659,7 @@ def test_unknown_repository_step_is_not_echoed():
         (WorkStepObservationV1("/private/step", "running"),),
     )
     original = MethodWorkObservationV1("present", work)
-    result = _repository_observation(original)
+    result = _project_private_goal_work(original, visible_steps=_REPOSITORY_VISIBLE_STEPS)
     assert "/private" not in json.dumps(asdict(result))
     assert result.work.operation_id == "op" and result.work.run_id == "run"
     assert result.errors == ("work_plan_unavailable",)

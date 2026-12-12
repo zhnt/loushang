@@ -11,25 +11,23 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding.package.external_dependency_wheel import (
-    CodingExternalDependencyWheelCatalog,
-    CodingExternalDependencyWheelError,
-)
-from loushang.coding.package.pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
-)
 from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner,
 )
 from loushang.coding.package.product_runtime import (
-    admit_coding_external_dependency_wheel,
+    _FRESH_BOOTSTRAP,
+    _SOURCE_CATALOGS,
     open_coding_fenced_product_application_owner,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.journal import journal_file_lock
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingExternalDependencyWheelCatalog,
+    CodingExternalDependencyWheelError,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.closure import (
     NormalizedPackageRequirementV1,
 )
@@ -110,27 +108,34 @@ def test_dependency_sources_reopen_with_exact_versions_and_read_only_preview(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     for version in ("1.0", "2.0"):
         source = tmp_path / f"review_lib-{version}-py3-none-any.whl"
         source.write_bytes(_dependency_wheel_bytes(version))
-        record = admit_coding_external_dependency_wheel(lifecycle, source=source)
+        record = _SOURCE_CATALOGS.capture_inert_posix(
+            source, lifecycle, catalog=_SOURCE_CATALOGS.dependency.for_roots,
+        )
         assert record.project_name == "review-lib"
         assert record.version == version
         assert (
-            admit_coding_external_dependency_wheel(lifecycle, source=source) == record
+            _SOURCE_CATALOGS.capture_inert_posix(
+                source, lifecycle, catalog=_SOURCE_CATALOGS.dependency.for_roots,
+            ) == record
         )
     duplicate_version = tmp_path / "review_lib-2.0.0-py3-none-any.whl"
     duplicate_version.write_bytes(_dependency_wheel_bytes("2.0.0"))
     with pytest.raises(CodingExternalDependencyWheelError, match="already bound"):
-        admit_coding_external_dependency_wheel(lifecycle, source=duplicate_version)
+        _SOURCE_CATALOGS.capture_inert_posix(
+            duplicate_version, lifecycle, catalog=_SOURCE_CATALOGS.dependency.for_roots,
+        )
 
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -207,20 +212,23 @@ def test_dependency_capture_refuses_symlink_before_binding(tmp_path: Path) -> No
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     target = tmp_path / "target.whl"
     target.write_bytes(b"untrusted")
     source = tmp_path / "review_lib-1.0-py3-none-any.whl"
     source.symlink_to(target)
     with pytest.raises(CodingExternalDependencyWheelError, match="invalid"):
-        admit_coding_external_dependency_wheel(lifecycle, source=source)
+        _SOURCE_CATALOGS.capture_inert_posix(
+            source, lifecycle, catalog=_SOURCE_CATALOGS.dependency.for_roots,
+        )
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX Product Source")
@@ -239,13 +247,14 @@ def test_dependency_capture_refuses_invalid_wheel_before_binding(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     source = tmp_path / "review_lib-1.0-py3-none-any.whl"
     source.write_bytes(
@@ -258,7 +267,9 @@ def test_dependency_capture_refuses_invalid_wheel_before_binding(
         )
     )
     with pytest.raises(CodingExternalDependencyWheelError, match="metadata is invalid"):
-        admit_coding_external_dependency_wheel(lifecycle, source=source)
+        _SOURCE_CATALOGS.capture_inert_posix(
+            source, lifecycle, catalog=_SOURCE_CATALOGS.dependency.for_roots,
+        )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
         workspace=workspace,

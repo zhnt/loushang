@@ -10,10 +10,13 @@ from types import SimpleNamespace
 
 import pytest
 
-import loushang.coding.package.product_worker_history_rotate_v2 as coding
 import loushang.harness.package_product._linux_worker_history as history_owner
 import loushang.harness.worker.history._publication as publication
 from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
+from loushang.harness.package_product._linux_worker_history import (
+    _PRODUCT_HISTORY_CUTOVER,
+    CodingWorkerV2SealError,
+)
 from loushang.harness.worker.history._snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS as STEMS,
 )
@@ -191,10 +194,10 @@ def observe(root, patch, mode, faults=()):
         if mode.startswith("false_"):
             with _rooted(root) as rooted:
                 publication.HistoryPublication._lock_streams(
-                    rooted, coding.CodingWorkerV2SealError
+                    rooted, CodingWorkerV2SealError
                 )
         else:
-            value = list(coding.seal_coding_product_worker_v1_history_for_v2(product))
+            value = list(_PRODUCT_HISTORY_CUTOVER.seal_history(product))
     except BaseException as error:
         failure = error_value(error)
     tree = []

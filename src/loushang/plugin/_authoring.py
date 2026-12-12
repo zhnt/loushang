@@ -61,6 +61,31 @@ class CapabilityProviderSpec:
         if type(self.capability) is not str:
             raise TypeError("Capability Provider owner reference must be a string")
 
+    @staticmethod
+    def _from_provider(
+        provider: CapabilityBundleProvider,
+        *,
+        contribution_id: str,
+        factory: str,
+        disposer: str,
+    ) -> CapabilityProviderSpec:
+        """Declare the metadata of a checked-in Provider through the authoring codec."""
+        return capability_provider(
+            contribution_id=contribution_id,
+            capability=provider.capability_id,
+            provider_id=provider.provider_id,
+            implementation_version=provider.implementation_version,
+            contract=(
+                provider.compatible_contract.minimum,
+                provider.compatible_contract.maximum,
+            ),
+            facets=provider.facets,
+            requirements=provider.requirements,
+            authorities=tuple(sorted(provider.required_authorities)),
+            factory=factory,
+            disposer=disposer,
+        )
+
     def _apply(self, builder: PluginDeclarationBuilder) -> PluginDeclaration:
         return builder.add_capability_provider(
             contribution_id=self.contribution_id,
@@ -163,6 +188,21 @@ class PluginDefinitionBuilder:
             )
         contribution._apply(self.__builder)
         self.__contribution_ids.add(contribution.contribution_id)
+
+    def _add_reserved_provider(
+        self,
+        *,
+        contribution_id: str,
+        validate_configuration: Callable[[object], object],
+        describe: Callable[[], CapabilityBundleProvider],
+        factory: str,
+        disposer: str,
+    ) -> None:
+        """Validate the reserved inputs before describing this checked-in Provider."""
+        validate_configuration(self.effective_configuration(contribution_id=contribution_id))
+        self.add(CapabilityProviderSpec._from_provider(
+            describe(), contribution_id=contribution_id, factory=factory, disposer=disposer,
+        ))
 
     def _build(self) -> tuple[PluginDeclaration, ...]:
         return self.__builder.build()

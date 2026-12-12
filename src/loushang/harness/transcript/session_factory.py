@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 from copy import deepcopy
 from dataclasses import replace
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from threading import Event
 from typing import TYPE_CHECKING, Generic, TypeVar
@@ -42,6 +43,7 @@ from loushang.harness.transcript.export.bundle import (
 from loushang.harness.transcript.jsonl_file import (
     _read_stable_regular_file,
     decode_agent_transcript_bytes,
+    load_agent_transcript_file,
     load_agent_transcript_header,
 )
 from loushang.harness.transcript.lifecycle import (
@@ -94,6 +96,23 @@ class AgentTranscriptSessionFactory(Generic[BindingInputT, ProductBindingT]):
     header metadata, and compatibility validation.
     """
 
+    @staticmethod
+    def require_ownership_flags(owned_transcripts: bool, enroll_legacy_shared_store: bool = False) -> None:
+        if type(owned_transcripts) is not bool or type(enroll_legacy_shared_store) is not bool:
+            raise TypeError("invalid owned transcript activation")
+
+    @staticmethod
+    def require_application_store(
+        owned_transcripts: bool, store_state_root: Path | None, *,
+        current_session: object | None = None, enroll_legacy_shared_store: bool = False,
+    ) -> None:
+        if owned_transcripts and current_session is not None:
+            raise ValueError("owned runtime must construct its own initial Session")
+        if store_state_root is not None and not owned_transcripts:
+            raise ValueError("store admission requires owned transcripts")
+        if enroll_legacy_shared_store and store_state_root is None:
+            raise ValueError("legacy store enrollment requires store admission")
+
     def __init__(
         self,
         *,
@@ -143,6 +162,66 @@ class AgentTranscriptSessionFactory(Generic[BindingInputT, ProductBindingT]):
         self._pending: dict[TranscriptWriterPreparation[BindingInputT, ProductBindingT], None] = {}
         self._loop: asyncio.AbstractEventLoop | None = None
         self._closing = False
+
+    def _for_layout(
+        self,
+        *,
+        session_file_factory: SessionFileFactory | None = None,
+        lifecycle: AgentTranscriptLifecycle[BindingInputT, ProductBindingT] | None = None,
+        index_writable: bool = True,
+        owned_product_id: str | None = None,
+        store_state_root: Path | None = None,
+        store_root_observed: Event | None = None,
+        enroll_legacy_shared_store: bool = False,
+    ) -> AgentTranscriptSessionFactory[BindingInputT, ProductBindingT]:
+        """Reuse a Product template's codecs with independent factory state."""
+        if self.owns_persistent_sessions:
+            raise ValueError("an owned Writer factory cannot configure another layout")
+        lifecycle = self._lifecycle if lifecycle is None else lifecycle
+        if owned_product_id is not None and session_file_factory is None:
+            session_file_factory = lifecycle.default_jsonl_session_file
+        return AgentTranscriptSessionFactory(
+            lifecycle=lifecycle,
+            resolve_binding_input=self._resolve_binding_input,
+            header_metadata=self._header_metadata,
+            validate_restored_header=self._validate_restored_header,
+            session_file_factory=session_file_factory,
+            conversation_version=self._conversation_version,
+            clock=self._clock,
+            conversation_id_factory=self._conversation_id_factory,
+            index_writable=index_writable,
+            owned_product_id=owned_product_id,
+            store_state_root=store_state_root,
+            store_root_observed=store_root_observed,
+            enroll_legacy_shared_store=enroll_legacy_shared_store,
+        )
+
+    def _for_owned_catalog(
+        self,
+        product_id: str,
+        *,
+        store_state_root: Path | None,
+        store_root_observed: Event | None,
+    ) -> AgentTranscriptSessionFactory[BindingInputT, ProductBindingT]:
+        """Open an independent Writer factory with this Catalog's file layout."""
+        return self._for_layout(
+            owned_product_id=product_id,
+            session_file_factory=self._session_file_factory,
+            store_state_root=store_state_root,
+            store_root_observed=store_root_observed,
+        )
+
+    def _for_read_only_transients(
+        self,
+    ) -> AgentTranscriptSessionFactory[BindingInputT, ProductBindingT]:
+        return self._for_layout(
+            lifecycle=AgentTranscriptLifecycle(
+                bind_runtime=self._lifecycle._bind_runtime,
+                header_loader=partial(load_agent_transcript_header, read_only=True),
+                snapshot_loader=partial(load_agent_transcript_file, read_only=True),
+            ),
+            index_writable=False,
+        )
 
     @property
     def pending_preparations(self) -> tuple[TranscriptWriterPreparation[BindingInputT, ProductBindingT], ...]:
@@ -277,12 +356,17 @@ class AgentTranscriptSessionFactory(Generic[BindingInputT, ProductBindingT]):
             await self._discard_failed_owned(owner, error)
             raise
 
+    def _restored_binding_input(self, header: ConversationHeader, *, persist: bool) -> BindingInputT:
+        """Apply the writer's original profile admission without opening a transcript."""
+        binding_input = self._resolve_binding_input(persist)
+        self._validate_restored_header(header, binding_input, persist)
+        return binding_input
+
     @asynccontextmanager
     async def _owned_source(
         self, context: AgentTranscriptLifecycleContext,
     ) -> AsyncIterator[AgentTranscriptLifecycleSession[ProductBindingT]]:
-        binding_input = self._resolve_binding_input(True)
-        self._validate_restored_header(context.header, binding_input, True)
+        binding_input = self._restored_binding_input(context.header, persist=True)
         owner = self._prepare_owned(context, binding_input)
         try:
             source = await owner.restore()
@@ -381,8 +465,7 @@ class AgentTranscriptSessionFactory(Generic[BindingInputT, ProductBindingT]):
         if type(context) is not AgentTranscriptLifecycleContext:
             raise TypeError("invalid transcript lifecycle context")
         self._accepting(persist=context.persist)
-        binding_input = self._resolve_binding_input(context.persist)
-        self._validate_restored_header(context.header, binding_input, context.persist)
+        binding_input = self._restored_binding_input(context.header, persist=context.persist)
         if self._owned_product_id is not None:
             return await self._construct_owned(context, binding_input, restore=True, _projection=_projection)
         return await self._lifecycle.restore(context, binding_input)
@@ -581,8 +664,7 @@ class AgentTranscriptSessionFactory(Generic[BindingInputT, ProductBindingT]):
             raise ValueError(
                 "bundle import with blobs requires persistent session storage"
             )
-        binding_input = self._resolve_binding_input(persist)
-        self._validate_restored_header(bundle.header, binding_input, persist)
+        binding_input = self._restored_binding_input(bundle.header, persist=persist)
         cwd = (
             str(cwd_override)
             if cwd_override is not None

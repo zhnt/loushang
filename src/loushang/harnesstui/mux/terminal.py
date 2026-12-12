@@ -15,6 +15,7 @@ from loushang.tui.terminal_input import InputChunkReader, read_input_chunk
 from loushang.tui.terminal_session import TerminalSession
 
 from ..conversation.screen_runner import terminal_size
+from .launch import run_local_mux_terminal
 from .shell import HostedMuxShellV1
 
 
@@ -115,4 +116,4 @@ async def run_hosted_mux_shell(
         await (shell.close() if settlement is None else settlement())
 
 
-__all__ = ["run_hosted_mux_shell"]
+__all__ = ["run_hosted_mux_shell", "run_local_mux_terminal"]

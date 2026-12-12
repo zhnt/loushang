@@ -7,15 +7,20 @@ import json
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from importlib.metadata import PackageNotFoundError, version
+from functools import partial
 from pathlib import Path
-from typing import TextIO
+from typing import TYPE_CHECKING, TextIO, TypeVar
 
+from loushang.foundation.observability.identity import installed_package_version
 from loushang.foundation.runtime_scope import (
     RuntimeScope,
     resolve_runtime_scope,
 )
-from loushang.harness.cli.agent_args import AgentCliArgs
+from loushang.harness.cli.agent_args import (
+    AgentCliArgs,
+    AgentCliOperationArgs,
+    agent_cli_output_mode,
+)
 from loushang.harness.cli.command_execution import (
     CommandExecutionError,
     CommandExecutionRequest,
@@ -51,8 +56,10 @@ from loushang.harness.cli.model_listing import (
     list_model_entries,
 )
 from loushang.harness.cli.package_lifecycle import (
+    FencedPackageCliRoutes,
     PackageLifecycleError,
     PackageLifecycleRequest,
+    _FencedCliLayoutT,
     run_package_lifecycle,
 )
 from loushang.harness.cli.plugin_listing import (
@@ -100,6 +107,18 @@ PolicyDeniedHandler = Callable[[str, str | None], None]
 RemoteSourcePredicate = Callable[[str], bool]
 
 
+if TYPE_CHECKING:
+    from loushang.harness.cli.application import (
+        AgentCliApplicationState,
+        AgentCliStatePreparationContext,
+        CliSessionContext,
+    )
+    from loushang.harness.scenario.cli import WorkflowCliRunner
+
+
+_OperationArgsT = TypeVar("_OperationArgsT", bound=AgentCliOperationArgs)
+
+
 def distribution_version(
     distribution: str,
     *,
@@ -107,10 +126,7 @@ def distribution_version(
 ) -> str:
     """Resolve an installed distribution version with a source-tree fallback."""
 
-    try:
-        return version(distribution)
-    except PackageNotFoundError:
-        return fallback
+    return installed_package_version(distribution, fallback=fallback)
 
 
 @dataclass(frozen=True)
@@ -163,6 +179,67 @@ async def run_agent_cli_early_operation(
             stdout.write(ports.format_runtime_identity(source_identity) + "\n")
         return 0
     return None
+
+
+async def run_agent_cli_pre_runtime_operations(
+    context: AgentCliStatePreparationContext[_OperationArgsT],
+    *,
+    open_plugin_management: Callable[[Path, object | None], PluginManagementCliBinding],
+    package_routes: FencedPackageCliRoutes[_FencedCliLayoutT],
+    workflow_runner: WorkflowCliRunner,
+    format_error: Callable[[BaseException], str] = str,
+) -> int | None:
+    """Dispatch one-shot operations before acquiring a Session runtime."""
+    layout = package_routes.resolve_layout(context.project_root)
+    args = context.args
+    if args.list_plugins and args.export is None:
+        try:
+            records = list_plugin_records(open_plugin_management(
+                context.project_root, getattr(context.services, "settings_manager", None),
+            ))
+            context.stdout.write(format_plugin_records(records, args.list_plugins_format))
+            return 0
+        except (OSError, RuntimeError, ValueError) as error:
+            context.stderr.write(f"Error: {error}\n")
+            return 1
+    package_result = package_routes.run_selected(
+        layout, args, workspace=context.project_root,
+        stdout=context.stdout, stderr=context.stderr,
+    )
+    if package_result is not None:
+        return package_result
+    if args.capability_modes:
+        settings_manager = getattr(context.services, "settings_manager", None)
+        apply_overrides = getattr(settings_manager, "apply_overrides", None)
+        if callable(apply_overrides):
+            apply_overrides({"capabilities": dict(args.capability_modes)})
+    result = run_diagnostics_export_operation(
+        requested=args.diag_export,
+        project_root=context.project_root,
+        session_dir=context.session_dir,
+        output=args.diag_output,
+        diagnostics_service=getattr(context.services, "diagnostics_service", None),
+        debug_latest_path=args.debug_file,
+        trace_latest_path=args.trace_file,
+        stdout=context.stdout,
+        stderr=context.stderr,
+        format_error=format_error,
+    )
+    if result is not None or args.prompt_steps is None:
+        return result
+
+    from loushang.harness.scenario import run_fake_workflow_cli
+
+    return await run_fake_workflow_cli(
+        args.prompt_steps,
+        project_root=context.project_root,
+        runner=workflow_runner,
+        stdout=context.stdout,
+        stderr=context.stderr,
+        verbose=args.verbose,
+        output_mode=agent_cli_output_mode(args),
+        format_error=format_error,
+    )
 
 
 def run_diagnostics_export_operation(
@@ -466,6 +543,66 @@ async def run_standard_cli_operations(
     ).run(continue_after=frozenset({"export"}) if has_listing else frozenset())
 
 
+_VisibleMethodT = TypeVar("_VisibleMethodT")
+
+
+async def run_agent_cli_session_operations(
+    context: CliSessionContext[
+        _OperationArgsT, AgentCliApplicationState[_OperationArgsT], object, object
+    ],
+    *,
+    discover_methods: Callable[[Path], Sequence[_VisibleMethodT]],
+    compile_plan: Callable[[_VisibleMethodT], object],
+    evaluate_install_source: PolicyEvaluator | None = None,
+    on_policy_denied: Callable[[object, str, str | None], None] | None = None,
+    format_error: CliErrorFormatter = str,
+) -> int | None:
+    """Run the standard Session operations with Method and Package listings in order."""
+    from loushang.harness.cli.method_listing import run_method_listing_operation
+    from loushang.harness.cli.package_listing import (
+        run_session_package_listing_operation,
+    )
+
+    args, state, session = context.args, context.state, context.session
+    cwd = context.bootstrap.project_root
+    stdout, stderr = context.bootstrap.stdout, context.bootstrap.stderr
+    method_listing = args.method_listing
+    return await run_standard_cli_operations(
+        session, state.settings_manager, agent_standard_cli_operation_request(args),
+        stdout=stdout, stderr=stderr,
+        additional_listing_requested=args.list_packages or method_listing.requested,
+        plugin_management=state.plugin_management,
+        insertions=(
+            CliOperationInsertion(
+                CliOperationStage(
+                    "method_visibility",
+                    lambda: run_method_listing_operation(
+                        method_listing, discover_methods=partial(discover_methods, cwd),
+                        compile_plan=compile_plan,
+                        stdout=stdout, stderr=stderr, format_error=format_error,
+                    ),
+                ),
+                target_operation_id="list_skills",
+            ),
+            CliOperationInsertion(
+                CliOperationStage(
+                    "list_packages",
+                    lambda: run_session_package_listing_operation(
+                        args, session, state.services, cwd=cwd,
+                        stdout=stdout, stderr=stderr, format_error=format_error,
+                    ),
+                ),
+                target_operation_id="list_plugins",
+            ),
+        ),
+        evaluate_install_source=evaluate_install_source,
+        on_policy_denied=(
+            partial(on_policy_denied, state.services) if on_policy_denied is not None else None
+        ),
+        format_error=format_error,
+    )
+
+
 def run_session_listing_operation(
     runtime: object,
     request: SessionListingOperationRequest | None,
@@ -597,7 +734,29 @@ def run_skill_listing_operation(
         records = list_skill_records(session)
     except SkillListingError as error:
         return _write_error(stderr, error, format_error=format_error)
-    stdout.write(format_skill_records(records, output_format))
+    getter = getattr(session, "skill_discovery_report", None)
+    report = getter() if callable(getter) else None
+    if output_format == "report-json":
+        if not isinstance(report, dict):
+            return _write_error(
+                stderr,
+                SkillListingError("Skill discovery report is unavailable"),
+                format_error=format_error,
+            )
+        stdout.write(json.dumps(report, ensure_ascii=False) + "\n")
+    else:
+        stdout.write(format_skill_records(records, output_format))
+        if isinstance(report, dict) and not report["discovery"]["complete"]:
+            stderr.write(
+                "Skill discovery is incomplete; unavailable Skills were omitted. Use --list-skills-format report-json for coverage.\n"
+            )
+        if isinstance(report, dict) and any(
+            item.get("reason") == "legacy_project_skills_ignored"
+            for item in report.get("diagnostics", [])
+        ):
+            stderr.write(
+                "Project skills/ is no longer discovered automatically; move selected Skills to .agents/skills/ or .loushang/skills/.\n"
+            )
     return 0
 
 

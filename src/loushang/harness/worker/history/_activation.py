@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import TypeVar, cast
 
 from loushang.harness.worker.activation_state_journal import (
@@ -15,7 +16,12 @@ from loushang.harness.worker.activation_state_journal import (
     _canonical_json_bytes,
     _StateRecord,
 )
-from loushang.harness.worker.product_activation import _ATTEMPT_TRANSITIONS
+from loushang.harness.worker.product_activation import (
+    _ATTEMPT_TRANSITIONS,
+    ProductWorkerActivationReceiptV1,
+)
+
+from ._base_codec import history_record
 
 _IMMUTABLE_ATTEMPT_FIELDS = (
     "attemptId",
@@ -200,6 +206,7 @@ def decode_activation_history(
         ) from exc
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _RetainedAttemptFields:
     __slots__ = ()
 
@@ -214,3 +221,27 @@ class _RetainedAttemptFields:
     last_seen_revision: int
     current: bool
     no_effect: bool = False
+
+    def _matches_receipt(
+        self, receipt: ProductWorkerActivationReceiptV1, *, cleanup_contract_version: int
+    ) -> bool:
+        """Match a retained attempt to the exact receipt and native cleanup contract."""
+        return not (
+            self.receipt_fingerprint != receipt.fingerprint
+            or self.policy_fingerprint != receipt.policy.fingerprint
+            or self.owner_generation != receipt.policy.owner_selection_generation
+            or self.cleanup_contract_version != cleanup_contract_version
+        )
+
+
+@history_record
+class CodingProductWorkerRetainedAttemptV1(_RetainedAttemptFields):
+    """Last retained C5 state for an attempt, including a compacted one."""
+
+
+def project_coding_worker_retained_attempts(
+    records: tuple[_StateRecord, ...],
+) -> tuple[CodingProductWorkerRetainedAttemptV1, ...]:
+    return project_retained_attempts(
+        records, record_type=CodingProductWorkerRetainedAttemptV1
+    )

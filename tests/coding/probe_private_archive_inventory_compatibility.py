@@ -76,6 +76,8 @@ def observe(platform, case, monkeypatch):
     parent = ProbePath("/package/backups/installation")
 
     class Layout:
+        scope_id = "workspace:probe"
+
         @property
         def private_data_base(self):
             trace.append("private-base")
@@ -87,10 +89,6 @@ def observe(platform, case, monkeypatch):
             return ProbePath("/package")
 
     key = "exact-key"
-
-    def mapping(*args):
-        trace.append("mapping")
-        return parent
 
     def inspect(path):
         text = path.as_posix()
@@ -167,12 +165,7 @@ def observe(platform, case, monkeypatch):
     def verify(*args):
         trace.append(["verify", args[0], args[2] if platform == "windows" else args[1]])
 
-    monkeypatch.setattr(
-        code, "backup_parent" if platform == "windows" else "_backup_parent", mapping
-    )
     fakeos = SimpleNamespace(close=close, listdir=names)
-    if hasattr(code, "os"):
-        monkeypatch.setattr(code, "os", fakeos)
     monkeypatch.setattr(native, "os", fakeos)
     if platform == "windows":
         monkeypatch.setattr(
@@ -191,12 +184,9 @@ def observe(platform, case, monkeypatch):
             type(code._archive_io), "verify_archive", lambda self, *args: verify(*args)
         )
     else:
-        monkeypatch.setattr(code, "_open_private_path", posix_open)
         monkeypatch.setattr(
             type(code._private_io), "open_path", lambda self, *args: posix_open(*args)
         )
-        monkeypatch.setattr(code, "_read_manifest", read)
-        monkeypatch.setattr(code, "_verify_archive", verify)
 
         def shared_read(*args, io, codec):
             assert io is code._private_io and codec is code._archive_codec
@@ -208,13 +198,26 @@ def observe(platform, case, monkeypatch):
 
         monkeypatch.setattr(native, "read_private_archive", shared_read)
         monkeypatch.setattr(native, "verify_private_archive", shared_verify)
-    options = {
-        "allowed_tombstone": tombstone if case in {"tombstone", "collision"} else None
-    }
-    if platform == "windows":
-        options["pending_backup_id"] = backup if case == "collision" else None
+    allowed_tombstone = tombstone if case in {"tombstone", "collision"} else None
+    layout = Layout()
     try:
-        result = code._retained_receipts(Layout(), key, **options)
+        if platform == "windows":
+            result = code._archive_io.retained_receipts(
+                parent,
+                key,
+                package_root=lambda: layout.package_root,
+                allowed_tombstone=allowed_tombstone,
+                pending_backup_id=backup if case == "collision" else None,
+            )
+        else:
+            result = native.enumerate_private_archives(
+                layout.private_data_base,
+                parent,
+                key,
+                io=code._private_io,
+                codec=code._archive_codec,
+                allowed_tombstone=allowed_tombstone,
+            )
         outcome = {"backups": [r.backup_id for r in result]}
     except Exception as error:
         outcome = {
@@ -233,9 +236,19 @@ def test_original_inventory_contract(platform, cases, monkeypatch):
     frozen = json.loads(FIXTURE.read_text())
     for case in cases:
         with monkeypatch.context() as patch:
-            assert observe(platform, case, patch) == frozen[platform][case], case
+            expected = frozen[platform][case]
+            assert expected["trace"][0] == "mapping"
+            # The archive owner receives the parent already resolved.
+            assert observe(platform, case, patch) == {
+                **expected,
+                "trace": expected["trace"][1:],
+            }, case
 
 
 def test_original_windows_name_predicate_does_not_add_strip(monkeypatch):
     frozen = json.loads(FIXTURE.read_text())["windows"]["valid"]
-    assert observe("windows", "valid_name_subclass", monkeypatch) == frozen
+    assert frozen["trace"][0] == "mapping"
+    assert observe("windows", "valid_name_subclass", monkeypatch) == {
+        **frozen,
+        "trace": frozen["trace"][1:],
+    }

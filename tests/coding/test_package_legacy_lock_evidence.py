@@ -3,33 +3,33 @@ from __future__ import annotations
 import json
 import sys
 from dataclasses import replace
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 
 import pytest
 
-from loushang.coding.package.legacy_local_wheel import (
-    reacquire_coding_legacy_local_plugin_wheel,
-)
-from loushang.coding.package.legacy_lock_evidence import (
-    CodingLegacyLockError,
-    parse_coding_legacy_local_binding_heads,
-    read_coding_legacy_local_binding_heads,
-)
-from loushang.coding.package.legacy_operation_evidence import (
-    CodingLegacyOperationEvidenceError,
-)
-from loushang.coding.package.legacy_reacquisition import (
-    reacquire_coding_legacy_installed_local_source,
-)
-from loushang.coding.package.pre_b_snapshot import (
-    prepare_and_cutover_coding_package_store_from_legacy,
-    prepare_coding_package_cutover_roots,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+from loushang.coding.package.product_runtime import (
+    _SNAPSHOT_CUTOVER,
 )
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_legacy_lock_evidence import (
+    CodingLegacyLockError,
+)
+from loushang.harness.package_product._coding_legacy_operation_evidence import (
+    CodingLegacyOperationEvidenceError,
+)
+from loushang.harness.package_product._coding_legacy_review import _LOCAL_REVIEWS
+from loushang.harness.package_product._coding_legacy_snapshot_member import (
+    _snapshot_reader,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._legacy_binding_evidence import (
+    decode_legacy_local_binding_heads,
+    read_required_legacy_binding_lock,
+)
 from loushang.harness.resources.packages.materializer import (
     PackageMaterializer,
     _plugin_binding_history_key,
@@ -43,6 +43,22 @@ from loushang.harness.resources.plugins.dependencies import (
 )
 from loushang.harness.resources.plugins.manifest import PluginManifestParser
 from loushang.harness.resources.plugins.types import PluginSourceBinding
+from tests.coding.test_package_legacy_local_wheel import _reacquire_legacy_wheel
+
+_decode_old_binding_heads = partial(
+    decode_legacy_local_binding_heads,
+    error_type=CodingLegacyLockError,
+    label="Coding legacy",
+)
+
+
+def _read_old_binding_heads(lifecycle, owner):
+    raw = read_required_legacy_binding_lock(
+        _snapshot_reader(lifecycle, owner).read_required_member,
+        error_type=CodingLegacyLockError,
+        label="Coding legacy",
+    )
+    return _decode_old_binding_heads(raw)
 
 
 def _real_pre_b_lock(tmp_path: Path) -> tuple[bytes, PluginSourceBinding]:
@@ -65,7 +81,7 @@ def _real_pre_b_lock(tmp_path: Path) -> tuple[bytes, PluginSourceBinding]:
 
 def test_real_v4_local_binding_head_is_only_old_lock_evidence(tmp_path: Path) -> None:
     raw, binding = _real_pre_b_lock(tmp_path)
-    [selected] = parse_coding_legacy_local_binding_heads(raw)
+    [selected] = _decode_old_binding_heads(raw)
     assert selected.source_identity == binding.source_identity
     assert selected.plugin_id == binding.plugin_id
     assert selected.content_digest == binding.content_digest
@@ -86,14 +102,14 @@ def test_first_b_fence_reads_old_binding_only_from_verified_snapshot(
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    epoch = prepare_coding_package_cutover_roots(lifecycle)
+    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
     if lock_present:
         (lifecycle.package_root / "package-lock.json").write_bytes(raw)
     settings = SettingsManager(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover = prepare_and_cutover_coding_package_store_from_legacy(
+    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="a" * 64,
@@ -112,9 +128,9 @@ def test_first_b_fence_reads_old_binding_only_from_verified_snapshot(
     try:
         if not lock_present:
             with pytest.raises(CodingLegacyLockError, match="lock is missing"):
-                read_coding_legacy_local_binding_heads(lifecycle, owner)
+                _read_old_binding_heads(lifecycle, owner)
             return
-        [selected] = read_coding_legacy_local_binding_heads(lifecycle, owner)
+        [selected] = _read_old_binding_heads(lifecycle, owner)
         assert selected.source_identity == binding.source_identity
         assert selected.lockfile_digest == sha256(raw).hexdigest()
         # A lock head alone does not prove an installed old Product selection.
@@ -122,10 +138,10 @@ def test_first_b_fence_reads_old_binding_only_from_verified_snapshot(
             CodingLegacyOperationEvidenceError,
             match="management journal shape is unsupported",
         ):
-            reacquire_coding_legacy_installed_local_source(
+            _LOCAL_REVIEWS.reacquire(
                 lifecycle, owner, plugin_id=selected.plugin_id
             )
-        candidate = reacquire_coding_legacy_local_plugin_wheel(
+        candidate = _reacquire_legacy_wheel(
             tmp_path / "original-source",
             legacy_package_root=lifecycle.package_root,
             staging_parent=owner.prepare_product_source_root(),
@@ -156,7 +172,7 @@ def test_legacy_lock_refuses_ambiguous_or_downgraded_evidence(
             document["pluginBindingHeads"][0]["historyKey"] = "0" * 64
         raw = json.dumps(document).encode()
     with pytest.raises(CodingLegacyLockError):
-        parse_coding_legacy_local_binding_heads(raw)
+        _decode_old_binding_heads(raw)
 
 
 def test_legacy_lock_refuses_dependency_bearing_local_head(tmp_path: Path) -> None:
@@ -176,4 +192,4 @@ def test_legacy_lock_refuses_dependency_bearing_local_head(tmp_path: Path) -> No
     with pytest.raises(
         CodingLegacyLockError, match="dependency closure is unsupported"
     ):
-        parse_coding_legacy_local_binding_heads(json.dumps(document).encode())
+        _decode_old_binding_heads(json.dumps(document).encode())

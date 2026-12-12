@@ -10,19 +10,21 @@ from unittest.mock import patch
 
 import pytest
 
-from loushang.coding.package.product_worker_activation_history import (
-    CodingProductWorkerRetainedAttemptV1,
-)
-from loushang.coding.package.product_worker_windows_gc_history import (
-    _require_c5_gc_history,
-    _require_known_windows_worker_state_names,
-)
-from loushang.coding.package.product_worker_windows_history_sources import (
+from loushang.harness.package_product._coding_windows_worker_history_sources import (
     CodingWindowsWorkerHistorySourceFileV1,
     CodingWindowsWorkerHistorySourceSnapshotV1,
 )
-from loushang.coding.package.product_worker_windows_recovery_inventory import (
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
     CodingWindowsWorkerRecoveryAttemptV1,
+)
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1,
+)
+from loushang.harness.worker.history._windows_recovery import (
+    require_windows_worker_c5_gc_history as _require_c5_gc_history,
+)
+from loushang.harness.worker.history._windows_sources import (
+    windows_worker_history_names,
 )
 
 
@@ -55,7 +57,7 @@ def test_windows_worker_history_source_identity_round_trips_strictly() -> None:
 
 def test_windows_worker_gc_accepts_current_owned_state_names() -> None:
     attempt_id = "ab" * 16
-    _require_known_windows_worker_state_names(
+    windows_worker_history_names().require_known(
         (
             "worker-opt-in.jsonl",
             "worker-opt-in.jsonl.lock",
@@ -93,29 +95,24 @@ def test_windows_worker_gc_accepts_current_owned_state_names() -> None:
 def test_windows_worker_history_source_capture_is_private_and_fail_closed(
     tmp_path: Path,
 ) -> None:
-    from loushang.coding.package.pre_b_snapshot import (
-        cutover_and_bootstrap_coding_package_product,
-    )
     from loushang.coding.package.product_runtime import (
+        _FRESH_BOOTSTRAP,
         open_coding_fenced_product_application_owner,
     )
-    from loushang.coding.package.product_worker_windows_checkpoint import (
-        publish_coding_windows_worker_history_checkpoint,
+    from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
+    from loushang.harness.config.agent import SettingsManager
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_ephemeral_coding_plugin_lifecycle_state_layout,
     )
-    from loushang.coding.package.product_worker_windows_history_preparation import (
-        prepare_coding_windows_worker_history,
+    from loushang.harness.package_product._coding_windows_worker_checkpoint import (
+        _HISTORY_COMMANDS,
     )
-    from loushang.coding.package.product_worker_windows_history_sources import (
+    from loushang.harness.package_product._coding_windows_worker_history_sources import (
         CodingWindowsWorkerHistorySemanticReadV1,
         capture_coding_windows_worker_history_sources,
         read_coding_windows_worker_history_semantics,
         review_coding_windows_worker_settled_history_sources,
     )
-    from loushang.coding.plugin_manager.lifecycle import (
-        resolve_ephemeral_coding_plugin_lifecycle_state_layout,
-    )
-    from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
-    from loushang.harness.config.agent import SettingsManager
     from loushang.harness.package_product.product_runtime import (
         PackageProductRuntimeRequestV1,
     )
@@ -135,7 +132,7 @@ def test_windows_worker_history_source_capture_is_private_and_fail_closed(
         global_settings_path=tmp_path / "global" / "settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
@@ -165,12 +162,12 @@ def test_windows_worker_history_source_capture_is_private_and_fail_closed(
             side_effect=RuntimeError("injected preparation publication interruption"),
         ):
             with pytest.raises(RuntimeError, match="publication interruption"):
-                prepare_coding_windows_worker_history(product)
+                _HISTORY_COMMANDS.prepare(product)
         with pytest.raises(ValueError, match="stage remains"):
             capture_coding_windows_worker_history_sources(product)
-        prepared = prepare_coding_windows_worker_history(product)
+        prepared = _HISTORY_COMMANDS.prepare(product)
         assert prepared.source_snapshot == before
-        assert prepare_coding_windows_worker_history(product) == prepared
+        assert _HISTORY_COMMANDS.prepare(product) == prepared
         assert capture_coding_windows_worker_history_sources(product) == before
         assert read_coding_windows_worker_history_semantics(product) == semantic
         with patch(
@@ -178,12 +175,12 @@ def test_windows_worker_history_source_capture_is_private_and_fail_closed(
             side_effect=RuntimeError("injected checkpoint publication interruption"),
         ):
             with pytest.raises(RuntimeError, match="publication interruption"):
-                publish_coding_windows_worker_history_checkpoint(product)
+                _HISTORY_COMMANDS.checkpoint_publication(product, publish=True)
         with pytest.raises(ValueError, match="stage remains"):
             capture_coding_windows_worker_history_sources(product)
-        checkpoint = publish_coding_windows_worker_history_checkpoint(product)
+        checkpoint = _HISTORY_COMMANDS.checkpoint_publication(product, publish=True)
         assert checkpoint.source_snapshot == before
-        assert publish_coding_windows_worker_history_checkpoint(product) == checkpoint
+        assert _HISTORY_COMMANDS.checkpoint_publication(product, publish=True) == checkpoint
         assert capture_coding_windows_worker_history_sources(product) == before
         with pytest.raises(ValueError, match="semantic read is invalid"):
             CodingWindowsWorkerHistorySemanticReadV1(
@@ -295,7 +292,7 @@ def test_windows_worker_history_source_capture_is_private_and_fail_closed(
 )
 def test_windows_worker_gc_rejects_unknown_or_staged_owner(name: str) -> None:
     with pytest.raises(ValueError, match="state owner is unrecognized"):
-        _require_known_windows_worker_state_names((name,))
+        windows_worker_history_names().require_known((name,))
 
 
 def test_windows_worker_gc_requires_settled_c5_to_match_launched_attempt_and_receipt() -> (

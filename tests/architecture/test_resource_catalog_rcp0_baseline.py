@@ -149,6 +149,28 @@ EXPECTED_CALL_SITES = {
 }
 
 EXPECTED_SKILLS_ATTRIBUTE_LOAD_SITES = {
+    # Settings patch serialization and discovery-depth reads carry configuration only.
+    (
+        Path("src/loushang/harness/config/agent/_settings_patch.py"),
+        "build_settings_patch",
+    ),
+    (
+        Path("src/loushang/harness/config/agent/manager.py"),
+        "SettingsManager.get_skill_discovery_max_depth",
+    ),
+    # Base startup reads a boolean contribution selector, never Skill bodies.
+    (
+        Path("src/loushang/harness/session/product_composition_assembly.py"),
+        "BasePluginContributionSelection.owner_contributions",
+    ),
+    (
+        Path("src/loushang/harness/session/product_composition_assembly.py"),
+        "BasePluginContributionSelection.policy_revision",
+    ),
+    (
+        Path("src/loushang/harness/session/product_composition_assembly.py"),
+        "_PreparedBasePluginComposition.prepare_managed_base",
+    ),
     # Hashes configured enable/disable facts, without reading Skill bodies.
     (
         Path("src/loushang/harness/resources/_catalog_input_receipt.py"),
@@ -157,8 +179,8 @@ EXPECTED_SKILLS_ATTRIBUTE_LOAD_SITES = {
     # The author smoke checks the new Session's selected Skill identity; the
     # actual body use is proven separately in persisted model input.
     (
-        Path('src/loushang/coding/authoring/plugin_smoke.py'),
-        "_prove_new_session_use",
+        Path("src/loushang/harness/plugin_authoring/_offline_smoke.py"),
+        "require_authoring_resource_selection",
     ),
     # The read-only Product preview lists Catalog-selected Skill identities;
     # it does not read Skill bodies or activate the previewed composition.
@@ -264,10 +286,6 @@ EXPECTED_SKILLS_ATTRIBUTE_LOAD_SITES = {
         "_discover_snapshot",
     ),
     (
-        Path("src/loushang/harness/resources/_loader_pipeline.py"),
-        "_legacy_package_resource_candidate_facts",
-    ),
-    (
         Path("src/loushang/harness/resources/loader.py"),
         "ResourceLoader.get_skills",
     ),
@@ -352,8 +370,11 @@ EXPECTED_LEGACY_LOADER_IMPORT_EDGES = {
         ("loader.py", "_loader_pipeline"),
     )
 } | {
-    # Coding delegates legacy fallback metadata reads to the existing filesystem owner.
-    (Path("src/loushang/coding/plugin_manager/local_discovery.py"), "_loader_discovery_filesystem"),
+    # Plugin Management delegates legacy fallback metadata reads to the filesystem owner.
+    (
+        Path("src/loushang/harness/plugin_management/current_preview.py"),
+        "_loader_discovery_filesystem",
+    ),
 }
 
 

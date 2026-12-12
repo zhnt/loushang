@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 from collections import Counter
+from functools import lru_cache
 from pathlib import Path
 
 CONTRACT = Path(
@@ -518,28 +519,31 @@ def _assert_current_publication_statuses(
     )
 
 
-def _literal_string_tuple(name: str) -> tuple[str, ...]:
-    tree = ast.parse(_source(ADVERSARIAL_TEST), filename=str(ADVERSARIAL_TEST))
+@lru_cache(maxsize=1)
+def _adversarial_assignments(source: str) -> dict[str, ast.expr]:
+    tree = ast.parse(source, filename=str(ADVERSARIAL_TEST))
+    assignments: dict[str, ast.expr] = {}
     for node in tree.body:
-        value_node: ast.expr | None = None
-        if isinstance(node, ast.Assign) and any(
-            isinstance(target, ast.Name) and target.id == name
-            for target in node.targets
-        ):
-            value_node = node.value
-        elif (
-            isinstance(node, ast.AnnAssign)
-            and isinstance(node.target, ast.Name)
-            and node.target.id == name
-        ):
-            value_node = node.value
-        if value_node is None:
+        if isinstance(node, ast.Assign):
+            targets, value = node.targets, node.value
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            targets, value = [node.target], node.value
+        else:
             continue
-        value = ast.literal_eval(value_node)
-        assert isinstance(value, tuple)
-        assert all(isinstance(item, str) for item in value)
-        return value
-    raise AssertionError(f"PLC9B literal string tuple is missing: {name}")
+        for target in targets:
+            if isinstance(target, ast.Name):
+                assignments.setdefault(target.id, value)
+    return assignments
+
+
+def _literal_string_tuple(name: str) -> tuple[str, ...]:
+    value_node = _adversarial_assignments(_source(ADVERSARIAL_TEST)).get(name)
+    if value_node is None:
+        raise AssertionError(f"PLC9B literal string tuple is missing: {name}")
+    value = ast.literal_eval(value_node)
+    assert isinstance(value, tuple)
+    assert all(isinstance(item, str) for item in value)
+    return value
 
 
 def _literal_manifest_cases(name: str) -> set[str]:
@@ -820,7 +824,7 @@ def test_plc9b_canonical_entrypoint_inventory_exactly_matches_source_ast() -> No
     actual = _package_entrypoint_scope_counts()
 
     assert len(documented) == 119
-    assert sum(documented.values()) == 174
+    assert sum(documented.values()) == 172
     assert actual == documented
     assert "test_plc9_freezes_named_package_lifecycle_sites_and_occurrences" in (
         _source(BASELINE_TEST)
@@ -832,10 +836,10 @@ def test_plc9b_effect_inventory_freezes_owner_and_bypass_capabilities() -> None:
     documented = _documented_effect_counts()
     actual = _package_effect_scope_counts()
 
-    assert len(documented) == 153
-    assert sum(documented.values()) == 170
+    assert len(documented) == 140
+    assert sum(documented.values()) == 159
     assert actual == documented
-    assert "153 effect/capability rows\nwith 170 occurrences" in inventory
+    assert "140 effect/capability rows\nwith 159 occurrences" in inventory
     for required in (
         (
             PACKAGE_OPERATIONS,
@@ -2249,11 +2253,22 @@ def test_plc9b1_owner_kernel_stays_internal_dark_and_capability_free() -> None:
             })
         elif path in apphost_file_primitives:
             _require_package_kernel_imports(path, apphost_file_primitives[path])
+        elif path == Path("src/loushang/harness/session/plugin_lifecycle/_coding_lifecycle.py"):
+            _require_package_kernel_imports(path, {
+                "loushang.harness.resources.packages.plugin_lifecycle._record_schema": {
+                    "compatibility_record",
+                },
+            })
+        elif path == Path("src/loushang/harness/capabilities/import_graph_provider.py"):
+            _require_package_kernel_imports(path, {
+                "loushang.harness.resources.packages.plugin_lifecycle.windows_snapshot_io": {
+                    "write_coding_arch_private_windows_snapshot",
+                },
+            })
         elif path.is_relative_to(Path("src/loushang/coding")):
             assert (
                 path.parent == Path("src/loushang/coding/package")
                 or path.name.startswith("package_")
-                or path == Path("src/loushang/coding/plugin_manager/lifecycle.py")
                 or path == Path("src/loushang/coding/composition/external_data.py")
                 or path == Path("src/loushang/coding/composition/product_capability_plugins.py")
                 or path.name in {
@@ -2271,7 +2286,10 @@ def test_plc9b1_owner_kernel_stays_internal_dark_and_capability_free() -> None:
             pass
         elif path.is_relative_to(Path("src/loushang/harness/resources/packages")):
             assert path.name.startswith("product_"), path
-        elif path == Path("src/loushang/plugin/_coding_data_wheel_validation.py"):
+        elif path in {
+            Path("src/loushang/harness/plugin_authoring/data_wheel_validation.py"),
+            Path("src/loushang/plugin/_coding_data_wheel_validation.py"),
+        }:
             # P0's inert author verifier may inspect Wheel bytes, never own
             # the package lifecycle or desired-state transition authority.
             tree = ast.parse(_source(path), filename=str(path))

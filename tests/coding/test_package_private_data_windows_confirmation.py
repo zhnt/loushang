@@ -10,7 +10,7 @@ import pytest
 
 from loushang.coding.package.legacy_windows_receipt import (
     CodingWindowsPrivateReceiptError,
-    _require_simple_attributes,
+    _receipt_io,
 )
 from loushang.coding.package.private_data_windows_confirmation import (
     CodingWindowsArchPrivateDataConfirmationOwner,
@@ -64,12 +64,14 @@ def test_windows_confirmation_requires_one_canonical_immutable_record() -> None:
 
 
 def test_windows_confirmation_receipt_rejects_hidden_or_foreign_attributes() -> None:
-    _require_simple_attributes(
+    _receipt_io._require_simple_attributes(
         SimpleNamespace(st_file_attributes=0x20), directory=False
     )
-    _require_simple_attributes(SimpleNamespace(st_file_attributes=0x10), directory=True)
+    _receipt_io._require_simple_attributes(
+        SimpleNamespace(st_file_attributes=0x10), directory=True
+    )
     for value, directory in ((0x22, False), (0x12, True), (0x10, False), (0, False)):
         with pytest.raises(CodingWindowsPrivateReceiptError, match="attributes"):
-            _require_simple_attributes(
+            _receipt_io._require_simple_attributes(
                 SimpleNamespace(st_file_attributes=value), directory=directory
             )

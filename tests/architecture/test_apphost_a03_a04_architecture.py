@@ -42,6 +42,7 @@ def test_a0_3_core_is_stdlib_only_and_facade_exposes_no_optional_edge() -> None:
         CONTINUITY,
         FOREGROUND,
         APPHOST / "local.py",
+        APPHOST / "local_application.py",
         APPHOST / "launcher.py",
         APPHOST / "workspace_registry.py",
     }
@@ -114,7 +115,6 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
             "SessionCompatibilityV1",
             "SessionDiscoveryCandidateV1",
             "SessionIdentityV1",
-            "SessionOpenSpecV1",
             "SessionScopeV1",
             # Existing Workspace wire values now projected by the same catalog.
             "WorkspaceInfoV1",
@@ -127,10 +127,18 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
             "workspace_preview.WorkspacePreviewRequestV1",
             "workspace_preview.WorkspacePreviewV1",
         },
+        APPHOST / "integrations/_canonical_transcript_identity.py": {
+            "SessionIdentityV1",
+            "SessionOpenSpecV1",
+            "SessionScopeV1",
+        },
         APPHOST / "integrations/_session_projection.py": {
             "SessionEventKindV1",
+            "SessionEventV1",
+            "SessionIdentityV1",
             "TranscriptRecordKindV1",
             "TranscriptRecordV1",
+            "UserChoicePromptV1",
         },
         APPHOST / "integrations/session_product.py": {
             "SessionIdentityV1",
@@ -138,8 +146,35 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
         },
     }
     hosted_contract_values = {
-        "resource_tools": {"protocol": {"AppServiceError"}},
-        "resources": {
+        APPHOST / "integrations/_coding_launch.py": {
+            "local_record": {"LocalConnectionRecordV1", "LocalRecordScopeV1"},
+        },
+        APPHOST / "integrations/_coding_stdio_launch.py": {
+            "protocol": {"SessionScopeV1"},
+            "protocol.connection_profile": {"AppConnectionProfileV1"},
+        },
+        APPHOST / "integrations/_coding_hosted_identity.py": {
+            "protocol": {"SessionIdentityV1", "SessionScopeV1"},
+        },
+        APPHOST / "integrations/_foreground_launch.py": {
+            "protocol": {"MuxSelectorV1"},
+            "protocol.connection_profile": {"AppConnectionProfileV1", "_stdio_connection_profile"},
+        },
+        APPHOST / "integrations/_fixed_method.py": {
+            "method_work": {"method_identifier"},
+        },
+        APPHOST / "integrations/resource_tools.py": {
+            "protocol": {"AppServiceError"},
+        },
+        APPHOST / "integrations/user_choice.py": {
+            "protocol": {"UserChoiceOptionV1", "UserChoicePromptV1"},
+            "protocol.model": {
+                "USER_CHOICE_DESCRIPTION_CHARS", "USER_CHOICE_ID_CHARS",
+                "USER_CHOICE_LABEL_CHARS", "USER_CHOICE_MAX_OPTIONS",
+                "USER_CHOICE_QUESTION_CHARS",
+            },
+        },
+        APPHOST / "integrations/resource_access.py": {
             "execution.model": {"ResourceRefV1"},
             "execution.resources": {
                 "RESOURCE_CHUNK_BYTES", "ResourceV1", "SessionResourceQueryV1",
@@ -147,29 +182,55 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
             },
             "protocol": {"AppErrorCodeV1", "AppServiceError"},
         },
-        "client_references": {
+        APPHOST / "integrations/_resource_client_reference.py": {
             "execution.resources": {"ClientResourceRequestV1", "ResourceV1"},
             "protocol": {"AppErrorCodeV1", "AppServiceError"},
         },
-        "host_references": {
+        APPHOST / "integrations/_resource_host_reference.py": {
             "execution.resources": {"ResourceV1"},
             "protocol": {"AppErrorCodeV1", "AppServiceError"},
         },
-        "_session_commands": {
+        APPHOST / "integrations/_foreground_process.py": {
+            "local_record": {"LocalRecordError"},
+            "protocol": {"AppServiceError"},
+        },
+        APPHOST / "integrations/_session_commands.py": {
             "execution.session_commands": {
                 "SessionCommandCatalogV1", "SessionCommandChoiceV1",
                 "SessionCommandInvocationV1", "SessionCommandResultV1",
             },
             "protocol": {"AppErrorCodeV1", "AppServiceError"},
         },
+        APPHOST / "integrations/_goal_commands.py": {
+            "execution.goal_model": {
+                "ExecutionGoalStatusV1", "InteractiveGoalReviewV1", "InteractiveGoalViewV1",
+                "InteractiveGoalCommandStatusV1", "InteractiveGoalCommandV1",
+                "InteractiveGoalCommandViewV1", "InteractiveGoalReviewSubmissionV1",
+                "is_review_path",
+            },
+            "protocol": {"SessionIdentityV1"},
+        },
+        APPHOST / "managed/command_line.py": {
+            "app_tunnel_record": {"provision_app_tunnel_record"},
+        },
     }
     hosted_contract_imports = {
-        Path(f"src/loushang/coding/hosted/{filename}.py"): {
+        path: {
             f"loushang.appserver.{item}"
             for module, values in modules.items()
             for item in (module, *(f"{module}.{value}" for value in values))
         }
-        for filename, modules in hosted_contract_values.items()
+        for path, modules in hosted_contract_values.items()
+    }
+    session_work_observation_imports = {
+        "loushang.appserver.goal",
+        "loushang.appserver.goal.GoalBatchObservationV1",
+        "loushang.appserver.method_work",
+        *(f"loushang.appserver.method_work.{name}" for name in (
+            "MethodWorkObservationV1", "WorkCancellationObservationV1",
+            "WorkRecordingObservationV1", "WorkRunObservationV1",
+            "WorkStepObservationV1",
+        )),
     }
     appserver_consumers = {
         path
@@ -189,17 +250,14 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
             } == hosted_contract_imports[consumer]
             continue
         assert (
-            consumer == Path('src/loushang/coding/hosted/service_adapter.py')
-            or consumer == Path('src/loushang/coding/hosted/managed/service.py')
+            consumer == Path('src/loushang/coding/hosted/managed/service.py')
             or consumer == Path('src/loushang/coding/hosted/macos_service.py')
             or consumer == Path('src/loushang/coding/hosted/foreground.py')
-            or consumer == Path('src/loushang/coding/hosted/tunnel.py')
             or consumer == Path('src/loushang/coding/hosted/application.py')
             or consumer == Path('src/loushang/coding/hosted/catalog.py')
             or consumer == Path('src/loushang/coding/hosted/resume.py')
             or consumer == Path('src/loushang/coding/hosted/managed/catalog.py')
             or consumer == Path('src/loushang/coding/hosted/workspace_catalog.py')
-            or consumer == Path('src/loushang/coding/hosted/managed/bootstrap.py')
             or consumer == Path('src/loushang/coding/hosted/managed/local.py')
             or consumer == Path('src/loushang/coding/hosted/session.py')
             or consumer == Path('src/loushang/coding/hosted/execution.py')
@@ -208,19 +266,6 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
             or consumer == Path('src/loushang/coding/hosted/_method_config.py')
             # COD-KD-HG-001: Goal values and shared safe Work projection.
             or consumer == Path('src/loushang/coding/hosted/goal.py')
-            or consumer in {
-                Path('src/loushang/coding/hosted/execution_goal.py'),
-                Path('src/loushang/coding/hosted/goal_commands.py'),
-                Path('src/loushang/coding/hosted/goal_recovery.py'),
-                Path('src/loushang/coding/hosted/goal_review.py'),
-                Path('src/loushang/coding/hosted/session_goal.py'),
-                Path('src/loushang/coding/hosted/user_choice.py'),
-            }
-            or consumer == Path('src/loushang/coding/hosted/_work_observation.py')
-            # Retained native execution and original subject borrow, no binder.
-            or consumer == Path('src/loushang/coding/hosted/_execution_work.py')
-            # Same exact current-subject guard extracted from that owner.
-            or consumer == Path("src/loushang/coding/resume/subject.py")
             or consumer == Path("src/loushang/coding/cli/hosted.py")
             or consumer == Path("src/loushang/coding/cli/hosted_client.py")
             or consumer == Path("src/loushang/coding/cli/mux.py")
@@ -231,10 +276,13 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
             or consumer == CONTINUITY
             or consumer == FOREGROUND
             or consumer == APPHOST / "local.py"
+            or consumer == APPHOST / "local_application.py"
             or consumer == APPHOST / "launcher.py"
             or consumer == APPHOST / "integrations/session_control.py"
             # A180: optional complete foreground control; no core facade edge.
             or consumer == APPHOST / "integrations/_foreground_client_control.py"
+            or consumer == APPHOST / "integrations/_foreground_process.py"
+            or consumer == APPHOST / "integrations/_foreground_stdio.py"
             or consumer == APPHOST / "integrations/_managed_mux_command.py"
             or consumer == APPHOST / "managed/connection.py"
             or consumer == APPHOST / "managed/coordinator.py"
@@ -254,7 +302,10 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
                     "loushang.appserver.protocol",
                     *(f"loushang.appserver.protocol.{name}"
                       for name in integration_protocol_values[consumer]),
-                }
+                } | (
+                    session_work_observation_imports
+                    if consumer == APPHOST / "integrations/_session_projection.py" else set()
+                )
             )
         ), consumer
     # Reviewed LMUX receipt decoding and read-only authenticated discovery.

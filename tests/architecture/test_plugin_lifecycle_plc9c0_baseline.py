@@ -75,8 +75,12 @@ def _function_source(path: Path, qualified_name: str) -> str:
 
 
 def _imports_from_source(source: str, *, package: str) -> set[str]:
+    return _imports_from_tree(ast.parse(source), package=package)
+
+
+def _imports_from_tree(tree: ast.AST, *, package: str) -> set[str]:
     imports: set[str] = set()
-    for node in ast.walk(ast.parse(source)):
+    for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
             if node.level == 0:
                 base = node.module or ""
@@ -122,9 +126,9 @@ def _if_conditions(function_source: str) -> set[str]:
     }
 
 
-def _bound_runtime_names(path: Path) -> set[str]:
+def _bound_runtime_names(tree: ast.AST) -> set[str]:
     names: set[str] = set()
-    for node in ast.walk(ast.parse(_source(path), filename=str(path))):
+    for node in ast.walk(tree):
         if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
             names.add(node.name)
         elif isinstance(node, ast.Assign):
@@ -266,20 +270,6 @@ def test_plc9c0_keeps_generic_and_private_managed_launch_paths_distinct() -> Non
 
 
 def test_plc9c1_through_c4_runtime_is_present_but_default_dark() -> None:
-    harness_paths = tuple(HARNESS_ROOT.rglob("*.py"))
-    source = "\n".join(_source(path) for path in harness_paths)
-
-    assert "local_worker" in source
-    assert "remote_service" not in source
-    runtime_names = {
-        name for path in harness_paths for name in _bound_runtime_names(path)
-    }
-    assert {
-        "ManagedWorkerLaunchPort",
-        "WorkerSupervisor",
-        "WorkerProtocolMessage",
-        "CapabilityQueryWorkerAdapter",
-    }.issubset(runtime_names)
     adapter_binding = _function_source(
         CAPABILITY_WORKER_ADAPTER,
         "bind_capability_query_worker_adapter",
@@ -299,45 +289,104 @@ def test_plc9c1_through_c4_runtime_is_present_but_default_dark() -> None:
             (f"{management_prefix}.records", "PluginPackageRevisionRefV1"),
         },
     }
-    for path in WORKER_ROOT.rglob("*.py"):
-        imports = _imports(path)
+    revision_record = {(f"{management_prefix}.records", "PluginPackageRevisionRefV1")}
+    runtime_names: set[str] = set()
+    worker_consumers: dict[Path, set[str]] = {}
+    local_worker_present = False
+    for path in HARNESS_ROOT.rglob("*.py"):
+        source = _source(path)
+        assert "remote_service" not in source, path
+        local_worker_present |= "local_worker" in source
+        tree = ast.parse(source, filename=str(path))
+        runtime_names.update(_bound_runtime_names(tree))
+        package = ".".join(path.relative_to("src").parent.parts)
+        imports = _imports_from_tree(tree, package=package)
+        if not path.is_relative_to(WORKER_ROOT):
+            worker_imports = {
+                name for name in imports if name.startswith("loushang.harness.worker")
+            }
+            if worker_imports:
+                worker_consumers[path] = worker_imports
+            continue
         assert not any(
             imported.startswith("loushang.harness.capabilities.component_runtime")
             for imported in imports
         ), path
-        tree = ast.parse(_source(path))
         management_imports = {
             (node.module, item.name)
             for node in ast.walk(tree)
             if isinstance(node, ast.ImportFrom) and (node.module or "").startswith(management_prefix)
             for item in node.names
         }
-        allowed = bounded_management_imports.get(path.relative_to(WORKER_ROOT).as_posix(), set())
+        relative_path = path.relative_to(WORKER_ROOT).as_posix()
+        allowed = bounded_management_imports.get(relative_path, set())
+        if relative_path == "history/_windows_semantic_contracts.py" and management_imports == revision_record:
+            # The detached snapshot carries immutable revision identities.
+            allowed = revision_record
         assert management_imports == allowed, path
         expected_imports = {module for module, _ in allowed} | {
             f"{module}.{symbol}" for module, symbol in allowed
         }
         assert {name for name in imports if name.startswith(management_prefix)} == expected_imports, path
-    worker_consumers = {
-        path
-        for path in harness_paths
-        if not path.is_relative_to(WORKER_ROOT)
-        and any(
-            imported.startswith("loushang.harness.worker")
-            for imported in _imports(path)
-        )
-    }
+    assert local_worker_present
+    assert {
+        "ManagedWorkerLaunchPort",
+        "WorkerSupervisor",
+        "WorkerProtocolMessage",
+        "CapabilityQueryWorkerAdapter",
+    }.issubset(runtime_names)
     optional_consumers = {
         HARNESS_ROOT / "package_product/_worker_product_authority.py",
+        # Existing authoring, Session and Package Product consumers, including
+        # the native history and recovery owners that moved from Coding.
+        HARNESS_ROOT / "package_product/_application_runtime.py",
+        HARNESS_ROOT / "package_product/_coding_product_state.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_activation_state_journal.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_c5_base.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_checkpoint.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_history_cutover_record.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_history_join.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_history_preparation.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_history_sources.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_launch_intent.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_launch_intent_base.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_opt_in_base.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_payload_inventory.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_persisted_bases.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_provisioning_base.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_receipt_base.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_recovery_inventory.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_retirement.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_supervisor_base.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_supervisor_journal.py",
+        HARNESS_ROOT / "package_product/_coding_worker_installed_native.py",
+        HARNESS_ROOT / "package_product/_coding_worker_native_approval.py",
+        HARNESS_ROOT / "package_product/_coding_worker_native_release.py",
+        HARNESS_ROOT / "package_product/_coding_worker_windows_backend_release.py",
+        HARNESS_ROOT / "package_product/_coding_worker_windows_installed_backend.py",
+        HARNESS_ROOT / "package_product/_coding_worker_windows_native_approval_journal.py",
+        HARNESS_ROOT / "package_product/_coding_worker_windows_native_approval_owner.py",
+        HARNESS_ROOT / "package_product/_posix_worker_journals.py",
+        HARNESS_ROOT / "package_product/_posix_worker_snapshots.py",
+        HARNESS_ROOT / "package_product/_worker_history_access.py",
+        HARNESS_ROOT / "package_product/_worker_payload_records.py",
+        HARNESS_ROOT / "plugin_authoring/worker_wheel.py",
+        HARNESS_ROOT / "session/agent_product.py",
     }
     candidate_cli = HARNESS_ROOT / "cli/worker_candidate.py"
     candidate_module = "loushang.harness.worker.package_candidate"
-    if candidate_cli in worker_consumers and {
-        name for name in _imports(candidate_cli)
-        if name.startswith("loushang.harness.worker")
-    } == {candidate_module, f"{candidate_module}.WorkerPackageCandidateV1"}:
+    review_module = "loushang.harness.worker.history._native_approval"
+    facts_module = "loushang.harness.worker.product_facts"
+    if worker_consumers.get(candidate_cli) == {
+        candidate_module,
+        f"{candidate_module}.WorkerPackageCandidateV1",
+        review_module,
+        f"{review_module}._NativeReviewMethods",
+        facts_module,
+        f"{facts_module}.ProductWorkerOptInFacts",
+    }:
         optional_consumers.add(candidate_cli)
-    assert worker_consumers - optional_consumers == {
+    assert worker_consumers.keys() - optional_consumers == {
         SANDBOX_RUNTIME,
         HARNESS_ROOT / "package_product/_linux_worker_history.py",
         HARNESS_ROOT / "package_product/_linux_worker_native_release.py",
@@ -350,9 +399,11 @@ def test_plc9c1_through_c4_runtime_is_present_but_default_dark() -> None:
         HARNESS_ROOT / "package_product/_worker_windows_attempt.py",
         HARNESS_ROOT / "package_product/product_worker_candidate.py",
         HARNESS_ROOT / "package_product/product_worker_wheel_admission.py",
+        HARNESS_ROOT / "session/_resume_continuation.py",
         HARNESS_ROOT / "session/_worker_operator_query.py",
         HARNESS_ROOT / "session/_worker_provider.py",
         HARNESS_ROOT / "session/composition_evidence.py",
+        HARNESS_ROOT / "session/product_composition_assembly.py",
     }
 
 

@@ -10,23 +10,46 @@ import os
 import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
-from typing import Generic, Protocol, TypeVar, cast
+from typing import Generic, Literal, Protocol, TypeVar, cast
 
 from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
+from loushang.harness.package_product._backup_topology import (
+    CodingWorkerBackupReferenceObservationV1,
+)
+from loushang.harness.package_product._coding_backup_topology import (
+    observe_coding_worker_backup_references_under_gc_guard,
+)
 from loushang.harness.package_product._linux_worker_native_release import (
     _LinuxWorkerNativeReleaseCustody,
 )
+from loushang.harness.package_product._posix_worker_snapshots import (
+    _CODING_POSIX_WORKER_SNAPSHOTS,
+    PosixProductWorkerSnapshots,
+)
 from loushang.harness.package_product._worker_history_access import (
     PosixProductWorkerHistoryAccess,
+    _CodingReceiptHistory,
+    bind_posix_product_worker_activation_journal,
+    bind_posix_product_worker_opt_in_journal,
+    is_exact_posix_worker_history_product,
+    open_posix_product_worker_receipt_history,
+    posix_worker_activation_journal_path,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationSnapshotV1,
+)
+from loushang.harness.plugin_management.records import (
+    PluginPackageRevisionRefV1 as PluginPackageRevisionRefV1,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.lease_registry import (
     PackageEpochRuntimeLeaseRegistry,
@@ -35,52 +58,94 @@ from loushang.harness.resources.packages.plugin_lifecycle.lease_registry import 
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
+from loushang.harness.sdk_surface import _restore_identity
+from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.gated_start import worker_native_group_status_after_restart
-from loushang.harness.worker.history._activation_store import SegmentedActivationJournal
-from loushang.harness.worker.history._checkpoint import _CheckpointMethods
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1,
+)
+from loushang.harness.worker.history._activation_store import (
+    CodingProductWorkerActivationStateJournal,
+    SegmentedActivationJournal,
+)
+from loushang.harness.worker.history._anchor import CodingWorkerCheckpointAnchorV1
+from loushang.harness.worker.history._base_codec import history_record
+from loushang.harness.worker.history._checkpoint import (
+    CodingWorkerHistoryCheckpointError,
+    CodingWorkerHistoryCheckpointV1,
+    _CheckpointMethods,
+)
 from loushang.harness.worker.history._checkpoint_commands import (
-    CheckpointCommandAccess,
     CheckpointCommands,
     _BackupRevision,
 )
-from loushang.harness.worker.history._checkpoint_history import _AnchorT, _CheckpointT
-from loushang.harness.worker.history._cutover import _IndexMethods
+from loushang.harness.worker.history._checkpoint_history import (
+    _CODING_CHECKPOINT_HISTORY,
+    _AnchorT,
+    _CheckpointT,
+)
+from loushang.harness.worker.history._cutover import (
+    CodingWorkerProductCutoverIndexV2,
+    _IndexMethods,
+)
 from loushang.harness.worker.history._no_effect import (
     _NoEffectArchiveMethods,
     _NoEffectProofMethods,
     is_no_effect_closure,
 )
+from loushang.harness.worker.history._opt_in import (
+    CodingWorkerOptInDecisionV1,
+    _OptInDecisionMethods,
+)
 from loushang.harness.worker.history._opt_in import CurrentOptIn as CurrentOptIn
-from loushang.harness.worker.history._opt_in import _OptInDecisionMethods
-from loushang.harness.worker.history._opt_in_store import OptInJournal
+from loushang.harness.worker.history._opt_in_store import (
+    CodingWorkerOptInJournal,
+    OptInJournal,
+)
 from loushang.harness.worker.history._preparation import (
-    PreparationHistory,
+    CodingWorkerV2PreparationIntent,
     _PreparationIntentMethods,
 )
-from loushang.harness.worker.history._prepared import _PreparedMethods
+from loushang.harness.worker.history._prepared import (
+    CodingWorkerPreparedProductCutoverV2,
+    _PreparedMethods,
+)
 from loushang.harness.worker.history._publication import HistoryPublication
-from loushang.harness.worker.history._read_v2 import RetainedHistoryReader
+from loushang.harness.worker.history._read_v2 import _CODING_HISTORY_READER
 from loushang.harness.worker.history._receipt_store import ReceiptHistory
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptRecordV1,
+    first_receipt_record,
+    historical_opt_in_matches_receipt,
+)
 from loushang.harness.worker.history._retention import (
     AttemptReference,
     BackupObservation,
     GroupStatus,
     RetentionReviewMethods,
+    _AttemptReferenceFields,
     gc_revision_refs,
     matching_attempt_gc_refs,
     receipt_gate_reference_issue,
     registered_repair_matches_no_effect_closure,
 )
+from loushang.harness.worker.history._retention import GroupStatus as GatedGroupStatus
 from loushang.harness.worker.history._retention import (
     attempt_reference as make_attempt_reference,
 )
 from loushang.harness.worker.history._rooted_supervisor import RootedSupervisorJournal
 from loushang.harness.worker.history._snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
-    _SnapshotMethods,
+    CodingWorkerHistoryStreamSnapshotV1,
 )
-from loushang.harness.worker.history._snapshot_io import SnapshotHistory
-from loushang.harness.worker.history._start_gate import _StartGateRecordMethods
+from loushang.harness.worker.history._snapshot_io import (
+    SnapshotHistory as SnapshotHistory,
+)
+from loushang.harness.worker.history._start_gate import (
+    CodingWorkerStartGateRecordV1,
+    GatedRecoveryReviewMethods,
+    _StartGateRecordMethods,
+)
 from loushang.harness.worker.history._start_gate_store import StartGateHistory
 from loushang.harness.worker.history._v2_names import (
     DELETION_LEDGER_NAME,
@@ -90,8 +155,14 @@ from loushang.harness.worker.history._v2_names import (
     PRODUCT_OWNER_INDEX_NAME,
 )
 from loushang.harness.worker.journal import WorkerAttemptRecordV1
-from loushang.harness.worker.payload._repair import RepairJournal
-from loushang.harness.worker.payload._storage import PayloadStorage
+from loushang.harness.worker.payload._records import (
+    RegisteredPayloadRepairIntentMethods,
+)
+from loushang.harness.worker.payload._repair import RepairJournal, repair_record_digest
+from loushang.harness.worker.payload._storage import (
+    REGISTERED_REPAIR_PREFIX,
+    PayloadStorage,
+)
 
 
 class GatedReview(Protocol):
@@ -106,35 +177,52 @@ class GatedReview(Protocol):
 
 
 ReviewT = TypeVar("ReviewT")
+_ReviewCo = TypeVar("_ReviewCo", covariant=True)
 
 
 @dataclass(frozen=True, slots=True)
-class HistoryProofBindings(Generic[ReviewT]):
+class HistoryProofBindings(Generic[_ReviewCo]):
     product_id: str
     product_label: str
     gates: Callable[[PosixLocalWheelProductSessionOwner], StartGateHistory]
     supervisor: Callable[[PosixLocalWheelProductSessionOwner], RootedSupervisorJournal]
     receipts: Callable[[PosixLocalWheelProductSessionOwner], ReceiptHistory]
-    opt_in_type: Callable[[], Callable[..., OptInJournal]]
+    opt_in_type: Callable[..., OptInJournal]
     admitted_opt_in: Callable[[PosixLocalWheelProductSessionOwner], CurrentOptIn]
-    activation_type: Callable[[], Callable[..., SegmentedActivationJournal]]
-    snapshots: Callable[[], SnapshotHistory]
-    access: Callable[[PosixLocalWheelProductSessionOwner], CheckpointCommandAccess]
-    reader: Callable[[], RetainedHistoryReader]
-    preparation: Callable[[], PreparationHistory]
+    activation_type: Callable[..., SegmentedActivationJournal]
+    snapshots: PosixProductWorkerSnapshots
     checkpoints: Callable[[], CheckpointCommands]
-    registered: Callable[[], RepairJournal]
-    payload: Callable[[], PayloadStorage]
-    native_custody: Callable[[], _LinuxWorkerNativeReleaseCustody]
-    native_error: Callable[[], type[Exception]]
-    gated_error: Callable[[], type[Exception]]
-    gated_review: Callable[[], Callable[..., GatedReview]]
-    review: Callable[[], Callable[..., ReviewT]]
-    reference: Callable[[], Callable[..., AttemptReference]]
-    known_state_name: Callable[[str], bool]
-    payload_repair: re.Pattern[str]
-    registered_staging: re.Pattern[str]
+    registered_intent_type: type[RegisteredPayloadRepairIntentMethods]
+    registered_repair_error: type[ValueError]
+    payload: PayloadStorage
+    registered: RepairJournal[RegisteredPayloadRepairIntentMethods] = field(init=False, repr=False)
+    native_custody: _LinuxWorkerNativeReleaseCustody
+    native_error: type[Exception]
+    gated_error: type[Exception]
+    gated_review: Callable[..., GatedReview]
+    review: Callable[..., _ReviewCo]
+    reference: Callable[..., AttemptReference]
     backup_attestation: Callable[..., BackupObservation]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "registered",
+            self.payload.registered(
+                self.registered_intent_type,
+                product_id=self.product_id,
+                error_type=self.registered_repair_error,
+            ),
+        )
+
+    def open_opt_in_journal(self, product: PosixLocalWheelProductSessionOwner) -> OptInJournal:
+        return bind_posix_product_worker_opt_in_journal(self.opt_in_type, product)
+
+    def open_activation_journal(
+        self, product: PosixLocalWheelProductSessionOwner, *, store_id: str
+    ) -> SegmentedActivationJournal:
+        return bind_posix_product_worker_activation_journal(
+            self.activation_type, product, store_id=store_id
+        )
 
 
 _HISTORY_STEMS = (
@@ -160,7 +248,7 @@ _PAYLOAD_REPAIR = re.compile(
     r"(?P<attempt>[0-9a-f]{32})\.json\Z"
 )
 _REGISTERED_REPAIR_STAGING = re.compile(
-    r"\.worker-registered-repair-[0-9a-f]{32}\.json\.stage\Z"
+    rf"\.{re.escape(REGISTERED_REPAIR_PREFIX)}[0-9a-f]{{32}}\.json\.stage\Z"
 )
 
 
@@ -188,6 +276,10 @@ def known_worker_state_name(name: str) -> bool:
         for stem in _SEGMENTED_STEMS
         if name.startswith(stem)
     )
+
+
+def unrecognized_worker_state_name(name: str) -> bool:
+    return name.casefold().startswith(("worker-", ".worker-")) and not known_worker_state_name(name)
 
 
 def review_history(
@@ -233,14 +325,14 @@ def review_gated_offline(
         and attempt is not None
         and gate.worker_identity_fingerprint != attempt.identity_fingerprint
     ):
-        raise bindings.gated_error()(
+        raise bindings.gated_error(
             f"{bindings.product_id}_worker_start_gate_supervisor_mismatch"
         )
     native_current = False
     if gate is not None:
         try:
-            closure = bindings.native_custody().open_reader(product).current_closure()
-        except bindings.native_error():
+            closure = bindings.native_custody.open_reader(product).current_closure()
+        except bindings.native_error:
             pass
         else:
             native_current = (
@@ -251,7 +343,7 @@ def review_gated_offline(
     if gate is not None and gate.identity is not None:
         observed: GroupStatus = worker_native_group_status_after_restart(gate.identity)
         group_status = observed
-    return bindings.gated_review()(
+    return bindings.gated_review(
         attempt_id=attempt_id,
         gate_record=gate,
         attempt_record=attempt,
@@ -278,50 +370,30 @@ def review_history_under_guard(
                 with file_io.bind(
                     product.state_root / PRODUCT_OWNER_INDEX_NAME, durable=False
                 ) as rooted:
-                    archive = bindings.preparation().read_bound_archive(rooted)
+                    archive = bindings.snapshots.reader.preparation.read_bound_archive(rooted)
     archived_proofs = (
         {} if archive is None else {item.attempt_id: item for item in archive.proofs}
     )
     gated = review_gated_offline(bindings, product, attempt_id=attempt_id)
     gate = gated.gate_record
     receipts = bindings.receipts(product).read_records(retained_only=True)
-    receipt = (
-        None
-        if gate is None
-        else next(
-            (
-                record
-                for record in receipts
-                if record.receipt.fingerprint == gate.receipt_fingerprint
-            ),
-            None,
-        )
+    receipt = first_receipt_record(
+        receipts, gate.receipt_fingerprint if gate is not None else None,
     )
     opt_in = (
         None
         if receipt is None
         else bindings.admitted_opt_in(product).current(receipt.receipt.policy.plugin_id)
     )
-    opt_in_projection = bindings.opt_in_type()(
-        product.state_root / "worker-opt-in.jsonl",
-        scope_id=product.policy.project_scope_id,
-        gc_gate=product.gc_gate,
-        store_id=product.epoch_runtime.registry.store_id,
-    ).retention_projection_under_gc_guard()
+    opt_in_projection = bindings.open_opt_in_journal(product).retention_projection_under_gc_guard()
     decisions_by_digest: dict[str, list[_OptInDecisionMethods]] = {}
     for decision in opt_in_projection.reference_decisions:
         decisions_by_digest.setdefault(decision.decision_digest, []).append(decision)
     unverified_opt_in: list[tuple[str, str]] = []
     for retained_receipt in receipts:
         decisions = decisions_by_digest.get(retained_receipt.opt_in_decision_digest, [])
-        policy = retained_receipt.receipt.policy
-        if (
-            len(decisions) != 1
-            or decisions[0].action != "allow"
-            or decisions[0].plugin_id != policy.plugin_id
-            or decisions[0].scope_id != retained_receipt.scope_id
-            or decisions[0].generation != policy.owner_selection_generation
-            or decisions[0].kill_switch_generation != policy.kill_switch_generation
+        if len(decisions) != 1 or not historical_opt_in_matches_receipt(
+            retained_receipt, decisions[0],
         ):
             unverified_opt_in.append(
                 (
@@ -334,9 +406,7 @@ def review_history_under_guard(
         fingerprint == receipt.receipt.fingerprint
         for fingerprint, _ in global_unverified_opt_in
     )
-    activation_journal = bindings.activation_type()(
-        product.state_root / "worker-activation-state.jsonl"
-    )
+    activation_journal = bindings.activation_type(posix_worker_activation_journal_path(product))
     activation_initialized, activation_state = (
         activation_journal.load_with_presence_read_only()
     )
@@ -493,26 +563,26 @@ def review_history_under_guard(
                 name
                 for name in state_names
                 if name.startswith("worker-payload-")
-                or bindings.registered_staging.fullmatch(name)
+                or _REGISTERED_REPAIR_STAGING.fullmatch(name)
             )
         )
         repair_references = tuple(
             sorted(
                 name
                 for name in state_names
-                if bindings.payload_repair.fullmatch(name) is not None
+                if _PAYLOAD_REPAIR.fullmatch(name) is not None
             )
         )
         receipt_by_fingerprint = {item.receipt.fingerprint: item for item in receipts}
         registered_repair_reference_verified = bool(repair_references)
         for name in repair_references:
-            match = bindings.payload_repair.fullmatch(name)
+            match = _PAYLOAD_REPAIR.fullmatch(name)
             if match is None or match.group("kind") != "registered":
                 registered_repair_reference_verified = False
                 break
             repair_attempt_id = match.group("attempt")
             repair_gate = gate_by_id.get(repair_attempt_id)
-            repair_intent = bindings.registered().read(root_fd, repair_attempt_id)
+            repair_intent = bindings.registered.read(root_fd, repair_attempt_id)
             archived = archived_proofs.get(repair_attempt_id)
             if (
                 repair_gate is None
@@ -524,13 +594,7 @@ def review_history_under_guard(
                     receipt=receipt_by_fingerprint.get(repair_gate.receipt_fingerprint),
                     activation=activation_by_id.get(repair_attempt_id),
                     supervisor=supervisor_by_id.get(repair_attempt_id),
-                )
-                or (
-                    archived is not None
-                    and sha256(
-                        canonical_json_bytes(repair_intent.to_dict()) + b"\n"
-                    ).hexdigest()
-                    != archived.repair_intent_digest
+                    archived=archived,
                 )
             ):
                 registered_repair_reference_verified = False
@@ -539,8 +603,7 @@ def review_history_under_guard(
             sorted(
                 name
                 for name in state_names
-                if name.casefold().startswith(("worker-", ".worker-"))
-                and not bindings.known_state_name(name)
+                if unrecognized_worker_state_name(name)
             )
         )
     product.assert_root_gc_authority_current()
@@ -548,9 +611,9 @@ def review_history_under_guard(
         gate,
         receipt,
         product_id=bindings.product_id,
-        reference_type=bindings.reference(),
+        reference_type=bindings.reference,
     )
-    history_stream_snapshots = _capture_history_snapshots(bindings, product)
+    history_stream_snapshots = bindings.snapshots.capture_product(product)
     receipt_history_revision = (
         next(
             snapshot.total_revision
@@ -571,12 +634,12 @@ def review_history_under_guard(
                     product.state_root / PRODUCT_OWNER_INDEX_NAME, durable=False
                 ) as rooted:
                     gate_history_revision = (
-                        bindings.reader()
+                        bindings.snapshots.reader
                         .read(rooted, stem="worker-start-gates")
                         .last_revision
                     )
                     supervisor_history_revision = (
-                        bindings.reader()
+                        bindings.snapshots.reader
                         .read(rooted, stem="worker-supervisor")
                         .last_revision
                     )
@@ -595,7 +658,7 @@ def review_history_under_guard(
         snapshot.total_revision == expected_stream_revisions[snapshot.stem]
         for snapshot in history_stream_snapshots
     )
-    return bindings.review()(
+    return bindings.review(
         attempt_id=attempt_id,
         gate_record=gate,
         attempt_record=gated.attempt_record,
@@ -678,13 +741,36 @@ def require_committed_v2_history(
         with file_io.bind(
             state_root / PRODUCT_OWNER_INDEX_NAME, durable=False
         ) as rooted:
+            reader = bindings.snapshots.reader
             for stem in CODING_WORKER_HISTORY_STREAM_STEMS:
-                bindings.reader().read(rooted, stem=stem)
+                reader.read(rooted, stem=stem)
 
-            prepared = _read_preparation(bindings, rooted)
+            prepared = reader.preparation.read(rooted)
             if prepared is None:
                 raise ValueError("Linux Worker GC V2 preparation is absent")
             return prepared.no_effect_archive
+
+
+class PosixProductWorkerGcHistoryAuthority:
+    """Admit the Linux Product once and verify its history under the caller's guard."""
+
+    _product_id: str
+    _invalid_product: str
+    _bindings: Callable[[], HistoryProofBindings]
+
+    def __init__(self, product: PosixLocalWheelProductSessionOwner) -> None:
+        if not is_exact_posix_worker_history_product(
+            product, product_id=self._product_id, linux_only=True
+        ):
+            raise ValueError(self._invalid_product)
+        self._product = product
+
+    @property
+    def product_owner(self) -> PosixLocalWheelProductSessionOwner:
+        return self._product
+
+    def require_settled(self, *, observed_names: tuple[str, ...]) -> None:
+        require_settled_history(self._bindings(), self._product, observed_names=observed_names)
 
 
 def require_settled_history(
@@ -703,11 +789,9 @@ def require_settled_history(
             raise ValueError("Linux Worker GC inventory changed")
         for name in observed_names:
             lowered = name.casefold()
-            if bindings.registered_staging.fullmatch(name):
+            if _REGISTERED_REPAIR_STAGING.fullmatch(name):
                 raise ValueError("Linux Worker GC payload repair is incomplete")
-            if lowered.startswith(
-                ("worker-", ".worker-")
-            ) and not bindings.known_state_name(name):
+            if unrecognized_worker_state_name(name):
                 raise ValueError("Linux Worker GC reference owner is unrecognized")
             if any(
                 lowered.startswith(stem) or lowered.startswith("." + stem)
@@ -745,30 +829,19 @@ def require_settled_history(
         supervisor = bindings.supervisor(product)
         attempts = supervisor.attempts()
         receipts = bindings.receipts(product).read_records(retained_only=True)
-        opt_in_projection = bindings.opt_in_type()(
-            product.state_root / "worker-opt-in.jsonl",
-            scope_id=product.policy.project_scope_id,
-            gc_gate=product.gc_gate,
-            store_id=product.epoch_runtime.registry.store_id,
-        ).retention_projection_under_gc_guard()
+        opt_in_projection = bindings.open_opt_in_journal(product).retention_projection_under_gc_guard()
         opt_in_by_digest = {
             decision.decision_digest: decision
             for decision in opt_in_projection.reference_decisions
         }
         if any(
-            (decision := opt_in_by_digest.get(record.opt_in_decision_digest)) is None
-            or decision.action != "allow"
-            or decision.plugin_id != record.receipt.policy.plugin_id
-            or decision.scope_id != record.scope_id
-            or decision.generation != record.receipt.policy.owner_selection_generation
-            or decision.kill_switch_generation
-            != record.receipt.policy.kill_switch_generation
+            not historical_opt_in_matches_receipt(
+                record, opt_in_by_digest.get(record.opt_in_decision_digest)
+            )
             for record in receipts
         ):
             raise ValueError("Linux Worker GC opt-in history is incomplete")
-        activation_journal = bindings.activation_type()(
-            product.state_root / "worker-activation-state.jsonl"
-        )
+        activation_journal = bindings.activation_type(posix_worker_activation_journal_path(product))
         activation = activation_journal.load_read_only()
         retained_activation_attempts = activation_journal.retained_attempts_read_only()
         if activation is not None:
@@ -791,26 +864,26 @@ def require_settled_history(
             else {item.attempt_id: item for item in archive.proofs}
         )
         for name in observed_names:
-            repair = bindings.payload_repair.fullmatch(name)
+            repair = _PAYLOAD_REPAIR.fullmatch(name)
             if repair is None:
                 continue
             attempt_id = repair.group("attempt")
-            if bindings.payload()._stage_exists(root_fd, attempt_id):
+            if bindings.payload._stage_exists(root_fd, attempt_id):
                 raise ValueError("Linux Worker GC payload repair is incomplete")
             record = attempt_by_id.get(attempt_id)
             kind = repair.group("kind")
             if kind == "empty":
                 valid = (
-                    bindings.payload().empty.read(root_fd, attempt_id) is not None
+                    bindings.payload.empty.read(root_fd, attempt_id) is not None
                     and record is None
                 )
             elif kind == "unmarked":
                 valid = (
-                    bindings.payload().unmarked.read(root_fd, attempt_id) is not None
+                    bindings.payload.unmarked.read(root_fd, attempt_id) is not None
                     and record is None
                 )
             elif kind == "registered":
-                registered = bindings.registered().read(root_fd, attempt_id)
+                registered = bindings.registered.read(root_fd, attempt_id)
                 gate = gate_by_id.get(attempt_id)
                 archived = archived_proofs.get(attempt_id)
                 valid = bool(
@@ -823,17 +896,11 @@ def require_settled_history(
                         receipt=receipt_by_fingerprint.get(gate.receipt_fingerprint),
                         activation=activation_by_id.get(attempt_id),
                         supervisor=record,
-                    )
-                    and (
-                        archived is None
-                        or sha256(
-                            canonical_json_bytes(registered.to_dict()) + b"\n"
-                        ).hexdigest()
-                        == archived.repair_intent_digest
+                        archived=archived,
                     )
                 )
             else:
-                complete = bindings.payload().complete.read(root_fd, attempt_id)
+                complete = bindings.payload.complete.read(root_fd, attempt_id)
                 valid = (
                     complete is not None
                     and record is not None
@@ -898,37 +965,13 @@ def require_settled_history(
     product.assert_root_gc_authority_current()
 
 
-def _capture_history_snapshots(
-    bindings: HistoryProofBindings[ReviewT], product: PosixLocalWheelProductSessionOwner
-) -> tuple[_SnapshotMethods, ...]:
-    if (
-        type(product) is not PosixLocalWheelProductSessionOwner
-        or product.policy.product_id != bindings.product_id
-    ):
-        raise ValueError(
-            f"{bindings.product_label} Worker history streams require their Product"
-        )
-    return bindings.snapshots().capture(bindings.access(product))
-
-
 def _read_checkpoints(
     bindings: HistoryProofBindings[ReviewT], product: PosixLocalWheelProductSessionOwner
 ) -> tuple[_CheckpointMethods, ...]:
-    if (
-        type(product) is not PosixLocalWheelProductSessionOwner
-        or product.policy.product_id != bindings.product_id
-    ):
-        raise ValueError(
-            f"{bindings.product_label} Worker checkpoint requires its Product"
-        )
-    with bindings.checkpoints().bound(bindings.access(product)) as rooted:
-        return bindings.checkpoints().read(rooted, access=bindings.access(product))
-
-
-def _read_preparation(
-    bindings: HistoryProofBindings[ReviewT], rooted: RootedFile
-) -> _PreparedMethods | None:
-    return bindings.preparation().read(rooted)
+    return read_product_worker_history_checkpoints(
+        product, commands=bindings.checkpoints,
+        product_id=bindings.product_id, product_label=bindings.product_label,
+    )
 
 
 _PreparedT = TypeVar("_PreparedT", bound=_PreparedMethods)
@@ -997,22 +1040,10 @@ def prepare_history_cutover_under_guard(
             raise error_type("coding_worker_v2_product_closure_unproven")
         if review.no_effect_closure:
             no_effect_reviews.append(review)
-    if (
-        type(product) is not PosixLocalWheelProductSessionOwner
-        or product.policy.product_id != bindings.product_id
-    ):
-        raise ValueError(
-            f"{bindings.product_label} Worker history streams require their Product"
-        )
-    histories = bindings.snapshots().read_histories(bindings.access(product))
+    histories = bindings.snapshots.read_product_histories(product)
     no_effect_archive = None
     if no_effect_reviews:
-        opt_in_projection = bindings.opt_in_type()(
-            product.state_root / "worker-opt-in.jsonl",
-            scope_id=product.policy.project_scope_id,
-            gc_gate=product.gc_gate,
-            store_id=product.epoch_runtime.registry.store_id,
-        ).retention_projection_under_gc_guard()
+        opt_in_projection = bindings.open_opt_in_journal(product).retention_projection_under_gc_guard()
         decisions = {
             item.decision_digest: item for item in opt_in_projection.reference_decisions
         }
@@ -1026,7 +1057,7 @@ def prepare_history_cutover_under_guard(
                     for item in review.retained_activation_references
                     if item.attempt_id == review.attempt_id
                 )
-                intent = bindings.registered().read(root_fd, review.attempt_id)
+                intent = bindings.registered.read(root_fd, review.attempt_id)
                 if (
                     gate is None
                     or receipt is None
@@ -1049,26 +1080,25 @@ def prepare_history_cutover_under_guard(
                 proofs.append(
                     cast(
                         Callable[..., _NoEffectProofMethods],
-                        prepared_type._archive_type._proof_type,
+                        prepared_type._index_type._archive_type._proof_type,
                     )(
                         gate=gate,
                         receipt=receipt,
                         activation=activation[0],
                         historical_allow=allow,
-                        repair_intent_digest=sha256(
-                            canonical_json_bytes(intent.to_dict()) + b"\n"
-                        ).hexdigest(),
+                        repair_intent_digest=repair_record_digest(intent.to_dict()),
                     )
                 )
         no_effect_archive = cast(
-            Callable[..., _NoEffectArchiveMethods], prepared_type._archive_type
+            Callable[..., _NoEffectArchiveMethods], prepared_type._index_type._archive_type
         )(
             scope_id=checkpoint.scope_id,
             store_id=checkpoint.store_id,
             checkpoint_digest=checkpoint.record_digest,
             proofs=tuple(sorted(proofs, key=lambda item: item.attempt_id)),
         )
-    anchor = prepared_type._anchor_type.create(
+    preview_type = prepared_type._index_type._stream_type._preview_type
+    anchor = preview_type._anchor_type.create(
         scope_id=checkpoint.scope_id,
         store_id=checkpoint.store_id,
         latest_revision=checkpoint.journal_revision,
@@ -1109,221 +1139,498 @@ def _bound_product_history_write(
     product.assert_root_gc_authority_current()
 
 
-def prepare_product_history_cutover(
-    bindings: HistoryProofBindings[ReviewT],
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    prepared_type: type[_PreparedT],
-    error_type: type[Exception],
-    first_retained_generations: tuple[int, ...],
-) -> _PreparedT:
-    with _product_history_write_guard(product) as (_, quiet):
+@dataclass(frozen=True, slots=True)
+class PosixProductHistoryCutover(Generic[ReviewT, _PreparedT]):
+    """Run the existing V1-to-V2 operations inside native Product custody."""
+
+    product_id: str
+    product_label: str
+    bindings_for_product: Callable[[], HistoryProofBindings[ReviewT]]
+    prepared_type: type[_PreparedT]
+    preflight_error_type: type[Exception]
+    publication: HistoryPublication
+
+    def _require_product(
+        self,
+        product: PosixLocalWheelProductSessionOwner,
+        message: str,
+        *,
+        linux_only: bool = False,
+    ) -> None:
+        if not is_exact_posix_worker_history_product(
+            product, product_id=self.product_id, linux_only=linux_only
+        ):
+            raise ValueError(f"{self.product_label} Worker V2 {message}")
+
+    def _capture_under_guard(
+        self,
+        bindings: HistoryProofBindings[ReviewT],
+        product: PosixLocalWheelProductSessionOwner,
+        first_retained_generations: tuple[int, ...],
+        quiet: PackageEpochRuntimeQuiescenceV1,
+    ) -> _PreparedT:
         return prepare_history_cutover_under_guard(
             bindings,
             product,
-            prepared_type=prepared_type,
-            error_type=error_type,
+            prepared_type=self.prepared_type,
+            error_type=self.preflight_error_type,
             first_retained_generations=first_retained_generations,
             active_runtime_lease_ids=quiet.active_runtime_lease_ids,
             gc_snapshot=product.gc_gate.snapshot(),
         )
 
-
-def stage_product_history_preparation(
-    bindings: HistoryProofBindings[ReviewT],
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    prepared_type: type[_PreparedT],
-    error_type: type[Exception],
-    first_retained_generations: tuple[int, ...],
-) -> _PreparationIntentMethods:
-    with _product_history_write_guard(product) as (_, quiet):
-        prepared = prepare_history_cutover_under_guard(
-            bindings,
-            product,
-            prepared_type=prepared_type,
-            error_type=error_type,
-            first_retained_generations=first_retained_generations,
-            active_runtime_lease_ids=quiet.active_runtime_lease_ids,
-            gc_snapshot=product.gc_gate.snapshot(),
-        )
-        with _bound_product_history_write(product, PREPARATION_INTENT_NAME) as rooted:
-            return bindings.preparation().stage(rooted, prepared=prepared)
-
-
-def rollback_product_history_preparation(
-    bindings: HistoryProofBindings[ReviewT],
-    product: PosixLocalWheelProductSessionOwner,
-) -> bool:
-    with _product_history_write_guard(product):
-        with _bound_product_history_write(product, PREPARATION_INTENT_NAME) as rooted:
-            return bindings.preparation().rollback(rooted)
-
-
-def commit_product_history_owner(
-    bindings: HistoryProofBindings[ReviewT],
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    publication: HistoryPublication,
-    prepared_type: type[_PreparedT],
-    preflight_error_type: type[Exception],
-    commit_error_type: type[RuntimeError],
-    first_retained_generations: tuple[int, ...],
-) -> _IndexMethods:
-    with _product_history_write_guard(product) as (_, quiet):
-        with _bound_product_history_write(product, PREPARATION_INTENT_NAME) as rooted:
-            prepared = _read_preparation(bindings, rooted)
-            if prepared is None:
-                raise commit_error_type("coding_worker_v2_preparation_absent")
-            cutoffs = tuple(
-                stream.first_retained_generation for stream in prepared.streams
+    def prepare(
+        self,
+        product: PosixLocalWheelProductSessionOwner,
+        *,
+        first_retained_generations: tuple[int, ...],
+    ) -> _PreparedT:
+        """Reopen Product references and V1 bytes under one custody period."""
+        self._require_product(product, "preflight requires its Product and cutoffs")
+        bindings = self.bindings_for_product()
+        with _product_history_write_guard(product) as (_, quiet):
+            return self._capture_under_guard(
+                bindings, product, first_retained_generations, quiet
             )
-            if cutoffs != first_retained_generations:
-                raise commit_error_type("coding_worker_v2_cutoffs_changed")
-            if publication.owner_bytes(rooted) is None:
-                current = prepare_history_cutover_under_guard(
-                    bindings,
-                    product,
-                    prepared_type=prepared_type,
-                    error_type=preflight_error_type,
-                    first_retained_generations=first_retained_generations,
-                    active_runtime_lease_ids=quiet.active_runtime_lease_ids,
-                    gc_snapshot=product.gc_gate.snapshot(),
+
+    def stage(
+        self,
+        product: PosixLocalWheelProductSessionOwner,
+        *,
+        first_retained_generations: tuple[int, ...],
+    ) -> _PreparationIntentMethods:
+        self._require_product(product, "staging requires its Product")
+        bindings = self.bindings_for_product()
+        with _product_history_write_guard(product) as (_, quiet):
+            prepared = self._capture_under_guard(
+                bindings, product, first_retained_generations, quiet
+            )
+            with _bound_product_history_write(
+                product, PREPARATION_INTENT_NAME
+            ) as rooted:
+                return self.publication.reader.preparation.stage(rooted, prepared=prepared)
+
+    def rollback(self, product: PosixLocalWheelProductSessionOwner) -> bool:
+        """Remove only matching staged bytes while V1 still owns all history."""
+        self._require_product(product, "rollback requires its Product")
+        with _product_history_write_guard(product):
+            with _bound_product_history_write(
+                product, PREPARATION_INTENT_NAME
+            ) as rooted:
+                return self.publication.reader.preparation.rollback(rooted)
+
+    def commit(
+        self,
+        product: PosixLocalWheelProductSessionOwner,
+        *,
+        error_type: type[RuntimeError],
+        first_retained_generations: tuple[int, ...],
+    ) -> _IndexMethods:
+        message = "owner commit requires its Product and cutoffs"
+        self._require_product(product, message)
+        if not valid_history_cutoffs(first_retained_generations):
+            raise ValueError(f"{self.product_label} Worker V2 {message}")
+        bindings = self.bindings_for_product()
+        with _product_history_write_guard(product) as (_, quiet):
+            with _bound_product_history_write(
+                product, PREPARATION_INTENT_NAME
+            ) as rooted:
+                prepared = self.publication.reader.preparation.read(rooted)
+                if prepared is None:
+                    raise error_type("coding_worker_v2_preparation_absent")
+                cutoffs = tuple(
+                    stream.first_retained_generation for stream in prepared.streams
                 )
-                if current != prepared:
-                    raise commit_error_type("coding_worker_v2_preparation_stale")
-            return publication.commit_under_guard(
-                rooted,
-                prepared=prepared,
-                error_type=commit_error_type,
+                if cutoffs != first_retained_generations:
+                    raise error_type("coding_worker_v2_cutoffs_changed")
+                if self.publication.owner_bytes(rooted) is None:
+                    current = self._capture_under_guard(
+                        bindings, product, first_retained_generations, quiet
+                    )
+                    if current != prepared:
+                        raise error_type("coding_worker_v2_preparation_stale")
+                return self.publication.commit_under_guard(
+                    rooted, prepared=prepared, error_type=error_type
+                )
+
+    def retire(
+        self,
+        product: PosixLocalWheelProductSessionOwner,
+        *,
+        error_type: type[RuntimeError],
+    ) -> bool:
+        self._require_product(
+            product, "retirement requires its Linux Product", linux_only=True
+        )
+        with _product_history_write_guard(product, offline_error=error_type):
+            with _bound_product_history_write(product, DELETION_LEDGER_NAME) as rooted:
+                return self.publication.retire_under_guard(rooted, error_type=error_type)
+
+    def seal(
+        self,
+        product: PosixLocalWheelProductSessionOwner,
+        *,
+        error_type: type[RuntimeError],
+    ) -> tuple[int, ...]:
+        self._require_product(
+            product, "sealing requires its Linux Product", linux_only=True
+        )
+        bindings = self.bindings_for_product()
+        with _product_history_write_guard(product, offline_error=error_type):
+            product.assert_root_gc_authority_current()
+            checkpoints = _read_checkpoints(bindings, product)
+            snapshot = None if not checkpoints else checkpoints[-1].stream_snapshots[4]
+            empty = bool(
+                snapshot is not None
+                and snapshot.stem == "worker-supervisor"
+                and snapshot.total_revision == 0
+                and snapshot.active_generation == 0
+                and snapshot.segment_byte_counts == (0,)
+                and snapshot.segment_digests == (sha256(b"").hexdigest(),)
+            )
+            return HistoryPublication.seal_v1(
+                PosixProductWorkerHistoryAccess(product),
+                empty_supervisor_checkpointed=empty,
+                error_type=error_type,
             )
 
-
-def retire_product_history(
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    publication: HistoryPublication,
-    error_type: type[RuntimeError],
-) -> bool:
-    with _product_history_write_guard(product, offline_error=error_type):
-        with _bound_product_history_write(product, DELETION_LEDGER_NAME) as rooted:
-            return publication.retire_under_guard(rooted, error_type=error_type)
+_CutoverIntentT = TypeVar("_CutoverIntentT", bound=_PreparationIntentMethods)
+_CutoverIndexT = TypeVar("_CutoverIndexT", bound=_IndexMethods)
 
 
-def seal_product_history_v1(
-    bindings: HistoryProofBindings[ReviewT],
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    error_type: type[RuntimeError],
-) -> tuple[int, ...]:
-    with _product_history_write_guard(product, offline_error=error_type):
-        product.assert_root_gc_authority_current()
-        checkpoints = _read_checkpoints(bindings, product)
-        snapshot = None if not checkpoints else checkpoints[-1].stream_snapshots[4]
-        empty = bool(
-            snapshot is not None
-            and snapshot.stem == "worker-supervisor"
-            and snapshot.total_revision == 0
-            and snapshot.active_generation == 0
-            and snapshot.segment_byte_counts == (0,)
-            and snapshot.segment_digests == (sha256(b"").hexdigest(),)
-        )
-        return HistoryPublication.seal_v1(
-            bindings.access(product),
-            empty_supervisor_checkpointed=empty,
-            error_type=error_type,
+@dataclass(frozen=True, slots=True)
+class PosixProductHistoryCommands(
+    PosixProductHistoryCutover[ReviewT, _PreparedT],
+    Generic[ReviewT, _PreparedT, _CutoverIntentT, _CutoverIndexT],
+):
+    """Bind the product's command errors without changing the cutover custody."""
+
+    commit_error_type: type[RuntimeError]
+    retirement_error_type: type[RuntimeError]
+    seal_error_type: type[RuntimeError]
+
+    def stage_under_guard(self, rooted: RootedFile, *, prepared: _PreparedT) -> _CutoverIntentT:
+        """Durably stage exact bytes; retries complete only the same intent."""
+        return cast(_CutoverIntentT, self.publication.reader.preparation.stage(rooted, prepared=prepared))
+
+    def read_under_guard(self, rooted: RootedFile) -> _PreparedT | None:
+        """Verify staged bytes without granting Product owner authority."""
+        return cast("_PreparedT | None", self.publication.reader.preparation.read(rooted))
+
+    def rollback_under_guard(self, rooted: RootedFile) -> bool:
+        """Remove intent-owned bytes while V1 owns all history."""
+        return self.publication.reader.preparation.rollback(rooted)
+
+    def commit_under_guard(self, rooted: RootedFile, *, prepared: _PreparedT) -> _CutoverIndexT:
+        """Publish one durable owner; retry only the exact same owner."""
+        return cast(
+            _CutoverIndexT,
+            self.publication.commit_under_guard(rooted, prepared=prepared, error_type=self.commit_error_type),
         )
 
+    def retire_under_guard(self, rooted: RootedFile) -> bool:
+        """Write exact deletion debt before unlinking retired source bytes."""
+        return self.publication.retire_under_guard(rooted, error_type=self.retirement_error_type)
 
-@contextmanager
-def bound_product_worker_history_checkpoint(
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    commands: Callable[[], CheckpointCommands[_CheckpointT, _AnchorT]],
-) -> Iterator[RootedFile]:
-    """Borrow the original command binding without capturing its live limits."""
-    with commands().bound(PosixProductWorkerHistoryAccess(product)) as rooted:
-        yield rooted
+    def stage(
+        self, product: PosixLocalWheelProductSessionOwner, *,
+        first_retained_generations: tuple[int, ...],
+    ) -> _CutoverIntentT:
+        """Stage exact preparation under runtime and GC custody."""
+        return cast(
+            _CutoverIntentT,
+            super(PosixProductHistoryCommands, self).stage(
+                product, first_retained_generations=first_retained_generations,
+            ),
+        )
+
+    def commit_owner(
+        self, product: PosixLocalWheelProductSessionOwner, *,
+        first_retained_generations: tuple[int, ...],
+    ) -> _CutoverIndexT:
+        """Reprove staged Product facts under custody, then publish one owner."""
+        return cast(
+            _CutoverIndexT, self.commit(
+                product, error_type=self.commit_error_type,
+                first_retained_generations=first_retained_generations,
+            ),
+        )
+
+    def retire_history(self, product: PosixLocalWheelProductSessionOwner) -> bool:
+        """Retire owner-authorized bytes under runtime and GC custody."""
+        return self.retire(product, error_type=self.retirement_error_type)
+
+    def seal_history(self, product: PosixLocalWheelProductSessionOwner) -> tuple[int, ...]:
+        """Seal V1 streams and return their minimal first-retained cutoffs."""
+        return self.seal(product, error_type=self.seal_error_type)
+
 
 
 def read_product_worker_history_checkpoints(
     product: PosixLocalWheelProductSessionOwner,
     *,
     commands: Callable[[], CheckpointCommands[_CheckpointT, _AnchorT]],
+    product_id: str,
+    product_label: str,
 ) -> tuple[_CheckpointT, ...]:
-    """Own the full bound read, preserving two original command constructions."""
-    with bound_product_worker_history_checkpoint(product, commands=commands) as rooted:
-        return commands().read(rooted, access=PosixProductWorkerHistoryAccess(product))
-
-
-def publish_product_worker_history_checkpoint(
-    bindings: HistoryProofBindings[ReviewT],
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    attempt_id: str,
-    closure_error: Callable[[], RuntimeError],
-) -> _CheckpointMethods:
-    """Publish a closed Product snapshot under runtime and GC writer custody."""
-    return _write_product_worker_history_checkpoint(
-        bindings, product, attempt_id=attempt_id, closure_error=closure_error, repair=False
+    """Replay checkpoints using the original read authority and live limits."""
+    access = PosixProductWorkerHistoryAccess.require(
+        product, product_id=product_id,
+        unavailable=f"{product_label} Worker checkpoint requires its Product",
     )
+    checkpoint = commands()
+    with checkpoint.bound(access) as rooted:
+        return checkpoint.read(rooted, access=access)
 
 
-def repair_product_worker_history_checkpoint_append(
-    bindings: HistoryProofBindings[ReviewT],
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    attempt_id: str,
-    closure_error: Callable[[], RuntimeError],
-) -> _CheckpointMethods:
-    """Commit one complete interrupted append only if its Product inputs still match."""
-    return _write_product_worker_history_checkpoint(
-        bindings, product, attempt_id=attempt_id, closure_error=closure_error, repair=True
-    )
+@dataclass(frozen=True, slots=True)
+class PosixProductWorkerCheckpoints(Generic[ReviewT, _CheckpointT, _AnchorT]):
+    """Use one checkpoint codec for the Product reader, writer and writer fence."""
 
+    product_id: str
+    product_label: str
+    bindings_for_product: Callable[[], HistoryProofBindings[ReviewT]]
+    commands: Callable[[], CheckpointCommands[_CheckpointT, _AnchorT]]
+    closure_error: type[RuntimeError]
 
-def _write_product_worker_history_checkpoint(
-    bindings: HistoryProofBindings[ReviewT],
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    attempt_id: str,
-    closure_error: Callable[[], RuntimeError],
-    repair: bool,
-) -> _CheckpointMethods:
-    with _product_history_write_guard(product) as (registry, quiet):
-        review = cast(
-            RetentionReviewMethods,
-            review_history_under_guard(
-                bindings,
-                product,
-                attempt_id=attempt_id,
-                active_runtime_lease_ids=quiet.active_runtime_lease_ids,
-                gc_snapshot=product.gc_gate.snapshot(),
-            ),
+    def read(
+        self, product: PosixLocalWheelProductSessionOwner
+    ) -> tuple[_CheckpointT, ...]:
+        """Strictly replay checkpoints without granting pruning authority."""
+        return read_product_worker_history_checkpoints(
+            product, commands=self.commands,
+            product_id=self.product_id, product_label=self.product_label,
         )
-        if review.missing_proofs or (
-            not repair
-            and (review.receipt_record is None or review.worker_backup_references is None)
+
+    def read_writer_fence(
+        self, rooted: RootedFile, *, scope_id: str, store_id: str
+    ) -> tuple[_CheckpointT, ...]:
+        """Read the anchored tip under the caller's GC write gate without repair."""
+        return self.commands().read_writer_fence(rooted, scope_id=scope_id, store_id=store_id)
+
+    def publish(
+        self, product: PosixLocalWheelProductSessionOwner, *, attempt_id: str
+    ) -> _CheckpointT:
+        """Publish a closed Product snapshot under runtime and GC writer custody."""
+        return self._write(product, attempt_id=attempt_id, repair=False)
+
+    def repair(
+        self, product: PosixLocalWheelProductSessionOwner, *, attempt_id: str
+    ) -> _CheckpointT:
+        """Commit one interrupted append only if its Product inputs still match."""
+        return self._write(product, attempt_id=attempt_id, repair=True)
+
+    def _write(
+        self, product: PosixLocalWheelProductSessionOwner, *, attempt_id: str, repair: bool
+    ) -> _CheckpointT:
+        """Publish or finish one exact append under the original Product fence."""
+        if (
+            not is_exact_posix_worker_history_product(product, product_id=self.product_id)
+            or type(attempt_id) is not str
+            or _PUBLIC_ATTEMPT.fullmatch(attempt_id) is None
         ):
-            raise closure_error()
-        with bindings.checkpoints().bound(bindings.access(product)) as rooted:
+            label = "checkpoint repair" if repair else "checkpoint"
+            raise ValueError(f"{self.product_label} Worker {label} requires one exact attempt")
+        bindings = self.bindings_for_product()
+        with _product_history_write_guard(product) as (registry, quiet):
+            review = cast(
+                RetentionReviewMethods,
+                review_history_under_guard(
+                    bindings,
+                    product,
+                    attempt_id=attempt_id,
+                    active_runtime_lease_ids=quiet.active_runtime_lease_ids,
+                    gc_snapshot=product.gc_gate.snapshot(),
+                ),
+            )
+            if review.missing_proofs or (
+                not repair
+                and (review.receipt_record is None or review.worker_backup_references is None)
+            ):
+                raise self.closure_error("coding_worker_checkpoint_closure_unproven")
             commands = bindings.checkpoints()
-            action = commands.repair if repair else commands.publish
-            return action(
-                rooted,
-                access=bindings.access(product),
-                captured_store=registry,
-                attempt_id=attempt_id,
-                review=review,
-            )
+            access = PosixProductWorkerHistoryAccess(product)
+            with commands.bound(access) as rooted:
+                action = commands.repair if repair else commands.publish
+                return action(
+                    rooted,
+                    access=access,
+                    captured_store=registry,
+                    attempt_id=attempt_id,
+                    review=review,
+                )
+
+    def rollback(
+        self, product: PosixLocalWheelProductSessionOwner
+    ) -> tuple[_CheckpointT, ...]:
+        """Discard only bytes after the last committed checkpoint head."""
+        if not is_exact_posix_worker_history_product(product, product_id=self.product_id):
+            raise ValueError(f"{self.product_label} Worker checkpoint rollback requires its Product")
+        bindings = self.bindings_for_product()
+        with _product_history_write_guard(product) as (registry, _):
+            commands = bindings.checkpoints()
+            access = PosixProductWorkerHistoryAccess(product)
+            with commands.bound(access) as rooted:
+                return commands.rollback(rooted, access=access, captured_store=registry)
 
 
-def rollback_product_worker_history_checkpoint_tail(
-    bindings: HistoryProofBindings[ReviewT], product: PosixLocalWheelProductSessionOwner
-) -> tuple[_CheckpointMethods, ...]:
-    """Discard only bytes after the last committed checkpoint head."""
-    with _product_history_write_guard(product) as (registry, _):
-        with bindings.checkpoints().bound(bindings.access(product)) as rooted:
-            return bindings.checkpoints().rollback(
-                rooted, access=bindings.access(product), captured_store=registry
-            )
+@compatibility_record
+class CodingWorkerAttemptReferenceV1(_AttemptReferenceFields):
+    """One retained Linux gate intent joined to its exact Product receipt.
+
+    The start-gate journal supplies a durable reference for the ordinary
+    pending Host and the explicit operator query. C5 attempt state remains a
+    separate authority. This projection grants no closure or pruning power.
+    """
+
+    native_platform: Literal["linux"]
+    gate_revision: int
+    gate_phase: Literal["intent", "bound"]
+
+
+@compatibility_record
+class CodingWorkerHistoryRetentionReviewV1(
+    RetentionReviewMethods[CodingWorkerAttemptReferenceV1]
+):
+    gate_record: CodingWorkerStartGateRecordV1 | None
+    receipt_record: CodingWorkerReceiptRecordV1 | None
+    current_opt_in: CodingWorkerOptInDecisionV1 | None
+    group_status: GatedGroupStatus
+    history_stream_snapshots: tuple[CodingWorkerHistoryStreamSnapshotV1, ...]
+    retained_activation_references: tuple[CodingProductWorkerRetainedAttemptV1, ...]
+    worker_backup_references: CodingWorkerBackupReferenceObservationV1 | None
+
+    _product_id = "coding"
+    _reference_type = CodingWorkerAttemptReferenceV1
+
+
+class CodingWorkerGatedRecoveryError(WorkerOperationError):
+    pass
+
+
+@history_record
+class CodingWorkerGatedRecoveryReviewV1(GatedRecoveryReviewMethods):
+    gate_record: CodingWorkerStartGateRecordV1 | None
+    group_status: GatedGroupStatus
+
+
+def _checkpoint_commands() -> CheckpointCommands[
+    CodingWorkerHistoryCheckpointV1, CodingWorkerCheckpointAnchorV1
+]:
+    return CheckpointCommands(_CODING_CHECKPOINT_HISTORY, _CODING_POSIX_WORKER_SNAPSHOTS)
+
+
+def _history_proof_bindings() -> HistoryProofBindings[CodingWorkerHistoryRetentionReviewV1]:
+    """Use the original five streams for checkpoint, GC and recovery proofs."""
+    from ._coding_worker_installed_native import _PRODUCT_NATIVE_RELEASE
+    from ._coding_worker_native_release import CodingWorkerNativeReleaseError
+    from ._posix_worker_journals import (
+        CodingProductWorkerSupervisorJournal,
+        CodingWorkerStartGateJournal,
+    )
+    from ._worker_payload_records import (
+        _CODING_PAYLOAD_STORAGE,
+        CodingWorkerRegisteredPayloadRepairError,
+        CodingWorkerRegisteredPayloadRepairIntentV1,
+    )
+    from ._worker_product_authority import CodingWorkerProductOptInOwner
+
+    return HistoryProofBindings(
+        product_id="coding",
+        product_label="Coding",
+        gates=CodingWorkerStartGateJournal,
+        supervisor=CodingProductWorkerSupervisorJournal.open_current,
+        receipts=partial(
+            open_posix_product_worker_receipt_history,
+            create=_CodingReceiptHistory,
+            product_label="Coding Worker",
+        ),
+        opt_in_type=CodingWorkerOptInJournal,
+        admitted_opt_in=CodingWorkerProductOptInOwner,
+        activation_type=CodingProductWorkerActivationStateJournal,
+        snapshots=_CODING_POSIX_WORKER_SNAPSHOTS,
+        checkpoints=_checkpoint_commands,
+        registered_intent_type=CodingWorkerRegisteredPayloadRepairIntentV1,
+        registered_repair_error=CodingWorkerRegisteredPayloadRepairError,
+        payload=_CODING_PAYLOAD_STORAGE,
+        native_custody=_PRODUCT_NATIVE_RELEASE,
+        native_error=CodingWorkerNativeReleaseError,
+        gated_error=CodingWorkerGatedRecoveryError,
+        gated_review=CodingWorkerGatedRecoveryReviewV1,
+        review=CodingWorkerHistoryRetentionReviewV1,
+        reference=CodingWorkerAttemptReferenceV1,
+        backup_attestation=observe_coding_worker_backup_references_under_gc_guard,
+    )
+
+
+class CodingPosixWorkerGcHistoryAuthority(PosixProductWorkerGcHistoryAuthority):
+    """Join all retained Product attempts under the GC owner's existing guard."""
+
+    _product_id = "coding"
+    _invalid_product = "Coding Linux Worker GC requires its Product owner"
+    _bindings = staticmethod(_history_proof_bindings)
+
+
+def review_coding_product_worker_history_retention(
+    product: PosixLocalWheelProductSessionOwner, *, attempt_id: str
+) -> CodingWorkerHistoryRetentionReviewV1:
+    """Join fresh Product facts while runtime and GC owner locks are held."""
+    return review_history(_history_proof_bindings(), product, attempt_id=attempt_id)
+
+
+_PRODUCT_CHECKPOINTS = PosixProductWorkerCheckpoints(
+    product_id="coding",
+    product_label="Coding",
+    bindings_for_product=_history_proof_bindings,
+    commands=_checkpoint_commands,
+    closure_error=CodingWorkerHistoryCheckpointError,
+)
+
+read_coding_product_worker_history_checkpoints_under_gc_guard = _PRODUCT_CHECKPOINTS.read
+read_coding_worker_checkpoint_writer_fence = _PRODUCT_CHECKPOINTS.read_writer_fence
+publish_coding_product_worker_history_checkpoint = _PRODUCT_CHECKPOINTS.publish
+repair_coding_product_worker_history_checkpoint_append = _PRODUCT_CHECKPOINTS.repair
+rollback_coding_product_worker_history_checkpoint_tail = _PRODUCT_CHECKPOINTS.rollback
+
+
+class CodingWorkerCutoverPreflightError(WorkerOperationError):
+    pass
+
+
+class CodingWorkerV2OwnerCommitError(WorkerOperationError):
+    pass
+
+
+class CodingWorkerV2RetirementError(WorkerOperationError):
+    pass
+
+
+class CodingWorkerV2SealError(WorkerOperationError):
+    pass
+
+
+_PRODUCT_HISTORY_CUTOVER: PosixProductHistoryCommands[
+    CodingWorkerHistoryRetentionReviewV1, CodingWorkerPreparedProductCutoverV2,
+    CodingWorkerV2PreparationIntent, CodingWorkerProductCutoverIndexV2,
+] = PosixProductHistoryCommands(
+    product_id="coding",
+    product_label="Coding",
+    bindings_for_product=_history_proof_bindings,
+    prepared_type=CodingWorkerPreparedProductCutoverV2,
+    preflight_error_type=CodingWorkerCutoverPreflightError,
+    commit_error_type=CodingWorkerV2OwnerCommitError,
+    retirement_error_type=CodingWorkerV2RetirementError,
+    seal_error_type=CodingWorkerV2SealError,
+    publication=HistoryPublication(_CODING_HISTORY_READER),
+)
+
+_history_sdk_exports: set[int] = set()
+for _entry, _route in (
+    (CodingWorkerAttemptReferenceV1, "history_retention"),
+    (CodingWorkerHistoryRetentionReviewV1, "history_retention"),
+    (review_coding_product_worker_history_retention, "history_retention"),
+):
+    _restore_identity(
+        _entry, __name__, f"loushang.coding.package_product_worker_{_route}",
+        _history_sdk_exports,
+    )

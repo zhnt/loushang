@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
@@ -901,10 +900,12 @@ class PackageStoreSettlementJournal:
                 record_codec=_STORE_EVENT_CODEC,
                 format_profile=SORTED_UNICODE_JSONL_FORMAT,
                 durability=self._unlocked_durability,
-                load_policy=load_policy or self._load_policy,
+                load_policy=replace(
+                    load_policy or self._load_policy, collect_duplicate_keys=True
+                ),
             )
+            snapshot.require_unique_keys("Package Store settlement record repeats a key")
             events = snapshot.records
-            _assert_no_duplicate_json_keys(self._path)
             _validate_events(events)
             return events
         except (JournalCodecError, JournalFileError, TypeError, ValueError) as exc:
@@ -1295,21 +1296,6 @@ def _require_logical_path(value: str) -> None:
         or any(part in {"", ".", ".."} for part in value.split("/"))
     ):
         raise ValueError("Package Store entry logical path is invalid")
-
-
-def _assert_no_duplicate_json_keys(path: Path) -> None:
-    def reject(pairs: list[tuple[str, object]]) -> dict[str, object]:
-        document: dict[str, object] = {}
-        for key, value in pairs:
-            if key in document:
-                raise ValueError("Package Store settlement record repeats a key")
-            document[key] = value
-        return document
-
-    with path.open("r", encoding="utf-8") as handle:
-        for line in handle:
-            if line.strip():
-                json.loads(line, object_pairs_hook=reject)
 
 
 __all__ = [

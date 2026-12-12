@@ -5,19 +5,24 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from hashlib import sha256
 from typing import ClassVar, Self, TypeVar, cast
 
-from loushang.harness.journal._rooted_io import RootedFile
+from loushang.harness.journal._rooted_io import RootedFile, read_optional_bytes
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
+
+from ..contracts import WorkerOperationError
+from ._base_codec import history_record, retain_history_value_identity
 
 ANCHOR_NAME = "worker-history-checkpoint-owner.json"
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 _MAX_BYTES = 1024
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _AnchorMethods:
     __slots__ = ()
 
@@ -134,11 +139,11 @@ def read_checkpoint_anchor(
     error_type: type[RuntimeError],
 ) -> _AnchorT | None:
     try:
-        raw = rooted.sibling(ANCHOR_NAME).read_bytes(max_bytes=_MAX_BYTES)
-    except FileNotFoundError:
-        return None
+        raw = read_optional_bytes(rooted, ANCHOR_NAME, max_bytes=_MAX_BYTES)
     except OSError as exc:
         raise error_type("coding_worker_checkpoint_anchor_corrupt") from exc
+    if raw is None:
+        return None
     anchor = anchor_type.from_bytes(raw)
     if anchor.scope_id != scope_id or anchor.store_id != store_id:
         raise error_type("coding_worker_checkpoint_anchor_owner_changed")
@@ -169,3 +174,57 @@ def write_checkpoint_anchor(
     if old_raw != expected.to_bytes():
         raise error_type("coding_worker_checkpoint_anchor_changed")
     target.atomic_write(current.to_bytes())
+
+
+class CodingWorkerCheckpointAnchorError(WorkerOperationError):
+    pass
+
+
+@history_record
+class CodingWorkerCheckpointAnchorV1(_AnchorMethods):
+    _error_type = CodingWorkerCheckpointAnchorError
+
+
+def read_coding_worker_checkpoint_anchor(
+    rooted: RootedFile, *, scope_id: str, store_id: str
+) -> CodingWorkerCheckpointAnchorV1 | None:
+    return read_checkpoint_anchor(
+        rooted=rooted,
+        scope_id=scope_id,
+        store_id=store_id,
+        anchor_type=CodingWorkerCheckpointAnchorV1,
+        error_type=CodingWorkerCheckpointAnchorError,
+    )
+
+
+def write_coding_worker_checkpoint_anchor(
+    rooted: RootedFile,
+    *,
+    expected: CodingWorkerCheckpointAnchorV1 | None,
+    current: CodingWorkerCheckpointAnchorV1,
+) -> None:
+    return write_checkpoint_anchor(
+        rooted=rooted,
+        expected=expected,
+        current=current,
+        error_type=CodingWorkerCheckpointAnchorError,
+    )
+
+
+retain_history_value_identity(
+    __name__,
+    "product_worker_history_checkpoint_anchor",
+    CodingWorkerCheckpointAnchorError,
+    CodingWorkerCheckpointAnchorV1,
+    read_coding_worker_checkpoint_anchor,
+    write_coding_worker_checkpoint_anchor,
+)
+
+
+__all__ = [
+    "ANCHOR_NAME",
+    "CodingWorkerCheckpointAnchorError",
+    "CodingWorkerCheckpointAnchorV1",
+    "read_coding_worker_checkpoint_anchor",
+    "write_coding_worker_checkpoint_anchor",
+]

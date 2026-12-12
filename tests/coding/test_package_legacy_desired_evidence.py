@@ -6,19 +6,25 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding.package.legacy_desired_evidence import (
-    CodingLegacyDesiredError,
-    parse_coding_legacy_desired_evidence,
-    read_coding_legacy_desired_evidence,
-)
-from loushang.coding.package.pre_b_snapshot import (
-    prepare_and_cutover_coding_package_store_from_legacy,
-    prepare_coding_package_cutover_roots,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+from loushang.coding.package.product_runtime import (
+    _SNAPSHOT_CUTOVER,
 )
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_legacy_desired_evidence import (
+    CodingLegacyDesiredError,
+)
+from loushang.harness.package_product._coding_legacy_installation_inventory import (
+    _legacy_inventory_reader,
+)
+from loushang.harness.package_product._coding_legacy_snapshot_member import (
+    _snapshot_reader,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._legacy_management_evidence import (
+    read_legacy_desired_journal,
+)
 from loushang.harness.plugin_management.ledger import PluginDesiredStateLedger
 from loushang.harness.plugin_management.records import (
     PluginDesiredStateMutationV1,
@@ -30,13 +36,18 @@ from loushang.harness.resources.packages.product_epoch_guard import (
 )
 
 
+def _read_old_desired(lifecycle, owner):
+    raw = read_legacy_desired_journal(_snapshot_reader(lifecycle, owner).read_member)
+    return None if raw is None else _legacy_inventory_reader(lifecycle).decode_desired(raw)
+
+
 def _old_desired_journal(tmp_path: Path, *, enabled: bool):
     workspace = tmp_path / "workspace"
     workspace.mkdir(mode=0o700)
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    epoch = prepare_coding_package_cutover_roots(lifecycle)
+    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
     key = PluginInstallationKeyV1(
         product_id="coding",
         installation_scope="workspace",
@@ -98,7 +109,7 @@ def test_first_b_snapshot_preserves_old_desired_enablement(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover = prepare_and_cutover_coding_package_store_from_legacy(
+    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="a" * 64,
@@ -114,15 +125,16 @@ def test_first_b_snapshot_preserves_old_desired_enablement(
         epochs_root_name=epoch.epochs_root_name,
     )
     try:
-        evidence = read_coding_legacy_desired_evidence(lifecycle, owner)
+        evidence = _read_old_desired(lifecycle, owner)
     finally:
         owner.close()
     assert evidence is not None
-    assert evidence.snapshot == expected
-    assert evidence.snapshot.installation(key).selection.desired_state == (
+    snapshot, _, _ = evidence
+    assert snapshot == expected
+    assert snapshot.installation(key).selection.desired_state == (
         "installed_enabled" if enabled else "installed_disabled"
     )
-    assert evidence == parse_coding_legacy_desired_evidence(raw, lifecycle=lifecycle)
+    assert evidence == _legacy_inventory_reader(lifecycle).decode_desired(raw)
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux rooted cutover")
@@ -132,12 +144,12 @@ def test_first_b_snapshot_reports_missing_old_desired_journal(tmp_path: Path) ->
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    epoch = prepare_coding_package_cutover_roots(lifecycle)
+    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
     settings = SettingsManager(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover = prepare_and_cutover_coding_package_store_from_legacy(
+    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="a" * 64,
@@ -152,7 +164,7 @@ def test_first_b_snapshot_reports_missing_old_desired_journal(tmp_path: Path) ->
         epochs_root_name=epoch.epochs_root_name,
     )
     try:
-        assert read_coding_legacy_desired_evidence(lifecycle, owner) is None
+        assert _read_old_desired(lifecycle, owner) is None
     finally:
         owner.close()
 
@@ -177,4 +189,4 @@ def test_old_desired_projection_refuses_ambiguous_journal(
             tmp_path / "other-session-state", cwd=other
         )
     with pytest.raises(CodingLegacyDesiredError):
-        parse_coding_legacy_desired_evidence(raw, lifecycle=lifecycle)
+        _legacy_inventory_reader(lifecycle).decode_desired(raw)

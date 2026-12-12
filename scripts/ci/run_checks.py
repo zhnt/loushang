@@ -22,6 +22,7 @@ OFFLINE_MARKERS = (
     "not live and not requires_host_runtime and not tui_render_contract "
     "and not tui_terminal_backend and not tui_terminal_contract and not tui_tmux_integration"
 )
+_ALREADY_CHECKED_HARNESS = "--deselect=tests/harness/"
 HOST_RUNTIME_PR_CASES = {
     "coding": (
         "tests/coding/test_plugin_author_smoke.py::"
@@ -41,6 +42,8 @@ HOST_RUNTIME_PR_CASES = {
 def commands(
     scope: str, *, root: Path = ROOT, plan: dict | None = None,
     shard: int = 0, shards: int = 1,
+    harness_already_checked: bool = False,
+    apphost_already_checked: bool = False,
 ) -> list[list[str]]:
     if shards < 1 or not 0 <= shard < shards:
         raise ValueError(f"invalid regression shard {shard}/{shards}")
@@ -91,6 +94,14 @@ def commands(
             f"--deselect={nodeid}"
             for nodeid in module_targeted_nodeids(package, root=root)
         ]
+        if (
+            harness_already_checked and scope == "unit_harness"
+            and "tests/harness" in inventories["HARNESS_TEST_PATHS"]
+            and any(not Path(path).is_relative_to("tests/harness") for path in paths + extras)
+        ):
+            # Keep the original strict collection and lint. Only execute cases
+            # outside of the full Harness Make target, such as the examples.
+            deselect_args.append(_ALREADY_CHECKED_HARNESS)
         # Ordinary and risk routes share the complete offline inventory. When
         # the plan schedules a separate E2E job, that job owns the canary.
         markers = OFFLINE_MARKERS
@@ -239,19 +250,36 @@ def commands(
         "tui_playback": "test-tui-render-contract",
     }
     if scope in targets:
+        if scope == "appservice" and apphost_already_checked:
+            return [["make", "check-appservice-after-apphost"]]
         return [["make", targets[scope]]]
     raise ValueError(f"scope {scope!r} requires its platform-specific workflow")
 
 
-def run(scope: str, *, plan: dict | None = None, shard: int = 0, shards: int = 1) -> None:
+def run(
+    scope: str, *, plan: dict | None = None, shard: int = 0, shards: int = 1,
+    harness_already_checked: bool = False,
+    apphost_already_checked: bool = False,
+) -> None:
     env = os.environ.copy()
     env["PYTHONPATH"] = os.pathsep.join(
         part for part in (str(ROOT / "src"), str(ROOT / "scripts" / "ci"),
                           env.get("PYTHONPATH")) if part
     )
-    for command in commands(scope, plan=plan, shard=shard, shards=shards):
+    for command in commands(
+        scope, plan=plan, shard=shard, shards=shards,
+        harness_already_checked=harness_already_checked,
+        apphost_already_checked=apphost_already_checked,
+    ):
         print("Running:", " ".join(command), flush=True)
         completed = subprocess.run(command, cwd=ROOT, env=env, check=False)
+        if completed.returncode == 5 and _ALREADY_CHECKED_HARNESS in command:
+            # A caller's pytest selectors can leave only already-passed tests.
+            # Confirm the original route collected cases before accepting that.
+            original = [arg for arg in command if arg != _ALREADY_CHECKED_HARNESS]
+            completed = subprocess.run(
+                [*original, "--collect-only"], cwd=ROOT, env=env, check=False,
+            )
         if (
             scope == "host_runtime"
             and plan is not None

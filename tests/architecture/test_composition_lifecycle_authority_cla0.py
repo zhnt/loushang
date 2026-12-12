@@ -79,8 +79,8 @@ EXPECTED_CONSTRUCTION_SITES = {
     },
     "RuntimeProfileBinder": {
         (
-            Path('src/loushang/coding/session/continuity.py'),
-            "_compose_coding_continuity_base",
+            Path("src/loushang/harness/continuity/composition.py"),
+            "_bind_base_continuity_profile",
         ),
         (
             Path("src/loushang/harness/capabilities/composition_runtime.py"),
@@ -113,20 +113,12 @@ EXPECTED_CONSTRUCTION_SITES = {
 
 EXPECTED_COMPOSITION_BIND_CALLERS = {
     (
-        Path('src/loushang/coding/composition/bootstrap.py'),
-        "<lambda>",
+        Path("src/loushang/harness/session/extension_profiles.py"),
+        "prepare_session_resource_candidate",
     ),
     (
-        Path("src/loushang/harness/session/agent_product.py"),
-        "_create_query_only_session",
-    ),
-    (
-        Path('src/loushang/coding/composition/runtime_admission.py'),
-        "CodingCapabilityProfileResolution.bind",
-    ),
-    (
-        Path("src/loushang/coding/session/agent_session.py"),
-        "AgentSession.__init__",
+        Path("src/loushang/harness/session/extension_profiles.py"),
+        "SessionExtensionProfileResolution.bind",
     ),
 }
 TRACKED_CALL_SYMBOLS = frozenset(
@@ -181,11 +173,13 @@ GUARDED_CONSTRUCTION_SYMBOLS = frozenset(
 
 
 @cache
+def _source_tree(path: Path) -> ast.Module:
+    return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+
+
+@cache
 def _source_trees() -> dict[Path, ast.Module]:
-    return {
-        path: ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        for path in SOURCE_ROOT.rglob("*.py")
-    }
+    return {path: _source_tree(path) for path in SOURCE_ROOT.rglob("*.py")}
 
 
 def _call_name(value: ast.expr) -> str | None:
@@ -289,7 +283,7 @@ def _method_node(
     class_name: str,
     method_name: str,
 ) -> ast.FunctionDef | ast.AsyncFunctionDef:
-    tree = _source_trees()[path]
+    tree = _source_tree(path)
     class_node = next(
         node
         for node in tree.body
@@ -309,7 +303,7 @@ def _function_node(
 ) -> ast.FunctionDef | ast.AsyncFunctionDef:
     return next(
         node
-        for node in _source_trees()[path].body
+        for node in _source_tree(path).body
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
         and node.name == function_name
     )
@@ -439,8 +433,45 @@ def test_current_entrypoint_construction_counts_are_frozen() -> None:
     direct_calls = [
         _call_name(node.func) for node in ast.walk(direct) if isinstance(node, ast.Call)
     ]
-    assert direct_calls.count("resolve_coding_capability_profile") == 1
-    assert direct_calls.count("stage_resource_composition_candidate") == 1
+    initializer = next(
+        node for node in ast.walk(direct)
+        if isinstance(node, ast.Call) and _call_name(node.func) == "initialize_prepared_agent_session"
+    )
+    assert {
+        keyword.arg: _call_name(keyword.value)
+        for keyword in initializer.keywords
+        if keyword.arg in {"resolve_extensions", "prepare_extensions"}
+    } == {
+        "resolve_extensions": "resolve_coding_capability_profile",
+        "prepare_extensions": "CodingExtensionDeclarationPreflight",
+    }
+
+    direct_initializer = _function_node(
+        Path("src/loushang/harness/session/bootstrap_construction.py"),
+        "initialize_prepared_agent_session",
+    )
+    initializer_calls = [
+        _call_name(node.func)
+        for node in ast.walk(direct_initializer)
+        if isinstance(node, ast.Call)
+    ]
+    assert initializer_calls.count("resolve_extensions") == 1
+    assert initializer_calls.count("prepare_extensions") == 1
+    assert (
+        direct_calls.count("initialize_prepared_agent_session"),
+        initializer_calls.count("hold_session_construction_resources"),
+    ) == (1, 1)
+
+    direct_construction = _function_node(
+        Path("src/loushang/harness/session/bootstrap_construction.py"),
+        "hold_session_construction_resources",
+    )
+    direct_construction_calls = [
+        _call_name(node.func)
+        for node in ast.walk(direct_construction)
+        if isinstance(node, ast.Call)
+    ]
+    assert direct_construction_calls.count("prepare_session_resource_candidate") == 1
 
     model_call = _method_node(
         Path("src/loushang/harness/session/agent_product.py"),
@@ -496,7 +527,7 @@ def test_extension_generation_has_one_private_publication_entrypoint() -> None:
 def test_cla6_extension_declaration_preflight_is_value_only_and_precedes_effects() -> (
     None
 ):
-    declaration_tree = _source_trees()[EXTENSION_DECLARATION_PATH]
+    declaration_tree = _source_tree(EXTENSION_DECLARATION_PATH)
     dto_names = {
         "ExtensionRuntimeCapabilityDeclaration",
         "ExtensionCapabilityDeclarationSnapshot",
@@ -521,7 +552,7 @@ def test_cla6_extension_declaration_preflight_is_value_only_and_precedes_effects
         )
 
     for path in EXTENSION_PREFLIGHT_PATHS:
-        tree = _source_trees()[path]
+        tree = _source_tree(path)
         imported_modules = {
             node.module
             for node in ast.walk(tree)
@@ -627,6 +658,7 @@ def test_generated_catalog_distinguishes_source_complete_from_mounted() -> None:
         ("harness.resources", 2): "source-complete",
         ("harness.resources", 3): "source-complete",
         ("harness.resources", 4): "source-complete",
+        ("harness.resources", 5): "production-mounted",
         ("harness.session", 4): "production-mounted",
         ("harness.workspace", 1): "production-mounted",
     }
@@ -660,8 +692,8 @@ def test_cla5_workspace_has_one_product_binding_and_no_direct_session_consumer()
     assert _construction_sites("workspace_capability_provider_binding") == Counter(
         {
             (
-                Path("src/loushang/harness/capabilities/workspace_provider.py"),
-                "bind_authorized_workspace",
+                Path("src/loushang/harness/session/bootstrap_construction.py"),
+                "bind_workspace_execution",
             ): 1
         }
     )
@@ -749,7 +781,7 @@ def test_cla4_session_has_no_peer_resource_profile_owner() -> None:
     ):
         assert "_capability_runtime" not in path.read_text(encoding="utf-8")
 
-    coding_tree = _source_trees()[Path('src/loushang/coding/composition/bootstrap.py')]
+    coding_tree = _source_tree(Path('src/loushang/coding/composition/bootstrap.py'))
     construction = next(
         node.value
         for node in coding_tree.body

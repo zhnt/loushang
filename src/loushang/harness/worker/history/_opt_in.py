@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
@@ -24,11 +23,19 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
 )
 
 from .._segmented_history import CodingWorkerSegmentedHistoryV1
-from ._base_codec import _BaseWireMethods, _unchanged
+from ..contracts import WorkerOperationError
+from ..product_facts import _DIGEST as _DIGEST
+from ..product_facts import _IDENTIFIER, CodingWorkerOptInV1
+from ..product_facts import _OPAQUE as _OPAQUE
+from ._base_codec import (
+    _BaseWireMethods,
+    _record_tuple_field,
+    _unchanged,
+    history_journal_codec,
+    history_record,
+    wire_history_record,
+)
 
-_OPAQUE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._:@+-]*[A-Za-z0-9])?\Z")
-_IDENTIFIER = re.compile(r"[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?\Z")
-_DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 _MAX_EVENTS = 4096
 _MAX_SEGMENT_BYTES = 32 * 1024 * 1024
 
@@ -58,6 +65,7 @@ class _OptInValue(Protocol):
     def from_dict(cls, value: object) -> Self: ...
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _OptInDecisionMethods:
     __slots__ = ()
 
@@ -237,14 +245,17 @@ class _OptInMutation:
             raise failure("operation_conflict")
         return replay
 
-    def next_generation(
+    def next_decision(
         self,
         previous: _OptInDecisionMethods | None,
         *,
+        record_type: type[_DecisionT],
+        scope_id: str,
+        journal_revision: int,
         failure: Callable[[str], RuntimeError],
-    ) -> tuple[int, int]:
-        """Return the checked current generation and the kill value to append."""
-
+        maximum_records: Callable[[], int] | None = None,
+    ) -> _DecisionT:
+        """Validate the transition before applying the journal's record limit."""
         generation = 0 if previous is None else previous.generation
         if generation != self.expected_generation:
             raise failure("stale")
@@ -260,7 +271,18 @@ class _OptInMutation:
             or self.opt_in.kill_switch_generation != kill
         ):
             raise failure("generation_invalid")
-        return generation, kill
+        if maximum_records is not None and journal_revision > maximum_records():
+            raise failure("capacity")
+        return record_type.create(
+            journal_revision=journal_revision,
+            scope_id=scope_id,
+            plugin_id=self.plugin_id,
+            operation_id=self.operation_id,
+            generation=generation + 1,
+            kill_switch_generation=kill,
+            action=self.action,
+            opt_in=self.opt_in,
+        )
 
 
 def latest_opt_in_decision(
@@ -359,6 +381,7 @@ def parse_opt_in_segment(
     return tuple(events)
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _OptInReplayFields:
     __slots__ = ()
 
@@ -367,6 +390,7 @@ class _OptInReplayFields:
     operation_ids: frozenset[str]
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _OptInBaseMethods(_BaseWireMethods):
     __slots__ = ()
 
@@ -374,15 +398,11 @@ class _OptInBaseMethods(_BaseWireMethods):
     _wire_lists = ("latestDecisions", "retiredOperationIds")
 
     @classmethod
-    def _make_wire_schema(cls) -> RecordSchema:
-        return RecordSchema.for_dataclass(
+    def _bind_record_schema(cls) -> None:
+        cls._wire_schema = RecordSchema.for_dataclass(
             cls,
             _unchanged,
-            RecordField(
-                "latest_decisions",
-                encoder=lambda xs: [x.to_dict() for x in xs],
-                decoder=lambda xs: tuple(cls._decision_type.from_dict(x) for x in xs),
-            ),
+            _record_tuple_field("latest_decisions", lambda x: cls._decision_type.from_dict(x)),
             RecordField("retired_operation_ids", encoder=list, decoder=tuple),
         )
 
@@ -522,3 +542,46 @@ class _OptInBaseMethods(_BaseWireMethods):
 
 class CurrentOptIn(Protocol):
     def current(self, plugin_id: str) -> _OptInDecisionMethods | None: ...
+
+
+class CodingWorkerOptInJournalError(WorkerOperationError):
+    pass
+
+
+@history_record
+class CodingWorkerOptInDecisionV1(_OptInDecisionMethods):
+    opt_in: CodingWorkerOptInV1 | None
+
+    _opt_in_type = CodingWorkerOptInV1
+
+
+_CODING_OPT_IN_CODEC = history_journal_codec(
+    CodingWorkerOptInDecisionV1,
+    message="Coding Worker opt-in decision record is invalid",
+    code="coding_worker_opt_in_record_invalid",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class CodingWorkerOptInRetentionProjectionV1:
+    """Decisions still needed to join retained receipts after V2 cutover."""
+
+    reference_decisions: tuple[CodingWorkerOptInDecisionV1, ...]
+    latest_decisions: tuple[CodingWorkerOptInDecisionV1, ...]
+    operation_ids: tuple[str, ...]
+    revision: int
+
+
+
+@history_record
+class CodingWorkerOptInReplayV2(_OptInReplayFields):
+    latest_decisions: tuple[CodingWorkerOptInDecisionV1, ...]
+
+
+@wire_history_record
+class CodingWorkerOptInSemanticBaseV2(_OptInBaseMethods):
+    latest_decisions: tuple[CodingWorkerOptInDecisionV1, ...]
+
+    _decision_type = CodingWorkerOptInDecisionV1
+    _error_type = CodingWorkerOptInJournalError
+    _replay_type = CodingWorkerOptInReplayV2

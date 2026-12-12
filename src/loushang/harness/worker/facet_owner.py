@@ -7,14 +7,22 @@ in-process Provider binding spec cannot represent a local Worker.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
+from re import Pattern
 from types import MappingProxyType
 
-from loushang.harness.capabilities.contracts import CapabilityDefinition
+from loushang.harness.capabilities.contracts import (
+    CapabilityContractRange,
+    CapabilityDefinition,
+    CapabilityRequirement,
+)
 from loushang.harness.capabilities.provider_admission import (
     CapabilityProviderOwnerAuthority,
+    CapabilityProviderOwnerPolicy,
     CapabilityProviderOwnerSnapshot,
 )
+from loushang.harness.capabilities.providers import CapabilityBundleProvider
+from loushang.harness.worker.contracts import WorkerOperationError
 
 from .capability_query import (
     CapabilityWorkerAuthorityV1,
@@ -23,10 +31,8 @@ from .capability_query import (
 )
 
 
-class CapabilityWorkerFacetOwnerError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CapabilityWorkerFacetOwnerError(WorkerOperationError):
+    pass
 
 
 class CapabilityWorkerFacetOwnerPolicy:
@@ -128,4 +134,97 @@ class CapabilityWorkerFacetOwnerPolicy:
         )
 
 
-__all__ = ["CapabilityWorkerFacetOwnerError", "CapabilityWorkerFacetOwnerPolicy"]
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WorkerSymbolQueryProfile:
+    """One sealed read-only Worker facet with an exact Provider and owner policy."""
+
+    definition: CapabilityDefinition
+    facet_id: str
+    provider_id: str
+    policy_revision: str
+    selection_rule: str
+    label: str
+    max_result_chars: int
+    symbol_pattern: Pattern[str]
+    implementation_version: int
+    requirement: CapabilityRequirement = field(init=False)
+
+    def __post_init__(self) -> None:
+        definition = self.definition
+        if definition.facets != (self.facet_id,):
+            raise ValueError(f"{self.label} requires exactly one Worker query facet")
+        object.__setattr__(
+            self, "requirement", CapabilityRequirement(
+                capability=definition.capability_id,
+                facets=definition.facets,
+                compatible_contract=CapabilityContractRange.exact(definition.contract_version),
+            ),
+        )
+
+    def provider_source_id(self, plugin_id: str) -> str:
+        if not isinstance(plugin_id, str) or not plugin_id:
+            raise ValueError(f"{self.label} Provider Plugin ID is invalid")
+        return f"plugin:{plugin_id}"
+
+    def provider(
+        self, plugin_id: str, *, implementation_version: int | None = None
+    ) -> CapabilityBundleProvider:
+        """Describe the Provider governed by this same query-owner policy."""
+        return CapabilityBundleProvider.for_definition(
+            self.definition, provider_id=self.provider_id,
+            implementation_version=(
+                self.implementation_version if implementation_version is None else implementation_version
+            ),
+            source_id=self.provider_source_id(plugin_id), selection_rule=self.selection_rule,
+        )
+
+    def owner_authority(self) -> CapabilityProviderOwnerAuthority:
+        return CapabilityProviderOwnerAuthority(
+            CapabilityProviderOwnerPolicy(
+                capability_id=self.definition.capability_id,
+                owner_id=self.definition.owner_id,
+                policy_revision=self.policy_revision,
+                revocation_epoch=0,
+                allowed_provider_ids=(self.provider_id,),
+                allowed_source_trust_classes=("local-worker-candidate",),
+                authority_ceiling=(),
+                allowed_execution_models=("local_worker",),
+            )
+        )
+
+    def validate_symbol(self, symbol: object) -> str:
+        if not isinstance(symbol, str) or self.symbol_pattern.fullmatch(symbol) is None:
+            raise ValueError(f"{self.label} symbol is invalid")
+        return symbol
+
+    def decode_text(self, value: object) -> str:
+        if type(value) is not dict or set(value) != {"text"}:
+            raise ValueError(f"{self.label} result is invalid")
+        result = value["text"]
+        if not isinstance(result, str) or not result or len(result) > self.max_result_chars:
+            raise ValueError(f"{self.label} text is invalid")
+        return result
+
+    def bind_owner(
+        self,
+        *,
+        binding: CapabilityWorkerBindingV1,
+        provider_owner: CapabilityProviderOwnerAuthority,
+        current_owner_snapshot: Callable[[], CapabilityProviderOwnerSnapshot],
+    ) -> CapabilityWorkerFacetOwnerPolicy:
+        if provider_owner.policy != self.owner_authority().policy:
+            raise ValueError(f"{self.label} owner policy is not approved")
+        return CapabilityWorkerFacetOwnerPolicy(
+            definition=self.definition,
+            provider_owner=provider_owner,
+            binding=binding,
+            facet_decoders={self.facet_id: self.decode_text},
+            current_owner_snapshot=current_owner_snapshot,
+        )
+
+
+__all__ = [
+    "CapabilityWorkerFacetOwnerError",
+    "CapabilityWorkerFacetOwnerPolicy",
+    "WorkerSymbolQueryProfile",
+]

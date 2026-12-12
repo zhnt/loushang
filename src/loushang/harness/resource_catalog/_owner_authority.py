@@ -73,6 +73,7 @@ def _freeze_resource_owner_action_snapshot(
     effective = build_effective_skill_catalog_projection(
         snapshot=snapshot,
         projection=projection,
+        discovery_evidence=projection.discovery_evidence,
     )
     return _freeze_catalog_action_owner_snapshot(effective)
 
@@ -211,19 +212,6 @@ def _finish_recorded_resource_owner_load(owner: object) -> None:
     if record is None or record.lifecycle.active_loads < 1:
         raise RuntimeError("Resource owner load custody is corrupt")
     record.lifecycle.active_loads -= 1
-
-
-def _resource_owner_action_snapshot(
-    owner: object,
-) -> _CatalogActionOwnerSnapshot | None:
-    if not _is_resource_owner_factory_recorded(owner):
-        raise TypeError(
-            "Resource owner operation requires an unchanged factory-recorded "
-            "generation"
-        )
-    record = _resource_owner_factory_record(owner)
-    assert record is not None
-    return record.action_snapshot
 
 
 def _freeze_resource_owner_fact(value: object) -> object:

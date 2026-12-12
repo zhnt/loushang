@@ -8,23 +8,19 @@ from hashlib import sha256
 from pathlib import Path
 
 import pytest
+from loushang.coding.package.product_worker_windows_provisioning_base import (
+    CodingWindowsWorkerNativeProvisioningSemanticBaseV1,
+)
 
-from loushang.coding.package.product_worker_windows_history_preparation import (
+from loushang.harness.package_product._coding_windows_worker_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
 )
-from loushang.coding.package.product_worker_windows_history_sources import (
+from loushang.harness.package_product._coding_windows_worker_history_sources import (
     CodingWindowsWorkerHistorySemanticReadV1,
     CodingWindowsWorkerHistorySourceFileV1,
     CodingWindowsWorkerHistorySourceSnapshotV1,
 )
-from loushang.coding.package.product_worker_windows_provisioning_base import (
-    CodingWindowsWorkerNativeProvisioningSemanticBaseV1,
-)
-from loushang.coding.package.product_worker_windows_provisioning_journal import (
-    WindowsWorkerProvisioningAttemptV1,
-    WindowsWorkerProvisioningStateJournal,
-)
-from loushang.coding.package.product_worker_windows_recovery_inventory import (
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
     CodingWindowsWorkerOfflineRecoverySnapshotV1,
     CodingWindowsWorkerRecoveryAttemptV1,
 )
@@ -32,6 +28,10 @@ from loushang.harness.worker._native_profile_bridge import (
     _bind_windows_lpac_contained_product_worker_profile,
     _document_fingerprint,
     _windows_lpac_provisioning_identity,
+)
+from loushang.harness.worker._windows_provisioning_journal import (
+    WindowsWorkerProvisioningAttemptV1,
+    WindowsWorkerProvisioningStateJournal,
 )
 from tests.harness.worker.test_native_profile_bridge import _windows_profile_context
 

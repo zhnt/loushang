@@ -8,32 +8,22 @@ import pytest
 from loushang.coding.cli.mux import main
 
 
-@pytest.mark.parametrize(
-    ("operation", "command", "exit_status"),
-    [
-        ("start", ["systemctl", "--user", "--no-pager", "start", "--"], 0),
-        ("stop", ["systemctl", "--user", "--no-pager", "stop", "--"], 0),
-        ("restart", ["systemctl", "--user", "--no-pager", "restart", "--"], 1),
-        ("status", ["systemctl", "--user", "--no-pager", "status", "--"], 3),
-        ("logs", ["journalctl", "--user", "--no-pager", "--lines=100", "--user-unit"], 0),
-    ],
-)
-def test_service_control_routes_to_user_manager_without_connection(
-    monkeypatch, operation, command, exit_status,
-):
-    from loushang.coding.cli import mux_service
+@pytest.mark.parametrize("as_json", [False, True])
+def test_linux_service_status_uses_managed_control(monkeypatch, capsys, as_json):
+    from loushang.apphost.integrations import _foreground_launch
+    from loushang.coding.hosted.managed import service
 
-    calls = []
+    async def control(operation, expected):
+        assert (operation, expected) == ("status", None)
+        return {"state": "not_running"}
 
-    def run(argv, *, check):
-        calls.append(argv)
-        assert check is False
-        return SimpleNamespace(returncode=exit_status)
-
-    monkeypatch.setattr(mux_service, "sys", SimpleNamespace(platform="linux"))
-    monkeypatch.setattr(mux_service.subprocess, "run", run)
-    assert main(["service", operation]) == exit_status
-    assert calls == [[*command, "loushang-host.service"]]
+    monkeypatch.setattr(_foreground_launch, "sys", SimpleNamespace(platform="linux"))
+    monkeypatch.setattr(_foreground_launch, "_installed_web_executable", lambda: None)
+    monkeypatch.setattr(service, "control_managed_service", control)
+    flags = ["--json"] if as_json else []
+    assert main(["service", "status", *flags]) == 0
+    output = capsys.readouterr().out.strip()
+    assert output == ('{"state": "not_running"}' if as_json else "not_running")
 
 
 def test_service_stop_rejects_an_unrelated_unit():
@@ -102,8 +92,10 @@ def test_G16_COMMAND_attach_rejects_non_terminal_before_connection_io(tmp_path):
 def test_managed_attach_resolves_the_scope_of_an_empty_workspace_mux(tmp_path, monkeypatch):
     import asyncio
 
+    from loushang.apphost.integrations import (
+        _foreground_client_control as client_control,
+    )
     from loushang.appserver.protocol import MuxSelectorV1, SessionScopeV1
-    from loushang.coding.cli import mux
 
     class Connection:
         scopes = ()
@@ -124,9 +116,11 @@ def test_managed_attach_resolves_the_scope_of_an_empty_workspace_mux(tmp_path, m
                                 scope_fingerprint="b" * 64),
             ))
 
-    monkeypatch.setattr(mux, "LocalConnectionDirectoryV1", lambda root: object())
-    monkeypatch.setattr(mux, "LocalAppClientConnectionV1", Connection)
-    command = mux._ClientCommand(tmp_path, "workspace", "attach", "selected-mux", None)
+    monkeypatch.setattr(client_control, "LocalConnectionDirectoryV1", lambda root: object())
+    monkeypatch.setattr(client_control, "LocalAppClientConnectionV1", Connection)
+    command = client_control._LocalMuxClientCommand(
+        tmp_path, "workspace", "attach", "selected-mux", None, product_id="coding"
+    )
     scopes = asyncio.run(command._attachment_scopes(MuxSelectorV1(name="selected-mux")))
     assert scopes == ((SessionScopeV1.CWD, "b" * 64),)
 
@@ -134,6 +128,9 @@ def test_managed_attach_resolves_the_scope_of_an_empty_workspace_mux(tmp_path, m
 def test_G16_COMMAND_failed_shell_settlement_still_closes_connection(tmp_path, monkeypatch):
     import asyncio
 
+    from loushang.apphost.integrations import (
+        _foreground_client_control as client_control,
+    )
     from loushang.appserver.protocol import AppErrorCodeV1, AppServiceError
     from loushang.coding.cli import mux
     from loushang.harnesstui.mux import shell, terminal
@@ -172,13 +169,15 @@ def test_G16_COMMAND_failed_shell_settlement_still_closes_connection(tmp_path, m
         events.append("terminal.run")
         return 0
 
-    monkeypatch.setattr(mux, "LocalConnectionDirectoryV1", Directory)
-    monkeypatch.setattr(mux, "LocalAppClientConnectionV1", Connection)
+    monkeypatch.setattr(client_control, "LocalConnectionDirectoryV1", Directory)
+    monkeypatch.setattr(client_control, "LocalAppClientConnectionV1", Connection)
     monkeypatch.setattr(shell, "HostedMuxShellV1", Shell)
     monkeypatch.setattr(terminal, "run_hosted_mux_shell", run)
-    command = mux._ClientCommand(tmp_path, "workspace", "attach", "dev", None)
+    command = client_control._LocalMuxClientCommand(
+        tmp_path, "workspace", "attach", "dev", None, product_id="coding"
+    )
     with pytest.raises(AppServiceError) as error:
-        asyncio.run(command.run())
+        asyncio.run(command.run(mux._load_mux_presentation))
     assert error.value.code is AppErrorCodeV1.CLEANUP_INCOMPLETE
     assert events == [
         "connection.start", "terminal.run", "shell.close",

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
-from typing import ClassVar, Self, cast
+from typing import ClassVar, Generic, Self, cast
 
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
@@ -13,13 +13,14 @@ from loushang.harness.resources.packages.plugin_lifecycle._record_schema import 
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
+from loushang.harness.worker.history._base_codec import _record_tuple_field
 from loushang.harness.worker.history._opt_in import (
     _OPAQUE,
     _OptInDecisionMethods,
     fold_opt_in_events,
 )
 from loushang.harness.worker.history._windows_prepared import (
-    _record_tuple_field,
+    _ReplayT,
     _WindowsPreparedSourceMethods,
 )
 from loushang.harness.worker.history._windows_semantic_contracts import (
@@ -30,8 +31,9 @@ from loushang.harness.worker.history._windows_semantic_contracts import (
 
 
 @dataclass(frozen=True, init=False, repr=False, eq=False)
-class _WindowsOptInBaseMethods(_WindowsPreparedSourceMethods):
+class _WindowsOptInBaseMethods(_WindowsPreparedSourceMethods, Generic[_ReplayT]):
     __slots__ = ()
+    _preparation_label = "opt-in"
     _wire_label = "Windows Worker opt-in semantic base"
     _wire_lists = ("latestDecisions", "retiredOperationIds")
     _wire_errors = (TypeError, UnicodeError, ValueError)
@@ -133,7 +135,7 @@ class _WindowsOptInBaseMethods(_WindowsPreparedSourceMethods):
             record_digest=sha256(canonical_json_bytes(unsigned)).hexdigest(),
         )
 
-    def _replay_retained(self, events: tuple[_OptInDecisionMethods, ...]) -> object:
+    def replay(self, events: tuple[_OptInDecisionMethods, ...]) -> _ReplayT:
         if type(events) is not tuple:
             raise ValueError("Windows Worker opt-in retained replay is invalid")
         try:
@@ -149,7 +151,8 @@ class _WindowsOptInBaseMethods(_WindowsPreparedSourceMethods):
             raise ValueError(
                 "Windows Worker opt-in retained replay is invalid"
             ) from exc
-        return self._replay_type(
+        make_replay = cast(Callable[..., _ReplayT], self._replay_type)
+        return make_replay(
             last_revision=self.cutoff_revision + len(events),
             latest_decisions=tuple(latest[key] for key in sorted(latest)),
             operation_ids=frozenset(operations),

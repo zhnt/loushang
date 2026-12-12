@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import stat
@@ -12,8 +13,6 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-
-import loushang.coding.package.private_data_windows_backup as coding
 from loushang.coding.package.private_data_backup_records import (
     CodingArchPrivateDataBackupReceiptV1,
 )
@@ -23,6 +22,8 @@ from loushang.coding.package.private_data_backup_records import (
 from loushang.coding.package.private_data_deletion_preview import (
     CodingArchPrivateDataTargetSnapshotV1,
 )
+
+import loushang.harness.package_product._coding_windows_private_archive as coding
 from loushang.harness.plugin_management import _private_data_backup_windows as action
 from loushang.harness.resources.packages import _file_consumption
 from loushang.harness.resources.packages import _private_tree_windows as native
@@ -363,10 +364,7 @@ def observe(case):
     owner = object.__new__(coding.CodingWindowsArchPrivateDataBackupOwner)
     object.__setattr__(owner, "layout", SimpleNamespace(package_root=base))
     object.__setattr__(owner, "product", product)
-    old_verify, new_verify = (
-        coding._verify_archive,
-        action.WindowsPrivateArchiveIO.verify_archive,
-    )
+    original_verify = action.WindowsPrivateArchiveIO.verify_archive
 
     def verification(delegate, args, name):
         trace.append("verify:" + name.replace(backup_id, "<backup>"))
@@ -396,56 +394,73 @@ def observe(case):
                 if module is _file_consumption and name != "os":
                     continue
                 stack.enter_context(patch.object(module, name, value, create=True))
-        stack.enter_context(
-            patch.object(coding, "CodingWindowsArchPrivateDataReadPreview", Preview)
-        )
-        stack.enter_context(
-            patch.object(
-                coding,
-                "coding_arch_installation_private_data_root",
-                lambda *_: source_path,
-            )
-        )
-        stack.enter_context(
-            patch.object(
-                coding,
-                "resolve_coding_package_epoch_layout",
-                lambda _: SimpleNamespace(control_root=base),
-            )
-        )
-        stack.enter_context(
-            patch.object(
+        def resolve_epoch(_layout):
+            return SimpleNamespace(control_root=base)
+
+        cls = type(owner)
+        if hasattr(cls, "_archive_parent_for"):
+            verify = getattr(cls, "_verify_backup", cls.verify)
+            custody = importlib.import_module(verify.__module__)
+            stack.enter_context(patch.object(custody, "WindowsPrivateDirectoryAcl", ACL))
+            targets = cls._targets
+            stack.enter_context(patch.object(
+                type(targets), "hold_read", lambda *_: Preview()._offline()
+            ))
+            stack.enter_context(patch.object(
+                type(targets.roots), "installation_root", lambda *_: source_path
+            ))
+            stack.enter_context(patch.object(
+                cls, "_targets", replace(
+                    targets,
+                    roots=replace(targets.roots, epoch_for=resolve_epoch),
+                    inspect_root=inspect_source,
+                )
+            ))
+            stack.enter_context(patch.object(cls, "_archive_parent_for", staticmethod(lambda *_: parent)))
+            stack.enter_context(patch.object(cls, "_archive_io", replace(
+                cls._archive_io, capture=lambda path, identity: capture(path, expected_root=identity),
+            )))
+        else:
+            if hasattr(coding, "_ARCH_TARGET_ACCESS"):
+                stack.enter_context(patch.object(
+                    type(coding._ARCH_TARGET_ACCESS), "hold_read", lambda *_: Preview()._offline()
+                ))
+            else:
+                stack.enter_context(
+                    patch.object(coding, "CodingWindowsArchPrivateDataReadPreview", Preview)
+                )
+            stack.enter_context(patch.object(
+                coding, "coding_arch_installation_private_data_root", lambda *_: source_path
+            ))
+            if hasattr(coding, "_ROOTS"):
+                stack.enter_context(patch.object(
+                    coding, "_ROOTS", replace(coding._ROOTS, epoch_for=resolve_epoch)
+                ))
+            else:
+                stack.enter_context(patch.object(
+                    coding, "resolve_coding_package_epoch_layout", resolve_epoch
+                ))
+            stack.enter_context(patch.object(
                 coding, "inspect_coding_windows_arch_installation_root", inspect_source
-            )
-        )
-        stack.enter_context(
-            patch.object(coding, "_capture_windows_target_snapshot", capture)
-        )
-        stack.enter_context(patch.object(coding, "backup_parent", lambda *_: parent))
+            ))
+            stack.enter_context(patch.object(coding, "backup_parent", lambda *_: parent))
+            stack.enter_context(patch.object(coding, "_capture_windows_target_snapshot", capture))
         stack.enter_context(
             patch.object(
-                coding,
+                action,
                 "prepare_windows_product_private_directory_chain",
                 lambda *_: trace.append("prepare"),
             )
         )
-        stack.enter_context(patch.object(coding, "_copy_members", copy))
         stack.enter_context(
             patch.object(type(coding._native_io), "copy_members", lambda *_: copy())
-        )
-        stack.enter_context(
-            patch.object(
-                coding,
-                "_verify_archive",
-                lambda *args: verification(old_verify, args, args[2]),
-            )
         )
         stack.enter_context(
             patch.object(
                 action.WindowsPrivateArchiveIO,
                 "verify_archive",
                 lambda self, *args: verification(
-                    lambda *values: new_verify(self, *values), args, args[2]
+                    lambda *values: original_verify(self, *values), args, args[2]
                 ),
             )
         )
@@ -581,7 +596,7 @@ def observe_read_fds(root, case, reader_module=None):
                     )
                 )
             try:
-                receipt, source = module._read_archive_manifest(
+                receipt, source = module._archive_io.read_manifest(
                     parent, "archive", ACL()
                 )
                 result = {

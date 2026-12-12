@@ -11,14 +11,16 @@
 
 继承 [Plugin 审计 E1](convergence-audit.md)、[Current owner map](../current-owner-map.md)、[RCP5](resource-catalog-rcp5-contract.md)、[D2 已接受设计](composition-route-inputs.md)及 [ARD-008](../../decisions/accepted/ARD-008-workspace-upgrade-compatibility.md)。D2 本轮已在[范围结案](composition-route-inputs-remaining.md#本轮范围结案2026-11-05)明确处置；E1 不承担其余 seed 策略、清理和路线统一。
 
+后续迁移已退役内部的 `prepare_coding_initial_resource_catalog_adapter`。启动、预览和刷新使用 Harness 直接签发的 Catalog 输入收据，仍由同一个收据绑定负责准入。旧资源发现继续生成其资源快照，取消为已退役入口额外生成和缓存收据。下文的导出清单记录 E1 实施时的状态。
+
 目的：生产调用指向职责清楚的正式模块；历史入口继续得到相同对象，不再保有第二份实现。收益是降低定位和维护成本，不承诺减少启动 I/O、编译次数、内存或运行耗时。
 
 ## 1. Current、调用者与约束
 
 | 已核实事实 | 基线源码证据 | 设计含义 |
 | --- | --- | --- |
-| 文件名仍为 shadow，函数已使用正式名称 | [Coding adapter](../../../../../src/loushang/coding/resources/catalog_compatibility.py#L178) 的 prepare/build、策略常量、plan seed/completion；文件末 1085–1093 的三个旧别名 | 命名债务，不是存在两套 Catalog 执行引擎 |
-| 六个生产文件导入旧模块 | [bootstrap](../../../../../src/loushang/coding/composition/bootstrap.py#L63)、[_capability_plugin_composition](../../../../../src/loushang/coding/composition/capability_plugins.py#L26)、[_product_capability_plugin_composition](../../../../../src/loushang/coding/composition/product_capability_plugins.py#L79)、[plugin_local_discovery](../../../../../src/loushang/coding/plugin_manager/local_discovery.py#L26)、[_invocation_product_profile](../../../../../src/loushang/coding/composition/invocation_profile.py#L7)、[package_product_preview](../../../../../src/loushang/coding/package/product_preview.py#L75) | 一次切片切换这六处 import，调用及 kwargs 保持 |
+| 文件名仍为 shadow，函数已使用正式名称 | 迁移前 `coding/resources/catalog_compatibility.py` 第 178 行起的 prepare/build、策略常量、plan seed/completion，以及第 1085–1093 行的三个旧别名 | 命名债务，不是存在两套 Catalog 执行引擎 |
+| 六个生产文件导入旧模块 | [bootstrap](../../../../../src/loushang/coding/composition/bootstrap.py#L63)、[_capability_plugin_composition](../../../../../src/loushang/coding/composition/capability_plugins.py#L26)、[_product_capability_plugin_composition](../../../../../src/loushang/coding/composition/product_capability_plugins.py#L79)、[plugin_local_discovery](../../../../../src/loushang/coding/cli/application.py)、[_invocation_product_profile](../../../../../src/loushang/coding/composition/invocation_profile.py#L7)、[package_product_preview](../../../../../src/loushang/coding/package/product_preview.py#L75) | 一次切片切换这六处 import，调用及 kwargs 保持 |
 | 旧模块不只暴露 `__all__` | `__all__` 为八项；生产还显式导入 build/canonical/prepare seed/finalize seed/complete seed；[旧测试](../../../../../tests/coding/test_resource_catalog_shadow.py#L24)显式导入 `_owner_binding_covers`、旧 Error/build 别名 | 不能仅 `import *` 转发八项；须列出直接导入兼容面 |
 | prepare 先消费 owner receipt，再调用 build；策略是原不可变实例 | adapter 84–158、178–210 | 不增加 wrapper 重算、替代 class 或复制 policy 对象；保留相同异常类型供调用者捕获 |
 | 三处架构测试绑定实现的文件位置 | [type system](../../../../../tests/architecture/test_plugin_contribution_type_system.py#L60)、[RCP1](../../../../../tests/architecture/test_resource_catalog_rcp1_shadow.py#L114)、[RCP2](../../../../../tests/architecture/test_resource_catalog_rcp2_components.py#L29) | 实现搬移须等价迁移原路径库存；旧 shim 不能代替真正实现接受检查 |
@@ -111,4 +113,4 @@ Catalog/Plugin 数据 ID、journal/manifest、policy revision、fingerprint、ad
 
 ## 6. 当前实现导航
 
-用户接受 R1.1 后，唯一实现现位于 [Coding Catalog adapter](../../../../../src/loushang/coding/resources/catalog.py)，旧 [shadow 模块](../../../../../src/loushang/coding/resources/catalog_compatibility.py)只保留兼容转发。§1、原审计及 D2 固定切点中的路径/行号是迁移前证据，继续保留；当前实现从本段进入。实施验证与三视角代码评审结果见[同一评审记录](catalog-adapter-module-review.md)。
+用户接受 R1.1 后，唯一实现移入 [Coding Catalog adapter](../../../../../src/loushang/coding/resources/catalog.py)。原 shadow 模块曾保留兼容转发，后随旧入口退役而删除。§1、原审计及 D2 固定切点中的路径和行号对应迁移前版本。实施验证与三视角代码评审结果见[同一评审记录](catalog-adapter-module-review.md)。

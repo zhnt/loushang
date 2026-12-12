@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from loushang.coding.resources.tool_pack import register_coding_builtin_tools
 from loushang.harness.approval import (
     ActorBoundApprovalResolver,
     ApprovalDecision,
@@ -31,6 +30,7 @@ from loushang.harness.tools.workspace import (
 )
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harness.workspace.exec import ExecRequest, ExecResult, ExecService
+from tests.coding.workspace_tool_support import register_coding_fixture_tools
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,7 +103,7 @@ class PermissionBehaviorHarness:
                 approval_resolver=approval_resolver,  # type: ignore[arg-type]
             )
         )
-        register_coding_builtin_tools(
+        register_coding_fixture_tools(
             self.registry,
             exec_service=self.exec_service,
         )

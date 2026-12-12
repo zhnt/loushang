@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from typing import Literal, cast
+from pathlib import Path
+from typing import ClassVar, Generic, Literal, Protocol, TypeVar, cast
 
 from .application import (
     PluginManagementApplicationCommandV1,
@@ -17,14 +19,10 @@ from .operations import (
     PLUGIN_DESIRED_ACTIONS,
     PluginManagementCommandV1,
     PluginManagementOperationEventV1,
-    desired_state_for_action,
 )
-from .records import (
-    PluginDesiredStateMutationV1,
-    PluginInstallationKeyV1,
-)
+from .operations import PluginDesiredActionV1 as PluginDesiredActionV1
+from .records import PluginInstallationKeyV1
 
-PluginDesiredActionV1 = Literal["enable", "disable", "remove"]
 PluginDesiredRepairDispositionV1 = Literal[
     "unknown", "already_terminal", "replayed_pending"
 ]
@@ -94,24 +92,18 @@ def submit_plugin_desired_command(
         raise TypeError("Plugin desired command Product authority is required")
     if not isinstance(request, PluginDesiredCommandRequestV1):
         raise TypeError("Plugin desired command request is required")
-    target = desired_state_for_action(request.action)
-    command = PluginManagementCommandV1(
-        action=request.action,
-        mutation=PluginDesiredStateMutationV1(
-            operation_id=request.operation_id,
-            idempotency_key=request.operation_id,
-            expected_inventory_revision=request.expected_inventory_revision,
-            installation_key=PluginInstallationKeyV1(
-                product_id=authority.product_id,
-                installation_scope=authority.installation_scope,
-                scope_id=authority.scope_id,
-                plugin_id=request.plugin_id,
-            ),
-            desired_state=target,
-            package_revision=None,
-            actor_id=authority.actor_id,
-            policy_revision=authority.policy_revision,
+    command = PluginManagementCommandV1.for_desired_action(
+        request.action,
+        operation_id=request.operation_id,
+        expected_inventory_revision=request.expected_inventory_revision,
+        installation_key=PluginInstallationKeyV1(
+            product_id=authority.product_id,
+            installation_scope=authority.installation_scope,
+            scope_id=authority.scope_id,
+            plugin_id=request.plugin_id,
         ),
+        actor_id=authority.actor_id,
+        policy_revision=authority.policy_revision,
     )
     result = ports.commands.submit(
         PluginManagementApplicationCommandV1(
@@ -263,6 +255,178 @@ def resume_plugin_desired_operation(
     )
 
 
+class _PluginDesiredCommandRoute(ABC):
+    """Open the original command owner before building or replaying an intent."""
+
+    __slots__ = ()
+
+    @abstractmethod
+    def _ports(self) -> PluginManagementApplicationPorts: ...
+
+    @abstractmethod
+    def _authority(self) -> PluginDesiredCommandAuthorityV1: ...
+
+    def _submit_desired_result(
+        self, request: Callable[[], PluginDesiredCommandRequestV1],
+    ) -> PluginManagementApplicationResultV1:
+        return submit_plugin_desired_command(self._ports(), self._authority(), request())
+
+    def _repair_desired_result(
+        self, operation_id: str, *, correlation_id: str,
+    ) -> PluginDesiredRepairResultV1:
+        return resume_plugin_desired_operation(
+            self._ports(), self._authority(), operation_id=operation_id,
+            correlation_id=correlation_id,
+        )
+
+    def _desired_operation_result(
+        self, operation_id: str, *, correlation_id: str,
+    ) -> PluginManagementApplicationResultV1 | None:
+        return self._ports().commands.operation(operation_id, correlation_id=correlation_id)
+
+
+class _DesiredWorkspaceLayout(Protocol):
+    @property
+    def scope_id(self) -> str: ...
+
+
+class _LocalDesiredCommandOwner(Protocol):
+    @property
+    def workspace(self) -> Path: ...
+
+    @property
+    def workspace_identity(self) -> tuple[int, int]: ...
+
+    @property
+    def layout(self) -> _DesiredWorkspaceLayout: ...
+
+    def _ports(self) -> PluginManagementApplicationPorts: ...
+
+
+_LocalDesiredOwnerT = TypeVar("_LocalDesiredOwnerT", bound=_LocalDesiredCommandOwner)
+
+
+@dataclass(frozen=True, slots=True)
+class WorkspacePluginDesiredRpcClient(
+    _PluginDesiredCommandRoute, Generic[_LocalDesiredOwnerT],
+):
+    """Use the same fenced workspace owner with a distinct RPC authority."""
+
+    local: _LocalDesiredOwnerT
+    product_id: str
+    actor_id: str
+    policy_revision: str
+
+    @classmethod
+    def bind_workspace_opener(
+        cls,
+        open_local: Callable[[Path], _LocalDesiredOwnerT],
+        *,
+        product_id: str,
+        actor_id: str,
+        policy_revision: str,
+    ) -> Callable[[Path], WorkspacePluginDesiredRpcClient[_LocalDesiredOwnerT]]:
+        def open_workspace(workspace: Path) -> WorkspacePluginDesiredRpcClient[_LocalDesiredOwnerT]:
+            return cls(open_local(workspace), product_id, actor_id, policy_revision)
+
+        return open_workspace
+
+    @property
+    def installation_scope(self) -> Literal["workspace"]:
+        return "workspace"
+
+    @property
+    def scope_id(self) -> str:
+        return self.local.layout.scope_id
+
+    def submit_desired(
+        self, request: PluginDesiredCommandRequestV1,
+    ) -> PluginManagementApplicationResultV1:
+        return self._submit_desired_result(lambda: request)
+
+    repair = _PluginDesiredCommandRoute._repair_desired_result
+    operation = _PluginDesiredCommandRoute._desired_operation_result
+
+    def _ports(self) -> PluginManagementApplicationPorts:
+        return self.local._ports()
+
+    def _authority(self) -> PluginDesiredCommandAuthorityV1:
+        return PluginDesiredCommandAuthorityV1(
+            product_id=self.product_id,
+            installation_scope="workspace",
+            scope_id=self.scope_id,
+            actor_id=self.actor_id,
+            policy_revision=self.policy_revision,
+        )
+
+
+class _PluginDesiredCommandClient(_PluginDesiredCommandRoute):
+    """Query and act through the existing Desired State owner of one scope."""
+
+    __slots__ = ()
+    _product_id: ClassVar[str]
+    _product_label: ClassVar[str]
+    _installation_scope: ClassVar[Literal["process", "tenant", "workspace"]]
+
+    @property
+    @abstractmethod
+    def _scope_id(self) -> str: ...
+
+    def snapshot(
+        self, *, correlation_id: str, plugin_ids: tuple[str, ...] = ()
+    ) -> dict[str, object]:
+        ports = self._ports()
+        return ports.queries.snapshot(
+            PluginManagementQueryV1(
+                correlation_id=correlation_id,
+                product_id=self._product_id,
+                installation_scope=self._installation_scope,
+                scope_id=self._scope_id,
+                plugin_ids=tuple(sorted(set(plugin_ids))),
+            )
+        ).to_dict()
+
+    def submit_desired(
+        self,
+        *,
+        plugin_id: str,
+        action: PluginDesiredActionV1,
+        expected_inventory_revision: int,
+        operation_id: str,
+        correlation_id: str,
+    ) -> dict[str, object]:
+        return self._submit_desired_result(
+            lambda: PluginDesiredCommandRequestV1(
+                correlation_id=correlation_id,
+                operation_id=operation_id,
+                plugin_id=plugin_id,
+                action=action,
+                expected_inventory_revision=expected_inventory_revision,
+            ),
+        ).to_dict()
+
+    def repair_own_desired_operation(
+        self, operation_id: str, *, correlation_id: str
+    ) -> dict[str, object]:
+        """Settle only a pending command originally issued by this SDK owner."""
+
+        return self._repair_desired_result(
+            operation_id, correlation_id=correlation_id,
+        ).to_dict()
+
+    def operation(
+        self, operation_id: str, *, correlation_id: str
+    ) -> dict[str, object] | None:
+        if not isinstance(operation_id, str) or not operation_id.strip():
+            raise ValueError(f"{self._product_label} management operation id is invalid")
+        if not isinstance(correlation_id, str) or not correlation_id.strip():
+            raise ValueError(f"{self._product_label} management correlation id is invalid")
+        result = self._desired_operation_result(
+            operation_id, correlation_id=correlation_id
+        )
+        return None if result is None else result.to_dict()
+
+
 @dataclass(slots=True)
 class PluginPackageRemovalAttempt:
     """Retain the command identity for read-only failure observation."""
@@ -300,18 +464,13 @@ def remove_installed_plugin_package(
         result = ports.commands.submit(
             PluginManagementApplicationCommandV1(
                 correlation_id=correlation_id,
-                command=PluginManagementCommandV1(
-                    action="remove",
-                    mutation=PluginDesiredStateMutationV1(
-                        operation_id=operation_id,
-                        idempotency_key=operation_id,
-                        expected_inventory_revision=revision,
-                        installation_key=view.installation_key,
-                        desired_state="absent",
-                        package_revision=None,
-                        actor_id=actor_id,
-                        policy_revision=policy_revision,
-                    ),
+                command=PluginManagementCommandV1.for_desired_action(
+                    "remove",
+                    operation_id=operation_id,
+                    expected_inventory_revision=revision,
+                    installation_key=view.installation_key,
+                    actor_id=actor_id,
+                    policy_revision=policy_revision,
                 ),
             )
         )

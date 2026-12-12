@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Generic, Protocol, TypeVar
+from typing import Any, Generic, Protocol, TypeVar, cast
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.resources.packages._file_consumption import closing_descriptor
@@ -38,12 +38,19 @@ from loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine imp
 )
 from loushang.harness.resources.packages.product_windows_epoch_guard import (
     inspect_windows_product_private_directory_identity,
+    prepare_windows_product_private_directory_chain,
 )
 
+from ._private_data_records import (
+    WindowsPrivateArchiveSnapshotRecord,
+    private_data_root_path_digest,
+)
 from .private_data_backup import (
     PrivateArchiveCodec,
     R,
     S,
+    _retained_private_archive_names,
+    matches_private_archive_identity,
     require_deleted_archive_receipt,
 )
 from .private_data_deletion import (
@@ -53,8 +60,7 @@ from .private_data_deletion import (
 )
 from .records import PluginInstallationKeyV1
 
-_MemberT = TypeVar("_MemberT", bound=PrivateTreeMember)
-_ArchiveT = TypeVar("_ArchiveT")
+_ArchiveT = TypeVar("_ArchiveT", bound=WindowsPrivateArchiveSnapshotRecord[Any])
 _BindingT = TypeVar("_BindingT")
 
 
@@ -67,25 +73,6 @@ class WindowsPrivateArchiveSnapshot(Protocol):
     def files(self) -> PrivateTreeSnapshot: ...
     @property
     def manifest(self) -> PrivateTreeMember: ...
-
-
-class WindowsArchiveExpiryIO(Protocol):
-    def require_expiry_tombstone_subset(
-        self,
-        parent_fd: int,
-        tombstone_path: Path,
-        tombstone: str,
-        archive: WindowsPrivateArchiveSnapshot,
-        acl: WindowsPrivateDirectoryAcl,
-    ) -> PrivateTreeSnapshot | None: ...
-    def remove_expired_archive(
-        self,
-        parent_fd: int,
-        tombstone_path: Path,
-        tombstone: str,
-        archive: WindowsPrivateArchiveSnapshot,
-        acl: WindowsPrivateDirectoryAcl,
-    ) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -182,7 +169,7 @@ class WindowsPrivateArchiveIO(Generic[S, R]):
         )
 
         def require_binding(receipt: R, source: S) -> None:
-            if receipt.installation_key != key or receipt.backup_id != name:
+            if not matches_private_archive_identity(receipt, key, name):
                 raise ValueError(f"{self.io.backup_label} backup Installation changed")
 
         receipt, _source, _binding = self._read_verified_source(
@@ -212,8 +199,7 @@ class WindowsPrivateArchiveIO(Generic[S, R]):
 
         def require_binding(receipt: R, source: S) -> None:
             if (
-                receipt.installation_key != key
-                or receipt.backup_id != name
+                not matches_private_archive_identity(receipt, key, name)
                 or not source_matches(source)
             ):
                 raise ValueError(f"{label} restore archive changed")
@@ -303,7 +289,7 @@ class WindowsPrivateArchiveIO(Generic[S, R]):
             receipt, source = self._read_unstaged_manifest(
                 parent_fd, name, acl, changed
             )
-            if receipt.installation_key != key or receipt.backup_id != name:
+            if not matches_private_archive_identity(receipt, key, name):
                 raise ValueError(f"{label} backup Installation changed")
             return receipt, source
 
@@ -324,13 +310,21 @@ class WindowsPrivateArchiveIO(Generic[S, R]):
     def retain(
         self,
         source_root: Path,
-        source: S,
-        receipt: R,
         key: PluginInstallationKeyV1,
-        parent_path: Path,
         *,
-        source_is_current: Callable[[], bool],
+        observe_source: Callable[[], tuple[int, int] | None],
+        parent_for: Callable[[], Path],
+        package_root: Path,
     ) -> R:
+        expected_source_root = observe_source()
+        if expected_source_root is None:
+            raise ValueError(f"{self.io.backup_label} private-data source is absent")
+        source = self.capture(source_root, expected_source_root)
+        receipt = self.codec.receipt_for(key, source)
+        parent_path = parent_for()
+        prepare_windows_product_private_directory_chain(
+            package_root, *parent_path.relative_to(package_root).parts
+        )
         parent_identity = inspect_windows_product_private_directory_identity(
             parent_path
         )
@@ -405,7 +399,10 @@ class WindowsPrivateArchiveIO(Generic[S, R]):
                     windows_flush_directory(stage_fd)
                 finally:
                     os.close(stage_fd)
-                if not source_is_current():
+                if (
+                    self.capture(source_root, expected_source_root) != source
+                    or observe_source() != expected_source_root
+                ):
                     raise ValueError(f"{self.io.backup_label} backup source changed")
                 try:
                     self.verify_archive(
@@ -624,8 +621,7 @@ class WindowsPrivateArchiveIO(Generic[S, R]):
         source: S,
         receipt: R,
         *,
-        project_manifest: Callable[[MetadataIdentity, str], _MemberT],
-        project: Callable[[MetadataIdentity, S, _MemberT], _ArchiveT],
+        snapshot_type: type[_ArchiveT],
     ) -> _ArchiveT:
         archive_path = parent_path / name
         parent_identity = inspect_windows_product_private_directory_identity(
@@ -699,7 +695,9 @@ class WindowsPrivateArchiveIO(Generic[S, R]):
                         expected_manifest=lambda: self.codec.encode(
                             key, source, receipt
                         ),
-                        project=project_manifest,
+                        project=lambda identity, digest: snapshot_type._archive_manifest_type()(
+                            self.codec.manifest_name, "file", identity, digest
+                        ),
                     )
                     self.verify_archive(
                         parent_fd, parent_path, name, key, source, receipt, acl
@@ -714,7 +712,12 @@ class WindowsPrivateArchiveIO(Generic[S, R]):
                         or self.io.directory_identity(parent_fd) != parent_identity
                     ):
                         raise ValueError(f"{self.io.label} archive root changed")
-                    return project(metadata_identity(before), files, manifest)
+                    return cast(Callable[..., _ArchiveT], snapshot_type)(
+                        private_data_root_path_digest(archive_path),
+                        metadata_identity(before),
+                        files,
+                        manifest,
+                    )
 
     @contextmanager
     def _parent_scope(
@@ -742,7 +745,6 @@ class WindowsPrivateArchiveIO(Generic[S, R]):
         key: PluginInstallationKeyV1,
         *,
         package_root: Callable[[], Path],
-        is_archive_name: Callable[[str], bool],
         allowed_tombstone: str | None = None,
         pending_backup_id: str | None = None,
     ) -> tuple[R, ...]:
@@ -789,15 +791,11 @@ class WindowsPrivateArchiveIO(Generic[S, R]):
                         f"{self.io.backup_label} backup expiry tombstone collides"
                     )
                 receipts: list[R] = []
-                for name in sorted(names):
-                    if name == allowed_tombstone:
-                        continue
-                    if not is_archive_name(name):
-                        raise ValueError(
-                            f"{self.io.backup_label} backup member is unexpected"
-                        )
+                for name in _retained_private_archive_names(
+                    names, label=self.io.backup_label, allowed_tombstone=allowed_tombstone,
+                ):
                     receipt, source = self.read_manifest(parent_fd, name, acl)
-                    if receipt.installation_key != key or receipt.backup_id != name:
+                    if not matches_private_archive_identity(receipt, key, name):
                         raise ValueError(
                             f"{self.io.backup_label} backup identity changed"
                         )

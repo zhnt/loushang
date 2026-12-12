@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from contextlib import redirect_stderr
 from dataclasses import dataclass
+from io import StringIO
+from pathlib import Path
+from typing import TextIO, TypeVar
 
-from loushang.harness.cli.agent_args import AgentCliArgs
+from loushang.harness.cli.agent_args import AgentCliArgs, AgentCliOperationArgs
+from loushang.harness.host.product_host import stream_is_tty
+
+_ArgsT = TypeVar("_ArgsT", bound=AgentCliArgs)
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,6 +49,23 @@ class AgentCliLaunchOverlay:
     method_disabled: bool = False
     command_operation: bool = False
     structured_operation_output: bool = False
+
+    @classmethod
+    def method_work(cls, args: AgentCliOperationArgs) -> AgentCliLaunchOverlay:
+        listing = args.method_listing
+        return cls(
+            workflow_requested=args.prompt_steps is not None,
+            work_log_requested=args.work_log is not None,
+            method_requested=args.method is not None,
+            method_disabled=args.no_method,
+            command_operation=listing.requested or args.work_log_inspect is not None,
+            structured_operation_output=listing.structured_output,
+        )
+
+
+def method_work_cli_launch_plan(args: AgentCliOperationArgs) -> CliLaunchPlan:
+    """Use the standard Method and Work overlay for both launch decisions."""
+    return agent_cli_launch_plan(args, overlay=AgentCliLaunchOverlay.method_work(args))
 
 
 def agent_cli_launch_plan(
@@ -82,7 +107,7 @@ def agent_cli_launch_plan(
         args.list_models is not False and args.list_models_format == "json",
         args.list_commands and args.list_commands_format == "json",
         args.list_diagnostics and args.list_diagnostics_format == "json",
-        args.list_skills and args.list_skills_format == "json",
+        args.list_skills and args.list_skills_format in {"json", "report-json"},
         args.list_plugins and args.list_plugins_format == "json",
         args.list_packages and args.list_packages_format == "json",
         args.export is not None and args.export_result_format == "json",
@@ -140,13 +165,60 @@ def resolve_effective_tui(
         return False
     if not (stdin_is_tty and stdout_is_tty):
         return False
-    if plan.mode != "text":
-        return False
-    if plan.prompt_requested or plan.workflow_requested:
-        return False
-    if plan.message_input or plan.file_input or plan.follow_up_input:
-        return False
-    return not plan.command_operation
+    return _allows_automatic_tui(plan)
+
+
+def _allows_automatic_tui(plan: CliLaunchPlan) -> bool:
+    return (
+        plan.mode == "text"
+        and not plan.prompt_requested
+        and not plan.workflow_requested
+        and not plan.message_input
+        and not plan.file_input
+        and not plan.follow_up_input
+        and not plan.command_operation
+    )
+
+
+def screen_startup_eligible(
+    args: AgentCliArgs, plan: CliLaunchPlan, *, stdin: TextIO, stdout: TextIO
+) -> bool:
+    """Admit only terminal conversations that can open a screen before bootstrap."""
+    return (
+        stream_is_tty(stdin)
+        and stream_is_tty(stdout)
+        and not (args.help or args.version or args.resume is True)
+        and _allows_automatic_tui(plan)
+        and not (plan.work_log_requested or plan.method_requested or plan.disable_tui)
+        and cli_static_error(plan) is None
+    )
+
+
+def resolve_screen_startup_workspace(
+    argv: tuple[str, ...],
+    *,
+    parse: Callable[[tuple[str, ...]], _ArgsT | None],
+    launch_plan: Callable[[_ArgsT], CliLaunchPlan],
+    stdin: TextIO,
+    stdout: TextIO,
+    cwd: str | Path | None = None,
+    removed_option: Callable[[tuple[str, ...]], str | None] | None = None,
+) -> Path | None:
+    """Probe the Product grammar quietly and resolve an eligible screen workspace."""
+    if not stream_is_tty(stdin) or not stream_is_tty(stdout):
+        return None
+    try:
+        with redirect_stderr(StringIO()):
+            if removed_option is not None and removed_option(argv) is not None:
+                return None
+            args = parse(argv)
+    except SystemExit:
+        return None
+    if args is None or not screen_startup_eligible(
+        args, launch_plan(args), stdin=stdin, stdout=stdout
+    ):
+        return None
+    return Path(cwd or args.cwd or Path.cwd()).resolve()
 
 
 def cli_static_error(plan: CliLaunchPlan) -> str | None:
@@ -229,4 +301,6 @@ __all__ = [
     "cli_runtime_error",
     "cli_static_error",
     "resolve_effective_tui",
+    "resolve_screen_startup_workspace",
+    "screen_startup_eligible",
 ]

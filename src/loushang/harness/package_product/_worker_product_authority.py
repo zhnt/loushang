@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import errno
 import os
 from collections.abc import Callable, Iterator, Mapping
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager, contextmanager, nullcontext
+from dataclasses import dataclass, field
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from typing import (
+    TYPE_CHECKING,
     ClassVar,
     Generic,
     Literal,
+    NoReturn,
     Protocol,
     Self,
     TypeVar,
@@ -20,6 +25,7 @@ from typing import (
 from loushang.harness.capabilities.contracts import CapabilityDefinition
 from loushang.harness.capabilities.provider_admission import (
     CapabilityProviderCandidateEnvelope,
+    CapabilityProviderOwnerAuthority,
     CapabilityWorkerProviderBindingSpec,
 )
 from loushang.harness.capabilities.providers import CapabilityBundleProvider
@@ -33,11 +39,10 @@ from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
 )
 from loushang.harness.package_product.product_worker_candidate import (
-    ProductWorkerNativeClosureFacts,
     ProductWorkerNativeLaunchMaterialFacts,
-    ProductWorkerOptInFacts,
     ProductWorkerSelectedPayloadFacts,
     WorkerPackageCandidateV1,
+    _capture_selected_worker_manifest,
     _capture_worker_opt_in_selection,
     _read_product_selected_worker_payload_facts,
     verify_product_selected_worker_candidate,
@@ -63,8 +68,11 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
 from loushang.harness.resources.plugins.declarations import (
     PluginLocalWorkerConfiguration,
 )
+from loushang.harness.resources.plugins.selection import PluginSelectionPlanV2
 from loushang.harness.transcript._attached_discovery import (
+    _AttachedDiscoveryMethods,
     _AttachedTranscriptReadPort,
+    _read_worker_session_locator,
 )
 from loushang.harness.transcript.directory import AgentTranscriptDirectoryRuntime
 from loushang.harness.transcript.discovery import SessionDiscoveryMetadata
@@ -82,47 +90,111 @@ from loushang.harness.worker.capability_query import (
     CapabilityWorkerBindingV1,
     CapabilityWorkerFacetGrantV1,
 )
-from loushang.harness.worker.contracts import ManagedWorkerLaunchRequestV1
+from loushang.harness.worker.contracts import (
+    ManagedWorkerLaunchRequestV1,
+    WorkerOperationError,
+)
 from loushang.harness.worker.facet_owner import (
     CapabilityWorkerFacetOwnerError,
     CapabilityWorkerFacetOwnerPolicy,
+    WorkerSymbolQueryProfile,
 )
 from loushang.harness.worker.gated_start import (
     WorkerGatedStartWitnessV1,
     WorkerNativeProcessIdentityV1,
 )
 from loushang.harness.worker.history._opt_in import (
+    CodingWorkerOptInDecisionV1,
+    CodingWorkerOptInRetentionProjectionV1,
     CurrentOptIn,
     _OptInDecisionMethods,
     _OptInValue,
 )
-from loushang.harness.worker.history._opt_in_store import OptInJournal
+from loushang.harness.worker.history._opt_in_store import (
+    CodingWorkerOptInJournal,
+    OptInJournal,
+)
 from loushang.harness.worker.history._receipt_store import ReceiptHistory
 from loushang.harness.worker.history._receipts import (
+    WORKER_RECEIPT_JOURNAL_NAME,
+    CodingWorkerReceiptError,
+    CodingWorkerReceiptRecordV1,
     _ReceiptRecordMethods,
+    first_receipt_record,
     is_receipt_fingerprint,
     latest_receipt_record,
 )
-from loushang.harness.worker.history._rooted_supervisor import WorkerHistoryAccess
 from loushang.harness.worker.history._windows_record_journals import (
+    CodingWindowsWorkerOptInJournal,
+    CodingWindowsWorkerReceiptJournal,
     WindowsOptInRecords,
     WindowsReceiptRecords,
 )
 from loushang.harness.worker.journal import WorkerSupervisorJournal
+from loushang.harness.worker.native_executable_format import (
+    WorkerNativeExecutablePlatform,
+)
 from loushang.harness.worker.product_activation import (
+    _POSIX_QUERY_CONTAINED_PROFILE_ID,
     ActivationWitness,
     ProductWorkerActivationAuthorityPort,
     ProductWorkerActivationPolicyV1,
     ProductWorkerActivationReceiptV1,
     _ActivationStateStore,
+    _fingerprint,
+)
+from loushang.harness.worker.product_facts import (
+    _NATIVE_PROFILES,
+    CodingWorkerNativeClosureV1,
+    CodingWorkerOptInV1,
+    ProductWorkerNativeClosureFacts,
+    ProductWorkerOptInFacts,
 )
 from loushang.hosting.windows_backend_material import (
     WINDOWS_LPAC_PLATFORM_IMPORTS,
     WindowsBackendMaterialExpectationV1,
 )
 
+from ._coding_worker_installed_native import (
+    CodingProductInstalledWorkerReleaseReader,
+    CodingWorkerNativeLaunchMaterialV1,
+    open_coding_product_installed_worker_release_reader,
+)
+from ._coding_worker_native_release import CodingWorkerNativeClosureReadError
+from ._coding_worker_windows_installed_backend import (
+    CodingWindowsWorkerInstalledBackendError,
+    CodingWindowsWorkerInstalledBackendReader,
+    CodingWindowsWorkerInstalledBackendV1,
+)
 from ._windows_worker_backend_release import _WindowsBackendInstalledMethods
-from ._worker_history_access import WindowsProductWorkerHistoryAccess
+from ._worker_history_access import (
+    WORKER_OPT_IN_JOURNAL_NAME,
+    PosixProductWorkerHistoryAccess,
+    WindowsProductActivationStateStore,
+    WindowsProductWorkerHistoryAccess,
+    _CodingReceiptHistory,
+    bind_posix_product_worker_opt_in_journal,
+    bind_windows_product_worker_journal,
+    is_posix_worker_candidate_product,
+    open_posix_product_worker_receipt_history,
+    require_windows_worker_candidate_product,
+)
+
+if TYPE_CHECKING:
+    from ._coding_windows_worker_launch_intent import CodingWindowsWorkerLaunchIntentV1
+    from ._coding_windows_worker_recovery_inventory import (
+        CodingWindowsWorkerRecoveryAttemptV1,
+    )
+    from ._coding_windows_worker_retirement import _CodingWindowsWorkerCleanupEvidence
+    from ._posix_worker_journals import (
+        CodingPosixPayloadProgram,
+        CodingPosixProductWorkerStartGate,
+    )
+    from ._worker_payload_records import (
+        CodingWindowsProductWorkerPendingLaunchV1,
+        CodingWindowsWorkerPayloadLeaseV1,
+    )
+    from ._worker_windows_attempt import WindowsProductWorkerPayload
 
 _STALE_WITNESS: ActivationWitness = ("0" * 64, "0" * 64, "stale", 0, 0)
 R = TypeVar("R", bound=_ReceiptRecordMethods)
@@ -133,6 +205,117 @@ MaterialT = TypeVar("MaterialT", bound=ProductWorkerNativeLaunchMaterialFacts)
 MaterialCo = TypeVar(
     "MaterialCo", bound=ProductWorkerNativeLaunchMaterialFacts, covariant=True
 )
+
+
+@dataclass(frozen=True, slots=True)
+class _WorkerPreparationBindings:
+    open_state: Callable[..., _ActivationStateStore]
+    open_supervisor: Callable[..., WorkerSupervisorJournal]
+    evidence: Callable[..., _Evidence]
+    payload: _WorkerPayloadCustody
+
+
+@dataclass(frozen=True, slots=True)
+class _PosixWorkerPreparationBindings(_WorkerPreparationBindings):
+    start_gate: Callable[..., _Gate]
+
+
+@dataclass(frozen=True, slots=True)
+class _WindowsWorkerPreparationBindings(_WorkerPreparationBindings):
+    open_state: type[WindowsProductActivationStateStore]
+    payload: WindowsProductWorkerPayload[
+        CodingWindowsWorkerPayloadLeaseV1,
+        CodingWindowsProductWorkerPendingLaunchV1,
+        CodingWindowsWorkerRecoveryAttemptV1,
+    ]
+    commit_intent: Callable[..., CodingWindowsWorkerLaunchIntentV1]
+    open_provisioning: Callable[..., _WindowsLpacProvisioningStateStore]
+
+
+def bind_coding_windows_worker_preparation(
+    *,
+    evidence: Callable[..., _Evidence],
+    receipt_owner_type: type[object],
+) -> _WindowsWorkerPreparationBindings:
+    """Bind the full Windows attempt to its original Product history owners."""
+    from ._coding_windows_worker_activation_state_journal import (
+        CodingWindowsWorkerActivationStateStore,
+    )
+    from ._coding_windows_worker_launch_intent import _INTENT_RECORDS
+    from ._coding_windows_worker_recovery_inventory import bind_coding_windows_payload
+    from ._coding_windows_worker_retirement import (
+        _HISTORY_INVENTORY,
+        CodingWindowsProductWorkerProvisioningStateStore,
+    )
+    from ._coding_windows_worker_supervisor_journal import (
+        CodingWindowsProductWorkerSupervisorJournal,
+    )
+
+    payload = bind_coding_windows_payload(
+        receipt_owner_type=receipt_owner_type, histories=_HISTORY_INVENTORY,
+    )
+    return _WindowsWorkerPreparationBindings(
+        open_state=CodingWindowsWorkerActivationStateStore,
+        open_supervisor=CodingWindowsProductWorkerSupervisorJournal,
+        evidence=evidence,
+        payload=payload,
+        commit_intent=partial(_INTENT_RECORDS.commit_bound, payload_program=payload),
+        open_provisioning=CodingWindowsProductWorkerProvisioningStateStore,
+    )
+
+
+class _IssuingWorkerReceiptOwner(Protocol):
+    def issue(self) -> ProductWorkerActivationReceiptV1 | None: ...
+
+
+_IssuingOwnerT = TypeVar("_IssuingOwnerT", bound=_IssuingWorkerReceiptOwner)
+
+
+def _issue_selected_worker_receipt(
+    open_owner: Callable[..., _IssuingOwnerT],
+    *,
+    product_owner: object,
+    runtime: PackageProductRuntimeBindingV1,
+    plugin_id: str,
+    session_dir: Path,
+    session_manager: _AttachedTranscriptReadPort,
+    active_session: bool,
+) -> tuple[_IssuingOwnerT, ProductWorkerActivationReceiptV1 | None]:
+    """Issue under the selected transcript's original active or detached custody."""
+    owner = open_owner(
+        product_owner=product_owner,
+        runtime=runtime,
+        plugin_id=plugin_id,
+        transcript_directory=AgentTranscriptDirectoryRuntime(session_dir=session_dir),
+        session_manager=session_manager,
+        active_session=active_session,
+    )
+    return owner, owner.issue()
+
+
+def worker_session_scope_id(session_id: str, *, domain: bytes, label: str) -> str:
+    """Derive the receipt and history scope for the same Session identity."""
+    if not isinstance(session_id, str) or not session_id:
+        raise ValueError(f"{label} Worker Session identity is invalid")
+    return "session." + sha256(domain + session_id.encode("utf-8")).hexdigest()
+
+
+def coding_worker_session_scope_id(session_id: str) -> str:
+    """Derive the exact Worker scope carried by a Product Session receipt."""
+
+    return worker_session_scope_id(
+        session_id, domain=b"loushang.coding-worker-session-scope/v1\0", label="Coding",
+    )
+
+
+
+def worker_session_discovery_fingerprint(
+    discovery: SessionDiscoveryMetadata, *, domain: str, label: str,
+) -> str:
+    """Hash the bounded transcript locator used by the Product witness."""
+    if not isinstance(discovery, SessionDiscoveryMetadata):
+        raise TypeError(f"{label} Worker canary requires Session discovery metadata")
+    return _fingerprint(domain, discovery.to_dict())
 
 
 def _derive_product_selected_worker_policy(
@@ -227,16 +410,16 @@ def _derive_product_selected_worker_policy(
         locator_fingerprint = None
         locator_revision = "new-session-v1"
     else:
-        if (
-            not isinstance(session_discovery, SessionDiscoveryMetadata)
-            or not session_discovery.resumable
-            or session_discovery.conflicts
-            or (session_discovery.locator.conversation_id != session_id)
-        ):
+        def reject_session(_: str) -> NoReturn:
             raise error_type(error_prefix + "session_invalid")
+
+        locator_revision, locator_fingerprint = _read_worker_session_locator(
+            session_discovery,
+            session_id,
+            fingerprint=session_fingerprint,
+            reject=reject_session,
+        )
         session_route = "selected"
-        locator_fingerprint = session_fingerprint(session_discovery)
-        locator_revision = session_discovery.locator.revision
     runtime.assert_selected_plugin_manifest_current(selected)
     native_profile_id = native_profiles[opt_in.native_platform]
     closure = ProductWorkerActivationPolicyV1.native_policy_closure_fingerprint(
@@ -319,13 +502,62 @@ def _receipt_discovery_matches(
     )
 
 
+class _WorkerPayloadCustody(Protocol):
+    @property
+    def plan(self) -> Callable[..., _PendingLaunch]: ...
+    @property
+    def materialize(self) -> Callable[..., object]: ...
+    @property
+    def bind(self) -> Callable[..., ManagedWorkerLaunchRequestV1]: ...
+
+
+class CodingWorkerPolicySelectionError(WorkerOperationError):
+    pass
+
+
+def coding_product_worker_session_fingerprint(
+    discovery: SessionDiscoveryMetadata,
+) -> str:
+    """Hash exact locator provenance without exposing a machine-local path."""
+
+    return worker_session_discovery_fingerprint(
+        discovery, domain="loushang.coding-product-worker-session/v1", label="Coding",
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class CodingWorkerSelectedPayloadV1(ProductWorkerSelectedPayloadFacts):
+    """Fresh Product Store bytes for one receipt; no executable authority."""
+
+
+class _CodingWorkerTranscriptDiscovery(
+    _AttachedDiscoveryMethods[PluginPackageGcReservationJournal, _AttachedTranscriptReadPort],
+):
+    _gc_gate_type = PluginPackageGcReservationJournal
+    _attached_max_bytes = 64 * 1024 * 1024
+
+    def _discovery_error(self, suffix: str) -> CodingWorkerPolicySelectionError:
+        return CodingWorkerPolicySelectionError(f"coding_worker_{suffix}")
+
+
+def bind_worker_transcript_discovery(
+    session_type: type[_AttachedTranscriptReadPort],
+) -> type[_CodingWorkerTranscriptDiscovery]:
+    """Bind the original transcript type for both detached and attached receipt reads."""
+    class WorkerTranscriptDiscovery(_CodingWorkerTranscriptDiscovery):
+        _attached_session_type = session_type
+
+    return WorkerTranscriptDiscovery
+
+
 class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
     _product: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner
     _runtime: PackageProductRuntimeBindingV1
     _selected: PackageProductSelectedPluginManifestV1
     _session_discovery_reader: ProductSessionDiscoveryReadPort | None
     _opt_in: CurrentOptIn
-    _stale_derivation_errors: ClassVar[tuple[type[Exception], ...]]
+    _policy_selection_error: ClassVar[type[Exception]]
+    _native_error: ClassVar[type[Exception]]
     _receipt_error: ClassVar[type[RuntimeError]]
     _error_prefix: ClassVar[str]
     _product_id: ClassVar[str]
@@ -333,25 +565,16 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
     _max_total_bytes: ClassVar[int]
     _opt_in_type: ClassVar[type[ProductWorkerOptInFacts]]
     _native_closure_type: ClassVar[type[ProductWorkerNativeClosureFacts]]
+    _payload_type: type[PayloadT]
 
     _receipt_factory_label: ClassVar[str]
     _receipt_session_label: ClassVar[str]
-    _receipt_manifest_max_files: ClassVar[int]
-    _receipt_manifest_max_bytes: ClassVar[int]
 
-    @staticmethod
-    def _receipt_session_type() -> type[_AttachedTranscriptReadPort]:
+    _receipt_discovery: type[_CodingWorkerTranscriptDiscovery]
+
+    _provider_native_platform: ClassVar[WorkerNativeExecutablePlatform]
+    def _worker_preparation(self) -> _WorkerPreparationBindings:
         raise NotImplementedError
-
-    @staticmethod
-    def _receipt_discovery_type() -> Callable[..., ProductSessionDiscoveryReadPort]:
-        raise NotImplementedError
-
-    _provider_native_platform: ClassVar[Literal["linux-x86_64", "windows-amd64"]]
-    _worker_bind_factory: ClassVar[Callable[..., ManagedWorkerLaunchRequestV1]]
-    _worker_state_store_factory: ClassVar[Callable[..., _ActivationStateStore]]
-    _worker_supervisor_factory: ClassVar[Callable[..., WorkerSupervisorJournal]]
-    _worker_evidence_type: ClassVar[type[_Evidence]]
 
     @classmethod
     def _capture_selected_receipt_inputs(
@@ -374,7 +597,7 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
             raise ValueError(f"{label} Session identity is unavailable")
         if not isinstance(transcript_directory, AgentTranscriptDirectoryRuntime):
             raise TypeError(f"{label} requires a Transcript directory owner")
-        if not isinstance(session_manager, cls._receipt_session_type()):
+        if not isinstance(session_manager, cls._receipt_discovery._attached_session_type):
             raise TypeError(f"{label} requires a {cls._receipt_session_label}")
         selected_session_file = session_manager.get_session_file()
         if (
@@ -411,12 +634,40 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
         else:
             windows_owner = cast(WindowsLocalWheelProductSessionOwner, product_owner)
             windows_owner.assert_session_runtime_current(runtime)
-        selected = runtime.capture_selected_plugin_manifest_for(
-            plugin_id,
-            max_files=cls._receipt_manifest_max_files,
-            max_total_bytes=cls._receipt_manifest_max_bytes,
-        )
+        selected = _capture_selected_worker_manifest(runtime, plugin_id)
         return selected, selected_session_file
+
+    @classmethod
+    def _bind_selected_receipt_discovery(
+        cls,
+        transcript_directory: AgentTranscriptDirectoryRuntime,
+        product_owner: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner,
+        runtime: PackageProductRuntimeBindingV1,
+        selected_session_file: Path,
+        session_manager: _AttachedTranscriptReadPort,
+        active_session: bool,
+    ) -> ProductSessionDiscoveryReadPort:
+        return cls._receipt_discovery(
+            directory=transcript_directory,
+            gc_gate=product_owner.gc_gate,
+            session_id=cast(str, runtime.session_id),
+            selected_session_file=selected_session_file,
+            attached_session=session_manager if active_session else None,
+        )
+
+    def _receipt_product_changed(
+        self,
+        product: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner,
+        runtime: PackageProductRuntimeBindingV1,
+        selected: PackageProductSelectedPluginManifestV1,
+    ) -> bool:
+        return (
+            product.policy.product_id != self._product_id
+            or runtime.product_id != self._product_id
+            or runtime.session_id is None
+            or runtime.product_runtime_id is None
+            or selected.snapshot.installation_key.scope_id != product.policy.project_scope_id
+        )
 
     @property
     def product_owner(
@@ -429,10 +680,24 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
         return cast(ProductWorkerActivationAuthorityPort, self)
 
     def _open_worker_state_store(self) -> _ActivationStateStore:
-        return self._worker_state_store_factory(self.product_owner)
+        return self._worker_preparation().open_state(self.product_owner)
 
     def _open_worker_supervisor_journal(self) -> WorkerSupervisorJournal:
-        return self._worker_supervisor_factory(self.product_owner)
+        return self._worker_preparation().open_supervisor(self.product_owner)
+
+    def _plan_worker_launch(
+        self, receipt: ProductWorkerActivationReceiptV1, *, attempt_id: str
+    ) -> _PendingLaunch:
+        return self._worker_preparation().payload.plan(
+            receipt_owner=self, receipt=receipt, attempt_id=attempt_id,
+        )
+
+    def _materialize_worker_payload(
+        self, receipt: ProductWorkerActivationReceiptV1, attempt_id: str
+    ) -> object:
+        return self._worker_preparation().payload.materialize(
+            receipt_owner=self, receipt=receipt, attempt_id=attempt_id,
+        )
 
     def _bind_worker_launch_request(
         self,
@@ -442,14 +707,7 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
         supervisor_epoch: int,
         pending_launch: _PendingLaunch | None = None,
     ) -> ManagedWorkerLaunchRequestV1:
-        if pending_launch is None:
-            return self._worker_bind_factory(
-                receipt_owner=self,
-                receipt=receipt,
-                payload_lease=payload,
-                supervisor_epoch=supervisor_epoch,
-            )
-        return self._worker_bind_factory(
+        return self._worker_preparation().payload.bind(
             receipt_owner=self,
             receipt=receipt,
             payload_lease=payload,
@@ -464,7 +722,8 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
 
     @property
     def product_runtime(self) -> PackageProductRuntimeBindingV1:
-        raise NotImplementedError("the existing platform runtime owner is required")
+        """The exact selected Product runtime bound when this receipt was issued."""
+        return self._runtime
 
     def current_selected_manifest(
         self, receipt: ProductWorkerActivationReceiptV1
@@ -483,6 +742,19 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
     ) -> PayloadT:
         raise NotImplementedError("the existing payload owner is required")
 
+    def _provider_payload_and_candidate(
+        self,
+        receipt: ProductWorkerActivationReceiptV1,
+        selected: PackageProductSelectedPluginManifestV1,
+    ) -> tuple[PayloadT, WorkerPackageCandidateV1]:
+        payload = self.current_selected_payload(receipt)
+        candidate = verify_product_selected_worker_candidate(
+            selected,
+            contribution_id=receipt.policy.contribution_id,
+            native_platform=self._provider_native_platform,
+        )
+        return payload, candidate
+
     def prepare_provider_candidate(
         self,
         *,
@@ -490,22 +762,16 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
         definition: CapabilityDefinition,
         provider: CapabilityBundleProvider,
         base_policy_binding: _ProductWorkerBasePolicyGuard | None = None,
-        error_type: type[RuntimeError],
-        error_prefix: str,
+        failure: Callable[[str], RuntimeError],
     ) -> CapabilityProviderCandidateEnvelope:
         with self.serialized_admission():
             if base_policy_binding is not None:
                 base_policy_binding.assert_current()
             if self.current_witness(receipt) != receipt.authority_witness:
-                raise error_type(error_prefix + "_receipt_stale")
-            selected = self.current_selected_manifest(receipt)
-            payload = self.current_selected_payload(receipt)
+                raise failure("receipt_stale")
+            selected = self._capture_selected_manifest_under_gc_guard(receipt)
+            payload, candidate = self._provider_payload_and_candidate(receipt, selected)
             native_platform = type(self)._provider_native_platform
-            candidate = verify_product_selected_worker_candidate(
-                selected,
-                contribution_id=receipt.policy.contribution_id,
-                native_platform=native_platform,
-            )
             trust = selected.source_trust_snapshot
             snapshot = selected.snapshot
             policy = receipt.policy
@@ -534,7 +800,7 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
                 or provider.required_authorities
                 or (len(selected.declaration_documents) != 1)
             ):
-                raise error_type(error_prefix + "_selection_mismatch")
+                raise failure("selection_mismatch")
             spec = CapabilityWorkerProviderBindingSpec(
                 plugin_id=candidate.plugin_id,
                 contribution_id=candidate.contribution_id,
@@ -573,13 +839,15 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
                 allowed_authority_ceiling=(),
             )
             if self.current_witness(receipt) != receipt.authority_witness:
-                raise error_type(error_prefix + "_receipt_stale")
+                raise failure("receipt_stale")
             return result
 
     def _make_payload(
         self, *, configuration: PluginLocalWorkerConfiguration, body: bytes, digest: str
     ) -> PayloadT:
-        raise NotImplementedError
+        return cast(Callable[..., PayloadT], self._payload_type)(
+            configuration=configuration, body=body, digest=digest
+        )
 
     def _derive_domain_policy(
         self,
@@ -612,7 +880,42 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
             raise self._receipt_error(self._error_prefix + "session_discovery_invalid")
         return session_discovery
 
+    def _read_derivation_facts(
+        self,
+    ) -> tuple[ProductWorkerNativeClosureFacts, SessionDiscoveryMetadata | None]:
+        raise NotImplementedError
+
     def _derive(self, opt_in: object) -> ProductWorkerActivationPolicyV1 | None:
+        if not isinstance(opt_in, self._opt_in_type):
+            return None
+        session_id = self._runtime.session_id
+        runtime_id = self._runtime.product_runtime_id
+        assert session_id is not None and runtime_id is not None
+        native_closure, session_discovery = self._read_derivation_facts()
+        return self._derive_domain_policy(
+            runtime=self._runtime,
+            product_policy=self._product.policy,
+            selected=self._selected,
+            session_id=session_id,
+            product_runtime_id=runtime_id,
+            opt_in=opt_in,
+            native_closure=native_closure,
+            session_discovery=session_discovery,
+        )
+
+    def issue(self) -> ProductWorkerActivationReceiptV1 | None:
+        """Admit and persist one receipt under the same Product GC guard."""
+        with self._product.gc_gate.guard(require_write=True):
+            self._assert_receipt_issuance_current()
+            issuance = self._current_receipt_issuance()
+            return None if issuance is None else self._persist_issued_receipt(*issuance)
+
+    def _assert_receipt_issuance_current(self) -> None:
+        raise NotImplementedError
+
+    def _persist_issued_receipt(
+        self, policy: ProductWorkerActivationPolicyV1, decision: _OptInDecisionMethods,
+    ) -> ProductWorkerActivationReceiptV1:
         raise NotImplementedError
 
     def _current_receipt_issuance(
@@ -624,6 +927,23 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
             return None
         policy = self._derive(decision.opt_in)
         return (policy, decision) if policy is not None else None
+
+    def _stale_derivation_errors(self) -> tuple[type[Exception], ...]:
+        return (
+            self._policy_selection_error,
+            self._native_error,
+            PackageProductRuntimeActivationError,
+            PackageProductRuntimeReadError,
+        )
+
+    def _allowed_opt_in(self, decision: _OptInDecisionMethods | None) -> ProductWorkerOptInFacts | None:
+        if (
+            decision is not None
+            and decision.action == "allow"
+            and isinstance(decision.opt_in, self._opt_in_type)
+        ):
+            return decision.opt_in
+        return None
 
     def current_witness(
         self, receipt: ProductWorkerActivationReceiptV1
@@ -651,7 +971,7 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
                 return _STALE_WITNESS
             try:
                 current_policy = self._derive(decision.opt_in)
-            except self._stale_derivation_errors:
+            except self._stale_derivation_errors():
                 return _STALE_WITNESS
             if (
                 current_policy is None
@@ -669,14 +989,10 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
                 or self.current_witness(receipt) != receipt.authority_witness
             ):
                 raise self._receipt_error(self._error_prefix + "receipt_stale")
-            decision = self._opt_in.current(receipt.policy.plugin_id)
-            if (
-                decision is None
-                or decision.action != "allow"
-                or not isinstance(decision.opt_in, self._opt_in_type)
-            ):
+            opt_in = self._allowed_opt_in(self._opt_in.current(receipt.policy.plugin_id))
+            if opt_in is None:
                 raise self._receipt_error(self._error_prefix + "receipt_stale")
-            return decision.opt_in.owner_id
+            return opt_in.owner_id
 
     def latch_kill_switch(self, *, expected_generation: int) -> int:
         """Persist revocation before the coordinator retires future requests."""
@@ -744,6 +1060,17 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
             raise self._receipt_error(self._error_prefix + "selected_payload_stale")
         return selected
 
+    def _read_selected_payload_facts(
+        self,
+        receipt: ProductWorkerActivationReceiptV1,
+        selected: PackageProductSelectedPluginManifestV1,
+    ) -> tuple[WorkerPackageCandidateV1, PluginLocalWorkerConfiguration, bytes | None]:
+        return _read_product_selected_worker_payload_facts(
+            selected,
+            contribution_id=receipt.policy.contribution_id,
+            native_platform=self._provider_native_platform,
+        )
+
     @staticmethod
     def _selected_worker_payload_is_stale(
         receipt: ProductWorkerActivationReceiptV1,
@@ -766,6 +1093,9 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
 
 class _WorkerBaseCompilationFacts(Protocol):
     @property
+    def plan(self) -> PluginSelectionPlanV2: ...
+
+    @property
     def selected_manifest(self) -> PackageProductSelectedPluginManifestV1: ...
     @property
     def selected_capability_manifests(
@@ -784,6 +1114,63 @@ class _ProductWorkerBaseCompositionPolicyMethods(Generic[PayloadT]):
     base: _WorkerBaseCompilationFacts
     receipt_owner: _ProductWorkerReceiptAuthority[PayloadT]
     receipt: ProductWorkerActivationReceiptV1
+    _base_type: ClassVar[type[_WorkerBaseCompilationFacts]]
+    _base_receipt_owner_types: ClassVar[tuple[type[object], ...]]
+    _base_product_id: ClassVar[str]
+    _base_plugin_id: ClassVar[str]
+    _base_label: ClassVar[str]
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.base, self._base_type)
+            or type(self.receipt_owner) not in self._base_receipt_owner_types
+            or not isinstance(self.receipt, ProductWorkerActivationReceiptV1)
+            or self.base.plan.context.product_id != self._base_product_id
+            or self.base.plan.context.scope_id != f"session:{self.receipt.policy.session_id}"
+            or self.base.selected_manifest.manifest.name != self._base_plugin_id
+            or self.receipt.policy.session_id != self.receipt_owner.product_runtime.session_id
+            or self.receipt.policy.product_runtime_id
+            != self.receipt_owner.product_runtime.product_runtime_id
+        ):
+            raise ValueError(f"{self._base_label} base Product policy owners changed")
+        self.assert_current()
+
+    @property
+    def policy_revision(self) -> str:
+        return self.base.plan.context.policy_revision
+
+    @classmethod
+    def _prepare_candidate(
+        cls,
+        *,
+        receipt_owner: _ProductWorkerReceiptAuthority[PayloadT],
+        receipt: ProductWorkerActivationReceiptV1,
+        definition: CapabilityDefinition,
+        provider: CapabilityBundleProvider,
+        base_policy_binding: Self | None = None,
+    ) -> CapabilityProviderCandidateEnvelope:
+        if (
+            type(receipt_owner) not in cls._base_receipt_owner_types
+            or not isinstance(receipt, ProductWorkerActivationReceiptV1)
+            or not isinstance(definition, CapabilityDefinition)
+            or not isinstance(provider, CapabilityBundleProvider)
+            or (
+                base_policy_binding is not None
+                and (
+                    not isinstance(base_policy_binding, cls)
+                    or base_policy_binding.receipt_owner is not receipt_owner
+                    or base_policy_binding.receipt != receipt
+                )
+            )
+        ):
+            raise TypeError(f"{cls._base_label} Provider candidate inputs are invalid")
+        return receipt_owner.prepare_provider_candidate(
+            receipt=receipt,
+            definition=definition,
+            provider=provider,
+            base_policy_binding=base_policy_binding,
+            failure=cls._base_policy_failure,
+        )
 
     @staticmethod
     def _base_policy_failure(code: str) -> RuntimeError:
@@ -800,9 +1187,8 @@ class _ProductWorkerBaseCompositionPolicyMethods(Generic[PayloadT]):
                     *self.base.selected_external_data_manifests,
                 )
                 for selected in selections:
-                    runtime.assert_selected_plugin_manifest_current(selected)
-                    current = runtime.capture_selected_plugin_manifest_for(
-                        selected.manifest.name,
+                    current = runtime.capture_pinned_plugin_manifest(
+                        selected,
                         max_files=64,
                         max_total_bytes=1024 * 1024,
                     )
@@ -824,11 +1210,38 @@ class _ProductWorkerBaseCompositionPolicyMethods(Generic[PayloadT]):
 class _ProductWorkerCapabilityAuthority(Generic[PayloadT]):
     """Product freshness and exact facet-owner binding on the original object."""
 
+    _capability_receipt_owner_types: ClassVar[tuple[type[object], ...]]
+    _capability_invalid_inputs: ClassVar[str]
+    _bind_query_facet_owner: ClassVar[Callable[..., CapabilityWorkerFacetOwnerPolicy]]
+
     @staticmethod
     def _capability_failure(code: str) -> RuntimeError:
         raise NotImplementedError
 
-    def _initialize_capability(
+    @classmethod
+    def _bind_query_authority(
+        cls,
+        *,
+        receipt_owner: _ProductWorkerReceiptAuthority[PayloadT],
+        receipt: ProductWorkerActivationReceiptV1,
+        request: ManagedWorkerLaunchRequestV1,
+        binding: CapabilityWorkerBindingV1,
+        provider_owner: CapabilityProviderOwnerAuthority,
+    ) -> Self:
+        """Join the current query facet owner to the exact selected Worker."""
+        return cls(
+            receipt_owner=receipt_owner,
+            receipt=receipt,
+            request=request,
+            binding=binding,
+            owner_policy=cls._bind_query_facet_owner(
+                binding=binding,
+                provider_owner=provider_owner,
+                current_owner_snapshot=provider_owner.snapshot,
+            ),
+        )
+
+    def __init__(
         self,
         *,
         receipt_owner: _ProductWorkerReceiptAuthority[PayloadT],
@@ -837,6 +1250,14 @@ class _ProductWorkerCapabilityAuthority(Generic[PayloadT]):
         binding: CapabilityWorkerBindingV1,
         owner_policy: CapabilityWorkerFacetOwnerPolicy,
     ) -> None:
+        if (
+            type(receipt_owner) not in self._capability_receipt_owner_types
+            or not isinstance(receipt, ProductWorkerActivationReceiptV1)
+            or not isinstance(request, ManagedWorkerLaunchRequestV1)
+            or not isinstance(binding, CapabilityWorkerBindingV1)
+            or not isinstance(owner_policy, CapabilityWorkerFacetOwnerPolicy)
+        ):
+            raise TypeError(self._capability_invalid_inputs)
         identity = request.identity
         authority = binding.authority
         if (
@@ -914,20 +1335,70 @@ class _ProductWorkerCapabilityAuthority(Generic[PayloadT]):
         return authority
 
 
+class CodingWorkerProviderCandidateError(WorkerOperationError):
+    pass
+
+
+class CodingWorkerCapabilityBindingError(WorkerOperationError):
+    pass
+
+
+def bind_coding_worker_query_authorities(
+    *,
+    base_type: type[_WorkerBaseCompilationFacts],
+    receipt_owner_types: tuple[type[object], ...],
+    profile: WorkerSymbolQueryProfile,
+) -> tuple[
+    type[_ProductWorkerBaseCompositionPolicyMethods[CodingWorkerSelectedPayloadV1]],
+    type[_ProductWorkerCapabilityAuthority[CodingWorkerSelectedPayloadV1]],
+]:
+    """Bind candidate and query admission to the same concrete receipt owners."""
+
+    @dataclass(frozen=True, slots=True)
+    class CodingWorkerBaseCompositionPolicyBinding(
+        _ProductWorkerBaseCompositionPolicyMethods[CodingWorkerSelectedPayloadV1],
+    ):
+        base: _WorkerBaseCompilationFacts = field(repr=False)
+        receipt_owner: _ProductWorkerReceiptAuthority[CodingWorkerSelectedPayloadV1] = field(repr=False)
+        receipt: ProductWorkerActivationReceiptV1 = field(repr=False)
+
+        _base_type = base_type
+        _base_receipt_owner_types = receipt_owner_types
+        _base_product_id = "coding"
+        _base_plugin_id = "coding.base"
+        _base_label = "Coding Worker"
+        _base_policy_failure = staticmethod(
+            lambda code: CodingWorkerProviderCandidateError("coding_worker_provider_" + code)
+        )
+
+    class CodingProductWorkerCapabilityAuthority(
+        _ProductWorkerCapabilityAuthority[CodingWorkerSelectedPayloadV1],
+    ):
+        _capability_receipt_owner_types = receipt_owner_types
+        _capability_invalid_inputs = "Coding Worker Capability authority inputs are invalid"
+        _bind_query_facet_owner = staticmethod(profile.bind_owner)
+        _capability_failure = staticmethod(
+            lambda code: CodingWorkerCapabilityBindingError("coding_worker_" + code)
+        )
+
+    return CodingWorkerBaseCompositionPolicyBinding, CodingProductWorkerCapabilityAuthority
+
+
 class _PosixWorkerProductReceiptAuthority(
     ReceiptHistory[R],
     _ProductWorkerReceiptAuthority[PayloadT],
     Generic[R, PayloadT, MaterialT],
 ):
-    _provider_native_platform = "linux-x86_64"
-    _worker_materialize_factory: ClassVar[Callable[..., AbstractContextManager[object]]]
-    _worker_start_gate_type: ClassVar[Callable[..., _Gate]]
+    _provider_native_platform: ClassVar[WorkerNativeExecutablePlatform] = "linux-x86_64"
+
+    def _worker_preparation(self) -> _PosixWorkerPreparationBindings:
+        raise NotImplementedError
 
     def _materialize_worker_payload(
         self, receipt: ProductWorkerActivationReceiptV1, attempt_id: str
     ) -> AbstractContextManager[object]:
-        return self._worker_materialize_factory(
-            receipt_owner=self, receipt=receipt, attempt_id=attempt_id
+        return cast(
+            AbstractContextManager[object], super()._materialize_worker_payload(receipt, attempt_id)
         )
 
     def _worker_evidence(
@@ -935,9 +1406,7 @@ class _PosixWorkerProductReceiptAuthority(
         receipt: ProductWorkerActivationReceiptV1,
         request: ManagedWorkerLaunchRequestV1 | None = None,
     ) -> _Evidence:
-        return cast(Callable[..., _Evidence], self._worker_evidence_type)(
-            self.product_owner
-        )
+        return self._worker_preparation().evidence(self.product_owner)
 
     def _worker_start_gate(
         self,
@@ -945,7 +1414,7 @@ class _PosixWorkerProductReceiptAuthority(
         request: ManagedWorkerLaunchRequestV1,
         attempt_id: str,
     ) -> _Gate:
-        return self._worker_start_gate_type(
+        return self._worker_preparation().start_gate(
             receipt_owner=self,
             receipt=receipt,
             worker_request=request,
@@ -984,13 +1453,10 @@ class _PosixWorkerProductReceiptAuthority(
     _product: PosixLocalWheelProductSessionOwner
     _native_closure_reader: ProductNativeClosureReadPort
     _native_reader_type: type[ProductNativeLaunchReadPort[MaterialT]]
-    _native_error: ClassVar[type[Exception]]
+    _open_installed_native_reader: Callable[[PosixLocalWheelProductSessionOwner], ProductNativeLaunchReadPort[MaterialT]]
     _native_profile_id: ClassVar[str]
 
-    _receipt_history_initialize: Callable[..., None]
-    _receipt_history_access: Callable[
-        [PosixLocalWheelProductSessionOwner], WorkerHistoryAccess
-    ]
+    _receipt_history_type: type[ReceiptHistory[R]]
 
     def _initialize_receipt_owner(
         self,
@@ -1016,13 +1482,8 @@ class _PosixWorkerProductReceiptAuthority(
             or not _receipt_discovery_matches(
                 session_discovery_reader, product_owner, runtime
             )
-            or product_owner.policy.product_id != self._product_id
-            or runtime.product_id != self._product_id
-            or runtime.session_id is None
-            or runtime.product_runtime_id is None
-            or selected.snapshot.installation_key.scope_id
-            != product_owner.policy.project_scope_id
-            or opt_in_journal.path != product_owner.state_root / "worker-opt-in.jsonl"
+            or self._receipt_product_changed(product_owner, runtime, selected)
+            or opt_in_journal.path != product_owner.state_root / WORKER_OPT_IN_JOURNAL_NAME
             or opt_in_journal.gc_gate is not product_owner.gc_gate
             or opt_in_journal.scope_id != product_owner.policy.project_scope_id
         ):
@@ -1035,14 +1496,38 @@ class _PosixWorkerProductReceiptAuthority(
         self._opt_in = opt_in_journal
         self._native_closure_reader = native_closure_reader
         self._session_discovery_reader = session_discovery_reader
-        self._receipt_history_initialize(
-            product_owner.state_root / "worker-activation-receipts.jsonl",
-            access=self._receipt_history_access(product_owner),
+        initialize: Callable[..., None] = self._receipt_history_type.__init__
+        initialize(
+            self,
+            product_owner.state_root / WORKER_RECEIPT_JOURNAL_NAME,
+            access=PosixProductWorkerHistoryAccess(product_owner),
         )
 
     @staticmethod
     def _receipt_opt_in_journal_type() -> Callable[..., CurrentOptIn]:
         raise NotImplementedError
+
+    @classmethod
+    def _open_product_selected(
+        cls,
+        *,
+        product_owner: PosixLocalWheelProductSessionOwner,
+        runtime: PackageProductRuntimeBindingV1,
+        plugin_id: str,
+        transcript_directory: AgentTranscriptDirectoryRuntime,
+        session_manager: _AttachedTranscriptReadPort,
+        active_session: bool = False,
+    ) -> Self:
+        """Bind a selected Session using only the original Product's installed reader."""
+        return cls._open_selected(
+            product_owner=product_owner,
+            runtime=runtime,
+            plugin_id=plugin_id,
+            native_closure_reader=cls._open_installed_native_reader(product_owner),
+            transcript_directory=transcript_directory,
+            session_manager=session_manager,
+            active_session=active_session,
+        )
 
     @classmethod
     def _open_selected(
@@ -1075,18 +1560,12 @@ class _PosixWorkerProductReceiptAuthority(
             product_owner=product_owner,
             plugin_id=plugin_id,
         )
-        opt_in = cls._receipt_opt_in_journal_type()(
-            product_owner.state_root / "worker-opt-in.jsonl",
-            scope_id=product_owner.policy.project_scope_id,
-            gc_gate=product_owner.gc_gate,
-            store_id=product_owner.epoch_runtime.registry.store_id,
+        opt_in = bind_posix_product_worker_opt_in_journal(
+            cls._receipt_opt_in_journal_type(), product_owner
         )
-        discovery = cls._receipt_discovery_type()(
-            directory=transcript_directory,
-            gc_gate=product_owner.gc_gate,
-            session_id=cast(str, runtime.session_id),
-            selected_session_file=selected_session_file,
-            attached_session=session_manager if active_session else None,
+        discovery = cls._bind_selected_receipt_discovery(
+            transcript_directory, product_owner, runtime, selected_session_file,
+            session_manager, active_session,
         )
         return cast(Callable[..., Self], cls)(
             product_owner=product_owner,
@@ -1111,10 +1590,31 @@ class _PosixWorkerProductReceiptAuthority(
             opt_in=None,
         )
 
+    @classmethod
     def _history_for_product(
-        self, product: PosixLocalWheelProductSessionOwner
+        cls, product: PosixLocalWheelProductSessionOwner
     ) -> ReceiptHistory[R]:
-        raise NotImplementedError
+        return open_posix_product_worker_receipt_history(
+            product, create=cls._receipt_history_type,
+            product_label=cls._receipt_factory_label,
+        )
+
+    @classmethod
+    def _read_receipt_records(
+        cls, product: PosixLocalWheelProductSessionOwner, *, retained_only: bool = False
+    ) -> tuple[R, ...]:
+        """Read complete V1 history or explicitly retained V2 receipts."""
+        return cls._history_for_product(product).read_records(retained_only=retained_only)
+
+    @classmethod
+    def _read_retained_receipt(
+        cls, product: PosixLocalWheelProductSessionOwner, *, receipt_fingerprint: str
+    ) -> R | None:
+        if not isinstance(product, PosixLocalWheelProductSessionOwner):
+            raise TypeError(f"{cls._receipt_factory_label} Product owner is required")
+        if not is_receipt_fingerprint(receipt_fingerprint):
+            raise ValueError(f"{cls._receipt_factory_label} receipt fingerprint is invalid")
+        return cls._history_for_product(product).find_retained_record(receipt_fingerprint)
 
     @property
     def path(self) -> Path:
@@ -1124,19 +1624,10 @@ class _PosixWorkerProductReceiptAuthority(
     def product_owner(self) -> PosixLocalWheelProductSessionOwner:
         return self._product
 
-    @property
-    def product_runtime(self) -> PackageProductRuntimeBindingV1:
-        """The exact selected Product runtime bound when this receipt was issued."""
+    def _assert_receipt_issuance_current(self) -> None:
+        self._product.assert_root_gc_authority_current()
 
-        return self._runtime
-
-    def issue(self) -> ProductWorkerActivationReceiptV1 | None:
-        """Return Current on absent opt-in; otherwise issue one durable receipt."""
-
-        with self._product.gc_gate.guard(require_write=True):
-            self._product.assert_root_gc_authority_current()
-            issuance = self._current_receipt_issuance()
-            return None if issuance is None else self._issue_recorded_receipt(*issuance)
+    _persist_issued_receipt = ReceiptHistory._issue_recorded_receipt
 
     @contextmanager
     def serialized_admission(self) -> Iterator[None]:
@@ -1213,27 +1704,38 @@ class _PosixWorkerProductReceiptAuthority(
         with self._product.gc_gate.guard():
             material = self.current_native_launch_material(receipt)
             selected = self.current_selected_manifest(receipt)
-            candidate, configuration, body = (
-                _read_product_selected_worker_payload_facts(
-                    selected,
-                    contribution_id=receipt.policy.contribution_id,
-                    native_platform="linux-x86_64",
-                )
+            payload, _ = self._checked_selected_payload(receipt, selected, material)
+            return payload
+
+    def _provider_payload_and_candidate(
+        self,
+        receipt: ProductWorkerActivationReceiptV1,
+        selected: PackageProductSelectedPluginManifestV1,
+    ) -> tuple[PayloadT, WorkerPackageCandidateV1]:
+        # Provider preparation retains the GC write guard and has just captured
+        # the manifest. Native material and the final payload still recheck it.
+        material = self.current_native_launch_material(receipt)
+        return self._checked_selected_payload(receipt, selected, material)
+
+    def _checked_selected_payload(
+        self,
+        receipt: ProductWorkerActivationReceiptV1,
+        selected: PackageProductSelectedPluginManifestV1,
+        material: MaterialT,
+    ) -> tuple[PayloadT, WorkerPackageCandidateV1]:
+        candidate, configuration, body = self._read_selected_payload_facts(receipt, selected)
+        if (
+            body is None
+            or material.closure.native_platform != "linux-x86_64"
+            or self._selected_worker_payload_is_stale(
+                receipt, selected, candidate, body
             )
-            if (
-                body is None
-                or material.closure.native_platform != "linux-x86_64"
-                or self._selected_worker_payload_is_stale(
-                    receipt, selected, candidate, body
-                )
-                or (self.current_witness(receipt) != receipt.authority_witness)
-            ):
-                raise self._receipt_error(self._error_prefix + "selected_payload_stale")
-            return self._make_payload(
-                configuration=configuration,
-                body=body,
-                digest=candidate.executable_digest,
-            )
+            or self.current_witness(receipt) != receipt.authority_witness
+        ):
+            raise self._receipt_error(self._error_prefix + "selected_payload_stale")
+        return self._make_payload(
+            configuration=configuration, body=body, digest=candidate.executable_digest
+        ), candidate
 
     def current_runtime_binding(
         self, receipt: ProductWorkerActivationReceiptV1
@@ -1245,13 +1747,7 @@ class _PosixWorkerProductReceiptAuthority(
                 reader, receipt
             )
             selected = self._capture_selected_manifest_under_gc_guard(receipt)
-            candidate, configuration, body = (
-                _read_product_selected_worker_payload_facts(
-                    selected,
-                    contribution_id=receipt.policy.contribution_id,
-                    native_platform="linux-x86_64",
-                )
-            )
+            candidate, configuration, body = self._read_selected_payload_facts(receipt, selected)
             decision = self._opt_in.current(receipt.policy.plugin_id)
             if (
                 body is None
@@ -1261,10 +1757,8 @@ class _PosixWorkerProductReceiptAuthority(
                 or self._selected_worker_payload_is_stale(
                     receipt, selected, candidate, body
                 )
-                or (decision is None)
-                or (decision.action != "allow")
-                or (not isinstance(decision.opt_in, self._opt_in_type))
-                or (self.current_witness(receipt) != receipt.authority_witness)
+                or (opt_in := self._allowed_opt_in(decision)) is None
+                or self.current_witness(receipt) != receipt.authority_witness
             ):
                 raise self._receipt_error(self._error_prefix + "selected_payload_stale")
             return (
@@ -1274,46 +1768,34 @@ class _PosixWorkerProductReceiptAuthority(
                     digest=candidate.executable_digest,
                 ),
                 material,
-                decision.opt_in.owner_id,
+                opt_in.owner_id,
             )
 
-    def _derive(self, opt_in: object) -> ProductWorkerActivationPolicyV1 | None:
-        if not isinstance(opt_in, self._opt_in_type):
-            return None
-        session_id = self._runtime.session_id
-        runtime_id = self._runtime.product_runtime_id
-        assert session_id is not None and runtime_id is not None
+    def _read_derivation_facts(
+        self,
+    ) -> tuple[ProductWorkerNativeClosureFacts, SessionDiscoveryMetadata | None]:
         native_closure = self._native_closure_reader.current_closure()
         if not isinstance(native_closure, self._native_closure_type):
             raise self._receipt_error(self._error_prefix + "native_closure_invalid")
-        session_discovery = self._read_derivation_discovery()
-        return self._derive_domain_policy(
-            runtime=self._runtime,
-            product_policy=self._product.policy,
-            selected=self._selected,
-            session_id=session_id,
-            product_runtime_id=runtime_id,
-            opt_in=opt_in,
-            native_closure=native_closure,
-            session_discovery=session_discovery,
-        )
+        return native_closure, self._read_derivation_discovery()
 
 
 class _WindowsWorkerProductReceiptAuthority(
     _ProductWorkerReceiptAuthority[PayloadT], Generic[R, PayloadT]
 ):
-    _provider_native_platform = "windows-amd64"
-    _worker_materialize_factory: ClassVar[Callable[..., object]]
-    _worker_commit_intent_factory: ClassVar[Callable[..., object]]
-    _worker_provisioning_factory: ClassVar[
-        Callable[..., _WindowsLpacProvisioningStateStore]
-    ]
+    _provider_native_platform: ClassVar[WorkerNativeExecutablePlatform] = "windows-amd64"
 
-    def _materialize_worker_payload(
-        self, receipt: ProductWorkerActivationReceiptV1, attempt_id: str
-    ) -> object:
-        return self._worker_materialize_factory(
-            receipt_owner=self, receipt=receipt, attempt_id=attempt_id
+    _backend_type: ClassVar[type[_WindowsBackendInstalledMethods]]
+
+    def _stale_derivation_errors(self) -> tuple[type[Exception], ...]:
+        return (*super()._stale_derivation_errors(), self._receipt_error, OSError, ValueError)
+
+    def _worker_preparation(self) -> _WindowsWorkerPreparationBindings:
+        raise NotImplementedError
+
+    def _require_worker_activation_recovered(self, *, failure: Callable[[], RuntimeError]) -> None:
+        self._worker_preparation().open_state.require_recovered(
+            self.product_owner, failure=failure,
         )
 
     def _worker_evidence(
@@ -1321,14 +1803,13 @@ class _WindowsWorkerProductReceiptAuthority(
         receipt: ProductWorkerActivationReceiptV1,
         request: ManagedWorkerLaunchRequestV1 | None = None,
     ) -> _Evidence:
+        evidence = self._worker_preparation().evidence
         if request is None:
             return cast(
                 Callable[..., _Evidence],
-                getattr(self._worker_evidence_type, "for_resume_parent_enrollment"),
+                getattr(evidence, "for_resume_parent_enrollment"),
             )(receipt_owner=self, receipt=receipt)
-        return cast(Callable[..., _Evidence], self._worker_evidence_type)(
-            receipt_owner=self, receipt=receipt, request=request
-        )
+        return evidence(receipt_owner=self, receipt=receipt, request=request)
 
     def _commit_worker_launch_intent(
         self,
@@ -1336,12 +1817,9 @@ class _WindowsWorkerProductReceiptAuthority(
         request: ManagedWorkerLaunchRequestV1,
         payload: object,
     ) -> None:
-        self._worker_commit_intent_factory(
-            self.product_owner,
-            receipt_owner=self,
-            receipt=receipt,
-            request=request,
-            payload_lease=payload,
+        self._worker_preparation().commit_intent(
+            self.product_owner, receipt_owner=self, receipt=receipt,
+            request=request, payload_lease=payload,
         )
 
     def _worker_provisioning_store(
@@ -1351,7 +1829,7 @@ class _WindowsWorkerProductReceiptAuthority(
         request: ManagedWorkerLaunchRequestV1,
         plan: _WindowsLpacProductWorkerProfilePlan,
     ) -> _WindowsLpacProvisioningStateStore:
-        return self._worker_provisioning_factory(
+        return self._worker_preparation().open_provisioning(
             self.product_owner,
             runtime=self.product_runtime,
             selected=selected,
@@ -1386,12 +1864,7 @@ class _WindowsWorkerProductReceiptAuthority(
             or type(product) is not WindowsLocalWheelProductSessionOwner
             or type(runtime) is not PackageProductRuntimeBindingV1
             or type(selected) is not PackageProductSelectedPluginManifestV1
-            or product.policy.product_id != self._product_id
-            or runtime.product_id != self._product_id
-            or runtime.session_id is None
-            or runtime.product_runtime_id is None
-            or selected.snapshot.installation_key.scope_id
-            != product.policy.project_scope_id
+            or self._receipt_product_changed(product, runtime, selected)
             or not _receipt_discovery_matches(
                 session_discovery_reader, product, runtime
             )
@@ -1411,9 +1884,8 @@ class _WindowsWorkerProductReceiptAuthority(
         self._opt_in = self._receipt_opt_in_factory(product)
         self._native = self._receipt_native_factory(product)
         self._session_discovery_reader = session_discovery_reader
-        self._journal = self._receipt_journal_factory(
-            product.state_root / "worker-activation-receipts.jsonl",
-            scope_id=product.policy.project_scope_id,
+        self._journal = bind_windows_product_worker_journal(
+            self._receipt_journal_factory, product, WORKER_RECEIPT_JOURNAL_NAME
         )
 
     @classmethod
@@ -1423,24 +1895,20 @@ class _WindowsWorkerProductReceiptAuthority(
         *,
         receipt_fingerprint: str,
     ) -> R | None:
-        if not is_receipt_fingerprint(receipt_fingerprint):
+        if (
+            os.name != "nt"
+            or type(product) is not WindowsLocalWheelProductSessionOwner
+            or not is_receipt_fingerprint(receipt_fingerprint)
+        ):
             raise ValueError(f"{cls._receipt_factory_label} receipt lookup is invalid")
         with product.gc_gate.guard():
             product.assert_root_gc_authority_current()
-            journal = cls._receipt_journal_factory(
-                product.state_root / "worker-activation-receipts.jsonl",
-                scope_id=product.policy.project_scope_id,
+            journal = bind_windows_product_worker_journal(
+                cls._receipt_journal_factory, product, WORKER_RECEIPT_JOURNAL_NAME
             )
             with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
                 records = journal.records(directory_fd=root)
-            return next(
-                (
-                    record
-                    for record in records
-                    if record.receipt.fingerprint == receipt_fingerprint
-                ),
-                None,
-            )
+            return first_receipt_record(records, receipt_fingerprint)
 
     @classmethod
     def _open_selected(
@@ -1468,12 +1936,9 @@ class _WindowsWorkerProductReceiptAuthority(
             product_owner=product_owner,
             plugin_id=plugin_id,
         )
-        discovery = cls._receipt_discovery_type()(
-            directory=transcript_directory,
-            gc_gate=product_owner.gc_gate,
-            session_id=cast(str, runtime.session_id),
-            selected_session_file=selected_session_file,
-            attached_session=session_manager if active_session else None,
+        discovery = cls._bind_selected_receipt_discovery(
+            transcript_directory, product_owner, runtime, selected_session_file,
+            session_manager, active_session,
         )
         return cast(Callable[..., Self], cls)(
             product=product_owner,
@@ -1481,6 +1946,8 @@ class _WindowsWorkerProductReceiptAuthority(
             selected=selected,
             session_discovery_reader=discovery,
         )
+
+    _open_product_selected = _open_selected
 
     def _revoke_opt_in_for_kill(
         self, plugin_id: str, operation_id: str, decision: _OptInDecisionMethods
@@ -1495,39 +1962,25 @@ class _WindowsWorkerProductReceiptAuthority(
             expected_generation=decision.generation,
         )
 
-    def _read_backend(
-        self, product: WindowsLocalWheelProductSessionOwner
-    ) -> _WindowsBackendInstalledMethods:
-        raise NotImplementedError
-
     @property
     def product_owner(self) -> WindowsLocalWheelProductSessionOwner:
         return self._product
 
-    @property
-    def product_runtime(self) -> PackageProductRuntimeBindingV1:
-        return self._runtime
+    def _assert_receipt_issuance_current(self) -> None:
+        self._product.assert_session_runtime_current(self._runtime)
+        self._runtime.assert_selected_plugin_manifest_current(self._selected)
 
-    def issue(self) -> ProductWorkerActivationReceiptV1 | None:
-        """Return Current on absent opt-in, otherwise persist exact authority."""
-
-        with self._product.gc_gate.guard(require_write=True):
-            self._product.assert_session_runtime_current(self._runtime)
-            self._runtime.assert_selected_plugin_manifest_current(self._selected)
-            issuance = self._current_receipt_issuance()
-            if issuance is None:
-                return None
-            policy, decision = issuance
-            with (
-                self._product.epoch_runtime.borrow_product_state_root_descriptor() as root
-            ):
-                receipt = self._journal.issue(
-                    directory_fd=root,
-                    policy=policy,
-                    opt_in_decision_digest=decision.decision_digest,
-                )
-            self._product.assert_session_runtime_current(self._runtime)
-            return receipt
+    def _persist_issued_receipt(
+        self, policy: ProductWorkerActivationPolicyV1, decision: _OptInDecisionMethods,
+    ) -> ProductWorkerActivationReceiptV1:
+        with self._product.epoch_runtime.borrow_product_state_root_descriptor() as root:
+            receipt = self._journal.issue(
+                directory_fd=root,
+                policy=policy,
+                opt_in_decision_digest=decision.decision_digest,
+            )
+        self._product.assert_session_runtime_current(self._runtime)
+        return receipt
 
     @contextmanager
     def serialized_admission(self) -> Iterator[None]:
@@ -1556,7 +2009,7 @@ class _WindowsWorkerProductReceiptAuthority(
                 or self.current_witness(receipt) != receipt.authority_witness
             ):
                 raise self._receipt_error(self._error_prefix + "receipt_stale")
-            material = self._read_backend(self._product)
+            material = self._backend_type._read(self._product)
             closure = material.native_closure()
             if (
                 closure.native_profile_catalog_revision
@@ -1571,11 +2024,7 @@ class _WindowsWorkerProductReceiptAuthority(
         receipt: ProductWorkerActivationReceiptV1,
         selected: PackageProductSelectedPluginManifestV1,
     ) -> PayloadT:
-        candidate, configuration, body = _read_product_selected_worker_payload_facts(
-            selected,
-            contribution_id=receipt.policy.contribution_id,
-            native_platform="windows-amd64",
-        )
+        candidate, configuration, body = self._read_selected_payload_facts(receipt, selected)
         if (
             body is None
             or _ProductWorkerReceiptAuthority._selected_worker_payload_is_stale(
@@ -1618,15 +2067,10 @@ class _WindowsWorkerProductReceiptAuthority(
                 raise self._receipt_error(self._error_prefix + "receipt_stale")
             selected = self._capture_selected_manifest_under_gc_guard(receipt)
             payload = self._payload_from_selected(receipt, selected)
-            decision = self._opt_in.current(receipt.policy.plugin_id)
-            if (
-                decision is None
-                or decision.action != "allow"
-                or not isinstance(decision.opt_in, self._opt_in_type)
-                or self.current_witness(receipt) != receipt.authority_witness
-            ):
+            opt_in = self._allowed_opt_in(self._opt_in.current(receipt.policy.plugin_id))
+            if opt_in is None or self.current_witness(receipt) != receipt.authority_witness:
                 raise self._receipt_error(self._error_prefix + "receipt_stale")
-            return payload, decision.opt_in.owner_id
+            return payload, opt_in.owner_id
 
     def plan_current_native_attempt(
         self,
@@ -1658,7 +2102,7 @@ class _WindowsWorkerProductReceiptAuthority(
                 != candidate.executable_digest
             ):
                 raise self._receipt_error(self._error_prefix + "native_request_stale")
-            material = self._read_backend(self._product)
+            material = self._backend_type._read(self._product)
             if worker_request.runtime.package_root.parent != self._product.state_root:
                 raise self._receipt_error(
                     self._error_prefix + "native_payload_root_changed"
@@ -1682,23 +2126,11 @@ class _WindowsWorkerProductReceiptAuthority(
                 raise self._receipt_error(self._error_prefix + "native_plan_stale")
             return plan
 
-    def _derive(self, opt_in: object) -> ProductWorkerActivationPolicyV1 | None:
-        if not isinstance(opt_in, self._opt_in_type):
-            return None
-        session_id = self._runtime.session_id
-        runtime_id = self._runtime.product_runtime_id
-        assert session_id is not None and runtime_id is not None
+    def _read_derivation_facts(
+        self,
+    ) -> tuple[ProductWorkerNativeClosureFacts, SessionDiscoveryMetadata | None]:
         session_discovery = self._read_derivation_discovery()
-        return self._derive_domain_policy(
-            runtime=self._runtime,
-            product_policy=self._product.policy,
-            selected=self._selected,
-            session_id=session_id,
-            product_runtime_id=runtime_id,
-            opt_in=opt_in,
-            native_closure=self._native.current_closure(),
-            session_discovery=session_discovery,
-        )
+        return self._native.current_closure(), session_discovery
 
     @staticmethod
     def _latest(
@@ -1711,12 +2143,16 @@ class _WindowsWorkerProductReceiptAuthority(
 OptInProjectionT = TypeVar("OptInProjectionT")
 
 
-class _ProductWorkerOptInPlanning(Generic[P]):
+_OptInJournalCommands = tuple[Callable[[str], D | None], Callable[..., D]]
+
+
+class _ProductWorkerOptInPlanning(Generic[D, P]):
     _opt_in_error: ClassVar[type[RuntimeError]]
     _error_prefix: ClassVar[str]
     _opt_in_type: ClassVar[type[_OptInValue]]
     _product_id: ClassVar[str]
     _selection_error_prefix: ClassVar[str]
+    _requiredness_error: ClassVar[str]
     _product: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner
 
     def _current_native_closure(self) -> ProductWorkerNativeClosureFacts:
@@ -1781,15 +2217,8 @@ class _ProductWorkerOptInPlanning(Generic[P]):
         )
 
 
-class _PosixWorkerProductOptInAuthority(
-    _ProductWorkerOptInPlanning[P], Generic[D, OptInProjectionT, P]
-):
-    _product: PosixLocalWheelProductSessionOwner
-    _journal: OptInJournal[D, OptInProjectionT, P]
-    _requiredness_error: ClassVar[str]
-
-    def current(self, plugin_id: str) -> D | None:
-        return self._journal.current(plugin_id)
+    def _allow_commands(self) -> AbstractContextManager[_OptInJournalCommands[D]]:
+        raise NotImplementedError("the native opt-in journal is required")
 
     def allow(
         self,
@@ -1799,28 +2228,56 @@ class _PosixWorkerProductOptInAuthority(
         expected_generation: int,
         require_worker: bool,
     ) -> D:
-        """Pin the currently enabled candidate and approved native release."""
+        """Record the current candidate and approved native release in one transaction."""
         if type(require_worker) is not bool:
             raise TypeError(self._requiredness_error)
         with self._product.gc_gate.guard(require_write=True):
             binding, admission = self._capture_allowed_candidate(plugin_id)
-            previous = self._journal.current(plugin_id)
-            opt_in = self._plan_allow(
-                previous,
-                binding=binding,
-                admission=admission,
-                plugin_id=plugin_id,
-                operation_id=operation_id,
-                expected_generation=expected_generation,
-                require_worker=require_worker,
-            )
-            return self._journal.change(
-                plugin_id=plugin_id,
-                operation_id=operation_id,
-                expected_generation=expected_generation,
-                action="allow",
-                opt_in=opt_in,
-            )
+            with self._allow_commands() as (current, change):
+                opt_in = self._plan_allow(
+                    current(plugin_id),
+                    binding=binding,
+                    admission=admission,
+                    plugin_id=plugin_id,
+                    operation_id=operation_id,
+                    expected_generation=expected_generation,
+                    require_worker=require_worker,
+                )
+                return change(
+                    plugin_id=plugin_id,
+                    operation_id=operation_id,
+                    expected_generation=expected_generation,
+                    action="allow",
+                    opt_in=opt_in,
+                )
+
+
+class _PosixWorkerProductOptInAuthority(
+    _ProductWorkerOptInPlanning[D, P], Generic[D, OptInProjectionT, P]
+):
+    _product: PosixLocalWheelProductSessionOwner
+    _journal: OptInJournal[D, OptInProjectionT, P]
+
+    _journal_type: type[OptInJournal[D, OptInProjectionT, P]]
+    _open_native_reader: Callable[
+        [PosixLocalWheelProductSessionOwner], ProductNativeClosureReadPort
+    ]
+    _candidate_required: ClassVar[str]
+
+    def __init__(self, product_owner: PosixLocalWheelProductSessionOwner) -> None:
+        if not is_posix_worker_candidate_product(product_owner, product_id=self._product_id):
+            raise ValueError(self._candidate_required)
+        self._product = product_owner
+        self._journal = bind_posix_product_worker_opt_in_journal(self._journal_type, product_owner)
+
+    def _current_native_closure(self) -> ProductWorkerNativeClosureFacts:
+        return self._open_native_reader(self._product).current_closure()
+
+    def current(self, plugin_id: str) -> D | None:
+        return self._journal.current(plugin_id)
+
+    def _allow_commands(self) -> AbstractContextManager[_OptInJournalCommands[D]]:
+        return nullcontext((self._journal.current, self._journal.change))
 
     def revoke(
         self, *, plugin_id: str, operation_id: str, expected_generation: int
@@ -1838,61 +2295,37 @@ class _PosixWorkerProductOptInAuthority(
 
 
 class _WindowsWorkerProductOptInAuthority(
-    _ProductWorkerOptInPlanning[P], Generic[D, P]
+    _ProductWorkerOptInPlanning[D, P], Generic[D, P]
 ):
     _product: WindowsLocalWheelProductSessionOwner
     _journal: WindowsOptInRecords[D, P]
-    _opt_in_error: ClassVar[type[RuntimeError]]
-    _error_prefix: ClassVar[str]
-    _requiredness_error: ClassVar[str]
 
-    def _read_backend(
-        self, product: WindowsLocalWheelProductSessionOwner
-    ) -> _WindowsBackendInstalledMethods:
-        raise NotImplementedError
+    _journal_type: type[WindowsOptInRecords[D, P]]
+
+    _backend_type: ClassVar[type[_WindowsBackendInstalledMethods]]
+
+    def __init__(self, product: WindowsLocalWheelProductSessionOwner) -> None:
+        require_windows_worker_candidate_product(product, product_id=self._product_id)
+        product.assert_root_gc_authority_current()
+        self._product = product
+        self._journal = bind_windows_product_worker_journal(
+            self._journal_type, product, WORKER_OPT_IN_JOURNAL_NAME
+        )
 
     def _current_native_closure(self) -> ProductWorkerNativeClosureFacts:
-        return self._read_backend(self._product).native_closure()
+        return self._backend_type._read(self._product).native_closure()
 
     def current(self, plugin_id: str) -> D | None:
         with WindowsProductWorkerHistoryAccess(self._product).decision_root() as root:
             return self._journal.current(plugin_id, directory_fd=root)
 
-    def allow(
-        self,
-        *,
-        plugin_id: str,
-        operation_id: str,
-        expected_generation: int,
-        require_worker: bool,
-    ) -> D:
-        """Record only the selected candidate with an approved installed backend."""
-
-        if type(require_worker) is not bool:
-            raise TypeError(self._requiredness_error)
-        with self._product.gc_gate.guard(require_write=True):
-            binding, admission = self._capture_allowed_candidate(plugin_id)
-            with (
-                self._product.epoch_runtime.borrow_product_state_root_descriptor() as root
-            ):
-                previous = self._journal.current(plugin_id, directory_fd=root)
-                opt_in = self._plan_allow(
-                    previous,
-                    binding=binding,
-                    admission=admission,
-                    plugin_id=plugin_id,
-                    operation_id=operation_id,
-                    expected_generation=expected_generation,
-                    require_worker=require_worker,
-                )
-                return self._journal.change(
-                    directory_fd=root,
-                    plugin_id=plugin_id,
-                    operation_id=operation_id,
-                    expected_generation=expected_generation,
-                    action="allow",
-                    opt_in=opt_in,
-                )
+    @contextmanager
+    def _allow_commands(self) -> Iterator[_OptInJournalCommands[D]]:
+        with self._product.epoch_runtime.borrow_product_state_root_descriptor() as root:
+            yield (
+                partial(self._journal.current, directory_fd=root),
+                partial(self._journal.change, directory_fd=root),
+            )
 
     def revoke(
         self,
@@ -1914,6 +2347,42 @@ class _WindowsWorkerProductOptInAuthority(
                 action="revoke",
                 opt_in=None,
             )
+
+
+class CodingWorkerProductOptInError(WorkerOperationError):
+    pass
+
+
+class _CodingWorkerOptInPolicy:
+    _opt_in_error: ClassVar[type[RuntimeError]] = CodingWorkerProductOptInError
+    _error_prefix: ClassVar[str] = "coding_worker_"
+    _product_id: ClassVar[str] = "coding"
+    _requiredness_error: ClassVar[str] = "Coding Worker requiredness must be boolean"
+    _selection_error_prefix: ClassVar[str] = "coding_worker"
+    _opt_in_type: ClassVar[type[_OptInValue]] = CodingWorkerOptInV1
+
+
+class CodingWorkerProductOptInOwner(
+    _CodingWorkerOptInPolicy,
+    _PosixWorkerProductOptInAuthority[
+        CodingWorkerOptInDecisionV1,
+        CodingWorkerOptInRetentionProjectionV1,
+        CodingWorkerOptInV1,
+    ],
+):
+    """Derive an operator decision from current Product facts, without launching."""
+
+    _candidate_required = "Coding Worker candidate Product owner is required"
+    _journal_type = CodingWorkerOptInJournal
+    _open_native_reader = staticmethod(open_coding_product_installed_worker_release_reader)
+
+
+class CodingWindowsWorkerProductOptInOwner(
+    _CodingWorkerOptInPolicy,
+    _WindowsWorkerProductOptInAuthority[CodingWorkerOptInDecisionV1, CodingWorkerOptInV1],
+):
+    _journal_type = CodingWindowsWorkerOptInJournal
+    _backend_type = CodingWindowsWorkerInstalledBackendV1
 
 
 _CrashProductT = TypeVar(
@@ -1977,22 +2446,40 @@ class _StartGateReceiptAuthority(Protocol):
     ) -> ProductWorkerNativeLaunchMaterialFacts: ...
 
 
-class PosixProductWorkerStartGate:
+_GateReceiptAuthorityT = TypeVar("_GateReceiptAuthorityT", bound=_StartGateReceiptAuthority)
+
+
+def _open_start_gate_pipe() -> tuple[int, int]:
+    pipe2 = getattr(os, "pipe2", None)
+    cloexec = getattr(os, "O_CLOEXEC", None)
+    if not callable(pipe2) or cloexec is None:
+        raise OSError(
+            errno.ENOSYS,
+            "atomic close-on-exec pipes are unavailable on this platform",
+        )
+    return cast(tuple[int, int], pipe2(cloexec))
+
+
+class PosixProductWorkerStartGate(Generic[_GateReceiptAuthorityT]):
     """Original pipe/Journal/release transaction; no additional custody state."""
 
     _error_type: type[RuntimeError]
     _error_prefix: str
     _journal_type: Callable[[PosixLocalWheelProductSessionOwner], _GateJournalAppender]
-    _receipt_owner: _StartGateReceiptAuthority
+    _receipt_owner: _GateReceiptAuthorityT
+    _receipt_owner_type: type[_GateReceiptAuthorityT]
+    _receipt_owner_required: str
 
-    def _initialize(
+    def __init__(
         self,
         *,
-        receipt_owner: _StartGateReceiptAuthority,
+        receipt_owner: _GateReceiptAuthorityT,
         receipt: ProductWorkerActivationReceiptV1,
         worker_request: ManagedWorkerLaunchRequestV1,
         attempt_id: str,
     ) -> None:
+        if not isinstance(receipt_owner, self._receipt_owner_type):
+            raise TypeError(self._receipt_owner_required)
         _require_exact_binding(receipt=receipt, worker_request=worker_request)
         if attempt_id != worker_request.identity.attempt_id:
             raise self._error_type(self._error_prefix + "_attempt_mismatch")
@@ -2008,7 +2495,7 @@ class PosixProductWorkerStartGate:
         with product.gc_gate.guard(require_write=True):
             self._recheck()
             self._native_closure_digest = self._current_closure_digest()
-            read_fd, write_fd = os.pipe2(os.O_CLOEXEC)
+            read_fd, write_fd = _open_start_gate_pipe()
             self._read_fd, self._write_fd = (read_fd, write_fd)
             try:
                 os.set_blocking(write_fd, False)
@@ -2032,9 +2519,7 @@ class PosixProductWorkerStartGate:
         return self._read_fd
 
     @property
-    def receipt_owner(
-        self,
-    ) -> _StartGateReceiptAuthority:
+    def receipt_owner(self) -> _GateReceiptAuthorityT:
         return self._receipt_owner
 
     @property
@@ -2103,3 +2588,155 @@ class PosixProductWorkerStartGate:
         return sha256(
             canonical_json_bytes(cast(_GateClosureDocument, material.closure).to_dict())
         ).hexdigest()
+
+
+
+_DERIVE_SELECTED_WORKER_POLICY = partial(
+    _derive_product_selected_worker_policy,
+    product_id="coding",
+    source_trust_class="local-worker-candidate",
+    opt_in_type=CodingWorkerOptInV1,
+    native_closure_type=CodingWorkerNativeClosureV1,
+    native_profiles=_NATIVE_PROFILES,
+    session_scope_id=coding_worker_session_scope_id,
+    session_fingerprint=coding_product_worker_session_fingerprint,
+    activation_policy=partial(
+        ProductWorkerActivationPolicyV1,
+        product_id="coding",
+        enabled=True,
+        allowed_product_ids=("coding",),
+        requested_owner="hosting",
+        no_fallback=True,
+    ),
+    error_type=CodingWorkerPolicySelectionError,
+    error_prefix="coding_worker_",
+)
+
+class _CodingWorkerReceiptCustody(
+    _ProductWorkerReceiptAuthority[CodingWorkerSelectedPayloadV1]
+):
+    """Bounded receipt identity and payload for the retained Coding Worker format."""
+
+    _receipt_error = CodingWorkerReceiptError
+    _error_prefix = "coding_worker_"
+    _product_id = "coding"
+    _receipt_session_label = "Coding Session owner"
+    _max_files = 64
+    _max_total_bytes = 16 * 1024 * 1024
+    _opt_in_type = CodingWorkerOptInV1
+    _native_closure_type = CodingWorkerNativeClosureV1
+    _native_profile_id = _POSIX_QUERY_CONTAINED_PROFILE_ID
+    _policy_selection_error = CodingWorkerPolicySelectionError
+    _payload_type = CodingWorkerSelectedPayloadV1
+    _derive_domain_policy = staticmethod(_DERIVE_SELECTED_WORKER_POLICY)
+
+
+class _CodingPosixWorkerReceiptCustody(
+    _CodingReceiptHistory,
+    _PosixWorkerProductReceiptAuthority[
+        CodingWorkerReceiptRecordV1,
+        CodingWorkerSelectedPayloadV1,
+        CodingWorkerNativeLaunchMaterialV1,
+    ],
+    _CodingWorkerReceiptCustody,
+):
+    """Issue and recheck receipts using the original POSIX native and history owners."""
+
+    _native_reader_type = CodingProductInstalledWorkerReleaseReader
+    _open_installed_native_reader = staticmethod(open_coding_product_installed_worker_release_reader)
+    _native_error = CodingWorkerNativeClosureReadError
+
+    _preparation: ClassVar[_PosixWorkerPreparationBindings]
+
+    def _worker_preparation(self) -> _PosixWorkerPreparationBindings:
+        return self._preparation
+
+    _receipt_factory_label = "Coding Worker"
+    _receipt_opt_in_journal_type = staticmethod(lambda: CodingWorkerOptInJournal)
+    _opt_in: CodingWorkerOptInJournal
+    _receipt_history_type = _CodingReceiptHistory
+
+    __init__ = _PosixWorkerProductReceiptAuthority._initialize_receipt_owner
+
+
+class _CodingWindowsWorkerReceiptCustody(
+    _WindowsWorkerProductReceiptAuthority[CodingWorkerReceiptRecordV1, CodingWorkerSelectedPayloadV1],
+    _CodingWorkerReceiptCustody,
+):
+    """Issue and recheck receipts using the original Windows backend and journals."""
+
+    _preparation: ClassVar[_WindowsWorkerPreparationBindings]
+
+    def _worker_preparation(self) -> _WindowsWorkerPreparationBindings:
+        return self._preparation
+
+    _receipt_factory_label = "Windows Worker"
+    _native_error = CodingWindowsWorkerInstalledBackendError
+    _opt_in: CodingWindowsWorkerProductOptInOwner
+    _receipt_source_trust_class = "local-worker-candidate"
+    _receipt_opt_in_factory = staticmethod(CodingWindowsWorkerProductOptInOwner)
+    _receipt_native_factory = staticmethod(CodingWindowsWorkerInstalledBackendReader)
+    _receipt_journal_factory = staticmethod(CodingWindowsWorkerReceiptJournal)
+    _backend_type = CodingWindowsWorkerInstalledBackendV1
+
+    __init__ = _WindowsWorkerProductReceiptAuthority._initialize_receipt_owner
+
+
+def bind_coding_windows_receipt_owner(
+    discovery: type[_CodingWorkerTranscriptDiscovery], *, module: str,
+) -> tuple[
+    type[_CodingWindowsWorkerReceiptCustody],
+    type[_CodingWindowsWorkerCleanupEvidence[_CodingWindowsWorkerReceiptCustody]],
+    _WindowsWorkerPreparationBindings,
+]:
+    """Join the receipt, cleanup evidence, and native preparation to one transcript type."""
+    from ._coding_windows_worker_retirement import _CodingWindowsWorkerCleanupEvidence
+
+    class CodingWindowsWorkerProductReceiptOwner(_CodingWindowsWorkerReceiptCustody):
+        _receipt_discovery = discovery
+
+    receipt_owner = CodingWindowsWorkerProductReceiptOwner
+    receipt_owner.__qualname__ = receipt_owner.__name__
+    receipt_owner.__module__ = module
+
+    class CodingWindowsWorkerCleanupEvidenceAuthority(
+        _CodingWindowsWorkerCleanupEvidence[_CodingWindowsWorkerReceiptCustody],
+    ):
+        _cleanup_receipt_owner_type = receipt_owner
+
+    CodingWindowsWorkerCleanupEvidenceAuthority.__qualname__ = "CodingWindowsWorkerCleanupEvidenceAuthority"
+    CodingWindowsWorkerCleanupEvidenceAuthority.__module__ = receipt_owner.__module__
+    preparation = bind_coding_windows_worker_preparation(
+        evidence=CodingWindowsWorkerCleanupEvidenceAuthority, receipt_owner_type=receipt_owner,
+    )
+    receipt_owner._preparation = preparation
+    return receipt_owner, CodingWindowsWorkerCleanupEvidenceAuthority, preparation
+
+
+@dataclass(frozen=True, slots=True)
+class WorkerReceiptPreparation:
+    """Join the two native receipt routes to one admitted transcript type."""
+
+    discovery: type[_CodingWorkerTranscriptDiscovery]
+    posix_owner: type[_CodingPosixWorkerReceiptCustody]
+    posix_start_gate: type[CodingPosixProductWorkerStartGate[_CodingPosixWorkerReceiptCustody]]
+    posix_payload: CodingPosixPayloadProgram
+    posix_preparation: _PosixWorkerPreparationBindings
+    windows_owner: type[_CodingWindowsWorkerReceiptCustody]
+    windows_evidence: type[_CodingWindowsWorkerCleanupEvidence[_CodingWindowsWorkerReceiptCustody]]
+    windows_preparation: _WindowsWorkerPreparationBindings
+
+    @classmethod
+    def bind(
+        cls, transcript: type[_AttachedTranscriptReadPort], *, module: str,
+    ) -> Self:
+        from ._posix_worker_journals import bind_coding_posix_receipt_owner
+
+        discovery = bind_worker_transcript_discovery(transcript)
+        posix = bind_coding_posix_receipt_owner(discovery, module=module)
+        windows = bind_coding_windows_receipt_owner(discovery, module=module)
+        return cls(discovery, *posix, *windows)
+
+    @property
+    def owner_types(self) -> tuple[type[object], type[object]]:
+        return self.posix_owner, self.windows_owner

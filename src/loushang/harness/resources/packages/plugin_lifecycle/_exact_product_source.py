@@ -6,22 +6,23 @@ files on failure. They do not grant Source admission or replace staged Sources.
 
 from __future__ import annotations
 
-import csv
-import io
 import json
 import os
 import stat
-import zipfile
-from base64 import urlsafe_b64encode
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, ClassVar, NamedTuple, Protocol
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.journal._io_loops import write_all
+from loushang.harness.resources.packages._wheel_archive import (
+    distribution_wheel_headers,
+    pack_distribution_wheel,
+)
 
+from ._controlled_source_io import open_private_source_directory
 from .windows_epoch_cutover import _PinnedWindowsAuthority
 from .windows_quarantine import (
     open_windows_regular_file_at,
@@ -30,28 +31,72 @@ from .windows_quarantine import (
     windows_flush_file,
 )
 
+if TYPE_CHECKING:
+    from loushang.harness.resources.packages.product_local_wheel_policy import (
+        PackageProductLocalWheelBindingV1,
+        PackageProductLocalWheelPolicy,
+    )
 
-class InstalledProductWheelSpec(Protocol):
+
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class InstalledProductWheelSpec:
+    """One installed pure-Python Wheel identity for both packaging and admission."""
+
+    __slots__ = ()
+    plugin_id: str
+    package_name: str
+    members: tuple[str, ...]
+    version: ClassVar[str]
+
     @property
-    def plugin_id(self) -> str: ...
+    def filename(self) -> str:
+        return f"{self.package_name}-{self.version}-py3-none-any.whl"
+
     @property
-    def package_name(self) -> str: ...
+    def dist_info(self) -> str:
+        return f"{self.package_name}-{self.version}.dist-info"
+
     @property
-    def members(self) -> tuple[str, ...]: ...
+    def distribution_name(self) -> str:
+        return self.package_name.replace("_", "-")
+
+
+class _ExactWheelSourceOperation(Protocol):
+    def __call__(
+        self, source_root: Path, *, filename: str, body: bytes, label: str
+    ) -> tuple[Path, str, int]: ...
+
+
+class _InstalledWheelArtifact(Protocol):
     @property
-    def dist_info(self) -> str: ...
+    def path(self) -> Path: ...
     @property
-    def distribution_name(self) -> str: ...
+    def artifact_digest(self) -> str: ...
+    @property
+    def byte_count(self) -> int: ...
+
+
+class InstalledProductWheelArtifact(NamedTuple):
+    path: Path
+    artifact_digest: str
+    byte_count: int
 
 
 @dataclass(frozen=True, slots=True)
 class InstalledProductWheelRecipe:
     module_file: Callable[[], str]
     package_directory: str
-    version: str
     metadata_version: str
     wheel_metadata: bytes
     maximum_member_bytes: Callable[[], int]
+
+    def source_location(self, spec: InstalledProductWheelSpec) -> tuple[str, tuple[str, ...]]:
+        """Return the declared source before resolving or reading installed files."""
+        parts = (self.package_directory, spec.package_name) if self.package_directory else (spec.package_name,)
+        return self.module_file(), parts
+
+    def source_root(self, spec: InstalledProductWheelSpec) -> Path:
+        return resolve_installed_product_root(*self.source_location(spec))
 
 
 def resolve_installed_product_root(module_file: str, parts: tuple[str, ...]) -> Path:
@@ -65,9 +110,16 @@ def resolve_installed_product_root(module_file: str, parts: tuple[str, ...]) -> 
 class ExactProductSourceFiles:
     """Fixed Product text and a live budget; each call owns its native scope."""
 
-    def __init__(self, product: str, maximum_bytes: Callable[[], int]) -> None:
+    def __init__(
+        self,
+        product: str,
+        maximum_bytes: Callable[[], int],
+        *,
+        retained_identities: Mapping[str, tuple[tuple[int, str], ...]] | None = None,
+    ) -> None:
         self._product = product
         self._maximum_bytes = maximum_bytes
+        self._retained_identities = dict(retained_identities or ())
 
     def inspect_windows(
         self, source_root: Path, *, filename: str, body: bytes, label: str
@@ -86,7 +138,7 @@ class ExactProductSourceFiles:
                 )
                 try:
                     acl.validate(member)
-                    self._verify_member(member, body, label, posix=False)
+                    body = self._verify_member(member, filename, body, label, posix=False)
                 finally:
                     os.close(member)
             source.assert_visible()
@@ -131,21 +183,15 @@ class ExactProductSourceFiles:
     def inspect_posix(
         self, source_root: Path, *, filename: str, body: bytes, label: str
     ) -> tuple[Path, str, int]:
-        directory = self._open_posix(source_root, body, label)
-        try:
-            member = os.open(
-                filename, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=directory
-            )
-            try:
-                self._verify_member(member, body, label, posix=True)
-            finally:
-                os.close(member)
-        finally:
-            os.close(directory)
-        return source_root / filename, sha256(body).hexdigest(), len(body)
+        return self._access_posix(source_root, filename, body, label, publish_missing=False)
 
     def publish_posix(
         self, source_root: Path, *, filename: str, body: bytes, label: str
+    ) -> tuple[Path, str, int]:
+        return self._access_posix(source_root, filename, body, label, publish_missing=True)
+
+    def _access_posix(
+        self, source_root: Path, filename: str, body: bytes, label: str, *, publish_missing: bool
     ) -> tuple[Path, str, int]:
         directory = self._open_posix(source_root, body, label)
         try:
@@ -156,6 +202,8 @@ class ExactProductSourceFiles:
                     dir_fd=directory,
                 )
             except FileNotFoundError:
+                if not publish_missing:
+                    raise
                 member = os.open(
                     filename,
                     os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
@@ -171,7 +219,7 @@ class ExactProductSourceFiles:
                 os.fsync(directory)
             else:
                 try:
-                    self._verify_member(member, body, label, posix=True)
+                    body = self._verify_member(member, filename, body, label, posix=True)
                 finally:
                     os.close(member)
         finally:
@@ -218,28 +266,20 @@ class ExactProductSourceFiles:
             raise ValueError(
                 f"Installed {self._product} {label} Product Wheel exceeds budget"
             )
-        descriptor = os.open(
-            root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+        return open_private_source_directory(
+            root, owner_uid=os.getuid,
+            unsafe=lambda: ValueError(
+                f"{self._product} {label} Product Source root is not private"
+            ),
         )
-        try:
-            directory = os.fstat(descriptor)
-            if (
-                not stat.S_ISDIR(directory.st_mode)
-                or stat.S_IMODE(directory.st_mode) & 0o077
-                or directory.st_uid != os.getuid()
-            ):
-                raise ValueError(
-                    f"{self._product} {label} Product Source root is not private"
-                )
-        except BaseException:
-            os.close(descriptor)
-            raise
-        return descriptor
 
     def _verify_member(
-        self, descriptor: int, body: bytes, label: str, *, posix: bool
-    ) -> None:
+        self, descriptor: int, filename: str, body: bytes, label: str, *, posix: bool
+    ) -> bytes:
+        """Return the observed bytes only if they match an exact Product identity."""
         member = os.fstat(descriptor)
+        retained = self._retained_identities.get(filename, ())
+        length = member.st_size
         if (
             not stat.S_ISREG(member.st_mode)
             or member.st_nlink != 1
@@ -247,17 +287,84 @@ class ExactProductSourceFiles:
                 posix
                 and (member.st_uid != os.getuid() or stat.S_IMODE(member.st_mode) & 0o077)
             )
-            or member.st_size != len(body)
-            or os.read(descriptor, len(body) + 1) != body
+            or (
+                length != len(body)
+                and (length > self._maximum_bytes() or not any(size == length for size, _ in retained))
+            )
         ):
             raise ValueError(f"{self._product} {label} Product Wheel changed on disk")
+        observed = os.read(descriptor, length + 1)
+        if observed != body and (
+            len(observed) != length
+            or (length, sha256(observed).hexdigest()) not in retained
+        ):
+            raise ValueError(f"{self._product} {label} Product Wheel changed on disk")
+        return observed
+
+    def access_installed_wheel(
+        self,
+        source_root: Path,
+        spec: InstalledProductWheelSpec,
+        *,
+        recipe: InstalledProductWheelRecipe,
+        operation: _ExactWheelSourceOperation,
+        label: str,
+    ) -> InstalledProductWheelArtifact:
+        """Build exact installed bytes before invoking the selected native route."""
+        return InstalledProductWheelArtifact(*operation(
+            source_root, filename=spec.filename,
+            body=self.build_installed_wheel(spec, recipe=recipe), label=label,
+        ))
+
+    def matches_installed_wheel_digest(
+        self,
+        spec: InstalledProductWheelSpec,
+        artifact_digest: str,
+        *,
+        recipe: InstalledProductWheelRecipe,
+    ) -> bool:
+        """Check a verified Product capture against the installed Wheel identities."""
+        if artifact_digest == sha256(self.build_installed_wheel(spec, recipe=recipe)).hexdigest():
+            return True
+        return any(
+            artifact_digest == digest and 0 < size <= self._maximum_bytes()
+            for size, digest in self._retained_identities.get(spec.filename, ())
+        )
+
+    def bind_installed_wheel(
+        self,
+        spec: InstalledProductWheelSpec,
+        artifact: _InstalledWheelArtifact,
+        *,
+        source_root: Path | None,
+        trust_class: str,
+        label: str,
+    ) -> PackageProductLocalWheelBindingV1:
+        """Project one exact installed artifact into the selected Source policy."""
+        from loushang.harness.resources.packages.product_local_wheel_policy import (
+            PackageProductLocalWheelBindingV1,
+        )
+
+        if (
+            (source_root is not None and artifact.path.parent != source_root)
+            or artifact.path.name != spec.filename
+            or artifact.byte_count <= 0
+            or artifact.byte_count > self._maximum_bytes()
+        ):
+            raise ValueError(f"{self._product} {label} Product Wheel evidence is invalid")
+        return PackageProductLocalWheelBindingV1(
+            source_identity=str(artifact.path),
+            requested_package=f"{spec.distribution_name}=={spec.version}",
+            plugin_id=spec.plugin_id,
+            artifact_digest=artifact.artifact_digest,
+            plugin_manifest_path=f"{spec.package_name}/plugin.json",
+            source_trust_class=trust_class,
+        )
 
     def build_installed_wheel(
         self, spec: InstalledProductWheelSpec, *, recipe: InstalledProductWheelRecipe
     ) -> bytes:
-        root = resolve_installed_product_root(
-            recipe.module_file(), (recipe.package_directory, spec.package_name)
-        )
+        root = recipe.source_root(spec)
         files = {
             f"{spec.package_name}/{relative}": self.read_installed_member(
                 root, relative, maximum_bytes=recipe.maximum_member_bytes
@@ -268,16 +375,15 @@ class ExactProductSourceFiles:
         if not isinstance(manifest, dict) or (
             manifest.get("name"),
             manifest.get("version"),
-        ) != (spec.plugin_id, recipe.version):
+        ) != (spec.plugin_id, spec.version):
             raise ValueError(f"Installed {spec.plugin_id} Product manifest changed")
-        files[f"{spec.dist_info}/METADATA"] = (
-            f"Metadata-Version: {recipe.metadata_version}\nName: {spec.distribution_name}\nVersion: {recipe.version}\n\n".encode(
-                "utf-8"
-            )
-        )
-        files[f"{spec.dist_info}/WHEEL"] = recipe.wheel_metadata
         return _pack_product_wheel_members(
-            files, get_record_name=lambda: f"{spec.dist_info}/RECORD"
+            files,
+            dist_info=spec.dist_info,
+            distribution=spec.distribution_name,
+            version=spec.version,
+            metadata_version=recipe.metadata_version,
+            wheel_metadata=recipe.wheel_metadata,
         )
 
     def read_installed_member(
@@ -327,6 +433,111 @@ class ExactProductSourceFiles:
         return body
 
 
+@dataclass(frozen=True, slots=True)
+class InstalledProductWheelInventory:
+    """Bind a Product's installed base and ordered Capability Sources."""
+
+    files: ExactProductSourceFiles
+    recipe: InstalledProductWheelRecipe
+    base: InstalledProductWheelSpec
+    capabilities: Mapping[str, InstalledProductWheelSpec]
+    product_id: str
+    trust_class: str
+
+    def _capability(self, plugin_id: str) -> InstalledProductWheelSpec:
+        try:
+            return self.capabilities[plugin_id]
+        except (KeyError, TypeError) as exc:
+            raise ValueError(f"Unknown {self.files._product} Capability Product Plugin") from exc
+
+    def base_source_root(self) -> Path:
+        return self.recipe.source_root(self.base)
+
+    def capability_source_location(self, plugin_id: str) -> tuple[str, tuple[str, ...]]:
+        return self.recipe.source_location(self.capabilities[plugin_id])
+
+    def capability_source_root(self, plugin_id: str) -> Path:
+        return self.recipe.source_root(self.capabilities[plugin_id])
+
+    def build_base(self) -> bytes:
+        return self.files.build_installed_wheel(self.base, recipe=self.recipe)
+
+    def build_capability(self, plugin_id: str) -> bytes:
+        return self.files.build_installed_wheel(
+            self._capability(plugin_id), recipe=self.recipe
+        )
+
+    def generation_id(self, namespace: bytes) -> str:
+        """Identify the exact installed base and capability Wheel bytes."""
+        generation = sha256(namespace)
+        generation.update(sha256(self.build_base()).digest())
+        for plugin_id in sorted(self.capabilities):
+            generation.update(sha256(self.build_capability(plugin_id)).digest())
+        return generation.hexdigest()[:32]
+
+    def matches_digest(self, plugin_id: str, artifact_digest: str) -> bool:
+        spec = self.base if plugin_id == self.base.plugin_id else self._capability(plugin_id)
+        return self.files.matches_installed_wheel_digest(
+            spec, artifact_digest, recipe=self.recipe
+        )
+
+    def access_base(
+        self, source_root: Path, operation: _ExactWheelSourceOperation
+    ) -> InstalledProductWheelArtifact:
+        return self.files.access_installed_wheel(
+            source_root, self.base, recipe=self.recipe, operation=operation, label="base"
+        )
+
+    def access_capabilities(
+        self, source_root: Path, operation: _ExactWheelSourceOperation
+    ) -> tuple[tuple[InstalledProductWheelSpec, InstalledProductWheelArtifact], ...]:
+        return tuple(
+            (spec, self.files.access_installed_wheel(
+                source_root, spec, recipe=self.recipe, operation=operation, label="Capability"
+            ))
+            for spec in self.capabilities.values()
+        )
+
+    def bind_base(
+        self, artifact: _InstalledWheelArtifact, *,
+        project_scope_id: str,
+        resolution_environment_fingerprint: str,
+        policy_revision: str,
+        quota_profile_revision: str,
+        authority_id: str,
+    ) -> PackageProductLocalWheelPolicy:
+        from loushang.harness.resources.packages.product_local_wheel_policy import (
+            PackageProductLocalWheelPolicy,
+        )
+
+        binding = self.files.bind_installed_wheel(
+            self.base, artifact, source_root=None, trust_class=self.trust_class, label="base"
+        )
+        return PackageProductLocalWheelPolicy(
+            product_id=self.product_id,
+            project_scope_id=project_scope_id,
+            source_root=artifact.path.parent,
+            bindings=(binding,),
+            policy_revision=policy_revision,
+            quota_profile_revision=quota_profile_revision,
+            resolution_environment_fingerprint=resolution_environment_fingerprint,
+            authority_id=authority_id,
+        )
+
+    def extend_policy(
+        self,
+        policy: PackageProductLocalWheelPolicy,
+        artifacts: Iterable[tuple[InstalledProductWheelSpec, _InstalledWheelArtifact]],
+    ) -> PackageProductLocalWheelPolicy:
+        return policy.extend_bindings(
+            self.files.bind_installed_wheel(
+                spec, artifact, source_root=policy.source_root,
+                trust_class=self.trust_class, label="Capability",
+            )
+            for spec, artifact in artifacts
+        )
+
+
 def _installed_member_is_reparse(metadata: os.stat_result) -> bool:
     return os.name == "nt" and bool(
         getattr(metadata, "st_reparse_tag", 0)
@@ -335,36 +546,31 @@ def _installed_member_is_reparse(metadata: os.stat_result) -> bool:
     )
 
 
+def product_wheel_metadata(generator: str) -> bytes:
+    return distribution_wheel_headers(generator)
+
+
 def _pack_product_wheel_members(
     files: dict[str, bytes],
     *,
-    get_record_name: Callable[[], str],
+    dist_info: str,
+    distribution: str,
+    version: str,
+    metadata_version: str,
+    wheel_metadata: bytes,
     executable_source: tuple[str, Path] | None = None,
 ) -> bytes:
-    """Preserve deterministic RECORD/ZIP bytes and late legacy executable modes."""
-    record = io.StringIO(newline="")
-    writer = csv.writer(record, lineterminator="\n")
-    for name, body in sorted(files.items()):
-        digest = urlsafe_b64encode(sha256(body).digest()).rstrip(b"=").decode("ascii")
-        writer.writerow((name, f"sha256={digest}", str(len(body))))
-    record_name = get_record_name()
-    writer.writerow((record_name, "", ""))
-    files[record_name] = record.getvalue().encode("utf-8")
-    output = io.BytesIO()
-    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_STORED) as archive:
-        for name, body in sorted(files.items()):
-            executable = False
-            if executable_source is not None:
-                prefix, executable_root = executable_source
-                relative = name.removeprefix(f"{prefix}/")
-                executable = name.startswith(f"{prefix}/") and bool(
-                    (executable_root / relative).lstat().st_mode & 0o111
-                )
-            member = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
-            member.create_system = 3
-            member.external_attr = (
-                stat.S_IFREG | (0o755 if executable else 0o644)
-            ) << 16
-            member.compress_type = zipfile.ZIP_STORED
-            archive.writestr(member, body)
-    return output.getvalue()
+    """Write deterministic Wheel metadata, RECORD and ZIP members."""
+    def is_executable(name: str) -> bool:
+        assert executable_source is not None
+        prefix, root = executable_source
+        return name.startswith(f"{prefix}/") and bool(
+            (root / name.removeprefix(f"{prefix}/")).lstat().st_mode & 0o111
+        )
+
+    return pack_distribution_wheel(
+        files, dist_info=dist_info, distribution=distribution, version=version,
+        metadata_version=metadata_version, metadata_encoding="utf-8",
+        wheel_metadata=wheel_metadata,
+        is_executable=is_executable if executable_source is not None else None,
+    )

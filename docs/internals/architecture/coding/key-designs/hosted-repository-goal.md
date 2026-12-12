@@ -38,8 +38,8 @@
 | `RepositoryTask.material`、`_goal_repository.py:RepositoryReport.execute` | 宿主直接读取read_files/inspect_files，内容进入模型材料或报告，不经过文件工具策略；Current没有校验inspect为read子集，也没有封闭只读文件及祖先symlink边界。本稿新增的hosted准入须覆盖这些接缝 |
 | `coding/_hosted_work_observation.py:observe_work_run`、`method/compiler.py` | 当前投影原样交付Method/Plan标识；仓库Method ID来自task，plan ID从它派生，不能据原安全reason码推出这些标识可公开 |
 | `_goal_repository.py:_repository_limits`、`_goal_planning_shared.py` | 冻结预算进入原 Goal metadata、规划输入及受理；6/2 模式对 verify/review 留额度。不需要第二预算账本 |
-| `_goal_repository.py:submit_review`、`_goal_repository_review.py` | 原评审身份、内容指纹、32 KiB内容界限及原 Work/Blob 证据。review completed 与 approved 是不同事实；拒绝不会被后来同候选验证抹掉 |
-| `_goal_repository_driver.py` | 原受保护 verifier 调用固定 pytest selector、收集真实报告、处理子进程组。当前使用 POSIX signal/killpg，不能由 calculator 的三平台验证推出仓库托管的三平台保证 |
+| `_goal_repository.py:submit_review`、`_goal_repository_task.py` | 原评审身份、内容指纹、32 KiB内容界限及原 Work/Blob 证据。review completed 与 approved 是不同事实；拒绝不会被后来同候选验证抹掉 |
+| [HarnessWork Repository verifier](../../../../../src/loushang/harnesswork/integrations/_repository_verifier.py) | 原受保护 verifier 调用固定 pytest selector、收集真实报告、处理子进程组。当前使用 POSIX signal/killpg，不能由 calculator 的三平台验证推出仓库托管的三平台保证 |
 
 已有本地真实任务及动态重规划的证据见[评审反馈设计](goal-review-feedback.md)与[低成本收尾](goal-low-token-closeout.md)。本轮只静态核查；下述新增装配和自动评审交接尚无运行证明。
 

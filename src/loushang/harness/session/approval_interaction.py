@@ -56,19 +56,6 @@ class _AgentApprovalPresentationLease:
         self.close_callback(reason)
 
 
-def _open_approval_presentation(
-    resolver: InteractiveApprovalResolver,
-    presenter: ApprovalRequestPresenter,
-    *,
-    dismisser: ApprovalRequestDismisser | None,
-    close_callback: Callable[[str], None],
-) -> _AgentApprovalPresentationLease:
-    resolver.set_request_presenter(presenter, dismisser=dismisser)
-    resolver.open_session()
-    resolver.represent_pending_requests()
-    return _AgentApprovalPresentationLease(close_callback)
-
-
 async def _apply_permission_action(
     action: str,
     *,
@@ -122,8 +109,86 @@ async def _apply_permission_action(
     return False
 
 
+class _ApprovalInteractionPresentation:
+    """Presentation generation and resolver actions shared across Root and Session."""
+
+    __slots__ = ()
+    resolver: InteractiveApprovalResolver | None
+    _presenter_generation: int
+
+    def bind_presenter(
+        self,
+        presenter: ApprovalRequestPresenter,
+        *,
+        dismisser: ApprovalRequestDismisser | None = None,
+    ) -> ApprovalPresentationLease:
+        # The concrete dataclasses retain their existing generation field.
+        self._presenter_generation += 1  # type: ignore[misc]
+        generation = self._presenter_generation
+        resolver = cast(InteractiveApprovalResolver, self.resolver)
+        resolver.set_request_presenter(presenter, dismisser=dismisser)
+        resolver.open_session()
+        resolver.represent_pending_requests()
+        return _AgentApprovalPresentationLease(
+            lambda reason: self._close_presenter_generation(generation, reason)
+        )
+
+    def _close_presenter_generation(self, generation: int, reason: str) -> None:
+        if generation == self._presenter_generation:
+            self._close_current_presenter(reason)
+
+    def _close_current_presenter(self, reason: str) -> None:
+        raise NotImplementedError
+
+    async def respond(
+        self,
+        action_id: str,
+        *,
+        outcome: ApprovalOutcome,
+        reason: str | None = None,
+    ) -> bool:
+        resolver = self.resolver
+        if resolver is None:
+            return False
+        return await resolver.handle_result(action_id=action_id, outcome=outcome, reason=reason)
+
+    def permissions_snapshot(self) -> ApprovalPermissionsSnapshot:
+        resolver = self.resolver
+        if resolver is None:
+            return ApprovalPermissionsSnapshot()
+        return resolver.permissions_snapshot()
+
+
+@dataclass(slots=True)
+class _RootResumeApprovalPresentation(_ApprovalInteractionPresentation):
+    """Present the Root's approvals while Resume has no executable Session."""
+
+    resolver: InteractiveApprovalResolver
+    settings_manager: _ResumeApprovalSettings
+    _presenter_generation: int = 0
+
+    def permission_profile_snapshot(self) -> PermissionProfileSnapshot:
+        return self.settings_manager.get_permission_profile_snapshot()
+
+    async def apply_permission_action(self, action: str) -> bool:
+        return await _apply_permission_action(
+            action, resolver=self.resolver,
+            set_permission_profile=self.settings_manager.set_permission_profile,
+            require_profile_id=False,
+        )
+
+    def _close_current_presenter(self, reason: str) -> None:
+        self.resolver.set_request_presenter(None)
+
+
+class _ResumeApprovalSettings(Protocol):
+    def get_permission_profile_snapshot(self) -> PermissionProfileSnapshot: ...
+
+    def set_permission_profile(self, profile_id: str, *, scope: PermissionProfileScope) -> None: ...
+
+
 @dataclass
-class AgentSessionApprovalRuntime:
+class AgentSessionApprovalRuntime(_ApprovalInteractionPresentation):
     """Own approval presentation, response, and lifecycle state for a session."""
 
     resolver: InteractiveApprovalResolver | None
@@ -176,13 +241,9 @@ class AgentSessionApprovalRuntime:
         previous = self._presenter_lease
         if previous is not None:
             previous.supersede()
-        self._presenter_generation += 1
-        generation = self._presenter_generation
-        lease = _open_approval_presentation(
-            resolver,
-            presenter,
-            dismisser=dismisser,
-            close_callback=lambda reason: self._close_presenter_generation(generation, reason),
+        lease = cast(
+            _AgentApprovalPresentationLease,
+            super().bind_presenter(presenter, dismisser=dismisser),
         )
         self._presenter_lease = lease
         return lease
@@ -194,14 +255,7 @@ class AgentSessionApprovalRuntime:
         outcome: ApprovalOutcome,
         reason: str | None = None,
     ) -> bool:
-        resolver = self.resolver
-        if resolver is None:
-            return False
-        accepted = await resolver.handle_result(
-            action_id=action_id,
-            outcome=outcome,
-            reason=reason,
-        )
+        accepted = await super().respond(action_id, outcome=outcome, reason=reason)
         if accepted and outcome == "abort":
             self.abort()
         return accepted
@@ -237,12 +291,6 @@ class AgentSessionApprovalRuntime:
             outcome=cast(ApprovalOutcome, outcome),
             reason=reason,
         )
-
-    def permissions_snapshot(self) -> ApprovalPermissionsSnapshot:
-        resolver = self.resolver
-        if resolver is None:
-            return ApprovalPermissionsSnapshot()
-        return resolver.permissions_snapshot()
 
     def permission_profile_snapshot(self) -> PermissionProfileSnapshot:
         snapshot = self.get_permission_profile_snapshot()
@@ -292,9 +340,7 @@ class AgentSessionApprovalRuntime:
         self._session_state = "closed"
         resolver.end_session(reason)
 
-    def _close_presenter_generation(self, generation: int, reason: str) -> None:
-        if generation != self._presenter_generation:
-            return
+    def _close_current_presenter(self, reason: str) -> None:
         self._presenter_lease = None
         self.unbind_presenter(reason=reason)
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
-from typing import ClassVar, Self, cast
+from typing import ClassVar, Generic, Self, cast
 
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
@@ -13,8 +13,12 @@ from loushang.harness.resources.packages.plugin_lifecycle._record_schema import 
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
+from loushang.harness.worker.history._base_codec import _record_tuple_field
+from loushang.harness.worker.history._windows_base_names import (
+    WINDOWS_WORKER_SUPERVISOR_NAME,
+)
 from loushang.harness.worker.history._windows_prepared import (
-    _record_tuple_field,
+    _ReplayT,
     _WindowsPreparedSourceMethods,
 )
 from loushang.harness.worker.history._windows_semantic_contracts import (
@@ -31,8 +35,9 @@ from loushang.harness.worker.journal import (
 
 
 @dataclass(frozen=True, init=False, repr=False, eq=False)
-class _WindowsSupervisorBaseMethods(_WindowsPreparedSourceMethods):
+class _WindowsSupervisorBaseMethods(_WindowsPreparedSourceMethods, Generic[_ReplayT]):
     __slots__ = ()
+    _preparation_label = "Supervisor"
     _wire_label = "Windows Worker Supervisor semantic base"
     _wire_lists = ("latestAttempts", "retiredAttemptIds")
     _wire_errors = (TypeError, UnicodeError, ValueError)
@@ -97,7 +102,7 @@ class _WindowsSupervisorBaseMethods(_WindowsPreparedSourceMethods):
     def _from_source_read(cls, source: _SourceFacts, recovery: _RecoveryFacts) -> Self:
         records = recovery.supervisor_records
         if records and not any(
-            item.name == "worker-supervisor.jsonl" for item in source.files
+            item.name == WINDOWS_WORKER_SUPERVISOR_NAME for item in source.files
         ):
             raise ValueError("Windows Worker Supervisor source is absent")
         if any(type(item) is not WorkerAttemptRecordV1 for item in records):
@@ -135,7 +140,7 @@ class _WindowsSupervisorBaseMethods(_WindowsPreparedSourceMethods):
             record_digest=sha256(canonical_json_bytes(unsigned)).hexdigest(),
         )
 
-    def _replay_retained(self, records: tuple[WorkerAttemptRecordV1, ...]) -> object:
+    def replay(self, records: tuple[WorkerAttemptRecordV1, ...]) -> _ReplayT:
         if type(records) is not tuple:
             raise ValueError("Windows Worker Supervisor retained replay is invalid")
         latest = {item.attempt_id: item for item in self.latest_attempts}
@@ -195,7 +200,8 @@ class _WindowsSupervisorBaseMethods(_WindowsPreparedSourceMethods):
                 raise ValueError("Windows Worker Supervisor retained replay is invalid")
             latest[item.attempt_id] = item
             by_key[item.supervisor_key] = item
-        return self._replay_type(
+        make_replay = cast(Callable[..., _ReplayT], self._replay_type)
+        return make_replay(
             last_revision=self.cutoff_revision + len(records),
             latest_attempts=tuple(latest[key] for key in sorted(latest)),
             attempt_ids=frozenset(retired),

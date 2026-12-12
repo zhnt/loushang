@@ -6,24 +6,15 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
-import loushang.coding.package.product_worker_supervisor_journal as supervisor_module
-import loushang.harness.worker.journal as generic_supervisor_module
 from loushang.coding.package.product_worker_history_deletion_v2 import (
     CodingWorkerV2DeletionLedger,
 )
 from loushang.coding.package.product_worker_history_read_v2 import (
     read_coding_worker_v2_retained_history,
 )
-from loushang.coding.package.product_worker_history_segments import (
-    _head_name,
-    _segment_name,
-)
-from loushang.coding.package.product_worker_history_v2_names import (
-    DELETION_LEDGER_NAME,
-    PRODUCT_OWNER_INDEX_NAME,
-)
-from loushang.coding.package.product_worker_supervisor_journal import (
+
+import loushang.harness.worker.journal as generic_supervisor_module
+from loushang.harness.package_product._posix_worker_journals import (
     CodingProductWorkerSupervisorJournal,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -31,6 +22,14 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 )
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
+)
+from loushang.harness.worker._segmented_history import (
+    _head_name,
+    _segment_name,
+)
+from loushang.harness.worker.history._v2_names import (
+    DELETION_LEDGER_NAME,
+    PRODUCT_OWNER_INDEX_NAME,
 )
 from loushang.harness.worker.journal import WorkerSupervisorJournalError
 from tests.coding.test_package_product_worker_history_read_v2 import _write_sources
@@ -116,7 +115,7 @@ def test_supervisor_v2_transition_and_claim_after_retired_deletion(
     with pytest.raises(WorkerSupervisorJournalError) as exhausted:
         journal.claim(next_identity, max_attempts=2)
     assert exhausted.value.code == "worker_restart_budget_exhausted"
-    monkeypatch.setattr(supervisor_module, "_MAX_RECORDS", 1)
+    monkeypatch.setattr(CodingProductWorkerSupervisorJournal, "_max_history_records", lambda self: 1)
     claimed = journal.claim(next_identity, max_attempts=3)
     assert claimed.record_revision == 8
     assert claimed.restart_ordinal == 3

@@ -17,7 +17,7 @@ from loushang.harness.diagnostics.service import (
     run_standard_startup_checks,
 )
 from loushang.harness.diagnostics.types import StartupCheckResult
-from loushang.harness.model_catalog import ModelCatalog
+from loushang.harness.model_catalog import ModelCatalog, reload_workspace_model_layer
 from loushang.harness.resources.activation import SkillActivationRuntime
 from loushang.harness.resources.loader import ResourceLoader
 from loushang.harness.resources.packages.catalog_diagnostics import (
@@ -43,8 +43,7 @@ from loushang.harness.session.bootstrap_activation import (
 )
 from loushang.harness.session.cwd_audit import (
     CwdBoundServicesAudit,
-    audit_cwd_bound_services,
-    project_root_from_settings_base,
+    audit_workspace_service_bindings,
     record_cwd_bound_services_audit,
 )
 
@@ -211,7 +210,10 @@ class StandardAgentSessionConfigurationRuntime(Generic[StandardExtensionT]):
             missing_source_action="install",
             phase="startup",
         )
-        if request.package_product_lifecycle_mode == "enforced" and resolved.failed_sources:
+        if (
+            request.package_product_lifecycle_mode == "enforced"
+            and resolved.failed_sources
+        ):
             raise PackageProductStartupSourceError(
                 "Package Product startup source was refused"
             )
@@ -223,6 +225,9 @@ class StandardAgentSessionConfigurationRuntime(Generic[StandardExtensionT]):
     ) -> None:
         del selection
         request = context.request
+        request.resource_loader.configure_skill_discovery(
+            request.settings_manager.get_skill_discovery_max_depth()
+        )
         configure_resource_loader_roots(
             resource_loader=request.resource_loader,
             settings_manager=request.settings_manager,
@@ -304,13 +309,7 @@ class StandardAgentSessionConfigurationRuntime(Generic[StandardExtensionT]):
         request = context.request
         if context.resource_bundle is None:
             raise RuntimeError("Session resources have not been configured.")
-        audit = audit_cwd_bound_services(
-            session_cwd=request.cwd,
-            project_root=project_root_from_settings_base(
-                request.settings_manager.project_base_dir
-            ),
-            resource_cwd=context.resource_bundle.cwd,
-        )
+        audit = audit_workspace_service_bindings(request.cwd, request.settings_manager, context.resource_bundle)
         record_cwd_bound_services_audit(
             audit,
             diagnostics_service=request.diagnostics_service,
@@ -332,10 +331,7 @@ class StandardAgentSessionConfigurationRuntime(Generic[StandardExtensionT]):
             if context.resource_bundle.agents_path is not None
             else Path(request.cwd)
         )
-        request.model_registry.reload_if_project_layer(
-            user_dir=Path.home() / ".loushang" / "models",
-            project_dir=project_root / ".loushang" / "models",
-        )
+        reload_workspace_model_layer(request.model_registry, project_root)
 
 
 __all__ = [

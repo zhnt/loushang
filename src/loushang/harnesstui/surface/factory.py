@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
-from typing import Literal
+from collections.abc import Awaitable, Callable, Iterable
+from typing import ClassVar, Literal
 
+from loushang.harness.host.types import HostActionResult
 from loushang.harnesstui.commands.presentation import (
     command_palette,
     command_palette_select_items,
@@ -19,9 +20,53 @@ from loushang.tui import (
     CommandPalette,
     CommandSurface,
     InfoPanel,
+    InputEvent,
+    RenderConstraints,
+    RenderResult,
     SelectItem,
     ThemeResolver,
 )
+from loushang.tui.ui_parts.text_pager import TextPager
+
+
+class CommandResultSurface:
+    """Present a command through the existing surface starter and close lifecycle."""
+
+    title: ClassVar[str]
+    pending: ClassVar[str]
+    completed: ClassVar[str]
+
+    def __init__(
+        self,
+        command: Callable[[str], Awaitable[HostActionResult]],
+        text: str,
+        request_render: Callable[[], object],
+    ) -> None:
+        self.command, self.text, self.request_render = command, text, request_render
+        self.pager = TextPager(self.title, self.pending)
+        self.closed = False
+
+    def view(self, *, footer: str) -> ScreenSurfaceView:
+        return ScreenSurfaceView(
+            title=self.title, purpose="info", content=self, footer=footer,
+        )
+
+    async def start(self) -> None:
+        result = await self.command(self.text)
+        if not self.closed:
+            self.pager = TextPager(
+                self.title, result.error_message or result.status_message or self.completed,
+            )
+            self.request_render()
+
+    def render(self, constraints: RenderConstraints) -> RenderResult:
+        return self.pager.render(constraints)
+
+    def handle_input(self, event: InputEvent) -> None:
+        self.pager.handle_input(event)
+
+    def close(self) -> None:
+        self.closed = True
 
 
 def info_surface_view(
@@ -173,6 +218,7 @@ def model_selector_surface_view(
 
 
 __all__ = [
+    "CommandResultSurface",
     "command_catalog_surface_view",
     "command_palette_surface_view",
     "command_surface_view",

@@ -44,7 +44,8 @@ def _observe(case, root, monkeypatch):
     from loushang.coding.package.private_data_deletion_preview import (
         CodingArchPrivateDataTargetSnapshotV1,
     )
-    from loushang.coding.package.private_data_restore_records import (
+
+    from loushang.harness.plugin_management._arch_private_data_records import (
         CodingArchPrivateDataRestorePlanV1,
     )
     from loushang.harness.plugin_management.records import PluginInstallationKeyV1
@@ -132,9 +133,14 @@ def _observe(case, root, monkeypatch):
         if fault[0] == "after":
             raise CodingWindowsPrivateReceiptError("publication interrupted after save")
 
-    monkeypatch.setattr(module, "coding_arch_installation_private_data_root", lambda *args: root_path)
-    monkeypatch.setattr(module, "inspect_coding_windows_arch_installation_root", bound)
-    monkeypatch.setattr(module, "_capture_windows_target_snapshot", capture)
+    targets = getattr(cls, "_targets", None)
+    if targets is not None:
+        monkeypatch.setattr(type(targets.roots), "installation_root", lambda *args: root_path)
+        monkeypatch.setattr(cls, "_targets", replace(targets, inspect_root=bound, capture=capture))
+    else:
+        monkeypatch.setattr(module, "coding_arch_installation_private_data_root", lambda *args: root_path)
+        monkeypatch.setattr(module, "inspect_coding_windows_arch_installation_root", bound)
+        monkeypatch.setattr(module, "_capture_windows_target_snapshot", capture)
     if not case.startswith("archive_"):
         monkeypatch.setattr(cls, "_require_plan_current", lambda self, value: current(value))
     for name, value in (("WindowsPrivateDirectoryAcl", ACL), ("open_windows_directory", open_directory), ("windows_listdir_at", names), ("inspect_windows_product_private_directory_identity", inspect_parent)):
@@ -159,7 +165,10 @@ def _observe(case, root, monkeypatch):
             backend = archive_engine if archive_candidate else module
             for name, value in (("WindowsPrivateDirectoryAcl", ACL), ("open_windows_directory", open_directory), ("windows_listdir_at", names), ("inspect_windows_product_private_directory_identity", inspect_parent)):
                 monkeypatch.setattr(backend, name, value)
-            monkeypatch.setattr(module, "backup_parent", lambda *_args: root)
+            if targets is not None:
+                monkeypatch.setattr(cls, "_archive_parent_for", staticmethod(lambda *_args: root))
+            else:
+                monkeypatch.setattr(module, "backup_parent", lambda *_args: root)
 
             def manifest(*args):
                 trace.append("read-manifest")

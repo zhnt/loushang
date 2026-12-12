@@ -12,7 +12,6 @@ from loushang.harness.cli.parser import (
     CliCommandUsageError,
     RaisingArgumentParser,
     extract_root_command,
-    write_usage_error,
 )
 from loushang.harness.machine_resources import (
     MACHINE_RESOURCE_SCHEMA_VERSION,
@@ -47,14 +46,9 @@ async def run_machine_resource_command(
 ) -> int:
     """Run paths/status/clean/migrate without constructing a model Session."""
 
-    parser = _parser()
-    try:
-        namespace = parser.parse_args(list(argv))
-    except MachineResourceCliUsageError as error:
-        return write_usage_error(stderr, error)
-    if namespace.help or namespace.command is None:
-        stdout.write(parser.format_help())
-        return 0
+    namespace = _parser().parse_subcommand(argv, stdout=stdout, stderr=stderr)
+    if isinstance(namespace, int):
+        return namespace
     try:
         layout = resolve_machine_resource_layout(
             platform_paths=platform_paths,
@@ -138,18 +132,10 @@ def _parser() -> _NoExitParser:
             "logs, and image/output assets."
         ),
     )
-    parser.add_argument("--help", "-h", action="store_true", dest="help")
+    parser.add_help_option()
     parser.add_argument("--cwd")
-    subparsers = parser.add_subparsers(dest="command")
-    for command in ("paths", "status", "clean", "migrate"):
-        command_parser = subparsers.add_parser(command, add_help=False)
-        command_parser.add_argument("--help", "-h", action="store_true", dest="help")
-        command_parser.add_argument(
-            "--format",
-            choices=("text", "json"),
-            default="text",
-            dest="output_format",
-        )
+    commands = parser.add_report_subcommands(("paths", "status", "clean", "migrate"))
+    for command, command_parser in commands.items():
         if command == "status":
             command_parser.add_argument(
                 "--max-entries",
