@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import math
 import os
@@ -580,6 +581,17 @@ def validate_foreground_goal_roots(
              *(scope.session_dir for scope in launch.scopes))
     if any(_overlaps(left, right) for left, right in combinations(roots, 2)):
         raise ValueError("Goal workspace and record roots must not overlap")
+
+
+def validate_foreground_repository_review(
+    manifest: Path, reviewer_id: str, reviewer: object, *,
+    max_advances: int, advance_limit: int, review_error: str,
+) -> None:
+    """Admit the bounded server-side review and explicit task manifest."""
+    if max_advances > advance_limit or not reviewer_id.strip() or not inspect.iscoroutinefunction(reviewer):
+        raise ValueError(review_error)
+    if not isinstance(manifest, Path) or not manifest.is_absolute():
+        raise ValueError("explicit manifest required")
 
 
 _ForegroundRepositoryTaskT = TypeVar("_ForegroundRepositoryTaskT", bound="FrozenRepositoryTaskInputs")

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import inspect
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,6 +9,7 @@ from pathlib import Path
 from loushang.apphost.integrations._foreground_launch import (
     admit_foreground_repository_task,
     validate_foreground_goal_deadline,
+    validate_foreground_repository_review,
 )
 from loushang.coding.adapters._goal_repository import (
     RepositoryDomain,
@@ -42,14 +42,10 @@ class CodingHostedRepositoryGoalV1(CodingHostedGoalV1):
 
     def __post_init__(self):
         super(CodingHostedRepositoryGoalV1, self).__post_init__()
-        if (
-            self.max_advances > 6
-            or not self.reviewer_id.strip()
-            or not inspect.iscoroutinefunction(self.reviewer)
-        ):
-            raise ValueError("bounded async reviewer and at most six commands required")
-        if not isinstance(self.manifest, Path) or not self.manifest.is_absolute():
-            raise ValueError("explicit manifest required")
+        validate_foreground_repository_review(
+            self.manifest, self.reviewer_id, self.reviewer, max_advances=self.max_advances,
+            advance_limit=6, review_error="bounded async reviewer and at most six commands required",
+        )
 
     def prepare(self, launch):
         self.validate_roots(launch)
