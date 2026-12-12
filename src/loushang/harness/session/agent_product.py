@@ -22,6 +22,9 @@ if TYPE_CHECKING:
         PreparedDeferredCapability,
     )
     from loushang.harness.sandbox import SandboxExecutionRuntime
+    from loushang.harness.session.bootstrap_construction import (
+        PreparedSessionPluginTypes,
+    )
     from loushang.harness.session.cwd_audit import CwdBoundServicesAudit
     from loushang.harness.session.product_composition_assembly import (
         OrdinaryWorkerSessionPreparation,
@@ -497,6 +500,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
     resource_bundle: ResourceBundle | None
     cwd_bound_services_audit: CwdBoundServicesAudit | None = None
 
+    _prepared_plugin_types: ClassVar[PreparedSessionPluginTypes]
     _startup_tool_defaults: ClassVar[DefaultToolProfileSnapshot]
     _worker_turn_tool_lease: RegistrationLease | None = None
     _worker_query_tool_name: str

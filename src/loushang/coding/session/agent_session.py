@@ -137,6 +137,7 @@ class AgentSession(
 ):
     """Coding content and policy bound to the shared Agent Product session."""
 
+    _prepared_plugin_types = _PLUGIN_TYPES
     _startup_tool_defaults = CODING_SESSION_TOOL_DEFAULTS
     _capability_tool_packs = _CAPABILITY_WORKSPACE.session_tool_packs
     _worker_query_tool_name = CODING_WORKER_QUERY_TOOL_NAME
@@ -190,7 +191,6 @@ class AgentSession(
             session_manager=session_manager,
             construction_options=construction_options,
             plugins=_catalog_plugin_inputs,
-            plugin_types=_PLUGIN_TYPES,
             prepare_product_access=self._prepare_language_server_view,
             bind_owner_publications=partial(
                 self._bind_prepared_session_profile,

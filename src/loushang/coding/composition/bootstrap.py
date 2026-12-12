@@ -20,9 +20,6 @@ from loushang.coding.composition.base_plugin import (
     prepare_coding_base_plugin_session,
     prepare_managed_coding_base_plugin_assembly,
 )
-from loushang.coding.composition.base_product import (
-    CodingBaseProductSessionAssembly,
-)
 from loushang.coding.composition.capability_plugins import (
     CodingCapabilityPluginCompositionError,
     CodingResumePluginParents,
@@ -63,7 +60,6 @@ from loushang.coding.lsp._provider_api import (
 from loushang.coding.lsp.discovery import bind_coding_lsp_discovery
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
-    CodingProductWorkspaceWitnessV1,
 )
 from loushang.coding.package.product_worker_ordinary_error import (
     CodingWorkerOrdinaryBootstrapError,
@@ -304,7 +300,6 @@ def _load_root_multiagent_startup():
 
 
 _WORKSPACE_SESSION = CatalogWorkspaceSessionProfile(
-    product_base_type=CodingBaseProductSessionAssembly,
     bind_workspace=partial(
         bind_workspace_execution, allow_host_access=True,
         authority_factory=CodingExecutionAuthority,
@@ -517,7 +512,6 @@ _create_agent_session: Callable[..., AgentSession] = partial(
         bind_language_servers=lambda *args, **kwargs: bind_coding_lsp_discovery(*args, **kwargs),
         configure_language_servers=CodingLspPluginConfigV1.from_runtime_inputs,
         workspace_reader_error="Coding LSP reads only through harness.workspace",
-        workspace_witness_type=CodingProductWorkspaceWitnessV1,
         product_id=CODING_PRODUCT_ID,
         product_label="Coding",
         admission_failure=CodingResourceCatalogAdmissionError,
