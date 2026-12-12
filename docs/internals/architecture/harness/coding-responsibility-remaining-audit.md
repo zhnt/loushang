@@ -69,6 +69,51 @@
 作者 SDK 和 CLI 的通用源读取、编译、核验、独占写入及结果报告已经走
 Harness 的 Plugin Authoring。现存源码中的默认路径、预算、产品身份、
 提示内容和公开入口继续按 Coding 归属核对。这次定位历史余额不产生迁移减量。
+## CLI Worker 选用与 Plugin 设置路径组合候选
+
+普通 CLI 让 Harness CLI 从同一规范装配计划读取 Worker 准入需要的 ID，
+并将原计划交给运行时。退出把计划临时转成字符串再写回的流程和仅供旧测试
+使用的 ID 查询转口。原 Package 与 Session 仍分别持有 Worker 准入及运行时
+构造。定向覆盖了显式 standard 覆盖、推断到 Arch 时拒绝及 Worker 查询。
+
+CLI 单独提交 `a795e80c2` 的 9 项定向回归、定向 lint 和类型检查通过，
+[独立 Quality](https://github.com/zhnt/loushang/actions/runs/48997418021) 通过。
+与下一节的 Settings 候选合批后，相对 `c17e762ce` 的 Coding 净减 6 行、
+Harness 净减 9 行、全仓生产 Python 净减 15 行，兼容代码零增量。
+目录外沿用 772 行口径，组合候选归属 12,327 行。两个独立候选的
+检查证据按原范围保留，组合回归另记。
+
+## 工作区设置路径共用
+
+从主线 `212102d28` 对照，普通 CLI、SDK 与 Hosted 仍使用
+`SettingsManager.for_workspace` 打开 Product 设置。Plugin 预览的有界读取和
+Package Product 的旧工作区准入读取同一对实时默认路径，继续由各自的 Harness
+组件维护来源证据、校验顺序及失败处理。目录外归属沿用 772 行口径。
+
+主线和候选在相同的 Linux 定向组各通过 146 项、跳过 5 项。另一个定向用例
+在主线复现预览漏读当前设置路径，在候选验证预览与普通启动的全局、项目设置及
+覆盖顺序一致。Ruff、定向 mypy 和生成依赖检查通过。Coding 减 5 行，Harness
+减 3 行，全仓生产 Python 减 8 行，兼容代码零增量。候选归属 12,328 行，
+内部去重有向边 91 条。完整平台与 P1–P4 验收仍在进行。
+
+同一生产和测试源码的候选 `3b2c87239` 通过 Linux 原生公开 Worker 会话
+用例，耗时 875.40 秒。覆盖已安装 Worker 的显式选用、只读查询、崩溃重开、
+保留证明和资源结清。使用原用例及超时阈值。
+
+[独立 Quality](https://github.com/zhnt/loushang/actions/runs/48993504956)
+通过。Windows 两份定向 JUnit 共 68 项通过、10 项跳过。完整 Worker 路线的
+17 项中，9 项已在定向报告通过，6 项因原生 Worker 环境准入条件跳过，2 项
+未收集。未验收项是直接和 Hosted 公开 Worker 选用、两种崩溃重开、停用围栏、
+正常退出 C5 清理、C5 记录丢失拒绝，以及 Hosted 普通 Session 进入新 Product。
+Windows AppHost 报告没有补齐这 8 项。四组完整执行入口保留在
+`scripts/ci/windows_worker_session_cases.py`，其工作流仍处于暂停状态。
+
+补验可在独立验证分支复用已注册的手动 Quality 入口。只执行原 Windows Worker
+Session 的 direct、recovery_hosted、recovery_direct、lifecycle 四组及原报告
+校验，共 17 项。平台为 windows-2022，四组并行，单组原上限 45 分钟。历史
+[原生 Worker 单作业](https://github.com/zhnt/loushang/actions/runs/37520786728)
+耗时约 63 分钟。GitHub 手动触发要求工作流在默认分支已有注册，独立分支可复用
+Quality 的相同路径。执行前须取得本批授权，验收后删除专用验证分支。
 
 ## 当前候选的总量与后续选择
 

@@ -328,7 +328,7 @@ def test_ordinary_selection_preserves_pre_b_workspace_without_writing(
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.package_product_runtime.default_global_settings_path",
+            "loushang.coding.control.settings_store.default_global_settings_path",
             return_value=global_settings,
         ),
     ):
@@ -368,7 +368,7 @@ def test_ordinary_session_initializes_fresh_workspace_in_b_product(
                 return_value=lifecycle,
             ),
             patch(
-                "loushang.coding.package_product_runtime.default_global_settings_path",
+                "loushang.coding.control.settings_store.default_global_settings_path",
                 return_value=tmp_path / "global-settings.json",
             ),
             patch(
@@ -433,7 +433,7 @@ def test_live_product_owner_refuses_replaced_state_root_with_identical_journals(
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.package_product_runtime.default_global_settings_path",
+            "loushang.coding.control.settings_store.default_global_settings_path",
             return_value=tmp_path / "global-settings.json",
         ),
         patch("loushang.coding.package_product_runtime.version", return_value="2.0.0"),
@@ -523,7 +523,7 @@ def test_ordinary_product_repairs_only_builtin_session_orphan(
                 return_value=lifecycle,
             ),
             patch(
-                "loushang.coding.package_product_runtime.default_global_settings_path",
+                "loushang.coding.control.settings_store.default_global_settings_path",
                 return_value=tmp_path / "global-settings.json",
             ),
             patch(
@@ -638,7 +638,7 @@ def test_ordinary_session_retries_interrupted_fresh_product_bootstrap(
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.package_product_runtime.default_global_settings_path",
+            "loushang.coding.control.settings_store.default_global_settings_path",
             return_value=tmp_path / "global-settings.json",
         ),
         patch(
@@ -709,7 +709,7 @@ def test_ordinary_session_preserves_operator_disable_after_fresh_b_bootstrap(
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.package_product_runtime.default_global_settings_path",
+            "loushang.coding.control.settings_store.default_global_settings_path",
             return_value=tmp_path / "global-settings.json",
         ),
         patch(
@@ -851,7 +851,7 @@ def test_ordinary_session_requires_existing_workspace_before_first_b_writes(
                 return_value=lifecycle,
             ),
             patch(
-                "loushang.coding.package_product_runtime.default_global_settings_path",
+                "loushang.coding.control.settings_store.default_global_settings_path",
                 return_value=tmp_path / "global-settings.json",
             ),
             pytest.raises(ValueError, match="existing directory"),
