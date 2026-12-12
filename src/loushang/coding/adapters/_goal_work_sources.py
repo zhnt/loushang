@@ -2,28 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Literal as Literal
-
-from loushang.harnesswork.integrations.goal_store import GoalJournal as GoalJournal
 from loushang.harnesswork.integrations.goal_store import (
     GoalWorkSourceCleanupError as GoalWorkSourceCleanupError,
 )
 from loushang.harnesswork.integrations.goal_store import (
     GoalWorkSourceView as GoalWorkSourceView,
 )
-from loushang.harnesswork.integrations.goal_store import (
-    _goal_work_facts as _goal_work_facts,
-)
-from loushang.harnesswork.integrations.goal_store import (
-    bind_goal_work_source_reader,
-)
-from loushang.harnesswork.integrations.goal_store import (
-    goal_journal_path as goal_journal_path,
-)
-from loushang.harnesswork.integrations.transcript import (
-    WorkTranscriptResolution as WorkTranscriptResolution,
-)
-from loushang.harnesswork.recording import WorkRecording as WorkRecording
+from loushang.harnesswork.integrations.goal_store import bind_goal_work_source_reader
 
 from ._goal_calculator import POLICY_ID
 
