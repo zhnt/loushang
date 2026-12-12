@@ -13,6 +13,14 @@ Package Product 的旧工作区准入读取同一对实时默认路径，继续�
 减 3 行，全仓生产 Python 减 8 行，兼容代码零增量。候选归属 12,328 行，
 内部去重有向边 91 条。完整平台与 P1–P4 验收仍在进行。
 
+[独立 Quality](https://github.com/zhnt/loushang/actions/runs/48993504956)
+通过。Windows 两份定向 JUnit 共 68 项通过、10 项跳过。完整 Worker 路线的
+17 项中，9 项已在定向报告通过，6 项因原生 Worker 环境准入条件跳过，2 项
+未收集。未验收项是直接和 Hosted 公开 Worker 选用、两种崩溃重开、停用围栏、
+正常退出 C5 清理、C5 记录丢失拒绝，以及 Hosted 普通 Session 进入新 Product。
+Windows AppHost 报告没有补齐这 8 项。四组完整执行入口保留在
+`scripts/ci/windows_worker_session_cases.py`，其工作流仍处于暂停状态。
+
 ## 当前候选的总量与后续选择
 
 主线 `3f80ba762` 已合并 #987，Coding 归属 12,361 行。后续候选
