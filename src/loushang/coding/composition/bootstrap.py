@@ -91,7 +91,6 @@ from loushang.coding.resources.runtime import (
 from loushang.coding.resources.tool_authority import (
     CODING_EXACT_OWNER_TOOL_NAMES,
 )
-from loushang.coding.resources.tool_pack import CODING_SESSION_TOOL_DEFAULTS
 from loushang.coding.resources.tool_pack import (
     coding_default_active_tool_names as coding_default_active_tool_names,
 )
@@ -306,7 +305,6 @@ def _load_root_multiagent_startup():
 
 _WORKSPACE_SESSION = CatalogWorkspaceSessionProfile(
     product_base_type=CodingBaseProductSessionAssembly,
-    defaults=CODING_SESSION_TOOL_DEFAULTS,
     bind_workspace=partial(
         bind_workspace_execution, allow_host_access=True,
         authority_factory=CodingExecutionAuthority,

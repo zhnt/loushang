@@ -137,6 +137,7 @@ class AgentSession(
 ):
     """Coding content and policy bound to the shared Agent Product session."""
 
+    _startup_tool_defaults = CODING_SESSION_TOOL_DEFAULTS
     _capability_tool_packs = _CAPABILITY_WORKSPACE.session_tool_packs
     _worker_query_tool_name = CODING_WORKER_QUERY_TOOL_NAME
     _load_worker_preparation = staticmethod(load_ordinary_worker_preparation)
@@ -199,7 +200,6 @@ class AgentSession(
             ),
             profile=CODING_CAPABILITY_PROFILE,
             resolve_extensions=resolve_coding_capability_profile,
-            defaults=CODING_SESSION_TOOL_DEFAULTS,
             summarize_compaction=lambda **options: _execute_coding_compaction(**options),
             read_capacity_probe=lambda: _CODING_SUMMARY_RUNTIME.single_call_capacity,
             prepare_extensions=CodingExtensionDeclarationPreflight,

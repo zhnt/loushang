@@ -1482,7 +1482,6 @@ def initialize_prepared_agent_session(
     ],
     profile: ResolvedRuntimeProfile,
     resolve_extensions: Callable[[Iterable[LoadedExtension]], SessionExtensionProfileResolution],
-    defaults: DefaultToolProfileSnapshot,
     summarize_compaction: Callable[..., Awaitable[CompactionResult]],
     read_capacity_probe: Callable[[], _CompactionCapacityProbe],
     prepare_extensions: Callable[[ResolvedRuntimeProfile], ExtensionDeclarationPreflight],
@@ -1560,7 +1559,8 @@ def initialize_prepared_agent_session(
         product_label=product_label,
     ) as (runtime, bind_side_question, registrations):
         tool_profile = workspace_default_tool_profile(
-            defaults, product_base.compilation if product_base is not None else base_preparation,
+            session._startup_tool_defaults,
+            product_base.compilation if product_base is not None else base_preparation,
             active=options.get("active_tool_names"), activate_new=options.get("default_activate_new_tools"),
         )
         bound_side_question = bind_side_question()
@@ -2860,7 +2860,6 @@ class CatalogWorkspaceSessionProfile(
     """Product choices for binding the admitted Catalog to a workspace Session."""
 
     product_base_type: type[_ProductBaseAssemblyT]
-    defaults: DefaultToolProfileSnapshot
     bind_workspace: _CatalogWorkspaceBinder
     session_type: type[_StartupSessionT]
     composition_argument: str
@@ -3620,7 +3619,7 @@ class SessionStartupCustody(
 
             def construct(runtime, workspace, capability, legacy, base, worker, worker_tool, bootstrap):
                 arguments = self.session_arguments(
-                    defaults=workspace_profile.defaults,
+                    defaults=workspace_profile.session_type._startup_tool_defaults,
                     model_override=lambda: agent.model if has_model_override else None,
                     use_default_model=agent_inputs["use_default_model"],
                     base_tools=product_base if product_base is not None else self.base_assembly,
