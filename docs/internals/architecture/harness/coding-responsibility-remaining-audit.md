@@ -313,6 +313,17 @@ Hosted 原有 owned Catalog 关闭与重开、清理失败后的重试、Resume 
 [`eb718924d` 的 Quality](https://github.com/zhnt/loushang/actions/runs/48915712790)，
 其中 Linux、Windows 和 macOS 的原生 Resume 均已通过。完整 P1–P4 和目标行数仍待验收。
 
+`c1b48eebd` 的 Coding 归属为 12,628 行，较 `21965a975` 减 1,044 行，
+Harness 增 403 行，全仓生产 Python 净减 590 行。CLI Resume 直接引用普通启动
+已经选用的 Session Runtime 类型，Harness 保留精确类型检查及原批准者绑定。
+CLI 构造、Worker 准入和 Resume 确认组 50 项通过，原批准者绑定与冷加载组
+另 13 项通过。此前 `eb718924d` 的 55 项 Quality 已全部通过。
+
+`f14ef1c0b` 修正 Windows ConPTY 检查所覆盖的终端输入测试。测试将输入保持待定
+直到原终端期限触发，避免短计时器同时醒来改变测试前提。终端输入文件 40 项本地通过。
+[修复提交的 GitHub Quality](https://github.com/zhnt/loushang/actions/runs/48917644882)
+验证原 Windows 路线及其他作业，仍待结束。
+
 ## Package 预览证据与 Git 工作区交接
 
 Plugin 管理预览和 Worker 状态使用 Package 原有只读 Epoch 所有者生成的同一候选
