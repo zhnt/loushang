@@ -61,7 +61,16 @@ Windows 原生 Hosted 结果仍待远端 CI。此项 Coding 物理代码减 5 �
 在该项迁移前，Package 旧 Source 导入退出的同一组离线及预览 CLI 对照共
 6 项，两版均通过。
 
-当前候选剩余 11,764 行 Coding 目录 Python。上一提交的 AST 快照以导入、函数签名和函数体分类，
+`73ef2f262` 将查询、预览、解释、Desired 命令与 Package 修复的 RPC 路由
+装配交给现有 Harness Plugin management 绑定。它复用同一
+`RpcWorkspaceManagementScope` 固定 Session 工作区并校验读写 owner。
+Coding 提供见证类型、拒绝错误及既有 read/repair client，RPC actor、策略版本
+和 POSIX 修复开放范围沿用原设置。工作区被替换时拒绝、CLI/TUI/SDK/RPC 共读
+写同一 Desired 状态及中断后修复的同组 3 项在改动前后均通过。
+Coding 减 10 行，Harness 增 34 行，兼容适配零增量，生产 Python 净增 24 行。
+累计候选归属为 12,529 行，较主线减 88 行，生产 Python 净增 14 行。
+
+当前候选剩余 11,754 行 Coding 目录 Python。上一提交的 AST 快照以导入、函数签名和函数体分类，
 分别为 3,404、779 和 1,456 行。函数体含产品保证、提示词、委托和测试冻结的
 错误投影。即使这 1,456 行全部退出，归属仍有 11,088 行，所以后续交付还需逐条
 收敛多处重复装配与声明，并核对公开 SDK、旧数据与插件精确符号预算。
