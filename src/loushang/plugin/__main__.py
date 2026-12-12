@@ -89,11 +89,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         "validate", help="validate a Plugin package without Product admission"
     )
     validate_parser.add_argument("path")
-    wheel_validate_parser = commands.add_parser(
-        "validate-coding-wheel",
+    _DATA_AUTHOR_CLI.register_validation(
+        commands,
         help="inertly validate one Coding Skill or Prompt Wheel without Product admission",
     )
-    wheel_validate_parser.add_argument("path")
     conformance_parser = commands.add_parser(
         "conformance", help="run explicitly approved execution conformance"
     )
@@ -135,8 +134,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         )
         return 0 if result.valid else 1
-    if args.command == "validate-coding-wheel":
-        return _DATA_AUTHOR_CLI.validate_artifact(args.path)
     if args.command == _WORKER_COMMAND:
         return run_worker_wheel_command(
             parser, args, default_tag=_WORKER_TAGS.__getitem__,
