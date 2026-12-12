@@ -304,6 +304,15 @@ Coding 减 1 行，Harness 增 3 行，兼容适配新增为零。定向类型�
 [当前生产候选 GitHub Quality](https://github.com/zhnt/loushang/actions/runs/48915024762)
 仍待结束。
 
+`022cdd21b` 的 Coding 归属为 12,637 行，低于 `21965a975` 1,035 行；
+Harness 增 403 行，全仓生产 Python 减 581 行。Plugin 本地发现全程共用一个
+绑定到工作区的预览 Query，原只读 epoch 仍在用途边界内关闭。定向发现及围栏
+投影 16 项通过。该提交另有 35 项组合回归通过，覆盖选中 Worker 工具和 CLI 准入、
+Hosted 原有 owned Catalog 关闭与重开、清理失败后的重试、Resume 发布与拒绝，
+以及 Coding SDK 的签名和实际构造。原生平台结果见
+[`eb718924d` 的 Quality](https://github.com/zhnt/loushang/actions/runs/48915712790)，
+其中 Linux、Windows 和 macOS 的原生 Resume 均已通过。完整 P1–P4 和目标行数仍待验收。
+
 ## Package 预览证据与 Git 工作区交接
 
 Plugin 管理预览和 Worker 状态使用 Package 原有只读 Epoch 所有者生成的同一候选
