@@ -122,8 +122,7 @@ class SettingsError:
 class PreviewSettingsReader:
     """Capture the configured Agent settings used by preview and discovery."""
 
-    global_path: Callable[[], Path]
-    project_path: Callable[[Path], Path]
+    settings_paths: Callable[[Path], tuple[Path, Path]]
     disabled_skills_domain: bytes
     maximum_bytes: int
 
@@ -137,10 +136,8 @@ class PreviewSettingsReader:
 
     def read(self, workspace: Path) -> ControlConfig:
         settings = CONTROL_CONFIG_CODEC.default()
-        for layer, path in (
-            ("global", self.global_path()),
-            ("project", self.project_path(workspace)),
-        ):
+        global_path, project_path = self.settings_paths(workspace)
+        for layer, path in (("global", global_path), ("project", project_path)):
             body = self.read_leaf(path)
             if body is None:
                 continue

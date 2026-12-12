@@ -11,12 +11,7 @@ from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.composition.sets import (
     resolve_coding_composition_set as resolve_coding_composition_set,
 )
-from loushang.coding.control.settings_store import (
-    default_global_settings_path as default_global_settings_path,
-)
-from loushang.coding.control.settings_store import (
-    default_project_settings_path as default_project_settings_path,
-)
+from loushang.coding.control.settings_store import coding_workspace_settings_paths
 from loushang.harness.config.agent.manager import PreviewSettingsReader
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
@@ -47,8 +42,7 @@ def _open_fenced_preview(
 
 
 _PREVIEW_SETTINGS = PreviewSettingsReader(
-    global_path=default_global_settings_path,
-    project_path=default_project_settings_path,
+    settings_paths=coding_workspace_settings_paths,
     disabled_skills_domain=b"loushang.coding.preview.disabled-skills/v1\x00",
     maximum_bytes=1024 * 1024,
 )
