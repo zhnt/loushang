@@ -508,7 +508,7 @@ class _ConfiguredSessionResumePlanning(
         approval_owner: InteractiveApprovalResolver,
         policy_evaluator: object,
         workspace: Path,
-        resolve_composition: Callable[[], _PlanningCompositionT],
+        current_composition: _PlanningCompositionT,
         read_resource_loader: Callable[[], ResourceLoader],
     ) -> None:
         """Hold the original Root approval and bind planning when Policy provides a digest."""
@@ -516,7 +516,7 @@ class _ConfiguredSessionResumePlanning(
         policy_digest = getattr(policy_evaluator, "configuration_fingerprint", None)
         if callable(policy_digest):
             self.configure_resume_planning(
-                current_composition=resolve_composition(),
+                current_composition=current_composition,
                 workspace_root=workspace.resolve(strict=True),
                 resource_loader=read_resource_loader(),
                 subject_digest=self._current_embedded_resume_subject_digest,

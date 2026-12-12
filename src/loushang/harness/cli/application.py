@@ -112,6 +112,7 @@ if TYPE_CHECKING:
         BootstrapServices,
         _InvocationRuntimeProfile,
     )
+    from loushang.harness.session.composition_evidence import _CompositionSetPlanRecord
     from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 
 
@@ -189,8 +190,7 @@ def run_plugin_current_preview(
     *,
     client: _PluginWorkspaceClient,
     product_id: str,
-    choose_composition: Callable[[str | None, Mapping[str, str]], str],
-    describe_composition: Callable[[str], Mapping[str, object]],
+    choose_composition: Callable[[str | None, object], _CompositionSetPlanRecord],
     coded_errors: tuple[type[Exception], ...],
     stdout: TextIO,
     stderr: TextIO,
@@ -220,9 +220,9 @@ def run_plugin_current_preview(
                 correlation_id="cli:preview-current-plugins",
                 product_id=product_id,
                 scope_id=client.scope_id,
-                composition_set_id=selected,
+                composition_set_id=selected.set_id,
             ),
-            requested_composition=lambda: describe_composition(selected),
+            requested_composition=selected.requested_preview,
         )
         if query.configured_capabilities() != configured:
             stderr.write("Error: plugin_preview_settings_stale\n")
@@ -274,8 +274,7 @@ def run_standalone_plugin_management(
     repair: Callable[[_PluginClientT, str], PluginDesiredRepairResultV1],
     explanation_error: type[Exception],
     preview_error: type[Exception],
-    choose_composition: Callable[[str | None, Mapping[str, str]], str],
-    describe_composition: Callable[[str], Mapping[str, object]],
+    choose_composition: Callable[[str | None, object], _CompositionSetPlanRecord],
 ) -> int:
     """Resolve and bind the original workspace before dispatching an operator command."""
     from loushang.harness.plugin_management.current_preview import (
@@ -342,7 +341,7 @@ def run_standalone_plugin_management(
             return 2
         return run_plugin_current_preview(
             args, client=client, product_id=product_id,
-            choose_composition=choose_composition, describe_composition=describe_composition,
+            choose_composition=choose_composition,
             coded_errors=(client_error, preview_error),
             stdout=output, stderr=stderr,
         )
@@ -1554,7 +1553,7 @@ def invoke_cli_builder(
 
 
 _InvocationProfileT = TypeVar("_InvocationProfileT", bound="_InvocationRuntimeProfile")
-_ResumeCompositionT = TypeVar("_ResumeCompositionT")
+_ResumeCompositionT = TypeVar("_ResumeCompositionT", bound="_CompositionSetPlanRecord")
 
 
 def build_agent_cli_runtime(
@@ -1571,13 +1570,11 @@ def build_agent_cli_runtime(
     resolve_invocation: Callable[[str], _InvocationProfileT],
     create_services: Callable[..., object],
     build_runtime: Callable[..., RuntimeT],
-    select_composition: Callable[[str | None, object], str],
+    select_composition: Callable[[str | None, object], _ResumeCompositionT],
     worker_composition: str,
     worker_tool_name: str,
     worker_invalid_selection: str,
     resume_runtime_type: type[_ConfiguredSessionResumePlanning[Any, Any, _ResumeCompositionT, Any]],
-    resolve_composition: Callable[[str], _ResumeCompositionT],
-    missing_resume_composition: str,
     enable_multiagent: bool,
 ) -> RuntimeT:
     """Construct the selected CLI runtime before publishing its Session discovery."""
@@ -1604,7 +1601,7 @@ def build_agent_cli_runtime(
         requested = getattr(args, "composition_set", None)
         composition = select_composition(requested, capabilities)
         options.update(
-            composition_set=composition,
+            composition_set=composition.set_id,
             composition_set_explicit=getattr(args, "composition_set", None) is not None,
             composition_choice_from_cli=True,
         )
@@ -1618,26 +1615,21 @@ def build_agent_cli_runtime(
             architecture=platform.machine,
         )
     if composition is not None:
-        options["composition_set"] = resolve_composition(composition)
+        options["composition_set"] = composition
     if profile is not None:
         options["invocation_product_profile"] = profile
     runtime = build_runtime(**options)
-    if profile is None:
+    if composition is not None:
         from loushang.harness.approval import InteractiveApprovalResolver
 
         if type(approval_resolver) is InteractiveApprovalResolver and type(runtime) is resume_runtime_type:
-
-            def resolve_current_composition() -> _ResumeCompositionT:
-                if composition is None:
-                    raise RuntimeError(missing_resume_composition)
-                return resolve_composition(composition)
 
             resume_runtime = cast(
                 "_ConfiguredSessionResumePlanning[Any, Any, _ResumeCompositionT, Any]", runtime,
             )
             resume_runtime._configure_cli_embedded_resume(
                 approval_owner=approval_resolver, policy_evaluator=tool_policy_evaluator,
-                workspace=cwd, resolve_composition=resolve_current_composition,
+                workspace=cwd, current_composition=composition,
                 read_resource_loader=lambda: services.resource_loader,
             )
     configure_agent_cli_session_discovery(runtime, cwd=cwd, session_dir=session_dir)
