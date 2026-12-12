@@ -17,6 +17,13 @@ Coding 减 25 行，Harness 增 35 行，兼容适配增量为零，生产 Pytho
 准入策略。Coding 再减 18 行，Harness、兼容适配零增量。这批归属合计 12,574 行，
 全仓生产 Python 较主线净减 8 行。现有 Capability Catalog 的生成检查及四个
 受影响源码文件的类型检查通过。
+原 Provider 配置、插件声明、运行时注册、失败后关闭重试及历史重开组合，
+迁移前后各 41 项通过。
+
+`0b90732ab` 将 `loushang-tui service` 直连 AppHost 的已安装服务命令启动器，
+删除经 Coding Mux 的私有转口，并将终端控制器的 Goal 取消直连 HarnessWork
+的原运行命令。入口对照确认 argv 和退出状态原样传递。Coding 和全仓生产 Python
+各再减少 5 行，未新增接收端或兼容代码。候选归属 12,569 行。
 
 固定计量基线 `5d88cb405` 的 Coding 归属为 59,467 行。主线 `0a3c172c5`
 为 16,318 行。候选 `c4fc4db33` 的 Coding 目录内有 12,897 行，按既有口径另计
