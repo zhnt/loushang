@@ -245,6 +245,19 @@ AppHost 增 28 行，HarnessWork 增 8 行，Plugin 增 15 行，全仓生产 Py
 六个组件，组内 28 条边。CLI 和 UI 组有两组件、四条边。P1–P4 整体验收与
 剩余归属复核继续按原结果和 `≤10,000` 行执行。
 
+## 普通 Session 的 Plugin 启动策略
+
+`1d0499ed0` 中，普通托管 Plugin 启动和围栏启动复用
+[Harness Capability 装配策略](../../../../src/loushang/harness/session/product_composition_assembly.py)。
+两个入口读取同一个默认策略修订版本，原管理禁用错误码由同一策略生成和识别。
+Coding 保留错误类型和批准策略。托管管理态禁用仍允许原回退，围栏路径仍守住原选中 Package，
+Resume 继续重验当前选用，原准备失败及清理重试通过。
+
+同组迁移前后各通过 123 项。该组未选的 SDK 扩展标记用例已在候选补测通过，
+另有 14 项覆盖托管禁用、围栏禁用、Resume、Hosted 清理及架构约束。
+改动文件的 Ruff、mypy 和仓库依赖图检查通过。Coding 净减 2 行，Harness 净增 12 行，
+全仓生产 Python 净增 10 行，兼容适配新增为 0。Coding 归属为 12,719 行。
+
 ## Package 预览证据与 Git 工作区交接
 
 Plugin 管理预览和 Worker 状态使用 Package 原有只读 Epoch 所有者生成的同一候选
