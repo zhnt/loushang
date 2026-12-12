@@ -190,13 +190,12 @@ def test_windows_worker_release_install_checks_review_before_publishing(
     capsys: pytest.CaptureFixture[str],
     matching_review: bool,
 ) -> None:
-    from loushang.coding.package.product_worker_windows_backend_release import (
+    from loushang.harness.package_product._coding_worker_windows_backend_release import (
         CodingWindowsWorkerBackendMaterialReviewV1,
     )
-    from loushang.coding.package.product_worker_windows_installed_backend import (
+    from loushang.harness.package_product._coding_worker_windows_installed_backend import (
         CodingWindowsWorkerInstalledBackendV1,
     )
-
     from loushang.harness.package_product.product_worker_candidate import (
         NativeWorkerReleaseInput,
     )

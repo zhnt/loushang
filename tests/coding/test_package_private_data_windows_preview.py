@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from loushang.coding.package.private_data_windows_preview import _native_io
+from loushang.harness.package_product._coding_windows_private_target import _native_io
 
 
 @pytest.mark.parametrize(

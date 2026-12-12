@@ -151,7 +151,7 @@ def scenario(case):
         "loushang.harness.resources.packages._file_consumption"
     )
     intent_module = importlib.import_module(
-        'loushang.coding.package.product_worker_windows_launch_intent'
+        'loushang.harness.package_product._coding_windows_worker_launch_intent'
     )
     root, stage, entrypoint = shared.seeded(case)
     observer = ReservedObserver(case, root)

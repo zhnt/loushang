@@ -1306,8 +1306,6 @@ def test_default_base_materializer_is_not_constructed_after_package_fence(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-
     import loushang.coding.composition.bootstrap as coding_bootstrap
     from loushang.coding.composition.bootstrap import (
         create_agent_session,
@@ -1315,6 +1313,9 @@ def test_default_base_materializer_is_not_constructed_after_package_fence(
     )
     from loushang.coding.control import ControlConfig, SettingsManager
     from loushang.coding.session.manager import SessionManager
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_coding_package_epoch_layout,
+    )
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
         PackageEpochFenceJournal,
         PackageEpochFenceRequestV1,
@@ -1383,8 +1384,6 @@ def test_standalone_runtime_fenced_default_refuses_without_legacy_fallback(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-
     import loushang.coding.package.product_runtime as product_runtime
     from loushang.coding.composition.bootstrap import (
         create_agent_session_runtime,
@@ -1392,6 +1391,7 @@ def test_standalone_runtime_fenced_default_refuses_without_legacy_fallback(
     )
     from loushang.coding.control import ControlConfig, SettingsManager
     from loushang.harness.package_product._coding_package_layout import (
+        resolve_coding_package_epoch_layout,
         resolve_coding_plugin_lifecycle_state_layout,
     )
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
@@ -1445,12 +1445,11 @@ def test_direct_session_fenced_default_refuses_without_legacy_fallback(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-
     import loushang.coding.package.product_runtime as product_runtime
     from loushang.coding.composition.bootstrap import create_agent_session
     from loushang.coding.session.manager import SessionManager
     from loushang.harness.package_product._coding_package_layout import (
+        resolve_coding_package_epoch_layout,
         resolve_coding_plugin_lifecycle_state_layout,
     )
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (

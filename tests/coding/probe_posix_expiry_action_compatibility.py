@@ -39,26 +39,25 @@ FIXTURE = Path(__file__).with_name("fixtures") / "posix_expiry_action_v1.json"
 
 
 def observe(case, base, monkeypatch):
-    from loushang.coding.package.private_data_backup_expiry_records import (
+    from loushang.harness.package_product._coding_private_retention import (
         CodingArchPrivateDataBackupExpiryConfirmationV1 as Confirmation,
     )
-    from loushang.coding.package.private_data_backup_expiry_records import (
+    from loushang.harness.package_product._coding_private_retention import (
         CodingArchPrivateDataBackupExpiryPlanV1 as Plan,
     )
-    from loushang.coding.package.private_data_backup_expiry_records import (
+    from loushang.harness.package_product._coding_private_retention import (
         CodingArchPrivateDataBackupExpiryReceiptV1 as Receipt,
     )
-
     from loushang.harness.plugin_management._arch_private_data_records import (
         CodingArchPrivateDataBackupExpiryJournal as Journal,
     )
     from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
-    code = importlib.import_module('loushang.coding.package.private_data_backup_expiry')
+    code = importlib.import_module('loushang.harness.package_product._coding_posix_private_expiry')
     cls = code.CodingArchPrivateDataBackupExpiryOwner
     restored_through_harness = not hasattr(cls, "_require_pre_effect_plan")
     archive_binding = (
-        importlib.import_module("loushang.coding.package.private_data_restore")
+        importlib.import_module("loushang.harness.package_product._coding_posix_private_restore")
         if restored_through_harness else code
     )
     core = (

@@ -5,13 +5,6 @@ import os
 from pathlib import Path
 
 import pytest
-from loushang.coding.package.installation_private_data import (
-    coding_arch_installation_private_data_root,
-    prepare_coding_product_arch_private_data_root,
-)
-from loushang.coding.package.private_data_deletion_journal import (
-    CodingArchPrivateDataDeletionJournal,
-)
 
 from loushang.coding.package.product_runtime import (
     _FRESH_BOOTSTRAP,
@@ -25,6 +18,13 @@ from loushang.harness.package_product._coding_package_layout import (
 )
 from loushang.harness.package_product._coding_posix_private_deletion import (
     CodingArchPrivateDataDeletionOwner,
+)
+from loushang.harness.package_product._coding_posix_private_deletion_journal import (
+    CodingArchPrivateDataDeletionJournal,
+)
+from loushang.harness.package_product._coding_private_installation import (
+    coding_arch_installation_private_data_root,
+    prepare_coding_product_arch_private_data_root,
 )
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,

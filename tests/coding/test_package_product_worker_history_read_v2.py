@@ -6,21 +6,13 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from loushang.coding.package.product_worker_history_deletion_v2 import (
-    CodingWorkerV2DeletionLedger,
-)
-from loushang.coding.package.product_worker_history_read_v2 import (
-    CodingWorkerV2ReadError,
-    read_coding_worker_v2_retained_history,
-    verify_coding_worker_v2_precommit_history,
-)
-from loushang.coding.package.product_worker_history_stream_snapshot import (
-    CODING_WORKER_HISTORY_STREAM_STEMS,
-)
 
 from loushang.harness.journal._rooted_io import RootedFile
 from loushang.harness.package_product._linux_worker_history import (
     _PRODUCT_HISTORY_CUTOVER,
+)
+from loushang.harness.package_product._posix_worker_snapshots import (
+    CODING_WORKER_HISTORY_STREAM_STEMS,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
@@ -33,9 +25,17 @@ from loushang.harness.worker._segmented_history import (
     read_coding_worker_segmented_history,
     seal_coding_worker_active_segment,
 )
+from loushang.harness.worker.history._deletion import (
+    CodingWorkerV2DeletionLedger,
+)
 from loushang.harness.worker.history._opt_in import opt_in_line
 from loushang.harness.worker.history._prepared import (
     CodingWorkerPreparedProductCutoverV2,
+)
+from loushang.harness.worker.history._read_v2 import (
+    CodingWorkerV2ReadError,
+    read_coding_worker_v2_retained_history,
+    verify_coding_worker_v2_precommit_history,
 )
 from loushang.harness.worker.history._v2_names import (
     DELETION_LEDGER_NAME,

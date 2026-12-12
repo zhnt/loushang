@@ -6,9 +6,6 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from loushang.coding.package.private_data_deletion_journal import (
-    CodingArchPrivateDataDeletionJournal,
-)
 
 from loushang.coding.package.product_runtime import (
     _APPLICATION_OPENING,
@@ -19,6 +16,9 @@ from loushang.coding.package.product_runtime import (
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._coding_package_layout import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_posix_private_deletion_journal import (
+    CodingArchPrivateDataDeletionJournal,
 )
 from loushang.harness.plugin_management.private_data_confirmation import (
     PluginPrivateDataConfirmationJournal,

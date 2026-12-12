@@ -5,10 +5,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-import loushang.coding.package.product_worker_windows_installed_backend as backend_owner
 import pytest
 
 import loushang.harness.package_product._coding_windows_worker_retirement as settlement
+import loushang.harness.package_product._coding_worker_windows_installed_backend as backend_owner
 import loushang.harness.package_product._windows_worker_recovery as recovery
 import loushang.harness.package_product._worker_windows_attempt as native_cleanup
 from loushang.harness.package_product._coding_windows_worker_retirement import (

@@ -1027,10 +1027,9 @@ def test_hosted_product_runtime_requires_a_session_factory(
 def test_hosted_fenced_default_refuses_invalid_product_without_legacy_fallback(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-
     import loushang.coding.package.product_runtime as product_runtime
     from loushang.harness.package_product._coding_package_layout import (
+        resolve_coding_package_epoch_layout,
         resolve_coding_plugin_lifecycle_state_layout,
     )
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
@@ -1111,9 +1110,8 @@ def test_hosted_fenced_default_refuses_invalid_product_without_legacy_fallback(
 def test_hosted_default_preserves_effective_old_settings_without_product_cutover(
     tmp_path: Path,
 ) -> None:
-    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-
     from loushang.harness.package_product._coding_package_layout import (
+        resolve_coding_package_epoch_layout,
         resolve_coding_plugin_lifecycle_state_layout,
     )
 

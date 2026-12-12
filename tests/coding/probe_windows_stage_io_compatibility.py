@@ -12,14 +12,14 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from loushang.coding.package.product_worker_windows_launch_intent import (
-    CodingWindowsWorkerLaunchIntentV1,
-)
 
 import loushang.harness.package_product._worker_payload_records as payload
 from loushang.harness.package_product import _coding_windows_worker_retirement as full
 from loushang.harness.package_product import (
     _coding_windows_worker_retirement as review_module,
+)
+from loushang.harness.package_product._coding_windows_worker_launch_intent import (
+    CodingWindowsWorkerLaunchIntentV1,
 )
 from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerPartialStageReviewV1,

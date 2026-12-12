@@ -9,15 +9,15 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-from loushang.coding.package.private_data_deletion_preview import (
+
+import loushang.harness.resources.packages._private_tree_windows as native
+from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
+from loushang.harness.package_product._coding_private_snapshot import (
     CodingArchPrivateDataMemberV1,
     CodingArchPrivateDataTargetSnapshotV1,
     _identity,
 )
-from loushang.coding.package.private_data_windows_preview import _native_io
-
-import loushang.harness.resources.packages._private_tree_windows as native
-from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
+from loushang.harness.package_product._coding_windows_private_target import _native_io
 from loushang.harness.plugin_management._arch_private_data_records import (
     CodingWindowsArchBackupArchiveSnapshotV1,
 )

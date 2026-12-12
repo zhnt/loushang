@@ -13,7 +13,6 @@ from typing import Any, cast
 from unittest.mock import patch
 
 import pytest
-from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
 
 from loushang.ai.model import Capabilities, Model
 from loushang.coding.composition.bootstrap import (
@@ -37,6 +36,7 @@ from loushang.harness.config.agent import ControlConfig, SettingsManager
 from loushang.harness.host.rpc.commands.packages import RpcPackageCommands
 from loushang.harness.host.rpc.output import RpcOutput
 from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_package_epoch_layout,
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product.product_runtime import (
@@ -108,8 +108,9 @@ def test_unadmitted_posix_platform_preserves_old_settings(tmp_path: Path) -> Non
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX platform selection")
 def test_unadmitted_posix_platform_validates_existing_fence(tmp_path: Path) -> None:
-    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_coding_package_epoch_layout,
+    )
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
         PackageEpochFenceError,
     )
@@ -496,7 +497,9 @@ def test_live_product_owner_refuses_replaced_state_root_with_identical_journals(
 def test_ordinary_product_repairs_only_builtin_session_orphan(
     tmp_path: Path,
 ) -> None:
-    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_coding_package_epoch_layout,
+    )
 
     workspace = tmp_path / "workspace"
     workspace.mkdir(mode=0o700)

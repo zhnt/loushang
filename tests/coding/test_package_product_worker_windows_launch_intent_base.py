@@ -6,9 +6,6 @@ from dataclasses import replace
 from hashlib import sha256
 
 import pytest
-from loushang.coding.package.product_worker_windows_launch_intent import (
-    CodingWindowsWorkerLaunchIntentV1,
-)
 
 from loushang.harness.package_product._coding_windows_worker_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
@@ -17,6 +14,9 @@ from loushang.harness.package_product._coding_windows_worker_history_sources imp
     CodingWindowsWorkerHistorySemanticReadV1,
     CodingWindowsWorkerHistorySourceFileV1,
     CodingWindowsWorkerHistorySourceSnapshotV1,
+)
+from loushang.harness.package_product._coding_windows_worker_launch_intent import (
+    CodingWindowsWorkerLaunchIntentV1,
 )
 from loushang.harness.package_product._coding_windows_worker_launch_intent_base import (
     CodingWindowsWorkerLaunchIntentSemanticBaseV1,

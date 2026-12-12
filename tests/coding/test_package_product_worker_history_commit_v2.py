@@ -9,21 +9,16 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from loushang.coding.package.product_worker_history_checkpoint import (
-    read_coding_product_worker_history_checkpoints_under_gc_guard,
-)
-from loushang.coding.package.product_worker_history_read_v2 import (
-    CodingWorkerV2ReadError,
-)
-from loushang.coding.package.product_worker_history_stream_snapshot import (
-    CODING_WORKER_HISTORY_STREAM_STEMS,
-)
 
 from loushang.harness.journal._rooted_io import RootedFile
 from loushang.harness.package_product import _linux_worker_history as history_owner
 from loushang.harness.package_product._linux_worker_history import (
     _PRODUCT_HISTORY_CUTOVER,
     CodingWorkerV2OwnerCommitError,
+    read_coding_product_worker_history_checkpoints_under_gc_guard,
+)
+from loushang.harness.package_product._posix_worker_snapshots import (
+    CODING_WORKER_HISTORY_STREAM_STEMS,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -31,6 +26,9 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from loushang.harness.worker._segmented_history import _head_name
 from loushang.harness.worker.history._preparation import (
     CodingWorkerV2PreparationError,
+)
+from loushang.harness.worker.history._read_v2 import (
+    CodingWorkerV2ReadError,
 )
 from loushang.harness.worker.history._v2_names import (
     PRODUCT_OWNER_INDEX_NAME,

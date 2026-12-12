@@ -26,17 +26,17 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 
 import pytest
-from loushang.coding.package.product_backup_types import _topology_bytes
-from loushang.coding.package.product_worker_installed_native import (
-    CodingProductInstalledWorkerReleaseReader,
-)
-from loushang.coding.package.product_worker_native_release import (
-    CodingWorkerNativeReleaseError,
-)
 
-from loushang.coding.package import product_worker_history_retention as code
+import loushang.harness.package_product._linux_worker_history as code
 from loushang.harness.journal import _rooted_io
 from loushang.harness.package_product import _linux_worker_history as gc_code
+from loushang.harness.package_product._coding_backup_topology import _topology_bytes
+from loushang.harness.package_product._coding_worker_installed_native import (
+    CodingProductInstalledWorkerReleaseReader,
+)
+from loushang.harness.package_product._coding_worker_native_release import (
+    CodingWorkerNativeReleaseError,
+)
 from loushang.harness.package_product._linux_worker_history import (
     _history_proof_bindings,
     prepare_history_cutover_under_guard,
@@ -546,13 +546,12 @@ def observe(name, base, patch):
     (root / "coding-backup-types.json").chmod(0o600)
 
     if program == "v2":
-        from loushang.coding.package.product_worker_history_deletion_v2 import (
-            CodingWorkerV2DeletionLedger,
-        )
-
         from loushang.harness.worker._segmented_history import (
             _head_name,
             _segment_name,
+        )
+        from loushang.harness.worker.history._deletion import (
+            CodingWorkerV2DeletionLedger,
         )
         from loushang.harness.worker.history._v2_names import (
             DELETION_LEDGER_NAME,
@@ -923,16 +922,10 @@ def observe(name, base, patch):
                 )
 
         if case.startswith("archive-"):
-            from loushang.coding.package.product_worker_history_checkpoint import (
-                publish_coding_product_worker_history_checkpoint,
-            )
-            from loushang.coding.package.product_worker_history_deletion_v2 import (
-                CodingWorkerV2DeletionLedger,
-            )
-
             from loushang.harness.package_product._linux_worker_history import (
                 _PRODUCT_HISTORY_CUTOVER,
                 CodingWorkerCutoverPreflightError,
+                publish_coding_product_worker_history_checkpoint,
             )
             from loushang.harness.resources.packages.plugin_lifecycle.records import (
                 canonical_json_bytes,
@@ -943,6 +936,9 @@ def observe(name, base, patch):
                 _segment_name,
                 read_coding_worker_segmented_history,
                 seal_coding_worker_active_segment,
+            )
+            from loushang.harness.worker.history._deletion import (
+                CodingWorkerV2DeletionLedger,
             )
             from loushang.harness.worker.history._prepared import (
                 CodingWorkerPreparedProductCutoverV2,

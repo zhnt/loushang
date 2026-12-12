@@ -25,7 +25,7 @@ NAMES = {
     'loushang.coding.tool_pack': 'loushang.coding.resources.tool_pack',
 }
 
-# Published component paths remain aliases; nominal IDs stay at original roots.
+# Preserve the original root names used by serialized Package records.
 _PACKAGE_ALIASES = {
     'product_worker_no_effect_archive_v2': 'loushang.harness.worker.history._preparation',
     'product_worker_history_stream_snapshot': 'loushang.harness.package_product._posix_worker_snapshots',
@@ -75,9 +75,8 @@ _PACKAGE_ALIASES = {
 
 ALIASES = {
     **{
-        f"loushang.coding.package{separator}{name}": target
+        f"loushang.coding.package_{name}": target
         for name, target in _PACKAGE_ALIASES.items()
-        for separator in (".", "_")
     },
     "loushang.coding.resume_model_outcome": "loushang.harness.session._coding_resume_model_outcome",
     "loushang.coding.resume_activation_attempt": "loushang.harness.transcript._coding_resume_attempt",

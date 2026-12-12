@@ -24,77 +24,16 @@ from struct import pack_into
 from time import monotonic
 from unittest.mock import patch
 
-import loushang.coding.package.legacy_windows_receipt as windows_receipt_module
-import loushang.coding.package.product_backup_types as backup_types_module
 import pytest
-from loushang.coding.package.cutover_backup import inspect_coding_package_cutover_backup
-from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-from loushang.coding.package.installation_private_data import (
-    coding_arch_installation_private_data_root,
-    inspect_coding_windows_arch_installation_root,
-    prepare_coding_product_arch_private_data_root,
-)
-from loushang.coding.package.legacy_windows_receipt import (
-    CodingWindowsPrivateReceiptError,
-    write_windows_private_receipt,
-)
-from loushang.coding.package.private_data_backup_expiry_records import (
-    CodingArchPrivateDataBackupExpiryConfirmationV1,
-)
-from loushang.coding.package.private_data_backup_records import backup_id, backup_parent
-from loushang.coding.package.private_data_windows_confirmation import (
-    CodingWindowsArchPrivateDataConfirmationOwner,
-)
-from loushang.coding.package.private_data_windows_deletion_journal import (
-    CodingWindowsArchPrivateDataDeletionJournal,
-    windows_arch_deletion_receipt_id,
-)
-from loushang.coding.package.private_data_windows_deletion_owner import (
-    CodingWindowsArchPrivateDataDeletionOwner,
-)
-from loushang.coding.package.private_data_windows_preview import (
-    _ARCH_TARGET_ACCESS,
-)
-from loushang.coding.package.private_data_windows_restore_preview import (
-    CodingWindowsArchPrivateDataRestorePreview,
-)
-from loushang.coding.package.product_worker_native_approval import (
-    CodingWorkerNativeApprovalError,
-    CodingWorkerNativeReleaseApprovalV1,
-)
-from loushang.coding.package.product_worker_windows_activation_state_journal import (
-    CodingWindowsWorkerActivationStateJournal,
-)
-from loushang.coding.package.product_worker_windows_backend_release import (
-    review_coding_windows_worker_backend_release,
-)
-from loushang.coding.package.product_worker_windows_installed_backend import (
-    CodingWindowsWorkerInstalledBackendError,
-    CodingWindowsWorkerInstalledBackendReader,
-    install_coding_windows_worker_backend_release,
-    read_coding_windows_worker_installed_backend_release,
-)
-from loushang.coding.package.product_worker_windows_launch_intent import (
-    _INTENT_RECORDS,
-    CodingWindowsWorkerLaunchIntentError,
-    CodingWindowsWorkerLaunchIntentV1,
-)
-from loushang.coding.package.product_worker_windows_native_approval_journal import (
-    CodingWindowsWorkerNativeApprovalJournal,
-)
-from loushang.coding.package.product_worker_windows_native_approval_owner import (
-    CodingWindowsWorkerNativeApprovalOwner,
-)
-from loushang.coding.package.product_worker_windows_supervisor_journal import (
-    open_coding_windows_product_worker_supervisor_journal,
-)
 
+import loushang.harness.package_product._coding_backup_topology as backup_types_module
 import loushang.harness.package_product._coding_windows_private_archive as windows_backup_module
 import loushang.harness.plugin_management._installation_root_windows as windows_root_lineage
 import loushang.harness.plugin_management._private_data_backup_windows as windows_archive_action
 import loushang.harness.plugin_management._private_data_expiry_windows as windows_expiry_action
 import loushang.harness.resources.packages._private_tree_windows as windows_deletion_module
 import loushang.harness.resources.packages._private_tree_windows as windows_restore_tree_module
+import loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt as windows_receipt_module
 import loushang.harness.worker.payload._windows_stage_io as windows_payload_io
 from loushang.agent import synthetic_model_transport
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
@@ -143,6 +82,9 @@ from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOO
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_cutover_backup import (
+    inspect_coding_package_cutover_backup,
+)
 from loushang.harness.package_product._coding_legacy_builtin_acceptance import (
     CodingLegacyBuiltinOnlyAcceptanceError,
     accept_coding_first_b_builtin_only,
@@ -162,7 +104,20 @@ from loushang.harness.package_product._coding_legacy_snapshot_member import (
     read_coding_first_b_snapshot_member,
 )
 from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_package_epoch_layout,
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_private_backup_records import (
+    backup_id,
+    backup_parent,
+)
+from loushang.harness.package_product._coding_private_installation import (
+    coding_arch_installation_private_data_root,
+    inspect_coding_windows_arch_installation_root,
+    prepare_coding_product_arch_private_data_root,
+)
+from loushang.harness.package_product._coding_private_retention import (
+    CodingArchPrivateDataBackupExpiryConfirmationV1,
 )
 from loushang.harness.package_product._coding_wheel_sources import (
     CodingExternalWorkerWheelError,
@@ -171,8 +126,30 @@ from loushang.harness.package_product._coding_wheel_sources import (
 from loushang.harness.package_product._coding_windows_private_archive import (
     CodingWindowsArchPrivateDataBackupOwner,
 )
+from loushang.harness.package_product._coding_windows_private_confirmation import (
+    CodingWindowsArchPrivateDataConfirmationOwner,
+)
+from loushang.harness.package_product._coding_windows_private_deletion import (
+    CodingWindowsArchPrivateDataDeletionOwner,
+)
+from loushang.harness.package_product._coding_windows_private_deletion_journal import (
+    CodingWindowsArchPrivateDataDeletionJournal,
+    windows_arch_deletion_receipt_id,
+)
+from loushang.harness.package_product._coding_windows_private_restore_preview import (
+    CodingWindowsArchPrivateDataRestorePreview,
+)
+from loushang.harness.package_product._coding_windows_private_target import (
+    _ARCH_TARGET_ACCESS,
+)
 from loushang.harness.package_product._coding_windows_worker_activation_state_journal import (
+    CodingWindowsWorkerActivationStateJournal,
     open_coding_windows_product_worker_activation_state_store,
+)
+from loushang.harness.package_product._coding_windows_worker_launch_intent import (
+    _INTENT_RECORDS,
+    CodingWindowsWorkerLaunchIntentError,
+    CodingWindowsWorkerLaunchIntentV1,
 )
 from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
     CodingWindowsWorkerRecoveryAdmissionError,
@@ -197,6 +174,28 @@ from loushang.harness.package_product._coding_windows_worker_retirement import (
     review_coding_windows_product_worker_crash_lease_repair,
     review_coding_windows_product_worker_partial_stage,
     settle_coding_windows_product_worker_crash_native,
+)
+from loushang.harness.package_product._coding_windows_worker_supervisor_journal import (
+    open_coding_windows_product_worker_supervisor_journal,
+)
+from loushang.harness.package_product._coding_worker_native_approval import (
+    CodingWorkerNativeApprovalError,
+    CodingWorkerNativeReleaseApprovalV1,
+)
+from loushang.harness.package_product._coding_worker_windows_backend_release import (
+    review_coding_windows_worker_backend_release,
+)
+from loushang.harness.package_product._coding_worker_windows_installed_backend import (
+    CodingWindowsWorkerInstalledBackendError,
+    CodingWindowsWorkerInstalledBackendReader,
+    install_coding_windows_worker_backend_release,
+    read_coding_windows_worker_installed_backend_release,
+)
+from loushang.harness.package_product._coding_worker_windows_native_approval_journal import (
+    CodingWindowsWorkerNativeApprovalJournal,
+)
+from loushang.harness.package_product._coding_worker_windows_native_approval_owner import (
+    CodingWindowsWorkerNativeApprovalOwner,
 )
 from loushang.harness.package_product._worker_payload_records import (
     CodingWindowsWorkerPayloadMaterializationError,
@@ -249,6 +248,10 @@ from loushang.harness.plugin_management.records import (
 from loushang.harness.plugin_management.service import PluginManagementService
 from loushang.harness.resources.packages._private_receipts_windows import (
     WindowsPrivateReceiptIO,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
+    CodingWindowsPrivateReceiptError,
+    write_windows_private_receipt,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
     PackageEpochFenceJournal,
@@ -2098,7 +2101,7 @@ import sys
 from pathlib import Path
 
 from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
-from loushang.coding.package.installation_private_data import prepare_coding_product_arch_private_data_root
+from loushang.harness.package_product._coding_private_installation import prepare_coding_product_arch_private_data_root
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.package_product.product_runtime import PackageProductRuntimeRequestV1
@@ -6490,7 +6493,7 @@ preimport_worker_files = sorted(
 )
 from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
-from loushang.coding.package.product_worker_windows_native_approval_owner import CodingWindowsWorkerNativeApprovalOwner
+from loushang.harness.package_product._coding_worker_windows_native_approval_owner import CodingWindowsWorkerNativeApprovalOwner
 from loushang.harness.package_product._worker_product_authority import CodingWindowsWorkerProductOptInOwner
 from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsWorkerCrashCleanupReviewError, review_coding_windows_product_worker_crash_cleanup
 from loushang.harness.package_product._coding_windows_worker_retirement import _HISTORY_INVENTORY
@@ -6878,7 +6881,7 @@ from loushang.coding.package.product_worker_session_composition import (
 from loushang.harness.package_product._coding_windows_worker_retirement import inspect_coding_windows_product_worker_offline_recovery
 from loushang.harness.package_product._coding_windows_worker_retirement import _STAGE_REVIEWS
 from loushang.harness.package_product._coding_windows_worker_retirement import retire_coding_windows_product_worker_complete_stage
-from loushang.coding.package.product_worker_windows_supervisor_journal import open_coding_windows_product_worker_supervisor_journal
+from loushang.harness.package_product._coding_windows_worker_supervisor_journal import open_coding_windows_product_worker_supervisor_journal
 from loushang.harness.package_product.product_runtime import PackageProductRuntimeRequestV1
 from loushang.harness.worker import WorkerSupervisor
 from loushang.harness.worker._native_profile_bridge import _bind_windows_lpac_contained_product_worker_profile

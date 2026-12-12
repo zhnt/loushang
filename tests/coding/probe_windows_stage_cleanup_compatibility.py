@@ -77,7 +77,7 @@ def observed(case):
         "loushang.harness.worker.payload._windows_stage_retirement"
     )
     intents = importlib.import_module(
-        'loushang.coding.package.product_worker_windows_launch_intent'
+        'loushang.harness.package_product._coding_windows_worker_launch_intent'
     )
     with patch.object(shared, "HERE", HERE / "adjacent-inputs"):
         root, stage, _entrypoint = shared.seeded(case)

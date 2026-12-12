@@ -6,11 +6,6 @@ import stat
 from pathlib import Path
 
 import pytest
-from loushang.coding.package.installation_private_data import (
-    coding_arch_installation_private_data_root,
-    coding_arch_session_private_data_root,
-    prepare_coding_product_arch_private_data_root,
-)
 
 from loushang.ai.model import Capabilities, Model
 from loushang.ai.types import TextPart, UserMessage
@@ -24,6 +19,11 @@ from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import ControlConfig, SettingsManager
 from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_private_installation import (
+    coding_arch_installation_private_data_root,
+    coding_arch_session_private_data_root,
+    prepare_coding_product_arch_private_data_root,
 )
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,

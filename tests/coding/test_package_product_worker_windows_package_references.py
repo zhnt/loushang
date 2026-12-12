@@ -7,10 +7,10 @@ from hashlib import sha256
 from pathlib import Path
 
 import pytest
-from loushang.coding.package.product_backup_types import (
+
+from loushang.harness.package_product._coding_backup_topology import (
     CodingWorkerBackupReferenceObservationV1,
 )
-
 from loushang.harness.package_product._coding_windows_worker_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
 )

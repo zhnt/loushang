@@ -23,7 +23,6 @@ from types import SimpleNamespace
 from typing import Literal, cast
 
 import pytest
-from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
 from loushang.coding.plugin_management_command_sdk import (
     CodingPluginManagementCommandClientV1,
     CodingPluginManagementCommandSdkError,
@@ -78,6 +77,7 @@ from loushang.harness.host.rpc.commands.package_repair import (
 from loushang.harness.journal import journal_file_lock
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
+    resolve_coding_package_epoch_layout,
     resolve_coding_plugin_lifecycle_state_layout,
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )

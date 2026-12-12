@@ -9,17 +9,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from loushang.coding.package.product_worker_history_deletion_v2 import (
-    CodingWorkerV2DeletionLedger,
-)
-from loushang.coding.package.product_worker_history_read_v2 import (
-    CodingWorkerV2ReadError,
-    read_coding_worker_v2_retained_history,
-)
-from loushang.coding.package.product_worker_history_stream_snapshot import (
-    CODING_WORKER_HISTORY_STREAM_STEMS,
-    capture_coding_worker_history_streams_under_gc_guard,
-)
 
 from loushang.harness.journal._rooted_io import RootedFile
 from loushang.harness.package_product._linux_worker_history import (
@@ -28,9 +17,20 @@ from loushang.harness.package_product._linux_worker_history import (
     _history_proof_bindings,
     require_committed_v2_history,
 )
+from loushang.harness.package_product._posix_worker_snapshots import (
+    CODING_WORKER_HISTORY_STREAM_STEMS,
+    capture_coding_worker_history_streams_under_gc_guard,
+)
 from loushang.harness.worker._segmented_history import (
     _head_name,
     _segment_name,
+)
+from loushang.harness.worker.history._deletion import (
+    CodingWorkerV2DeletionLedger,
+)
+from loushang.harness.worker.history._read_v2 import (
+    CodingWorkerV2ReadError,
+    read_coding_worker_v2_retained_history,
 )
 from loushang.harness.worker.history._v2_names import DELETION_LEDGER_NAME
 from tests.coding.test_package_product_worker_history_commit_v2 import (
