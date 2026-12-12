@@ -26,6 +26,25 @@ Hosted 与崩溃恢复的 7 项在本地按 `--skip-host-runtime` 跳过。
 本项 Coding 与全仓生产 Python 各减 14 行，Harness 与兼容适配零增量。
 累计候选 Coding 归属 12,442 行，较主线减 24 行。全仓生产 Python 净减 14 行。
 
+对当前候选重新运行 `scripts/arch/analyze_import_graph.py`，使用子系统粒度，
+纳入延迟和类型导入。各方向的同一邻居只计一次。Package 的五个 Coding 出边
+是 `_plugins`、composition、control、resources、session。它们传递内置
+工件、组成选择、设置、目录投影和 Session 类型。现有 Harness owner 已接管
+查询与普通启动，这些入边和出边不能直接换算为可退执行体规模。
+
+| 组件 | 物理行 | Coding 内入度 | Coding 内出度 |
+| --- | ---: | ---: | ---: |
+| composition | 2,251 | 11 | 12 |
+| hosted | 1,407 | 1 | 9 |
+| adapters | 1,323 | 3 | 4 |
+| cli | 1,238 | 2 | 16 |
+| package | 579 | 10 | 5 |
+
+现有 Startup Custody 同时支撑普通 Session 的构造、资源准备和清理。后续可从
+CLI、直接 SDK 和 Hosted 三条入口查同一阶段反复绑定的输入，优先合并同一
+操作的两处组装。保留公开签名、精确恢复类型及产品准入，不为压行数将它们
+移入共享组件。Hosted 的目录和会话交付沿原 AppHost owner 核对。
+
 
 主线 `1dc813912` 已合并 #983。按 Git 树复核，Coding 源目录 11,842 行，
 目录外沿用 775 行的归属口径，合计 12,617 行，距目标 2,617 行。
