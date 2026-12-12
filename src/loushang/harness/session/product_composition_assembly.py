@@ -3862,6 +3862,7 @@ class CapabilityWorkspacePlanPolicy(
         resource_policy: ProductDataResourcePolicy[Any],
         missing_trust: str,
         approval_request: _StoreApprovalRequest[_WorkspaceRequestT],
+        policy_revision: str | None = None,
     ) -> tuple[_FencedBaseT | None, _PreparationT]:
         """Keep selected revisions in custody until the complete preparation can be delivered."""
         from loushang.harness.package_product._selected_plugin_revisions import (
@@ -3876,7 +3877,8 @@ class CapabilityWorkspacePlanPolicy(
             capability = " Capability" if base_compilation is None else ""
             raise ValueError(f"{label}{capability} Session id is invalid")
         ordered_ids = self._configured_capability_ids(configurations, published=False)
-        policy_revision = self.default_policy_revision
+        if policy_revision is None:
+            policy_revision = self.default_policy_revision
         if base_compilation is None and (
             not isinstance(policy_revision, str) or not policy_revision
         ):

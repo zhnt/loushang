@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from loushang.coding.hosted.continuity import CodingHostedContinuityAttemptV1
 
 _LAUNCH_OWNER = "loushang.apphost.integrations._coding_stdio_launch"
-_LAUNCH_EXPORTS = {
+_LAUNCH_EXPORTS: dict[str, str | tuple[str, str]] = {
     "CodingHostedLaunchV1": _LAUNCH_OWNER,
     "_parse_options": (_LAUNCH_OWNER, "parse_coding_stdio_options"),
     "parse_launch": (_LAUNCH_OWNER, "parse_coding_stdio_launch"),

@@ -43,7 +43,6 @@ HARNESSTUI_TEST_SUPPORT := \
 	tests/coding/tui_support
 CODING_TUI_PRODUCT_SOURCES := \
 	src/loushang/coding/interaction/model_selection.py \
-	src/loushang/coding/cli/prompt.py \
 	src/loushang/coding/diagnostics/debug_status.py \
 	src/loushang/harness/events/recording_policy.py \
 	src/loushang/coding/interaction/settings_profile.py \
