@@ -2,8 +2,11 @@
 
 ## 主线剩余执行链与目录外计量复核
 
-主线 `212102d28` 的 Coding 目录为 11,561 行 Python。按交付账沿用目录外
-772 行，Coding 归属为 12,333 行，距离 10,000 行还有 2,333 行。
+主线 `508bee95c` 的 Coding 目录为 11,540 行 Python。目录外历史交付账为
+772 行。扣除已经复核的 39 行共享 Channel 和 Work 结构以及 26 行
+Session Runtime 共享交接净额、13 行 AppHost 启动结构、17 行 Worker
+共享构造及 4 行 Package 修复客户端共同构造后，保守的 Coding 归属计量为
+12,213 行，距 10,000 行还差 2,213 行。
 固定基线 `5d88cb405` 的对应计量为目录内 58,232 行、归属 59,467 行。
 
 ### Hosted Goal、固定 Method 和普通会话
@@ -19,6 +22,44 @@
 发布路径，已回退。当前也没有证据支持把 Hosted 与 adapters 的目录总量
 计作可迁出规模。以原测试分别核对应用创建、作用域拒绝、取消、关闭失败重试
 及重开后的日志读取，生产链证据按具体行为登记。
+
+### 当前目录内的可迁移规模
+
+以 `a4529685f` 的 11,561 行为快照。对 Git 中的 Python 源文件按
+AST 统计函数和方法的语句行，同一文件内按物理行去重，排除纯字符串表达式。
+签名计从函数定义到首条语句之前，扣除已计入语句的行。此统计用于寻找操作体。
+类和模块级声明仍计入物理总量，也需要按实际职责核对。
+
+| 组件 | 物理行 | 函数体语句 | 函数签名 |
+| --- | ---: | ---: | ---: |
+| composition | 2,203 | 158 | 188 |
+| hosted | 1,400 | 140 | 73 |
+| adapters | 1,302 | 168 | 52 |
+| cli | 1,231 | 243 | 93 |
+| ui | 704 | 163 | 81 |
+| session | 606 | 117 | 64 |
+| package | 579 | 29 | 10 |
+| 其余目录及根组件 | 3,536 | 344 | 197 |
+| 合计 | 11,561 | 1,362 | 758 |
+
+最大的函数体是 `coding.cli.application.run_cli`，有 86 行语句。它组装
+CLI 入口和运行器，实际 preflight、路由、运行和 IO 生命周期由
+`harness.cli.agent_host.run_agent_cli_entry` 与现有 Application 执行。
+需要和 CLI 选用、Plugin 预览及 Session 启动一起验证同一个
+composition 决定，避免为装配声明再加一层通用接口。
+
+普通 Hosted 候选的可写 Session 由 AppHost 的
+`HostedCandidateConstruction` 执行，Coding 工厂将已准入的输入交给普通
+`create_agent_session`。首次 Resume 则由 AppHost 的
+`_HostedDeferredSession.activate` 与 Harness 的
+`_ApplicationAgentRuntime` 各持有自己的宿主状态，两者使用同一个
+`ResumeContinuationBinding` 准备并发布。产品层提供不同的入口绑定，
+同一 Writer、Plugin effect 和首输入写入机制已有共享所有者。
+
+函数体 1,362 行包含产品提示词、准入、CLI 装配和 UI 呈现。即使把它们
+全部视为候选，仍覆盖不了当前 2,294 行差额。后续验收需要一并核对模块级
+声明、公开签名和目录外产品成本，列明可退役的绑定及其消费者证据。
+上表不计作迁移减量，也不作为产品保留成本的下限。
 
 ### 目录外 772 行的历史账
 
@@ -36,7 +77,13 @@
 | `7bd597c84`、`f2b40c0c1` | 54 | AppHost Continuity 启动、HarnessWork Session Work、Channel 运行 |
 | `e566663d8` | 40 | Harness Session Runtime 的 Resume 首输入交接 |
 | `1253b55ae`、`8c5e51363` | −3 | Plugin 中 Coding Wheel 作者入口的重复路径和分派退出 |
-| 合计 | **772** | 当前口径尚未扣减 |
+| 历史交付账合计 | **772** | 保留历次交付记录 |
+| 现行归属调整 | **−39** | `f2b40c0c1` 的 Channel 21 行与 HarnessWork 18 行均是共用入口结构 |
+| Resume 归属调整 | **−26** | `e566663d8` 的 40 行净额中，保留 14 行明确引用 Coding 格式的接收端成本 |
+| Hosted 启动归属调整 | **−13** | 保守保留 Linux 原生 Writer 条件及其导入 |
+| Worker 归属调整 | **−17** | 原 Transcript 类型绑定 8 行、原 Session 查询工具的通用构造净增 9 行。 |
+| Package 修复归属调整 | **−4** | 原共享修复客户端净增 4 行，原 Coding 记录身份与产品绑定另计。 |
+| 现行目录外保守计量 | **673** | 其余混合来源保留原借记，待核对剩余产品成本 |
 
 ### Plugin 作者入口的期初余额
 
@@ -135,9 +182,22 @@ Quality 的相同路径。执行前须取得本批授权，验收后删除专用
 实际运行由 [Channel](../../../../src/loushang/channel/adapters/harnesswork.py)
 和 [HarnessWork](../../../../src/loushang/harnesswork/integrations/agent_session.py)
 执行。后两项的 39 行是产品中立的共享调用结构。Hosted 的 15 行历史净额
-同时含通用启动接缝和原生平台条件，仍需按实际当前语句拆账。本次保留原
-772 行交付口径，物理源码零变化。最终归属复核时应避免把这 39 行同时计作
-共享机制和 Coding 产品成本。
+同时含通用启动接缝和原生平台条件，仍需按实际当前语句拆账。
+在 `ee887476d` 复核 `f2b40c0c1` 的两个新增行段和现行入口。
+两个公开入口和 Coding 固定 Profile 绑定直接调用同一共享操作，
+增量行段只接收调用方提供的 Profile 和操作端口。Coding 的产品输入仍由
+`coding/adapters/harnesswork.py` 提供，目录内继续全额计入。
+因此从当前目录外归属扣除 39 行，保留原 772 行历史账作为对照。
+这一调整只消除重复归属，物理源码零变化。
+
+在 `704887e13` 复核 Hosted 部分。原接收端的 36 条新增行中，34 条声明
+AppHost 启动的类型、目录工厂和请求入参，并最终进入同一个
+`_InstalledContinuityLaunch.from_foreground`。原接收端删除的 21 行全数
+抵扣这 34 行，得到 13 行共享净额。新增的 Linux Writer 条件及
+`sys` 导入共 2 行仍保守计入产品归属。当前 Coding 提供具体目录、产品
+Profile 和 Attempt 构造器，目录内继续全额计入。现行普通目录工厂来自
+已有 foreground 配置，托管路由调用现有 `prepare_launch_catalog`。
+本次核销只调整归属，保留原 15 行历史净额供对照。
 
 ### Worker 收据、查询准入和工具的 69 行
 
@@ -157,7 +217,19 @@ Quality 的相同路径。执行前须取得本批授权，验收后删除专用
 读取 [Package 收据和授权](../../../../src/loushang/harness/package_product/_worker_product_authority.py)，
 随后由 [Session 查询工具](../../../../src/loushang/harness/session/agent_product.py)
 在已绑定的会话上执行。该链仍需保留现有的查询权限、准确的产品错误以及 Native
-恢复验收。历史 69 行混有共享机制和产品配置，暂沿用原交付总账。
+恢复验收。以 `a6edf959c` 核对原交付的两个完整构造改动和现行调用：
+
+- `30d017b41` 新增的 8 行全部在 `bind_worker_transcript_discovery`，
+  只把传入的 Transcript 类型交给同一个发现类。现行 POSIX 与 Windows 收据
+  路线均经 `WorkerReceiptPreparation.bind` 使用该构造器。
+  Coding 传入具体 `SessionManager` 的绑定仍按目录内源码计入，原有发现类的
+  Coding 错误映射也未从历史借记中扣除。
+- `fc741f754` 在原 `WorkerSymbolQueryToolExecution` 内把类级绑定改为
+  构造输入，净增 9 行。Session 由同一工具接管会话绑定和查询执行。
+  工具名称、描述和查询 Profile 仍由 Coding 提供，继续按目录内源码计入。
+
+扣除上述 17 行共享接收成本后，Worker 这组仍保守计入 52 行。准入与查询
+授权构造中的混合成本继续保留。Git 生产源码和系统物理行数无变化。
 
 ### Resume 首输入交接的 40 行
 
@@ -172,9 +244,13 @@ Quality 的相同路径。执行前须取得本批授权，验收后删除专用
 | 首输入的持久事实与 Hosted 调用 | [Resume Continuation](../../../../src/loushang/harness/session/_resume_continuation.py) 协调 Writer、持久输入、候选恢复与结清。Hosted 从 [产品绑定](../../../../src/loushang/coding/hosted/resume.py) 取得同一 Continuation，由 AppHost 落到自己的交付槽。 |
 | 产品输入 | [Coding Runtime](../../../../src/loushang/coding/runtime/agent_session_runtime.py) 提供延迟加载、原交付结果类型和清理错误；[Coding Continuation 配置](../../../../src/loushang/coding/resume/continuation.py) 绑定实际 Writer、计划、批准及产品选用。 |
 
-原记账包含共享的候选保留和清理交接、通用参数及部分 Coding 持久记录类型
-和兼容接缝。本次固定现有交付口径，生产源码零变化。最终逐行归属应保留
-真实产品合同并追踪已被后续改动替换的适配成本。
+在 `7ea5cdcdb` 复核原始差异及现行调用。按原借记基准，65 行接收端新增
+行中，明确引用 Coding 格式的有 14 行。两个具体记录类型的导入占 6 行，
+入口的 attempt、admission、epoch settlement 与 input lookup 注解占 7 行，
+内部 admission 回调注解占 1 行。这 14 行继续归 Coding，仍由现有 Runtime
+按原类型验收与交付。其余 51 行是通用参数、候选交接、清理和发布。
+原接收端删除的 25 行全数抵扣这 51 行，得到可确认的通用净额 26 行。
+这项调整只修正当前归属账，保留原 40 行借记作为历史对照，生产源码零变化。
 
 ### Plugin 命令、Package 接纳与私有数据的 156 行
 
@@ -202,7 +278,15 @@ Quality 的相同路径。执行前须取得本批授权，验收后删除专用
 
 历史合计 156 行混有产品绑定、共享机制和已改写的语句。重算归属时，
 按上述入口区分执行和产品契约，并与当前 POSIX、Windows 路线验收对应。
-本次只登记归属证据，仍沿用原交付账，生产源码无变化。
+按原变更细分 `6d871cf31` 的 32 行净额。原
+[共享修复客户端](../../../../src/loushang/harness/package_product/_application_runtime.py)
+把原子类接入点改为显式传入布局、版本读取及打开函数，新增 14 行、删去 10 行，
+共享净额为 4 行。该客户端仍负责先固定工作区、打开后复核、执行修复及关闭原应用，
+CLI、RPC 和 TUI 经同一入口调用。另有 7 行删除来自该文件的旧记录身份设置及
+专用导入，留在产品兼容账抵扣。Coding 侧修复类型、源读取上限和已安装
+[Package 绑定](../../../../src/loushang/harness/package_product/_coding_product_state.py)
+继续按产品归属计量。于是该历史项的保守归属为 35 − 7 = 28 行，
+本组合计为 152 行。其他混合历史项沿用原借记，生产源码无变化。
 
 ## 当前候选的总量与后续选择
 
