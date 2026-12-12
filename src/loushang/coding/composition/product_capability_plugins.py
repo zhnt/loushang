@@ -17,7 +17,6 @@ from loushang.coding.composition.capability_plugins import (
 )
 from loushang.coding.composition.capability_specs import (
     CODING_CAPABILITY_PLUGIN_SPEC_BY_ID,
-    ordered_coding_capability_plugin_specs,
 )
 from loushang.coding.composition.dependency_grants import (
     coding_plugin_distribution_evidence_resolver,
@@ -61,7 +60,7 @@ def _revision_policy() -> ProductSelectedRevisionPolicy:
 _SELECTED_REVISIONS = ProductSelectedRevisions(
     product_label="Coding",
     base_plugin_id="coding.base",
-    order_capabilities=ordered_coding_capability_plugin_specs,
+    order_capabilities=_CAPABILITY_WORKSPACE.select_specs,
     read_policy=_revision_policy,
 )
 

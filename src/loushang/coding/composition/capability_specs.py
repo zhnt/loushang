@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeAlias
@@ -88,20 +88,6 @@ CODING_CAPABILITY_PLUGIN_SPEC_BY_ID: dict[str, CodingCapabilityPluginSpec] = {
 CODING_CAPABILITY_PLUGIN_IDS: frozenset[str] = frozenset(CODING_CAPABILITY_PLUGIN_SPEC_BY_ID)
 
 
-def ordered_coding_capability_plugin_specs(
-    plugin_ids: Iterable[str],
-) -> tuple[CodingCapabilityPluginSpec, ...]:
-    selected = frozenset(plugin_ids)
-    unknown = selected - CODING_CAPABILITY_PLUGIN_IDS
-    if unknown:
-        raise ValueError(
-            "Unknown Coding Capability Plugin ids: " + ", ".join(sorted(unknown))
-        )
-    return tuple(
-        spec for spec in CODING_CAPABILITY_PLUGIN_SPECS if spec.plugin_id in selected
-    )
-
-
 __all__ = [
     "CODING_CAPABILITY_PLUGIN_IDS",
     "CODING_CAPABILITY_PLUGIN_SPECS",
@@ -109,5 +95,4 @@ __all__ = [
     "CodingCapabilityPluginConfig",
     "CodingCapabilityPluginSpec",
     "CodingCapabilityToolOwner",
-    "ordered_coding_capability_plugin_specs",
 ]
