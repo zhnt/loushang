@@ -406,3 +406,11 @@ def _sha256_id(value: str, *, name: str) -> str:
     if not isinstance(value, str) or re.fullmatch(r"[0-9a-f]{64}", value) is None:
         raise ValueError(f"Package GC {name} must be a lowercase SHA-256 id")
     return value
+
+
+CODING_PACKAGE_GC_OPERATOR = PackageGcOperator(
+    repair_actor="coding:package-gc-cli",
+    repair_policy="coding:package-gc-repair-v1",
+    operation_domain=b"loushang.coding-package-root-gc/v1",
+    operation_prefix="coding-package-gc",
+)

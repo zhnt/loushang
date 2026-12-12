@@ -195,6 +195,17 @@ def bind_coding_package_cutover_operations(
     )
 
 
+def bind_coding_package_cutover_loader(
+    read_bootstrap: Callable[[], FreshProductBootstrap[
+        CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _CutoverSessionT,
+    ]],
+) -> Callable[[], PackageCutoverOperations[
+    CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _CutoverSessionT,
+]]:
+    """Keep the installed Package bootstrap lazy for inert operator routes."""
+    return lambda: bind_coding_package_cutover_operations(bootstrap=read_bootstrap())
+
+
 _CUTOVER_REVIEW_HELP = {
     "disabled": (
         "read the first-B snapshot's scoped disabled-only migration review",
