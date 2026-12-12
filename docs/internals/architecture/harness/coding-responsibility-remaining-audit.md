@@ -108,6 +108,22 @@ AppHost 增 15 行，兼容零增量，全仓生产 Python 净增 12 行。
 兼容路由和全仓生产 Python 均减 4 行，Harness 零增量。候选归属 12,405 行，
 距 10,000 行目标还差 2,405 行。
 
+`5b93186aa` 退役 `hosted.product` 和 `hosted.composition` 两条重复导入。生产
+已直连 AppHost 的原 Product 与 Composition owner，三个仓内探针也改用该入口。
+独立进程确认两个源码别名已退出，原 `apphost_product`、`apphost_composition`
+解析到同一个 owner，13 个类型通过所有当前 pickle 协议的往返检查。失败后重试、
+取消、跨 Profile 复用和不可控制的绑定投影同组前后各 8 项通过。本项 Coding
+兼容路由与全仓生产 Python 各减 2 行，接收方零增量。候选归属 12,403 行，
+较 `8cbe0549d` 减少 63 行，距 10,000 行还差 2,403 行。按生产 Python 目录
+计，候选较主线 Harness 增 30 行，AppHost 增 5 行，全仓净减 28 行。
+
+复核 Plugin CLI 发现、当前预览、解释与 Desired 修复。现有 `run_standalone_plugin_management`
+已负责工作区校验、操作排他、错误映射和保护下发布，`discover_local_plugins`
+负责合并目录证据，`WorkspacePluginManagementCli.repair_desired` 复用原恢复 owner。
+原 CLI 上 19 项发现、预览与拒绝以及 1 项中断后重试和已结清重放通过。将余下
+策略参数转接给共享 binder 的试改未消除重复执行，已撤回。Coding 继续声明数据
+类型、目录与组成策略。此链路的验证不计入新迁移减量。
+
 Capability Plugin 装配对照的测试进程已正常结束。基线 36 项通过，候选
 37 项通过，额外一项是原 PLC7 统一组合器检查。
 
