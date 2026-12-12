@@ -70,6 +70,26 @@
 Harness 的 Plugin Authoring。现存源码中的默认路径、预算、产品身份、
 提示内容和公开入口继续按 Coding 归属核对。这次定位历史余额不产生迁移减量。
 
+### Hosted 启动和 Channel / Work 的 54 行
+
+在 `c17e762ce` 对照原提交差异、现行源码和实际调用者。历史记账使用
+接收端净增，现存行数使用 Git blame 追踪原提交的行。两列回答的问题不同。
+
+| 历史来源 | 记入行数 | 现存原提交行 | 当前职责 |
+| --- | ---: | ---: | --- |
+| `7bd597c84` AppHost 启动 | 15 | 34 | `_InstalledContinuityLaunch` 负责普通与托管目录选择、会话发现、租约请求构造。原生 Writer 仍只在 Linux 启用。Coding 在 `hosted/bootstrap.py` 提供具体目录类型、Profile、请求和 Attempt 构造器。后续 `46dedc87b` 让普通目录直接来自前台配置，删除重复配置端口。 |
+| `f2b40c0c1` HarnessWork | 18 | 18 | `create_agent_session_work_runtime` 与 Coding 固定 Profile 的绑定汇入同一个 Work 构造操作，复用现有后端时校验配置，创建时绑定事件投影。公开关键字入口与固定 Profile 的产品绑定都有调用者。 |
+| `f2b40c0c1` Channel | 21 | 21 | 公开 Channel 入口与 Coding 的固定 Profile 绑定汇入同一个活动会话操作。Channel 选择活动 Session、复用或打开 Work、运行事件协议并在结束时关闭端口。 |
+
+从 `coding/cli/application.py` 的 Channel runner 及 Prompt / Work 入口，
+可直接追到 `coding/adapters/harnesswork.py` 的两个固定 Profile 绑定。
+实际运行由 [Channel](../../../../src/loushang/channel/adapters/harnesswork.py)
+和 [HarnessWork](../../../../src/loushang/harnesswork/integrations/agent_session.py)
+执行。后两项的 39 行是产品中立的共享调用结构。Hosted 的 15 行历史净额
+同时含通用启动接缝和原生平台条件，仍需按实际当前语句拆账。本次保留原
+772 行交付口径，物理源码零变化。最终归属复核时应避免把这 39 行同时计作
+共享机制和 Coding 产品成本。
+
 ## 当前候选的总量与后续选择
 
 主线 `3f80ba762` 已合并 #987，Coding 归属 12,361 行。后续候选
