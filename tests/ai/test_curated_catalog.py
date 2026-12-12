@@ -103,7 +103,7 @@ def test_curated_catalog_tracks_current_primary_model_roster() -> None:
             "k3.1-pro-highspeed",
             "kimi-for-coding",
         },
-        ("minimax", "anthropic-messages"): {"MiniMax-M3", "MiniMax-M3.1-Flash"},
+        ("minimax", "anthropic-messages"): {"MiniMax-M3", "MiniMax-M3.1-Flash", "MiniMax-M4"},
         ("moonshot", "openai-completions"): {
             "kimi-k3.1-pro",
             "kimi-k3.1-pro-highspeed",
@@ -313,6 +313,7 @@ def test_curated_catalog_keeps_corrected_base_pricing() -> None:
             18,
             None,
         ),
+        ("minimax", "anthropic-messages", "MiniMax-M4"): ("USD", 0.8, 3.1, 0.05),
         ("minimax", "anthropic-messages", "MiniMax-M3.1-Flash"): (
             "USD",
             0.15,
