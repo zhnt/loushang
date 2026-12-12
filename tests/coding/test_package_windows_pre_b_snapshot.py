@@ -134,8 +134,8 @@ from loushang.coding.package.product_worker_query_consumer import (
     CodingWorkerQueryCapabilityConsumer,
 )
 from loushang.coding.package.product_worker_session_composition import (
-    _CODING_BASE_POLICY,
     _WORKER_RECEIPTS,
+    _WORKER_SESSION_INPUT_PREPARATION,
     CodingWindowsWorkerCleanupEvidenceAuthority,
     CodingWindowsWorkerProductReceiptOwner,
 )
@@ -340,6 +340,7 @@ _capture_worker_query = partial(
     capture_worker_symbol_consumer, consumer_type=CodingWorkerQueryCapabilityConsumer,
 )
 
+_WORKER_BASE_POLICY = _WORKER_SESSION_INPUT_PREPARATION.base_policy_type
 _WINDOWS_PREPARATION = _WORKER_RECEIPTS.windows_preparation
 
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="Windows-native contract")
@@ -5698,7 +5699,7 @@ finally:
                         CodingWorkerProviderCandidateError,
                         match="coding_worker_provider_selection_mismatch",
                     ):
-                        _CODING_BASE_POLICY._prepare_candidate(
+                        _WORKER_BASE_POLICY._prepare_candidate(
                             receipt_owner=receipt_owner,
                             receipt=receipt,
                             definition=replace(
@@ -5712,7 +5713,7 @@ finally:
                             provider=query_provider,
                         )
                     provider_candidate = (
-                        _CODING_BASE_POLICY._prepare_candidate(
+                        _WORKER_BASE_POLICY._prepare_candidate(
                             receipt_owner=receipt_owner,
                             receipt=receipt,
                             definition=replace(

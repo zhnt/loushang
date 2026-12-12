@@ -52,10 +52,6 @@ _WORKER_SESSION_INPUT_PREPARATION = WorkerSessionInputPreparation.for_coding_sym
     base_type=CodingBaseProductCompilation,
     receipt_owner_types=_WORKER_RECEIPTS.owner_types,
 )
-_CODING_BASE_POLICY = _WORKER_SESSION_INPUT_PREPARATION.base_policy_type
-_CODING_QUERY_AUTHORITY = (
-    _WORKER_SESSION_INPUT_PREPARATION.provider_type._provider_capability_authority_type
-)
 _WORKER_SESSION_COMPOSITION = _WORKER_SESSION_INPUT_PREPARATION.worker_composition
 prepare_coding_product_worker_session_inputs = _WORKER_SESSION_INPUT_PREPARATION.prepare
 
