@@ -352,6 +352,7 @@ def test_grammar_facade_caches_only_successful_owner_lookup(tmp_path, phase):
         tmp_path,
         f"""
 import loushang.coding.cli as cli
+from loushang.harness import sdk_surface
 marker = RuntimeError('owner failure')
 value = object()
 class Owner:
@@ -363,7 +364,7 @@ def fail(name):
     if {phase!r} == 'import':
         raise marker
     return Owner()
-cli._import_module = fail
+sdk_surface.import_module = fail
 try:
     cli.parse_args
 except RuntimeError as error:
@@ -371,7 +372,7 @@ except RuntimeError as error:
 else:
     raise AssertionError('owner failure was hidden')
 assert 'parse_args' not in vars(cli)
-cli._import_module = lambda name: types.SimpleNamespace(parse_args=value)
+sdk_surface.import_module = lambda name: types.SimpleNamespace(parse_args=value)
 assert cli.parse_args is value and vars(cli)['parse_args'] is value
 """,
     )

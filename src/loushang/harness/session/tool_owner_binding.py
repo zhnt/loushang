@@ -766,6 +766,16 @@ class _ReservedToolPackOwner(Generic[_ToolRuntimeT]):
     def _definitions_for_runtime(runtime: _ToolRuntimeT) -> tuple[ToolDefinition, ...]:
         raise NotImplementedError
 
+    @classmethod
+    def describe_dormant_tools(cls, runtime: _ToolRuntimeT) -> list[dict[str, object]]:
+        """Project the reserved pack using its live definition factory."""
+        return [
+            project_tool_definition(
+                definition, SourceInfo(path=f"<{cls._plugin_id}:{definition.name}>", source="plugin"),
+            )
+            for definition in cls._definitions_for_runtime(runtime)
+        ]
+
     def _definitions_from_captures(
         self,
         captures: tuple[SessionCapabilityConsumerCapture, ...],
@@ -820,18 +830,6 @@ def include_dormant_tool_infos(
     return [
         *infos,
         *(item for item in describe() if item["name"] not in known and is_allowed(str(item["name"]))),
-    ]
-
-
-def describe_dormant_plugin_tools(
-    definitions: Iterable[ToolDefinition], *, plugin_id: str,
-) -> list[dict[str, object]]:
-    """Project the Plugin's advertised tools before it owns live registration."""
-    return [
-        project_tool_definition(
-            definition, SourceInfo(path=f"<{plugin_id}:{definition.name}>", source="plugin"),
-        )
-        for definition in definitions
     ]
 
 

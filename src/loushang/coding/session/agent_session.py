@@ -41,7 +41,6 @@ from loushang.coding.lsp import (
     _SESSION_COMMAND_NAME,
     _SESSION_DISABLED_MESSAGE,
 )
-from loushang.coding.lsp._deferred_generation import dormant_lsp_tool_infos
 from loushang.coding.lsp._plugin_tool_owner import (
     CodingLspToolOwner,
     CodingLspToolRegistrationSlot,
@@ -102,6 +101,7 @@ from loushang.harness.session.tool_owner_binding import (
     SessionCapabilityToolPack,
     _SessionLanguageServerAccess,
 )
+from loushang.harness.tools.workspace.language_server import DormantLanguageServerTools
 from loushang.harness.tools.workspace.selection import (
     default_tool_names as default_tool_names,
 )
@@ -173,7 +173,9 @@ class AgentSession(
     _read_language_server_access = staticmethod(lambda capture: CodingLspSessionCapabilityConsumer(capture).access)
     _deferred_tool_names = CodingLspToolOwner._tool_names
     _deferred_tool_denied = "LSP Tool is not allowed in this Session"
-    _describe_deferred_tools = staticmethod(dormant_lsp_tool_infos)
+    _describe_deferred_tools = staticmethod(partial(
+        CodingLspToolOwner.describe_dormant_tools, DormantLanguageServerTools(),
+    ))
 
     def __init__(
         self,
