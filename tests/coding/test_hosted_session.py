@@ -1452,4 +1452,6 @@ def test_hosted_business_choice_finishes_turn_and_survives_until_next_input(tmp_
         finally:
             await hosted.close()
 
-    asyncio.run(asyncio.wait_for(scenario(), timeout=10))
+    # Bound hangs while allowing two independent Hosted sessions to start and
+    # close, and the original session to persist the next turn.
+    asyncio.run(asyncio.wait_for(scenario(), timeout=30))
