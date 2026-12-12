@@ -148,6 +148,14 @@ Plugin ID。Store 不再读取 Capability 规格对象。实际入口探针验�
 兼容层行数无变化，Harness 和生产 Python 各再减 3 行。上一选择改动的
 四文件 mypy 检查用可用缓存复测通过，固定对照树同组也通过。
 
+`72c8a1c79` 与 `95f379760` 将普通资源加载器和 Session Catalog 视图的
+系统提示词投影统一交给原 Harness Resource Profile。Coding 声明原默认提示词，
+退出中间装配回调。Harness 复用原 Prompt Assembler，按需读取当前视图的资源包，
+保留既有自定义回调优先级。固定树的提示词输出和资源读取次数对照 24 组一致，
+同组定向回归两版各 4 项通过。最终资源、生产 Session 与架构清单组合共 48 项
+通过。Coding 减 8 行，Harness 增 14 行，兼容零增量，生产 Python 净增 6 行。
+候选归属 12,372 行，距目标 2,372 行。
+
 复核 Plugin CLI 发现、当前预览、解释与 Desired 修复。现有 `run_standalone_plugin_management`
 已负责工作区校验、操作排他、错误映射和保护下发布，`discover_local_plugins`
 负责合并目录证据，`WorkspacePluginManagementCli.repair_desired` 复用原恢复 owner。
