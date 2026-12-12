@@ -25,19 +25,11 @@ from loushang.harness.cli.method_listing import (
 from loushang.harness.cli.parser import (
     package_mutation_option_requested as package_mutation_option_requested,
 )
-from loushang.harness.cli.parser import (
-    removed_root_option,
-    root_option_requested,
-)
-from loushang.harness.cli.profile import PLUGIN_MANAGEMENT_ROOT_OPTIONS
 from loushang.harness.config.agent import CapabilityMountMode as CapabilityMountMode
 from loushang.harness.extensions.types import RegisteredFlag, ResolvedFlag
 
 AgentInvocationProfile = Literal["read-only-v1"]
 ExtensionFlag: TypeAlias = RegisteredFlag | ResolvedFlag
-_REMOVED_LEGACY_RESOURCE_OPTIONS = frozenset(
-    flag for argument in REMOVED_LEGACY_RESOURCE_ARGUMENTS for flag in argument.flags
-) | {"--resource-authority-mode"}
 
 
 @dataclass(frozen=True)
@@ -48,18 +40,6 @@ class CliArgs(AgentCliOperationArgs):
 
 
 CliArgs.__annotations__ = {**AgentCliOperationArgs.__annotations__, **CliArgs.__annotations__}
-
-
-def removed_legacy_resource_option(
-    argv: list[str] | tuple[str, ...],
-) -> str | None:
-    """Return the first removed raw Resource option before ``--``."""
-
-    return removed_root_option(argv, _REMOVED_LEGACY_RESOURCE_OPTIONS, attached_short="-e")
-
-
-def plugin_management_option_requested(argv: tuple[str, ...]) -> bool:
-    return root_option_requested(argv, CODING_CLI_PROFILE, PLUGIN_MANAGEMENT_ROOT_OPTIONS)
 
 
 def parse_args(
@@ -79,11 +59,15 @@ _PARSER = AgentCliArgumentParser(
     prog="python -m loushang.coding.cli",
     private_options=CODING_PRIVATE_CLI_OPTIONS,
     inactive_options=REMOVED_LEGACY_RESOURCE_ARGUMENTS,
+    extra_inactive_flags=frozenset({"--resource-authority-mode"}),
+    inactive_attached_short="-e",
 )
 
 
 build_parser = _PARSER.build
 help_text = _PARSER.help_text
+removed_legacy_resource_option = _PARSER.removed_option
+plugin_management_option_requested = _PARSER.plugin_management_requested
 
 
 __all__ = [

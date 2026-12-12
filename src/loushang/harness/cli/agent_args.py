@@ -17,7 +17,13 @@ from loushang.harness.cli.extension_flags import (
     register_extension_flag_arguments,
 )
 from loushang.harness.cli.method_listing import MethodListingRequest
-from loushang.harness.cli.parser import build_parser, partition_argument_values
+from loushang.harness.cli.parser import (
+    build_parser,
+    partition_argument_values,
+    removed_root_option,
+    root_option_requested,
+)
+from loushang.harness.cli.profile import PLUGIN_MANAGEMENT_ROOT_OPTIONS
 from loushang.harness.config.agent import CapabilityMountMode
 from loushang.harness.environment import resolve_platform_paths
 from loushang.harness.host.prompt_input import PromptInputPlan, resolve_prompt_input
@@ -318,6 +324,17 @@ class AgentCliArgumentParser:
     prog: str
     private_options: tuple[CliArgumentSpec, ...] = ()
     inactive_options: tuple[CliArgumentSpec, ...] = ()
+    extra_inactive_flags: frozenset[str] = frozenset()
+    inactive_attached_short: str = ""
+
+    def removed_option(self, argv: Sequence[str]) -> str | None:
+        flags = frozenset(flag for spec in self.inactive_options for flag in spec.flags)
+        return removed_root_option(
+            argv, flags | self.extra_inactive_flags, attached_short=self.inactive_attached_short,
+        )
+
+    def plugin_management_requested(self, argv: Sequence[str]) -> bool:
+        return root_option_requested(argv, self.profile, PLUGIN_MANAGEMENT_ROOT_OPTIONS)
 
     def build(self) -> ArgumentParser:
         return build_parser(
