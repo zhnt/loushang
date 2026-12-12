@@ -322,7 +322,6 @@ def standard_transcript_summary_profiles(
     make_profile = partial(
         SummaryProfile, system_prompt=system_prompt,
         placeholder_markers=STANDARD_SUMMARY_PLACEHOLDER_MARKERS,
-        resource_operation_tags=STANDARD_SUMMARY_RESOURCE_OPERATION_TAGS,
     )
     return (
         make_profile(
@@ -334,6 +333,7 @@ def standard_transcript_summary_profiles(
                 "split-turn-update": SPLIT_TURN_SUMMARIZATION_PROMPT,
             },
             sections=STANDARD_COMPACTION_SUMMARY_SECTIONS,
+            resource_operation_tags=STANDARD_SUMMARY_RESOURCE_OPERATION_TAGS,
         ),
         make_profile(
             profile_id=turn_prefix_id,
@@ -344,6 +344,7 @@ def standard_transcript_summary_profiles(
             profile_id=branch_id,
             prompts={"branch": BRANCH_SUMMARY_PROMPT},
             sections=STANDARD_BRANCH_SUMMARY_SECTIONS,
+            resource_operation_tags=STANDARD_SUMMARY_RESOURCE_OPERATION_TAGS,
         ),
     )
 
