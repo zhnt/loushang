@@ -98,7 +98,7 @@ from loushang.coding.workspace.operations import CodingWorkspaceOperations
 from loushang.foundation.platform_paths import resolve_platform_home
 from loushang.harness.approval import InteractiveApprovalResolver
 from loushang.harness.approval._plugin_resume_parents import (
-    _coding_capability_plugin_state_root,
+    _coding_capability_plugin_state_root as _coding_capability_plugin_state_root,
 )
 from loushang.harness.bootstrap import (
     create_standard_resource_bootstrap_runtime as create_standard_resource_bootstrap_runtime,
@@ -559,4 +559,3 @@ select_cli_composition_plan = _PACKAGE_STARTUP.select_composition_plan
 construct_coding_agent_session = _create_agent_session
 create_agent_session_runtime_with_product_policy = _create_agent_session_runtime
 create_resume_agent_session = _create_resume_agent_session
-coding_capability_plugin_state_root = _coding_capability_plugin_state_root
