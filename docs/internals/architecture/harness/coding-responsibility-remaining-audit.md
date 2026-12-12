@@ -155,6 +155,13 @@ Plugin ID。Store 不再读取 Capability 规格对象。实际入口探针验�
 同组定向回归两版各 4 项通过。最终资源、生产 Session 与架构清单组合共 48 项
 通过。Coding 减 8 行，Harness 增 14 行，兼容零增量，生产 Python 净增 6 行。
 候选归属 12,372 行，距目标 2,372 行。
+Package 修订入口和资源提示词的最终五文件 mypy 检查通过。
+
+候选 `80b97e77e` 同步了独立的 Python 3.14 启动修复。PR #983 的
+`bcd92bfe83` 将配置工厂改为 `partial`，作为类属性经实例读取时会绑定
+额外的位置参数。CLI 和 Hosted 将工厂显式声明为静态，使用原配置类型与
+规划组件。Linux Python 3.14 在主线复现报错，修复后两处实际工厂调用均通过。
+独立修复分支的定向回归 44 项通过，归属行数无变化。
 
 复核 Plugin CLI 发现、当前预览、解释与 Desired 修复。现有 `run_standalone_plugin_management`
 已负责工作区校验、操作排他、错误映射和保护下发布，`discover_local_plugins`
