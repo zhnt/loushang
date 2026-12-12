@@ -2,9 +2,10 @@
 
 ## 主线剩余执行链与目录外计量复核
 
-主线 `ee887476d` 的 Coding 目录为 11,561 行 Python。目录外历史交付账为
-772 行。扣除已经复核的 39 行共享 Channel 和 Work 结构后，保守的 Coding
-归属计量为 12,294 行，距 10,000 行还差 2,294 行。
+主线 `7ea5cdcdb` 的 Coding 目录为 11,561 行 Python。目录外历史交付账为
+772 行。扣除已经复核的 39 行共享 Channel 和 Work 结构以及 26 行
+Session Runtime 共享交接净额后，保守的 Coding 归属计量为 12,268 行，
+距 10,000 行还差 2,268 行。
 固定基线 `5d88cb405` 的对应计量为目录内 58,232 行、归属 59,467 行。
 
 ### Hosted Goal、固定 Method 和普通会话
@@ -77,7 +78,8 @@ composition 决定，避免为装配声明再加一层通用接口。
 | `1253b55ae`、`8c5e51363` | −3 | Plugin 中 Coding Wheel 作者入口的重复路径和分派退出 |
 | 历史交付账合计 | **772** | 保留历次交付记录 |
 | 现行归属调整 | **−39** | `f2b40c0c1` 的 Channel 21 行与 HarnessWork 18 行均是共用入口结构 |
-| 现行目录外保守计量 | **733** | 其余混合来源保留原借记，待核对剩余产品成本 |
+| Resume 归属调整 | **−26** | `e566663d8` 的 40 行净额中，保留 14 行明确引用 Coding 格式的接收端成本 |
+| 现行目录外保守计量 | **707** | 其余混合来源保留原借记，待核对剩余产品成本 |
 
 ### Plugin 作者入口的期初余额
 
@@ -165,9 +167,13 @@ Harness 的 Plugin Authoring。现存源码中的默认路径、预算、产品�
 | 首输入的持久事实与 Hosted 调用 | [Resume Continuation](../../../../src/loushang/harness/session/_resume_continuation.py) 协调 Writer、持久输入、候选恢复与结清。Hosted 从 [产品绑定](../../../../src/loushang/coding/hosted/resume.py) 取得同一 Continuation，由 AppHost 落到自己的交付槽。 |
 | 产品输入 | [Coding Runtime](../../../../src/loushang/coding/runtime/agent_session_runtime.py) 提供延迟加载、原交付结果类型和清理错误；[Coding Continuation 配置](../../../../src/loushang/coding/resume/continuation.py) 绑定实际 Writer、计划、批准及产品选用。 |
 
-原记账包含共享的候选保留和清理交接、通用参数及部分 Coding 持久记录类型
-和兼容接缝。本次固定现有交付口径，生产源码零变化。最终逐行归属应保留
-真实产品合同并追踪已被后续改动替换的适配成本。
+在 `7ea5cdcdb` 复核原始差异及现行调用。按原借记基准，65 行接收端新增
+行中，明确引用 Coding 格式的有 14 行。两个具体记录类型的导入占 6 行，
+入口的 attempt、admission、epoch settlement 与 input lookup 注解占 7 行，
+内部 admission 回调注解占 1 行。这 14 行继续归 Coding，仍由现有 Runtime
+按原类型验收与交付。其余 51 行是通用参数、候选交接、清理和发布。
+原接收端删除的 25 行全数抵扣这 51 行，得到可确认的通用净额 26 行。
+这项调整只修正当前归属账，保留原 40 行借记作为历史对照，生产源码零变化。
 
 ### Plugin 命令、Package 接纳与私有数据的 156 行
 
