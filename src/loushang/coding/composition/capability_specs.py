@@ -28,7 +28,9 @@ from loushang.coding.lsp._provider_api import (
     CodingLspPluginConfigV1,
 )
 from loushang.harness.capabilities.contracts import CapabilityDefinition
-from loushang.harness.session.product_composition_assembly import select_workspace_capability_specs
+from loushang.harness.session.product_composition_assembly import (
+    select_workspace_capability_specs,
+)
 from loushang.harness.session.tool_owner_binding import SessionCapabilityToolPack
 
 CodingCapabilityPluginConfig: TypeAlias = CodingLspPluginConfigV1 | CodingArchPluginConfigV1
