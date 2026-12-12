@@ -1,5 +1,75 @@
 # Coding 全量剩余职责与保留成本复核
 
+## 主线剩余执行链与目录外计量复核
+
+主线 `212102d28` 的 Coding 目录为 11,561 行 Python。按交付账沿用目录外
+772 行，Coding 归属为 12,333 行，距离 10,000 行还有 2,333 行。
+固定基线 `5d88cb405` 的对应计量为目录内 58,232 行、归属 59,467 行。
+
+### Hosted Goal、固定 Method 和普通会话
+
+| 生产路径 | 现有执行与资源所有者 | 仍由 Coding 提供 |
+| --- | --- | --- |
+| Calculator / Repository Goal 应用 → Scoped Session → 提交、查询、推进和关闭 | AppHost `_InstalledForegroundPreparation.open_scoped_goal` 核对作用域并发布应用；`_ForegroundSessionResolver` 持有原租约和一次性 Session 准入；`_HostedScopedGoalExecution` 持有应用调用与结清；HarnessWork `_GoalSessionAssembly` 与 `_SessionGoalLifetime` 持有 Work 装配、持久状态及关闭 | 任务、预算、Profile、工具政策、提示词、Repository 审核输入及可见步骤 |
+| 固定 Method 应用 → Scoped Session → 提交、查询、取消和关闭 | 同一 AppHost 应用和租约路径；`_HostedFixedMethodExecution` 绑定原 HarnessWork Runtime，并持有调用状态；AppHost 执行适配器负责失败时释放已取得的执行权及关闭重试 | 固定 Method 选择、Coding Method 领域 Profile、公开类型及默认提交上限 |
+| 普通 Hosted → 交互 Goal → 附着、推进、重开和结清 | AppHost 交互命令通过原 Hosted Session 的 Goal 附着对象选用所有者；HarnessWork `_InteractiveGoalLifetime` 持有 Work 和恢复状态 | Coding 任务输入、Method 选择、工具与验证 Profile |
+
+三条路径都从原有所有者执行业务链。剩余 Hosted 代码还提供产品输入和
+兼容类型。先前的 Goal 装配实验 `48209cdd5` 增加了 16 行，未退出原 AppHost
+发布路径，已回退。当前也没有证据支持把 Hosted 与 adapters 的目录总量
+计作可迁出规模。以原测试分别核对应用创建、作用域拒绝、取消、关闭失败重试
+及重开后的日志读取，生产链证据按具体行为登记。
+
+### 目录外 772 行的历史账
+
+下表按[执行记录](coding-responsibility-convergence-progress.md)复算历次记入的
+增量。历次接收成本曾整批保守计入，所以该值仍用于交付统计。当前行段、
+实际调用和职责须逐个核销；历史增量不能直接作为仍存源码的数量。
+
+| 记账来源 | 已计行数 | 对应生产路径或合同 |
+| --- | ---: | --- |
+| `08ddd4d90` 交付记录沿用金额 | 456 | Plugin 作者 SDK 与 CLI 的产品入口及四个作者配方，见下表 |
+| `868f05cf3` | 65 | RPC 和 TUI 的 Plugin 命令客户端，含 Coding 错误及 SDK 身份 |
+| `4d6932bb9`、`2ec847836`、`94deb0079` | 25 | 带围栏的 CLI 安装、更新、卸载和旧工作区接纳、回放 |
+| `6d871cf31`、`0e8c84df2` | 66 | CLI、RPC、TUI 修复及 POSIX、Windows 私有数据备份和恢复 |
+| `853927a94`、`30d017b41`、`9cfa73eee`、`fc741f754` | 69 | Worker Provider、Transcript 发现、候选准入、查询授权和工具注册 |
+| `7bd597c84`、`f2b40c0c1` | 54 | AppHost Continuity 启动、HarnessWork Session Work、Channel 运行 |
+| `e566663d8` | 40 | Harness Session Runtime 的 Resume 首输入交接 |
+| `1253b55ae`、`8c5e51363` | −3 | Plugin 中 Coding Wheel 作者入口的重复路径和分派退出 |
+| 合计 | **772** | 当前口径尚未扣减 |
+
+例如，`e566663d8` 记入的 40 行是接收端净增，既涉及可复用的首输入
+交接，也涉及读取原产品回调。复核时应从 `AgentProductRuntime` 的当前方法
+追到公开 Resume 入口，逐项识别持有状态和释放资源的语句及产品绑定。
+### Plugin 作者入口的期初余额
+
+[所有者图](current-owner-map.md#public-plugin-wheel-author-commands)在
+`36045e3f4` 记入已定位的四个作者配方 487 行、混合 CLI 78 行和 SDK
+26 行。到 `f319a875a`，配方从 487 行减到 352 行，混合 CLI 的八行
+替换和 SDK 的共同导出没有净变化。`08ddd4d90` 的交付实现
+`ef1bee7f8` 与 `f319a875a` 的 Plugin 源码一致。因此账本期初 456 行
+由 352 行配方和 104 行混合文件中的产品部分构成。
+
+| 源码位置 | 期初 `ef1bee7f8` | 主线 `f98c19bdf` | 职责 |
+| --- | ---: | ---: | --- |
+| Plugin `_coding_data_scaffold.py` | 63 | 58 | Skill、Prompt、Theme 源模板和 Coding 作者命令 |
+| Plugin `_coding_data_skill_wheel.py` | 136 | 136 | 三种资源的产品配置和公开构建、写入入口 |
+| Plugin `_coding_data_wheel_validation.py` | 46 | 48 | 不激活 Wheel 的校验预算、资源种类和安装命令 |
+| Plugin `_coding_local_worker_wheel.py` | 107 | 107 | Worker 平台、标签、查询 ABI 和公开作者函数 |
+| Plugin `__main__.py` 的产品部分 | 78 | 76 | Coding 专用子命令、帮助、参数默认及 Harness 作者绑定 |
+| Plugin `__init__.py` 的产品部分 | 26 | 26 | Coding 作者类型和函数的公开导入与导出 |
+| 合计 | **456** | **451** | 源码变化按原归属边界归集 |
+
+四个配方按完整 Git 文件逐行计数。混合 CLI 与 SDK 沿用所有者图记录的
+行数边界，分别在对应提交核对 Coding 子命令的变动以及 SDK 文件未变。
+配方和 CLI 共少 5 行，执行账已借 `1253b55ae` 与 `8c5e51363` 扣除
+其中 3 行。尚差 2 行来自 `1253b55ae` 的 Plugin 文件净变化与其归属
+记账的口径差异，待逐行对齐，仍维持 772 行的验收账。
+
+作者 SDK 和 CLI 的通用源读取、编译、核验、独占写入及结果报告已经走
+Harness 的 Plugin Authoring。现存源码中的默认路径、预算、产品身份、
+提示内容和公开入口继续按 Coding 归属核对。这次定位历史余额不产生迁移减量。
+
 ## 当前候选的总量与后续选择
 
 主线 `3f80ba762` 已合并 #987，Coding 归属 12,361 行。后续候选
