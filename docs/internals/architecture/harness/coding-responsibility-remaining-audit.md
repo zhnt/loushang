@@ -48,7 +48,20 @@ Hosted 模型恢复及 CLI 设置组合前后各 13 项通过、254 项未选。
 快照仍有兼容对照或旧 pickle 类型名，需要保留目前的路由。Coding 减 1 行，
 候选归属 12,544 行。
 
-当前 11,769 行 Coding 目录 Python 中，以 AST 区分导入、函数签名和函数体，
+`037fc656d` 将普通 Runtime、直接创建 Session、Resume 和 Hosted 的本机
+Windows Package 路线判定统一交给既有 `FencedProductApplicationSelection`。
+Runtime 仍显式传入用户选定的 Worker opt-in，Hosted 沿用默认关闭。构造器和
+显式 Windows 候选接口保留原签名，存量状态、借用及释放继续由原选用组件持有。
+同一组生产入口用例改动前后各通过 6 项，模拟 Linux、macOS、Windows 的
+接线检查验证四条入口的路由结果。Ruff 和三个受影响源文件的 mypy 通过。
+Windows 原生 Hosted 结果仍待远端 CI。此项 Coding 物理代码减 5 行，Harness
+增 13 行，兼容适配零增量，全仓生产 Python 净增 8 行。当前候选归属
+12,539 行，较主线减 78 行，全仓生产 Python 较主线净减 10 行。
+
+在该项迁移前，Package 旧 Source 导入退出的同一组离线及预览 CLI 对照共
+6 项，两版均通过。
+
+当前候选剩余 11,764 行 Coding 目录 Python。上一提交的 AST 快照以导入、函数签名和函数体分类，
 分别为 3,404、779 和 1,456 行。函数体含产品保证、提示词、委托和测试冻结的
 错误投影。即使这 1,456 行全部退出，归属仍有 11,088 行，所以后续交付还需逐条
 收敛多处重复装配与声明，并核对公开 SDK、旧数据与插件精确符号预算。
