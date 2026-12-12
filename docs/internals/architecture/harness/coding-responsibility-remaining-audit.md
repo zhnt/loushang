@@ -252,6 +252,23 @@ Linux 上主线可复现的旧包采用用例及相关定向组共 8 项通过�
 Coding 兼容根名表净减 10 行，保留所需序列化根名。当前候选在既有目录外归属
 口径下共 12,361 行，距 10,000 行还差 2,361 行。
 
+候选 `b2deb1dc4` 重新运行仓库导入图脚本。统计 Coding 内部去重静态边，
+包含延迟和类型导入，顶层文件折叠到根组件，排除组件自依赖。Coding 源目录
+11,589 物理行，共 91 条组件间有向边。当前重点组件如下。
+
+| 组件 | 物理行 | 入度 | 出度 | 生产链路核对 |
+| --- | ---: | ---: | ---: | --- |
+| composition | 2,224 | 11 | 12 | 启动和 Capability 挂载由原 Session owner 执行，余下选择和装配输入是下一轮候选 |
+| hosted | 1,400 | 1 | 8 | 前台、执行与 Continuity 生命周期已复用 AppHost，剩余为目录类型绑定、审核规则及产品输入 |
+| adapters | 1,302 | 3 | 4 | Goal 读写、委托、验证和结清走 HarnessWork，计算器和仓库策略仍在 Coding |
+| cli | 1,238 | 2 | 16 | Harness CLI 持有入口执行，需按启动和会话入口核查重复装配 |
+| package | 579 | 10 | 5 | Worker 准备、重开和结清复用原 Package、Session 和 Worker owner |
+| plugin_manager | 301 | 2 | 4 | 预览、解释和修复走既有 Harness 管理 owner |
+
+同一候选上的 P1 定向组覆盖 Worker 的证据发现、已附着重开、遗失确认的重试、
+结清拒绝和原生 Profile 桥接，共 55 项通过、2 项跳过。跳过项及已安装 Worker
+端到端验证沿原平台路线另核。此组没有新增迁移行数。
+
 复核 Plugin CLI 发现、当前预览、解释与 Desired 修复。现有 `run_standalone_plugin_management`
 已负责工作区校验、操作排他、错误映射和保护下发布，`discover_local_plugins`
 负责合并目录证据，`WorkspacePluginManagementCli.repair_desired` 复用原恢复 owner。
