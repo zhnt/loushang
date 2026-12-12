@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Callable
 from functools import partial
 from typing import TYPE_CHECKING, cast
@@ -105,9 +104,7 @@ class CodingRealHostedSessionFactoryV1(
     """Trusted outer configuration; no remote module, model or factory names."""
 
     _error = CodingHostedCatalogError
-    _make_runtime_selection = staticmethod(
-        lambda: CodingFencedProductApplicationSelection(windows_candidate=sys.platform == "win32"),
-    )
+    _make_runtime_selection = staticmethod(CodingFencedProductApplicationSelection.for_local_application)
     _writable_type = cast("type[CodingHostedCandidateBindingV1[SessionManager]]", CodingHostedCandidateBindingV1)
     _history_type = cast("type[CodingHostedHistoryCandidateBindingV1[SessionManager]]", CodingHostedHistoryCandidateBindingV1)
     _require_writer = staticmethod(SessionManager.require_no_unsettled_resume_activation)
