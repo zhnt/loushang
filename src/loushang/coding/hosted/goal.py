@@ -14,7 +14,6 @@ from loushang.appservice.execution_registry import ExecutionLimitsV1
 from loushang.coding.adapters.goal import CodingGoal
 from loushang.coding.hosted._goal_config import CodingHostedGoalV1, HostedGoalSetup
 from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
-from loushang.coding.hosted.session import CodingRealHostedSessionV1
 
 _REPOSITORY_VISIBLE_STEPS = frozenset({"planning", "inspect", "repair", "report", "validation", "review"})
 
@@ -23,10 +22,9 @@ class CodingHostedGoalSessionV1(
     _HostedScopedGoalExecution[CodingGoal], CodingHostedExecutionSessionV1,
 ):
     def __init__(self, binding, setup: HostedGoalSetup, *, owner=None):
-        if type(binding) is not CodingRealHostedSessionV1 or type(setup) is not HostedGoalSetup:
-            raise TypeError("hosted Goal requires fresh Coding binding and fixed setup")
-        self._initialize_execution(
-            binding, owner=owner,
+        self._initialize_scoped_execution(
+            binding, owner=owner, configuration=setup, configuration_type=HostedGoalSetup,
+            invalid_configuration="hosted Goal requires fresh Coding binding and fixed setup",
             prepare=partial(
                 self._stage_scoped_goal, binding=binding, goal_type=CodingGoal, setup=setup,
                 repository_execution=_repository_execution, provider_attempts=1,

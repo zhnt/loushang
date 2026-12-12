@@ -29,10 +29,9 @@ class CodingHostedMethodSessionV1(_HostedFixedMethodExecution, CodingHostedExecu
         self, binding: CodingRealHostedSessionV1, method: CodingHostedMethodV1,
         *, owner: CodingHostedSessionBindingV1 | None = None,
     ) -> None:
-        if type(binding) is not CodingRealHostedSessionV1 or type(method) is not CodingHostedMethodV1:
-            raise TypeError("hosted Method requires a fresh real Coding binding and fixed selection")
-        self._initialize_execution(
-            binding, owner=owner,
+        self._initialize_scoped_execution(
+            binding, owner=owner, configuration=method, configuration_type=CodingHostedMethodV1,
+            invalid_configuration="hosted Method requires a fresh real Coding binding and fixed selection",
             prepare=lambda: self._bind_fixed_method(method, binding=binding, profile=CODING_WORK_PROFILE),
         )
 
