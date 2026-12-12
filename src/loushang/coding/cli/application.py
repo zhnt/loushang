@@ -372,7 +372,6 @@ async def run_cli(
             preview_error=CodingCurrentPreviewError,
             choose_composition=resolve_cli_composition_choice,
             describe_composition=lambda selected: resolve_coding_composition_set(selected).requested_preview(),
-            settings_stale=lambda: CodingCurrentPreviewError(code="plugin_preview_settings_stale"),
         ),
         root_commands=root_commands,
         build_host=build_host, build_application=build_application, build_runners=build_runners,

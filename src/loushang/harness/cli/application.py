@@ -192,7 +192,6 @@ def run_plugin_current_preview(
     choose_composition: Callable[[str | None, Mapping[str, str]], str],
     describe_composition: Callable[[str], Mapping[str, object]],
     coded_errors: tuple[type[Exception], ...],
-    settings_stale: Callable[[], Exception],
     stdout: TextIO,
     stderr: TextIO,
 ) -> int:
@@ -226,7 +225,8 @@ def run_plugin_current_preview(
             requested_composition=lambda: describe_composition(selected),
         )
         if query.configured_capabilities() != configured:
-            raise settings_stale()
+            stderr.write("Error: plugin_preview_settings_stale\n")
+            return CliPhaseResult.exit(1)
         return CliPhaseResult.continue_with(document)
 
     result = run_guarded_cli_operation(
@@ -276,7 +276,6 @@ def run_standalone_plugin_management(
     preview_error: type[Exception],
     choose_composition: Callable[[str | None, Mapping[str, str]], str],
     describe_composition: Callable[[str], Mapping[str, object]],
-    settings_stale: Callable[[], Exception],
 ) -> int:
     """Resolve and bind the original workspace before dispatching an operator command."""
     from loushang.harness.plugin_management.current_preview import (
@@ -344,7 +343,7 @@ def run_standalone_plugin_management(
         return run_plugin_current_preview(
             args, client=client, product_id=product_id,
             choose_composition=choose_composition, describe_composition=describe_composition,
-            coded_errors=(client_error, preview_error), settings_stale=settings_stale,
+            coded_errors=(client_error, preview_error),
             stdout=output, stderr=stderr,
         )
 
