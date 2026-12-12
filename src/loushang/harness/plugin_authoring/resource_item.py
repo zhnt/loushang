@@ -202,7 +202,10 @@ class AuthoredResourceWheelProfile:
 
     def source_body_path(self, name: str) -> str:
         """Resolve the source document location used in this profile's Wheel."""
-        return self.locator_pattern.format(name=name) + self.body_suffix
+        return self.resource_locator(name) + self.body_suffix
+
+    def resource_locator(self, name: str) -> str:
+        return self.locator_pattern.format(name=name)
 
     def build(
         self, plugin_id: str, version: str, contribution_id: str,
@@ -218,11 +221,11 @@ class AuthoredResourceWheelProfile:
             require_author_markdown_document(document, label=self.label)
         else:
             self.validate_document(document)
-        locator = self.locator_pattern.format(name=name)
+        locator = self.resource_locator(name)
         return pack_authored_resource_wheel(
             self.compile_artifacts(plugin_id, version, contribution_id, locator),
             plugin_id=plugin_id, version=version,
-            body_path=self.source_body_path(name), body=document,
+            body_path=locator + self.body_suffix, body=document,
             tree_limit=(self.tree_limit[0], f"{self.label} extracted tree exceeds {self.tree_limit[1]}"),
             artifact_limit=(self.artifact_limit[0], f"{self.label} wheel exceeds {self.artifact_limit[1]}"),
         )
