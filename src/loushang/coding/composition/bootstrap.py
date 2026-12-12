@@ -121,7 +121,6 @@ from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,
 )
 from loushang.harness.policy import PolicyEvaluator
-from loushang.harness.resources.types import ResourceBundle
 from loushang.harness.session import (
     AgentProductConstructionBinding,
     AgentSessionServices,
@@ -169,7 +168,6 @@ from loushang.harness.session.bootstrap_utils import NoToolsMode as NoToolsMode
 from loushang.harness.session.composition_evidence import (
     CODING_COMPOSITION_STARTUP_EVIDENCE as _COMPOSITION_STARTUP,
 )
-from loushang.harness.session.cwd_audit import audit_workspace_service_bindings
 from loushang.harness.session.extension_profiles import (
     prepare_session_resource_candidate,
 )
@@ -232,15 +230,6 @@ def create_agent_session_services(
     """Prepare standard cwd-bound services through the stable Coding SDK."""
 
     return create_agent_session_services_with_catalog_policy(**locals())
-
-
-def audit_cwd_bound_services(
-    *,
-    session_manager: SessionManager,
-    services: BootstrapServices,
-    resource_bundle: ResourceBundle | None = None,
-) -> CwdBoundServicesAudit:
-    return audit_workspace_service_bindings(session_manager.get_cwd(), services.settings_manager, resource_bundle)
 
 
 def _resolve_coding_kernel_prompt(plan: CodingCompositionSetPlan) -> str:

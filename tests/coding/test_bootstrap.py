@@ -2349,10 +2349,7 @@ def test_create_agent_session_services_reports_extension_flag_value_errors(
 
 
 def test_audit_cwd_bound_services_reports_project_settings_mismatch(tmp_path) -> None:
-    from loushang.coding.composition.bootstrap import (
-        audit_cwd_bound_services,
-        create_services,
-    )
+    from loushang.coding import create_agent_session_result, create_services
     from loushang.coding.control import SettingsManager
     from loushang.coding.control.settings_store import default_project_settings_path
     from loushang.coding.session.manager import SessionManager
@@ -2371,7 +2368,15 @@ def test_audit_cwd_bound_services_reports_project_settings_mismatch(tmp_path) ->
         )
     )
 
-    audit = audit_cwd_bound_services(session_manager=manager, services=services)
+    result = create_agent_session_result(
+        session_manager=manager, services=services, model=_model(),
+    )
+    try:
+        audit = result.cwd_bound_services_audit
+        assert audit is not None
+        assert any(record.code == "settings_project_cwd_mismatch" for record in result.diagnostics)
+    finally:
+        asyncio.run(result.session.dispose())
 
     assert audit.ok is False
     assert [issue.code for issue in audit.issues] == ["settings_project_cwd_mismatch"]
@@ -2380,12 +2385,8 @@ def test_audit_cwd_bound_services_reports_project_settings_mismatch(tmp_path) ->
 
 
 def test_audit_cwd_bound_services_accepts_matching_resource_bundle(tmp_path) -> None:
-    from loushang.coding.composition.bootstrap import (
-        audit_cwd_bound_services,
-        create_services,
-    )
+    from loushang.coding import create_agent_session_result, create_services
     from loushang.coding.session.manager import SessionManager
-    from loushang.harness.resources.types import ResourceBundle
 
     project = tmp_path / "project"
     project.mkdir()
@@ -2396,11 +2397,16 @@ def test_audit_cwd_bound_services_accepts_matching_resource_bundle(tmp_path) -> 
         )
     )
 
-    audit = audit_cwd_bound_services(
-        session_manager=manager,
-        services=services,
-        resource_bundle=ResourceBundle(cwd=project),
+    result = create_agent_session_result(
+        session_manager=manager, services=services, model=_model(),
     )
+    try:
+        audit = result.cwd_bound_services_audit
+        assert audit is not None
+        assert result.resource_bundle is not None
+        assert result.resource_bundle.cwd == project
+    finally:
+        asyncio.run(result.session.dispose())
 
     assert audit.ok is True
     assert audit.issues == []
