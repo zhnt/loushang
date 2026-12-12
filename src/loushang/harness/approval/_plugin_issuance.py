@@ -173,7 +173,6 @@ class SessionCapabilityApprovalIssuer:
     _error_prefix: ClassVar[str]
     _ttl_ms: ClassVar[int]
     _actor_id: ClassVar[str]
-    _make_error: ClassVar[Callable[[str, str], RuntimeError]]
 
     @staticmethod
     def require_issuer_ports(owner: object, *, label: str) -> None:
@@ -229,7 +228,7 @@ class SessionCapabilityApprovalIssuer:
         )
 
     def _reject(self, message: str, code: str) -> RuntimeError:
-        return type(self)._make_error(message, code)
+        raise NotImplementedError
 
     def bind_selected_instances(
         self,

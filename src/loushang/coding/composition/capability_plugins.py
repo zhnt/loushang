@@ -185,7 +185,8 @@ class _CodingDefaultCapabilityPluginApprovalOwner(SessionCapabilityApprovalIssue
     _ttl_ms = _DEFAULT_APPROVAL_TTL_MS
     _actor_id = _DEFAULT_APPROVAL_ACTOR_ID
 
-    _make_error = staticmethod(lambda message, code: CodingCapabilityPluginCompositionError(message, code=code))
+    def _reject(self, message: str, code: str) -> RuntimeError:
+        return CodingCapabilityPluginCompositionError(message, code=code)
 
 
 def create_coding_capability_plugin_composition_request(
