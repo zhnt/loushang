@@ -28,6 +28,10 @@ Hosted 与崩溃恢复的 7 项在本地按 `--skip-host-runtime` 跳过。
 
 以 `0d16aaf67` 为上一候选，架构边界、Arch/LSP Provider 和 Worker 组合回归
 206 项通过，已启动该候选的本地 `check_changed.py --base origin/main`。
+该候选的本地 Coding 整批结束于 4,383 项通过、14 项失败、24 项跳过。
+从失败中选择五项，涵盖 lmux 连接、服务启动与跟踪、受管执行及示例 CLI 帮助。
+这五项在固定主线 `8cbe0549d` 与原候选 `0d16aaf67` 的定向复跑均通过。
+整批出现的其余失败仍待核实。
 
 后续候选 `1d4b2f1c0` 将 Capability 配置类型和 Tool owner 的投影归到
 现有 Harness Session 组合器。受管 Plugin 与 Store 选用继续使用原顺序和原
