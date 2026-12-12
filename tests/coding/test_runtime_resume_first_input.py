@@ -6,14 +6,6 @@ import sys
 from datetime import UTC, datetime
 
 import pytest
-from loushang.coding.resume.activation_attempt import (
-    CodingActivationAttemptV1,
-    CodingResumeRecoveryRequired,
-)
-from loushang.coding.resume.binding import inspect_coding_runtime_binding
-from loushang.coding.resume.history import read_coding_resume_snapshot
-from loushang.coding.resume.input_lookup import coding_resume_input_record_digest
-from loushang.coding.resume.model_outcome import observe_coding_resume_model_outcome
 
 from loushang.ai.api_registry import get_default_api_registry
 from loushang.ai.json_codec import serialize_message
@@ -32,8 +24,22 @@ from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval import DenyApprovalResolver, InteractiveApprovalResolver
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.permissions import PermissionProfilePolicyEvaluator
+from loushang.harness.session._coding_resume_history import read_coding_resume_snapshot
+from loushang.harness.session._coding_resume_model_outcome import (
+    observe_coding_resume_model_outcome,
+)
 from loushang.harness.session.request_evidence import RESOURCE_EVIDENCE_METADATA_KEY
 from loushang.harness.tools.workspace.factory import workspace_tool_runtime_settings
+from loushang.harness.transcript._coding_resume_attempt import (
+    CodingActivationAttemptV1,
+    CodingResumeRecoveryRequired,
+)
+from loushang.harness.transcript._coding_resume_binding import (
+    inspect_coding_runtime_binding,
+)
+from loushang.harness.transcript._coding_resume_input_lookup import (
+    coding_resume_input_record_digest,
+)
 from loushang.harness.transcript.jsonl_file import load_agent_transcript_file
 from tests.coding.resume_permission_support import (
     CodingResumePermissionConfirmation,

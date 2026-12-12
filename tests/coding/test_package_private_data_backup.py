@@ -7,23 +7,6 @@ import shutil
 from pathlib import Path
 
 import pytest
-from loushang.coding.package.installation_private_data import (
-    coding_arch_installation_private_data_root,
-    prepare_coding_product_arch_private_data_root,
-)
-from loushang.coding.package.private_data_backup_expiry import (
-    CodingArchPrivateDataBackupExpiryOwner,
-    CodingArchPrivateDataBackupExpiryPlanV1,
-)
-from loushang.coding.package.private_data_backup_records import backup_id
-from loushang.coding.package.private_data_deletion_preview import (
-    CodingArchPrivateDataTargetSnapshotV1,
-    _capture_target_snapshot,
-)
-from loushang.coding.package.private_data_restore import (
-    CodingArchPrivateDataRestoreOwner,
-    CodingArchPrivateDataRestorePlanV1,
-)
 
 import loushang.harness.plugin_management.private_data_backup as expiry_module
 from loushang.coding.package.product_runtime import (
@@ -43,6 +26,23 @@ from loushang.harness.package_product._coding_posix_private_archive import (
 )
 from loushang.harness.package_product._coding_posix_private_deletion import (
     CodingArchPrivateDataDeletionOwner,
+)
+from loushang.harness.package_product._coding_posix_private_expiry import (
+    CodingArchPrivateDataBackupExpiryOwner,
+    CodingArchPrivateDataBackupExpiryPlanV1,
+)
+from loushang.harness.package_product._coding_posix_private_restore import (
+    CodingArchPrivateDataRestoreOwner,
+    CodingArchPrivateDataRestorePlanV1,
+)
+from loushang.harness.package_product._coding_private_backup_records import backup_id
+from loushang.harness.package_product._coding_private_installation import (
+    coding_arch_installation_private_data_root,
+    prepare_coding_product_arch_private_data_root,
+)
+from loushang.harness.package_product._coding_private_snapshot import (
+    CodingArchPrivateDataTargetSnapshotV1,
+    _capture_target_snapshot,
 )
 from loushang.harness.package_product._coding_product_state import (
     CodingFencedProductManagementApplication as _ProductCliOwner,

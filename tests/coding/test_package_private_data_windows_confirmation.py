@@ -8,11 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.package.legacy_windows_receipt import (
-    CodingWindowsPrivateReceiptError,
-    _receipt_io,
-)
-from loushang.coding.package.private_data_windows_confirmation import (
+from loushang.harness.package_product._coding_windows_private_confirmation import (
     CodingWindowsArchPrivateDataConfirmationOwner,
 )
 from loushang.harness.plugin_management.private_data_confirmation import (
@@ -23,6 +19,10 @@ from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionPlanV1,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
+from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
+    CodingWindowsPrivateReceiptError,
+    _receipt_io,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )

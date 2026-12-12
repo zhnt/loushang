@@ -30,8 +30,7 @@ CODING_CONTEXT_FILE_NAMES = (*DEFAULT_CONTEXT_FILE_NAMES, "CLAUDE.md", "CLAUDE.M
 
 
 def _assemble_coding_system_prompt(
-    base_prompt: str | None,
-    resource_bundle: ResourceBundle,
+    base_prompt: str | None, resource_bundle: ResourceBundle,
 ) -> str | None:
     return assemble_system_prompt(base_prompt=base_prompt, resource_bundle=resource_bundle) or None
 

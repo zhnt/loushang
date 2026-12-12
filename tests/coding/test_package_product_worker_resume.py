@@ -3,16 +3,18 @@ from __future__ import annotations
 from dataclasses import replace
 
 import pytest
-from loushang.coding.resume.activation_attempt import CodingResumeRecoveryRequired
-from loushang.coding.resume.activation_attempt_v2 import (
-    CodingActivationAttemptV2,
-    CodingResumeEffectOwnerV1,
-)
 
 from loushang.harness.session._worker_provider import (
     CodingWorkerResumeParentError,
     CodingWorkerResumeSettlementBinding,
     _parent_failure,
+)
+from loushang.harness.transcript._coding_resume_attempt import (
+    CodingResumeRecoveryRequired,
+)
+from loushang.harness.transcript._coding_resume_attempt_v2 import (
+    CodingActivationAttemptV2,
+    CodingResumeEffectOwnerV1,
 )
 from loushang.harness.worker import activation_state_journal as journal_module
 from loushang.harness.worker.product_activation import (

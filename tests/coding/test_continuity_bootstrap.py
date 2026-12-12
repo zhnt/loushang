@@ -11,10 +11,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from loushang.coding.session.continuity import (
-    bind_coding_continuity,
-    shutdown_coding_continuity,
-)
 
 import loushang.coding.composition.continuity as continuity_bootstrap_module
 import loushang.harness.session.plugin_lifecycle._coding_owner_generations as _coding_owner_generations
@@ -69,6 +65,10 @@ from loushang.harness.resources.plugins.declarations import (
     PluginDeclaration,
     PluginDeclarationDocument,
     PluginDeclarationDocumentCodec,
+)
+from loushang.harness.session._coding_continuity_lifetime import (
+    bind_coding_continuity,
+    shutdown_coding_continuity,
 )
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     build_coding_plugin_lifecycle,
@@ -255,8 +255,9 @@ def test_continuity_registers_before_compatibility_and_default_materializer(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_coding_package_epoch_layout,
+    )
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
         PackageEpochFenceJournal,
         PackageEpochFenceRequestV1,
@@ -387,8 +388,9 @@ def test_continuity_registers_before_compatibility_and_default_materializer(
 def test_empty_continuity_keeps_registration_for_bound_compatibility_writer(
     tmp_path: Path,
 ) -> None:
-    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_coding_package_epoch_layout,
+    )
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
         PackageEpochFenceJournal,
     )

@@ -18,7 +18,10 @@ from loushang.plugin._coding_data_skill_wheel import (
     _SKILL,
     _THEME,
 )
-from loushang.plugin._coding_data_wheel_validation import validate_coding_data_wheel
+from loushang.plugin._coding_data_wheel_validation import (
+    coding_data_wheel_install_command,
+    validate_coding_data_wheel,
+)
 from loushang.plugin._coding_local_worker_wheel import (
     _prepare_coding_local_worker_candidate_wheel,
 )
@@ -64,9 +67,7 @@ _DATA_AUTHOR_CLI = DataWheelAuthorCli(
     create_scaffold=create_coding_data_scaffold,
     validate_wheel=validate_coding_data_wheel,
     validation_entry="validate-coding-wheel",
-    install_command=lambda path: [
-        "loushang", "--install-package", str(path), "--package-scope", "project",
-    ],
+    install_command=coding_data_wheel_install_command,
 )
 _WORKER_COMMAND = "build-coding-worker-candidate"
 _WORKER_TAGS = {
@@ -88,11 +89,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         "validate", help="validate a Plugin package without Product admission"
     )
     validate_parser.add_argument("path")
-    wheel_validate_parser = commands.add_parser(
-        "validate-coding-wheel",
+    _DATA_AUTHOR_CLI.register_validation(
+        commands,
         help="inertly validate one Coding Skill or Prompt Wheel without Product admission",
     )
-    wheel_validate_parser.add_argument("path")
     conformance_parser = commands.add_parser(
         "conformance", help="run explicitly approved execution conformance"
     )
@@ -134,8 +134,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         )
         return 0 if result.valid else 1
-    if args.command == "validate-coding-wheel":
-        return _DATA_AUTHOR_CLI.validate_artifact(args.path)
     if args.command == _WORKER_COMMAND:
         return run_worker_wheel_command(
             parser, args, default_tag=_WORKER_TAGS.__getitem__,

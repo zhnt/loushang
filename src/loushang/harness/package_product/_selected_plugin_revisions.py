@@ -108,11 +108,6 @@ class CapabilityRevisionSpec(Protocol):
     def requested_authorities(self) -> tuple[str, ...]: ...
 
 
-class _SelectedCapabilitySpec(Protocol):
-    @property
-    def plugin_id(self) -> str: ...
-
-
 @dataclass(frozen=True, slots=True)
 class ProductSelectedRevisionPolicy:
     product_label: str
@@ -260,7 +255,7 @@ class ProductSelectedRevisions:
 
     product_label: str
     base_plugin_id: str
-    order_capabilities: Callable[[tuple[str, ...]], Iterable[_SelectedCapabilitySpec]]
+    order_capabilities: Callable[[tuple[str, ...]], tuple[str, ...]]
     read_policy: Callable[[], ProductSelectedRevisionPolicy]
 
     def open_composition(
@@ -278,10 +273,9 @@ class ProductSelectedRevisions:
             or len(plugin_ids) != len(set(plugin_ids))
         ):
             raise ValueError(invalid)
-        selected = tuple(self.order_capabilities(plugin_ids))
-        if len(selected) != len(plugin_ids):
+        ordered_ids = self.order_capabilities(plugin_ids)
+        if len(ordered_ids) != len(plugin_ids):
             raise ValueError(invalid)
-        ordered_ids = tuple(spec.plugin_id for spec in selected)
         if include_base:
             ids, external = select_builtin_and_external_ids(
                 runtime, builtin_ids=(self.base_plugin_id, *ordered_ids),

@@ -2328,7 +2328,10 @@ def test_plc7_uses_one_neutral_composer_and_has_no_direct_arch_publisher() -> No
     assert "coding_lsp_" not in composer
     assert "CODING_LSP_CAPABILITY_DEFINITION" in specs
     assert "CODING_ARCH_CAPABILITY_DEFINITION" in specs
-    assert "ordered_coding_capability_plugin_specs" in composer
+    store_composer = CODING_CAPABILITY_COMPOSER_PATH.with_name(
+        "product_capability_plugins.py"
+    ).read_text(encoding="utf-8")
+    assert "order_capabilities=_CAPABILITY_WORKSPACE.select_plugin_ids" in store_composer
     assert "_CAPABILITY_WORKSPACE.prepare_managed" in composer
     assert "prepare_managed_plugins" in bootstrap
     assert "prepare_coding_lsp_plugin_opt_in" not in bootstrap

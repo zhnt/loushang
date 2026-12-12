@@ -13,9 +13,9 @@ from loushang.coding.composition.plan import (
 )
 from loushang.coding.composition.provenance import CODING_COMPOSITION_HEADER_KEY
 from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
-from loushang.coding.session.continuity import bind_coding_continuity
 from loushang.harness.continuity import ContinuityQuery
 from loushang.harness.conversation import ConversationHeader, ConversationRecord
+from loushang.harness.session._coding_continuity_lifetime import bind_coding_continuity
 from loushang.harness.session.agent_product_runtime import _CodingRuntimeResumeHistory
 from loushang.harness.transcript import (
     AGENT_MESSAGE_KIND,

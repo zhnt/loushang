@@ -6,27 +6,27 @@ from dataclasses import replace
 from hashlib import sha256
 
 import pytest
-from loushang.coding.package.product_worker_history_checkpoint import (
+
+from loushang.harness.package_product._linux_worker_history import (
     CodingWorkerHistoryCheckpointV1,
 )
-from loushang.coding.package.product_worker_history_checkpoint_anchor import (
-    CodingWorkerCheckpointAnchorV1,
-)
-from loushang.coding.package.product_worker_history_retirement_preview import (
-    CodingWorkerRetirementPreviewError,
-)
-from loushang.coding.package.product_worker_history_stream_snapshot import (
+from loushang.harness.package_product._posix_worker_snapshots import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
     CodingWorkerHistoryStreamSnapshotV1,
 )
-
 from loushang.harness.worker._segmented_history import (
     CodingWorkerSealedSegmentV1,
     CodingWorkerSegmentedHistoryV1,
     CodingWorkerSegmentManifestV1,
 )
+from loushang.harness.worker.history._anchor import (
+    CodingWorkerCheckpointAnchorV1,
+)
 from loushang.harness.worker.history._prepared import (
     CodingWorkerPreparedProductCutoverV2,
+)
+from loushang.harness.worker.history._preview import (
+    CodingWorkerRetirementPreviewError,
 )
 from loushang.harness.worker.history._receipts import (
     CodingWorkerReceiptRecordV1,

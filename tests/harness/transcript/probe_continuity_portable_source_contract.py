@@ -12,7 +12,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import pytest
-from loushang.coding.session.continuity import CodingContinuityActivationBridge
 
 from loushang.harness.artifacts.store import ArtifactSourceRejected
 from loushang.harness.continuity import (
@@ -21,6 +20,9 @@ from loushang.harness.continuity import (
     ContinuityActivationPayload,
     ContinuityProviderSourceDescriptor,
     ContinuityTarget,
+)
+from loushang.harness.session._coding_continuity_lifetime import (
+    CodingContinuityActivationBridge,
 )
 from loushang.harness.transcript import (
     AgentTranscriptLifecycle,

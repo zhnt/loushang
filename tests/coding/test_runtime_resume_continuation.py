@@ -5,10 +5,6 @@ import sys
 from datetime import UTC, datetime
 
 import pytest
-from loushang.coding.resume.activation_attempt import (
-    CodingActivationAttemptV1,
-    CodingResumeRecoveryRequired,
-)
 
 from loushang.ai.types import UserMessage
 from loushang.coding.composition import bootstrap
@@ -23,6 +19,10 @@ from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval import DenyApprovalResolver, InteractiveApprovalResolver
 from loushang.harness.session.lifecycle import PreparedSessionOperationStateError
+from loushang.harness.transcript._coding_resume_attempt import (
+    CodingActivationAttemptV1,
+    CodingResumeRecoveryRequired,
+)
 from loushang.harness.transcript.jsonl_file import load_agent_transcript_file
 from tests.coding.resume_permission_support import (
     CodingResumePermissionConfirmation,

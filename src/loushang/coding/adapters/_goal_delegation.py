@@ -9,10 +9,7 @@ from loushang.coding.composition.bootstrap import (
 )
 from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.session.multiagent import CodingSubagentFactory
-from loushang.harness.multiagent import AgentRef as AgentRef
-from loushang.harnesswork.goal.records import plain as plain
 from loushang.harnesswork.integrations.delegation import (
-    DelegatedChildRuntime,
     DelegatedSessionView,
     DelegatedSessionWork,
     SessionGoalDelegation,
@@ -31,9 +28,6 @@ from ._work_evidence import EVIDENCE_CODEC
 
 KEY = "coding_goal_context"
 WORKER = "shared_implementation_worker"
-
-
-_ChildRuntime = DelegatedChildRuntime
 
 
 @dataclass(frozen=True)

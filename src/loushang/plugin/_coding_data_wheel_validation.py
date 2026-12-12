@@ -26,6 +26,10 @@ _BUDGET = PackageInspectionBudgetV1(
     max_wall_time_ms=5000,
 )
 
+def coding_data_wheel_install_command(source: Path) -> list[str]:
+    return ["loushang", "--install-package", str(source), "--package-scope", "project"]
+
+
 def validate_coding_data_wheel(path: str | Path) -> dict[str, object]:
     """Check the authored Skill or Prompt against Coding's inert profile."""
     return validate_author_data_wheel(
@@ -36,9 +40,7 @@ def validate_coding_data_wheel(path: str | Path) -> dict[str, object]:
         supported_kinds=frozenset({"skill", "prompt"}),
         error_prefix="coding_data_wheel",
         profile_name=lambda kind: f"coding-data-{kind}-v1",
-        install_command=lambda source: [
-            "loushang", "--install-package", str(source), "--package-scope", "project",
-        ],
+        install_command=coding_data_wheel_install_command,
         inspection_budget=_BUDGET,
     )
 

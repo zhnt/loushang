@@ -12,10 +12,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.package import product_worker_crash_c5_settlement as crash
-from loushang.coding.package import (
-    product_worker_registered_c5_settlement as settlement,
-)
+import loushang.harness.package_product._linux_worker_recovery as crash
+import loushang.harness.package_product._linux_worker_recovery as settlement
 from loushang.harness.package_product import (
     _coding_windows_worker_activation_state_journal as windows_activation,
 )

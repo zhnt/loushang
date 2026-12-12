@@ -8,7 +8,6 @@ from functools import partial
 from io import StringIO
 
 import pytest
-from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
 
 from loushang.ai.api_registry import get_default_api_registry
 from loushang.ai.model import Auth, Capabilities, Model
@@ -31,6 +30,7 @@ from loushang.harness.session._coding_resume_history import CodingResumeHistoryP
 from loushang.harness.session._coding_resume_model_outcome import (
     observe_coding_resume_model_outcome,
 )
+from loushang.harness.transcript._coding_resume_attempt import CodingActivationAttemptV1
 from loushang.harness.transcript._coding_resume_input_lookup import (
     CodingResumeInputLookupQueryV1,
 )

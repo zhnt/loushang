@@ -38,5 +38,6 @@ class CodingDeferredLspGeneration(
     _session_requirement = CODING_LSP_SESSION_REQUIREMENT
     _tool_owner_type = CodingLspToolOwner
 
-    def _access_from(self, capture: CapabilityFacetSet) -> CodingLspSessionAccess:
+    @staticmethod
+    def _access_from(capture: CapabilityFacetSet) -> CodingLspSessionAccess:
         return CodingLspSessionCapabilityConsumer(capture).access

@@ -7,19 +7,15 @@ from dataclasses import replace
 from hashlib import sha256
 
 import pytest
-from loushang.coding.package.product_worker_history_checkpoint import (
+
+from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
+from loushang.harness.package_product._linux_worker_history import (
     CodingWorkerHistoryCheckpointV1,
 )
-from loushang.coding.package.product_worker_history_checkpoint_anchor import (
-    CodingWorkerCheckpointAnchorV1,
-    write_coding_worker_checkpoint_anchor,
-)
-from loushang.coding.package.product_worker_history_stream_snapshot import (
+from loushang.harness.package_product._posix_worker_snapshots import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
     CodingWorkerHistoryStreamSnapshotV1,
 )
-
-from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationError,
     PluginPackageGcReservationJournal,
@@ -31,6 +27,10 @@ from loushang.harness.worker._segmented_history import (
     _head_bytes,
     commit_coding_worker_active_segment,
     initialize_coding_worker_active_head,
+)
+from loushang.harness.worker.history._anchor import (
+    CodingWorkerCheckpointAnchorV1,
+    write_coding_worker_checkpoint_anchor,
 )
 from loushang.harness.worker.history._opt_in import (
     CodingWorkerOptInDecisionV1,

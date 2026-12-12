@@ -45,12 +45,6 @@ _CODING_WORKER_QUERY_PROFILE = WorkerSymbolQueryProfile(
 )
 CODING_WORKER_QUERY_REQUIREMENT = _CODING_WORKER_QUERY_PROFILE.requirement
 
-validate_coding_worker_query_symbol = _CODING_WORKER_QUERY_PROFILE.validate_symbol
-coding_worker_query_owner_authority = _CODING_WORKER_QUERY_PROFILE.owner_authority
-decode_coding_worker_query_result = _CODING_WORKER_QUERY_PROFILE.decode_text
-bind_coding_worker_query_facet_owner = _CODING_WORKER_QUERY_PROFILE.bind_owner
-
-
 @dataclass(frozen=True, slots=True)
 class CodingWorkerQueryCapabilityConsumer(_WorkerSymbolFacetConsumer):
     """One generation-scoped Product view of the admitted query facet."""
@@ -66,8 +60,4 @@ __all__ = [
     "CODING_WORKER_QUERY_PROVIDER_ID",
     "CODING_WORKER_QUERY_REQUIREMENT",
     "CodingWorkerQueryCapabilityConsumer",
-    "bind_coding_worker_query_facet_owner",
-    "coding_worker_query_owner_authority",
-    "decode_coding_worker_query_result",
-    "validate_coding_worker_query_symbol",
 ]

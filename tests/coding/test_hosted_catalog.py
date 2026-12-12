@@ -310,7 +310,9 @@ def test_canonical_hosted_history_previews_changed_environment_without_activatio
         )
         assert comparison.status == "changed"
         assert comparison.difference_codes == ("composition.set_changed",)
-        from loushang.coding.resume.input_lookup import CodingResumeInputLookupQueryV1
+        from loushang.harness.transcript._coding_resume_input_lookup import (
+            CodingResumeInputLookupQueryV1,
+        )
 
         model_observation = await fresh.preview_resume_model_outcome(
             rows[0].reference, CodingResumeInputLookupQueryV1("unknown-input", "a" * 64),
@@ -468,7 +470,7 @@ def test_G14_PRODUCT_candidate_revision_is_fenced_before_claim(tmp_path: Path) -
                 await catalog.preview_history_snapshot(
                     projections[0].reference, max_bytes=1024 * 1024,
                 )
-            from loushang.coding.resume.input_lookup import (
+            from loushang.harness.transcript._coding_resume_input_lookup import (
                 CodingResumeInputLookupQueryV1,
             )
 

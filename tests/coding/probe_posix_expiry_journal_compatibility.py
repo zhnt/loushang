@@ -50,10 +50,9 @@ def observe(case, base, monkeypatch):
     mod = importlib.import_module(
         'loushang.harness.plugin_management._arch_private_data_records'
     )
-    from loushang.coding.package.private_data_deletion_preview import (
+    from loushang.harness.package_product._coding_private_snapshot import (
         CodingArchPrivateDataTargetSnapshotV1,
     )
-
     from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
     root = base / "state"

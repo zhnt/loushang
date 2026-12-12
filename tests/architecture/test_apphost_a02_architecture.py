@@ -206,6 +206,7 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
         "_repository_config.py": {
             "loushang.apphost.integrations._foreground_launch.admit_foreground_repository_task",
             "loushang.apphost.integrations._foreground_launch.validate_foreground_goal_deadline",
+            "loushang.apphost.integrations._foreground_launch.validate_foreground_repository_review",
         },
         "goal_review.py": {"loushang.apphost.integrations._goal_commands.summarize_review"},
         "_method_config.py": {

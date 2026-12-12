@@ -942,8 +942,13 @@ class _ExecutionSessionServiceAdapter(
         *,
         owner: _HostedBinding[SnapshotT, EventT] | None,
         prepare: Callable[[], None] | None = None,
+        scoped_admission: tuple[object, type[object], str] | None = None,
     ) -> None:
         live_type = self._execution_live_type
+        if scoped_admission is not None:
+            configuration, allowed_type, rejection = scoped_admission
+            if type(binding) is not live_type or type(configuration) is not allowed_type:
+                raise TypeError(rejection)
         if not self.accepts_binding(binding):
             raise TypeError(f"execution requires a {self._product_label} Product binding")
         live = cast(_LiveExecutionClaim, binding) if type(binding) is live_type else None

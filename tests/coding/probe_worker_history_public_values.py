@@ -14,13 +14,13 @@ from io import BytesIO
 from pathlib import Path
 
 import pytest
-from loushang.coding.package.product_worker_history_checkpoint import (
+
+from loushang.harness.package_product._linux_worker_history import (
     CodingWorkerHistoryCheckpointV1,
 )
-from loushang.coding.package.product_worker_history_stream_snapshot import (
+from loushang.harness.package_product._posix_worker_snapshots import (
     CodingWorkerHistoryStreamSnapshotV1,
 )
-
 from loushang.harness.worker.history._activation import (
     CodingProductWorkerRetainedAttemptV1,
 )
@@ -468,12 +468,11 @@ def test_original_base_wire_admission_and_error_order(cls, raw, expected):
 def _large_stream_value():
     from hashlib import sha256
 
-    from loushang.coding.package.product_worker_history_cutover_v2 import (
-        CodingWorkerStreamCutoverV2,
-    )
-
     from loushang.harness.worker._segmented_history import (
         CodingWorkerSealedSegmentV1,
+    )
+    from loushang.harness.worker.history._cutover import (
+        CodingWorkerStreamCutoverV2,
     )
     from loushang.harness.worker.history._snapshot import (
         _stream_fingerprint,

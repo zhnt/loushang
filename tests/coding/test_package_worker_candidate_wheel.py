@@ -29,40 +29,11 @@ from threading import Event, Thread
 from types import SimpleNamespace
 from unittest.mock import patch
 
-import loushang.coding.package.product_backup_types as backup_types_module
-import loushang.coding.package.product_worker_history_retention as history_retention_module
 import pytest
-from loushang.coding.package.product_worker_crash_c5_settlement import (
-    CodingWorkerCrashC5SettlementError,
-    settle_coding_product_worker_crash_c5,
-)
-from loushang.coding.package.product_worker_history_checkpoint import (
-    CodingWorkerHistoryCheckpointError,
-    publish_coding_product_worker_history_checkpoint,
-    read_coding_product_worker_history_checkpoints_under_gc_guard,
-    repair_coding_product_worker_history_checkpoint_append,
-    rollback_coding_product_worker_history_checkpoint_tail,
-)
-from loushang.coding.package.product_worker_history_retention import (
-    review_coding_product_worker_history_retention,
-)
-from loushang.coding.package.product_worker_installed_native import (
-    _PRODUCT_NATIVE_RELEASE,
-    open_coding_product_installed_worker_release_reader,
-)
-from loushang.coding.package.product_worker_native_approval import (
-    CodingWorkerNativeApprovalError,
-    CodingWorkerNativeApprovalJournal,
-)
-from loushang.coding.package.product_worker_native_release import (
-    CodingLinuxWorkerReleaseCatalogReader,
-    CodingWorkerNativeReleaseError,
-)
-from loushang.coding.package.product_worker_registered_c5_settlement import (
-    settle_coding_product_worker_registered_c5,
-)
 
+import loushang.harness.package_product._coding_backup_topology as backup_types_module
 import loushang.harness.package_product._linux_worker_history as history_proof_module
+import loushang.harness.package_product._linux_worker_history as history_retention_module
 import loushang.harness.package_product._linux_worker_native_release as native_release_custody_module
 import loushang.harness.package_product._linux_worker_recovery as gated_recovery_core
 import loushang.harness.package_product._posix_worker_journals as gate_journal_module
@@ -107,12 +78,8 @@ from loushang.coding.package.product_worker_query_consumer import (
     CODING_WORKER_QUERY_OWNER_POLICY_REVISION,
     CODING_WORKER_QUERY_REQUIREMENT,
     CodingWorkerQueryCapabilityConsumer,
-    bind_coding_worker_query_facet_owner,
-    coding_worker_query_owner_authority,
 )
 from loushang.coding.package.product_worker_session_composition import (
-    _CODING_BASE_POLICY,
-    _CODING_QUERY_AUTHORITY,
     _ORDINARY_WORKER,
     _WORKER_RECEIPTS,
     _WORKER_SESSION_INPUT_PREPARATION,
@@ -186,21 +153,40 @@ from loushang.harness.package_product._coding_package_layout import (
 from loushang.harness.package_product._coding_wheel_sources import (
     CodingExternalWorkerWheelError,
 )
+from loushang.harness.package_product._coding_worker_installed_native import (
+    _PRODUCT_NATIVE_RELEASE,
+    open_coding_product_installed_worker_release_reader,
+)
+from loushang.harness.package_product._coding_worker_native_approval import (
+    CodingWorkerNativeApprovalError,
+    CodingWorkerNativeApprovalJournal,
+)
 from loushang.harness.package_product._coding_worker_native_release import (
+    CodingLinuxWorkerReleaseCatalogReader,
     CodingWorkerNativeClosureReadError,
+    CodingWorkerNativeReleaseError,
 )
 from loushang.harness.package_product._linux_worker_history import (
     _PRODUCT_HISTORY_CUTOVER,
     CodingPosixWorkerGcHistoryAuthority,
     CodingWorkerGatedRecoveryError,
+    CodingWorkerHistoryCheckpointError,
     _history_proof_bindings,
+    publish_coding_product_worker_history_checkpoint,
+    read_coding_product_worker_history_checkpoints_under_gc_guard,
+    repair_coding_product_worker_history_checkpoint_append,
+    review_coding_product_worker_history_retention,
+    rollback_coding_product_worker_history_checkpoint_tail,
 )
 from loushang.harness.package_product._linux_worker_recovery import (
     CodingPosixWorkerCleanupEvidenceAuthority,
+    CodingWorkerCrashC5SettlementError,
     read_coding_product_worker_registered_payload_repair_intent,
     repair_coding_product_worker_registered_orphan,
     repair_coding_product_worker_registered_payload_debt,
     review_coding_product_worker_registered_orphan,
+    settle_coding_product_worker_crash_c5,
+    settle_coding_product_worker_registered_c5,
 )
 from loushang.harness.package_product._posix_worker_journals import (
     _CODING_GATED_RECOVERY as _GATED_RECOVERY,
@@ -403,6 +389,8 @@ _capture_worker_query = partial(
     capture_worker_symbol_consumer, consumer_type=CodingWorkerQueryCapabilityConsumer,
 )
 
+_WORKER_BASE_POLICY = _WORKER_SESSION_INPUT_PREPARATION.base_policy_type
+_WORKER_QUERY_AUTHORITY = _WORKER_SESSION_INPUT_PREPARATION.provider_type._provider_capability_authority_type
 _PAYLOAD_CUSTODY = _WORKER_RECEIPTS.posix_payload
 CodingWorkerTranscriptDiscoveryReader = _WORKER_RECEIPTS.discovery
 
@@ -2147,8 +2135,8 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                 )
 
                                 hover_definition = CODING_WORKER_QUERY_DEFINITION
-                                hover_owner = coding_worker_query_owner_authority()
-                                facet_owner = bind_coding_worker_query_facet_owner(
+                                hover_owner = _CODING_WORKER_QUERY_PROFILE.owner_authority()
+                                facet_owner = _CODING_WORKER_QUERY_PROFILE.bind_owner(
                                     binding=binding,
                                     provider_owner=hover_owner,
                                     current_owner_snapshot=lambda: (
@@ -2159,7 +2147,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                 with pytest.raises(
                                     CodingWorkerCapabilityBindingError
                                 ) as wrong_owner:
-                                    _CODING_QUERY_AUTHORITY(
+                                    _WORKER_QUERY_AUTHORITY(
                                         receipt_owner=receipt_owner,
                                         receipt=receipt,
                                         request=worker_request,
@@ -2172,7 +2160,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                     "coding_worker_capability_identity_mismatch"
                                 )
                                 current_authority = (
-                                    _CODING_QUERY_AUTHORITY(
+                                    _WORKER_QUERY_AUTHORITY(
                                         receipt_owner=receipt_owner,
                                         receipt=receipt,
                                         request=worker_request,
@@ -2213,7 +2201,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                     with pytest.raises(
                                         CodingWorkerProviderCandidateError
                                     ) as foreign_source:
-                                        _CODING_BASE_POLICY._prepare_candidate(
+                                        _WORKER_BASE_POLICY._prepare_candidate(
                                             receipt_owner=receipt_owner,
                                             receipt=receipt,
                                             definition=hover_definition,
@@ -2225,7 +2213,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                     assert foreign_source.value.code == (
                                         "coding_worker_provider_selection_mismatch"
                                     )
-                                    provider_candidate = _CODING_BASE_POLICY._prepare_candidate(
+                                    provider_candidate = _WORKER_BASE_POLICY._prepare_candidate(
                                         receipt_owner=receipt_owner,
                                         receipt=receipt,
                                         definition=hover_definition,
@@ -2709,14 +2697,14 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                                     workspace_binding=workspace_binding,
                                                 )
                                             base_policy_binding = (
-                                                _CODING_BASE_POLICY(
+                                                _WORKER_BASE_POLICY(
                                                     base=compiled_base,
                                                     receipt_owner=receipt_owner,
                                                     receipt=receipt,
                                                 )
                                             )
                                             base_candidate = (
-                                                _CODING_BASE_POLICY._prepare_candidate(
+                                                _WORKER_BASE_POLICY._prepare_candidate(
                                                     receipt_owner=receipt_owner,
                                                     receipt=receipt,
                                                     definition=hover_definition,
@@ -3389,14 +3377,14 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     compiled_base = extend_coding_base_product_data_resources(
                         compiled_base, (selected_data,), evaluated_at=150
                     )
-                    base_policy = _CODING_BASE_POLICY(
+                    base_policy = _WORKER_BASE_POLICY(
                         base=compiled_base,
                         receipt_owner=receipt_owner,
                         receipt=receipt,
                     )
-                    deferred_owner = coding_worker_query_owner_authority()
+                    deferred_owner = _CODING_WORKER_QUERY_PROFILE.owner_authority()
                     deferred_provider = _CODING_WORKER_QUERY_PROFILE.provider(_PLUGIN)
-                    deferred_candidate = _CODING_BASE_POLICY._prepare_candidate(
+                    deferred_candidate = _WORKER_BASE_POLICY._prepare_candidate(
                         receipt_owner=receipt_owner,
                         receipt=receipt,
                         definition=CODING_WORKER_QUERY_DEFINITION,

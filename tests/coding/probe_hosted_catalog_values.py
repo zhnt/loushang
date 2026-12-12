@@ -19,10 +19,6 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-from loushang.coding.resume.history import (
-    CodingResumeHeaderPreview,
-    CodingResumeHistoryPreview,
-)
 
 from loushang.apphost import SessionCreateIntentV1, SessionCreateRequestV1
 from loushang.apphost.integrations._canonical_transcript_catalog import (
@@ -37,6 +33,10 @@ from loushang.coding.hosted.managed import catalog as managed
 from loushang.coding.hosted.session import CodingHostedHistoryBindingV1
 from loushang.harness.conversation import ConversationHeader
 from loushang.harness.session._cleanup import retain_session_construction_failure
+from loushang.harness.session._coding_resume_history import (
+    CodingResumeHeaderPreview,
+    CodingResumeHistoryPreview,
+)
 from loushang.harness.transcript import _canonical_header
 
 HERE = Path(__file__).resolve().parent

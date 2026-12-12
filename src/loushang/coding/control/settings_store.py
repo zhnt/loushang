@@ -17,6 +17,6 @@ def default_project_settings_path(project_root: str | Path) -> Path:
 
 open_coding_workspace_settings = partial(
     SettingsManager.for_workspace,
-    default_global_path=default_global_settings_path,
-    default_project_path=default_project_settings_path,
+    default_global_path=lambda: default_global_settings_path(),
+    default_project_path=lambda workspace: default_project_settings_path(workspace),
 )

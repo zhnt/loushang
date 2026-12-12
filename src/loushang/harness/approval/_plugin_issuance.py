@@ -174,6 +174,14 @@ class SessionCapabilityApprovalIssuer:
     _ttl_ms: ClassVar[int]
     _actor_id: ClassVar[str]
 
+    @staticmethod
+    def require_issuer_ports(owner: object, *, label: str) -> None:
+        """Require the two issuer ports before admitting a composition request."""
+        if not all(callable(getattr(owner, name, None)) for name in (
+            "approve_definition", "approve_activation",
+        )):
+            raise TypeError(f"{label} requires an Approval owner")
+
     @classmethod
     def for_selection(
         cls,

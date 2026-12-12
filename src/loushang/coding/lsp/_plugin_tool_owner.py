@@ -21,7 +21,6 @@ from loushang.harness.session.tool_owner_binding import (
     ReservedToolPackDisposalError,
     _ReservedToolPackOwner,
 )
-from loushang.harness.tools.core import ToolDefinition
 
 _TOOL_NAMES = (DOCUMENT_OUTLINE_TOOL_NAME, INSPECT_SYMBOL_TOOL_NAME)
 
@@ -49,14 +48,10 @@ class CodingLspToolOwner(_ReservedToolPackOwner[InspectSymbolRuntime]):
     _disposal_error_type = CodingLspToolOwnerError
     _disposal_error_code = "coding_lsp_tool_generation_disposal_failed"
 
-    @staticmethod
-    def _definitions_for_runtime(
-        runtime: InspectSymbolRuntime,
-    ) -> tuple[ToolDefinition, ...]:
-        return (
-            create_document_outline_tool_definition(runtime),
-            create_inspect_symbol_tool_definition(runtime),
-        )
+    _definition_factories = (
+        create_document_outline_tool_definition,
+        create_inspect_symbol_tool_definition,
+    )
 
 
 __all__ = [

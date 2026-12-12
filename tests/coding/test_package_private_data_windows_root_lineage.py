@@ -11,14 +11,14 @@ from types import SimpleNamespace
 
 import pytest
 
-import loushang.coding.package.installation_private_data as root_module
-from loushang.coding.package.private_data_deletion_journal import (
+import loushang.harness.package_product._coding_private_installation as root_module
+from loushang.harness.package_product._coding_posix_private_deletion_journal import (
     CodingArchPrivateDataDeletionEventV1,
 )
-from loushang.coding.package.private_data_deletion_preview import (
+from loushang.harness.package_product._coding_private_snapshot import (
     CodingArchPrivateDataTargetSnapshotV1,
 )
-from loushang.coding.package.private_data_windows_restore_journal import (
+from loushang.harness.package_product._coding_windows_private_restore_journal import (
     CodingWindowsArchPrivateDataRestoreTransaction,
 )
 from loushang.harness.plugin_management import _installation_root_windows as lineage

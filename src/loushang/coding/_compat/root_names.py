@@ -25,7 +25,7 @@ NAMES = {
     'loushang.coding.tool_pack': 'loushang.coding.resources.tool_pack',
 }
 
-# Published component paths remain aliases; nominal IDs stay at original roots.
+# Preserve the original root names used by serialized Package records.
 _PACKAGE_ALIASES = {
     'product_worker_no_effect_archive_v2': 'loushang.harness.worker.history._preparation',
     'product_worker_history_stream_snapshot': 'loushang.harness.package_product._posix_worker_snapshots',
@@ -66,51 +66,41 @@ _PACKAGE_ALIASES = {
     'product_worker_history_checkpoint': 'loushang.harness.package_product._linux_worker_history',
     'product_worker_crash_c5_settlement': 'loushang.harness.package_product._linux_worker_recovery',
     'product_worker_registered_c5_settlement': 'loushang.harness.package_product._linux_worker_recovery',
-    'product_worker_windows_checkpoint': 'loushang.harness.package_product._coding_windows_worker_checkpoint',
-    'product_worker_windows_persisted_bases': 'loushang.harness.package_product._coding_windows_worker_persisted_bases',
-    'product_worker_windows_c5_base': 'loushang.harness.package_product._coding_windows_worker_c5_base',
-    'product_worker_windows_desired_references': 'loushang.harness.package_product._coding_windows_worker_desired_references',
     'product_worker_windows_launch_intent': 'loushang.harness.package_product._coding_windows_worker_launch_intent',
-    'product_worker_windows_launch_intent_base': 'loushang.harness.package_product._coding_windows_worker_launch_intent_base',
-    'product_worker_windows_opt_in_base': 'loushang.harness.package_product._coding_windows_worker_opt_in_base',
-    'product_worker_windows_package_references': 'loushang.harness.package_product._coding_windows_worker_package_references',
-    'product_worker_windows_provisioning_base': 'loushang.harness.package_product._coding_windows_worker_provisioning_base',
-    'product_worker_windows_receipt_base': 'loushang.harness.package_product._coding_windows_worker_receipt_base',
-    'product_worker_windows_supervisor_base': 'loushang.harness.package_product._coding_windows_worker_supervisor_base',
     'product_worker_windows_activation_state_journal': 'loushang.harness.package_product._coding_windows_worker_activation_state_journal',
     'product_worker_windows_supervisor_journal': 'loushang.harness.package_product._coding_windows_worker_supervisor_journal',
     'product_worker_windows_payload_inventory': 'loushang.harness.package_product._coding_windows_worker_payload_inventory',
     'legacy_windows_receipt': 'loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt',
 }
 
-_RESUME_ALIASES = {
-    'model_outcome': 'loushang.harness.session._coding_resume_model_outcome',
-    'activation_attempt': 'loushang.harness.transcript._coding_resume_attempt',
-    'activation_attempt_v2': 'loushang.harness.transcript._coding_resume_attempt_v2',
-    'binding': 'loushang.harness.transcript._coding_resume_binding',
-    'binding_v2': 'loushang.harness.transcript._coding_resume_binding_v2',
-    'activation_projection_v2': 'loushang.harness.transcript._coding_resume_projection',
-    'input_lookup': 'loushang.harness.transcript._coding_resume_input_lookup',
-}
-
 ALIASES = {
     **{
-        f"loushang.coding.{component}{separator}{name}": target
-        for component, routes in (("package", _PACKAGE_ALIASES), ("resume", _RESUME_ALIASES))
-        for name, target in routes.items()
-        for separator in (".", "_")
+        f"loushang.coding.package_{name}": target
+        for name, target in _PACKAGE_ALIASES.items()
+    },
+    "loushang.coding.resume_model_outcome": "loushang.harness.session._coding_resume_model_outcome",
+    "loushang.coding.resume_activation_attempt": "loushang.harness.transcript._coding_resume_attempt",
+    "loushang.coding.resume_activation_attempt_v2": "loushang.harness.transcript._coding_resume_attempt_v2",
+    "loushang.coding.resume_binding": "loushang.harness.transcript._coding_resume_binding",
+    "loushang.coding.resume_binding_v2": "loushang.harness.transcript._coding_resume_binding_v2",
+    "loushang.coding.resume_activation_projection_v2": "loushang.harness.transcript._coding_resume_projection",
+    "loushang.coding.resume_input_lookup": "loushang.harness.transcript._coding_resume_input_lookup",
+    # Retain the original serialized identity for these Windows records.
+    **{
+        f"loushang.coding.package_product_worker_windows_{record}":
+        f"loushang.harness.package_product._coding_windows_worker_{record}"
+        for record in (
+            "checkpoint", "persisted_bases", "c5_base", "launch_intent_base",
+            "opt_in_base", "provisioning_base", "receipt_base", "supervisor_base",
+            "desired_references", "package_references",
+        )
     },
     'loushang.coding.continuity': 'loushang.harness.session._coding_continuity_lifetime',
-    'loushang.coding.session.continuity': 'loushang.harness.session._coding_continuity_lifetime',
     'loushang.coding.resume_history': 'loushang.harness.session._coding_resume_history',
-    'loushang.coding.resume.history': 'loushang.harness.session._coding_resume_history',
-    'loushang.coding.plugin_manager.enablement_compatibility': 'loushang.harness.package_product._coding_plugin_enablement',
     'loushang.coding.plugin_enablement_compatibility': 'loushang.harness.package_product._coding_plugin_enablement',
     'loushang.coding.apphost_product': 'loushang.apphost.integrations._coding_explicit_product',
-    'loushang.coding.hosted.product': 'loushang.apphost.integrations._coding_explicit_product',
     'loushang.coding.apphost_composition': 'loushang.apphost.integrations._coding_explicit_composition',
-    'loushang.coding.hosted.composition': 'loushang.apphost.integrations._coding_explicit_composition',
-    'loushang.coding.plugin_manager.owner_generations': 'loushang.harness.session.plugin_lifecycle._coding_owner_generations',
     'loushang.coding._plugin_owner_generations': 'loushang.harness.session.plugin_lifecycle._coding_owner_generations',
     'loushang.coding.package_product_worker_history_segments': 'loushang.harness.worker._segmented_history',
+    'loushang.coding.package_product_worker_opt_in': 'loushang.harness.worker.history._opt_in',
 }
