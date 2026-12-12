@@ -168,6 +168,11 @@ Package 修订入口和资源提示词的最终五文件 mypy 检查通过。
 终端探针到达欢迎页，验证窗口内仍停在会话打开阶段。AppHost Goal 附件也使用
 `partial`，生产通过类访问该工厂，因此调用时没有隐式的实例参数。
 
+在 `c873d5b2b` 复核 P1 当前候选。Worker 普通会话准入、历史发现和
+重开、结清确认与 GC 拒绝共 22 项通过。其中结清覆盖原请求认领、收据
+丢失后的幂等重试和未封存历史拒绝。此组为 Linux 离线路线，原生
+Worker 进程及平台验证另计。
+
 复核 Plugin CLI 发现、当前预览、解释与 Desired 修复。现有 `run_standalone_plugin_management`
 已负责工作区校验、操作排他、错误映射和保护下发布，`discover_local_plugins`
 负责合并目录证据，`WorkspacePluginManagementCli.repair_desired` 复用原恢复 owner。
