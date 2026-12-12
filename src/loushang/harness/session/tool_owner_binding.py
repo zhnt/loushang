@@ -724,6 +724,8 @@ class _ReservedToolPackOwner(Generic[_ToolRuntimeT]):
     _disposal_error_code: ClassVar[str]
     _tool_runtime_facet: ClassVar[str]
 
+    _definition_factories: ClassVar[tuple[Callable[..., ToolDefinition], ...]]
+
     @classmethod
     def _disposal_error(cls) -> ReservedToolPackDisposalError:
         return cls._disposal_error_type(
@@ -765,9 +767,9 @@ class _ReservedToolPackOwner(Generic[_ToolRuntimeT]):
             disposal_error=type(self)._disposal_error,
         )
 
-    @staticmethod
-    def _definitions_for_runtime(runtime: _ToolRuntimeT) -> tuple[ToolDefinition, ...]:
-        raise NotImplementedError
+    @classmethod
+    def _definitions_for_runtime(cls, runtime: _ToolRuntimeT) -> tuple[ToolDefinition, ...]:
+        return tuple(factory(runtime) for factory in cls._definition_factories)
 
     @classmethod
     def describe_dormant_tools(cls, runtime: _ToolRuntimeT) -> list[dict[str, object]]:
