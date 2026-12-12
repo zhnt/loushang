@@ -2,6 +2,17 @@
 
 ## 当前候选的总量与后续选择
 
+主线 `3f80ba762` 已合并 #987，Coding 归属 12,361 行。后续候选
+`8a018c716` 从 Session 装配计划读取 Capability 默认挂载模式，普通启动、
+历史 Resume 和 LSP 的 status/doctor 继续由 Harness 读取 Settings 覆盖。
+原 Coding 默认值表和装载解析函数退出。旧导入路径直接指向现有计划的读取方法。
+同一前后探针核对了缺省、有效覆盖、非法覆盖、未知能力及三个装配计划指纹，
+输出一致。Plugin CLI 的过期配置拒绝同时归原预览操作负责，沿用原诊断和退出码。
+
+本批 Coding 减 35 行，Harness 净增 13 行，生产 Python 净减 22 行。
+兼容入口保留一个绑定和所需导入。按既有目录外归属口径，候选归属
+12,326 行，距 10,000 行差 2,326 行。P1 原生 Worker 回归仍需单独验收。
+
 主线 `8cbe0549d` 已合并 #985，Coding 归属 12,466 行。下一批
 `4f443ac60` 将 Capability composition request 的两个发行端口检查交给现有
 Harness Approval issuer。Coding 保留请求名义类型、错误标签与产品准入配置，
