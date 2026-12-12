@@ -111,6 +111,18 @@ class CliProfile:
             commands=tuple(extended_commands),
         )
 
+    def partition_root_options(
+        self, inactive_ids: frozenset[str],
+    ) -> tuple[CliProfile, tuple[CliArgumentSpec, ...]]:
+        """Return the active grammar and the same omitted options for parsing defaults."""
+        active = tuple(
+            argument for argument in self.root_arguments if argument.argument_id not in inactive_ids
+        )
+        inactive = tuple(
+            argument for argument in self.root_arguments if argument.argument_id in inactive_ids
+        )
+        return CliProfile(self.profile_id, active, self.commands), inactive
+
     def command(self, command_id_or_name: str) -> CliCommandSpec | None:
         for command in self.commands:
             if command.command_id == command_id_or_name or command_id_or_name in command.names:
