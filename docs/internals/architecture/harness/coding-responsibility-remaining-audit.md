@@ -273,10 +273,10 @@ Ruff、定向 mypy 和文档检查通过。Coding 净减 11 行，Harness 净增
 
 ## 后续候选累计复核
 
-开发提交 `7d6627f8d` 的 Coding 目录内为 11,866 物理行，目录外归属 775 行，
-合计 12,641 行，距 10,000 行差 2,641 行。相对交付候选 `21965a975`，
-Coding 减 1,031 行，Harness 增 383 行，AppHost 增 28 行，HarnessWork 增 8 行，
-Plugin 增 15 行，全仓生产 Python 减 597 行。仍保留的公开兼容入口沿用既有绑定。
+开发提交 `d2e9e9dca` 的 Coding 目录内为 11,865 物理行，目录外归属 775 行，
+合计 12,640 行，距 10,000 行差 2,640 行。相对交付候选 `21965a975`，
+Coding 减 1,032 行，Harness 增 388 行，AppHost 增 28 行，HarnessWork 增 8 行，
+Plugin 增 15 行，全仓生产 Python 减 593 行。仍保留的公开兼容入口沿用既有绑定。
 
 Package 离线切换和旧来源回放使用现有 `FreshProductBootstrap.open_settings`。
 命令与回放之间的第二个设置工厂入口已经退出。原清点、回放及禁用拒绝用例
@@ -284,8 +284,16 @@ Package 离线切换和旧来源回放使用现有 `FreshProductBootstrap.open_s
 和修复继续使用该作用域及原有 Package owner。Coding CLI 的二次开作用域转发
 已删除，兼容适配新增为零。这一项 Coding 减 6 行，Harness 增 3 行，全仓净减 3 行。
 仓库导入分析未发现 Harness 反向依赖 Coding。
-[后续候选的 GitHub Quality](https://github.com/zhnt/loushang/actions/runs/48912310595)
-对应实际生产代码和测试提交，仍需核对最终结果。
+
+[`6f4467bb6` 的 GitHub Quality](https://github.com/zhnt/loushang/actions/runs/48913179104)
+通过 55 项，包含原生 Resume 和 Package 集成分片。该版本修复 Hosted 导出类型、
+HarnessTUI 静态检查清单里的已退役文件、显式围栏策略修订参数和 Prompt 参数回归入口。
+本地原围栏与 Prompt 行为复测共 7 项，独立参数契约 1 项，均通过。
+
+随后 Arch 和 LSP 的 Capability 规格复用现有 Session Tool Pack 记录。准入的
+集合与贡献标识取自同一个 Tool owner，Session 注册复用原 owner 和 slot。该改动
+Coding 减 1 行，Harness 增 3 行，兼容适配新增为零。定向类型检查 6 个文件通过，
+运行时与原代际探针等待对照结果。
 
 ## Package 预览证据与 Git 工作区交接
 
