@@ -209,10 +209,7 @@ if TYPE_CHECKING:
     from loushang.harness.session.plugin_lifecycle._session_lease import (
         _PluginSessionLease,
     )
-    from loushang.harness.session.tool_owner_binding import (
-        SessionCapabilityToolPack,
-        _ReservedToolPackOwner,
-    )
+    from loushang.harness.session.tool_owner_binding import _ReservedToolPackOwner
     from loushang.harness.transcript.product_session import ProductTranscriptSession
     from loushang.harness.worker._ordinary_prepare import _PendingLaunch
     from loushang.harness.worker.facet_owner import WorkerSymbolQueryProfile
@@ -2826,6 +2823,10 @@ if TYPE_CHECKING:
     class _WorkspaceApprovalIssuer(PluginDefinitionApprovalIssuer, CapabilityActivationApprovalIssuer, Protocol):
         pass
 
+    class _WorkspaceCapabilityToolPack(Protocol):
+        @property
+        def owner_type(self) -> type[_ReservedToolPackOwner]: ...
+
     class _WorkspaceCapabilitySpec(_ManagedCapabilitySpec, Protocol):
         @property
         def provider_id(self) -> str: ...
@@ -2840,7 +2841,7 @@ if TYPE_CHECKING:
         def configuration_type(self) -> type[object]: ...
 
         @property
-        def tool_pack(self) -> SessionCapabilityToolPack[_ReservedToolPackOwner]: ...
+        def tool_pack(self) -> _WorkspaceCapabilityToolPack: ...
 
 
 _WorkspaceRequestT = TypeVar("_WorkspaceRequestT", bound=_WorkspaceApprovalRequest)
