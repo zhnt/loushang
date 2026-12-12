@@ -298,6 +298,7 @@ class _SessionPersistence(Protocol):
 
 
 class _OrdinarySessionWriter(_SessionPersistence, Protocol):
+    def get_cwd(self) -> str: ...
     def require_no_unsettled_resume_activation(self) -> None: ...
 
 
@@ -390,30 +391,28 @@ _DEFAULT_RUNTIME_CATALOG = object()
 
 @dataclass(frozen=True, slots=True)
 class OrdinaryAgentProductRuntimeBinding(Generic[
-    RuntimeT, _OrdinaryManagerT, SettingsT, ServicesT, _OrdinarySessionT,
+    RuntimeT, _OrdinaryManagerT, _OrdinarySessionT,
     _InvocationRuntimeProfileT, _CompositionT,
 ]):
     """Product inputs for shared Session runtime construction."""
 
     runtime_factory: Callable[..., RuntimeT]
     worker_selection_failure: Callable[[], Exception]
-    make_product_selection: Callable[[bool], _OrdinaryProductSelection[_OrdinaryManagerT, SettingsT]]
-    create_services: Callable[[], ServicesT]
+    make_product_selection: Callable[[bool], _OrdinaryProductSelection[_OrdinaryManagerT, SettingsManager]]
+    create_services: Callable[[], BootstrapServices]
     read_session_builder: Callable[[], Callable[..., _OrdinarySessionT]]
     require_invocation_profile: Callable[[_InvocationRuntimeProfileT], _InvocationRuntimeProfileT]
     resolve_invocation_composition: Callable[[str], _CompositionT]
-    session_cwd: Callable[[_OrdinaryManagerT], str]
-    diagnostics_for: Callable[[ServicesT], object]
     use_owned_transcripts: Callable[[], bool]
     platform_home: Callable[[], Path]
     new_session_metadata: Callable[[_CompositionT], dict[str, JSONValue]]
-    settings_for: Callable[[ServicesT], SettingsT]
     resolve_composition: Callable[[_CompositionT | None], _CompositionT]
     default_catalog_policy: object
 
     def build(
         self, *, session_dir: Path, composition_set: _CompositionT | None = None,
-        services: ServicesT | None = None, services_factory: Callable[[str], ServicesT] | None = None,
+        services: BootstrapServices | None = None,
+        services_factory: Callable[[str], BootstrapServices] | None = None,
         persist: bool = True, worker_candidate_plugin_id: str | None = None,
         sandbox_workspace_writable: bool = True, lsp_definitions: Iterable[object] = (),
         lsp_baseline_environment: Mapping[str, str] | None = None,
@@ -443,7 +442,6 @@ class OrdinaryAgentProductRuntimeBinding(Generic[
             else self.resolve_invocation_composition(invocation_profile.composition_set_id)
         )
         session_dir = Path(session_dir)
-        diagnostics_service = self.diagnostics_for(fixed_services)
         owned_transcripts = self.use_owned_transcripts()
         build_session = partial(
             self.read_session_builder(),
@@ -460,13 +458,13 @@ class OrdinaryAgentProductRuntimeBinding(Generic[
         )
 
         def construct(
-            manager: _OrdinaryManagerT, services: ServicesT, start_event: object | None,
+            manager: _OrdinaryManagerT, services: BootstrapServices, start_event: object | None,
         ) -> _OrdinarySessionT:
             return construct_ordinary_agent_session(
                 manager,
                 require_writer=manager.require_no_unsettled_resume_activation,
                 acquire_factory=lambda: product_selection.borrow_factory_for_session(
-                    manager, settings_manager=self.settings_for(services), include_worker=include_worker,
+                    manager, settings_manager=services.settings_manager, include_worker=include_worker,
                 ),
                 read_builder=lambda: build_session,
                 read_options=lambda: {"services": services, "session_start_event": start_event},
@@ -489,10 +487,10 @@ class OrdinaryAgentProductRuntimeBinding(Generic[
             ),
             fixed_services=fixed_services,
             build_session=construct,
-            session_cwd=self.session_cwd,
+            session_cwd=lambda manager: manager.get_cwd(),
             services_factory=services_factory,
             persist=persist,
-            diagnostics_service=diagnostics_service,
+            diagnostics_service=fixed_services.diagnostics_service,
             on_non_persistent_session=lambda session: setattr(session.agent, "session_id", None),
         )
 

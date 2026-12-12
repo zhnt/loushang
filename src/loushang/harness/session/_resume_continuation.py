@@ -117,6 +117,7 @@ if TYPE_CHECKING:
     from loushang.harness.capabilities.consumer_requirements import (
         ProductCompositionCompilation,
     )
+    from loushang.harness.config.agent import SettingsManager
     from loushang.harness.package_product._selected_plugin_revisions import (
         ProductSessionSelection,
     )
@@ -1329,7 +1330,6 @@ _BootstrapWriterContra = TypeVar("_BootstrapWriterContra", contravariant=True)
 _BootstrapWriterT = TypeVar("_BootstrapWriterT", bound=_ResumeBootstrapWriter[Any])
 _BootstrapSelectionT = TypeVar("_BootstrapSelectionT")
 _BootstrapSelectionContra = TypeVar("_BootstrapSelectionContra", contravariant=True)
-_BootstrapSettingsT = TypeVar("_BootstrapSettingsT")
 _BootstrapSettingsContra = TypeVar("_BootstrapSettingsContra", contravariant=True)
 
 
@@ -1417,8 +1417,7 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT, _PluginPare
         composition_set: _ResumeCompositionT,
         require_current_admission: Callable[[IntentT], None],
         canonical_plan: Callable[[_ResumeCompositionT], _ResumeCompositionT],
-        bind_factory: _ResumeFactoryBinder[_BootstrapWriterT, _BootstrapSelectionT, _BootstrapSettingsT],
-        settings_for: Callable[[BootstrapServices], _BootstrapSettingsT],
+        bind_factory: _ResumeFactoryBinder[_BootstrapWriterT, _BootstrapSelectionT, SettingsManager],
         windows_candidate: Callable[[], bool],
         read_builder: Callable[[], Callable[..., _SessionT]],
         cleanup_error: type[ResumeContinuationCleanupFailure],
@@ -1446,7 +1445,7 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT, _PluginPare
         acquire_factory = bind_factory(
             manager, selection=product_owner_selection, worker_candidates=worker_candidates,
             worker_plugin_id=worker_candidate_plugin_id, require_selected_plugin=resume_worker_parent is not None,
-            read_settings=lambda: None if services is None else settings_for(services),
+            read_settings=lambda: None if services is None else services.settings_manager,
             windows_candidate=windows_candidate,
         )
         composition = canonical_plan(composition_set)
