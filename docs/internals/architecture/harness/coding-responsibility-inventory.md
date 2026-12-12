@@ -99,6 +99,11 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 
 处置缩写：K=保留领域能力/Profile；R=已共享的适配，直接复用；M=混合职责需按所属组拆分、复用后删旧体；B=共享桥接归正确集成层；E=根据支持/存量证据决定退出；V=先核实真实产品依赖再决定验证入口归位；C=保留已接受兼容转发。所有 M/B/E/V 均为候选，不是已实施状态。SHA 前12位用于定位证据，完整指纹与原始导入/AST 清单保留在产品树外。
 
+在 `0971d2541` 按原 Git 基线 `739f947d` 对照路径，442 个不同记录覆盖
+全部 427 个原始 Python 文件，另含 15 个后续登记文件。原表的行数、SHA 和
+建议处置是历史字段。以下补注链接指向已经核对的现行所有者。整项处置仍需
+复核缺少明确现行去向的 Worker、Package 与其他条目，并从生产入口验收。
+
 | 文件（相对 Coding） | 组 | 原审计行 | 建议处置 | 建议 owner / 保留边界索引 | 原审计SHA | 当前行 | 当前SHA |
 | --- | --- | ---: | --- | --- | --- | ---: | --- |
 | [__init__.py](../../../../src/loushang/coding/__init__.py) | C06 | 196 | R/M | C06 其余根目录入口与策略 | d153befdc62a | 196 | d153befdc62a |
@@ -190,7 +195,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [cli/hosted_client.py](../../../../src/loushang/coding/cli/hosted_client.py) | C11 | 377 | M | C11 CLI | ffa77827a460 | 261 | 4635675c3223 |
 | [cli/lmux.py](../../../../src/loushang/coding/cli/lmux.py) | C11 | 116 | M | C11 CLI | cfdba2301a17 | 137 | 9249a2f70008 |
 | [cli/lmux_command.py](../../../../src/loushang/coding/cli/lmux_command.py) | C11 | 811 | M | A205完整run/close/probe/native寿命归原AppHost；保准入/选择/输出/UI/原Runner桥 | 90fe9fa9ddde | 682 | 5bb7b64698d5 |
-| `cli/lmux_stop_all.py` | C11 | 125 | M | C11 CLI | 6a8803894cd7 | 34 | 35c0b12cb94d |
+| `cli/lmux_stop_all.py` | C11 | 125 | M | 旧转发已退出。停止批次、结清和报告归 [AppHost Managed Mux](../../../../src/loushang/apphost/integrations/_managed_mux_command.py)（`79ff026ef`）。 | 6a8803894cd7 | 34 | 35c0b12cb94d |
 | [cli/lsp.py](../../../../src/loushang/coding/cli/application.py) | C11 | 195 | M | C11 CLI | 33f4858fe709 | 195 | 33f4858fe709 |
 | [cli/multiagent.py](../../../../src/loushang/coding/cli/application.py) | C11 | 295 | M | C11 CLI | 234f559b7d09 | 295 | 234f559b7d09 |
 | [cli/multiagent_scripted.py](../../../../src/loushang/harness/cli/_multiagent_scripted.py) | C11 | 148 | M | C11 CLI | 7b8d699abde1 | 148 | 7b8d699abde1 |
@@ -237,12 +242,12 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [hosted_session.py](../../../../src/loushang/coding/hosted/session.py) | C02 | 598 | B | A217共用完整审批展示/撤回；保原map接入与reply/close政策 | 24f236328066 | 702 | 436bccc12c7a |
 | [interaction/__init__.py](../../../../src/loushang/coding/interaction/__init__.py) | C18 | 1 | K/M | C18 交互命令与预热 | b9cd83b1e2d9 | 1 | b9cd83b1e2d9 |
 | [interaction/goal.py](../../../../src/loushang/coding/interaction/goal.py) | C18 | 287 | K/M | F07：公共观察/控制；保留命令语义 | c780d0713b77 | 287 | c780d0713b77 |
-| [interaction/resume_history.py](../../../../tests/coding/test_ui_resume_history.py) | C18 | 335 | K/M | C18 交互命令与预热 | e454b90d7f61 | 335 | e454b90d7f61 |
+| [interaction/resume_history.py](../../../../tests/coding/test_ui_resume_history.py) | C18 | 335 | K/M | 旧 Screen 转发已退出。现行交互用 [HarnessTUI 会话入口](../../../../src/loushang/harnesstui/conversation/agent_application.py)（`22008ece7`）。 | e454b90d7f61 | 335 | e454b90d7f61 |
 | [interaction/sdk_warmup.py](../../../../src/loushang/harnesstui/conversation/agent_application.py) | C18 | 184 | K/M | C18 交互命令与预热 | d2b83176982e | 101 | aaad677cc3c5 |
 | [interaction/settings_profile.py](../../../../src/loushang/coding/interaction/settings_profile.py) | C18 | 67 | K | C18 交互命令与预热 | 2ec5e1e25f9b | 67 | 2ec5e1e25f9b |
 | [lsp/__init__.py](../../../../src/loushang/coding/lsp/__init__.py) | C13 | 119 | K/M | C13 LSP Capability | e3447984912e | 119 | e3447984912e |
 | [lsp/_deferred_generation.py](../../../../src/loushang/coding/lsp/_deferred_generation.py) | C13 | 331 | K/M | C13 LSP Capability | 1eb9c229a6c2 | 331 | 1eb9c229a6c2 |
-| `lsp/_plugin_opt_in.py` | C13 | 315 | K/M | C13 LSP Capability | 9c48ade1a4bb | 315 | 9c48ade1a4bb |
+| `lsp/_plugin_opt_in.py` | C13 | 315 | K/M | 独立 LSP 装配已退出。现行 [Coding Session](../../../../src/loushang/coding/session/agent_session.py) 提供产品声明，由 [Harness Session](../../../../src/loushang/harness/session/bootstrap_construction.py) 装配（`08df69946`）。 | 9c48ade1a4bb | 315 | 9c48ade1a4bb |
 | [lsp/_plugin_tool_owner.py](../../../../src/loushang/coding/lsp/_plugin_tool_owner.py) | C13 | 292 | K/M | A208完整reserved准入/绑定/capture共用原Session；保LSP工具内容/typed facade | cf2683d4d40d | 118 | 51ceab9e7509 |
 | [lsp/_provider_api.py](../../../../src/loushang/coding/lsp/_provider_api.py) | C13 | 528 | K/M | C13 LSP Capability | 3c4dd6977507 | 502 | 80ec8935588f |
 | [lsp/binding.py](../../../../src/loushang/harness/workspace/process/_lsp_binding.py) | C13 | 157 | K/M | C13 LSP Capability | b55f56930d77 | 157 | b55f56930d77 |
@@ -311,7 +316,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [package_pre_b_snapshot.py](../../../../src/loushang/harness/package_product/_coding_legacy_snapshot_member.py) | C09 | 448 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | bf7cef184eb2 | 380 | ca99c2e4e267 |
 | [package_private_data_backup.py](../../../../src/loushang/harness/package_product/_coding_posix_private_archive.py) | C08 | 645 | M | C08 插件私有数据生命周期 | 233a09f3c323 | 275 | 5a136214a5d7 |
 | [package_private_data_backup_expiry.py](../../../../src/loushang/harness/package_product/_coding_posix_private_expiry.py) | C08 | 439 | M | C08 插件私有数据生命周期 | 91576e5df2d4 | 275 | baca476c0061 |
-| package_private_data_backup_expiry_journal.py | C08 | 365 | M | C08 插件私有数据生命周期 | 6a30e4025bcd | 190 | de96a7fc13d5 |
+| package_private_data_backup_expiry_journal.py | C08 | 365 | M | 记录与具名 Journal 由 [Plugin Management](../../../../src/loushang/harness/plugin_management/_arch_private_data_records.py) 提供，操作由 [Package Product](../../../../src/loushang/harness/package_product/_coding_posix_private_expiry.py) 执行。 | 6a30e4025bcd | 190 | de96a7fc13d5 |
 | [package_private_data_backup_expiry_records.py](../../../../src/loushang/harness/package_product/_coding_private_retention.py) | C08 | 298 | M | C08 插件私有数据生命周期 | 4f3587739ef2 | 274 | a801a08a3bf1 |
 | [package_private_data_backup_records.py](../../../../src/loushang/harness/package_product/_coding_private_backup_records.py) | C08 | 115 | M | C08 插件私有数据生命周期 | d5b20131323e | 223 | 439eeef6636c |
 | [package_private_data_backup_sdk.py](../../../../src/loushang/harness/package_product/_coding_posix_private_sdk.py) | C08 | 338 | M | C08 插件私有数据生命周期 | 54d135a1e6f1 | 326 | ad1bec9668f9 |
@@ -320,16 +325,16 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [package_private_data_deletion_preview.py](../../../../src/loushang/harness/package_product/_coding_private_snapshot.py) | C08 | 360 | M | C08 插件私有数据生命周期 | 7ba10c207e55 | 158 | dda1cdf96e64 |
 | [package_private_data_read_owner.py](../../../../src/loushang/harness/package_product/_coding_posix_private_read.py) | C08 | 420 | M | C08 插件私有数据生命周期 | 305ec56336c6 | 278 | 02e9151f6a13 |
 | [package_private_data_restore.py](../../../../src/loushang/harness/package_product/_coding_posix_private_restore.py) | C08 | 536 | M | C08 插件私有数据生命周期 | d77777f3e7f2 | 366 | 12787d1d244b |
-| package_private_data_restore_confirmation.py | C08 | 326 | M | C08 插件私有数据生命周期 | 84f44f1155d4 | 249 | fc7c6cc8285e |
-| package_private_data_restore_journal.py | C08 | 364 | M | C08 插件私有数据生命周期 | 9d6aea123669 | 192 | 75c1d9a0b286 |
-| package_private_data_restore_records.py | C08 | 93 | M | C08 插件私有数据生命周期 | 23f5fb8d03a7 | 81 | c4e3b3002ffd |
-| package_private_data_windows_archive_snapshot.py | C08 | 254 | M | C08 插件私有数据生命周期 | 4c1ca1208e7b | 123 | bec6862c333f |
+| package_private_data_restore_confirmation.py | C08 | 326 | M | 具名确认及 Journal 在 [Plugin Management](../../../../src/loushang/harness/plugin_management/_arch_private_data_records.py)，恢复事务由 [Package Product](../../../../src/loushang/harness/package_product/_coding_posix_private_restore.py) 执行。 | 84f44f1155d4 | 249 | fc7c6cc8285e |
+| package_private_data_restore_journal.py | C08 | 364 | M | 具名持久事件绑定在 [Plugin Management](../../../../src/loushang/harness/plugin_management/_arch_private_data_records.py)，复用 [既有恢复 Journal](../../../../src/loushang/harness/plugin_management/private_data_restore_journal.py)。 | 9d6aea123669 | 192 | 75c1d9a0b286 |
+| package_private_data_restore_records.py | C08 | 93 | M | 实际存量计划和结果类型由 [Plugin Management](../../../../src/loushang/harness/plugin_management/_arch_private_data_records.py) 提供，保留原产品记录形状。 | 23f5fb8d03a7 | 81 | c4e3b3002ffd |
+| package_private_data_windows_archive_snapshot.py | C08 | 254 | M | 转发退出（`52ab1f95d`）。具名快照在 [Plugin Management](../../../../src/loushang/harness/plugin_management/_arch_private_data_records.py)，由 [Package Product](../../../../src/loushang/harness/package_product/_coding_windows_private_archive.py) 持有原生读取。 | 4c1ca1208e7b | 123 | bec6862c333f |
 | [package_private_data_windows_backup.py](../../../../src/loushang/harness/package_product/_coding_windows_private_archive.py) | C08 | 906 | M | A210完整GC/目录/历史证据读取归原PackageProduct；保DTO/构造/命名/hash薄绑定 | 6e8471c49953 | 231 | ff188c9b6840 |
 | [package_private_data_windows_backup_client.py](../../../../src/loushang/harness/package_product/_coding_windows_private_sdk.py) | C08 | 344 | M | C08 插件私有数据生命周期 | 602a215d2e2d | 344 | 602a215d2e2d |
 | [package_private_data_windows_backup_expiry_journal.py](../../../../src/loushang/harness/package_product/_coding_windows_private_expiry_journal.py) | C08 | 427 | M | C08 插件私有数据生命周期 | 2f103b9d42fa | 314 | c81ff731f872 |
 | [package_private_data_windows_backup_expiry_owner.py](../../../../src/loushang/harness/package_product/_coding_windows_private_expiry.py) | C08 | 446 | M | C08 插件私有数据生命周期 | da3e5ffd2289 | 81 | 1bfcfe7f6a80 |
 | [package_private_data_windows_backup_expiry_preview.py](../../../../src/loushang/harness/package_product/_coding_windows_private_expiry_preview.py) | C08 | 178 | M | C08 插件私有数据生命周期 | 6c62ff896dab | 164 | 47ac46b1ce06 |
-| `package_private_data_windows_backup_expiry_recovery.py`（已删除） | C08 | 164 | M | C08 插件私有数据生命周期 | 7692f6b5e893 | 140 | 00b06e0a9851 |
+| `package_private_data_windows_backup_expiry_recovery.py`（已删除） | C08 | 164 | M | 旧转发退出（`52ab1f95d`）。现行 [Windows 过期事务](../../../../src/loushang/harness/package_product/_coding_windows_private_expiry_journal.py) 持有原恢复权威复核。 | 7692f6b5e893 | 140 | 00b06e0a9851 |
 | [package_private_data_windows_confirmation.py](../../../../src/loushang/harness/package_product/_coding_windows_private_confirmation.py) | C08 | 233 | M | C08 插件私有数据生命周期 | 9b8a4c5cd029 | 216 | a622a29f0ae8 |
 | [package_private_data_windows_deletion_journal.py](../../../../src/loushang/harness/package_product/_coding_windows_private_deletion_journal.py) | C08 | 652 | M | C08 插件私有数据生命周期 | d05609ed7651 | 337 | b38c2eaf3803 |
 | [package_private_data_windows_deletion_owner.py](../../../../src/loushang/harness/package_product/_coding_windows_private_deletion.py) | C08 | 418 | M | C08 插件私有数据生命周期 | effd9ee759e0 | 156 | 8a90257f6c98 |
@@ -499,7 +504,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [resume_history.py](../../../../src/loushang/harness/session/_coding_resume_history.py) | C03 | 233 | M | C03 Resume 与 SessionManager | 6de289f3c167 | 233 | 6de289f3c167 |
 | [resume_input_lookup.py](../../../../src/loushang/harness/transcript/_coding_resume_input_lookup.py) | C03 | 52 | M | C03 Resume 与 SessionManager | 50b5ecb065fa | 52 | 50b5ecb065fa |
 | [resume_model_outcome.py](../../../../src/loushang/harness/session/_coding_resume_model_outcome.py) | C03 | 134 | M | C03 Resume 与 SessionManager | 75ba0b4973c8 | 134 | 75ba0b4973c8 |
-| [resume_permission_confirmation.py](../../../../tests/coding/resume_permission_support.py) | C03 | 203 | M | C03 Resume 与 SessionManager | 52bd39c82949 | 203 | 52bd39c82949 |
+| [resume_permission_confirmation.py](../../../../tests/coding/resume_permission_support.py) | C03 | 203 | M | 具名兼容证明保留在测试支持。原确认机制见 [Harness Resume Continuation](../../../../src/loushang/harness/session/_resume_continuation.py)。 | 52bd39c82949 | 203 | 52bd39c82949 |
 | [runtime/__init__.py](../../../../src/loushang/coding/runtime/__init__.py) | C17 | 7 | M | C17 AgentSessionRuntime Product 绑定 | 0e0b928bb2e0 | 7 | 0e0b928bb2e0 |
 | [runtime/agent_session_runtime.py](../../../../src/loushang/coding/runtime/agent_session_runtime.py) | C17 | 917 | M | A174完整根关闭与两drain归原Session Runtime；Code保Resume领域准入及薄profile | bb545ecdb45d | 713 | 1e329f9eeff2 |
 | [runtime/resume_planning.py](../../../../src/loushang/coding/resume/activation_plan.py) | C17 | 194 | M | C17 AgentSessionRuntime Product 绑定 | b656eb2d13e8 | 117 | 5e2e59cdfa33 |
