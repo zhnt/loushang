@@ -38,9 +38,6 @@
 | `1253b55ae`、`8c5e51363` | −3 | Plugin 中 Coding Wheel 作者入口的重复路径和分派退出 |
 | 合计 | **772** | 当前口径尚未扣减 |
 
-例如，`e566663d8` 记入的 40 行是接收端净增，既涉及可复用的首输入
-交接，也涉及读取原产品回调。复核时应从 `AgentProductRuntime` 的当前方法
-追到公开 Resume 入口，逐项识别持有状态和释放资源的语句及产品绑定。
 ### Plugin 作者入口的期初余额
 
 [所有者图](current-owner-map.md#public-plugin-wheel-author-commands)在
@@ -109,6 +106,23 @@ Harness 的 Plugin Authoring。现存源码中的默认路径、预算、产品�
 随后由 [Session 查询工具](../../../../src/loushang/harness/session/agent_product.py)
 在已绑定的会话上执行。该链仍需保留现有的查询权限、准确的产品错误以及 Native
 恢复验收。历史 69 行混有共享机制和产品配置，暂沿用原交付总账。
+
+### Resume 首输入交接的 40 行
+
+`e566663d8` 在 Harness Session Runtime 新增 65 行、删除 25 行，接收端
+净增 40 行曾整批计入 Coding。到 `0248e15c6`，Git blame 仍可追溯 64 行
+到该提交，其中导入 13、清理异常类型槽 1、延迟加载及交付构造 10、入口签名
+与说明 24、操作体 16。现行完整操作还包括后续提交和已有的生命周期逻辑。
+
+| 调用段 | 现行所有者与职责 |
+| --- | --- |
+| Embedded 准备与交付 | [Harness Agent Runtime](../../../../src/loushang/harness/session/agent_product_runtime.py) 从原历史视图复核候选，在 Session 生命周期槽持有已准备会话，失败时交给原候选清理所有者。消费或取消要求原 Runtime 身份，首输入只能在发布后由对应会话执行。 |
+| 首输入的持久事实与 Hosted 调用 | [Resume Continuation](../../../../src/loushang/harness/session/_resume_continuation.py) 协调 Writer、持久输入、候选恢复与结清。Hosted 从 [产品绑定](../../../../src/loushang/coding/hosted/resume.py) 取得同一 Continuation，由 AppHost 落到自己的交付槽。 |
+| 产品输入 | [Coding Runtime](../../../../src/loushang/coding/runtime/agent_session_runtime.py) 提供延迟加载、原交付结果类型和清理错误；[Coding Continuation 配置](../../../../src/loushang/coding/resume/continuation.py) 绑定实际 Writer、计划、批准及产品选用。 |
+
+原记账包含共享的候选保留和清理交接、通用参数及部分 Coding 持久记录类型
+和兼容接缝。本次固定现有交付口径，生产源码零变化。最终逐行归属应保留
+真实产品合同并追踪已被后续改动替换的适配成本。
 
 ## 当前候选的总量与后续选择
 
