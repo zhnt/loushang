@@ -135,6 +135,13 @@ Harness 增 3 行，兼容适配零增量，生产 Python 净减 15 行。候选
 工具与私有状态的关闭、注册失败回滚和既有架构边界。依赖图生成检查及文档
 检查通过。
 
+`4db1186e3` 将 Hosted Repository Goal 的审查回调与清单路径准入归到
+AppHost 原前台启动组件。Coding 保留命令数上限、错误文案与仓库 Profile。
+直接构造的 8 组结果完全一致，包括合法请求、回调拒绝、清单拒绝、预算
+上限及多个输入同时失效时的错误优先级。固定树定向回归前后各 13 项通过，
+涵盖预算、配置与实际仓库 Goal 验证。Coding 减 4 行，AppHost 增 12 行，
+兼容增量为零，生产 Python 净增 8 行。候选归属 12,380 行。
+
 复核 Plugin CLI 发现、当前预览、解释与 Desired 修复。现有 `run_standalone_plugin_management`
 已负责工作区校验、操作排他、错误映射和保护下发布，`discover_local_plugins`
 负责合并目录证据，`WorkspacePluginManagementCli.repair_desired` 复用原恢复 owner。
