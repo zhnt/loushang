@@ -52,7 +52,13 @@ Transcript Writer 目录权限拒绝。将两个用例的工作目录和 Product
 现有独立工作区 fixture，显式创建私有工作目录后，七项推理回归全部通过。
 生产源码未因该测试修正改动，权限和断言沿用原行为。
 同一生产源码的 [GitHub Quality](https://github.com/zhnt/loushang/actions/runs/48970839027)
-通过。较早的本地整批被最终组合候选的整批验证替代。
+通过。含测试修正的 [GitHub Quality](https://github.com/zhnt/loushang/actions/runs/48971988821)
+也已通过。较早的本地整批被最终组合候选的整批验证替代。
+本地架构与 Capability 组另通过 38 项，覆盖 Catalog 源边界、构造所有权、
+异步准备后的权威重验、反序回滚、失败清理重试及单次代际释放。
+
+对照最新主线，组合批次 Coding 减 28 行、Harness 增 10 行、生产 Python
+净减 18 行。测试 fixture 净增 4 行，目录外归属无变化。
 
 ### 余量与下一批的规模依据
 
