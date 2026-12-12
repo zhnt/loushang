@@ -358,12 +358,15 @@ class _FencedProductPreviewQuery(Generic[_PreviewLayoutT]):
 
     def _disabled_skill_settings(self, error_code: str) -> tuple[tuple[str, ...], str]:
         with self._map_preview_error(error_code):
-            return self.capture_disabled_skills()
+            return self._capture_disabled_skill_settings()
 
     def capture_disabled_skills(self) -> tuple[tuple[str, ...], str]:
         """Read bounded settings for local discovery, including before a fence exists."""
         with WorkspaceOperationGuard(self.workspace_guard):
-            return self._preview_settings.disabled_skills(self.workspace)
+            return self._capture_disabled_skill_settings()
+
+    def _capture_disabled_skill_settings(self) -> tuple[tuple[str, ...], str]:
+        return self._preview_settings.disabled_skills(self.workspace)
 
     def read_inert_kinds(
         self, revisions: Mapping[str, PluginPackageRevisionRefV1], *,
