@@ -137,21 +137,13 @@ class ResourceLoaderProfile:
     user_resource_roots: tuple[str | Path, ...] | None = None
     project_resource_mode: Literal["standard", "legacy"] = "standard"
     system_prompt_assembler: SystemPromptAssembler | None = None
-    fallback_system_prompt: str | None = None
 
     def assemble_system_prompt(
         self, base_prompt: str | None, load_bundle: Callable[[], ResourceBundle],
     ) -> str | None:
-        if self.system_prompt_assembler is not None:
-            return self.system_prompt_assembler(base_prompt, load_bundle())
-        if self.fallback_system_prompt is None:
+        if self.system_prompt_assembler is None:
             return base_prompt
-        from loushang.harness.capabilities.prompt_assembly import assemble_system_prompt
-
-        return assemble_system_prompt(
-            base_prompt=base_prompt, resource_bundle=load_bundle(),
-            fallback_base_prompt=self.fallback_system_prompt,
-        ) or None
+        return self.system_prompt_assembler(base_prompt, load_bundle())
 
     def __post_init__(self) -> None:
         if self.project_resource_mode not in {"standard", "legacy"}:
