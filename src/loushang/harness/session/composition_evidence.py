@@ -204,7 +204,7 @@ class _CompositionSetPlanRecord(Generic[_CompositionSetIdT, _CompositionPluginRe
         self, settings_manager: object | None, capability: str,
     ) -> CapabilityMountMode:
         """Read Settings using the installed Product plan as the default."""
-        default = next(
+        default: CapabilityMountMode = next(
             (
                 request.mount_mode
                 for request in self.plugin_requests
