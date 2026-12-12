@@ -57,6 +57,12 @@ Transcript Writer 目录权限拒绝。将两个用例的工作目录和 Product
 本地架构与 Capability 组另通过 38 项，覆盖 Catalog 源边界、构造所有权、
 异步准备后的权威重验、反序回滚、失败清理重试及单次代际释放。
 
+`4e66742e3` 的 P4 Linux 定向组 81 项通过。该组从公开 Coding SDK
+核对签名、导出、模块与 pickle 身份，并验证 SDK 预热、UI 冷导入、旧
+Resume 绑定读取与 continuation 回放。沿用非 live 和跳过 host-runtime
+的选择器。远端主线 `72733ea5d` 新增变更限于模型目录及对应文档和测试，
+相对 `5601d0e9d` 的 Coding、Harness、Plugin 和 Coding 测试源码相同。
+
 对照最新主线，组合批次 Coding 减 28 行、Harness 增 10 行、生产 Python
 净减 18 行。测试 fixture 净增 4 行，目录外归属无变化。
 
@@ -82,6 +88,13 @@ Plugin CLI 的原始目录观察和打开客户端后的身份复核跨越两个
 现有测试在打开前及绑定后分别替换工作区，并覆盖绑定后改变产品布局，
 三种情况下都应拒绝且不创建状态。这些检查保留；后续若要去掉一次路径解析，
 需维持同样的观察时点、错误映射和替换前后的验证。
+
+普通服务由 Harness `SettingsManager.for_workspace` 应用显式设置路径覆盖。
+旧工作区切换由 `FreshProductInputs` 先查已加载状态，再按顺序核对默认及
+显式路径。`FreshProductBootstrap` 在重新通过准入之后打开安装所需设置。
+当前预览由 `PreviewSettingsReader` 使用不创建锁的受限读取，并由 Plugin
+Management 核对发布前漂移。路径声明可共用，三个操作的读取时点、路径
+并集和拒绝规则各自服务于原调用合同。本轮未修改这些路径。
 
 
 主线 `8cbe0549d` 已合并 #985，Coding 归属 12,466 行。下一批
