@@ -8,9 +8,6 @@ from hashlib import sha256
 from pathlib import Path
 
 import pytest
-from loushang.coding.package.product_worker_windows_provisioning_base import (
-    CodingWindowsWorkerNativeProvisioningSemanticBaseV1,
-)
 
 from loushang.harness.package_product._coding_windows_worker_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
@@ -19,6 +16,9 @@ from loushang.harness.package_product._coding_windows_worker_history_sources imp
     CodingWindowsWorkerHistorySemanticReadV1,
     CodingWindowsWorkerHistorySourceFileV1,
     CodingWindowsWorkerHistorySourceSnapshotV1,
+)
+from loushang.harness.package_product._coding_windows_worker_provisioning_base import (
+    CodingWindowsWorkerNativeProvisioningSemanticBaseV1,
 )
 from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
     CodingWindowsWorkerOfflineRecoverySnapshotV1,

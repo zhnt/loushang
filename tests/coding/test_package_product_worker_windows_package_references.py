@@ -10,12 +10,12 @@ import pytest
 from loushang.coding.package.product_backup_types import (
     CodingWorkerBackupReferenceObservationV1,
 )
-from loushang.coding.package.product_worker_windows_package_references import (
-    CodingWindowsWorkerPackageReferenceReviewV1,
-)
 
 from loushang.harness.package_product._coding_windows_worker_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
+)
+from loushang.harness.package_product._coding_windows_worker_package_references import (
+    CodingWindowsWorkerPackageReferenceReviewV1,
 )
 from loushang.harness.package_product._windows_worker_references import (
     windows_worker_desired_history_digest as _coding_windows_worker_desired_history_digest,

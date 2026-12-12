@@ -66,17 +66,7 @@ _PACKAGE_ALIASES = {
     'product_worker_history_checkpoint': 'loushang.harness.package_product._linux_worker_history',
     'product_worker_crash_c5_settlement': 'loushang.harness.package_product._linux_worker_recovery',
     'product_worker_registered_c5_settlement': 'loushang.harness.package_product._linux_worker_recovery',
-    'product_worker_windows_checkpoint': 'loushang.harness.package_product._coding_windows_worker_checkpoint',
-    'product_worker_windows_persisted_bases': 'loushang.harness.package_product._coding_windows_worker_persisted_bases',
-    'product_worker_windows_c5_base': 'loushang.harness.package_product._coding_windows_worker_c5_base',
-    'product_worker_windows_desired_references': 'loushang.harness.package_product._coding_windows_worker_desired_references',
     'product_worker_windows_launch_intent': 'loushang.harness.package_product._coding_windows_worker_launch_intent',
-    'product_worker_windows_launch_intent_base': 'loushang.harness.package_product._coding_windows_worker_launch_intent_base',
-    'product_worker_windows_opt_in_base': 'loushang.harness.package_product._coding_windows_worker_opt_in_base',
-    'product_worker_windows_package_references': 'loushang.harness.package_product._coding_windows_worker_package_references',
-    'product_worker_windows_provisioning_base': 'loushang.harness.package_product._coding_windows_worker_provisioning_base',
-    'product_worker_windows_receipt_base': 'loushang.harness.package_product._coding_windows_worker_receipt_base',
-    'product_worker_windows_supervisor_base': 'loushang.harness.package_product._coding_windows_worker_supervisor_base',
     'product_worker_windows_activation_state_journal': 'loushang.harness.package_product._coding_windows_worker_activation_state_journal',
     'product_worker_windows_supervisor_journal': 'loushang.harness.package_product._coding_windows_worker_supervisor_journal',
     'product_worker_windows_payload_inventory': 'loushang.harness.package_product._coding_windows_worker_payload_inventory',
@@ -99,6 +89,16 @@ ALIASES = {
         for component, routes in (("package", _PACKAGE_ALIASES), ("resume", _RESUME_ALIASES))
         for name, target in routes.items()
         for separator in (".", "_")
+    },
+    # Retain the original serialized identity for these Windows records.
+    **{
+        f"loushang.coding.package_product_worker_windows_{record}":
+        f"loushang.harness.package_product._coding_windows_worker_{record}"
+        for record in (
+            "checkpoint", "persisted_bases", "c5_base", "launch_intent_base",
+            "opt_in_base", "provisioning_base", "receipt_base", "supervisor_base",
+            "desired_references", "package_references",
+        )
     },
     'loushang.coding.continuity': 'loushang.harness.session._coding_continuity_lifetime',
     'loushang.coding.session.continuity': 'loushang.harness.session._coding_continuity_lifetime',

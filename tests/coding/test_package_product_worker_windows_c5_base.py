@@ -9,10 +9,10 @@ import pytest
 from loushang.coding.package.product_worker_windows_activation_state_journal import (
     _head_bytes,
 )
-from loushang.coding.package.product_worker_windows_c5_base import (
+
+from loushang.harness.package_product._coding_windows_worker_c5_base import (
     CodingWindowsWorkerC5SemanticBaseV1,
 )
-
 from loushang.harness.package_product._coding_windows_worker_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
 )

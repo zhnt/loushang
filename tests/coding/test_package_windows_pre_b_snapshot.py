@@ -3851,27 +3851,14 @@ def _retain_windows_c5_test_attempt(
 def _assert_windows_worker_retired_history_allows_gc(
     tmp_path: Path, *, partial_attempt_id: str | None
 ) -> None:
-    from loushang.coding.package.product_worker_windows_c5_base import (
+    from loushang.harness.package_product._coding_windows_worker_c5_base import (
         CodingWindowsWorkerC5SemanticBaseV1,
     )
-    from loushang.coding.package.product_worker_windows_desired_references import (
-        CodingWindowsWorkerDesiredReferenceReviewV1,
-    )
-    from loushang.coding.package.product_worker_windows_launch_intent_base import (
-        CodingWindowsWorkerLaunchIntentSemanticBaseV1,
-    )
-    from loushang.coding.package.product_worker_windows_persisted_bases import (
-        _PERSISTED_HISTORY,
-    )
-    from loushang.coding.package.product_worker_windows_provisioning_base import (
-        CodingWindowsWorkerNativeProvisioningSemanticBaseV1,
-    )
-    from loushang.coding.package.product_worker_windows_supervisor_base import (
-        CodingWindowsWorkerSupervisorSemanticBaseV1,
-    )
-
     from loushang.harness.package_product._coding_windows_worker_checkpoint import (
         _HISTORY_COMMANDS,
+    )
+    from loushang.harness.package_product._coding_windows_worker_desired_references import (
+        CodingWindowsWorkerDesiredReferenceReviewV1,
     )
     from loushang.harness.package_product._coding_windows_worker_history_cutover_record import (
         WINDOWS_WORKER_HISTORY_CUTOVER_NAME,
@@ -3886,6 +3873,18 @@ def _assert_windows_worker_retired_history_allows_gc(
     from loushang.harness.package_product._coding_windows_worker_history_sources import (
         read_coding_windows_worker_history_semantics,
         review_coding_windows_worker_settled_history_sources,
+    )
+    from loushang.harness.package_product._coding_windows_worker_launch_intent_base import (
+        CodingWindowsWorkerLaunchIntentSemanticBaseV1,
+    )
+    from loushang.harness.package_product._coding_windows_worker_persisted_bases import (
+        _PERSISTED_HISTORY,
+    )
+    from loushang.harness.package_product._coding_windows_worker_provisioning_base import (
+        CodingWindowsWorkerNativeProvisioningSemanticBaseV1,
+    )
+    from loushang.harness.package_product._coding_windows_worker_supervisor_base import (
+        CodingWindowsWorkerSupervisorSemanticBaseV1,
     )
 
     workspace = tmp_path / "workspace"
