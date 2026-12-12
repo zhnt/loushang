@@ -882,6 +882,13 @@ def _verify_independent_ordinary_worker_turn_crash_recovery(
     return gate.attempt_id
 
 
+def _record_worker_phase(
+    phases: dict[str, float] | None, name: str, started: float,
+) -> None:
+    if phases is not None:
+        phases[name] = time.perf_counter() - started
+
+
 @pytest.mark.parametrize(
     "native_mode",
     (
@@ -951,6 +958,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
     author_with_public_cli: bool = False,
     retain_shared_session_history: bool = False,
     persistent_session_root: Path | None = None,
+    phase_durations: dict[str, float] | None = None,
 ) -> None:
     assert not disable_while_direct_session_open or direct_entry_only
     assert not update_while_direct_session_open or direct_entry_only
@@ -995,6 +1003,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
+    cutover_started = time.perf_counter()
     _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
@@ -1004,11 +1013,13 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
         runtime_protocol_epoch=2,
         windows_candidate=False,
     )
+    _record_worker_phase(phase_durations, "first_package_cutover", cutover_started)
     source = tmp_path / f"{_PLUGIN}-{_VERSION}-{_TAG}.whl"
     if protocol_worker:
         compiler = shutil.which("cc")
         assert compiler is not None, "Linux H6 native gate requires a C compiler"
         executable = tmp_path / "contained-query-worker"
+        compile_started = time.perf_counter()
         built_worker = subprocess.run(
             (
                 compiler,
@@ -1032,8 +1043,10 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
             timeout=30,
             check=False,
         )
+        _record_worker_phase(phase_durations, "candidate_compile", compile_started)
         assert built_worker.returncode == 0, built_worker.stderr
         if author_with_public_cli:
+            cli_wheel_started = time.perf_counter()
             authored = subprocess.run(
                 (
                     sys.executable,
@@ -1059,6 +1072,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                 timeout=30,
                 check=False,
             )
+            _record_worker_phase(phase_durations, "public_cli_wheel", cli_wheel_started)
             assert authored.returncode == 0, authored.stderr
             author_result = json.loads(authored.stdout)
             assert author_result["artifactPath"] == str(source)
@@ -1265,6 +1279,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
             )
             release = tmp_path / "h6-release"
             if has_native_release:
+                launcher_started = time.perf_counter()
                 built = subprocess.run(
                     (sys.executable, str(_H6_BUILDER), "--output-dir", str(release)),
                     stdin=subprocess.DEVNULL,
@@ -1273,12 +1288,14 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     timeout=30,
                     check=False,
                 )
+                _record_worker_phase(phase_durations, "h6_launcher", launcher_started)
                 assert built.returncode == 0, built.stderr
             if native_mode == "built-release":
                 native_reader = CodingLinuxWorkerReleaseCatalogReader(
                     release_root=release, gc_gate=product.gc_gate
                 )
             elif installed_native:
+                release_wheel_started = time.perf_counter()
                 packaged = subprocess.run(
                     (
                         sys.executable,
@@ -1294,6 +1311,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     timeout=30,
                     check=False,
                 )
+                _record_worker_phase(phase_durations, "h6_release_wheel", release_wheel_started)
                 assert packaged.returncode == 0, packaged.stderr
                 native_wheel_path = Path(packaged.stdout.decode().strip())
                 native_wheel = native_wheel_path.read_bytes()
@@ -1468,11 +1486,15 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     )
                     assert not complete_stage.exists()
                 else:
+                    native_install_started = time.perf_counter()
                     native_reader = _PRODUCT_NATIVE_RELEASE.install(
                         product,
                         approval_owner=approval_owner,
                         approved=native_approval,
                         wheel=native_wheel,
+                    )
+                    _record_worker_phase(
+                        phase_durations, "native_release_install", native_install_started,
                     )
                 installation_root = product.state_root / "worker-native-release-v1"
                 assert (
@@ -3911,10 +3933,18 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
 
                             async def exercise_cli_worker_turn() -> None:
                                 try:
+                                    session_started = time.perf_counter()
                                     cli_session = await cli_runtime.create_session(
                                         cwd=str(workspace)
                                     )
+                                    _record_worker_phase(
+                                        phase_durations, "cli_session_start", session_started,
+                                    )
+                                    turn_started = time.perf_counter()
                                     await cli_session.prompt("Query the review symbol")
+                                    _record_worker_phase(
+                                        phase_durations, "cli_first_turn", turn_started,
+                                    )
                                     assert worker_turn_calls == 2
                                     startup = CODING_COMPOSITION_STARTUP_EVIDENCE.read_current_receipt(
                                         cli_session.session_manager.get_entries(),
@@ -3983,10 +4013,18 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                     direct_session.register_runtime_tools(
                                         [_ORDINARY_WORKER.make_query_tool(_PLUGIN).definition()]
                                     )
+                                prepare_started = time.perf_counter()
                                 await direct_session.prepare_model_call_runtime()
+                                _record_worker_phase(
+                                    phase_durations, "sdk_model_call_prepare", prepare_started,
+                                )
+                                query_started = time.perf_counter()
                                 assert await direct_session.query_worker_symbol(
                                     "review"
                                 ) == "Review symbol"
+                                _record_worker_phase(
+                                    phase_durations, "sdk_first_worker_query", query_started,
+                                )
                                 query_tool = next(
                                     tool
                                     for tool in direct_session.get_all_tools()
@@ -6013,8 +6051,13 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
 @pytest.mark.requires_host_runtime
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux H6 release")
 def test_explicit_worker_public_coding_session_reaches_installed_product(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, standalone_workspace: Path
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    standalone_workspace: Path,
+    record_property,
 ) -> None:
+    phases: dict[str, float] = {}
+    candidate_started = time.perf_counter()
     test_worker_source_catalog_pins_explicit_product_candidate(
         tmp_path,
         "installed-protocol",
@@ -6023,7 +6066,10 @@ def test_explicit_worker_public_coding_session_reaches_installed_product(
         author_with_public_cli=True,
         retain_shared_session_history=True,
         persistent_session_root=standalone_workspace,
+        phase_durations=phases,
     )
+    _record_worker_phase(phases, "candidate_workflow_total", candidate_started)
+    history_started = time.perf_counter()
     workspace = tmp_path / "workspace"
     lifecycle = resolve_coding_plugin_lifecycle_state_layout(workspace)
     reopened = open_coding_fenced_product_application_owner(
@@ -6606,17 +6652,23 @@ def test_explicit_worker_public_coding_session_reaches_installed_product(
         }
     finally:
         reopened.close()
+    _record_worker_phase(phases, "history_gc_and_v2_cutover", history_started)
+    same_boot_started = time.perf_counter()
     same_boot_attempt = _verify_independent_ordinary_worker_turn_crash_recovery(
         workspace=workspace,
         tmp_path=tmp_path,
         prior_attempt_ids=prior_attempt_ids,
     )
+    _record_worker_phase(phases, "same_boot_crash_recovery", same_boot_started)
+    prior_boot_started = time.perf_counter()
     _verify_independent_ordinary_worker_turn_crash_recovery(
         workspace=workspace,
         tmp_path=tmp_path,
         prior_attempt_ids=prior_attempt_ids | {same_boot_attempt},
         prior_boot=True,
     )
+    _record_worker_phase(phases, "prior_boot_crash_recovery", prior_boot_started)
+    record_property("worker_public_phase_seconds", json.dumps(phases))
 
 
 @pytest.mark.requires_host_runtime
