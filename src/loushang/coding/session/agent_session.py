@@ -18,10 +18,10 @@ from loushang.coding.composition.base_product import (
     CodingBaseProductSessionAssembly,
 )
 from loushang.coding.composition.capability_plugins import (
+    _CAPABILITY_WORKSPACE,
     CodingCapabilityPluginCompositionAssembly,
     CodingCapabilityPluginCompositionError,
 )
-from loushang.coding.composition.capability_specs import CODING_CAPABILITY_PLUGIN_SPECS
 from loushang.coding.composition.external_data import (
     CodingExternalDataProductCompilation,
 )
@@ -141,9 +141,7 @@ class AgentSession(
 ):
     """Coding content and policy bound to the shared Agent Product session."""
 
-    _capability_tool_packs = {
-        spec.plugin_id: spec.tool_pack for spec in CODING_CAPABILITY_PLUGIN_SPECS
-    }
+    _capability_tool_packs = _CAPABILITY_WORKSPACE.session_tool_packs
     _worker_query_tool_name = CODING_WORKER_QUERY_TOOL_NAME
     _load_worker_preparation = staticmethod(load_ordinary_worker_preparation)
     _worker_query_peer_denied = "Coding Worker query Tool is reserved for the Product owner"
