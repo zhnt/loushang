@@ -324,6 +324,13 @@ CLI 构造、Worker 准入和 Resume 确认组 50 项通过，原批准者绑定
 [修复提交的 GitHub Quality](https://github.com/zhnt/loushang/actions/runs/48917644882)
 验证原 Windows 路线及其他作业，仍待结束。
 
+交付候选 `21965a975` 的本地 Coding 整批重新运行完成，4,378 项通过、
+15 项失败、24 项跳过、82 项未选。失败包括 14 项 lmux 启动及随后的
+连接、选择和关闭检查，以及一项 Repository Goal 评审后的推进。
+多数 lmux 失败在建立测试会话时出现，部分诊断为 `ManagedStorageError: busy`；
+Repository Goal 返回 `paused`，测试预期 `work_finished`。定向复测已经启动。
+这些结果保留为本地门槛未通过，候选此时尚未开 PR。
+
 ## Package 预览证据与 Git 工作区交接
 
 Plugin 管理预览和 Worker 状态使用 Package 原有只读 Epoch 所有者生成的同一候选
