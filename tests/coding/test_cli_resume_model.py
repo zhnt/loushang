@@ -22,7 +22,7 @@ from loushang.coding.composition.bootstrap import (
     create_agent_session_runtime,
     create_services,
 )
-from loushang.coding.ui.startup import load_coding_tui_startup_view
+from loushang.coding.ui.mode import load_coding_tui_startup_view
 from loushang.harness.transcript import build_agent_transcript_session_context
 from loushang.harness.transcript.jsonl_file import load_agent_transcript_file
 
