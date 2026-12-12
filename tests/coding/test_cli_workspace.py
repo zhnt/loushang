@@ -6,11 +6,9 @@ from io import StringIO
 from pathlib import Path
 
 from loushang.coding.cli.__main__ import run_cli
-from loushang.coding.cli.workspace import (
-    extract_workspace_argv,
-    run_coding_workspace_command,
-)
+from loushang.coding.cli.application import run_coding_workspace_command
 from loushang.coding.workspace.worktree import create_coding_git_workspace_manager
+from loushang.harness.cli.parser import extract_root_command
 from loushang.harness.workspace.exec import ExecRequest, ExecService
 
 
@@ -46,13 +44,13 @@ async def _manager(tmp_path: Path):
 
 
 def test_extracts_workspace_command_before_standard_cli_parsing() -> None:
-    assert extract_workspace_argv(("workspace", "list")) == ("list",)
-    assert extract_workspace_argv(("--cwd", "/repo", "workspace", "list")) == (
+    assert extract_root_command(("workspace", "list"), "workspace") == ("list",)
+    assert extract_root_command(("--cwd", "/repo", "workspace", "list"), "workspace") == (
         "--cwd",
         "/repo",
         "list",
     )
-    assert extract_workspace_argv(("hello",)) is None
+    assert extract_root_command(("hello",), "workspace") is None
 
 
 def test_run_cli_routes_workspace_command_before_session_bootstrap() -> None:

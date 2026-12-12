@@ -15,12 +15,14 @@ from loushang.coding.cli.package_cutover import main as cutover_cli_main
 from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.coding.resources.runtime import CodingResourceLoader
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.plugin_management.current_preview import (
+    MAX_LOCAL_DISCOVERY_ROWS,
+    _NativeFallbackAuthorityError,
     read_local_native_fallback_metadata,
 )
 from loushang.harness.resources.packages.product_epoch_guard import (
@@ -215,7 +217,7 @@ def test_incomplete_skill_coverage_remains_partial_in_local_discovery(
 
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "home"))
     monkeypatch.setattr(
-        "loushang.coding.plugin_manager.local_discovery.CodingResourceLoader",
+        "loushang.coding.cli.application.CodingResourceLoader",
         BoundedLoader,
     )
     workspace = tmp_path / "workspace"
@@ -249,8 +251,6 @@ def test_unavailable_workspace_blocks_versioned_inventory(tmp_path: Path) -> Non
 def test_native_fallback_refuses_root_replacement_before_open(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from loushang.coding.plugin_manager import local_discovery as discovery
-
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     _declare_fixture_project(workspace)
@@ -274,10 +274,10 @@ def test_native_fallback_refuses_root_replacement_before_open(
 
     monkeypatch.setattr(os, "open", swap_at_open)
     try:
-        with pytest.raises(discovery._NativeFallbackAuthorityError):
+        with pytest.raises(_NativeFallbackAuthorityError):
             read_local_native_fallback_metadata(
-                receipt, max_rows=discovery._MAX_ROWS,
-                authority_error=discovery._NativeFallbackAuthorityError,
+                receipt, max_rows=MAX_LOCAL_DISCOVERY_ROWS,
+                authority_error=_NativeFallbackAuthorityError,
             )
     finally:
         monkeypatch.setattr(os, "open", original_open)

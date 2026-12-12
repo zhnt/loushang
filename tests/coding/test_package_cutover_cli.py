@@ -22,29 +22,10 @@ from loushang.coding.control.settings_store import (
     default_global_settings_path,
     default_project_settings_path,
 )
-from loushang.coding.package.epoch_layout import (
-    resolve_coding_lifecycle_pre_b_members,
-    resolve_coding_package_epoch_layout,
-)
-from loushang.coding.package.legacy_binding_catalog import CodingLegacyBindingError
-from loushang.coding.package.legacy_builtin_review import (
-    CodingLegacyBuiltinOnlyReviewV1,
-)
-from loushang.coding.package.legacy_removed_review import (
-    CodingLegacyRemovedReviewV1,
-    admit_coding_removed_local_snapshot,
-    review_coding_first_b_removed_local,
-)
-from loushang.coding.package.legacy_review import CodingLegacyLocalAdoptionReviewV1
-from loushang.coding.package.pre_b_snapshot import (
-    _SNAPSHOT_CUTOVER,
-)
 from loushang.coding.package.product_runtime import (
+    _SNAPSHOT_CUTOVER,
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     open_coding_fenced_product_application_owner,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.coding.resources.catalog import (
     CodingResourceCatalogAdmissionError,
@@ -57,6 +38,25 @@ from loushang.harness.package_product import (
     _legacy_local_migration as source_consumption_owner,
 )
 from loushang.harness.package_product import _plugin_bootstrap
+from loushang.harness.package_product._coding_legacy_builtin_review import (
+    CodingLegacyBuiltinOnlyReviewV1,
+)
+from loushang.harness.package_product._coding_legacy_removed_review import (
+    CodingLegacyRemovedReviewV1,
+    admit_coding_removed_local_snapshot,
+    review_coding_first_b_removed_local,
+)
+from loushang.harness.package_product._coding_legacy_review import (
+    CodingLegacyLocalAdoptionReviewV1,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_lifecycle_pre_b_members,
+    resolve_coding_package_epoch_layout,
+    resolve_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingLegacyBindingError,
+)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,
 )
@@ -3344,7 +3344,7 @@ def test_offline_local_skill_review_adoption_and_replay(
     assert capsys.readouterr().out == ""
     adoption = (*bad_adoption[:-1], review["reviewId"])
     with patch(
-        "loushang.coding.package.legacy_binding_catalog.CodingLegacyLocalBindingCatalog.publish_reviewed_source",
+        "loushang.harness.package_product._coding_wheel_sources.CodingLegacyLocalBindingCatalog.publish_reviewed_source",
         side_effect=RuntimeError("interrupted after acceptance"),
     ):
         assert cutover_main(adoption) == 1
@@ -3778,7 +3778,7 @@ def test_builtin_only_cli_review_is_frozen_and_does_not_claim_adoption(
         review["reviewId"],
     )
     with patch(
-        "loushang.coding.package.product_runtime.open_coding_fenced_product_application_owner",
+        "loushang.harness.package_product._application_runtime.open_native_fenced_product_epoch",
         side_effect=RuntimeError("interrupted after acceptance"),
     ):
         assert cutover_main(adoption) == 1
@@ -6190,7 +6190,7 @@ def test_offline_command_fences_persistent_workspace_and_replays(
     assert (epoch.control_root / "epoch.jsonl").read_bytes() == fence_bytes
 
     monkeypatch.setenv("LOUSHANG_HOME", environ["LOUSHANG_HOME"])
-    with patch("loushang.coding.cli.package_cutover.version", return_value="9.0.0"):
+    with patch("loushang.coding.package.product_runtime.version", return_value="9.0.0"):
         assert cutover_main(("--workspace", str(workspace))) == 0
     assert json.loads(capsys.readouterr().out) == result
     assert (epoch.control_root / "epoch.jsonl").read_bytes() == fence_bytes
@@ -6383,7 +6383,7 @@ def test_disabled_only_review_command_reads_frozen_first_b_without_writes(
         first["reviewId"],
     )
     with patch(
-        "loushang.coding.package_product_runtime.open_coding_fenced_product_application_owner",
+        "loushang.harness.package_product._application_runtime.open_native_fenced_product_epoch",
         side_effect=RuntimeError("interrupted after acceptance"),
     ):
         assert cutover_main(adoption) == 1

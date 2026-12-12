@@ -14,7 +14,6 @@ from loushang.harness.journal import (
     append_jsonl_record,
 )
 from loushang.harness.journal._rooted_io import RootedFile
-from loushang.harness.sdk_surface import _restore_identity
 
 from .._segmented_history import (
     CodingWorkerHistorySegmentError,
@@ -442,8 +441,3 @@ class CodingProductWorkerActivationStateJournal(SegmentedActivationJournal):
             tuple[CodingProductWorkerRetainedAttemptV1, ...],
             super().retained_attempts_read_only(),
         )
-
-
-_restore_identity(
-    CodingProductWorkerActivationStateJournal, __name__, "loushang.coding.package_product_worker_activation_state_journal", set(),
-)

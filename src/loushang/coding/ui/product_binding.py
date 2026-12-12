@@ -3,76 +3,37 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import Any, TextIO
+from typing import Any
 
-from loushang.ai.types import ImagePart
 from loushang.coding.diagnostics.debug_status import debug_status_text
-from loushang.coding.package.product_repair import (
-    CodingPackageRepairResultV1,
-    open_coding_package_repair_client,
-)
+from loushang.coding.package.product_runtime import open_coding_package_repair_client
 from loushang.coding.plugin_manager.operation_guidance import (
     coding_desired_repair_command,
 )
 from loushang.coding.plugin_manager.read_sdk import (
     open_coding_plugin_management_read_client,
 )
-from loushang.coding.plugin_manager.ui import (
+from loushang.foundation.observability import get_log
+from loushang.harness.cli._coding_plugin_management import (
     execute_coding_plugin_management_ui_command,
 )
-from loushang.coding.plugin_manager.ui import (
-    format_coding_plugin_support_status as _format_coding_plugin_support_status,
-)
-from loushang.foundation.observability import get_log
-from loushang.harness.cli.package_lifecycle import (
-    execute_package_repair_terminal_command,
-)
-from loushang.harness.cli.plugin_explanation import render_plugin_operation_explanation
-from loushang.harness.cli.plugin_listing import render_plugin_management_list
 from loushang.harness.cli.plugin_management import (
     bind_workspace_plugin_terminal_dispatch,
 )
-from loushang.harness.cli.plugin_preview import (
-    render_plugin_preview as _format_coding_plugin_preview,
-)
 from loushang.harness.conversation import CommandExecutionRecord
 from loushang.harness.host.types import HostActionResult
-from loushang.harness.session import (
-    SessionOperationAvailability,
-    SessionOperationResolver,
-)
-from loushang.harness.session.operations import _bind_session_operations
-from loushang.harnesstui.conversation.action_presentation import (
-    ConversationActionPresentationPort,
-    PresentedConversationActionHost,
-    build_standard_presented_conversation_action_host,
-)
-from loushang.harnesstui.conversation.agent_binding import (
-    agent_image_parts_from_prompt_attachments,
+from loushang.harness.package_product._application_runtime import (
+    CodingPackageRepairResultV1,
 )
 from loushang.harnesstui.conversation.controller import (
     ConversationUiController,
     _build_session_conversation_ui_controller,
-    bind_local_session_command_dispatch,
 )
-from loushang.harnesstui.conversation.debug_action import bind_screen_debug_action
-from loushang.harnesstui.conversation.intents import ConversationIntent
+from loushang.harnesstui.conversation.debug_action import ScreenDebugActions
 
 _LOG = get_log(__name__).bind(component="CodingUiController")
-_format_coding_plugin_operation_explanation = render_plugin_operation_explanation
-
-@dataclass(frozen=True, slots=True)
-class ScreenCodingDebugBinding:
-    """Late-bound Product effects for the Native screen ``/debug`` command."""
-
-    current_session: Callable[[], object]
-    current_cwd: Callable[[], str]
-    enable: Callable[..., Path]
-    disable: Callable[[], None]
-
 
 def build_coding_ui_controller(
     *,
@@ -88,55 +49,35 @@ def build_coding_ui_controller(
     plugin_package_repair_command: Callable[[str], HostActionResult] | None = None,
     on_bash_record: Callable[[CommandExecutionRecord], None] | None = None,
 ) -> ConversationUiController:
-    def bind_product_commands(
-        current_session: Callable[[], object],
-    ) -> Callable[[str, bool], Awaitable[HostActionResult | None]]:
-        dispatch_plugins = bind_workspace_plugin_terminal_dispatch(
-            current_session=current_session,
-            fallback_workspace=plugin_workspace,
-            open_read_client=lambda workspace: open_coding_plugin_management_read_client(workspace),
-            correlation_prefix="coding:tui:plugins",
-            preview=(plugin_preview, _format_coding_plugin_preview),
-            inventory=(plugin_management_snapshot, _format_coding_plugin_management_list),
-            support=(plugin_support_status, _format_coding_plugin_support_status),
-            explain=plugin_operation_explanation,
-            command=plugin_command,
-            repair_package=plugin_package_repair_command,
-            execute_command=lambda workspace, text: execute_coding_plugin_management_ui_command(workspace, text),
-            execute_package_repair=partial(
-                execute_package_repair_terminal_command,
-                open_client=open_coding_package_repair_client,
-                result_type=CodingPackageRepairResultV1,
-            ),
-        )
+    from loushang.harnesswork.integrations.goal_run import (
+        cancel_foreground_goal_command,
+    )
 
-        def read_goal_command(text: str) -> Callable[[object, str], Awaitable[HostActionResult]] | None:
-            from loushang.coding.interaction.goal import (
-                execute_goal_command,
-                is_goal_command,
-            )
-
-            return execute_goal_command if is_goal_command(text) else None
-
-        return bind_local_session_command_dispatch(
-            current_session, read_session_command=read_goal_command,
-            attachment_error="/goal does not accept image attachments.",
-            stale_result_error="Goal result belongs to the previous Session.",
-            workspace_command="/plugins", dispatch_workspace=dispatch_plugins,
-        )
-
-    async def cancel_product_command(current: object) -> None:
-        from loushang.harnesswork.integrations.goal_run import (
-            cancel_foreground_goal_command,
-        )
-
-        await cancel_foreground_goal_command(current)
-
+    bind_plugins = partial(
+        bind_workspace_plugin_terminal_dispatch,
+        fallback_workspace=plugin_workspace,
+        open_read_client=lambda workspace: open_coding_plugin_management_read_client(workspace),
+        correlation_prefix="coding:tui:plugins",
+        preview=plugin_preview,
+        inventory=plugin_management_snapshot,
+        desired_repair_hint=coding_desired_repair_command,
+        support=plugin_support_status,
+        explain=plugin_operation_explanation,
+        command=plugin_command,
+        repair_package=plugin_package_repair_command,
+        execute_command=lambda workspace, text: execute_coding_plugin_management_ui_command(workspace, text),
+        open_package_repair_client=open_coding_package_repair_client,
+        package_repair_result=CodingPackageRepairResultV1,
+    )
     return _build_session_conversation_ui_controller(
         session=session,
         runtime=runtime,
-        bind_local=bind_product_commands,
-        cancel_local=cancel_product_command,
+        read_session_command=_read_goal_command,
+        attachment_error="/goal does not accept image attachments.",
+        stale_result_error="Goal result belongs to the previous Session.",
+        workspace_command="/plugins",
+        bind_workspace=bind_plugins,
+        cancel_local=cancel_foreground_goal_command,
         on_bash_record=on_bash_record,
         verbose=verbose,
         problem_code_prefix="coding_ui",
@@ -144,65 +85,34 @@ def build_coding_ui_controller(
     )
 
 
-def build_coding_session_operation_resolver(
+def _read_goal_command(text: str) -> Callable[[object, str], Awaitable[HostActionResult]] | None:
+    from loushang.coding.interaction.goal import execute_goal_command, is_goal_command
+
+    return execute_goal_command if is_goal_command(text) else None
+
+
+def bind_coding_screen_debug(
     *,
-    session: Any,
-    runtime: Any | None = None,
-    availability: SessionOperationAvailability | None = None,
-) -> SessionOperationResolver:
-    """Bind Coding to an explicit dynamic or fixed Session operation mode."""
-
-    _, resolver = _bind_session_operations(
-        session=session, runtime=runtime, availability=availability,
-    )
-    return resolver
-
-
-def _format_coding_plugin_management_list(document: dict[str, object]) -> str:
-    return render_plugin_management_list(document, repair_command=coding_desired_repair_command)
-
-
-def build_screen_coding_action_host(
-    *,
-    presenter: ConversationActionPresentationPort,
-    controller: ConversationUiController,
-    stderr: TextIO,
-    verbose: bool,
-    debug: ScreenCodingDebugBinding | None = None,
-) -> PresentedConversationActionHost[
-    ConversationIntent,
-    tuple[ImagePart, ...] | None,
-]:
-    dispatch_intent: Callable[[ConversationIntent], Awaitable[HostActionResult]] = controller.dispatch
-    if debug is not None:
-        dispatch_intent = bind_screen_debug_action(
-            controller.dispatch,
-            enable=lambda scopes: debug.enable(session=debug.current_session(), scopes=scopes),
-            disable=debug.disable,
-            enabled_status=lambda path, scopes: debug_status_text(
-                path, scopes=scopes, cwd=debug.current_cwd(),
-            ),
-            disabled_status="Debug logging disabled.",
-            on_error=lambda error, message: _LOG.problem(
-                "coding_ui_debug_failed", source="tui", message=message,
-                recoverable=True, exc=error,
-            ),
-            verbose=verbose,
-        )
-
-    return build_standard_presented_conversation_action_host(
-        presenter=presenter,
-        controller=controller,
-        stderr=stderr,
-        verbose=verbose,
-        attachments=agent_image_parts_from_prompt_attachments,
-        dispatch_intent=dispatch_intent,
+    current_session: Callable[[], object],
+    current_cwd: Callable[[], str],
+    enable: Callable[..., Path],
+    disable: Callable[[], None],
+) -> ScreenDebugActions[Path]:
+    """Supply current Coding Session diagnostics and status copy for /debug."""
+    return ScreenDebugActions(
+        enable=lambda scopes: enable(session=current_session(), scopes=scopes),
+        disable=disable,
+        enabled_status=lambda path, scopes: debug_status_text(
+            path, scopes=scopes, cwd=current_cwd(),
+        ),
+        on_error=lambda error, message: _LOG.problem(
+            "coding_ui_debug_failed", source="tui", message=message,
+            recoverable=True, exc=error,
+        ),
     )
 
 
 __all__ = [
-    "build_coding_session_operation_resolver",
+    "bind_coding_screen_debug",
     "build_coding_ui_controller",
-    "build_screen_coding_action_host",
-    "ScreenCodingDebugBinding",
 ]

@@ -5,11 +5,22 @@ from __future__ import annotations
 import inspect
 from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Any, Generic, Protocol, TypeVar
+from typing import TYPE_CHECKING, Any, Generic, Protocol, TypeVar
 
 from loushang.harness.host.jsonl_command_host import JsonlCommand
 from loushang.harness.host.jsonl_command_router import JsonlCommandRoute
 from loushang.harness.workspace.paths import WorkspaceOperationGuard
+
+if TYPE_CHECKING:
+    from loushang.harness.host.rpc.commands.package_repair import (
+        PackageRepairRpcClientBinding,
+        _LocalPackageRepairClient,
+        _LocalRepairResultCo,
+    )
+    from loushang.harness.plugin_management.desired_command import (
+        WorkspacePluginDesiredRpcClient,
+        _LocalDesiredOwnerT,
+    )
 
 LegacyRpcHandler = Callable[[str | None, dict[str, Any]], object]
 
@@ -217,6 +228,46 @@ class RpcWorkspaceManagementScope(
 
     def bind_explanation(self, cwd: str) -> _ExplanationQueryT:
         return self._open_explanation(self._scope.client_for(cwd))
+
+
+
+def open_workspace_plugin_rpc_scope(
+    *,
+    product_id: str,
+    actor_id: str,
+    policy_revision: str,
+    witness_attribute: str,
+    witness_type: type[_SessionWorkspaceWitness],
+    unavailable: Callable[[], Exception],
+    open_management: Callable[[Path], _PinnedClientT],
+    open_desired: Callable[[Path], _LocalDesiredOwnerT],
+    open_package_repair: Callable[[Path], _LocalPackageRepairClient[_LocalRepairResultCo]],
+    open_preview: Callable[[_PinnedClientT], _PreviewQueryT],
+    open_explanation: Callable[[_PinnedClientT], _ExplanationQueryT],
+) -> RpcWorkspaceManagementScope[
+    _PinnedClientT,
+    WorkspacePluginDesiredRpcClient[_LocalDesiredOwnerT],
+    PackageRepairRpcClientBinding[_LocalRepairResultCo],
+    _PreviewQueryT,
+    _ExplanationQueryT,
+]:
+    """Use one Session workspace scope for Plugin queries and mutations."""
+    from loushang.harness.host.rpc.commands.package_repair import (
+        PackageRepairRpcClientBinding,
+    )
+    from loushang.harness.plugin_management.desired_command import (
+        WorkspacePluginDesiredRpcClient,
+    )
+
+    desired = WorkspacePluginDesiredRpcClient.bind_workspace_opener(
+        open_desired, product_id=product_id, actor_id=actor_id, policy_revision=policy_revision,
+    )
+    repair = PackageRepairRpcClientBinding.bind_workspace_opener(open_package_repair, product_id=product_id)
+    return RpcWorkspaceManagementScope(
+        witness_attribute=witness_attribute, witness_type=witness_type,
+        unavailable=unavailable, open_management=open_management, open_desired=desired,
+        open_package_repair=repair, open_preview=open_preview, open_explanation=open_explanation,
+    )
 
 
 __all__ = ["LegacyRpcHandler", "RpcWorkspaceManagementScope", "RpcWorkspaceScope", "legacy_rpc_routes"]

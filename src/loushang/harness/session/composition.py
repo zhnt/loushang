@@ -356,6 +356,9 @@ class SessionProductInputs:
     execute_branch_summary: BranchSummaryExecutor
     before_agent_start_system_prompt_options: Callable[[], dict[str, object]]
     turn_performance: TurnStartPerformanceRuntime | None = None
+    install_selected_model: Callable[[Model], None] | None = None
+    prepare_turn_model: Callable[[], Awaitable[None]] | None = None
+    require_turn_model: Callable[[], None] | None = None
 
 
 @dataclass(frozen=True)
@@ -558,6 +561,9 @@ def _legacy_composition_inputs(
             "before_agent_start_system_prompt_options"
         ),
         turn_performance=remaining.pop("turn_performance", None),
+        install_selected_model=remaining.pop("install_selected_model", None),
+        prepare_turn_model=remaining.pop("prepare_turn_model", None),
+        require_turn_model=remaining.pop("require_turn_model", None),
     )
     if remaining:
         unexpected = ", ".join(sorted(remaining))
@@ -715,6 +721,8 @@ def compose_session_runtime(ports: SessionCompositionPorts) -> SessionCompositio
         )
 
     async def compact_before_prompt() -> AutoCompactionOutcome:
+        if ports.product.require_turn_model is not None:
+            ports.product.require_turn_model()
         message = _last_assistant_message(agent.state.messages)
         if message is None:
             return AutoCompactionOutcome()
@@ -751,6 +759,7 @@ def compose_session_runtime(ports: SessionCompositionPorts) -> SessionCompositio
             ),
             compact_before_prompt_async=compact_before_prompt,
             turn_performance=ports.product.turn_performance,
+            prepare_turn_model=ports.product.prepare_turn_model,
         ),
         after_turn_policy=AfterTurnPolicyPort(
             emit_extension_agent_event=extension_event_sink.emit_agent_event,
@@ -975,7 +984,7 @@ def _build_product_bindings(
     selection_runtime = AgentTranscriptSelectionRuntime(
         session=session,
         get_model=lambda: agent.model,
-        set_model=lambda model: setattr(agent, "model", model),
+        set_model=product.install_selected_model or (lambda model: setattr(agent, "model", model)),
         get_thinking_level=lambda: agent.thinking_level,
         set_thinking_level_value=lambda level: setattr(agent, "thinking_level", level),
         get_model_catalog=lambda: product.model_registry,
@@ -1000,6 +1009,10 @@ def _build_product_bindings(
             source=source,
         )
 
+    compact_manual = partial(
+        _compact_manual, session_runtime, maintenance.compaction_runtime,
+        require_turn_model=product.require_turn_model,
+    )
     extension_composition = compose_agent_session_extensions(
         AgentSessionExtensionCompositionPorts(
             agent=agent,
@@ -1027,11 +1040,7 @@ def _build_product_bindings(
                 foundation_inputs.dispatch_event,
                 name,
             ),
-            compact=partial(
-                _compact_manual,
-                session_runtime,
-                maintenance.compaction_runtime,
-            ),
+            compact=compact_manual,
             execute_branch_summary=product.execute_branch_summary,
             record_runtime_diagnostic=(
                 foundation_inputs.record_extension_runtime_diagnostic
@@ -1088,11 +1097,7 @@ def _build_product_bindings(
         set_auto_compaction_enabled_callback=(
             ports.settings.set_auto_compaction_enabled
         ),
-        compact_callback=partial(
-            _compact_manual,
-            session_runtime,
-            maintenance.compaction_runtime,
-        ),
+        compact_callback=compact_manual,
         abort_compaction_callback=maintenance.compaction_runtime.abort,
     )
     session_inspector = AgentSessionInspector(
@@ -1347,7 +1352,11 @@ async def _compact_manual(
     session_runtime: SessionRuntime,
     compaction_runtime: AgentTranscriptCompactionRuntime,
     custom_instructions: str | None = None,
+    *,
+    require_turn_model: Callable[[], None] | None = None,
 ) -> CompactionResult:
+    if require_turn_model is not None:
+        require_turn_model()
     session_runtime.abort()
     await session_runtime.wait_for_idle()
     result = await compaction_runtime.compact(

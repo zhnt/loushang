@@ -58,11 +58,10 @@ Coding to reuse the scenario engine.
 
 ## Compatibility
 
-`loushang.coding.workflow` is a thin Product command adapter, not a
-compatibility namespace. Consumers import schema, loader, event, assertion,
-runner, report, and fake-runtime contracts directly from Harness. The Product
-adapter injects model readiness and an `ExecService` command runner; it does
-not duplicate discovery, reporting, lifecycle, execution, or assertion logic.
+The Coding CLI binds model readiness and its command prefix directly to
+`loushang.harness.scenario.cli.run_workflow_cli`. Harness uses the active
+Session's `ExecService` to execute scenario commands. Consumers import schema,
+loader, event, assertion, runner, report, and fake-runtime contracts from Harness.
 
 ## Non-Goals
 

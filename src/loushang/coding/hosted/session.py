@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Callable
-from pathlib import Path
-from typing import TYPE_CHECKING
+from functools import partial
+from typing import TYPE_CHECKING, cast
 
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     HostedCandidateConstruction,
 )
+from loushang.apphost.integrations._coding_hosted_history import (
+    CodingHostedCandidateBindingV1,
+    CodingHostedHistoryCandidateBindingV1,
+    CodingHostedResumeSourceV1,
+)
+from loushang.apphost.integrations._goal_commands import _HostedGoalAttachment
 from loushang.apphost.integrations._session_projection import (
     CodingHostedEventProjectionV1,
     CodingHostedSnapshotProjectionV1,
@@ -18,31 +23,22 @@ from loushang.apphost.integrations._session_projection import (
 from loushang.apphost.integrations._session_projection import (
     CodingHostedHistoryBindingV1 as CodingHostedHistoryBindingV1,
 )
-from loushang.apphost.integrations.resource_access import HostedResourceAccess
 from loushang.apphost.integrations.session_control import CodingExecutionWorkV1
 from loushang.apphost.integrations.user_choice import ASK_USER, HostedUserChoice
-from loushang.appserver.protocol import SessionIdentityV1
 from loushang.coding.composition.bootstrap import (
     construct_coding_agent_session as create_agent_session,
 )
 from loushang.coding.hosted.catalog import (
-    CodingHostedCandidateBindingV1,
     CodingHostedCatalogError,
-    CodingHostedHistoryCandidateBindingV1,
-    CodingHostedResumeSourceV1,
     CodingHostedScopeV1,
     _Record,
 )
-from loushang.coding.hosted.session_goal import HostedSessionGoal
 from loushang.coding.hosted_workspace import CodingHostedWorkspace
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
-from loushang.harness.approval import (
-    InteractiveApprovalResolver,
-)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,
 )
@@ -52,7 +48,21 @@ CodingHostedProductRuntimeFactoryForSession = Callable[
 ]
 
 if TYPE_CHECKING:
+    from loushang.coding.adapters.goal import GoalConstructionError
+    from loushang.coding.adapters.interactive_goal import InteractiveGoal
     from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
+
+
+def _load_goal_type() -> type[InteractiveGoal]:
+    from loushang.coding.adapters.interactive_goal import InteractiveGoal
+
+    return InteractiveGoal
+
+
+def _load_goal_construction_error() -> type[GoalConstructionError]:
+    from loushang.coding.adapters.goal import GoalConstructionError
+
+    return GoalConstructionError
 
 
 class CodingRealHostedSessionV1(
@@ -70,22 +80,12 @@ class CodingRealHostedSessionV1(
     _execution_claimed_message = "Coding Session already has an execution owner"
     _prompt_execution_type = CodingExecutionWorkV1
 
-    def __init__(
-        self,
-        session: AgentSession,
-        identity: SessionIdentityV1,
-        approval: InteractiveApprovalResolver,
-        *,
-        workspace: Path | None = None,
-        resource_access: HostedResourceAccess | None = None,
-        user_choice_enabled: bool = False,
-    ) -> None:
-        super().__init__(
-            session, identity, approval, goal_attachment=HostedSessionGoal,
-            workspace=workspace, user_choice_enabled=user_choice_enabled,
-            resource_access=resource_access,
-            resource_transcript=lambda current: current._coding_session_manager,
-        )
+    _goal_attachment = partial(
+        _HostedGoalAttachment["InteractiveGoal", AgentSession],
+        goal_type=_load_goal_type,
+        construction_error=_load_goal_construction_error,
+        command_task_name="coding-hosted-goal-command",
+    )
 
 
 def _load_resume_binding() -> type[CodingDeferredHostedSessionV1]:
@@ -97,18 +97,16 @@ def _load_resume_binding() -> type[CodingDeferredHostedSessionV1]:
 class CodingRealHostedSessionFactoryV1(
     HostedCandidateConstruction[
         CodingHostedScopeV1, CodingHostedWorkspace, SessionManager, _Record,
-        CodingHostedHistoryBindingV1, CodingHostedResumeSourceV1,
+        CodingHostedHistoryBindingV1, CodingHostedResumeSourceV1[SessionManager],
         "CodingDeferredHostedSessionV1", AgentSession, CodingRealHostedSessionV1,
     ],
 ):
     """Trusted outer configuration; no remote module, model or factory names."""
 
     _error = CodingHostedCatalogError
-    _make_runtime_selection = staticmethod(
-        lambda: CodingFencedProductApplicationSelection(windows_candidate=sys.platform == "win32"),
-    )
-    _writable_type = CodingHostedCandidateBindingV1
-    _history_type = CodingHostedHistoryCandidateBindingV1
+    _make_runtime_selection = staticmethod(CodingFencedProductApplicationSelection.for_local_application)
+    _writable_type = cast("type[CodingHostedCandidateBindingV1[SessionManager]]", CodingHostedCandidateBindingV1)
+    _history_type = cast("type[CodingHostedHistoryCandidateBindingV1[SessionManager]]", CodingHostedHistoryCandidateBindingV1)
     _require_writer = staticmethod(SessionManager.require_no_unsettled_resume_activation)
     _load_resume_binding = staticmethod(_load_resume_binding)
     _build_writable = staticmethod(lambda **opened: create_agent_session(**opened))

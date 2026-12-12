@@ -35,6 +35,10 @@ from loushang.harness.plugin_management import (
 from loushang.harness.plugin_management.application import (
     PluginSourceProjectionSourcePort,
 )
+from loushang.harness.plugin_management.current_preview import (
+    LocalDiscoveryEvidenceError,
+    _LocalDiscoveryPreview,
+)
 from loushang.harness.plugin_management.desired_command import (
     PluginDesiredActionV1,
     PluginDesiredCommandAuthorityV1,
@@ -62,6 +66,10 @@ from loushang.harness.workspace.paths import (
 )
 
 if TYPE_CHECKING:
+    from loushang.harness.cli.package_lifecycle import (
+        _PackageRepairOperatorClient,
+        _PackageRepairOperatorResult,
+    )
     from loushang.harness.plugin_management.current_preview import (
         PluginCurrentCompositionPreviewV1,
         PluginCurrentPreviewRequestV1,
@@ -414,6 +422,14 @@ class WorkspacePluginManagementCli(Generic[_WorkspaceLayoutT]):
             return bind_plugin_management_cli_read(profile, owner)
         return bind_plugin_management_cli_commands(profile, owner)
 
+    def open_fenced_ports(
+        self,
+        layout: _WorkspaceLayoutT,
+        require_current: Callable[[], None],
+    ) -> PluginManagementApplicationPorts:
+        """Bind the same workspace guard to the epoch ports for every transport."""
+        return self.bind_fenced_owner(layout, require_current).bind_ports()
+
     def repair_desired(
         self,
         client: _AdmittedManagementWorkspace[_WorkspaceLayoutT],
@@ -427,7 +443,7 @@ class WorkspacePluginManagementCli(Generic[_WorkspaceLayoutT]):
             raise PluginDesiredCommandRepairError(
                 self.repair_not_fenced, code=self.repair_not_fenced,
             )
-        ports = self.bind_fenced_owner(layout, require_current).bind_ports()
+        ports = self.open_fenced_ports(layout, require_current)
         return resume_plugin_desired_operation(
             ports, self.make_profile(layout).desired_authority(),
             operation_id=operation_id, correlation_id="cli:repair-plugin-desired-operation",
@@ -461,9 +477,7 @@ class _WorkspacePluginManagementOwner(Generic[_WorkspaceLayoutT]):
         return self.operations.fenced_product_exists(self.layout)
 
     def open_fenced_ports(self) -> PluginManagementApplicationPorts:
-        return self.operations.bind_fenced_owner(
-            self.layout, self.require_current,
-        ).bind_ports()
+        return self.operations.open_fenced_ports(self.layout, self.require_current)
 
     def legacy_state_exists(self) -> bool:
         self._check_observed_workspace()
@@ -510,10 +524,10 @@ class _WorkspacePluginManagementClient(_BoundWorkspaceProductDirectory[_Workspac
         require_current = self._assert_workspace_identity
         with WorkspaceOperationGuard(require_current):
             self._admit_fenced_management_ports()
-            yield self._management_cli.bind_fenced_owner(self.layout, require_current).bind_ports()
+            yield self._management_cli.open_fenced_ports(self.layout, require_current)
 
 
-class _WorkspacePreviewOwner(Protocol):
+class _WorkspacePreviewOwner(_LocalDiscoveryPreview, Protocol):
     def preview_current(
         self, request: PluginCurrentPreviewRequestV1,
     ) -> PluginCurrentCompositionPreviewV1: ...
@@ -529,6 +543,7 @@ class WorkspacePluginManagementReadClient(_WorkspacePluginManagementClient[_Work
     __slots__ = ()
     _product_id: ClassVar[str]
     _product_label: ClassVar[str]
+    _project_support_status: Callable[..., dict[str, object]]
 
     if TYPE_CHECKING:
         def __init__(
@@ -536,8 +551,8 @@ class WorkspacePluginManagementReadClient(_WorkspacePluginManagementClient[_Work
         ) -> None: ...
 
     @classmethod
-    def _open_workspace(
-        cls, workspace: str | Path, *, expected_workspace_identity: tuple[int, int] | None,
+    def open_workspace(
+        cls, workspace: str | Path, *, expected_workspace_identity: tuple[int, int] | None = None,
     ) -> Self:
         """Bind the read projection to the observed workspace before resolving its layout."""
         return cls._management_cli.open_read_client(
@@ -614,7 +629,27 @@ class WorkspacePluginManagementReadClient(_WorkspacePluginManagementClient[_Work
 
         self._assert_workspace_identity()
 
-    def _read_current_preview(
+    def local_discovery_is_fenced(self) -> bool:
+        """Recheck the pinned layout before discovery can open fenced evidence."""
+        layout = self._management_cli.resolve_layout(self.workspace)
+        if layout != self.layout:
+            raise LocalDiscoveryEvidenceError("local_discovery_scope_changed")
+        return self._management_cli.fenced_product_exists(layout)
+
+    def support_status(
+        self, *, correlation_id: str, composition_set_id: str,
+    ) -> dict[str, object]:
+        """Join management and preview under the original workspace scope."""
+        from loushang.harness.plugin_management.support_evidence import (
+            read_workspace_plugin_support_status,
+        )
+
+        return read_workspace_plugin_support_status(
+            self, correlation_id=correlation_id, composition_set_id=composition_set_id,
+            project=self._project_support_status, require_scope=self._require_read_scope,
+        )
+
+    def preview_current(
         self,
         *,
         correlation_id: str,
@@ -744,7 +779,6 @@ _TerminalRenderer = Callable[[dict[str, object]], str]
 _TerminalCommand = Callable[[str], HostActionResult]
 
 
-_TerminalReadBinding = tuple[_TerminalQuery | None, _TerminalRenderer]
 _TerminalArgs = ParamSpec("_TerminalArgs")
 _TerminalResult = TypeVar("_TerminalResult")
 
@@ -769,16 +803,27 @@ def bind_workspace_plugin_terminal_dispatch(
     fallback_workspace: str | Path | None,
     open_read_client: Callable[[Path], _TerminalPluginReadClient],
     correlation_prefix: str,
-    preview: _TerminalReadBinding,
-    inventory: _TerminalReadBinding,
-    support: _TerminalReadBinding,
+    preview: _TerminalQuery | None,
+    inventory: _TerminalQuery | None,
+    desired_repair_hint: Callable[[str, str], str | None],
+    support: _TerminalQuery | None,
     explain: Callable[[str], dict[str, object]] | None,
     command: _TerminalCommand | None,
     repair_package: _TerminalCommand | None,
     execute_command: Callable[[Path, str], HostActionResult],
-    execute_package_repair: Callable[[Path, str], HostActionResult],
+    open_package_repair_client: Callable[[str | Path], _PackageRepairOperatorClient],
+    package_repair_result: type[_PackageRepairOperatorResult],
 ) -> Callable[[str, bool], Awaitable[HostActionResult]]:
     """Keep default terminal operations on the Session and workspace that admitted them."""
+    from loushang.harness.cli.package_lifecycle import (
+        execute_package_repair_terminal_command,
+    )
+    from loushang.harness.cli.plugin_listing import render_plugin_management_list
+    from loushang.harness.cli.plugin_preview import (
+        render_plugin_preview,
+        render_plugin_support_status,
+    )
+
 
     def scope() -> tuple[object, Path]:
         session = current_session()
@@ -828,12 +873,19 @@ def bind_workspace_plugin_terminal_dispatch(
     queries = {
         route: (bind_default(provided, partial(read_workspace, route=route)), render)
         for route, (provided, render) in (
-            ("/plugins", preview), ("/plugins list", inventory), ("/plugins status", support),
+            ("/plugins", (preview, render_plugin_preview)),
+            ("/plugins list", (inventory, partial(render_plugin_management_list, repair_command=desired_repair_hint))),
+            ("/plugins status", (support, render_plugin_support_status)),
         )
     }
     explain_default = bind_default(explain, explain_workspace)
     command_default = bind_default(command, execute_command)
-    repair_default = bind_default(repair_package, execute_package_repair)
+    repair_default = bind_default(
+        repair_package, partial(
+            execute_package_repair_terminal_command,
+            open_client=open_package_repair_client, result_type=package_repair_result,
+        ),
+    )
 
     async def dispatch(text: str, has_attachments: bool) -> HostActionResult:
         return await dispatch_plugin_terminal_command(

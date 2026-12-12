@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from loushang.coding.composition.dependency_grants import (
@@ -9,13 +8,11 @@ from loushang.coding.composition.dependency_grants import (
     coding_lsp_default_plugin_root,
     coding_plugin_distribution_evidence_resolver,
 )
+from loushang.coding.prompt.assembler import assemble_system_prompt
 from loushang.harness.resources.loader import (
     DEFAULT_CONTEXT_FILE_NAMES,
     ProfiledResourceLoader,
     ResourceLoaderProfile,
-)
-from loushang.harness.resources.packages.catalog import (
-    summarize_profiled_package_resources,
 )
 from loushang.harness.resources.packages.materializer import (
     PackageMaterializer as PackageMaterializer,
@@ -26,27 +23,16 @@ from loushang.harness.resources.packages.materializer import (
 from loushang.harness.resources.packages.materializer import (
     ProfiledPackageMaterializer,
 )
-from loushang.harness.resources.packages.projection import (
-    collect_projected_package_entries,
-)
-from loushang.harness.resources.packages.source import PackageSourceConfig
-from loushang.harness.resources.types import PackageResourceSummary, ResourceBundle
+from loushang.harness.resources.types import ResourceBundle
 
 BUILT_IN_RESOURCE_PACKAGE = "loushang.coding.resources"
 CODING_CONTEXT_FILE_NAMES = (*DEFAULT_CONTEXT_FILE_NAMES, "CLAUDE.md", "CLAUDE.MD")
 
 
 def _assemble_coding_system_prompt(
-    base_prompt: str | None,
-    resource_bundle: ResourceBundle,
+    base_prompt: str | None, resource_bundle: ResourceBundle,
 ) -> str | None:
-    from loushang.coding.prompt import assemble_system_prompt
-
-    system_prompt = assemble_system_prompt(
-        base_prompt=base_prompt,
-        resource_bundle=resource_bundle,
-    )
-    return system_prompt or None
+    return assemble_system_prompt(base_prompt=base_prompt, resource_bundle=resource_bundle) or None
 
 
 CODING_RESOURCE_PROFILE = ResourceLoaderProfile(
@@ -74,33 +60,7 @@ class CodingPackageMaterializer(ProfiledPackageMaterializer):
             coding_arch_source=coding_arch_default_plugin_root(),
         )
     )
-    _default_distribution_evidence = staticmethod(
-        lambda: coding_plugin_distribution_evidence_resolver()
-    )
-
-
-def summarize_coding_package_root(
-    package_root: Path,
-    cwd: Path,
-    package_source: PackageSourceConfig | None,
-) -> PackageResourceSummary:
-    """Summarize package resources with Coding's loader profile."""
-
-    return summarize_profiled_package_resources(
-        package_root,
-        cwd,
-        package_source,
-        profile=CODING_RESOURCE_PROFILE,
-    )
-
-
-def collect_coding_package_entries(**kwargs: Any) -> list[dict[str, object]]:
-    """Collect projected package entries with Coding's resource profile."""
-
-    return collect_projected_package_entries(
-        **kwargs,
-        summary_provider=summarize_coding_package_root,
-    )
+    _default_distribution_evidence = staticmethod(coding_plugin_distribution_evidence_resolver)
 
 
 __all__ = [
@@ -109,6 +69,4 @@ __all__ = [
     "CODING_RESOURCE_PROFILE",
     "CodingPackageMaterializer",
     "CodingResourceLoader",
-    "collect_coding_package_entries",
-    "summarize_coding_package_root",
 ]

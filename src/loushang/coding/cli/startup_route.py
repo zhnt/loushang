@@ -3,59 +3,33 @@
 from __future__ import annotations
 
 from functools import partial
-from pathlib import Path
-from typing import TextIO
 
+from loushang.coding.cli.apphost import extract_apphost_argv, run_coding_apphost_command
 from loushang.coding.cli.args import (
-    CliArgs,
     parse_args,
     plugin_management_option_requested,
     removed_legacy_resource_option,
 )
 from loushang.harness.cli.launch import (
-    AgentCliLaunchOverlay,
-    CliLaunchPlan,
-    agent_cli_launch_plan,
+    method_work_cli_launch_plan as _cli_launch_plan,
+)
+from loushang.harness.cli.launch import (
     resolve_screen_startup_workspace,
 )
 from loushang.harness.cli.launch import (
     screen_startup_eligible as screen_startup_eligible,
 )
-from loushang.harness.cli.parser import (
-    dispatch_root_command,
-    package_mutation_option_requested,
+from loushang.harness.cli.parser import bind_early_root_command
+
+run_early_apphost_command = bind_early_root_command(
+    extract_apphost_argv, run_coding_apphost_command,
+    removed_option=removed_legacy_resource_option,
+    management_requested=plugin_management_option_requested,
 )
 
 
-async def run_early_apphost_command(
-    argv: tuple[str, ...], *, stdout: TextIO, stderr: TextIO
-) -> int | None:
-    """Dispatch an explicit AppHost command when no earlier option takes precedence."""
-    from loushang.coding.cli.apphost import (
-        extract_apphost_argv,
-        run_coding_apphost_command,
-    )
-
-    return await dispatch_root_command(
-        argv, ((extract_apphost_argv, run_coding_apphost_command, False, {}),),
-        stdout=stdout, stderr=stderr,
-        defer=lambda values: (
-            removed_legacy_resource_option(values) is not None
-            or package_mutation_option_requested(values)
-            or plugin_management_option_requested(values)
-        ),
-    )
-
-
-def _cli_launch_plan(args: CliArgs) -> CliLaunchPlan:
-    return agent_cli_launch_plan(args, overlay=AgentCliLaunchOverlay.method_work(args))
-
-
-def early_screen_project_root(
-    argv: tuple[str, ...], *, stdin: TextIO, stdout: TextIO, cwd: str | Path | None = None
-) -> Path | None:
-    """Probe the Coding grammar before opening a conversation screen."""
-    return resolve_screen_startup_workspace(
-        argv, parse=partial(parse_args, allow_unknown=True), launch_plan=_cli_launch_plan,
-        removed_option=removed_legacy_resource_option, stdin=stdin, stdout=stdout, cwd=cwd,
-    )
+early_screen_project_root = partial(
+    resolve_screen_startup_workspace,
+    parse=partial(parse_args, allow_unknown=True), launch_plan=_cli_launch_plan,
+    removed_option=removed_legacy_resource_option,
+)

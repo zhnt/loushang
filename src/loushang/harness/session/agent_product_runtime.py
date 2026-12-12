@@ -12,7 +12,16 @@ from datetime import datetime
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, TypeVar, cast
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    ClassVar,
+    Generic,
+    Protocol,
+    TypedDict,
+    TypeVar,
+    cast,
+)
 from weakref import ref
 
 from loushang.foundation.json import JSONValue
@@ -50,8 +59,8 @@ from loushang.harness.session.lifecycle import (
     SessionLifecycleDecision,
     SessionLifecycleHooks,
     SessionLifecycleTransition,
-    _RetainedResultT,
 )
+from loushang.harness.session.model_selection import get_session_model_selection
 from loushang.harness.session.product_runtime import (
     ProductSessionRuntime,
     ProductSessionRuntimePorts,
@@ -74,17 +83,30 @@ from loushang.harness.transcript.session_catalog import (
 )
 
 if TYPE_CHECKING:
+    from loushang.agent.types import ThinkingLevel
+    from loushang.ai.model import Model, ModelSelection
+    from loushang.ai.types import ImagePart
     from loushang.harness.config.agent import SettingsManager
+    from loushang.harness.policy import PolicyEvaluator
     from loushang.harness.resources.loader import ResourceLoader
     from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
     from loushang.harness.session._resume_continuation import (
         ResumeContinuationCleanupFailure,
+        _ActivationOwnerRef,
         _ActivationSourcePlan,
         _DisplayedResumeHistory,
         _PublishedResumeInput,
         _RecordedActivationPlan,
         _ResumeCleanupSession,
         _ResumeContinuationSession,
+    )
+    from loushang.harness.session.bootstrap_services import BootstrapServices
+    from loushang.harness.session.bootstrap_utils import NoToolsMode
+    from loushang.harness.transcript._coding_resume_attempt import (
+        CodingActivationAttemptV1,
+    )
+    from loushang.harness.transcript._coding_resume_input_lookup import (
+        CodingResumeInputLookupQueryV1,
     )
     from loushang.harness.transcript._resume_continuation import (
         _ResumeIntentRead,
@@ -129,7 +151,16 @@ _PlanningPolicyT = TypeVar("_PlanningPolicyT")
 _EmbeddedAttemptT = TypeVar("_EmbeddedAttemptT", bound="_ResumeIntentRead")
 _EmbeddedPlanT = TypeVar("_EmbeddedPlanT", bound="_RecordedActivationPlan")
 _DetachedPlanT = TypeVar("_DetachedPlanT", bound="_ResumePlanRead")
-_ContinuationT = TypeVar("_ContinuationT")
+class _EmbeddedResumeContinuationOptions(TypedDict):
+    session_file: str | Path
+    text: str
+    services: BootstrapServices
+    model: Model | ModelSelection | None
+    thinking_level: ThinkingLevel | None
+    no_tools: NoToolsMode | bool | None
+    tool_policy_evaluator: PolicyEvaluator
+    observe_input_identity: Callable[[CodingResumeInputLookupQueryV1], None]
+
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,21 +190,18 @@ class _PreparedAgentProductResume(Generic[SessionT]):
         await self._root._run_resume_first_input(self)
 
 
+@dataclass(frozen=True, slots=True)
 class _SessionPlanningConfiguration(Generic[_PlanningHistoryT, _PlanningCompositionT, PlanningT]):
     """Apply one source and budget to either planning priority."""
 
-    __slots__ = ()
     current_composition: _PlanningCompositionT
     workspace_root: Path
     resource_loader: ResourceLoader
     subject_digest: Callable[[], str]
     policy_digest: Callable[[], str]
-    max_work_units: int
-    time_budget_seconds: float
-
-    @property
-    def _resource_plan(self) -> Callable[..., Coroutine[Any, Any, PlanningT]]:
-        raise NotImplementedError
+    max_work_units: int = 200
+    time_budget_seconds: float = 5.0
+    resource_plan: Callable[..., Coroutine[Any, Any, PlanningT]] = field(kw_only=True, repr=False)
 
     def plan(
         self, operation: Callable[..., _PlanningResultT], history: _PlanningHistoryT,
@@ -189,7 +217,7 @@ class _SessionPlanningConfiguration(Generic[_PlanningHistoryT, _PlanningComposit
         )
 
     async def foreground(self, history: _PlanningHistoryT) -> PlanningT:
-        return await self.plan(partial(self._resource_plan, priority="foreground"), history)
+        return await self.plan(partial(self.resource_plan, priority="foreground"), history)
 
 
 def _resume_planning_budget_error(work_units: int, time_seconds: float) -> str | None:
@@ -496,10 +524,12 @@ class _ConfiguredSessionResumePlanning(
                 policy_digest=policy_digest,
             )
 
-    def _initialize_application_planning(
-        self, slot: _SessionPlanningSlot[PlanningT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT],
-    ) -> None:
-        self._resume_planning = slot
+    _resume_planning_slot_type: type[_SessionPlanningSlot[
+        PlanningT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT
+    ]]
+
+    def _start_application_resume_planning(self) -> None:
+        self._resume_planning = self._resume_planning_slot_type()
         self._configured_resume_planning = None
 
     @property
@@ -596,6 +626,25 @@ class _ConfiguredSessionResumePlanning(
             return None
         return self._resume_planning.current(history, current_owner_inputs=current_owner_inputs)
 
+async def _inherit_new_session_reasoning(session: object, previous: object) -> None:
+    level = getattr(previous, "thinking_level", object())
+    if level == getattr(session, "thinking_level", object()):
+        return
+    available = getattr(session, "get_available_thinking_levels", None)
+    setter = getattr(session, "set_thinking_level", None)
+    if not callable(available) or not callable(setter):
+        return
+    if level is None:
+        # A model/provider default belongs to its model route. In particular, a
+        # reset on a different model should preserve the new session's startup level.
+        previous_model = await get_session_model_selection(previous)
+        if previous_model is None or previous_model != await get_session_model_selection(session):
+            return
+    elif not isinstance(level, str) or level not in available():
+        return
+    await setter(level)
+
+
 def build_agent_session_lifecycle_hooks(
     *,
     runtime_host: object,
@@ -644,8 +693,8 @@ def build_agent_session_lifecycle_hooks(
 
     async def prepare_session(
         session: object,
-        _previous: object | None,
-        _transition: SessionLifecycleTransition,
+        previous: object | None,
+        transition: SessionLifecycleTransition,
     ) -> None:
         stage_approvals = getattr(session, "_stage_session_approvals", None)
         if callable(stage_approvals):
@@ -654,6 +703,8 @@ def build_agent_session_lifecycle_hooks(
         prepare_model_calls = getattr(session, "prepare_model_call_runtime", None)
         if callable(prepare_model_calls):
             await prepare_model_calls()
+        if previous is not None and transition.reason == "new":
+            await _inherit_new_session_reasoning(session, previous)
 
     async def activate_session(
         session: object,
@@ -956,7 +1007,10 @@ class AgentProductSessionRuntime(
     _resume_view_label: ClassVar[str] = "Session Resume"
     _embedded_resume_label: ClassVar[str] = "Embedded Resume"
     _embedded_resume_subject_domain: ClassVar[bytes] = b"loushang.session.embedded-resume-subject/v1\0"
+    _resume_continuation_cleanup_error: ClassVar[type[ResumeContinuationCleanupFailure]]
     _resume_history_type: ClassVar[type[_DisplayedResumeHistory] | None] = None
+    _resume_recovery_error: ClassVar[type[RuntimeError]] = RuntimeError
+    _retained_resume_type: type[_PreparedAgentProductResume[SessionT]] = _PreparedAgentProductResume
     _owned_transcript_factory: (
         AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding]
         | None
@@ -1012,87 +1066,6 @@ class AgentProductSessionRuntime(
         )
         if current_session is not None:
             prepare_current_agent_session(current_session, self)
-
-    def _initialize_application_runtime(
-        self,
-        *,
-        product_id: str,
-        product_label: str,
-        session_dir: Path,
-        session_factory: Callable[..., SessionT],
-        persist: bool,
-        new_session_header_metadata: Mapping[str, JSONValue] | None,
-        diagnostics_service: DiagnosticsService | None,
-        auto_refresh_session_index: bool,
-        session_index_refresh_interval: float,
-        session_index_flush_delay: float,
-        materialize_new_transcript: bool,
-        owned_transcripts: bool,
-        enroll_legacy_shared_store: bool,
-        store_state_root: Path | None,
-        current_session: SessionT | None,
-        legacy_manager: type[TranscriptT],
-        product_selection: _SessionRuntimeSelectionOwner | None,
-        product_selection_type: type[_SessionRuntimeSelectionOwner],
-        start_planning: Callable[[], None],
-    ) -> None:
-        """Initialize the admitted transcript, planning and child-session lifecycle."""
-        from loushang.harness.session.multiagent import (
-            compose_multiagent_before_release,
-        )
-        from loushang.harness.transcript.session_factory import (
-            AgentTranscriptSessionFactory,
-        )
-
-        AgentTranscriptSessionFactory.require_ownership_flags(
-            owned_transcripts, enroll_legacy_shared_store,
-        )
-        if type(materialize_new_transcript) is not bool:
-            raise TypeError(f"{product_label} transcript materialization must be explicit")
-        if materialize_new_transcript and not persist:
-            raise ValueError(f"{product_label} Worker transcript materialization requires persistence")
-        AgentTranscriptSessionFactory.require_application_store(
-            owned_transcripts, store_state_root, current_session=current_session,
-            enroll_legacy_shared_store=enroll_legacy_shared_store,
-        )
-        if product_selection is not None and not isinstance(product_selection, product_selection_type):
-            raise TypeError(f"{product_label} Product owner selection is invalid")
-        transcript_template = legacy_manager._session_factory() if owned_transcripts else None
-        factory = (
-            transcript_template._for_layout(
-                owned_product_id=product_id,
-                store_state_root=store_state_root,
-                enroll_legacy_shared_store=enroll_legacy_shared_store,
-            )
-            if transcript_template is not None else None
-        )
-        self._owned_transcript_factory = factory
-        self._product_owner_selection = product_selection
-        self._initialize_session_history_reads()
-        start_planning()
-        transcript_type = legacy_manager
-        if self._owned_transcript_factory is not None:
-            assert transcript_template is not None
-            transcript_type = legacy_manager._bind_application_session_type(
-                self._owned_transcript_factory, template=transcript_template,
-            )
-        AgentProductSessionRuntime.__init__(
-            self,
-            transcript_session_type=transcript_type,
-            session_dir=session_dir,
-            session_factory=session_factory,
-            persist=persist,
-            materialize_new_transcript=materialize_new_transcript,
-            new_session_header_metadata=new_session_header_metadata,
-            current_session=current_session,
-            diagnostics_service=diagnostics_service,
-            before_release=compose_multiagent_before_release(
-                resolve_runtime=lambda session: getattr(session, "multiagent_runtime", None),
-            ),
-            auto_refresh_session_index=auto_refresh_session_index,
-            session_index_refresh_interval=session_index_refresh_interval,
-            session_index_flush_delay=session_index_flush_delay,
-        )
 
     async def _dispose_session_runtime_dependencies(
         self,
@@ -1246,7 +1219,7 @@ class AgentProductSessionRuntime(
         )
         return self._current_embedded_resume_subject_digest()
 
-    def _read_embedded_resume_worker_effect_owner(
+    def embedded_resume_worker_effect_owner(
         self, workspace: Path
     ) -> _ResumeEffectOwnerFields:
         """Freeze the selected Worker obligation under the current Root subject."""
@@ -1312,15 +1285,14 @@ class AgentProductSessionRuntime(
         read_plan: Callable[[], Awaitable[_EmbeddedPlanT]],
         settings_manager: Callable[[], SettingsManager],
         history: object,
-        no_tools: object,
-        select_worker: Callable[[Path], object] | None,
+        worker_candidate_plugin_id: str | None,
         id_factory: Callable[[], str],
         clock: Callable[[], int],
         now: Callable[[], datetime],
-        prepare_first_input: Callable[..., Awaitable[_ContinuationT]],
-        read_images: Callable[[], Sequence[object] | None],
-        prepare_continuation: Callable[..., Awaitable[_ContinuationT]],
-    ) -> _ContinuationT:
+        prepare_first_input: Callable[..., Awaitable[_PreparedAgentProductResume[SessionT]]],
+        read_images: Callable[[], Sequence[ImagePart] | None],
+        continuation_options: _EmbeddedResumeContinuationOptions,
+    ) -> _PreparedAgentProductResume[SessionT]:
         """Prepare the displayed plan using the original Root and Approval owner."""
         from loushang.harness.session._resume_continuation import (
             ResumePluginEffectInputs,
@@ -1332,6 +1304,7 @@ class AgentProductSessionRuntime(
         workspace = Path(plan.workspace_root)
         subject_digest = self.embedded_resume_subject_digest()
         approval_owner = self.embedded_resume_approval_owner()
+        worker_selected = worker_candidate_plugin_id is not None
 
         def capture_time() -> datetime:
             created_at = now()
@@ -1339,13 +1312,15 @@ class AgentProductSessionRuntime(
                 raise TypeError("Embedded Resume clock must be timezone-aware")
             return created_at
 
-        async def continue_input(**prepared: object) -> _ContinuationT:
-            return await prepare_continuation(
+        async def continue_input(**prepared: Any) -> _PreparedAgentProductResume[SessionT]:
+            return await self.prepare_resume_continuation(
                 plan=plan,
                 current_owner_inputs=plan.owner_inputs,
                 images=list(read_images() or ()) or None,
                 approval_resolver=approval_owner,
-                **prepared,
+                worker_candidates=worker_selected,
+                worker_candidate_plugin_id=worker_candidate_plugin_id,
+                **continuation_options, **prepared,
             )
 
         return await prepare_first_input(
@@ -1355,9 +1330,12 @@ class AgentProductSessionRuntime(
             ),
             read_plugin_inputs=lambda: ResumePluginEffectInputs(
                 history=history, session_dir=Path(self.session_dir),
-                settings_manager=settings_manager(), no_tools=no_tools,
+                settings_manager=settings_manager(), no_tools=continuation_options["no_tools"],
             ),
-            select_worker=partial(select_worker, workspace) if select_worker is not None else None,
+            select_worker=(
+                partial(self.embedded_resume_worker_effect_owner, workspace)
+                if worker_selected else None
+            ),
             identify=lambda: (f"resume-attempt:{id_factory()}", f"resume-input:{id_factory()}", None),
             subject_digest=subject_digest,
             clock=clock,
@@ -1426,24 +1404,49 @@ class AgentProductSessionRuntime(
         current_view()
         return current_view
 
-    async def _prepare_application_resume(
+    @staticmethod
+    def _load_resume_continuation() -> Callable[..., Awaitable[_PublishedResumeInput[_ResumeContinuationSession[Any]]]]:
+        raise NotImplementedError
+
+    def _new_retained_resume(
         self,
-        session_ref: str | Path,
+        operation: PreparedSessionLifecycleOperation[SessionT, str],
+        continuation: _PublishedResumeInput[_ResumeContinuationSession[Any]],
+    ) -> _PreparedAgentProductResume[SessionT]:
+        return self._retained_resume_type(self, operation, continuation)
+
+    async def prepare_resume_continuation(
+        self,
         *,
-        plan: _ActivationSourcePlan,
-        require_current_admission: Callable[[_EmbeddedAttemptT], None],
-        recovery_required: Callable[[str], RuntimeError],
-        prepare: Callable[..., Awaitable[_ContinuationT]],
-        preparation_options: Mapping[str, object],
-        session_of: Callable[[_ContinuationT], SessionT],
-        cleanup_error: type[ResumeContinuationCleanupFailure],
-        deliver: Callable[
-            [PreparedSessionLifecycleOperation[SessionT, str], _ContinuationT],
-            _RetainedResultT,
+        session_file: str | Path,
+        plan: _RecordedActivationPlan,
+        current_owner_inputs: Sequence[_ActivationOwnerRef],
+        attempt: CodingActivationAttemptV1,
+        input_record_id: str,
+        text: str,
+        created_at: datetime,
+        require_current_admission: Callable[[CodingActivationAttemptV1], None],
+        require_current_epoch_settlement: Callable[
+            [CodingActivationAttemptV1, Mapping[str, object]], None
         ],
-    ) -> _RetainedResultT:
-        """Retain the exact resumed Session until the original slot delivers it."""
-        current_view = self._prepare_resume_history_view(session_ref, plan)
+        images: list[ImagePart] | None = None,
+        services: BootstrapServices | None = None,
+        model: Model | ModelSelection | None = None,
+        thinking_level: ThinkingLevel | None = None,
+        no_tools: NoToolsMode | bool | None = None,
+        approval_resolver: InteractiveApprovalResolver | None = None,
+        tool_policy_evaluator: PolicyEvaluator | None = None,
+        observe_input_identity: Callable[[CodingResumeInputLookupQueryV1], None]
+        | None = None,
+        worker_candidates: bool = False,
+        worker_candidate_plugin_id: str | None = None,
+    ) -> _PreparedAgentProductResume[SessionT]:
+        """Retain the admitted candidate and its committed first input for delivery."""
+        options = dict(locals())
+        del options["self"]
+        prepare = self._load_resume_continuation()
+        cleanup_error = self._resume_continuation_cleanup_error
+        current_view = self._prepare_resume_history_view(session_file, plan)
         selection = self._product_owner_selection
         if self._owned_transcript_factory is None or selection is None:
             raise RuntimeError(
@@ -1453,13 +1456,13 @@ class AgentProductSessionRuntime(
         self.lifecycle.require_retained_preparation_idle(error_prefix=prefix)
         admit_current = self._bind_embedded_resume_admission(
             selection, plan=plan, require_current_admission=require_current_admission,
-            recovery_required=recovery_required,
+            recovery_required=self._resume_delivery_error,
         )
         previous = self.current_session
         operation: PreparedSessionLifecycleOperation[SessionT, str] | None = None
-        prepared_value: tuple[SessionT, _ContinuationT] | None = None
+        prepared_value: tuple[SessionT, _PublishedResumeInput[_ResumeContinuationSession[Any]]] | None = None
 
-        def admit(attempt: _EmbeddedAttemptT) -> None:
+        def admit(attempt: CodingActivationAttemptV1) -> None:
             if self._resume_history_closed:
                 raise RuntimeError(f"{prefix}_root_closed")
             if operation is None or not operation.consumed:
@@ -1478,12 +1481,12 @@ class AgentProductSessionRuntime(
             if current is not previous:
                 raise RuntimeError(f"{prefix}_active_session_changed")
             continuation = await prepare(**{
-                **preparation_options,
+                **options,
                 "manager_type": self._transcript_session_type,
                 "product_owner_selection": selection,
                 "require_current_admission": admit,
             })
-            prepared_value = session_of(continuation), continuation
+            prepared_value = cast(SessionT, continuation.session), continuation
             session = cast("_ResumeCleanupSession", prepared_value[0])
             async with cleanup_error.guard_candidate_handoff(session):
                 session.set_extension_runtime_host(self)
@@ -1496,10 +1499,14 @@ class AgentProductSessionRuntime(
             operation = prepared
             assert prepared_value is not None
 
+        def deliver(prepared: PreparedSessionLifecycleOperation[SessionT, str]) -> _PreparedAgentProductResume[SessionT]:
+            assert prepared_value is not None
+            return self._new_retained_resume(prepared, prepared_value[1])
+
         return await self.lifecycle.prepare_retained_candidate(
             lambda: SessionLifecycleTransition(
                 reason="resume",
-                target_session_ref=str(session_ref),
+                target_session_ref=str(session_file),
                 metadata={
                     "activate_extensions": False,
                     "emit_before_transition": False,
@@ -1509,14 +1516,11 @@ class AgentProductSessionRuntime(
             build,
             cleanup_error_type=cleanup_error,
             bind_operation=bind_operation,
-            result_factory=lambda prepared: deliver(
-                prepared, cast("tuple[SessionT, _ContinuationT]", prepared_value)[1]
-            ),
+            result_factory=deliver,
         )
 
-    @staticmethod
-    def _resume_delivery_error(reason_code: str) -> RuntimeError:
-        return RuntimeError(reason_code)
+    def _resume_delivery_error(self, reason_code: str) -> RuntimeError:
+        return self._resume_recovery_error(reason_code)
 
     async def _consume_resume_preparation(
         self, prepared: _PreparedAgentProductResume[SessionT],
@@ -1671,6 +1675,105 @@ class AgentProductSessionRuntime(
                 "session_file": session_file_from_session(typed_session),
                 "target_session_file": event.target_session_file,
             },
+        )
+
+
+class _ApplicationAgentRuntime(AgentProductSessionRuntime[SessionT, TranscriptT]):
+    """Own application startup and its dependent runtime shutdown."""
+
+    _application_product_id: ClassVar[str]
+    _application_product_label: ClassVar[str]
+    _application_transcript_type: type[TranscriptT]
+    _application_selection_type: ClassVar[type[_SessionRuntimeSelectionOwner]]
+    _shutdown_application_continuity: Callable[[object], Awaitable[None]]
+
+    if TYPE_CHECKING:
+        def _start_application_resume_planning(self) -> None: ...
+
+    async def dispose_session_runtime(
+        self, *, metadata: dict[str, object] | None = None,
+    ) -> None:
+        await self._dispose_session_runtime_dependencies(
+            self._shutdown_application_continuity, metadata=metadata,
+        )
+
+    def __init__(
+        self,
+        *,
+        session_dir: Path,
+        session_factory: Callable[..., SessionT],
+        persist: bool = True,
+        materialize_new_transcript: bool = False,
+        new_session_header_metadata: dict[str, JSONValue] | None = None,
+        current_session: SessionT | None = None,
+        diagnostics_service: DiagnosticsService | None = None,
+        auto_refresh_session_index: bool = False,
+        session_index_refresh_interval: float = 0.5,
+        session_index_flush_delay: float = 0.25,
+        owned_transcripts: bool = False,
+        store_state_root: Path | None = None,
+        enroll_legacy_shared_store: bool = False,
+        product_owner_selection: _SessionRuntimeSelectionOwner | None = None,
+    ) -> None:
+        """Initialize the admitted transcript, planning and child-session lifecycle."""
+        from loushang.harness.session.multiagent import (
+            compose_multiagent_before_release,
+        )
+        from loushang.harness.transcript.session_factory import (
+            AgentTranscriptSessionFactory,
+        )
+
+        product_selection = product_owner_selection
+        product_label = self._application_product_label
+        legacy_manager = self._application_transcript_type
+        AgentTranscriptSessionFactory.require_ownership_flags(
+            owned_transcripts, enroll_legacy_shared_store,
+        )
+        if type(materialize_new_transcript) is not bool:
+            raise TypeError(f"{product_label} transcript materialization must be explicit")
+        if materialize_new_transcript and not persist:
+            raise ValueError(f"{product_label} Worker transcript materialization requires persistence")
+        AgentTranscriptSessionFactory.require_application_store(
+            owned_transcripts, store_state_root, current_session=current_session,
+            enroll_legacy_shared_store=enroll_legacy_shared_store,
+        )
+        if product_selection is not None and not isinstance(product_selection, self._application_selection_type):
+            raise TypeError(f"{product_label} Product owner selection is invalid")
+        transcript_template = legacy_manager._session_factory() if owned_transcripts else None
+        factory = (
+            transcript_template._for_layout(
+                owned_product_id=self._application_product_id,
+                store_state_root=store_state_root,
+                enroll_legacy_shared_store=enroll_legacy_shared_store,
+            )
+            if transcript_template is not None else None
+        )
+        self._owned_transcript_factory = factory
+        self._product_owner_selection = product_selection
+        self._initialize_session_history_reads()
+        self._start_application_resume_planning()
+        transcript_type = legacy_manager
+        if self._owned_transcript_factory is not None:
+            assert transcript_template is not None
+            transcript_type = legacy_manager._bind_application_session_type(
+                self._owned_transcript_factory, template=transcript_template,
+            )
+        AgentProductSessionRuntime.__init__(
+            self,
+            transcript_session_type=transcript_type,
+            session_dir=session_dir,
+            session_factory=session_factory,
+            persist=persist,
+            materialize_new_transcript=materialize_new_transcript,
+            new_session_header_metadata=new_session_header_metadata,
+            current_session=current_session,
+            diagnostics_service=diagnostics_service,
+            before_release=compose_multiagent_before_release(
+                resolve_runtime=lambda session: getattr(session, "multiagent_runtime", None),
+            ),
+            auto_refresh_session_index=auto_refresh_session_index,
+            session_index_refresh_interval=session_index_refresh_interval,
+            session_index_flush_delay=session_index_flush_delay,
         )
 
 

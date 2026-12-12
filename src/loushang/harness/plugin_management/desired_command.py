@@ -5,6 +5,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import ClassVar, Generic, Literal, Protocol, TypeVar, cast
 
 from .application import (
@@ -291,6 +292,12 @@ class _DesiredWorkspaceLayout(Protocol):
 
 class _LocalDesiredCommandOwner(Protocol):
     @property
+    def workspace(self) -> Path: ...
+
+    @property
+    def workspace_identity(self) -> tuple[int, int]: ...
+
+    @property
     def layout(self) -> _DesiredWorkspaceLayout: ...
 
     def _ports(self) -> PluginManagementApplicationPorts: ...
@@ -309,6 +316,20 @@ class WorkspacePluginDesiredRpcClient(
     product_id: str
     actor_id: str
     policy_revision: str
+
+    @classmethod
+    def bind_workspace_opener(
+        cls,
+        open_local: Callable[[Path], _LocalDesiredOwnerT],
+        *,
+        product_id: str,
+        actor_id: str,
+        policy_revision: str,
+    ) -> Callable[[Path], WorkspacePluginDesiredRpcClient[_LocalDesiredOwnerT]]:
+        def open_workspace(workspace: Path) -> WorkspacePluginDesiredRpcClient[_LocalDesiredOwnerT]:
+            return cls(open_local(workspace), product_id, actor_id, policy_revision)
+
+        return open_workspace
 
     @property
     def installation_scope(self) -> Literal["workspace"]:

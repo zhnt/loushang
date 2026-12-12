@@ -13,16 +13,16 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.package import product_worker_windows_payload as payload
-from loushang.coding.package import product_worker_windows_stage_retirement as full
-from loushang.coding.package import product_worker_windows_stage_review as review_module
-from loushang.coding.package.product_worker_windows_launch_intent import (
+import loushang.harness.package_product._worker_payload_records as payload
+from loushang.harness.package_product import _coding_windows_worker_retirement as full
+from loushang.harness.package_product import (
+    _coding_windows_worker_retirement as review_module,
+)
+from loushang.harness.package_product._coding_windows_worker_launch_intent import (
     CodingWindowsWorkerLaunchIntentV1,
 )
-from loushang.coding.package.product_worker_windows_partial_stage_review import (
+from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerPartialStageReviewV1,
-)
-from loushang.coding.package.product_worker_windows_reserved_review import (
     CodingWindowsWorkerReservedNoEffectReviewV1,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
@@ -425,7 +425,7 @@ def observe_stage(role, case, patch):
                     ),
                 )
             )
-            return full._operations.remove_remaining(
+            return full._NORMAL_STAGE_RETIREMENT.remove_remaining(
                 product, fs.root_handle, review, intent, receipt, **options
             )
 
@@ -497,7 +497,7 @@ def observe_bytes(case, patch):
             }[case]
             read = getattr(full, "_read_exact", None)
             if read is None:
-                read = full._operations.physical().read_exact
+                read = full._NORMAL_STAGE_RETIREMENT.physical().read_exact
 
             def action():
                 return value.append(read(descriptor, size).hex())

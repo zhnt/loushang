@@ -2,28 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-
 from loushang.coding.package.product_runtime import (
     _FRESH_BOOTSTRAP,
 )
 from loushang.harness.cli.worker_candidate import (
     NativeWorkerCandidateCommandError,
-    NativeWorkerCandidateOperator,
-    bind_windows_candidate_actions,
-)
-from loushang.harness.package_product._coding_package_layout import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
-from loushang.harness.package_product._worker_product_authority import (
-    CodingWindowsWorkerProductOptInOwner,
-)
-from loushang.harness.package_product.product_worker_candidate import (
-    NativeWorkerReleaseInput,
-)
-
-_RELEASE_INPUT = NativeWorkerReleaseInput(
-    "Windows Worker backend Wheel", 64 * 1024 * 1024, "windows-amd64"
+    bind_coding_windows_candidate_command,
 )
 
 
@@ -31,37 +15,10 @@ class WindowsWorkerCandidateCommandError(NativeWorkerCandidateCommandError):
     """A classified operator refusal for this native Product route."""
 
 
-_CANDIDATE_OPERATOR = NativeWorkerCandidateOperator(
-    product_id="coding",
-    native_platform="windows-amd64",
-    label="Windows Worker",
+_ACTIONS, main = bind_coding_windows_candidate_command(
     error_type=WindowsWorkerCandidateCommandError,
-    error_prefix="windows_worker",
-    not_directory="Coding workspace must be a directory",
-    refused="Windows Worker candidate refused",
-    failure_code="windows_worker_candidate_recovery_unavailable",
+    read_bootstrap=lambda: _FRESH_BOOTSTRAP,
 )
-
-
-def main(argv: Sequence[str] | None = None) -> int:
-    return _CANDIDATE_OPERATOR.run(
-        argv,
-        program="loushang-worker-windows-candidate",
-        workspace_help="fenced Coding workspace",
-        resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
-        product_bootstrap=_FRESH_BOOTSTRAP,
-        actions=_ACTIONS,
-        platform_unavailable="windows_worker_candidate_platform_closed",
-        product_unavailable="Windows Worker candidate Product is unavailable",
-    )
-
-
-_ACTIONS = bind_windows_candidate_actions(
-    _CANDIDATE_OPERATOR,
-    opt_in_owner=lambda product: CodingWindowsWorkerProductOptInOwner(product),
-    release_input=_RELEASE_INPUT,
-)
-_execute = _ACTIONS.execute
 
 
 if __name__ == "__main__":

@@ -9,7 +9,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.package import arch_private_cache as coding
 from loushang.harness.resources.packages import _file_consumption
 from loushang.harness.resources.packages.plugin_lifecycle import windows_snapshot_io
 
@@ -74,7 +73,7 @@ def test_cache_wrapper_failure_keeps_original_error_and_other_fd(
     namespace.name, namespace.fdopen = "nt", failed_stream
     try:
         with ExitStack() as stack:
-            for target in (coding, windows_snapshot_io, _file_consumption):
+            for target in (windows_snapshot_io, _file_consumption):
                 patch = stack.enter_context(monkeypatch.context())
                 patch.setattr(target, "os", namespace)
                 if target is _file_consumption:
@@ -85,7 +84,7 @@ def test_cache_wrapper_failure_keeps_original_error_and_other_fd(
                     patch.setattr(target, "open_windows_directory", directory)
                     patch.setattr(target, "open_windows_regular_file_at", regular)
             with pytest.raises(OSError) as caught:
-                coding.write_coding_arch_private_windows_snapshot(destination, b"{}")
+                windows_snapshot_io.write_coding_arch_private_windows_snapshot(destination, b"{}")
         assert caught.value is fault
         for descriptor in others:
             assert os.read(descriptor, 9) == b"unrelated"
@@ -204,7 +203,7 @@ def test_cache_publication_and_owned_temporary_cleanup(tmp_path, monkeypatch, fa
     namespace.name, namespace.fdopen = "nt", Stream
     namespace.fsync, namespace.replace = fsync, publish
     with ExitStack() as stack:
-        for target in (coding, windows_snapshot_io, _file_consumption):
+        for target in (windows_snapshot_io, _file_consumption):
             patch = stack.enter_context(monkeypatch.context())
             patch.setattr(target, "os", namespace)
             if target is _file_consumption:
@@ -217,10 +216,10 @@ def test_cache_publication_and_owned_temporary_cleanup(tmp_path, monkeypatch, fa
             if hasattr(target, "secrets"):
                 patch.setattr(target.secrets, "token_hex", lambda size: "fixture")
         if failure == "success":
-            coding.write_coding_arch_private_windows_snapshot(destination, b"new")
+            windows_snapshot_io.write_coding_arch_private_windows_snapshot(destination, b"new")
         else:
             with pytest.raises(OSError) as caught:
-                coding.write_coding_arch_private_windows_snapshot(destination, b"new")
+                windows_snapshot_io.write_coding_arch_private_windows_snapshot(destination, b"new")
             assert caught.value is fault
     stages = [
         "acl_enter",

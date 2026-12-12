@@ -18,10 +18,9 @@ from unittest.mock import patch
 
 import pytest
 
-from loushang.coding.package import private_data_windows_confirmation as module
-from loushang.coding.package import private_data_windows_preview as preview_module
-from loushang.coding.package.legacy_windows_receipt import write_windows_private_receipt
-from loushang.coding.package.private_data_deletion_preview import (
+import loushang.harness.package_product._coding_windows_private_confirmation as module
+import loushang.harness.package_product._coding_windows_private_target as preview_module
+from loushang.harness.package_product._coding_private_snapshot import (
     CodingArchPrivateDataTargetSnapshotV1,
 )
 from loushang.harness.plugin_management.private_data_confirmation import (
@@ -32,6 +31,9 @@ from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionPlanV1,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
+from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
+    write_windows_private_receipt,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )

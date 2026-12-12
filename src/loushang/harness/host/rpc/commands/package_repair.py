@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Generic, Protocol, TypeVar, cast
 
 from loushang.harness.host.rpc.arguments import request_exact_string
@@ -66,6 +67,18 @@ class PackageRepairRpcClientBinding(Generic[_LocalRepairResultCo]):
 
     local: _LocalPackageRepairClient[_LocalRepairResultCo]
     product_id: str
+
+    @classmethod
+    def bind_workspace_opener(
+        cls,
+        open_local: Callable[[Path], _LocalPackageRepairClient[_LocalRepairResultCo]],
+        *,
+        product_id: str,
+    ) -> Callable[[Path], PackageRepairRpcClientBinding[_LocalRepairResultCo]]:
+        def open_workspace(workspace: Path) -> PackageRepairRpcClientBinding[_LocalRepairResultCo]:
+            return cls(open_local(workspace), product_id)
+
+        return open_workspace
 
     @property
     def scope_id(self) -> str:

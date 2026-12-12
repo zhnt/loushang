@@ -3,17 +3,17 @@
 from __future__ import annotations
 
 import pytest
-from loushang.coding.package.product_worker_history_checkpoint import (
+
+from loushang.harness.package_product._linux_worker_history import (
     CodingWorkerHistoryCheckpointV1,
 )
-from loushang.coding.package.product_worker_history_stream_snapshot import (
+from loushang.harness.package_product._posix_worker_journals import (
+    CodingWorkerStartGateJournalError,
+)
+from loushang.harness.package_product._posix_worker_snapshots import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
     CodingWorkerHistoryStreamSnapshotV1,
 )
-from loushang.coding.package.product_worker_start_gate_journal import (
-    CodingWorkerStartGateJournalError,
-)
-
 from loushang.harness.worker._segmented_history import (
     CodingWorkerSegmentedHistoryV1,
 )

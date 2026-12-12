@@ -132,12 +132,13 @@ CURRENT_SOURCE_SEAMS = (
     APPSERVICE_SOURCE / "client_scope.py",
     HARNESS_SOURCE / "machine_resources/control_plane.py",
     Path("src/loushang/coding/cli/__main__.py"),
-    Path('src/loushang/coding/hosted/_worker_canary.py'),
-    Path('src/loushang/coding/hosted/canary.py'),
+    Path('src/loushang/harness/worker/_product_attempt_lifecycle.py'),
+    Path('src/loushang/apphost/integrations/_coding_explicit_canary.py'),
     Path('src/loushang/apphost/integrations/_coding_explicit_composition.py'),
     Path('src/loushang/apphost/integrations/_coding_explicit_product.py'),
+    Path('src/loushang/apphost/integrations/_coding_launch.py'),
     Path('src/loushang/coding/hosted/application.py'),
-    Path('src/loushang/coding/hosted/managed/bootstrap.py'),
+    Path('src/loushang/coding/hosted/bootstrap.py'),
     Path('src/loushang/coding/hosted/catalog.py'),
     Path('src/loushang/coding/hosted/managed/catalog.py'),
     Path('src/loushang/coding/hosted/workspace_catalog.py'),
@@ -148,7 +149,7 @@ CURRENT_SOURCE_SEAMS = (
     Path('src/loushang/coding/hosted/macos_service.py'),
     Path("src/loushang/coding/cli/lmux.py"),
     Path("src/loushang/coding/cli/lmux_command.py"),
-    Path("src/loushang/coding/cli/lmux_stop_all.py"),
+    APPHOST_SOURCE / "integrations/_managed_mux_command.py",
     Path("src/loushang/coding/runtime/agent_session_runtime.py"),
     HARNESS_SOURCE / "artifacts/_blob_io.py",
     HARNESS_SOURCE / "artifacts/_writer_lease.py",
@@ -771,11 +772,11 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         ),
         "_repository_config.py": ("_foreground_launch", {
             "admit_foreground_repository_task", "validate_foreground_goal_deadline",
+            "validate_foreground_repository_review",
         }),
-        "_method_config.py": ("_fixed_method", {"_FrozenMethodLoader", "_HostedFixedMethodSelection"}),
-        "_goal_work.py": ("session_control", {"_HostedGoalCloseout", "_HostedGoalInvocation"}),
+        "_method_config.py": ("_fixed_method", {"_HostedFixedMethodSelection"}),
         "goal_review.py": ("_goal_commands", {"summarize_review"}),
-        "goal.py": ("session_control", {"_HostedScopedGoalExecution", "project_private_goal_work"}),
+        "goal.py": ("session_control", {"_HostedGoalReview", "_HostedScopedGoalExecution"}),
     }
     optional_work = {
         path
@@ -790,47 +791,51 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
             shared_work[path.name][0],
             *(f"{shared_work[path.name][0]}.{symbol}" for symbol in shared_work[path.name][1]),
         } | (
+            {"session_control", "session_control._HostedGoalSetup"}
+            if path.name == "_goal_config.py" else set()
+        ) | (
             {"_foreground_application", "_foreground_application._bind_hosted_execution_profile"}
             if path.name in {"method.py", "goal.py"} else set()
         )
     }
-    assert reverse_apphost_consumers - optional_execution_consumers - optional_work == {
-        Path('src/loushang/coding/hosted/client_settings.py'),
+    installed_canary = {
+        path for path in reverse_apphost_consumers
+        if path == Path("src/loushang/coding/cli/apphost.py")
+        and {
+            name for name in resolved_imports(path)
+            if name == "loushang.apphost" or name.startswith("loushang.apphost.")
+        } <= {
+            "loushang.apphost.integrations._coding_explicit_canary",
+            "loushang.apphost.integrations._coding_explicit_canary.run_installed_canary_operation",
+        }
+    }
+    assert reverse_apphost_consumers - optional_execution_consumers - optional_work - installed_canary == {
         # G1: desktop composition over the existing managed lifecycle owners.
         Path('src/loushang/coding/hosted/managed/service.py'),
         Path('src/loushang/coding/hosted/macos_service.py'),
-        Path('src/loushang/coding/hosted/canary.py'),
-        Path('src/loushang/coding/hosted/_canary_control.py'),
-        Path('src/loushang/coding/hosted/service_adapter.py'),
-        Path('src/loushang/coding/resume/permission_confirmation.py'),
         Path('src/loushang/coding/hosted/application.py'),
         # COD-KD-HMW-001: explicitly selected Method application composition.
         Path('src/loushang/coding/hosted/method_application.py'),
         # COD-KD-HG-001: opt-in Goal application on the same AppHost owner.
         Path('src/loushang/coding/hosted/goal_application.py'),
-        Path('src/loushang/coding/hosted/goal_commands.py'),
         Path('src/loushang/coding/hosted/continuity.py'),
         Path('src/loushang/coding/hosted/catalog.py'),
         Path('src/loushang/coding/hosted/session.py'),
-        Path('src/loushang/coding/hosted/_session_commands.py'),
-        Path('src/loushang/coding/hosted/session_goal.py'),
         # Stage 1A: validate the original managed lease binding key.
         Path('src/loushang/coding/hosted/execution.py'),
         Path("src/loushang/coding/cli/hosted.py"),
         Path("src/loushang/coding/cli/hosted_client.py"),
         Path("src/loushang/coding/cli/mux.py"),
-        Path("src/loushang/coding/cli/mux_service.py"),
+        Path("src/loushang/coding/ui/cli.py"),  # Explicit loushang-tui service entry.
         Path('src/loushang/coding/hosted/bootstrap.py'),
         Path('src/loushang/coding/hosted/foreground.py'),
         Path('src/loushang/coding/hosted/local.py'),
-        Path('src/loushang/coding/hosted/managed/bootstrap.py'),
         Path('src/loushang/coding/hosted/managed/catalog.py'),
         Path('src/loushang/coding/hosted/workspace_catalog.py'),
         Path('src/loushang/coding/hosted/managed/local.py'),
         Path('src/loushang/coding/hosted/managed/process.py'),
         Path("src/loushang/coding/cli/lmux.py"),
         Path("src/loushang/coding/cli/lmux_command.py"),
-        Path("src/loushang/coding/cli/lmux_stop_all.py"),
     }
     retained_fences = " ".join(_section(inventory, "Retained Fences").split())
     for statement in (
@@ -857,7 +862,6 @@ def test_optional_execution_contract_has_bounded_modules_and_no_activation() -> 
     for path in (
         APPSERVICE_SOURCE / "__init__.py",
         APPSERVER_SOURCE / "protocol/__init__.py",
-        Path('src/loushang/coding/hosted/service_adapter.py'),
         Path("src/loushang/coding/cli/mux.py"),
     ):
         assert all(name not in _read(path) for name in modules)
@@ -984,8 +988,11 @@ def test_current_worker_route_keeps_explicit_query_separate_and_no_fallback() ->
     explicit_query = _read(
         Path("src/loushang/coding/package/product_worker_session_composition.py")
     )
-    assert "_OPERATOR_QUERY = bind_coding_worker_operator_query(" in explicit_query
-    assert "query_coding_product_worker = _OPERATOR_QUERY.query" in explicit_query
+    assert "query_coding_product_worker = _ORDINARY_WORKER.bind_operator_query(" in explicit_query
+    assert ").query" in explicit_query
+    preparation = _read(Path("src/loushang/harness/session/product_composition_assembly.py"))
+    assert "receipt_owner = self.posix.receipt_owner_type" in preparation
+    assert "transcript_type=self.transcript_type" in preparation
     assert "WorkerSessionOwnerRouter" not in explicit_query
 
     selection = _read(WORKER_SOURCE / "owner_selection.py")

@@ -51,6 +51,7 @@ from loushang.harnesswork.integrations.fixed_verification_goal import (
 from loushang.harnesswork.integrations.goal_store import (
     JsonlGoalRecordStore,
     inspect_cold_goal,
+    open_goal_transcript_reader,
 )
 from loushang.harnesswork.integrations.session import (
     SessionTurnExecutor,
@@ -59,6 +60,7 @@ from loushang.harnesswork.integrations.session import (
 )
 from loushang.harnesswork.integrations.session_goal import (
     CheckedGoalReportWork,
+    RepositoryCloseoutPolicy,
     build_goal_report_candidate,
     publish_goal_operation_report,
 )
@@ -69,6 +71,8 @@ from loushang.harnesswork.types import WorkRunSpec, WorkStepSpec
 
 class PlanningModelAllowance(ModelCallAllowance):
     """Bind one host budget to the original Work-scoped model allowance."""
+
+    _failed_operation_message = "model Work allowance already failed"
 
     hosted_limits: Mapping[str, object] | None = None
     _budget_snapshot: Callable[[], Mapping[str, int]] | None = None
@@ -519,15 +523,14 @@ class WorkspaceTaskToolPolicy(WorkScopeToolPolicy):
         return policy.evaluate(subject)
 
 
-class _ScopedSessionWork:
+class ScopedSessionWork:
     """Retain an admitted model Work configuration until its Session is idle."""
 
-    _scoped_phase: str
-    _step_tools: Mapping[str, tuple[str, ...]]
-    _error_type: type[Exception]
-    _binding_error: str
-    _unsupported_step: str
-    _failed_allowance: str
+    _scoped_phase = "repair"
+    _step_tools = WorkScopeToolPolicy.filesystem_step_tools
+    _binding_error = "Goal model Work requires a Session execution binding"
+    _unsupported_step = "unsupported Method step in model-planning profile"
+    _failed_allowance = "repair model allowance failed"
 
     def __init__(
         self,
@@ -547,10 +550,10 @@ class _ScopedSessionWork:
 
     async def execute(self, operation, context):
         if self.execution is None:
-            raise self._error_type(self._binding_error)
+            raise GoalError(self._binding_error)
         reservation = self.execution()
         if reservation is None:
-            raise self._error_type(self._binding_error)
+            raise GoalError(self._binding_error)
         self.allowance.enter(operation.operation_id, self.phase)
         step = context.step_id if self.phase == self._scoped_phase else None
         step = self.step_aliases.get(step, step)
@@ -560,7 +563,7 @@ class _ScopedSessionWork:
         )
         try:
             if self.phase == self._scoped_phase and step not in self._step_tools:
-                raise self._error_type(self._unsupported_step)
+                raise GoalError(self._unsupported_step)
             self.session.configure_execution(
                 reservation,
                 stream_fn=self.allowance.stream,
@@ -569,7 +572,7 @@ class _ScopedSessionWork:
             )
             result = await self.delegate.execute(operation, context)
             if self.phase == self._scoped_phase and self.allowance.failed:
-                raise self._error_type(self._failed_allowance)
+                raise GoalError(self._failed_allowance)
             return result
         finally:
             # Do not end the phase while an original Session invocation is live.
@@ -596,6 +599,21 @@ class SessionBatchPlanningPolicy(BatchPlanningPolicy):
     transcript_source: WorkTranscriptSource | None = None
     _planning_response_proof: PlanningResponseProof
 
+    def planning_material(self, snapshot):
+        return {}
+
+    def planning_session_id(self):
+        return self.session.session_id
+
+    def planning_input_pending(self):
+        return self.session.pending_message_count
+
+    def _publish_operation_report(self, operation, context, value, *, role):
+        publish_goal_operation_report(
+            self.blobs, operation, context, value, role=role,
+            evidence=self._evidence_codec, write_blob=self._write_planning_blob,
+        )
+
     def verify_planning_reply(self, batch, report, content, raw):
         self._planning_response_proof.verify(
             self.session.session_manager, report["response_proof"],
@@ -604,7 +622,7 @@ class SessionBatchPlanningPolicy(BatchPlanningPolicy):
         )
 
     def _scope_session_work(self, executor, *, phase, step_aliases=None):
-        return self._scoped_work_type(
+        return ScopedSessionWork(
             executor,
             session=self.session,
             allowance=self.allowance,
@@ -715,18 +733,24 @@ class SessionBatchPlanningPolicy(BatchPlanningPolicy):
         )
 
 
+class RepositorySourceCleanupError(RuntimeError):
+    """Retain the original cold reader for the caller to retry its close."""
+
+    def __init__(self, owner: TranscriptSourceReader, error: BaseException):
+        super().__init__("repository source reader cleanup pending")
+        self.owner, self.error = owner, error
+
+
 class RepositoryGoalProfile:
     """Retain one frozen task and rebuild its original Work authority for reads."""
 
     policy_id: str
+    system_prompt: str
     _execution_policy_type: Callable[[], type]
     _read_repository_limits: Callable[..., dict[str, int]]
-    _make_repository_tool_policy: Callable[..., WorkScopeToolPolicy]
     _write_repository_task: Callable[..., Mapping[str, object]]
     _repository_view_type: Callable[..., Any]
     _render_repository_view: Callable[..., Any]
-    _open_repository_reader: Callable[[Path, str], TranscriptSourceReader]
-    _repository_read_cleanup_error: Callable[[TranscriptSourceReader, BaseException], BaseException]
 
     def policy(self, **kwargs):
         raise NotImplementedError
@@ -744,7 +768,7 @@ class RepositoryGoalProfile:
     def tool_policy(self, root):
         if root != self.task.root:
             raise GoalError("repository workspace mismatch")
-        return self._make_repository_tool_policy(
+        return WorkScopeToolPolicy(
             root,
             read_paths={root / n for n in self.task.readable},
             write_paths={root / n for n in self.task.allowed},
@@ -793,12 +817,38 @@ class RepositoryGoalProfile:
             history=history, blobs=blobs, event_log=log,
             session_values={"pending_message_count": 0},
             transcript_unavailable=transcript_unavailable,
-            source=(self._open_repository_reader, self._repository_read_cleanup_error),
+            source=(open_goal_transcript_reader, RepositorySourceCleanupError),
         )
 
 
 class RepositoryBatchPlanningPolicy(SessionBatchPlanningPolicy):
     """Reserve and consume the repository closeout phases before model planning."""
+
+    _repository_response_guidance: str
+    _repository_closeout_instruction: str
+
+    _observations = SessionBatchPlanningPolicy._project_observations
+    _planning_call_failure = RepositoryCloseoutPolicy._planning_call_failure
+    _observation_runs = RepositoryCloseoutPolicy._observation_runs
+    _observed_work = RepositoryCloseoutPolicy._observed_work
+
+    def planning_material(self, snapshot):
+        material = {
+            "acceptance": self.task.config["requirements"],
+            "allowed_files": self.task.allowed,
+            "inspect_files": self.task.config["inspect_files"],
+            "response_guidance": self._repository_response_guidance,
+        }
+        if "inspect_intents" in self.limits:
+            material["host_closeout"] = {
+                "model_actions": ["inspect", "implement", "stop"],
+                "work_routes": [
+                    ["planning", "repair", "verification", "review"],
+                    ["planning", "inspect", "planning", "repair", "verification", "review"],
+                ],
+                "instruction": self._repository_closeout_instruction,
+            }
+        return material
 
     def _planning_remaining(self, basis, batches):
         remaining = super()._planning_remaining(basis, batches)
@@ -831,7 +881,6 @@ class FixedVerificationBatchPlanningPolicy(SessionBatchPlanningPolicy, FixedVeri
     _fixed_inspection_role: str
     _fixed_inspection_stale: str
     _read_fixed_inspection: Callable[..., Mapping[str, object]]
-    _publish_fixed_inspection: Callable[..., None]
 
     def _current_inputs(self, basis):
         if (
@@ -958,7 +1007,12 @@ class FixedVerificationBatchPlanningPolicy(SessionBatchPlanningPolicy, FixedVeri
             )
         return matches[-1]["result"]
 
-    def _implementation(self, basis, proposal, snapshot, source, tests, code, evidence):
+    def planning_context(self, basis):
+        snapshot, source, tests, code = self._current_inputs(basis)
+        return snapshot, (source, tests, code)
+
+    def bind_planned_action(self, basis, proposal, snapshot, context, evidence):
+        source, tests, code = context
         action = proposal.action
         if action.name == "stop":
             return PolicyStop(f"model_requested_stop:{proposal.rationale}")
@@ -990,7 +1044,7 @@ class FixedVerificationBatchPlanningPolicy(SessionBatchPlanningPolicy, FixedVeri
         executor = CheckedGoalReportWork(
             confirm=lambda: FixedVerificationGoalPolicy.confirm_candidate(self, candidate),
             read_report=partial(self._read_fixed_inspection, source, tests, targets=tuple(action.targets)),
-            publish=partial(self._publish_fixed_inspection, self.blobs, role=self._fixed_inspection_role),
+            publish=partial(self._publish_operation_report, role=self._fixed_inspection_role),
             stale_message=self._fixed_inspection_stale,
         )
         self.prepared[operation_id] = WorkExecutionBinding(executor)

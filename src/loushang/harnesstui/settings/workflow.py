@@ -7,6 +7,7 @@ from typing import Protocol
 from loushang.harnesstui.selection.binding import (
     available_session_model_choices,
     current_session_model_choice_value,
+    select_session_model_preference,
 )
 from loushang.harnesstui.selection.catalog import ModelChoice
 from loushang.harnesstui.settings.dashboard import (
@@ -175,6 +176,34 @@ class SettingsPageView(SettingsDashboard):
         await view._build()
         view.focus()
         return view
+
+    @classmethod
+    async def for_session(
+        cls,
+        *,
+        session: object,
+        status_provider: SettingsStatusProvider,
+        bindings: tuple[BooleanSettingBinding, ...],
+        copy: BooleanSettingCopy,
+        usage_provider: UsageProvider | None = None,
+        settings_manager: object | None = None,
+        statusline_preview: Callable[[], StatusLinePreviewSnapshot] | None = None,
+        on_model_changed: Callable[[], None] | None = None,
+    ) -> SettingsPageView:
+        """Open the standard session settings surface with supplied setting metadata."""
+        return await cls.create(
+            status_provider=status_provider,
+            ports=build_session_settings_workflow_ports(
+                session=session,
+                config=BooleanSettingsWorkflowAdapter(settings_manager, bindings, copy),
+                apply_model=lambda value: select_session_model_preference(
+                    session, query=value, settings_manager=settings_manager,
+                    on_model_changed=on_model_changed,
+                ),
+            ),
+            usage_provider=usage_provider,
+            statusline_preview=statusline_preview,
+        )
 
     async def apply_setting(self, item_id: str, value: str) -> SettingsApplyResult:
         if item_id == "statusline" or item_id.startswith("statusline."):

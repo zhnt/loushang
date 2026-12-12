@@ -21,15 +21,16 @@ def main(arguments=None):
         raise ValueError("fixed Product parent accepts only new -s perf or start -t perf")
 
     from loushang.coding.cli import lmux, lmux_command
+    from loushang.coding.hosted.managed import process
 
     prefix = Path(sys.prefix).resolve()
-    for module in (lmux, lmux_command):
+    for module in (lmux, lmux_command, process):
         if not Path(module.__file__).resolve().is_relative_to(prefix):
             raise ValueError("fixed parent must use its measured installation")
     factory = runpy.run_path(str(Path(__file__).with_name("_lmux_product_child.py")))["request_factory"]
     if diagnostic:
         factory = partial(factory, admission_diagnostic=True)
-    original = lmux_command.coding_managed_process_request
+    original = process.coding_managed_process_request
     observation = nullcontext()
     if interaction_diagnostic:
         from loushang.appserver.remote_client import RemoteAppClientV1
@@ -39,11 +40,11 @@ def main(arguments=None):
         observe = runpy.run_path(str(helpers / "_lmux_interaction_receipt.py"))["observe_interaction_receipts"]
         observation = observe(RemoteAppClientV1, trace_type(Path.cwd() / "lmux-interaction-observations"))
     try:
-        lmux_command.coding_managed_process_request = factory
+        process.coding_managed_process_request = factory
         with observation:
             return lmux.main(arguments)
     finally:
-        lmux_command.coding_managed_process_request = original
+        process.coding_managed_process_request = original
 
 
 if __name__ == "__main__":

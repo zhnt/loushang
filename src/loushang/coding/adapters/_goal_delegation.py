@@ -9,9 +9,7 @@ from loushang.coding.composition.bootstrap import (
 )
 from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.session.multiagent import CodingSubagentFactory
-from loushang.harnesswork.goal.records import plain as plain
 from loushang.harnesswork.integrations.delegation import (
-    DelegatedChildRuntime,
     DelegatedSessionView,
     DelegatedSessionWork,
     SessionGoalDelegation,
@@ -32,12 +30,12 @@ KEY = "coding_goal_context"
 WORKER = "shared_implementation_worker"
 
 
-_ChildRuntime = DelegatedChildRuntime
-
-
 @dataclass(frozen=True)
 class ExecutionContextView(DelegatedSessionView):
     pass
+
+
+ExecutionContextView.__annotations__ = DelegatedSessionView.__annotations__.copy()
 
 
 class DelegatedSessions(SessionGoalDelegation):
@@ -51,21 +49,7 @@ class DelegatedSessions(SessionGoalDelegation):
     _report_writer = staticmethod(put)
     _evidence_codec = EVIDENCE_CODEC
 
-    def __init__(
-        self,
-        owner,
-        profile,
-        blobs,
-        reader,
-        source_identity,
-        approval_resolver,
-        additional_tool_policy=None,
-    ):
-        self._initialize_goal_family(
-            owner=owner, profile=profile, blobs=blobs, reader=reader,
-            source_identity=source_identity, create_factory=CodingSubagentFactory,
-            approval_resolver=approval_resolver, additional_tool_policy=additional_tool_policy,
-        )
+    _create_factory = staticmethod(lambda **options: CodingSubagentFactory(**options))
 
     def _create_child_sdk(self, **kwargs):
         return _create_agent_session_runtime(
@@ -86,3 +70,7 @@ class DelegatedSessions(SessionGoalDelegation):
 
 class DelegatedWork(DelegatedSessionWork):
     """Original Coding entrypoint for the shared Work-to-round binding."""
+
+
+REPOSITORY_DELEGATED_EVIDENCE = DelegatedSessions._evidence_for_reports(domain_report_role="repository_report")
+decode_selection = REPOSITORY_DELEGATED_EVIDENCE.decode_selection

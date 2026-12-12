@@ -10,15 +10,10 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import SimpleNamespace
 
-import loushang.coding.plugin_manager.lifecycle as plugin_lifecycle_module
 import pytest
-from loushang.coding.plugin_manager.lifecycle import (
-    CodingPluginLifecycleStateLayout,
-    build_coding_plugin_lifecycle,
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 
 import loushang.coding.composition.continuity as continuity_bootstrap_module
+import loushang.harness.session.plugin_lifecycle._coding_owner_generations as _coding_owner_generations
 from loushang.coding.composition.continuity import (
     CodingContinuityBootstrapError,
     CodingContinuityStateLayout,
@@ -32,10 +27,6 @@ from loushang.coding.control import SettingsManager
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
-from loushang.coding.session.continuity import (
-    bind_coding_continuity,
-    shutdown_coding_continuity,
-)
 from loushang.foundation.platform_paths import PlatformPaths
 from loushang.harness.config.agent.types import ControlConfig
 from loushang.harness.continuity import (
@@ -47,6 +38,10 @@ from loushang.harness.package_product import (
     _coding_plugin_enablement as enablement_owner,
 )
 from loushang.harness.package_product import _legacy_runtime as plugin_startup_runtime
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.plugin_authoring.capability_provider import (
     PluginSymbolReference,
 )
@@ -70,6 +65,13 @@ from loushang.harness.resources.plugins.declarations import (
     PluginDeclaration,
     PluginDeclarationDocument,
     PluginDeclarationDocumentCodec,
+)
+from loushang.harness.session._coding_continuity_lifetime import (
+    bind_coding_continuity,
+    shutdown_coding_continuity,
+)
+from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+    build_coding_plugin_lifecycle,
 )
 from loushang.harness.transcript import SessionIndexPage
 
@@ -196,7 +198,7 @@ def test_product_continuity_without_legacy_configuration_skips_old_writer(
         reject_old_owner,
     )
     monkeypatch.setattr(
-        type(plugin_lifecycle_module._MANAGEMENT_STARTUP),
+        type(_coding_owner_generations._MANAGEMENT_STARTUP),
         "hold",
         reject_old_owner,
     )
@@ -253,8 +255,9 @@ def test_continuity_registers_before_compatibility_and_default_materializer(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_coding_package_epoch_layout,
+    )
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
         PackageEpochFenceJournal,
         PackageEpochFenceRequestV1,
@@ -385,8 +388,9 @@ def test_continuity_registers_before_compatibility_and_default_materializer(
 def test_empty_continuity_keeps_registration_for_bound_compatibility_writer(
     tmp_path: Path,
 ) -> None:
-    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_coding_package_epoch_layout,
+    )
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
         PackageEpochFenceJournal,
     )
@@ -424,9 +428,9 @@ def test_empty_continuity_keeps_registration_for_bound_compatibility_writer(
         with owner.exclusive_quiescence(store_id=epoch.store_id) as live:
             assert len(live.active_registration_ids) == 1
     finally:
-        plugin_lifecycle_module._MANAGEMENT_STARTUP.release(
+        _coding_owner_generations._MANAGEMENT_STARTUP.release(
             common_layout,
-            startup_id=plugin_lifecycle_module._CODING_PLUGIN_RUNTIME_BOOT_ID,
+            startup_id=_coding_owner_generations._CODING_PLUGIN_RUNTIME_BOOT_ID,
         )
     assert owner is not None
     with owner.exclusive_quiescence(store_id=epoch.store_id) as released:
@@ -1142,7 +1146,9 @@ def test_empty_selected_continuity_still_completes_common_startup_recovery(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycle
+    from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+        CodingPluginLifecycle,
+    )
 
     workspace = tmp_path / "workspace"
     layout = _test_layout(tmp_path / "state", workspace)

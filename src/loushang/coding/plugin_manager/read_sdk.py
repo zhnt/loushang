@@ -7,17 +7,21 @@ does not activate Product state, create a Session, or grant command authority.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
+from functools import partial, partialmethod
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
-from loushang.coding.plugin_manager.binding import (
-    CODING_WORKSPACE_PLUGIN_MANAGEMENT,
-)
 from loushang.coding.plugin_manager.explanation import (
     CodingPluginOperationExplanationQuery,
 )
+from loushang.coding.plugin_manager.operation_guidance import (
+    coding_desired_repair_command,
+)
 from loushang.coding.plugin_manager.preview import (
     CodingCurrentPreviewQuery,
+)
+from loushang.harness.cli._coding_plugin_management import (
+    CODING_WORKSPACE_PLUGIN_MANAGEMENT,
+    open_coding_plugin_rpc_scope,
 )
 from loushang.harness.cli.plugin_management import (
     WorkspacePluginManagementReadClient,
@@ -29,7 +33,14 @@ from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.plugin_management.support_evidence import (
-    read_workspace_plugin_support_status,
+    project_plugin_support_evidence,
+)
+
+project_coding_plugin_support_status = partial(
+    project_plugin_support_evidence,
+    product_id=CODING_PRODUCT_ID,
+    product_label="Coding",
+    repair_command=coding_desired_repair_command,
 )
 
 
@@ -50,34 +61,13 @@ class CodingPluginManagementReadClientV1(WorkspacePluginManagementReadClient[Cod
     _make_preview_query = staticmethod(CodingCurrentPreviewQuery)
     _make_explanation_query = staticmethod(CodingPluginOperationExplanationQuery)
 
-    def preview_current(
-        self,
-        *,
-        correlation_id: str,
-        composition_set_id: str = "coding-standard",
-    ) -> dict[str, object]:
-        return self._read_current_preview(
-            correlation_id=correlation_id, composition_set_id=composition_set_id,
-        )
-
-    def support_status(
-        self,
-        *,
-        correlation_id: str,
-        composition_set_id: str = "coding-standard",
-    ) -> dict[str, object]:
-        """Join management and Product preview without asserting Session use."""
-
-        from loushang.coding.plugin_manager.support_status import (
-            project_coding_plugin_support_status,
-        )
-
-        return read_workspace_plugin_support_status(
-            self,
-            correlation_id=correlation_id,
-            composition_set_id=composition_set_id,
-            project=project_coding_plugin_support_status,
-        )
+    _project_support_status = staticmethod(project_coding_plugin_support_status)
+    preview_current = partialmethod(
+        WorkspacePluginManagementReadClient.preview_current, composition_set_id="coding-standard",
+    )
+    support_status = partialmethod(
+        WorkspacePluginManagementReadClient.support_status, composition_set_id="coding-standard",
+    )
 
     @staticmethod
     def _workspace_change_error() -> CodingPluginManagementReadSdkError:
@@ -86,13 +76,23 @@ class CodingPluginManagementReadClientV1(WorkspacePluginManagementReadClient[Cod
         )
 
 
-def open_coding_plugin_management_read_client(
-    workspace: str | Path,
-    *,
-    expected_workspace_identity: tuple[int, int] | None = None,
-) -> CodingPluginManagementReadClientV1:
-    return CodingPluginManagementReadClientV1._open_workspace(
-        workspace, expected_workspace_identity=expected_workspace_identity,
+open_coding_plugin_management_read_client = CodingPluginManagementReadClientV1.open_workspace
+
+
+def _open_plugin_rpc_scope():
+    from loushang.coding.package.product_runtime import (
+        CodingProductWorkspaceWitnessV1,
+        open_coding_package_repair_client,
+    )
+
+    return open_coding_plugin_rpc_scope(
+        witness_type=CodingProductWorkspaceWitnessV1,
+        unavailable=partial(
+            CodingPluginManagementReadSdkError, "Coding RPC Session workspace changed",
+            code="coding_management_workspace_changed",
+        ),
+        open_management=open_coding_plugin_management_read_client,
+        open_package_repair=open_coding_package_repair_client,
     )
 
 

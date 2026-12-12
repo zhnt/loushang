@@ -7,13 +7,15 @@ from datetime import UTC, datetime
 import pytest
 
 from loushang.coding.composition.bootstrap import create_agent_session
-from loushang.coding.resume.activation_attempt import (
+from loushang.harness.conversation import StoreCommitOutcomeUnknown
+from loushang.harness.transcript._coding_resume_attempt import (
     CodingActivationAttemptV1,
     CodingResumeRecoveryRequired,
     prepare_coding_activation_attempt_record,
 )
-from loushang.coding.resume.binding import project_coding_runtime_binding_path
-from loushang.harness.conversation import StoreCommitOutcomeUnknown
+from loushang.harness.transcript._coding_resume_binding import (
+    project_coding_runtime_binding_path,
+)
 from tests.coding.owned_transcript_support import (
     bind_owned_session_manager,
     create_owned_session_factory,

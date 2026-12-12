@@ -6,6 +6,7 @@ from importlib import import_module as _import_module
 from typing import Any as _Any
 
 _CODING_PRODUCT_ID = "coding"
+_CODING_ARCH_CAPABILITY = "coding.arch"
 _CODING_LSP_CAPABILITY = "coding.lsp"
 
 
@@ -16,15 +17,11 @@ class _DeferredComponentImports:
         if not fullname.startswith("loushang.coding.") or fullname in {
             "loushang.coding._component_imports",
             "loushang.coding._compat",
-            "loushang.coding._compat.package_facades",
-            "loushang.coding._compat.plugin_facades",
             "loushang.coding._compat.root_names",
             "loushang.coding.cli",
             "loushang.coding.cli.__main__",
             "loushang.coding.package",
-            "loushang.coding.package._legacy_names",
             "loushang.coding.plugin_manager",
-            "loushang.coding.plugin_manager._legacy_names",
         }:
             return None
         owner = _import_module("loushang.coding._component_imports").install()
@@ -49,9 +46,9 @@ _EXPORTS: dict[str, str | tuple[str, str]] = {
     "CapabilityMountMode": "loushang.harness.config.agent",
     "CodingCompositionSetId": 'loushang.coding.composition.sets',
     "CodingCompositionSetPlan": 'loushang.coding.composition.sets',
-    "CompactionDecision": "loushang.coding.session",
-    "ContextUsage": "loushang.coding.session",
-    "ContextUsageSnapshot": "loushang.coding.session",
+    "CompactionDecision": "loushang.harness.transcript",
+    "ContextUsage": "loushang.harness.session.inspection",
+    "ContextUsageSnapshot": "loushang.harness.transcript",
     "ControlConfig": "loushang.harness.config.agent",
     "CreateAgentSessionResult": 'loushang.coding.composition.bootstrap',
     "CwdBoundServicesAudit": 'loushang.coding.composition.bootstrap',
@@ -63,13 +60,13 @@ _EXPORTS: dict[str, str | tuple[str, str]] = {
     "ImportGraphToolRuntime": "loushang.coding.arch",
     "ModelSelection": "loushang.ai.model",
     "ToolSettings": "loushang.harness.config.agent",
-    "TreeNavigationResult": "loushang.coding.session",
+    "TreeNavigationResult": ("loushang.harness.transcript", "TranscriptNavigationResult"),
     "SessionManager": 'loushang.coding.session.manager',
     "SdkSurfaceCompatibilityReport": "loushang.coding.sdk_surface",
     "SdkSurfaceSnapshot": "loushang.coding.sdk_surface",
     "SettingsManager": "loushang.harness.config.agent",
-    "SessionStats": "loushang.coding.session",
-    "TokenUsageTotals": "loushang.coding.session",
+    "SessionStats": "loushang.harness.session.inspection",
+    "TokenUsageTotals": "loushang.harness.session.inspection",
     "assemble_system_prompt": "loushang.coding.prompt",
     "create_agent_session": 'loushang.coding.composition.bootstrap',
     "create_agent_session_from_services": 'loushang.coding.composition.bootstrap',

@@ -30,7 +30,6 @@ from ._base_codec import (
     _record_tuple_field,
     _unchanged,
     history_record,
-    retain_history_value_identity,
     wire_history_record,
 )
 from ._receipts import _ReceiptRecordMethods
@@ -574,13 +573,6 @@ class CodingWorkerStartGateRecordV1(_StartGateRecordMethods):
     pass
 
 
-retain_history_value_identity(
-    __name__,
-    "product_worker_start_gate_journal",
-    CodingWorkerStartGateRecordV1,
-)
-
-
 @history_record
 class CodingWorkerStartGateReplayV2(_StartGateReplayFields):
     current_records: tuple[CodingWorkerStartGateRecordV1, ...]
@@ -593,10 +585,4 @@ class CodingWorkerStartGateSemanticBaseV2(_StartGateBaseMethods):
     _record_type = CodingWorkerStartGateRecordV1
     _replay_type = CodingWorkerStartGateReplayV2
 
-
-retain_history_value_identity(
-    __name__,
-    "product_worker_start_gate_base_v2",
-    CodingWorkerStartGateReplayV2,
-    CodingWorkerStartGateSemanticBaseV2,
-)
+CodingWorkerStartGateRecordV1.__module__ = __name__

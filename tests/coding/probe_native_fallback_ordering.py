@@ -9,9 +9,10 @@ from types import SimpleNamespace
 
 import pytest
 
-import loushang.coding.plugin_manager.local_discovery as coding
 import loushang.harness.resources._loader_discovery_filesystem as core
 from loushang.harness.plugin_management.current_preview import (
+    MAX_LOCAL_DISCOVERY_ROWS,
+    _NativeFallbackAuthorityError,
     read_local_native_fallback_metadata,
 )
 
@@ -176,8 +177,8 @@ def run_case(monkeypatch, scenario, fail_at=None, error_number=errno.EIO):
         patch.setattr(core, "os", fake_os, raising=False)
         try:
             rows, diagnostics = read_local_native_fallback_metadata(
-                Receipt(), max_rows=coding._MAX_ROWS,
-                authority_error=coding._NativeFallbackAuthorityError,
+                Receipt(), max_rows=MAX_LOCAL_DISCOVERY_ROWS,
+                authority_error=_NativeFallbackAuthorityError,
             )
         except BaseException as error:
             outcome = describe(error)
@@ -190,7 +191,13 @@ def run_case(monkeypatch, scenario, fail_at=None, error_number=errno.EIO):
     }
 
 
-RECORDS = [json.loads(line) for line in ORACLE.read_text().splitlines()]
+RECORDS = [
+    json.loads(line.replace(
+        "loushang.coding.plugin_local_discovery._NativeFallbackAuthorityError",
+        "loushang.harness.plugin_management.current_preview._NativeFallbackAuthorityError",
+    ))
+    for line in ORACLE.read_text().splitlines()
+]
 
 
 @pytest.mark.parametrize(

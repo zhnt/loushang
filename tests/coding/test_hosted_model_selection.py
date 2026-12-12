@@ -12,6 +12,9 @@ import pytest
 
 from loushang.ai.model import ModelSelection
 from loushang.ai.model.selection import model_selection_ref
+from loushang.apphost.integrations._coding_launch import (
+    CodingManagedApplicationLaunchV1,
+)
 from loushang.appserver.protocol import (
     AppErrorCodeV1,
     AppServiceError,
@@ -33,14 +36,13 @@ from loushang.coding.control.settings_store import (
     default_global_settings_path,
     default_project_settings_path,
 )
-from loushang.coding.hosted.bootstrap import create_coding_hosted_attempt
-from loushang.coding.hosted.managed.bootstrap import (
-    CodingManagedApplicationLaunchV1,
+from loushang.coding.hosted.bootstrap import (
+    create_coding_hosted_attempt,
     create_coding_managed_attempt,
 )
 from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
-from loushang.coding.resume.history import read_coding_resume_snapshot
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.session._coding_resume_history import read_coding_resume_snapshot
 from loushang.harness.transcript.kinds import (
     MODEL_SELECTION_KIND,
     THINKING_SELECTION_KIND,

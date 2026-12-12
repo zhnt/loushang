@@ -5,36 +5,16 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
-from loushang.harness.cli.package_gc import PackageGcOperator
-from loushang.harness.package_product._coding_package_layout import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
-from loushang.harness.package_product._coding_windows_worker_retirement import (
-    CodingWindowsWorkerGcHistoryAuthority,
-)
-from loushang.harness.package_product._linux_worker_history import (
-    CodingPosixWorkerGcHistoryAuthority,
-)
+from loushang.harness.cli.package_gc import CODING_PACKAGE_GC_OPERATOR as _GC_OPERATOR
 
 _WINDOWS_CANDIDATE_ROUTE_ADMITTED = True
-_GC_OPERATOR = PackageGcOperator(
-    repair_actor="coding:package-gc-cli",
-    repair_policy="coding:package-gc-repair-v1",
-    operation_domain=b"loushang.coding-package-root-gc/v1",
-    operation_prefix="coding-package-gc",
-)
-_operation_identity = _GC_OPERATOR.operation_identity
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     return _GC_OPERATOR.run(
         argv,
-        product_label="Coding",
         admit_windows_candidate=_WINDOWS_CANDIDATE_ROUTE_ADMITTED,
-        resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
         product_bootstrap=_FRESH_BOOTSTRAP,
-        posix_history=CodingPosixWorkerGcHistoryAuthority,
-        windows_history=CodingWindowsWorkerGcHistoryAuthority,
     )
 
 

@@ -150,10 +150,17 @@ class _PreviewResourceLoader(Protocol):
     def prepare_catalog_input_receipt(self, workspace: Path, /) -> ResourceCatalogInputReceipt: ...
 
 
+class _FencedResourcePreviewOwner(Protocol):
+    @property
+    def epoch_runtime(self) -> PackageProductPosixFencedRuntimeOwner: ...
+    @property
+    def policy(self) -> PackageProductLocalWheelPolicy: ...
+    @property
+    def selected_manifests(self) -> _LocalWheelSelectedManifestReader: ...
+
+
 def preview_fenced_product_resources(
-    epoch: PackageProductPosixFencedRuntimeOwner,
-    policy: PackageProductLocalWheelPolicy,
-    manifests: _LocalWheelSelectedManifestReader,
+    owner: _FencedResourcePreviewOwner,
     *,
     workspace: Path,
     workspace_scope: Callable[[Path], str],
@@ -166,17 +173,18 @@ def preview_fenced_product_resources(
     resource_compilers: FencedResourceCompilers[_PreviewCompositionT, _InstalledBaseT, _InstalledDataT],
     create_catalog_loader: Callable[..., _PreviewResourceLoader],
     prepare_catalog: Callable[..., tuple[object, ResourceCatalogBootstrapResult]],
-    preview_session_id: str,
     base_disabled_source_policy: object,
     standard_source_policy: object,
     base_missing: Callable[[], Exception],
     composition_errors: tuple[type[Exception], ...],
+    preview_session_id: str = "plugin-preview-current",
 ) -> PluginCurrentCompositionPreviewV1:
     """Project exact installed Resources using the caller's read-only Product authority."""
     from loushang.harness.package_product._selected_plugin_revisions import (
         FencedSelectedResourceInputs,
     )
 
+    epoch, policy, manifests = owner.epoch_runtime, owner.policy, owner.selected_manifests
     epoch.assert_current()
     if (
         not isinstance(workspace, Path)

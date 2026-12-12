@@ -14,7 +14,7 @@ import stat
 import sys
 import time
 from argparse import ArgumentParser, Namespace
-from collections.abc import Awaitable, Callable, Coroutine
+from collections.abc import Awaitable, Callable, Sequence
 from contextlib import redirect_stdout, suppress
 from functools import partial
 from pathlib import Path
@@ -40,13 +40,19 @@ if TYPE_CHECKING:
     from loushang.apphost.local_application import _LocalApplicationStartup
     from loushang.appserver.client import AppServicePortV1, SessionDiscoveryPortV1
 
+    from ._canonical_transcript_identity import CanonicalTranscriptScope
+
 from ._foreground_launch import (
-    _ForegroundLaunch,
+    _ScopedForegroundLaunch,
+    add_local_mux_arguments,
+    add_local_mux_service_arguments,
     build_foreground_execution_child_request,
+    local_mux_notification_socket,
     require_foreground_startup_remaining,
     require_local_mux_arguments,
     resolve_foreground_launch_arguments,
 )
+from ._foreground_process import run_local_mux_process
 
 
 class _LaunchLocation(Protocol):
@@ -238,19 +244,31 @@ class _LocalMuxClientCommand(Generic[ShellT]):
             self.cleanup_pending = False
 
 
+def build_local_mux_parser(
+    *, program: str, description: str, default_application_id: str,
+) -> ArgumentParser:
+    parser = ArgumentParser(prog=program, description=description)
+    commands, serve = add_local_mux_arguments(
+        parser, default_application_id=default_application_id,
+    )
+    add_local_mux_service_arguments(commands, serve)
+    return parser
+
+
 def run_local_mux_entry(
-    parser: ArgumentParser, args: Namespace, *,
+    argv: Sequence[str] | None = None, *,
+    build_parser: Callable[[], ArgumentParser],
     product_id: str,
     run_service: Callable[[ArgumentParser, Namespace], int],
-    notification_socket: Callable[[ArgumentParser, Namespace], str | None],
     prepare_foreground: Callable[
         [Callable[[], tuple[Path, Path, str, Path, Path]], Path, str, bool],
         tuple[Callable[[], dict[str, object]], Callable[[], _LocalApplicationStartup]],
     ],
     load_presentation: Callable[[], _LocalMuxPresentation[ShellT]],
-    run_process: Callable[[Callable[[], Coroutine[object, object, None]], Callable[[], bool]], int],
 ) -> int:
     """Route one local command to its existing foreground or client owner."""
+    parser = build_parser()
+    args = parser.parse_args(argv)
     if args.action == "service":
         return run_service(parser, args)
     output = sys.stdout
@@ -262,7 +280,7 @@ def run_local_mux_entry(
                 run_systemd_foreground_application,
             )
 
-            notify = notification_socket(parser, args)
+            notify = local_mux_notification_socket(parser, args)
             describe, create_command = prepare_foreground(
                 partial(resolve_foreground_launch_arguments, args),
                 root, args.endpoint, args.session_discovery,
@@ -278,7 +296,7 @@ def run_local_mux_entry(
             def ready() -> None:
                 emit_local_mux_value({"status": "ready", **describe()}, output)
 
-            return run_process(
+            return run_local_mux_process(
                 partial(run_systemd_foreground_application, command, notify, ready),
                 lambda: command.cleanup_pending,
             )
@@ -291,7 +309,7 @@ def run_local_mux_entry(
     except Exception:
         print("local_configuration_unavailable", file=sys.stderr)
         return 1
-    return run_process(partial(client.run, load_presentation), lambda: client.cleanup_pending)
+    return run_local_mux_process(partial(client.run, load_presentation), lambda: client.cleanup_pending)
 
 
 _ShellArg = TypeVar("_ShellArg", bound=_Shell, contravariant=True)
@@ -312,6 +330,19 @@ class _TerminalRunner(Protocol[_ShellArg]):
     ) -> int: ...
 
 
+class _BindForegroundPresentation(Protocol[ShellT]):
+    def __call__(
+        self,
+        connection: HostedForegroundClientV1,
+        *,
+        product_id: str,
+        read_launch_scopes: Callable[[], tuple[CanonicalTranscriptScope, ...]],
+    ) -> tuple[
+        Callable[[type[MuxSelectorV1]], _ShellFactory[ShellT]],
+        Callable[[], _TerminalRunner[ShellT]],
+    ]: ...
+
+
 class _Command(Protocol):
     @property
     def cleanup_pending(self) -> bool: ...
@@ -330,15 +361,13 @@ class _ForegroundClientControl(Generic[ShellT]):
     @classmethod
     def for_launch(
         cls,
-        launch: _ForegroundLaunch,
+        launch: _ScopedForegroundLaunch[CanonicalTranscriptScope],
         *,
         module: str,
         mux_name: str,
         started_at: float,
-        bind_shell: Callable[
-            [HostedForegroundClientV1], Callable[[type[MuxSelectorV1]], _ShellFactory[ShellT]]
-        ],
-        bind_terminal: Callable[[], _TerminalRunner[ShellT]],
+        product_id: str,
+        bind_presentation: _BindForegroundPresentation[ShellT],
     ) -> _ForegroundClientControl[ShellT]:
         """Bind one bounded process owner to its authoritative mux selector."""
         require_foreground_startup_remaining(started_at, now=time.monotonic())
@@ -357,7 +386,10 @@ class _ForegroundClientControl(Generic[ShellT]):
             request, host=create_process_host(max_processes=1), preparation=preparation,
             startup_timeout=remaining, profile=AppConnectionProfileV1.STDIO_DISCOVERY_EXECUTION,
         )
-        return cls(owner, selector, started_at, bind_shell(owner), bind_terminal)
+        bind_shell, bind_terminal = bind_presentation(
+            owner, product_id=product_id, read_launch_scopes=lambda: launch.scopes,
+        )
+        return cls(owner, selector, started_at, bind_shell, bind_terminal)
 
     def __init__(
         self,
@@ -422,9 +454,7 @@ class _ForegroundClientControl(Generic[ShellT]):
         # No await between the close fence and publication of the UI owner.
         self._shell = make_shell(client, selected, discovery)
 
-    async def run(
-        self, public_owner: _Command, *, stdin: TextIO, stdout: TextIO
-    ) -> int:
+    async def run(self, *, stdin: TextIO, stdout: TextIO) -> int:
         run_hosted_mux_shell = self._bind_terminal()
 
         if self._startup is not None or self._closing:
@@ -444,11 +474,11 @@ class _ForegroundClientControl(Generic[ShellT]):
                 self._shell,
                 stdin=stdin,
                 stdout=stdout,
-                settlement=public_owner.close,
+                settlement=self.close,
                 startup_deadline=deadline,
             )
         finally:
-            await public_owner.close()
+            await self.close()
         facts = self._owner.diagnostics
         return status or int(facts.forced_exit or facts.exit_code != 0)
 

@@ -9,18 +9,24 @@ import json
 import os
 import sys
 from collections import Counter
+from importlib.util import find_spec
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-import loushang.coding.package.product_worker_windows_payload as code
+import loushang.harness.package_product._worker_payload_records as code
 import loushang.harness.package_product._worker_windows_attempt as core
 import loushang.harness.worker.payload._windows_stage_io as stage_io
+from loushang.coding.package.product_worker_session_composition import (
+    _WORKER_RECEIPTS,
+)
 from loushang.harness.worker.contracts import WorkerRuntimeBindingV1
 from loushang.harness.worker.product_activation import ProductWorkerActivationReceiptV1
 from tests.coding.probe_windows_stage_io_compatibility import ATTEMPT, NativeModel
 from tests.harness.worker.test_product_activation import _receipt
+
+_WINDOWS_PREPARATION = _WORKER_RECEIPTS.windows_preparation
 
 EXPECTED = (
     Path(__file__).parent / "fixtures" / "windows_live_stage_verification_v1.json.gz"
@@ -261,7 +267,7 @@ def observe(spec, monkeypatch):
             if hasattr(module, name):
                 patch.setattr(module, name, expected_marker)
         try:
-            result = code._WINDOWS_PREPARATION.payload.verify_stage(
+            result = _WINDOWS_PREPARATION.payload.verify_stage(
                 receipt_owner=SimpleNamespace(product_owner=Product()),
                 receipt=receipt,
                 payload_lease=lease,
@@ -300,11 +306,13 @@ def observe(spec, monkeypatch):
 
 def source_guard():
     root = Path(__file__).resolve().parents[2]
-    for module, relative in (
-        (code, "src/loushang/coding/package/product_worker_windows_payload.py"),
-        (core, "src/loushang/harness/package_product/_worker_windows_attempt.py"),
-    ):
-        assert Path(module.__file__).resolve() == root / relative
+    assert Path(core.__file__).resolve() == (
+        root / "src/loushang/harness/package_product/_worker_windows_attempt.py"
+    )
+    assert find_spec("loushang.coding.package.product_worker_windows_payload") is None
+    assert Path(code.__file__).resolve() == (
+        root / "src/loushang/harness/package_product/_worker_payload_records.py"
+    )
 
 
 _ROWS = json.loads(gzip.decompress(EXPECTED.read_bytes()))

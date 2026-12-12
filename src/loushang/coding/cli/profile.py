@@ -6,12 +6,15 @@ Coding's capability, composition and Worker options.
 
 from __future__ import annotations
 
-from loushang.coding.composition.capabilities import parse_capability_mount
+from argparse import SUPPRESS
+
+from loushang.coding.composition.sets import CODING_COMPOSITION_SET_CHOICES
 from loushang.harness.cli import STANDARD_CLI_PROFILE, CliArgumentSpec, CliProfile
 from loushang.harness.cli.profile import (
     method_work_arguments,
     plugin_management_arguments,
 )
+from loushang.harness.session.composition_evidence import parse_mount
 
 _REMOVED_LEGACY_RESOURCE_ARGUMENT_IDS = frozenset(
     {
@@ -25,19 +28,8 @@ _REMOVED_LEGACY_RESOURCE_ARGUMENT_IDS = frozenset(
         "resources.no_themes",
     }
 )
-REMOVED_LEGACY_RESOURCE_ARGUMENTS = tuple(
-    argument
-    for argument in STANDARD_CLI_PROFILE.root_arguments
-    if argument.argument_id in _REMOVED_LEGACY_RESOURCE_ARGUMENT_IDS
-)
-_CODING_STANDARD_CLI_PROFILE = CliProfile(
-    profile_id="coding.standard",
-    root_arguments=tuple(
-        argument
-        for argument in STANDARD_CLI_PROFILE.root_arguments
-        if argument.argument_id not in _REMOVED_LEGACY_RESOURCE_ARGUMENT_IDS
-    ),
-    commands=STANDARD_CLI_PROFILE.commands,
+_CODING_STANDARD_CLI_PROFILE, REMOVED_LEGACY_RESOURCE_ARGUMENTS = (
+    STANDARD_CLI_PROFILE.partition_root_options(_REMOVED_LEGACY_RESOURCE_ARGUMENT_IDS)
 )
 
 CODING_CLI_PROFILE: CliProfile = _CODING_STANDARD_CLI_PROFILE.augment(
@@ -49,7 +41,7 @@ CODING_CLI_PROFILE: CliProfile = _CODING_STANDARD_CLI_PROFILE.augment(
             "capability",
             owner="product",
             action="append",
-            type=parse_capability_mount,
+            type=parse_mount,
             default=[],
             metavar="CAPABILITY=MODE",
             help=("Set a Product capability mount to disabled, on_demand, or always."),
@@ -66,7 +58,7 @@ CODING_CLI_PROFILE: CliProfile = _CODING_STANDARD_CLI_PROFILE.augment(
             ("--composition-set",),
             "composition_set",
             owner="product",
-            choices=("coding-minimal", "coding-standard", "coding-architecture"),
+            choices=CODING_COMPOSITION_SET_CHOICES,
             default=None,
             help="Choose the Coding composition set for a new Session.",
         ),
@@ -87,12 +79,24 @@ CODING_CLI_PROFILE: CliProfile = _CODING_STANDARD_CLI_PROFILE.augment(
             ("--preview-composition-set",),
             "preview_composition_set",
             owner="product",
-            choices=("coding-minimal", "coding-standard", "coding-architecture"),
+            choices=CODING_COMPOSITION_SET_CHOICES,
             default=None,
             help="Choose the Coding composition set for Plugin preview only.",
         ),
     ),
 )
 
+
+CODING_PRIVATE_CLI_OPTIONS = (
+    CliArgumentSpec(
+        "coding.agent_invocation_profile",
+        ("--agent-invocation-profile",),
+        "agent_invocation_profile",
+        owner="product",
+        choices=("read-only-v1",),
+        default=None,
+        help=SUPPRESS,
+    ),
+)
 
 __all__ = ["CODING_CLI_PROFILE"]

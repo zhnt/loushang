@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from loushang.harness.package_product._coding_legacy_installation_inventory import (
@@ -34,12 +32,10 @@ from loushang.harness.package_product._legacy_local_migration import (
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
 )
-from loushang.harness.sdk_surface import _restore_identity
 
 from ._coding_wheel_sources import trust_class_for_legacy_data_resource
 
 if TYPE_CHECKING:
-    from loushang.harness.config.agent import SettingsManager
 
     from ._application_runtime import (
         _SessionManagerT,
@@ -73,9 +69,6 @@ _consumption_protocol = partial(
 __all__ = ["CodingLegacySourceConsumptionError"]
 
 
-_restore_identity(CodingLegacySourceConsumptionError, __name__, "loushang.coding.package_legacy_source_consumption", set())
-
-
 class CodingLegacyLocalInstallationError(RuntimeError):
     """A reviewed local Plugin cannot be installed by this Product operation."""
 
@@ -100,14 +93,6 @@ class CodingLegacyLocalEnablementReceiptV1(_LegacyLocalEnablementReceipt):
     pass
 
 
-for _value in (
-    CodingLegacyLocalInstallationError,
-    CodingLegacyLocalInstallReceiptV1,
-    CodingLegacyLocalEnablementReceiptV1,
-):
-    _restore_identity(_value, __name__, "loushang.coding.package_legacy_local_installation", set())
-
-
 @dataclass(frozen=True, slots=True)
 class CodingLegacyLocalSkillAdoptionV1:
     acceptance: CodingLegacyLocalAcceptanceV1
@@ -116,10 +101,6 @@ class CodingLegacyLocalSkillAdoptionV1:
 
 
 CodingLegacyLocalDataAdoptionV1 = CodingLegacyLocalSkillAdoptionV1
-_restore_identity(
-    CodingLegacyLocalSkillAdoptionV1, __name__,
-    "loushang.coding.package_legacy_local_adoption", set(),
-)
 
 
 def _project_local_adoption_receipt(
@@ -137,7 +118,6 @@ def _project_local_adoption_receipt(
 
 def bind_coding_legacy_product_replay(
     *,
-    open_settings: Callable[[Path], SettingsManager],
     bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _SessionManagerT],
 ) -> PosixLegacyProductReplay[
     CodingPluginLifecycleStateLayout, CodingLegacyLocalAdoptionReviewV1, CodingLegacyLocalAcceptanceV1,
@@ -163,7 +143,7 @@ def bind_coding_legacy_product_replay(
     source_catalogs = bootstrap.source_catalogs
     local_adoptions = PosixLegacyLocalAdoptions(
         acceptance=_acceptance,
-        open_settings=open_settings,
+        open_settings=bootstrap.open_settings,
         open_application=bootstrap.open_application,
         consume_source=_consumption_protocol,
         source_admission=_DATA_ADMISSION,

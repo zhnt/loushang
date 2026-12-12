@@ -213,35 +213,3 @@ retain_history_value_identity(
     "product_worker_installed_native",
     CodingWorkerNativeLaunchMaterialV1,
 )
-retain_history_value_identity(
-    __name__,
-    "product_worker_payload",
-    CodingWorkerPayloadMaterializationError,
-    CodingProductWorkerPayloadLeaseV1,
-    CodingProductWorkerPendingLaunchV1,
-    CodingWorkerPayloadDebtPlanV1,
-    CodingWorkerEmptyPayloadDebtPlanV1,
-    CodingWorkerUnmarkedPayloadMemberV1,
-    CodingWorkerUnmarkedPayloadDebtReviewV1,
-    CodingWorkerPayloadRecoveryReviewV1,
-)
-retain_history_value_identity(
-    __name__,
-    "product_worker_windows_payload",
-    CodingWindowsWorkerPayloadMaterializationError,
-    CodingWindowsWorkerPayloadLeaseV1,
-    CodingWindowsProductWorkerPendingLaunchV1,
-)
-retain_history_value_identity(
-    __name__,
-    "product_worker_registered_recovery",
-    CodingWorkerRegisteredRecoveryError,
-    CodingWorkerRegisteredOrphanReviewV1,
-)
-retain_history_value_identity(
-    __name__,
-    "product_worker_registered_payload_repair",
-    CodingWorkerRegisteredPayloadRepairError,
-    CodingWorkerRegisteredPayloadRepairIntentV1,
-    registered_payload_repair_matches_no_effect_closure,
-)

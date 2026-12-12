@@ -13,13 +13,13 @@ from pathlib import Path
 import pytest
 
 from loushang.ai.model import Capabilities, Model
-from loushang.coding.adapters import _goal_driver as driver
 from loushang.coding.adapters._goal_calculator import inventory
 from loushang.coding.adapters.goal import CodingGoal, inspect_goal
 from loushang.coding.adapters.harnesswork import create_coding_work_runtime
 from loushang.harness.events import RuntimeEvent
 from loushang.harnesswork.event_log import EventLogBackend
 from loushang.harnesswork.goal import GoalError
+from loushang.harnesswork.integrations import _calculator_verifier as driver
 from loushang.harnesswork.integrations.session import (
     SessionWorkRuntime,
     SessionWorkTurn,
@@ -1870,15 +1870,12 @@ def _planning_response_fixture():
 
 
 def test_goal_planning_response_rechecks_original_records_not_last_message():
-    from loushang.coding.adapters._goal_planning_response import (
-        ResponseBoundary,
-        capture_response,
-        verify_response,
-    )
+    from loushang.coding.adapters._goal_planning_shared import RESPONSE_PROOF
     from loushang.coding.adapters._goal_proposal import ProposalRejected
+    from loushang.harness.session.response_proof import ResponseBoundary
 
     manager, _, events, prompt, raw = _planning_response_fixture()
-    returned, proof = capture_response(
+    returned, proof = RESPONSE_PROOF.capture(
         manager,
         ResponseBoundary((), ()),
         session_id="session",
@@ -1886,9 +1883,9 @@ def test_goal_planning_response_rechecks_original_records_not_last_message():
         events=events,
     )
     assert returned == raw and proof["invocation_id"] == "invocation"
-    verify_response(manager, proof, session_id="session", prompt=prompt, raw=raw)
+    RESPONSE_PROOF.verify(manager, proof, session_id="session", prompt=prompt, raw=raw)
     with pytest.raises(ProposalRejected, match="provenance"):
-        verify_response(
+        RESPONSE_PROOF.verify(
             manager,
             {**proof, "invocation_id": "other"},
             session_id="session",
@@ -1896,7 +1893,7 @@ def test_goal_planning_response_rechecks_original_records_not_last_message():
             raw=raw,
         )
     with pytest.raises(ProposalRejected, match="trusted input"):
-        verify_response(
+        RESPONSE_PROOF.verify(
             manager, proof, session_id="session", prompt="other-op", raw=raw
         )
 
@@ -1922,11 +1919,9 @@ def test_goal_planning_response_refuses_ambiguous_or_unsuccessful_provenance(cha
     from dataclasses import replace
 
     from loushang.ai.types import ToolCall, UserMessage
-    from loushang.coding.adapters._goal_planning_response import (
-        ResponseBoundary,
-        capture_response,
-    )
+    from loushang.coding.adapters._goal_planning_shared import RESPONSE_PROOF
     from loushang.coding.adapters._goal_proposal import ProposalRejected
+    from loushang.harness.session.response_proof import ResponseBoundary
 
     manager, records, events, prompt, _ = _planning_response_fixture()
     boundary = ResponseBoundary((), ())
@@ -1984,7 +1979,7 @@ def test_goal_planning_response_refuses_ambiguous_or_unsuccessful_provenance(cha
     elif change == "changed_prefix":
         boundary = ResponseBoundary(("missing-prefix",), ())
     with pytest.raises(ProposalRejected):
-        capture_response(
+        RESPONSE_PROOF.capture(
             manager, boundary, session_id="session", prompt=prompt, events=events
         )
 
@@ -1996,11 +1991,9 @@ def test_goal_planning_response_refuses_ambiguous_or_unsuccessful_provenance(cha
 def test_goal_planning_response_rejects_incomplete_actual_model_input(damage):
     from dataclasses import replace
 
-    from loushang.coding.adapters._goal_planning_response import (
-        ResponseBoundary,
-        capture_response,
-    )
+    from loushang.coding.adapters._goal_planning_shared import RESPONSE_PROOF
     from loushang.coding.adapters._goal_proposal import ProposalRejected
+    from loushang.harness.session.response_proof import ResponseBoundary
 
     manager, records, events, prompt, _ = _planning_response_fixture()
     index = next(i for i, r in enumerate(records) if r.record_id == "snapshot")
@@ -2027,7 +2020,7 @@ def test_goal_planning_response_rejects_incomplete_actual_model_input(damage):
             records[index], payload=replace(records[index].payload, commit_revision=99)
         )
     with pytest.raises(ProposalRejected, match="reconstruction"):
-        capture_response(
+        RESPONSE_PROOF.capture(
             manager,
             ResponseBoundary((), ()),
             session_id="session",
@@ -2081,7 +2074,7 @@ def test_goal_planning_refuses_context_replacement_before_model_or_writer(
 def test_goal_planning_refuses_unsupported_method_before_admission(tmp_path, steps):
     from types import SimpleNamespace
 
-    from loushang.coding.adapters._goal_calculator import REQUIREMENTS, initial_metadata
+    from loushang.coding.adapters._goal_calculator import REQUIREMENTS, CalculatorPolicy
     from loushang.coding.adapters._goal_planning import ModelPlanningPolicy
     from loushang.harness.artifacts import SessionBlobStore
     from loushang.harnesswork.goal import GoalBasis, GoalHeader
@@ -2099,7 +2092,7 @@ def test_goal_planning_refuses_unsupported_method_before_admission(tmp_path, ste
         content = content.replace("  - inspect\n  - repair", steps)
     method.write_text(content)
     blobs = SessionBlobStore(tmp_path / "data", "session")
-    metadata = initial_metadata(root, blobs)
+    metadata = CalculatorPolicy.capture_initial_metadata(root, blobs)
     policy = ModelPlanningPolicy(
         workspace=root,
         session=SimpleNamespace(),
@@ -2131,12 +2124,16 @@ def test_goal_planning_work_uses_original_runtime_and_publishes_bound_evidence(
     tmp_path, monkeypatch
 ):
     from loushang.coding.adapters import _goal_planning_limits as limits
-    from loushang.coding.adapters._goal_planning_work import (
+    from loushang.coding.adapters._goal_calculator import put
+    from loushang.coding.adapters._goal_planning_shared import (
+        RESPONSE_PROOF,
         PlanningToolPolicy,
-        PlanningWork,
-        ScopedSessionWork,
     )
-    from loushang.coding.adapters._work_evidence import project_work_evidence
+    from loushang.coding.adapters._goal_proposal import ProposalRejected, parse_proposal
+    from loushang.coding.adapters._work_evidence import (
+        EVIDENCE_CODEC,
+        project_work_evidence,
+    )
     from loushang.coding.adapters.harnesswork import (
         CODING_WORK_PROFILE,
         project_coding_runtime_event,
@@ -2147,6 +2144,10 @@ def test_goal_planning_work_uses_original_runtime_and_publishes_bound_evidence(
         WorkRunSpec,
         WorkRuntime,
         WorkStepSpec,
+    )
+    from loushang.harnesswork.integrations.planning import (
+        PlanningWork,
+        ScopedSessionWork,
     )
     from loushang.harnesswork.integrations.session import SessionTurnExecutor
     from loushang.harnesswork.ports import WorkExecutionBinding
@@ -2225,6 +2226,11 @@ def test_goal_planning_work_uses_original_runtime_and_publishes_bound_evidence(
             prompt=prompt,
             input_ref={},
             known_evidence=(),
+            parser=parse_proposal,
+            response_proof=RESPONSE_PROOF,
+            write_blob=put,
+            evidence=EVIDENCE_CODEC,
+            rejection_error=ProposalRejected,
         )
 
         class Resolver:
@@ -2267,10 +2273,7 @@ def test_goal_planning_original_work_cancel_retains_scope_until_idle(
         PlanningCallAllowance,
         PlanningCallLimit,
     )
-    from loushang.coding.adapters._goal_planning_work import (
-        PlanningToolPolicy,
-        ScopedSessionWork,
-    )
+    from loushang.coding.adapters._goal_planning_shared import PlanningToolPolicy
     from loushang.coding.adapters.harnesswork import (
         CODING_WORK_PROFILE,
         project_coding_runtime_event,
@@ -2281,6 +2284,7 @@ def test_goal_planning_original_work_cancel_retains_scope_until_idle(
         WorkRuntime,
         WorkStepSpec,
     )
+    from loushang.harnesswork.integrations.planning import ScopedSessionWork
     from loushang.harnesswork.integrations.session import SessionTurnExecutor
     from loushang.harnesswork.ports import WorkExecutionBinding
 
@@ -2379,7 +2383,7 @@ def test_goal_planning_original_work_cancel_retains_scope_until_idle(
 def test_goal_planning_tool_scope_uses_resolved_effects_and_preserves_caller_denial(
     tmp_path,
 ):
-    from loushang.coding.adapters._goal_planning_work import PlanningToolPolicy
+    from loushang.coding.adapters._goal_planning_shared import PlanningToolPolicy
     from loushang.harness.effects import FilesystemEffect, ProcessEffect
     from loushang.harness.policy import (
         PathPolicySubject,
@@ -2440,7 +2444,7 @@ def test_goal_planning_tool_scope_uses_resolved_effects_and_preserves_caller_den
 def test_goal_verification_reservation_failure_releases_tool_scope(tmp_path):
     from types import SimpleNamespace
 
-    from loushang.coding.adapters._goal_planning_work import PlanningToolPolicy
+    from loushang.coding.adapters._goal_planning_shared import PlanningToolPolicy
     from loushang.harnesswork.integrations.verification import ScopedVerificationWork
 
     def reserve():
@@ -3335,10 +3339,10 @@ def test_goal_cold_journal_close_failure_returns_original_owner(
 
     import loushang.harnesswork.integrations.goal_store as core_source_module
     from loushang.coding.adapters import _goal_work_sources as module
-    from loushang.coding.adapters._goal_store import GoalJournal
     from loushang.coding.adapters.goal import GoalWorkSourceCleanupError
     from loushang.harness.journal._directory_lease import DirectoryWriterError
     from loushang.harnesswork.goal import GoalHeader
+    from loushang.harnesswork.integrations.goal_store import GoalJournal
 
     root = tmp_path / "sessions"
     root.mkdir(mode=0o700)
@@ -3524,9 +3528,9 @@ def test_real_sdk_initial_failure_persistence_and_read_only_reopen(
 
 
 def test_goal_writer_excludes_second_product_owner_and_rejects_bad_tail(tmp_path):
-    from loushang.coding.adapters._goal_store import GoalJournal
     from loushang.harness.journal._directory_lease import DirectoryWriterError
     from loushang.harnesswork.goal import GoalHeader
+    from loushang.harnesswork.integrations.goal_store import GoalJournal
 
     root = tmp_path.resolve()
     header = GoalHeader("s", "s", "test")
@@ -3993,10 +3997,8 @@ def test_goal_query_outer_finally_can_join_same_close_without_deadlock(tmp_path)
 @pytest.mark.parametrize("execution", [None, lambda: None])
 def test_goal_model_work_without_execution_binding_cannot_enter_allowance_or_session(tmp_path, execution):
     from loushang.coding.adapters._goal_planning_limits import PlanningCallAllowance
-    from loushang.coding.adapters._goal_planning_work import (
-        PlanningToolPolicy,
-        ScopedSessionWork,
-    )
+    from loushang.coding.adapters._goal_planning_shared import PlanningToolPolicy
+    from loushang.harnesswork.integrations.planning import ScopedSessionWork
 
     async def scenario():
         allowance = PlanningCallAllowance()

@@ -7,11 +7,11 @@ from typing import Any
 
 import pytest
 
-import loushang.coding.package.product_worker_windows_crash_native_settlement as settlement
-import loushang.coding.package.product_worker_windows_installed_backend as backend_owner
+import loushang.harness.package_product._coding_windows_worker_retirement as settlement
+import loushang.harness.package_product._coding_worker_windows_installed_backend as backend_owner
 import loushang.harness.package_product._windows_worker_recovery as recovery
 import loushang.harness.package_product._worker_windows_attempt as native_cleanup
-from loushang.coding.package.product_worker_windows_crash_cleanup_review import (
+from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerCrashCleanupReviewV1,
 )
 

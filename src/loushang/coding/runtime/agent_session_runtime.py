@@ -1,27 +1,30 @@
 from __future__ import annotations
 
 import asyncio as asyncio
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import datetime
-from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
 from loushang.coding.resume._cleanup import (
     CodingResumeContinuationCleanupFailure as CodingResumeContinuationCleanupFailure,
 )
+from loushang.coding.resume.activation_plan import (
+    ResumePlanningConfiguration,
+    ResumePlanningSlot,
+)
 from loushang.coding.session import AgentSession
 from loushang.coding.session.manager import SessionManager
-from loushang.foundation.json import JSONValue
-from loushang.harness.diagnostics.service import DiagnosticsService
-from loushang.harness.session import AgentProductSessionRuntime
+from loushang.harness.session._coding_continuity_lifetime import (
+    shutdown_coding_continuity,
+)
 from loushang.harness.session._coding_resume_history import CodingResumeHistoryPreview
 from loushang.harness.session.agent_product_runtime import (
+    _ApplicationAgentRuntime,
     _CodingRuntimeResumeHistory,
     _ConfiguredSessionResumePlanning,
     _PreparedAgentProductResume,
@@ -32,24 +35,18 @@ from loushang.harness.session.lifecycle import (
 from loushang.harness.session.lifecycle import (
     SessionLifecycleTransition as SessionLifecycleTransition,
 )
-
-from .resume_planning import ResumePlanningConfiguration, ResumePlanningSlot
+from loushang.harness.transcript._coding_resume_attempt import (
+    CodingResumeRecoveryRequired,
+)
 
 if TYPE_CHECKING:
-    from loushang.agent import ThinkingLevel
-    from loushang.ai.model import Model, ModelSelection
-    from loushang.ai.types import ImagePart
-    from loushang.coding.composition.bootstrap import BootstrapServices, NoToolsMode
     from loushang.coding.composition.sets import CodingCompositionSetPlan
     from loushang.coding.resume.activation_plan import (
-        ActivationOwnerInputRefV1,
-        SessionActivationPlanV1,
+        ActivationOwnerInputRefV1,  # noqa: F401 (runtime generic forward reference)
+        SessionActivationPlanV1,  # noqa: F401 (runtime generic forward reference)
     )
-    from loushang.coding.resume.continuation import CodingResumePreparedContinuation
-    from loushang.harness.approval import InteractiveApprovalResolver
-    from loushang.harness.policy import PolicyEvaluator
-    from loushang.harness.transcript._coding_resume_attempt import (
-        CodingActivationAttemptV1,
+    from loushang.harness.session._resume_continuation import (
+        ResumePreparedContinuation,
     )
     from loushang.harness.transcript._coding_resume_attempt_v2 import (
         CodingResumeEffectOwnerV1,
@@ -67,11 +64,11 @@ class CodingRuntimePreparedResume(_PreparedAgentProductResume[AgentSession]):
 
     _root: AgentSessionRuntime
     _operation: PreparedSessionLifecycleOperation[AgentSession, str]
-    continuation: CodingResumePreparedContinuation
+    continuation: ResumePreparedContinuation[AgentSession, CodingResumeInputLookupQueryV1]
 
 
 class AgentSessionRuntime(
-    AgentProductSessionRuntime[AgentSession, SessionManager],
+    _ApplicationAgentRuntime[AgentSession, SessionManager],
     _CodingRuntimeResumeHistory,
     _ConfiguredSessionResumePlanning[
         "SessionActivationPlanV1", CodingResumeHistoryPreview,
@@ -88,7 +85,7 @@ class AgentSessionRuntime(
     _embedded_resume_label = "Coding Embedded Resume"
     _embedded_resume_subject_domain = b"loushang.coding.embedded-resume-subject/v1\0"
     _resume_history_type = CodingResumeHistoryPreview
-    _resume_planning_configuration = ResumePlanningConfiguration
+    _resume_planning_configuration = staticmethod(ResumePlanningConfiguration)
 
     @property
     def _resume_planning_composition_type(self) -> type[CodingCompositionSetPlan]:
@@ -96,123 +93,32 @@ class AgentSessionRuntime(
 
         return CodingCompositionSetPlan
 
-    def __init__(
-        self,
-        *,
-        session_dir: Path,
-        session_factory: SessionFactory,
-        persist: bool = True,
-        materialize_new_transcript: bool = False,
-        new_session_header_metadata: dict[str, JSONValue] | None = None,
-        current_session: AgentSession | None = None,
-        diagnostics_service: DiagnosticsService | None = None,
-        auto_refresh_session_index: bool = False,
-        session_index_refresh_interval: float = 0.5,
-        session_index_flush_delay: float = 0.25,
-        owned_transcripts: bool = False,
-        store_state_root: Path | None = None,
-        enroll_legacy_shared_store: bool = False,
-        product_owner_selection: CodingFencedProductApplicationSelection | None = None,
-    ) -> None:
-        self._initialize_application_runtime(
-            product_id=CODING_PRODUCT_ID,
-            product_label="Coding",
-            session_dir=session_dir,
-            session_factory=session_factory,
-            persist=persist,
-            materialize_new_transcript=materialize_new_transcript,
-            new_session_header_metadata=new_session_header_metadata,
-            owned_transcripts=owned_transcripts,
-            enroll_legacy_shared_store=enroll_legacy_shared_store,
-            store_state_root=store_state_root,
-            current_session=current_session,
-            legacy_manager=SessionManager,
-            product_selection=product_owner_selection,
-            product_selection_type=CodingFencedProductApplicationSelection,
-            start_planning=lambda: self._initialize_application_planning(ResumePlanningSlot()),
-            diagnostics_service=diagnostics_service,
-            auto_refresh_session_index=auto_refresh_session_index,
-            session_index_refresh_interval=session_index_refresh_interval,
-            session_index_flush_delay=session_index_flush_delay,
-        )
+    _application_product_id = CODING_PRODUCT_ID
+    _application_product_label = "Coding"
+    _application_transcript_type = SessionManager
+    _application_selection_type = CodingFencedProductApplicationSelection
+
+    _resume_planning_slot_type = ResumePlanningSlot
+    _shutdown_application_continuity = staticmethod(shutdown_coding_continuity)
 
     def embedded_resume_worker_effect_owner(
         self, workspace: Path
     ) -> CodingResumeEffectOwnerV1:
         """Freeze the current Product's original Worker settlement lookup."""
 
-        return cast("CodingResumeEffectOwnerV1", self._read_embedded_resume_worker_effect_owner(workspace))
+        return cast("CodingResumeEffectOwnerV1", super().embedded_resume_worker_effect_owner(workspace))
 
-    async def prepare_resume_continuation(
-        self,
-        *,
-        session_file: str | Path,
-        plan: SessionActivationPlanV1,
-        current_owner_inputs: Sequence[ActivationOwnerInputRefV1],
-        attempt: CodingActivationAttemptV1,
-        input_record_id: str,
-        text: str,
-        created_at: datetime,
-        require_current_admission: Callable[[CodingActivationAttemptV1], None],
-        require_current_epoch_settlement: Callable[
-            [CodingActivationAttemptV1, Mapping[str, object]], None
-        ],
-        images: list[ImagePart] | None = None,
-        services: BootstrapServices | None = None,
-        model: Model | ModelSelection | None = None,
-        thinking_level: ThinkingLevel | None = None,
-        no_tools: NoToolsMode | bool | None = None,
-        approval_resolver: InteractiveApprovalResolver | None = None,
-        tool_policy_evaluator: PolicyEvaluator | None = None,
-        observe_input_identity: Callable[[CodingResumeInputLookupQueryV1], None]
-        | None = None,
-        worker_candidates: bool = False,
-        worker_candidate_plugin_id: str | None = None,
-    ) -> CodingRuntimePreparedResume:
-        """Retain native Resume preparation until original consume or abort.
+    _resume_continuation_cleanup_error = CodingResumeContinuationCleanupFailure
 
-        Live actor/policy and effect settlement remain mandatory owner inputs.
-        An already selected native Product epoch must match the attempt before
-        Writer acquisition and at every subsequent original admission check.
-        This entry neither dispatches a model nor resubmits the committed input.
-        """
-
-        options = dict(locals())
-        del options["self"]
-
+    @staticmethod
+    def _load_resume_continuation() -> Callable[
+        ..., Awaitable[ResumePreparedContinuation[AgentSession, CodingResumeInputLookupQueryV1]],
+    ]:
         from loushang.coding.resume.continuation import (
             prepare_coding_resume_continuation,
         )
-        from loushang.harness.transcript._coding_resume_attempt import (
-            CodingResumeRecoveryRequired,
-        )
 
-        return await self._prepare_application_resume(
-            session_file, plan=plan, require_current_admission=require_current_admission,
-            recovery_required=CodingResumeRecoveryRequired,
-            prepare=prepare_coding_resume_continuation, preparation_options=options,
-            session_of=lambda continuation: continuation.session,
-            cleanup_error=CodingResumeContinuationCleanupFailure,
-            deliver=partial(CodingRuntimePreparedResume, self),
-        )
+        return prepare_coding_resume_continuation
 
-    @staticmethod
-    def _resume_delivery_error(reason_code: str) -> RuntimeError:
-        from loushang.harness.transcript._coding_resume_attempt import (
-            CodingResumeRecoveryRequired,
-        )
-
-        return CodingResumeRecoveryRequired(reason_code)
-
-    async def dispose_session_runtime(
-        self,
-        *,
-        metadata: dict[str, object] | None = None,
-    ) -> None:
-        from loushang.harness.session._coding_continuity_lifetime import (
-            shutdown_coding_continuity,
-        )
-
-        await self._dispose_session_runtime_dependencies(
-            shutdown_coding_continuity, metadata=metadata
-        )
+    _retained_resume_type = CodingRuntimePreparedResume
+    _resume_recovery_error = CodingResumeRecoveryRequired

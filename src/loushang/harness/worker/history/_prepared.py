@@ -23,7 +23,6 @@ from ._activation_base import (
     _parse_c5_segment,
 )
 from ._anchor import _AnchorMethods
-from ._base_codec import retain_history_value_identity
 from ._checkpoint import _CheckpointMethods, checkpoint_chain_matches
 from ._cutover import (
     CodingWorkerProductCutoverIndexV2,
@@ -425,12 +424,6 @@ class CodingWorkerPreparedProductCutoverV2(_PreparedMethods):
     _retained_type = CodingProductWorkerRetainedAttemptV1
     _index_type = CodingWorkerProductCutoverIndexV2
 
-
-retain_history_value_identity(
-    __name__,
-    "product_worker_history_prepared_v2",
-    CodingWorkerPreparedProductCutoverV2,
-)
 
 
 require_coding_worker_no_effect_archive_sources = (

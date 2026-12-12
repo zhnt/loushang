@@ -13,7 +13,6 @@ from loushang.harness.diagnostics.language_server import (
     LanguageServerDiagnosticInbox,
     LanguageServerDiagnosticSnapshot,
 )
-from loushang.harness.sdk_surface import _restore_module_identities
 from loushang.harness.workspace.process._lsp_model import (
     CodeDiagnostic,
     CodeRange,
@@ -113,6 +112,3 @@ __all__ = [
     "MAX_DIAGNOSTIC_MESSAGE_CHARACTERS",
     "MAX_DIAGNOSTIC_SOURCE_CHARACTERS",
 ]
-
-
-_restore_module_identities(globals(), __name__, "loushang.coding.lsp.diagnostics")

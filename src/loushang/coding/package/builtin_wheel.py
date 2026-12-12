@@ -5,17 +5,19 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from loushang.coding import _plugins as _installed_plugin_sources
 from loushang.harness.package_product._coding_wheel_sources import (
     _MAX_WHEEL_BYTES as _MAX_WHEEL_BYTES,
 )
 from loushang.harness.package_product._coding_wheel_sources import (
-    _worker_source_files as _product_source_files,
+    _worker_source_files as _product_source_files,  # noqa: F401 (compatibility probe)
+)
+from loushang.harness.package_product._coding_wheel_sources import (
+    bind_coding_fenced_source_catalogs,
+    bind_coding_installed_wheels,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
-    InstalledProductWheelInventory,
-    InstalledProductWheelRecipe,
     InstalledProductWheelSpec,
-    product_wheel_metadata,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
@@ -70,22 +72,14 @@ class CodingCapabilityProductWheelArtifactV1:
     byte_count: int
 
 
-_PRODUCT_WHEEL_RECIPE = InstalledProductWheelRecipe(
-    module_file=lambda: __file__,
-    package_directory="../_plugins",
-    metadata_version="2.1",
-    wheel_metadata=product_wheel_metadata("loushang-coding-product"),
-    maximum_member_bytes=lambda: _MAX_MEMBER_BYTES,
-)
-
-_INSTALLED_WHEELS = InstalledProductWheelInventory(
-    files=_product_source_files,
-    recipe=_PRODUCT_WHEEL_RECIPE,
+_INSTALLED_WHEELS = bind_coding_installed_wheels(
+    module_file=lambda: _installed_plugin_sources.__file__,
     base=_BASE_SPEC,
     capabilities=_CAPABILITY_SPECS,
-    product_id="coding",
-    trust_class="host-equivalent-local",
+    maximum_member_bytes=lambda: _MAX_MEMBER_BYTES,
 )
+_PRODUCT_WHEEL_RECIPE = _INSTALLED_WHEELS.recipe
+_SOURCE_CATALOGS = bind_coding_fenced_source_catalogs(_INSTALLED_WHEELS)
 
 
 def build_coding_base_product_wheel() -> bytes:

@@ -8,10 +8,6 @@ from types import SimpleNamespace
 from loushang.ai import Model
 from loushang.ai.errors import UnsupportedCapabilityError
 from loushang.ai.model import Capabilities, ModelSelection, OpenAICompletionsConfig
-from loushang.coding.session.continuity import (
-    bind_coding_continuity,
-    shutdown_coding_continuity,
-)
 from loushang.coding.ui.screen_app import ScreenCodingTuiApp
 from loushang.coding.ui.screen_surfaces import ScreenSurfaceManager
 from loushang.harness.multiagent import (
@@ -20,6 +16,10 @@ from loushang.harness.multiagent import (
     AgentTypeSpec,
     HostCaller,
     MultiAgentControl,
+)
+from loushang.harness.session._coding_continuity_lifetime import (
+    bind_coding_continuity,
+    shutdown_coding_continuity,
 )
 from loushang.harnesstui.conversation.fork import ForkPromptSurface
 from loushang.harnesstui.conversation.input_policy import (

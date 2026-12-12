@@ -14,13 +14,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.package import product_worker_windows_orphan_review as orphan
-from loushang.coding.package import product_worker_windows_payload_inventory as payload
-from loushang.coding.package import (
-    product_worker_windows_recovery_inventory as recovery,
+import loushang.harness.package_product._coding_windows_worker_payload_inventory as payload
+import loushang.harness.package_product._coding_windows_worker_recovery_inventory as recovery
+from loushang.harness.package_product import (
+    _coding_windows_worker_recovery_inventory as orphan,
 )
-from loushang.coding.package import (
-    product_worker_windows_stage_retirement as retirement,
+from loushang.harness.package_product import (
+    _coding_windows_worker_retirement as retirement,
 )
 from loushang.harness.package_product import _windows_worker_recovery as recovery_owner
 from loushang.harness.package_product import _worker_windows_attempt as product_queries
@@ -283,7 +283,7 @@ def test_orphan_join_retains_read_order_and_native_error(
             raise native_error
         return True
 
-    history = replace(recovery._HISTORY_INVENTORY, receipt=journal)
+    history = replace(retirement._HISTORY_INVENTORY, receipt=journal)
     monkeypatch.setattr(
         type(history),
         "inspect_inventory_under_guard",
@@ -299,7 +299,7 @@ def test_orphan_join_retains_read_order_and_native_error(
         if case == "native-error":
             assert caught.value is native_error
             assert events == prefix + ["current", "native"]
-            assert recovery._HISTORY_INVENTORY.observe_job_absence("job") is None
+            assert retirement._HISTORY_INVENTORY.observe_job_absence("job") is None
         elif case == "stale":
             assert caught.value is stale_error
             assert events == prefix + ["current"]
@@ -369,11 +369,11 @@ def test_retirement_root_keeps_distinct_error_contract(
             path=SimpleNamespace(samestat=lambda *_args: False),
         ),
     )
-    operations = retirement._operations
+    operations = retirement._NORMAL_STAGE_RETIREMENT
     reviews = getattr(operations, "reviews", operations)
     monkeypatch.setattr(type(reviews.inspection()), "require_direct", direct)
     with pytest.raises((RuntimeError, OSError)) as caught:
-        retirement._operations.inspect_attempt_ids(product)
+        retirement._NORMAL_STAGE_RETIREMENT.inspect_attempt_ids(product)
     if case == "identity":
         assert type(caught.value) is retirement.CodingWindowsWorkerStageRetirementError
         assert caught.value.code == "coding_worker_stage_retirement_root_changed"
@@ -444,12 +444,12 @@ def test_payload_and_native_share_original_gc_read_program(
         monkeypatch.setattr(
             recovery,
             "_HISTORY_INVENTORY",
-            replace(recovery._HISTORY_INVENTORY, inspect_payload_stages=inspect),
+            replace(retirement._HISTORY_INVENTORY, inspect_payload_stages=inspect),
         )
-        target = recovery._HISTORY_INVENTORY.inspect_payloads
+        target = retirement._HISTORY_INVENTORY.inspect_payloads
         unavailable = "Windows Worker payload inventory requires a Product owner"
     else:
-        target = recovery._HISTORY_INVENTORY.inspect_native
+        target = retirement._HISTORY_INVENTORY.inspect_native
         monkeypatch.setattr(recovery_owner, "inspect_windows_worker_provisioning_attempts", inspect)
         unavailable = "Windows Worker Product recovery inventory is unavailable"
     monkeypatch.setattr(

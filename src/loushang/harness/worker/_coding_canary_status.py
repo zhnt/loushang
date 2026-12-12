@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker._product_attempt_lifecycle import (
     _WorkerReadiness,
     _WorkerReadinessStatus,
@@ -29,8 +28,3 @@ CodingProductWorkerCanaryStatusV1.__annotations__ = {
     **_WorkerReadinessStatus.__annotations__,
     **CodingProductWorkerCanaryStatusV1.__annotations__,
 }
-
-
-_restore_identity(
-    CodingProductWorkerCanaryStatusV1, __name__, "loushang.coding._product_worker_canary", set()
-)

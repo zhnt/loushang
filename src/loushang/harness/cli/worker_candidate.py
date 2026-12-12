@@ -364,14 +364,18 @@ class _NativeWorkerCandidateActions(Generic[_ProductT]):
     ] | None = None
 
 
-def bind_posix_candidate_actions(
-    operator: NativeWorkerCandidateOperator,
+class _WorkerCandidateCommand(Protocol):
+    def __call__(self, argv: Sequence[str] | None = None) -> int: ...
+
+
+def bind_coding_posix_candidate_command(
     *,
-    opt_in_owner: Callable[[PosixLocalWheelProductSessionOwner], _OptInAuthority],
-    release_input: NativeWorkerReleaseInput,
-    query: _WorkerQuery[PosixLocalWheelProductSessionOwner],
-) -> _NativeWorkerCandidateActions[PosixLocalWheelProductSessionOwner]:
-    """Use one operator for offline recovery, native release and read-only status."""
+    error_type: type[NativeWorkerCandidateCommandError],
+    product_bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
+    load_query: Callable[[], _WorkerQuery[PosixLocalWheelProductSessionOwner]],
+) -> tuple[NativeWorkerCandidateOperator, _NativeWorkerCandidateActions[PosixLocalWheelProductSessionOwner], _WorkerCandidateCommand]:
+    """Bind the Linux entry, including its selected Session query operation."""
+    from loushang.harness.package_product import _worker_product_authority
     from loushang.harness.package_product._coding_product_state import (
         open_coding_product_worker_status_reader,
     )
@@ -388,31 +392,39 @@ def bind_posix_candidate_actions(
         _CODING_GATED_RECOVERY,
     )
 
+    operator = NativeWorkerCandidateOperator.coding_linux(error_type)
     execute = operator.bind_product_actions(
-        opt_in_owner=opt_in_owner,
+        opt_in_owner=lambda product: _worker_product_authority.CodingWorkerProductOptInOwner(product),
         recover=partial(
             execute_posix_worker_recovery_action,
             gated_recovery=_CODING_GATED_RECOVERY, registered_recovery=_REGISTERED_RECOVERY,
         ),
         release=partial(
             execute_linux_worker_release_action,
-            release_input=release_input, custody=_PRODUCT_NATIVE_RELEASE,
+            release_input=NativeWorkerReleaseInput(
+                "Coding Worker native Wheel", 4 * 1024 * 1024, "linux-x86_64",
+            ),
+            custody=_PRODUCT_NATIVE_RELEASE,
             open_approval=CodingWorkerNativeApprovalJournal, label=operator.label,
         ),
-        query=query,
+        load_query=load_query,
     )
-    return _NativeWorkerCandidateActions(
+    actions = _NativeWorkerCandidateActions(
         PosixLocalWheelProductSessionOwner, execute, open_coding_product_worker_status_reader,
     )
+    command = operator._bind_coding_command(
+        read_bootstrap=lambda: product_bootstrap, actions=actions,
+    )
+    return operator, actions, command
 
 
-def bind_windows_candidate_actions(
-    operator: NativeWorkerCandidateOperator,
+def bind_coding_windows_candidate_command(
     *,
-    opt_in_owner: Callable[[WindowsLocalWheelProductSessionOwner], _OptInAuthority],
-    release_input: NativeWorkerReleaseInput,
-) -> _NativeWorkerCandidateActions[WindowsLocalWheelProductSessionOwner]:
-    """Join the original Windows release, recovery and candidate authorities."""
+    error_type: type[NativeWorkerCandidateCommandError],
+    read_bootstrap: Callable[[], FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any]],
+) -> tuple[_NativeWorkerCandidateActions[WindowsLocalWheelProductSessionOwner], _WorkerCandidateCommand]:
+    """Bind the Windows entry to its installed owners and offline recovery."""
+    from loushang.harness.package_product import _worker_product_authority
     from loushang.harness.package_product._coding_windows_worker_retirement import (
         _NORMAL_STAGE_RETIREMENT,
         _RECOVER_CRASH,
@@ -424,8 +436,9 @@ def bind_windows_candidate_actions(
         CodingWindowsWorkerNativeApprovalOwner,
     )
 
+    operator = NativeWorkerCandidateOperator.coding_windows(error_type)
     execute = operator.bind_product_actions(
-        opt_in_owner=opt_in_owner,
+        opt_in_owner=lambda product: _worker_product_authority.CodingWindowsWorkerProductOptInOwner(product),
         recover=partial(
             execute_windows_worker_recovery_action,
             recover_crash=_RECOVER_CRASH,
@@ -433,12 +446,17 @@ def bind_windows_candidate_actions(
         ),
         release=partial(
             execute_windows_worker_release_action,
-            release_input=release_input,
+            release_input=NativeWorkerReleaseInput(
+                "Windows Worker backend Wheel", 64 * 1024 * 1024, "windows-amd64",
+            ),
             open_approval=CodingWindowsWorkerNativeApprovalOwner,
             backend_type=CodingWindowsWorkerInstalledBackendV1,
         ),
     )
-    return _NativeWorkerCandidateActions(WindowsLocalWheelProductSessionOwner, execute)
+    actions = _NativeWorkerCandidateActions(WindowsLocalWheelProductSessionOwner, execute)
+    return actions, operator._bind_coding_command(
+        read_bootstrap=read_bootstrap, actions=actions,
+    )
 
 
 class _WorkerQuery(Protocol[_ProductContraT]):
@@ -470,6 +488,31 @@ class NativeWorkerCandidateOperator:
     failure_code: str
     ordinary_session_routing: str | None = None
     compact: bool = False
+
+    @classmethod
+    def coding_linux(
+        cls, error_type: Callable[[str, str], Exception],
+    ) -> NativeWorkerCandidateOperator:
+        return cls(
+            product_id="coding", native_platform="linux-x86_64", label="Coding Worker",
+            error_type=error_type, error_prefix="coding_worker",
+            not_directory="Coding workspace is not a directory",
+            refused="Coding Worker native command refused",
+            failure_code="coding_worker_native_command_unavailable",
+            ordinary_session_routing="python_sdk_explicit_linux", compact=True,
+        )
+
+    @classmethod
+    def coding_windows(
+        cls, error_type: Callable[[str, str], Exception],
+    ) -> NativeWorkerCandidateOperator:
+        return cls(
+            product_id="coding", native_platform="windows-amd64", label="Windows Worker",
+            error_type=error_type, error_prefix="windows_worker",
+            not_directory="Coding workspace must be a directory",
+            refused="Windows Worker candidate refused",
+            failure_code="windows_worker_candidate_recovery_unavailable",
+        )
 
     def command_parser(
         self, *, program: str, workspace_help: str
@@ -534,13 +577,37 @@ class NativeWorkerCandidateOperator:
             add_posix_worker_recovery_commands(actions)
         return parser
 
+    def _bind_coding_command(
+        self, *,
+        read_bootstrap: Callable[[], FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any]],
+        actions: _NativeWorkerCandidateActions[_ProductT],
+    ) -> _WorkerCandidateCommand:
+        """Bind an installed entry point to the native operator and its original owners."""
+        windows = self.native_platform == "windows-amd64"
+
+        def main(argv: Sequence[str] | None = None) -> int:
+            return self.run(
+                argv,
+                program="loushang-worker-windows-candidate" if windows else "loushang-worker-native",
+                workspace_help="fenced Coding workspace",
+                product_bootstrap=read_bootstrap(), actions=actions,
+                platform_unavailable=(
+                    "windows_worker_candidate_platform_closed" if windows else "platform_unsupported"
+                ),
+                product_unavailable=(
+                    "Windows Worker candidate Product is unavailable" if windows
+                    else "Coding Worker native Product owner is unsupported"
+                ),
+            )
+
+        return main
+
     def run(
         self,
         argv: Sequence[str] | None,
         *,
         program: str,
         workspace_help: str,
-        resolve_layout: Callable[[Path], CodingPluginLifecycleStateLayout],
         product_bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
         actions: _NativeWorkerCandidateActions[_ProductT],
         platform_unavailable: str,
@@ -561,7 +628,7 @@ class NativeWorkerCandidateOperator:
             return 1
 
         def dispatch(workspace: Path) -> dict[str, object]:
-            layout = resolve_layout(workspace)
+            layout = product_bootstrap.resolve_layout(workspace)
             if args.action == "candidate-status" and actions.open_status is not None:
                 with actions.open_status(layout, product_bootstrap.source_catalogs) as owner:
                     return self.read_candidate_status(owner, args.plugin_id)
@@ -612,7 +679,7 @@ class NativeWorkerCandidateOperator:
         opt_in_owner: Callable[[_ProductT], _OptInAuthority],
         recover: Callable[[_ProductT, Namespace], dict[str, object] | None],
         release: Callable[[_ProductT, Namespace], dict[str, object]],
-        query: _WorkerQuery[_ProductT] | None = None,
+        load_query: Callable[[], _WorkerQuery[_ProductT]] | None = None,
     ) -> Callable[[_ProductT, Namespace], dict[str, object]]:
         """Dispatch candidate, Session query, recovery and release under the Product lease."""
 
@@ -622,8 +689,8 @@ class NativeWorkerCandidateOperator:
             )
             if result is not None:
                 return result
-            if query is not None and args.action == "query":
-                answer = asyncio.run(query(
+            if load_query is not None and args.action == "query":
+                answer = asyncio.run(load_query()(
                     product=product,
                     workspace=product.workspace,
                     plugin_id=args.plugin_id,

@@ -43,7 +43,6 @@ HARNESSTUI_TEST_SUPPORT := \
 	tests/coding/tui_support
 CODING_TUI_PRODUCT_SOURCES := \
 	src/loushang/coding/interaction/model_selection.py \
-	src/loushang/coding/cli/prompt.py \
 	src/loushang/coding/diagnostics/debug_status.py \
 	src/loushang/harness/events/recording_policy.py \
 	src/loushang/coding/interaction/settings_profile.py \
@@ -107,7 +106,6 @@ CODING_TUI_PRODUCT_TEST_PATHS := \
 	tests/coding/test_ui_session_view.py
 HARNESS_SOURCES := src/loushang/harness
 HARNESS_RUNTIME_SUPPORT_SOURCES := \
-	src/loushang/coding/hosted/_worker_canary.py \
 	src/loushang/foundation/platform_paths.py \
 	src/loushang/foundation/runtime_scope.py \
 	scripts/dev/run_pytest.py \
@@ -183,10 +181,6 @@ APPHOST_SOURCES := \
 	src/loushang/apphost \
 	src/loushang/appserver \
 	src/loushang/appservice \
-	src/loushang/coding/hosted/_canary_control.py \
-	src/loushang/coding/hosted/_worker_canary.py \
-	src/loushang/coding/hosted/canary.py \
-	src/loushang/coding/hosted/service_adapter.py \
 	src/loushang/coding/hosted/application.py \
 	src/loushang/coding/hosted/continuity.py \
 	src/loushang/harnesstui/mux \
@@ -319,7 +313,6 @@ APPSERVICE_SOURCES := \
 	src/loushang/apphost/application.py \
 	src/loushang/appserver \
 	src/loushang/appservice \
-	src/loushang/coding/hosted/service_adapter.py \
 	src/loushang/coding/hosted/application.py \
 	src/loushang/coding/hosted/continuity.py \
 	src/loushang/harnesstui/mux

@@ -1628,14 +1628,7 @@ _history_sdk_exports: set[int] = set()
 for _entry, _route in (
     (CodingWorkerAttemptReferenceV1, "history_retention"),
     (CodingWorkerHistoryRetentionReviewV1, "history_retention"),
-    (CodingWorkerGatedRecoveryError, "start_gate_recovery"),
-    (CodingWorkerGatedRecoveryReviewV1, "start_gate_recovery"),
     (review_coding_product_worker_history_retention, "history_retention"),
-    (CodingPosixWorkerGcHistoryAuthority, "posix_gc_history"),
-    (CodingWorkerCutoverPreflightError, "history_preflight_v2"),
-    (CodingWorkerV2OwnerCommitError, "history_preflight_v2"),
-    (CodingWorkerV2RetirementError, "history_preflight_v2"),
-    (CodingWorkerV2SealError, "history_preflight_v2"),
 ):
     _restore_identity(
         _entry, __name__, f"loushang.coding.package_product_worker_{_route}",

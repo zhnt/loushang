@@ -17,17 +17,22 @@ from loushang.harness.cli.extension_flags import (
     register_extension_flag_arguments,
 )
 from loushang.harness.cli.method_listing import MethodListingRequest
-from loushang.harness.cli.parser import partition_argument_values
+from loushang.harness.cli.parser import (
+    build_parser,
+    partition_argument_values,
+    removed_root_option,
+    root_option_requested,
+)
+from loushang.harness.cli.profile import PLUGIN_MANAGEMENT_ROOT_OPTIONS
 from loushang.harness.config.agent import CapabilityMountMode
 from loushang.harness.environment import resolve_platform_paths
 from loushang.harness.host.prompt_input import PromptInputPlan, resolve_prompt_input
 
 if TYPE_CHECKING:
     from loushang.harness.approval import ApprovalResolver
-    from loushang.harness.cli.profile import CliProfile
+    from loushang.harness.cli.profile import CliArgumentSpec, CliProfile
     from loushang.harness.session.bootstrap_services import BootstrapServices
     from loushang.harness.tools.workspace.factory import WorkspaceToolRuntimeSettings
-    from loushang.harness.tools.workspace.policy import ToolPolicyEvaluator
     from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 
 AgentCliMode = Literal["text", "print", "json", "rpc", "channel"]
@@ -311,38 +316,70 @@ def agent_cli_argument_values(
     }
 
 
-def parse_product_agent_cli_args(
-    argv: Sequence[str],
-    *,
-    parser: ArgumentParser,
-    profile: CliProfile,
-    extension_flags: Mapping[str, object] | None,
-    extra_reserved_names: frozenset[str],
-    allow_unknown: bool,
-    rewrite_argv: Callable[[list[str]], list[str]],
-    project_product: Callable[[Namespace, dict[str, object]], None],
-    make_args: Callable[..., AgentArgsT],
-) -> AgentArgsT:
-    """Resolve dynamic flags and construct the Product's typed Agent CLI arguments."""
-    reserved_names = profile.option_names | extra_reserved_names
-    registered = register_extension_flag_arguments(
-        parser, dict(extension_flags or {}), reserved_names=reserved_names,
-    )
-    raw = normalize_agent_cli_argv(rewrite_argv(list(argv)))
-    unknown: dict[str, bool | str] = {}
-    if allow_unknown:
-        raw, unknown = extract_unknown_long_options(
-            raw, known_names=reserved_names | frozenset(registered),
+@dataclass(frozen=True, slots=True)
+class AgentCliArgumentParser:
+    """Build and parse one Agent CLI grammar with the same extension reservations."""
+
+    profile: CliProfile
+    prog: str
+    private_options: tuple[CliArgumentSpec, ...] = ()
+    inactive_options: tuple[CliArgumentSpec, ...] = ()
+    extra_inactive_flags: frozenset[str] = frozenset()
+    inactive_attached_short: str = ""
+
+    def removed_option(self, argv: Sequence[str]) -> str | None:
+        flags = frozenset(flag for spec in self.inactive_options for flag in spec.flags)
+        return removed_root_option(
+            argv, flags | self.extra_inactive_flags, attached_short=self.inactive_attached_short,
         )
-    namespace = parser.parse_intermixed_args(raw)
-    standard = agent_cli_argument_values(
-        namespace,
-        unknown_flags=unknown,
-        extension_flag_values=project_extension_flag_values(namespace, registered),
-    )
-    _, product = partition_argument_values(namespace, profile.root_arguments)
-    project_product(namespace, product)
-    return make_args(**standard, **product)
+
+    def plugin_management_requested(self, argv: Sequence[str]) -> bool:
+        return root_option_requested(argv, self.profile, PLUGIN_MANAGEMENT_ROOT_OPTIONS)
+
+    def build(self) -> ArgumentParser:
+        return build_parser(
+            self.profile, prog=self.prog, leading_positionals="messages",
+            private_options=self.private_options, inactive_options=self.inactive_options,
+        )
+
+    def help_text(self) -> str:
+        return self.build().format_help()
+
+    def parse(
+        self,
+        argv: Sequence[str],
+        *,
+        extension_flags: Mapping[str, object] | None,
+        allow_unknown: bool,
+        rewrite_argv: Callable[[list[str]], list[str]],
+        make_args: Callable[..., AgentArgsT],
+    ) -> AgentArgsT:
+        parser = self.build()
+        reserved_names = self.profile.option_names | frozenset(
+            flag.lstrip("-") for option in self.private_options for flag in option.flags
+        )
+        registered = register_extension_flag_arguments(
+            parser, dict(extension_flags or {}), reserved_names=reserved_names,
+        )
+        raw = normalize_agent_cli_argv(rewrite_argv(list(argv)))
+        unknown: dict[str, bool | str] = {}
+        if allow_unknown:
+            raw, unknown = extract_unknown_long_options(
+                raw, known_names=reserved_names | frozenset(registered),
+            )
+        namespace = parser.parse_intermixed_args(raw)
+        standard = agent_cli_argument_values(
+            namespace,
+            unknown_flags=unknown,
+            extension_flag_values=project_extension_flag_values(namespace, registered),
+        )
+        _, product = partition_argument_values(
+            namespace, (*self.profile.root_arguments, *self.private_options),
+        )
+        if "capability" in product:
+            del product["capability"]
+            product["capability_modes"] = tuple(namespace.capability)
+        return make_args(**standard, **product)
 
 
 def normalize_agent_cli_argv(argv: list[str]) -> list[str]:
@@ -559,19 +596,20 @@ def cwd_bound_services_factory(
 
 
 def build_agent_cli_tool_registry(
-    settings_manager: object | None,
     *,
-    approval_resolver: ApprovalResolver | None,
-    runtime_settings: WorkspaceToolRuntimeSettings | None,
-    policy_factory: Callable[..., ToolPolicyEvaluator],
+    diagnostics_service: object | None = None,
+    settings_manager: object | None = None,
+    approval_resolver: ApprovalResolver | None = None,
+    runtime_settings: WorkspaceToolRuntimeSettings | None = None,
 ) -> WorkspaceToolRegistry:
     """Bind approval stores while leaving Tool publication to the Session."""
     from loushang.harness.approval import configure_persistent_approval_policy
+    from loushang.harness.policy_engine import PolicyEngine
     from loushang.harness.tools.workspace.factory import workspace_tool_runtime_settings
     from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 
     settings = runtime_settings or workspace_tool_runtime_settings(
-        settings_manager, policy_factory=policy_factory,
+        settings_manager, policy_factory=PolicyEngine,
     )
     resolver = (
         approval_resolver if approval_resolver is not None else settings.approval_resolver

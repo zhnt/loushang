@@ -10,18 +10,10 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from loushang.coding.package.product_worker_history_deletion_v2 import (
-    CodingWorkerV2DeletionLedger,
-)
-from loushang.coding.package.product_worker_history_read_v2 import (
-    CodingWorkerV2ReadError,
-)
-from loushang.coding.package.product_worker_posix_gc_history import (
-    CodingPosixWorkerGcHistoryAuthority,
-)
 
 from loushang.harness.package_product._linux_worker_history import (
     _PRODUCT_HISTORY_CUTOVER,
+    CodingPosixWorkerGcHistoryAuthority,
     _history_proof_bindings,
     require_committed_v2_history,
 )
@@ -31,6 +23,12 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from loushang.harness.worker._segmented_history import (
     _head_name,
     _segment_name,
+)
+from loushang.harness.worker.history._deletion import (
+    CodingWorkerV2DeletionLedger,
+)
+from loushang.harness.worker.history._read_v2 import (
+    CodingWorkerV2ReadError,
 )
 from loushang.harness.worker.history._v2_names import DELETION_LEDGER_NAME
 from tests.coding.test_package_product_worker_history_commit_v2 import _locks

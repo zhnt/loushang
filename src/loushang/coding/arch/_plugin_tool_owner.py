@@ -3,29 +3,24 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import ClassVar, Protocol
+from typing import ClassVar
 
 from loushang.coding.arch._provider_api import (
+    CODING_ARCH_TOOL_RUNTIME_FACET,
     CODING_ARCH_TOOL_RUNTIME_REQUIREMENT,
-    CodingArchToolRuntimeCapabilityConsumer,
+    CodingArchToolRuntimePort,
 )
 from loushang.coding.arch.tool import (
     INSPECT_IMPORT_GRAPH_TOOL_NAME,
     create_inspect_import_graph_tool_definition,
 )
-from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
 from loushang.harness.session.tool_owner_binding import (
     DeferredToolRegistrationSlot,
-    SessionToolRegistrationPort,
+    ReservedToolPackDisposalError,
     _ReservedToolPackOwner,
 )
-from loushang.harness.tools.core import ToolDefinition
 
 _TOOL_NAMES = (INSPECT_IMPORT_GRAPH_TOOL_NAME,)
-
-
-class CodingArchToolRegistrationPort(SessionToolRegistrationPort, Protocol):
-    """Product-compatible name for the shared narrow registration port."""
 
 
 @dataclass(slots=True)
@@ -33,16 +28,11 @@ class CodingArchToolRegistrationSlot(DeferredToolRegistrationSlot):
     label: ClassVar[str] = "Coding Arch Tool"
 
 
-class CodingArchToolOwnerError(RuntimeError):
+class CodingArchToolOwnerError(ReservedToolPackDisposalError):
     """Stable Product error for one exact Arch Tool owner generation."""
 
-    def __init__(self, message: str, *, code: str) -> None:
-        super().__init__(message)
-        self.code = code
-
-
 @dataclass(slots=True)
-class CodingArchToolOwner(_ReservedToolPackOwner):
+class CodingArchToolOwner(_ReservedToolPackOwner[CodingArchToolRuntimePort]):
     """Bind one admitted Arch Tool pack to a future Session registration port."""
 
     _owner_id = "coding.tools"
@@ -52,24 +42,15 @@ class CodingArchToolOwner(_ReservedToolPackOwner):
     _tool_names = _TOOL_NAMES
     _requirement = CODING_ARCH_TOOL_RUNTIME_REQUIREMENT
     _label = "Coding Arch Tool"
-    _generation_family = staticmethod(lambda: CodingArchToolOwner)
-    _disposal_error = staticmethod(
-        lambda: CodingArchToolOwnerError(
-            "Coding Arch Tool generation disposal remains incomplete.",
-            code="coding_arch_tool_generation_disposal_failed",
-        )
-    )
+    _tool_runtime_facet = CODING_ARCH_TOOL_RUNTIME_FACET
+    _disposal_error_type = CodingArchToolOwnerError
+    _disposal_error_code = "coding_arch_tool_generation_disposal_failed"
 
-    def _tool_definitions(
-        self, facets: CapabilityFacetSet
-    ) -> tuple[ToolDefinition, ...]:
-        runtime = CodingArchToolRuntimeCapabilityConsumer(facets).runtime
-        return (create_inspect_import_graph_tool_definition(runtime=runtime),)
+    _definition_factories = (lambda runtime: create_inspect_import_graph_tool_definition(runtime=runtime),)
 
 
 __all__ = [
     "CodingArchToolOwner",
     "CodingArchToolOwnerError",
-    "CodingArchToolRegistrationPort",
     "CodingArchToolRegistrationSlot",
 ]

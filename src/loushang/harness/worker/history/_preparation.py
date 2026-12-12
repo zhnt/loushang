@@ -19,6 +19,9 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
 )
 
 from ..contracts import WorkerOperationError
+from ._activation import (
+    CodingProductWorkerRetainedAttemptV1 as CodingProductWorkerRetainedAttemptV1,
+)
 from ._base_codec import (
     _BaseWireMethods,
     _unchanged,
@@ -26,14 +29,21 @@ from ._base_codec import (
     wire_history_record,
 )
 from ._cutover import _StreamCutoverMethods
-from ._no_effect import CodingWorkerNoEffectArchiveV2, _NoEffectArchiveMethods
+from ._no_effect import (
+    CodingWorkerNoEffectArchiveV2,
+    CodingWorkerNoEffectProofV2,
+    _NoEffectArchiveMethods,
+)
+from ._opt_in import CodingWorkerOptInDecisionV1 as CodingWorkerOptInDecisionV1
 from ._prepared import (
     CodingWorkerPreparedProductCutoverV2,
     _PreparedMethods,
     _SemanticBaseV2,
     _TypedBasesV2,
 )
+from ._receipts import CodingWorkerReceiptRecordV1 as CodingWorkerReceiptRecordV1
 from ._snapshot import CODING_WORKER_HISTORY_STREAM_STEMS
+from ._start_gate import CodingWorkerStartGateRecordV1 as CodingWorkerStartGateRecordV1
 from ._v2_names import (
     NO_EFFECT_ARCHIVE_NAME,
     PREPARATION_ARTIFACT_NAMES,
@@ -476,16 +486,16 @@ def read_bound_coding_worker_no_effect_archive_v2(
     )
 
 
-retain_history_value_identity(
-    __name__,
-    "product_worker_history_prepared_v2",
-    CodingWorkerV2PreparationError,
-    CodingWorkerV2PreparationIntent,
-)
-
 
 retain_history_value_identity(
     __name__,
     "product_worker_no_effect_archive_v2",
     read_bound_coding_worker_no_effect_archive_v2,
 )
+
+
+__all__ = [
+    "CodingWorkerNoEffectArchiveV2",
+    "CodingWorkerNoEffectProofV2",
+    "read_bound_coding_worker_no_effect_archive_v2",
+]

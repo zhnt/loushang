@@ -15,7 +15,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.adapters import _goal_planning_work as coding
+from loushang.harnesswork.goal import GoalError
+from loushang.harnesswork.integrations.planning import ScopedSessionWork
 
 HERE = Path(__file__).resolve().parent
 FIXTURE = HERE / "fixtures" / "planning_scope_custody_v1.json.gz"
@@ -201,7 +202,7 @@ def observe(case):
     allowance, policy, session = Allowance(), Policy(), Session()
     operation_value = SimpleNamespace(operation_id="operation-1")
     context_value = Context()
-    work = coding.ScopedSessionWork(
+    work = ScopedSessionWork(
         Delegate(),
         session=session,
         allowance=allowance,
@@ -245,7 +246,7 @@ def observe(case):
             "empty-reservation",
             "repair-allowance-failed",
         }:
-            assert isinstance(error, coding.GoalError), (name, error, trace)
+            assert isinstance(error, GoalError), (name, error, trace)
         if name == "unhashable-alias":
             assert type(error) is TypeError and any(
                 item[0] == "idle" for item in trace

@@ -13,8 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import loushang.coding.package.product_worker_receipt as module
-from loushang.coding.package.product_worker_opt_in import CodingWorkerOptInJournal
+import loushang.coding.package.product_worker_session_composition as module
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PackageProductSelectedPluginManifestV1,
     PosixLocalWheelProductSessionOwner,
@@ -25,6 +24,7 @@ from loushang.harness.package_product.product_runtime import (
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
 )
+from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
 from tests.coding.test_package_product_worker_history_read_v2 import _write_sources
 from tests.coding.test_package_product_worker_history_stage_v2 import _rooted
 from tests.harness.worker.test_product_activation import _policy

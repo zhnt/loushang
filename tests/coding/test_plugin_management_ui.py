@@ -5,12 +5,14 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Never
 
-from loushang.coding.package.product_repair import CodingPackageRepairResultV1
-from loushang.coding.plugin_manager.ui import (
+from loushang.harness.cli._coding_plugin_management import (
     execute_coding_plugin_management_ui_command,
 )
 from loushang.harness.cli.package_lifecycle import (
     execute_package_repair_terminal_command,
+)
+from loushang.harness.package_product._application_runtime import (
+    CodingPackageRepairResultV1,
 )
 from loushang.harness.plugin_management.desired_command import (
     PluginDesiredCommandRepairError,

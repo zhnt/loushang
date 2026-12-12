@@ -31,6 +31,14 @@ from uuid import uuid4
 
 from loushang.foundation.json import _unique_json_object_hook
 from loushang.harness.host.types import HostActionResult
+from loushang.harness.package_product._coding_private_installation import (
+    _ARCH_PLUGIN_ID,
+)
+from loushang.harness.plugin_management._arch_private_data_records import (
+    CodingArchPrivateDataBackupExpiryConfirmationV1,
+    CodingArchPrivateDataBackupExpiryPlanV1,
+    CodingArchPrivateDataRestorePlanV1,
+)
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionPlanV1,
@@ -50,7 +58,7 @@ from loushang.harness.workspace.paths import require_workspace_directory
 
 if TYPE_CHECKING:
     from loushang.harness.cli.agent_args import AgentCliArgs
-    from loushang.harness.config.agent import SettingsManager
+    from loushang.harness.cli.plugin_management import WorkspacePluginManagementCli
     from loushang.harness.package_product._application_runtime import (
         FencedOrdinaryProductApplication,
         FencedProductManagementApplication,
@@ -58,11 +66,13 @@ if TYPE_CHECKING:
         PackageRemovalFailureEvidence,
         _ProductSessionIdentity,
     )
+    from loushang.harness.package_product._coding_legacy_snapshot_member import (
+        CodingPackagePreBCutover,
+    )
     from loushang.harness.package_product._coding_package_layout import (
         CodingPluginLifecycleStateLayout,
     )
     from loushang.harness.package_product._legacy_local_migration import (
-        PosixLegacyProductReplay,
         _FirstAcceptanceRecord,
     )
     from loushang.harness.package_product._legacy_runtime import (
@@ -73,11 +83,6 @@ if TYPE_CHECKING:
         _CutoverReview,
         _FreshCutover,
         _FreshWorkspaceLayout,
-    )
-    from loushang.harness.plugin_management._arch_private_data_records import (
-        CodingArchPrivateDataBackupExpiryConfirmationV1,
-        CodingArchPrivateDataBackupExpiryPlanV1,
-        CodingArchPrivateDataRestorePlanV1,
     )
     from loushang.harness.plugin_management._private_data_expiry import ExpiryPlan
     from loushang.harness.plugin_management._private_data_records import (
@@ -129,7 +134,6 @@ class PackageCutoverOperations(Generic[_CutoverLayoutT, _CutoverSnapshotT, _Cuto
     """Open only after the operator has selected a cutover or adoption route."""
 
     bootstrap: FreshProductBootstrap[_CutoverLayoutT, _CutoverSnapshotT, _CutoverSessionT]
-    open_settings: Callable[[Path], SettingsManager]
     review_routes: Mapping[str, PackageCutoverReviewRoute]
     read_local: Callable[..., _CutoverReview]
     require_local: Callable[..., None]
@@ -140,10 +144,12 @@ class PackageCutoverOperations(Generic[_CutoverLayoutT, _CutoverSnapshotT, _Cuto
 
 def bind_coding_package_cutover_operations(
     *,
-    bootstrap: FreshProductBootstrap[_CutoverLayoutT, _CutoverSnapshotT, _CutoverSessionT],
-    open_settings: Callable[[Path], SettingsManager],
-    replay: PosixLegacyProductReplay[Any, Any, Any, _LocalAdoptionReceipt],
-) -> PackageCutoverOperations[_CutoverLayoutT, _CutoverSnapshotT, _CutoverSessionT]:
+    bootstrap: FreshProductBootstrap[
+        CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _CutoverSessionT,
+    ],
+) -> PackageCutoverOperations[
+    CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _CutoverSessionT,
+]:
     """Use the same accepted routes for explicit commands and interrupted replay."""
     from loushang.harness.package_product._coding_legacy_builtin_review import (
         admit_coding_builtin_only_snapshot,
@@ -159,14 +165,17 @@ def bind_coding_package_cutover_operations(
     from loushang.harness.package_product._coding_legacy_review import (
         review_coding_legacy_installed_local_source,
     )
+    from loushang.harness.package_product._coding_legacy_source_consumption import (
+        bind_coding_legacy_product_replay,
+    )
     from loushang.harness.package_product._coding_legacy_source_evidence import (
         _DATA_ADMISSION,
         admit_coding_single_legacy_skill_snapshot,
     )
 
+    replay = bind_coding_legacy_product_replay(bootstrap=bootstrap)
     return PackageCutoverOperations(
         bootstrap=bootstrap,
-        open_settings=open_settings,
         review_routes={
             "disabled": PackageCutoverReviewRoute(review_coding_first_b_disabled_only, None, replay.disabled[1]),
             "builtin": PackageCutoverReviewRoute(
@@ -184,6 +193,17 @@ def bind_coding_package_cutover_operations(
         adopt_local=replay.adopt_local,
         replay_posix=replay.replay,
     )
+
+
+def bind_coding_package_cutover_loader(
+    read_bootstrap: Callable[[], FreshProductBootstrap[
+        CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _CutoverSessionT,
+    ]],
+) -> Callable[[], PackageCutoverOperations[
+    CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _CutoverSessionT,
+]]:
+    """Keep the installed Package bootstrap lazy for inert operator routes."""
+    return lambda: bind_coding_package_cutover_operations(bootstrap=read_bootstrap())
 
 
 _CUTOVER_REVIEW_HELP = {
@@ -214,23 +234,29 @@ class _SelectCutoverAction(Action):
         setattr(namespace, self.dest, (action, kind, values))
 
 
-def run_package_cutover_operator(
-    argv: Sequence[str] | None,
-    *,
-    program: str,
-    label: str,
-    resolve_layout: Callable[[Path], _CutoverLayoutT],
-    runtime_version: Callable[[], str],
-    resource_kinds: tuple[tuple[str, str], ...],
+def run_coding_package_cutover_operator(
+    argv: Sequence[str] | None, *,
     admit_windows_candidate: bool,
-    windows_review_kinds: frozenset[str],
-    inspect_backup: Callable[[_CutoverLayoutT], _CutoverReview],
-    load_operations: Callable[
-        [], PackageCutoverOperations[_CutoverLayoutT, _CutoverSnapshotT, _CutoverSessionT]
-    ],
+    load_operations: Callable[[], PackageCutoverOperations[
+        CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _CutoverSessionT,
+    ]],
 ) -> int:
-    """Dispatch a read-only inspection or open the selected cutover owner."""
-    parser = ArgumentParser(prog=program)
+    """Keep read-only backup status independent of Product startup."""
+    from loushang.harness.package_product._coding_cutover_backup import (
+        inspect_coding_package_cutover_backup,
+    )
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_coding_plugin_lifecycle_state_layout,
+    )
+    from loushang.harness.resources.packages.product_local_wheel_policy import (
+        LEGACY_DATA_TRUST_CLASS_BY_RESOURCE_KIND,
+    )
+
+    label = "Coding"
+    resource_kinds = tuple(
+        (kind, kind.title()) for kind in LEGACY_DATA_TRUST_CLASS_BY_RESOURCE_KIND
+    )
+    parser = ArgumentParser(prog="loushang-package-cutover")
     parser.add_argument("--workspace", default=".", help=f"existing {label} workspace")
     parser.add_argument("--windows-candidate", action="store_true", help=SUPPRESS)
     actions = parser.add_mutually_exclusive_group()
@@ -279,18 +305,21 @@ def run_package_cutover_operator(
     )
 
     def execute(workspace: Path) -> dict[str, object] | int:
-        layout = resolve_layout(workspace)
         if action == "backup":
-            return write_package_operator_result(inspect_backup(layout).to_dict())
+            return write_package_operator_result(inspect_coding_package_cutover_backup(
+                resolve_coding_plugin_lifecycle_state_layout(workspace),
+            ).to_dict())
         ops = load_operations()
         bootstrap = ops.bootstrap
+        layout = bootstrap.resolve_layout(workspace)
+        runtime_version = bootstrap.read_installed_version
         epoch = bootstrap.cutover.resolve_epoch(layout)
         windows = os.name == "nt"
         if windows:
             if (
                 not args.windows_candidate
                 or not admit_windows_candidate
-                or (action != "fresh" and selected_kind not in windows_review_kinds)
+                or (action != "fresh" and selected_kind != "builtin")
             ):
                 raise RuntimeError(
                     f"Windows {label} Product write CLI requires an admitted candidate"
@@ -299,7 +328,7 @@ def run_package_cutover_operator(
             raise ValueError("Windows Product candidate requires Windows")
         if action in {"review", "prepare"}:
             route = ops.review_routes[cast(str, selected_kind)]
-            settings = ops.open_settings(workspace)
+            settings = ops.bootstrap.open_settings(workspace)
             return write_package_operator_result(bootstrap.review_cutover(
                 layout, epoch, windows=windows,
                 read_review=partial(
@@ -324,7 +353,7 @@ def run_package_cutover_operator(
 
             return write_package_operator_result(bootstrap.review_cutover(
                 layout, epoch, windows=windows, read_review=read_local_review,
-                first_settings=ops.open_settings(workspace) if prepare_kind is not None else None,
+                first_settings=ops.bootstrap.open_settings(workspace) if prepare_kind is not None else None,
                 runtime_version=runtime_version,
                 snapshot_admission=(
                     partial(ops.admit_local, layout, plugin_id=plugin_id, resource_kind=prepare_kind)
@@ -336,7 +365,7 @@ def run_package_cutover_operator(
             if windows:
                 adopt = partial(adopt, windows_candidate=True)
             receipt = adopt(
-                layout, ops.open_settings(workspace), workspace=workspace,
+                layout, ops.bootstrap.open_settings(workspace), workspace=workspace,
                 accepted_review_id=cast(str, value), runtime_version=runtime_version(),
                 runtime_protocol_epoch=bootstrap.runtime_protocol_epoch,
             )
@@ -366,7 +395,7 @@ def run_package_cutover_operator(
             })
         namespace_id = bootstrap.operator(
             layout, epoch, workspace=workspace, windows=windows,
-            runtime_version=runtime_version, open_settings=ops.open_settings,
+            runtime_version=runtime_version, open_settings=ops.bootstrap.open_settings,
             replay_posix=ops.replay_posix,
         )
         return {"disposition": "fenced", "namespaceId": namespace_id, "storeId": epoch.store_id}
@@ -429,7 +458,6 @@ _PrivateDataPlanT = TypeVar("_PrivateDataPlanT", bound=_PrivateDataPlan)
 _RestorePlanContra = TypeVar("_RestorePlanContra", bound=_PrivateDataPlan, contravariant=True)
 _ExpiryPlanContra = TypeVar("_ExpiryPlanContra", bound=_PrivateDataPlan, contravariant=True)
 _ExpiryConfirmationContra = TypeVar("_ExpiryConfirmationContra", contravariant=True)
-_LayoutT = TypeVar("_LayoutT")
 
 
 class _PrivateDataRestoreOutcome(Protocol):
@@ -462,8 +490,6 @@ class _PosixPrivateDataAccess(_PrivateDataAccess, Protocol):
         self, backup_id: str, confirmation_id: str, /
     ) -> _PrivateDataRecord: ...
 
-
-_WindowsPrivateDataAccessT = TypeVar("_WindowsPrivateDataAccessT", bound=_PrivateDataAccess)
 
 
 class _WindowsPrivateDataCommands(
@@ -499,7 +525,7 @@ class _WindowsPrivateDataCommands(
     ) -> _PrivateDataRecord: ...
 
 
-def private_data_operator_platform(
+def _private_data_operator_platform(
     os_name: str, system_platform: str,
 ) -> Literal["posix", "windows"] | None:
     """Select an admitted private-data operator route for the native platform."""
@@ -510,41 +536,52 @@ def private_data_operator_platform(
     return None
 
 
-def run_private_data_operator(
+class _OpenWindowsPrivateData(Protocol):
+    def __call__(
+        self, workspace: Path, *, layout: CodingPluginLifecycleStateLayout, runtime_version: str,
+    ) -> _WindowsPrivateDataCommands[
+        CodingArchPrivateDataRestorePlanV1, CodingArchPrivateDataBackupExpiryPlanV1,
+        CodingArchPrivateDataBackupExpiryConfirmationV1,
+    ]: ...
+
+
+def run_coding_arch_private_data_operator(
     argv: Sequence[str] | None,
     *,
-    product_label: str,
-    installation_name: str,
-    plugin_id: str,
-    platform: Callable[[], Literal["posix", "windows"] | None],
-    resolve_layout: Callable[[Path], _LayoutT],
     open_posix: Callable[[Path], _PosixPrivateDataAccess],
-    open_windows: Callable[[Path, _LayoutT], _WindowsPrivateDataAccessT],
-    run_posix_action: Callable[[Path, _LayoutT, Namespace], dict[str, object]],
-    run_windows_action: Callable[[_WindowsPrivateDataAccessT, Namespace], dict[str, object]],
+    open_windows: _OpenWindowsPrivateData,
+    product_bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
 ) -> int:
-    """Run the standalone private-data CLI with the Product's admitted clients."""
+    """Run both native operator routes through the installed Package clients."""
+    product_label = product_bootstrap.label
     label = f"{product_label} private-data"
+    records = _CODING_ARCH_PRIVATE_DATA_RECORDS
     parser = ArgumentParser(prog="loushang-plugin-private-data")
     parser.add_argument("--workspace", default=".", help=f"fenced {product_label} workspace")
-    parser.add_argument("--plugin-id", required=True, help=f"currently only {plugin_id}")
-    add_private_data_operator_commands(parser, installation_name=installation_name)
+    parser.add_argument("--plugin-id", required=True, help=f"currently only {_ARCH_PLUGIN_ID}")
+    add_private_data_operator_commands(parser, installation_name="Arch")
     args = parser.parse_args(argv)
 
-    selected = platform()
+    selected = _private_data_operator_platform(os.name, sys.platform)
     if selected is None:
         sys.stderr.write(f"{label} command refused: platform_unsupported\n")
         return 1
-    if args.plugin_id != plugin_id:
+    if args.plugin_id != _ARCH_PLUGIN_ID:
         sys.stderr.write(f"{label} command refused: plugin_type_unopened\n")
         return 1
 
     def execute(workspace: Path) -> dict[str, object]:
         if selected == "windows":
-            windows = open_windows(workspace, resolve_layout(workspace))
+            windows = open_windows(
+                workspace, layout=product_bootstrap.resolve_layout(workspace),
+                runtime_version=product_bootstrap.read_installed_version(),
+            )
             if args.action in PRIVATE_DATA_ACCESS_ACTIONS:
                 return run_private_data_access(windows, args)
-            return run_windows_action(windows, args)
+            return run_windows_private_data_action(
+                windows, args, records=records,
+                actor_id="local-operator:windows-private-data-cli", label=label,
+            )
         if args.action in PRIVATE_DATA_ACCESS_ACTIONS:
             return run_private_data_access(open_posix(workspace), args)
         if args.action in {"restore-confirm", "restore-confirm-verify"}:
@@ -553,7 +590,10 @@ def run_private_data_operator(
                 args, target=args.backup_id, confirm=posix.confirm_restore,
                 verify=posix.verify_restore_confirmation,
             )
-        return run_posix_action(workspace, resolve_layout(workspace), args)
+        return run_posix_arch_private_data_action(
+            workspace, product_bootstrap.resolve_layout(workspace), args,
+            product_label=product_label, product_bootstrap=product_bootstrap, records=records,
+        )
 
     return run_package_operator_command(
         args.workspace,
@@ -585,7 +625,7 @@ def run_posix_arch_private_data_action(
         CodingArchPrivateDataDeletionJournal,
     )
     from loushang.harness.package_product._coding_posix_private_sdk import (
-        PosixArchPrivateDataSdkOperations,
+        CodingArchPrivateDataBackupClientV1,
     )
     from loushang.harness.package_product._private_data_custody import (
         hold_posix_private_data_product,
@@ -597,7 +637,7 @@ def run_posix_arch_private_data_action(
         bind_private_data_journals,
     )
 
-    sdk = PosixArchPrivateDataSdkOperations
+    sdk = CodingArchPrivateDataBackupClientV1
     label = f"{product_label} private-data"
     with hold_posix_private_data_product(
         product_bootstrap.open_installed_application(layout, workspace=workspace),
@@ -652,7 +692,6 @@ def run_windows_private_data_action(
     args: Namespace,
     *,
     records: PrivateDataOperatorProfile[_RestoreWireT, _ExpiryWireT, _RecordT],
-    read_confirmation_target: Callable[[Namespace], _RestoreWireT],
     actor_id: str,
     label: str,
 ) -> dict[str, object]:
@@ -660,7 +699,7 @@ def run_windows_private_data_action(
     action = args.action
     if action in {"restore-confirm", "restore-confirm-verify"}:
         return run_private_data_restore_confirmation(
-            args, target=read_confirmation_target(args),
+            args, target=records.read_windows_restore_confirmation_target(args),
             confirm=client.restore_confirm, verify=client.restore_confirm_verify,
         )
     if action == "restore":
@@ -853,13 +892,18 @@ class _PackageRepairOperatorClient(Protocol):
     def perform(self, action: PackageRepairActionV1, operation_id: str) -> _PackageRepairOperatorResult: ...
 
 
+class _InstalledPackageRepairClientOpener(Protocol):
+    def __call__(self, workspace: str, /, *, runtime_version: str) -> _PackageRepairOperatorClient: ...
+
+
 def run_package_repair_operator(
     argv: Sequence[str] | None,
     *,
-    product_label: str,
-    open_client: Callable[[str], _PackageRepairOperatorClient],
+    product_bootstrap: FreshProductBootstrap[Any, Any, Any],
+    open_client: _InstalledPackageRepairClientOpener,
 ) -> int:
-    """Parse explicit repair actions and report the exact operation result."""
+    """Use the installed Product contract for explicit Package repair."""
+    product_label = product_bootstrap.label
     parser = ArgumentParser(prog="loushang-package-repair")
     parser.add_argument("--workspace", default=".", help=f"fenced {product_label} workspace")
     actions = parser.add_subparsers(dest="action", required=True)
@@ -881,7 +925,8 @@ def run_package_repair_operator(
         action.add_argument("operation_id", help="exact Package operation ID")
     args = parser.parse_args(argv)
     try:
-        result = open_client(args.workspace).perform(args.action, args.operation_id)
+        client = open_client(args.workspace, runtime_version=product_bootstrap.read_installed_version())
+        result = client.perform(args.action, args.operation_id)
     except (OSError, RuntimeError, ValueError, PackageNotFoundError) as error:
         reason = package_operator_error_code(error, fallback="package_repair_unavailable")
         sys.stderr.write(f"{product_label} Package repair refused: {reason}\n")
@@ -1047,6 +1092,20 @@ class PrivateDataOperatorProfile(
         )
 
 
+_CODING_ARCH_PRIVATE_DATA_RECORDS = PrivateDataOperatorProfile(
+    label="Coding private-data command",
+    maximum_bytes=16 * 1024,
+    installation_label="Coding Arch",
+    restore_plan_type=CodingArchPrivateDataRestorePlanV1,
+    expiry_plan_type=CodingArchPrivateDataBackupExpiryPlanV1,
+    decode_expiry_confirmation=CodingArchPrivateDataBackupExpiryConfirmationV1.from_dict,
+    deletion_policy_revision="coding-arch-private-data-cli:1",
+    expiry_policy_revision="coding-arch-backup-expiry-cli:1",
+    deletion_confirmation_prefix="arch-private-data:",
+)
+
+
+
 def run_package_operator_command(
     workspace: str,
     execute: Callable[[Path], dict[str, object] | int],
@@ -1091,26 +1150,6 @@ def preflight_product_package_wheels(
         stderr.write(f"Error: {error}\n")
         return 1
     return None
-
-
-def require_fenced_or_fresh_package_workspace(
-    workspace: Path,
-    *,
-    services: object | None,
-    resolve_layout: Callable[[Path], _FencedCliLayoutT],
-    is_fenced: Callable[[_FencedCliLayoutT], bool],
-    require_fresh: Callable[..., None],
-) -> None:
-    """Keep Wheel preflight read-only until the Product admits its storage."""
-    from loushang.harness.config.agent import SettingsManager
-
-    layout = resolve_layout(workspace)
-    if not is_fenced(layout):
-        settings = getattr(services, "settings_manager", None)
-        require_fresh(
-            layout, workspace=workspace,
-            settings_manager=settings if isinstance(settings, SettingsManager) else None,
-        )
 
 
 def accepts_fenced_package_cli_scope(action: str, scope: str, stderr: TextIO) -> bool:
@@ -1405,7 +1444,7 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
     product_id: str
     product_bootstrap: FreshProductBootstrap[_FencedCliLayoutT, Any, Any]
     open_management: Callable[[_FencedCliLayoutT], FencedProductManagementApplication]
-    removal_authority: Callable[[str], PluginDesiredCommandAuthorityV1]
+    management: WorkspacePluginManagementCli[_FencedCliLayoutT]
     operation_prefix: str
     runtime_prefix: str
     removal_namespace: str
@@ -1414,18 +1453,32 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
     repair_program: str
     gc_program: str
 
+    def resolve_layout(self, workspace: Path) -> _FencedCliLayoutT:
+        return self.management.resolve_layout(workspace)
+
+    def require_workspace(self, workspace: Path, *, services: object | None) -> None:
+        """Keep Wheel preflight read-only until the Product admits its storage."""
+        from loushang.harness.config.agent import SettingsManager
+
+        layout = self.resolve_layout(workspace)
+        if not self.management.fenced_product_exists(layout):
+            settings = getattr(services, "settings_manager", None)
+            self.product_bootstrap.cutover.inputs.require_unopened(
+                layout, workspace=workspace,
+                settings_manager=settings if isinstance(settings, SettingsManager) else None,
+            )
+
     def run_selected(
         self,
         layout: _FencedCliLayoutT,
         args: AgentCliArgs,
         *,
-        is_fenced: Callable[[_FencedCliLayoutT], bool],
         workspace: Path,
         stdout: TextIO,
         stderr: TextIO,
     ) -> int | None:
         """Dispatch a selected fenced mutation before Session startup."""
-        if not is_fenced(layout):
+        if not self.management.fenced_product_exists(layout):
             return None
         changes: tuple[tuple[Literal["install", "update"], tuple[str, ...]], ...] = (
             ("install", args.install_packages),
@@ -1473,7 +1526,7 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
         return run_fenced_package_removals(
             plugin_ids,
             application=self.open_management(layout),
-            authority=self.removal_authority(layout.scope_id),
+            authority=self.management.make_profile(layout).desired_authority(),
             max_attempts=self.removal_max_attempts,
             operation_id_for_revision=partial(self.removal_operation_id, layout.scope_id),
             output=self.output(workspace, stdout, stderr),

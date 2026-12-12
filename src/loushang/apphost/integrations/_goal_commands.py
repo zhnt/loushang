@@ -285,25 +285,24 @@ _HostedGoalSessionT = TypeVar("_HostedGoalSessionT", bound="AgentProductSession"
 class _HostedGoalAttachment(Generic[AttachedOwnerT, _HostedGoalSessionT]):
     """Own a Goal attachment from construction through same-owner close retry."""
 
-    if TYPE_CHECKING:
-        @staticmethod
-        def _goal_type() -> type[AttachedOwnerT]: ...
-
-        @staticmethod
-        def _goal_construction_error() -> type[RuntimeError]: ...
-
     def __init__(
         self,
-        *,
-        commands: HostedGoalCommands[AttachedOwnerT],
         session: _HostedGoalSessionT,
         identity: SessionIdentityV1,
         workspace: Path,
+        *,
         closing: Callable[[], bool],
         execution_idle: Callable[[], bool],
         title_pending: Callable[[], bool],
+        goal_type: Callable[[], type[AttachedOwnerT]],
+        construction_error: Callable[[], Callable[[AttachedOwnerT, BaseException], RuntimeError]],
+        command_task_name: str,
     ) -> None:
-        self._goal_commands = commands
+        self._goal_type = goal_type
+        self._goal_construction_error = construction_error
+        self._goal_commands: HostedGoalCommands[AttachedOwnerT] = HostedGoalCommands(
+            review_owner_type=goal_type, error=GoalError, task_name=command_task_name,
+        )
         self._session = session
         self.identity = identity
         self._workspace = workspace
@@ -344,7 +343,6 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT, _HostedGoalSessionT]):
         self, target: str, *, check_current: Callable[[], None] | None = None,
     ) -> _InteractiveGoalStatus:
         """Bind the current Session and record one user target."""
-        construction_error = self._goal_construction_error()
         goal_type = self._goal_type()
         task = GoalTask(target)
         if self._interactive_goal_lock.locked():
@@ -359,7 +357,7 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT, _HostedGoalSessionT]):
 
             owner = await attach_goal_owner(
                 lambda: goal_type.attach(session=self._session),
-                self._retain_interactive_goal_owner, construction_error,
+                self._retain_interactive_goal_owner,
             )
 
             def check_publication() -> None:
@@ -373,7 +371,7 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT, _HostedGoalSessionT]):
                 try:
                     await self._close_interactive_goal_locked()
                 except BaseException as cleanup:
-                    raise construction_error(owner, error) from cleanup
+                    raise self._goal_construction_error()(owner, error) from cleanup
                 raise
             self._interactive_goal_id = goal_id
             return self._interactive_goal_status(owner, goal_id)

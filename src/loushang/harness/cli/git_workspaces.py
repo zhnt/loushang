@@ -8,7 +8,12 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Literal, TextIO
 
-from loushang.harness.cli.parser import RaisingArgumentParser, add_text_json_output
+from loushang.harness.cli.parser import (
+    CliCommandUsageError,
+    RaisingArgumentParser,
+    add_text_json_output,
+    command_usage_parser,
+)
 from loushang.harness.workspace import (
     GitWorkspaceError,
     GitWorkspaceManager,
@@ -25,11 +30,14 @@ async def run_git_workspace_command(
     stdin: TextIO,
     stdout: TextIO,
     stderr: TextIO,
-    parser: RaisingArgumentParser,
+    program: str,
+    description: str,
+    usage_error: type[CliCommandUsageError],
     manager_factory: GitWorkspaceManagerFactory,
     cwd: str | Path | None = None,
 ) -> int:
     """Review or explicitly act on workspaces without constructing a Session."""
+    parser = command_usage_parser(program=program, description=description, usage_error=usage_error)
     _register_workspace_arguments(parser)
     namespace = parser.parse_subcommand(argv, stdout=stdout, stderr=stderr)
     if isinstance(namespace, int):

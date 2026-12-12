@@ -6,11 +6,6 @@ in a parallel Session index. Candidate tokens never supply filesystem paths.
 
 from __future__ import annotations
 
-import threading
-from collections.abc import Callable
-from dataclasses import dataclass, field
-from pathlib import Path
-
 from loushang.apphost import SessionCandidateMode as SessionCandidateMode
 from loushang.apphost import SessionCandidateRefV1 as SessionCandidateRefV1
 from loushang.apphost import SessionIdentityEnvelopeV1 as SessionIdentityEnvelopeV1
@@ -18,19 +13,21 @@ from loushang.apphost import (
     SessionIdentityProjectionV1 as SessionIdentityProjectionV1,
 )
 from loushang.apphost.integrations._canonical_transcript_catalog import (
-    _CanonicalHistoryCandidateBinding,
-    _CanonicalResumeSource,
     _CanonicalTranscriptCandidate,
-    _CanonicalTranscriptCandidateValidator,
-    _CanonicalWritableCandidateBinding,
     _HostedOwnedTranscript,
 )
 from loushang.apphost.integrations._coding_hosted_history import (
     _HOSTED_HISTORY,
+    CodingHostedCandidateBindingV1,
+    CodingHostedCandidateValidatorV1,
+    CodingHostedHistoryCandidateBindingV1,
+    CodingHostedResumeSourceV1,
     _CodingHostedHistoryCatalog,
 )
 from loushang.apphost.integrations._coding_hosted_identity import (
-    _HOSTED_IDENTITY,
+    _METADATA_KEY as _METADATA_KEY,
+)
+from loushang.apphost.integrations._coding_hosted_identity import (
     CODING_HOSTED_COMPATIBILITY_ID,
     CodingHostedCatalogError,
     CodingHostedScopeV1,
@@ -38,19 +35,7 @@ from loushang.apphost.integrations._coding_hosted_identity import (
     _session_path,
 )
 from loushang.apphost.integrations._coding_hosted_identity import (
-    _METADATA_KEY as _METADATA_KEY,
-)
-from loushang.apphost.integrations._coding_hosted_identity import (
-    _hosted_session_path as _hosted_session_path,
-)
-from loushang.apphost.integrations._coding_hosted_identity import (
     _scope_fingerprint as _scope_fingerprint,
-)
-from loushang.apphost.integrations._session_projection import (
-    CodingHostedHistoryBindingV1,
-)
-from loushang.apphost.integrations.session_control import (
-    CodingHostedSessionBindingV1,
 )
 from loushang.appserver.protocol import (
     SessionIdentityV1 as SessionIdentityV1,
@@ -68,21 +53,12 @@ from loushang.coding.session.manager import (
     SessionManager,
 )
 from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
-from loushang.harness.session._coding_resume_history import CodingResumeHistoryPreview
-from loushang.harness.session._coding_resume_model_outcome import (
-    CodingResumeModelOutcomeObservationV1,
-)
 from loushang.harness.transcript import (
     AgentTranscriptSessionFactory,
 )
-from loushang.harness.transcript._coding_resume_input_lookup import (
-    CodingResumeInputLookupQueryV1,
-)
 from loushang.harnesswork.integrations.goal_store import is_goal_journal_filename
 
-_MAX_CANDIDATES = 256
 _MAX_TRANSCRIPT_BYTES = _HOSTED_HISTORY.max_bytes
-_DISCOVERY_BYTES = 32 * 1024 * 1024
 
 _HOSTED_FACTORY = CODING_SESSION_TRANSCRIPT_FACTORY._for_layout(
     session_file_factory=_session_path,
@@ -101,75 +77,10 @@ class _OwnedHostedTranscript(_HostedOwnedTranscript, SessionManager):
     _hosted_catalog_error = CodingHostedCatalogError
 
 
-class CodingHostedCandidateBindingV1(
-    _CanonicalWritableCandidateBinding[_Record, SessionManager]
-):
-    """One already-open transcript; Product Session construction takes it once."""
-
-    _candidate_error = CodingHostedCatalogError
-
-
-@dataclass(slots=True)
-class CodingHostedResumeSourceV1(
-    _CanonicalResumeSource[_Record, "CodingHostedHistoryBindingV1", CodingResumeHistoryPreview],
-):
-    """Transferred read view plus the original catalog's Resume Writer owner."""
-
-    record: _Record
-    history_binding: CodingHostedHistoryBindingV1
-    manager_type: type[SessionManager]
-    writer_factory: AgentTranscriptSessionFactory[
-        ResolvedRuntimeProfile,
-        RuntimeProfileBinding,
-    ]
-    _require_accepting: Callable[[], None] = field(repr=False)
-    _closed: bool = False
-    _history_policy = _HOSTED_HISTORY
-
-
-class CodingHostedHistoryCandidateBindingV1(
-    _CanonicalHistoryCandidateBinding[
-        _Record, CodingHostedSessionBindingV1, SessionManager,
-        ResolvedRuntimeProfile, RuntimeProfileBinding,
-        "CodingHostedHistoryBindingV1", CodingResumeHistoryPreview, CodingHostedResumeSourceV1,
-    ]
-):
-    """Claimed display ownership, without transcript or runtime ownership."""
-
-    _history_policy = _HOSTED_HISTORY
-    _resume_source = staticmethod(CodingHostedResumeSourceV1)
-
-    def __init__(
-        self, record: _Record, binding: CodingHostedSessionBindingV1,
-        require_accepting: Callable[[], None],
-        *,
-        manager_type: type[SessionManager],
-        writer_factory: AgentTranscriptSessionFactory[
-            ResolvedRuntimeProfile,
-            RuntimeProfileBinding,
-        ],
-    ) -> None:
-        super().__init__(
-            record, binding, require_accepting,
-            manager_type=manager_type, writer_factory=writer_factory,
-        )
-
-    def take_binding(self) -> CodingHostedHistoryBindingV1:
-        return super().take_binding()
-
-    def take_resume_source(self) -> CodingHostedResumeSourceV1:
-        return super().take_resume_source()
-
-
 _CodingHostedCandidateBinding = (
-    CodingHostedCandidateBindingV1 | CodingHostedHistoryCandidateBindingV1
+    CodingHostedCandidateBindingV1[SessionManager]
+    | CodingHostedHistoryCandidateBindingV1[SessionManager]
 )
-
-
-class CodingHostedCandidateValidatorV1(_CanonicalTranscriptCandidateValidator):
-    _binding_types = (CodingHostedCandidateBindingV1, CodingHostedHistoryCandidateBindingV1)
-    _compatibility_id = CODING_HOSTED_COMPATIBILITY_ID
-    _candidate_error = CodingHostedCatalogError
 
 
 class CodingHostedSessionCatalogV1(
@@ -180,9 +91,6 @@ class CodingHostedSessionCatalogV1(
 ):
     """Canonical create/resume owner over exact injected transcript directories."""
 
-    _hosted_identity = _HOSTED_IDENTITY
-    _hosted_record_type = _Record
-    _scope_type = CodingHostedScopeV1
     _legacy_transcript_factory = _HOSTED_FACTORY
     _legacy_transcript_type = _HostedTranscript
     _owned_transcript_type = _OwnedHostedTranscript
@@ -194,30 +102,12 @@ class CodingHostedSessionCatalogV1(
     )
 
     _candidate_name_excluded = staticmethod(is_goal_journal_filename)
-    _catalog_candidate_limit = _MAX_CANDIDATES
-    _catalog_discovery_budget = _DISCOVERY_BYTES
-
-    def __init__(self, scopes: tuple[CodingHostedScopeV1, ...], *, owned_transcripts: bool = False,
-                 store_state_root: Path | None = None, store_root_observed: threading.Event | None = None) -> None:
-        self._initialize_catalog(
-            scopes,
-            owned_transcripts=owned_transcripts, store_state_root=store_state_root,
-            store_root_observed=store_root_observed,
-        )
-
-    async def preview_resume_model_outcome(
-        self, reference: SessionCandidateRefV1, query: CodingResumeInputLookupQueryV1,
-        *, max_bytes: int, selected_leaf_id: str | None = None,
-    ) -> CodingResumeModelOutcomeObservationV1:
-        return await super().preview_resume_model_outcome(
-            reference, query, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
-        )
 
 
 class _NativeResumeCatalog(CodingHostedSessionCatalogV1):
     """One canonical owner for create, detached opens, and shutdown."""
 
-    open_candidate = CodingHostedSessionCatalogV1._open_existing_history
+    _open_candidates_as_history = True
 
 
 __all__ = [

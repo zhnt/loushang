@@ -6,21 +6,21 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding.package.product_worker_activation_state_journal import (
-    CodingProductWorkerActivationStateJournal,
-)
-from loushang.coding.package.product_worker_history_deletion_v2 import (
-    CodingWorkerV2DeletionLedger,
-)
-from loushang.coding.package.product_worker_history_read_v2 import (
-    read_coding_worker_v2_retained_history,
-)
 from loushang.harness.worker._segmented_history import (
     _head_name,
     _segment_name,
 )
 from loushang.harness.worker.activation_state_journal import (
     WorkerActivationStateJournalError,
+)
+from loushang.harness.worker.history._activation_store import (
+    CodingProductWorkerActivationStateJournal,
+)
+from loushang.harness.worker.history._deletion import (
+    CodingWorkerV2DeletionLedger,
+)
+from loushang.harness.worker.history._read_v2 import (
+    read_coding_worker_v2_retained_history,
 )
 from loushang.harness.worker.history._v2_names import (
     DELETION_LEDGER_NAME,

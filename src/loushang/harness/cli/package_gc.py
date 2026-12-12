@@ -6,7 +6,7 @@ import argparse
 import os
 import re
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from contextlib import closing
 from dataclasses import dataclass
 from hashlib import sha256
@@ -18,12 +18,10 @@ from loushang.harness.package_product.product_gc_executor import (
     PackageProductRootGcCommandV1,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner,
     WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.package_product.product_root_gc_runtime import (
     LocalWheelProductRootGcOwner,
-    PackageProductGcWorkerHistoryAuthorityPort,
     open_posix_local_wheel_product_root_gc,
     open_windows_local_wheel_product_root_gc,
 )
@@ -117,18 +115,11 @@ class PackageGcOperator:
         self,
         argv: Sequence[str] | None,
         *,
-        product_label: str,
         admit_windows_candidate: bool,
-        resolve_layout: Callable[[Path], _FreshLayoutT],
         product_bootstrap: FreshProductBootstrap[_FreshLayoutT, Any, Any],
-        posix_history: Callable[
-            [PosixLocalWheelProductSessionOwner], PackageProductGcWorkerHistoryAuthorityPort
-        ],
-        windows_history: Callable[
-            [WindowsLocalWheelProductSessionOwner], PackageProductGcWorkerHistoryAuthorityPort
-        ],
     ) -> int:
         """Run the standalone offline operator, including the native route check."""
+        product_label = product_bootstrap.label
         parser = argparse.ArgumentParser(prog="loushang-package-gc")
         parser.add_argument("--workspace", default=".", help=f"fenced {product_label} workspace")
         parser.add_argument("--windows-candidate", action="store_true", help=argparse.SUPPRESS)
@@ -147,12 +138,10 @@ class PackageGcOperator:
 
         def execute(workspace: Path) -> dict[str, object]:
             application = product_bootstrap.open_installed_application(
-                resolve_layout(workspace), workspace=workspace,
+                product_bootstrap.resolve_layout(workspace), workspace=workspace,
                 windows_candidate=args.windows_candidate, worker_candidates=args.worker_candidates,
             )
-            return self.execute_in_application(
-                application, args, posix_history=posix_history, windows_history=windows_history,
-            )
+            return self.execute_in_application(application, args)
 
         return run_package_operator_command(
             args.workspace,
@@ -194,28 +183,29 @@ class PackageGcOperator:
         self,
         application: FencedOrdinaryProductApplication,
         args: argparse.Namespace,
-        *,
-        posix_history: Callable[
-            [PosixLocalWheelProductSessionOwner], PackageProductGcWorkerHistoryAuthorityPort
-        ],
-        windows_history: Callable[
-            [WindowsLocalWheelProductSessionOwner], PackageProductGcWorkerHistoryAuthorityPort
-        ],
     ) -> dict[str, object]:
         """Bind native GC and Worker evidence to the application held by the command."""
         with closing(application):
             product = application.runtime_owner.product_owner
             if isinstance(product, WindowsLocalWheelProductSessionOwner):
+                from loushang.harness.package_product._coding_windows_worker_retirement import (
+                    CodingWindowsWorkerGcHistoryAuthority,
+                )
+
                 gc = open_windows_local_wheel_product_root_gc(
                     product,
                     repair_authority=self,
-                    worker_history_authority=windows_history(product),
+                    worker_history_authority=CodingWindowsWorkerGcHistoryAuthority(product),
                 )
             else:
+                from loushang.harness.package_product._linux_worker_history import (
+                    CodingPosixWorkerGcHistoryAuthority,
+                )
+
                 gc = open_posix_local_wheel_product_root_gc(
                     product,
                     repair_authority=self,
-                    worker_history_authority=posix_history(product),
+                    worker_history_authority=CodingPosixWorkerGcHistoryAuthority(product),
                 )
             return self.execute(gc, args)
 
@@ -416,3 +406,11 @@ def _sha256_id(value: str, *, name: str) -> str:
     if not isinstance(value, str) or re.fullmatch(r"[0-9a-f]{64}", value) is None:
         raise ValueError(f"Package GC {name} must be a lowercase SHA-256 id")
     return value
+
+
+CODING_PACKAGE_GC_OPERATOR = PackageGcOperator(
+    repair_actor="coding:package-gc-cli",
+    repair_policy="coding:package-gc-repair-v1",
+    operation_domain=b"loushang.coding-package-root-gc/v1",
+    operation_prefix="coding-package-gc",
+)

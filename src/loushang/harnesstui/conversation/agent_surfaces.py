@@ -39,6 +39,15 @@ from loushang.harnesstui.multiagent import build_agent_tree_surface_view
 from loushang.harnesstui.selection.binding import (
     SessionModelSelectorSurfaceProfile,
     bind_reasoning_selection,
+    select_session_model_preference,
+)
+from loushang.harnesstui.settings.schema import (
+    BooleanSettingBinding,
+    BooleanSettingCopy,
+)
+from loushang.harnesstui.settings.workflow import (
+    SettingsPageView,
+    SettingsStatusProvider,
 )
 from loushang.harnesstui.surface.view import ScreenSurfaceView
 from loushang.harnesstui.surface.workflow import (
@@ -267,8 +276,10 @@ class AgentScreenSurfaceWorkflow(ScreenSurfaceWorkflow):
         on_approval: AgentScreenApprovalHandler | None,
         approval_interaction_provider: Callable[[], SessionApprovalInteractionPort | None] | None,
         command_catalog: ScreenSurfaceCommandCatalog | None,
-        select_model: Callable[[object, str], Awaitable[str]],
-        build_settings_content: Callable[[], Awaitable[object]],
+        status_provider: SettingsStatusProvider,
+        settings_bindings: tuple[BooleanSettingBinding, ...],
+        settings_copy: BooleanSettingCopy,
+        on_model_changed: Callable[[], None] | None,
         input_policy: ConversationInputPolicy,
         model_selector_profile: SessionModelSelectorSurfaceProfile,
         local_surface_route: tuple[Callable[[str], bool], Callable[[str], ScreenSurfaceView]] | None,
@@ -277,13 +288,26 @@ class AgentScreenSurfaceWorkflow(ScreenSurfaceWorkflow):
         self.runtime = runtime
         self._usage_snapshot = bind_agent_screen_session_usage(app, self._current_session)
         build_reasoning, select_reasoning = bind_reasoning_selection(app, self._current_session)
+
+        async def build_settings_content() -> SettingsPageView:
+            current = self._current_session()
+            return await SettingsPageView.for_session(
+                session=current, status_provider=status_provider,
+                bindings=settings_bindings, copy=settings_copy,
+                usage_provider=self._usage_snapshot,
+                settings_manager=getattr(current, "settings_manager", None),
+                statusline_preview=app.statusline_preview_snapshot, on_model_changed=on_model_changed,
+            )
+
         ports = build_standard_agent_screen_surface_workflow_ports(
             session,
             runtime=runtime,
             continuity_reference=continuity_reference,
             session_provider=self._current_session,
             approval_interaction_provider=approval_interaction_provider,
-            select_model=lambda value: select_model(self._current_session(), value),
+            select_model=lambda value: select_session_model_preference(
+                self._current_session(), query=value, on_model_changed=on_model_changed,
+            ),
             set_model_label=lambda label: setattr(app.state, "model_label", label),
             set_session_label=lambda label: setattr(app.state, "session_label", label),
             set_permission_profile_label=lambda label: setattr(app.state, "permission_profile", label),

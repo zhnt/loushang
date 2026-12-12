@@ -9,9 +9,16 @@ from hashlib import sha256
 from secrets import token_hex
 
 import pytest
+from loushang.coding.managed_local import (
+    CodingManagedLocalCommandV1,
+    CodingManagedLocalLaunchV1,
+)
 
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.types import ToolCall, ToolResultMessage
+from loushang.apphost.integrations._coding_launch import (
+    CodingManagedApplicationLaunchV1,
+)
 from loushang.appserver.local import LocalAppClientConnectionV1
 from loushang.appserver.local_record import LocalConnectionDirectoryV1
 from loushang.appserver.managed_mux import ManagedMuxCreateV1
@@ -34,14 +41,7 @@ from loushang.appserver.protocol import (
 from loushang.appservice.execution_contract import ExecutionStatusV1
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
 from loushang.coding.hosted import workspace_catalog
-from loushang.coding.managed_bootstrap import (
-    CodingManagedApplicationLaunchV1,
-    create_coding_managed_attempt,
-)
-from loushang.coding.managed_local import (
-    CodingManagedLocalCommandV1,
-    CodingManagedLocalLaunchV1,
-)
+from loushang.coding.hosted.bootstrap import create_coding_managed_attempt
 from loushang.harness.transcript import lifecycle
 
 from .test_hosted_session import _model, _stream, synthetic_model_transport

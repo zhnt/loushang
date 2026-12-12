@@ -82,6 +82,31 @@ def test_help_does_not_resolve_namespace(tmp_path, monkeypatch, capsys):
     assert not list(tmp_path.iterdir())
 
 
+def test_provision_tunnel_retains_original_credential_on_duplicate(tmp_path, monkeypatch, capsys):
+    from loushang.apphost.managed import defaults
+    from loushang.appserver.app_tunnel_record import read_app_tunnel_record
+
+    platform = tmp_path / "platform"
+    platform.mkdir(mode=0o700)
+    monkeypatch.setenv("LOUSHANG_HOME", str(platform))
+    monkeypatch.setattr(defaults, "linux_machine_key", lambda **kwargs: "a" * 32)
+
+    assert lmux.main(["server", "provision-tunnel", "--port", "41234"]) == 0
+    path = Path(capsys.readouterr().out.strip())
+    original = path.read_bytes()
+    record = read_app_tunnel_record(platform)
+    assert record is not None
+    assert (record.product_id, record.application_id, record.port) == (
+        "coding", "coding.default", 41234,
+    )
+
+    with pytest.raises(SystemExit) as duplicate:
+        lmux.main(["server", "provision-tunnel", "--port", "41235"])
+    assert duplicate.value.code == 2
+    assert "app tunnel directory already exists" in capsys.readouterr().err
+    assert path.read_bytes() == original
+
+
 @pytest.mark.parametrize("args", [[], ["new", "-s", "dev"], ["attach"], ["attach", "-t", "dev"]])
 def test_interactive_commands_reject_non_tty_before_default_lookup(tmp_path, monkeypatch, args):
     from loushang.apphost.managed import defaults
@@ -291,7 +316,10 @@ def test_close_status_accepts_non_tty_without_confirmation(monkeypatch):
     from loushang.coding.cli import lmux_command
 
     calls = []
-    monkeypatch.setattr(lmux_command, "execute", lambda args, **k: calls.append(args.action) or 0)
+    monkeypatch.setattr(
+        lmux_command.ManagedMuxCommand, "run_command",
+        lambda args, **streams: calls.append(args.action) or 0,
+    )
     assert lmux.main(["close-status", "--server", "a" * 64, "--operation", "b" * 32]) == 0
     assert calls == ["close-status"]
 
@@ -460,18 +488,19 @@ def test_close_confirmation_race_rejects_original_preview(managed_cli, monkeypat
     from time import monotonic
 
     from loushang.appserver.remote_client import RemoteAppClientV1
+    from loushang.coding.hosted.managed import process
     from loushang.harnesstui.mux import terminal
 
-    module, commands = managed_cli
+    _, commands = managed_cli
     diagnostic = Path.cwd() / "close-failure-probe.jsonl"
-    factory = module.coding_managed_process_request
+    factory = process.coding_managed_process_request
 
     def probed(*args, **kwargs):
         request = factory(*args, **kwargs)
         return replace(request, argv=(request.argv[0], str(Path(__file__).with_name("_managed_close_probe.py")),
                                       *request.argv[3:], str(diagnostic)))
 
-    monkeypatch.setattr(module, "coding_managed_process_request", probed)
+    monkeypatch.setattr(process, "coding_managed_process_request", probed)
 
     async def screen(shell, **kwargs):
         await shell.start()

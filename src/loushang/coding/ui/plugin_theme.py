@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Literal
 
 from loushang.foundation.observability import get_log
-from loushang.harness.resources.types import ResourceBundle
 from loushang.harnesstui.conversation.plugin_theme import PluginThemeBinding
 from loushang.tui import loushang_welcome_theme
-from loushang.tui.theme import ThemeResolver, ThemeStyle
+from loushang.tui.theme import ThemeResolver
 
 log = get_log(__name__).bind(component="CodingPluginTheme")
 
@@ -42,22 +41,10 @@ _THEME_BINDING = PluginThemeBinding(
     error=CodingPluginThemeError,
     report_unavailable=_report_unavailable,
 )
+select_coding_plugin_theme = _THEME_BINDING.select
+apply_coding_plugin_theme_to_screen = _THEME_BINDING.apply_to_screen
+parse_coding_plugin_theme_document = _THEME_BINDING.parse
 prove_coding_plugin_theme = _THEME_BINDING.prove
-
-
-def select_coding_plugin_theme(
-    setting: str | None,
-    bundle: ResourceBundle | None,
-) -> CodingPluginThemeSelectionV1:
-    return _THEME_BINDING.select(setting, bundle)
-
-
-def apply_coding_plugin_theme_to_screen(app: Any, current: Any) -> None:
-    _THEME_BINDING.apply_to_screen(app, current)
-
-
-def parse_coding_plugin_theme_document(content: str | None) -> dict[str, ThemeStyle]:
-    return _THEME_BINDING.parse(content)
 
 
 __all__ = [

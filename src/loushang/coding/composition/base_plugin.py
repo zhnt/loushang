@@ -2,24 +2,22 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from collections.abc import Set as Set
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING
 
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.composition.base_owners import (
     CodingBaseCommandOwner,
     CodingBaseToolOwner,
 )
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.composition.sets import CodingCompositionSetPlan
 from loushang.coding.resources.runtime import CodingPackageMaterializer
 from loushang.coding.resources.tool_pack import (
     _WINDOWS_BUILTIN_TOOL_PACK_ID,
     CODING_BUILTIN_TOOL_PACK,
-    coding_workspace_tool_profile,
+    CODING_WORKSPACE_TOOL_PROFILE,
 )
 from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionCompilation as ProductCompositionCompilation,
@@ -27,13 +25,12 @@ from loushang.harness.capabilities.consumer_requirements import (
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionKind,
 )
-from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentProbe
+from loushang.harness.environment import (
+    HostEnvironment,  # noqa: F401 (retained assembly field annotation)
+    LocalHostEnvironmentProbe,
+)
 from loushang.harness.plugin_management.assembly import (
     _ManagedPluginErrors,
-)
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-from loushang.harness.resources.plugins.selection import (
-    PluginSelectionPlanV2,
 )
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     CodingPluginLifecycle,
@@ -45,18 +42,11 @@ from loushang.harness.session.product_composition_assembly import (
     BoundBasePluginSession,
     PreparedBasePluginSession,
     ProductBasePluginPolicy,
-    ProductPluginCompositionAssembly,
     _PreparedBasePluginComposition,
 )
 from loushang.harness.session.product_composition_assembly import (
     ProductContributionOwnerBinding as ProductContributionOwnerBinding,
 )
-from loushang.harness.tools.workspace.factory import ToolsOptions
-
-if TYPE_CHECKING:
-    from loushang.harness.package_product.product_local_wheel_runtime import (
-        PackageProductSelectedPluginManifestV1,
-    )
 
 _PLUGIN_ID = "coding.base"
 _SOURCE_TRUST_CLASS = "host-equivalent-local"
@@ -71,7 +61,7 @@ _OWNER_SPECS: tuple[tuple[str, OwnerContributionKind, str], ...] = (
 )
 
 
-_BASE_PLUGIN = ProductBasePluginPolicy(
+_BASE_PLUGIN: ProductBasePluginPolicy = ProductBasePluginPolicy(
     product_id=CODING_PRODUCT_ID,
     product_label="Coding",
     plugin_id=_PLUGIN_ID,
@@ -97,10 +87,7 @@ _BASE_PLUGIN = ProductBasePluginPolicy(
     selected_store_revision_namespace="coding-base-plc9b-v1",
 )
 
-def _owner_bindings(
-    owner_ids: Set[str],
-) -> tuple[ProductContributionOwnerBinding, ...]:
-    return _BASE_PLUGIN.bind_owners(owner_ids)
+_owner_bindings: Callable[[Collection[str]], tuple[ProductContributionOwnerBinding, ...]] = _BASE_PLUGIN.bind_owners
 
 
 class _BaseContributions(BasePluginContributionSelection):
@@ -111,9 +98,7 @@ class _BaseContributions(BasePluginContributionSelection):
     _tool = ("tools.workspace", CODING_BUILTIN_TOOL_PACK.name)
     _windows_tool = ("tools.workspace", _WINDOWS_BUILTIN_TOOL_PACK_ID)
 
-    @staticmethod
-    def _builtin_tool_names(environment: HostEnvironment) -> tuple[str, ...]:
-        return coding_workspace_tool_profile(environment).builtin_tool_names
+    _tool_profile = CODING_WORKSPACE_TOOL_PROFILE
 
 
 class CodingBasePluginAssemblyError(RuntimeError):
@@ -130,9 +115,6 @@ class CodingBasePluginAssembly(_PreparedBasePluginComposition[CodingPluginManage
 
     management_lease: CodingPluginSessionLease | None = field(default=None, repr=False)
     _cleanup_label = "Coding base"
-
-    def evaluate_management_change(self) -> CodingPluginManagementChange | None:
-        return super(CodingBasePluginAssembly, self).evaluate_management_change()
 
 
 CodingBasePluginAssembly.__annotations__ = {
@@ -177,9 +159,9 @@ _BIND_BASE_REGISTRATIONS = partial(
 def coding_base_plugin_root() -> Path:
     """Return the exact checked-in source of the reserved ``coding.base`` id."""
 
-    return (Path(__file__).resolve().parent.parent / "_plugins" / "coding_base").resolve(
-        strict=True
-    )
+    from loushang.coding.package.builtin_wheel import _INSTALLED_WHEELS
+
+    return _INSTALLED_WHEELS.base_source_root()
 
 
 _MANAGED_ASSEMBLY_ERRORS = _ManagedPluginErrors(
@@ -226,93 +208,34 @@ _MANAGED_ASSEMBLY_ERRORS = _ManagedPluginErrors(
 )
 
 
-def prepare_managed_coding_base_plugin_assembly(
-    composition_set: CodingCompositionSetPlan,
-    *,
-    session_id: str,
-    package_materializer: CodingPackageMaterializer,
-    lifecycle: CodingPluginLifecycle,
-    host_environment: HostEnvironment | None = None,
-    include_tool_contribution: bool = True,
-    include_tool_claim_prompt: bool = True,
-    include_skill_contribution: bool = True,
-    include_command_contribution: bool = True,
-    state_cleanup: Callable[[], None] | None = None,
-    session_owner_id: str | None = None,
-    legacy_disabled: bool = False,
-) -> CodingBasePluginAssembly | None:
-    """Intersect the Product request with one durable management snapshot."""
-
-    return CodingBasePluginAssembly.prepare_managed_base(
-        policy=_BASE_PLUGIN, session_id=session_id, package_materializer=package_materializer,
-        lifecycle=lifecycle,
-        lifecycle_type=CodingPluginLifecycle, host_environment=host_environment,
-        selected=_BaseContributions(
-            include_tool_contribution, include_tool_claim_prompt,
-            include_skill_contribution, include_command_contribution,
-        ),
-        composition=composition_set,
-        state_cleanup=state_cleanup, session_owner_id=session_owner_id,
-        legacy_disabled=legacy_disabled, errors=_MANAGED_ASSEMBLY_ERRORS,
-    )
+prepare_managed_coding_base_plugin_assembly = partial(
+    CodingBasePluginAssembly.prepare_managed_base,
+    policy=_BASE_PLUGIN,
+    lifecycle_type=CodingPluginLifecycle,
+    contribution_type=_BaseContributions,
+    errors=_MANAGED_ASSEMBLY_ERRORS,
+)
 
 
 prepare_coding_base_plugin_session = CodingBasePluginSessionPreparation.prepare
 
 
-def build_coding_base_plugin_owners(
-    assembly: CodingBasePluginAssembly,
-    plugin_assembly: ProductPluginCompositionAssembly,
-    *,
-    clock: Callable[[], int],
-    tool_options: ToolsOptions = ToolsOptions(),
-) -> CodingBasePluginOwners:
-    """Build exact base owners from the sole compiled Product composition."""
-
-    if not isinstance(assembly, CodingBasePluginAssembly):
-        raise TypeError("Coding base owners require base assembly")
-    if not isinstance(plugin_assembly, ProductPluginCompositionAssembly):
-        raise TypeError("Coding base owners require Product Plugin assembly")
-    return _BIND_BASE_REGISTRATIONS(
-        assembly, published=plugin_assembly, clock=clock, tool_options=tool_options,
-    )
-
-
-def prepare_coding_base_product_plan(
-    selected: PackageProductSelectedPluginManifestV1,
-    composition_set: CodingCompositionSetPlan,
-    *,
-    installation_key: PluginInstallationKeyV1,
-    session_id: str,
-    host_environment: HostEnvironment,
-    include_tool_contribution: bool = True,
-    include_tool_claim_prompt: bool = True,
-    include_skill_contribution: bool = True,
-    include_command_contribution: bool = True,
-) -> tuple[PluginSelectionPlanV2, str | None, tuple[str, ...]]:
-    """Build an inert Coding plan from one Product-selected data-only root."""
-
-    return _BASE_PLUGIN.compile_store_plan(
-        selected,
-        composition=composition_set,
-        installation_key=installation_key, session_id=session_id, host_environment=host_environment,
-        contributions=_BaseContributions(
-            include_tool_contribution, include_tool_claim_prompt,
-            include_skill_contribution, include_command_contribution,
-        ),
-        untrusted=lambda: CodingBasePluginAssemblyError(
-            "Selected Coding base has no Product source trust decision",
-            code="coding_base_product_source_untrusted",
-        ),
-        mismatch=lambda: CodingBasePluginAssemblyError(
-            "Selected Coding base Product evidence is not admissible",
-            code="coding_base_product_selection_mismatch",
-        ),
-        incomplete=lambda: CodingBasePluginAssemblyError(
-            "Selected Coding base Product contributions are incomplete",
-            code="coding_base_product_selection_mismatch",
-        ),
-    )
+prepare_coding_base_product_plan: partial = partial(
+    _BASE_PLUGIN.compile_store_plan,
+    contribution_type=_BaseContributions,
+    untrusted=partial(
+        CodingBasePluginAssemblyError, "Selected Coding base has no Product source trust decision",
+        code="coding_base_product_source_untrusted",
+    ),
+    mismatch=partial(
+        CodingBasePluginAssemblyError, "Selected Coding base Product evidence is not admissible",
+        code="coding_base_product_selection_mismatch",
+    ),
+    incomplete=partial(
+        CodingBasePluginAssemblyError, "Selected Coding base Product contributions are incomplete",
+        code="coding_base_product_selection_mismatch",
+    ),
+)
 
 
 __all__ = [
@@ -321,7 +244,6 @@ __all__ = [
     "CodingBasePluginOwners",
     "CodingBasePluginSessionAssembly",
     "CodingBasePluginSessionPreparation",
-    "build_coding_base_plugin_owners",
     "coding_base_plugin_root",
     "prepare_coding_base_product_plan",
     "prepare_managed_coding_base_plugin_assembly",

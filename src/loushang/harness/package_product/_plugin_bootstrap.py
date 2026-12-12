@@ -175,7 +175,7 @@ _FreshLayoutCo = TypeVar("_FreshLayoutCo", bound=_FreshWorkspaceLayout, covarian
 
 class _FreshWorkspaceLayoutResolver(Protocol[_FreshLayoutCo]):
     def __call__(
-        self, workspace: Path, /, *, historical_origin: Path | None
+        self, workspace: Path, /, *, historical_origin: Path | None = None
     ) -> _FreshLayoutCo: ...
 
 
@@ -190,6 +190,12 @@ class _AcceptedBootstrapReview(Protocol):
 _ReceiptT = TypeVar("_ReceiptT", bound=_AcceptedBootstrapReview)
 
 
+class _OpenWorkspaceSettings(Protocol):
+    def __call__(
+        self, workspace: Path, /, *, global_settings_path: Path | None = None,
+    ) -> SettingsManager: ...
+
+
 @dataclass(frozen=True, slots=True)
 class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManagerT]):
     """Share the native fence and builtin installation across Product entry points."""
@@ -201,6 +207,8 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
     open_application: Callable[..., FencedOrdinaryProductApplication[_SessionManagerT]]
     source_catalogs: FencedProductSourceCatalogs
     read_installed_version: Callable[[], str]
+    resolve_layout: _FreshWorkspaceLayoutResolver[_FreshLayoutT]
+    open_settings: _OpenWorkspaceSettings
 
     def open_installed_application(
         self,
@@ -224,15 +232,13 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
         root: Path,
         workspace: Path,
         *,
-        layout_for: Callable[[Path], _FreshLayoutT],
-        open_settings: Callable[[Path, Path], SettingsManager],
         namespace_id: str | None = None,
         runtime_version: str | None = None,
         windows_candidate: bool = False,
     ) -> tuple[SettingsManager, Callable[[], None]]:
         """Bind an isolated workspace for the original Product cutover."""
-        layout = layout_for(workspace)
-        settings = open_settings(workspace, root / "global-settings.json")
+        layout = self.resolve_layout(workspace)
+        settings = self.open_settings(workspace, global_settings_path=root / "global-settings.json")
 
         def bootstrap() -> None:
             self.first_cutover(
@@ -251,14 +257,13 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
         owner: FencedOrdinaryProductApplication[_SessionManagerT] | None,
         *,
         historical_origin: Path | None,
-        resolve_layout: _FreshWorkspaceLayoutResolver[_FreshLayoutT],
         settings_manager: SettingsManager | None,
         windows_candidate: bool,
         worker_candidates: bool,
         require_current_admission: Callable[[], None] | None,
     ) -> FencedOrdinaryProductApplication[_SessionManagerT] | LegacyProductWorkspace:
         """Resolve one workspace layout and select its current Product owner."""
-        layout = resolve_layout(workspace, historical_origin=historical_origin)
+        layout = self.resolve_layout(workspace, historical_origin=historical_origin)
         if owner is not None:
             if self.source_catalogs.matches_selected_product(owner, scope_id=layout.scope_id):
                 return owner

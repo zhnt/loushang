@@ -15,6 +15,9 @@ from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionAuthority,
     ResourceContributionSpec,
 )
+from loushang.harness.package_product.product_runtime import (
+    PackageProductRuntimeBindingV1,
+)
 from loushang.harness.resources._catalog_package_source import (
     PackageResourceDiscoveryRequest,
 )
@@ -55,9 +58,6 @@ if TYPE_CHECKING:
     )
     from loushang.harness.package_product.product_local_wheel_runtime import (
         PackageProductSelectedPluginManifestV1,
-    )
-    from loushang.harness.package_product.product_runtime import (
-        PackageProductRuntimeBindingV1,
     )
     from loushang.harness.resources.plugins.selection import PluginSelectionPlanV2
 

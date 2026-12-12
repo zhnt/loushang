@@ -5,10 +5,6 @@ import sys
 from datetime import UTC, datetime
 
 import pytest
-from loushang.coding.resume.activation_attempt import (
-    CodingActivationAttemptV1,
-    CodingResumeRecoveryRequired,
-)
 
 from loushang.ai.types import UserMessage
 from loushang.coding.composition import bootstrap
@@ -18,16 +14,20 @@ from loushang.coding.package.product_runtime import (
 )
 from loushang.coding.resume.activation_plan import build_session_activation_plan
 from loushang.coding.resume.continuation import CodingResumeContinuationCleanupFailure
-from loushang.coding.resume.permission_confirmation import (
-    CodingResumePermissionConfirmation,
-    coding_resume_permission_request,
-)
 from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval import DenyApprovalResolver, InteractiveApprovalResolver
 from loushang.harness.session.lifecycle import PreparedSessionOperationStateError
+from loushang.harness.transcript._coding_resume_attempt import (
+    CodingActivationAttemptV1,
+    CodingResumeRecoveryRequired,
+)
 from loushang.harness.transcript.jsonl_file import load_agent_transcript_file
+from tests.coding.resume_permission_support import (
+    CodingResumePermissionConfirmation,
+    coding_resume_permission_request,
+)
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux owned Resume Writer")
 
@@ -264,9 +264,14 @@ def test_formal_epoch_rechecks_original_approval_before_epoch_state_recovery(tmp
             snapshots.append((existed, before, state.exists(), snapshot()))
 
     monkeypatch.setattr(PluginManagementService, "recover", observe_recovery)
+    bootstrap = replace(
+        product._FRESH_BOOTSTRAP,
+        open_application=replace(opening, open_state=revoke_before_state).open_application,
+    )
     monkeypatch.setattr(
-        product, "open_coding_fenced_product_application_owner",
-        replace(opening, open_state=revoke_before_state).open_application,
+        CodingFencedProductApplicationSelection,
+        "_open_product_workspace",
+        staticmethod(bootstrap.select_session_workspace),
     )
     try:
         with pytest.raises(PermissionError, match="Root approval subject"):
@@ -322,7 +327,7 @@ def test_root_owns_native_resume_preparation_and_delivery(tmp_path, monkeypatch,
 
     async def scenario():
         if mode == "legacy":
-            from loushang.coding.plugin_manager.lifecycle import (
+            from loushang.harness.package_product._coding_package_layout import (
                 resolve_coding_plugin_lifecycle_state_layout,
             )
 

@@ -19,25 +19,21 @@ from pathlib import Path
 
 import pytest
 
-import loushang.coding.package.legacy_local_wheel as module
+import loushang.harness.package_product._coding_wheel_sources as module
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
-from loushang.coding.composition.provenance import startup_composition_record
+from loushang.coding.composition.product_capability_plugins import _SELECTED_REVISIONS
+from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.package import builtin_wheel as wheel
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-)
-from loushang.coding.package.product_revisions import (
-    open_coding_product_builtin_resolution,
-)
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     open_coding_fenced_product_application_owner,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import ControlConfig, SettingsManager
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,
 )
@@ -46,6 +42,9 @@ from loushang.harness.resources.packages.product_legacy_source_wheel import (
 )
 from loushang.harness.resources.plugins.manifest import PluginManifestParser
 from loushang.harness.resources.plugins.revisions import PluginRevisionStore
+from loushang.harness.session.composition_evidence import (
+    CODING_COMPOSITION_STARTUP_EVIDENCE,
+)
 from tests.coding.test_package_legacy_local_wheel import _evidence, _source
 
 pytestmark = pytest.mark.skipif(
@@ -354,7 +353,9 @@ def test_fenced_product_reopens_retained_provider_wheels(tmp_path, monkeypatch, 
                     plugin_id, max_files=64, max_total_bytes=1024 * 1024
                 )
                 assert selected.verified_manifest().name == plugin_id
-            with closing(open_coding_product_builtin_resolution(active)) as resolution:
+            with closing(_SELECTED_REVISIONS.open_composition(
+                active, ("coding.arch.default", "coding.lsp.default"), include_base=True,
+            )) as resolution:
                 assert {
                     package.manifest.name: package.revision_handle.content_digest
                     for package in resolution.packages
@@ -381,7 +382,7 @@ def test_fenced_product_reopens_retained_provider_wheels(tmp_path, monkeypatch, 
             )
             try:
                 await session.prepare_model_call_runtime()
-                startup = startup_composition_record(manager.get_entries())
+                startup = CODING_COMPOSITION_STARTUP_EVIDENCE.read_current_receipt(manager.get_entries(), resolve=resolve_coding_composition_set)
                 assert startup is not None
                 assert {item["pluginId"] for item in startup["selectedRevisions"]} == set(IDS)
             finally:

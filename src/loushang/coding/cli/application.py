@@ -3,21 +3,18 @@
 from __future__ import annotations
 
 import os
-import platform
-import sys
 from collections.abc import Callable, Mapping
 from dataclasses import replace as replace
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, TextIO, cast
+from typing import Any, TextIO
 
-from loushang.ai.model.registry import get_default_model_registry
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.adapters.harnesswork import (
-    _CODING_WORK_RUNTIME,
+    create_coding_work_runtime,
     run_coding_work_channel,
 )
 from loushang.coding.cli.apphost import (
-    extract_apphost_argv,
     run_coding_apphost_command,
 )
 from loushang.coding.cli.args import (
@@ -27,28 +24,25 @@ from loushang.coding.cli.args import (
     plugin_management_option_requested,
     removed_legacy_resource_option,
 )
-from loushang.coding.cli.composition_choice import resolve_cli_composition_choice
-from loushang.coding.cli.lsp import extract_lsp_argv, run_coding_lsp_command
-from loushang.coding.cli.multiagent import run_coding_multiagent_command
-from loushang.coding.cli.prompt import run_prompt_command, run_prompt_plan_command
 from loushang.coding.cli.startup_route import (
     _cli_launch_plan,
     early_screen_project_root,
 )
-from loushang.coding.cli.workspace import (
-    extract_workspace_argv,
-    run_coding_workspace_command,
-)
 from loushang.coding.composition.bootstrap import (
     BootstrapServices,
     create_agent_session_runtime,
-    create_services,
-)
-from loushang.coding.composition.bootstrap import (
-    create_agent_invocation_session_runtime as _create_agent_invocation_session_runtime,
+    create_agent_session_runtime_with_product_policy,
+    resolve_cli_composition_choice,
 )
 from loushang.coding.composition.bootstrap import (
     create_agent_session_services_with_catalog_policy as _create_agent_session_services,
+)
+from loushang.coding.composition.bootstrap import (
+    create_coding_workspace_services as build_default_services,
+)
+from loushang.coding.composition.capabilities import (
+    CODING_LSP_CAPABILITY,
+    coding_capability_mount_mode,
 )
 from loushang.coding.composition.continuity import (
     bind_coding_configured_continuity,
@@ -59,47 +53,46 @@ from loushang.coding.composition.invocation_profile import (
 from loushang.coding.composition.invocation_profile import (
     resolve_coding_agent_invocation_product_profile,
 )
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.composition.sets import resolve_coding_composition_set
-from loushang.coding.control.settings_store import open_coding_workspace_settings
 from loushang.coding.diagnostics.profile import (
     coding_diagnostic_source,
     coding_runtime_identity,
     format_coding_runtime_identity_text,
 )
 from loushang.coding.domain import (
-    CodingDomainApp,
-    CodingDomainRequest,
+    CODING_METHOD_DOMAIN_PROFILE,
 )
-from loushang.coding.package.product_cli import (
-    CODING_FENCED_CLI_ROUTES,
-)
-from loushang.coding.package.product_runtime import (
-    _FRESH_INPUTS,
-)
+from loushang.coding.interaction.model_selection import ensure_usable_session_model
+from loushang.coding.lsp.discovery import bind_coding_lsp_discovery
+from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
 from loushang.coding.package.worker_tool_identity import (
     CODING_WORKER_QUERY_TOOL_NAME,
-)
-from loushang.coding.plugin_manager.binding import (
-    CODING_WORKSPACE_PLUGIN_MANAGEMENT,
-    build_coding_plugin_management_cli_binding,
-    build_coding_plugin_management_cli_read_binding,
 )
 from loushang.coding.plugin_manager.explanation import (
     CodingPluginOperationExplanationError,
 )
-from loushang.coding.plugin_manager.local_discovery import discover_coding_local_plugins
 from loushang.coding.plugin_manager.preview import (
     CodingCurrentPreviewError,
 )
 from loushang.coding.plugin_manager.read_sdk import (
     CodingPluginManagementReadSdkError,
+    _open_plugin_rpc_scope,
     open_coding_plugin_management_read_client,
 )
+from loushang.coding.resources.catalog import (
+    CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY,
+    CodingResourceCatalogAdmissionError,
+    prepare_coding_catalog_projection,
+)
+from loushang.coding.resources.runtime import CodingResourceLoader
+from loushang.coding.runtime import AgentSessionRuntime
+from loushang.coding.session.multiagent import (
+    coding_agent_type_system_prompt,
+    coding_read_only_agent_types,
+)
 from loushang.coding.ui.mode import run_coding_tui
-from loushang.coding.workflow import run_prompt_steps_workflow
+from loushang.coding.workspace.worktree import create_coding_git_workspace_manager
 from loushang.harness.approval import (
-    ApprovalResolver,
     InteractiveApprovalResolver,
 )
 from loushang.harness.approval import (
@@ -107,15 +100,8 @@ from loushang.harness.approval import (
 )
 from loushang.harness.cli import (
     AgentCliApplicationBinding,
-    AgentCliApplicationState,
     AgentCliHostRunners,
-    AgentCliStatePreparationPorts,
-    CliPhaseResult,
-    CliSessionContext,
-    PreparedAgentCliHostInput,
     distribution_version,
-    extract_machine_resource_argv,
-    extract_multiagent_argv,
     format_agent_cli_help,
     run_machine_resource_command,
 )
@@ -125,55 +111,35 @@ from loushang.harness.cli import (
 from loushang.harness.cli import (
     format_cli_error as _format_cli_error,
 )
-from loushang.harness.cli.agent_args import (
-    build_agent_cli_tool_registry,
-    configure_agent_cli_worker_query,
+from loushang.harness.cli._coding_plugin_management import (
+    CODING_WORKSPACE_PLUGIN_MANAGEMENT,
+    bind_coding_fenced_package_cli_routes,
 )
 from loushang.harness.cli.agent_args import (
-    copy_agent_cli_tool_registry as copy_agent_cli_tool_registry,
-)
-from loushang.harness.cli.agent_args import (
-    prepare_agent_cli_runtime_options as prepare_agent_cli_runtime_options,
+    build_agent_cli_tool_registry as build_builtin_tool_registry,
 )
 from loushang.harness.cli.agent_host import (
-    bind_agent_cli_operation_host,
-    prepare_agent_cli_session_input,
+    bind_agent_cli_root_commands,
+    run_agent_cli_entry,
 )
 from loushang.harness.cli.application import (
-    AgentCliEntryLaunch,
     bind_cli_argument_preflight,
     build_agent_cli_runtime,
-    cli_options_match_defaults,
     run_agent_cli_continuity_bootstrap,
-    run_agent_cli_entry,
-    run_plugin_current_preview,
     run_standalone_plugin_management,
 )
-from loushang.harness.cli.host_operations import run_agent_cli_pre_runtime_operations
-from loushang.harness.cli.package_lifecycle import (
-    require_fenced_or_fresh_package_workspace,
-)
-from loushang.harness.cli.parser import (
-    RootCommandRoute,
-    package_mutation_option_requested,
-)
-from loushang.harness.cli.session_resolution import (
-    configure_agent_cli_session_discovery as configure_agent_cli_session_discovery,
-)
-from loushang.harness.host.product_host import ProductHostLifecycle
+from loushang.harness.cli.git_workspaces import run_git_workspace_command
+from loushang.harness.cli.language_server import run_language_server_report
+from loushang.harness.cli.multiagent import run_multiagent_command
+from loushang.harness.cli.parser import CliCommandUsageError
 from loushang.harness.host.rpc import run_rpc_host
-from loushang.harness.package_product._coding_package_layout import (
-    coding_fenced_product_exists,
-    resolve_coding_plugin_lifecycle_state_layout,
-)
-from loushang.harness.policy_engine import PolicyEngine
+from loushang.harness.host.rpc.runtime import run_product_rpc_host
+from loushang.harness.plugin_management.current_preview import discover_local_plugins
+from loushang.harness.scenario.cli import run_workflow_cli
 from loushang.harness.session._coding_continuity_lifetime import (
     shutdown_coding_continuity,
 )
 from loushang.harness.tools import AGENT_DELEGATE_TOOL_NAME
-from loushang.harness.tools.workspace import (
-    WorkspaceToolRuntimeSettings,
-)
 from loushang.harness.tools.workspace import (
     workspace_tool_runtime_settings as workspace_tool_runtime_settings,
 )
@@ -183,60 +149,30 @@ from loushang.harnesstui.conversation.agent_binding import (
     run_agent_mode,
     run_agent_plain_mode,
     run_agent_plain_plan_mode,
+    run_agent_plain_prompt,
+    run_agent_plain_prompt_plan,
 )
-from loushang.harnesswork import create_work_event_log
-from loushang.harnesswork.cli import run_cli_work_log_inspection
-from loushang.harnesswork.integrations.session import (
-    SessionWorkHostPort,
-    build_cli_session_work,
-    project_prepared_session_work_turns,
+from loushang.harnesswork.cli import (
+    bind_cli_work_host,
+    prepare_method_work_cli_input,
+    run_cli_work_log_inspection,
 )
-from loushang.method import (
-    MethodCompiler,
-    MethodContext,
-    MethodLoader,
-    resolve_method_policy,
+from loushang.harnesswork.integrations.session import SessionWorkPromptCommands
+from loushang.method import MethodDomainRuntime
+from loushang.plugin._coding_data_wheel_validation import validate_coding_data_wheel
+
+_METHOD_DOMAIN = MethodDomainRuntime(profile=CODING_METHOD_DOMAIN_PROFILE)
+_run_prompt_steps_workflow = partial(
+    run_workflow_cli,
+    prepare_agent_session=ensure_usable_session_model,
+    command_prefix=("/bin/sh", "-c"),
 )
 
 
-def build_default_services(project_root: Path) -> BootstrapServices:
-    settings_manager = open_coding_workspace_settings(project_root)
-    return create_services(
-        ai_model_registry=get_default_model_registry(),
-        settings_manager=settings_manager,
-    )
-
-
-async def _run_coding_rpc_host(
-    *,
-    runtime: object,
-    stdin: TextIO,
-    stdout: TextIO,
-    stderr: TextIO,
-    render_tool_events: bool = False,
-) -> int:
-    from loushang.coding.plugin_manager.rpc_scope import CodingPluginRpcSessionScope
-    from loushang.harness.host.rpc.runtime import run_product_rpc_host
-
-    return await run_product_rpc_host(
-        runtime=runtime, stdin=stdin, stdout=stdout, stderr=stderr,
-        render_tool_events=render_tool_events,
-        scope=CodingPluginRpcSessionScope(),
-        enable_package_repair=os.name == "posix",
-    )
-
-
-def build_builtin_tool_registry(
-    *,
-    diagnostics_service: object | None = None,
-    settings_manager: object | None = None,
-    approval_resolver: ApprovalResolver | None = None,
-    runtime_settings: WorkspaceToolRuntimeSettings | None = None,
-) -> WorkspaceToolRegistry:
-    return build_agent_cli_tool_registry(
-        settings_manager, approval_resolver=approval_resolver, runtime_settings=runtime_settings,
-        policy_factory=PolicyEngine,
-    )
+_run_coding_rpc_host = partial(
+    run_product_rpc_host, open_scope=_open_plugin_rpc_scope,
+    package_repair_enabled=lambda: os.name == "posix",
+)
 
 
 def _load_cli_delegate_registrar() -> Callable[..., WorkspaceToolRegistry]:
@@ -245,16 +181,6 @@ def _load_cli_delegate_registrar() -> Callable[..., WorkspaceToolRegistry]:
     )
 
     return register_coding_agent_delegate_tool
-
-
-if TYPE_CHECKING:
-    from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
-
-
-def _load_cli_resume_runtime() -> type[AgentSessionRuntime]:
-    from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
-
-    return AgentSessionRuntime
 
 
 def default_runtime_builder(
@@ -267,39 +193,76 @@ def default_runtime_builder(
     approval_resolver: InteractiveApprovalResolver | None = None,
     tool_policy_evaluator: object | None = None,
 ):
-    def configure_worker(
-        plugin_id: str, options: dict[str, object], delegated: bool,
-    ) -> None:
-        configure_agent_cli_worker_query(
-            args, options, plugin_id=plugin_id,
-            delegated=delegated, composition_set="coding-standard",
-            tool_name=CODING_WORKER_QUERY_TOOL_NAME, platform=sys.platform,
-            architecture=platform.machine,
-            invalid_selection=(
-                "Worker query requires a persisted Linux or Windows x86-64 Coding "
-                "standard print or text Session with Tools enabled"
-            ),
-        )
-
     return build_agent_cli_runtime(
         args=args, cwd=cwd, session_dir=session_dir, services=services,
         tool_registry=tool_registry, approval_resolver=approval_resolver,
         tool_policy_evaluator=tool_policy_evaluator,
         delegate_name=AGENT_DELEGATE_TOOL_NAME, load_delegate=_load_cli_delegate_registrar,
         resolve_invocation=resolve_coding_agent_invocation_product_profile,
-        invocation_service_options=lambda profile: {
-            "resource_catalog_source_policy": profile.resource_catalog_source_policy,
-        },
         create_services=_create_agent_session_services,
-        build_runtime=create_agent_session_runtime,
-        build_delegated_runtime=_create_agent_invocation_session_runtime,
+        build_runtime=create_agent_session_runtime_with_product_policy,
         select_composition=resolve_cli_composition_choice,
-        configure_worker=configure_worker,
-        load_resume_runtime=_load_cli_resume_runtime,
-        resolve_resume_composition=resolve_coding_composition_set,
+        worker_composition="coding-standard",
+        worker_tool_name=CODING_WORKER_QUERY_TOOL_NAME,
+        worker_invalid_selection=(
+            "Worker query requires a persisted Linux or Windows x86-64 Coding "
+            "standard print or text Session with Tools enabled"
+        ),
+        resume_runtime_type=AgentSessionRuntime,
+        resolve_composition=resolve_coding_composition_set,
         missing_resume_composition="Coding Resume composition is unavailable",
         enable_multiagent=True,
     )
+
+
+def _build_renderer(stdout: TextIO, stderr: TextIO) -> object:
+    from loushang.coding.presentation.tui.plain import PlainCodingUiRenderer
+
+    return PlainCodingUiRenderer(stdout=stdout, stderr=stderr)
+
+
+_PROMPT_COMMANDS = SessionWorkPromptCommands(
+    build_renderer=_build_renderer,
+    prepare_session=ensure_usable_session_model,
+    open_work=create_coding_work_runtime,
+    plain_prompt=run_agent_plain_prompt,
+    plain_prompt_plan=run_agent_plain_prompt_plan,
+)
+run_prompt_command = _PROMPT_COMMANDS.run_prompt_command
+run_prompt_plan_command = _PROMPT_COMMANDS.run_prompt_plan_command
+
+
+run_coding_multiagent_command = partial(
+    run_multiagent_command,
+    runtime_builder=create_agent_session_runtime,
+    read_agent_types=coding_read_only_agent_types,
+    role_prompt=coding_agent_type_system_prompt,
+    product_label="Coding",
+)
+
+
+run_coding_workspace_command = partial(
+    run_git_workspace_command,
+    usage_error=CliCommandUsageError,
+    manager_factory=create_coding_git_workspace_manager,
+    program="loushang workspace",
+    description="Review and explicitly hand off retained Coding workspaces.",
+)
+
+
+run_coding_lsp_command = partial(
+    run_language_server_report,
+    usage_error=CliCommandUsageError,
+    read_mount_mode=coding_capability_mount_mode,
+    bind_discovery=bind_coding_lsp_discovery,
+    program="loushang lsp",
+    description="Inspect Coding LSP configuration without starting a server.",
+    capability=CODING_LSP_CAPABILITY,
+    missing_message=(
+        "Doctor: no language server is available; install a Product "
+        "default or configure .loushang/lsp.json.\n"
+    ),
+)
 
 
 async def run_cli(
@@ -313,7 +276,7 @@ async def run_cli(
     runtime_builder=default_runtime_builder,
     mode_runner=run_agent_mode,
     prompt_runner=run_prompt_command,
-    workflow_runner=run_prompt_steps_workflow,
+    workflow_runner=_run_prompt_steps_workflow,
     print_runner=run_agent_plain_mode,
     rpc_runner=run_rpc_host,
     channel_runner=run_coding_work_channel,
@@ -326,112 +289,96 @@ async def run_cli(
     apphost_runner=run_coding_apphost_command,
     _prepared_screen_runner: Any = None,
 ) -> int:
-    def root_commands() -> tuple[RootCommandRoute, ...]:
-        command_options: dict[str, object] = {"cwd": cwd}
-        service_options = {**command_options, "services": services, "build_services": build_default_services}
-        return (
-            (extract_apphost_argv, apphost_runner, False, command_options),
-            (extract_machine_resource_argv, machine_resource_runner, False, command_options),
-            (extract_workspace_argv, workspace_runner, True, command_options),
-            (extract_lsp_argv, lsp_runner, True, service_options),
-            (
-                extract_multiagent_argv, multiagent_runner, True,
-                {**service_options, "build_tool_registry": build_builtin_tool_registry},
-            ),
-        )
+    root_commands = bind_agent_cli_root_commands(
+        apphost=apphost_runner, storage=machine_resource_runner,
+        workspace=workspace_runner, language_servers=lsp_runner, multiagent=multiagent_runner,
+        services=services, build_services=build_default_services,
+        build_tool_registry=build_builtin_tool_registry,
+    )
 
-    def build_launch(host_lifecycle: ProductHostLifecycle) -> AgentCliEntryLaunch[CliArgs]:
-        state_preparation_ports = _coding_state_preparation_ports(workflow_runner)
-        host_binding = bind_agent_cli_operation_host(
-            open_work_log=create_work_event_log,
-            build_work_runtime=partial(build_cli_session_work, open_work=_CODING_WORK_RUNTIME),
-            bind_plain_work_port=cast(Callable[[object], object], SessionWorkHostPort),
-            prepare_host_input=_prepare_coding_host_input,
-            source_resolver=coding_diagnostic_source,
-        )
-        host_runners = AgentCliHostRunners(
-            run_turns=host_lifecycle.run_turns,
-            mode=mode_runner,
-            prompt=prompt_runner,
-            workflow=workflow_runner,
-            plain=print_runner,
-            rpc=rpc_runner,
-            product_rpc=_run_coding_rpc_host,
-            channel=channel_runner,
-            tui=tui_runner,
-            prompt_plan=run_prompt_plan_command,
-            plain_plan=run_agent_plain_plan_mode,
-            default_mode=run_agent_mode,
-            default_prompt=run_prompt_command,
-            default_plain=run_agent_plain_mode,
-            default_rpc=run_rpc_host,
-        )
-        binding = AgentCliApplicationBinding.standard(
-            parse_args=_parse_application_args,
-            launch_plan=_cli_launch_plan,
-            state_ports=state_preparation_ports,
-            runtime_builder=runtime_builder,
-            format_help=_help_text,
-            package_version=lambda: distribution_version("loushang"),
-            runtime_identity=lambda project_root: coding_runtime_identity(cwd=project_root),
-            format_runtime_identity=format_coding_runtime_identity_text,
-            validated_operation=partial(run_cli_work_log_inspection, format_error=_format_cli_error),
-            source_resolver=coding_diagnostic_source,
-            discover_methods=lambda cwd: _coding_method_loader().discover_methods(cwd),
-            compile_method=lambda method: MethodCompiler().compile(
-                method, context=MethodContext(domain="coding")
-            ),
-            run_host=host_binding.bind(host_runners),
-            host_lifecycle=host_lifecycle,
-            services=services,
-            pre_session_bootstrap=partial(
-                run_agent_cli_continuity_bootstrap,
-                open_composition=bind_coding_configured_continuity,
-                shutdown_continuity=shutdown_coding_continuity,
-                run_picker=continuity_runner,
-                cleanup_label="Coding Continuity bootstrap cleanup",
-            ),
-        )
+    build_host = partial(
+        bind_cli_work_host,
+        open_work=create_coding_work_runtime,
+        prepare_host_input=_prepare_coding_host_input,
+        source_resolver=coding_diagnostic_source,
+    )
+    build_runners = partial(
+        AgentCliHostRunners,
+        mode=mode_runner,
+        prompt=prompt_runner,
+        workflow=workflow_runner,
+        plain=print_runner,
+        rpc=rpc_runner,
+        product_rpc=_run_coding_rpc_host,
+        channel=channel_runner,
+        tui=tui_runner,
+        prompt_plan=run_prompt_plan_command,
+        plain_plan=run_agent_plain_plan_mode,
+        default_mode=run_agent_mode,
+        default_prompt=run_prompt_command,
+        default_plain=run_agent_plain_mode,
+        default_rpc=run_rpc_host,
+    )
 
-        return host_binding.bind_entry_launch(
-            binding, host_runners, cwd=cwd,
-            prepared_screen_runner=_prepared_screen_runner,
-            screen_workspace=early_screen_project_root if tui_runner is run_coding_tui else None,
-            load_screen_runner=_load_screen_runner,
-        )
+    build_application: Callable[..., AgentCliApplicationBinding[CliArgs]] = partial(
+        AgentCliApplicationBinding[CliArgs].bind_fenced(
+            build_services=build_default_services, build_registry=build_builtin_tool_registry,
+            package_routes=_CODING_FENCED_CLI_ROUTES, workflow_runner=workflow_runner,
+            product_catalog_operation=lambda args: args.method_listing.requested,
+        ),
+        parse_args=_parse_application_args,
+        launch_plan=_cli_launch_plan,
+        runtime_builder=runtime_builder,
+        format_help=_help_text,
+        package_version=lambda: distribution_version("loushang"),
+        runtime_identity=lambda project_root: coding_runtime_identity(cwd=project_root),
+        format_runtime_identity=format_coding_runtime_identity_text,
+        validated_operation=partial(run_cli_work_log_inspection, format_error=_format_cli_error),
+        source_resolver=coding_diagnostic_source,
+        discover_methods=_METHOD_DOMAIN.discover_methods,
+        compile_method=_METHOD_DOMAIN.compile_method,
+        services=services,
+        pre_session_bootstrap=partial(
+            run_agent_cli_continuity_bootstrap,
+            open_composition=bind_coding_configured_continuity,
+            shutdown_continuity=shutdown_coding_continuity,
+            run_picker=continuity_runner,
+            cleanup_label="Coding Continuity bootstrap cleanup",
+        ),
+    )
 
     return await run_agent_cli_entry(
         argv, stdin=stdin, stdout=stdout, stderr=stderr, cwd=cwd,
         reject_usage=_reject_removed_legacy_resource_input, parse_args=_parse_application_args,
-        package_mutation_requested=package_mutation_option_requested,
-        require_package_workspace=partial(
-            require_fenced_or_fresh_package_workspace, services=services,
-            resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
-            is_fenced=coding_fenced_product_exists,
-            require_fresh=_FRESH_INPUTS.require_unopened,
-        ),
+        package_routes=_CODING_FENCED_CLI_ROUTES, services=services,
         management_requested=plugin_management_option_requested, management_help=help_text,
         run_management=partial(
             run_standalone_plugin_management,
             open_client=open_coding_plugin_management_read_client,
             workspace_unavailable="Coding management workspace is unavailable",
             client_error=CodingPluginManagementReadSdkError, product_id=CODING_PRODUCT_ID,
-            discover=discover_coding_local_plugins,
-            options_match=lambda parsed, fields: cli_options_match_defaults(
-                parsed, parse_args([]), "cwd", *fields,
+            discover=partial(
+                discover_local_plugins, product_id=CODING_PRODUCT_ID,
+                artifact_kinds=frozenset({"skill", "prompt"}),
+                validate_artifact=validate_coding_data_wheel,
+                create_catalog_loader=CodingResourceLoader,
+                native_catalog_source_policy=CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY,
+                prepare_catalog=prepare_coding_catalog_projection,
+                catalog_admission_error=CodingResourceCatalogAdmissionError,
             ),
-            explanation_error=CodingPluginOperationExplanationError,
+            parse_defaults=lambda: parse_args([]),
             repair=CODING_WORKSPACE_PLUGIN_MANAGEMENT.repair_desired,
-            preview=partial(
-                run_plugin_current_preview,
-                product_id=CODING_PRODUCT_ID,
-                choose_composition=resolve_cli_composition_choice,
-                describe_composition=lambda selected: resolve_coding_composition_set(selected).requested_preview(),
-                coded_errors=(CodingPluginManagementReadSdkError, CodingCurrentPreviewError),
-                settings_stale=lambda: CodingCurrentPreviewError(code="plugin_preview_settings_stale"),
-            ),
+            explanation_error=CodingPluginOperationExplanationError,
+            preview_error=CodingCurrentPreviewError,
+            choose_composition=resolve_cli_composition_choice,
+            describe_composition=lambda selected: resolve_coding_composition_set(selected).requested_preview(),
+            settings_stale=lambda: CodingCurrentPreviewError(code="plugin_preview_settings_stale"),
         ),
-        root_commands=root_commands, build_launch=build_launch,
+        root_commands=root_commands,
+        build_host=build_host, build_application=build_application, build_runners=build_runners,
+        prepared_screen_runner=_prepared_screen_runner,
+        screen_workspace=early_screen_project_root if tui_runner is run_coding_tui else None,
+        load_screen_runner=_load_screen_runner,
     )
 
 
@@ -453,75 +400,15 @@ _reject_removed_legacy_resource_input, _parse_application_args = bind_cli_argume
 )
 
 
-def _coding_state_preparation_ports(
-    workflow_runner: Any,
-) -> AgentCliStatePreparationPorts[CliArgs]:
-    return AgentCliStatePreparationPorts.standard(
-        build_services=build_default_services,
-        product_catalog_operation=lambda args: args.method_listing.requested,
-        pre_runtime_operation=partial(_run_coding_pre_runtime_operation, workflow_runner=workflow_runner),
-        build_registry=build_builtin_tool_registry,
-        build_plugin_management=build_coding_plugin_management_cli_binding,
-        build_plugin_management_read=build_coding_plugin_management_cli_read_binding,
-    )
+_CODING_FENCED_CLI_ROUTES = bind_coding_fenced_package_cli_routes(product_bootstrap=_FRESH_BOOTSTRAP)
 
 
-_run_coding_pre_runtime_operation = partial(
-    run_agent_cli_pre_runtime_operations,
-    open_plugin_management=build_coding_plugin_management_cli_read_binding,
-    resolve_package_layout=resolve_coding_plugin_lifecycle_state_layout,
-    package_fenced=coding_fenced_product_exists,
-    package_routes=CODING_FENCED_CLI_ROUTES,
+_prepare_coding_host_input = partial(
+    prepare_method_work_cli_input,
+    make_domain=lambda _: _METHOD_DOMAIN,
     format_error=_format_cli_error,
+    method_list_command="loushang method list",
 )
-
-
-def _prepare_coding_host_input(
-    context: CliSessionContext[
-        CliArgs,
-        AgentCliApplicationState[CliArgs],
-        object,
-        object,
-    ],
-) -> CliPhaseResult[PreparedAgentCliHostInput]:
-    args = context.args
-    bootstrap = context.bootstrap
-    domain_app = CodingDomainApp(
-        cwd=bootstrap.project_root,
-        method_loader=_coding_method_loader(),
-    )
-    return prepare_agent_cli_session_input(
-        context,
-        prepare_turns=lambda user_input: domain_app.prepare_turns(
-            CodingDomainRequest(
-                user_input=user_input,
-                cwd=bootstrap.project_root,
-                method_policy=resolve_method_policy(
-                    explicit_method=args.method,
-                    disabled=args.no_method,
-                    settings_manager=context.state.settings_manager,
-                ),
-            )
-        ),
-        project_plan_turns=lambda turns, images, follow_up_messages: (
-            project_prepared_session_work_turns(
-                turns, images=images, follow_up_messages=follow_up_messages,
-            )
-        ),
-        format_error=_format_cli_error,
-        format_preparation_error=_format_method_cli_error,
-    )
-
-
-def _format_method_cli_error(error: BaseException) -> str:
-    message = _format_cli_error(error)
-    if message.startswith("method not found:"):
-        return f"{message}\nRun 'loushang method list' to inspect available methods."
-    return message
-
-
-def _coding_method_loader() -> MethodLoader:
-    return MethodLoader()
 
 
 def _help_text(extension_flags: Mapping[str, object] | None = None) -> str:

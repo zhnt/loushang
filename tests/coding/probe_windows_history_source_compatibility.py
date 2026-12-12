@@ -12,7 +12,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.package import product_worker_windows_history_sources as sources
+from loushang.harness.package_product import (
+    _coding_windows_worker_history_sources as sources,
+)
 from loushang.harness.worker.history import _windows_sources as history_sources
 from tests.coding.probe_windows_recovery_value_compatibility import canonical, outcome
 

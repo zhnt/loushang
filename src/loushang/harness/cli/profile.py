@@ -111,6 +111,18 @@ class CliProfile:
             commands=tuple(extended_commands),
         )
 
+    def partition_root_options(
+        self, inactive_ids: frozenset[str],
+    ) -> tuple[CliProfile, tuple[CliArgumentSpec, ...]]:
+        """Return the active grammar and the same omitted options for parsing defaults."""
+        active = tuple(
+            argument for argument in self.root_arguments if argument.argument_id not in inactive_ids
+        )
+        inactive = tuple(
+            argument for argument in self.root_arguments if argument.argument_id in inactive_ids
+        )
+        return CliProfile(self.profile_id, active, self.commands), inactive
+
     def command(self, command_id_or_name: str) -> CliCommandSpec | None:
         for command in self.commands:
             if command.command_id == command_id_or_name or command_id_or_name in command.names:
@@ -242,6 +254,12 @@ PLUGIN_MANAGEMENT_ROOT_OPTIONS = (
 
 def plugin_management_arguments(argument_namespace: str) -> tuple[CliArgumentSpec, ...]:
     """Declare the explicit installed Plugin preview, inventory and repair options."""
+    from loushang.harness.plugin_management.current_preview import (
+        DEFAULT_LOCAL_DISCOVERY_LIMIT,
+        LOCAL_DISCOVERY_KINDS,
+        LOCAL_DISCOVERY_SOURCES,
+    )
+
     return (
         CliArgumentSpec(
             f"{argument_namespace}.preview_current_plugins",
@@ -282,7 +300,7 @@ def plugin_management_arguments(argument_namespace: str) -> tuple[CliArgumentSpe
             ("--discover-local-kind",),
             "discover_local_kind",
             owner="product",
-            choices=("all", "plugin", "skill", "prompt", "theme"),
+            choices=LOCAL_DISCOVERY_KINDS,
             default="all",
         ),
         CliArgumentSpec(
@@ -290,7 +308,7 @@ def plugin_management_arguments(argument_namespace: str) -> tuple[CliArgumentSpe
             ("--discover-local-source",),
             "discover_local_source",
             owner="product",
-            choices=("all", "project_local", "user_global", "local", "builtin"),
+            choices=LOCAL_DISCOVERY_SOURCES,
             default="all",
         ),
         CliArgumentSpec(
@@ -299,7 +317,7 @@ def plugin_management_arguments(argument_namespace: str) -> tuple[CliArgumentSpe
             "discover_local_limit",
             owner="product",
             type=int,
-            default=200,
+            default=DEFAULT_LOCAL_DISCOVERY_LIMIT,
         ),
         CliArgumentSpec(
             f"{argument_namespace}.explain_plugin_operation",

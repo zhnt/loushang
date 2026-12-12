@@ -4,14 +4,17 @@ import json
 from functools import partial
 
 import pytest
-from loushang.coding.package.product_worker_windows_launch_intent import (
+
+from loushang.coding.package.product_worker_session_composition import (
+    _WORKER_RECEIPTS,
+)
+from loushang.harness.package_product._coding_windows_worker_launch_intent import (
     CodingWindowsWorkerLaunchIntentError,
     CodingWindowsWorkerLaunchIntentV1,
 )
 
-from loushang.coding.package.product_worker_windows_payload import (
-    _WINDOWS_PREPARATION,
-)
+_WINDOWS_PREPARATION = _WORKER_RECEIPTS.windows_preparation
+
 
 
 def _intent() -> CodingWindowsWorkerLaunchIntentV1:
@@ -75,7 +78,7 @@ def test_launch_intent_refuses_non_product_owner() -> None:
 
 
 def test_provisioning_and_launch_share_the_bound_recovery_history() -> None:
-    from loushang.coding.package.product_worker_windows_provisioning import (
+    from loushang.harness.package_product._coding_windows_worker_retirement import (
         CodingWindowsProductWorkerProvisioningStateStore,
     )
 

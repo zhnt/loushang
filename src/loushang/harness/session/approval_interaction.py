@@ -159,12 +159,13 @@ class _ApprovalInteractionPresentation:
         return resolver.permissions_snapshot()
 
 
+@dataclass(slots=True)
 class _RootResumeApprovalPresentation(_ApprovalInteractionPresentation):
     """Present the Root's approvals while Resume has no executable Session."""
 
-    __slots__ = ()
     resolver: InteractiveApprovalResolver
     settings_manager: _ResumeApprovalSettings
+    _presenter_generation: int = 0
 
     def permission_profile_snapshot(self) -> PermissionProfileSnapshot:
         return self.settings_manager.get_permission_profile_snapshot()

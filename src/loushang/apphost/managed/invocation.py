@@ -7,11 +7,12 @@ No credentials, file descriptors, Product factories or environment are decoded.
 from __future__ import annotations
 
 import json
+import os
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from loushang.hosting.contracts import (
     ProcessLaunchRequest,
@@ -204,6 +205,61 @@ def managed_child_environment(invocation: ManagedChildInvocationV1) -> dict[str,
         "LOUSHANG_RUNTIME_DIR": invocation.runtime_root,
         "LOUSHANG_TMPDIR": str(paths.temporary),
     }
+
+
+def bind_managed_child_launch_request(
+    *, product_id: str, module: str, default_session_directory: str,
+) -> Callable[..., ProcessLaunchRequest | WindowsServiceLaunchRequestV1]:
+    def request(
+        invocation: ManagedChildInvocationV1, descriptor: int, *, executable: str,
+        environment: Mapping[str, str], session_root: Path | None = None,
+    ) -> ProcessLaunchRequest | WindowsServiceLaunchRequestV1:
+        return build_managed_child_launch_request(
+            invocation, descriptor, product_id=product_id, module=module,
+            executable=executable, environment=environment, session_root=session_root,
+            default_session_directory=default_session_directory,
+        )
+
+    return request
+
+
+class _InstalledChildLaunchRequest(Protocol):
+    def __call__(
+        self, invocation: ManagedChildInvocationV1, descriptor: int, /, *,
+        executable: str, environment: Mapping[str, str],
+    ) -> ProcessLaunchRequest | WindowsServiceLaunchRequestV1: ...
+
+
+def bind_installed_managed_launch_context(
+    read_request: Callable[[], _InstalledChildLaunchRequest],
+    *,
+    environment: Mapping[str, str] | None = None,
+) -> Callable[[ManagedChildInvocationV1, int], ProcessLaunchRequest | WindowsServiceLaunchRequestV1]:
+    """Bind the installed executable and the requesting process's environment."""
+    selected_environment = os.environ if environment is None else environment
+
+    def request(invocation: ManagedChildInvocationV1, descriptor: int):
+        return read_request()(
+            invocation, descriptor, executable=sys.executable, environment=selected_environment,
+        )
+
+    return request
+
+
+@dataclass(frozen=True, slots=True)
+class InstalledManagedLaunchProfile:
+    """Share the selected child and start admission across installed entrypoints."""
+
+    product_id: str
+    application_id: str
+    endpoint: str
+    read_request: Callable[[], _InstalledChildLaunchRequest]
+    check_start: Callable[[str], None]
+
+    def request_factory(
+        self, *, environment: Mapping[str, str] | None = None,
+    ) -> Callable[[ManagedChildInvocationV1, int], ProcessLaunchRequest | WindowsServiceLaunchRequestV1]:
+        return bind_installed_managed_launch_context(self.read_request, environment=environment)
 
 
 __all__ = ["ManagedChildInvocationV1", "build_managed_child_launch_request"]

@@ -116,7 +116,6 @@ if TYPE_CHECKING:
     from loushang.apphost.integrations.resource_access import HostedResourceAccess
     from loushang.apphost.integrations.session_control import SessionModelsV1
     from loushang.apphost.workspace_registry import HostWorkspaceRegistryPort
-    from loushang.foundation.reasoning import ThinkingLevel
     from loushang.harness.approval import InteractiveApprovalResolver
     from loushang.harness.capabilities.tools import ToolSelection
     from loushang.harness.config.agent import SettingsManager
@@ -1565,6 +1564,7 @@ class _CanonicalResumeHistoryCatalog(
 ):
     """Open detached history and transfer the original Writer through its Catalog."""
 
+    _open_candidates_as_history: ClassVar[bool] = False
     _history_policy: _HostedHistoryReadPolicy[HistoryT, BindingT]
     _history_header: Callable[[ConversationHeader], HeaderProjectionT]
     _candidate_type: Callable[[RecordT, RecordBindingT, type[RuntimeError], int], CandidateT]
@@ -1592,6 +1592,11 @@ class _CanonicalResumeHistoryCatalog(
 
     def _maximum_transcript_bytes(self) -> int:
         return self._history_policy.max_bytes
+
+    async def open_candidate(self, reference: SessionCandidateRefV1) -> CandidateT:
+        if self._open_candidates_as_history:
+            return await self._open_existing_history(reference)
+        return await super().open_candidate(reference)
 
     async def _open_existing_history(self, reference: SessionCandidateRefV1) -> CandidateT:
         return await self.open_history_candidate(
@@ -1710,26 +1715,41 @@ class _ManagedCanonicalTranscriptCatalogMethods(
 ):
     _shared_store_views = True
     _managed_continuity_domain: ClassVar[str]
+    _managed_scope_factory: ClassVar[_ManagedScopeFactory[CanonicalTranscriptScope]]
     _managed_legacy_fingerprint: Callable[[SessionScopeV1, Path, str], str]
+    _managed_store_observation_limit: ClassVar[int] = 8
 
     _root_initialization: bool
     _root_observed: threading.Event
 
-    def _prepare_managed_scopes(
-        self, *, session_root: Path, workspace: Path, initialize_session_root: bool,
-        store_state_root: Path | None, workspace_id: str | None, historical_origin: bool,
-        make_scope: _ManagedScopeFactory[_ManagedScopeT],
-    ) -> tuple[_ManagedScopeT, ...]:
+    def __init__(
+        self,
+        *,
+        session_root: Path,
+        workspace: Path,
+        initialize_session_root: bool = False,
+        store_state_root: Path | None = None,
+        workspace_id: str | None = None,
+        historical_origin: bool = False,
+    ) -> None:
+        """Bind both views and Writer admission to one observed physical store."""
         self._initialize_managed_store(
             store_state_root, initialize_session_root=initialize_session_root,
         )
-        return tuple(
-            make_scope(
+        scopes = tuple(
+            type(self)._managed_scope_factory(
                 scope, session_root, workspace,
                 workspace_id=workspace_id, historical_origin=historical_origin,
             )
             for scope in (SessionScopeV1.CWD, SessionScopeV1.USER_HOME)
         )
+        self._initialize_catalog(
+            scopes, owned_transcripts=True, store_state_root=store_state_root,
+            store_root_observed=self._root_observed,
+        )
+
+    def _maximum_store_observations(self) -> int:
+        return self._managed_store_observation_limit
 
     def _validate_scope_roots(self, scopes: tuple[CanonicalTranscriptScope, ...]) -> None:
         if len({scope.session_dir for scope in scopes}) != 1 or len({scope.cwd for scope in scopes}) != 1:
@@ -1964,9 +1984,7 @@ class _WorkspaceSessionCatalogPort(SessionIdentityCatalogPortV1, Protocol):
     ) -> HostedSessionDiscoverySnapshotV1: ...
     def _catalog_error_class(self) -> type[RuntimeError]: ...
     def _maximum_transcript_bytes(self) -> int: ...
-    async def open_history_candidate(
-        self, reference: SessionCandidateRefV1, *, max_bytes: int,
-    ) -> SessionCandidateLeaseV1: ...
+    async def _open_existing_history(self, reference: SessionCandidateRefV1) -> SessionCandidateLeaseV1: ...
     async def preview_history_snapshot(
         self, reference: SessionCandidateRefV1, *, max_bytes: int
     ) -> _ResumeWriterHistory: ...
@@ -1979,10 +1997,10 @@ class _WorkspaceSessionCatalogPort(SessionIdentityCatalogPortV1, Protocol):
 WorkspaceCatalogT = TypeVar("WorkspaceCatalogT", bound=_WorkspaceSessionCatalogPort)
 
 
-_WorkspaceRuntimeT = TypeVar("_WorkspaceRuntimeT")
+_WorkspaceRuntimeT = TypeVar("_WorkspaceRuntimeT", bound=HostedWorkspace)
 
 
-class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScopeT]):
+class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScopeT, _WorkspaceRuntimeT]):
     """Coordinate workspace registration and retained transcript catalogs.
 
     Products supply the concrete catalog and scope factories.
@@ -2001,10 +2019,16 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
     _workspace_scope_factory: Callable[..., _HostedScopeT]
     _native_catalog_factory: Callable[[tuple[_HostedScopeT, ...]], WorkspaceCatalogT]
     _managed_catalog_factory: Callable[..., WorkspaceCatalogT]
-    _preview_workspace_models: Callable[
-        [Path | None, Model | ModelSelection | None],
-        tuple[Model | None, list[Model], ThinkingLevel | None],
+    _open_workspace_services: Callable[[Path | None], BootstrapServices]
+    _make_runtime_workspace: staticmethod[
+        [
+            Path, Path, Path | None, Path | None, tuple[Path, ...], tuple[Path, ...],
+            Callable[[], tuple[Path, ...]], Callable[[], Path | None],
+        ],
+        _WorkspaceRuntimeT,
     ]
+    _runtime_workspace_error: ClassVar[type[Exception]]
+    _default_runtime_context_id: staticmethod[[], str]
 
     def __init__(
         self, registry: HostWorkspaceRegistryPort, session_root: Path, store_state_root: Path,
@@ -2091,20 +2115,7 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
             and os.path.lexists(TranscriptStoreAdmission(root, state_root=self._state).witness_root)
         )
 
-    def _capture_runtime_workspace(
-        self,
-        scope: CanonicalTranscriptScope,
-        *,
-        construct: Callable[
-            [
-                Path, Path, Path | None, Path | None, tuple[Path, ...], tuple[Path, ...],
-                Callable[[], tuple[Path, ...]], Callable[[], Path | None],
-            ],
-            _WorkspaceRuntimeT,
-        ],
-        default_context_id: Callable[[], str],
-        unavailable: type[Exception],
-    ) -> _WorkspaceRuntimeT:
+    def runtime_workspace(self, scope: _HostedScopeT) -> _WorkspaceRuntimeT:
         """Resolve the admitted scope and freeze the workspace paths before handoff."""
         workspace = next(
             (
@@ -2114,26 +2125,17 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
             None,
         )
         if workspace is None:
-            raise unavailable()
+            raise self._runtime_workspace_error()
         paths = capture_workspace_runtime_paths(self.registry, workspace)
         legacy_origin = None if workspace.default else next(iter(workspace.legacy_origins), None)
-        context_id = default_context_id() if workspace.default else workspace.id
+        context_id = self._default_runtime_context_id() if workspace.default else workspace.id
         anchor = self.registry.session_context(context_id)
         private_roots = tuple(
             path for path in (self._root, self._state, anchor.parent.parent) if path.is_dir()
         )
-        return construct(
+        return self._make_runtime_workspace(
             paths.project_cwd or anchor, anchor, legacy_origin, paths.project_cwd,
             paths.roots, private_roots, paths.current_roots, paths.current_default,
-        )
-
-    async def _open_workspace_candidate(
-        self, catalog: WorkspaceCatalogT, reference: SessionCandidateRefV1,
-    ) -> SessionCandidateLeaseV1:
-        if self._native_workspace_transcripts:
-            return await catalog.open_candidate(reference)
-        return await catalog.open_history_candidate(
-            reference, max_bytes=catalog._maximum_transcript_bytes(),
         )
 
     async def _inspect_workspace(
@@ -2308,6 +2310,9 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
         from loushang.apphost.integrations.session_control import (
             project_workspace_models,
         )
+        from loushang.harness.session.model_resolution import (
+            preview_workspace_models_from_services,
+        )
 
         if self._closed:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
@@ -2317,7 +2322,8 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
             if link is not None:
                 workspace = link.path
         active, choices, default_level = await settled_io(
-            self._preview_workspace_models, workspace, self._model,
+            preview_workspace_models_from_services, workspace, self._model,
+            open_services=self._open_workspace_services,
         )
         return project_workspace_models(active, choices, default_level, model_id=model_id)
 
@@ -2518,7 +2524,9 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
 
     async def open_candidate(self, reference):
         catalog = self._for_reference(reference)
-        return await self._open_workspace_candidate(catalog, reference)
+        if self._native_workspace_transcripts:
+            return await catalog.open_candidate(reference)
+        return await catalog._open_existing_history(reference)
 
     async def find_created_candidate(self, request):
         return await self._for_create(request).find_created_candidate(request)

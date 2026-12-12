@@ -12,9 +12,12 @@ from typing import Literal
 
 import pytest
 
-import loushang.coding.plugin_manager.lifecycle as plugin_lifecycle_module
+import loushang.harness.package_product._coding_package_layout as _coding_package_layout
+import loushang.harness.session.plugin_lifecycle._coding_lifecycle as _coding_lifecycle
+import loushang.harness.session.plugin_lifecycle._coding_owner_generations as _coding_owner_generations
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.model import (
+    AnthropicMessagesConfig,
     Capabilities,
     Endpoint,
     Model,
@@ -242,10 +245,10 @@ def test_new_session_completes_plugin_recovery_without_a_preliminary_pass(
     )
     events: list[str] = []
     original_reconcile = (
-        plugin_lifecycle_module.CodingPluginLifecycle.reconcile_retirements
+        _coding_lifecycle.CodingPluginLifecycle.reconcile_retirements
     )
     original_complete = (
-        plugin_lifecycle_module.CodingPluginLifecycle.complete_startup_recovery
+        _coding_lifecycle.CodingPluginLifecycle.complete_startup_recovery
     )
 
     def track_reconcile(self) -> None:
@@ -257,12 +260,12 @@ def test_new_session_completes_plugin_recovery_without_a_preliminary_pass(
         original_complete(self)
 
     monkeypatch.setattr(
-        plugin_lifecycle_module.CodingPluginLifecycle,
+        _coding_lifecycle.CodingPluginLifecycle,
         "reconcile_retirements",
         track_reconcile,
     )
     monkeypatch.setattr(
-        plugin_lifecycle_module.CodingPluginLifecycle,
+        _coding_lifecycle.CodingPluginLifecycle,
         "complete_startup_recovery",
         track_complete,
     )
@@ -287,7 +290,7 @@ def test_explicit_worker_route_requires_materialized_transcript_before_product_s
         create_agent_session,
         create_agent_session_runtime,
     )
-    from loushang.coding.package.product_worker_ordinary_bootstrap import (
+    from loushang.coding.package.product_worker_ordinary_error import (
         CodingWorkerOrdinaryBootstrapError,
     )
     from loushang.coding.session.manager import SessionManager
@@ -1113,7 +1116,7 @@ def test_disabled_lsp_session_does_not_resolve_the_default_plugin(
     capability_mode: Literal["disabled", "always"],
     no_tools: Literal["all"] | None,
 ) -> None:
-    from loushang.coding.composition import managed_plugin_preparation
+    from loushang.coding.composition import capability_plugins
     from loushang.coding.composition.bootstrap import (
         create_agent_session,
         create_services,
@@ -1125,7 +1128,7 @@ def test_disabled_lsp_session_does_not_resolve_the_default_plugin(
         raise AssertionError("disabled LSP must not resolve or import its Plugin")
 
     monkeypatch.setattr(
-        managed_plugin_preparation,
+        capability_plugins,
         "_MANAGED_CAPABILITY_COMPILER",
         reject_plugin_resolution,
     )
@@ -1161,7 +1164,7 @@ def test_lsp_preparation_failure_closes_the_prepared_base_revision(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import loushang.coding.composition.bootstrap as coding_bootstrap
-    from loushang.coding.composition import managed_plugin_preparation
+    from loushang.coding.composition import capability_plugins
     from loushang.coding.composition.bootstrap import (
         create_agent_session,
         create_services,
@@ -1188,7 +1191,7 @@ def test_lsp_preparation_failure_closes_the_prepared_base_revision(
         capture_base,
     )
     monkeypatch.setattr(
-        managed_plugin_preparation,
+        capability_plugins,
         "_MANAGED_CAPABILITY_COMPILER",
         reject_lsp,
     )
@@ -1214,7 +1217,7 @@ def test_lsp_preparation_failure_closes_the_prepared_base_revision(
     assert len(prepared) == 1
     assert prepared[0].package.revision_handle.closed is True
     lifecycle = prepared[0].management_lease.lifecycle
-    startup_lease_path = plugin_lifecycle_module._MEMBERSHIP_POLICY.startup_path(
+    startup_lease_path = _coding_owner_generations._MEMBERSHIP_POLICY.startup_path(
         lifecycle.layout,
         startup_id=lifecycle.startup_id,
     )
@@ -1248,7 +1251,7 @@ def test_base_assembly_failure_releases_ephemeral_startup_lease_and_root(
     def reject_base_assembly(*_args, **kwargs):
         lifecycle = kwargs["lifecycle"]
         captured_lifecycles.append(lifecycle)
-        startup_lease_path = plugin_lifecycle_module._MEMBERSHIP_POLICY.startup_path(
+        startup_lease_path = _coding_owner_generations._MEMBERSHIP_POLICY.startup_path(
             lifecycle.layout,
             startup_id=lifecycle.startup_id,
         )
@@ -1283,7 +1286,7 @@ def test_base_assembly_failure_releases_ephemeral_startup_lease_and_root(
         )
 
     [lifecycle] = captured_lifecycles
-    startup_lease_path = plugin_lifecycle_module._MEMBERSHIP_POLICY.startup_path(
+    startup_lease_path = _coding_owner_generations._MEMBERSHIP_POLICY.startup_path(
         lifecycle.layout,
         startup_id=lifecycle.startup_id,
     )
@@ -1305,14 +1308,15 @@ def test_default_base_materializer_is_not_constructed_after_package_fence(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import loushang.coding.composition.bootstrap as coding_bootstrap
-    from loushang.coding.composition import managed_plugin_preparation
     from loushang.coding.composition.bootstrap import (
         create_agent_session,
         create_services,
     )
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
     from loushang.coding.session.manager import SessionManager
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_coding_package_epoch_layout,
+    )
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
         PackageEpochFenceJournal,
         PackageEpochFenceRequestV1,
@@ -1324,10 +1328,10 @@ def test_default_base_materializer_is_not_constructed_after_package_fence(
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "home"))
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    layout = plugin_lifecycle_module.resolve_coding_plugin_lifecycle_state_layout(
+    layout = _coding_package_layout.resolve_coding_plugin_lifecycle_state_layout(
         workspace
     )
-    lifecycle = plugin_lifecycle_module.build_coding_plugin_lifecycle(layout)
+    lifecycle = _coding_lifecycle.build_coding_plugin_lifecycle(layout)
     lifecycle.release_owned_process_startup_lease()
     epoch = resolve_coding_package_epoch_layout(layout)
     PackageEpochFenceJournal(epoch.control_root / "epoch.jsonl").publish(
@@ -1353,9 +1357,6 @@ def test_default_base_materializer_is_not_constructed_after_package_fence(
         return original_materializer(**kwargs)
 
     monkeypatch.setattr(coding_bootstrap, "PackageMaterializer", materializer_spy)
-    monkeypatch.setattr(
-        managed_plugin_preparation, "CodingPackageMaterializer", materializer_spy
-    )
     manager = asyncio.run(
         SessionManager.new(
             session_dir=tmp_path / "sessions",
@@ -1390,8 +1391,8 @@ def test_standalone_runtime_fenced_default_refuses_without_legacy_fallback(
         create_services,
     )
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-    from loushang.coding.plugin_manager.lifecycle import (
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_coding_package_epoch_layout,
         resolve_coding_plugin_lifecycle_state_layout,
     )
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
@@ -1447,11 +1448,11 @@ def test_direct_session_fenced_default_refuses_without_legacy_fallback(
 ) -> None:
     import loushang.coding.package.product_runtime as product_runtime
     from loushang.coding.composition.bootstrap import create_agent_session
-    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-    from loushang.coding.plugin_manager.lifecycle import (
+    from loushang.coding.session.manager import SessionManager
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_coding_package_epoch_layout,
         resolve_coding_plugin_lifecycle_state_layout,
     )
-    from loushang.coding.session.manager import SessionManager
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
         PackageEpochFenceError,
     )
@@ -2440,6 +2441,219 @@ def test_create_agent_session_runtime_can_build_services_per_session_cwd(
         assert first.settings_manager is not second.settings_manager
         assert first.resource_loader is not second.resource_loader
         assert second.cwd_bound_services_audit.ok is True
+
+    asyncio.run(scenario())
+
+
+@pytest.fixture
+def adaptive_reasoning_model() -> Model:
+    model = _model()
+    return replace(
+        model,
+        api="anthropic-messages",
+        adapter=AnthropicMessagesConfig(thinking_mode="adaptive"),
+        capabilities=replace(model.capabilities, reasoning_efforts=("low", "high")),
+    )
+
+
+def test_new_session_keeps_explicit_reasoning_level(
+    tmp_path: Path, adaptive_reasoning_model: Model,
+) -> None:
+    from loushang.coding.composition.bootstrap import create_agent_session_runtime
+    from loushang.harness.session.model_selection import (
+        effective_reasoning_label,
+        select_reasoning_level,
+    )
+
+    seen_efforts: list[str | None] = []
+
+    async def stream_fn(model, context, options=None):
+        reasoning = options.reasoning if options is not None else None
+        seen_efforts.append(reasoning.effort if reasoning is not None else None)
+        return _stream_with_final_message(_assistant_message("bootstrapped"))
+
+    async def scenario() -> None:
+        runtime = create_agent_session_runtime(
+            session_dir=tmp_path,
+            model=adaptive_reasoning_model,
+            stream_fn=stream_fn,
+            persist=False,
+        )
+        previous = await runtime.create_session(cwd=str(tmp_path))
+        await select_reasoning_level(previous, "high")
+        new = await runtime.new_session(cwd=str(tmp_path))
+
+        assert new.thinking_level == "high"
+        assert effective_reasoning_label(new) == "high"
+        assert previous.session_manager.build_session_context().thinking_level == "high"
+        assert new.session_manager.build_session_context().thinking_level == "high"
+        await new.prompt("hi")
+        assert seen_efforts == ["high"]
+        await runtime.dispose()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("reset", [False, True])
+def test_new_session_keeps_startup_reasoning_unless_reset(
+    tmp_path: Path, adaptive_reasoning_model: Model, reset: bool,
+) -> None:
+    from loushang.coding.composition.bootstrap import create_agent_session_runtime
+    from loushang.harness.session.model_selection import (
+        effective_reasoning_label,
+        select_reasoning_level,
+    )
+
+    async def scenario() -> None:
+        runtime = create_agent_session_runtime(
+            session_dir=tmp_path,
+            model=adaptive_reasoning_model,
+            thinking_level="high",
+            persist=False,
+        )
+        previous = await runtime.create_session(cwd=str(tmp_path))
+        assert previous.thinking_level == "high"
+        if reset:
+            await select_reasoning_level(previous, None)
+
+        new = await runtime.new_session(cwd=str(tmp_path))
+        reasoning = new.agent.get_effective_call_options().reasoning
+        assert new.thinking_level == (None if reset else "high")
+        assert effective_reasoning_label(new) == ("default" if reset else "high")
+        assert (reasoning.effort if reasoning is not None else None) == new.thinking_level
+        await runtime.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_new_session_keeps_restored_reasoning_level(
+    tmp_path: Path, adaptive_reasoning_model: Model,
+) -> None:
+    from loushang.agent import synthetic_model_transport
+    from loushang.coding.composition.bootstrap import create_agent_session_runtime
+
+    @synthetic_model_transport
+    async def stream_fn(model, context, options=None):
+        return _stream_with_final_message(_assistant_message("bootstrapped"))
+
+    async def scenario() -> None:
+        workspace = tmp_path / "workspace"
+        workspace.mkdir()
+        session_dir = workspace / "sessions"
+        original_runtime = create_agent_session_runtime(
+            session_dir=session_dir, model=adaptive_reasoning_model, stream_fn=stream_fn,
+        )
+        original = await original_runtime.create_session(cwd=str(workspace))
+        await original.set_thinking_level("high")
+        await original.prompt("hi")
+        path = original.session_manager.get_session_file()
+        assert path is not None and path.is_file()
+        await original_runtime.dispose()
+
+        runtime = create_agent_session_runtime(
+            session_dir=session_dir, model=adaptive_reasoning_model,
+        )
+        restored = await runtime.switch_session(path)
+        assert restored is not original
+        assert restored.thinking_level == "high"
+        new = await runtime.new_session(cwd=str(workspace))
+        reasoning = new.agent.get_effective_call_options().reasoning
+        assert reasoning is not None and reasoning.effort == "high"
+        await runtime.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_new_session_skips_unsupported_reasoning_level(
+    tmp_path: Path, adaptive_reasoning_model: Model,
+) -> None:
+    from loushang.coding.composition.bootstrap import create_agent_session_runtime
+
+    async def scenario() -> None:
+        limited = replace(
+            adaptive_reasoning_model,
+            id="low-only",
+            capabilities=replace(adaptive_reasoning_model.capabilities, reasoning_efforts=("low",)),
+        )
+        runtime = create_agent_session_runtime(
+            session_dir=tmp_path,
+            model=limited,
+            thinking_level="low",
+            persist=False,
+        )
+        previous = await runtime.create_session(cwd=str(tmp_path))
+        await previous.set_model(adaptive_reasoning_model)
+        await previous.set_thinking_level("high")
+        new = await runtime.new_session(cwd=str(tmp_path))
+        assert "high" not in new.get_available_thinking_levels()
+        assert new.thinking_level == "low"
+        await runtime.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_new_session_uses_startup_reasoning_after_automatic_reset_on_another_model(
+    tmp_path: Path, adaptive_reasoning_model: Model,
+) -> None:
+    from loushang.coding.composition.bootstrap import create_agent_session_runtime
+
+    async def scenario() -> None:
+        limited = replace(
+            adaptive_reasoning_model,
+            id="low-only",
+            capabilities=replace(adaptive_reasoning_model.capabilities, reasoning_efforts=("low",)),
+        )
+        runtime = create_agent_session_runtime(
+            session_dir=tmp_path,
+            model=adaptive_reasoning_model,
+            thinking_level="high",
+            persist=False,
+        )
+        previous = await runtime.create_session(cwd=str(tmp_path))
+        await previous.set_model(limited)
+        assert previous.thinking_level is None
+
+        new = await runtime.new_session(cwd=str(tmp_path))
+        assert new.model.id == adaptive_reasoning_model.id
+        assert new.thinking_level == "high"
+        await runtime.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_new_session_keeps_current_session_when_reasoning_write_fails(
+    tmp_path: Path, adaptive_reasoning_model: Model, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from loushang.coding.composition.bootstrap import create_agent_session_runtime
+
+    async def reject_write(manager, level):
+        raise OSError("reasoning write failed")
+
+    async def scenario() -> None:
+        workspace = tmp_path / "workspace"
+        workspace.mkdir()
+        runtime = create_agent_session_runtime(
+            session_dir=workspace / "sessions", model=adaptive_reasoning_model,
+        )
+        previous = await runtime.create_session(cwd=str(workspace))
+        await previous.set_thinking_level("high")
+        rebinds: list[object] = []
+        runtime.set_rebind_session(rebinds.append)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(
+                type(previous.session_manager), "append_thinking_level_change", reject_write,
+            )
+            with pytest.raises(OSError, match="reasoning write failed"):
+                await runtime.new_session(cwd=str(workspace))
+
+        assert runtime.get_current_session() is previous
+        assert previous.session_manager.build_session_context().thinking_level == "high"
+        assert rebinds == []
+        new = await runtime.new_session(cwd=str(workspace))
+        assert new.thinking_level == "high"
+        assert rebinds == [new]
+        await runtime.dispose()
 
     asyncio.run(scenario())
 

@@ -41,7 +41,7 @@ advance 核验候选并派发最多一个实施 Work。建议路线不等于执�
 | `_goal_planning.py` | 通过原下一工作与验收合同衔接规划、准入、计数、事实与只读轨迹；沿用 CalculatorPolicy 的原修复/验证准备 |
 | `_goal_planning_limits.py` | 标准 stream 注入点的有限逻辑调用委托，保留原 prepared-request 与取消传递 |
 | `_goal_planning_work.py` | 原 SessionTurnExecutor 外的阶段工具授权、恢复与 fence；原 Work 中的只读检查和规划报告 |
-| `_goal_planning_response.py` | 原提交记录、invocation、完整可重建 ModelInput、可信 prompt 与响应的关联核验 |
+| `_goal_planning_shared.py` 与 HarnessWork `PlanningResponseProof` | 同一规划策略校验原提交记录、invocation、ModelInput、可信 prompt 与响应的关联 |
 | `_goal_planning_history.py` | 原只读 Transcript repository 与 Blob codec 的薄适配，供关闭后复核相同来源 |
 | `goal.py` / 示例 27 | 新 profile 装配、冷读结果及 `--model-planning`；没有更改共享 GoalController、WorkRuntime 或默认 Session 行为 |
 

@@ -1,7 +1,5 @@
 """Language-extensible semantic code intelligence for the Coding product."""
 
-from importlib import import_module as _import_module
-
 from loushang.coding.lsp.discovery import (
     LspAdmissionRecord,
     LspCatalogSnapshot,
@@ -71,13 +69,8 @@ from loushang.harness.workspace.process._lsp_supervisor import (
     LspServerSupervisor,
 )
 
-# Keep the submodule attributes exposed by importing this facade.
-for _leaf in (
-    "binding", "catalog", "client", "model", "documents", "ports", "runtime",
-    "selector", "status", "supervisor",
-):
-    _import_module(f"{__name__}.{_leaf}")
-del _leaf
+_SESSION_COMMAND_NAME = "lsp"
+_SESSION_DISABLED_MESSAGE = "Coding LSP is disabled for this session."
 
 __all__ = [
     "AuthorizedProcessLauncher",

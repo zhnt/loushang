@@ -836,10 +836,10 @@ def test_plc9b_effect_inventory_freezes_owner_and_bypass_capabilities() -> None:
     documented = _documented_effect_counts()
     actual = _package_effect_scope_counts()
 
-    assert len(documented) == 146
-    assert sum(documented.values()) == 166
+    assert len(documented) == 140
+    assert sum(documented.values()) == 159
     assert actual == documented
-    assert "146 effect/capability rows\nwith 166 occurrences" in inventory
+    assert "140 effect/capability rows\nwith 159 occurrences" in inventory
     for required in (
         (
             PACKAGE_OPERATIONS,
@@ -2257,6 +2257,12 @@ def test_plc9b1_owner_kernel_stays_internal_dark_and_capability_free() -> None:
             _require_package_kernel_imports(path, {
                 "loushang.harness.resources.packages.plugin_lifecycle._record_schema": {
                     "compatibility_record",
+                },
+            })
+        elif path == Path("src/loushang/harness/capabilities/import_graph_provider.py"):
+            _require_package_kernel_imports(path, {
+                "loushang.harness.resources.packages.plugin_lifecycle.windows_snapshot_io": {
+                    "write_coding_arch_private_windows_snapshot",
                 },
             })
         elif path.is_relative_to(Path("src/loushang/coding")):

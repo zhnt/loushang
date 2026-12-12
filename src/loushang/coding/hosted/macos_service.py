@@ -21,5 +21,4 @@ def require_legacy_job_stopped(home: Path) -> None:
     _CUTOVER.require_stopped(home, job_factory=LaunchdUserJob, failure=ServiceControlError)
 
 
-def legacy_application_root(home: Path, managed_root: Path) -> Path | None:
-    return _CUTOVER.application_root(home, managed_root)
+legacy_application_root = _CUTOVER.application_root

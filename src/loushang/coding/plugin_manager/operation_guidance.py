@@ -6,21 +6,17 @@ import shlex
 from functools import partial
 
 from loushang.harness.plugin_management.operation_explanation import (
-    is_repair_operation_id,
+    render_desired_operation_repair,
     resolve_plugin_operation_repair_command,
 )
 
-
-def coding_desired_repair_command(actor_id: str, operation_id: str) -> str | None:
-    if not is_repair_operation_id(operation_id):
-        return None
-    if actor_id == "coding:cli":
-        return "loushang --repair-plugin-desired-operation " + shlex.quote(
-            operation_id
-        )
-    if actor_id == "coding:tui" and " " not in operation_id:
-        return "/plugins repair " + operation_id
-    return None
+coding_desired_repair_command = partial(
+    render_desired_operation_repair,
+    cli_actor="coding:cli",
+    tui_actor="coding:tui",
+    cli_command="loushang --repair-plugin-desired-operation",
+    tui_command="/plugins repair",
+)
 
 
 _coding_operation_repair_command = partial(
@@ -34,16 +30,4 @@ _coding_operation_repair_command = partial(
 )
 
 
-def project_coding_plugin_operation_guidance(
-    document: dict[str, object],
-) -> dict[str, object]:
-    """Keep A1/A2 repair routes bound to their originating actor and owner."""
-
-    repair = _coding_operation_repair_command(document)
-    return {**document, "repairCommand": repair}
-
-
-__all__ = [
-    "coding_desired_repair_command",
-    "project_coding_plugin_operation_guidance",
-]
+__all__ = ["coding_desired_repair_command"]

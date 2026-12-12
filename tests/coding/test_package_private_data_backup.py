@@ -9,53 +9,44 @@ from pathlib import Path
 import pytest
 
 import loushang.harness.plugin_management.private_data_backup as expiry_module
-from loushang.coding.package.installation_private_data import (
-    coding_arch_installation_private_data_root,
-    prepare_coding_product_arch_private_data_root,
-)
-from loushang.coding.package.management_binding import _ProductCliOwner
-from loushang.coding.package.pre_b_snapshot import (
+from loushang.coding.package.product_runtime import (
     _FRESH_BOOTSTRAP,
+    open_coding_fenced_product_application_owner,
+    open_coding_package_product_state,
 )
-from loushang.coding.package.private_data_backup import (
+from loushang.coding.session.manager import SessionManager
+from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_posix_private_archive import (
     CodingArchPrivateDataBackupOwner,
     CodingArchPrivateDataBackupReceiptV1,
     _private_io,
 )
-from loushang.coding.package.private_data_backup_expiry import (
+from loushang.harness.package_product._coding_posix_private_deletion import (
+    CodingArchPrivateDataDeletionOwner,
+)
+from loushang.harness.package_product._coding_posix_private_expiry import (
     CodingArchPrivateDataBackupExpiryOwner,
     CodingArchPrivateDataBackupExpiryPlanV1,
 )
-from loushang.coding.package.private_data_backup_expiry_journal import (
-    CodingArchPrivateDataBackupExpiryJournal,
-)
-from loushang.coding.package.private_data_backup_records import backup_id
-from loushang.coding.package.private_data_deletion_owner import (
-    CodingArchPrivateDataDeletionOwner,
-)
-from loushang.coding.package.private_data_deletion_preview import (
-    CodingArchPrivateDataTargetSnapshotV1,
-    _capture_target_snapshot,
-)
-from loushang.coding.package.private_data_restore import (
+from loushang.harness.package_product._coding_posix_private_restore import (
     CodingArchPrivateDataRestoreOwner,
     CodingArchPrivateDataRestorePlanV1,
 )
-from loushang.coding.package.private_data_restore_confirmation import (
-    CodingArchPrivateDataRestoreConfirmationJournal,
+from loushang.harness.package_product._coding_private_backup_records import backup_id
+from loushang.harness.package_product._coding_private_installation import (
+    coding_arch_installation_private_data_root,
+    prepare_coding_product_arch_private_data_root,
 )
-from loushang.coding.package.private_data_restore_journal import (
-    CodingArchPrivateDataRestoreJournal,
+from loushang.harness.package_product._coding_private_snapshot import (
+    CodingArchPrivateDataTargetSnapshotV1,
+    _capture_target_snapshot,
 )
-from loushang.coding.package.product_runtime import (
-    open_coding_fenced_product_application_owner,
-    open_coding_package_product_state,
+from loushang.harness.package_product._coding_product_state import (
+    CodingFencedProductManagementApplication as _ProductCliOwner,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
-from loushang.coding.session.manager import SessionManager
-from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,
 )
@@ -63,6 +54,11 @@ from loushang.harness.plugin_management import (
     PluginDesiredStateMutationV1,
     PluginManagementCommandV1,
     PluginManagementQueryV1,
+)
+from loushang.harness.plugin_management._arch_private_data_records import (
+    CodingArchPrivateDataBackupExpiryJournal,
+    CodingArchPrivateDataRestoreConfirmationJournal,
+    CodingArchPrivateDataRestoreJournal,
 )
 from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
 from loushang.harness.plugin_management.private_data_deletion import (

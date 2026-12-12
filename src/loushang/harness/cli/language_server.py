@@ -8,13 +8,13 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, TextIO, cast
 
-from loushang.harness.cli.parser import RaisingArgumentParser
+from loushang.harness.cli.parser import CliCommandUsageError, command_usage_parser
 
 if TYPE_CHECKING:
     from _typeshed import DataclassInstance
 
     from loushang.harness.workspace.process.language_server_discovery import (
-        _AdmissionRecord,
+        LspAdmissionRecord,
     )
 
 
@@ -24,7 +24,7 @@ class _CatalogSnapshot(Protocol):
     @property
     def admitted_count(self) -> int: ...
     @property
-    def records(self) -> tuple[_AdmissionRecord, ...]: ...
+    def records(self) -> tuple[LspAdmissionRecord, ...]: ...
 
 
 class _LanguageServerReportDiscovery(Protocol):
@@ -38,22 +38,26 @@ class _BindReportDiscovery(Protocol):
     ) -> _LanguageServerReportDiscovery: ...
 
 
-def run_language_server_report(
+async def run_language_server_report(
     argv: Sequence[str],
     *,
+    stdin: TextIO,
     stdout: TextIO,
     stderr: TextIO,
-    cwd: str | Path | None,
-    services: object | None,
+    cwd: str | Path | None = None,
+    services: object | None = None,
     build_services: Callable[[Path], object],
     read_mount_mode: Callable[[object | None, str], str],
     bind_discovery: _BindReportDiscovery,
-    parser: RaisingArgumentParser,
+    program: str,
+    description: str,
+    usage_error: type[CliCommandUsageError],
     capability: str,
     missing_message: str,
 ) -> int:
     """Inspect the selected catalog without starting a language server."""
 
+    parser = command_usage_parser(program=program, description=description, usage_error=usage_error)
     parser.add_help_option()
     parser.add_argument("--cwd")
     parser.add_report_subcommands(("status", "doctor"))

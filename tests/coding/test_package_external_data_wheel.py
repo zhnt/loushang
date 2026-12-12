@@ -14,6 +14,7 @@ from base64 import urlsafe_b64encode
 from collections.abc import AsyncIterator
 from contextlib import contextmanager, redirect_stdout, suppress
 from dataclasses import replace
+from functools import partial
 from hashlib import sha256
 from importlib.metadata import version
 from io import StringIO
@@ -22,6 +23,11 @@ from types import SimpleNamespace
 from typing import Literal, cast
 
 import pytest
+from loushang.coding.plugin_management_command_sdk import (
+    CodingPluginManagementCommandClientV1,
+    CodingPluginManagementCommandSdkError,
+    open_coding_plugin_management_command_client,
+)
 
 from loushang.ai.api_registry import get_default_api_registry
 from loushang.ai.json_codec import serialize_message
@@ -31,60 +37,33 @@ from loushang.ai.provider.protocol import ProviderRequest
 from loushang.coding.cli.application import run_cli
 from loushang.coding.cli.package_repair import main as package_repair_main
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
-from loushang.coding.package import product_repair as repair_sdk
-from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-from loushang.coding.package.external_data_wheel import (
-    CodingExternalDataWheelCatalog,
-    CodingExternalDataWheelError,
-)
-from loushang.coding.package.management_binding import _ProductCliOwner
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-)
+from loushang.coding.package import product_runtime as repair_sdk
 from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner,
 )
-from loushang.coding.package.product_repair import open_coding_package_repair_client
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     _SOURCE_CATALOGS,
     CodingFencedProductApplicationSelection,
     open_coding_fenced_product_application_owner,
-)
-from loushang.coding.plugin_manager.binding import (
-    build_coding_plugin_management_cli_binding,
-    build_coding_plugin_management_cli_read_binding,
-)
-from loushang.coding.plugin_manager.command_sdk import (
-    CodingPluginManagementCommandClientV1,
-    CodingPluginManagementCommandSdkError,
-    open_coding_plugin_management_command_client,
-)
-from loushang.coding.plugin_manager.explanation import (
-    bind_coding_plugin_operation_explanation_query,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    CodingPluginLifecycleStateLayout,
-    resolve_coding_plugin_lifecycle_state_layout,
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+    open_coding_package_repair_client,
 )
 from loushang.coding.plugin_manager.preview import (
     CodingCurrentPreviewError,
     CodingCurrentPreviewQuery,
-    bind_coding_current_preview_query,
 )
 from loushang.coding.plugin_manager.read_sdk import (
+    _open_plugin_rpc_scope,
     open_coding_plugin_management_read_client,
-)
-from loushang.coding.plugin_manager.rpc_scope import (
-    CodingPluginRpcSessionScope,
-    _open_desired_rpc_client,
-    _open_repair_rpc_client,
 )
 from loushang.coding.plugin_manager.support_status import main as plugin_status_cli_main
 from loushang.coding.session.manager import SessionManager
 from loushang.coding.ui import mode as coding_tui_mode
 from loushang.coding.ui.plugin_theme import select_coding_plugin_theme
 from loushang.harness.capabilities.consumer_requirements import ProductCompositionError
+from loushang.harness.cli._coding_plugin_management import (
+    CODING_WORKSPACE_PLUGIN_MANAGEMENT,
+)
 from loushang.harness.cli.plugin_listing import list_plugin_records
 from loushang.harness.cli.resource_toggles import (
     ResourceToggleRequest,
@@ -92,8 +71,23 @@ from loushang.harness.cli.resource_toggles import (
 )
 from loushang.harness.config.agent import ControlConfig, SettingsManager
 from loushang.harness.host.rpc import RpcHost
-from loushang.harness.host.rpc.commands.package_repair import PackageRepairRpcClientBinding
+from loushang.harness.host.rpc.commands.package_repair import (
+    PackageRepairRpcClientBinding,
+)
 from loushang.harness.journal import journal_file_lock
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+    resolve_coding_package_epoch_layout,
+    resolve_coding_plugin_lifecycle_state_layout,
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_product_state import (
+    CodingFencedProductManagementApplication as _ProductCliOwner,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingExternalDataWheelCatalog,
+    CodingExternalDataWheelError,
+)
 from loushang.harness.package_product.product_rebind_cleanup import (
     PackageProductRebindCleanupReadError,
 )
@@ -237,6 +231,9 @@ from loushang.plugin import (
 )
 from loushang.plugin.__main__ import main as plugin_cli_main
 from loushang.tui import LoushangWelcomePanel, RenderConstraints
+
+bind_plugin_management = partial(CODING_WORKSPACE_PLUGIN_MANAGEMENT.bind, read_only=False)
+bind_plugin_management_read = partial(CODING_WORKSPACE_PLUGIN_MANAGEMENT.bind, read_only=True)
 
 
 def _data_wheel(
@@ -969,12 +966,13 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
     if abandoned_phase == "cli_retryable":
         from loushang.coding.cli import package_repair
 
-        monkeypatch.setattr(package_repair, "version", lambda _name: "2.0.0")
+        monkeypatch.setattr(repair_sdk, "version", lambda _name: "2.0.0")
         pinned_source = Path(binding.source_identity)
         pinned_bytes = pinned_source.read_bytes()
         lifecycle_path = product.state_root / "lifecycle.jsonl"
         before_refusal = lifecycle_path.read_bytes()
-        open_owner = repair_sdk.open_coding_fenced_product_application_owner
+        repair_client_type = type(repair_sdk.open_coding_package_repair_client(workspace))
+        open_owner = repair_client_type._open_repair_application
 
         def open_then_change_source(*args, **kwargs):
             owner = open_owner(*args, **kwargs)
@@ -982,8 +980,8 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
             return owner
 
         monkeypatch.setattr(
-            repair_sdk,
-            "open_coding_fenced_product_application_owner",
+            repair_client_type,
+            "_open_repair_application",
             open_then_change_source,
         )
         try:
@@ -998,8 +996,8 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
             assert not (product.state_root / "rebind-admissions.jsonl").exists()
         finally:
             monkeypatch.setattr(
-                repair_sdk,
-                "open_coding_fenced_product_application_owner",
+                repair_client_type,
+                "_open_repair_application",
                 open_owner,
             )
             pinned_source.write_bytes(pinned_bytes)
@@ -1060,7 +1058,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
         return
 
     if scenario == "sdk_retryable":
-        from loushang.coding.package.product_repair import (
+        from loushang.coding.package.product_runtime import (
             open_coding_package_repair_client,
         )
 
@@ -1088,7 +1086,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
         return
 
     if scenario == "rpc_retryable":
-        from loushang.coding.package.product_repair import (
+        from loushang.coding.package.product_runtime import (
             open_coding_package_repair_client,
         )
 
@@ -1177,7 +1175,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
         from loushang.harnesstui.conversation.intents import PromptIntent
 
         monkeypatch.setattr(
-            "loushang.coding.package_product_repair.version",
+            "loushang.coding.package.product_runtime.version",
             lambda _name: "2.0.0",
         )
         lifecycle_path = product.state_root / "lifecycle.jsonl"
@@ -1659,7 +1657,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
     if scenario in cli_claimed_phase:
         from loushang.coding.cli import package_repair
 
-        monkeypatch.setattr(package_repair, "version", lambda _name: "2.0.0")
+        monkeypatch.setattr(repair_sdk, "version", lambda _name: "2.0.0")
         action = scenario.replace("cli_", "repair-", 1)
         lifecycle_path = product.state_root / "lifecycle.jsonl"
         source_path = Path(binding.source_identity)
@@ -1676,7 +1674,8 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
         )
         assert "refused" in capsys.readouterr().err
         assert lifecycle_path.read_bytes() == before_refusal
-        open_owner = repair_sdk.open_coding_fenced_product_application_owner
+        repair_client_type = type(repair_sdk.open_coding_package_repair_client(workspace))
+        open_owner = repair_client_type._open_repair_application
 
         def open_then_change_source(*args, **kwargs):
             owner = open_owner(*args, **kwargs)
@@ -1684,8 +1683,8 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
             return owner
 
         monkeypatch.setattr(
-            repair_sdk,
-            "open_coding_fenced_product_application_owner",
+            repair_client_type,
+            "_open_repair_application",
             open_then_change_source,
         )
         try:
@@ -1699,8 +1698,8 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
             assert lifecycle_path.read_bytes() == before_refusal
         finally:
             monkeypatch.setattr(
-                repair_sdk,
-                "open_coding_fenced_product_application_owner",
+                repair_client_type,
+                "_open_repair_application",
                 open_owner,
             )
             source_path.write_bytes(source_bytes)
@@ -1736,7 +1735,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
         )
         try:
             if scenario.startswith("rpc_"):
-                from loushang.coding.package.product_repair import (
+                from loushang.coding.package.product_runtime import (
                     open_coding_package_repair_client,
                 )
 
@@ -1800,7 +1799,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                 from loushang.harnesstui.conversation.intents import PromptIntent
 
                 monkeypatch.setattr(
-                    "loushang.coding.package_product_repair.version",
+                    "loushang.coding.package.product_runtime.version",
                     lambda _name: "2.0.0",
                 )
                 controller = build_coding_ui_controller(
@@ -1996,7 +1995,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                             from loushang.coding.cli import package_repair
 
                             monkeypatch.setattr(
-                                package_repair, "version", lambda _name: "2.0.0"
+                                repair_sdk, "version", lambda _name: "2.0.0"
                             )
                             assert (
                                 package_repair.main(
@@ -2013,7 +2012,8 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                             assert inspected["phase"] == "transaction_pinned"
                             assert inspected["missingNodeIds"] == []
                             assert inspected["stagedNodeCount"] == 1
-                            open_owner = repair_sdk.open_coding_fenced_product_application_owner
+                            repair_client_type = type(repair_sdk.open_coding_package_repair_client(workspace))
+                            open_owner = repair_client_type._open_repair_application
 
                             def open_then_change_source(*args, **kwargs):
                                 owner = open_owner(*args, **kwargs)
@@ -2021,8 +2021,8 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                                 return owner
 
                             monkeypatch.setattr(
-                                repair_sdk,
-                                "open_coding_fenced_product_application_owner",
+                                repair_client_type,
+                                "_open_repair_application",
                                 open_then_change_source,
                             )
                             try:
@@ -2044,8 +2044,8 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                                 assert stage_path.read_bytes() == stage_before_refusal
                             finally:
                                 monkeypatch.setattr(
-                                    repair_sdk,
-                                    "open_coding_fenced_product_application_owner",
+                                    repair_client_type,
+                                    "_open_repair_application",
                                     open_owner,
                                 )
                                 source_path.write_bytes(source_bytes)
@@ -2121,7 +2121,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                                 workspace, settings, tmp_path / f"{scenario}-sessions"
                             )
                             if scenario == "transaction_pinned_stage_rpc_crash":
-                                from loushang.coding.package.product_repair import (
+                                from loushang.coding.package.product_runtime import (
                                     open_coding_package_repair_client,
                                 )
 
@@ -2214,7 +2214,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                                 )
 
                                 monkeypatch.setattr(
-                                    "loushang.coding.package_product_repair.version",
+                                    "loushang.coding.package.product_runtime.version",
                                     lambda _name: "2.0.0",
                                 )
                                 controller = build_coding_ui_controller(
@@ -2639,7 +2639,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                             from loushang.coding.cli import package_repair
 
                             monkeypatch.setattr(
-                                package_repair, "version", lambda _name: "2.0.0"
+                                repair_sdk, "version", lambda _name: "2.0.0"
                             )
                             assert (
                                 package_repair.main(
@@ -2740,7 +2740,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                             assert_published_repair_committed()
                             return
                         if scenario == "transaction_pinned_published_rpc_crash":
-                            from loushang.coding.package.product_repair import (
+                            from loushang.coding.package.product_runtime import (
                                 open_coding_package_repair_client,
                             )
 
@@ -2842,7 +2842,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                             )
 
                             monkeypatch.setattr(
-                                "loushang.coding.package_product_repair.version",
+                                "loushang.coding.package.product_runtime.version",
                                 lambda _name: "2.0.0",
                             )
                             before_wrong_action = lifecycle_path.read_bytes()
@@ -3512,7 +3512,7 @@ def test_external_data_wheel_product_admits_skill_and_rejects_unsupported_shape(
         owner.close()
 
     if not rejected:
-        binding = build_coding_plugin_management_cli_read_binding(workspace, settings)
+        binding = bind_plugin_management_read(workspace, settings)
         assert binding.fresh_product
         with pytest.raises(PermissionError, match="read binding"):
             binding.ports.commands.submit(
@@ -3521,7 +3521,7 @@ def test_external_data_wheel_product_admits_skill_and_rejects_unsupported_shape(
         listing = list_plugin_records(binding)
         record = next(item for item in listing if item["name"] == "reviewpack")
         assert record["desiredState"] == "installed_disabled"
-        command = build_coding_plugin_management_cli_binding(workspace, settings)
+        command = bind_plugin_management(workspace, settings)
         apply_resource_toggles(
             None,
             ResourceToggleRequest(enable_plugins=("reviewpack",)),
@@ -3581,7 +3581,7 @@ def test_external_data_wheel_installs_through_real_coding_cli(
         + install_receipt["record"]["operationId"]
     )
     listing = list_plugin_records(
-        build_coding_plugin_management_cli_read_binding(workspace, settings)
+        bind_plugin_management_read(workspace, settings)
     )
     assert (
         next(item for item in listing if item["name"] == "reviewpack")["desiredState"]
@@ -3606,7 +3606,7 @@ def test_external_data_wheel_installs_through_real_coding_cli(
     )
     operation = PluginOperationExplanationProjector(
         package_operations=PackageLifecycleJournal(lifecycle_path),
-        management_commands=build_coding_plugin_management_cli_read_binding(
+        management_commands=bind_plugin_management_read(
             workspace, settings
         ).ports.commands,
         handoffs=PackageRetentionHandoffJournal(
@@ -3620,7 +3620,7 @@ def test_external_data_wheel_installs_through_real_coding_cli(
     assert operation.handoff_evidence == "settled"
     assert operation.handoff_receipt_id is not None
     assert "package_product_handoff" not in operation.evidence_gaps
-    management_commands = build_coding_plugin_management_cli_read_binding(
+    management_commands = bind_plugin_management_read(
         workspace, settings
     ).ports.commands
     original = management_commands.operation(
@@ -3781,7 +3781,7 @@ def test_external_data_wheel_installs_through_real_coding_cli(
         == 0
     ), stderr.getvalue()
     listed = list_plugin_records(
-        build_coding_plugin_management_cli_read_binding(workspace, settings)
+        bind_plugin_management_read(workspace, settings)
     )
     current = next(item for item in listed if item["name"] == "reviewpack")
     assert (current["version"], current["desiredState"]) == ("2", "installed_enabled")
@@ -3844,7 +3844,7 @@ def test_external_data_wheel_installs_through_real_coding_cli(
         == 0
     ), stderr.getvalue()
     listing = list_plugin_records(
-        build_coding_plugin_management_cli_read_binding(workspace, settings)
+        bind_plugin_management_read(workspace, settings)
     )
     assert (
         next(item for item in listing if item["name"] == "reviewpack")["desiredState"]
@@ -4175,8 +4175,8 @@ def test_external_data_skill_enters_fenced_session_catalog(
             runtime=CurrentSessionRuntime(),
             stdin=StringIO(),
             stdout=rpc_stdout,
-            plugin_preview_factory=bind_coding_current_preview_query,
-            plugin_explanation_factory=bind_coding_plugin_operation_explanation_query,
+            plugin_preview_factory=lambda cwd: open_coding_plugin_management_read_client(cwd).bind_preview(),
+            plugin_explanation_factory=lambda cwd: open_coding_plugin_management_read_client(cwd).bind_explanation(),
         )
         try:
             assert (
@@ -4936,7 +4936,7 @@ def test_external_theme_wheel_reaches_selected_catalog_and_visible_tui_fallback(
         )
         assert (
             asyncio.run(
-                coding_tui_mode._run_screen_interactive_tui(
+                coding_tui_mode.run_coding_tui(
                     runtime=runtime,
                     session=session,
                     stdin=TtyStringIO(),
@@ -5573,9 +5573,7 @@ def test_external_update_recovers_interrupted_retention_handoff(
                 and item.receipt.request.operation_id == operation_id
             ]
             assert matching[-1].state == "desired_committed"
-            pending_explanation = bind_coding_plugin_operation_explanation_query(
-                workspace
-            ).explain_plugin_operation(
+            pending_explanation = open_coding_plugin_management_read_client(workspace).bind_explanation().explain_plugin_operation(
                 PluginOperationExplanationRequestV1(
                     correlation_id="test:pending-update-explain",
                     product_id="coding",
@@ -5618,6 +5616,7 @@ def test_external_update_recovers_interrupted_retention_handoff(
         assert json.loads(capsys.readouterr().out)["operationId"] == operation_id
     elif repair_mode == "rpc":
         from loushang.harness.host.rpc.commands.package_repair import (
+            PackageRepairRpcClientBinding,
             RpcPackageRepairCommands,
         )
         from loushang.harness.host.rpc.output import RpcOutput
@@ -5625,7 +5624,9 @@ def test_external_update_recovers_interrupted_retention_handoff(
         stdout = StringIO()
         commands = RpcPackageRepairCommands(
             get_cwd=lambda: str(workspace),
-            bind_client=_open_repair_rpc_client,
+            bind_client=PackageRepairRpcClientBinding.bind_workspace_opener(
+                open_coding_package_repair_client, product_id="coding",
+            ),
             output=RpcOutput(stdout),
         )
         asyncio.run(
@@ -5702,9 +5703,7 @@ def test_external_update_recovers_interrupted_retention_handoff(
             if path.is_file()
         )
     )
-    completed_explanation = bind_coding_plugin_operation_explanation_query(
-        workspace
-    ).explain_plugin_operation(
+    completed_explanation = open_coding_plugin_management_read_client(workspace).bind_explanation().explain_plugin_operation(
         PluginOperationExplanationRequestV1(
             correlation_id="test:settled-update-explain",
             product_id="coding",
@@ -6370,8 +6369,6 @@ def test_management_command_sdk_refuses_workspace_replaced_during_owner_binding(
 def test_management_command_sdk_refuses_workspace_replaced_after_product_open(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import loushang.coding.package.management_binding as management_cli_module
-
     workspace, layout, _settings = _p2_workspace(tmp_path, monkeypatch)
     client = open_coding_plugin_management_command_client(workspace)
     before = client.snapshot(
@@ -6391,7 +6388,7 @@ def test_management_command_sdk_refuses_workspace_replaced_after_product_open(
         name: (state_root / name).read_bytes() if (state_root / name).exists() else None
         for name in names
     }
-    original_open = management_cli_module._ProductCliOwner.open
+    original_open = _ProductCliOwner.open
 
     def replace_after_product_open(self: object, *, read_only: bool):
         opened = original_open(self, read_only=read_only)
@@ -6402,7 +6399,7 @@ def test_management_command_sdk_refuses_workspace_replaced_after_product_open(
 
     with monkeypatch.context() as patch:
         patch.setattr(
-            management_cli_module._ProductCliOwner,
+            _ProductCliOwner,
             "open",
             replace_after_product_open,
         )
@@ -6779,7 +6776,7 @@ def test_management_read_sdk_projection_pins_original_workspace_at_bind(
     client = open_coding_plugin_management_read_client(workspace)
     correlation_id = f"test:replaced-before-{method}-binding"
     if method == "preview":
-        valid = bind_coding_current_preview_query(workspace).preview_current(
+        valid = open_coding_plugin_management_read_client(workspace).bind_preview().preview_current(
             PluginCurrentPreviewRequestV1(
                 correlation_id=correlation_id,
                 product_id="coding",
@@ -6789,9 +6786,7 @@ def test_management_read_sdk_projection_pins_original_workspace_at_bind(
         )
         binding_name = "_make_preview_query"
     else:
-        valid = bind_coding_plugin_operation_explanation_query(
-            workspace
-        ).explain_plugin_operation(
+        valid = open_coding_plugin_management_read_client(workspace).bind_explanation().explain_plugin_operation(
             PluginOperationExplanationRequestV1(
                 correlation_id=correlation_id,
                 product_id="coding",
@@ -7174,7 +7169,7 @@ def test_rpc_management_snapshot_refuses_session_workspace_retarget(
             return session
 
     output = StringIO()
-    session_scope = CodingPluginRpcSessionScope()
+    session_scope = _open_plugin_rpc_scope()
     host = RpcHost(
         runtime=CurrentSessionRuntime(),
         stdin=StringIO(),
@@ -7292,7 +7287,7 @@ def test_rpc_management_snapshot_refuses_session_workspace_retarget(
         assert repair["success"] is False
         assert repair["errorCode"] == "coding_management_workspace_changed"
         late_output = StringIO()
-        late_scope = CodingPluginRpcSessionScope()
+        late_scope = _open_plugin_rpc_scope()
         late_host = RpcHost(
             runtime=CurrentSessionRuntime(),
             stdin=StringIO(),
@@ -7386,12 +7381,14 @@ def test_rpc_desired_command_reaches_fenced_product_owner(
         correlation_id="rpc:before", plugin_ids=("coding.base",)
     )["ownerRevisions"]["desiredState"]
     stdout = StringIO()
+    scope = _open_plugin_rpc_scope()
     host = RpcHost(
         runtime=CurrentSessionRuntime(),
         stdin=StringIO(),
         stdout=stdout,
-        plugin_desired_factory=_open_desired_rpc_client,
-        plugin_management_factory=open_coding_plugin_management_read_client,
+        plugin_desired_factory=scope.bind_desired,
+        on_plugin_session_bound=scope.bind_session,
+        plugin_management_factory=scope.bind_management,
     )
     generic_stdout = StringIO()
     payload = {
@@ -7597,11 +7594,13 @@ def test_management_commands_share_desired_state_across_cli_tui_sdk_and_rpc(
             return session
 
     stdout = StringIO()
+    scope = _open_plugin_rpc_scope()
     host = RpcHost(
         runtime=CurrentSessionRuntime(),
         stdin=StringIO(),
         stdout=stdout,
-        plugin_desired_factory=_open_desired_rpc_client,
+        plugin_desired_factory=scope.bind_desired,
+        on_plugin_session_bound=scope.bind_session,
     )
     try:
         assert (
@@ -7689,11 +7688,13 @@ def test_rpc_repairs_its_interrupted_desired_command(
 
     monkeypatch.setattr(PluginDesiredStateLedger, "commit", commit_then_crash)
     stdout = StringIO()
+    scope = _open_plugin_rpc_scope()
     host = RpcHost(
         runtime=CurrentSessionRuntime(),
         stdin=StringIO(),
         stdout=stdout,
-        plugin_desired_factory=_open_desired_rpc_client,
+        plugin_desired_factory=scope.bind_desired,
+        on_plugin_session_bound=scope.bind_session,
     )
     try:
         assert (

@@ -26,30 +26,24 @@ from unittest.mock import patch
 
 import pytest
 
-import loushang.coding.package.legacy_windows_receipt as windows_receipt_module
-import loushang.coding.package.private_data_windows_backup as windows_backup_module
-import loushang.coding.package.product_backup_types as backup_types_module
+import loushang.harness.package_product._coding_backup_topology as backup_types_module
+import loushang.harness.package_product._coding_windows_private_archive as windows_backup_module
 import loushang.harness.plugin_management._installation_root_windows as windows_root_lineage
 import loushang.harness.plugin_management._private_data_backup_windows as windows_archive_action
 import loushang.harness.plugin_management._private_data_expiry_windows as windows_expiry_action
 import loushang.harness.resources.packages._private_tree_windows as windows_deletion_module
 import loushang.harness.resources.packages._private_tree_windows as windows_restore_tree_module
+import loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt as windows_receipt_module
 import loushang.harness.worker.payload._windows_stage_io as windows_payload_io
 from loushang.agent import synthetic_model_transport
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.model import Capabilities, Model
 from loushang.ai.types import AssistantMessage, TextPart, ToolCall, Usage
-from loushang.coding.arch.cache import (
-    ImportFactCache,
-    ImportFactCacheNamespace,
-    ImportFactCacheSnapshot,
-    import_cache_root_id,
-)
 from loushang.coding.cli.package_cutover import _load_cutover_operations
 from loushang.coding.cli.package_cutover import main as cutover_cli_main
 from loushang.coding.cli.package_gc import main as gc_cli_main
 from loushang.coding.cli.package_worker_windows_candidate import (
-    _execute as execute_windows_worker_candidate_command,
+    _ACTIONS as windows_worker_candidate_actions,
 )
 from loushang.coding.cli.package_worker_windows_candidate import (
     main as windows_worker_candidate_main,
@@ -60,204 +54,158 @@ from loushang.coding.composition.bootstrap import (
     create_agent_session_runtime,
     create_services,
 )
-from loushang.coding.hosted._worker_canary import (
-    CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
+from loushang.coding.package.product_runtime import (
+    _APPLICATION_OPENING,
+    _FRESH_BOOTSTRAP,
+    _SNAPSHOT_CUTOVER,
+    _SOURCE_CATALOGS,
+    CodingFencedProductApplicationSelection,
+    open_coding_fenced_product_application_owner,
+    open_coding_package_product_state,
+    open_coding_windows_arch_backup_candidate_client,
 )
-from loushang.coding.package.arch_private_cache import (
-    write_coding_arch_private_windows_snapshot,
+from loushang.coding.package.product_worker_ordinary_error import (
+    CodingWorkerOrdinaryBootstrapError,
 )
-from loushang.coding.package.cutover_backup import inspect_coding_package_cutover_backup
-from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-from loushang.coding.package.external_worker_wheel import (
-    CodingExternalWorkerWheelError,
-    CodingWindowsExternalWorkerWheelCatalog,
+from loushang.coding.package.product_worker_query_consumer import (
+    _CODING_WORKER_QUERY_PROFILE,
+    CODING_WORKER_QUERY_DEFINITION,
+    CodingWorkerQueryCapabilityConsumer,
 )
-from loushang.coding.package.installation_private_data import (
-    coding_arch_installation_private_data_root,
-    inspect_coding_windows_arch_installation_root,
-    prepare_coding_product_arch_private_data_root,
+from loushang.coding.package.product_worker_session_composition import (
+    _WORKER_RECEIPTS,
+    _WORKER_SESSION_INPUT_PREPARATION,
+    CodingWindowsWorkerCleanupEvidenceAuthority,
+    CodingWindowsWorkerProductReceiptOwner,
 )
-from loushang.coding.package.legacy_builtin_acceptance import (
+from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOOL_NAME
+from loushang.coding.session.manager import SessionManager
+from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
+from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_cutover_backup import (
+    inspect_coding_package_cutover_backup,
+)
+from loushang.harness.package_product._coding_legacy_builtin_acceptance import (
     CodingLegacyBuiltinOnlyAcceptanceError,
     accept_coding_first_b_builtin_only,
     read_coding_first_b_builtin_only_acceptance,
 )
-from loushang.coding.package.legacy_builtin_review import (
+from loushang.harness.package_product._coding_legacy_builtin_review import (
     admit_coding_builtin_only_snapshot,
     review_coding_first_b_builtin_only,
 )
-from loushang.coding.package.legacy_installation_inventory import (
+from loushang.harness.package_product._coding_legacy_installation_inventory import (
     _read_legacy_inventory,
 )
-from loushang.coding.package.legacy_snapshot_member import (
+from loushang.harness.package_product._coding_legacy_snapshot_member import (
     CodingFirstBLegacyStateObserver,
     CodingLegacySnapshotError,
     list_coding_first_b_snapshot_domain_members,
     read_coding_first_b_snapshot_member,
 )
-from loushang.coding.package.legacy_windows_receipt import (
-    CodingWindowsPrivateReceiptError,
-    write_windows_private_receipt,
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_package_epoch_layout,
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-    _SNAPSHOT_CUTOVER,
+from loushang.harness.package_product._coding_private_backup_records import (
+    backup_id,
+    backup_parent,
 )
-from loushang.coding.package.private_data_backup_expiry_records import (
+from loushang.harness.package_product._coding_private_installation import (
+    coding_arch_installation_private_data_root,
+    inspect_coding_windows_arch_installation_root,
+    prepare_coding_product_arch_private_data_root,
+)
+from loushang.harness.package_product._coding_private_retention import (
     CodingArchPrivateDataBackupExpiryConfirmationV1,
 )
-from loushang.coding.package.private_data_backup_records import backup_id, backup_parent
-from loushang.coding.package.private_data_windows_backup import (
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingExternalWorkerWheelError,
+    CodingWindowsExternalWorkerWheelCatalog,
+)
+from loushang.harness.package_product._coding_windows_private_archive import (
     CodingWindowsArchPrivateDataBackupOwner,
 )
-from loushang.coding.package.private_data_windows_backup_client import (
-    open_coding_windows_arch_backup_candidate_client,
-)
-from loushang.coding.package.private_data_windows_confirmation import (
+from loushang.harness.package_product._coding_windows_private_confirmation import (
     CodingWindowsArchPrivateDataConfirmationOwner,
 )
-from loushang.coding.package.private_data_windows_deletion_journal import (
+from loushang.harness.package_product._coding_windows_private_deletion import (
+    CodingWindowsArchPrivateDataDeletionOwner,
+)
+from loushang.harness.package_product._coding_windows_private_deletion_journal import (
     CodingWindowsArchPrivateDataDeletionJournal,
     windows_arch_deletion_receipt_id,
 )
-from loushang.coding.package.private_data_windows_deletion_owner import (
-    CodingWindowsArchPrivateDataDeletionOwner,
-)
-from loushang.coding.package.private_data_windows_preview import (
-    _ARCH_TARGET_ACCESS,
-)
-from loushang.coding.package.private_data_windows_restore_preview import (
+from loushang.harness.package_product._coding_windows_private_restore_preview import (
     CodingWindowsArchPrivateDataRestorePreview,
 )
-from loushang.coding.package.product_runtime import (
-    _APPLICATION_OPENING,
-    _SOURCE_CATALOGS,
-    CodingFencedProductApplicationSelection,
-    open_coding_fenced_product_application_owner,
-    open_coding_package_product_state,
+from loushang.harness.package_product._coding_windows_private_target import (
+    _ARCH_TARGET_ACCESS,
 )
-from loushang.coding.package.product_worker_activation_state import (
+from loushang.harness.package_product._coding_windows_worker_activation_state_journal import (
+    CodingWindowsWorkerActivationStateJournal,
     open_coding_windows_product_worker_activation_state_store,
 )
-from loushang.coding.package.product_worker_native_approval import (
+from loushang.harness.package_product._coding_windows_worker_launch_intent import (
+    _INTENT_RECORDS,
+    CodingWindowsWorkerLaunchIntentError,
+    CodingWindowsWorkerLaunchIntentV1,
+)
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    CodingWindowsWorkerRecoveryAdmissionError,
+)
+from loushang.harness.package_product._coding_windows_worker_retirement import (
+    _CRASH_STAGE,
+    _HISTORY_INVENTORY,
+    _PARTIAL_STAGE,
+    _STAGE_REVIEWS,
+    CodingWindowsProductWorkerProvisioningStateStore,
+    CodingWindowsWorkerGcHistoryAuthority,
+    CodingWindowsWorkerStageReviewError,
+    _recovery_program,
+    inspect_coding_windows_product_worker_attempt_gc_observations,
+    inspect_coding_windows_product_worker_attempt_references,
+    inspect_coding_windows_product_worker_offline_recovery,
+    inspect_coding_windows_product_worker_recovery_inventory,
+    recover_coding_windows_product_worker_crash_attempt,
+    repair_coding_windows_product_worker_crash_orphan_runtime,
+    retire_coding_windows_product_worker_complete_stage,
+    review_coding_windows_product_worker_crash_cleanup,
+    review_coding_windows_product_worker_crash_lease_repair,
+    review_coding_windows_product_worker_partial_stage,
+    settle_coding_windows_product_worker_crash_native,
+)
+from loushang.harness.package_product._coding_windows_worker_supervisor_journal import (
+    open_coding_windows_product_worker_supervisor_journal,
+)
+from loushang.harness.package_product._coding_worker_native_approval import (
     CodingWorkerNativeApprovalError,
     CodingWorkerNativeReleaseApprovalV1,
 )
-from loushang.coding.package.product_worker_opt_in import CodingWorkerOptInJournalError
-from loushang.coding.package.product_worker_opt_in_owner import (
-    CodingWorkerProductOptInError,
-)
-from loushang.coding.package.product_worker_ordinary_error import (
-    CodingWorkerOrdinaryBootstrapError,
-)
-from loushang.coding.package.product_worker_policy import (
-    CodingWorkerOptInV1,
-    coding_worker_session_scope_id,
-)
-from loushang.coding.package.product_worker_provider import (
-    CodingWorkerProviderCandidateError,
-    coding_worker_query_capability_provider,
-    prepare_coding_selected_worker_provider_candidate,
-)
-from loushang.coding.package.product_worker_query_consumer import (
-    CODING_WORKER_QUERY_DEFINITION,
-    bind_coding_worker_query_consumer,
-)
-from loushang.coding.package.product_worker_receipt import CodingWorkerReceiptError
-from loushang.coding.package.product_worker_turn_tool import (
-    CODING_WORKER_QUERY_TOOL_NAME,
-)
-from loushang.coding.package.product_worker_windows_activation_state_journal import (
-    CodingWindowsWorkerActivationStateJournal,
-)
-from loushang.coding.package.product_worker_windows_backend_release import (
+from loushang.harness.package_product._coding_worker_windows_backend_release import (
     review_coding_windows_worker_backend_release,
 )
-from loushang.coding.package.product_worker_windows_cleanup_evidence import (
-    CodingWindowsWorkerCleanupEvidenceAuthority,
-)
-from loushang.coding.package.product_worker_windows_crash_cleanup_review import (
-    review_coding_windows_product_worker_crash_cleanup,
-)
-from loushang.coding.package.product_worker_windows_crash_lease_repair import (
-    repair_coding_windows_product_worker_crash_orphan_runtime,
-    review_coding_windows_product_worker_crash_lease_repair,
-)
-from loushang.coding.package.product_worker_windows_crash_native_settlement import (
-    settle_coding_windows_product_worker_crash_native,
-)
-from loushang.coding.package.product_worker_windows_crash_recovery import (
-    recover_coding_windows_product_worker_crash_attempt,
-)
-from loushang.coding.package.product_worker_windows_gc_history import (
-    CodingWindowsWorkerGcHistoryAuthority,
-)
-from loushang.coding.package.product_worker_windows_installed_backend import (
+from loushang.harness.package_product._coding_worker_windows_installed_backend import (
     CodingWindowsWorkerInstalledBackendError,
     CodingWindowsWorkerInstalledBackendReader,
     install_coding_windows_worker_backend_release,
     read_coding_windows_worker_installed_backend_release,
 )
-from loushang.coding.package.product_worker_windows_launch_intent import (
-    _INTENT_RECORDS,
-    CodingWindowsWorkerLaunchIntentError,
-    CodingWindowsWorkerLaunchIntentV1,
-)
-from loushang.coding.package.product_worker_windows_native_approval_journal import (
+from loushang.harness.package_product._coding_worker_windows_native_approval_journal import (
     CodingWindowsWorkerNativeApprovalJournal,
 )
-from loushang.coding.package.product_worker_windows_native_approval_owner import (
+from loushang.harness.package_product._coding_worker_windows_native_approval_owner import (
     CodingWindowsWorkerNativeApprovalOwner,
 )
-from loushang.coding.package.product_worker_windows_opt_in_journal import (
-    CodingWindowsWorkerOptInJournal,
-)
-from loushang.coding.package.product_worker_windows_opt_in_owner import (
-    CodingWindowsWorkerProductOptInOwner,
-)
-from loushang.coding.package.product_worker_windows_partial_stage_review import (
-    review_coding_windows_product_worker_partial_stage,
-)
-from loushang.coding.package.product_worker_windows_payload import (
-    _WINDOWS_PREPARATION,
+from loushang.harness.package_product._worker_payload_records import (
     CodingWindowsWorkerPayloadMaterializationError,
 )
-from loushang.coding.package.product_worker_windows_provisioning import (
-    CodingWindowsProductWorkerProvisioningStateStore,
+from loushang.harness.package_product._worker_product_authority import (
+    CodingWindowsWorkerProductOptInOwner,
+    CodingWorkerProductOptInError,
+    CodingWorkerProviderCandidateError,
+    coding_worker_session_scope_id,
 )
-from loushang.coding.package.product_worker_windows_receipt import (
-    CodingWindowsWorkerProductReceiptOwner,
-)
-from loushang.coding.package.product_worker_windows_receipt_journal import (
-    CodingWindowsWorkerReceiptJournal,
-)
-from loushang.coding.package.product_worker_windows_recovery_inventory import (
-    _HISTORY_INVENTORY,
-    CodingWindowsWorkerRecoveryAdmissionError,
-    inspect_coding_windows_product_worker_attempt_gc_observations,
-    inspect_coding_windows_product_worker_attempt_references,
-    inspect_coding_windows_product_worker_offline_recovery,
-    inspect_coding_windows_product_worker_recovery_inventory,
-)
-from loushang.coding.package.product_worker_windows_stage_retirement import (
-    _CRASH_STAGE,
-    _PARTIAL_STAGE,
-    retire_coding_windows_product_worker_complete_stage,
-)
-from loushang.coding.package.product_worker_windows_stage_review import (
-    _STAGE_REVIEWS,
-    CodingWindowsWorkerStageReviewError,
-)
-from loushang.coding.package.product_worker_windows_supervisor_journal import (
-    open_coding_windows_product_worker_supervisor_journal,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
-)
-from loushang.coding.session.manager import SessionManager
-from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
-from loushang.harness.config.agent import SettingsManager
-from loushang.harness.package_product._coding_windows_worker_retirement import _recovery_program
 from loushang.harness.package_product.product_gc_executor import (
     PackageProductGcExecutionError,
     PackageProductRootGcCommandV1,
@@ -301,6 +249,10 @@ from loushang.harness.plugin_management.service import PluginManagementService
 from loushang.harness.resources.packages._private_receipts_windows import (
     WindowsPrivateReceiptIO,
 )
+from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
+    CodingWindowsPrivateReceiptError,
+    write_windows_private_receipt,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
     PackageEpochFenceJournal,
 )
@@ -313,6 +265,9 @@ from loushang.harness.resources.packages.plugin_lifecycle.windows_pre_fence_regi
 from loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine import (
     open_windows_directory,
     open_windows_regular_file_at,
+)
+from loushang.harness.resources.packages.plugin_lifecycle.windows_snapshot_io import (
+    write_coding_arch_private_windows_snapshot,
 )
 from loushang.harness.resources.packages.product_contract import (
     PackageProductLifecycleIntentV1,
@@ -327,6 +282,13 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
 )
 from loushang.harness.resources.packages.product_windows_pre_b_snapshot import (
     read_windows_product_pre_b_snapshot,
+)
+from loushang.harness.session.agent_product import capture_worker_symbol_consumer
+from loushang.harness.tools.workspace.import_graph.cache import (
+    ImportFactCache,
+    ImportFactCacheNamespace,
+    ImportFactCacheSnapshot,
+    import_cache_root_id,
 )
 from loushang.harness.transcript.directory import AgentTranscriptDirectoryRuntime
 from loushang.harness.worker import (
@@ -346,14 +308,26 @@ from loushang.harness.worker._native_profile_bridge import (
     _WindowsNativeContainmentSettlementWitness,
 )
 from loushang.harness.worker.facet_proxy import CapabilityWorkerFacetProxyError
+from loushang.harness.worker.history._opt_in import CodingWorkerOptInJournalError
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptError,
+)
+from loushang.harness.worker.history._windows_record_journals import (
+    CodingWindowsWorkerOptInJournal,
+    CodingWindowsWorkerReceiptJournal,
+)
 from loushang.harness.worker.hosting_adapter import (
     HostingManagedWorkerSessionAdapter,
+)
+from loushang.harness.worker.product_activation import (
+    _WINDOWS_LPAC_PROFILE_ID as CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
 )
 from loushang.harness.worker.product_activation import (
     WorkerCleanupSettlementV2,
     _AttemptKey,
     _initial_state,
 )
+from loushang.harness.worker.product_facts import CodingWorkerOptInV1
 from loushang.hosting._windows_lpac_runtime import (
     _create_windows_lpac_child_session_host,
 )
@@ -364,6 +338,13 @@ from loushang.hosting.windows_backend_material import (
 from loushang.plugin._coding_local_worker_wheel import (
     build_coding_local_worker_candidate_wheel,
 )
+
+_capture_worker_query = partial(
+    capture_worker_symbol_consumer, consumer_type=CodingWorkerQueryCapabilityConsumer,
+)
+
+_WORKER_BASE_POLICY = _WORKER_SESSION_INPUT_PREPARATION.base_policy_type
+_WINDOWS_PREPARATION = _WORKER_RECEIPTS.windows_preparation
 
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="Windows-native contract")
 
@@ -603,7 +584,7 @@ def test_windows_ordinary_selection_preserves_pre_b_without_writing(
     before = snapshot()
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -643,7 +624,7 @@ def test_windows_explicit_unadmitted_selection_keeps_fresh_product_closed(
     selection = CodingFencedProductApplicationSelection()
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -691,7 +672,7 @@ def test_windows_public_ordinary_session_enters_fresh_b_product(
     )
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -739,7 +720,7 @@ def test_windows_public_runtime_session_enters_fresh_b_product(
     )
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -795,7 +776,7 @@ def test_windows_ordinary_orphan_repair_refuses_worker_evidence(
     )
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -890,7 +871,7 @@ def test_windows_candidate_ordinary_session_uses_fresh_b_product(
     )
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -1792,10 +1773,13 @@ def test_windows_arch_backup_expiry_recovers_across_native_effects(
 
     with (
         patch(
-            "loushang.coding.cli.plugin_private_data.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
-        patch("loushang.coding.cli.plugin_private_data.version", return_value="2.0.0"),
+        patch(
+            "loushang.coding.cli.plugin_private_data._FRESH_BOOTSTRAP",
+            new=replace(_FRESH_BOOTSTRAP, read_installed_version=lambda: "2.0.0"),
+        ),
     ):
         assert (
             private_data_cli_main(
@@ -1872,11 +1856,12 @@ def test_windows_arch_backup_expiry_recovers_across_native_effects(
     def run_private_data_cli(*arguments: str) -> dict[str, object]:
         with (
             patch(
-                "loushang.coding.cli.plugin_private_data.resolve_coding_plugin_lifecycle_state_layout",
+                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                 return_value=lifecycle,
             ),
             patch(
-                "loushang.coding.cli.plugin_private_data.version", return_value="2.0.0"
+                "loushang.coding.cli.plugin_private_data._FRESH_BOOTSTRAP",
+                new=replace(_FRESH_BOOTSTRAP, read_installed_version=lambda: "2.0.0"),
             ),
         ):
             assert private_data_cli_main((*common, *arguments)) == 0
@@ -2115,8 +2100,8 @@ import json
 import sys
 from pathlib import Path
 
-from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
-from loushang.coding.package.installation_private_data import prepare_coding_product_arch_private_data_root
+from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
+from loushang.harness.package_product._coding_private_installation import prepare_coding_product_arch_private_data_root
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.package_product.product_runtime import PackageProductRuntimeRequestV1
@@ -2447,7 +2432,7 @@ def test_windows_candidate_ordinary_selection_preserves_old_desired_before_write
     try:
         with (
             patch(
-                "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                 return_value=lifecycle,
             ),
         ):
@@ -2478,7 +2463,7 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
-from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
+from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import CodingFencedProductApplicationSelection
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
@@ -2499,7 +2484,7 @@ settings = SettingsManager(
 )
 with (
     patch(
-        "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+        "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
         return_value=lifecycle,
     ),
     patch(
@@ -2582,7 +2567,7 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
-from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
+from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import CodingFencedProductApplicationSelection
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
@@ -2604,7 +2589,7 @@ settings = SettingsManager(
 )
 with (
     patch(
-        "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+        "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
         return_value=lifecycle,
     ),
     patch(
@@ -2711,7 +2696,7 @@ def test_windows_candidate_ordinary_session_retries_interrupted_fresh_bootstrap(
 
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -3408,7 +3393,7 @@ module["_exercise_windows_worker_wheel_transaction"](
                     new=replace(_FRESH_BOOTSTRAP, read_installed_version=lambda: "2.0.0"),
                 ),
                 patch(
-                    "loushang.coding.cli.package_worker_windows_candidate.resolve_coding_plugin_lifecycle_state_layout",
+                    "loushang.harness.cli.worker_candidate.resolve_coding_plugin_lifecycle_state_layout",
                     return_value=lifecycle,
                 ),
             ):
@@ -3513,7 +3498,7 @@ module["_exercise_windows_worker_wheel_transaction"](
             )
             assert retired.attempt_id == attempt_id
             with patch(
-                "loushang.coding.package_product_worker_windows_orphan_review.observe_windows_worker_job_absent",
+                "loushang.harness.package_product._windows_worker_recovery.observe_windows_worker_job_absent",
                 return_value=False,
             ):
                 with pytest.raises(ValueError, match="incomplete"):
@@ -3621,7 +3606,7 @@ def _assert_windows_worker_public_session_restarts_after_recovery(
     with (
         patch("loushang.coding.package_product_runtime.version", return_value="2.0.0"),
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
     ):
@@ -3869,40 +3854,40 @@ def _retain_windows_c5_test_attempt(
 def _assert_windows_worker_retired_history_allows_gc(
     tmp_path: Path, *, partial_attempt_id: str | None
 ) -> None:
-    from loushang.coding.package.product_worker_windows_c5_base import (
+    from loushang.harness.package_product._coding_windows_worker_c5_base import (
         CodingWindowsWorkerC5SemanticBaseV1,
-    )
-    from loushang.coding.package.product_worker_windows_desired_references import (
-        CodingWindowsWorkerDesiredReferenceReviewV1,
-    )
-    from loushang.coding.package.product_worker_windows_history_cutover_record import (
-        WINDOWS_WORKER_HISTORY_CUTOVER_NAME,
-        CodingWindowsWorkerHistoryCutoverRecordV1,
-    )
-    from loushang.coding.package.product_worker_windows_history_join import (
-        CodingWindowsWorkerHistorySemanticJoinV1,
-    )
-    from loushang.coding.package.product_worker_windows_history_preparation import (
-        CodingWindowsWorkerHistoryPreparationV1,
-    )
-    from loushang.coding.package.product_worker_windows_history_sources import (
-        read_coding_windows_worker_history_semantics,
-        review_coding_windows_worker_settled_history_sources,
-    )
-    from loushang.coding.package.product_worker_windows_launch_intent_base import (
-        CodingWindowsWorkerLaunchIntentSemanticBaseV1,
-    )
-    from loushang.coding.package.product_worker_windows_persisted_bases import (
-        _PERSISTED_HISTORY,
-    )
-    from loushang.coding.package.product_worker_windows_provisioning_base import (
-        CodingWindowsWorkerNativeProvisioningSemanticBaseV1,
-    )
-    from loushang.coding.package.product_worker_windows_supervisor_base import (
-        CodingWindowsWorkerSupervisorSemanticBaseV1,
     )
     from loushang.harness.package_product._coding_windows_worker_checkpoint import (
         _HISTORY_COMMANDS,
+    )
+    from loushang.harness.package_product._coding_windows_worker_desired_references import (
+        CodingWindowsWorkerDesiredReferenceReviewV1,
+    )
+    from loushang.harness.package_product._coding_windows_worker_history_cutover_record import (
+        WINDOWS_WORKER_HISTORY_CUTOVER_NAME,
+        CodingWindowsWorkerHistoryCutoverRecordV1,
+    )
+    from loushang.harness.package_product._coding_windows_worker_history_join import (
+        CodingWindowsWorkerHistorySemanticJoinV1,
+    )
+    from loushang.harness.package_product._coding_windows_worker_history_preparation import (
+        CodingWindowsWorkerHistoryPreparationV1,
+    )
+    from loushang.harness.package_product._coding_windows_worker_history_sources import (
+        read_coding_windows_worker_history_semantics,
+        review_coding_windows_worker_settled_history_sources,
+    )
+    from loushang.harness.package_product._coding_windows_worker_launch_intent_base import (
+        CodingWindowsWorkerLaunchIntentSemanticBaseV1,
+    )
+    from loushang.harness.package_product._coding_windows_worker_persisted_bases import (
+        _PERSISTED_HISTORY,
+    )
+    from loushang.harness.package_product._coding_windows_worker_provisioning_base import (
+        CodingWindowsWorkerNativeProvisioningSemanticBaseV1,
+    )
+    from loushang.harness.package_product._coding_windows_worker_supervisor_base import (
+        CodingWindowsWorkerSupervisorSemanticBaseV1,
     )
 
     workspace = tmp_path / "workspace"
@@ -4661,7 +4646,7 @@ def _exercise_windows_worker_wheel_transaction(
             and not crash_after_ordinary_query
         ):
             with patch(
-                "loushang.coding.cli.package_worker_windows_candidate.resolve_coding_plugin_lifecycle_state_layout",
+                "loushang.harness.cli.worker_candidate.resolve_coding_plugin_lifecycle_state_layout",
                 return_value=lifecycle,
             ):
                 assert (
@@ -4724,7 +4709,7 @@ def _exercise_windows_worker_wheel_transaction(
 import json
 import sys
 from pathlib import Path
-from loushang.coding.package.external_worker_wheel import CodingWindowsExternalWorkerWheelCatalog
+from loushang.harness.package_product._coding_wheel_sources import CodingWindowsExternalWorkerWheelCatalog
 from loushang.harness.resources.packages.product_windows_epoch_guard import PackageProductWindowsFencedRuntimeOwner
 
 owner = PackageProductWindowsFencedRuntimeOwner.open(
@@ -5076,13 +5061,13 @@ finally:
                         and not crash_after_ordinary_query
                     ):
                         assert (
-                            execute_windows_worker_candidate_command(
+                            windows_worker_candidate_actions.execute(
                                 worker_product, Namespace(action="release-status")
                             )["approvalDecision"]
                             == approved.to_dict()
                         )
                         assert (
-                            execute_windows_worker_candidate_command(
+                            windows_worker_candidate_actions.execute(
                                 worker_product,
                                 Namespace(
                                     action="release-review", wheel=str(wheels[0])
@@ -5091,7 +5076,7 @@ finally:
                             == review.to_dict()
                         )
                         assert (
-                            execute_windows_worker_candidate_command(
+                            windows_worker_candidate_actions.execute(
                                 worker_product,
                                 Namespace(
                                     action="release-install",
@@ -5102,7 +5087,7 @@ finally:
                             == approved.generation
                         )
                         assert (
-                            execute_windows_worker_candidate_command(
+                            windows_worker_candidate_actions.execute(
                                 worker_product,
                                 Namespace(
                                     action="candidate-status", plugin_id="workerprobe"
@@ -5134,7 +5119,7 @@ finally:
                                 return_value="2.0.0",
                             ),
                             patch(
-                                "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+                                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                                 return_value=lifecycle,
                             ),
                         ):
@@ -5251,7 +5236,7 @@ finally:
                                                 for message in ordinary_session.get_session_context().messages
                                             )
                                         worker_consumer = (
-                                            bind_coding_worker_query_consumer(
+                                            _capture_worker_query(
                                                 ordinary_session
                                             )
                                         )
@@ -5337,13 +5322,13 @@ finally:
                                     assert len(normal_attempts) == 1
                                     assert normal_attempts[0].attempt_id in {
                                         item["attemptId"]
-                                        for item in execute_windows_worker_candidate_command(
+                                        for item in windows_worker_candidate_actions.execute(
                                             worker_product,
                                             Namespace(action="list-attempts"),
                                         )["attempts"]
                                     }
                                     normal_review = (
-                                        execute_windows_worker_candidate_command(
+                                        windows_worker_candidate_actions.execute(
                                             worker_product,
                                             Namespace(
                                                 action="review-normal",
@@ -5354,7 +5339,7 @@ finally:
                                         )["normalStageReview"]
                                     )
                                     normal_retirement = (
-                                        execute_windows_worker_candidate_command(
+                                        windows_worker_candidate_actions.execute(
                                             worker_product,
                                             Namespace(
                                                 action="retire-normal",
@@ -5370,7 +5355,7 @@ finally:
                                         == normal_review["reviewId"]
                                     )
                                     assert (
-                                        execute_windows_worker_candidate_command(
+                                        windows_worker_candidate_actions.execute(
                                             worker_product,
                                             Namespace(
                                                 action="retire-normal",
@@ -5463,7 +5448,7 @@ finally:
                                     assert len(print_attempts) == 1
                                     print_attempt_id = print_attempts[0].attempt_id
                                     print_review = (
-                                        execute_windows_worker_candidate_command(
+                                        windows_worker_candidate_actions.execute(
                                             worker_product,
                                             Namespace(
                                                 action="review-normal",
@@ -5472,7 +5457,7 @@ finally:
                                         )["normalStageReview"]
                                     )
                                     print_retirement = (
-                                        execute_windows_worker_candidate_command(
+                                        windows_worker_candidate_actions.execute(
                                             worker_product,
                                             Namespace(
                                                 action="retire-normal",
@@ -5709,14 +5694,14 @@ finally:
                     assert receipt_owner.current_worker_owner_id(receipt) == (
                         allowed.opt_in.owner_id
                     )
-                    query_provider = coding_worker_query_capability_provider(
+                    query_provider = _CODING_WORKER_QUERY_PROFILE.provider(
                         "workerprobe"
                     )
                     with pytest.raises(
                         CodingWorkerProviderCandidateError,
                         match="coding_worker_provider_selection_mismatch",
                     ):
-                        prepare_coding_selected_worker_provider_candidate(
+                        _WORKER_BASE_POLICY._prepare_candidate(
                             receipt_owner=receipt_owner,
                             receipt=receipt,
                             definition=replace(
@@ -5730,7 +5715,7 @@ finally:
                             provider=query_provider,
                         )
                     provider_candidate = (
-                        prepare_coding_selected_worker_provider_candidate(
+                        _WORKER_BASE_POLICY._prepare_candidate(
                             receipt_owner=receipt_owner,
                             receipt=receipt,
                             definition=replace(
@@ -6100,7 +6085,7 @@ finally:
                             witness=native_witness, **facts
                         )
                         with patch(
-                            "loushang.coding.package_product_worker_windows_orphan_review.observe_windows_worker_job_absent",
+                            "loushang.harness.package_product._windows_worker_recovery.observe_windows_worker_job_absent",
                             return_value=False,
                         ):
                             assert not evidence.verify_tree_settlement(
@@ -6391,9 +6376,9 @@ import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
-from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
+from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
-from loushang.coding.package.product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
+from loushang.harness.package_product._coding_windows_worker_retirement import _HISTORY_INVENTORY
 
 workspace = Path(sys.argv[1])
 lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
@@ -6506,17 +6491,20 @@ preimport_worker_files = sorted(
     item.name for item in Path(sys.argv[4]).iterdir()
     if item.name.startswith("worker-")
 )
-from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
+from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
-from loushang.coding.package.product_worker_windows_native_approval_owner import CodingWindowsWorkerNativeApprovalOwner
-from loushang.coding.package.product_worker_windows_opt_in_owner import CodingWindowsWorkerProductOptInOwner
-from loushang.coding.package.product_worker_windows_crash_cleanup_review import CodingWindowsWorkerCrashCleanupReviewError, review_coding_windows_product_worker_crash_cleanup
-from loushang.coding.package.product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
-from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
-from loushang.coding.package.product_worker_windows_recovery_inventory import inspect_coding_windows_product_worker_offline_recovery, inspect_coding_windows_product_worker_recovery_inventory
-from loushang.coding.package.product_worker_windows_partial_stage_review import CodingWindowsWorkerPartialStageReviewError, review_coding_windows_product_worker_partial_stage
-from loushang.coding.package.product_worker_windows_reserved_review import CodingWindowsWorkerReservedReviewError, review_coding_windows_product_worker_reserved_no_effect
-from loushang.coding.package.product_worker_windows_stage_review import CodingWindowsWorkerStageReviewError, _STAGE_REVIEWS
+from loushang.harness.package_product._coding_worker_windows_native_approval_owner import CodingWindowsWorkerNativeApprovalOwner
+from loushang.harness.package_product._worker_product_authority import CodingWindowsWorkerProductOptInOwner
+from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsWorkerCrashCleanupReviewError, review_coding_windows_product_worker_crash_cleanup
+from loushang.harness.package_product._coding_windows_worker_retirement import _HISTORY_INVENTORY
+from loushang.coding.package.product_worker_session_composition import (
+    CodingWindowsWorkerProductReceiptOwner,
+)
+from loushang.harness.package_product._coding_windows_worker_retirement import inspect_coding_windows_product_worker_offline_recovery
+from loushang.harness.package_product._coding_windows_worker_retirement import inspect_coding_windows_product_worker_recovery_inventory
+from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsWorkerPartialStageReviewError, review_coding_windows_product_worker_partial_stage
+from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsWorkerReservedReviewError, review_coding_windows_product_worker_reserved_no_effect
+from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsWorkerStageReviewError, _STAGE_REVIEWS
 
 workspace = Path(sys.argv[1])
 lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(Path(sys.argv[2]), cwd=workspace)
@@ -6724,13 +6712,15 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 from loushang.harness.worker.payload._windows_stage_retirement import WindowsStageRetirement
-from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
+from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
-from loushang.coding.package.product_worker_windows_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError, _HISTORY_INVENTORY, inspect_coding_windows_product_worker_offline_recovery
-from loushang.coding.package.product_worker_windows_partial_stage_review import review_coding_windows_product_worker_partial_stage
-from loushang.coding.package.product_worker_windows_stage_retirement import _PARTIAL_STAGE
-from loushang.coding.package.product_worker_windows_stage_review import _STAGE_REVIEWS
-from loushang.coding.package.product_worker_windows_stage_retirement import retire_coding_windows_product_worker_complete_stage
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError
+from loushang.harness.package_product._coding_windows_worker_retirement import _HISTORY_INVENTORY
+from loushang.harness.package_product._coding_windows_worker_retirement import inspect_coding_windows_product_worker_offline_recovery
+from loushang.harness.package_product._coding_windows_worker_retirement import review_coding_windows_product_worker_partial_stage
+from loushang.harness.package_product._coding_windows_worker_retirement import _PARTIAL_STAGE
+from loushang.harness.package_product._coding_windows_worker_retirement import _STAGE_REVIEWS
+from loushang.harness.package_product._coding_windows_worker_retirement import retire_coding_windows_product_worker_complete_stage
 
 workspace = Path(sys.argv[1])
 lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(Path(sys.argv[2]), cwd=workspace)
@@ -6882,15 +6872,16 @@ import asyncio
 import json
 import sys
 from pathlib import Path
-from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
+from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
-from loushang.coding.package.product_worker_windows_payload import _WINDOWS_PREPARATION
-from loushang.coding.package.product_worker_windows_provisioning import CodingWindowsProductWorkerProvisioningStateStore
-from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
-from loushang.coding.package.product_worker_windows_recovery_inventory import inspect_coding_windows_product_worker_offline_recovery
-from loushang.coding.package.product_worker_windows_stage_review import _STAGE_REVIEWS
-from loushang.coding.package.product_worker_windows_stage_retirement import retire_coding_windows_product_worker_complete_stage
-from loushang.coding.package.product_worker_windows_supervisor_journal import open_coding_windows_product_worker_supervisor_journal
+from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsProductWorkerProvisioningStateStore
+from loushang.coding.package.product_worker_session_composition import (
+    CodingWindowsWorkerProductReceiptOwner,
+)
+from loushang.harness.package_product._coding_windows_worker_retirement import inspect_coding_windows_product_worker_offline_recovery
+from loushang.harness.package_product._coding_windows_worker_retirement import _STAGE_REVIEWS
+from loushang.harness.package_product._coding_windows_worker_retirement import retire_coding_windows_product_worker_complete_stage
+from loushang.harness.package_product._coding_windows_worker_supervisor_journal import open_coding_windows_product_worker_supervisor_journal
 from loushang.harness.package_product.product_runtime import PackageProductRuntimeRequestV1
 from loushang.harness.worker import WorkerSupervisor
 from loushang.harness.worker._native_profile_bridge import _bind_windows_lpac_contained_product_worker_profile
@@ -7063,13 +7054,14 @@ def _assert_windows_worker_reserved_settlement(
 import json
 import sys
 from pathlib import Path
-from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
+from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
-from loushang.coding.package.product_worker_windows_payload import _WINDOWS_PREPARATION
-from loushang.coding.package.product_worker_windows_provisioning import CodingWindowsProductWorkerProvisioningStateStore
-from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
-from loushang.coding.package.product_worker_windows_stage_review import _STAGE_REVIEWS
-from loushang.coding.package.product_worker_windows_stage_retirement import retire_coding_windows_product_worker_complete_stage
+from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsProductWorkerProvisioningStateStore
+from loushang.coding.package.product_worker_session_composition import (
+    CodingWindowsWorkerProductReceiptOwner,
+)
+from loushang.harness.package_product._coding_windows_worker_retirement import _STAGE_REVIEWS
+from loushang.harness.package_product._coding_windows_worker_retirement import retire_coding_windows_product_worker_complete_stage
 from loushang.harness.package_product.product_runtime import PackageProductRuntimeRequestV1
 from loushang.harness.worker._native_profile_bridge import _windows_lpac_provisioning_identity
 
@@ -7148,23 +7140,27 @@ import json
 import sys
 from pathlib import Path
 from unittest.mock import patch
-from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
+from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
 import loushang.harness.package_product._coding_windows_worker_recovery_inventory as payload_inventory
 import loushang.harness.worker.payload._windows_stage_io as payload_io
 from loushang.harness.worker.payload._windows_stage_retirement import WindowsStageRetirement
-from loushang.coding.package.product_worker_windows_payload import CodingWindowsWorkerPayloadMaterializationError, _WINDOWS_PREPARATION
-from loushang.coding.package.product_worker_windows_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError, _HISTORY_INVENTORY, inspect_coding_windows_product_worker_offline_recovery
-from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
-from loushang.coding.package.product_worker_windows_reserved_review import (
+from loushang.harness.package_product._worker_payload_records import CodingWindowsWorkerPayloadMaterializationError
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError
+from loushang.harness.package_product._coding_windows_worker_retirement import _HISTORY_INVENTORY
+from loushang.harness.package_product._coding_windows_worker_retirement import inspect_coding_windows_product_worker_offline_recovery
+from loushang.coding.package.product_worker_session_composition import (
+    CodingWindowsWorkerProductReceiptOwner,
+)
+from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerReservedNoEffectReviewV1,
     CodingWindowsWorkerReservedSettlementError,
     review_coding_windows_product_worker_reserved_no_effect,
     review_coding_windows_product_worker_settled_unlaunched,
 )
-from loushang.coding.package.product_worker_windows_stage_review import _STAGE_REVIEWS
+from loushang.harness.package_product._coding_windows_worker_retirement import _STAGE_REVIEWS
 from loushang.harness.package_product._windows_worker_recovery import settle_windows_product_worker_reserved_no_effect
-from loushang.coding.package.product_worker_windows_stage_retirement import _UNLAUNCHED_STAGE
+from loushang.harness.package_product._coding_windows_worker_retirement import _UNLAUNCHED_STAGE
 from loushang.harness.package_product.product_runtime import PackageProductRuntimeRequestV1
 
 workspace = Path(sys.argv[1])
@@ -7298,6 +7294,7 @@ finally:
     }
 
 
+
 def test_windows_coding_first_b_captures_real_fresh_workspace(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -7380,7 +7377,7 @@ def test_windows_coding_first_b_captures_real_fresh_workspace(
         product.close()
     assert inspect_coding_package_cutover_backup(lifecycle).status == "retained"
     with patch(
-        "loushang.coding.cli.package_cutover.resolve_coding_plugin_lifecycle_state_layout",
+        "loushang.harness.package_product._coding_package_layout.resolve_coding_plugin_lifecycle_state_layout",
         return_value=lifecycle,
     ):
         assert cutover_cli_main(("--workspace", str(workspace), "--backup-status")) == 0
@@ -7548,7 +7545,7 @@ def test_windows_coding_first_b_reviews_frozen_builtin_desired_state(
     desired_before = desired_path.read_bytes()
     with (
         patch(
-            "loushang.coding.cli.package_cutover.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -7559,7 +7556,7 @@ def test_windows_coding_first_b_reviews_frozen_builtin_desired_state(
             "loushang.coding.control.settings_store.default_project_settings_path",
             return_value=workspace / ".loushang" / "settings.json",
         ),
-        patch("loushang.coding.cli.package_cutover.version", return_value="2.0.0"),
+        patch("loushang.coding.package.product_runtime.version", return_value="2.0.0"),
         patch(
             "loushang.coding.cli.package_cutover._WINDOWS_CANDIDATE_ROUTE_ADMITTED",
             True,
@@ -7747,7 +7744,7 @@ def test_windows_builtin_candidate_cli_prepares_reviews_and_adopts(
     )
     with (
         patch(
-            "loushang.coding.cli.package_cutover.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -7758,7 +7755,7 @@ def test_windows_builtin_candidate_cli_prepares_reviews_and_adopts(
             "loushang.coding.control.settings_store.default_project_settings_path",
             return_value=workspace / ".loushang" / "settings.json",
         ),
-        patch("loushang.coding.cli.package_cutover.version", return_value="2.0.0"),
+        patch("loushang.coding.package.product_runtime.version", return_value="2.0.0"),
     ):
         with patch(
             "loushang.coding.cli.package_cutover._WINDOWS_CANDIDATE_ROUTE_ADMITTED",
@@ -8162,11 +8159,11 @@ def test_windows_worker_update_gc_keeps_selected_revision(
         for attempt in attempts:
             if attempt.payload_directory_identity is None:
                 continue
-            review = execute_windows_worker_candidate_command(
+            review = windows_worker_candidate_actions.execute(
                 product,
                 Namespace(action="review-normal", attempt_id=attempt.attempt_id),
             )["normalStageReview"]
-            result = execute_windows_worker_candidate_command(
+            result = windows_worker_candidate_actions.execute(
                 product,
                 Namespace(
                     action="retire-normal",
@@ -8226,12 +8223,12 @@ def test_windows_worker_update_gc_keeps_selected_revision(
             expected_inventory_revision=product.desired_state.snapshot().inventory_revision,
         )
         with pytest.raises(ValueError, match="update selection changed"):
-            execute_windows_worker_candidate_command(
+            windows_worker_candidate_actions.execute(
                 product,
                 Namespace(**{**vars(update_args), "expected_inventory_revision": 0}),
             )
         with pytest.raises(ValueError, match="opt-in must be revoked"):
-            execute_windows_worker_candidate_command(product, update_args)
+            windows_worker_candidate_actions.execute(product, update_args)
         opt_in_owner = CodingWindowsWorkerProductOptInOwner(product)
         allowed = opt_in_owner.current("workerprobe")
         assert allowed is not None and allowed.action == "allow"
@@ -8240,9 +8237,9 @@ def test_windows_worker_update_gc_keeps_selected_revision(
             operation_id="windows-worker-update-revoke-v1",
             expected_generation=allowed.generation,
         )
-        updated = execute_windows_worker_candidate_command(product, update_args)
+        updated = windows_worker_candidate_actions.execute(product, update_args)
         assert updated["candidateUpdate"]["alreadyUpdated"] is False
-        replayed = execute_windows_worker_candidate_command(product, update_args)
+        replayed = windows_worker_candidate_actions.execute(product, update_args)
         assert replayed["candidateUpdate"]["alreadyUpdated"] is True
         with pytest.raises(PackageProductRuntimeReadError):
             runtime.assert_selected_plugin_manifest_current(old_selected)
@@ -8364,7 +8361,7 @@ def test_windows_worker_update_gc_keeps_selected_revision(
                 "loushang.coding.package_product_runtime.version", return_value="2.0.0"
             ),
             patch(
-                "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                 return_value=lifecycle,
             ),
         ):
@@ -8396,7 +8393,7 @@ def test_windows_worker_update_gc_keeps_selected_revision(
             operation_id="windows-worker-disable-v2",
             expected_inventory_revision=product.desired_state.snapshot().inventory_revision,
         )
-        disabled = execute_windows_worker_candidate_command(product, disable_args)
+        disabled = windows_worker_candidate_actions.execute(product, disable_args)
         assert disabled["candidateManagementOperation"]["status"] == "terminal"
         remove_args = Namespace(
             action="candidate-remove",
@@ -8405,10 +8402,10 @@ def test_windows_worker_update_gc_keeps_selected_revision(
             operation_id="windows-worker-remove-v2",
             expected_inventory_revision=product.desired_state.snapshot().inventory_revision,
         )
-        removed = execute_windows_worker_candidate_command(product, remove_args)
+        removed = windows_worker_candidate_actions.execute(product, remove_args)
         assert removed["candidateManagementOperation"]["status"] == "terminal"
         assert removed["packageRetirement"] == "not_checked"
-        assert execute_windows_worker_candidate_command(product, remove_args) == removed
+        assert windows_worker_candidate_actions.execute(product, remove_args) == removed
         gc.prepare()
         (new_candidate,) = tuple(
             item
@@ -8459,7 +8456,7 @@ def test_windows_fresh_candidate_refuses_pre_b_without_writing(
 
     with (
         patch(
-            "loushang.coding.cli.package_cutover.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -8494,7 +8491,7 @@ def test_windows_coding_fresh_candidate_cli_fences_bootstraps_and_replays(
     )
     with (
         patch(
-            "loushang.coding.cli.package_cutover.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -8505,7 +8502,7 @@ def test_windows_coding_fresh_candidate_cli_fences_bootstraps_and_replays(
             "loushang.coding.control.settings_store.default_project_settings_path",
             return_value=workspace / ".loushang" / "settings.json",
         ),
-        patch("loushang.coding.cli.package_cutover.version", return_value="2.0.0"),
+        patch("loushang.coding.package.product_runtime.version", return_value="2.0.0"),
     ):
         arguments = (
             "--workspace",
@@ -8590,7 +8587,7 @@ def test_windows_fresh_candidate_replay_refuses_old_desired_snapshot(
     assert cutover.attempt.result.disposition == "fenced"
     with (
         patch(
-            "loushang.coding.cli.package_cutover.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -8601,7 +8598,7 @@ def test_windows_fresh_candidate_replay_refuses_old_desired_snapshot(
             "loushang.coding.control.settings_store.default_project_settings_path",
             return_value=workspace / ".loushang" / "settings.json",
         ),
-        patch("loushang.coding.cli.package_cutover.version", return_value="2.0.0"),
+        patch("loushang.coding.package.product_runtime.version", return_value="2.0.0"),
         patch(
             "loushang.coding.cli.package_cutover._WINDOWS_CANDIDATE_ROUTE_ADMITTED",
             True,
@@ -8647,7 +8644,7 @@ def test_windows_coding_gc_cli_requires_candidate_and_reads_product(
     )
     with (
         patch(
-            "loushang.coding.cli.package_gc.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch("loushang.coding.package.product_runtime.version", return_value="2.0.0"),
@@ -8749,7 +8746,7 @@ def test_windows_coding_gc_cli_deletes_exact_removed_builtin_root(
 
     with (
         patch(
-            "loushang.coding.cli.package_gc.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch("loushang.coding.package.product_runtime.version", return_value="2.0.0"),
@@ -8846,7 +8843,7 @@ def test_windows_coding_write_cli_refuses_before_first_fence(
     epoch = resolve_coding_package_epoch_layout(lifecycle)
 
     with patch(
-        "loushang.coding.cli.package_cutover.resolve_coding_plugin_lifecycle_state_layout",
+        "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
         return_value=lifecycle,
     ):
         assert cutover_cli_main(("--workspace", str(workspace))) == 1

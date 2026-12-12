@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from functools import partial
 
 from loushang.harness.resource_catalog._loader_inputs import (
+    CatalogSourcePolicy,
     ProductCatalogReceiptBinding,
 )
 from loushang.harness.resource_catalog.bootstrap_projection import (
@@ -35,32 +36,10 @@ _CATALOG_OWNER_POLICY = CatalogContributionOwnerPolicy(
 
 
 @dataclass(frozen=True, slots=True)
-class CodingResourceCatalogSourcePolicy:
+class CodingResourceCatalogSourcePolicy(CatalogSourcePolicy):
     """Product-authored admission policy for Catalog source classes."""
 
-    policy_id: str
-    product_policy_revision: str
-    include_native_resources: bool
-    include_package_resources: bool
-    include_embedded_resources: bool
-
-    def __post_init__(self) -> None:
-        if (
-            not isinstance(self.policy_id, str)
-            or not self.policy_id.strip()
-            or not isinstance(self.product_policy_revision, str)
-            or not self.product_policy_revision.strip()
-        ):
-            raise ValueError("Coding Resource Catalog source policy is invalid")
-        for value in (
-            self.include_native_resources,
-            self.include_package_resources,
-            self.include_embedded_resources,
-        ):
-            if not isinstance(value, bool):
-                raise TypeError(
-                    "Coding Resource Catalog source policy flags must be bools"
-                )
+    _policy_label = "Coding Resource Catalog source policy"
 
 
 CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY = CodingResourceCatalogSourcePolicy(

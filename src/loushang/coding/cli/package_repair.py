@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from importlib.metadata import version
 
-from loushang.coding.package.product_repair import (
+from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     open_coding_package_repair_client,
 )
 from loushang.harness.cli.package_lifecycle import run_package_repair_operator
@@ -13,11 +13,7 @@ from loushang.harness.cli.package_lifecycle import run_package_repair_operator
 
 def main(argv: Sequence[str] | None = None) -> int:
     return run_package_repair_operator(
-        argv,
-        product_label="Coding",
-        open_client=lambda workspace: open_coding_package_repair_client(
-            workspace, runtime_version=version("loushang"),
-        ),
+        argv, product_bootstrap=_FRESH_BOOTSTRAP, open_client=open_coding_package_repair_client,
     )
 
 

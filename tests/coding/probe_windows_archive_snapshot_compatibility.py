@@ -45,24 +45,24 @@ CASES = (
 
 
 def _observe(case, base, monkeypatch):
-    from loushang.coding.package.private_data_backup_records import (
+    from loushang.harness.package_product._coding_private_backup_records import (
         CodingArchPrivateDataBackupReceiptV1,
         backup_id,
     )
-    from loushang.coding.package.private_data_deletion_preview import (
+    from loushang.harness.package_product._coding_private_snapshot import (
         CodingArchPrivateDataMemberV1 as Member,
     )
-    from loushang.coding.package.private_data_deletion_preview import (
+    from loushang.harness.package_product._coding_private_snapshot import (
         CodingArchPrivateDataTargetSnapshotV1 as Snapshot,
     )
     from loushang.harness.plugin_management.records import PluginInstallationKeyV1
     from loushang.harness.resources.packages._tree_observation import metadata_identity
 
     code = importlib.import_module(
-        'loushang.coding.package.private_data_windows_archive_snapshot'
+        'loushang.harness.plugin_management._arch_private_data_records'
     )
     backup = importlib.import_module(
-        'loushang.coding.package.private_data_windows_backup'
+        'loushang.harness.package_product._coding_windows_private_archive'
     )
     engine = importlib.import_module(
         "loushang.harness.plugin_management._private_data_backup_windows"
@@ -274,14 +274,16 @@ def _observe(case, base, monkeypatch):
     class TracedArchive(old_archive):
         __slots__ = ()
 
+        @classmethod
+        def _archive_manifest_type(cls):
+            return TracedMember
+
         def __post_init__(self):
             trace.append("project-archive")
             if case == "archive_projection_failure":
                 raise ValueError("archive projection rejected")
             super().__post_init__()
 
-    monkeypatch.setattr(code, "CodingArchPrivateDataMemberV1", TracedMember)
-    monkeypatch.setattr(code, "CodingWindowsArchBackupArchiveSnapshotV1", TracedArchive)
     profile = replace(
         profile,
         capture=lambda path, expected: observed_capture(path, expected_root=expected),
@@ -323,7 +325,7 @@ def _observe(case, base, monkeypatch):
     try:
         result = profile.capture_archive(
             parent, name_value, key, source, receipt,
-            snapshot_type=code.CodingWindowsArchBackupArchiveSnapshotV1,
+            snapshot_type=TracedArchive,
         )
         assert result.root_identity == metadata_identity(archive_path.stat())
         assert result.files == capture(

@@ -12,17 +12,6 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from loushang.coding.hosted.composition import (
-    CodingAppHostCompositionActivationV1,
-    CodingAppHostCompositionError,
-    CodingAppHostCompositionRequestV1,
-    CodingAppHostRollbackLatchV1,
-    create_coding_apphost_composition,
-)
-from loushang.coding.hosted.product import (
-    CodingAppHostProductBindingV1,
-    CodingAppHostWorkerAttemptV1,
-)
 
 from loushang.apphost import (
     AdmissionIdentityV1,
@@ -40,14 +29,25 @@ from loushang.apphost import (
     SessionIdentityEnvelopeV1,
     SessionIdentityProjectionV1,
 )
-from loushang.coding.hosted._worker_canary import (
-    CodingProductWorkerCanaryStatusV1,
+from loushang.apphost.integrations._coding_explicit_composition import (
+    CodingAppHostCompositionActivationV1,
+    CodingAppHostCompositionError,
+    CodingAppHostCompositionRequestV1,
+    CodingAppHostRollbackLatchV1,
+    create_coding_apphost_composition,
+)
+from loushang.apphost.integrations._coding_explicit_product import (
+    CodingAppHostProductBindingV1,
+    CodingAppHostWorkerAttemptV1,
 )
 from loushang.harness.worker import (
     ProductWorkerActivationPolicyV1,
     ProductWorkerActivationReceiptV1,
     WorkerHostingActivationV1,
     WorkerSessionOwnerRouter,
+)
+from loushang.harness.worker._coding_canary_status import (
+    CodingProductWorkerCanaryStatusV1,
 )
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationCoordinator,

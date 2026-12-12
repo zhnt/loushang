@@ -73,6 +73,9 @@ from loushang.harness.worker.product_activation import (
 )
 
 if TYPE_CHECKING:
+    from loushang.harness.package_product._worker_product_authority import (
+        _WorkerBaseCompilationFacts,
+    )
     from loushang.harness.package_product.product_local_wheel_runtime import (
         PackageProductSelectedPluginManifestV1,
     )
@@ -85,6 +88,7 @@ if TYPE_CHECKING:
     from loushang.harness.transcript.product_session import ProductTranscriptSession
     from loushang.harness.worker.contracts import WorkerLaunchIdentityV1
     from loushang.harness.worker.facet_owner import WorkerSymbolQueryProfile
+    from loushang.harness.worker.facet_proxy import _WorkerSymbolFacetConsumer
     from loushang.harness.worker.native_executable_format import (
         WorkerNativeExecutablePlatform,
     )
@@ -736,17 +740,6 @@ def _require_coding_worker_resume_settlement(
     )
 
 
-for _settlement_export in (
-    CodingWorkerResumeParentError,
-    CodingWorkerResumeSettlementBinding,
-    _parent_failure,
-    _require_coding_worker_resume_settlement,
-):
-    _restore_identity(
-        _settlement_export, __name__, "loushang.coding.package_product_worker_resume", set(),
-    )
-
-
 _ResumeSettlementT = TypeVar("_ResumeSettlementT", bound=_WorkerResumeSettlementMethods)
 _PendingLaunchT = TypeVar("_PendingLaunchT", bound=_PendingPayload)
 
@@ -864,11 +857,31 @@ for _graph_error, _graph_module in (
     (CodingWorkerPendingHostError, "pending_host"),
     (CodingWindowsWorkerPendingHostError, "windows_pending_host"),
     (CodingWorkerSessionCompositionError, "session_composition"),
-    (CodingWorkerProviderHostError, "provider_host"),
 ):
     _restore_identity(
         _graph_error, __name__, f"loushang.coding.package_product_worker_{_graph_module}", set(),
     )
+
+
+def bind_coding_worker_provider_host(
+    *,
+    receipt_owner_types: tuple[type[object], ...],
+    capability_authority_type: type[_QueryAuthorityT],
+    read_candidate: Callable[..., CapabilityProviderCandidateEnvelope],
+) -> type[_PreparedWorkerProviderMethods[Any, _QueryAuthorityT, Any]]:
+    """Bind the Coding profile to the original Session graph and release owner."""
+
+    @dataclass(frozen=True, slots=True)
+    class CodingPreparedWorkerProvider(_PreparedWorkerProviderMethods[Any, _QueryAuthorityT, Any]):
+        _provider_error_type = CodingWorkerProviderHostError
+        _provider_error_prefix = "coding_worker_provider"
+        _provider_fingerprint_namespace = b"loushang.coding-worker-provider-binding/v1\x00"
+        _provider_receipt_owner_types = receipt_owner_types
+        _provider_capability_authority_type = capability_authority_type
+        _provider_invalid_inputs = "Coding Worker Provider Host inputs are invalid"
+        _provider_read_candidate = staticmethod(read_candidate)
+
+    return CodingPreparedWorkerProvider
 
 
 @dataclass(frozen=True, slots=True)
@@ -881,6 +894,7 @@ class WorkerSessionInputPreparation:
     bind_authority: Callable[..., _QueryAuthority]
     facet_id: str = field(init=False)
     invalid_inputs_message: str
+    query_profile: WorkerSymbolQueryProfile
 
     def __post_init__(self) -> None:
         (facet_id,) = self.worker_composition.worker_requirement.facets
@@ -891,15 +905,25 @@ class WorkerSessionInputPreparation:
         cls,
         profile: WorkerSymbolQueryProfile,
         *,
-        provider_type: type[_PreparedWorkerProviderMethods[Any, Any, Any]],
-        base_policy_type: type[_BasePolicyGuard],
-        bind_authority: Callable[..., _QueryAuthority],
+        base_type: type[_WorkerBaseCompilationFacts],
+        receipt_owner_types: tuple[type[object], ...],
     ) -> Self:
         """Bind one selected Worker contract for composition and native preparation."""
+        from loushang.harness.package_product._worker_product_authority import (
+            bind_coding_worker_query_authorities,
+        )
         from loushang.harness.session.product_composition_assembly import (
             _WorkerSessionComposition,
         )
 
+        base_policy_type, capability_authority_type = bind_coding_worker_query_authorities(
+            base_type=base_type, receipt_owner_types=receipt_owner_types, profile=profile,
+        )
+        provider_type = bind_coding_worker_provider_host(
+            receipt_owner_types=receipt_owner_types,
+            capability_authority_type=capability_authority_type,
+            read_candidate=base_policy_type._prepare_candidate,
+        )
         return cls(
             worker_composition=_WorkerSessionComposition.for_symbol_query(
                 profile,
@@ -913,7 +937,8 @@ class WorkerSessionInputPreparation:
             provider_type=provider_type,
             base_policy_type=base_policy_type,
             invalid_inputs_message="Coding Worker Session composition inputs are invalid",
-            bind_authority=bind_authority,
+            query_profile=profile,
+            bind_authority=capability_authority_type._bind_query_authority,
         )
 
     def bind_coding_ordinary(
@@ -924,6 +949,9 @@ class WorkerSessionInputPreparation:
         startup_type: str,
         error_type: type[WorkerOperationError],
         binding_type: type[_WorkerBindingT],
+        query_consumer_type: type[_WorkerSymbolFacetConsumer],
+        turn_tool_name: str,
+        turn_tool_description: str,
     ) -> OrdinaryWorkerSessionPreparation[_WorkerBindingT]:
         """Use the same pending platform preparations for startup and SDK calls."""
         from loushang.harness.session.product_composition_assembly import (
@@ -932,7 +960,7 @@ class WorkerSessionInputPreparation:
 
         posix_owner, windows_owner = self.provider_type._provider_receipt_owner_types
         return OrdinaryWorkerSessionPreparation(
-            composition=self.worker_composition,
+            session_inputs=self,
             transcript_type=transcript_type,
             ordinary_type=ordinary_type,
             posix=self.bind_pending(receipt_owner_type=posix_owner),
@@ -944,6 +972,10 @@ class WorkerSessionInputPreparation:
             eligibility_duration=300_000,
             admission_duration=180_000,
             binding_type=binding_type,
+            query_consumer_type=query_consumer_type,
+            product_label="Coding",
+            turn_tool_name=turn_tool_name,
+            turn_tool_description=turn_tool_description,
         )
 
     def bind_pending(

@@ -18,11 +18,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.package import private_data_windows_deletion_journal as journal
-from loushang.coding.package.private_data_deletion_journal import (
+import loushang.harness.package_product._coding_windows_private_deletion_journal as journal
+from loushang.harness.package_product._coding_posix_private_deletion_journal import (
     CodingArchPrivateDataDeletionEventV1,
 )
-from loushang.coding.package.private_data_deletion_preview import (
+from loushang.harness.package_product._coding_private_snapshot import (
     CodingArchPrivateDataMemberV1,
     CodingArchPrivateDataTargetSnapshotV1,
     _identity,

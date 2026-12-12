@@ -9,18 +9,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.package.product_worker_activation_history import (
-    CodingProductWorkerRetainedAttemptV1,
-)
-from loushang.coding.package.product_worker_receipt import CodingWorkerReceiptRecordV1
-from loushang.coding.package.product_worker_windows_cleanup_evidence import (
+from loushang.coding.package.product_worker_session_composition import (
     CodingWindowsWorkerCleanupEvidenceAuthority,
+)
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
     CodingWindowsWorkerLiveCleanupReviewV1,
-)
-from loushang.coding.package.product_worker_windows_orphan_review import (
     CodingWindowsWorkerOrphanRuntimeReviewV1,
-)
-from loushang.coding.package.product_worker_windows_recovery_inventory import (
     CodingWindowsWorkerRecoveryAttemptV1,
 )
 from loushang.harness.worker._native_profile_bridge import (
@@ -28,6 +22,12 @@ from loushang.harness.worker._native_profile_bridge import (
 )
 from loushang.harness.worker._windows_provisioning_journal import (
     WindowsWorkerProvisioningAttemptV1,
+)
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1,
+)
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptRecordV1,
 )
 from tests.harness.worker.test_native_profile_bridge import _windows_profile_context
 

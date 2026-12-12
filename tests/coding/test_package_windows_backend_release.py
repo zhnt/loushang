@@ -12,7 +12,7 @@ from importlib.metadata import version
 
 import pytest
 
-from loushang.coding.package.product_worker_windows_backend_release import (
+from loushang.harness.package_product._coding_worker_windows_backend_release import (
     inspect_coding_windows_worker_backend_candidate,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.wheel import (

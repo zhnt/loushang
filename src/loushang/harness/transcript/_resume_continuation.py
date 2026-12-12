@@ -352,8 +352,6 @@ class _ResumeContinuationTranscript(
     _resume_label: ClassVar[str]
     _resume_writer_capabilities: ClassVar[frozenset[str]] = frozenset()
 
-    _validate_resume_writer_header: Callable[[ConversationHeader, BindingInputT, bool], None]
-
     _resume_first_input: _ResumePendingInput[IntentT, BindingT] | None = None
     _resume_runtime_publication_pending: bool = False
     _resume_writer_plan: PlanT | None = None
@@ -430,7 +428,7 @@ class _ResumeContinuationTranscript(
             raise plan_proof.stale(f"{label} Plan differs from current history")
 
         binding = factory._resolve_binding_input(True)
-        cls._validate_resume_writer_header(context.header, binding, False)
+        factory._validate_restored_header(context.header, binding, False)
         records = history.records
         selected_leaf_id = history.selected_leaf_id
         selected_records = history.selected_records
@@ -711,7 +709,7 @@ class _ResumeContinuationTranscript(
         frozen_message = self._resume_messages.freeze_input(message)
         self._resume_first_input = _ResumePendingInput(
             expected_message=frozen_message,
-            expected_message_digest=self._resume_messages.input_digest(frozen_message),
+            expected_message_digest=self._resume_input_digest(frozen_message),
             prepare_binding=prepare_binding,
             created_at=created_at,
             original_leaf_id=original_leaf_id,
@@ -727,6 +725,9 @@ class _ResumeContinuationTranscript(
         # separate phase; historical projection cannot open this local gate.
         self._resume_runtime_publication_pending = True
 
+    def _resume_input_digest(self, message: UserMessage) -> str:
+        return self._resume_messages.input_digest(message)
+
     def _require_resume_staged_input(
         self, attempt_id: str, message: UserMessage
     ) -> None:
@@ -740,7 +741,7 @@ class _ResumeContinuationTranscript(
                 f"{self._resume_label} first input requires authoritative reload"
             )
         if (
-            self._resume_messages.input_digest(message)
+            self._resume_input_digest(message)
             != pending.expected_message_digest
         ):
             raise ValueError(
@@ -766,7 +767,7 @@ class _ResumeContinuationTranscript(
                     f"{self._resume_label} first input requires authoritative reload"
                 )
             if (
-                self._resume_messages.input_digest(message)
+                self._resume_input_digest(message)
                 != pending.expected_message_digest
             ):
                 raise ValueError(

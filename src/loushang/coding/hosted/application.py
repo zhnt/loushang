@@ -9,11 +9,8 @@ from typing import TYPE_CHECKING, Literal, Protocol
 
 from loushang.apphost import (
     AdmissionGenerationSourceV1,  # noqa: F401 (foreground request annotation)
-    AppHostRuntimeV1,
     AppHostShutdownBudgetV1,  # noqa: F401 (foreground request annotation)
     ProductCandidateValidatorV1,  # noqa: F401 (foreground request annotation)
-    SessionBindingKeyV1,
-    SessionIdentityCatalogPortV1,
 )
 from loushang.apphost import (
     OpenedProductCandidateV1 as OpenedProductCandidateV1,
@@ -24,7 +21,7 @@ from loushang.apphost import (
 from loushang.apphost.application import (
     HostedApplicationActivationV1,  # noqa: F401 (foreground request annotation)
     HostedApplicationRuntimeV1,
-    )
+)
 from loushang.apphost.integrations._foreground_application import (
     _ForegroundApplicationBinding,
     _ForegroundApplicationInput,
@@ -39,26 +36,27 @@ from loushang.apphost.integrations.session_control import (
     CodingHostedSessionV1,
     _ForegroundExecutionPublication,
     _ForegroundSessionResolver,
-    _LeasedForegroundBindingMethods,
 )
 from loushang.apphost.integrations.session_product import (
     _ForegroundProductFactory,
     _ForegroundProfileFactory,
+    _SessionCatalogOwner,
+    _SessionFactory,
 )
 from loushang.appservice import HostedSessionPortV1
 from loushang.appservice.discovery_ports import (
     HostedSessionDiscoveryBindingV1,  # noqa: F401 (foreground request annotation)
-    HostedSessionDiscoveryScopeV1,
 )
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
 from loushang.appservice.ports import HostedWorkspacePort as HostedWorkspacePort
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.hosted._goal_config import HostedGoalSetup
 from loushang.coding.hosted._method_config import CodingHostedMethodV1
 from loushang.foundation.dataclass_records import compatibility_record
 
 if TYPE_CHECKING:
     from loushang.coding.hosted.managed.catalog import CodingManagedSessionCatalogV1
+    from loushang.coding.hosted.session import CodingRealHostedSessionV1
     from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
 
 CODING_HOSTED_APPLICATION_PROFILE_ID = "coding.hosted-mux"
@@ -85,32 +83,14 @@ _MANAGED_CATALOG = _ManagedForegroundCatalogPolicy(
     canonical_type=_managed_catalog_type,
     workspace_type=_workspace_catalog_type,
 )
-_require_managed_selection = _MANAGED_CATALOG.require_selection
 
 
-def _load_managed_execution_selector() -> object:
-    from loushang.coding.hosted.execution import _select_coding_execution_port
-
-    return _select_coding_execution_port
-
-
-class CodingForegroundSessionFactoryV1(Protocol):
+class CodingForegroundSessionFactoryV1(_SessionFactory[CodingHostedSessionBindingV1], Protocol):
     """Create one independently owned Coding Session from an opened candidate."""
 
-    async def create_session(
-        self,
-        *,
-        binding_key: SessionBindingKeyV1,
-        opaque_session_binding: object,
-    ) -> CodingHostedSessionBindingV1: ...
 
-
-class CodingHostedSessionOwnerV1(Protocol):
+class CodingHostedSessionOwnerV1(_SessionCatalogOwner, Protocol):
     """Product-selected catalog resources, separate from delivered Sessions."""
-
-    def fence(self) -> None: ...
-
-    async def close(self) -> None: ...
 
 
 @compatibility_record
@@ -136,8 +116,8 @@ class CodingForegroundHostedApplicationRequestV1(_ForegroundApplicationInput):
             method=self.method, method_type=CodingHostedMethodV1,
             goal=self.goal, goal_type=HostedGoalSetup,
             managed_selection=self.managed_selection,
-            require_managed_selection=_require_managed_selection,
-            load_managed_execution_selector=_load_managed_execution_selector,
+            require_managed_selection=_MANAGED_CATALOG.require_selection,
+            load_execution=_load_execution_publisher,
         )
 
 
@@ -148,59 +128,34 @@ class CodingForegroundProductFactoryV1(_ForegroundProductFactory[CodingHostedSes
     _product_id = CODING_PRODUCT_ID
     _product_label = "Coding"
 
-    def __init__(self, factory: CodingForegroundSessionFactoryV1, *, session_owner: CodingHostedSessionOwnerV1 | None = None) -> None:
-        super().__init__(factory, session_owner=session_owner)
 
-
-def _coding_execution_claimed(binding: object) -> bool:
+def _live_session_type() -> type[CodingRealHostedSessionV1]:
     from loushang.coding.hosted.session import CodingRealHostedSessionV1
 
-    return type(binding) is CodingRealHostedSessionV1 and binding.execution_claimed
+    return CodingRealHostedSessionV1
 
 
-class CodingHostedProfileFactoryV1(_ForegroundProfileFactory):
-    """Bind the borrowed foreground Session view to one AppHost profile lease."""
-
-    __slots__ = ("_profile_id",)
-    _product_label = "Coding"
-    _invalid_binding_code = "coding_hosted_profile_invalid"
-    _execution_claimed = staticmethod(_coding_execution_claimed)
-
-    def __init__(self, profile_id: str = CODING_HOSTED_APPLICATION_PROFILE_ID) -> None:
-        self._profile_id = self._validated_profile_id(profile_id)
-
-
-class _LeasedCodingHostedBinding(
-    _LeasedForegroundBindingMethods[
-        CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1
-    ]
-):
-    """Give AppService exact profile-detach and binding-close authority."""
-
-    __slots__ = ()
-
-
-def _load_scoped_work(
-    kind: Literal["Goal", "Method"],
-) -> tuple[type[object], Callable[..., HostedSessionPortV1]]:
-    from loushang.coding.hosted.session import CodingRealHostedSessionV1
-
+def _load_scoped_work(kind: Literal["Goal", "Method"]) -> Callable[..., HostedSessionPortV1]:
     if kind == "Goal":
         from loushang.coding.hosted.goal import CodingHostedGoalSessionV1
 
-        return CodingRealHostedSessionV1, CodingHostedGoalSessionV1
+        return CodingHostedGoalSessionV1
     from loushang.coding.hosted.method import CodingHostedMethodSessionV1
 
-    return CodingRealHostedSessionV1, CodingHostedMethodSessionV1
+    return CodingHostedMethodSessionV1
 
 
-def _load_execution_publisher() -> _ForegroundExecutionPublication[_LeasedCodingHostedBinding]:
+def _load_execution_publisher() -> _ForegroundExecutionPublication[
+    CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1,
+]:
     from loushang.coding.hosted.execution import _EXECUTION_PUBLICATION
 
     return _EXECUTION_PUBLICATION
 
 
-class CodingAppHostHostedSessionResolverV1(_ForegroundSessionResolver[_LeasedCodingHostedBinding]):
+class CodingAppHostHostedSessionResolverV1(
+    _ForegroundSessionResolver[CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1],
+):
     """Resolve G11 Session requests exclusively through canonical AppHost routes."""
 
     __slots__ = ()
@@ -209,37 +164,28 @@ class CodingAppHostHostedSessionResolverV1(_ForegroundSessionResolver[_LeasedCod
     _product_label = "Coding"
     _candidate_limit = CODING_HOSTED_APPLICATION_MAX_CANDIDATES
     _cleanup_error = "coding_foreground_cleanup_incomplete"
-    _lease_owner_type = _LeasedCodingHostedBinding
+    _select_workspace_catalog = staticmethod(_MANAGED_CATALOG.workspace_catalog)
+    _require_managed_selection = staticmethod(_MANAGED_CATALOG.require_selection)
+    _method_type = CodingHostedMethodV1
+    _publish_session = staticmethod(CodingHostedSessionV1)
+    _load_live_type = staticmethod(_live_session_type)
+    _load_work = staticmethod(_load_scoped_work)
+    _load_execution = staticmethod(_load_execution_publisher)
 
-    _execution_claimed = staticmethod(_coding_execution_claimed)
+CodingAppHostHostedSessionResolverV1._managed_resolver_type = CodingAppHostHostedSessionResolverV1
 
-    def __init__(
-        self,
-        *,
-        runtime: AppHostRuntimeV1,
-        sessions: SessionIdentityCatalogPortV1,
-        profile_id: str,
-        operation_id_factory: Callable[[], str],
-        admitted_scopes: tuple[HostedSessionDiscoveryScopeV1, ...] | None = None,
-        execution: bool = False,
-        method: CodingHostedMethodV1 | None = None,
-        goal: HostedGoalSetup | None = None,
-        managed_selection: bool = False,
-    ) -> None:
-        super().__init__(
-            runtime=runtime, sessions=sessions, profile_id=profile_id,
-            operation_id_factory=operation_id_factory, admitted_scopes=admitted_scopes,
-            managed_selection=managed_selection,
-            require_managed_selection=_require_managed_selection,
-            execution=execution, method=method, method_type=CodingHostedMethodV1,
-            goal=goal, publish_session=CodingHostedSessionV1,
-            load_scoped_work=_load_scoped_work,
-            load_execution=_load_execution_publisher,
-            managed_resolver_type=CodingAppHostHostedSessionResolverV1,
-        )
 
-    def _workspace_catalog(self) -> CodingWorkspaceCatalog | None:
-        return _MANAGED_CATALOG.workspace_catalog(self._sessions)
+class CodingHostedProfileFactoryV1(_ForegroundProfileFactory):
+    """Bind the borrowed foreground Session view to one AppHost profile lease."""
+
+    __slots__ = ("_profile_id",)
+    _product_label = "Coding"
+    _invalid_binding_code = "coding_hosted_profile_invalid"
+    _execution_claimed = staticmethod(CodingAppHostHostedSessionResolverV1.execution_claimed)
+
+    def __init__(self, profile_id: str = CODING_HOSTED_APPLICATION_PROFILE_ID) -> None:
+        self._profile_id = self._validated_profile_id(profile_id)
+
 
 _FOREGROUND_BINDING: _ForegroundApplicationBinding[CodingForegroundHostedApplicationRequestV1] = _ForegroundApplicationBinding(
     product_id=CODING_PRODUCT_ID,

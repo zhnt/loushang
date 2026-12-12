@@ -12,7 +12,7 @@
 
 首个业务路径是：已有Worker声明受原批准约束→Supervisor记录一次attempt及状态变化→只读查询→关闭/重开后回放同一历史→原进程和资源结清后才允许下一attempt。重开查询不等于重启进程、发布切换或授予清理权。
 
-本专项起点时，[WorkerSupervisorJournal](../../../../../src/loushang/harness/worker/journal.py)已拥有claim/transition/epoch、重复attempt和未结清前驱拒绝；[Supervisor](../../../../../src/loushang/harness/worker/supervisor.py)已拥有运行状态机。当时Coding的[525行子类](../../../../../src/loushang/coding/_compat/package_facades.py)覆写持久化和V2语义投影，不能把它误称为第二个Supervisor引擎。当时原[分段历史](../../../../../src/loushang/harness/worker/_segmented_history.py)已经共享，Coding对应18行只是兼容转发。
+本专项起点时，[WorkerSupervisorJournal](../../../../../src/loushang/harness/worker/journal.py)已拥有claim/transition/epoch、重复attempt和未结清前驱拒绝；[Supervisor](../../../../../src/loushang/harness/worker/supervisor.py)已拥有运行状态机。当时Coding的525行子类覆写持久化和V2语义投影，不能把它误称为第二个Supervisor引擎。当时原[分段历史](../../../../../src/loushang/harness/worker/_segmented_history.py)已经共享，Coding对应18行只是兼容转发。
 
 静态AST导入清点覆盖110文件：从该子类可达的C07文件为43个/18,156行；其中一个静态强连通簇32文件。包含local/lazy/TYPE_CHECKING导入，不代表运行时循环或全调用图，也不等于43文件都须搬迁。它揭示Supervisor写入围栏与五流checkpoint、V2 owner index、retention以及启动清理事实有共同依赖，不能仅搬一个525行类后留下Core→Coding反向调用。
 
@@ -600,7 +600,7 @@ A17落实：两个Code公开函数已薄转调原Session私有配置；原Core18
 | 候选准备、图绑定、发布后提交、失败中止 | 原[PreparedSessionWorkerCapabilityComponent](../../../../../src/loushang/harness/session/capability_composition_inputs.py)与[AgentProductSession](../../../../../src/loushang/harness/session/agent_product.py) | Session继续决定调用时点；不新增prepared registry、Graph Host或第二事务管理器 |
 | C5准入、first effect、publish、retire、terminal、settlement/debt | 原[ProductWorkerActivationCoordinator](../../../../../src/loushang/harness/worker/product_activation.py) | Code提供原receipt/批准与身份；不能让日志reader发布C5或替代原生结清查证 |
 | 进程启动及关闭 | 原[Worker session](../../../../../src/loushang/harness/worker/session.py)、Supervisor与Hosting adapter | 原平台profile和Hosting拥有实际资源；不由新图适配器再持另一份进程控制权 |
-| Graph Provider、facet和释放回调 | 当前[provider_host](../../../../../src/loushang/coding/package/product_worker_provider_host.py)已组合原Capabilities binding与Worker facet proxy | 其续期/当前产品/候选核验仍含政策，不能整文件认定为通用重复体；后续只按具体机制与政策拆分 |
+| Graph Provider、facet和释放回调 | 当前[provider_host](../../../../../src/loushang/harness/session/_worker_provider.py)已组合原Capabilities binding与Worker facet proxy | 其续期/当前产品/候选核验仍含政策，不能整文件认定为通用重复体；后续只按具体机制与政策拆分 |
 | 取消期间等待所属清理任务 | 原Harness `_await_cancellation_atomic`已转调Foundation的failure-first join | 两pending路径继续用同一能力；不用新shield循环或把caller取消等同清理完成 |
 
 原prepared合同已提供`binding`、`receipt_fingerprint`、`worker_admission_fingerprint`、同步`commit_after_graph_publication()`及异步`abort_uncommitted() -> bool`。不新建同义接口。`require_current_activation()`未列入该通用prepared Protocol；但原Session的`require_current_capability_component_activations()`一旦被调用，就要求每个已发布prepared提供同步callable，缺失或异步均拒绝。保持该消费点要求，既不提前新增全体prepared构造期验证，也不改成缺方法就跳过。

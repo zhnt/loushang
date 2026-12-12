@@ -441,14 +441,14 @@ class OsPort:
 
 def scenario(case):
     module = importlib.import_module(
-        'loushang.coding.package.product_worker_windows_stage_review'
+        'loushang.harness.package_product._coding_windows_worker_retirement'
     )
     io = importlib.import_module("loushang.harness.worker.payload._windows_stage_io")
     consumption = importlib.import_module(
         "loushang.harness.resources.packages._file_consumption"
     )
     intent_module = importlib.import_module(
-        'loushang.coding.package.product_worker_windows_launch_intent'
+        'loushang.harness.package_product._coding_windows_worker_launch_intent'
     )
     root, stage, entrypoint = seeded(case)
     observer = Observer(case, root)

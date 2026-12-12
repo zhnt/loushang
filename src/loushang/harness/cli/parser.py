@@ -67,6 +67,16 @@ class RaisingArgumentParser(ArgumentParser):
             return 0
         return namespace
 
+def command_usage_parser(
+    *, program: str, description: str, usage_error: type[CliCommandUsageError],
+) -> RaisingArgumentParser:
+    """Construct a parser whose subcommands use the same usage error contract."""
+    class CommandParser(RaisingArgumentParser):
+        usage_error_type = usage_error
+
+    return CommandParser(prog=program, add_help=False, description=description)
+
+
 def add_text_json_output(parser: ArgumentParser) -> None:
     parser.add_argument(
         "--format", choices=("text", "json"), default="text", dest="output_format"
@@ -113,6 +123,7 @@ async def dispatch_root_command(
     stderr: TextIO,
     stdin: TextIO | None = None,
     defer: Callable[[tuple[str, ...]], bool] | None = None,
+    **shared_options: object,
 ) -> int | None:
     """Run the first matching standalone command before host initialization."""
     for extract, run, use_stdin, options in routes:
@@ -121,8 +132,31 @@ async def dispatch_root_command(
             if defer is not None and defer(argv):
                 return None
             streams = {"stdin": stdin or sys.stdin} if use_stdin else {}
-            return await run(selected, stdout=stdout, stderr=stderr, **streams, **options)
+            return await run(
+                selected, stdout=stdout, stderr=stderr, **streams, **shared_options, **options,
+            )
     return None
+
+
+def bind_early_root_command(
+    extract: Callable[[tuple[str, ...]], tuple[str, ...] | None],
+    run: Callable[..., Awaitable[int]],
+    *,
+    removed_option: Callable[[tuple[str, ...]], str | None],
+    management_requested: Callable[[tuple[str, ...]], bool],
+) -> Callable[..., Awaitable[int | None]]:
+    """Run an exact command early when CLI preflight has no prior claim."""
+    async def dispatch(argv: tuple[str, ...], *, stdout: TextIO, stderr: TextIO) -> int | None:
+        return await dispatch_root_command(
+            argv, ((extract, run, False, {}),), stdout=stdout, stderr=stderr,
+            defer=lambda values: (
+                removed_option(values) is not None
+                or package_mutation_option_requested(values)
+                or management_requested(values)
+            ),
+        )
+
+    return dispatch
 
 
 def root_option_requested(
@@ -166,7 +200,10 @@ def removed_root_option(
         option = value.split("=", 1)[0]
         if option in removed:
             return option
-        if value.startswith(attached_short) and not value.startswith("--") and value != attached_short:
+        if (
+            attached_short and value.startswith(attached_short)
+            and not value.startswith("--") and value != attached_short
+        ):
             return attached_short
     return None
 
@@ -193,6 +230,8 @@ def build_parser(
     command_id: str | None = None,
     add_help: bool = False,
     leading_positionals: str | None = None,
+    private_options: Sequence[CliArgumentSpec] = (),
+    inactive_options: Sequence[CliArgumentSpec] = (),
 ) -> ArgumentParser:
     """Build a standard argparse parser from a profile.
 
@@ -213,7 +252,9 @@ def build_parser(
         raise CliProfileError(f"unknown CLI command: {command_id!r}")
     if command is not None:
         arguments.extend(command.arguments)
-    register_profile_arguments(parser, arguments)
+    register_profile_arguments(parser, (*arguments, *private_options))
+    if inactive_options:
+        set_inactive_argument_defaults(parser, inactive_options)
     if leading_positionals is None:
         parser.add_argument("__positionals", nargs="*")
     return parser

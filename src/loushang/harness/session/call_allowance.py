@@ -43,6 +43,8 @@ class CallAllowanceError(RuntimeError):
 
 
 class ModelCallAllowance:
+    _failed_operation_message = "model operation allowance already failed"
+
     def __init__(self, *, phase_limits: Mapping[str, int], provider_attempts: int,
                  delegate: Callable, total_limit: int | None = None,
                  max_output_tokens: int | None = None, retry_attempts: int | None = None,
@@ -90,7 +92,7 @@ class ModelCallAllowance:
         if operation_id != self.operation_id:
             self.operation_id, self.calls, self.failed = operation_id, 0, False
         elif self.failed:
-            raise self._error("model operation allowance already failed")
+            raise self._error(self._failed_operation_message)
         self.phase = phase
 
     def leave(self, operation_id: str) -> None:

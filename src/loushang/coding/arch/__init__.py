@@ -1,6 +1,5 @@
 """Deterministic, language-extensible architecture analysis for Coding."""
 
-from loushang.coding.arch.cache import default_import_fact_cache_path
 from loushang.coding.arch.tool import (
     INSPECT_IMPORT_GRAPH_TOOL_NAME,
     MAX_INSPECT_IMPORT_GRAPH_LIMIT,
@@ -11,6 +10,7 @@ from loushang.coding.arch.tool_pack import (
     CODING_ARCH_TOOL_PACK,
     register_coding_arch_tools,
 )
+from loushang.harness.cli.import_graph import default_import_fact_cache_path
 from loushang.harness.tools.workspace.import_graph.analysis import (
     IMPORT_GRAPH_SCHEMA_VERSION,
     ImportGraphAnalyzer,
