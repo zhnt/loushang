@@ -174,7 +174,25 @@ Package 修订入口和资源提示词的最终五文件 mypy 检查通过。
 Worker 进程及平台验证另计。
 附加的操作者查询释放和注册历史重开通过 2 项，另有 2 项跳过。
 P4 公共 SDK 签名、导出和 CLI 冷入口组合通过 6 项。历史函数身份探针在
-并行检查时触发原 60 秒子进程时限，已启动主线与候选的同配置串行对照。
+并行检查时触发原 60 秒子进程时限。主线 `8cbe0549d` 与候选同配置依次
+复测均在该时限触发 `TimeoutExpired`，测试总耗时分别为 62.51 和 62.33 秒。
+此对照确认主线也能复现，历史入口身份验收仍待通过。
+
+当前候选的 P2/P3 组合回归 34 项通过，覆盖 Base owner 注册提交失败后的
+Catalog 与 generation 回滚、Resume 交付、G12 前台真实路径及 Hosted owner
+释放失败后重试。P2/P3 的完整波次和原生平台验收继续沿下方处置账核对。
+
+普通 CLI 跨工作目录重建和公开 SDK 均进入原 Harness Session
+`AgentProductConstructionBinding.prepare_standard_agent_session_services`。
+委托 CLI 使用同一构造器的额外输入 `resource_catalog_source_policy`，将只读
+调用的资源准入投影到新工作目录。公开 SDK 的稳定签名不含该参数。两路保留
+各自入口，共用原操作及 Catalog owner。
+
+Arch/LSP 内置 Wheel、精确来源授权及安装发布组合回归 16 项通过。
+生产 Wheel 来源由 Harness `InstalledProductWheelInventory` 解析，
+来源身份由原 `ExactSourceDependencyGrantResolver` 核验，依赖锁由原
+`PackageMaterializer` 组装。Coding 提供保留的来源 ID、发布策略和拒绝码。
+试改共用来源声明后增加 8 行且未退出任何重复执行，已撤回。
 
 复核 Plugin CLI 发现、当前预览、解释与 Desired 修复。现有 `run_standalone_plugin_management`
 已负责工作区校验、操作排他、错误映射和保护下发布，`discover_local_plugins`
