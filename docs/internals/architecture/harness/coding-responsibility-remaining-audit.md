@@ -271,6 +271,22 @@ Ruff、定向 mypy 和文档检查通过。Coding 净减 11 行，Harness 净增
 全仓生产 Python 净增 3 行，无新增兼容适配。Coding 目录内 11,924 行，
 归属合计 12,699 行，距 10,000 行差 2,699 行。
 
+## 后续候选累计复核
+
+开发提交 `7d6627f8d` 的 Coding 目录内为 11,866 物理行，目录外归属 775 行，
+合计 12,641 行，距 10,000 行差 2,641 行。相对交付候选 `21965a975`，
+Coding 减 1,031 行，Harness 增 383 行，AppHost 增 28 行，HarnessWork 增 8 行，
+Plugin 增 15 行，全仓生产 Python 减 597 行。仍保留的公开兼容入口沿用既有绑定。
+
+Package 离线切换和旧来源回放使用现有 `FreshProductBootstrap.open_settings`。
+命令与回放之间的第二个设置工厂入口已经退出。原清点、回放及禁用拒绝用例
+共 34 项通过。Plugin RPC 直接打开原 Harness 会话工作区作用域，查询、状态变更
+和修复继续使用该作用域及原有 Package owner。Coding CLI 的二次开作用域转发
+已删除，兼容适配新增为零。这一项 Coding 减 6 行，Harness 增 3 行，全仓净减 3 行。
+仓库导入分析未发现 Harness 反向依赖 Coding。
+[后续候选的 GitHub Quality](https://github.com/zhnt/loushang/actions/runs/48912310595)
+对应实际生产代码和测试提交，仍需核对最终结果。
+
 ## Package 预览证据与 Git 工作区交接
 
 Plugin 管理预览和 Worker 状态使用 Package 原有只读 Epoch 所有者生成的同一候选
