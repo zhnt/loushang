@@ -6,10 +6,10 @@ from datetime import UTC, datetime
 from functools import partial
 
 import pytest
-from loushang.coding.resume.history import read_coding_resume_snapshot
 
 from loushang.ai.types import UserMessage
 from loushang.coding.session.manager import SessionManager
+from loushang.harness.session._coding_resume_history import read_coding_resume_snapshot
 from loushang.harness.transcript._coding_resume_binding import (
     CodingRuntimeBindingV1,
     coding_user_payload_digest,

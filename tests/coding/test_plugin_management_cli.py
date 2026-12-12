@@ -17,10 +17,6 @@ from types import SimpleNamespace
 from typing import cast
 
 import pytest
-from loushang.coding.plugin_manager.enablement_compatibility import (
-    CodingPluginEnablementCompatibilityError,
-    bind_coding_plugin_enablement_compatibility,
-)
 
 import loushang.coding.cli.application as application_module
 import loushang.harness.cli._coding_plugin_management as cli_module
@@ -53,6 +49,10 @@ from loushang.harness.journal import journal_file_lock, read_journal_file_at
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleError,
     resolve_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_plugin_enablement import (
+    CodingPluginEnablementCompatibilityError,
+    bind_coding_plugin_enablement_compatibility,
 )
 from loushang.harness.plugin_management import (
     PluginDesiredStateLedger,

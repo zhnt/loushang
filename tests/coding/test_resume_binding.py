@@ -6,7 +6,6 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
-from loushang.coding.resume.history import read_coding_resume_snapshot
 
 from loushang.ai.types import AssistantMessage, ImagePart, TextPart, Usage, UserMessage
 from loushang.coding.composition.provenance import CodingCompositionProvenanceV1
@@ -14,6 +13,7 @@ from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.conversation import StoreCommitOutcomeUnknown
 from loushang.harness.conversation.repository import ConversationRepository
+from loushang.harness.session._coding_resume_history import read_coding_resume_snapshot
 from loushang.harness.transcript._coding_resume_attempt import (
     CodingActivationAttemptV1,
     CodingResumeRecoveryRequired,

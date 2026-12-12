@@ -6,7 +6,6 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
-from loushang.coding.resume.history import read_coding_resume_snapshot
 
 from loushang.ai.types import UserMessage
 from loushang.coding.composition.sets import resolve_coding_composition_set
@@ -16,6 +15,7 @@ from loushang.coding.resume.continuation import (
     prepare_coding_resume_continuation,
 )
 from loushang.coding.session.manager import SessionManager
+from loushang.harness.session._coding_resume_history import read_coding_resume_snapshot
 from loushang.harness.transcript._coding_resume_attempt import (
     CodingResumeRecoveryRequired,
 )

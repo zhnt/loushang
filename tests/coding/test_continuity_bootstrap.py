@@ -11,10 +11,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from loushang.coding.session.continuity import (
-    bind_coding_continuity,
-    shutdown_coding_continuity,
-)
 
 import loushang.coding.composition.continuity as continuity_bootstrap_module
 import loushang.harness.session.plugin_lifecycle._coding_owner_generations as _coding_owner_generations
@@ -69,6 +65,10 @@ from loushang.harness.resources.plugins.declarations import (
     PluginDeclaration,
     PluginDeclarationDocument,
     PluginDeclarationDocumentCodec,
+)
+from loushang.harness.session._coding_continuity_lifetime import (
+    bind_coding_continuity,
+    shutdown_coding_continuity,
 )
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     build_coding_plugin_lifecycle,

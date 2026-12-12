@@ -5,7 +5,6 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
-from loushang.coding.resume.history import read_coding_resume_snapshot
 
 from loushang.ai.types import UserMessage
 from loushang.coding.composition.plan import CODING_CAPABILITY_PROFILE_METADATA_KEY
@@ -15,6 +14,7 @@ from loushang.coding.resume.activation_plan import (
     build_session_activation_plan,
 )
 from loushang.coding.session.manager import SessionManager
+from loushang.harness.session._coding_resume_history import read_coding_resume_snapshot
 from loushang.harness.transcript._coding_resume_attempt import (
     CodingActivationAttemptV1,
     CodingResumeRecoveryRequired,

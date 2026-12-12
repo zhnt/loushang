@@ -13,8 +13,6 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding.session import continuity as continuity_module
-from loushang.coding.session.continuity import CodingContinuityActivationBridge
 from loushang.harness.continuity import (
     CONTINUITY_BUNDLE_MEDIA_TYPE,
     CONTINUITY_JSONL_MEDIA_TYPE,
@@ -24,8 +22,10 @@ from loushang.harness.continuity import (
     PreparedActivationLease,
 )
 from loushang.harness.continuity import _payload_staging as payload_staging
+from loushang.harness.session import _coding_continuity_lifetime as continuity_module
 from loushang.harness.session._coding_continuity_lifetime import (
     _CONTINUITY_PAYLOAD_STAGING,
+    CodingContinuityActivationBridge,
 )
 
 requires_secure_staging = pytest.mark.skipif(

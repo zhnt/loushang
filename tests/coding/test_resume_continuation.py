@@ -7,7 +7,6 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
-from loushang.coding.resume.history import read_coding_resume_snapshot
 
 from loushang.ai.types import UserMessage
 from loushang.coding.composition import bootstrap
@@ -21,6 +20,7 @@ from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval import DenyApprovalResolver, InteractiveApprovalResolver
 from loushang.harness.conversation import StoreCommitOutcomeUnknown
+from loushang.harness.session._coding_resume_history import read_coding_resume_snapshot
 from loushang.harness.session._coding_resume_model_outcome import (
     observe_coding_resume_model_outcome,
 )

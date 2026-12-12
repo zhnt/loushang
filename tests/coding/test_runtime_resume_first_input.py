@@ -6,7 +6,6 @@ import sys
 from datetime import UTC, datetime
 
 import pytest
-from loushang.coding.resume.history import read_coding_resume_snapshot
 
 from loushang.ai.api_registry import get_default_api_registry
 from loushang.ai.json_codec import serialize_message
@@ -25,6 +24,7 @@ from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval import DenyApprovalResolver, InteractiveApprovalResolver
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.permissions import PermissionProfilePolicyEvaluator
+from loushang.harness.session._coding_resume_history import read_coding_resume_snapshot
 from loushang.harness.session._coding_resume_model_outcome import (
     observe_coding_resume_model_outcome,
 )

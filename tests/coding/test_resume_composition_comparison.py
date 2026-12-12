@@ -9,11 +9,11 @@ from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.resume.composition_comparison import (
     compare_coding_resume_composition,
 )
-from loushang.coding.resume.history import (
+from loushang.harness.conversation import ConversationHeader
+from loushang.harness.session._coding_resume_history import (
     CodingResumeHeaderPreview,
     CodingResumeHistoryPreview,
 )
-from loushang.harness.conversation import ConversationHeader
 
 
 def _history() -> CodingResumeHistoryPreview:

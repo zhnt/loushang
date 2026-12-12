@@ -9,7 +9,6 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import pytest
-from loushang.coding.resume.history import read_coding_resume_snapshot
 
 from loushang.ai.model import ModelSelection
 from loushang.ai.model.selection import model_selection_ref
@@ -43,6 +42,7 @@ from loushang.coding.hosted.bootstrap import (
 )
 from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.session._coding_resume_history import read_coding_resume_snapshot
 from loushang.harness.transcript.kinds import (
     MODEL_SELECTION_KIND,
     THINKING_SELECTION_KIND,

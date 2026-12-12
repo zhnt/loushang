@@ -4,7 +4,6 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
-from loushang.coding.resume.history import read_coding_resume_snapshot
 
 from loushang.ai.types import Usage, UserMessage
 from loushang.harness.conversation import (
@@ -12,6 +11,7 @@ from loushang.harness.conversation import (
     ConversationRecord,
     OpaquePayload,
 )
+from loushang.harness.session._coding_resume_history import read_coding_resume_snapshot
 from loushang.harness.session._coding_resume_model_outcome import (
     observe_coding_resume_model_outcome,
 )

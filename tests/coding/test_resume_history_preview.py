@@ -6,11 +6,6 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
-from loushang.coding.resume.history import (
-    inspect_coding_resume_header,
-    read_coding_resume_header,
-    read_coding_resume_snapshot,
-)
 
 from loushang.ai.types import UserMessage
 from loushang.coding.composition.plan import (
@@ -24,6 +19,11 @@ from loushang.coding.resume.composition_comparison import (
 )
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.conversation import ConversationHeader, ConversationRecord
+from loushang.harness.session._coding_resume_history import (
+    inspect_coding_resume_header,
+    read_coding_resume_header,
+    read_coding_resume_snapshot,
+)
 from loushang.harness.transcript import AGENT_MESSAGE_KIND
 from loushang.harness.transcript._coding_resume_binding import (
     CODING_RUNTIME_BINDING_METADATA_KEY,

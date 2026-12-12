@@ -9,7 +9,6 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from loushang.coding.resume.history import read_coding_resume_snapshot
 
 from loushang.agent import synthetic_model_transport
 from loushang.ai.api_registry import get_default_api_registry
@@ -54,6 +53,7 @@ from loushang.coding.package.product_runtime import (
 from loushang.coding.session.agent_session import AgentSession
 from loushang.harness.approval import ApprovalRequest
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.session._coding_resume_history import read_coding_resume_snapshot
 
 
 @pytest.fixture(autouse=True)

@@ -17,9 +17,6 @@ from loushang.coding.package.epoch_layout import (
     resolve_coding_package_epoch_layout,
     resolve_coding_package_pre_b_store_members,
 )
-from loushang.coding.plugin_manager.owner_generations import (
-    CodingOwnerGenerationEvidenceError,
-)
 
 import loushang.coding.composition.base_plugin as base_plugin_module
 import loushang.harness.session.plugin_lifecycle._coding_owner_generations as _coding_owner_generations
@@ -69,6 +66,9 @@ from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     build_coding_plugin_lifecycle,
     build_coding_plugin_management_application,
     package_revision_ref,
+)
+from loushang.harness.session.plugin_lifecycle._coding_owner_generations import (
+    CodingOwnerGenerationEvidenceError,
 )
 
 
