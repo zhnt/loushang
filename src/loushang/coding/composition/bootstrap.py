@@ -98,7 +98,7 @@ from loushang.coding.workspace.operations import CodingWorkspaceOperations
 from loushang.foundation.platform_paths import resolve_platform_home
 from loushang.harness.approval import InteractiveApprovalResolver
 from loushang.harness.approval._plugin_resume_parents import (
-    _coding_capability_plugin_state_root,
+    _coding_capability_plugin_state_root as _coding_capability_plugin_state_root,
 )
 from loushang.harness.bootstrap import (
     create_standard_resource_bootstrap_runtime as create_standard_resource_bootstrap_runtime,
@@ -121,7 +121,6 @@ from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,
 )
 from loushang.harness.policy import PolicyEvaluator
-from loushang.harness.resources.types import ResourceBundle
 from loushang.harness.session import (
     AgentProductConstructionBinding,
     AgentSessionServices,
@@ -169,7 +168,6 @@ from loushang.harness.session.bootstrap_utils import NoToolsMode as NoToolsMode
 from loushang.harness.session.composition_evidence import (
     CODING_COMPOSITION_STARTUP_EVIDENCE as _COMPOSITION_STARTUP,
 )
-from loushang.harness.session.cwd_audit import audit_workspace_service_bindings
 from loushang.harness.session.extension_profiles import (
     prepare_session_resource_candidate,
 )
@@ -232,15 +230,6 @@ def create_agent_session_services(
     """Prepare standard cwd-bound services through the stable Coding SDK."""
 
     return create_agent_session_services_with_catalog_policy(**locals())
-
-
-def audit_cwd_bound_services(
-    *,
-    session_manager: SessionManager,
-    services: BootstrapServices,
-    resource_bundle: ResourceBundle | None = None,
-) -> CwdBoundServicesAudit:
-    return audit_workspace_service_bindings(session_manager.get_cwd(), services.settings_manager, resource_bundle)
 
 
 def _resolve_coding_kernel_prompt(plan: CodingCompositionSetPlan) -> str:
@@ -570,4 +559,3 @@ select_cli_composition_plan = _PACKAGE_STARTUP.select_composition_plan
 construct_coding_agent_session = _create_agent_session
 create_agent_session_runtime_with_product_policy = _create_agent_session_runtime
 create_resume_agent_session = _create_resume_agent_session
-coding_capability_plugin_state_root = _coding_capability_plugin_state_root

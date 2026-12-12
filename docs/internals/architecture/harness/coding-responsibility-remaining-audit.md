@@ -234,6 +234,19 @@ Profile 和 Attempt 构造器，目录内继续全额计入。现行普通目录
 已有 foreground 配置，托管路由调用现有 `prepare_launch_catalog`。
 本次核销只调整归属，保留原 15 行历史净额供对照。
 
+### SDK 工作区审计与 Plugin 状态路径入口
+
+候选 `cb427ab8e` 退出 Coding 测试专用的 cwd 审计转发。原来通过该转发
+检查的工作区匹配与错配场景，现在由公开 `create_agent_session_result`
+读取 Harness Session 构造时生成的审计和诊断。工作区身份仍由原审计验证。
+另外退出无消费者的 Plugin 状态路径别名。原序列化使用的私有名称仍解析至
+Harness Approval 的同一函数，并已核对 pickle 往返。
+
+Coding 与生产 Python 均净减 12 行，共享实现与兼容适配零增量，测试增 6 行。
+旧审计两项、SDK 结果三项及 Resume 和 Plugin 父账本十四项定向测试通过。
+候选相对 `3e2035b57` 的 Coding 归属为 12,201 行，含目录外 673 行。
+仅计本独立候选的差异，启动清理批次另记。
+
 ### Worker 收据、查询准入和工具的 69 行
 
 在 `aae41473b` 对照提交差异、Git blame 和现行调用。历史净增包含已被
