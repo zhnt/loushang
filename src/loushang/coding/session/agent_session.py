@@ -5,10 +5,6 @@ from functools import partial
 from typing import TYPE_CHECKING, Unpack, cast
 
 from loushang.agent import Agent
-from loushang.coding.arch._plugin_tool_owner import (
-    CodingArchToolOwner,
-    CodingArchToolRegistrationSlot,
-)
 from loushang.coding.compaction.profiles import _CODING_SUMMARY_RUNTIME
 from loushang.coding.composition.base_owners import CodingBaseToolRegistrationSlot
 from loushang.coding.composition.base_plugin import (
@@ -25,6 +21,7 @@ from loushang.coding.composition.capability_plugins import (
     CodingCapabilityPluginCompositionAssembly,
     CodingCapabilityPluginCompositionError,
 )
+from loushang.coding.composition.capability_specs import CODING_CAPABILITY_PLUGIN_SPECS
 from loushang.coding.composition.external_data import (
     CodingExternalDataProductCompilation,
 )
@@ -41,10 +38,7 @@ from loushang.coding.lsp import (
     _SESSION_COMMAND_NAME,
     _SESSION_DISABLED_MESSAGE,
 )
-from loushang.coding.lsp._plugin_tool_owner import (
-    CodingLspToolOwner,
-    CodingLspToolRegistrationSlot,
-)
+from loushang.coding.lsp._plugin_tool_owner import CodingLspToolOwner
 from loushang.coding.lsp._provider_api import (
     CODING_LSP_SESSION_REQUIREMENT,
     CodingLspSessionCapabilityConsumer,
@@ -97,10 +91,7 @@ from loushang.harness.session.plugin_lifecycle._session_lease import (
 from loushang.harness.session.plugin_lifecycle._session_lease import (
     plugin_management_restart_diagnostic as plugin_management_restart_diagnostic,
 )
-from loushang.harness.session.tool_owner_binding import (
-    SessionCapabilityToolPack,
-    _SessionLanguageServerAccess,
-)
+from loushang.harness.session.tool_owner_binding import _SessionLanguageServerAccess
 from loushang.harness.tools.workspace.language_server import DormantLanguageServerTools
 from loushang.harness.tools.workspace.selection import (
     default_tool_names as default_tool_names,
@@ -154,8 +145,7 @@ class AgentSession(
     """Coding content and policy bound to the shared Agent Product session."""
 
     _capability_tool_packs = {
-        "coding.lsp.default": SessionCapabilityToolPack(CodingLspToolOwner, CodingLspToolRegistrationSlot, "Coding LSP"),
-        "coding.arch.default": SessionCapabilityToolPack(CodingArchToolOwner, CodingArchToolRegistrationSlot, "Coding Arch"),
+        spec.plugin_id: spec.tool_pack for spec in CODING_CAPABILITY_PLUGIN_SPECS
     }
     _worker_query_tool_name = CODING_WORKER_QUERY_TOOL_NAME
     _load_worker_preparation = staticmethod(load_ordinary_worker_preparation)

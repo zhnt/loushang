@@ -7,7 +7,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeAlias
 
-from loushang.coding.arch._plugin_tool_owner import CodingArchToolOwner
+from loushang.coding.arch._plugin_tool_owner import (
+    CodingArchToolOwner,
+    CodingArchToolRegistrationSlot,
+)
 from loushang.coding.arch._provider_api import (
     CODING_ARCH_CAPABILITY_DEFINITION,
     CodingArchPluginConfigV1,
@@ -16,12 +19,16 @@ from loushang.coding.composition.dependency_grants import (
     coding_arch_default_plugin_root,
     coding_lsp_default_plugin_root,
 )
-from loushang.coding.lsp._plugin_tool_owner import CodingLspToolOwner
+from loushang.coding.lsp._plugin_tool_owner import (
+    CodingLspToolOwner,
+    CodingLspToolRegistrationSlot,
+)
 from loushang.coding.lsp._provider_api import (
     CODING_LSP_CAPABILITY_DEFINITION,
     CodingLspPluginConfigV1,
 )
 from loushang.harness.capabilities.contracts import CapabilityDefinition
+from loushang.harness.session.tool_owner_binding import SessionCapabilityToolPack
 
 CodingCapabilityPluginConfig: TypeAlias = CodingLspPluginConfigV1 | CodingArchPluginConfigV1
 CodingCapabilityToolOwner: TypeAlias = CodingLspToolOwner | CodingArchToolOwner
@@ -38,10 +45,16 @@ class CodingCapabilityPluginSpec:
     provider_id: str
     provider_contribution_id: str
     provider_owner_policy_revision: str
-    tool_catalog_id: str
-    tool_contribution_id: str
     requested_authorities: tuple[str, ...]
-    tool_owner_factory: Callable[..., CodingCapabilityToolOwner]
+    tool_pack: SessionCapabilityToolPack[CodingCapabilityToolOwner]
+
+    @property
+    def tool_catalog_id(self) -> str:
+        return self.tool_pack.owner_type._catalog_id
+
+    @property
+    def tool_contribution_id(self) -> str:
+        return self.tool_pack.owner_type._contribution_id
 
 
 CODING_CAPABILITY_PLUGIN_SPECS: tuple[CodingCapabilityPluginSpec, ...] = (
@@ -53,10 +66,8 @@ CODING_CAPABILITY_PLUGIN_SPECS: tuple[CodingCapabilityPluginSpec, ...] = (
         provider_id="coding.lsp.default",
         provider_contribution_id="coding-lsp-default",
         provider_owner_policy_revision="coding-lsp-owner-1",
-        tool_catalog_id="coding.lsp.tools",
-        tool_contribution_id="coding-lsp-tools",
         requested_authorities=("filesystem", "process"),
-        tool_owner_factory=CodingLspToolOwner,
+        tool_pack=SessionCapabilityToolPack(CodingLspToolOwner, CodingLspToolRegistrationSlot, "Coding LSP"),
     ),
     CodingCapabilityPluginSpec(
         plugin_id="coding.arch.default",
@@ -66,10 +77,8 @@ CODING_CAPABILITY_PLUGIN_SPECS: tuple[CodingCapabilityPluginSpec, ...] = (
         provider_id="coding.arch.default",
         provider_contribution_id="coding-arch-default",
         provider_owner_policy_revision="coding-arch-owner-1",
-        tool_catalog_id="coding.arch.tools",
-        tool_contribution_id="coding-arch-tools",
         requested_authorities=("filesystem",),
-        tool_owner_factory=CodingArchToolOwner,
+        tool_pack=SessionCapabilityToolPack(CodingArchToolOwner, CodingArchToolRegistrationSlot, "Coding Arch"),
     ),
 )
 

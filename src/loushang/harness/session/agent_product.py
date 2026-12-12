@@ -503,7 +503,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
         staticmethod[[], OrdinaryWorkerSessionPreparation[Any]] | None
     ] = None
     _worker_query_peer_denied: ClassVar[str | None] = None
-    _capability_tool_packs: ClassVar[Mapping[str, SessionCapabilityToolPack]] = {}
+    _capability_tool_packs: ClassVar[Mapping[str, SessionCapabilityToolPack[Any]]] = {}
     _owner_publication_hooks: tuple[_OwnerPublicationHooks, ...] = ()
     _base_owner_publication: _OwnerPublication[OwnerReceipts] | None = None
     _capability_owner_publication: _OwnerPublication[OwnerReceiptGroups] | None = None

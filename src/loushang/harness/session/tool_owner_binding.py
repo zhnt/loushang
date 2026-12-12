@@ -163,11 +163,14 @@ class _PreparedCapabilityToolOwners(Protocol):
     def tool_owner_for(self, plugin_id: str) -> object | None: ...
 
 
+_PackOwnerT = TypeVar("_PackOwnerT", bound="_ReservedToolPackOwner", covariant=True)
+
+
 @dataclass(frozen=True, slots=True)
-class SessionCapabilityToolPack:
+class SessionCapabilityToolPack(Generic[_PackOwnerT]):
     """Product requirements for one prepared Tool owner and its Session slot."""
 
-    owner_type: type[_ReservedToolPackOwner]
+    owner_type: type[_PackOwnerT]
     slot_type: type[DeferredToolRegistrationSlot]
     plugin_label: str
 
@@ -179,7 +182,7 @@ PreparedCapabilityToolPacks = Mapping[
 
 def select_prepared_capability_tool_packs(
     assembly: _PreparedCapabilityToolOwners | None,
-    packs: Mapping[str, SessionCapabilityToolPack],
+    packs: Mapping[str, SessionCapabilityToolPack[_ReservedToolPackOwner]],
 ) -> dict[str, tuple[_ReservedToolPackOwner, type[DeferredToolRegistrationSlot]]]:
     """Select admitted Tool owners in Product registration order."""
     selected: dict[str, tuple[_ReservedToolPackOwner, type[DeferredToolRegistrationSlot]]] = {}

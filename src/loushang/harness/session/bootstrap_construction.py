@@ -1487,7 +1487,7 @@ def initialize_prepared_agent_session(
     prepare_extensions: Callable[[ResolvedRuntimeProfile], ExtensionDeclarationPreflight],
     bind_base_packs: _BindBasePacks,
     base_slot: type[DeferredToolRegistrationSlot],
-    capability_packs: Mapping[str, SessionCapabilityToolPack],
+    capability_packs: Mapping[str, SessionCapabilityToolPack[Any]],
     product_id: str,
     product_label: str,
 ) -> None:
