@@ -2416,9 +2416,14 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
         self, explicit: str | None, configured_capabilities: object,
     ) -> str:
         """Resolve explicit selection before consulting the Product's settings policy."""
-        if explicit is not None:
-            return self.resolve_composition(explicit).set_id
-        return self.infer_current(configured_capabilities)
+        return self.select_composition_plan(explicit, configured_capabilities).set_id
+
+    def select_composition_plan(
+        self, explicit: str | None, configured_capabilities: object,
+    ) -> _StartupCompositionT:
+        """Resolve the Product's explicit or inferred choice to its canonical plan."""
+        selected = self.infer_current(configured_capabilities) if explicit is None else explicit
+        return self.resolve_composition(selected)
 
     def _public_startup_options(self, options: Mapping[str, Any]) -> dict[str, Any]:
         """Normalize the public Session and runtime forms with the same Product defaults."""

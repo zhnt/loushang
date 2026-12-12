@@ -2,6 +2,101 @@
 
 ## 当前候选的总量与后续选择
 
+主线 `3f80ba762` 已合并 #987，Coding 归属 12,361 行。后续候选
+`8a018c716` 从 Session 装配计划读取 Capability 默认挂载模式，普通启动、
+历史 Resume 和 LSP 的 status/doctor 继续由 Harness 读取 Settings 覆盖。
+原 Coding 默认值表和装载解析退出。旧导入路径保留薄转发及函数身份，延迟读取计划。
+同一前后探针核对了缺省、有效覆盖、非法覆盖、未知能力及三个装配计划指纹，
+输出一致。Plugin CLI 的过期配置拒绝同时归原预览操作负责，沿用原诊断和退出码。
+
+本批 Coding 减 26 行，Harness 净增 13 行，生产 Python 净减 13 行。
+按既有目录外归属口径，候选归属 12,335 行，距 10,000 行差 2,335 行。
+Linux 原生 Worker 的混合历史与已激活 v2 历史两项重开回归均通过。
+同一生产源码上的 Linux 原生 `test_explicit_worker_public_coding_session_reaches_installed_product`
+也已通过（1 项，973.52 秒），从已安装 Worker 的公共 Session 选用、查询及持久化
+走到独立崩溃重开、保留证明和资源结清。旧的代表性 90 秒失败在本次没有出现，
+用例及原超时阈值原样执行。Windows 原生链路仍按现有平台证据单列。
+
+`d271157fc` 的 [GitHub Quality](https://github.com/zhnt/loushang/actions/runs/48965907786)
+通过。查验两个 Windows Targeted Platform 作业的实际选择器，覆盖 Windows 安装
+记录、pre-B 快照以及 Continuity，共 68 项通过、10 项跳过。这组结果不能覆盖
+[完整原生 Worker Session 路线](../../../../scripts/ci/windows_worker_session_cases.py)
+要求的公共 Session 查询、Hosted 与直接 Session 崩溃重开、停用和结清。
+这些用例由现有 Windows Shell workflow 执行，其路由处于暂停状态。
+最终候选定向组另通过 33 项，覆盖 LSP CLI、历史装载决策及预览设置漂移拒绝。
+
+复核 Plugin 发现、当前预览和启动服务的资源预览。三者已调用同一个
+`ProductCatalogReceiptBinding.project`，由它统一编译、绑定输入和投影。
+Plugin 发现和当前预览还分别提供其观察到的 Product ID，底层按实际 Package
+和资源准入逐项校验；启动服务使用绑定的 Product ID。仅删除 ID 参数会丢失
+现有来源检查的输入，无法退出重复运行机制，因此这条路径没有计算新减量。
+候选源码目录 11,563 行，内部 91 条去重有向边，沿用目录外归属 772 行。
+相对固定基线 `5d88cb405` 已减少 47,132 行。
+
+### CLI 预览、启动与 Resume 共用所选计划
+
+后续候选 `2c8df0665` 让现有 Harness Package Startup Profile 为普通 CLI 与
+Plugin 当前预览返回同一个规范装配计划。预览请求从该计划读 ID 和指纹，
+普通 CLI 以同一 ID 完成 Worker 准入检查，运行时构造和 Embedded Resume
+直接接收计划。退出 Coding 的额外预览回调，以及 Harness 在 CLI 内把 ID 再
+解析为计划的重复步骤。运行时的权威校验和预览的设置漂移检查保留。
+旧的 ID 查询入口继续可用。
+
+CLI 构造、委派和预览定向 5 项通过。相对 `8b5a56e5b`，Coding 净减 2 行，
+Harness 净减 3 行，生产 Python 净减 5 行，无新增兼容适配。含前一候选，
+Coding 归属 12,333 行，距目标 2,333 行。迁移前后同组各通过 36 项，
+覆盖 CLI 装配选择、Plugin 预览、Worker 准入与恢复。五个变更源码的 mypy 通过。
+
+候选已合入主线 `5601d0e9d`。原版主线与组合候选在同两个持久化推理用例触发
+Transcript Writer 目录权限拒绝。将两个用例的工作目录和 Product Home 一并放入
+现有独立工作区 fixture，显式创建私有工作目录后，七项推理回归全部通过。
+生产源码未因该测试修正改动，权限和断言沿用原行为。
+同一生产源码的 [GitHub Quality](https://github.com/zhnt/loushang/actions/runs/48970839027)
+通过。含测试修正的 [GitHub Quality](https://github.com/zhnt/loushang/actions/runs/48971988821)
+也已通过。较早的本地整批被最终组合候选的整批验证替代。
+本地架构与 Capability 组另通过 38 项，覆盖 Catalog 源边界、构造所有权、
+异步准备后的权威重验、反序回滚、失败清理重试及单次代际释放。
+
+`4e66742e3` 的 P4 Linux 定向组 81 项通过。该组从公开 Coding SDK
+核对签名、导出、模块与 pickle 身份，并验证 SDK 预热、UI 冷导入、旧
+Resume 绑定读取与 continuation 回放。沿用非 live 和跳过 host-runtime
+的选择器。远端主线 `72733ea5d` 新增变更限于模型目录及对应文档和测试，
+相对 `5601d0e9d` 的 Coding、Harness、Plugin 和 Coding 测试源码相同。
+
+对照最新主线，组合批次 Coding 减 28 行、Harness 增 10 行、生产 Python
+净减 18 行。测试 fixture 净增 4 行，目录外归属无变化。
+
+### 余量与下一批的规模依据
+
+对该候选的 174 个目录内 Python 文件按 AST 统计物理行。导入占 3,319 行。
+去掉导入和函数说明后，函数与方法体共 1,233 行，含产品选择、提示词组装和兼容
+转发。即使把这 1,233 行全部从 Coding 归属账扣掉，仍有 11,102 行。
+所以至少还要从签名、类级装配、声明和目录外归属等范围减少 1,102 行。
+这是一项代码形状统计，函数体外也有执行语句，目录外仍有可归并的候选，
+并未据此认定必要保留成本或变更目标。
+
+| 组件 | 物理行 | 函数与方法体行 | 实际生产接管位置 |
+| --- | ---: | ---: | --- |
+| composition | 2,202 | 149 | Harness Session Startup Custody 和 Package Startup Profile |
+| hosted | 1,400 | 113 | AppHost Catalog、前台发布和 Resume 控制 |
+| adapters | 1,302 | 156 | HarnessWork Goal、Method 和验证运行时 |
+| cli | 1,234 | 198 | Harness Agent CLI 和 AppHost 命令所有者 |
+| package | 579 | 28 | Harness Package Product、Worker History 和 Recovery |
+| plugin_manager | 301 | 27 | Harness Plugin Management 和 Workspace Read Client |
+
+Plugin CLI 的原始目录观察和打开客户端后的身份复核跨越两个时点。
+现有测试在打开前及绑定后分别替换工作区，并覆盖绑定后改变产品布局，
+三种情况下都应拒绝且不创建状态。这些检查保留；后续若要去掉一次路径解析，
+需维持同样的观察时点、错误映射和替换前后的验证。
+
+普通服务由 Harness `SettingsManager.for_workspace` 应用显式设置路径覆盖。
+旧工作区切换由 `FreshProductInputs` 先查已加载状态，再按顺序核对默认及
+显式路径。`FreshProductBootstrap` 在重新通过准入之后打开安装所需设置。
+当前预览由 `PreviewSettingsReader` 使用不创建锁的受限读取，并由 Plugin
+Management 核对发布前漂移。路径声明可共用，三个操作的读取时点、路径
+并集和拒绝规则各自服务于原调用合同。本轮未修改这些路径。
+
+
 主线 `8cbe0549d` 已合并 #985，Coding 归属 12,466 行。下一批
 `4f443ac60` 将 Capability composition request 的两个发行端口检查交给现有
 Harness Approval issuer。Coding 保留请求名义类型、错误标签与产品准入配置，

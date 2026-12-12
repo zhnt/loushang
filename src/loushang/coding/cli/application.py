@@ -32,7 +32,7 @@ from loushang.coding.composition.bootstrap import (
     BootstrapServices,
     create_agent_session_runtime,
     create_agent_session_runtime_with_product_policy,
-    resolve_cli_composition_choice,
+    select_cli_composition_plan,
 )
 from loushang.coding.composition.bootstrap import (
     create_agent_session_services_with_catalog_policy as _create_agent_session_services,
@@ -40,10 +40,7 @@ from loushang.coding.composition.bootstrap import (
 from loushang.coding.composition.bootstrap import (
     create_coding_workspace_services as build_default_services,
 )
-from loushang.coding.composition.capabilities import (
-    CODING_LSP_CAPABILITY,
-    coding_capability_mount_mode,
-)
+from loushang.coding.composition.capabilities import CODING_LSP_CAPABILITY
 from loushang.coding.composition.continuity import (
     bind_coding_configured_continuity,
 )
@@ -201,7 +198,7 @@ def default_runtime_builder(
         resolve_invocation=resolve_coding_agent_invocation_product_profile,
         create_services=_create_agent_session_services,
         build_runtime=create_agent_session_runtime_with_product_policy,
-        select_composition=resolve_cli_composition_choice,
+        select_composition=select_cli_composition_plan,
         worker_composition="coding-standard",
         worker_tool_name=CODING_WORKER_QUERY_TOOL_NAME,
         worker_invalid_selection=(
@@ -209,8 +206,6 @@ def default_runtime_builder(
             "standard print or text Session with Tools enabled"
         ),
         resume_runtime_type=AgentSessionRuntime,
-        resolve_composition=resolve_coding_composition_set,
-        missing_resume_composition="Coding Resume composition is unavailable",
         enable_multiagent=True,
     )
 
@@ -253,7 +248,7 @@ run_coding_workspace_command = partial(
 run_coding_lsp_command = partial(
     run_language_server_report,
     usage_error=CliCommandUsageError,
-    read_mount_mode=coding_capability_mount_mode,
+    read_mount_mode=resolve_coding_composition_set("coding-standard").read_mount_mode,
     bind_discovery=bind_coding_lsp_discovery,
     program="loushang lsp",
     description="Inspect Coding LSP configuration without starting a server.",
@@ -370,9 +365,7 @@ async def run_cli(
             repair=CODING_WORKSPACE_PLUGIN_MANAGEMENT.repair_desired,
             explanation_error=CodingPluginOperationExplanationError,
             preview_error=CodingCurrentPreviewError,
-            choose_composition=resolve_cli_composition_choice,
-            describe_composition=lambda selected: resolve_coding_composition_set(selected).requested_preview(),
-            settings_stale=lambda: CodingCurrentPreviewError(code="plugin_preview_settings_stale"),
+            choose_composition=select_cli_composition_plan,
         ),
         root_commands=root_commands,
         build_host=build_host, build_application=build_application, build_runners=build_runners,
