@@ -62,8 +62,7 @@ from loushang.harness.transcript._coding_resume_attempt_v2 import (
 )
 
 from ..control.settings_store import (
-    default_global_settings_path,
-    default_project_settings_path,
+    coding_workspace_settings_paths,
     open_coding_workspace_settings,
 )
 from .builtin_wheel import _SOURCE_CATALOGS as _SOURCE_CATALOGS
@@ -126,9 +125,7 @@ class CodingProductWorkspaceWitnessV1(ProductWorkspaceWitness):
     source_catalogs=_SOURCE_CATALOGS,
     bind_owner=CodingPosixLocalWheelProductRuntimeOwner,
     bind_application=CodingFencedProductApplicationOwner,
-    settings_paths=lambda workspace: (
-        default_global_settings_path(), default_project_settings_path(workspace)
-    ),
+    settings_paths=coding_workspace_settings_paths,
     open_settings=open_coding_workspace_settings,
     runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     read_installed_version=lambda: version("loushang"),

@@ -75,7 +75,7 @@ def test_windows_product_c5_state_reopens_and_refuses_complete_record_loss(
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.package_product_runtime.default_global_settings_path",
+            "loushang.coding.control.settings_store.default_global_settings_path",
             return_value=tmp_path / "global-settings.json",
         ),
         patch("loushang.coding.package_product_runtime.version", return_value="2.0.0"),

@@ -20,9 +20,6 @@ from loushang.coding.composition.base_plugin import (
     prepare_coding_base_plugin_session,
     prepare_managed_coding_base_plugin_assembly,
 )
-from loushang.coding.composition.base_product import (
-    CodingBaseProductSessionAssembly,
-)
 from loushang.coding.composition.capability_plugins import (
     CodingCapabilityPluginCompositionError,
     CodingResumePluginParents,
@@ -61,10 +58,8 @@ from loushang.coding.lsp._provider_api import (
     CodingLspPluginConfigV1,
 )
 from loushang.coding.lsp.discovery import bind_coding_lsp_discovery
-from loushang.coding.package import load_ordinary_worker_preparation
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
-    CodingProductWorkspaceWitnessV1,
 )
 from loushang.coding.package.product_worker_ordinary_error import (
     CodingWorkerOrdinaryBootstrapError,
@@ -92,7 +87,6 @@ from loushang.coding.resources.runtime import (
 from loushang.coding.resources.tool_authority import (
     CODING_EXACT_OWNER_TOOL_NAMES,
 )
-from loushang.coding.resources.tool_pack import CODING_SESSION_TOOL_DEFAULTS
 from loushang.coding.resources.tool_pack import (
     coding_default_active_tool_names as coding_default_active_tool_names,
 )
@@ -306,8 +300,6 @@ def _load_root_multiagent_startup():
 
 
 _WORKSPACE_SESSION = CatalogWorkspaceSessionProfile(
-    product_base_type=CodingBaseProductSessionAssembly,
-    defaults=CODING_SESSION_TOOL_DEFAULTS,
     bind_workspace=partial(
         bind_workspace_execution, allow_host_access=True,
         authority_factory=CodingExecutionAuthority,
@@ -316,7 +308,6 @@ _WORKSPACE_SESSION = CatalogWorkspaceSessionProfile(
         provider_id="coding.workspace.standard", source_id=CODING_PRODUCT_ID,
         fingerprint_namespace="coding.workspace.standard.v1",
     ),
-    load_worker_preparation=load_ordinary_worker_preparation,
     session_type=AgentSession, composition_argument="coding_composition_plan",
 )
 
@@ -325,7 +316,6 @@ _create_resume_agent_session = partial(
     _CodingResumeBootstrapAdmission.construct_candidate,
     canonical_plan=_PACKAGE_STARTUP.canonical_plan,
     bind_factory=CodingFencedProductApplicationSelection.bind_resume_factory,
-    settings_for=lambda services: services.settings_manager,
     windows_candidate=CodingFencedProductApplicationSelection.local_windows_candidate,
     read_builder=lambda: _create_agent_session,
     cleanup_error=CodingResumeContinuationCleanupFailure,
@@ -441,8 +431,7 @@ _CODING_AGENT_PRODUCT_CONSTRUCTION = AgentProductConstructionBinding[
 
 
 _RUNTIME_STARTUP = OrdinaryAgentProductRuntimeBinding[
-    AgentSessionRuntime, SessionManager, SettingsManager, BootstrapServices,
-    AgentSession, CodingAgentInvocationProductProfile, CodingCompositionSetPlan,
+    AgentSessionRuntime, SessionManager, AgentSession, CodingAgentInvocationProductProfile, CodingCompositionSetPlan,
 ](
     runtime_factory=AgentSessionRuntime,
     worker_selection_failure=lambda: CodingWorkerOrdinaryBootstrapError(
@@ -455,12 +444,9 @@ _RUNTIME_STARTUP = OrdinaryAgentProductRuntimeBinding[
     resolve_composition=_PACKAGE_STARTUP.canonical_plan,
     resolve_invocation_composition=resolve_coding_composition_set,
     default_catalog_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
-    diagnostics_for=lambda services: services.diagnostics_service,
     use_owned_transcripts=lambda: sys.platform == "linux",
     platform_home=resolve_platform_home,
     new_session_metadata=composition_header_metadata,
-    session_cwd=lambda manager: manager.get_cwd(),
-    settings_for=lambda services: services.settings_manager,
 )
 _create_agent_session_runtime = _RUNTIME_STARTUP.build
 
@@ -521,7 +507,6 @@ _create_agent_session: Callable[..., AgentSession] = partial(
         bind_language_servers=lambda *args, **kwargs: bind_coding_lsp_discovery(*args, **kwargs),
         configure_language_servers=CodingLspPluginConfigV1.from_runtime_inputs,
         workspace_reader_error="Coding LSP reads only through harness.workspace",
-        workspace_witness_type=CodingProductWorkspaceWitnessV1,
         product_id=CODING_PRODUCT_ID,
         product_label="Coding",
         admission_failure=CodingResourceCatalogAdmissionError,
@@ -581,7 +566,6 @@ create_agent_session_services_with_catalog_policy = partial(
     admission_failure=CodingResourceCatalogAdmissionError,
     prepare_catalog=prepare_coding_catalog_projection,
 )
-resolve_cli_composition_choice = _PACKAGE_STARTUP.select_composition_id
 select_cli_composition_plan = _PACKAGE_STARTUP.select_composition_plan
 construct_coding_agent_session = _create_agent_session
 create_agent_session_runtime_with_product_policy = _create_agent_session_runtime

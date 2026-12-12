@@ -588,7 +588,7 @@ def test_windows_ordinary_selection_preserves_pre_b_without_writing(
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.package_product_runtime.default_global_settings_path",
+            "loushang.coding.control.settings_store.default_global_settings_path",
             return_value=tmp_path / "global-settings.json",
         ),
     ):
@@ -628,7 +628,7 @@ def test_windows_explicit_unadmitted_selection_keeps_fresh_product_closed(
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.package_product_runtime.default_global_settings_path",
+            "loushang.coding.control.settings_store.default_global_settings_path",
             return_value=tmp_path / "global-settings.json",
         ),
     ):
@@ -676,7 +676,7 @@ def test_windows_public_ordinary_session_enters_fresh_b_product(
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.package_product_runtime.default_global_settings_path",
+            "loushang.coding.control.settings_store.default_global_settings_path",
             return_value=tmp_path / "global-settings.json",
         ),
         patch("loushang.coding.package_product_runtime.version", return_value="2.0.0"),
@@ -724,7 +724,7 @@ def test_windows_public_runtime_session_enters_fresh_b_product(
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.package_product_runtime.default_global_settings_path",
+            "loushang.coding.control.settings_store.default_global_settings_path",
             return_value=tmp_path / "global-settings.json",
         ),
         patch("loushang.coding.package_product_runtime.version", return_value="2.0.0"),
@@ -780,7 +780,7 @@ def test_windows_ordinary_orphan_repair_refuses_worker_evidence(
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.package_product_runtime.default_global_settings_path",
+            "loushang.coding.control.settings_store.default_global_settings_path",
             return_value=tmp_path / "global-settings.json",
         ),
         patch("loushang.coding.package_product_runtime.version", return_value="2.0.0"),
@@ -875,7 +875,7 @@ def test_windows_candidate_ordinary_session_uses_fresh_b_product(
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.package_product_runtime.default_global_settings_path",
+            "loushang.coding.control.settings_store.default_global_settings_path",
             return_value=tmp_path / "global-settings.json",
         ),
         patch("loushang.coding.package_product_runtime.version", return_value="2.0.0"),
@@ -2488,7 +2488,7 @@ with (
         return_value=lifecycle,
     ),
     patch(
-        "loushang.coding.package_product_runtime.default_global_settings_path",
+        "loushang.coding.control.settings_store.default_global_settings_path",
         return_value=test_root / "global-settings.json",
     ),
     patch("loushang.coding.package_product_runtime.version", return_value="2.0.0"),
@@ -2593,7 +2593,7 @@ with (
         return_value=lifecycle,
     ),
     patch(
-        "loushang.coding.package_product_runtime.default_global_settings_path",
+        "loushang.coding.control.settings_store.default_global_settings_path",
         return_value=test_root / "global-settings.json",
     ),
     patch("loushang.coding.package_product_runtime.version", return_value="2.0.0"),
@@ -2700,7 +2700,7 @@ def test_windows_candidate_ordinary_session_retries_interrupted_fresh_bootstrap(
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.package_product_runtime.default_global_settings_path",
+            "loushang.coding.control.settings_store.default_global_settings_path",
             return_value=tmp_path / "global-settings.json",
         ),
         patch("loushang.coding.package_product_runtime.version", return_value="2.0.0"),

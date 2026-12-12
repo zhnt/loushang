@@ -1601,8 +1601,8 @@ def build_agent_cli_runtime(
         requested = getattr(args, "composition_set", None)
         composition = select_composition(requested, capabilities)
         options.update(
-            composition_set=composition.set_id,
-            composition_set_explicit=getattr(args, "composition_set", None) is not None,
+            composition_set=composition,
+            composition_set_explicit=requested is not None,
             composition_choice_from_cli=True,
         )
 
@@ -1610,12 +1610,11 @@ def build_agent_cli_runtime(
     if worker_plugin is not None:
         configure_agent_cli_worker_query(
             args, options, plugin_id=worker_plugin, delegated=profile is not None,
+            selected_composition_id=composition.set_id if composition is not None else None,
             composition_set=worker_composition, tool_name=worker_tool_name,
             invalid_selection=worker_invalid_selection, platform=sys.platform,
             architecture=platform.machine,
         )
-    if composition is not None:
-        options["composition_set"] = composition
     if profile is not None:
         options["invocation_product_profile"] = profile
     runtime = build_runtime(**options)

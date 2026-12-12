@@ -87,7 +87,6 @@ CODING_WORKSPACE_PLUGIN_MANAGEMENT = WorkspacePluginManagementCli(
 bind_coding_fenced_package_cli_routes = partial(
     FencedPackageCliRoutes[CodingPluginLifecycleStateLayout],
     product_id="coding",
-    open_management=CodingFencedProductManagementApplication,
     management=CODING_WORKSPACE_PLUGIN_MANAGEMENT,
     operation_prefix="coding-external-",
     runtime_prefix="coding-external-cli:",
