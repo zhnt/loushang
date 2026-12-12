@@ -184,13 +184,13 @@ def test_disabled_arch_paths_do_not_resolve_any_capability_plugin(
     arch_mode: CapabilityMountMode,
     no_tools: bool,
 ) -> None:
-    from loushang.coding.composition import managed_plugin_preparation
+    from loushang.coding.composition import capability_plugins
 
     def reject_plugin_resolution(*_args: object, **_kwargs: object) -> None:
         raise AssertionError("disabled Capability Plugins must not resolve")
 
     monkeypatch.setattr(
-        managed_plugin_preparation,
+        capability_plugins,
         "_MANAGED_CAPABILITY_COMPILER",
         reject_plugin_resolution,
     )

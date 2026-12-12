@@ -70,6 +70,7 @@ from loushang.harness.resume_effects import (
     select_native_resume_parents,
     valid_resume_effect_codes,
 )
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.transcript._resume_continuation import (
     _ResumeContinuationTranscript,
     _ResumeHistoryHeader,
@@ -82,6 +83,7 @@ from loushang.harness.transcript._resume_continuation import (
     resume_intent_matches_plan,
 )
 from loushang.harness.transcript._resume_records import (
+    CodingCompositionProvenanceV1,
     _ResumeCompositionFacts,
     _ResumeCompositionOrigin,
     canonical_binding_bytes,
@@ -139,6 +141,9 @@ if TYPE_CHECKING:
         _PreparedBaseSession,
     )
     from loushang.harness.tools.core import ToolDefinition
+    from loushang.harness.transcript._coding_resume_attempt_v2 import (
+        CodingActivationAttemptV2,
+    )
     from loushang.harness.transcript.session_factory import (
         AgentTranscriptSessionFactory,
     )
@@ -292,6 +297,20 @@ class ResumeWriterAdmission(Generic[_PluginParentsT]):
     plan_type: type[_ResumePlanRead]
     plugin_parents: Callable[[ResumeEffectParentContextV1, ResumeEffectParentContextV1], _PluginParentsT]
     required_capabilities: frozenset[str]
+
+    @classmethod
+    def coding(
+        cls, *,
+        writer_type: type[_ResumeContinuationTranscript],
+        plan_type: type[_ResumePlanRead],
+        plugin_parents: Callable[[ResumeEffectParentContextV1, ResumeEffectParentContextV1], _PluginParentsT],
+    ) -> ResumeWriterAdmission[_PluginParentsT]:
+        """Admit the same writer protocol that the Coding transcript publishes."""
+        from loushang.harness.transcript._coding_resume_projection import (
+            CODING_RESUME_WRITER_CAPABILITIES,
+        )
+
+        return cls(writer_type, plan_type, plugin_parents, CODING_RESUME_WRITER_CAPABILITIES)
 
     def native_parents(
         self, attempt: NativeResumeIntentEffects[_InputOwnerT], worker_plugin_id: str | None,
@@ -457,6 +476,24 @@ class _ResumeComparisonHistory(Protocol):
     def binding_status(self) -> str: ...
     @property
     def activation_status(self) -> str: ...
+
+
+@dataclass(frozen=True, slots=True)
+class CodingResumeCompositionComparisonV1:
+    """Read-only composition evidence used when planning a Resume."""
+
+    status: Literal["same", "changed", "legacy_unknown", "unavailable"]
+    origin: CodingCompositionProvenanceV1 | None
+    candidate_set_id: str
+    candidate_fingerprint: str
+    difference_codes: tuple[str, ...] = ()
+    reason_codes: tuple[str, ...] = ()
+
+
+_restore_identity(
+    CodingResumeCompositionComparisonV1, __name__,
+    "loushang.coding.resume.composition_comparison", set(),
+)
 
 
 def compare_resume_composition(
@@ -996,6 +1033,38 @@ async def prepare_first_resume_input(
 NativeResumePolicy = PolicyEngine | PermissionProfilePolicyEvaluator
 
 
+def bind_coding_first_resume_input(
+    startup_policy: ResumeCapabilityStartup,
+    *,
+    bind_plugin_owners: _BindStartupEffectOwners[_InputOwnerT],
+    capability_plugin_ids: frozenset[str],
+    with_plugins: _FirstResumePluginSettlement[CodingActivationAttemptV2],
+) -> partial:
+    """Bind the original native effect and approval records to first input."""
+    from loushang.harness.approval._plugin_resume_parents import (
+        coding_session_plugin_state_relative_path,
+        prepare_coding_product_approval_state_root,
+    )
+    from loushang.harness.transcript._coding_resume_attempt import (
+        CodingResumeRecoveryRequired,
+    )
+    from loushang.harness.transcript._coding_resume_attempt_v2 import (
+        CodingActivationAttemptV2,
+    )
+
+    return partial(
+        prepare_first_resume_input,
+        startup_policy=startup_policy,
+        relative_plugin_state_path=coding_session_plugin_state_relative_path,
+        bind_plugin_owners=bind_plugin_owners,
+        capability_plugin_ids=capability_plugin_ids,
+        attempt_type=CodingActivationAttemptV2,
+        recovery_error=CodingResumeRecoveryRequired,
+        with_plugins=with_plugins,
+        prepare_plugin_state_root=prepare_coding_product_approval_state_root,
+    )
+
+
 class _EmbeddedResumeApprovalSubject(Protocol):
     def require_current_embedded_resume_subject(
         self, attempt: _ResumeIntentRead, *, approval_owner: InteractiveApprovalResolver | None = None,
@@ -1183,6 +1252,50 @@ class ResumePermissionRequestBuilder(Generic[IntentT, _HostedApprovalScopeT, _Ho
 
 
 @dataclass(frozen=True, slots=True)
+class ResumePermissionConfirmation(Generic[IntentT, _HostedApprovalScopeT, _HostedApprovalControlT]):
+    """Borrow an exact native confirmation; never persist it as authority."""
+
+    attempt: IntentT
+    actor_id: str
+    expansion_codes: tuple[str, ...]
+    owner: InteractiveApprovalResolver
+    confirmation: ApprovalConfirmation
+    execution_profile: EffectiveExecutionProfile | None = None
+    baseline_execution_profile: EffectiveExecutionProfile | None = None
+    policy_evaluator: NativeResumePolicy | None = None
+    hosted_subject_scope: _HostedApprovalScopeT | None = None
+    hosted_subject_control: _HostedApprovalControlT | None = None
+    embedded_subject_root: _EmbeddedResumeApprovalSubject | None = None
+
+    @property
+    def _approval_builder(self) -> ResumePermissionRequestBuilder[
+        IntentT, _HostedApprovalScopeT, _HostedApprovalControlT,
+    ]:
+        raise NotImplementedError
+
+    def require_current(
+        self, attempt: IntentT,
+        *, current_execution_profile: EffectiveExecutionProfile | None = None,
+        current_policy_evaluator: NativeResumePolicy | None = None,
+    ) -> None:
+        self._approval_builder.require_current_confirmation(
+            self.confirmation, self.owner,
+            attempt=attempt,
+            confirmed_attempt=self.attempt,
+            actor_id=self.actor_id,
+            expansion_codes=self.expansion_codes,
+            hosted_subject_scope=self.hosted_subject_scope,
+            hosted_subject_control=self.hosted_subject_control,
+            embedded_subject_root=self.embedded_subject_root,
+            current_execution_profile=current_execution_profile,
+            execution_profile=self.execution_profile,
+            baseline_execution_profile=self.baseline_execution_profile,
+            current_policy_evaluator=current_policy_evaluator,
+            policy_evaluator=self.policy_evaluator,
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class _ResumeRuntimeCandidate(Generic[IntentT]):
     attempt: IntentT
     consumer: object
@@ -1298,45 +1411,69 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT, _PluginPare
     @classmethod
     async def construct_candidate(
         cls,
-        manager: _BootstrapWriterT,
         *,
+        session_manager: _BootstrapWriterT,
         attempt_id: str,
-        resolve_composition: Callable[[], _ResumeCompositionT],
-        current_admission: Callable[[IntentT], None],
+        composition_set: _ResumeCompositionT,
+        require_current_admission: Callable[[IntentT], None],
+        canonical_plan: Callable[[_ResumeCompositionT], _ResumeCompositionT],
         bind_factory: _ResumeFactoryBinder[_BootstrapWriterT, _BootstrapSelectionT, _BootstrapSettingsT],
-        product_selection: _BootstrapSelectionT | None,
-        worker_candidates: bool,
-        worker_plugin_id: str | None,
-        read_settings: Callable[[], _BootstrapSettingsT | None],
+        settings_for: Callable[[BootstrapServices], _BootstrapSettingsT],
         windows_candidate: Callable[[], bool],
-        build: Callable[..., _SessionT],
+        read_builder: Callable[[], Callable[..., _SessionT]],
         cleanup_error: type[ResumeContinuationCleanupFailure],
-        plugin_parents: _PluginParentsT | None,
-        worker_parent: ResumeEffectParentContextV1 | None,
-        effect_owner_ids: frozenset[str] | None,
-        **startup_options: object,
+        agent_factory: Callable[..., object],
+        product_owner_selection: _BootstrapSelectionT | None = None,
+        worker_candidates: bool = False,
+        worker_candidate_plugin_id: str | None = None,
+        resume_plugin_parents: _PluginParentsT | None = None,
+        resume_worker_parent: ResumeEffectParentContextV1 | None = None,
+        resume_effect_owner_ids: frozenset[str] | None = None,
+        services: BootstrapServices | None = None,
+        model: Model | ModelSelection | None = None,
+        thinking_level: ThinkingLevel | None = None,
+        stream_fn: StreamFn | None = None,
+        tools: list[ToolDefinition] | None = None,
+        output_capture_factory: ExecCaptureFactory | None = None,
+        no_tools: NoToolsMode | bool | None = None,
+        allowed_tool_names: list[str] | ToolSelection | None = ToolSelection.ALL,
+        approval_resolver: InteractiveApprovalResolver | None = None,
+        tool_policy_evaluator: PolicyEvaluator | None = None,
     ) -> _SessionT:
-        """Own the Package selection, Writer admission and undelivered Session."""
+        """Own Package selection, Writer admission and cleanup before Session delivery."""
+        manager = session_manager
+        build = read_builder()
         acquire_factory = bind_factory(
-            manager, selection=product_selection, worker_candidates=worker_candidates,
-            worker_plugin_id=worker_plugin_id, require_selected_plugin=worker_parent is not None,
-            read_settings=read_settings, windows_candidate=windows_candidate,
+            manager, selection=product_owner_selection, worker_candidates=worker_candidates,
+            worker_plugin_id=worker_candidate_plugin_id, require_selected_plugin=resume_worker_parent is not None,
+            read_settings=lambda: None if services is None else settings_for(services),
+            windows_candidate=windows_candidate,
         )
-        composition = resolve_composition()
+        composition = canonical_plan(composition_set)
         admission = cls(
-            manager, attempt_id, composition, current_admission,
-            plugin_parents=plugin_parents, worker_parent=worker_parent,
-            effect_owner_ids=effect_owner_ids,
+            manager, attempt_id, composition, require_current_admission,
+            plugin_parents=resume_plugin_parents, worker_parent=resume_worker_parent,
+            effect_owner_ids=resume_effect_owner_ids,
         )
 
         def admit() -> None:
             admission.require(manager, composition)
 
         with guard_unbound_factory(admit=admit, acquire=acquire_factory) as factory:
-            admission.require(manager, composition)
+            admit()
             candidate = build_session_with_factory(build, manager, factory, {
-                **startup_options,
-                "worker_candidate_plugin_id": worker_plugin_id,
+                "services": services,
+                "model": model,
+                "thinking_level": thinking_level,
+                "stream_fn": stream_fn,
+                "tools": tools,
+                "output_capture_factory": output_capture_factory,
+                "no_tools": no_tools,
+                "agent_factory": agent_factory,
+                "allowed_tool_names": allowed_tool_names,
+                "approval_resolver": approval_resolver,
+                "tool_policy_evaluator": tool_policy_evaluator,
+                "worker_candidate_plugin_id": worker_candidate_plugin_id,
                 "composition_set": admission.composition,
                 "composition_set_explicit": True,
                 "_resume_bootstrap_admission": admission,
@@ -1344,7 +1481,7 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT, _PluginPare
         async with cleanup_error.guard_candidate_handoff(
             candidate, cleanup_note=f"{cls._bootstrap_label} candidate cleanup also failed: "
         ):
-            admission.require(manager, composition)
+            admit()
         return candidate
 
     def require(
@@ -1380,6 +1517,7 @@ class _ResumeTranscript(Protocol[IntentCo]):
     def require_no_unsettled_resume_activation(self) -> None: ...
     def mark_composition_startup_prepared(self) -> None: ...
     async def prepare_resume_activation_guard(self) -> None: ...
+    def _resume_input_digest(self, message: UserMessage) -> str: ...
     def _require_resume_runtime_preparation(self, attempt_id: str) -> IntentCo: ...
     def _require_resume_staged_input(
         self, attempt_id: str, message: UserMessage
@@ -1469,6 +1607,7 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
     _runtime_claim_prefix: ClassVar[str]
     _composition_catalog_schema: ClassVar[str]
     _missing_composition_receipt_plan: ClassVar[str]
+    _composition_session_info_key: ClassVar[str | None] = None
     _product_session_selection: ProductSessionSelection
     _resume_worker_settlement: Callable[[IntentT, CodingWorkerResumeSettlementBinding | None], None]
 
@@ -1478,6 +1617,12 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
             super().execution_available
             and not self._resume_transcript.resume_runtime_publication_pending
         )
+
+    def _get_builtin_session_info(self) -> dict[str, object]:
+        info = super()._get_builtin_session_info()
+        if key := self._composition_session_info_key:
+            info[key] = self._session_startup_evidence.describe(self.session_manager)
+        return info
 
     def _require_session_operation_admission(self) -> None:
         self._resume_transcript.require_no_unsettled_resume_activation()
@@ -1553,10 +1698,6 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
 
     @property
     def _resume_transcript(self) -> _ResumeTranscript[IntentT]:
-        raise NotImplementedError
-
-    @staticmethod
-    def _resume_user_input_digest(message: UserMessage) -> str:
         raise NotImplementedError
 
     def _prepare_resource_refresh(self) -> None:
@@ -1789,7 +1930,7 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
                     evidence_owner=evidence_owner,
                 )
                 require_current()
-                self._resume_preflight_input_digest = self._resume_user_input_digest(
+                self._resume_preflight_input_digest = self._resume_transcript._resume_input_digest(
                     message
                 )
                 return message
@@ -1823,7 +1964,7 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
                 raise self._resume_recovery_error("input.commit_already_claimed")
             if (
                 self._resume_preflight_input_digest is not None
-                and self._resume_user_input_digest(message)
+                and manager._resume_input_digest(message)
                 != self._resume_preflight_input_digest
             ):
                 raise self._resume_recovery_error("input.preflight_payload_changed")
@@ -2035,7 +2176,6 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
 
 _SessionT = TypeVar("_SessionT", bound=_ResumeContinuationSession[Any])
 _QueryT = TypeVar("_QueryT")
-_ContinuationT = TypeVar("_ContinuationT")
 _ResumeProductSelectionT = TypeVar("_ResumeProductSelectionT")
 _ResumeCleanupSession = _ResumeContinuationSession[Any]
 _ResumeCleanupWriter = _ResumeContinuationTranscript[Any, Any, Any, Any, Any]
@@ -2181,10 +2321,20 @@ class ResumeContinuationCleanupFailure(RuntimeError):
 
 
 @dataclass(frozen=True, slots=True)
+class ResumePreparedContinuation(Generic[_SessionT, _QueryT]):
+    """A published Session with committed input, pending Product adoption and dispatch."""
+
+    session: _SessionT
+    attempt_id: str
+    input_record_id: str
+    input_lookup_query: _QueryT
+
+
+@dataclass(frozen=True, slots=True)
 class ResumeContinuationBinding(
     Generic[
         _WriterT, _ResumeCompositionT, IntentT, _PluginParentsT, _ResumeProductSelectionT,
-        _SessionT, _QueryT, _ContinuationT,
+        _SessionT, _QueryT,
     ]
 ):
     """Product inputs to the original Writer and Session continuation transaction."""
@@ -2199,7 +2349,6 @@ class ResumeContinuationBinding(
     prepare_plugin_state_root: Callable[[_WriterT, str], Path]
     input_query: Callable[[str, str], _QueryT]
     retained_cleanup_error: type[ResumeContinuationCleanupFailure]
-    deliver: Callable[[_SessionT, str, str, _QueryT], _ContinuationT]
 
     async def prepare(
         self,
@@ -2232,7 +2381,7 @@ class ResumeContinuationBinding(
         _hosted_workspace: HostedWorkspace | None = None,
         worker_candidates: bool = False,
         worker_candidate_plugin_id: str | None = None,
-    ) -> _ContinuationT:
+    ) -> ResumePreparedContinuation[_SessionT, _QueryT]:
         """Commit initial input on the original Writer and publish its prepared Session."""
 
         composition_comparison = plan.composition_comparison
@@ -2389,7 +2538,7 @@ class ResumeContinuationBinding(
                 require_current_admission=require_current_admission,
                 require_current_epoch_settlement=require_current_epoch_settlement,
             )
-            return self.deliver(prepared, attempt.attempt_id, record_id, query)
+            return ResumePreparedContinuation(prepared, attempt.attempt_id, record_id, query)
         except BaseException as error:
             error.add_note(
                 f"{self.product_label} continuation failed during {phase}; "

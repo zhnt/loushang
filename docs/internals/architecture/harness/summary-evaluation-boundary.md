@@ -38,14 +38,12 @@ Products retain:
 - prompt text, summary modes, required sections, placeholder policy, and
   selected `SummaryProfile` values;
 - production summary serialization and any artifact `details` schema;
-- product fixtures and a narrow convenience entrypoint that binds its profile
-  registry;
+- product fixtures and the profiles used to evaluate them;
 - product-specific semantic checks not expressible as generic resource
   operations.
 
-For example, Coding binds its compaction and branch profiles in
-`coding.compaction.evaluation`; it does not own the evaluator or special
-`expected_read_files` / `expected_modified_files` fields.
+Coding's fixtures use the existing Harness evaluator with the Coding
+compaction and branch profiles.
 
 ## Contracts And Failure Semantics
 

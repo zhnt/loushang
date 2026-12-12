@@ -15,7 +15,15 @@ from dataclasses import dataclass, field, replace
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Generic, Literal, Protocol, TypeVar
+from typing import (
+    TYPE_CHECKING,
+    ClassVar,
+    Generic,
+    Literal,
+    Protocol,
+    TypeVar,
+    get_args,
+)
 
 from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
 from loushang.harness.plugin_management.records import (
@@ -618,6 +626,11 @@ __all__ = [
 LocalKind = Literal["all", "plugin", "skill", "prompt", "theme"]
 LocalSource = Literal["all", "project_local", "user_global", "local", "builtin"]
 
+LOCAL_DISCOVERY_KINDS = get_args(LocalKind)
+LOCAL_DISCOVERY_SOURCES = get_args(LocalSource)
+DEFAULT_LOCAL_DISCOVERY_LIMIT = 200
+MAX_LOCAL_DISCOVERY_ROWS = 500
+
 
 class LocalDiscoveryEvidenceError(ValueError):
     @property
@@ -625,16 +638,11 @@ class LocalDiscoveryEvidenceError(ValueError):
         return str(self)
 
 
-_LocalDiscoveryLayoutT = TypeVar("_LocalDiscoveryLayoutT")
-_LocalDiscoveryLayoutCo = TypeVar("_LocalDiscoveryLayoutCo", covariant=True)
-
-
-class _LocalDiscoveryReader(Protocol[_LocalDiscoveryLayoutCo]):
+class _LocalDiscoveryReader(Protocol):
     @property
     def workspace(self) -> Path: ...
 
-    @property
-    def layout(self) -> _LocalDiscoveryLayoutCo: ...
+    def local_discovery_is_fenced(self) -> bool: ...
 
     @property
     def scope_id(self) -> str: ...
@@ -674,7 +682,7 @@ class LocalDiscoveryEvidence:
 
     def read_installations(
         self,
-        client: _LocalDiscoveryReader[object],
+        client: _LocalDiscoveryReader,
         *,
         product_id: str,
         read_inert_kinds: _ReadInertKinds,
@@ -917,7 +925,7 @@ class LocalDiscoveryEvidence:
         self.owner_evidence["catalogGeneration"] = catalog.catalog_generation
         self.owner_evidence["catalogSnapshotFingerprint"] = catalog.snapshot_fingerprint
 
-    def recheck_installations(self, client: _LocalDiscoveryReader[object]) -> None:
+    def recheck_installations(self, client: _LocalDiscoveryReader) -> None:
         rows = self.rows
         diagnostics = self.diagnostics
         completeness = self.completeness
@@ -1062,16 +1070,13 @@ class _LocalDiscoveryCatalogLoader(Protocol):
 
 
 def discover_local_plugins(
-    client: _LocalDiscoveryReader[_LocalDiscoveryLayoutT],
+    client: _LocalDiscoveryReader,
     *,
     product_id: str,
     query: str,
     kind: LocalKind,
     source: LocalSource,
     limit: int,
-    max_rows: int,
-    resolve_layout: Callable[[Path], _LocalDiscoveryLayoutT],
-    fenced_product_exists: Callable[[_LocalDiscoveryLayoutT], bool],
     artifact_kinds: frozenset[str],
     validate_artifact: Callable[[str | Path], Mapping[str, object]],
     capture_settings: Callable[[Path], tuple[tuple[str, ...], str]],
@@ -1079,11 +1084,12 @@ def discover_local_plugins(
     native_catalog_source_policy: object,
     prepare_catalog: Callable[..., tuple[object, _LocalDiscoveryCatalogProjection]],
     catalog_admission_error: type[RuntimeError],
+    max_rows: int = MAX_LOCAL_DISCOVERY_ROWS,
 ) -> dict[str, object]:
     """Join scoped Product, Catalog and native fallback evidence before projection."""
-    if kind not in {"all", "plugin", "skill", "prompt", "theme"}:
+    if kind not in LOCAL_DISCOVERY_KINDS:
         raise ValueError("Local discovery kind is invalid")
-    if source not in {"all", "project_local", "user_global", "local", "builtin"}:
+    if source not in LOCAL_DISCOVERY_SOURCES:
         raise ValueError("Local discovery source is invalid")
     if type(limit) is not int or not 1 <= limit <= max_rows:
         raise ValueError("Local discovery limit is invalid")
@@ -1093,10 +1099,7 @@ def discover_local_plugins(
     workspace = client.workspace
     discovery = LocalDiscoveryEvidence()
     try:
-        layout = resolve_layout(workspace)
-        if layout != client.layout:
-            raise LocalDiscoveryEvidenceError("local_discovery_scope_changed")
-        if fenced_product_exists(layout):
+        if client.local_discovery_is_fenced():
             discovery.read_installations(
                 client, product_id=product_id,
                 read_inert_kinds=lambda revisions: client.bind_preview().read_inert_kinds(

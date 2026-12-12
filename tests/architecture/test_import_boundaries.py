@@ -1412,7 +1412,8 @@ def test_prompt_input_runtime_is_harness_owned_and_coding_adopts_it() -> None:
     )
     work_cli_source = Path("src/loushang/harnesswork/cli.py").read_text(encoding="utf-8")
     assert "resolve_agent_prompt_input" in cli_source or (
-        "prepare_work_cli_session_input(" in cli_source
+        "prepare_method_work_cli_input" in cli_source
+        and "return prepare_work_cli_session_input(" in work_cli_source
         and "prepare_agent_cli_session_input(" in work_cli_source
         and "resolve_agent_prompt_input" in agent_host_source
     )
@@ -1543,8 +1544,10 @@ def test_plain_services_and_work_bindings_remove_coding_duplication() -> None:
         encoding="utf-8"
     )
 
-    assert "build_agent_plain_conversation_ports" in agent_plain
-    assert "build_agent_plain_conversation_ports" in coding_plain
+    assert "def build_agent_plain_session_app(" in agent_plain
+    assert "ports=build_agent_plain_conversation_ports(" in agent_plain
+    assert "build_agent_plain_session_app" in coding_plain
+    assert "build_agent_plain_conversation_ports" not in coding_plain
     for duplicate in (
         "ConversationCommandCatalog",
         "snapshot_conversation_command_catalog",
@@ -1591,12 +1594,10 @@ def test_harness_product_host_stdio_and_shutdown_helpers_are_neutral() -> None:
     assert "import loushang." not in product_host_source
     assert "from loushang." not in stdout_guard_source
     assert "import loushang." not in stdout_guard_source
-    assert "ProductHostLifecycle.resolve" in cli_source or (
-        "run_agent_cli_entry" in cli_source
-        and "ProductHostLifecycle.resolve" in application_source
-    )
     agent_host_source = Path("src/loushang/harness/cli/agent_host.py").read_text(encoding="utf-8")
-    assert "bind_agent_cli_entry_host(" in cli_source
+    assert "run_agent_cli_entry(" in cli_source
+    assert "ProductHostLifecycle.resolve" in agent_host_source
+    assert "ProductHostLifecycle.resolve" not in cli_source
     assert "build_runners(run_turns=lifecycle.run_turns)" in agent_host_source
     assert "partial(build_application, host_lifecycle=lifecycle)" in agent_host_source
     assert "binding.host_lifecycle.output_guard" in application_source
@@ -1655,13 +1656,12 @@ def test_cli_product_host_operations_are_shared_and_product_neutral() -> None:
         assert forbidden not in session_configuration_source
         assert forbidden not in scenario_cli_source
     assert "AgentCliApplicationBinding" in coding_source
-    assert "run_agent_cli_application" in coding_source or (
-        "run_agent_cli_entry" in coding_source
-        and "run_agent_cli_application" in application_source
-    )
+    assert "run_agent_cli_entry(" in coding_source
+    assert "return await run_agent_cli_application(" in agent_host_source
+    assert "async def run_agent_cli_application(" in application_source
     application_binding_factory = any(
         isinstance(node, ast.Attribute)
-        and node.attr == "standard"
+        and node.attr == "bind_fenced"
         and isinstance(
             origin := node.value.value if isinstance(node.value, ast.Subscript) else node.value,
             ast.Name,
@@ -1674,12 +1674,16 @@ def test_cli_product_host_operations_are_shared_and_product_neutral() -> None:
         and "run_agent_cli_session_operations" in application_source
         and "run_standard_cli_operations" in operations_source
     )
-    assert "bind_agent_cli_operation_host" in coding_source
+    assert "bind_cli_work_host" in coding_source
     assert "WorkspaceToolRuntimeSettings" in application_source
-    assert "runtime_settings=runtime_settings" in coding_source
+    assert "build_agent_cli_tool_registry as build_builtin_tool_registry" in coding_source
+    assert "build_registry=build_builtin_tool_registry" in coding_source
+    assert "runtime_settings=runtime_settings" in application_source
     assert "record_package_source_policy_denial" in package_diagnostics_source
     assert "record_package_source_policy_denial" in package_lifecycle_source
-    assert "AgentCliStatePreparationPorts.standard(" in coding_source
+    assert "state_ports=" not in coding_source
+    assert "state_ports=prepare_fenced_agent_cli_state(" in application_source
+    assert "AgentCliStatePreparationPorts[_FencedAgentArgsT].standard(" in application_source
     assert "on_policy_denied=record_cli_package_source_denial" in application_source
     assert "record_cli_package_source_denial" not in coding_source
     assert "_record_package_policy_diagnostic" not in coding_source
@@ -2721,12 +2725,15 @@ def test_agent_product_host_bindings_use_existing_shared_owners() -> None:
     harness_cli_host = Path("src/loushang/harness/cli/agent_host.py").read_text(
         encoding="utf-8"
     )
-    assert "bind_agent_cli_entry_host(" in cli_source
+    assert "run_agent_cli_entry(" in cli_source
     assert "build_application(run_host=self.bind(runners))" in harness_cli_host
     assert "run_agent_cli_session_host(" not in cli_source
     assert "run_keyword_cli_turns(" not in cli_source
     assert "run_coding_work_channel" in coding_work_source
-    assert "SessionWorkHostPort" in cli_source
+    work_cli_source = Path("src/loushang/harnesswork/cli.py").read_text(encoding="utf-8")
+    assert "bind_cli_work_host" in cli_source
+    assert "return bind_agent_cli_operation_host(" in work_cli_source
+    assert "SessionWorkHostPort" in work_cli_source
     assert not tuple(Path("src/loushang/coding/mode").glob("*.py"))
 
 
@@ -5316,8 +5323,8 @@ def test_coding_session_lifecycle_consumers_use_operation_results() -> None:
     assert "_clone_from_builtin" not in session_source
     assert "_import_from_builtin" not in session_source
     assert "SessionRpcOperationBinding" in rpc_source
-    assert "bind_agent_cli_entry_host" in cli_source
-    assert "lifecycle: ProductHostLifecycle" in cli_host_source
+    assert "run_agent_cli_entry(" in cli_source
+    assert "lifecycle = ProductHostLifecycle.resolve(" in cli_host_source
     assert "host_lifecycle=lifecycle" in cli_host_source
     assert "require_session_operation_session" not in cli_source
 

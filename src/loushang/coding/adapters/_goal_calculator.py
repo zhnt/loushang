@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
+from functools import partial
 from pathlib import Path
 
 from loushang.coding.adapters._verification_work import (
@@ -14,16 +15,13 @@ from loushang.coding.domain.app import CodingDomainApp
 from loushang.harness.artifacts import SessionBlobStore
 from loushang.harness.workspace.git import observe_plain_workspace_inventory
 from loushang.harnesswork.goal import (
-    GoalBasis,
     GoalError,
     Requirement,
 )
-from loushang.harnesswork.goal.records import canonical
 from loushang.harnesswork.integrations import _calculator_verifier as driver
 from loushang.harnesswork.integrations.fixed_verification_goal import (
     FixedGoalVerificationProfile,
     FixedVerificationGoalPolicy,
-    _FixedRepairTurn,
     put_goal_input,
     read_goal_input,
 )
@@ -67,20 +65,7 @@ def check_inventory(root: Path, baseline: Mapping[str, object]) -> dict[str, obj
 
 
 
-def put(blobs: SessionBlobStore, content: bytes, name: str) -> Mapping[str, object]:
-    return put_goal_input(
-        blobs, content, name, kind="coding-goal-input", source="coding-goal:trusted-input",
-    )
-
-
-def _select_repair_method(root: Path) -> tuple[str, str]:
-    methods = MethodLoader().discover_methods(root)
-    selected = [m for m in methods if m.name == "goal-calculator-repair"]
-    if len(selected) != 1 or selected[0].source_path is None:
-        raise GoalError("explicit goal-calculator-repair Method required")
-    method = selected[0]
-    assert method.source_path is not None
-    return method.id, Path(method.source_path).resolve().relative_to(root).as_posix()
+put = partial(put_goal_input, kind="coding-goal-input", source="coding-goal:trusted-input")
 
 
 class CalculatorPolicy(FixedVerificationGoalPolicy):
@@ -90,7 +75,18 @@ class CalculatorPolicy(FixedVerificationGoalPolicy):
         source_name="calculator.py",
         tests_name="TESTS.json",
         inventory=inventory,
-        select_method=_select_repair_method,
+        method_name="goal-calculator-repair",
+        discover_methods=lambda root: MethodLoader().discover_methods(root),
+        prepare_method=lambda request, root, name: CodingDomainApp().prepare_selected_turns(
+            request, root, name,
+        ),
+        repair_prompt=(
+            "Repair calculator.py using these actual current verification failures. "
+            "Only calculator.py may change. Preserve exact function signatures. "
+            "Use only parameter reads, bounded integer constants, +/-, comparisons, "
+            "boolean conditions, if and return. No imports/calls/docstrings/annotations. "
+            "Use read/edit/write tools only. Do not create files, change tests or Method.\n"
+        ),
         input_budget_error="input bundle exceeds calculator profile",
         driver=driver,
         driver_path=lambda: Path(driver.__file__),
@@ -100,28 +96,6 @@ class CalculatorPolicy(FixedVerificationGoalPolicy):
     )
 
     _create_fixed_repair_executor = staticmethod(_create_coding_turn_executor)
-
-    def _compile_fixed_repair(self, basis: GoalBasis, previous) -> Sequence[_FixedRepairTurn]:
-        request = (
-            "Repair calculator.py using these actual current verification failures. "
-            "Only calculator.py may change. Preserve exact function signatures. "
-            "Use only parameter reads, bounded integer constants, +/-, comparisons, "
-            "boolean conditions, if and return. No imports/calls/docstrings/annotations. "
-            "Use read/edit/write tools only. Do not create files, change tests or Method.\n"
-            + canonical(
-                {
-                    "requirements": [
-                        {"id": r.id, "text": r.text} for r in basis.goal.requirements
-                    ],
-                    "revision": basis.goal.revision,
-                    "epoch": basis.goal.epoch,
-                    "evidence": previous,
-                }
-            )
-        )
-        return CodingDomainApp().prepare_selected_turns(
-            request, self.root, "goal-calculator-repair",
-        )
 
 
 def initial_metadata(root: Path, blobs: SessionBlobStore) -> Mapping[str, object]:

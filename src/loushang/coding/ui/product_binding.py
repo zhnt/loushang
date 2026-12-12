@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -33,15 +34,9 @@ from loushang.harness.host.types import HostActionResult
 from loushang.harness.package_product._application_runtime import (
     CodingPackageRepairResultV1,
 )
-from loushang.harness.session import (
-    SessionOperationAvailability,
-    SessionOperationResolver,
-)
-from loushang.harness.session.operations import _bind_session_operations
 from loushang.harnesstui.conversation.controller import (
     ConversationUiController,
     _build_session_conversation_ui_controller,
-    bind_local_session_command_dispatch,
 )
 from loushang.harnesstui.conversation.debug_action import ScreenDebugActions
 
@@ -62,53 +57,31 @@ def build_coding_ui_controller(
     plugin_package_repair_command: Callable[[str], HostActionResult] | None = None,
     on_bash_record: Callable[[CommandExecutionRecord], None] | None = None,
 ) -> ConversationUiController:
-    def bind_product_commands(
-        current_session: Callable[[], object],
-    ) -> Callable[[str, bool], Awaitable[HostActionResult | None]]:
-        dispatch_plugins = bind_workspace_plugin_terminal_dispatch(
-            current_session=current_session,
-            fallback_workspace=plugin_workspace,
-            open_read_client=lambda workspace: open_coding_plugin_management_read_client(workspace),
-            correlation_prefix="coding:tui:plugins",
-            preview=(plugin_preview, _format_coding_plugin_preview),
-            inventory=plugin_management_snapshot,
-            desired_repair_hint=coding_desired_repair_command,
-            support=(plugin_support_status, _format_coding_plugin_support_status),
-            explain=plugin_operation_explanation,
-            command=plugin_command,
-            repair_package=plugin_package_repair_command,
-            execute_command=lambda workspace, text: execute_coding_plugin_management_ui_command(workspace, text),
-            open_package_repair_client=open_coding_package_repair_client,
-            package_repair_result=CodingPackageRepairResultV1,
-        )
-
-        def read_goal_command(text: str) -> Callable[[object, str], Awaitable[HostActionResult]] | None:
-            from loushang.coding.interaction.goal import (
-                execute_goal_command,
-                is_goal_command,
-            )
-
-            return execute_goal_command if is_goal_command(text) else None
-
-        return bind_local_session_command_dispatch(
-            current_session, read_session_command=read_goal_command,
-            attachment_error="/goal does not accept image attachments.",
-            stale_result_error="Goal result belongs to the previous Session.",
-            workspace_command="/plugins", dispatch_workspace=dispatch_plugins,
-        )
-
-    async def cancel_product_command(current: object) -> None:
-        from loushang.harnesswork.integrations.goal_run import (
-            cancel_foreground_goal_command,
-        )
-
-        await cancel_foreground_goal_command(current)
-
+    bind_plugins = partial(
+        bind_workspace_plugin_terminal_dispatch,
+        fallback_workspace=plugin_workspace,
+        open_read_client=lambda workspace: open_coding_plugin_management_read_client(workspace),
+        correlation_prefix="coding:tui:plugins",
+        preview=(plugin_preview, _format_coding_plugin_preview),
+        inventory=plugin_management_snapshot,
+        desired_repair_hint=coding_desired_repair_command,
+        support=(plugin_support_status, _format_coding_plugin_support_status),
+        explain=plugin_operation_explanation,
+        command=plugin_command,
+        repair_package=plugin_package_repair_command,
+        execute_command=lambda workspace, text: execute_coding_plugin_management_ui_command(workspace, text),
+        open_package_repair_client=open_coding_package_repair_client,
+        package_repair_result=CodingPackageRepairResultV1,
+    )
     return _build_session_conversation_ui_controller(
         session=session,
         runtime=runtime,
-        bind_local=bind_product_commands,
-        cancel_local=cancel_product_command,
+        read_session_command=_read_goal_command,
+        attachment_error="/goal does not accept image attachments.",
+        stale_result_error="Goal result belongs to the previous Session.",
+        workspace_command="/plugins",
+        bind_workspace=bind_plugins,
+        cancel_local=_cancel_goal_command,
         on_bash_record=on_bash_record,
         verbose=verbose,
         problem_code_prefix="coding_ui",
@@ -116,18 +89,18 @@ def build_coding_ui_controller(
     )
 
 
-def build_coding_session_operation_resolver(
-    *,
-    session: Any,
-    runtime: Any | None = None,
-    availability: SessionOperationAvailability | None = None,
-) -> SessionOperationResolver:
-    """Bind Coding to an explicit dynamic or fixed Session operation mode."""
+def _read_goal_command(text: str) -> Callable[[object, str], Awaitable[HostActionResult]] | None:
+    from loushang.coding.interaction.goal import execute_goal_command, is_goal_command
 
-    _, resolver = _bind_session_operations(
-        session=session, runtime=runtime, availability=availability,
+    return execute_goal_command if is_goal_command(text) else None
+
+
+async def _cancel_goal_command(current: object) -> None:
+    from loushang.harnesswork.integrations.goal_run import (
+        cancel_foreground_goal_command,
     )
-    return resolver
+
+    await cancel_foreground_goal_command(current)
 
 
 def bind_coding_screen_debug(
@@ -153,6 +126,5 @@ def bind_coding_screen_debug(
 
 __all__ = [
     "bind_coding_screen_debug",
-    "build_coding_session_operation_resolver",
     "build_coding_ui_controller",
 ]

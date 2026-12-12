@@ -12,6 +12,9 @@ import pytest
 
 from loushang.ai.api_registry import get_default_api_registry
 from loushang.apphost.errors import CleanupIncompleteError
+from loushang.apphost.integrations._coding_launch import (
+    CodingManagedApplicationLaunchV1,
+)
 from loushang.appserver.protocol import (
     AppErrorCodeV1,
     AppServiceError,
@@ -26,11 +29,8 @@ from loushang.appserver.protocol import (
 from loushang.appservice.execution_contract import ExecutionRequestV1, ExecutionStatusV1
 from loushang.coding.adapters.goal import GoalConstructionError
 from loushang.coding.adapters.interactive_goal import InteractiveGoal
+from loushang.coding.hosted.bootstrap import create_coding_managed_attempt
 from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
-from loushang.coding.hosted.managed.bootstrap import (
-    CodingManagedApplicationLaunchV1,
-    create_coding_managed_attempt,
-)
 from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
 from loushang.coding.hosted.session import CodingHostedHistoryBindingV1
 from loushang.harness.events.session import ToolPolicyAuditEvent
@@ -843,8 +843,8 @@ def test_hosted_goal_cold_projection_preserves_original_journals(tmp_path, monke
     from loushang.apphost.integrations.session_control import (
         read_interactive_goal_recovery,
     )
-    from loushang.coding.adapters._goal_store import goal_journal_path
     from loushang.harnesswork.integrations import goal_store
+    from loushang.harnesswork.integrations.goal_store import goal_journal_path
 
     async def scenario():
         async with _managed(tmp_path) as (_, client, _, address, hosted, adapter, session_id):

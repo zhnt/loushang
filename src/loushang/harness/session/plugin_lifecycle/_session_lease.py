@@ -95,8 +95,7 @@ def plugin_management_restart_diagnostic(
 
 
 class _ManagedCapabilitySelection(Protocol):
-    @property
-    def management_leases(self) -> Mapping[str, _ManagementChangeReader[_ManagementChange]]: ...
+    def evaluate_management_changes(self) -> Mapping[str, _ManagementChange]: ...
 
 
 class _ManagedBaseSelection(Protocol):
@@ -165,7 +164,7 @@ class SessionPluginRestartPolicy:
         capability_code = f"{self.code_prefix}_capability_management_restart_required"
         restart = plugin_management_restart_diagnostic(
             capability_changes=(
-                read_plugin_management_changes(capabilities.management_leases)
+                capabilities.evaluate_management_changes()
                 if capabilities is not None else {}
             ),
             read_base_change=base.evaluate_management_change if base is not None else None,

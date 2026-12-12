@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -10,6 +11,10 @@ from unittest.mock import patch
 import pytest
 
 import loushang.coding.cli.plugin_private_data as cli
+from loushang.harness.cli import package_lifecycle
+from loushang.harness.package_product import (
+    _coding_legacy_snapshot_member as layout_binding,
+)
 
 
 def test_windows_private_data_status_uses_product_client(
@@ -17,12 +22,15 @@ def test_windows_private_data_status_uses_product_client(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setattr(cli, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(package_lifecycle, "_private_data_operator_platform", lambda *_: "windows")
     record = SimpleNamespace(to_dict=lambda: {"status": "retained"})
     with (
-        patch.object(cli, "resolve_coding_plugin_lifecycle_state_layout") as layout,
+        patch.object(layout_binding, "resolve_coding_plugin_lifecycle_state_layout") as layout,
         patch.object(cli, "open_coding_windows_arch_backup_candidate_client") as open_client,
-        patch.object(cli, "version", return_value="2.0.0"),
+        patch.object(
+            cli, "_FRESH_BOOTSTRAP",
+            replace(cli._FRESH_BOOTSTRAP, read_installed_version=lambda: "2.0.0"),
+        ),
     ):
         open_client.return_value.status.return_value = record
         assert cli.main(
@@ -47,11 +55,14 @@ def test_windows_restore_confirmation_needs_original_plan(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setattr(cli, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(package_lifecycle, "_private_data_operator_platform", lambda *_: "windows")
     with (
-        patch.object(cli, "resolve_coding_plugin_lifecycle_state_layout"),
+        patch.object(layout_binding, "resolve_coding_plugin_lifecycle_state_layout"),
         patch.object(cli, "open_coding_windows_arch_backup_candidate_client") as open_client,
-        patch.object(cli, "version", return_value="2.0.0"),
+        patch.object(
+            cli, "_FRESH_BOOTSTRAP",
+            replace(cli._FRESH_BOOTSTRAP, read_installed_version=lambda: "2.0.0"),
+        ),
     ):
         assert cli.main(
             (
@@ -145,10 +156,13 @@ def test_windows_restore_and_expiry_reads_use_read_product(
     def refuse_write(*args, **kwargs):
         pytest.fail("Preview opened writable Product")
 
-    monkeypatch.setattr(cli, "os", SimpleNamespace(name="nt"))
-    monkeypatch.setattr(cli, "resolve_coding_plugin_lifecycle_state_layout", lambda _: layout)
+    monkeypatch.setattr(package_lifecycle, "_private_data_operator_platform", lambda *_: "windows")
+    monkeypatch.setattr(layout_binding, "resolve_coding_plugin_lifecycle_state_layout", lambda *a, **kw: layout)
     monkeypatch.setattr(cli, "open_coding_windows_arch_backup_candidate_client", lambda *a, **kw: client)
-    monkeypatch.setattr(cli, "version", lambda _: "2.0.0")
+    monkeypatch.setattr(
+        cli, "_FRESH_BOOTSTRAP",
+        replace(cli._FRESH_BOOTSTRAP, read_installed_version=lambda: "2.0.0"),
+    )
     monkeypatch.setattr(clients, "coding_fenced_product_exists", lambda _: True)
     object.__setattr__(client, "_open_application", refuse_write)
     monkeypatch.setattr(custody, "hold_windows_private_data_read_product", hold_read_product)

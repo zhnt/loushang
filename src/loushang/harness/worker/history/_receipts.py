@@ -37,7 +37,6 @@ from ._base_codec import (
     _unchanged,
     history_journal_codec,
     history_record,
-    retain_history_value_identity,
     wire_history_record,
 )
 
@@ -442,14 +441,6 @@ _CODING_RECEIPT_CODEC = history_journal_codec(
     CodingWorkerReceiptRecordV1,
     message="Coding Worker receipt record is invalid",
     code="coding_worker_receipt_record_invalid",
-)
-
-
-retain_history_value_identity(
-    __name__,
-    "product_worker_receipt",
-    CodingWorkerReceiptError,
-    CodingWorkerReceiptRecordV1,
 )
 
 

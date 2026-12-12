@@ -22,7 +22,7 @@ import pytest
 import loushang.harness.package_product._coding_wheel_sources as module
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
 from loushang.coding.composition.product_capability_plugins import _SELECTED_REVISIONS
-from loushang.coding.composition.provenance import startup_composition_record
+from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.package import builtin_wheel as wheel
 from loushang.coding.package.product_runtime import (
     _FRESH_BOOTSTRAP,
@@ -42,6 +42,9 @@ from loushang.harness.resources.packages.product_legacy_source_wheel import (
 )
 from loushang.harness.resources.plugins.manifest import PluginManifestParser
 from loushang.harness.resources.plugins.revisions import PluginRevisionStore
+from loushang.harness.session.composition_evidence import (
+    CODING_COMPOSITION_STARTUP_EVIDENCE,
+)
 from tests.coding.test_package_legacy_local_wheel import _evidence, _source
 
 pytestmark = pytest.mark.skipif(
@@ -379,7 +382,7 @@ def test_fenced_product_reopens_retained_provider_wheels(tmp_path, monkeypatch, 
             )
             try:
                 await session.prepare_model_call_runtime()
-                startup = startup_composition_record(manager.get_entries())
+                startup = CODING_COMPOSITION_STARTUP_EVIDENCE.read_current_receipt(manager.get_entries(), resolve=resolve_coding_composition_set)
                 assert startup is not None
                 assert {item["pluginId"] for item in startup["selectedRevisions"]} == set(IDS)
             finally:

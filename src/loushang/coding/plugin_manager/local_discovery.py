@@ -16,32 +16,18 @@ from loushang.coding.resources.catalog import prepare_coding_catalog_projection
 from loushang.coding.resources.runtime import (
     CodingResourceLoader as CodingResourceLoader,
 )
-from loushang.harness.package_product._coding_package_layout import (
-    coding_fenced_product_exists as coding_fenced_product_exists,
-)
-from loushang.harness.package_product._coding_package_layout import (
-    resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.harness.plugin_management.current_preview import (
+    DEFAULT_LOCAL_DISCOVERY_LIMIT,
     LocalKind,
     LocalSource,
     discover_local_plugins,
 )
 from loushang.harness.plugin_management.current_preview import (
-    _NativeFallbackAuthorityError as _NativeFallbackAuthorityError,
-)
-from loushang.harness.plugin_management.current_preview import (
     format_local_plugin_discovery as format_coding_local_discovery,
-)
-from loushang.harness.plugin_management.records import (
-    PluginPackageRevisionRefV1 as PluginPackageRevisionRefV1,
 )
 from loushang.plugin._coding_data_wheel_validation import (
     validate_coding_data_wheel as validate_coding_data_wheel,
 )
-
-_MAX_ROWS = 500
-
 
 _PRODUCT_ID = "coding"
 def discover_coding_local_plugins(
@@ -50,15 +36,12 @@ def discover_coding_local_plugins(
     query: str = "",
     kind: LocalKind = "all",
     source: LocalSource = "all",
-    limit: int = 200,
+    limit: int = DEFAULT_LOCAL_DISCOVERY_LIMIT,
 ) -> dict[str, object]:
     """Read Product-declared sources and Catalog metadata without startup or repair."""
 
     return discover_local_plugins(
         client, product_id=_PRODUCT_ID, query=query, kind=kind, source=source, limit=limit,
-        max_rows=_MAX_ROWS,
-        resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
-        fenced_product_exists=coding_fenced_product_exists,
         artifact_kinds=frozenset({"skill", "prompt"}),
         validate_artifact=validate_coding_data_wheel,
         capture_settings=_capture_disabled_skills,

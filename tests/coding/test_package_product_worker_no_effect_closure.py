@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from loushang.coding.package.product_worker_receipt import CodingWorkerReceiptRecordV1
 from loushang.harness.worker.history._activation import (
     CodingProductWorkerRetainedAttemptV1,
 )
 from loushang.harness.worker.history._no_effect import is_no_effect_closure
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptRecordV1,
+)
 from loushang.harness.worker.history._retention import receipt_gate_reference_issue
 from loushang.harness.worker.history._start_gate import (
     CodingWorkerStartGateRecordV1,

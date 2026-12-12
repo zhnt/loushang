@@ -28,10 +28,8 @@ from loushang.coding.package.product_runtime import (
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     open_coding_fenced_product_application_owner,
 )
-from loushang.coding.package.product_worker_receipt import (
-    CodingWorkerProductReceiptOwner,
-)
 from loushang.coding.package.product_worker_session_composition import (
+    CodingWorkerProductReceiptOwner,
     query_coding_product_worker,
 )
 from loushang.coding.session.manager import SessionManager
@@ -73,8 +71,9 @@ _AUTHOR_WORKER_SOURCE = _ROOT / "examples/plugins/coding_worker_query/query_work
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux Worker operator selection")
+@pytest.mark.parametrize("fail_factory", [False, True])
 def test_worker_operator_query_retains_detached_selection_and_disposes_runtime(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fail_factory: bool
 ) -> None:
     session_file = tmp_path / "transcript.jsonl"
     session_file.touch()
@@ -84,8 +83,13 @@ def test_worker_operator_query_retains_detached_selection_and_disposes_runtime(
         activate=lambda: events.append("activate"),
         dispose_runtime=lambda: events.append("dispose"),
     )
+    async def dispose_transcript() -> None:
+        events.append("dispose_transcript")
+
     manager = SimpleNamespace(
-        get_header=lambda: SimpleNamespace(conversation_id="test-session")
+        get_header=lambda: SimpleNamespace(conversation_id="test-session"),
+        runtime_disposed=False,
+        dispose_runtime_profile=dispose_transcript,
     )
 
     async def load(file: Path) -> SimpleNamespace:
@@ -100,10 +104,15 @@ def test_worker_operator_query_retains_detached_selection_and_disposes_runtime(
         assert options["active_session"] is False
         return SimpleNamespace(issue=lambda: events.append("issue"))
 
+    def create_runtime(_request: object) -> SimpleNamespace:
+        if fail_factory:
+            raise operator_query.CodingWorkerOperatorQueryError("factory_refused")
+        return runtime
+
     monkeypatch.setattr(SessionManager, "load", staticmethod(load))
     monkeypatch.setattr(
         PosixLocalWheelProductSessionOwner, "factory_for_session",
-        lambda *_args, **_kwargs: SimpleNamespace(create=lambda _request: runtime),
+        lambda *_args, **_kwargs: SimpleNamespace(create=create_runtime),
     )
     monkeypatch.setattr(
         CodingWorkerProductReceiptOwner, "_open_product_selected",
@@ -114,8 +123,10 @@ def test_worker_operator_query_retains_detached_selection_and_disposes_runtime(
             product=product, workspace=tmp_path, plugin_id="reviewworker",
             session_file=session_file, symbol="alpha",
         ))
-    assert error.value.code == "coding_worker_query_not_selected"
-    assert events == ["activate", "issue", "dispose"]
+    assert error.value.code == ("factory_refused" if fail_factory else "coding_worker_query_not_selected")
+    assert events == (
+        ["dispose_transcript"] if fail_factory else ["activate", "issue", "dispose", "dispose_transcript"]
+    )
 
 
 def test_worker_candidate_status_marks_changed_desired_revision_stale() -> None:

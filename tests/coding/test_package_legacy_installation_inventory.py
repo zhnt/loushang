@@ -11,33 +11,6 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-from loushang.coding.package.legacy_desired_evidence import (
-    CodingLegacyDesiredError,
-)
-from loushang.coding.package.legacy_installation_inventory import (
-    _BUILTINS,
-    _MAX_REMOVAL_BINDINGS,
-    CodingLegacyInventoryError,
-    _legacy_inventory_reader,
-    _read_legacy_inventory,
-)
-from loushang.coding.package.legacy_local_acceptance import (
-    CodingLegacyLocalAcceptanceError,
-    CodingLegacyLocalAcceptanceV1,
-    _acceptance,
-    accept_coding_legacy_installed_local_review,
-    read_coding_legacy_installed_local_acceptance,
-    reopen_coding_legacy_installed_local_acceptance,
-)
-from loushang.coding.package.legacy_review import (
-    _LOCAL_REVIEWS,
-    CodingLegacyLocalAdoptionReviewV1,
-    review_coding_legacy_installed_local_source,
-)
-from loushang.coding.package.legacy_snapshot_member import (
-    CodingFirstBLegacyStateObserver,
-    CodingLegacySnapshotError,
-)
 
 from loushang.ai.api_registry import get_default_api_registry
 from loushang.ai.json_codec import serialize_message
@@ -58,6 +31,33 @@ from loushang.coding.package.product_runtime import (
 )
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_legacy_desired_evidence import (
+    CodingLegacyDesiredError,
+)
+from loushang.harness.package_product._coding_legacy_installation_inventory import (
+    _BUILTINS,
+    _MAX_REMOVAL_BINDINGS,
+    CodingLegacyInventoryError,
+    _legacy_inventory_reader,
+    _read_legacy_inventory,
+)
+from loushang.harness.package_product._coding_legacy_local_acceptance import (
+    CodingLegacyLocalAcceptanceError,
+    CodingLegacyLocalAcceptanceV1,
+    _acceptance,
+    accept_coding_legacy_installed_local_review,
+    read_coding_legacy_installed_local_acceptance,
+    reopen_coding_legacy_installed_local_acceptance,
+)
+from loushang.harness.package_product._coding_legacy_review import (
+    _LOCAL_REVIEWS,
+    CodingLegacyLocalAdoptionReviewV1,
+    review_coding_legacy_installed_local_source,
+)
+from loushang.harness.package_product._coding_legacy_snapshot_member import (
+    CodingFirstBLegacyStateObserver,
+    CodingLegacySnapshotError,
+)
 from loushang.harness.package_product._coding_legacy_source_consumption import (
     CodingLegacyLocalInstallationError,
     bind_coding_legacy_product_replay,
@@ -224,11 +224,11 @@ def test_prompt_acceptance_binds_type_and_reopens_without_original_source(
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
     monkeypatch.setattr(
-        "loushang.coding.cli.package_cutover.resolve_coding_plugin_lifecycle_state_layout",
-        lambda _workspace: lifecycle,
+        "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+        lambda _workspace, **_options: lifecycle,
     )
     monkeypatch.setattr(
-        "loushang.coding.cli.package_cutover.version", lambda _package: "2.0.0"
+        "loushang.coding.package.product_runtime.version", lambda _package: "2.0.0"
     )
     monkeypatch.setattr(
         "loushang.coding.control.settings_store.default_global_settings_path",
@@ -1328,8 +1328,8 @@ def test_inventory_reads_one_verified_first_b_snapshot_after_old_roots_change(
                 {**review.to_dict(), "legacyBindingDigest": "invalid"}
             )
         monkeypatch.setattr(
-            "loushang.coding.cli.package_cutover.resolve_coding_plugin_lifecycle_state_layout",
-            lambda _workspace: lifecycle,
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
+            lambda _workspace, **_options: lifecycle,
         )
         assert (
             cutover_main(

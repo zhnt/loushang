@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import os
@@ -25,6 +26,7 @@ from loushang.appserver.protocol.connection_profile import AppConnectionProfileV
 from loushang.appservice.continuity import ApplicationContinuityRecordV1
 from loushang.appservice.continuity_file import JsonFileApplicationContinuityStoreV1
 from loushang.appservice.managed_mux import CommitMux, ManagedMuxServiceBindingV1
+from loushang.foundation.platform_paths import resolve_platform_home
 from loushang.harness.machine_resources import prepare_private_directory_chain
 from loushang.hosting.foreground_service import foreground_stop_signals
 from loushang.hosting.service_launchd import (
@@ -181,6 +183,14 @@ async def run_foreground_named_mux_application(
     await command.run_under_service_manager(
         ready=ready, include_interrupt=True, fence_external_admission=provisioner.fence,
     )
+
+
+def run_foreground_named_mux_entry(
+    *, description: str | None, run_host: Callable[[Path], Coroutine[object, object, None]],
+) -> None:
+    """Parse the installed foreground command and run its service lifetime."""
+    argparse.ArgumentParser(description=description).parse_args()
+    asyncio.run(run_host(resolve_platform_home()))
 
 
 @dataclass(frozen=True)
@@ -514,9 +524,7 @@ class _LocalApplicationStartup(_LocalStartup):
 
     _budget_exceeds_bound: ClassVar[str]
 
-    @staticmethod
-    def _load_attempt_factory() -> Callable[..., _ApplicationAttempt]:
-        raise NotImplementedError
+    _make_attempt: ClassVar[staticmethod[..., _ApplicationAttempt]]
 
     def __init__(
         self,
@@ -554,7 +562,7 @@ class _LocalApplicationStartup(_LocalStartup):
         self._require_launch_budget = require_budget
         self._output_capture_factory = capture_factory
         self._directory = LocalConnectionDirectoryV1(launch.connection_root)
-        make_attempt = self._load_attempt_factory()
+        make_attempt = type(self)._make_attempt
         if self._managed_launch is None:
             self._attempt = make_attempt(
                 cast(_ExplicitLocalLaunch, launch).application,

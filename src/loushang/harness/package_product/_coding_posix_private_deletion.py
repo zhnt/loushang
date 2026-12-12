@@ -27,7 +27,6 @@ from loushang.harness.plugin_management._arch_private_data_records import (
 from loushang.harness.plugin_management.private_data_confirmation import (
     PluginPrivateDataConfirmationJournal,
 )
-from loushang.harness.sdk_surface import _restore_identity
 
 from ._coding_posix_private_archive import _private_io
 
@@ -51,6 +50,3 @@ class CodingArchPrivateDataDeletionOwner(
 
 
 __all__ = ["CodingArchPrivateDataDeletionOwner"]
-
-
-_restore_identity(CodingArchPrivateDataDeletionOwner, __name__, "loushang.coding.package_private_data_deletion_owner", set())

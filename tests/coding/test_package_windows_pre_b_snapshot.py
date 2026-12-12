@@ -34,24 +34,6 @@ from loushang.coding.package.installation_private_data import (
     inspect_coding_windows_arch_installation_root,
     prepare_coding_product_arch_private_data_root,
 )
-from loushang.coding.package.legacy_builtin_acceptance import (
-    CodingLegacyBuiltinOnlyAcceptanceError,
-    accept_coding_first_b_builtin_only,
-    read_coding_first_b_builtin_only_acceptance,
-)
-from loushang.coding.package.legacy_builtin_review import (
-    admit_coding_builtin_only_snapshot,
-    review_coding_first_b_builtin_only,
-)
-from loushang.coding.package.legacy_installation_inventory import (
-    _read_legacy_inventory,
-)
-from loushang.coding.package.legacy_snapshot_member import (
-    CodingFirstBLegacyStateObserver,
-    CodingLegacySnapshotError,
-    list_coding_first_b_snapshot_domain_members,
-    read_coding_first_b_snapshot_member,
-)
 from loushang.coding.package.legacy_windows_receipt import (
     CodingWindowsPrivateReceiptError,
     write_windows_private_receipt,
@@ -118,12 +100,6 @@ from loushang.agent import synthetic_model_transport
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.model import Capabilities, Model
 from loushang.ai.types import AssistantMessage, TextPart, ToolCall, Usage
-from loushang.coding.arch.cache import (
-    ImportFactCache,
-    ImportFactCacheNamespace,
-    ImportFactCacheSnapshot,
-    import_cache_root_id,
-)
 from loushang.coding.cli.package_cutover import _load_cutover_operations
 from loushang.coding.cli.package_cutover import main as cutover_cli_main
 from loushang.coding.cli.package_gc import main as gc_cli_main
@@ -155,14 +131,11 @@ from loushang.coding.package.product_worker_ordinary_error import (
 from loushang.coding.package.product_worker_query_consumer import (
     _CODING_WORKER_QUERY_PROFILE,
     CODING_WORKER_QUERY_DEFINITION,
-    bind_coding_worker_query_consumer,
+    CodingWorkerQueryCapabilityConsumer,
 )
-from loushang.coding.package.product_worker_receipt import CodingWorkerReceiptError
 from loushang.coding.package.product_worker_session_composition import (
     _CODING_BASE_POLICY,
-)
-from loushang.coding.package.product_worker_windows_receipt import (
-    _WINDOWS_PREPARATION,
+    _WORKER_RECEIPTS,
     CodingWindowsWorkerCleanupEvidenceAuthority,
     CodingWindowsWorkerProductReceiptOwner,
 )
@@ -170,6 +143,24 @@ from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOO
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_legacy_builtin_acceptance import (
+    CodingLegacyBuiltinOnlyAcceptanceError,
+    accept_coding_first_b_builtin_only,
+    read_coding_first_b_builtin_only_acceptance,
+)
+from loushang.harness.package_product._coding_legacy_builtin_review import (
+    admit_coding_builtin_only_snapshot,
+    review_coding_first_b_builtin_only,
+)
+from loushang.harness.package_product._coding_legacy_installation_inventory import (
+    _read_legacy_inventory,
+)
+from loushang.harness.package_product._coding_legacy_snapshot_member import (
+    CodingFirstBLegacyStateObserver,
+    CodingLegacySnapshotError,
+    list_coding_first_b_snapshot_domain_members,
+    read_coding_first_b_snapshot_member,
+)
 from loushang.harness.package_product._coding_package_layout import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
@@ -289,6 +280,13 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
 from loushang.harness.resources.packages.product_windows_pre_b_snapshot import (
     read_windows_product_pre_b_snapshot,
 )
+from loushang.harness.session.agent_product import capture_worker_symbol_consumer
+from loushang.harness.tools.workspace.import_graph.cache import (
+    ImportFactCache,
+    ImportFactCacheNamespace,
+    ImportFactCacheSnapshot,
+    import_cache_root_id,
+)
 from loushang.harness.transcript.directory import AgentTranscriptDirectoryRuntime
 from loushang.harness.worker import (
     ManagedWorkerLaunchRequestV1,
@@ -308,6 +306,9 @@ from loushang.harness.worker._native_profile_bridge import (
 )
 from loushang.harness.worker.facet_proxy import CapabilityWorkerFacetProxyError
 from loushang.harness.worker.history._opt_in import CodingWorkerOptInJournalError
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptError,
+)
 from loushang.harness.worker.history._windows_record_journals import (
     CodingWindowsWorkerOptInJournal,
     CodingWindowsWorkerReceiptJournal,
@@ -334,6 +335,12 @@ from loushang.hosting.windows_backend_material import (
 from loushang.plugin._coding_local_worker_wheel import (
     build_coding_local_worker_candidate_wheel,
 )
+
+_capture_worker_query = partial(
+    capture_worker_symbol_consumer, consumer_type=CodingWorkerQueryCapabilityConsumer,
+)
+
+_WINDOWS_PREPARATION = _WORKER_RECEIPTS.windows_preparation
 
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="Windows-native contract")
 
@@ -573,7 +580,7 @@ def test_windows_ordinary_selection_preserves_pre_b_without_writing(
     before = snapshot()
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -613,7 +620,7 @@ def test_windows_explicit_unadmitted_selection_keeps_fresh_product_closed(
     selection = CodingFencedProductApplicationSelection()
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -661,7 +668,7 @@ def test_windows_public_ordinary_session_enters_fresh_b_product(
     )
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -709,7 +716,7 @@ def test_windows_public_runtime_session_enters_fresh_b_product(
     )
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -765,7 +772,7 @@ def test_windows_ordinary_orphan_repair_refuses_worker_evidence(
     )
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -860,7 +867,7 @@ def test_windows_candidate_ordinary_session_uses_fresh_b_product(
     )
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -1762,10 +1769,13 @@ def test_windows_arch_backup_expiry_recovers_across_native_effects(
 
     with (
         patch(
-            "loushang.coding.cli.plugin_private_data.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
-        patch("loushang.coding.cli.plugin_private_data.version", return_value="2.0.0"),
+        patch(
+            "loushang.coding.cli.plugin_private_data._FRESH_BOOTSTRAP",
+            new=replace(_FRESH_BOOTSTRAP, read_installed_version=lambda: "2.0.0"),
+        ),
     ):
         assert (
             private_data_cli_main(
@@ -1842,11 +1852,12 @@ def test_windows_arch_backup_expiry_recovers_across_native_effects(
     def run_private_data_cli(*arguments: str) -> dict[str, object]:
         with (
             patch(
-                "loushang.coding.cli.plugin_private_data.resolve_coding_plugin_lifecycle_state_layout",
+                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                 return_value=lifecycle,
             ),
             patch(
-                "loushang.coding.cli.plugin_private_data.version", return_value="2.0.0"
+                "loushang.coding.cli.plugin_private_data._FRESH_BOOTSTRAP",
+                new=replace(_FRESH_BOOTSTRAP, read_installed_version=lambda: "2.0.0"),
             ),
         ):
             assert private_data_cli_main((*common, *arguments)) == 0
@@ -2417,7 +2428,7 @@ def test_windows_candidate_ordinary_selection_preserves_old_desired_before_write
     try:
         with (
             patch(
-                "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                 return_value=lifecycle,
             ),
         ):
@@ -2469,7 +2480,7 @@ settings = SettingsManager(
 )
 with (
     patch(
-        "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+        "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
         return_value=lifecycle,
     ),
     patch(
@@ -2574,7 +2585,7 @@ settings = SettingsManager(
 )
 with (
     patch(
-        "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+        "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
         return_value=lifecycle,
     ),
     patch(
@@ -2681,7 +2692,7 @@ def test_windows_candidate_ordinary_session_retries_interrupted_fresh_bootstrap(
 
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -3378,7 +3389,7 @@ module["_exercise_windows_worker_wheel_transaction"](
                     new=replace(_FRESH_BOOTSTRAP, read_installed_version=lambda: "2.0.0"),
                 ),
                 patch(
-                    "loushang.coding.cli.package_worker_windows_candidate.resolve_coding_plugin_lifecycle_state_layout",
+                    "loushang.harness.cli.worker_candidate.resolve_coding_plugin_lifecycle_state_layout",
                     return_value=lifecycle,
                 ),
             ):
@@ -3591,7 +3602,7 @@ def _assert_windows_worker_public_session_restarts_after_recovery(
     with (
         patch("loushang.coding.package_product_runtime.version", return_value="2.0.0"),
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
     ):
@@ -4632,7 +4643,7 @@ def _exercise_windows_worker_wheel_transaction(
             and not crash_after_ordinary_query
         ):
             with patch(
-                "loushang.coding.cli.package_worker_windows_candidate.resolve_coding_plugin_lifecycle_state_layout",
+                "loushang.harness.cli.worker_candidate.resolve_coding_plugin_lifecycle_state_layout",
                 return_value=lifecycle,
             ):
                 assert (
@@ -5105,7 +5116,7 @@ finally:
                                 return_value="2.0.0",
                             ),
                             patch(
-                                "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+                                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                                 return_value=lifecycle,
                             ),
                         ):
@@ -5222,7 +5233,7 @@ finally:
                                                 for message in ordinary_session.get_session_context().messages
                                             )
                                         worker_consumer = (
-                                            bind_coding_worker_query_consumer(
+                                            _capture_worker_query(
                                                 ordinary_session
                                             )
                                         )
@@ -6483,7 +6494,9 @@ from loushang.coding.package.product_worker_windows_native_approval_owner import
 from loushang.harness.package_product._worker_product_authority import CodingWindowsWorkerProductOptInOwner
 from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsWorkerCrashCleanupReviewError, review_coding_windows_product_worker_crash_cleanup
 from loushang.harness.package_product._coding_windows_worker_retirement import _HISTORY_INVENTORY
-from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
+from loushang.coding.package.product_worker_session_composition import (
+    CodingWindowsWorkerProductReceiptOwner,
+)
 from loushang.harness.package_product._coding_windows_worker_retirement import inspect_coding_windows_product_worker_offline_recovery
 from loushang.harness.package_product._coding_windows_worker_retirement import inspect_coding_windows_product_worker_recovery_inventory
 from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsWorkerPartialStageReviewError, review_coding_windows_product_worker_partial_stage
@@ -6858,9 +6871,10 @@ import sys
 from pathlib import Path
 from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
-from loushang.coding.package.product_worker_windows_receipt import _WINDOWS_PREPARATION
 from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsProductWorkerProvisioningStateStore
-from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
+from loushang.coding.package.product_worker_session_composition import (
+    CodingWindowsWorkerProductReceiptOwner,
+)
 from loushang.harness.package_product._coding_windows_worker_retirement import inspect_coding_windows_product_worker_offline_recovery
 from loushang.harness.package_product._coding_windows_worker_retirement import _STAGE_REVIEWS
 from loushang.harness.package_product._coding_windows_worker_retirement import retire_coding_windows_product_worker_complete_stage
@@ -7039,9 +7053,10 @@ import sys
 from pathlib import Path
 from loushang.harness.package_product._coding_package_layout import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
-from loushang.coding.package.product_worker_windows_receipt import _WINDOWS_PREPARATION
 from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsProductWorkerProvisioningStateStore
-from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
+from loushang.coding.package.product_worker_session_composition import (
+    CodingWindowsWorkerProductReceiptOwner,
+)
 from loushang.harness.package_product._coding_windows_worker_retirement import _STAGE_REVIEWS
 from loushang.harness.package_product._coding_windows_worker_retirement import retire_coding_windows_product_worker_complete_stage
 from loushang.harness.package_product.product_runtime import PackageProductRuntimeRequestV1
@@ -7128,11 +7143,12 @@ import loushang.harness.package_product._coding_windows_worker_recovery_inventor
 import loushang.harness.worker.payload._windows_stage_io as payload_io
 from loushang.harness.worker.payload._windows_stage_retirement import WindowsStageRetirement
 from loushang.harness.package_product._worker_payload_records import CodingWindowsWorkerPayloadMaterializationError
-from loushang.coding.package.product_worker_windows_receipt import _WINDOWS_PREPARATION
 from loushang.harness.package_product._coding_windows_worker_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError
 from loushang.harness.package_product._coding_windows_worker_retirement import _HISTORY_INVENTORY
 from loushang.harness.package_product._coding_windows_worker_retirement import inspect_coding_windows_product_worker_offline_recovery
-from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
+from loushang.coding.package.product_worker_session_composition import (
+    CodingWindowsWorkerProductReceiptOwner,
+)
 from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerReservedNoEffectReviewV1,
     CodingWindowsWorkerReservedSettlementError,
@@ -7275,6 +7291,7 @@ finally:
     }
 
 
+
 def test_windows_coding_first_b_captures_real_fresh_workspace(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -7357,7 +7374,7 @@ def test_windows_coding_first_b_captures_real_fresh_workspace(
         product.close()
     assert inspect_coding_package_cutover_backup(lifecycle).status == "retained"
     with patch(
-        "loushang.coding.cli.package_cutover.resolve_coding_plugin_lifecycle_state_layout",
+        "loushang.harness.package_product._coding_package_layout.resolve_coding_plugin_lifecycle_state_layout",
         return_value=lifecycle,
     ):
         assert cutover_cli_main(("--workspace", str(workspace), "--backup-status")) == 0
@@ -7525,7 +7542,7 @@ def test_windows_coding_first_b_reviews_frozen_builtin_desired_state(
     desired_before = desired_path.read_bytes()
     with (
         patch(
-            "loushang.coding.cli.package_cutover.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -7536,7 +7553,7 @@ def test_windows_coding_first_b_reviews_frozen_builtin_desired_state(
             "loushang.coding.control.settings_store.default_project_settings_path",
             return_value=workspace / ".loushang" / "settings.json",
         ),
-        patch("loushang.coding.cli.package_cutover.version", return_value="2.0.0"),
+        patch("loushang.coding.package.product_runtime.version", return_value="2.0.0"),
         patch(
             "loushang.coding.cli.package_cutover._WINDOWS_CANDIDATE_ROUTE_ADMITTED",
             True,
@@ -7724,7 +7741,7 @@ def test_windows_builtin_candidate_cli_prepares_reviews_and_adopts(
     )
     with (
         patch(
-            "loushang.coding.cli.package_cutover.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -7735,7 +7752,7 @@ def test_windows_builtin_candidate_cli_prepares_reviews_and_adopts(
             "loushang.coding.control.settings_store.default_project_settings_path",
             return_value=workspace / ".loushang" / "settings.json",
         ),
-        patch("loushang.coding.cli.package_cutover.version", return_value="2.0.0"),
+        patch("loushang.coding.package.product_runtime.version", return_value="2.0.0"),
     ):
         with patch(
             "loushang.coding.cli.package_cutover._WINDOWS_CANDIDATE_ROUTE_ADMITTED",
@@ -8341,7 +8358,7 @@ def test_windows_worker_update_gc_keeps_selected_revision(
                 "loushang.coding.package_product_runtime.version", return_value="2.0.0"
             ),
             patch(
-                "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                 return_value=lifecycle,
             ),
         ):
@@ -8436,7 +8453,7 @@ def test_windows_fresh_candidate_refuses_pre_b_without_writing(
 
     with (
         patch(
-            "loushang.coding.cli.package_cutover.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -8471,7 +8488,7 @@ def test_windows_coding_fresh_candidate_cli_fences_bootstraps_and_replays(
     )
     with (
         patch(
-            "loushang.coding.cli.package_cutover.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -8482,7 +8499,7 @@ def test_windows_coding_fresh_candidate_cli_fences_bootstraps_and_replays(
             "loushang.coding.control.settings_store.default_project_settings_path",
             return_value=workspace / ".loushang" / "settings.json",
         ),
-        patch("loushang.coding.cli.package_cutover.version", return_value="2.0.0"),
+        patch("loushang.coding.package.product_runtime.version", return_value="2.0.0"),
     ):
         arguments = (
             "--workspace",
@@ -8567,7 +8584,7 @@ def test_windows_fresh_candidate_replay_refuses_old_desired_snapshot(
     assert cutover.attempt.result.disposition == "fenced"
     with (
         patch(
-            "loushang.coding.cli.package_cutover.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
@@ -8578,7 +8595,7 @@ def test_windows_fresh_candidate_replay_refuses_old_desired_snapshot(
             "loushang.coding.control.settings_store.default_project_settings_path",
             return_value=workspace / ".loushang" / "settings.json",
         ),
-        patch("loushang.coding.cli.package_cutover.version", return_value="2.0.0"),
+        patch("loushang.coding.package.product_runtime.version", return_value="2.0.0"),
         patch(
             "loushang.coding.cli.package_cutover._WINDOWS_CANDIDATE_ROUTE_ADMITTED",
             True,
@@ -8624,7 +8641,7 @@ def test_windows_coding_gc_cli_requires_candidate_and_reads_product(
     )
     with (
         patch(
-            "loushang.coding.cli.package_gc.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch("loushang.coding.package.product_runtime.version", return_value="2.0.0"),
@@ -8726,7 +8743,7 @@ def test_windows_coding_gc_cli_deletes_exact_removed_builtin_root(
 
     with (
         patch(
-            "loushang.coding.cli.package_gc.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch("loushang.coding.package.product_runtime.version", return_value="2.0.0"),
@@ -8823,7 +8840,7 @@ def test_windows_coding_write_cli_refuses_before_first_fence(
     epoch = resolve_coding_package_epoch_layout(lifecycle)
 
     with patch(
-        "loushang.coding.cli.package_cutover.resolve_coding_plugin_lifecycle_state_layout",
+        "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
         return_value=lifecycle,
     ):
         assert cutover_cli_main(("--workspace", str(workspace))) == 1

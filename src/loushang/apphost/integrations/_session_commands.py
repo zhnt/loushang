@@ -267,8 +267,10 @@ class HostedSessionCommands(Generic[SessionT]):
 class HostedLanguageServerCommands(HostedSessionCommands[SessionT]):
     """Opt a product command into hosted language-server admission and projection."""
 
-    _language_server_command: str
-    _language_server_disabled_message: str
+    def __init__(self, session: SessionT, *, command: str, disabled_message: str) -> None:
+        super().__init__(session)
+        self._language_server_command = command
+        self._language_server_disabled_message = disabled_message
 
     def _product_command_mode(self, name: str, args: str) -> Literal["read", "session"] | None:
         if name == self._language_server_command:

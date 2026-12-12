@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import loushang.coding.package.product_worker_receipt as module
+import loushang.coding.package.product_worker_session_composition as module
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PackageProductSelectedPluginManifestV1,
     PosixLocalWheelProductSessionOwner,

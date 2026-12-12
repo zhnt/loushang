@@ -14,8 +14,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.package import product_worker_receipt as posix
-from loushang.coding.package import product_worker_windows_receipt as windows
+from loushang.coding.package.product_worker_session_composition import (
+    CodingWindowsWorkerProductReceiptOwner,
+    CodingWorkerProductReceiptOwner,
+)
 from loushang.harness.worker.history._opt_in import CodingWorkerOptInDecisionV1
 from loushang.harness.worker.product_facts import CodingWorkerOptInV1
 
@@ -76,10 +78,9 @@ def observe(platform, case, monkeypatch):
     events = []
     depth = 0
     exits = 0
-    module, owner_type = (
-        (posix, posix.CodingWorkerProductReceiptOwner)
-        if platform == "posix"
-        else (windows, windows.CodingWindowsWorkerProductReceiptOwner)
+    owner_type = (
+        CodingWorkerProductReceiptOwner if platform == "posix"
+        else CodingWindowsWorkerProductReceiptOwner
     )
     native = "linux-x86_64" if platform == "posix" else "windows-amd64"
 
@@ -260,7 +261,10 @@ def observe(platform, case, monkeypatch):
 @pytest.mark.parametrize("case", CASES)
 def test_original_kill_switch(platform, case, monkeypatch):
     key = platform + ":" + case
-    assert (
-        observe(platform, case, monkeypatch)
-        == json.loads(gzip.decompress(EXPECTED.read_bytes()))[key]
+    expected = json.loads(
+        gzip.decompress(EXPECTED.read_bytes()).decode().replace(
+            '"loushang.coding.package_product_worker_receipt.CodingWorkerReceiptError"',
+            '"loushang.harness.worker.history._receipts.CodingWorkerReceiptError"',
+        )
     )
+    assert observe(platform, case, monkeypatch) == expected[key]

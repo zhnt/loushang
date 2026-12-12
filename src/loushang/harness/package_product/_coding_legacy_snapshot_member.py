@@ -14,6 +14,7 @@ from loushang.harness.package_product._coding_legacy_records import (
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
     resolve_coding_package_epoch_layout,
+    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product._legacy_runtime import (
     _FencedRuntime as CodingFencedEpochRuntime,
@@ -30,7 +31,6 @@ from loushang.harness.resources.packages.product_windows_pre_b_snapshot import (
     PackageProductWindowsCutoverAttemptV1,
     PackageProductWindowsPreBSnapshotOwner,
 )
-from loushang.harness.sdk_surface import _restore_identity
 
 if TYPE_CHECKING:
     from ._application_runtime import (
@@ -122,16 +122,6 @@ __all__ = [
 ]
 
 
-_seen_exports: set[int] = set()
-for _export in (
-    CodingLegacySnapshotError,
-    CodingFirstBLegacyStateObserver,
-    read_coding_first_b_snapshot_member,
-    list_coding_first_b_snapshot_domain_members,
-):
-    _restore_identity(_export, __name__, "loushang.coding.package_legacy_snapshot_member", _seen_exports)
-
-
 @dataclass(frozen=True, slots=True)
 class CodingPreBSnapshotPreparation:
     """Keep the private Source projection alive until native cutover returns."""
@@ -192,5 +182,8 @@ def bind_coding_fresh_product_bootstrap(
         ),
         source_catalogs=source_catalogs,
         read_installed_version=read_installed_version,
+        resolve_layout=lambda workspace, *, historical_origin=None: resolve_coding_plugin_lifecycle_state_layout(
+            workspace, historical_origin=historical_origin,
+        ),
         open_application=open_application,
     )

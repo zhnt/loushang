@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import inspect
 import os
 import re
 import subprocess
@@ -138,7 +139,7 @@ MOVED_CODING_UI_PRODUCT_MODULES: dict[str, tuple[str, ...]] = {
         "loushang.harnesstui.conversation.info",
     ),
     "loushang.coding.ui.model": ('loushang.coding.interaction.model_selection',),
-    "loushang.coding.ui.model_list": ('loushang.coding.presentation.tui.model_selection',),
+    "loushang.coding.ui.model_list": ("loushang.harnesstui.selection.binding",),
     "loushang.coding.ui.plain_events": ("loushang.coding.presentation.tui.plain",),
     "loushang.coding.ui.plain_renderer": ("loushang.coding.presentation.tui.plain",),
     "loushang.coding.ui.prompt_dispatch": (
@@ -197,8 +198,6 @@ RETAINED_CODING_UI_PRODUCT_ADAPTER_MODULES = {
     "screen_app",
     "screen_input",
     "screen_surfaces",
-    "settings_page",
-    "startup",
 }
 
 NON_UI_CODING_OWNERS = (
@@ -209,7 +208,7 @@ NON_UI_CODING_OWNERS = (
 
 CODING_TUI_FEATURE_OWNERS = (
     "loushang.coding.interaction.settings_profile",
-    'loushang.coding.presentation.tui.model_selection',
+    "loushang.harnesstui.selection.binding",
     "loushang.coding.presentation.tui.history",
     "loushang.coding.presentation.tui.plain",
     "loushang.harnesstui.conversation.agent_binding",
@@ -384,14 +383,13 @@ for module in sys.modules:
 
 
 def test_feature_local_coding_tui_owners_do_not_depend_on_coding_ui() -> None:
-    modules = tuple(
-        Path("src", *module.split(".")).with_suffix(".py")
-        for module in CODING_TUI_FEATURE_OWNERS
-    )
+    from importlib import import_module
+
+    modules = tuple(import_module(module) for module in CODING_TUI_FEATURE_OWNERS)
     offenders = [
-        f"{path}:{target}"
-        for path in modules
-        for target in _absolute_import_targets(path)
+        f"{module.__name__}:{target}"
+        for module in modules
+        for target in _absolute_import_targets_from_source(inspect.getsource(module), module.__name__)
         if target.startswith("loushang.coding.ui")
     ]
     assert offenders == []
@@ -425,7 +423,7 @@ def test_mode_is_only_the_coding_tui_composition_root() -> None:
         assert token not in source
 
     for token in (
-        "build_agent_screen_action_host",
+        "binding.bind_controls(",
         "AgentScreenSessionBinding",
         "AgentTerminalApplication",
         "ScreenSurfaceManager",
@@ -479,7 +477,8 @@ def test_prepared_application_host_owns_only_neutral_run_coordination() -> None:
 
     assert "handle_agent_screen_approval" not in shared
     assert "handle_agent_screen_approval" in agent_binding
-    assert "handle_agent_screen_approval" in coding
+    assert "handle_agent_screen_approval" not in coding
+    assert "binding.bind_controls(" in coding
 
     assert "model_label" not in shared
     assert "StatusProvider" in agent_binding
@@ -546,13 +545,7 @@ def test_shared_resume_runtime_and_startup_keep_product_policy_outside() -> None
     agent_binding = Path(
         "src/loushang/harnesstui/conversation/agent_application.py"
     ).read_text(encoding="utf-8")
-    coding = "\n".join(
-        Path(path).read_text(encoding="utf-8")
-        for path in (
-            "src/loushang/coding/ui/startup.py",
-            "src/loushang/coding/ui/mode.py",
-        )
-    )
+    coding = Path("src/loushang/coding/ui/mode.py").read_text(encoding="utf-8")
     assert not Path("src/loushang/coding/presentation/resume.py").exists()
     assert not Path("src/loushang/coding/presentation/tui/runtime.py").exists()
 
@@ -704,7 +697,8 @@ def test_shared_transcript_style_does_not_own_screen_product_policy() -> None:
     assert "compact_absolute_display_paths" in shared
     assert "compact_absolute_display_paths" in screen
     assert "_compact_display_paths" not in screen
-    assert "_collapse_coding_tool_preview" in screen
+    assert "_TOOL_PREVIEW = WrappedToolPreview(" in screen
+    assert "_collapse_coding_tool_preview" not in screen
     assert "terminal_transcript_theme" in screen
     assert '"transcript.tool.marker": {"color": "bright_cyan"' in theme
 
@@ -830,7 +824,6 @@ def test_shared_playback_support_does_not_own_coding_copy_or_budgets() -> None:
 
 def test_shared_interaction_types_are_not_redefined_in_coding_ui() -> None:
     moved_definitions = {
-        Path('src/loushang/coding/presentation/tui/model_selection.py'): ("class ModelChoice",),
         Path("src/loushang/coding/ui/screen_app.py"): (
             "def _trim_records_to_line_budget",
             "def _record_logical_line_count",
@@ -838,11 +831,6 @@ def test_shared_interaction_types_are_not_redefined_in_coding_ui() -> None:
             "def _tail_trim_record",
             "def _tail_trim_tool_record",
             "def _tail_trim_text",
-        ),
-        Path("src/loushang/coding/ui/settings_page.py"): (
-            "class ModelPage",
-            "class SettingsPageView",
-            "class StaticLinesPage",
         ),
         Path("src/loushang/coding/presentation/tui/plain.py"): (
             "def render_user",
@@ -926,7 +914,7 @@ def test_shared_conversation_interaction_separates_product_and_clipboard_policy(
 
     assert "Follow-up is only available while a run is active." in agent_plain_app
     assert "Follow-up queued." in agent_plain_app
-    assert "build_agent_plain_conversation_app" in plain_app
+    assert "build_agent_plain_session_app" in plain_app
     assert (
         "Conversation interrupted - tell the model what to do differently."
         in screen_input
@@ -997,8 +985,6 @@ def test_shared_debug_action_keeps_product_binding_and_copy_outside() -> None:
     for token in (
         "loushang.coding",
         "debug_status_text",
-        "session=session",
-        "cwd=cwd",
     ):
         assert token not in shared
         assert token in coding
@@ -1038,12 +1024,17 @@ def test_shared_surface_controller_does_not_own_coding_policy_or_copy() -> None:
     assert "ConversationCommandCatalog" in agent_binding
     assert "build_agent_screen_surface_workflow_ports" in agent_binding
     assert "loushang.coding" not in agent_binding
-    for token in (
-        "build_coding_settings_page",
-        "ScreenCodingTuiApp",
-        "select_available_model",
-    ):
+    live_surfaces = Path(
+        "src/loushang/harnesstui/conversation/agent_surfaces.py"
+    ).read_text(encoding="utf-8")
+    for token in ("ScreenCodingTuiApp", "CODING_SETTING_COPY"):
         assert token in coding
+        assert token not in live_surfaces
+    assert "build_coding_settings_page" not in coding
+    assert "SettingsPageView.for_session(" in live_surfaces
+    assert "def build_settings_content()" in live_surfaces
+    assert "select_session_model_preference(" in live_surfaces
+    assert "select_session_model_preference" not in coding
     assert "ConversationCommandCatalog" not in coding
 
     for token in (
@@ -1101,17 +1092,17 @@ def test_shared_catalog_interactions_do_not_own_coding_policy_or_copy() -> None:
             "src/loushang/coding/ui/screen_surfaces.py",
         )
     )
-    model_adapter = Path('src/loushang/coding/presentation/tui/model_selection.py').read_text(
-        encoding="utf-8"
-    )
     agent_bindings = "\n".join(
         Path(path).read_text(encoding="utf-8")
         for path in (
             "src/loushang/harnesstui/conversation/agent_plain_app.py",
             "src/loushang/harnesstui/conversation/agent_application.py",
+            "src/loushang/harnesstui/conversation/agent_surfaces.py",
         )
     )
-    coding = command_adapter + model_adapter
+    model_binding = Path("src/loushang/harnesstui/selection/binding.py").read_text(
+        encoding="utf-8"
+    )
 
     for token in (
         "loushang.coding",
@@ -1124,11 +1115,14 @@ def test_shared_catalog_interactions_do_not_own_coding_policy_or_copy() -> None:
         assert token not in shared
 
     for token in (
-        "apply_model_selection",
+        "apply_session_model_preference",
         "persistence_warning_message",
         "settings_manager",
     ):
-        assert token in coding
+        assert token in model_binding
+    assert "loushang.coding" not in model_binding
+    assert "select_session_model_preference" not in command_adapter
+    assert "select_session_model_preference" in agent_bindings
     assert "ConversationCommandCatalog" in command_catalog
     assert "ConversationCommandCatalog" in agent_bindings
     assert "ConversationCommandCatalog" not in command_adapter
@@ -1138,8 +1132,7 @@ def test_shared_catalog_interactions_do_not_own_coding_policy_or_copy() -> None:
     assert "Command selected:" in agent_plain_app
     assert "Use /command <full command> to select one." in agent_plain_app
 
-    assert "loushang.harnesstui.commands.interaction" in command_adapter
-    assert "loushang.harnesstui.selection.interaction" in model_adapter
+    assert "loushang.harnesstui.commands.interaction" in agent_bindings
     assert "ModelSelectionViewPort" in shared
     assert 'message = f"Model set:' in shared
     assert "Use /model <full model> to select one." in shared
@@ -1152,7 +1145,6 @@ def test_shared_catalog_interactions_do_not_own_coding_policy_or_copy() -> None:
         "select_session_command",
     ):
         assert removed not in command_adapter
-    assert "available_model_palette" not in model_adapter
 
 
 def test_shared_command_catalog_owns_structural_session_adaptation() -> None:
@@ -1204,19 +1196,14 @@ def test_shared_model_choice_binding_owns_standard_session_acquisition() -> None
     session_binding = Path("src/loushang/harness/session/model_selection.py").read_text(
         encoding="utf-8"
     )
-    coding = Path('src/loushang/coding/presentation/tui/model_selection.py').read_text(
-        encoding="utf-8"
-    )
 
     assert "loushang.coding" not in shared
     assert "loushang.coding" not in session_binding
     assert "get_available_model_details" in session_binding
     assert "get_model_selection" in session_binding
     assert "available_session_model_choices" in shared
-    assert "apply_model_selection" in coding
-    assert "persistence_warning_message" in coding
-    assert "get_available_model_details" not in coding
-    assert "get_model_selection" not in coding
+    assert "apply_session_model_preference" in shared
+    assert "persistence_warning_message" in shared
 
     for token in (
         "ModelChoiceIdentity",
@@ -1224,18 +1211,15 @@ def test_shared_model_choice_binding_owns_standard_session_acquisition() -> None
         "merge_model_choice_sources",
     ):
         assert token in shared
-        assert token not in coding
 
     for token in (
         "def model_choices_from_details",
         "def model_identity_from_value",
     ):
         assert token in shared
-        assert token not in coding
 
     assert 'message = f"Model set:' in shared
     assert "Use /model <full model> to select one." in shared
-    assert "getattr" not in coding
 
 
 def test_shared_completion_host_does_not_own_coding_catalog_or_path_policy() -> None:
@@ -1256,12 +1240,12 @@ def test_shared_completion_host_does_not_own_coding_catalog_or_path_policy() -> 
         assert token not in shared
 
     for token in (
-        "PreparedCatalogCompletionHost",
+        "LocalCommandCompletion",
         'model_command_value="/model"',
         'model_argument_group="Models"',
         "build_session_catalog_completion_host",
         "coding_completion_host",
-        "base_path=base_path",
+        "session_inline_completion_provider",
     ):
         assert token in coding
 
@@ -1408,7 +1392,7 @@ def test_tui_owns_transcript_region_while_coding_owns_presentation_policy() -> N
         "_project_coding_tool_name",
         "_project_coding_tool_command",
         "_project_coding_tool_output",
-        "_collapse_coding_tool_preview",
+        "_TOOL_PREVIEW = WrappedToolPreview(",
         "DEFAULT_TOOL_PREVIEW_SCREEN_ROWS",
     ):
         assert token not in engine
@@ -1468,7 +1452,7 @@ def test_shared_screen_app_does_not_own_coding_presentation_policy() -> None:
         "LoushangWelcomePanel",
         "Compacted summary:",
         "DEFAULT_ACTIVE_TRANSCRIPT_LINE_BUDGET = 320",
-        "_collapse_coding_tool_preview",
+        "_TOOL_PREVIEW = WrappedToolPreview(",
     ):
         assert token not in shared
         assert token in coding
@@ -1588,7 +1572,11 @@ def _run_python_import_boundary_check(script: str) -> subprocess.CompletedProces
 
 
 def _absolute_import_targets(path: Path) -> tuple[str, ...]:
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    return _absolute_import_targets_from_source(path.read_text(encoding="utf-8"), str(path))
+
+
+def _absolute_import_targets_from_source(source: str, filename: str) -> tuple[str, ...]:
+    tree = ast.parse(source, filename=filename)
     targets: list[str] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):

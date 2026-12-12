@@ -9,7 +9,9 @@ def test_prompt_steps_commands_use_the_live_session_exec_service(
     tmp_path,
     monkeypatch,
 ) -> None:
-    from loushang.coding.workflow import run_prompt_steps_workflow
+    from loushang.coding.cli.application import (
+        _run_prompt_steps_workflow as run_prompt_steps_workflow,
+    )
     from loushang.harness.scenario import cli as workflow_cli
     from loushang.harness.workspace.exec import ExecResult
 
@@ -59,7 +61,9 @@ def test_prompt_steps_commands_use_the_live_session_exec_service(
 
 
 def test_prompt_steps_command_prints_progress_before_waiting(tmp_path) -> None:
-    from loushang.coding.workflow import run_prompt_steps_workflow
+    from loushang.coding.cli.application import (
+        _run_prompt_steps_workflow as run_prompt_steps_workflow,
+    )
 
     workflow_file = tmp_path / "workflow.json"
     workflow_file.write_text(
@@ -93,7 +97,9 @@ def test_prompt_steps_command_prints_progress_before_waiting(tmp_path) -> None:
 
 
 def test_prompt_steps_command_handles_cancelled_prompt_cleanly(tmp_path) -> None:
-    from loushang.coding.workflow import run_prompt_steps_workflow
+    from loushang.coding.cli.application import (
+        _run_prompt_steps_workflow as run_prompt_steps_workflow,
+    )
 
     workflow_file = tmp_path / "workflow.json"
     workflow_file.write_text(
@@ -136,7 +142,9 @@ def test_prompt_steps_command_handles_cancelled_prompt_cleanly(tmp_path) -> None
 def test_prompt_steps_command_runs_fake_workflow_without_session_prompt(
     tmp_path,
 ) -> None:
-    from loushang.coding.workflow import run_prompt_steps_workflow
+    from loushang.coding.cli.application import (
+        _run_prompt_steps_workflow as run_prompt_steps_workflow,
+    )
 
     workflow_file = tmp_path / "workflow.yaml"
     workflow_file.write_text(
@@ -183,7 +191,9 @@ steps:
 
 
 def test_prompt_steps_command_runs_workflow_directory_matrix(tmp_path) -> None:
-    from loushang.coding.workflow import run_prompt_steps_workflow
+    from loushang.coding.cli.application import (
+        _run_prompt_steps_workflow as run_prompt_steps_workflow,
+    )
 
     workflows_dir = tmp_path / "workflows"
     workflows_dir.mkdir()
@@ -229,7 +239,9 @@ steps:
 
 
 def test_prompt_steps_command_outputs_json_matrix_report(tmp_path) -> None:
-    from loushang.coding.workflow import run_prompt_steps_workflow
+    from loushang.coding.cli.application import (
+        _run_prompt_steps_workflow as run_prompt_steps_workflow,
+    )
 
     workflows_dir = tmp_path / "workflows"
     workflows_dir.mkdir()

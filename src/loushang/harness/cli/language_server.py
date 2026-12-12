@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from _typeshed import DataclassInstance
 
     from loushang.harness.workspace.process.language_server_discovery import (
-        _AdmissionRecord,
+        LspAdmissionRecord,
     )
 
 
@@ -24,7 +24,7 @@ class _CatalogSnapshot(Protocol):
     @property
     def admitted_count(self) -> int: ...
     @property
-    def records(self) -> tuple[_AdmissionRecord, ...]: ...
+    def records(self) -> tuple[LspAdmissionRecord, ...]: ...
 
 
 class _LanguageServerReportDiscovery(Protocol):

@@ -23,15 +23,13 @@ from loushang.coding.package.product_worker_history_stream_snapshot import (
     CodingWorkerHistoryStreamSnapshotV1,
 )
 
-from loushang.coding.package.product_worker_receipt import (
-    CodingWorkerReceiptRecordV1,
-)
 from loushang.harness.worker._segmented_history import (
     CodingWorkerSealedSegmentV1,
     CodingWorkerSegmentedHistoryV1,
     CodingWorkerSegmentManifestV1,
 )
 from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptRecordV1,
     CodingWorkerReceiptSemanticBaseV2,
     receipt_line,
 )

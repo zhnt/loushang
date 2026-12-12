@@ -12,7 +12,16 @@ from datetime import datetime
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, TypeVar, cast
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    ClassVar,
+    Generic,
+    Protocol,
+    TypedDict,
+    TypeVar,
+    cast,
+)
 from weakref import ref
 
 from loushang.foundation.json import JSONValue
@@ -141,7 +150,16 @@ _PlanningPolicyT = TypeVar("_PlanningPolicyT")
 _EmbeddedAttemptT = TypeVar("_EmbeddedAttemptT", bound="_ResumeIntentRead")
 _EmbeddedPlanT = TypeVar("_EmbeddedPlanT", bound="_RecordedActivationPlan")
 _DetachedPlanT = TypeVar("_DetachedPlanT", bound="_ResumePlanRead")
-_ContinuationT = TypeVar("_ContinuationT")
+class _EmbeddedResumeContinuationOptions(TypedDict):
+    session_file: str | Path
+    text: str
+    services: BootstrapServices
+    model: Model | ModelSelection | None
+    thinking_level: ThinkingLevel | None
+    no_tools: NoToolsMode | bool | None
+    tool_policy_evaluator: PolicyEvaluator
+    observe_input_identity: Callable[[CodingResumeInputLookupQueryV1], None]
+
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,21 +189,18 @@ class _PreparedAgentProductResume(Generic[SessionT]):
         await self._root._run_resume_first_input(self)
 
 
+@dataclass(frozen=True, slots=True)
 class _SessionPlanningConfiguration(Generic[_PlanningHistoryT, _PlanningCompositionT, PlanningT]):
     """Apply one source and budget to either planning priority."""
 
-    __slots__ = ()
     current_composition: _PlanningCompositionT
     workspace_root: Path
     resource_loader: ResourceLoader
     subject_digest: Callable[[], str]
     policy_digest: Callable[[], str]
-    max_work_units: int
-    time_budget_seconds: float
-
-    @property
-    def _resource_plan(self) -> Callable[..., Coroutine[Any, Any, PlanningT]]:
-        raise NotImplementedError
+    max_work_units: int = 200
+    time_budget_seconds: float = 5.0
+    resource_plan: Callable[..., Coroutine[Any, Any, PlanningT]] = field(kw_only=True, repr=False)
 
     def plan(
         self, operation: Callable[..., _PlanningResultT], history: _PlanningHistoryT,
@@ -201,7 +216,7 @@ class _SessionPlanningConfiguration(Generic[_PlanningHistoryT, _PlanningComposit
         )
 
     async def foreground(self, history: _PlanningHistoryT) -> PlanningT:
-        return await self.plan(partial(self._resource_plan, priority="foreground"), history)
+        return await self.plan(partial(self.resource_plan, priority="foreground"), history)
 
 
 def _resume_planning_budget_error(work_units: int, time_seconds: float) -> str | None:
@@ -508,10 +523,12 @@ class _ConfiguredSessionResumePlanning(
                 policy_digest=policy_digest,
             )
 
-    def _initialize_application_planning(
-        self, slot: _SessionPlanningSlot[PlanningT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT],
-    ) -> None:
-        self._resume_planning = slot
+    _resume_planning_slot_type: type[_SessionPlanningSlot[
+        PlanningT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT
+    ]]
+
+    def _start_application_resume_planning(self) -> None:
+        self._resume_planning = self._resume_planning_slot_type()
         self._configured_resume_planning = None
 
     @property
@@ -970,6 +987,8 @@ class AgentProductSessionRuntime(
     _embedded_resume_subject_domain: ClassVar[bytes] = b"loushang.session.embedded-resume-subject/v1\0"
     _resume_continuation_cleanup_error: ClassVar[type[ResumeContinuationCleanupFailure]]
     _resume_history_type: ClassVar[type[_DisplayedResumeHistory] | None] = None
+    _resume_recovery_error: ClassVar[type[RuntimeError]] = RuntimeError
+    _retained_resume_type: type[_PreparedAgentProductResume[SessionT]] = _PreparedAgentProductResume
     _owned_transcript_factory: (
         AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding]
         | None
@@ -1178,7 +1197,7 @@ class AgentProductSessionRuntime(
         )
         return self._current_embedded_resume_subject_digest()
 
-    def _read_embedded_resume_worker_effect_owner(
+    def embedded_resume_worker_effect_owner(
         self, workspace: Path
     ) -> _ResumeEffectOwnerFields:
         """Freeze the selected Worker obligation under the current Root subject."""
@@ -1244,15 +1263,14 @@ class AgentProductSessionRuntime(
         read_plan: Callable[[], Awaitable[_EmbeddedPlanT]],
         settings_manager: Callable[[], SettingsManager],
         history: object,
-        no_tools: object,
-        select_worker: Callable[[Path], object] | None,
+        worker_candidate_plugin_id: str | None,
         id_factory: Callable[[], str],
         clock: Callable[[], int],
         now: Callable[[], datetime],
-        prepare_first_input: Callable[..., Awaitable[_ContinuationT]],
-        read_images: Callable[[], Sequence[object] | None],
-        prepare_continuation: Callable[..., Awaitable[_ContinuationT]],
-    ) -> _ContinuationT:
+        prepare_first_input: Callable[..., Awaitable[_PreparedAgentProductResume[SessionT]]],
+        read_images: Callable[[], Sequence[ImagePart] | None],
+        continuation_options: _EmbeddedResumeContinuationOptions,
+    ) -> _PreparedAgentProductResume[SessionT]:
         """Prepare the displayed plan using the original Root and Approval owner."""
         from loushang.harness.session._resume_continuation import (
             ResumePluginEffectInputs,
@@ -1264,6 +1282,7 @@ class AgentProductSessionRuntime(
         workspace = Path(plan.workspace_root)
         subject_digest = self.embedded_resume_subject_digest()
         approval_owner = self.embedded_resume_approval_owner()
+        worker_selected = worker_candidate_plugin_id is not None
 
         def capture_time() -> datetime:
             created_at = now()
@@ -1271,13 +1290,15 @@ class AgentProductSessionRuntime(
                 raise TypeError("Embedded Resume clock must be timezone-aware")
             return created_at
 
-        async def continue_input(**prepared: object) -> _ContinuationT:
-            return await prepare_continuation(
+        async def continue_input(**prepared: Any) -> _PreparedAgentProductResume[SessionT]:
+            return await self.prepare_resume_continuation(
                 plan=plan,
                 current_owner_inputs=plan.owner_inputs,
                 images=list(read_images() or ()) or None,
                 approval_resolver=approval_owner,
-                **prepared,
+                worker_candidates=worker_selected,
+                worker_candidate_plugin_id=worker_candidate_plugin_id,
+                **continuation_options, **prepared,
             )
 
         return await prepare_first_input(
@@ -1287,9 +1308,12 @@ class AgentProductSessionRuntime(
             ),
             read_plugin_inputs=lambda: ResumePluginEffectInputs(
                 history=history, session_dir=Path(self.session_dir),
-                settings_manager=settings_manager(), no_tools=no_tools,
+                settings_manager=settings_manager(), no_tools=continuation_options["no_tools"],
             ),
-            select_worker=partial(select_worker, workspace) if select_worker is not None else None,
+            select_worker=(
+                partial(self.embedded_resume_worker_effect_owner, workspace)
+                if worker_selected else None
+            ),
             identify=lambda: (f"resume-attempt:{id_factory()}", f"resume-input:{id_factory()}", None),
             subject_digest=subject_digest,
             clock=clock,
@@ -1367,7 +1391,7 @@ class AgentProductSessionRuntime(
         operation: PreparedSessionLifecycleOperation[SessionT, str],
         continuation: _PublishedResumeInput[_ResumeContinuationSession[Any]],
     ) -> _PreparedAgentProductResume[SessionT]:
-        return _PreparedAgentProductResume(self, operation, continuation)
+        return self._retained_resume_type(self, operation, continuation)
 
     async def prepare_resume_continuation(
         self,
@@ -1473,9 +1497,8 @@ class AgentProductSessionRuntime(
             result_factory=deliver,
         )
 
-    @staticmethod
-    def _resume_delivery_error(reason_code: str) -> RuntimeError:
-        return RuntimeError(reason_code)
+    def _resume_delivery_error(self, reason_code: str) -> RuntimeError:
+        return self._resume_recovery_error(reason_code)
 
     async def _consume_resume_preparation(
         self, prepared: _PreparedAgentProductResume[SessionT],
@@ -1642,8 +1665,8 @@ class _ApplicationAgentRuntime(AgentProductSessionRuntime[SessionT, TranscriptT]
     _application_selection_type: ClassVar[type[_SessionRuntimeSelectionOwner]]
     _shutdown_application_continuity: Callable[[object], Awaitable[None]]
 
-    def _start_application_resume_planning(self) -> None:
-        raise NotImplementedError
+    if TYPE_CHECKING:
+        def _start_application_resume_planning(self) -> None: ...
 
     async def dispose_session_runtime(
         self, *, metadata: dict[str, object] | None = None,

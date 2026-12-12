@@ -206,7 +206,7 @@ Resume 已有原 Transcript 提交、图片外置、固定身份 commit/lookup�
 
 ### F09 标准托管 Session 桥接应归公共集成层
 
-[CodingHostedSessionV1](../../../../src/loushang/coding/hosted/service_adapter.py#L124)通过原 `SessionOperationRuntime` 做 prompt/steer/follow-up，另有事件游标/订阅、模型操作和关闭。其公共 Agent Session 到 AppService 的桥接可共享；Coding 留身份校验、快照/事件/交互/恢复查询投影与错误。归属为 AppService 可选集成，复用原端口、Registry 与作用域，不在 Harness 中复制托管服务。
+[CodingHostedSessionV1](../../../../src/loushang/apphost/integrations/session_control.py#L124)通过原 `SessionOperationRuntime` 做 prompt/steer/follow-up，另有事件游标/订阅、模型操作和关闭。其公共 Agent Session 到 AppService 的桥接可共享；Coding 留身份校验、快照/事件/交互/恢复查询投影与错误。归属为 AppService 可选集成，复用原端口、Registry 与作用域，不在 Harness 中复制托管服务。
 
 本项是通用实现的归位候选，不声称当前已经存在第二份等价 adapter。实际跨 Product 复用合同必须通过现有类型/端口装配验证，再删除 Coding 中对应的机械实现。
 
@@ -230,7 +230,7 @@ legacy/canary/smoke 命名都不能作为死代码证明。旧状态拒绝、真
 | 子 Session | [AgentSessionSubagentFactory](../../../../src/loushang/harness/session/subagent.py)，Coding factory 委托 | 保留角色、工具选择与 runtime 配置；不再造 child lifecycle |
 | 取消等待 | `harness.runtime.await_owned_task`，CH-01 已交付 | 直接使用；不同失败优先级的 Worker join 与原生 IO 收据仍分别保留 |
 | Goal controller / 逐批选择 / Work | 原 HarnessWork controller、batch planning、Session Work | 不再重构一个 Goal 调度器/执行器/队列；只处理本方案发现的后端/观察边界 |
-| 规划响应核验 | [Coding wrapper](../../../../src/loushang/coding/adapters/_goal_planning_response.py)已委托 Harness `response_proof` | 保留 Profile 错误适配；不再迁移同一算法 |
+| 规划响应核验 | [HarnessWork PlanningResponseProof](../../../../src/loushang/harnesswork/integrations/planning.py) 使用 Harness `response_proof` | 保留 Profile 错误适配；不再迁移同一算法 |
 | Method | [CodingDomainApp](../../../../src/loushang/coding/domain/app.py)继承原 MethodDomainRuntime | 保留 domain/guidance；不建立 HarnessMethod |
 | Prompt / Compaction / Diagnostics / Settings | 原 Harness capabilities/transcript/context/diagnostics/config | 保留内容、标签、路径和 Product copy；不是第二套实现 |
 | UI conversation / action / surfaces | 原 HarnessTUI | 保留最终 Product 绑定；不迁移成 Harness UI 核心 |

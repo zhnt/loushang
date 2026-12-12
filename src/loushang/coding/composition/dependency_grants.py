@@ -4,12 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from loushang.coding import _plugins as _coding_plugin_sources
 from loushang.harness.resources.packages.materializer import (
     ExactSourceDependencyGrantResolver,
-)
-from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
-    resolve_installed_product_root,
 )
 from loushang.harness.resources.plugins.distribution_evidence import (
     InstalledPythonDistributionEvidenceResolver,
@@ -21,30 +17,18 @@ _LOUSHANG_DISTRIBUTION = "loushang"
 _SOURCE_LABEL = "Coding Plugin"
 
 
-def coding_capability_plugin_source_location(
-    plugin_id: str,
-) -> tuple[str, tuple[str, ...]]:
-    """Return the asset owner's file and relative location as one closed fact."""
+def coding_lsp_default_plugin_root() -> Path:
+    """Return the installed source granted the reserved LSP Plugin id."""
     from loushang.coding.package.builtin_wheel import _INSTALLED_WHEELS
 
-    return (
-        _coding_plugin_sources.__file__,
-        (_INSTALLED_WHEELS.capabilities[plugin_id].package_name,),
-    )
-
-
-def coding_lsp_default_plugin_root() -> Path:
-    """Return the exact checked-in source granted the reserved Plugin id."""
-    return resolve_installed_product_root(
-        *coding_capability_plugin_source_location(_CODING_LSP_PLUGIN_ID)
-    )
+    return _INSTALLED_WHEELS.capability_source_root(_CODING_LSP_PLUGIN_ID)
 
 
 def coding_arch_default_plugin_root() -> Path:
-    """Return the exact checked-in source granted the reserved Arch Plugin id."""
-    return resolve_installed_product_root(
-        *coding_capability_plugin_source_location(_CODING_ARCH_PLUGIN_ID)
-    )
+    """Return the installed source granted the reserved Arch Plugin id."""
+    from loushang.coding.package.builtin_wheel import _INSTALLED_WHEELS
+
+    return _INSTALLED_WHEELS.capability_source_root(_CODING_ARCH_PLUGIN_ID)
 
 
 def coding_plugin_distribution_evidence_resolver() -> (

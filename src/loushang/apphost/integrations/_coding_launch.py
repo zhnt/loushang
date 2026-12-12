@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 
 from loushang.apphost.integrations._coding_stdio_launch import CodingHostedLaunchV1
@@ -12,10 +14,12 @@ from loushang.apphost.integrations._foreground_launch import (
 from loushang.apphost.local_application import (
     _describe_explicit_local_launch,
     _explicit_local_scopes,
+    _LocalApplicationStartup,
     _LocalLaunchFields,
     _prepare_managed_local_launch,
     _validate_explicit_local_launch,
     _validate_managed_local_launch,
+    run_foreground_named_mux_application,
 )
 from loushang.apphost.managed.invocation import ManagedChildInvocationV1
 from loushang.appserver.local_record import LocalConnectionRecordV1, LocalRecordScopeV1
@@ -91,9 +95,35 @@ def create_coding_managed_local_launch(
     )
 
 
+async def run_coding_foreground_named_mux(
+    home: Path, *, make_command: Callable[[CodingManagedLocalLaunchV1], _LocalApplicationStartup],
+) -> None:
+    await run_foreground_named_mux_application(
+        home, home / "state/macos-host",
+        application_id="coding.default", endpoint="workspace", session_root=home / "data/sessions",
+        make_application=CodingManagedApplicationLaunchV1,
+        make_launch=CodingManagedLocalLaunchV1, make_command=make_command,
+    )
+
+
+def prepare_coding_foreground_local_mux(
+    resolve_launch: Callable[[], tuple[Path, Path, str, Path, Path]],
+    root: Path,
+    endpoint: str,
+    session_discovery: bool,
+    *,
+    make_command: Callable[[CodingLocalLaunchV1], _LocalApplicationStartup],
+) -> tuple[Callable[[], dict[str, object]], Callable[[], _LocalApplicationStartup]]:
+    """Admit launch facts once for both description and deferred startup."""
+    launch = CodingLocalLaunchV1(
+        CodingHostedLaunchV1(*resolve_launch()), root, endpoint,
+        session_discovery=session_discovery,
+    )
+    return launch.describe, partial(make_command, launch)
+
+
 _seen: set[int] = set()
 for _launch_item, _legacy_module in (
-    (CodingManagedApplicationLaunchV1, "managed_bootstrap"),
     (CodingLocalLaunchV1, "hosted_local"),
     (CodingManagedLocalLaunchV1, "managed_local"),
     (create_coding_managed_local_launch, "managed_local"),

@@ -31,6 +31,14 @@ from uuid import uuid4
 
 from loushang.foundation.json import _unique_json_object_hook
 from loushang.harness.host.types import HostActionResult
+from loushang.harness.package_product._coding_private_installation import (
+    _ARCH_PLUGIN_ID,
+)
+from loushang.harness.plugin_management._arch_private_data_records import (
+    CodingArchPrivateDataBackupExpiryConfirmationV1,
+    CodingArchPrivateDataBackupExpiryPlanV1,
+    CodingArchPrivateDataRestorePlanV1,
+)
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionPlanV1,
@@ -76,11 +84,6 @@ if TYPE_CHECKING:
         _CutoverReview,
         _FreshCutover,
         _FreshWorkspaceLayout,
-    )
-    from loushang.harness.plugin_management._arch_private_data_records import (
-        CodingArchPrivateDataBackupExpiryConfirmationV1,
-        CodingArchPrivateDataBackupExpiryPlanV1,
-        CodingArchPrivateDataRestorePlanV1,
     )
     from loushang.harness.plugin_management._private_data_expiry import ExpiryPlan
     from loushang.harness.plugin_management._private_data_records import (
@@ -224,29 +227,29 @@ class _SelectCutoverAction(Action):
         setattr(namespace, self.dest, (action, kind, values))
 
 
-def run_package_cutover_operator(
-    argv: Sequence[str] | None,
-    *,
-    program: str,
-    label: str,
-    resolve_layout: Callable[[Path], _CutoverLayoutT],
-    runtime_version: Callable[[], str],
+def run_coding_package_cutover_operator(
+    argv: Sequence[str] | None, *,
     admit_windows_candidate: bool,
-    windows_review_kinds: frozenset[str],
-    inspect_backup: Callable[[_CutoverLayoutT], _CutoverReview],
-    load_operations: Callable[
-        [], PackageCutoverOperations[_CutoverLayoutT, _CutoverSnapshotT, _CutoverSessionT]
-    ],
+    load_operations: Callable[[], PackageCutoverOperations[
+        CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _CutoverSessionT,
+    ]],
 ) -> int:
-    """Dispatch a read-only inspection or open the selected cutover owner."""
+    """Keep read-only backup status independent of Product startup."""
+    from loushang.harness.package_product._coding_cutover_backup import (
+        inspect_coding_package_cutover_backup,
+    )
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_coding_plugin_lifecycle_state_layout,
+    )
     from loushang.harness.resources.packages.product_local_wheel_policy import (
         LEGACY_DATA_TRUST_CLASS_BY_RESOURCE_KIND,
     )
 
+    label = "Coding"
     resource_kinds = tuple(
         (kind, kind.title()) for kind in LEGACY_DATA_TRUST_CLASS_BY_RESOURCE_KIND
     )
-    parser = ArgumentParser(prog=program)
+    parser = ArgumentParser(prog="loushang-package-cutover")
     parser.add_argument("--workspace", default=".", help=f"existing {label} workspace")
     parser.add_argument("--windows-candidate", action="store_true", help=SUPPRESS)
     actions = parser.add_mutually_exclusive_group()
@@ -295,18 +298,21 @@ def run_package_cutover_operator(
     )
 
     def execute(workspace: Path) -> dict[str, object] | int:
-        layout = resolve_layout(workspace)
         if action == "backup":
-            return write_package_operator_result(inspect_backup(layout).to_dict())
+            return write_package_operator_result(inspect_coding_package_cutover_backup(
+                resolve_coding_plugin_lifecycle_state_layout(workspace),
+            ).to_dict())
         ops = load_operations()
         bootstrap = ops.bootstrap
+        layout = bootstrap.resolve_layout(workspace)
+        runtime_version = bootstrap.read_installed_version
         epoch = bootstrap.cutover.resolve_epoch(layout)
         windows = os.name == "nt"
         if windows:
             if (
                 not args.windows_candidate
                 or not admit_windows_candidate
-                or (action != "fresh" and selected_kind not in windows_review_kinds)
+                or (action != "fresh" and selected_kind != "builtin")
             ):
                 raise RuntimeError(
                     f"Windows {label} Product write CLI requires an admitted candidate"
@@ -512,7 +518,7 @@ class _WindowsPrivateDataCommands(
     ) -> _PrivateDataRecord: ...
 
 
-def private_data_operator_platform(
+def _private_data_operator_platform(
     os_name: str, system_platform: str,
 ) -> Literal["posix", "windows"] | None:
     """Select an admitted private-data operator route for the native platform."""
@@ -523,49 +529,51 @@ def private_data_operator_platform(
     return None
 
 
+class _OpenWindowsPrivateData(Protocol):
+    def __call__(
+        self, workspace: Path, *, layout: CodingPluginLifecycleStateLayout, runtime_version: str,
+    ) -> _WindowsPrivateDataCommands[
+        CodingArchPrivateDataRestorePlanV1, CodingArchPrivateDataBackupExpiryPlanV1,
+        CodingArchPrivateDataBackupExpiryConfirmationV1,
+    ]: ...
+
+
 def run_coding_arch_private_data_operator(
     argv: Sequence[str] | None,
     *,
-    product_label: str,
-    installation_name: str,
-    plugin_id: str,
-    platform: Callable[[], Literal["posix", "windows"] | None],
-    resolve_layout: Callable[[Path], CodingPluginLifecycleStateLayout],
     open_posix: Callable[[Path], _PosixPrivateDataAccess],
-    open_windows: Callable[[Path, CodingPluginLifecycleStateLayout], _WindowsPrivateDataCommands[
-        CodingArchPrivateDataRestorePlanV1, CodingArchPrivateDataBackupExpiryPlanV1,
-        CodingArchPrivateDataBackupExpiryConfirmationV1,
-    ]],
+    open_windows: _OpenWindowsPrivateData,
     product_bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
-    records: PrivateDataOperatorProfile[
-        CodingArchPrivateDataRestorePlanV1, CodingArchPrivateDataBackupExpiryPlanV1,
-        CodingArchPrivateDataBackupExpiryConfirmationV1,
-    ],
-    windows_actor_id: str,
 ) -> int:
-    """Run the standalone private-data CLI with the Product's admitted clients."""
+    """Run both native operator routes through the installed Package clients."""
+    product_label = product_bootstrap.label
     label = f"{product_label} private-data"
+    records = _CODING_ARCH_PRIVATE_DATA_RECORDS
     parser = ArgumentParser(prog="loushang-plugin-private-data")
     parser.add_argument("--workspace", default=".", help=f"fenced {product_label} workspace")
-    parser.add_argument("--plugin-id", required=True, help=f"currently only {plugin_id}")
-    add_private_data_operator_commands(parser, installation_name=installation_name)
+    parser.add_argument("--plugin-id", required=True, help=f"currently only {_ARCH_PLUGIN_ID}")
+    add_private_data_operator_commands(parser, installation_name="Arch")
     args = parser.parse_args(argv)
 
-    selected = platform()
+    selected = _private_data_operator_platform(os.name, sys.platform)
     if selected is None:
         sys.stderr.write(f"{label} command refused: platform_unsupported\n")
         return 1
-    if args.plugin_id != plugin_id:
+    if args.plugin_id != _ARCH_PLUGIN_ID:
         sys.stderr.write(f"{label} command refused: plugin_type_unopened\n")
         return 1
 
     def execute(workspace: Path) -> dict[str, object]:
         if selected == "windows":
-            windows = open_windows(workspace, resolve_layout(workspace))
+            windows = open_windows(
+                workspace, layout=product_bootstrap.resolve_layout(workspace),
+                runtime_version=product_bootstrap.read_installed_version(),
+            )
             if args.action in PRIVATE_DATA_ACCESS_ACTIONS:
                 return run_private_data_access(windows, args)
             return run_windows_private_data_action(
-                windows, args, records=records, actor_id=windows_actor_id, label=label,
+                windows, args, records=records,
+                actor_id="local-operator:windows-private-data-cli", label=label,
             )
         if args.action in PRIVATE_DATA_ACCESS_ACTIONS:
             return run_private_data_access(open_posix(workspace), args)
@@ -576,7 +584,7 @@ def run_coding_arch_private_data_operator(
                 verify=posix.verify_restore_confirmation,
             )
         return run_posix_arch_private_data_action(
-            workspace, resolve_layout(workspace), args,
+            workspace, product_bootstrap.resolve_layout(workspace), args,
             product_label=product_label, product_bootstrap=product_bootstrap, records=records,
         )
 
@@ -877,13 +885,18 @@ class _PackageRepairOperatorClient(Protocol):
     def perform(self, action: PackageRepairActionV1, operation_id: str) -> _PackageRepairOperatorResult: ...
 
 
+class _InstalledPackageRepairClientOpener(Protocol):
+    def __call__(self, workspace: str, /, *, runtime_version: str) -> _PackageRepairOperatorClient: ...
+
+
 def run_package_repair_operator(
     argv: Sequence[str] | None,
     *,
-    product_label: str,
-    open_client: Callable[[str], _PackageRepairOperatorClient],
+    product_bootstrap: FreshProductBootstrap[Any, Any, Any],
+    open_client: _InstalledPackageRepairClientOpener,
 ) -> int:
-    """Parse explicit repair actions and report the exact operation result."""
+    """Use the installed Product contract for explicit Package repair."""
+    product_label = product_bootstrap.label
     parser = ArgumentParser(prog="loushang-package-repair")
     parser.add_argument("--workspace", default=".", help=f"fenced {product_label} workspace")
     actions = parser.add_subparsers(dest="action", required=True)
@@ -905,7 +918,8 @@ def run_package_repair_operator(
         action.add_argument("operation_id", help="exact Package operation ID")
     args = parser.parse_args(argv)
     try:
-        result = open_client(args.workspace).perform(args.action, args.operation_id)
+        client = open_client(args.workspace, runtime_version=product_bootstrap.read_installed_version())
+        result = client.perform(args.action, args.operation_id)
     except (OSError, RuntimeError, ValueError, PackageNotFoundError) as error:
         reason = package_operator_error_code(error, fallback="package_repair_unavailable")
         sys.stderr.write(f"{product_label} Package repair refused: {reason}\n")
@@ -1069,6 +1083,20 @@ class PrivateDataOperatorProfile(
             path, "expiryConfirmation", self.decode_expiry_confirmation,
             label=f"{self.installation_label} backup expiry confirmation",
         )
+
+
+_CODING_ARCH_PRIVATE_DATA_RECORDS = PrivateDataOperatorProfile(
+    label="Coding private-data command",
+    maximum_bytes=16 * 1024,
+    installation_label="Coding Arch",
+    restore_plan_type=CodingArchPrivateDataRestorePlanV1,
+    expiry_plan_type=CodingArchPrivateDataBackupExpiryPlanV1,
+    decode_expiry_confirmation=CodingArchPrivateDataBackupExpiryConfirmationV1.from_dict,
+    deletion_policy_revision="coding-arch-private-data-cli:1",
+    expiry_policy_revision="coding-arch-backup-expiry-cli:1",
+    deletion_confirmation_prefix="arch-private-data:",
+)
+
 
 
 def run_package_operator_command(

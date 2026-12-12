@@ -7,9 +7,6 @@ adapter supplies Product policy, durable paths, and configuration preflight.
 
 from __future__ import annotations
 
-from pathlib import Path
-from typing import Protocol
-
 from loushang.coding.composition.dependency_grants import (
     coding_plugin_distribution_evidence_resolver as coding_plugin_distribution_evidence_resolver,
 )
@@ -53,16 +50,6 @@ _SOURCE_TRUST_POLICY_REVISION = "coding-continuity-source-trust-1"
 _AUTHORITY_CEILING = ("continuity.delete", "network.read")
 _CONTINUITY_REVOCATION_EPOCH = 0
 _APPROVAL_TTL_MS = 300_000
-
-
-class CodingContinuitySettingsPort(Protocol):
-    @property
-    def global_base_dir(self) -> Path | None: ...
-
-    @property
-    def project_base_dir(self) -> Path | None: ...
-
-    def get_settings(self) -> object: ...
 
 
 def _read_fenced_selection_type() -> type[object]:

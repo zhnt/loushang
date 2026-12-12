@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
+from typing import TYPE_CHECKING, Generic, NamedTuple, TypeVar
 
 from loushang.harness.package_product._application_runtime import (
     CodingPackageRepairError,
@@ -14,6 +15,8 @@ from loushang.harness.package_product._application_runtime import (
     FencedPackageRepairClient,
     FencedProductManagementApplication,
     FencedProductStateOwners,
+    _SessionManagerT,
+    bind_fenced_application_opening,
     open_fenced_product_management_state,
     open_fenced_product_worker_reader,
 )
@@ -22,8 +25,8 @@ from loushang.harness.package_product._coding_backup_topology import (
 )
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
+    _workspace_scope_id,
     resolve_coding_package_epoch_layout,
-    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product._coding_posix_private_archive import (
     CodingArchPrivateDataBackupReadSource,
@@ -43,6 +46,21 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
 )
 from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
+
+if TYPE_CHECKING:
+    from loushang.harness.config.agent import SettingsManager
+
+    from ._application_runtime import (
+        FencedProductApplicationOpening,
+        FencedProductSourceCatalogs,
+        _ProductSessionOwner,
+    )
+    from ._coding_legacy_snapshot_member import CodingPackagePreBCutover
+    from ._coding_posix_private_sdk import CodingArchPrivateDataBackupClientV1
+    from ._coding_windows_private_sdk import CodingWindowsArchBackupCandidateClientV1
+    from ._legacy_runtime import _FencedRuntime
+    from ._plugin_bootstrap import FreshProductBootstrap, _PluginBootstrapPolicy
+
 
 open_coding_product_worker_status_reader = partial(
     open_fenced_product_worker_reader,
@@ -113,21 +131,98 @@ class CodingPackageRepairClientV1(
     _error_type = CodingPackageRepairError
 
 
-def open_coding_package_repair_client(
-    workspace: str | Path,
+def _bind_coding_package_management_clients(
+    bootstrap: FreshProductBootstrap,
+) -> tuple[
+    Callable[..., CodingPackageRepairClientV1],
+    Callable[..., CodingArchPrivateDataBackupClientV1],
+    Callable[..., CodingWindowsArchBackupCandidateClientV1],
+]:
+    """Open repair and both backup routes under the same installed Product fence."""
+    from ._coding_posix_private_sdk import CodingArchPrivateDataBackupClientV1
+    from ._coding_windows_private_sdk import CodingWindowsArchBackupCandidateClientV1
+
+    def open_coding_package_repair_client(
+        workspace: str | Path, *, runtime_version: str | None = None,
+    ) -> CodingPackageRepairClientV1:
+        return CodingPackageRepairClientV1.open_workspace(
+            workspace,
+            runtime_version=runtime_version,
+            resolve_layout=bootstrap.resolve_layout,
+            installed_version=bootstrap.read_installed_version,
+            runtime_protocol_epoch=bootstrap.runtime_protocol_epoch,
+            open_application=bootstrap.open_application,
+        )
+
+    backup = partial(
+        CodingArchPrivateDataBackupClientV1.open_workspace,
+        open_application=bootstrap.open_installed_application,
+        resolve_layout=bootstrap.resolve_layout,
+    )
+    windows_backup = partial(
+        CodingWindowsArchBackupCandidateClientV1.open_workspace,
+        layout=None, runtime_version=None,
+        runtime_protocol_epoch=bootstrap.runtime_protocol_epoch,
+        installed_version=bootstrap.read_installed_version,
+        resolve_layout=bootstrap.resolve_layout,
+        source_catalogs=bootstrap.source_catalogs,
+        open_application=bootstrap.open_application,
+    )
+    return open_coding_package_repair_client, backup, windows_backup
+
+
+_RuntimeOwnerT = TypeVar("_RuntimeOwnerT")
+_ApplicationOwnerT = TypeVar("_ApplicationOwnerT", bound=FencedOrdinaryProductApplication)
+
+
+class _CodingPackageEntrypoints(NamedTuple, Generic[_SessionManagerT, _RuntimeOwnerT, _ApplicationOwnerT]):
+    opening: FencedProductApplicationOpening[
+        CodingPluginLifecycleStateLayout, CodingPackageProductStateOwners,
+        _RuntimeOwnerT, _ApplicationOwnerT,
+    ]
+    bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _SessionManagerT]
+    repair: Callable[..., CodingPackageRepairClientV1]
+    posix_backup: Callable[..., CodingArchPrivateDataBackupClientV1]
+    windows_backup: Callable[..., CodingWindowsArchBackupCandidateClientV1]
+    disposable: Callable[..., tuple[SettingsManager, Callable[[], None]]]
+
+
+def bind_coding_package_entrypoints(
     *,
-    runtime_version: str | None = None,
-    installed_version: Callable[[], str],
+    source_catalogs: FencedProductSourceCatalogs,
+    bind_owner: Callable[[_ProductSessionOwner], _RuntimeOwnerT],
+    bind_application: Callable[[_FencedRuntime, _RuntimeOwnerT], _ApplicationOwnerT],
+    settings_paths: Callable[[Path], tuple[Path, Path]],
+    open_settings: Callable[[Path, Path], SettingsManager],
+    policy: _PluginBootstrapPolicy,
     runtime_protocol_epoch: int,
-    open_application: Callable[..., FencedOrdinaryProductApplication],
-) -> CodingPackageRepairClientV1:
-    return CodingPackageRepairClientV1.open_workspace(
-        workspace,
-        runtime_version=runtime_version,
-        resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
-        installed_version=installed_version,
-        runtime_protocol_epoch=runtime_protocol_epoch,
-        open_application=open_application,
+    read_installed_version: Callable[[], str],
+) -> _CodingPackageEntrypoints[_SessionManagerT, _RuntimeOwnerT, _ApplicationOwnerT]:
+    """Bind startup, installed maintenance and authoring to one Package fence."""
+    from ._coding_legacy_snapshot_member import (
+        bind_coding_fresh_product_bootstrap,
+    )
+
+    opening = bind_fenced_application_opening(
+        source_catalogs=source_catalogs,
+        state_type=CodingPackageProductStateOwners,
+        open_state=open_coding_package_product_state,
+        bind_owner=bind_owner,
+        bind_application=bind_application,
+        workspace_scope=_workspace_scope_id,
+        actor_id="product:coding",
+        desired_policy_revision="coding-product-desired-policy:1",
+    )
+    bootstrap: FreshProductBootstrap[
+        CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _SessionManagerT
+    ] = bind_coding_fresh_product_bootstrap(
+        settings_paths=settings_paths, policy=policy,
+        runtime_protocol_epoch=runtime_protocol_epoch, source_catalogs=source_catalogs,
+        read_installed_version=read_installed_version, open_application=opening.open_application,
+    )
+    return _CodingPackageEntrypoints(
+        opening, bootstrap, *_bind_coding_package_management_clients(bootstrap),
+        partial(bootstrap.bind_disposable_workspace, open_settings=open_settings),
     )
 
 

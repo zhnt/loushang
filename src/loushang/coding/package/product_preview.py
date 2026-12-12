@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -29,23 +28,19 @@ from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionError as ProductCompositionError,
 )
 from loushang.harness.package_product._application_runtime import (
-    FencedProductManifestPreview,
-    open_fenced_product_manifest_reader,
+    CodingWorkerCandidateReadEvidenceV1 as CodingWorkerCandidateReadEvidenceV1,
 )
-from loushang.harness.package_product._coding_package_layout import (
-    CodingPluginLifecycleStateLayout,
+from loushang.harness.package_product._application_runtime import (
+    FencedProductManifestPreview,
 )
 from loushang.harness.package_product._coding_package_layout import (
     _workspace_scope_id as _workspace_scope_id,
-)
-from loushang.harness.package_product._coding_package_layout import (
-    resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     _LocalWheelSelectedManifestReader,  # noqa: F401 (constructor annotation)
 )
 from loushang.harness.package_product.product_worker_candidate import (
-    WorkerPackageCandidateV1,
+    WorkerPackageCandidateV1 as WorkerPackageCandidateV1,
 )
 from loushang.harness.plugin_management.current_preview import (
     PluginCurrentCompositionPreviewV1,
@@ -74,24 +69,15 @@ CodingDataResourceAdmissionPreviewV1 = PluginCurrentResourceAdmissionV1
 CodingCurrentDataResourcePreviewV1 = PluginCurrentCompositionPreviewV1
 
 
-@dataclass(frozen=True, slots=True)
-class CodingWorkerCandidateReadEvidenceV1:
-    """Selected candidate identity observed without a Worker-use decision."""
-
-    candidate: WorkerPackageCandidateV1
-    artifact_digest: str
-    native_platform: str
-
-
 @dataclass(slots=True)
 class CodingFencedProductReadOnlyPreviewOwner(
-    FencedProductManifestPreview[CodingWorkerCandidateReadEvidenceV1, CodingWorkerOptInDecisionV1]
+    FencedProductManifestPreview[CodingWorkerOptInDecisionV1]
 ):
     """Hold the existing Product epoch while inspecting exact selected bytes."""
 
     _preview_label = "Coding"
-    _candidate_evidence_type = CodingWorkerCandidateReadEvidenceV1
     _opt_in_journal = CodingWorkerOptInJournal
+    _preview_source_catalogs = staticmethod(lambda: _SOURCE_CATALOGS)
 
     def preview_current_data_resources(
         self,
@@ -126,22 +112,6 @@ class CodingFencedProductReadOnlyPreviewOwner(
                 code="product_requested_base_not_installed",
             ),
             composition_errors=(CodingBasePluginAssemblyError, ProductCompositionError),
-        )
-
-    @classmethod
-    def open(
-        cls,
-        layout: CodingPluginLifecycleStateLayout,
-        *,
-        workspace_guard: Callable[[], None] | None = None,
-        worker_candidates: bool = False,
-    ) -> CodingFencedProductReadOnlyPreviewOwner:
-        return open_fenced_product_manifest_reader(
-            layout,
-            workspace_guard=workspace_guard,
-            source_catalogs=_SOURCE_CATALOGS,
-            include_worker_candidates=worker_candidates,
-            preview_type=cls,
         )
 
 

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from functools import partial
 from pathlib import Path
 
 from loushang.harness.environment import resolve_platform_home
@@ -15,16 +14,19 @@ from loushang.harness.workspace.process.language_server_discovery import (
     ExecutableResolver as ExecutableResolver,
 )
 from loushang.harness.workspace.process.language_server_discovery import (
-    LspAdmissionRecord,
-    LspCatalogSnapshot,
-    WorkspaceLanguageServerDiscovery,
-    default_language_server_environment,
-    discover_language_server_catalog,
-    language_server_config_paths,
-    reject_untrusted_project_server,
+    LanguageServerDiscoveryProfile,
+)
+from loushang.harness.workspace.process.language_server_discovery import (
+    LspAdmissionRecord as LspAdmissionRecord,
 )
 from loushang.harness.workspace.process.language_server_discovery import (
     LspAdmissionState as LspAdmissionState,
+)
+from loushang.harness.workspace.process.language_server_discovery import (
+    LspCatalogSnapshot as LspCatalogSnapshot,
+)
+from loushang.harness.workspace.process.language_server_discovery import (
+    default_language_server_environment as default_lsp_environment,
 )
 
 
@@ -34,27 +36,6 @@ def default_global_lsp_config_path() -> Path:
 
 def default_project_lsp_config_path(workspace_root: str | Path) -> Path:
     return Path(workspace_root).expanduser().resolve() / ".loushang" / "lsp.json"
-
-
-def coding_lsp_config_paths(
-    settings_manager: object | None,
-    *,
-    workspace_root: str | Path,
-) -> tuple[ConfigPath, ConfigPath]:
-    """Resolve Product config beside the active generic settings layers."""
-
-    return language_server_config_paths(
-        settings_manager,
-        default_project=partial(default_project_lsp_config_path, workspace_root),
-    )
-
-
-def default_lsp_environment(
-    environ: Mapping[str, str] | None = None,
-) -> dict[str, str]:
-    """Project the shared language-server environment for Coding."""
-
-    return default_language_server_environment(environ)
 
 
 def product_default_lsp_definitions() -> tuple[LspServerDefinition, ...]:
@@ -112,6 +93,30 @@ def product_default_lsp_definitions() -> tuple[LspServerDefinition, ...]:
     )
 
 
+_DISCOVERY_PROFILE = LanguageServerDiscoveryProfile(
+    product_defaults=product_default_lsp_definitions,
+    default_global_config=default_global_lsp_config_path,
+    default_project_config=default_project_lsp_config_path,
+    command_rejection=(
+        "project config cannot introduce or alter a process command; "
+        "add the complete command to user-level Coding lsp.json first"
+    ),
+    environment_rejection=(
+        "project config cannot set process environment overrides; "
+        "configure them in user-level Coding lsp.json"
+    ),
+    disabled_detail="disabled by higher-precedence Coding configuration",
+)
+
+def coding_lsp_config_paths(
+    settings_manager: object | None,
+    *,
+    workspace_root: str | Path,
+) -> tuple[ConfigPath, ConfigPath]:
+    """Resolve the active Coding configuration paths."""
+    return _DISCOVERY_PROFILE.config_paths(settings_manager, workspace_root=workspace_root)
+
+
 def discover_lsp_catalog(
     *,
     workspace_root: str | Path,
@@ -122,45 +127,11 @@ def discover_lsp_catalog(
     executable_resolver: ExecutableResolver | None = None,
     include_product_defaults: bool = True,
 ) -> LspCatalogSnapshot:
-    """Build one catalog without launching or communicating with any server."""
-
-    return LspCatalogSnapshot(*discover_language_server_catalog(
-        workspace_root=workspace_root,
-        baseline_environment=baseline_environment,
-        definition_type=LspServerDefinition,
-        make_record=LspAdmissionRecord,
-        product_defaults=product_default_lsp_definitions,
-        default_global_config=default_global_lsp_config_path,
-        default_project_config=default_project_lsp_config_path,
-        project_rejection=_project_rejection,
-        disabled_detail="disabled by higher-precedence Coding configuration",
-        explicit_definitions=explicit_definitions,
-        global_config_path=global_config_path,
-        project_config_path=project_config_path,
-        executable_resolver=executable_resolver,
-        include_product_defaults=include_product_defaults,
-    ))
+    """Build the Coding catalog without launching a server."""
+    return _DISCOVERY_PROFILE.discover(**locals())
 
 
-_project_rejection = partial(
-    reject_untrusted_project_server,
-    command_rejection=(
-        "project config cannot introduce or alter a process command; "
-        "add the complete command to user-level Coding lsp.json first"
-    ),
-    environment_rejection=(
-        "project config cannot set process environment overrides; "
-        "configure them in user-level Coding lsp.json"
-    ),
-)
-
-
-bind_coding_lsp_discovery = partial(
-    WorkspaceLanguageServerDiscovery[LspServerDefinition, LspCatalogSnapshot],
-    read_config_paths=coding_lsp_config_paths,
-    discover=discover_lsp_catalog,
-    default_environment=default_lsp_environment,
-)
+bind_coding_lsp_discovery = _DISCOVERY_PROFILE.bind
 
 
 __all__ = [

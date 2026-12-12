@@ -20,7 +20,7 @@
 
 | 路径 / 层次 | 已有入口与事实 | 可以复用 / 不可外推 |
 | --- | --- | --- |
-| 嵌入式Coding TUI | [product_binding.py](../../../../src/loushang/coding/ui/product_binding.py)的build_coding_ui_controller，通过build_coding_session_operation_resolver获得当前操作，命令执行前重新解析当前Session；标准ConversationUiController处理输入意图 | 复用当前Session解析、命令路由及UI结果展示；尚无共同Goal动作合同 |
+| 嵌入式Coding TUI | [product_binding.py](../../../../src/loushang/coding/ui/product_binding.py)的build_coding_ui_controller，通过 HarnessTUI 的会话操作绑定获得当前操作，命令执行前重新解析当前Session；标准ConversationUiController处理输入意图 | 复用当前Session解析、命令路由及UI结果展示；尚无共同Goal动作合同 |
 | TUI会话动作 | [control.py](../../../../src/loushang/harnesstui/conversation/control.py)的ConversationActionHost；[controller.py](../../../../src/loushang/harnesstui/conversation/controller.py)的ConversationUiController | 普通输入/中断展示可复用；该动作接口不能被视为已支持Goal创建/修订/恢复 |
 | lmux普通对话 | [conversation_binding.py](../../../../src/loushang/harnesstui/mux/conversation_binding.py)的HostedConversationActionBinding实现共享会话动作，捕获attachment/generation/member，借用AppClient；返回投递状态 | 沿用原绑定和过期结果保护；Ack不是Work完成或Goal成功 |
 | AppService Session | [ports.py](../../../../src/loushang/appservice/ports.py)的HostedSessionPortV1含snapshot/subscribe/start_turn/steer/follow_up/interrupt/interaction/close | 托管适配合同；不是嵌入式内核必须伪造的身份或控制对象 |

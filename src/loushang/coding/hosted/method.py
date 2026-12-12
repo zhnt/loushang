@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import cast
-
 from loushang.apphost.integrations._foreground_application import (
     _bind_hosted_execution_profile,
 )
@@ -21,7 +19,6 @@ from loushang.coding.hosted._method_config import (
 )
 from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
 from loushang.coding.hosted.session import CodingRealHostedSessionV1
-from loushang.coding.session.agent_session import AgentSession
 
 
 class CodingHostedMethodSessionV1(_HostedFixedMethodExecution, CodingHostedExecutionSessionV1):
@@ -35,12 +32,7 @@ class CodingHostedMethodSessionV1(_HostedFixedMethodExecution, CodingHostedExecu
         if type(binding) is not CodingRealHostedSessionV1 or type(method) is not CodingHostedMethodV1:
             raise TypeError("hosted Method requires a fresh real Coding binding and fixed selection")
         super().__init__(binding, owner=owner)
-        self._bind_fixed_method(
-            method,
-            read_session=lambda: cast(AgentSession, binding.control),
-            execution_available=lambda: binding.execution_available,
-            profile=CODING_WORK_PROFILE,
-        )
+        self._bind_fixed_method(method, binding=binding, profile=CODING_WORK_PROFILE)
 
 
 def create_coding_method_service_binding(

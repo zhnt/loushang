@@ -35,7 +35,10 @@ from loushang.harness.plugin_management import (
 from loushang.harness.plugin_management.application import (
     PluginSourceProjectionSourcePort,
 )
-from loushang.harness.plugin_management.current_preview import _LocalDiscoveryPreview
+from loushang.harness.plugin_management.current_preview import (
+    LocalDiscoveryEvidenceError,
+    _LocalDiscoveryPreview,
+)
 from loushang.harness.plugin_management.desired_command import (
     PluginDesiredActionV1,
     PluginDesiredCommandAuthorityV1,
@@ -625,6 +628,13 @@ class WorkspacePluginManagementReadClient(_WorkspacePluginManagementClient[_Work
         """Keep the original workspace identity across a CLI or RPC operation."""
 
         self._assert_workspace_identity()
+
+    def local_discovery_is_fenced(self) -> bool:
+        """Recheck the pinned layout before discovery can open fenced evidence."""
+        layout = self._management_cli.resolve_layout(self.workspace)
+        if layout != self.layout:
+            raise LocalDiscoveryEvidenceError("local_discovery_scope_changed")
+        return self._management_cli.fenced_product_exists(layout)
 
     def support_status(
         self, *, correlation_id: str, composition_set_id: str,

@@ -14,15 +14,20 @@ from loushang.coding.composition.base_product import (
     CodingBaseProductCompilation,
     CodingBaseProductSessionAssembly,
 )
-from loushang.coding.composition.provenance import CODING_COMPOSITION_STARTUP_TYPE
 from loushang.coding.session.manager import SessionManager
-from loushang.harness.session._worker_operator_query import (
-    bind_coding_worker_operator_query,
+from loushang.harness.package_product._worker_product_authority import (
+    WorkerReceiptPreparation,
 )
 from loushang.harness.session._worker_provider import (
     CodingWorkerResumeSettlementBinding,
     CodingWorkerSessionCompositionError,
     WorkerSessionInputPreparation,
+)
+from loushang.harness.session.composition_evidence import (
+    CODING_COMPOSITION_STARTUP_TYPE,
+)
+from loushang.harness.session.product_composition_assembly import (
+    OrdinaryWorkerSessionPreparation as OrdinaryWorkerSessionPreparation,
 )
 from loushang.harness.session.product_composition_assembly import (
     _WorkerOrdinarySessionBindingMethods,
@@ -33,14 +38,19 @@ from .product_worker_query_consumer import (
     _CODING_WORKER_QUERY_PROFILE,
     CodingWorkerQueryCapabilityConsumer,
 )
-from .product_worker_receipt import CodingWorkerProductReceiptOwner
-from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
+from .worker_tool_identity import CODING_WORKER_QUERY_TOOL_NAME
 
-_RECEIPT_OWNERS = (CodingWorkerProductReceiptOwner, CodingWindowsWorkerProductReceiptOwner)
+_WORKER_RECEIPTS = WorkerReceiptPreparation.bind(SessionManager, module=__name__)
+# Publish the concrete Product bindings where their transcript type is selected.
+CodingWorkerProductReceiptOwner = _WORKER_RECEIPTS.posix_owner
+CodingProductWorkerStartGate = _WORKER_RECEIPTS.posix_start_gate
+CodingWindowsWorkerProductReceiptOwner = _WORKER_RECEIPTS.windows_owner
+CodingWindowsWorkerCleanupEvidenceAuthority = _WORKER_RECEIPTS.windows_evidence
+
 _WORKER_SESSION_INPUT_PREPARATION = WorkerSessionInputPreparation.for_coding_symbol_query(
     _CODING_WORKER_QUERY_PROFILE,
     base_type=CodingBaseProductCompilation,
-    receipt_owner_types=_RECEIPT_OWNERS,
+    receipt_owner_types=_WORKER_RECEIPTS.owner_types,
 )
 _CODING_BASE_POLICY = _WORKER_SESSION_INPUT_PREPARATION.base_policy_type
 _CODING_QUERY_AUTHORITY = (
@@ -69,13 +79,12 @@ _ORDINARY_WORKER = _WORKER_SESSION_INPUT_PREPARATION.bind_coding_ordinary(
     startup_type=CODING_COMPOSITION_STARTUP_TYPE,
     error_type=CodingWorkerOrdinaryBootstrapError,
     binding_type=CodingProductWorkerOrdinarySessionBinding,
+    query_consumer_type=CodingWorkerQueryCapabilityConsumer,
+    turn_tool_name=CODING_WORKER_QUERY_TOOL_NAME,
+    turn_tool_description="Query one symbol through the explicitly selected read-only Coding Worker Provider.",
 )
 
-_OPERATOR_QUERY = bind_coding_worker_operator_query(
-    ordinary=_ORDINARY_WORKER,
-    consumer_type=CodingWorkerQueryCapabilityConsumer,
-)
-query_coding_product_worker = _OPERATOR_QUERY.query
+query_coding_product_worker = _ORDINARY_WORKER.bind_operator_query().query
 
 
 __all__ = [

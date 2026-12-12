@@ -149,9 +149,18 @@ class OfflineAuthoringModel:
             manager = await transcript_type.new(
                 session_dir=session_dir, cwd=str(workspace), persist=True,
             )
-            session = build_session(manager, adapter.model(
-                model_id=self.model_id, name=self.model_name, endpoint=self.endpoint,
-            ))
+            try:
+                session = build_session(manager, adapter.model(
+                    model_id=self.model_id, name=self.model_name, endpoint=self.endpoint,
+                ))
+            except BaseException as error:
+                try:
+                    await manager.dispose_runtime_profile()
+                except Exception as cleanup_error:
+                    error.add_note(
+                        f"Offline authoring Transcript cleanup failed: {type(cleanup_error).__name__}"
+                    )
+                raise
             try:
                 yield manager, session
             finally:

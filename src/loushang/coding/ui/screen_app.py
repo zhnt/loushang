@@ -81,12 +81,6 @@ _project_coding_tool_command = _TOOL_PREVIEW.project_command
 _project_coding_tool_output = _TOOL_PREVIEW.project_output
 
 
-def _collapse_coding_tool_preview(
-    text: str, *, width: int, max_rows: int, tail: bool,
-) -> str:
-    return _TOOL_PREVIEW.collapse(text, width=width, max_rows=max_rows, tail=tail)
-
-
 def _coding_welcome_panel(
     state: ScreenConversationState,
     *,

@@ -25,6 +25,7 @@ from loushang.apphost import (
     SessionCreateIntentV1,
     SessionCreateRequestV1,
 )
+from loushang.apphost.integrations.session_control import CodingHostedSessionV1
 from loushang.appserver.protocol import SessionScopeV1
 from loushang.coding.composition.bootstrap import create_services
 from loushang.coding.hosted.catalog import (
@@ -32,7 +33,6 @@ from loushang.coding.hosted.catalog import (
     CodingHostedScopeV1,
     CodingHostedSessionCatalogV1,
 )
-from loushang.coding.hosted.service_adapter import CodingHostedSessionV1
 from loushang.coding.hosted.session import CodingRealHostedSessionFactoryV1
 from loushang.coding.session import AgentSession
 from loushang.coding.session.manager import SessionManager

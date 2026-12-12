@@ -20,7 +20,6 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWheelPolicy,
     has_worker_candidate_binding,
 )
-from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.history._activation_store import (
     CodingProductWorkerActivationStateJournal,
     SegmentedActivationJournal,
@@ -395,10 +394,6 @@ class _CodingReceiptHistory(ReceiptHistory[CodingWorkerReceiptRecordV1]):
             error_type=CodingWorkerReceiptError,
         )
 
-
-_restore_identity(
-    _CodingReceiptHistory, __name__, "loushang.coding.package_product_worker_receipt", set(),
-)
 
 
 class CodingProductWorkerActivationStateStore(PosixProductActivationStateStore):

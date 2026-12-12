@@ -123,6 +123,7 @@ async def dispatch_root_command(
     stderr: TextIO,
     stdin: TextIO | None = None,
     defer: Callable[[tuple[str, ...]], bool] | None = None,
+    **shared_options: object,
 ) -> int | None:
     """Run the first matching standalone command before host initialization."""
     for extract, run, use_stdin, options in routes:
@@ -131,7 +132,9 @@ async def dispatch_root_command(
             if defer is not None and defer(argv):
                 return None
             streams = {"stdin": stdin or sys.stdin} if use_stdin else {}
-            return await run(selected, stdout=stdout, stderr=stderr, **streams, **options)
+            return await run(
+                selected, stdout=stdout, stderr=stderr, **streams, **shared_options, **options,
+            )
     return None
 
 
@@ -224,6 +227,8 @@ def build_parser(
     command_id: str | None = None,
     add_help: bool = False,
     leading_positionals: str | None = None,
+    private_options: Sequence[CliArgumentSpec] = (),
+    inactive_options: Sequence[CliArgumentSpec] = (),
 ) -> ArgumentParser:
     """Build a standard argparse parser from a profile.
 
@@ -244,7 +249,9 @@ def build_parser(
         raise CliProfileError(f"unknown CLI command: {command_id!r}")
     if command is not None:
         arguments.extend(command.arguments)
-    register_profile_arguments(parser, arguments)
+    register_profile_arguments(parser, (*arguments, *private_options))
+    if inactive_options:
+        set_inactive_argument_defaults(parser, inactive_options)
     if leading_positionals is None:
         parser.add_argument("__positionals", nargs="*")
     return parser

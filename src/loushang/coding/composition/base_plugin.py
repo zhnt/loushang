@@ -2,22 +2,22 @@
 
 from __future__ import annotations
 
-from collections.abc import Set as Set
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
 
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.composition.base_owners import (
     CodingBaseCommandOwner,
     CodingBaseToolOwner,
 )
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.composition.sets import CodingCompositionSetPlan
 from loushang.coding.resources.runtime import CodingPackageMaterializer
 from loushang.coding.resources.tool_pack import (
     _WINDOWS_BUILTIN_TOOL_PACK_ID,
     CODING_BUILTIN_TOOL_PACK,
-    coding_workspace_tool_profile,
+    CODING_WORKSPACE_TOOL_PROFILE,
 )
 from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionCompilation as ProductCompositionCompilation,
@@ -25,7 +25,10 @@ from loushang.harness.capabilities.consumer_requirements import (
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionKind,
 )
-from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentProbe
+from loushang.harness.environment import (
+    HostEnvironment,  # noqa: F401 (retained assembly field annotation)
+    LocalHostEnvironmentProbe,
+)
 from loushang.harness.plugin_management.assembly import (
     _ManagedPluginErrors,
 )
@@ -58,7 +61,7 @@ _OWNER_SPECS: tuple[tuple[str, OwnerContributionKind, str], ...] = (
 )
 
 
-_BASE_PLUGIN = ProductBasePluginPolicy(
+_BASE_PLUGIN: ProductBasePluginPolicy = ProductBasePluginPolicy(
     product_id=CODING_PRODUCT_ID,
     product_label="Coding",
     plugin_id=_PLUGIN_ID,
@@ -84,10 +87,7 @@ _BASE_PLUGIN = ProductBasePluginPolicy(
     selected_store_revision_namespace="coding-base-plc9b-v1",
 )
 
-def _owner_bindings(
-    owner_ids: Set[str],
-) -> tuple[ProductContributionOwnerBinding, ...]:
-    return _BASE_PLUGIN.bind_owners(owner_ids)
+_owner_bindings: Callable[[Collection[str]], tuple[ProductContributionOwnerBinding, ...]] = _BASE_PLUGIN.bind_owners
 
 
 class _BaseContributions(BasePluginContributionSelection):
@@ -98,9 +98,7 @@ class _BaseContributions(BasePluginContributionSelection):
     _tool = ("tools.workspace", CODING_BUILTIN_TOOL_PACK.name)
     _windows_tool = ("tools.workspace", _WINDOWS_BUILTIN_TOOL_PACK_ID)
 
-    @staticmethod
-    def _builtin_tool_names(environment: HostEnvironment) -> tuple[str, ...]:
-        return coding_workspace_tool_profile(environment).builtin_tool_names
+    _tool_profile = CODING_WORKSPACE_TOOL_PROFILE
 
 
 class CodingBasePluginAssemblyError(RuntimeError):
@@ -117,9 +115,6 @@ class CodingBasePluginAssembly(_PreparedBasePluginComposition[CodingPluginManage
 
     management_lease: CodingPluginSessionLease | None = field(default=None, repr=False)
     _cleanup_label = "Coding base"
-
-    def evaluate_management_change(self) -> CodingPluginManagementChange | None:
-        return super(CodingBasePluginAssembly, self).evaluate_management_change()
 
 
 CodingBasePluginAssembly.__annotations__ = {
@@ -164,9 +159,9 @@ _BIND_BASE_REGISTRATIONS = partial(
 def coding_base_plugin_root() -> Path:
     """Return the exact checked-in source of the reserved ``coding.base`` id."""
 
-    return (Path(__file__).resolve().parent.parent / "_plugins" / "coding_base").resolve(
-        strict=True
-    )
+    from loushang.coding.package.builtin_wheel import _INSTALLED_WHEELS
+
+    return _INSTALLED_WHEELS.base_source_root()
 
 
 _MANAGED_ASSEMBLY_ERRORS = _ManagedPluginErrors(
@@ -225,7 +220,7 @@ prepare_managed_coding_base_plugin_assembly = partial(
 prepare_coding_base_plugin_session = CodingBasePluginSessionPreparation.prepare
 
 
-prepare_coding_base_product_plan = partial(
+prepare_coding_base_product_plan: partial = partial(
     _BASE_PLUGIN.compile_store_plan,
     contribution_type=_BaseContributions,
     untrusted=partial(

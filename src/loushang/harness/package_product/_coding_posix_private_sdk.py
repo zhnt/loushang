@@ -23,7 +23,6 @@ from ._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
     coding_fenced_product_exists,
     matches_coding_workspace_layout,
-    resolve_coding_plugin_lifecycle_state_layout,
 )
 from ._coding_posix_private_archive import (
     CodingArchPrivateDataBackupOwner,
@@ -84,11 +83,12 @@ class CodingArchPrivateDataBackupClientV1(
     def open_workspace(
         cls, workspace: str | Path, *,
         open_application: Callable[..., FencedOrdinaryProductApplication],
+        resolve_layout: Callable[[Path], CodingPluginLifecycleStateLayout],
     ) -> Self:
         """Pin the original POSIX workspace for the offline Arch operations."""
         return open_workspace_product_client(
             workspace,
-            resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
+            resolve_layout=resolve_layout,
             make_client=lambda root, layout, identity: cls(
                 root, layout, identity, _application_opener=open_application,
             ),

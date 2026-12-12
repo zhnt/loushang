@@ -92,11 +92,13 @@ def test_current_session_goal_preserves_history_configuration_and_original_trans
             original_id, original_file = session.session_id, manager.get_session_file()
             prior_backend = None
             if existing_backend:
-                from loushang.coding.adapters._goal_store import goal_journal_path
                 from loushang.coding.adapters.harnesswork import (
                     create_coding_work_runtime,
                 )
                 from loushang.harnesswork import JsonlEventLogBackend
+                from loushang.harnesswork.integrations.goal_store import (
+                    goal_journal_path,
+                )
                 from loushang.harnesswork.types import WorkRecordingPolicy
 
                 prior_backend = create_coding_work_runtime(

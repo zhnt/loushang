@@ -12,7 +12,7 @@ import pytest
 
 from loushang.agent import synthetic_model_transport
 from loushang.ai.model import Capabilities, Model
-from loushang.coding.composition import bootstrap, managed_plugin_preparation
+from loushang.coding.composition import bootstrap, capability_plugins
 from loushang.coding.control import ControlConfig, SettingsManager
 from loushang.coding.session.manager import SessionManager
 from loushang.coding.ui.product_binding import (
@@ -65,7 +65,7 @@ def test_lsp_admission_keeps_input_timer_and_escape_live(
             asyncio.Event() for _ in range(6)
         )
         release = threading.Event()
-        prepare = managed_plugin_preparation._MANAGED_CAPABILITY_COMPILER
+        prepare = capability_plugins._MANAGED_CAPABILITY_COMPILER
 
         def controlled_prepare(*args, **kwargs):
             assert threading.get_ident() != ui_thread
@@ -75,7 +75,7 @@ def test_lsp_admission_keeps_input_timer_and_escape_live(
             return prepare(*args, **kwargs)
 
         monkeypatch.setattr(
-            managed_plugin_preparation,
+            capability_plugins,
             "_MANAGED_CAPABILITY_COMPILER",
             controlled_prepare,
         )

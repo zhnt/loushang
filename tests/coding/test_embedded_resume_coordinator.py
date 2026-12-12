@@ -12,11 +12,12 @@ from loushang.coding.resume.activation_attempt_v2 import (
 )
 
 from loushang.ai.types import ImagePart, UserMessage
-from loushang.coding.composition import bootstrap, capability_plugins
+from loushang.coding.composition import bootstrap
 from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
+from loushang.coding.resume import embedded
 from loushang.coding.resume.activation_plan import build_session_activation_plan
 from loushang.coding.resume.embedded import (
     EmbeddedResumeApprovalInteraction,
@@ -173,9 +174,9 @@ def test_embedded_coordinator_prepares_exact_v2_input_from_current_root(
         monkeypatch.setattr(
             root, "prepare_resume_continuation", prepare_continuation
         )
-        monkeypatch.setattr(
-            capability_plugins,
-            "require_coding_resume_plugin_effect_settlement",
+        monkeypatch.setitem(
+            embedded.prepare_first_input.keywords,
+            "with_plugins",
             lambda *_args, **kwargs: plugin_settlements.append(kwargs),
         )
 

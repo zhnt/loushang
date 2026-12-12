@@ -1056,13 +1056,13 @@ def test_review_failure_never_becomes_approval(tmp_path, monkeypatch, fault):
                 findings=[],
             )
             if fault == "publish_failed":
-                original = owner._policy._publish_repository_report
+                original = owner._policy._publish_operation_report
 
                 def failed(*a, **kw):
                     original(*a, **kw)
                     raise OSError("append acknowledgement unknown")
 
-                monkeypatch.setattr(type(owner._policy), "_publish_repository_report", staticmethod(failed))
+                monkeypatch.setattr(owner._policy, "_publish_operation_report", failed)
                 await owner.submit_review("g", **args)
                 assert owner.controller.query("g").status != "completed"
                 assert (await owner.query("g")).validity == "unknown"
@@ -1291,9 +1291,9 @@ def test_delegated_goal_reuse_fresh_inherit_and_cold_proof(tmp_path, monkeypatch
             task=task, data_root=tmp_path / "data", session_id=sid, goal_id="g"
         )
         assert cold.validity == "current", cold
-        from loushang.coding.adapters._goal_store import goal_journal_path
         from loushang.coding.adapters.goal import read_goal_work_sources
         from loushang.harness.transcript.source_reader import TranscriptSourceReader
+        from loushang.harnesswork.integrations.goal_store import goal_journal_path
 
         reader = TranscriptSourceReader(
             session_file=Path(owner._session.session_manager.get_session_file()),
@@ -1907,9 +1907,9 @@ def test_host_verification_zero_model_closeout_and_request_identity(
 ):
     from dataclasses import replace
 
-    from loushang.coding.adapters._goal_store import goal_journal_path
     from loushang.harnesswork.goal import GoalBasis, GoalFacts
     from loushang.harnesswork.goal.records import plain, replay
+    from loushang.harnesswork.integrations.goal_store import goal_journal_path
 
     def corrupt_source(data):
         if "host_verification" in data.get("source", {}):

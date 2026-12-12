@@ -12,7 +12,6 @@ from loushang.ai.types import (
     Usage,
     UserMessage,
 )
-from loushang.coding.compaction import evaluate_coding_summary_fixture
 from loushang.coding.compaction.adapter import (
     execute_coding_branch_summary,
     execute_coding_compaction,
@@ -161,7 +160,6 @@ async def test_complete_text_uses_complete_for_non_stream_model(monkeypatch) -> 
 
 def test_compaction_package_exports_product_symbols() -> None:
     assert CompactionResult is not None
-    assert callable(evaluate_coding_summary_fixture)
 
 
 def test_calculate_context_tokens_prefers_total_tokens() -> None:

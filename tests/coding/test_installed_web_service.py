@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from loushang.apphost.integrations import _foreground_launch
 from loushang.apphost.managed import coordinator
-from loushang.coding.cli import _installed_web, mux_service
 from loushang.coding.cli.mux import main
 from loushang.coding.hosted.managed import service
 
@@ -64,8 +64,8 @@ def test_installed_web_status_runs_through_mux_service_cli(monkeypatch, capsys):
         assert (executable, operation) == (binary, "status")
         return {"state": "running"}
 
-    monkeypatch.setattr(mux_service.sys, "platform", "linux")
-    monkeypatch.setattr(_installed_web, "executable", lambda: binary)
+    monkeypatch.setattr(_foreground_launch.sys, "platform", "linux")
+    monkeypatch.setattr(_foreground_launch, "_installed_web_executable", lambda: binary)
     monkeypatch.setattr(service, "control_managed_service", host)
     monkeypatch.setattr(coordinator, "_run_installed_web", web)
 

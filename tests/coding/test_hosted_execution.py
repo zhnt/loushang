@@ -13,6 +13,7 @@ from loushang.ai.errors import AIProviderError
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.model import Capabilities, Model
 from loushang.ai.types import AssistantMessage, TextPart, ToolCall, Usage
+from loushang.apphost.integrations.session_control import CodingHostedSessionV1
 from loushang.appserver.protocol import (
     AckV1,
     AppErrorCodeV1,
@@ -27,7 +28,6 @@ from loushang.appservice.execution_contract import (
     InterruptModeV1,
 )
 from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
-from loushang.coding.hosted.service_adapter import CodingHostedSessionV1
 from loushang.coding.hosted.session import CodingRealHostedSessionV1
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
@@ -187,6 +187,7 @@ def test_real_command_is_accepted_before_entry_and_succeeds_without_agent(tmp_pa
 
 def test_real_execution_service_closes_apphost_lease_after_whole_execution_settlement(tmp_path):
     from loushang.apphost import SessionBindingKeyV1
+    from loushang.apphost.integrations.session_control import _LeasedForegroundBinding
     from loushang.appserver.protocol import (
         MuxAttachV1,
         MuxCreateV1,
@@ -198,7 +199,6 @@ def test_real_execution_service_closes_apphost_lease_after_whole_execution_settl
     )
     from loushang.appservice.client_scope import ScopedAppServiceV1
     from loushang.appservice.runtime import AppServiceV1
-    from loushang.coding.hosted.application import _LeasedCodingHostedBinding
     from loushang.coding.hosted.execution import create_coding_execution_service_binding
 
     async def scenario():
@@ -229,7 +229,7 @@ def test_real_execution_service_closes_apphost_lease_after_whole_execution_settl
                 events.append("runtime-close")
                 await binding.close()
 
-        leased = _LeasedCodingHostedBinding(runtime=Runtime(), lease=Lease(), binding=binding)
+        leased = _LeasedForegroundBinding(runtime=Runtime(), lease=Lease(), binding=binding)
         hosted = CodingHostedExecutionSessionV1(binding, owner=leased)
 
         class Resolver:

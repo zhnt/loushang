@@ -7,11 +7,12 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from functools import partial
 from hashlib import sha256
+from importlib.metadata import version
 from pathlib import Path
 from secrets import token_hex
-from typing import TYPE_CHECKING, Any, Generic, Literal, Protocol, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Generic, Protocol, Self, TypeVar
 
-from loushang.appservice import HostedSessionPortV1, HostedSessionResolverV1
+from loushang.appservice import HostedSessionResolverV1
 from loushang.appservice.discovery_ports import (
     HostedSessionDiscoveryBindingV1,
     HostedSessionDiscoveryPortV1,
@@ -19,12 +20,9 @@ from loushang.appservice.discovery_ports import (
     require_admitted_scopes,
     require_discovery_context,
 )
-from loushang.appservice.execution_ports import HostedExecutionPortV1
 from loushang.appservice.execution_registry import ExecutionLimitsV1
 from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
-from loushang.appservice.goal import HostedGoalPortV1
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
-from loushang.appservice.method_work import HostedMethodWorkPortV1
 from loushang.appservice.ports import HostedWorkspacePort
 from loushang.foundation._owned_tasks import _join_failure_first
 
@@ -58,7 +56,19 @@ from ..contracts import (
     SessionIdentityCatalogPortV1,
 )
 from ..runtime import AppHostRuntimeV1
-from .session_control import _ForegroundExecutionPublication
+from ._foreground_launch import (
+    _ScopedForegroundLaunch,
+    prepare_scoped_foreground_session_roots,
+    validate_foreground_goal_roots,
+)
+from .session_control import (
+    _bind_hosted_execution_profile as _bind_hosted_execution_profile,
+)
+from .session_control import (
+    _ForegroundExecutionPublication,
+    _HostedGoalSetup,
+    _HostedScopedGoalConfig,
+)
 
 if TYPE_CHECKING:
     from loushang.agent.types import StreamFn
@@ -69,48 +79,12 @@ if TYPE_CHECKING:
     from loushang.harness.policy import PolicyEvaluator
     from loushang.harness.tools.core import ToolDefinition
     from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
+    from loushang.harnesswork.integrations.session_goal import (
+        SessionGoalExecutionProfile,
+    )
 
     from ..local_application import _ManagedApplicationLaunch
     from ._canonical_transcript_identity import CanonicalTranscriptScope
-
-
-_ExecutionPortT = TypeVar("_ExecutionPortT", bound=HostedExecutionPortV1)
-
-
-def _execution_port_selector(
-    port_type: type[_ExecutionPortT],
-) -> Callable[[HostedSessionPortV1], _ExecutionPortT | None]:
-    def select(port: HostedSessionPortV1) -> _ExecutionPortT | None:
-        return port if isinstance(port, port_type) else None
-
-    return select
-
-
-def _bind_hosted_execution_profile(
-    application_id: str,
-    port: (
-        Callable[[HostedSessionPortV1], HostedExecutionPortV1 | None]
-        | type[HostedExecutionPortV1]
-    ),
-    *,
-    service_instance_id: str | None,
-    limits: ExecutionLimitsV1,
-    scoped_work: Literal["method", "goal"] | None = None,
-) -> HostedExecutionServiceBindingV1:
-    """Bind an explicit application profile to the same Session for all its ports."""
-    select = _execution_port_selector(port) if isinstance(port, type) else port
-    method = (
-        cast("Callable[[HostedSessionPortV1], HostedMethodWorkPortV1 | None]", select)
-        if scoped_work == "method" else None
-    )
-    goal = (
-        cast("Callable[[HostedSessionPortV1], HostedGoalPortV1 | None]", select)
-        if scoped_work == "goal" else None
-    )
-    return HostedExecutionServiceBindingV1._for_profile(
-        application_id, select, service_instance_id=service_instance_id, limits=limits,
-        select_work_port=method, select_goal_port=goal,
-    )
 
 
 class _ForegroundCatalogScopes(Protocol):
@@ -205,32 +179,35 @@ class _ManagedForegroundCatalogPolicy(Generic[_WorkspaceCatalogT]):
             await catalog.load()
 
 
-class _ScopedForegroundLaunch(Protocol):
-    @property
-    def application_id(self) -> str: ...
+_CatalogScopeContra = TypeVar("_CatalogScopeContra", contravariant=True)
+_LaunchScopeT = TypeVar("_LaunchScopeT", bound="CanonicalTranscriptScope")
+_ForegroundCatalogCo = TypeVar("_ForegroundCatalogCo", covariant=True)
 
 
-_ScopedLaunchT = TypeVar("_ScopedLaunchT", bound=_ScopedForegroundLaunch)
+class _ForegroundTranscriptCatalogFactory(Protocol[_CatalogScopeContra, _ForegroundCatalogCo]):
+    def __call__(
+        self, scopes: tuple[_CatalogScopeContra, ...], /, *, owned_transcripts: bool,
+    ) -> _ForegroundCatalogCo: ...
 
 
 @dataclass(frozen=True, slots=True)
-class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequestT, _ScopedLaunchT]):
+class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequestT, _LaunchScopeT]):
     """Bind installed Product inputs to the original application and scope owners."""
 
     product_id: str
     compatibility_id: str
     workspace_catalog: Callable[[object], _WorkspaceCatalogT | None]
-    installed_version: Callable[[], str]
+    distribution_name: str
     make_candidate_validator: Callable[[], ProductCandidateValidatorV1]
     load_session_factory: Callable[[], Callable[..., object]]
     load_services_factory: Callable[[], Callable[..., object]]
-    load_default_execution: Callable[[], _ExecutionFactory]
+    load_execution: Callable[[], _ForegroundExecutionPublication[Any, Any]]
     make_shutdown_budget: Callable[[], AppHostShutdownBudgetV1]
     make_request: Callable[..., _InstalledRequestT]
     scoped_profile_id: str
-    make_scoped_catalog: Callable[[_ScopedLaunchT], _InstalledForegroundCatalog]
-    open_foreground: Callable[[_InstalledRequestT], Awaitable[HostedApplicationRuntimeV1]]
-    prepare_session_roots: Callable[[_ScopedLaunchT], None]
+    catalog: _ForegroundTranscriptCatalogFactory[_LaunchScopeT, _InstalledForegroundCatalog]
+    foreground_binding: _ForegroundApplicationBinding[_InstalledRequestT]
+    scoped_launch_type: type[_ScopedForegroundLaunch[_LaunchScopeT]]
 
     def request(
         self,
@@ -268,9 +245,13 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
             scope_provider=current_scopes if workspaces is not None else None,
             product_id=self.product_id,
         )
-        product_version = sha256(self.installed_version().encode()).hexdigest()
-        default_execution = self.load_default_execution()
-        execution = default_execution(application_id) if execution_factory is None else None
+        product_version = sha256(version(self.distribution_name).encode()).hexdigest()
+        execution = (
+            self.load_execution().bind_service(
+                application_id, service_instance_id=None, limits=ExecutionLimitsV1(),
+            )
+            if execution_factory is None else None
+        )
         return self.make_request(
             activation=HostedApplicationActivationV1(),
             generation_id=generation,
@@ -310,9 +291,56 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
             managed_mux=managed_mux,
         )
 
+    async def open_scoped_method(
+        self,
+        launch: _ScopedForegroundLaunch[_LaunchScopeT],
+        method: object,
+        *,
+        method_type: type[object],
+        execution: _ExecutionFactory,
+        model: Model | ModelSelection | None = None,
+        stream_fn: StreamFn | None = None,
+        tools: list[ToolDefinition] | None = None,
+    ) -> HostedApplicationRuntimeV1:
+        """Admit the fixed Method and publish its application on the original owner."""
+        if type(launch) is not self.scoped_launch_type or type(method) is not method_type:
+            raise TypeError("explicit launch and fixed Method are required")
+        return await self.open_scoped(
+            launch, method=method, execution=execution,
+            model=model, stream_fn=stream_fn, tools=tools,
+        )
+
+    async def open_scoped_goal(
+        self,
+        launch: _ScopedForegroundLaunch[_LaunchScopeT],
+        *,
+        config: _HostedScopedGoalConfig,
+        config_type: type[_HostedScopedGoalConfig],
+        invalid_request: str,
+        prepare: Callable[[], _HostedGoalSetup],
+        execution: _ExecutionFactory,
+        model: Model | ModelSelection | None,
+        execution_profile: SessionGoalExecutionProfile,
+        default_system_prompt: str,
+    ) -> HostedApplicationRuntimeV1:
+        """Admit the Goal's roots before preparing it or opening the application."""
+        if type(launch) is not self.scoped_launch_type or type(config) is not config_type:
+            raise TypeError(invalid_request)
+        validate_foreground_goal_roots(config.workspace, config.data_root, launch)
+        setup = prepare()
+        return await self.open_scoped(
+            launch, goal=setup, execution=execution, model=model,
+            stream_fn=setup.allowance.stream, tool_policy=setup.policy,
+            active_tools=list(execution_profile.file_tools),
+            allowed_tools=[*execution_profile.file_tools, execution_profile.command_tool],
+            system_prompt=(
+                setup.repository.system_prompt if setup.repository is not None else default_system_prompt
+            ),
+        )
+
     async def open_scoped(
         self,
-        launch: _ScopedLaunchT,
+        launch: _ScopedForegroundLaunch[_LaunchScopeT],
         *,
         execution: _ExecutionFactory,
         model: Model | ModelSelection | None,
@@ -327,7 +355,7 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
     ) -> HostedApplicationRuntimeV1:
         """Publish the original application only after its scoped clients are ready."""
         request = self.request(
-            catalog=self.make_scoped_catalog(launch),
+            catalog=self.catalog(launch.scopes, owned_transcripts=False),
             owned_transcripts=False,
             generation=token_hex(16),
             application_id=launch.application_id,
@@ -344,9 +372,14 @@ class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequ
             method=method,
             goal=goal,
         )
-        application = await self.open_foreground(request)
-        await application._publish_client_scopes(partial(self.prepare_session_roots, launch))
+        application = await self.foreground_binding.open(request)
+        await application._publish_client_scopes(partial(self._prepare_session_roots, launch))
         return application
+
+    def _prepare_session_roots(self, launch: _ScopedForegroundLaunch[_LaunchScopeT]) -> None:
+        if type(launch) is not self.scoped_launch_type:
+            raise TypeError("invalid hosted launch")
+        prepare_scoped_foreground_session_roots(launch)
 
 
 @dataclass(frozen=True)
