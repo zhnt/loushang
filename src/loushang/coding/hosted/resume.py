@@ -59,8 +59,6 @@ class CodingDeferredHostedSessionV1(
     ]:
         from loushang.coding.resume.continuation import (
             prepare_coding_resume_continuation,
-        )
-        from loushang.coding.resume.first_input import (
             prepare_first_input,
         )
 

@@ -301,6 +301,7 @@ _PACKAGE_STARTUP = PackageStartupProfile(
         (spec.plugin_id, spec.capability.capability_id) for spec in CODING_CAPABILITY_PLUGIN_SPECS
     ),
     read_mount=coding_capability_mount_mode,
+    configuration_plugin_id="coding.lsp.default",
     resume_admission=_CodingResumeBootstrapAdmission,
     settings_changed=(
         "Coding composition settings changed before Session startup; retry with the current settings"
@@ -529,7 +530,6 @@ _create_agent_session: Callable[..., AgentSession] = partial(
         SessionStartupCustody.from_admission,
         construction=_CODING_AGENT_PRODUCT_CONSTRUCTION,
         workspace=_WORKSPACE_SESSION,
-        configuration_plugin_id="coding.lsp.default",
         bind_language_servers=lambda *args, **kwargs: bind_coding_lsp_discovery(*args, **kwargs),
         configure_language_servers=CodingLspPluginConfigV1.from_runtime_inputs,
         workspace_reader_error="Coding LSP reads only through harness.workspace",

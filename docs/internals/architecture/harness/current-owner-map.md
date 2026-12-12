@@ -11666,7 +11666,7 @@ supplies the mount policy, historical Plugin ID and Approval state location.
 The original Plugin and Worker journals still settle the attempt before
 input publication.
 [Harness Session composition evidence](../../../../src/loushang/harness/session/composition_evidence.py)
-[Coding first-input binding](../../../../src/loushang/coding/resume/first_input.py)
+[Coding first-input binding](../../../../src/loushang/coding/resume/continuation.py)
 
 At `369b41c30` and `845b2b010`, the same 27 focused Linux cases passed.
 They cover Root and Hosted first input, changed admission and epoch,

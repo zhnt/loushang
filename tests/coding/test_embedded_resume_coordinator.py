@@ -19,7 +19,7 @@ from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
 from loushang.coding.resume.activation_plan import build_session_activation_plan
-from loushang.coding.resume.first_input import prepare_first_input
+from loushang.coding.resume.continuation import prepare_first_input
 from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval import DenyApprovalResolver, InteractiveApprovalResolver
