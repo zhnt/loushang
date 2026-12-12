@@ -33,6 +33,30 @@ Plugin 发现和当前预览还分别提供其观察到的 Product ID，底层�
 候选源码目录 11,563 行，内部 91 条去重有向边，沿用目录外归属 772 行。
 相对固定基线 `5d88cb405` 已减少 47,132 行。
 
+### 余量与下一批的规模依据
+
+对该候选的 174 个目录内 Python 文件按 AST 统计物理行。导入占 3,319 行。
+去掉导入和函数说明后，函数与方法体共 1,233 行，含产品选择、提示词组装和兼容
+转发。即使把这 1,233 行全部从 Coding 归属账扣掉，仍有 11,102 行。
+所以至少还要从签名、类级装配、声明和目录外归属等范围减少 1,102 行。
+这是一项代码形状统计，函数体外也有执行语句，目录外仍有可归并的候选，
+并未据此认定必要保留成本或变更目标。
+
+| 组件 | 物理行 | 函数与方法体行 | 实际生产接管位置 |
+| --- | ---: | ---: | --- |
+| composition | 2,202 | 149 | Harness Session Startup Custody 和 Package Startup Profile |
+| hosted | 1,400 | 113 | AppHost Catalog、前台发布和 Resume 控制 |
+| adapters | 1,302 | 156 | HarnessWork Goal、Method 和验证运行时 |
+| cli | 1,234 | 198 | Harness Agent CLI 和 AppHost 命令所有者 |
+| package | 579 | 28 | Harness Package Product、Worker History 和 Recovery |
+| plugin_manager | 301 | 27 | Harness Plugin Management 和 Workspace Read Client |
+
+Plugin CLI 的原始目录观察和打开客户端后的身份复核跨越两个时点。
+现有测试在打开前及绑定后分别替换工作区，并覆盖绑定后改变产品布局，
+三种情况下都应拒绝且不创建状态。这些检查保留；后续若要去掉一次路径解析，
+需维持同样的观察时点、错误映射和替换前后的验证。
+
+
 主线 `8cbe0549d` 已合并 #985，Coding 归属 12,466 行。下一批
 `4f443ac60` 将 Capability composition request 的两个发行端口检查交给现有
 Harness Approval issuer。Coding 保留请求名义类型、错误标签与产品准入配置，
