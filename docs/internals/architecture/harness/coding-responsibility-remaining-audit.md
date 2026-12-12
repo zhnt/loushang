@@ -293,7 +293,7 @@ HarnessTUI 静态检查清单里的已退役文件、显式围栏策略修订参
 随后 Arch 和 LSP 的 Capability 规格复用现有 Session Tool Pack 记录。准入的
 集合与贡献标识取自同一个 Tool owner，Session 注册复用原 owner 和 slot。该改动
 Coding 减 1 行，Harness 增 3 行，兼容适配新增为零。定向类型检查 6 个文件通过，
-运行时与原代际探针等待对照结果。
+同一组启动、LSP 延迟激活、代际注册与失败回滚探针，改动前后各 53 项通过。
 
 ## Package 预览证据与 Git 工作区交接
 
