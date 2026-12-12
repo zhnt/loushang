@@ -1363,8 +1363,8 @@ def test_delegated_goal_reuse_fresh_inherit_and_cold_proof(tmp_path, monkeypatch
 
 @pytest.mark.parametrize("stage", ["create", "round", "reuse"])
 def test_delegated_cancellation_joins_actual_child(tmp_path, monkeypatch, stage):
-    from loushang.coding.adapters import _goal_delegation as delegation
     from loushang.coding.adapters._goal_execution_context import SessionExecutionPolicy
+    from loushang.harnesswork.integrations.delegation import DelegatedChildRuntime
 
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "platform"))
     task = task_package(tmp_path)
@@ -1392,7 +1392,7 @@ def test_delegated_cancellation_joins_actual_child(tmp_path, monkeypatch, stage)
             model=model(adapter),
             execution_policy=SessionExecutionPolicy(),
         )
-        original_create = delegation._ChildRuntime.create_session
+        original_create = DelegatedChildRuntime.create_session
         if stage == "create":
 
             async def wait_create(self, *, cwd):
@@ -1403,7 +1403,7 @@ def test_delegated_cancellation_joins_actual_child(tmp_path, monkeypatch, stage)
                 finally:
                     stopped.set()
 
-            monkeypatch.setattr(delegation._ChildRuntime, "create_session", wait_create)
+            monkeypatch.setattr(DelegatedChildRuntime, "create_session", wait_create)
         try:
             owner.create("g", command_id="create")
             count = 3 if stage == "reuse" else 1
