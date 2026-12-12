@@ -12,7 +12,7 @@ import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field, replace
-from functools import partial
+from functools import cache, partial
 from hashlib import sha256
 from pathlib import Path
 from typing import (
@@ -1107,11 +1107,16 @@ def discover_local_plugins(
     client.assert_workspace_current()
     workspace = client.workspace
     discovery = LocalDiscoveryEvidence()
+
+    @cache
+    def preview_query() -> _LocalDiscoveryPreview:
+        return client.bind_preview()
+
     try:
         if client.local_discovery_is_fenced():
             discovery.read_installations(
                 client, product_id=product_id,
-                read_inert_kinds=lambda revisions: client.bind_preview().read_inert_kinds(
+                read_inert_kinds=lambda revisions: preview_query().read_inert_kinds(
                     revisions, artifact_kinds=artifact_kinds, validate_artifact=validate_artifact,
                 ) if revisions else ({}, {}, {}),
             )
@@ -1122,7 +1127,7 @@ def discover_local_plugins(
 
     receipt: ResourceCatalogInputReceipt | None = None
     try:
-        preview = client.bind_preview()
+        preview = preview_query()
         disabled_skills, settings_revision = preview.capture_disabled_skills()
         loader = create_catalog_loader(workspace_root=workspace)
         receipt = loader.prepare_catalog_input_receipt(workspace)
