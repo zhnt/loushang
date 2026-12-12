@@ -258,6 +258,19 @@ Resume 继续重验当前选用，原准备失败及清理重试通过。
 改动文件的 Ruff、mypy 和仓库依赖图检查通过。Coding 净减 2 行，Harness 净增 12 行，
 全仓生产 Python 净增 10 行，兼容适配新增为 0。Coding 归属为 12,719 行。
 
+## 普通启动与 Resume 首输入使用同一插件声明
+
+`e16eefdcd` 将普通 Session 启动与 Hosted Resume 首输入的配置插件标识、
+Capability 对应关系、最小组合和挂载读取统一到
+[原 Harness Package Startup Profile](../../../../src/loushang/harness/session/bootstrap_construction.py)。
+Hosted 首输入与恢复事务直接使用 [原 continuation 绑定](../../../../src/loushang/coding/resume/continuation.py)，
+旧私有首输入模块退出。现有的 Provider 租约、Writer、事务结清和清理链照原入口执行。
+
+固定基线 47 项通过。同组和增加的两项 LSP 历史模式、CLI 冷导入共 50 项通过。
+Ruff、定向 mypy 和文档检查通过。Coding 净减 11 行，Harness 净增 14 行，
+全仓生产 Python 净增 3 行，无新增兼容适配。Coding 目录内 11,924 行，
+归属合计 12,699 行，距 10,000 行差 2,699 行。
+
 ## Package 预览证据与 Git 工作区交接
 
 Plugin 管理预览和 Worker 状态使用 Package 原有只读 Epoch 所有者生成的同一候选
