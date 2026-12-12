@@ -194,6 +194,13 @@ Arch/LSP 内置 Wheel、精确来源授权及安装发布组合回归 16 项通�
 `PackageMaterializer` 组装。Coding 提供保留的来源 ID、发布策略和拒绝码。
 试改共用来源声明后增加 8 行且未退出任何重复执行，已撤回。
 
+候选 `d827e50cd` 将启动挂载所需的 Plugin/Capability 对，以及 Session
+工具注册所需的 Plugin/Tool Pack 映射统一从原 Harness Session
+`CapabilityWorkspacePolicy` 取得。Coding 继续声明两个内置 Plugin 及其顺序。
+生产入口核对了原 Plugin 顺序、Capability ID 和 Tool Pack 对象身份。
+Coding 减 5 行，Harness 增 7 行，兼容代码零增量，全仓生产 Python 净增 2 行。
+候选归属 12,367 行，距 10,000 行目标还差 2,367 行。
+
 复核 Plugin CLI 发现、当前预览、解释与 Desired 修复。现有 `run_standalone_plugin_management`
 已负责工作区校验、操作排他、错误映射和保护下发布，`discover_local_plugins`
 负责合并目录证据，`WorkspacePluginManagementCli.repair_desired` 复用原恢复 owner。
