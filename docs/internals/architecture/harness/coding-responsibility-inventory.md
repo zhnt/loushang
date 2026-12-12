@@ -351,7 +351,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | `package_product_repair_ui.py` | C10 | 86 | M | C10 包分发与 Product 管理 | f38309028385 | 86 | f38309028385 |
 | [package_product_revisions.py](../../../../src/loushang/harness/package_product/_selected_plugin_revisions.py) | C10 | 442 | M | C10 包分发与 Product 管理 | 30e7ae99295b | 219 | 9818e5b9c3e5 |
 | [package_product_runtime.py](../../../../src/loushang/coding/package/product_runtime.py) | C10 | 1,996 | M | A206完整factory/release归原Product；保Selection政策/名义dataclass/构造桥 | 952f0b207e63 | 1,650 | 9988a1355258 |
-| package_product_worker_activation_base_v2.py | C07 | 235 | M | C07 插件 Worker 执行/持久化/恢复 | b3f853b2bbd9 | 32 | 0a6180fdfc03 |
+| package_product_worker_activation_base_v2.py | C07 | 235 | M | V2 激活基线及重放归 [Harness Worker](../../../../src/loushang/harness/worker/history/_activation_base.py)，原名字仅用于兼容导入和持久身份。 | b3f853b2bbd9 | 32 | 0a6180fdfc03 |
 | package_product_worker_activation_history.py | C07 | 220 | M | C07 插件 Worker 执行/持久化/恢复 | 3e6790b5e95c | 50 | 0f504cab7331 |
 | package_product_worker_activation_state.py | C07 | 114 | M | C07 插件 Worker 执行/持久化/恢复 | 2313329e19ac | 98 | d352df11360d |
 | package_product_worker_activation_state_journal.py | C07 | 550 | M | C07 插件 Worker 执行/持久化/恢复 | d2edfb41f5bf | 88 | 4fd7c3dc7f21 |
@@ -361,29 +361,29 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [package_product_worker_discovery.py](../../../../src/loushang/harness/package_product/_worker_product_authority.py) | C07 | 251 | M | C07 插件 Worker 执行/持久化/恢复 | b982245e45b4 | 61 | a31dc0f802bb |
 | `package_product_worker_gc_references.py`（已删除） | C07 | 55 | M | C07 插件 Worker 执行/持久化/恢复 | e325fde0e88f | 25 | 170ccf476f49 |
 | [package_product_worker_history_checkpoint.py](../../../../src/loushang/harness/package_product/_linux_worker_history.py) | C07 | 1,013 | M | C07 插件 Worker 执行/持久化/恢复 | b74b219a6c0e | 239 | d495045836cf |
-| package_product_worker_history_checkpoint_anchor.py | C07 | 186 | M | C07 插件 Worker 执行/持久化/恢复 | c161d36598bf | 66 | 8513a52c3049 |
-| `package_product_worker_history_commit_v2.py`（已删除） | C07 | 176 | M | C07 插件 Worker 执行/持久化/恢复 | 4437860551cc | 105 | 124d62bf26c0 |
-| package_product_worker_history_cutover_v2.py | C07 | 780 | M | C07 插件 Worker 执行/持久化/恢复 | 7fabfa560238 | 99 | fba1726c1864 |
-| package_product_worker_history_deletion_v2.py | C07 | 164 | M | C07 插件 Worker 执行/持久化/恢复 | c4a527322d27 | 34 | 83d65b02793d |
+| package_product_worker_history_checkpoint_anchor.py | C07 | 186 | M | checkpoint 锚点读写归 [Harness Worker](../../../../src/loushang/harness/worker/history/_anchor.py)，原名字仅用于兼容导入和持久身份。 | c161d36598bf | 66 | 8513a52c3049 |
+| `package_product_worker_history_commit_v2.py`（已删除） | C07 | 176 | M | 旧转发已退出（`100072657`）。[Package Product](../../../../src/loushang/harness/package_product/_linux_worker_history.py) 持有 提交 调用，[Worker Publication](../../../../src/loushang/harness/worker/history/_publication.py) 持有原发布事务。 | 4437860551cc | 105 | 124d62bf26c0 |
+| package_product_worker_history_cutover_v2.py | C07 | 780 | M | 流切换与产品索引归 [Harness Worker](../../../../src/loushang/harness/worker/history/_cutover.py)，原名字仅用于兼容导入和持久身份。 | 7fabfa560238 | 99 | fba1726c1864 |
+| package_product_worker_history_deletion_v2.py | C07 | 164 | M | V2 删除账本归 [Harness Worker](../../../../src/loushang/harness/worker/history/_deletion.py)，原名字仅用于兼容导入和持久身份。 | c4a527322d27 | 34 | 83d65b02793d |
 | [package_product_worker_history_preflight_v2.py](../../../../src/loushang/harness/package_product/_linux_worker_history.py) | C07 | 214 | M | C07 插件 Worker 执行/持久化/恢复 | 9ceb5836b967 | 78 | 23beb3e925bd |
 | package_product_worker_history_prepared_v2.py | C07 | 416 | M | C07 插件 Worker 执行/持久化/恢复 | 38519e369104 | 98 | 873900b4e287 |
-| package_product_worker_history_read_v2.py | C07 | 296 | M | C07 插件 Worker 执行/持久化/恢复 | cc87f77047d6 | 87 | f87cbe399dc9 |
+| package_product_worker_history_read_v2.py | C07 | 296 | M | 保留历史及提交前读取验证归 [Harness Worker](../../../../src/loushang/harness/worker/history/_read_v2.py)，原名字仅用于兼容导入和持久身份。 | cc87f77047d6 | 87 | f87cbe399dc9 |
 | [package_product_worker_history_retention.py](../../../../src/loushang/harness/package_product/_linux_worker_history.py) | C07 | 845 | M | 原 History owner 持完整状态名识别；保名义 review、产品 backup 证明与历史接线 | 930a0306588a | 306 | a7d941c1b6c0 |
-| `package_product_worker_history_retire_v2.py`（已删除） | C07 | 159 | M | C07 插件 Worker 执行/持久化/恢复 | af7b38838bfd | 82 | b687d18baf2c |
-| package_product_worker_history_retirement_preview.py | C07 | 176 | M | C07 插件 Worker 执行/持久化/恢复 | 2d346624c4ac | 59 | ee3d689324b3 |
-| `package_product_worker_history_rotate_v2.py`（已删除） | C07 | 217 | M | C07 插件 Worker 执行/持久化/恢复 | 72d7cf50fa53 | 51 | ff00f6a65fff |
-| `package_product_worker_history_segments.py` | C07 | 730 | M | C07 插件 Worker 执行/持久化/恢复 | 9d01806c9a77 | 18 | 8b7d1f65b1b2 |
-| `package_product_worker_history_stage_v2.py`（已删除） | C07 | 489 | M | C07 插件 Worker 执行/持久化/恢复 | 8740267838bb | 158 | 51d15f0683a9 |
+| `package_product_worker_history_retire_v2.py`（已删除） | C07 | 159 | M | 旧转发已退出（`100072657`）。[Package Product](../../../../src/loushang/harness/package_product/_linux_worker_history.py) 持有 退役 调用，[Worker Publication](../../../../src/loushang/harness/worker/history/_publication.py) 持有原发布事务。 | af7b38838bfd | 82 | b687d18baf2c |
+| package_product_worker_history_retirement_preview.py | C07 | 176 | M | 退役预览及原错误合同归 [Harness Worker](../../../../src/loushang/harness/worker/history/_preview.py)，原名字仅用于兼容导入和持久身份。 | 2d346624c4ac | 59 | ee3d689324b3 |
+| `package_product_worker_history_rotate_v2.py`（已删除） | C07 | 217 | M | 旧转发已退出（`100072657`）。[Package Product](../../../../src/loushang/harness/package_product/_linux_worker_history.py) 持有 封口与切换 调用，[Worker Publication](../../../../src/loushang/harness/worker/history/_publication.py) 持有原发布事务。 | 72d7cf50fa53 | 51 | ff00f6a65fff |
+| `package_product_worker_history_segments.py` | C07 | 730 | M | 分段读写及发布失败后的原回滚归 [Harness Worker](../../../../src/loushang/harness/worker/_segmented_history.py)，原名字仅用于兼容导入和持久身份。 | 9d01806c9a77 | 18 | 8b7d1f65b1b2 |
+| `package_product_worker_history_stage_v2.py`（已删除） | C07 | 489 | M | 旧转发已退出（`795bc4402`）。[Package Product](../../../../src/loushang/harness/package_product/_linux_worker_history.py) 持有 预备 调用，[Worker Publication](../../../../src/loushang/harness/worker/history/_publication.py) 持有原发布事务。 | 8740267838bb | 158 | 51d15f0683a9 |
 | [package_product_worker_history_stream_snapshot.py](../../../../src/loushang/harness/package_product/_posix_worker_snapshots.py) | C07 | 434 | M | C07 插件 Worker 执行/持久化/恢复 | 669d2f96ca85 | 120 | b48985a3c72f |
 | `package_product_worker_history_v2_names.py` | C07 | 49 | M | C07 插件 Worker 执行/持久化/恢复 | 5d504179e35a | 4 | 07827bde40ad |
 | [package_product_worker_installed_native.py](../../../../src/loushang/harness/package_product/_coding_worker_installed_native.py) | C07 | 472 | M | C07 插件 Worker 执行/持久化/恢复；A204中性facts基类无新存储，实际领域DTO与policy保Code | aff4fbe827bd | 154 | 2c973ddc952f |
 | [package_product_worker_native_approval.py](../../../../src/loushang/harness/package_product/_coding_worker_native_approval.py) | C07 | 473 | M | 原 Rooted IO／PackageProduct GC 完整作用域；保候选信任政策、名义 approval 与 codec | 1236a4a09d28 | 155 | 0a69fee0c6c0 |
 | `package_product_worker_native_install.py`（已删除） | C07 | 440 | M | C07 插件 Worker 执行/持久化/恢复 | f8df22d51d92 | 74 | 6c1d9e1548fc |
 | [package_product_worker_native_release.py](../../../../src/loushang/harness/package_product/_coding_worker_native_release.py) | C07 | 201 | M | C07 插件 Worker 执行/持久化/恢复 | 6de1cf22207c | 77 | 4952bf70b4b7 |
-| package_product_worker_no_effect_archive_v2.py | C07 | 262 | M | C07 插件 Worker 执行/持久化/恢复 | b3710a5bd2ef | 74 | c8b82cab8cd8 |
+| package_product_worker_no_effect_archive_v2.py | C07 | 262 | M | 无效果归档绑定与读取归 [Harness Worker](../../../../src/loushang/harness/worker/history/_preparation.py)，原名字仅用于兼容导入和持久身份。 | b3710a5bd2ef | 74 | c8b82cab8cd8 |
 | `package_product_worker_no_effect_closure.py`（已删除） | C07 | 49 | M | C07 插件 Worker 执行/持久化/恢复 | b7b1f104aa6c | 31 | bd9fbeede423 |
 | [package_product_worker_operator_query.py](../../../../src/loushang/coding/package/product_worker_session_composition.py) | C07 | 513 | M | C07 插件 Worker 执行/持久化/恢复 | f36fa09c6341 | 342 | f136e4552a6e |
-| package_product_worker_opt_in.py | C07 | 910 | M | C07 插件 Worker 执行/持久化/恢复 | 5851cc8774a0 | 182 | 599ae795546c |
+| package_product_worker_opt_in.py | C07 | 910 | M | 授权决定、编解码和历史折叠归 [Harness Worker](../../../../src/loushang/harness/worker/history/_opt_in.py)，原名字仅用于兼容导入和持久身份。 | 5851cc8774a0 | 182 | 599ae795546c |
 | package_product_worker_opt_in_base_v2.py | C07 | 247 | M | C07 插件 Worker 执行/持久化/恢复 | dbfc16fd08d8 | 49 | 5c95fcd66653 |
 | package_product_worker_opt_in_owner.py | C07 | 223 | M | C07 插件 Worker 执行/持久化/恢复 | 3869f1eeacad | 72 | 13ebaa70cdf1 |
 | [package_product_worker_ordinary_bootstrap.py](../../../../src/loushang/coding/package/product_worker_session_composition.py) | C07 | 312 | M | C07 插件 Worker 执行/持久化/恢复 | 7d97151fe500 | 265 | d33796ff12d6 |
