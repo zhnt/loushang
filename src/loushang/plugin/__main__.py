@@ -18,7 +18,10 @@ from loushang.plugin._coding_data_skill_wheel import (
     _SKILL,
     _THEME,
 )
-from loushang.plugin._coding_data_wheel_validation import validate_coding_data_wheel
+from loushang.plugin._coding_data_wheel_validation import (
+    coding_data_wheel_install_command,
+    validate_coding_data_wheel,
+)
 from loushang.plugin._coding_local_worker_wheel import (
     _prepare_coding_local_worker_candidate_wheel,
 )
@@ -64,9 +67,7 @@ _DATA_AUTHOR_CLI = DataWheelAuthorCli(
     create_scaffold=create_coding_data_scaffold,
     validate_wheel=validate_coding_data_wheel,
     validation_entry="validate-coding-wheel",
-    install_command=lambda path: [
-        "loushang", "--install-package", str(path), "--package-scope", "project",
-    ],
+    install_command=coding_data_wheel_install_command,
 )
 _WORKER_COMMAND = "build-coding-worker-candidate"
 _WORKER_TAGS = {

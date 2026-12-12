@@ -9,8 +9,10 @@ from typing import Literal
 from loushang.harness.plugin_authoring.resource_item import (
     AuthoredResourceScaffold,
 )
+from loushang.plugin._coding_data_skill_wheel import _PROMPT, _SKILL, _THEME
 
 CodingDataKind = Literal["skill", "prompt", "theme"]
+_SCAFFOLD_WHEELS = {"skill": _SKILL, "prompt": _PROMPT, "theme": _THEME}
 
 @dataclass(frozen=True, slots=True)
 class CodingDataScaffold(AuthoredResourceScaffold[CodingDataKind]):
@@ -42,13 +44,6 @@ def create_coding_data_scaffold(
 
 
 def _render_source(kind: CodingDataKind, name: str) -> tuple[Path, str]:
-    relative_source = (
-        Path("skills") / name / "SKILL.md"
-        if kind == "skill"
-        else Path("prompts") / f"{name}.md"
-        if kind == "prompt"
-        else Path("themes") / f"{name}.json"
-    )
     source_body = (
         f"---\nname: {name}\ndescription: Describe when to use this Skill.\n"
         f"---\n# {name}\n\nWrite the steps this Skill should guide.\n"
@@ -57,7 +52,7 @@ def _render_source(kind: CodingDataKind, name: str) -> tuple[Path, str]:
         if kind == "prompt"
         else '{"schemaVersion":1,"tokens":{"welcome.title":{"color":"red","bold":true}}}\n'
     )
-    return relative_source, source_body
+    return Path(_SCAFFOLD_WHEELS[kind].source_body_path(name)), source_body
 
 
 __all__ = ["CodingDataKind", "CodingDataScaffold", "create_coding_data_scaffold"]

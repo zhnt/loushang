@@ -200,6 +200,10 @@ class AuthoredResourceWheelProfile:
     tree_limit: tuple[int, str] = (1024 * 1024, "1 MiB")
     artifact_limit: tuple[int, str] = (AUTHORED_DATA_WHEEL_MAX_BYTES, "2 MiB")
 
+    def source_body_path(self, name: str) -> str:
+        """Resolve the source document location used in this profile's Wheel."""
+        return self.locator_pattern.format(name=name) + self.body_suffix
+
     def build(
         self, plugin_id: str, version: str, contribution_id: str,
         name: str, document: bytes,
@@ -218,7 +222,7 @@ class AuthoredResourceWheelProfile:
         return pack_authored_resource_wheel(
             self.compile_artifacts(plugin_id, version, contribution_id, locator),
             plugin_id=plugin_id, version=version,
-            body_path=locator + self.body_suffix, body=document,
+            body_path=self.source_body_path(name), body=document,
             tree_limit=(self.tree_limit[0], f"{self.label} extracted tree exceeds {self.tree_limit[1]}"),
             artifact_limit=(self.artifact_limit[0], f"{self.label} wheel exceeds {self.artifact_limit[1]}"),
         )
