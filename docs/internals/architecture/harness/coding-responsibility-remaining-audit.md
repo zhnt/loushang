@@ -90,6 +90,26 @@ Harness 的 Plugin Authoring。现存源码中的默认路径、预算、产品�
 772 行交付口径，物理源码零变化。最终归属复核时应避免把这 39 行同时计作
 共享机制和 Coding 产品成本。
 
+### Worker 收据、查询准入和工具的 69 行
+
+在 `aae41473b` 对照提交差异、Git blame 和现行调用。历史净增包含已被
+后续修改替换的行。现存原提交行的计数也包括空行、类型注解和产品契约。
+
+| 来源 | 历史净增 | 现存原提交行 | 当前职责 |
+| --- | ---: | ---: | --- |
+| `853927a94` | 2 | 5 | `WorkerSessionInputPreparation.for_coding_symbol_query` 将同一收据类型交给 Provider 输入核验，实际图登记与释放仍走 Session。 |
+| `30d017b41` | 8 | 6 | `WorkerReceiptPreparation.bind` 使用同一 Transcript 类型建立两套原生收据读取器；发现、记录核验和读取归 Package 所有者。 |
+| `9cfa73eee` | 50 | 51 | `bind_coding_worker_query_authorities` 同时创建候选和查询授权绑定。公共机制核对确切收据；其中的 Coding Base 标识、领域错误和查询绑定仍属于产品。 |
+| `fc741f754` | 9 | 16 | `WorkerSymbolQueryToolExecution` 统一持有工具标识、查询 Profile、已绑定 Session 和调用入口。Coding 提供工具文本、查询 Profile 及启用策略。 |
+
+生产入口由
+[Coding Worker 绑定](../../../../src/loushang/coding/package/product_worker_session_composition.py)
+进入 [Session 准备](../../../../src/loushang/harness/session/_worker_provider.py)，
+读取 [Package 收据和授权](../../../../src/loushang/harness/package_product/_worker_product_authority.py)，
+随后由 [Session 查询工具](../../../../src/loushang/harness/session/agent_product.py)
+在已绑定的会话上执行。该链仍需保留现有的查询权限、准确的产品错误以及 Native
+恢复验收。历史 69 行混有共享机制和产品配置，暂沿用原交付总账。
+
 ## 当前候选的总量与后续选择
 
 主线 `3f80ba762` 已合并 #987，Coding 归属 12,361 行。后续候选
