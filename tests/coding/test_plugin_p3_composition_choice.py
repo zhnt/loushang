@@ -18,7 +18,7 @@ from loushang.coding.composition.bootstrap import (
     create_agent_session,
     create_agent_session_runtime,
     create_services,
-    resolve_cli_composition_choice,
+    select_cli_composition_plan,
 )
 from loushang.coding.composition.capability_plugins import (
     CodingCapabilityPluginCompositionError,
@@ -71,7 +71,7 @@ from loushang.harness.transcript.types import ExtensionData
 def test_cli_composition_choice_precedence(
     explicit: str | None, capabilities: dict[str, str], expected: str
 ) -> None:
-    assert resolve_cli_composition_choice(explicit, capabilities) == expected
+    assert select_cli_composition_plan(explicit, capabilities) is resolve_coding_composition_set(expected)
 
 
 def test_cli_exposes_new_session_choice_separately_from_preview_only_choice() -> None:
@@ -95,7 +95,7 @@ def test_cli_exposes_new_session_choice_separately_from_preview_only_choice() ->
 
 def test_cli_composition_choice_rejects_unknown_set() -> None:
     with pytest.raises(ValueError, match="Unsupported Coding composition set"):
-        resolve_cli_composition_choice("user-profile", {})
+        select_cli_composition_plan("user-profile", {})
 
 
 def test_materialized_direct_session_pins_composition_before_header(tmp_path) -> None:
