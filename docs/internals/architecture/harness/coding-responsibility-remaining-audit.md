@@ -269,6 +269,18 @@ Coding 兼容根名表净减 10 行，保留所需序列化根名。当前候选
 结清拒绝和原生 Profile 桥接，共 55 项通过、2 项跳过。跳过项及已安装 Worker
 端到端验证沿原平台路线另核。此组没有新增迁移行数。
 
+生产与测试源码同一棵树的 [独立 GitHub Quality](https://github.com/zhnt/loushang/actions/runs/48954079440)
+已通过，包含 Windows 旧包审核与 Linux、macOS、Windows 的 Resume 端到端。
+在 `803aab76d` 上，本地 P2/P3 定向 32 项通过，覆盖新建、构造失败释放、
+Catalog 和注册代际回滚、按工作目录重新装配、Hosted 创建到恢复及关闭，以及
+恢复后的首次输入。P4 定向 17 项通过，覆盖公开 SDK 签名、进程间模块身份与
+序列化、模型设置和存量 Resume 格式的拒绝策略。本地整批 Coding 尚在运行。
+
+CLI、直接 SDK 和 Hosted 的普通会话已汇入同一个 Harness
+`construct_ordinary_agent_session`。CLI 经既有 `OrdinaryAgentProductRuntimeBinding`，
+SDK 经 `PackageStartupProfile.construct_direct`，Hosted 经原 AppHost Catalog 构造器。
+三条入口的工厂获取方式和入参仍不同。实际写入检查、工厂交接和释放由同一操作执行。
+
 复核 Plugin CLI 发现、当前预览、解释与 Desired 修复。现有 `run_standalone_plugin_management`
 已负责工作区校验、操作排他、错误映射和保护下发布，`discover_local_plugins`
 负责合并目录证据，`WorkspacePluginManagementCli.repair_desired` 复用原恢复 owner。
