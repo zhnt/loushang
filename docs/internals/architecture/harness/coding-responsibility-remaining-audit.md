@@ -235,6 +235,23 @@ Coding 安装命令。原作者 SDK/CLI 对照两版各通过 29 项，涵盖生
 Coding 继续提供命令名称与帮助文本。后一项 Coding 目录外净减 1 行，
 Harness 增 5 行。累计候选 12,354 行，距 10,000 行还差 2,354 行。
 
+合并新主线 #986 后，候选保留原 CLI 和 Hosted Resume 的 Python 3.14 修复。
+`329f36ee1` 消除了 Resource Loader 对 Capability Prompt Assembly 的反向依赖。
+Coding Profile 注入原 Prompt Assembler，Harness 的两个资源视图保留同一套延迟读取。
+AppHost 仓库审核消费清单补齐所用的具体方法。架构、资源和 Hosted 仓库回归共
+74 项通过，另有 Plugin 架构和启动绑定定向检查 57 项通过。
+
+`8971bb055` 修正了旧包导入读取设置路径的时机。现有 SettingsManager 在打开时
+求值 Coding 的工作区策略，使预览校验和已捕获的来源证据使用一致路径。
+Linux 上主线可复现的旧包采用用例及相关定向组共 8 项通过，GitHub Windows
+原生旧包审核批次通过。本地 GUI 全量出现失败，其中 i18n 切换及两个 Work Dock
+代表性用例在相同 GUI 源码的主线复现 5 秒超时。
+
+相对当前主线，本批 Coding 目录内 Python 减 102 行，Plugin 中 Coding 归属减
+5 行，Harness 增 57 行，AppHost 增 17 行，生产 Python 净减 33 行。
+Coding 兼容根名表净减 10 行，保留所需序列化根名。当前候选在既有目录外归属
+口径下共 12,361 行，距 10,000 行还差 2,361 行。
+
 复核 Plugin CLI 发现、当前预览、解释与 Desired 修复。现有 `run_standalone_plugin_management`
 已负责工作区校验、操作排他、错误映射和保护下发布，`discover_local_plugins`
 负责合并目录证据，`WorkspacePluginManagementCli.repair_desired` 复用原恢复 owner。
