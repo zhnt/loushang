@@ -232,6 +232,15 @@ Coding 归属为 13,064 行。
   同组六项前后均通过。Plugin RPC 则改从现有只读 SDK 绑定原 Harness workspace
   scope，迁移后 10 项通过，含跨入口 Desired State、替换拒绝和 Package 修复。
 
+开发提交 `70ae7733f` 将普通 Prompt、计划 Prompt、多代理、Workspace 和 LSP
+接到同一个 Coding CLI 装配入口。Prompt 执行仍由 HarnessWork 与 HarnessTUI 持有。
+多代理、Workspace 和 LSP 直接绑定原 Harness CLI 命令。删除四个私有转接模块，
+另复用原解析器的用法错误类型。迁移前 60 项，迁移后同组加既有边界断言共 64 项，均通过。
+Coding 和全仓生产 Python 各净减 63 行，共享组件和兼容适配新增均为 0 行。
+Coding 目录内为 11,946 行，归属合计 12,721 行，距 10,000 行差 2,721 行。
+相对交付候选 `21965a975`，Coding 减 951 行，Harness 增 352 行，
+AppHost 增 28 行，HarnessWork 增 8 行，Plugin 增 15 行，全仓生产 Python 减 548 行。
+
 同口径 import graph 的开发提交有 29 个节点、119 条边。启动恢复组仍有
 六个组件，组内 28 条边。CLI 和 UI 组有两组件、四条边。P1–P4 整体验收与
 剩余归属复核继续按原结果和 `≤10,000` 行执行。
