@@ -650,6 +650,7 @@ def configure_agent_cli_worker_query(
     *,
     plugin_id: str,
     delegated: bool,
+    selected_composition_id: str | None,
     composition_set: str,
     tool_name: str,
     invalid_selection: str,
@@ -665,7 +666,7 @@ def configure_agent_cli_worker_query(
         or args.no_session
         or getattr(args, "no_tools", False)
         or getattr(args, "no_builtin_tools", False)
-        or runtime_options.get("composition_set") != composition_set
+        or selected_composition_id != composition_set
         or (bool(args.tools) and tool_name not in args.tools)
     ):
         raise ValueError(invalid_selection)
