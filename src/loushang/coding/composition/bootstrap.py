@@ -168,9 +168,6 @@ from loushang.harness.session.bootstrap_construction import (
     SessionStartupCustody,
     bind_workspace_execution,
 )
-from loushang.harness.session.bootstrap_construction import (
-    prepare_services_catalog_preview as prepare_services_catalog_preview,
-)
 from loushang.harness.session.bootstrap_services import (
     OrdinaryAgentProductRuntimeBinding,
     bind_standard_agent_session_result,
@@ -193,9 +190,6 @@ from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
 )
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
-from loushang.harness.tools.workspace.selection import (
-    initial_tool_names as initial_tool_names,
-)
 from loushang.harness.transcript._coding_resume_attempt import CodingActivationAttemptV1
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
@@ -336,7 +330,7 @@ _create_resume_agent_session = partial(
     canonical_plan=_PACKAGE_STARTUP.canonical_plan,
     bind_factory=CodingFencedProductApplicationSelection.bind_resume_factory,
     settings_for=lambda services: services.settings_manager,
-    windows_candidate=lambda: sys.platform == "win32",
+    windows_candidate=CodingFencedProductApplicationSelection.local_windows_candidate,
     read_builder=lambda: _create_agent_session,
     cleanup_error=CodingResumeContinuationCleanupFailure,
     agent_factory=Agent,
@@ -382,7 +376,7 @@ def create_agent_session(
 _construct_public_session = partial(
     _PACKAGE_STARTUP.construct_direct,
     read_factory_acquirer=lambda: CodingFencedProductApplicationSelection.acquire_direct_factory_for_session,
-    windows_candidate=lambda: sys.platform == "win32",
+    windows_candidate=CodingFencedProductApplicationSelection.local_windows_candidate,
     read_builder=lambda: _create_agent_session,
 )
 
@@ -458,9 +452,7 @@ _RUNTIME_STARTUP = OrdinaryAgentProductRuntimeBinding[
     worker_selection_failure=lambda: CodingWorkerOrdinaryBootstrapError(
         "coding_worker_ordinary_runtime_selection_invalid"
     ),
-    make_product_selection=lambda include_worker: CodingFencedProductApplicationSelection(
-        worker_candidates=include_worker, windows_candidate=sys.platform == "win32",
-    ),
+    make_product_selection=CodingFencedProductApplicationSelection.for_local_application,
     create_services=lambda: create_services(),
     read_session_builder=lambda: _create_agent_session,
     require_invocation_profile=canonical_coding_agent_invocation_product_profile,

@@ -2,6 +2,118 @@
 
 ## 当前候选的总量与后续选择
 
+主线 `1dc813912` 已合并 #983。按 Git 树复核，Coding 源目录 11,842 行，
+目录外沿用 775 行的归属口径，合计 12,617 行，距目标 2,617 行。
+下一批 `1d3ed0ca6` 将压缩、转折前缀与分支摘要的模板配对和校验配置归入
+原 Harness Context。Coding 继续提供三个 Profile ID 和共用的 Coding 系统提示词，
+原 Transcript Runtime 执行模型调用及摘要投影。前后序列化对照的三个 Profile
+逐字段一致，四个现有摘要与 Session 测试文件各有 63 项通过。
+Coding 减 25 行，Harness 增 35 行，兼容适配增量为零，生产 Python 净增 10 行。
+原 Profile 构造体退出，复用同一份标准模板、段落和标签。前缀 Profile 继续只校验
+其三个标准段落。候选归属 12,592 行，P1–P4 整体验收仍在进行。
+
+后续 `1c8b30062` 的内置 Arch 与 LSP Plugin 使用原声明路径。两个工厂和两个
+释放回调直接绑定原 Harness Provider owner；Coding 保留各自配置、依赖声明和
+准入策略。Coding 再减 18 行，Harness、兼容适配零增量。这批归属合计 12,574 行，
+全仓生产 Python 较主线净减 8 行。现有 Capability Catalog 的生成检查及四个
+受影响源码文件的类型检查通过。
+原 Provider 配置、插件声明、运行时注册、失败后关闭重试及历史重开组合，
+迁移前后各 41 项通过。
+
+`0b90732ab` 将 `loushang-tui service` 直连 AppHost 的已安装服务命令启动器，
+删除经 Coding Mux 的私有转口，并将终端控制器的 Goal 取消直连 HarnessWork
+的原运行命令。入口对照确认 argv 和退出状态原样传递。Coding 和全仓生产 Python
+各再减少 5 行，未新增接收端或兼容代码。候选归属 12,569 行。
+
+`60f6a380b` 让根命令预检、屏幕冷启动和正式 CLI 解析从同一个 Harness
+参数绑定取得退役选项和插件管理选项。Coding 声明额外退役的长选项和旧短选项
+前缀，现有消费端仍用原入口。迁移前后相同 CLI 组各 27 项通过，三个源码文件
+类型检查通过。Coding 再减 16 行，Harness 增 20 行，兼容新增为零。
+候选归属 12,553 行，全仓生产 Python 较已合并主线净减 9 行。
+终端、Mux、冷加载和 G16 的同一组合在改动前后各 91 项通过，均有两项
+冷启动子进程触发原 60 秒时限。两个失败节点在当前 CLI 绑定下按原时限串行
+复测均通过，共 74.21 秒。保留整组超时记录。
+
+`65d55ea71` 将 CLI、Hosted 及 Package 的工作区设置打开直接绑定到现有
+`SettingsManager.for_workspace`。Coding 保留用户与项目默认路径，既有显式
+路径输入、锁和读写由原配置组件执行。定向类型检查通过，使用隔离目录核对
+无工作区、项目默认及显式覆盖三种输入。Coding 与全仓生产 Python 各减 8 行，
+候选归属 12,545 行。
+Hosted 模型恢复及 CLI 设置组合前后各 13 项通过、254 项未选。两次均在
+同一个模型恢复用例的 managed、deferred 两个参数上触发既有时限。
+
+`b4bd8812a` 退出原 Package Source 配置投影的两个私有导入拼写。所有生产
+调用已经通过 Harness Package Product 的投影绑定读取配置，原投影的设置锁、
+限制、文件名和预迁移记录均由原组件负责。旧 Windows 到期预览和 POSIX 私有数据
+快照仍有兼容对照或旧 pickle 类型名，需要保留目前的路由。Coding 减 1 行，
+候选归属 12,544 行。
+
+`037fc656d` 将普通 Runtime、直接创建 Session、Resume 和 Hosted 的本机
+Windows Package 路线判定统一交给既有 `FencedProductApplicationSelection`。
+Runtime 仍显式传入用户选定的 Worker opt-in，Hosted 沿用默认关闭。构造器和
+显式 Windows 候选接口保留原签名，存量状态、借用及释放继续由原选用组件持有。
+同一组生产入口用例改动前后各通过 6 项，模拟 Linux、macOS、Windows 的
+接线检查验证四条入口的路由结果。Ruff 和三个受影响源文件的 mypy 通过。
+Windows 原生 Hosted 结果仍待远端 CI。此项 Coding 物理代码减 5 行，Harness
+增 13 行，兼容适配零增量，全仓生产 Python 净增 8 行。当前候选归属
+12,539 行，较主线减 78 行，全仓生产 Python 较主线净减 10 行。
+
+在该项迁移前，Package 旧 Source 导入退出的同一组离线及预览 CLI 对照共
+6 项，两版均通过。
+
+`73ef2f262` 将查询、预览、解释、Desired 命令与 Package 修复的 RPC 路由
+装配交给现有 Harness Plugin management 绑定。它复用同一
+`RpcWorkspaceManagementScope` 固定 Session 工作区并校验读写 owner。
+Coding 提供见证类型、拒绝错误及既有 read/repair client，RPC actor、策略版本
+和 POSIX 修复开放范围沿用原设置。工作区被替换时拒绝、CLI/TUI/SDK/RPC 共读
+写同一 Desired 状态及中断后修复的同组 3 项在改动前后均通过。
+Coding 减 10 行，Harness 增 34 行，兼容适配零增量，生产 Python 净增 24 行。
+累计候选归属为 12,529 行，较主线减 88 行，生产 Python 净增 14 行。
+
+`cc605ed49` 将已安装 Package GC 的操作标识和 cutover 的延迟操作装配归入各自
+现有 Harness CLI 组件。Coding 提供已安装的 Package bootstrap 和显式 Windows
+候选准入。命令名、参数与 `python -m` 入口保留，GC 仍由原组件持有回收状态，
+cutover 的只读备份状态不触发启动。GC 不支持平台的拒绝、活跃会话排除及精确回收、
+cutover 原备份读取和不写入，在两版共 3 项均通过。两条命令的帮助文本相同。
+四个源码文件的 Ruff 与 mypy 通过，Windows 原生结果仍待远端。
+此项 Coding 减 16 行，Harness 增 19 行，兼容代码零增量，全仓净增 3 行。
+累计候选归属 12,513 行，较主线减 104 行，生产 Python 净增 17 行。
+
+`a549073d3` 让现有 HarnessWork 委托组件直接构造完整 Goal 子会话族，复用
+原 Session 与 MultiAgent 控制器。Coding 声明子会话工厂及工作区、工具和模型
+策略。原 Coding 构造函数和 HarnessWork 的二次初始化入口退出。
+改动前后同组各 68 项通过，覆盖委托类型与执行恢复探针、保留子会话、复用、冷读
+与关闭重试。两版唯一失败均为历史 API 快照，当前主线和候选的 API 与 wire
+输出逐字节相同。差异限于快照较旧的 Goal 构造和 attach 类型标注，以及之后加入
+的仓库审查证据入口。Ruff 与两文件 mypy 通过。
+Coding 减 14 行，HarnessWork 减 3 行，兼容适配零增量，全仓净减 17 行。
+累计候选归属 12,499 行，较主线减 118 行，生产 Python 全仓净变化为零。
+
+`84f43b0e7` 删除 8 个 Coding 源文件中的 11 个无仓内消费者的历史转导出。
+涉及启动、Hosted、CLI 和 Goal 装配，原 Harness 与 AppHost 定义继续被实际调用。
+公开 SDK 导出、CLI 版本与 RPC、Hosted 目录及托管进程参数组合在主线和候选各
+38 项通过，现有架构依赖图生成检查通过。Coding 与全仓生产 Python 各减 33 行。
+累计候选归属 12,466 行，较主线减 151 行，全仓生产 Python 净减 33 行。
+
+候选 `36c8b97b4` 的补充验收通过 21 项。P1 覆盖 Linux 上真实 Worker Wheel 安装
+到 Product、独立查询释放、Resume 记账重试与原结清事实。P2 覆盖启动见证交接及
+启动租约释放、命令注册失败回滚、资源 Refresh。P3 覆盖真实目录创建与忙碌后的
+Resume、关闭后的候选隔离，以及 Hosted Goal 清理失败后的原 owner 重试。
+Plugin CLI 的发现、预览和解释定向检查另有 21 项通过。这些记录只覆盖已执行的
+Linux 路径。四个波次的完整验收仍按原完成条件逐项核对。
+
+当前候选剩余 11,691 行 Coding 目录 Python。上一提交的 AST 快照以导入、函数签名和函数体分类，
+分别为 3,404、779 和 1,456 行。函数体含产品保证、提示词、委托和测试冻结的
+错误投影。即使这 1,456 行全部退出，归属仍有 11,088 行，所以后续交付还需逐条
+收敛多处重复装配与声明，并核对公开 SDK、旧数据与插件精确符号预算。
+| 组件 | 物理行 | 导入 | 函数签名 | 函数体 |
+| --- | ---: | ---: | ---: | ---: |
+| composition | 2,261 | 604 | 192 | 196 |
+| hosted | 1,416 | 472 | 73 | 146 |
+| adapters | 1,340 | 364 | 62 | 176 |
+| cli | 1,266 | 412 | 95 | 230 |
+| package | 593 | 193 | 10 | 34 |
+
 固定计量基线 `5d88cb405` 的 Coding 归属为 59,467 行。主线 `0a3c172c5`
 为 16,318 行。候选 `c4fc4db33` 的 Coding 目录内有 12,897 行，按既有口径另计
 目录外归属 775 行，合计 13,672 行。较固定基线减少 45,795 行，距 10,000 行

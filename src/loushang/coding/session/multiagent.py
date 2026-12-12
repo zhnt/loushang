@@ -30,9 +30,6 @@ from loushang.harness.session.subagent import (
     AgentSessionSubagentFactory,
     ChildSessionRuntime,
 )
-from loushang.harness.session.subagent import (
-    SubagentConstruction as SubagentConstruction,
-)
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 
 _DefaultModelProvider = Callable[[], Model | ModelSelection | None]

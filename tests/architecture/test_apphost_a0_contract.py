@@ -463,6 +463,7 @@ def test_a0_1_has_only_the_reviewed_g8_through_g17_consumers() -> None:
         Path("src/loushang/coding/cli/hosted.py"),
         Path("src/loushang/coding/cli/hosted_client.py"),
         Path("src/loushang/coding/cli/mux.py"),
+        Path("src/loushang/coding/ui/cli.py"),  # Explicit loushang-tui service entry.
         Path('src/loushang/coding/hosted/bootstrap.py'),
         Path('src/loushang/coding/hosted/foreground.py'),
         Path('src/loushang/coding/hosted/local.py'),

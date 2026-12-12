@@ -7,6 +7,7 @@ does not expose the future public Plugin author SDK.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import cast
 
@@ -23,10 +24,6 @@ from loushang.harness.capabilities.import_graph_provider import (
     ImportGraphProviderConfiguration,
     bind_import_graph_provider_bundle,
     dispose_import_graph_provider_bundle,
-)
-from loushang.harness.capabilities.provider_binding import (
-    CapabilityBundleValue,
-    CapabilityProviderContext,
 )
 from loushang.harness.capabilities.providers import CapabilityBundleProvider
 from loushang.harness.capabilities.workspace_contracts import (
@@ -167,25 +164,18 @@ def coding_arch_capability_provider() -> CapabilityBundleProvider:
     )
 
 
-def create_coding_arch_provider(
-    context: CapabilityProviderContext,
-) -> CapabilityBundleValue:
-    """Construct one lazy Arch Bundle from exact Product inputs."""
+create_coding_arch_provider = partial(
+    bind_import_graph_provider_bundle,
+    product_id=CODING_PRODUCT_ID,
+    product_label="Coding",
+    label="Coding Arch",
+    workspace_requirement=CODING_ARCH_WORKSPACE_REQUIREMENT,
+    read_config=CodingArchPluginConfigV1.from_mapping,
+)
 
-    return bind_import_graph_provider_bundle(
-        context,
-        product_id=CODING_PRODUCT_ID,
-        product_label="Coding",
-        label="Coding Arch",
-        workspace_requirement=CODING_ARCH_WORKSPACE_REQUIREMENT,
-        read_config=CodingArchPluginConfigV1.from_mapping,
-    )
-
-
-def dispose_coding_arch_provider(value: CapabilityBundleValue) -> None:
-    """Dispose only the owner shared by the exact Arch Bundle facets."""
-
-    dispose_import_graph_provider_bundle(value, product_id=CODING_PRODUCT_ID, label="Coding Arch")
+dispose_coding_arch_provider = partial(
+    dispose_import_graph_provider_bundle, product_id=CODING_PRODUCT_ID, label="Coding Arch",
+)
 
 
 __all__ = [

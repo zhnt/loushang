@@ -7,6 +7,7 @@ import inspect
 import json
 import os
 import stat
+import sys
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, field, replace
@@ -1978,6 +1979,18 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT, _N
         self._lock = RLock()
         self._selection_in_progress = False
         self._fenced = False
+
+    @staticmethod
+    def local_windows_candidate() -> bool:
+        return sys.platform == "win32"
+
+    @classmethod
+    def for_local_application(cls, worker_candidates: bool = False) -> Self:
+        """Select the host Package route while retaining explicit Worker admission."""
+        return cls(
+            windows_candidate=cls.local_windows_candidate(),
+            worker_candidates=worker_candidates,
+        )
 
     @classmethod
     def require_resume_selection(

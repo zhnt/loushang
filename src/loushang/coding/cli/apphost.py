@@ -7,9 +7,6 @@ from pathlib import Path
 from typing import TextIO
 
 from loushang.harness.cli.apphost import (
-    AppHostCanaryCliOperation as AppHostCanaryCliOperation,
-)
-from loushang.harness.cli.apphost import (
     AppHostCanaryCliResult as AppHostCanaryCliResult,
 )
 from loushang.harness.cli.apphost import (

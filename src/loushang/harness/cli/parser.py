@@ -200,7 +200,10 @@ def removed_root_option(
         option = value.split("=", 1)[0]
         if option in removed:
             return option
-        if value.startswith(attached_short) and not value.startswith("--") and value != attached_short:
+        if (
+            attached_short and value.startswith(attached_short)
+            and not value.startswith("--") and value != attached_short
+        ):
             return attached_short
     return None
 

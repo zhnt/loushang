@@ -12,9 +12,6 @@ from loushang.apphost.managed.bootstrap import (
 from loushang.apphost.managed.bootstrap import (
     ManagedChildBootstrapV1 as ManagedChildBootstrapV1,
 )
-from loushang.apphost.managed.bootstrap import (
-    run_managed_child_entry as run_managed_child_entry,
-)
 from loushang.apphost.managed.invocation import (
     InstalledManagedLaunchProfile,
     bind_managed_child_launch_request,

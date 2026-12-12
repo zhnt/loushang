@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import cast
 
@@ -26,8 +27,6 @@ from loushang.harness.capabilities.language_server_provider import (
     dispose_language_server_provider_bundle,
 )
 from loushang.harness.capabilities.provider_binding import (
-    CapabilityBundleValue,
-    CapabilityProviderContext,
     require_provider_facet_members,
 )
 from loushang.harness.capabilities.providers import CapabilityBundleProvider
@@ -158,24 +157,17 @@ def coding_lsp_capability_provider() -> CapabilityBundleProvider:
     )
 
 
-def create_coding_lsp_provider(
-    context: CapabilityProviderContext,
-) -> CapabilityBundleValue:
-    """Construct one lazy complete Bundle from declared dependency facets."""
+create_coding_lsp_provider = partial(
+    bind_language_server_provider_bundle,
+    product_id=CODING_PRODUCT_ID,
+    product_label="Coding",
+    workspace_requirement=CODING_LSP_WORKSPACE_REQUIREMENT,
+    read_config=CodingLspPluginConfigV1.from_mapping,
+)
 
-    return bind_language_server_provider_bundle(
-        context,
-        product_id=CODING_PRODUCT_ID,
-        product_label="Coding",
-        workspace_requirement=CODING_LSP_WORKSPACE_REQUIREMENT,
-        read_config=CodingLspPluginConfigV1.from_mapping,
-    )
-
-
-async def dispose_coding_lsp_provider(value: CapabilityBundleValue) -> None:
-    """Dispose only the runtime returned by this complete-Bundle factory."""
-
-    await dispose_language_server_provider_bundle(value, product_id=CODING_PRODUCT_ID, product_label="Coding")
+dispose_coding_lsp_provider = partial(
+    dispose_language_server_provider_bundle, product_id=CODING_PRODUCT_ID, product_label="Coding",
+)
 
 
 __all__ = [
