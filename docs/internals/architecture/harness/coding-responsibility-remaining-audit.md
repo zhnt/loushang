@@ -179,7 +179,8 @@ Worker 进程及平台验证另计。
 P4 公共 SDK 签名、导出和 CLI 冷入口组合通过 6 项。历史函数身份探针在
 并行检查时触发原 60 秒子进程时限。主线 `8cbe0549d` 与候选同配置依次
 复测均在该时限触发 `TimeoutExpired`，测试总耗时分别为 62.51 和 62.33 秒。
-此对照确认主线也能复现，历史入口身份验收仍待通过。
+此对照确认主线也能复现。随后在候选 `519a6d536` 按原 60 秒限额复跑，
+历史入口身份与委托、Worker 装配延迟导入三个探针全部通过。
 
 当前候选的 P2/P3 组合回归 34 项通过，覆盖 Base owner 注册提交失败后的
 Catalog 与 generation 回滚、Resume 交付、G12 前台真实路径及 Hosted owner
@@ -208,6 +209,11 @@ Coding 减 5 行，Harness 增 7 行，兼容代码零增量，全仓生产 Pyth
 直接取自注册 owner 的同一份身份。两份重复清单退出，原工具名和顺序沿用。
 Coding 和全仓生产 Python 各减 8 行，Harness 和兼容代码零增量。
 当前候选归属 12,359 行，距目标还差 2,359 行。
+
+`442fa6901` 让即时 LSP 和延迟激活共用原 Session Capability 发布组件的
+语义端口构造、Plugin 身份、精确要求和 Tool owner。两路仍由原 Harness
+Graph 管理发布、失败回滚及退役。Coding 再减 2 行，Harness 与兼容代码
+零增量，候选归属 12,357 行。
 
 复核 Plugin CLI 发现、当前预览、解释与 Desired 修复。现有 `run_standalone_plugin_management`
 已负责工作区校验、操作排他、错误映射和保护下发布，`discover_local_plugins`
