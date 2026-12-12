@@ -2530,28 +2530,34 @@ def test_new_session_keeps_startup_reasoning_unless_reset(
 def test_new_session_keeps_restored_reasoning_level(
     tmp_path: Path, adaptive_reasoning_model: Model,
 ) -> None:
-    from loushang.coding.composition.bootstrap import (
-        create_agent_session,
-        create_agent_session_runtime,
-    )
-    from loushang.coding.session.manager import SessionManager
+    from loushang.agent import synthetic_model_transport
+    from loushang.coding.composition.bootstrap import create_agent_session_runtime
+
+    @synthetic_model_transport
+    async def stream_fn(model, context, options=None):
+        return _stream_with_final_message(_assistant_message("bootstrapped"))
 
     async def scenario() -> None:
-        runtime = create_agent_session_runtime(
-            session_dir=tmp_path, model=adaptive_reasoning_model,
+        workspace = tmp_path / "workspace"
+        workspace.mkdir()
+        session_dir = workspace / "sessions"
+        original_runtime = create_agent_session_runtime(
+            session_dir=session_dir, model=adaptive_reasoning_model, stream_fn=stream_fn,
         )
-        manager = await SessionManager.new_with_composition(
-            session_dir=tmp_path, cwd=str(tmp_path), defer_materialization=False,
-        )
-        original = create_agent_session(session_manager=manager, model=adaptive_reasoning_model)
+        original = await original_runtime.create_session(cwd=str(workspace))
         await original.set_thinking_level("high")
-        path = manager.get_session_file()
+        await original.prompt("hi")
+        path = original.session_manager.get_session_file()
         assert path is not None and path.is_file()
-        await original.dispose()
+        await original_runtime.dispose()
+
+        runtime = create_agent_session_runtime(
+            session_dir=session_dir, model=adaptive_reasoning_model,
+        )
         restored = await runtime.switch_session(path)
         assert restored is not original
         assert restored.thinking_level == "high"
-        new = await runtime.new_session(cwd=str(tmp_path))
+        new = await runtime.new_session(cwd=str(workspace))
         reasoning = new.agent.get_effective_call_options().reasoning
         assert reasoning is not None and reasoning.effort == "high"
         await runtime.dispose()
@@ -2625,10 +2631,12 @@ def test_new_session_keeps_current_session_when_reasoning_write_fails(
         raise OSError("reasoning write failed")
 
     async def scenario() -> None:
+        workspace = tmp_path / "workspace"
+        workspace.mkdir()
         runtime = create_agent_session_runtime(
-            session_dir=tmp_path, model=adaptive_reasoning_model,
+            session_dir=workspace / "sessions", model=adaptive_reasoning_model,
         )
-        previous = await runtime.create_session(cwd=str(tmp_path))
+        previous = await runtime.create_session(cwd=str(workspace))
         await previous.set_thinking_level("high")
         rebinds: list[object] = []
         runtime.set_rebind_session(rebinds.append)
@@ -2638,12 +2646,12 @@ def test_new_session_keeps_current_session_when_reasoning_write_fails(
                 type(previous.session_manager), "append_thinking_level_change", reject_write,
             )
             with pytest.raises(OSError, match="reasoning write failed"):
-                await runtime.new_session(cwd=str(tmp_path))
+                await runtime.new_session(cwd=str(workspace))
 
         assert runtime.get_current_session() is previous
         assert previous.session_manager.build_session_context().thinking_level == "high"
         assert rebinds == []
-        new = await runtime.new_session(cwd=str(tmp_path))
+        new = await runtime.new_session(cwd=str(workspace))
         assert new.thinking_level == "high"
         assert rebinds == [new]
         await runtime.dispose()
