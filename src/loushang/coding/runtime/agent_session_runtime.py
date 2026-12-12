@@ -85,7 +85,7 @@ class AgentSessionRuntime(
     _embedded_resume_label = "Coding Embedded Resume"
     _embedded_resume_subject_domain = b"loushang.coding.embedded-resume-subject/v1\0"
     _resume_history_type = CodingResumeHistoryPreview
-    _resume_planning_configuration = ResumePlanningConfiguration
+    _resume_planning_configuration = staticmethod(ResumePlanningConfiguration)
 
     @property
     def _resume_planning_composition_type(self) -> type[CodingCompositionSetPlan]:

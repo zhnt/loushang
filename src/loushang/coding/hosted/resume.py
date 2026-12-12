@@ -48,7 +48,7 @@ class CodingDeferredHostedSessionV1(
     _closed_message = "coding_hosted_session_closed"
     _invalid_activation = CodingHostedCatalogError
     _planning_slot = staticmethod(ResumePlanningSlot)
-    _planning_configuration = ResumePlanningConfiguration
+    _planning_configuration = staticmethod(ResumePlanningConfiguration)
     _read_composition = staticmethod(partial(resolve_coding_composition_set, "coding-standard"))
     _planning_subject_namespace = "coding.hosted.resume-plan/v1"
     _recovery_error = CodingResumeRecoveryRequired
