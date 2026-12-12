@@ -26,6 +26,15 @@ Hosted 与崩溃恢复的 7 项在本地按 `--skip-host-runtime` 跳过。
 本项 Coding 与全仓生产 Python 各减 14 行，Harness 与兼容适配零增量。
 累计候选 Coding 归属 12,442 行，较主线减 24 行。全仓生产 Python 净减 14 行。
 
+以 `0d16aaf67` 为上一候选，架构边界、Arch/LSP Provider 和 Worker 组合回归
+206 项通过，已启动该候选的本地 `check_changed.py --base origin/main`。
+
+后续候选 `1d4b2f1c0` 将 Capability 配置类型和 Tool owner 的投影归到
+现有 Harness Session 组合器。受管 Plugin 与 Store 选用继续使用原顺序和原
+配置清单。Coding 只向组合器提供原 Arch/LSP 两条声明，退出配置映射和 Tool
+owner 入参组装。Coding 再减 6 行、Harness 增 19 行、兼容增量为零，生产
+Python 净增 13 行。累计候选 Coding 归属 12,436 行。
+
 对当前候选重新运行 `scripts/arch/analyze_import_graph.py`，使用子系统粒度，
 纳入延迟和类型导入。各方向的同一邻居只计一次。Package 的五个 Coding 出边
 是 `_plugins`、composition、control、resources、session。它们传递内置
