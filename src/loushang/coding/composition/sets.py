@@ -12,10 +12,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal, get_args
 
-from loushang.coding.composition.capabilities import (
-    CODING_ARCH_CAPABILITY,
-    CODING_LSP_CAPABILITY,
-)
+from loushang.coding import _CODING_ARCH_CAPABILITY as CODING_ARCH_CAPABILITY
+from loushang.coding import _CODING_LSP_CAPABILITY as CODING_LSP_CAPABILITY
 from loushang.harness.config.agent import CapabilityMountMode
 from loushang.harness.session.composition_evidence import (
     CompositionPluginKind,
