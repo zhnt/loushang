@@ -31,7 +31,10 @@ Hosted 与崩溃恢复的 7 项在本地按 `--skip-host-runtime` 跳过。
 该候选的本地 Coding 整批结束于 4,383 项通过、14 项失败、24 项跳过。
 从失败中选择五项，涵盖 lmux 连接、服务启动与跟踪、受管执行及示例 CLI 帮助。
 这五项在固定主线 `8cbe0549d` 与原候选 `0d16aaf67` 的定向复跑均通过。
-整批出现的其余失败仍待核实。
+其余九项同组对照两版各通过六项、失败三项。两版都在
+`test_automatic_selection_does_not_replace_frozen_observation[instance-args0]`
+的初始创建阶段报 `busy`，另外两项失败随运行变化。原整批仍未通过，
+不能据此确认每个失败节点均已排除迁移回归。
 
 后续候选 `1d4b2f1c0` 将 Capability 配置类型和 Tool owner 的投影归到
 现有 Harness Session 组合器。受管 Plugin 与 Store 选用继续使用原顺序和原
@@ -225,6 +228,12 @@ Coding 安装命令。原作者 SDK/CLI 对照两版各通过 29 项，涵盖生
 验证和禁止覆盖。四个变更文件的 Ruff 与 mypy 通过。Coding 目录内行数不变，
 目录外归属净减 2 行，Harness 增 4 行，兼容零增量，生产 Python 净增 2 行。
 沿用上一候选 775 行的目录外计量基数增量核算，候选合计 12,355 行。
+
+`8dbed1a12` 让 Wheel 构建只计算一次文档 locator，Harness 增 3 行。
+`8c5e51363` 将公开 CLI 的数据 Wheel 验证命令注册和分派接入原
+`DataWheelAuthorCli`，由同一组件负责脚手架、构建、验证和报告。
+Coding 继续提供命令名称与帮助文本。后一项 Coding 目录外净减 1 行，
+Harness 增 5 行。累计候选 12,354 行，距 10,000 行还差 2,354 行。
 
 复核 Plugin CLI 发现、当前预览、解释与 Desired 修复。现有 `run_standalone_plugin_management`
 已负责工作区校验、操作排他、错误映射和保护下发布，`discover_local_plugins`
