@@ -8,10 +8,10 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from functools import partial
-from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import TYPE_CHECKING, TextIO, TypeVar
 
+from loushang.foundation.observability.identity import installed_package_version
 from loushang.foundation.runtime_scope import (
     RuntimeScope,
     resolve_runtime_scope,
@@ -126,10 +126,7 @@ def distribution_version(
 ) -> str:
     """Resolve an installed distribution version with a source-tree fallback."""
 
-    try:
-        return version(distribution)
-    except PackageNotFoundError:
-        return fallback
+    return installed_package_version(distribution, fallback=fallback)
 
 
 @dataclass(frozen=True)

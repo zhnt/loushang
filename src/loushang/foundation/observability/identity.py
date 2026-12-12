@@ -10,7 +10,6 @@ import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, distribution
-from importlib.metadata import version as package_version
 from pathlib import Path
 
 
@@ -201,6 +200,8 @@ def package_root_from_module_file(module_file: str) -> str | None:
 
 
 def installed_package_version(package_name: str, *, fallback: str = "0.1.0") -> str:
+    from importlib.metadata import version as package_version
+
     try:
         return package_version(package_name)
     except PackageNotFoundError:

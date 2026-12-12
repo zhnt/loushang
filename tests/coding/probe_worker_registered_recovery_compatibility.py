@@ -34,9 +34,6 @@ from loushang.coding.package import product_worker_crash_c5_settlement as crash
 from loushang.coding.package import (
     product_worker_registered_c5_settlement as registered_c5,
 )
-from loushang.coding.package.product_worker_receipt import (
-    CodingWorkerReceiptRecordV1,
-)
 from loushang.harness.journal import _rooted_io
 from loushang.harness.package_product import _linux_worker_history as history
 from loushang.harness.package_product import _linux_worker_recovery as cleanup
@@ -75,7 +72,10 @@ from loushang.harness.worker.history._activation_store import (
     CodingProductWorkerActivationStateJournal,
 )
 from loushang.harness.worker.history._opt_in import opt_in_line
-from loushang.harness.worker.history._receipts import receipt_line
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptRecordV1,
+    receipt_line,
+)
 from loushang.harness.worker.payload._repair import RepairJournal
 from loushang.harness.worker.product_activation import _AttemptKey, _initial_state
 from tests.coding._worker_registered_identity import (

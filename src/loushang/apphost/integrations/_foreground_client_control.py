@@ -14,7 +14,7 @@ import stat
 import sys
 import time
 from argparse import ArgumentParser, Namespace
-from collections.abc import Awaitable, Callable, Coroutine
+from collections.abc import Awaitable, Callable, Sequence
 from contextlib import redirect_stdout, suppress
 from functools import partial
 from pathlib import Path
@@ -44,11 +44,15 @@ if TYPE_CHECKING:
 
 from ._foreground_launch import (
     _ScopedForegroundLaunch,
+    add_local_mux_arguments,
+    add_local_mux_service_arguments,
     build_foreground_execution_child_request,
+    local_mux_notification_socket,
     require_foreground_startup_remaining,
     require_local_mux_arguments,
     resolve_foreground_launch_arguments,
 )
+from ._foreground_process import run_local_mux_process
 
 
 class _LaunchLocation(Protocol):
@@ -240,19 +244,31 @@ class _LocalMuxClientCommand(Generic[ShellT]):
             self.cleanup_pending = False
 
 
+def build_local_mux_parser(
+    *, program: str, description: str, default_application_id: str,
+) -> ArgumentParser:
+    parser = ArgumentParser(prog=program, description=description)
+    commands, serve = add_local_mux_arguments(
+        parser, default_application_id=default_application_id,
+    )
+    add_local_mux_service_arguments(commands, serve)
+    return parser
+
+
 def run_local_mux_entry(
-    parser: ArgumentParser, args: Namespace, *,
+    argv: Sequence[str] | None = None, *,
+    build_parser: Callable[[], ArgumentParser],
     product_id: str,
     run_service: Callable[[ArgumentParser, Namespace], int],
-    notification_socket: Callable[[ArgumentParser, Namespace], str | None],
     prepare_foreground: Callable[
         [Callable[[], tuple[Path, Path, str, Path, Path]], Path, str, bool],
         tuple[Callable[[], dict[str, object]], Callable[[], _LocalApplicationStartup]],
     ],
     load_presentation: Callable[[], _LocalMuxPresentation[ShellT]],
-    run_process: Callable[[Callable[[], Coroutine[object, object, None]], Callable[[], bool]], int],
 ) -> int:
     """Route one local command to its existing foreground or client owner."""
+    parser = build_parser()
+    args = parser.parse_args(argv)
     if args.action == "service":
         return run_service(parser, args)
     output = sys.stdout
@@ -264,7 +280,7 @@ def run_local_mux_entry(
                 run_systemd_foreground_application,
             )
 
-            notify = notification_socket(parser, args)
+            notify = local_mux_notification_socket(parser, args)
             describe, create_command = prepare_foreground(
                 partial(resolve_foreground_launch_arguments, args),
                 root, args.endpoint, args.session_discovery,
@@ -280,7 +296,7 @@ def run_local_mux_entry(
             def ready() -> None:
                 emit_local_mux_value({"status": "ready", **describe()}, output)
 
-            return run_process(
+            return run_local_mux_process(
                 partial(run_systemd_foreground_application, command, notify, ready),
                 lambda: command.cleanup_pending,
             )
@@ -293,7 +309,7 @@ def run_local_mux_entry(
     except Exception:
         print("local_configuration_unavailable", file=sys.stderr)
         return 1
-    return run_process(partial(client.run, load_presentation), lambda: client.cleanup_pending)
+    return run_local_mux_process(partial(client.run, load_presentation), lambda: client.cleanup_pending)
 
 
 _ShellArg = TypeVar("_ShellArg", bound=_Shell, contravariant=True)

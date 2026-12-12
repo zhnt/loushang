@@ -271,6 +271,34 @@ def format_debug_export_command(
     return " ".join(shlex.quote(part) for part in parts)
 
 
+
+def bind_session_debug_reporting(
+    *,
+    program: str,
+    relative_output: Path,
+    read_identity: Callable[[str | None], Mapping[str, object]],
+):
+    """Use one export profile for the status report and standalone command text."""
+    def debug_export_command(*, cwd: str, debug_path: Path) -> str:
+        return format_debug_export_command(
+            cwd=cwd, debug_path=debug_path, program=program, relative_output=relative_output,
+        )
+
+    def debug_status_text(
+        debug_path: Path,
+        *,
+        scopes: tuple[str, ...] = ("all",),
+        cwd: str | None = None,
+        runtime_identity: Mapping[str, object] | None = None,
+    ) -> str:
+        return format_session_debug_status(
+            debug_path, scopes=scopes, cwd=cwd,
+            read_runtime_identity=lambda: read_identity(cwd) if runtime_identity is None else runtime_identity,
+            export_command=lambda root, path: debug_export_command(cwd=root, debug_path=path),
+        )
+
+    return debug_status_text, debug_export_command
+
 def recent_debug_problem_lines(debug_path: Path, *, limit: int = 8) -> list[str]:
     problem_lines = recent_problem_store_lines(get_problem_store(), limit=limit)
     if problem_lines:

@@ -21,6 +21,7 @@ from base64 import urlsafe_b64encode
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from dataclasses import replace
+from functools import partial
 from hashlib import sha256, shake_256
 from pathlib import Path
 from struct import pack_into
@@ -61,7 +62,6 @@ from loushang.coding.package.product_worker_registered_c5_settlement import (
     settle_coding_product_worker_registered_c5,
 )
 
-import loushang.coding.package.product_worker_receipt as receipt_journal_module
 import loushang.harness.package_product._linux_worker_history as history_proof_module
 import loushang.harness.package_product._linux_worker_native_release as native_release_custody_module
 import loushang.harness.package_product._linux_worker_recovery as gated_recovery_core
@@ -86,7 +86,6 @@ from loushang.coding.composition.base_product import (
     extend_coding_base_product_data_resources,
 )
 from loushang.coding.composition.bootstrap import (
-    _make_worker_tool,
     create_agent_session,
     create_agent_session_runtime,
     create_services,
@@ -107,25 +106,19 @@ from loushang.coding.package.product_worker_query_consumer import (
     CODING_WORKER_QUERY_FACET_ID,
     CODING_WORKER_QUERY_OWNER_POLICY_REVISION,
     CODING_WORKER_QUERY_REQUIREMENT,
-    bind_coding_worker_query_consumer,
+    CodingWorkerQueryCapabilityConsumer,
     bind_coding_worker_query_facet_owner,
     coding_worker_query_owner_authority,
-)
-from loushang.coding.package.product_worker_receipt import (
-    _PAYLOAD_CUSTODY,
-    CodingProductWorkerStartGate,
-    CodingWorkerProductReceiptOwner,
-    CodingWorkerReceiptError,
-)
-from loushang.coding.package.product_worker_receipt import (
-    _WORKER_TRANSCRIPT_DISCOVERY as CodingWorkerTranscriptDiscoveryReader,
 )
 from loushang.coding.package.product_worker_session_composition import (
     _CODING_BASE_POLICY,
     _CODING_QUERY_AUTHORITY,
     _ORDINARY_WORKER,
+    _WORKER_RECEIPTS,
     _WORKER_SESSION_INPUT_PREPARATION,
     CodingProductWorkerOrdinarySessionBinding,
+    CodingProductWorkerStartGate,
+    CodingWorkerProductReceiptOwner,
     CodingWorkerSessionCompositionError,
     compose_coding_product_worker_with_ordinary_session,
     prepare_coding_product_worker_session_inputs,
@@ -229,6 +222,7 @@ from loushang.harness.package_product._posix_worker_journals import (
     review_coding_product_worker_unmarked_payload_debt,
 )
 from loushang.harness.package_product._worker_history_access import (
+    _CodingReceiptHistory,
     open_coding_product_worker_activation_state_store,
 )
 from loushang.harness.package_product._worker_payload_records import (
@@ -315,6 +309,7 @@ from loushang.harness.session._worker_provider import (
     CodingWorkerPendingHostError,
     CodingWorkerProviderHostError,
 )
+from loushang.harness.session.agent_product import capture_worker_symbol_consumer
 from loushang.harness.session.bootstrap_construction import (
     CatalogPreparedSessionPlugins,
 )
@@ -361,6 +356,10 @@ from loushang.harness.worker.gated_start import (
     worker_native_group_status_after_restart,
 )
 from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptError,
+    CodingWorkerReceiptRecordV1,
+)
 from loushang.harness.worker.hosting_adapter import (
     HostingManagedWorkerSessionAdapter,
     _map_worker_request,
@@ -399,6 +398,13 @@ from tests.coding.test_package_product_worker_activation_segments import (
 from tests.coding.worker_crash_support import WORKER_PLUGIN_ID as _PLUGIN
 from tests.harness.worker.test_product_activation import _CleanupEvidenceOwner
 from tests.hosting.test_posix_launch_preparation import _native_host
+
+_capture_worker_query = partial(
+    capture_worker_symbol_consumer, consumer_type=CodingWorkerQueryCapabilityConsumer,
+)
+
+_PAYLOAD_CUSTODY = _WORKER_RECEIPTS.posix_payload
+CodingWorkerTranscriptDiscoveryReader = _WORKER_RECEIPTS.discovery
 
 _VERSION = "1"
 _CONTRIBUTION = "query-provider"
@@ -3232,7 +3238,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                 else:
                                     if native_mode == "installed-protocol":
                                         product_consumer = (
-                                            bind_coding_worker_query_consumer(
+                                            _capture_worker_query(
                                                 product_session
                                             )
                                         )
@@ -3549,7 +3555,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                 and item.phase == "published"
                                 for item in prepared_activation
                             ), prepared_activation
-                            assert await bind_coding_worker_query_consumer(
+                            assert await _capture_worker_query(
                                 session
                             ).query(symbol="review") == "Review symbol"
                         finally:
@@ -3776,14 +3782,14 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                             ordinary_worker_now[0] = 180_151
                             await session.prepare_model_call_runtime()
                             assert (
-                                await bind_coding_worker_query_consumer(session).query(
+                                await _capture_worker_query(session).query(
                                     symbol="review"
                                 )
                                 == "Review symbol"
                             )
                             ordinary_worker_now[0] = 360_152
                             assert (
-                                await bind_coding_worker_query_consumer(session).query(
+                                await _capture_worker_query(session).query(
                                     symbol="review"
                                 )
                                 == "Review symbol"
@@ -3794,7 +3800,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                 with pytest.raises(
                                     CapabilityWorkerFacetProxyError
                                 ) as changed_after_renewal:
-                                    await bind_coding_worker_query_consumer(
+                                    await _capture_worker_query(
                                         session
                                     ).query(symbol="review")
                                 assert changed_after_renewal.value.code == (
@@ -3876,8 +3882,8 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         ):
                             from loushang.coding.cli import application
                             from loushang.coding.cli.args import parse_args
-                            from loushang.coding.composition.provenance import (
-                                startup_composition_record,
+                            from loushang.harness.session.composition_evidence import (
+                                CODING_COMPOSITION_STARTUP_EVIDENCE,
                             )
                             from loushang.harness.tools.workspace.registry import (
                                 WorkspaceToolRegistry,
@@ -3922,8 +3928,9 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                     )
                                     await cli_session.prompt("Query the review symbol")
                                     assert worker_turn_calls == 2
-                                    startup = startup_composition_record(
-                                        cli_session.session_manager.get_entries()
+                                    startup = CODING_COMPOSITION_STARTUP_EVIDENCE.read_current_receipt(
+                                        cli_session.session_manager.get_entries(),
+                                        resolve=resolve_coding_composition_set,
                                     )
                                     assert startup is not None
                                     assert startup["workerSelection"]["pluginId"] == _PLUGIN
@@ -3986,7 +3993,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                 )
                                 with pytest.raises(ValueError, match="reserved for the Product owner"):
                                     direct_session.register_runtime_tools(
-                                        [_make_worker_tool(_PLUGIN).definition()]
+                                        [_ORDINARY_WORKER.make_query_tool(_PLUGIN).definition()]
                                     )
                                 await direct_session.prepare_model_call_runtime()
                                 assert await direct_session.query_worker_symbol(
@@ -6204,7 +6211,7 @@ def test_explicit_worker_public_coding_session_reaches_installed_product(
             issue_sequence=len(retained_receipts) + 1,
             issue_nonce="unmatched-opt-in-history",
         )
-        orphan_record = receipt_journal_module.CodingWorkerReceiptRecordV1.create(
+        orphan_record = CodingWorkerReceiptRecordV1.create(
             journal_revision=orphan_receipt.issue_sequence,
             scope_id=product.policy.project_scope_id,
             opt_in_decision_digest="f" * 64,
@@ -6212,7 +6219,7 @@ def test_explicit_worker_public_coding_session_reaches_installed_product(
         )
         with monkeypatch.context() as orphaned_receipt_history:
             orphaned_receipt_history.setattr(
-                receipt_journal_module._CodingReceiptHistory,
+                _CodingReceiptHistory,
                 "read_records",
                 lambda _journal, **_kwargs: (*retained_receipts, orphan_record),
             )
@@ -8508,7 +8515,7 @@ def test_explicit_worker_wheel_reaches_real_product_transaction(
                 receipt = receipt_owner.issue()
                 if shape == "valid":
                     monkeypatch.setattr(
-                        receipt_journal_module._CodingReceiptHistory,
+                        _CodingReceiptHistory,
                         "_max_history_records",
                         lambda self: 1,
                     )
@@ -9279,6 +9286,7 @@ def test_worker_gc_revision_join_keeps_all_same_artifact_pins() -> None:
 @pytest.mark.skipif(
     not sys.platform.startswith("linux"), reason="Linux Product Worker GC history"
 )
+
 def test_worker_package_gc_refuses_compacted_c5_attempt_without_gate(
     tmp_path: Path,
 ) -> None:

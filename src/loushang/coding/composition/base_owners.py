@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import ClassVar, Protocol
+from typing import ClassVar
 
 from loushang.coding.resources.tool_pack import (
     _WINDOWS_BUILTIN_TOOL_PACK_ID,
@@ -13,7 +13,6 @@ from loushang.coding.resources.tool_pack import (
 from loushang.harness.session.commands.catalog import STANDARD_SESSION_COMMANDS
 from loushang.harness.session.tool_owner_binding import (
     DeferredToolRegistrationSlot,
-    SessionToolRegistrationPort,
     _StandardCommandPackOwner,
     _WorkspaceToolPackOwner,
 )
@@ -32,10 +31,6 @@ _TOOL_PACK_IDENTITIES = workspace_tool_pack_identities(
     CODING_BUILTIN_TOOL_PACK, windows_pack_id=_WINDOWS_BUILTIN_TOOL_PACK_ID,
 )
 _COMMAND_NAMES = tuple(sorted(command.name for command in STANDARD_SESSION_COMMANDS))
-
-
-class CodingBaseToolRegistrationPort(SessionToolRegistrationPort, Protocol):
-    """Product-compatible name for the shared narrow registration port."""
 
 
 @dataclass(slots=True)
@@ -82,6 +77,5 @@ __all__ = [
     "CodingBaseCommandOwner",
     "CodingBaseOwnerError",
     "CodingBaseToolOwner",
-    "CodingBaseToolRegistrationPort",
     "CodingBaseToolRegistrationSlot",
 ]

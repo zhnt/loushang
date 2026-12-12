@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from collections.abc import Callable, Sequence
-from typing import TextIO
+from typing import Protocol, TextIO
 
 from .contracts import (
     _HEX32,
@@ -133,22 +134,27 @@ def parse_managed_mux_arguments(
     return args
 
 
+class _ManagedMuxEntryCommand(Protocol):
+    def __call__(
+        self, args: argparse.Namespace, *, stdin: TextIO, stdout: TextIO, stderr: TextIO,
+    ) -> int: ...
+
+
 def run_managed_mux_entry(
     argv: Sequence[str] | None,
     *,
     program: str,
     description: str,
-    stdin: TextIO,
-    stdout: TextIO,
-    execute: Callable[[argparse.Namespace], int],
+    load_command: Callable[[], _ManagedMuxEntryCommand],
     product_id: str,
     application_id: str,
 ) -> int:
     """Admit the CLI request before resolving its managed runtime or credential."""
     parser = build_managed_mux_parser(program=program, description=description)
+    stdin, stdout = sys.stdin, sys.stdout
     args = parse_managed_mux_arguments(parser, argv, stdin=stdin, stdout=stdout)
     if getattr(args, "server_action", None) != "provision-tunnel":
-        return execute(args)
+        return load_command()(args, stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr)
 
     from loushang.appserver.app_tunnel_record import provision_app_tunnel_record
 

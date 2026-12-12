@@ -7,12 +7,14 @@ from pathlib import Path
 from typing import Literal
 
 import pytest
-from loushang.coding.package.legacy_local_acceptance import (
-    CodingLegacyLocalAcceptanceV1,
-)
-from loushang.coding.package.legacy_review import CodingLegacyLocalAdoptionReviewV1
 
 from loushang.harness.journal import JournalCodecError, journal_file_lock
+from loushang.harness.package_product._coding_legacy_local_acceptance import (
+    CodingLegacyLocalAcceptanceV1,
+)
+from loushang.harness.package_product._coding_legacy_review import (
+    CodingLegacyLocalAdoptionReviewV1,
+)
 from loushang.harness.package_product._coding_wheel_sources import (
     CodingLegacyBindingError,
     CodingLegacyLocalBindingCatalog,

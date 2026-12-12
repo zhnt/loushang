@@ -6,12 +6,12 @@ import pytest
 
 from loushang.ai.api_registry import get_default_api_registry
 from loushang.coding import create_agent_session_runtime
-from loushang.coding.adapters._goal_store import goal_journal_path
 from loushang.coding.adapters.goal import CodingGoal
 from loushang.coding.adapters.harnesswork import create_coding_work_runtime
 from loushang.harness.session.execution_admission import SessionExecutionUnavailable
 from loushang.harnesswork import InMemoryEventLogBackend
 from loushang.harnesswork.goal import GoalError
+from loushang.harnesswork.integrations.goal_store import goal_journal_path
 from loushang.harnesswork.types import WorkRecordingPolicy
 
 from .test_current_session_goal import _model, _PreparedAdapter

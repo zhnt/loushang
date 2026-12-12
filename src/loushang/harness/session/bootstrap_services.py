@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from functools import partial
+from functools import partial, wraps
+from inspect import signature
 from pathlib import Path
-from typing import TYPE_CHECKING, Generic, Protocol, TypeVar, cast
+from typing import TYPE_CHECKING, Generic, ParamSpec, Protocol, TypeVar, cast
 
 from loushang.agent.types import ThinkingLevel
 from loushang.ai.model.registry import ModelRegistry as AiModelRegistry
@@ -358,34 +359,6 @@ class _AcquireDirectSessionFactory(Protocol[_BorrowingManagerT, _BorrowingSettin
     ) -> PackageProductRuntimeFactoryPort | None: ...
 
 
-def construct_direct_agent_session(
-    manager: _OrdinaryManagerT,
-    *,
-    supplied_factory: PackageProductRuntimeFactoryPort | None,
-    read_factory_acquirer: Callable[[], _AcquireDirectSessionFactory[_OrdinaryManagerT, SettingsManager]],
-    services: BootstrapServices | None,
-    read_windows_candidate: Callable[[], bool],
-    worker_plugin_id: str | None,
-    worker_failure: Callable[[], Exception],
-    read_builder: Callable[[], Callable[..., _OrdinarySessionT]],
-    read_options: Callable[[], Mapping[str, object]],
-) -> _OrdinarySessionT:
-    """Retain the direct Package lease through composition resolution and Session delivery."""
-    return construct_ordinary_agent_session(
-        manager,
-        require_writer=manager.require_no_unsettled_resume_activation,
-        supplied_factory=supplied_factory,
-        worker=(worker_plugin_id, worker_failure) if worker_plugin_id is not None else None,
-        acquire_factory=lambda: read_factory_acquirer()(
-            manager, read_settings=lambda: None if services is None else services.settings_manager,
-            worker_candidates=worker_plugin_id is not None,
-            windows_candidate=read_windows_candidate(),
-        ),
-        read_builder=read_builder,
-        read_options=read_options,
-    )
-
-
 def _require_ordinary_worker_runtime_selection(
     plugin_id: str | None, *, persistent: bool, failure: Callable[[], Exception],
 ) -> None:
@@ -557,7 +530,6 @@ def construct_standard_agent_session_result(
     create_services: Callable[[], BootstrapServices],
     construct: Callable[..., _OrdinarySessionT],
     session_options: Mapping[str, object],
-    read_prepared_services: Callable[[], AgentSessionServices] | None = None,
 ) -> CreateAgentSessionResult[_OrdinarySessionT, ResourceBundle, DiagnosticRecord, CwdBoundServicesAudit]:
     """Collect prepared inputs and hold custody until the SDK result is published."""
     from loushang.harness.package_product.product_runtime import guard_unbound_factory
@@ -567,16 +539,17 @@ def construct_standard_agent_session_result(
         session_options.get("package_product_runtime_factory"),
     )
     with guard_unbound_factory(factory):
-        if read_prepared_services is None:
-            services = cast("BootstrapServices | None", session_options.get("services"))
-        else:
-            prepared = read_prepared_services()
+        options = dict(session_options)
+        if "agent_services" in options:
+            prepared = cast(AgentSessionServices, options.pop("agent_services"))
             runner = prepared.extension_runner
-            flags = runner.get_flag_values() if runner is not None else None
+            options["extension_flag_values"] = runner.get_flag_values() if runner is not None else None
             services = prepared.services
-            session_options = {**session_options, "extension_flag_values": flags}
+        else:
+            services = cast("BootstrapServices | None", options.get("services"))
         services = services or create_services()
-    session = construct(**{**session_options, "services": services})
+    options["services"] = services
+    session = construct(**options)
     with guard_session_construction_handoff(session):
         return build_standard_agent_session_result(
             session,
@@ -585,6 +558,35 @@ def construct_standard_agent_session_result(
             session_id=session.session_id,
             cwd_bound_services_audit=session.cwd_bound_services_audit,
         )
+
+
+_SessionArguments = ParamSpec("_SessionArguments")
+
+
+def bind_standard_agent_session_result(
+    construct: Callable[_SessionArguments, _OrdinarySessionT],
+    *,
+    create_services: Callable[[], BootstrapServices],
+) -> Callable[
+    _SessionArguments,
+    CreateAgentSessionResult[_OrdinarySessionT, ResourceBundle, DiagnosticRecord, CwdBoundServicesAudit],
+]:
+    """Publish the original Session through its result owner with the same inputs."""
+    result_signature = signature(construct).replace(return_annotation="CreateAgentSessionResult")
+
+    @wraps(construct)
+    def create_result(*args: _SessionArguments.args, **kwargs: _SessionArguments.kwargs):
+        options = result_signature.bind(*args, **kwargs)
+        options.apply_defaults()
+        return construct_standard_agent_session_result(
+            create_services=create_services, construct=construct, session_options=options.arguments,
+        )
+
+    create_result.__name__ = f"{construct.__name__}_result"
+    create_result.__qualname__ = f"{construct.__qualname__}_result"
+    create_result.__annotations__ = {**construct.__annotations__, "return": "CreateAgentSessionResult"}
+    setattr(create_result, "__signature__", result_signature)
+    return create_result
 
 
 __all__ = [

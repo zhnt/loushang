@@ -88,6 +88,7 @@ if TYPE_CHECKING:
     from loushang.harness.transcript.product_session import ProductTranscriptSession
     from loushang.harness.worker.contracts import WorkerLaunchIdentityV1
     from loushang.harness.worker.facet_owner import WorkerSymbolQueryProfile
+    from loushang.harness.worker.facet_proxy import _WorkerSymbolFacetConsumer
     from loushang.harness.worker.native_executable_format import (
         WorkerNativeExecutablePlatform,
     )
@@ -893,6 +894,7 @@ class WorkerSessionInputPreparation:
     bind_authority: Callable[..., _QueryAuthority]
     facet_id: str = field(init=False)
     invalid_inputs_message: str
+    query_profile: WorkerSymbolQueryProfile
 
     def __post_init__(self) -> None:
         (facet_id,) = self.worker_composition.worker_requirement.facets
@@ -935,6 +937,7 @@ class WorkerSessionInputPreparation:
             provider_type=provider_type,
             base_policy_type=base_policy_type,
             invalid_inputs_message="Coding Worker Session composition inputs are invalid",
+            query_profile=profile,
             bind_authority=capability_authority_type._bind_query_authority,
         )
 
@@ -946,6 +949,9 @@ class WorkerSessionInputPreparation:
         startup_type: str,
         error_type: type[WorkerOperationError],
         binding_type: type[_WorkerBindingT],
+        query_consumer_type: type[_WorkerSymbolFacetConsumer],
+        turn_tool_name: str,
+        turn_tool_description: str,
     ) -> OrdinaryWorkerSessionPreparation[_WorkerBindingT]:
         """Use the same pending platform preparations for startup and SDK calls."""
         from loushang.harness.session.product_composition_assembly import (
@@ -966,6 +972,10 @@ class WorkerSessionInputPreparation:
             eligibility_duration=300_000,
             admission_duration=180_000,
             binding_type=binding_type,
+            query_consumer_type=query_consumer_type,
+            product_label="Coding",
+            turn_tool_name=turn_tool_name,
+            turn_tool_description=turn_tool_description,
         )
 
     def bind_pending(

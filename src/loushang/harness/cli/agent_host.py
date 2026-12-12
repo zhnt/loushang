@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import inspect
-from collections.abc import Awaitable, Callable, Sequence
+import sys
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from functools import partial
@@ -22,14 +23,27 @@ from loushang.harness.cli.application import (
     AgentCliApplicationState,
     AgentCliEntryLaunch,
     AgentCliScreenStartup,
+    CliParseResult,
     CliPhaseResult,
     CliSessionContext,
+    run_agent_cli_application,
 )
 from loushang.harness.cli.launch import (
     CliLaunchPlan,
     cli_observability_mode,
     cli_runtime_error,
     resolve_effective_tui,
+)
+from loushang.harness.cli.package_lifecycle import (
+    FencedPackageCliRoutes,
+    _FencedCliLayoutT,
+    preflight_product_package_wheels,
+)
+from loushang.harness.cli.parser import (
+    RootCommandRoute,
+    dispatch_root_command,
+    extract_root_command,
+    package_mutation_option_requested,
 )
 from loushang.harness.cli.turns import (
     CliDomainPreparedTurn,
@@ -225,27 +239,99 @@ class AgentCliSessionHostBinding(Generic[ArgsT, StateT]):
         )
 
 
-def bind_agent_cli_entry_host(
+def bind_agent_cli_root_commands(
     *,
+    apphost: Callable[..., Awaitable[int]],
+    storage: Callable[..., Awaitable[int]],
+    workspace: Callable[..., Awaitable[int]],
+    language_servers: Callable[..., Awaitable[int]],
+    multiagent: Callable[..., Awaitable[int]],
+    services: object | None,
+    build_services: Callable[..., object],
+    build_tool_registry: Callable[..., object],
+) -> tuple[RootCommandRoute, ...]:
+    """Bind standard standalone routes before the CLI acquires any Session."""
+    from loushang.harness.cli.apphost import extract_apphost_argv
+    from loushang.harness.cli.machine_resources import extract_machine_resource_argv
+    from loushang.harness.cli.multiagent import extract_multiagent_argv
+
+    service_options = {"services": services, "build_services": build_services}
+    return (
+        (extract_apphost_argv, apphost, False, {}),
+        (extract_machine_resource_argv, storage, False, {}),
+        (lambda argv: extract_root_command(argv, "workspace"), workspace, True, {}),
+        (lambda argv: extract_root_command(argv, "lsp"), language_servers, True, service_options),
+        (
+            extract_multiagent_argv, multiagent, True,
+            {**service_options, "build_tool_registry": build_tool_registry},
+        ),
+    )
+
+
+async def run_agent_cli_entry(
+    argv: Sequence[str] | None, *,
+    stdin: TextIO | None, stdout: TextIO | None, stderr: TextIO | None,
+    cwd: str | Path | None,
+    reject_usage: Callable[[tuple[str, ...], TextIO], bool],
+    parse_args: Callable[
+        [Sequence[str], TextIO, Mapping[str, object] | None, bool],
+        CliParseResult[ArgsT],
+    ],
+    package_routes: FencedPackageCliRoutes[_FencedCliLayoutT],
+    services: object | None,
+    management_requested: Callable[[tuple[str, ...]], bool],
+    run_management: Callable[..., int],
+    management_help: Callable[[], str],
+    root_commands: Sequence[RootCommandRoute],
     build_host: Callable[[], AgentCliSessionHostBinding[ArgsT, AgentCliApplicationState[ArgsT]]],
     build_application: _BuildApplicationForHost[ArgsT],
     build_runners: Callable[..., AgentCliHostRunners],
-    cwd: str | Path | None,
     prepared_screen_runner: Callable[..., Awaitable[int]] | None,
     screen_workspace: Callable[..., Path | None] | None,
     load_screen_runner: Callable[[], Callable[..., Awaitable[int]]],
-) -> Callable[[ProductHostLifecycle], AgentCliEntryLaunch[ArgsT]]:
-    """Connect the resolved streams, Session host and screen at the entry boundary."""
-
-    def build_launch(lifecycle: ProductHostLifecycle) -> AgentCliEntryLaunch[ArgsT]:
-        return build_host().bind_entry_launch(
-            partial(build_application, host_lifecycle=lifecycle),
-            build_runners(run_turns=lifecycle.run_turns),
-            cwd=cwd, prepared_screen_runner=prepared_screen_runner,
-            screen_workspace=screen_workspace, load_screen_runner=load_screen_runner,
+) -> int:
+    """Run preflight and standalone commands before acquiring the application host."""
+    raw_argv = tuple(argv or ())
+    resolved_stderr = stderr or sys.stderr
+    if reject_usage(raw_argv, resolved_stderr):
+        return 2
+    if package_mutation_option_requested(raw_argv):
+        candidate = parse_args(raw_argv, resolved_stderr, None, True)
+        refusal = preflight_product_package_wheels(
+            candidate.args, cwd=cwd,
+            require_workspace=partial(package_routes.require_workspace, services=services),
+            stderr=resolved_stderr,
         )
-
-    return build_launch
+        if refusal is not None:
+            return refusal
+    if management_requested(raw_argv):
+        parsed = parse_args(raw_argv, resolved_stderr, None, False)
+        if parsed.args is None:
+            return parsed.exit_code or 2
+        if parsed.args.help:
+            (stdout or sys.stdout).write(management_help())
+            return 0
+        return run_management(parsed.args, cwd=cwd, stdout=stdout, stderr=resolved_stderr)
+    command_status = await dispatch_root_command(
+        raw_argv, root_commands, stdin=stdin, stdout=stdout or sys.stdout, stderr=resolved_stderr,
+        cwd=cwd,
+    )
+    if command_status is not None:
+        return command_status
+    lifecycle = ProductHostLifecycle.resolve(stdin=stdin, stdout=stdout, stderr=resolved_stderr)
+    launch = build_host().bind_entry_launch(
+        partial(build_application, host_lifecycle=lifecycle),
+        build_runners(run_turns=lifecycle.run_turns),
+        cwd=cwd, prepared_screen_runner=prepared_screen_runner,
+        screen_workspace=screen_workspace, load_screen_runner=load_screen_runner,
+    )
+    if launch.run_prepared is not None:
+        return await launch.run_prepared()
+    if launch.screen is not None:
+        workspace = launch.screen.workspace(raw_argv)
+        if workspace is not None:
+            return await launch.screen.run(raw_argv, workspace)
+    return await run_agent_cli_application(raw_argv, binding=launch.application, cwd=cwd)
 
 
 def bind_agent_cli_operation_host(

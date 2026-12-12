@@ -3,27 +3,21 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from functools import partial
-from importlib.metadata import version
 from typing import TYPE_CHECKING
 
 from loushang.harness.cli.package_lifecycle import (
     PackageCutoverOperations,
     bind_coding_package_cutover_operations,
-    run_package_cutover_operator,
-)
-from loushang.harness.package_product._coding_cutover_backup import (
-    inspect_coding_package_cutover_backup,
-)
-from loushang.harness.package_product._coding_package_layout import (
-    CodingPluginLifecycleStateLayout,
-    resolve_coding_plugin_lifecycle_state_layout,
+    run_coding_package_cutover_operator,
 )
 
 if TYPE_CHECKING:
     from loushang.coding.session.manager import SessionManager
     from loushang.harness.package_product._coding_legacy_snapshot_member import (
         CodingPackagePreBCutover,
+    )
+    from loushang.harness.package_product._coding_package_layout import (
+        CodingPluginLifecycleStateLayout,
     )
 
 _WINDOWS_CANDIDATE_ROUTE_ADMITTED = True
@@ -42,13 +36,8 @@ def _load_cutover_operations() -> PackageCutoverOperations[
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    return run_package_cutover_operator(
-        argv, program="loushang-package-cutover", label="Coding",
-        resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
-        runtime_version=partial(version, "loushang"),
-        admit_windows_candidate=_WINDOWS_CANDIDATE_ROUTE_ADMITTED,
-        windows_review_kinds=frozenset({"builtin"}),
-        inspect_backup=inspect_coding_package_cutover_backup,
+    return run_coding_package_cutover_operator(
+        argv, admit_windows_candidate=_WINDOWS_CANDIDATE_ROUTE_ADMITTED,
         load_operations=_load_cutover_operations,
     )
 

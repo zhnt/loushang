@@ -41,24 +41,13 @@ from loushang.harness.transcript.source_reader import (
 from loushang.harnesswork.goal import GoalState
 from loushang.harnesswork.goal.contracts import GoalFacts as GoalFacts
 from loushang.harnesswork.goal.records import replay as replay
+from loushang.harnesswork.integrations.goal_run import GoalAttachmentCleanupPending
 from loushang.harnesswork.integrations.goal_store import (
     GoalJournal,
     inspect_goal_in_session,
 )
 from loushang.harnesswork.integrations.goal_store import (
-    _open_cold_goal_records as _open_cold_goal_records,
-)
-from loushang.harnesswork.integrations.goal_store import (
-    _read_cold_goal_history as _read_cold_goal_history,
-)
-from loushang.harnesswork.integrations.goal_store import (
-    _read_goal_work_log as _read_goal_work_log,
-)
-from loushang.harnesswork.integrations.goal_store import (
     goal_journal_path as goal_journal_path,
-)
-from loushang.harnesswork.integrations.goal_store import (
-    goal_work_log_path as _goal_work_log_path,  # noqa: F401
 )
 from loushang.harnesswork.integrations.goal_store import (
     open_goal_transcript_reader as _open_goal_transcript_reader,
@@ -91,13 +80,11 @@ class CodingGoalView:
 _view = partial(project_goal_view, CodingGoalView)
 
 
-class GoalConstructionError(RuntimeError):
+class GoalConstructionError(GoalAttachmentCleanupPending):
     """Construction failed and its cleanup owner must be retained for close."""
 
     def __init__(self, owner: _SessionGoalLifetime, error: BaseException):
-        super().__init__("Goal construction cleanup pending")
-        self.owner, self.error = owner, error
-
+        super().__init__(owner, error)
 
 _GOAL_EXECUTION_PROFILE = SessionGoalExecutionProfile(
     label="calculator Goal", file_tools=("read", "edit", "write"), command_tool="bash",
@@ -112,7 +99,7 @@ def _read_planning_policy():
 
 
 def _default_planning_tool_policy():
-    from ._goal_planning_work import PlanningToolPolicy
+    from ._goal_planning_shared import PlanningToolPolicy
 
     return PlanningToolPolicy
 

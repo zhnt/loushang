@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Collection, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from functools import partial
 from typing import TYPE_CHECKING, Unpack, cast
 
 from loushang.agent import Agent
-from loushang.ai.types import UserMessage
 from loushang.coding.arch._plugin_tool_owner import (
     CodingArchToolOwner,
     CodingArchToolRegistrationSlot,
@@ -39,18 +38,12 @@ from loushang.coding.composition.plan import (
     CODING_CAPABILITY_PROFILE,
     CODING_PRODUCT_ID,
 )
-from loushang.coding.composition.provenance import (
-    _COMPOSITION_STARTUP,
-)
 from loushang.coding.composition.runtime_admission import (
     CodingExtensionDeclarationPreflight,
     resolve_coding_capability_profile,
 )
 from loushang.coding.composition.sets import CodingCompositionSetPlan
-from loushang.coding.lsp._deferred_generation import (
-    CodingDeferredLspGeneration,
-    dormant_lsp_tool_infos,
-)
+from loushang.coding.lsp._deferred_generation import dormant_lsp_tool_infos
 from loushang.coding.lsp._plugin_tool_owner import (
     CodingLspToolOwner,
     CodingLspToolRegistrationSlot,
@@ -64,6 +57,7 @@ from loushang.coding.lsp.commands import (
     execute_lsp_session_command,
     lsp_session_command_descriptor,
 )
+from loushang.coding.package import load_ordinary_worker_preparation
 from loushang.coding.package.product_runtime import CodingProductWorkspaceWitnessV1
 from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOOL_NAME
 from loushang.coding.resources.tool_pack import (
@@ -73,13 +67,7 @@ from loushang.coding.resources.tool_pack import CODING_SESSION_TOOL_DEFAULTS
 from loushang.coding.resources.tool_pack import (
     coding_default_active_tool_names as coding_default_active_tool_names,
 )
-from loushang.coding.resources.tool_pack import (
-    coding_platform_tool_names as coding_platform_tool_names,
-)
 from loushang.coding.session.manager import SessionManager
-from loushang.harness.capabilities.deferred_slot import (
-    PreparedDeferredCapability,
-)
 from loushang.harness.capabilities.tool_intent import (
     DefaultToolProfileSnapshot as DefaultToolProfileSnapshot,
 )
@@ -109,6 +97,9 @@ from loushang.harness.session.bootstrap_construction import (
     PreparedSessionPluginTypes,
     initialize_prepared_agent_session,
 )
+from loushang.harness.session.composition_evidence import (
+    CODING_COMPOSITION_STARTUP_EVIDENCE as _COMPOSITION_STARTUP,
+)
 from loushang.harness.session.event_types import AgentSessionEvent
 from loushang.harness.session.plugin_lifecycle._session_lease import (
     SessionPluginRestartPolicy,
@@ -127,16 +118,15 @@ from loushang.harness.transcript._coding_resume_attempt import (
     CodingActivationAttemptV1,
     CodingResumeRecoveryRequired,
 )
-from loushang.harness.transcript._coding_resume_binding import coding_user_input_digest
 
 if TYPE_CHECKING:
-    from loushang.coding.package.product_worker_query_consumer import (
-        CodingWorkerQueryCapabilityConsumer,
-    )
     from loushang.coding.package.product_worker_session_composition import (
         CodingProductWorkerOrdinarySessionBinding,
     )
-    from loushang.harness.session.agent_product import WorkerSymbolQueryToolExecution
+    from loushang.harness.session.agent_product import (
+        WorkerSymbolQueryToolExecution,
+        _WorkerSymbolFacetConsumer,
+    )
 
 SessionEventListener = Callable[[AgentSessionEvent], Awaitable[None] | None]
 # project_runtime_event_to_session_event remains an external migration label.
@@ -149,20 +139,12 @@ _PLUGIN_RESTART = SessionPluginRestartPolicy(
     capability_error=CodingCapabilityPluginCompositionError,
 )
 
-def _worker_binding_type() -> type[CodingProductWorkerOrdinarySessionBinding]:
-    from loushang.coding.package.product_worker_session_composition import (
-        CodingProductWorkerOrdinarySessionBinding,
-    )
-
-    return CodingProductWorkerOrdinarySessionBinding
-
-
 _PLUGIN_TYPES = PreparedSessionPluginTypes(
     capability=CodingCapabilityPluginCompositionAssembly,
     legacy_base=CodingBasePluginAssembly,
     legacy_session=CodingBasePluginSessionAssembly,
     product_base=CodingBaseProductSessionAssembly,
-    worker=_worker_binding_type,
+    worker=lambda: load_ordinary_worker_preparation().binding_type,
     workspace_witness=CodingProductWorkspaceWitnessV1,
 )
 
@@ -190,20 +172,16 @@ class AgentSession(
     _runtime_claim_prefix = "coding-session-runtime:"
     session_manager: SessionManager
     _coding_lsp_plugin_assembly: CodingCapabilityPluginCompositionAssembly | None
+    _language_server_plugin_id = "coding.lsp.default"
+    _language_server_requirement = CODING_LSP_SESSION_REQUIREMENT
+    _read_language_server_access = staticmethod(lambda capture: CodingLspSessionCapabilityConsumer(capture).access)
     _deferred_tool_names = CodingLspToolOwner._tool_names
     _deferred_tool_denied = "LSP Tool is not allowed in this Session"
     _describe_deferred_tools = staticmethod(dormant_lsp_tool_infos)
 
     @staticmethod
-    def _load_worker_query_consumer() -> type[CodingWorkerQueryCapabilityConsumer]:
-        from loushang.coding.package.product_worker_query_consumer import (
-            CodingWorkerQueryCapabilityConsumer,
-        )
-
-        return CodingWorkerQueryCapabilityConsumer
-
-    def _bind_deferred_tool_access(self, generation: PreparedDeferredCapability) -> None:
-        self._lsp_access = cast(CodingDeferredLspGeneration, generation).access
+    def _load_worker_query_consumer() -> type[_WorkerSymbolFacetConsumer]:
+        return load_ordinary_worker_preparation().query_consumer_type
 
     def __init__(
         self,
@@ -241,12 +219,7 @@ class AgentSession(
                 self._bind_prepared_session_profile,
                 base_plugin_id="coding.base",
                 product_label="Coding",
-                publish_access=partial(
-                    self._publish_language_server_access,
-                    plugin_id="coding.lsp.default",
-                    requirement=CODING_LSP_SESSION_REQUIREMENT,
-                    read_access=lambda capture: CodingLspSessionCapabilityConsumer(capture).access,
-                ),
+                publish_access=self._publish_language_server_access,
             ),
             profile=CODING_CAPABILITY_PROFILE,
             resolve_extensions=resolve_coding_capability_profile,
@@ -260,12 +233,6 @@ class AgentSession(
             product_id=CODING_PRODUCT_ID, product_label="Coding",
         )
 
-    def _prepare_language_server_view(
-        self, assembly: CodingCapabilityPluginCompositionAssembly | None, selected: Collection[str],
-    ) -> None:
-        self._clear_retired_profile_access()
-        self._coding_lsp_plugin_assembly = assembly if "coding.lsp.default" in selected else None
-
     def _product_session_commands(self) -> Mapping[
         str, tuple[Callable[[], SessionCommandDescriptor], Callable[[str], Awaitable[object | None]]]
     ]:
@@ -278,15 +245,12 @@ class AgentSession(
     _resume_recovery_error = CodingResumeRecoveryRequired
     _resume_candidate_fingerprint_domain = "loushang.coding-resume-candidate/v1"
 
-    @staticmethod
-    def _resume_user_input_digest(message: UserMessage) -> str:
-        return coding_user_input_digest(message)
-
     @property
     def _resume_transcript(self) -> SessionManager:
         return self.session_manager
 
     _session_startup_evidence = _COMPOSITION_STARTUP
+    _composition_session_info_key = "coding_composition"
     _composition_catalog_schema = "loushang.coding-composition-catalog-selection/v1"
     _missing_composition_receipt_plan = "Coding current composition receipt requires a selected plan"
 
@@ -296,8 +260,3 @@ class AgentSession(
     @property
     def _coding_base_product_compilation(self) -> CodingBaseProductCompilation | None:
         return cast("CodingBaseProductCompilation | None", self._receipt_base)
-
-    def _get_builtin_session_info(self) -> dict[str, object]:
-        info = super()._get_builtin_session_info()
-        info["coding_composition"] = _COMPOSITION_STARTUP.describe(self.session_manager)
-        return info

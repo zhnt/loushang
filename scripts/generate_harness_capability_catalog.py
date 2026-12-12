@@ -587,6 +587,20 @@ def _uses_definition_factory(
         for node in ast.walk(function):
             match node:
                 case ast.Call(
+                    func=ast.Name(id="describe_plugin_capability_provider"),
+                    args=[argument],
+                ) if _mentions(argument, definition_symbol):
+                    return any(
+                        isinstance(statement, ast.ImportFrom)
+                        and statement.module == "loushang.harness.plugin_authoring.capability_provider"
+                        and any(
+                            imported.name == "describe_plugin_capability_provider"
+                            and imported.asname is None
+                            for imported in statement.names
+                        )
+                        for statement in tree.body
+                    )
+                case ast.Call(
                     func=ast.Attribute(
                         value=ast.Name(id="CapabilityBundleProvider"),
                         attr="for_definition",

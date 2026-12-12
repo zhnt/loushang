@@ -6,6 +6,10 @@ import inspect
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
 
+from loushang.harness.session.model_preferences import (
+    apply_session_model_preference,
+    persistence_warning_message,
+)
 from loushang.harness.session.model_selection import (
     ModelChoiceData,
     effective_reasoning_label,
@@ -305,6 +309,30 @@ async def select_session_model_with_reasoning(
     return f"{message} · {await apply_reasoning(selected)}"
 
 
+async def select_session_model_preference(
+    session: object,
+    *,
+    query: str = "",
+    choose: ModelInteractionChooser | None = None,
+    settings_manager: object | None = None,
+    on_model_changed: Callable[[], None] | None = None,
+) -> str:
+    return await select_session_model_with_reasoning(
+        session,
+        apply_selection=lambda selection: apply_session_model_preference(
+            session, selection, settings_manager=settings_manager,
+        ),
+        query=query,
+        choose=choose,
+        persistence_warning=persistence_warning_message,
+        on_model_changed=on_model_changed,
+        reasoning_choices=lambda: reasoning_choices(session),
+        reasoning_description=lambda level: reasoning_description(session, level),
+        apply_reasoning=lambda level: select_reasoning_level(session, level),
+    )
+
+
+
 def _model_choices_from_data(
     values: Iterable[ModelChoiceData],
 ) -> list[ModelChoice]:
@@ -338,5 +366,6 @@ __all__ = [
     "model_choices_from_details",
     "model_identity_from_value",
     "select_session_model",
+    "select_session_model_preference",
     "select_session_model_with_reasoning",
 ]

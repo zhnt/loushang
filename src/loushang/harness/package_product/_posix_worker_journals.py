@@ -51,13 +51,13 @@ from ._worker_payload_records import (
 from ._worker_product_authority import (
     PosixProductWorkerStartGate,
     _CodingPosixWorkerReceiptCustody,
+    _CodingWorkerTranscriptDiscovery,
     _Gate,
     _GateReceiptAuthorityT,
     _PosixWorkerPreparationBindings,
 )
 from .product_local_wheel_runtime import PosixLocalWheelProductSessionOwner
 
-_PosixReceiptOwnerT = TypeVar("_PosixReceiptOwnerT", bound=_CodingPosixWorkerReceiptCustody)
 _GateRecordT = TypeVar("_GateRecordT", bound=_StartGateRecordMethods)
 
 
@@ -223,11 +223,23 @@ def bind_coding_posix_worker_preparation(
 
 
 def bind_coding_posix_receipt_owner(
-    receipt_owner: type[_PosixReceiptOwnerT],
-) -> tuple[type[CodingPosixProductWorkerStartGate[_PosixReceiptOwnerT]], CodingPosixPayloadProgram, _PosixWorkerPreparationBindings]:
-    """Use one receipt owner for the gate, payload and recovery bindings."""
+    discovery: type[_CodingWorkerTranscriptDiscovery], *, module: str,
+) -> tuple[
+    type[_CodingPosixWorkerReceiptCustody],
+    type[CodingPosixProductWorkerStartGate[_CodingPosixWorkerReceiptCustody]],
+    CodingPosixPayloadProgram,
+    _PosixWorkerPreparationBindings,
+]:
+    """Join the receipt, gate, payload, and recovery to one transcript type."""
 
-    class CodingProductWorkerStartGate(CodingPosixProductWorkerStartGate[_PosixReceiptOwnerT]):
+    class CodingWorkerProductReceiptOwner(_CodingPosixWorkerReceiptCustody):
+        _receipt_discovery = discovery
+
+    receipt_owner = CodingWorkerProductReceiptOwner
+    receipt_owner.__qualname__ = receipt_owner.__name__
+    receipt_owner.__module__ = module
+
+    class CodingProductWorkerStartGate(CodingPosixProductWorkerStartGate[_CodingPosixWorkerReceiptCustody]):
         """Single-use Product-held write authority for an exact gated H6 child."""
 
         _receipt_owner_type = receipt_owner
@@ -238,4 +250,4 @@ def bind_coding_posix_receipt_owner(
         receipt_owner_type=receipt_owner, start_gate=CodingProductWorkerStartGate,
     )
     receipt_owner._preparation = preparation
-    return CodingProductWorkerStartGate, payload, preparation
+    return receipt_owner, CodingProductWorkerStartGate, payload, preparation

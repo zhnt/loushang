@@ -292,7 +292,7 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT, _HostedGoalSessionT]):
         def _goal_type() -> type[AttachedOwnerT]: ...
 
         @staticmethod
-        def _goal_construction_error() -> type[RuntimeError]: ...
+        def _goal_construction_error() -> Callable[[AttachedOwnerT, BaseException], RuntimeError]: ...
 
     def __init__(
         self,
@@ -347,7 +347,6 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT, _HostedGoalSessionT]):
         self, target: str, *, check_current: Callable[[], None] | None = None,
     ) -> _InteractiveGoalStatus:
         """Bind the current Session and record one user target."""
-        construction_error = self._goal_construction_error()
         goal_type = self._goal_type()
         task = GoalTask(target)
         if self._interactive_goal_lock.locked():
@@ -362,7 +361,7 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT, _HostedGoalSessionT]):
 
             owner = await attach_goal_owner(
                 lambda: goal_type.attach(session=self._session),
-                self._retain_interactive_goal_owner, construction_error,
+                self._retain_interactive_goal_owner,
             )
 
             def check_publication() -> None:
@@ -376,7 +375,7 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT, _HostedGoalSessionT]):
                 try:
                     await self._close_interactive_goal_locked()
                 except BaseException as cleanup:
-                    raise construction_error(owner, error) from cleanup
+                    raise self._goal_construction_error()(owner, error) from cleanup
                 raise
             self._interactive_goal_id = goal_id
             return self._interactive_goal_status(owner, goal_id)

@@ -182,9 +182,6 @@ APPHOST_SOURCES := \
 	src/loushang/apphost \
 	src/loushang/appserver \
 	src/loushang/appservice \
-	src/loushang/coding/hosted/_canary_control.py \
-	src/loushang/coding/hosted/canary.py \
-	src/loushang/coding/hosted/service_adapter.py \
 	src/loushang/coding/hosted/application.py \
 	src/loushang/coding/hosted/continuity.py \
 	src/loushang/harnesstui/mux \
@@ -317,7 +314,6 @@ APPSERVICE_SOURCES := \
 	src/loushang/apphost/application.py \
 	src/loushang/appserver \
 	src/loushang/appservice \
-	src/loushang/coding/hosted/service_adapter.py \
 	src/loushang/coding/hosted/application.py \
 	src/loushang/coding/hosted/continuity.py \
 	src/loushang/harnesstui/mux

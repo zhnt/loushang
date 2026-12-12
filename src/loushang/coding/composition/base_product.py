@@ -19,12 +19,17 @@ from loushang.coding.composition.base_plugin import (
 from loushang.coding.composition.base_plugin import (
     prepare_coding_base_product_plan as prepare_coding_base_product_plan,
 )
+from loushang.coding.composition.sets import CodingCompositionSetPlan
 from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionCandidateEnvelope as OwnerContributionCandidateEnvelope,
 )
 from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleProviderBinding,
+)
+from loushang.harness.package_product._selected_plugin_revisions import (
+    CatalogBaseCompiler,
+    CatalogBaseDataExtender,
 )
 from loushang.harness.resource_catalog.product_snapshot_source import (
     CapturedProductResourceBody,
@@ -48,7 +53,6 @@ from loushang.harness.session.product_composition_assembly import (
     ProductContributionOwnerBinding as ProductContributionOwnerBinding,
 )
 from loushang.harness.session.product_composition_assembly import (
-    ProductDataBaseSelection,
     ProductDataResourcePolicy,
     ProductWorkspaceBaseSession,
     StoreBaseSessionCompilation,
@@ -67,6 +71,7 @@ class CodingBaseProductCompilation(StoreBaseSessionCompilation[CodingBaseProduct
 
     _base_resource_plugin_id = CODING_BASE_PLUGIN_ID
     _base_resource_changed_authority = "Product Coding base changed owner authority facts"
+    _base_resource_trust_classes = ("host-equivalent-local",)
     _maximum_resource_read_bytes = 16 * 1024 * 1024
 
     @staticmethod
@@ -74,11 +79,6 @@ class CodingBaseProductCompilation(StoreBaseSessionCompilation[CodingBaseProduct
         return CodingBasePluginAssemblyError(
             "Product Resource body is unavailable under this owner admission",
             code="coding_base_product_resource_unavailable",
-        )
-
-    def _data_base_selection(self) -> ProductDataBaseSelection:
-        return ProductDataBaseSelection(
-            self.plan, self.selected_manifest, self.owner_bindings, ("host-equivalent-local",)
         )
 
     def bind_workspace(
@@ -122,27 +122,30 @@ _candidate = partial(
     make_error=lambda message, code: CodingBasePluginAssemblyError(message, code=code),
 )
 
-_EXTERNAL_DATA_RESOURCES = ProductDataResourcePolicy(
+_EXTERNAL_DATA_RESOURCES: ProductDataResourcePolicy[CodingBaseProductResourceBody] = ProductDataResourcePolicy(
     trust_classes=EXTERNAL_DATA_TRUST_CLASSES_ORDERED,
     resource_owners=EXTERNAL_DATA_RESOURCE_OWNERS,
     permits_owner=permits_external_data_owner,
     prepare_candidate=_candidate,
-    make_resource_owners=lambda missing: _owner_bindings(missing & EXTERNAL_DATA_RESOURCE_OWNERS),
+    make_resource_owners=_owner_bindings,
+    capture_bodies=_resource_bodies,
 )
 
-compile_coding_base_product_selection = partial(
+compile_coding_base_product_selection: CatalogBaseCompiler[
+    CodingCompositionSetPlan, CodingBaseProductCompilation
+] = partial(
     CodingBaseProductCompilation.from_selected_store,
     policy=_BASE_PLUGIN, prepare_plan=prepare_coding_base_product_plan,
-    prepare_candidate=_candidate, capture_bodies=_resource_bodies,
+    resources=_EXTERNAL_DATA_RESOURCES,
     incomplete=partial(
         CodingBasePluginAssemblyError, "Selected Coding base Product declarations are incomplete",
         code="coding_base_product_selection_mismatch",
     ),
 )
 
-extend_coding_base_product_data_resources = partial(
+extend_coding_base_product_data_resources: CatalogBaseDataExtender[CodingBaseProductCompilation] = partial(
     _EXTERNAL_DATA_RESOURCES.extend_base,
-    base_id=CODING_BASE_PLUGIN_ID, capture_bodies=_resource_bodies,
+    base_id=CODING_BASE_PLUGIN_ID,
 )
 
 

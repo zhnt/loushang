@@ -11,9 +11,6 @@ from loushang.coding.package.product_worker_history_stream_snapshot import (
     CodingWorkerHistoryStreamSnapshotV1,
 )
 
-from loushang.coding.package.product_worker_receipt import (
-    CodingWorkerReceiptError,
-)
 from loushang.harness.worker._segmented_history import (
     CodingWorkerSegmentedHistoryV1,
 )
@@ -22,6 +19,9 @@ from loushang.harness.worker.history._checkpoint_history import (
 )
 from loushang.harness.worker.history._receipt_store import (
     assert_checkpoint_fingerprint_fresh,
+)
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptError,
 )
 
 

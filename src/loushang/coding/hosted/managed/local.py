@@ -6,7 +6,6 @@ The managed child still owns durable handoff and every shutdown phase.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from pathlib import Path as Path
 
 from loushang.apphost.integrations._coding_launch import (
@@ -27,7 +26,6 @@ from loushang.appservice.managed_mux import (
 from loushang.coding.hosted.bootstrap import (
     create_coding_managed_attempt,
 )
-from loushang.coding.hosted.continuity import CodingHostedContinuityAttemptV1
 from loushang.coding.hosted.local import CodingLocalCommandV1
 
 
@@ -39,9 +37,7 @@ class CodingManagedLocalCommandV1(CodingLocalCommandV1):
 
     _uses_managed_launch = True
 
-    @staticmethod
-    def _load_attempt_factory() -> Callable[..., CodingHostedContinuityAttemptV1]:
-        return create_coding_managed_attempt
+    _make_attempt = staticmethod(create_coding_managed_attempt)
 
 
 __all__ = ["CodingManagedLocalLaunchV1", "CodingManagedLocalCommandV1", "create_coding_managed_local_launch"]

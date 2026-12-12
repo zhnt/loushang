@@ -454,7 +454,7 @@ class SessionGoalDelegation:
     _report_role: ClassVar[str]
 
     @classmethod
-    def evidence_for_reports(cls, *, domain_report_role: str) -> DelegatedWorkEvidence:
+    def _evidence_for_reports(cls, *, domain_report_role: str) -> DelegatedWorkEvidence:
         """Use the admitted family's recording contract for cold replay."""
         return DelegatedWorkEvidence(
             history=cls._context_history, choice_type=cls._choice_type,

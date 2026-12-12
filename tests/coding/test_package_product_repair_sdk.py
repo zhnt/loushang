@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding.package import product_runtime as product_repair
 from loushang.coding.package.product_runtime import (
     _FRESH_BOOTSTRAP,
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
@@ -93,15 +92,15 @@ def test_package_repair_client_refuses_workspace_replaced_after_product_open(
     workspace = fenced_workspace
     client = open_coding_package_repair_client(workspace)
 
-    def replace_after_open(*args: object, **kwargs: object):
-        owner = open_coding_fenced_product_application_owner(*args, **kwargs)
+    open_repair_application = type(client)._open_repair_application
+
+    def replace_after_open(repair_client):
+        owner = open_repair_application(repair_client)
         workspace.rename(tmp_path / "moved-workspace")
         workspace.mkdir(mode=0o700)
         return owner
 
-    monkeypatch.setattr(
-        product_repair, "open_coding_fenced_product_application_owner", replace_after_open,
-    )
+    monkeypatch.setattr(type(client), "_open_repair_application", replace_after_open)
     with pytest.raises(CodingPackageRepairError) as changed:
         client.perform("repair-retryable", "operation:missing")
     assert changed.value.code == "package_repair_workspace_changed"

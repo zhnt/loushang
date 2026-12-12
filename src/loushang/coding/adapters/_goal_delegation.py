@@ -9,6 +9,7 @@ from loushang.coding.composition.bootstrap import (
 )
 from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.session.multiagent import CodingSubagentFactory
+from loushang.harness.multiagent import AgentRef as AgentRef
 from loushang.harnesswork.goal.records import plain as plain
 from loushang.harnesswork.integrations.delegation import (
     DelegatedChildRuntime,
@@ -38,6 +39,9 @@ _ChildRuntime = DelegatedChildRuntime
 @dataclass(frozen=True)
 class ExecutionContextView(DelegatedSessionView):
     pass
+
+
+ExecutionContextView.__annotations__ = DelegatedSessionView.__annotations__.copy()
 
 
 class DelegatedSessions(SessionGoalDelegation):
@@ -86,3 +90,7 @@ class DelegatedSessions(SessionGoalDelegation):
 
 class DelegatedWork(DelegatedSessionWork):
     """Original Coding entrypoint for the shared Work-to-round binding."""
+
+
+REPOSITORY_DELEGATED_EVIDENCE = DelegatedSessions._evidence_for_reports(domain_report_role="repository_report")
+decode_selection = REPOSITORY_DELEGATED_EVIDENCE.decode_selection

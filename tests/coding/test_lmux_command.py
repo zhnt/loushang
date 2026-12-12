@@ -316,7 +316,10 @@ def test_close_status_accepts_non_tty_without_confirmation(monkeypatch):
     from loushang.coding.cli import lmux_command
 
     calls = []
-    monkeypatch.setattr(lmux_command, "execute", lambda args, **k: calls.append(args.action) or 0)
+    monkeypatch.setattr(
+        lmux_command.ManagedMuxCommand, "run_command",
+        lambda args, **streams: calls.append(args.action) or 0,
+    )
     assert lmux.main(["close-status", "--server", "a" * 64, "--operation", "b" * 32]) == 0
     assert calls == ["close-status"]
 
@@ -485,18 +488,19 @@ def test_close_confirmation_race_rejects_original_preview(managed_cli, monkeypat
     from time import monotonic
 
     from loushang.appserver.remote_client import RemoteAppClientV1
+    from loushang.coding.hosted.managed import process
     from loushang.harnesstui.mux import terminal
 
-    module, commands = managed_cli
+    _, commands = managed_cli
     diagnostic = Path.cwd() / "close-failure-probe.jsonl"
-    factory = module.coding_managed_process_request
+    factory = process.coding_managed_process_request
 
     def probed(*args, **kwargs):
         request = factory(*args, **kwargs)
         return replace(request, argv=(request.argv[0], str(Path(__file__).with_name("_managed_close_probe.py")),
                                       *request.argv[3:], str(diagnostic)))
 
-    monkeypatch.setattr(module, "coding_managed_process_request", probed)
+    monkeypatch.setattr(process, "coding_managed_process_request", probed)
 
     async def screen(shell, **kwargs):
         await shell.start()

@@ -26,7 +26,6 @@ from loushang.harness.plugin_management._arch_private_data_records import (
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
 )
-from loushang.harness.sdk_surface import _restore_identity
 
 from ._coding_posix_private_archive import (
     _archive_codec,
@@ -62,6 +61,3 @@ class CodingArchPrivateDataReadOwner(
 
 
 __all__ = ["CodingArchPrivateDataReadOwner"]
-
-
-_restore_identity(CodingArchPrivateDataReadOwner, __name__, "loushang.coding.package_private_data_read_owner", set())

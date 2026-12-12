@@ -16,10 +16,20 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-import loushang.coding.package.product_worker_receipt as p
-import loushang.coding.package.product_worker_windows_receipt as w
+import loushang.coding.package.product_worker_session_composition as p
+import loushang.coding.package.product_worker_session_composition as w
 import loushang.harness.package_product._worker_product_authority as receipt_authority
 import loushang.harness.package_product.product_worker_candidate as c
+from loushang.harness.package_product._coding_worker_installed_native import (
+    CodingProductInstalledWorkerReleaseReader,
+    CodingWorkerNativeLaunchMaterialV1,
+)
+from loushang.harness.package_product._coding_worker_native_release import (
+    CodingWorkerNativeClosureReadError,
+)
+from loushang.harness.package_product._coding_worker_windows_installed_backend import (
+    CodingWindowsWorkerInstalledBackendV1,
+)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeActivationError,
 )
@@ -32,6 +42,8 @@ from loushang.harness.resources.packages.plugin_lifecycle.tree_transfer import (
 from loushang.harness.resources.plugins.declarations import (
     PluginLocalWorkerConfiguration,
 )
+from loushang.harness.worker.product_activation import _POSIX_QUERY_CONTAINED_PROFILE_ID
+from loushang.harness.worker.product_facts import CodingWorkerOptInV1
 from tests.harness.worker.test_product_activation import _policy, _receipt
 
 EXPECTED = Path(__file__).parent / "fixtures" / "worker_receipt_reads_v1.json.gz"
@@ -146,7 +158,7 @@ def test_flow(monkeypatch, flow, scenario):
     configuration = PluginLocalWorkerConfiguration(
         entrypoint="bin/worker", protocol="query", protocol_version=1
     )
-    profile = p.CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID
+    profile = _POSIX_QUERY_CONTAINED_PROFILE_ID
     policy = replace(
         _policy(),
         native_profile_id=profile,
@@ -261,23 +273,23 @@ def test_flow(monkeypatch, flow, scenario):
         if bool(flags & {"catalog", "backend-catalog"})
         else policy.native_profile_catalog_revision,
     )
-    material = p.CodingWorkerNativeLaunchMaterialV1(
+    material = CodingWorkerNativeLaunchMaterialV1(
         launcher_path=Path("/controlled/launcher"), closure=closure
     )
-    reader = object.__new__(p.CodingProductInstalledWorkerReleaseReader)
+    reader = object.__new__(CodingProductInstalledWorkerReleaseReader)
     reader._product_owner = object() if "reader-foreign" in flags else product
     owner._native_closure_reader = None if "reader-none" in flags else reader
 
     def read_native(self):
         trace.append(["native", depth])
         if "native-expected" in flags:
-            raise p.CodingWorkerNativeClosureReadError("native failure")
+            raise CodingWorkerNativeClosureReadError("native failure")
         if "native-unexpected" in flags:
             raise RuntimeError("native failure")
         return material
 
     monkeypatch.setattr(
-        p.CodingProductInstalledWorkerReleaseReader,
+        CodingProductInstalledWorkerReleaseReader,
         "current_launch_material",
         read_native,
     )
@@ -294,9 +306,9 @@ def test_flow(monkeypatch, flow, scenario):
         return NS(native_closure=get_closure, expectation="backend-expectation")
 
     monkeypatch.setattr(
-        w.CodingWindowsWorkerInstalledBackendV1, "_read", staticmethod(backend)
+        CodingWindowsWorkerInstalledBackendV1, "_read", staticmethod(backend)
     )
-    opt_in = p.CodingWorkerOptInV1(
+    opt_in = CodingWorkerOptInV1(
         policy.plugin_id,
         policy.contribution_id,
         "hosting",
@@ -344,7 +356,7 @@ def test_flow(monkeypatch, flow, scenario):
     monkeypatch.setattr(
         receipt_authority, "_read_product_selected_worker_payload_facts", payload_facts
     )
-    payload_class = p.CodingWorkerSelectedPayloadV1
+    payload_class = receipt_authority.CodingWorkerSelectedPayloadV1
 
     def construct(**kwargs):
         trace.append(["constructor", depth])

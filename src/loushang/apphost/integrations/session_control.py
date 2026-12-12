@@ -19,7 +19,7 @@ from collections.abc import (
     Sequence,
 )
 from contextlib import asynccontextmanager, suppress
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from functools import partial
 from hashlib import sha256
@@ -33,6 +33,7 @@ from typing import (
     Literal,
     Protocol,
     Self,
+    TypeAlias,
     TypeVar,
     cast,
     get_args,
@@ -160,6 +161,11 @@ from loushang.appservice.execution_guard import (
     ExecutionGuardV1,
     ExecutionWorkV1,
 )
+from loushang.appservice.execution_ports import HostedExecutionPortV1
+from loushang.appservice.execution_registry import ExecutionLimitsV1
+from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
+from loushang.appservice.goal import HostedGoalPortV1
+from loushang.appservice.method_work import HostedMethodWorkPortV1
 from loushang.appservice.ports import (
     HostedSessionResolutionErrorV1,
     HostedSessionResolutionFailureV1,
@@ -178,7 +184,6 @@ from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.runtime import await_owned_task
 from loushang.harness.runtime._owned_tasks import _get_close_task
 from loushang.harness.runtime.execution_deadline import ExecutionDeadline
-from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.session import (
     SessionControlPort,
     SessionOperationRuntime,
@@ -662,11 +667,6 @@ class CodingHostedSessionV1(
         )
 
 
-_seen_coding_session_contracts: set[int] = set()
-for _session_contract in (CodingHostedSessionBindingV1, CodingHostedSessionV1):
-    _restore_identity(
-        _session_contract, __name__, "loushang.coding.appservice_adapter", _seen_coding_session_contracts
-    )
 
 
 class _HostedExecutionBinding(Protocol):
@@ -820,7 +820,6 @@ class _HostedInteractiveGoalExecution:
         def _allows_interactive_goal(self) -> bool: ...
         def _live_goal_binding(self) -> _LiveHostedGoal | None: ...
         def _detached_goal_binding(self) -> _DetachedHostedGoal | None: ...
-        def _goal_construction_error(self) -> type[RuntimeError]: ...
 
     @property
     def supports_interactive_goal(self) -> bool:
@@ -854,12 +853,13 @@ class _HostedInteractiveGoalExecution:
     async def create_interactive_goal(
         self, target: str, *, check_current: Callable[[], None],
     ) -> InteractiveGoalViewV1:
-        construction_error = self._goal_construction_error()
-
         from loushang.harness.session.execution_admission import (
             SessionExecutionUnavailable,
         )
         from loushang.harnesswork.goal import GoalError
+        from loushang.harnesswork.integrations.goal_run import (
+            GoalAttachmentCleanupPending,
+        )
 
         binding = self._interactive_goal_binding()
         view = await binding.interactive_goal_view()
@@ -868,7 +868,7 @@ class _HostedInteractiveGoalExecution:
             return view
         try:
             await binding.create_interactive_goal(target, check_current=check_current)
-        except (GoalError, construction_error, SessionExecutionUnavailable):
+        except (GoalError, GoalAttachmentCleanupPending, SessionExecutionUnavailable):
             check_current()
             view = await binding.interactive_goal_view()
             if view.availability == "ready":
@@ -916,7 +916,9 @@ class _ExecutionSessionServiceAdapter(
     _observe_work_run = staticmethod(observe_hosted_work_run)
     _observe_goal_details = staticmethod(observe_hosted_goal_details)
     _detached_goal_type: ClassVar[type[_DetachedHostedGoal] | None] = None
-    _session_commands_type: ClassVar[type[HostedSessionCommands[AgentProductSession]] | None] = None
+    _session_commands_factory: ClassVar[
+        Callable[[AgentProductSession], HostedSessionCommands[AgentProductSession]] | None
+    ] = None
 
     _execution_live_type: ClassVar[type[_LiveExecutionClaim]]
 
@@ -1021,7 +1023,7 @@ class _ExecutionSessionServiceAdapter(
 
     def _require_session_commands(self) -> HostedSessionCommands[AgentProductSession]:
         self._require_open()
-        make_commands = self._session_commands_type
+        make_commands = type(self)._session_commands_factory
         session = self._product_binding._command_session() if make_commands is not None else None
         if make_commands is None or session is None:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
@@ -1500,19 +1502,74 @@ def _require_execution_close_owner(
         raise ValueError("execution close owner must own the exact Product binding")
 
 
+_ExecutionPortT = TypeVar("_ExecutionPortT", bound=HostedExecutionPortV1)
+
+
+def _execution_port_selector(
+    port_type: type[_ExecutionPortT],
+) -> Callable[[HostedSessionPortV1], _ExecutionPortT | None]:
+    def select(port: HostedSessionPortV1) -> _ExecutionPortT | None:
+        return port if isinstance(port, port_type) else None
+
+    return select
+
+
+def _bind_hosted_execution_profile(
+    application_id: str,
+    port: (
+        Callable[[HostedSessionPortV1], HostedExecutionPortV1 | None]
+        | type[HostedExecutionPortV1]
+    ),
+    *,
+    service_instance_id: str | None,
+    limits: ExecutionLimitsV1,
+    scoped_work: Literal["method", "goal"] | None = None,
+) -> HostedExecutionServiceBindingV1:
+    """Bind an explicit application profile to the same Session for all its ports."""
+    select = _execution_port_selector(port) if isinstance(port, type) else port
+    method = (
+        cast("Callable[[HostedSessionPortV1], HostedMethodWorkPortV1 | None]", select)
+        if scoped_work == "method" else None
+    )
+    goal = (
+        cast("Callable[[HostedSessionPortV1], HostedGoalPortV1 | None]", select)
+        if scoped_work == "goal" else None
+    )
+    return HostedExecutionServiceBindingV1._for_profile(
+        application_id, select, service_instance_id=service_instance_id, limits=limits,
+        select_work_port=method, select_goal_port=goal,
+    )
+
+
+class _ForegroundExecutionSessionPort(HostedSessionPortV1, HostedExecutionPortV1, Protocol):
+    pass
+
+
 @dataclass(frozen=True, slots=True)
 class _ForegroundExecutionPublication(Generic[SnapshotT, EventT]):
     """Publish the port appropriate to the Session held by the profile lease."""
 
     execution_types: tuple[type[object], ...]
-    publish_execution: Callable[..., HostedSessionPortV1]
-    select_execution: Callable[[HostedSessionPortV1], object]
+    publish_execution: type[_ForegroundExecutionSessionPort]
+    select_execution: Callable[[HostedSessionPortV1], HostedExecutionPortV1 | None] = field(init=False)
     history_type: type[object] = CodingHostedHistoryBindingV1
     publish_history: Callable[[_LeasedForegroundBinding[SnapshotT, EventT]], HostedSessionPortV1] = (
         lambda owner: CodingHostedSessionV1(
             cast(CodingHostedSessionBindingV1, owner), execution_submission=True,
         )
     )
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "select_execution", _execution_port_selector(self.publish_execution))
+
+    def bind_service(
+        self, application_id: str, *, service_instance_id: str | None,
+        limits: ExecutionLimitsV1,
+    ) -> HostedExecutionServiceBindingV1:
+        return _bind_hosted_execution_profile(
+            application_id, self.select_execution, service_instance_id=service_instance_id,
+            limits=limits,
+        )
 
     def publish(
         self, binding: object, owner: _LeasedForegroundBinding[SnapshotT, EventT], *, product_label: str,
@@ -1521,7 +1578,8 @@ class _ForegroundExecutionPublication(Generic[SnapshotT, EventT]):
             return self.publish_history(owner)
         if type(binding) not in self.execution_types:
             raise TypeError(f"execution requires a {product_label} Product Session")
-        return self.publish_execution(binding, owner=owner)
+        create = cast("Callable[..., _ForegroundExecutionSessionPort]", self.publish_execution)
+        return create(binding, owner=owner)
 
 
 class _ForegroundSessionResolver(Generic[SnapshotT, EventT]):
@@ -2390,8 +2448,28 @@ class _HostedClosableGoal(_HostedGoalReadOwner, Protocol):
 
 _HostedGoalSessionOwnerT = TypeVar("_HostedGoalSessionOwnerT", bound=_HostedClosableGoal)
 
+_HostedGoalReview: TypeAlias = tuple[
+    Callable[[Mapping[str, Any]], Awaitable[object]], str, "TrustedReviewRecord",
+]
 
-_HostedGoalLimitsT = TypeVar("_HostedGoalLimitsT", bound="_HostedGoalRunLimits")
+
+class _HostedScopedExecutionBinding(Protocol):
+    @property
+    def execution_available(self) -> bool: ...
+
+    def _command_session(self) -> AgentProductSession: ...
+
+
+
+class _HostedScopedGoalConfig(_HostedGoalRunLimits, Protocol):
+    @property
+    def workspace(self) -> Path: ...
+
+    @property
+    def data_root(self) -> Path: ...
+
+
+_HostedGoalLimitsT = TypeVar("_HostedGoalLimitsT", bound=_HostedScopedGoalConfig)
 
 
 class _HostedGoalSetup(Generic[_HostedGoalLimitsT]):
@@ -2402,7 +2480,6 @@ class _HostedGoalSetup(Generic[_HostedGoalLimitsT]):
         config: _HostedGoalLimitsT,
         *,
         repository: RepositoryGoalProfile | None,
-        workspace: Path,
         goal_id: str,
         profile_id: str,
         make_allowance: type[PlanningModelAllowance],
@@ -2416,7 +2493,8 @@ class _HostedGoalSetup(Generic[_HostedGoalLimitsT]):
             total_limit=config.max_model_calls, max_output_tokens=config.max_output_tokens,
         )
         self.policy = (
-            repository.tool_policy(workspace) if repository is not None else make_tool_policy(workspace)
+            repository.tool_policy(config.workspace)
+            if repository is not None else make_tool_policy(config.workspace)
         )
 
 
@@ -2478,21 +2556,22 @@ class _HostedScopedGoalExecution(Generic[_HostedGoalSessionOwnerT]):
     def _stage_scoped_goal(
         self,
         *,
-        workspace: Path,
-        data_root: Path,
+        binding: _HostedScopedExecutionBinding,
         goal_type: type[_HostedGoalSessionOwnerT],
         setup: _HostedGoalSetup[_HostedGoalLimitsT],
-        review: tuple[
-            Callable[[Mapping[str, Any]], Awaitable[object]], str, TrustedReviewRecord,
-        ] | None = None,
-        execution_available: Callable[[], bool],
-        session: AgentProductSession,
+        repository_execution: Callable[
+            [_HostedGoalLimitsT], tuple[type[_HostedGoalSessionOwnerT], _HostedGoalReview],
+        ],
         provider_attempts: int,
-        private_title: str | None = None,
-        visible_steps: Collection[str] | None = None,
+        repository_title: str,
+        repository_visible_steps: Collection[str],
     ) -> None:
         repository = setup.repository
-        goal = goal_type._stage_goal(workspace, data_root, profile=repository)
+        review = None
+        if repository is not None:
+            goal_type, review = repository_execution(setup.config)
+        session = binding._command_session()
+        goal = goal_type._stage_goal(setup.config.workspace, setup.config.data_root, profile=repository)
         closeout = None
         if repository is not None:
             assert review is not None
@@ -2502,15 +2581,15 @@ class _HostedScopedGoalExecution(Generic[_HostedGoalSessionOwnerT]):
         self._goal_binding = token_hex(16)
         self._goal_limits = setup.config
         self._goal_profile_id = setup.profile_id
-        self._goal_private_title = private_title
-        self._goal_execution_available = execution_available
+        self._goal_private_title = repository_title if repository is not None else None
+        self._goal_execution_available = lambda: binding.execution_available
         self._make_goal_invocation = partial(
             _HostedGoalInvocation, session=session, goal_id=setup.goal_id, allowance=setup.allowance,
             tool_policy=setup.policy, provider_attempts=provider_attempts, closeout=closeout,
         )
         self._goal_work_projection = (
-            partial(_project_private_goal_work, visible_steps=visible_steps)
-            if visible_steps is not None else None
+            partial(_project_private_goal_work, visible_steps=repository_visible_steps)
+            if repository is not None else None
         )
 
     @property
@@ -2703,8 +2782,7 @@ class _HostedFixedMethodExecution:
         self,
         method: _HostedFixedMethodSelection,
         *,
-        read_session: Callable[[], AgentProductSession],
-        execution_available: Callable[[], bool],
+        binding: _HostedScopedExecutionBinding,
         profile: SessionWorkProfile,
     ) -> None:
         from loushang.harnesswork import InMemoryEventLogBackend
@@ -2714,14 +2792,14 @@ class _HostedFixedMethodExecution:
         from loushang.harnesswork.types import WorkRecordingPolicy
 
         self._method = method
-        self._method_session = read_session
-        self._method_execution_available = execution_available
+        self._method_session = binding._command_session
+        self._method_execution_available = lambda: binding.execution_available
         self._capability = MethodWorkCapabilityV1(
             token_hex(16), method.descriptor.id, method.digest, method.max_steps,
         )
         self._latest: _HostedMethodInvocation | None = None
         self._work: SessionWorkRuntime | None = create_agent_session_work_runtime(
-            session=self._method_prompt_type(read_session(), self._current),
+            session=self._method_prompt_type(self._method_session(), self._current),
             event_log=InMemoryEventLogBackend(),
             profile=profile,
             session_id=lambda: self.identity.session_id,
@@ -2956,9 +3034,6 @@ def read_interactive_goal_recovery(directory: Path, session_id: str) -> Interact
     )
 
 
-_restore_identity(
-    read_interactive_goal_recovery, __name__, "loushang.coding.appservice_adapter", set(),
-)
 
 
 _HostedWriterT = TypeVar(

@@ -161,3 +161,15 @@ for _value in (
     read_coding_resume_recent_page,
 ):
     _restore_identity(_value, __name__, "loushang.coding.resume_history", _seen)
+
+
+__all__ = [
+    "CodingResumeHeaderPreview",
+    "CodingResumeHistoryPreview",
+    "CodingResumeRecentPage",
+    "MAX_CODING_RESUME_HISTORY_BYTES",
+    "inspect_coding_resume_header",
+    "read_coding_resume_header",
+    "read_coding_resume_recent_page",
+    "read_coding_resume_snapshot",
+]

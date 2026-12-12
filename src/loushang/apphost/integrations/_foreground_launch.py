@@ -394,6 +394,14 @@ def local_mux_notification_socket(parser: ArgumentParser, args: Namespace) -> st
     )
 
 
+def _installed_web_executable() -> Path | None:
+    """Find the optional Web frontend alongside the installed runtime."""
+    if sys.platform != "linux":
+        return None
+    binary = Path(sys.executable).parent.parent.parent / "bin/loushang-web"
+    return binary if binary.is_file() else None
+
+
 def run_installed_local_mux_service(
     parser: ArgumentParser, args: Namespace, *,
     command_name: str,
@@ -401,7 +409,6 @@ def run_installed_local_mux_service(
         Callable[[str, str | None], Coroutine[object, object, dict[str, object]]],
         type[RuntimeError],
     ]],
-    find_web: Callable[[], Path | None],
     stream_logs: Callable[..., int],
 ) -> int:
     """Dispatch the installed service and optional Web frontend through AppHost."""
@@ -415,7 +422,7 @@ def run_installed_local_mux_service(
         from ..managed.coordinator import control_installed_web_service
 
         host, service_error = load_control()
-        binary = find_web()
+        binary = _installed_web_executable()
 
         async def transition(action: str, instance: str | None) -> dict[str, object]:
             if binary is None:
@@ -573,12 +580,10 @@ def admit_foreground_repository_task(
     *,
     workspace: Path,
     data_root: Path,
-    validate_roots: Callable[[], None],
     open_task: Callable[[], _ForegroundRepositoryTaskT],
     prepare_repair_turn: Callable[[Path, Path, Callable[[], str]], object | None],
 ) -> _ForegroundRepositoryTaskT:
     """Confirm frozen task data and its repair turn before opening the application."""
-    validate_roots()
     task = open_task()
     task.require_hosted_environment(
         workspace=workspace, data_root=data_root,

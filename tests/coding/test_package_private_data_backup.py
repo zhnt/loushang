@@ -16,9 +16,6 @@ from loushang.coding.package.private_data_backup_expiry import (
     CodingArchPrivateDataBackupExpiryPlanV1,
 )
 from loushang.coding.package.private_data_backup_records import backup_id
-from loushang.coding.package.private_data_deletion_owner import (
-    CodingArchPrivateDataDeletionOwner,
-)
 from loushang.coding.package.private_data_deletion_preview import (
     CodingArchPrivateDataTargetSnapshotV1,
     _capture_target_snapshot,
@@ -43,6 +40,9 @@ from loushang.harness.package_product._coding_posix_private_archive import (
     CodingArchPrivateDataBackupOwner,
     CodingArchPrivateDataBackupReceiptV1,
     _private_io,
+)
+from loushang.harness.package_product._coding_posix_private_deletion import (
+    CodingArchPrivateDataDeletionOwner,
 )
 from loushang.harness.package_product._coding_product_state import (
     CodingFencedProductManagementApplication as _ProductCliOwner,

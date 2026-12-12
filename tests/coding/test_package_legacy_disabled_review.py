@@ -5,20 +5,7 @@ import os
 from pathlib import Path
 
 import pytest
-from loushang.coding.package.legacy_classification import CodingScopedLegacyDisableV1
-from loushang.coding.package.legacy_disabled_acceptance import (
-    CodingLegacyDisabledOnlyAcceptanceError,
-    CodingLegacyDisabledOnlyAcceptanceV1,
-    accept_coding_first_b_disabled_only,
-    read_coding_first_b_disabled_only_acceptance,
-)
-from loushang.coding.package.legacy_disabled_review import (
-    CodingLegacyDisabledOnlyReviewError,
-    CodingLegacyDisabledOnlyReviewV1,
-    review_coding_first_b_disabled_only,
-)
 
-from loushang.coding.package import legacy_disabled_acceptance as acceptance_module
 from loushang.coding.package.product_runtime import (
     _CODING_BUILTIN_BOOTSTRAP_POLICY,
     _SNAPSHOT_CUTOVER,
@@ -26,6 +13,23 @@ from loushang.coding.package.product_runtime import (
     open_coding_fenced_product_application_owner,
 )
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product import (
+    _coding_legacy_disabled_acceptance as acceptance_module,
+)
+from loushang.harness.package_product._coding_legacy_classification import (
+    CodingScopedLegacyDisableV1,
+)
+from loushang.harness.package_product._coding_legacy_disabled_acceptance import (
+    CodingLegacyDisabledOnlyAcceptanceError,
+    CodingLegacyDisabledOnlyAcceptanceV1,
+    accept_coding_first_b_disabled_only,
+    read_coding_first_b_disabled_only_acceptance,
+)
+from loushang.harness.package_product._coding_legacy_disabled_review import (
+    CodingLegacyDisabledOnlyReviewError,
+    CodingLegacyDisabledOnlyReviewV1,
+    review_coding_first_b_disabled_only,
+)
 from loushang.harness.package_product._coding_package_layout import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )

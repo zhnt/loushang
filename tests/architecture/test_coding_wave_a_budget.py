@@ -4,12 +4,10 @@ from pathlib import Path
 
 G10_PRODUCT_SLICE = frozenset(
     {
-        'hosted/_canary_control.py',
-        'hosted/canary.py',
         "cli/apphost.py",
     }
 )
-G11_PRODUCT_SLICE = frozenset({'hosted/service_adapter.py'})
+G11_PRODUCT_SLICE: frozenset[str] = frozenset()
 G12_PRODUCT_SLICE = frozenset({'hosted/application.py'})
 G13_PRODUCT_SLICE = frozenset({'hosted/continuity.py'})
 G14_PRODUCT_SLICE = frozenset(
@@ -23,8 +21,8 @@ G17_PRODUCT_SLICE = frozenset({"cli/hosted_client.py"})
 G18_FACADE_SLICE = frozenset({"__init__.py"})
 EXECUTION_PRODUCT_SLICE = frozenset({'hosted/execution.py'})
 LMUX_PRODUCT_SLICE = frozenset({
-    'hosted/managed/process.py', 'hosted/managed/local.py', 'hosted/managed/bootstrap.py', 'hosted/managed/catalog.py',
-    "cli/lmux.py", "cli/lmux_command.py", "cli/lmux_stop_all.py", 'hosted/workspace_catalog.py',
+    'hosted/managed/process.py', 'hosted/managed/local.py', 'hosted/managed/catalog.py',
+    "cli/lmux.py", "cli/lmux_command.py", 'hosted/workspace_catalog.py',
 })
 
 APPROVED_SLICES = {

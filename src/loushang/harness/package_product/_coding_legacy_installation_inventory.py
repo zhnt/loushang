@@ -40,7 +40,6 @@ from loushang.harness.package_product._legacy_inventory import (
     LegacyInventoryEvidence,
     LegacyInventoryReader,
 )
-from loushang.harness.sdk_surface import _restore_identity
 
 
 def _read_legacy_inventory(
@@ -65,11 +64,3 @@ def _legacy_inventory_reader(
         instance_error=CodingLegacyInstanceEvidenceError,
         label="Coding",
     )
-
-
-_seen_exports: set[int] = set()
-for _export in (
-    _read_legacy_inventory,
-    _legacy_inventory_reader,
-):
-    _restore_identity(_export, __name__, "loushang.coding.package_legacy_installation_inventory", _seen_exports)

@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from loushang.coding import _plugins as _installed_plugin_sources
 from loushang.harness.package_product._coding_wheel_sources import (
     _MAX_WHEEL_BYTES as _MAX_WHEEL_BYTES,
 )
@@ -71,8 +72,8 @@ class CodingCapabilityProductWheelArtifactV1:
 
 
 _PRODUCT_WHEEL_RECIPE = InstalledProductWheelRecipe(
-    module_file=lambda: __file__,
-    package_directory="../_plugins",
+    module_file=lambda: _installed_plugin_sources.__file__,
+    package_directory="",
     metadata_version="2.1",
     wheel_metadata=product_wheel_metadata("loushang-coding-product"),
     maximum_member_bytes=lambda: _MAX_MEMBER_BYTES,

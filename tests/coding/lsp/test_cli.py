@@ -218,7 +218,7 @@ def test_configured_lsp_is_available_to_ordinary_session_and_remains_lazy(
     tmp_path: Path,
     monkeypatch,
 ) -> None:
-    from loushang.coding.control.sandbox import SandboxExecutionRuntime
+    from loushang.harness.sandbox import SandboxExecutionRuntime
 
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "loushang-home"))
     user_config_dir = tmp_path / "user-config"

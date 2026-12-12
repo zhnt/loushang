@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 
 from loushang.ai.types import AssistantMessage, ToolCall, Usage
-from loushang.coding.package.product_worker_receipt import (
-    _WORKER_TRANSCRIPT_DISCOVERY as CodingWorkerTranscriptDiscoveryReader,
+from loushang.coding.package.product_worker_session_composition import (
+    _WORKER_RECEIPTS,
 )
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.conversation import ConversationHeader
@@ -26,6 +26,8 @@ from loushang.harness.transcript import (
 )
 from loushang.harness.transcript.jsonl_file import load_agent_transcript_file
 from loushang.harness.transcript.profile import AgentTranscriptProfile
+
+CodingWorkerTranscriptDiscoveryReader = _WORKER_RECEIPTS.discovery
 
 
 def _write_session(

@@ -4,10 +4,12 @@ from collections.abc import Awaitable, Callable
 from functools import partial
 from typing import Any, cast
 
-from loushang.coding.presentation.tui.model_selection import select_available_model
+from loushang.coding.interaction.settings_profile import (
+    CODING_SETTING_BINDINGS,
+    CODING_SETTING_COPY,
+)
 from loushang.coding.ui.screen_app import ScreenCodingTuiApp
 from loushang.coding.ui.screen_input import CODING_CONVERSATION_INPUT_POLICY
-from loushang.coding.ui.settings_page import build_coding_settings_page
 from loushang.harness.continuity import StableContinuityReference
 from loushang.harness.host.types import HostActionResult
 from loushang.harness.session import SessionApprovalInteractionPort
@@ -69,17 +71,16 @@ class ScreenSurfaceManager(AgentScreenSurfaceWorkflow):
         goal_command: Callable[[str], Awaitable[object]] | None = None,
     ) -> None:
         self.status_provider = status_provider
-        self._on_model_changed = on_model_changed
         super().__init__(
             app=app,
             session=session,
             runtime=runtime,
             continuity_reference=continuity_reference,
             approval_interaction_provider=approval_interaction_provider,
-            select_model=lambda current, value: select_available_model(
-                current, query=value, on_model_changed=on_model_changed,
-            ),
-            build_settings_content=self._build_settings_content,
+            status_provider=status_provider,
+            settings_bindings=CODING_SETTING_BINDINGS,
+            settings_copy=CODING_SETTING_COPY,
+            on_model_changed=on_model_changed,
             input_policy=CODING_CONVERSATION_INPUT_POLICY,
             on_approval=on_approval,
             command_catalog=command_catalog,
@@ -92,24 +93,6 @@ class ScreenSurfaceManager(AgentScreenSurfaceWorkflow):
                 ))
                 if goal_command is not None else None
             ),
-        )
-
-    @property
-    def coding_app(self) -> ScreenCodingTuiApp:
-        app = self.app
-        if not isinstance(app, ScreenCodingTuiApp):  # pragma: no cover - constructor
-            raise TypeError("Coding surface manager requires ScreenCodingTuiApp")
-        return app
-
-    async def _build_settings_content(self) -> object:
-        session = self._current_session()
-        return await build_coding_settings_page(
-            session=session,
-            status_provider=self.status_provider,
-            usage_provider=self._usage_snapshot,
-            settings_manager=getattr(session, "settings_manager", None),
-            statusline_preview=self.coding_app.statusline_preview_snapshot,
-            on_model_changed=self._on_model_changed,
         )
 
 

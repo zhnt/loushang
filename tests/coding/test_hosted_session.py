@@ -29,6 +29,7 @@ from loushang.apphost import (
     SessionCreateIntentV1,
     SessionCreateRequestV1,
 )
+from loushang.apphost.integrations.session_control import CodingHostedSessionV1
 from loushang.appserver.protocol import (
     AppServiceError,
     InteractionOutcomeV1,
@@ -43,7 +44,6 @@ from loushang.coding.hosted.catalog import (
     CodingHostedSessionCatalogV1,
 )
 from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
-from loushang.coding.hosted.service_adapter import CodingHostedSessionV1
 from loushang.coding.hosted.session import (
     CodingHostedHistoryBindingV1,
     CodingRealHostedSessionFactoryV1,

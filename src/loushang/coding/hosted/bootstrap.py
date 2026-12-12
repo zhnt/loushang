@@ -6,8 +6,6 @@ installed Coding code, not a transport, process owner or installed command.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from importlib.metadata import version
 from pathlib import Path as Path
 from typing import TYPE_CHECKING
 
@@ -27,11 +25,15 @@ from loushang.apphost.integrations._continuity_preparation import (
 from loushang.apphost.integrations._foreground_application import (
     _InstalledForegroundPreparation,
 )
+from loushang.coding.composition.bootstrap import (
+    create_coding_workspace_services as create_hosted_services,
+)
 from loushang.coding.hosted.application import (
+    _FOREGROUND_BINDING,
     _MANAGED_CATALOG,
     CODING_HOSTED_APPLICATION_PROFILE_ID,
     CodingForegroundHostedApplicationRequestV1,
-    create_coding_foreground_hosted_application,
+    _load_execution_publisher,
 )
 from loushang.coding.hosted.catalog import (
     CODING_HOSTED_COMPATIBILITY_ID,
@@ -43,39 +45,30 @@ from loushang.coding.hosted.catalog import (
 from loushang.coding.hosted.continuity import (
     CodingHostedContinuityAttemptV1,
     CodingHostedContinuityRequestV1,
-    create_coding_hosted_continuity_attempt,
 )
-from loushang.coding.hosted.models import create_hosted_services
 from loushang.coding.hosted.session import CodingRealHostedSessionFactoryV1
 
 if TYPE_CHECKING:
-    from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
     from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
 
 
-def _load_coding_execution_factory() -> Callable[[str], HostedExecutionServiceBindingV1]:
-    from loushang.coding.hosted.execution import create_coding_execution_service_binding
-
-    return create_coding_execution_service_binding
-
-
 _INSTALLED_FOREGROUND: _InstalledForegroundPreparation[
-    CodingWorkspaceCatalog, CodingForegroundHostedApplicationRequestV1, CodingHostedLaunchV1,
+    CodingWorkspaceCatalog, CodingForegroundHostedApplicationRequestV1, CodingHostedScopeV1,
 ] = _InstalledForegroundPreparation(
     product_id="coding",
     compatibility_id=CODING_HOSTED_COMPATIBILITY_ID,
     workspace_catalog=_MANAGED_CATALOG.workspace_catalog,
-    installed_version=lambda: version("loushang"),
+    distribution_name="loushang",
     make_candidate_validator=lambda: CodingHostedCandidateValidatorV1(),
     load_session_factory=lambda: CodingRealHostedSessionFactoryV1,
     load_services_factory=lambda: create_hosted_services,
-    load_default_execution=_load_coding_execution_factory,
+    load_execution=_load_execution_publisher,
     make_shutdown_budget=lambda: AppHostShutdownBudgetV1(10.0, 5.0),
     make_request=CodingForegroundHostedApplicationRequestV1,
     scoped_profile_id=CODING_HOSTED_APPLICATION_PROFILE_ID,
-    make_scoped_catalog=lambda launch: CodingHostedSessionCatalogV1(launch.scopes),
-    open_foreground=create_coding_foreground_hosted_application,
-    prepare_session_roots=prepare_coding_hosted_session_roots,
+    catalog=CodingHostedSessionCatalogV1,
+    foreground_binding=_FOREGROUND_BINDING,
+    scoped_launch_type=CodingHostedLaunchV1,
 )
 _INSTALLED_CONTINUITY: _InstalledContinuityLaunch[
     CodingForegroundHostedApplicationRequestV1,
@@ -86,8 +79,7 @@ _INSTALLED_CONTINUITY: _InstalledContinuityLaunch[
 ] = _InstalledContinuityLaunch(
     foreground=_INSTALLED_FOREGROUND,
     make_request=CodingHostedContinuityRequestV1,
-    make_attempt=create_coding_hosted_continuity_attempt,
-    catalog=CodingHostedSessionCatalogV1,
+    make_attempt=CodingHostedContinuityAttemptV1,
     detached_catalog=_NativeResumeCatalog,
     managed_launch_type=CodingManagedApplicationLaunchV1,
     managed_policy=_MANAGED_CATALOG,
@@ -97,7 +89,8 @@ create_coding_hosted_attempt = _INSTALLED_CONTINUITY.scoped
 create_coding_managed_attempt = _INSTALLED_CONTINUITY.managed
 
 _coding_foreground_request = _INSTALLED_FOREGROUND.request
-open_scoped_coding_work_application = _INSTALLED_FOREGROUND.open_scoped
+open_scoped_coding_method_application = _INSTALLED_FOREGROUND.open_scoped_method
+open_scoped_coding_goal_application = _INSTALLED_FOREGROUND.open_scoped_goal
 
 
 __all__ = [

@@ -6147,7 +6147,7 @@ def _exercise_posix_local_wheel_product_composition(
                                     ),
                                 ),
                                 patch(
-                                    "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+                                    "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                                     return_value=legacy_layout,
                                 ),
                                 patch(
@@ -7272,7 +7272,7 @@ def _exercise_posix_local_wheel_product_composition(
                 try:
                     with (
                         patch(
-                            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+                            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                             return_value=legacy_layout,
                         ),
                         patch(
@@ -7970,7 +7970,7 @@ def _exercise_posix_local_wheel_product_composition(
                                     side_effect=AssertionError("legacy base route"),
                                 ),
                                 patch(
-                                    'loushang.coding.composition.managed_plugin_preparation._MANAGED_CAPABILITY_COMPILER',
+                                    'loushang.coding.composition.capability_plugins._MANAGED_CAPABILITY_COMPILER',
                                     side_effect=AssertionError(
                                         "legacy Capability route"
                                     ),
@@ -8039,7 +8039,7 @@ def _exercise_posix_local_wheel_product_composition(
                         try:
                             with (
                                 patch(
-                                    'loushang.coding.composition.managed_plugin_preparation._MANAGED_CAPABILITY_COMPILER',
+                                    'loushang.coding.composition.capability_plugins._MANAGED_CAPABILITY_COMPILER',
                                     side_effect=AssertionError(
                                         "legacy Capability fallback"
                                     ),
@@ -8102,7 +8102,7 @@ def _exercise_posix_local_wheel_product_composition(
                                     side_effect=AssertionError("legacy base route"),
                                 ),
                                 patch(
-                                    'loushang.coding.composition.managed_plugin_preparation._MANAGED_CAPABILITY_COMPILER',
+                                    'loushang.coding.composition.capability_plugins._MANAGED_CAPABILITY_COMPILER',
                                     side_effect=AssertionError(
                                         "legacy Capability route"
                                     ),
@@ -8187,7 +8187,7 @@ def _exercise_posix_local_wheel_product_composition(
                             try:
                                 with (
                                     patch(
-                                        "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+                                        "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                                         return_value=legacy_layout,
                                     ),
                                     patch(
@@ -8201,7 +8201,7 @@ def _exercise_posix_local_wheel_product_composition(
                                         ),
                                     ),
                                     patch(
-                                        'loushang.coding.composition.managed_plugin_preparation._MANAGED_CAPABILITY_COMPILER',
+                                        'loushang.coding.composition.capability_plugins._MANAGED_CAPABILITY_COMPILER',
                                         side_effect=AssertionError(
                                             "legacy standalone Capability"
                                         ),
@@ -8243,7 +8243,7 @@ def _exercise_posix_local_wheel_product_composition(
                         direct_session = None
                         with (
                             patch(
-                                "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+                                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                                 return_value=legacy_layout,
                             ),
                             patch(
@@ -8255,7 +8255,7 @@ def _exercise_posix_local_wheel_product_composition(
                                 side_effect=AssertionError("legacy direct base"),
                             ),
                             patch(
-                                'loushang.coding.composition.managed_plugin_preparation._MANAGED_CAPABILITY_COMPILER',
+                                'loushang.coding.composition.capability_plugins._MANAGED_CAPABILITY_COMPILER',
                                 side_effect=AssertionError("legacy direct Capability"),
                             ),
                             patch(
@@ -8363,7 +8363,7 @@ def _exercise_posix_local_wheel_product_composition(
                         )
                         with (
                             patch(
-                                "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+                                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                                 return_value=legacy_layout,
                             ),
                             patch(
@@ -8417,7 +8417,7 @@ def _exercise_posix_local_wheel_product_composition(
                         )
                         with (
                             patch(
-                                "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+                                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                                 return_value=legacy_layout,
                             ),
                             patch(

@@ -41,7 +41,7 @@ from loushang.harness.transcript.jsonl_file import (
 def test_hosted_readonly_binding_preserves_selected_branch_and_delivery_fence(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, delivery_fault: str,
 ) -> None:
-    from loushang.coding.hosted.service_adapter import CodingHostedSessionV1
+    from loushang.apphost.integrations.session_control import CodingHostedSessionV1
     from loushang.harness.conversation import ConversationRecord
     from loushang.harness.transcript import AGENT_MESSAGE_KIND
 
@@ -318,8 +318,8 @@ def test_canonical_hosted_history_previews_changed_environment_without_activatio
         )
         assert model_observation.status == "unknown"
         assert model_observation.invocation_id is None
+        from loushang.apphost.integrations.session_control import CodingHostedSessionV1
         from loushang.appserver.protocol import AppErrorCodeV1, AppServiceError
-        from loushang.coding.hosted.service_adapter import CodingHostedSessionV1
 
         async def reject_writable_open(*args, **kwargs):
             raise AssertionError("historical display acquired writable candidate")

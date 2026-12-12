@@ -58,11 +58,19 @@ sys.path.insert(0, {str(source)!r})
 
 
 _BLOCK_APPLICATION = """
+_ENTRY_HOST = {
+    "loushang.harness", "loushang.harness.host",
+    "loushang.harness.host.product_host", "loushang.harness.host.stdout_guard",
+}
+
 class BlockApplication(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
         if fullname.startswith('loushang.') and fullname not in {
             'loushang.coding', 'loushang.coding.cli', 'loushang.coding.cli.__main__',
-        }:
+        } | _ENTRY_HOST and not (
+            fullname in {'loushang.foundation', 'loushang.foundation.json'} or
+            fullname.startswith('loushang.foundation.observability')
+        ):
             raise AssertionError(f'unexpected runtime import: {fullname}')
 sys.meta_path.insert(0, BlockApplication())
 """
@@ -80,7 +88,7 @@ assert set(cli.__all__) <= set(dir(cli))
 assert not hasattr(cli, 'main') and not hasattr(cli, 'run_cli')
 assert not hasattr(entry, '__path__')
 assert 'run_cli' not in vars(entry)
-assert not any(name.startswith('loushang.harness') for name in sys.modules)
+assert {name for name in sys.modules if name.startswith('loushang.harness')} == _ENTRY_HOST
 """,
     )
 
@@ -239,6 +247,11 @@ def test_exact_apphost_entry_avoids_application_and_preserves_earlier_options(tm
         """
 import loushang.coding.cli.__main__ as entry
 
+_ENTRY_HOST = {
+    "loushang.harness", "loushang.harness.host",
+    "loushang.harness.host.product_host", "loushang.harness.host.stdout_guard",
+}
+
 class BlockApplication(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
         if fullname == 'loushang.coding.cli.application':
@@ -379,5 +392,6 @@ def test_entrypoint_project_imports_are_only_explicit_startup_boundaries():
         "loushang.coding.cli.application",
         "loushang.coding.cli.startup_route",
         "loushang.coding.cli.screen_startup",
+        "loushang.foundation.observability.identity",
         "loushang.harness.host.product_host",
     }

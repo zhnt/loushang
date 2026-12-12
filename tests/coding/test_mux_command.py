@@ -10,14 +10,15 @@ from loushang.coding.cli.mux import main
 
 @pytest.mark.parametrize("as_json", [False, True])
 def test_linux_service_status_uses_managed_control(monkeypatch, capsys, as_json):
-    from loushang.coding.cli import mux_service
+    from loushang.apphost.integrations import _foreground_launch
     from loushang.coding.hosted.managed import service
 
     async def control(operation, expected):
         assert (operation, expected) == ("status", None)
         return {"state": "not_running"}
 
-    monkeypatch.setattr(mux_service, "sys", SimpleNamespace(platform="linux"))
+    monkeypatch.setattr(_foreground_launch, "sys", SimpleNamespace(platform="linux"))
+    monkeypatch.setattr(_foreground_launch, "_installed_web_executable", lambda: None)
     monkeypatch.setattr(service, "control_managed_service", control)
     flags = ["--json"] if as_json else []
     assert main(["service", "status", *flags]) == 0

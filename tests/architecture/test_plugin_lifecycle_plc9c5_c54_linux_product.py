@@ -14,24 +14,14 @@ from tests.architecture._source_imports import (
 CANARY = Path("tests/harness/worker/coding_canary_support.py")
 CANARY_LIFECYCLE = Path("src/loushang/harness/worker/_product_attempt_lifecycle.py")
 APPHOST_PRODUCT = Path('src/loushang/apphost/integrations/_coding_explicit_product.py')
-APPHOST_CANARY = Path('src/loushang/coding/hosted/canary.py')
 CODING_ROOT = Path("src/loushang/coding")
 WORKER_ROOT = Path("src/loushang/harness/worker")
 HOSTING_ROOT = Path("src/loushang/hosting")
 PRODUCT_WORKER_BOUNDED_IMPORTS = {
-    CODING_ROOT / "package/product_runtime.py": {
-        "loushang.harness.worker.history._opt_in_store",
-    },
     # Retained Product inputs use bounded history types at their existing entry points.
     CODING_ROOT / "package/product_preview.py": {
         "loushang.harness.worker.history._opt_in",
         "loushang.harness.worker.history._opt_in_store",
-    },
-    CODING_ROOT / "package/product_worker_receipt.py": {
-        "loushang.harness.worker.contracts",
-        "loushang.harness.worker.history._receipts",
-        "loushang.harness.worker.product_activation",
-        "loushang.harness.worker.product_facts",
     },
     CODING_ROOT / 'resume/continuation.py': {
         "loushang.harness.worker.activation_state_journal"
@@ -217,7 +207,6 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
     }
     # Released delegates may drop specific imports transferred to the original owners.
     retired_dependencies = {
-        "product_worker_receipt.py": {"loushang.harness.worker.contracts"},
         "product_worker_query_consumer.py": {"loushang.harness.worker.capability_query"},
         "product_worker_windows_activation_state_journal.py": {
             "loushang.harness.worker.activation_state_journal",

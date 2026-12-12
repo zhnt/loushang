@@ -41,6 +41,17 @@ _LocalCommandDispatcher = Callable[[str, bool], Awaitable[HostActionResult | Non
 _LocalSessionCommand = Callable[[object, str], Awaitable[HostActionResult]]
 
 
+class _WorkspaceCommandBinder(Protocol):
+    def __call__(self, *, current_session: Callable[[], object]) -> _LocalCommandDispatcher: ...
+
+
+class SessionConversationControllerFactory(Protocol):
+    def __call__(
+        self, *, session: object, runtime: object | None, verbose: bool,
+        plugin_workspace: str, on_bash_record: Callable[[CommandExecutionRecord], None],
+    ) -> ConversationUiController: ...
+
+
 async def dispatch_current_session_command(
     get_session: Callable[[], object],
     execute: Callable[[object, str], Awaitable[HostActionResult]],
@@ -406,7 +417,11 @@ def _build_session_conversation_ui_controller(
     *,
     session: object,
     runtime: object | None,
-    bind_local: Callable[[Callable[[], object]], _LocalCommandDispatcher],
+    read_session_command: Callable[[str], _LocalSessionCommand | None],
+    attachment_error: str,
+    stale_result_error: str,
+    workspace_command: str,
+    bind_workspace: _WorkspaceCommandBinder,
     cancel_local: Callable[[object], Awaitable[None]],
     on_bash_record: Callable[[CommandExecutionRecord], None] | None,
     verbose: bool,
@@ -415,8 +430,16 @@ def _build_session_conversation_ui_controller(
 ) -> ConversationUiController:
     """Attach Session command, shell and cancellation actions together."""
     current, operations = _bind_session_operations(session=session, runtime=runtime)
+    dispatch_local = bind_local_session_command_dispatch(
+        current,
+        read_session_command=read_session_command,
+        attachment_error=attachment_error,
+        stale_result_error=stale_result_error,
+        workspace_command=workspace_command,
+        dispatch_workspace=bind_workspace(current_session=current),
+    )
     dispatch, abort = bind_session_command_actions(
-        current, dispatch_local=bind_local(current), cancel_local=cancel_local,
+        current, dispatch_local=dispatch_local, cancel_local=cancel_local,
     )
     return build_standard_conversation_ui_controller(
         get_operations=operations,

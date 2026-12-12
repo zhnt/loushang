@@ -11,10 +11,6 @@ import re
 from dataclasses import dataclass
 
 from loushang.harness.capabilities.contracts import CapabilityDefinition
-from loushang.harness.session.agent_product import (
-    AgentProductSession,
-    capture_worker_symbol_consumer,
-)
 from loushang.harness.worker.facet_owner import (
     WorkerSymbolQueryProfile,
 )
@@ -62,14 +58,6 @@ class CodingWorkerQueryCapabilityConsumer(_WorkerSymbolFacetConsumer):
     _query_profile = _CODING_WORKER_QUERY_PROFILE
 
 
-def bind_coding_worker_query_consumer(
-    session: AgentProductSession,
-) -> CodingWorkerQueryCapabilityConsumer:
-    """Capture the explicit selected Worker from a prepared Product Session."""
-
-    return capture_worker_symbol_consumer(session, CodingWorkerQueryCapabilityConsumer)
-
-
 __all__ = [
     "CODING_WORKER_QUERY_CAPABILITY_ID",
     "CODING_WORKER_QUERY_DEFINITION",
@@ -78,7 +66,6 @@ __all__ = [
     "CODING_WORKER_QUERY_PROVIDER_ID",
     "CODING_WORKER_QUERY_REQUIREMENT",
     "CodingWorkerQueryCapabilityConsumer",
-    "bind_coding_worker_query_consumer",
     "bind_coding_worker_query_facet_owner",
     "coding_worker_query_owner_authority",
     "decode_coding_worker_query_result",

@@ -29,10 +29,6 @@ import loushang.harness.session.plugin_lifecycle._coding_owner_generations as _c
 from loushang.coding.cli.application import run_cli
 from loushang.coding.cli.args import plugin_management_option_requested
 from loushang.coding.control import SettingsManager
-from loushang.coding.plugin_manager.binding import (
-    CODING_WORKSPACE_PLUGIN_MANAGEMENT,
-    CodingPluginManagementCliError,
-)
 from loushang.coding.plugin_manager.explanation import (
     CodingPluginOperationExplanationError,
 )
@@ -43,6 +39,9 @@ from loushang.coding.plugin_manager.preview import (
 from loushang.coding.plugin_manager.read_sdk import (
     CodingPluginManagementReadClientV1,
     open_coding_plugin_management_read_client,
+)
+from loushang.harness.cli._coding_plugin_management import (
+    CODING_WORKSPACE_PLUGIN_MANAGEMENT,
 )
 from loushang.harness.cli.plugin_listing import list_plugin_records
 from loushang.harness.cli.resource_toggles import (
@@ -65,6 +64,9 @@ from loushang.harness.plugin_management import (
     plugin_enablement_legacy_input_fingerprint,
 )
 from loushang.harness.plugin_management import _enablement_capture as capture_module
+from loushang.harness.plugin_management.configured_sources import (
+    CodingPluginManagementCliError,
+)
 from loushang.harness.plugin_management.current_preview import (
     PluginCurrentPreviewRequestV1,
 )
@@ -612,8 +614,8 @@ def test_current_preview_refuses_settings_fifo_without_blocking(tmp_path: Path) 
             sys.executable,
             "-c",
             "from pathlib import Path; "
-            "from loushang.coding.plugin_manager.preview import _read_settings_bytes; "
-            f"_read_settings_bytes(Path({str(settings_path)!r}))",
+            "from loushang.coding.plugin_manager.preview import _PREVIEW_SETTINGS; "
+            f"_PREVIEW_SETTINGS.read_leaf(Path({str(settings_path)!r}))",
         ],
         capture_output=True,
         text=True,

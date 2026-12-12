@@ -127,7 +127,10 @@ if TYPE_CHECKING:
     from loushang.harness.transcript.source_reader import TranscriptSourceReader
     from loushang.harnesswork.goal.tasks import TrustedReviewRecord
     from loushang.harnesswork.integrations.agent_session import StreamFn
-    from loushang.harnesswork.integrations.delegation import SessionGoalDelegation
+    from loushang.harnesswork.integrations.delegation import (
+        DelegatedWorkEvidence,
+        SessionGoalDelegation,
+    )
     from loushang.harnesswork.integrations.evidence import WorkEvidenceCodec
     from loushang.harnesswork.integrations.fixed_verification_goal import (
         FixedVerificationGoalPolicy,
@@ -266,8 +269,8 @@ class _InteractiveTaskReportWork:
     async def execute(self, operation, context):
         await publish_final_inventory_report(
             self, operation, context, observe=self.policy._observe_inventory,
-            publish=lambda value: self.policy._publish_task_report(
-                self.policy.blobs, operation, context, value, role="task_report",
+            publish=lambda value: self.policy._publish_operation_report(
+                operation, context, value, role="task_report",
             ),
         )
 
@@ -897,8 +900,8 @@ class _RepositoryWorkReport:
         await publish_workspace_change_report(
             self, operation, context, observe=lambda: self.policy.task.snapshot(),
             read_targets=read_targets,
-            publish=lambda report: self.policy._publish_repository_report(
-                self.policy.blobs, operation, context, report, role="repository_report",
+            publish=lambda report: self.policy._publish_operation_report(
+                operation, context, report, role="repository_report",
             ),
         )
 
@@ -918,21 +921,33 @@ class _RepositoryReviewWork(SnapshotReviewWork):
         return self.policy.task.snapshot()
 
     def _publish_report(self, operation, context, value, *, role):
-        self.policy._publish_repository_report(
-            self.policy.blobs, operation, context, value, role=role,
+        self.policy._publish_operation_report(
+            operation, context, value, role=role,
         )
 
 
 class RepositoryCloseoutPolicy:
     """Prepare, retain and verify repository Work under the original Goal admission."""
 
-    _repository_phase_budget: ClassVar[GoalPhaseBudget]
+    _repository_phase_budget = GoalPhaseBudget(
+        phases=("planning", "inspect", "repair", "verification", "review", "check"),
+        required_phases={
+            "planning": ("planning", "repair", "verification", "review"),
+            "inspect": ("inspect", "planning", "repair", "verification", "review"),
+            "repair": ("repair", "verification", "review"),
+            "verification": ("verification", "review"),
+            "review": ("review",),
+        },
+        blocked_by={"planning": ("repair",), "inspect": ("repair",)},
+    )
     _repository_review: ClassVar[TrustedReviewRecord]
     _read_repository_blob: Callable[[SessionBlobStore, object], bytes]
     _repository_domain: ClassVar[str]
+    _repository_repair_heading: ClassVar[str]
     _prepare_recorded_repository_method: Callable[
         [Path, Path, Callable[[], str]], Sequence[PreparedSessionWorkTurn]
     ]
+    _read_repository_delegation: staticmethod[[], DelegatedWorkEvidence]
     pending_review: Mapping[str, object] | None
     pending_verification: dict[str, object] | None
 
@@ -964,7 +979,7 @@ class RepositoryCloseoutPolicy:
         self.source_reader = None
 
     def _confirm_repository_delegation(self, candidate):
-        key = self._repository_delegation_key()
+        key = self._read_repository_delegation().payload_key
         return key not in candidate.source or (
             self.delegation is not None
             and plain(candidate.source[key]) == plain(candidate.operation.payload.get(key))
@@ -985,7 +1000,7 @@ class RepositoryCloseoutPolicy:
     def assess_now(self, basis, facts):
         return self._repository_review.assess_repository(
             basis, facts,
-            read_inputs=partial(self._current_inputs, basis),
+            read_inventory=partial(self._current_inventory, basis),
             read_observations=lambda: self._observations(basis, facts),
             read_review_identity=partial(self._review_identity, basis),
             read_coverage=lambda: tuple(r.id for r in self.task.requirements),
@@ -995,7 +1010,7 @@ class RepositoryCloseoutPolicy:
 
     def confirm_current(self, assessment):
         try:
-            return self._current_inputs(assessment.basis)[0] == plain(
+            return self._current_inventory(assessment.basis) == plain(
                 assessment.proof["inventory"]
             )
         except (ValueError, OSError, KeyError):
@@ -1033,7 +1048,20 @@ class RepositoryCloseoutPolicy:
         )
         return cls.project_repair_turn(turns)
 
-    def _implementation(self, basis, proposal, snapshot, source, tests, code, evidence):
+    def _repository_repair_prompt(self, proposal, evidence):
+        return self._repository_repair_heading + canonical(
+            {
+                "proposal": proposal.data(),
+                "material": self.task.material(),
+                "evidence": evidence,
+                **(self.allowance.model_budget() if self.allowance is not None else {}),
+            }
+        )
+
+    def planning_context(self, basis):
+        return self._current_inventory(basis), None
+
+    def bind_planned_action(self, basis, proposal, snapshot, context, evidence):
         action = proposal.action
         if action.name == "stop":
             return PolicyStop("model_requested_stop:" + proposal.rationale)
@@ -1076,7 +1104,7 @@ class RepositoryCloseoutPolicy:
                 )
             except MultiAgentError as error:
                 return PolicyStop("child_session_admission:" + error.code)
-            common[self._repository_delegation_key()] = selection
+            common[self._read_repository_delegation().payload_key] = selection
         else:
             scoped = self._scope_session_work(original, phase="repair")
         executor = _RepositoryWorkReport(self, snapshot, scoped)
@@ -1108,7 +1136,7 @@ class RepositoryCloseoutPolicy:
             host_verification_intent(batch, history)
             run = self._run(batch, facts)
             delegated = (
-                self._observe_repository_delegation(batch, run, delegated_reports)
+                self._read_repository_delegation().observe(self, batch, run, delegated_reports)
                 if run is not None
                 else None
             )
@@ -1125,7 +1153,7 @@ class RepositoryCloseoutPolicy:
         )
 
     def _prepare_repository_review(self, basis, value):
-        inventory = self._current_inputs(basis)[0]
+        inventory = self._current_inventory(basis)
         self._repository_review.require_work_basis(basis, value, inventory)
         op_id = "goal-review-" + uuid4().hex
         executor = _RepositoryReviewWork(self, value)
@@ -1137,7 +1165,7 @@ class RepositoryCloseoutPolicy:
             source=self._repository_review.work_source(basis, value, inventory),
         )
 
-    def _current_inputs(self, basis):
+    def _current_inventory(self, basis):
         if (
             self.allowance is not None
             and self.allowance.hosted_limits is not None
@@ -1160,7 +1188,7 @@ class RepositoryCloseoutPolicy:
             != self.task.path.read_bytes()
         ):
             raise GoalError("repository task evidence changed")
-        return self.task.snapshot(), None, None, None
+        return self.task.snapshot()
 
     def confirm_candidate(self, candidate):
         try:
@@ -1188,7 +1216,7 @@ class RepositoryCloseoutPolicy:
                 if self.transcript_source is None:
                     return False
                 self.transcript_source.check()
-            return self._current_inputs(candidate.basis)[0] == plain(
+            return self._current_inventory(candidate.basis) == plain(
                 candidate.source["inventory"]
             )
         except (ValueError, OSError, KeyError):
@@ -1202,7 +1230,7 @@ class RepositoryCloseoutPolicy:
 
     def confirm_resume(self, basis, work_facts):
         try:
-            self._current_inputs(basis)
+            self._current_inventory(basis)
             _, _, _, count, invalid, stalled = self._observations(basis, work_facts)
             if invalid >= 3 or stalled >= 2:
                 return False
@@ -1229,7 +1257,7 @@ class RepositoryCloseoutPolicy:
         )
 
     def _stage_verification(self, basis: GoalBasis, facts: GoalFacts, value: dict[str, object]) -> None:
-        if self._current_inputs(basis)[0] != value["expected_inventory"]:
+        if self._current_inventory(basis) != value["expected_inventory"]:
             raise GoalError("host verification inventory changed")
         if not self._host_capacity(basis):
             raise GoalError("host verification requires two Work slots")
@@ -1252,7 +1280,7 @@ class RepositoryCloseoutPolicy:
         if self.pending_verification is not None:
             if not self._closeout_admits(basis, "verification"):
                 raise GoalError("repository closeout verification budget exhausted")
-            snapshot = self._current_inputs(basis)[0]
+            snapshot = self._current_inventory(basis)
             if snapshot != self.pending_verification[
                 "expected_inventory"
             ] or not self._host_capacity(basis):
@@ -2377,7 +2405,7 @@ class _RepositoryGoalLifetime(_SessionGoalLifetime):
             self.controller, goal_id, busy_error="review execution unresolved",
         )
         policy = cast(RepositoryCloseoutPolicy, self._policy)
-        snapshot = policy._current_inputs(basis)[0]
+        snapshot = policy._current_inventory(basis)
         evidence, *_ = policy._observations(basis, facts)
         result = policy._repository_review.current_verification(basis, evidence, snapshot)
         if result is None:

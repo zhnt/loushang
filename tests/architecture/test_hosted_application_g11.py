@@ -10,7 +10,7 @@ from tests.architecture._source_imports import resolved_imports
 
 APPSERVER = Path("src/loushang/appserver")
 APPSERVICE = Path("src/loushang/appservice")
-CODING_ADAPTER = Path('src/loushang/coding/hosted/service_adapter.py')
+APPHOST_CONTROL = Path('src/loushang/apphost/integrations/session_control.py')
 HARNESSTUI_MUX = Path("src/loushang/harnesstui/mux")
 INVENTORY = Path(
     "docs/internals/architecture/appserver/"
@@ -98,10 +98,8 @@ def test_G11_DEPENDENCY_GRAPH_appservice_is_product_and_process_neutral() -> Non
 
 
 def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
-    imports = _imports(CODING_ADAPTER)
-    assert not _imports_prefix(imports, "loushang.appservice")
-    assert _imports_prefix(imports, "loushang.apphost")
-    control_imports = _imports(Path("src/loushang/apphost/integrations/session_control.py"))
+    control_imports = _imports(APPHOST_CONTROL)
+    assert not _imports_prefix(control_imports, "loushang.coding")
     assert "loushang.appserver.resume_model" in control_imports
     assert "loushang.harness.events" in control_imports
     assert "loushang.harness.session" in control_imports
@@ -110,7 +108,7 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         "loushang.harness.session.facade",
         "loushang.harness.session.runtime",
     ):
-        assert not _imports_prefix(imports, forbidden)
+        assert not _imports_prefix(control_imports, forbidden)
     consumers = {
         path
         for path in Path("src/loushang").rglob("*.py")
@@ -138,7 +136,6 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         canonical_catalog,
         Path('src/loushang/coding/hosted/application.py'),
         Path('src/loushang/coding/hosted/continuity.py'),
-        Path('src/loushang/coding/hosted/bootstrap.py'),
         Path('src/loushang/coding/hosted/execution.py'),
         Path("src/loushang/apphost/integrations/_session_commands.py"),
         # COD-KD-HMW-001: original guard/registry, no second execution owner.
@@ -170,7 +167,6 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     # The new capability is selected by its owner, never discovered by importing
     # a default Product or by altering the legacy Hosted Session port.
     for path in (
-        CODING_ADAPTER,
         Path("src/loushang/coding/__init__.py"),
     ):
         assert "hosted_execution" not in _read(path)
@@ -180,7 +176,7 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         for node in ast.walk(bootstrap)
         if isinstance(node, ast.ImportFrom) and node.module == "loushang.coding.hosted.execution"
     }
-    assert len(bootstrap_execution_imports) == 1
+    assert not bootstrap_execution_imports
     # Stage 1A: managed and ordinary bootstrap select one configuration;
     # the original AppService still owns construction of its Registry.
     request_binding = next(
@@ -196,15 +192,9 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         and ast.unparse(node.value) == "_INSTALLED_FOREGROUND.request"
         for node in bootstrap.body
     )
-    loader_argument = next(item.value for item in request_binding.keywords
-                           if item.arg == "load_default_execution")
-    loader = next(node for node in bootstrap.body
-                  if isinstance(node, ast.FunctionDef)
-                  and node.name == ast.unparse(loader_argument))
-    assert bootstrap_execution_imports <= set(ast.walk(loader))
-    assert any(isinstance(node, ast.Return)
-               and ast.unparse(node.value) == "create_coding_execution_service_binding"
-               for node in loader.body)
+    options = {item.arg: ast.unparse(item.value) for item in request_binding.keywords}
+    assert options["load_execution"] == "_load_execution_publisher"
+    assert options["foreground_binding"] == "_FOREGROUND_BINDING"
     foreground = ast.parse(_read(Path("src/loushang/apphost/integrations/_foreground_application.py")))
     preparation = next(
         node for node in foreground.body
@@ -214,22 +204,21 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         node for node in preparation.body
         if isinstance(node, ast.FunctionDef) and node.name == "request"
     )
-    factory_calls = [node for node in ast.walk(prepare)
-                     if isinstance(node, ast.Call)
-                     and ast.unparse(node.func) == "default_execution"]
-    assert len(factory_calls) == 1
-    assert any(isinstance(node, ast.Assign)
-               and isinstance(node.value, ast.IfExp)
-               and node.value.body is factory_calls[0]
-               and [ast.unparse(target) for target in node.targets] == ["execution"]
-               for node in prepare.body)
-    request_return = next(node for node in prepare.body
-                          if isinstance(node, ast.Return))
+    execution_choice = next(
+        node.value for node in prepare.body
+        if isinstance(node, ast.Assign)
+        and [ast.unparse(target) for target in node.targets] == ["execution"]
+    )
+    assert isinstance(execution_choice, ast.IfExp)
+    assert ast.unparse(execution_choice.test) == "execution_factory is None"
+    assert isinstance(execution_choice.body, ast.Call)
+    assert ast.unparse(execution_choice.body.func) == "self.load_execution().bind_service"
+    assert ast.unparse(execution_choice.orelse) == "None"
+    request_return = next(node for node in prepare.body if isinstance(node, ast.Return))
     assert isinstance(request_return.value, ast.Call)
     assert ast.unparse(request_return.value.func) == "self.make_request"
     execution = next(item.value for item in request_return.value.keywords if item.arg == "execution")
-    assert isinstance(execution, ast.IfExp)
-    assert ast.unparse(execution.body) == "execution"
+    assert ast.unparse(execution) == "execution if execution_factory is None else execution_factory(application_id)"
     execution_source = ast.parse(_read(Path('src/loushang/coding/hosted/execution.py')))
     apphost_imports = [node for node in ast.walk(execution_source)
                        if isinstance(node, ast.ImportFrom)
@@ -237,8 +226,8 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     assert [(node.module, [alias.name for alias in node.names])
             for node in apphost_imports] == [
         (
-            "loushang.apphost.integrations._foreground_application",
-            ["_bind_hosted_execution_profile", "_execution_port_selector"],
+            "loushang.apphost.integrations._session_commands",
+            ["HostedLanguageServerCommands"],
         ),
         (
             "loushang.apphost.integrations._session_projection",
@@ -286,9 +275,10 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     assert execution_imports == guarded_imports | loader_imports
     owner = _read(Path("src/loushang/apphost/integrations/_foreground_application.py"))
     assert "load_execution().select_execution" in owner
-    assert "select_execution=_select_coding_execution_port" in _read(
-        Path("src/loushang/coding/hosted/execution.py")
-    )
+    publication = _read(APPHOST_CONTROL)
+    assert '_execution_port_selector(self.publish_execution)' in publication
+    assert 'application_id, self.select_execution, service_instance_id=' in publication
+    assert 'return _EXECUTION_PUBLICATION.bind_service(' in ast.unparse(execution_source)
 
 
 def test_G11_HOSTED_PROFILE_depends_on_client_contract_not_service_or_product() -> None:
@@ -366,7 +356,6 @@ def test_g11_package_budgets_keep_new_owners_reviewable() -> None:
         "appservice-continuity": tuple(APPSERVICE.glob("continuity*.py")),
         "appservice-managed-contract": (APPSERVICE / "managed_mux.py", APPSERVICE / "managed_mux_close.py"),
         "appserver-close-values": (APPSERVER / "managed_mux_close.py",),
-        "coding-adapter": (CODING_ADAPTER,),
         "harnesstui-mux": tuple(
             HARNESSTUI_MUX / name for name in
             (
@@ -417,12 +406,6 @@ def test_g11_package_budgets_keep_new_owners_reviewable() -> None:
         # The named Mux provisioning capability belongs to this contract.
         "appservice-managed-contract": 150 + 8,
         "appserver-close-values": 80,
-        # Hosted execution plus redacted, session-local model control remain
-        # isolated in the Coding AppService adapter.
-        # Optional reasoning adds 28 lines to project and validate Coding levels.
-        # Confirmed-model validation, serialized selection and persistence
-        # failure handling add 12 lines. Reviewed in the AppServer overview.
-        "coding-adapter": 470 + 28 + 12,
         # Stable execution recovery and explicit profile wiring from main.
         # Hosted command completion, invocation, and recovery add 572 lines
         # across the client-only command UI, controller, and model.

@@ -42,7 +42,9 @@ _RETIRED_HISTORY_MODULES = {
     "loushang.coding.package_product_worker_policy": "loushang.harness.worker.product_facts",
     "loushang.coding.package_product_worker_history_prepared_v2": "loushang.harness.worker.history._prepared",
     "loushang.coding.package_product_worker_history_stage_v2": "loushang.harness.worker.history._preparation",
+    "loushang.coding.package_product_worker_opt_in": "loushang.harness.worker.history._opt_in",
     "loushang.coding.package_product_worker_opt_in_base_v2": "loushang.harness.worker.history._opt_in",
+    "loushang.coding.package_product_worker_receipt": "loushang.harness.worker.history._receipts",
     "loushang.coding.package_product_worker_receipt_base_v2": "loushang.harness.worker.history._receipts",
     "loushang.coding.package_product_worker_start_gate_base_v2": "loushang.harness.worker.history._start_gate",
     "loushang.coding.package_product_worker_supervisor_base_v2": "loushang.harness.worker.history._supervisor",
@@ -50,6 +52,8 @@ _RETIRED_HISTORY_MODULES = {
 
 
 def _history_value_module(module: str, name: str | None = None) -> str:
+    if module == "loushang.coding.package_product_worker_opt_in" and name == "CodingWorkerOptInJournal":
+        return "loushang.harness.worker.history._opt_in_store"
     if (
         module == "loushang.coding.package_product_worker_history_prepared_v2"
         and name in {"CodingWorkerV2PreparationIntent", "CodingWorkerV2PreparationError"}
@@ -255,7 +259,7 @@ def test_original_activation_and_opt_in_constructor_signatures():
     for name, signature in expected.items():
         module, _, cls = name.rpartition(".")
         assert (
-            str(inspect.signature(getattr(importlib.import_module(_history_value_module(module)), cls)))
+            str(inspect.signature(getattr(importlib.import_module(_history_value_module(module, cls)), cls)))
             == signature
         )
 
@@ -366,17 +370,15 @@ def test_original_record_admission_and_first_error(cls, incoming, expected):
 def test_receipt_base_preserves_call_time_codec_capacity(
     samples, observations, monkeypatch
 ):
-    from loushang.coding.package import product_worker_receipt as module
     from loushang.harness.worker.history import _receipts
 
-    limits = module if hasattr(module, "_MAX_RECEIPTS") else _receipts
-    monkeypatch.setattr(limits, "_MAX_RECEIPTS", 0)
+    monkeypatch.setattr(_receipts, "_MAX_RECEIPTS", 0)
     segments = observations["values"]["receipt_replay"]["recipe"]["segments"]
     with pytest.raises(ValueError, match="receipt V2 segment is invalid") as error:
         samples["receipt_base"].replay_retained(
             tuple(bytes.fromhex(x) for x in segments)
         )
-    assert type(error.value.__cause__) is module.CodingWorkerReceiptError
+    assert type(error.value.__cause__) is _receipts.CodingWorkerReceiptError
     assert error.value.__cause__.code == "coding_worker_receipt_capacity"
 
 

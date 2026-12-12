@@ -8,12 +8,11 @@ from pathlib import Path
 from loushang.ai.model import Model, ModelSelection
 from loushang.coding.prompt.defaults import CODING_KERNEL_SYSTEM_PROMPT
 from loushang.coding.resources.tool_authority import CODING_EXACT_OWNER_TOOL_NAMES
-from loushang.coding.resources.tool_pack import coding_platform_tool_names
 from loushang.coding.runtime import AgentSessionRuntime
 from loushang.coding.session import AgentSession
 from loushang.coding.workspace.worktree import CodingGitWorktreeLeasePort
 from loushang.harness.approval import InteractiveApprovalResolver
-from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentProbe
+from loushang.harness.environment import HostEnvironment
 from loushang.harness.multiagent import (
     AgentTypeRegistry,
     AgentTypeSpec,
@@ -26,6 +25,7 @@ from loushang.harness.session.multiagent import (
     SessionMultiAgentRuntime,
     SessionSubagentFactory,
     bind_agent_session_multiagent,
+    render_multiagent_collaboration_prompt,
 )
 from loushang.harness.session.subagent import (
     AgentSessionSubagentFactory,
@@ -94,90 +94,45 @@ _ROLE_PROMPTS: Mapping[str, str] = {
 }
 
 
+_READ_TOOLS = ("read", "grep", "find", "ls")
+_SHELL_TOOLS = ("bash", *_READ_TOOLS)
+_WRITE_TOOLS = (*_SHELL_TOOLS, "write", "edit")
+_READ_ONLY_ROLES = (
+    ("explorer", _SHELL_TOOLS, True),
+    ("reviewer", _READ_TOOLS, True),
+    ("synthesizer", _READ_TOOLS, False),
+    ("proposer", _READ_TOOLS, False),
+    ("critic", _READ_TOOLS, False),
+    ("judge", _READ_TOOLS, False),
+)
+
+
 def coding_read_only_agent_types(
-    *,
-    default_model: str | None = None,
-    maximum_children: int = 4,
+    *, default_model: str | None = None, maximum_children: int = 4,
 ) -> AgentTypeRegistry:
     """Return Coding's initial admitted, non-writing analysis roles."""
-
     return AgentTypeRegistry(
-        AgentTypeSpec(
-            name=name,
-            default_model=default_model,
-            allowed_tools=(
-                ("bash", "read", "grep", "find", "ls")
-                if name == "explorer"
-                else ("read", "grep", "find", "ls")
-            ),
-            maximum_children=(
-                maximum_children if name in {"explorer", "reviewer"} else 1
-            ),
-        )
-        for name in (
-            "explorer",
-            "reviewer",
-            "synthesizer",
-            "proposer",
-            "critic",
-            "judge",
-        )
+        AgentTypeSpec(name, default_model, tools, maximum_children=maximum_children if multiple else 1)
+        for name, tools, multiple in _READ_ONLY_ROLES
     )
 
 
 def coding_agent_types(
-    *,
-    default_model: str | None = None,
-    maximum_children: int = 4,
+    *, default_model: str | None = None, maximum_children: int = 4,
 ) -> AgentTypeRegistry:
     """Return Coding's complete phase-two type catalog."""
-
     read_only = coding_read_only_agent_types(
-        default_model=default_model,
-        maximum_children=maximum_children,
+        default_model=default_model, maximum_children=maximum_children,
     )
-    return AgentTypeRegistry(
-        (
-            *read_only.values(),
-            AgentTypeSpec(
-                name="implementation_worker",
-                default_model=default_model,
-                allowed_tools=(
-                    "bash",
-                    "read",
-                    "grep",
-                    "find",
-                    "ls",
-                    "write",
-                    "edit",
-                ),
-                maximum_children=maximum_children,
-                workspace_mode="isolated",
-            ),
-            AgentTypeSpec(
-                name="shared_implementation_worker",
-                default_model=default_model,
-                allowed_tools=(
-                    "bash",
-                    "read",
-                    "grep",
-                    "find",
-                    "ls",
-                    "write",
-                    "edit",
-                ),
-                maximum_children=maximum_children,
-                workspace_mode="inherit",
-            ),
-            AgentTypeSpec(
-                name="test_runner",
-                default_model=default_model,
-                allowed_tools=("bash", "read", "grep", "find", "ls"),
-                maximum_children=maximum_children,
-                workspace_mode="isolated",
-            ),
-        )
-    )
+    return AgentTypeRegistry((
+        *read_only.values(),
+        AgentTypeSpec("implementation_worker", default_model, _WRITE_TOOLS,
+                      maximum_children=maximum_children, workspace_mode="isolated"),
+        AgentTypeSpec("shared_implementation_worker", default_model, _WRITE_TOOLS,
+                      maximum_children=maximum_children),
+        AgentTypeSpec("test_runner", default_model, _SHELL_TOOLS,
+                      maximum_children=maximum_children, workspace_mode="isolated"),
+    ))
 
 
 def coding_multiagent_system_prompt(
@@ -186,8 +141,6 @@ def coding_multiagent_system_prompt(
     host_environment: HostEnvironment | None = None,
 ) -> str:
     """Describe the admitted Coding collaboration surface to the root model."""
-
-    resolved_host_environment = host_environment or LocalHostEnvironmentProbe().detect()
 
     role_descriptions = {
         "explorer": (
@@ -209,51 +162,9 @@ def coding_multiagent_system_prompt(
         ),
         "test_runner": "run and diagnose checks in a managed isolated Git worktree",
     }
-    type_lines = "\n".join(
-        f"- `{spec.name}`: {role_descriptions.get(spec.name, 'bounded Coding task')}; "
-        "tools: "
-        f"{', '.join(coding_platform_tool_names(spec.allowed_tools, resolved_host_environment)) or 'none'}; "
-        f"maximum open children: {spec.maximum_children}"
-        for spec in agent_types.values()
-    )
-    return (
-        "## Multi-agent collaboration\n\n"
-        "You may delegate focused work to session-owned child agents with "
-        "`spawn_agent`. Spawning is asynchronous: use `wait_agent` to wait for "
-        "new collaboration activity, `get_agent_result` to read a truncated "
-        "child report using the exact path, incarnation, and round_id from its "
-        "completion notice, `list_agents` to inspect the visible tree, "
-        "and `send_message` for a follow-up. Use `interrupt_agent` or "
-        "`close_agent` only for agents you own. Child completion notices enter "
-        "your system mailbox, separate from editable follow-up and steering input "
-        "queues, and must be synthesized into your answer. A successful "
-        "`spawn_agent` call returns the canonical child path. A failed spawn "
-        "does not establish a running task and may retain a cleanup-only child. "
-        "Do not claim it succeeded; do not wait for it, and do not invent a path "
-        "to close. Inspect the structured error "
-        "and `list_agents`; use `close_agent` on the reported original child "
-        "to retry cleanup before reusing its capacity.\n\n"
-        "Choose an agent type whose listed tools cover the delegated task. "
-        "A completed child run means that its model turn ended; it is not proof "
-        "that the requested task succeeded. Completed, failed, and interrupted "
-        "children remain open, addressable, and count against open-child limits "
-        "until `close_agent` releases them. Reuse an existing child with "
-        "`send_message` when continuity is useful. After one-shot fan-out and "
-        "aggregation, close children that are no longer needed. If spawning "
-        "reaches a limit, list the tree, then reuse or close an existing child "
-        "before retrying. Verify that each child returned the requested evidence "
-        "before aggregating it. Preserve result provenance: "
-        "never attribute a root fallback, a different child result, or a new "
-        "computation to the original child. If required results are missing, "
-        "delegate again to a capable type or report the result as incomplete. "
-        "For shared implementation work, assign each child explicit ownership "
-        "of files or responsibility and run children concurrently only when "
-        "their write scopes are disjoint. Tell each shared worker that it is not "
-        "alone in the worktree, must not revert others' edits, and must adapt to "
-        "concurrent changes. Do not edit an assigned file in the parent while "
-        "its worker is running.\n\n"
-        "Admitted child types:\n"
-        f"{type_lines}"
+    return render_multiagent_collaboration_prompt(
+        agent_types, role_descriptions=role_descriptions,
+        default_description="bounded Coding task", host_environment=host_environment,
     )
 
 

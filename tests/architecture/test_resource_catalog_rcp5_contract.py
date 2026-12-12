@@ -292,7 +292,8 @@ def test_rcp53c_catalog_projection_and_consumers_are_body_free() -> None:
     assert 'ResourceSkillBodyAuthority = Literal["catalog_required", "legacy_explicit"]' in (
         command_source
     )
-    assert "_coding_method_loader()" in coding_cli
+    assert "discover_methods=_METHOD_DOMAIN.discover_methods" in coding_cli
+    assert "make_domain=lambda _: _METHOD_DOMAIN" in coding_cli
 
     legacy_target = "loushang.harness.resources._legacy_skill_body"
     legacy_importers = {

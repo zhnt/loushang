@@ -265,8 +265,11 @@ def test_formal_epoch_rechecks_original_approval_before_epoch_state_recovery(tmp
 
     monkeypatch.setattr(PluginManagementService, "recover", observe_recovery)
     monkeypatch.setattr(
-        product, "open_coding_fenced_product_application_owner",
-        replace(opening, open_state=revoke_before_state).open_application,
+        product, "_FRESH_BOOTSTRAP",
+        replace(
+            product._FRESH_BOOTSTRAP,
+            open_application=replace(opening, open_state=revoke_before_state).open_application,
+        ),
     )
     try:
         with pytest.raises(PermissionError, match="Root approval subject"):

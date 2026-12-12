@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import partial
@@ -291,8 +291,6 @@ class GoalWorkSourceCleanupError(GoalError):
 
 
 for _legacy_goal_member, _legacy_goal_module in (
-    (GoalJournal, "loushang.coding.adapters._goal_store"),
-    (open_goal_transcript_reader, "loushang.coding.adapters._goal_store"),
     (GoalWorkSourceView, "loushang.coding.adapters._goal_work_sources"),
     (GoalWorkSourceCleanupError, "loushang.coding.adapters._goal_work_sources"),
 ):
@@ -422,20 +420,6 @@ def _hold_cold_goal_source(
             if cleanup_error_factory is None:
                 raise
             raise cleanup_error_factory(store, read_error, cleanup_error) from cleanup_error
-
-
-@contextmanager
-def _open_cold_goal_records(
-    store: _GoalSourceStoreT,
-    *,
-    cleanup_error_factory: Callable[
-        [_GoalSourceStoreT, BaseException | None, BaseException], BaseException
-    ] | None = None,
-) -> Iterator[tuple[GoalHeader, tuple[GoalRecord, ...]]]:
-    """Retain the read scope until the consumer has projected its view."""
-    with _hold_cold_goal_source(store, cleanup_error_factory):
-        store.open()
-        yield store.load()
 
 
 @contextmanager
@@ -595,6 +579,38 @@ def observe_detached_goal_work(
     if not _recovery_sources_current(directory, root, (path, stamp), (work_path, work_stamp)):
         return "source_changed"
     return result
+
+
+def bind_goal_work_source_reader(
+    *,
+    policy_id: str,
+    supported_policy_ids: Callable[[], Sequence[str]],
+    selection_decoder: Callable[[], Callable[..., object]],
+    binding_namespace: str,
+) -> Callable[..., Awaitable[tuple[GoalWorkSourceView, ...]]]:
+    """Bind a Product's historical policy and delegated evidence to the original reader."""
+    async def read_goal_work_sources(
+        *,
+        data_root: Path,
+        session_id: str,
+        goal_id: str,
+        reader: TranscriptSourceReader,
+    ) -> tuple[GoalWorkSourceView, ...]:
+        """Cold-read original sources after stopping all writers.
+
+        The caller owns the authorized reader and must await its aclose(), retaining
+        it and its dependencies for retry if cleanup fails. This entry does not
+        create or close the reader and never starts a Session or executor.
+        GoalWorkSourceCleanupError retains the journal if closing that owner fails.
+        Retry its owner.close() before reopening.
+        """
+        return await _read_cold_goal_work_sources(
+            data_root=data_root, session_id=session_id, goal_id=goal_id, reader=reader,
+            policy_id=policy_id, supported_policy_ids=supported_policy_ids,
+            selection_decoder=selection_decoder, binding_namespace=binding_namespace,
+        )
+
+    return read_goal_work_sources
 
 
 async def _read_cold_goal_work_sources(

@@ -3036,7 +3036,7 @@ before handing the material to review. On `399cbb125`,
 [workspace inspection](../../../../src/loushang/harness/workspace/inspection.py)
 performs those checks and the bracketed read. It uses the same digest as Git
 inventory and the existing workspace operation guard. The original
-[Hosted entry](../../../../src/loushang/coding/adapters/_goal_repository_hosted_task.py)
+[Hosted entry](../../../../src/loushang/coding/adapters/_goal_repository_task.py)
 supplies the file scope, pinned baseline and snapshot reader. Its path adapter
 uses the Harness member resolver. Local admission retains its original leaf
 symlink rule and Hosted checks every component. Coding still specifies the
@@ -5095,7 +5095,7 @@ The component scan found 109 directed internal edges.
 ### Explicit Hosted Worker composition and settlement
 
 In `fab393e3f`, the
-[explicit Hosted Worker canary](../../../../src/loushang/coding/hosted/canary.py)
+[explicit Hosted Worker canary](../../../../src/loushang/apphost/integrations/_coding_explicit_canary.py)
 continues to create the Coding composition through its existing factory.
 [AppHost ownership](../../../../src/loushang/apphost/_ownership.py) validates
 the request identifiers and ports, derives the admitted Profile identifiers,
@@ -6016,7 +6016,7 @@ for the entire ephemeral candidate lifetime. In `dc74ac939`, AppHost took
 over allocating the static Session identity, preparing the admission sources
 and borrowed Profile, attaching the candidate, and settling it. It reuses
 the existing static catalog, Profile lease and ordered close path. The
-[Coding canary](../../../../src/loushang/coding/hosted/canary.py) supplies
+[Coding canary](../../../../src/loushang/apphost/integrations/_coding_explicit_canary.py) supplies
 the product identifiers, policy selection, shutdown budget and report.
 The durable selection journal still gates the entire operation.
 
@@ -9623,7 +9623,7 @@ joins the original selection journal to the existing Worker probe run and
 temporary Resume Session owner. It opens the probe for the admitted
 generation, binds the existing completion and failure reports, and reuses
 the lease, Session and composition settlement path. The former Coding
-`_run_native_canary` orchestration exited. The [installed Coding entry](../../../../src/loushang/coding/hosted/canary.py)
+`_run_native_canary` orchestration exited. The [installed Coding entry](../../../../src/loushang/apphost/integrations/_coding_explicit_canary.py)
 supplies its native Worker policy, control journal, composition binding,
 and report contract. The selection journal still covers the whole run.
 
@@ -11937,7 +11937,7 @@ settlement and base history publication expose thin, callable operations
 over the existing Harness owners. The name scan alone does not remove
 the compatibility obligation. It gives no evidence that the Harness
 execution bodies are duplicated in Coding.
-[Compatibility name table](../../../../src/loushang/coding/package/_legacy_names.py)
+[Compatibility name table](../../../../src/loushang/coding/_compat/root_names.py)
 [Reserved settlement](../../../../src/loushang/harness/package_product/_windows_worker_recovery.py)
 [Windows base history owner](../../../../src/loushang/harness/package_product/_windows_worker_history.py)
 
@@ -12090,7 +12090,7 @@ uses the configured Product and that Session's identity to create the
 probe policy and receipt. The Session catalog and receipt take the locator
 revision from the same probe configuration. The shared Worker owner keeps
 process probe settlement and reporting, using the original Hosting adapter.
-[Installed Coding entry](../../../../src/loushang/coding/hosted/canary.py)
+[Installed Coding entry](../../../../src/loushang/apphost/integrations/_coding_explicit_canary.py)
 [AppHost native canary selection](../../../../src/loushang/apphost/integrations/session_product.py)
 [Harness Worker probe](../../../../src/loushang/harness/worker/_product_attempt_lifecycle.py)
 
@@ -12746,8 +12746,11 @@ The legacy managed child fixture now uses the existing AppHost launch
 admission directly. The macOS continuity fixture uses the existing
 AppHost receipt-import operation. The two Coding forwarding entries have
 exited, including the former `create_coding_managed_launch` export.
-The historical `loushang.coding.managed_bootstrap` module alias still
-resolves for the retained managed launch type and attempt constructor.
+The managed launch type is imported from AppHost and the attempt
+constructor from Coding Hosted product bootstrap. The historical
+`loushang.coding.managed_bootstrap` module alias has been retired. Pickles
+that reference the retired module no longer load. New launch values
+use the AppHost type identity.
 Existing wire formats, stores and receipt formats continue to use their
 original owners.
 [AppHost launch and receipt import](../../../../src/loushang/apphost/local_application.py)
@@ -12849,7 +12852,7 @@ workspace guard. For CLI Desired State recovery it resolves the workspace
 layout, checks the fence, and replays only the original CLI authority.
 Coding still supplies its scope, actor, policy, and backup retention reader.
 [Harness management entry](../../../../src/loushang/harness/cli/plugin_management.py)
-[Coding CLI identity and repair binding](../../../../src/loushang/coding/plugin_manager/binding.py)
+[Coding CLI identity and repair binding](../../../../src/loushang/harness/cli/_coding_plugin_management.py)
 [Fenced Product application](../../../../src/loushang/harness/package_product/_application_runtime.py)
 
 Seven old forwards for management-port construction, operation explanation,

@@ -9,7 +9,12 @@ from loushang.coding.package.product_worker_windows_launch_intent import (
     CodingWindowsWorkerLaunchIntentV1,
 )
 
-from loushang.coding.package.product_worker_windows_receipt import _WINDOWS_PREPARATION
+from loushang.coding.package.product_worker_session_composition import (
+    _WORKER_RECEIPTS,
+)
+
+_WINDOWS_PREPARATION = _WORKER_RECEIPTS.windows_preparation
+
 
 
 def _intent() -> CodingWindowsWorkerLaunchIntentV1:

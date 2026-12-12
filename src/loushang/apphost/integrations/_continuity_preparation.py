@@ -67,6 +67,7 @@ if TYPE_CHECKING:
     from ..local_application import _ManagedApplicationLaunch
     from ._canonical_transcript_identity import CanonicalTranscriptScope
     from ._foreground_application import (
+        _ForegroundTranscriptCatalogFactory,
         _InstalledForegroundCatalog,
         _LoadableForegroundWorkspaceCatalog,
     )
@@ -77,15 +78,7 @@ _ContinuityRequestT = TypeVar("_ContinuityRequestT")
 _ContinuityAttemptT = TypeVar("_ContinuityAttemptT")
 
 
-_CatalogScopeContra = TypeVar("_CatalogScopeContra", contravariant=True)
-_ForegroundCatalogCo = TypeVar("_ForegroundCatalogCo", covariant=True)
 _LaunchScopeT = TypeVar("_LaunchScopeT", bound="CanonicalTranscriptScope")
-
-
-class _ForegroundTranscriptCatalogFactory(Protocol[_CatalogScopeContra, _ForegroundCatalogCo]):
-    def __call__(
-        self, scopes: tuple[_CatalogScopeContra, ...], /, *, owned_transcripts: bool,
-    ) -> _ForegroundCatalogCo: ...
 
 
 _ManagedLaunchCatalogT = TypeVar(
@@ -93,14 +86,18 @@ _ManagedLaunchCatalogT = TypeVar(
 )
 
 
+_CatalogScopeContra = TypeVar("_CatalogScopeContra", contravariant=True)
 _ContinuityForegroundCo = TypeVar(
     "_ContinuityForegroundCo", bound=_ForegroundApplicationInput, covariant=True,
 )
 
 
-class _InstalledContinuityForeground(Protocol[_ContinuityForegroundCo]):
+class _InstalledContinuityForeground(Protocol[_ContinuityForegroundCo, _CatalogScopeContra]):
     @property
     def scoped_profile_id(self) -> str: ...
+
+    @property
+    def catalog(self) -> _ForegroundTranscriptCatalogFactory[_CatalogScopeContra, _InstalledForegroundCatalog]: ...
 
     @property
     def request(self) -> Callable[..., _ContinuityForegroundCo]: ...
@@ -120,11 +117,10 @@ class _InstalledContinuityLaunch(
 ):
     """Prepare an installed foreground attempt against its selected catalog."""
 
-    foreground: _InstalledContinuityForeground[ForegroundT]
+    foreground: _InstalledContinuityForeground[ForegroundT, _LaunchScopeT]
     make_request: Callable[..., _ContinuityRequestT]
     make_attempt: Callable[[_ContinuityRequestT], _ContinuityAttemptT]
 
-    catalog: _ForegroundTranscriptCatalogFactory[_LaunchScopeT, _InstalledForegroundCatalog]
     detached_catalog: _ForegroundTranscriptCatalogFactory[_LaunchScopeT, _InstalledForegroundCatalog]
     managed_launch_type: type[_ManagedApplicationLaunch]
     managed_policy: _ManagedForegroundCatalogPolicy[_ManagedLaunchCatalogT]
@@ -157,7 +153,7 @@ class _InstalledContinuityLaunch(
         make_catalog = (
             self.detached_catalog
             if owned and package_product_runtime_factory_for_session is None
-            else self.catalog
+            else self.foreground.catalog
         )
         sessions = make_catalog(launch.scopes, owned_transcripts=owned)
         root, application_id = launch.application_root, launch.application_id

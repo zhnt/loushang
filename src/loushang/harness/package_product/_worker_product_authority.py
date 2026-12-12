@@ -69,7 +69,6 @@ from loushang.harness.resources.plugins.declarations import (
     PluginLocalWorkerConfiguration,
 )
 from loushang.harness.resources.plugins.selection import PluginSelectionPlanV2
-from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.transcript._attached_discovery import (
     _AttachedDiscoveryMethods,
     _AttachedTranscriptReadPort,
@@ -187,6 +186,10 @@ if TYPE_CHECKING:
         CodingWindowsWorkerRecoveryAttemptV1,
     )
     from ._coding_windows_worker_retirement import _CodingWindowsWorkerCleanupEvidence
+    from ._posix_worker_journals import (
+        CodingPosixPayloadProgram,
+        CodingPosixProductWorkerStartGate,
+    )
     from ._worker_payload_records import (
         CodingWindowsProductWorkerPendingLaunchV1,
         CodingWindowsWorkerPayloadLeaseV1,
@@ -522,20 +525,9 @@ def coding_product_worker_session_fingerprint(
     )
 
 
-# Keep the original pickle path, which still exports this same callable.
-coding_product_worker_session_fingerprint.__module__ = (
-    "loushang.coding._product_worker_canary"
-)
-
-
 @dataclass(frozen=True, slots=True)
 class CodingWorkerSelectedPayloadV1(ProductWorkerSelectedPayloadFacts):
     """Fresh Product Store bytes for one receipt; no executable authority."""
-
-
-_restore_identity(
-    CodingWorkerSelectedPayloadV1, __name__, "loushang.coding.package_product_worker_receipt", set(),
-)
 
 
 class _CodingWorkerTranscriptDiscovery(
@@ -2690,17 +2682,25 @@ class _CodingWindowsWorkerReceiptCustody(
     __init__ = _WindowsWorkerProductReceiptAuthority._initialize_receipt_owner
 
 
-_WindowsReceiptOwnerT = TypeVar("_WindowsReceiptOwnerT", bound=_CodingWindowsWorkerReceiptCustody)
-
-
 def bind_coding_windows_receipt_owner(
-    receipt_owner: type[_WindowsReceiptOwnerT],
-) -> tuple[type[_CodingWindowsWorkerCleanupEvidence[_WindowsReceiptOwnerT]], _WindowsWorkerPreparationBindings]:
-    """Use the same receipt owner for cleanup evidence and native preparation."""
+    discovery: type[_CodingWorkerTranscriptDiscovery], *, module: str,
+) -> tuple[
+    type[_CodingWindowsWorkerReceiptCustody],
+    type[_CodingWindowsWorkerCleanupEvidence[_CodingWindowsWorkerReceiptCustody]],
+    _WindowsWorkerPreparationBindings,
+]:
+    """Join the receipt, cleanup evidence, and native preparation to one transcript type."""
     from ._coding_windows_worker_retirement import _CodingWindowsWorkerCleanupEvidence
 
+    class CodingWindowsWorkerProductReceiptOwner(_CodingWindowsWorkerReceiptCustody):
+        _receipt_discovery = discovery
+
+    receipt_owner = CodingWindowsWorkerProductReceiptOwner
+    receipt_owner.__qualname__ = receipt_owner.__name__
+    receipt_owner.__module__ = module
+
     class CodingWindowsWorkerCleanupEvidenceAuthority(
-        _CodingWindowsWorkerCleanupEvidence[_WindowsReceiptOwnerT],
+        _CodingWindowsWorkerCleanupEvidence[_CodingWindowsWorkerReceiptCustody],
     ):
         _cleanup_receipt_owner_type = receipt_owner
 
@@ -2710,4 +2710,33 @@ def bind_coding_windows_receipt_owner(
         evidence=CodingWindowsWorkerCleanupEvidenceAuthority, receipt_owner_type=receipt_owner,
     )
     receipt_owner._preparation = preparation
-    return CodingWindowsWorkerCleanupEvidenceAuthority, preparation
+    return receipt_owner, CodingWindowsWorkerCleanupEvidenceAuthority, preparation
+
+
+@dataclass(frozen=True, slots=True)
+class WorkerReceiptPreparation:
+    """Join the two native receipt routes to one admitted transcript type."""
+
+    discovery: type[_CodingWorkerTranscriptDiscovery]
+    posix_owner: type[_CodingPosixWorkerReceiptCustody]
+    posix_start_gate: type[CodingPosixProductWorkerStartGate[_CodingPosixWorkerReceiptCustody]]
+    posix_payload: CodingPosixPayloadProgram
+    posix_preparation: _PosixWorkerPreparationBindings
+    windows_owner: type[_CodingWindowsWorkerReceiptCustody]
+    windows_evidence: type[_CodingWindowsWorkerCleanupEvidence[_CodingWindowsWorkerReceiptCustody]]
+    windows_preparation: _WindowsWorkerPreparationBindings
+
+    @classmethod
+    def bind(
+        cls, transcript: type[_AttachedTranscriptReadPort], *, module: str,
+    ) -> Self:
+        from ._posix_worker_journals import bind_coding_posix_receipt_owner
+
+        discovery = bind_worker_transcript_discovery(transcript)
+        posix = bind_coding_posix_receipt_owner(discovery, module=module)
+        windows = bind_coding_windows_receipt_owner(discovery, module=module)
+        return cls(discovery, *posix, *windows)
+
+    @property
+    def owner_types(self) -> tuple[type[object], type[object]]:
+        return self.posix_owner, self.windows_owner

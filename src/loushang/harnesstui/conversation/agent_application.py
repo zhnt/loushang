@@ -68,6 +68,7 @@ from loushang.harnesstui.conversation.action_presentation import (
 from loushang.harnesstui.conversation.agent_binding import (
     agent_session_history_records,
     build_agent_plain_conversation_projection,
+    build_agent_screen_action_host,
     build_agent_screen_conversation_projection,
     cooperative_agent_screen_event_listener,
 )
@@ -85,6 +86,11 @@ from loushang.harnesstui.conversation.control import (
     ConversationActionHost,
     ConversationTextAction,
 )
+from loushang.harnesstui.conversation.controller import (
+    ConversationUiController,
+    SessionConversationControllerFactory,
+)
+from loushang.harnesstui.conversation.debug_action import ScreenDebugActions
 from loushang.harnesstui.conversation.host import (
     ConversationScreenRunProfile,
     run_action_host_conversation_screen,
@@ -321,6 +327,21 @@ class _ScreenContinuityComposition(Protocol):
     def hub(self) -> _ContinuityReferenceSource: ...
 
 
+def bind_agent_screen_controller(
+    app: ScreenConversationApp, /, *,
+    build_controller: SessionConversationControllerFactory,
+    session: object,
+    runtime: object,
+    cwd: str,
+    verbose: bool,
+) -> ConversationUiController:
+    """Bind live actions and command records to the same screen."""
+    return build_controller(
+        session=session, runtime=runtime, verbose=verbose,
+        plugin_workspace=cwd, on_bash_record=app.append_command_execution_record,
+    )
+
+
 class AgentScreenSessionBinding:
     """Keep startup and live screen observations on one Agent runtime binding."""
 
@@ -334,6 +355,51 @@ class AgentScreenSessionBinding:
 
     def current_approval(self) -> SessionApprovalInteractionPort | None:
         return getattr(self.current_session(), "approval_interaction", None)
+
+    def bind_controls(
+        self,
+        *,
+        app: ScreenConversationApp,
+        build_controller: SessionConversationControllerFactory,
+        cwd: str,
+        stderr: TextIO,
+        verbose: bool,
+        build_debug: Callable[[], ScreenDebugActions[Path]],
+        sdk_task_name: str,
+        record_sdk_failure: Callable[[str, Exception], None],
+        build_surface: Callable[
+            [StatusProvider, Callable[[str], Awaitable[HostActionResult]],
+             Callable[[dict[str, Any]], Awaitable[bool | None]],
+             Callable[[], SessionApprovalInteractionPort | None],
+             Callable[[], None]],
+            SurfaceT,
+        ],
+    ) -> AgentScreenControls[SurfaceT]:
+        """Bind input, approval, and model-change callbacks to this live Session."""
+        controller = bind_agent_screen_controller(
+            app, build_controller=build_controller, session=self._session,
+            runtime=self._runtime, cwd=cwd, verbose=verbose,
+        )
+        sdk_preparation = AgentScreenSdkPreparation.attach(
+            app=app, session_provider=self.current_session,
+            task_name=sdk_task_name, record_failure=record_sdk_failure,
+        )
+        action_host = build_agent_screen_action_host(
+            presenter=app, controller=controller, stderr=stderr,
+            verbose=verbose, debug=build_debug(),
+        )
+
+        def surface(status: StatusProvider) -> SurfaceT:
+            return build_surface(
+                status, lambda text: controller.dispatch(PromptIntent(text)),
+                lambda event: handle_agent_screen_approval(self.current_approval(), event),
+                self.current_approval, sdk_preparation.observe_current,
+            )
+
+        return AgentScreenControls(
+            action_host=action_host, build_surface=surface,
+            get_operations=controller.get_operations, sdk_preparation=sdk_preparation,
+        )
 
     @classmethod
     async def run_startup(
@@ -1517,10 +1583,12 @@ class ResumeHistoryActions(Generic[_PreparedT, _HistoryT, _QueryT]):
 
     def materialize(self) -> tuple[DisplayRecord, ...]:
         prepared = self._prepared
-        if prepared is not None and self._runtime.current_session is prepared.session:
-            self._records = agent_session_history_records(
-                prepared.session.session_manager.get_active_entries(),
-            )
+        if prepared is not None:
+            session = prepared.session
+            if session is not None and self._runtime.current_session is session:
+                self._records = agent_session_history_records(
+                    session.session_manager.get_active_entries(),
+                )
         return self._records
 
     async def submit(self, action: ConversationTextAction) -> int | None:
@@ -1659,7 +1727,7 @@ def prepare_resume_history_screen(
     stderr: TextIO,
     profile: ConversationScreenRunProfile,
     approval_interaction: SessionApprovalInteractionPort | None,
-    build_live: Callable[[], ConversationActionHost],
+    build_controller: SessionConversationControllerFactory,
     selected_session_error: str,
 ) -> PreparedScreenConversationRun:
     """Prepare one history-to-live transition on an unselected application runtime."""
@@ -1679,7 +1747,15 @@ def prepare_resume_history_screen(
         observe_outcome=observe_outcome,
         stderr=stderr,
         events=events,
-        build_live=build_live,
+        build_live=lambda: build_agent_screen_action_host(
+            presenter=app,
+            controller=bind_agent_screen_controller(
+                app, build_controller=build_controller, session=None,
+                runtime=runtime, cwd=app.state.cwd, verbose=False,
+            ),
+            stderr=stderr,
+            verbose=False,
+        ),
     )
 
     def bind() -> Callable[[], None]:
