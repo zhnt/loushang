@@ -312,7 +312,6 @@ def run_coding_package_cutover_operator(
         ops = load_operations()
         bootstrap = ops.bootstrap
         layout = bootstrap.resolve_layout(workspace)
-        runtime_version = bootstrap.read_installed_version
         epoch = bootstrap.cutover.resolve_epoch(layout)
         windows = os.name == "nt"
         if windows:
@@ -328,14 +327,13 @@ def run_coding_package_cutover_operator(
             raise ValueError("Windows Product candidate requires Windows")
         if action in {"review", "prepare"}:
             route = ops.review_routes[cast(str, selected_kind)]
-            settings = ops.bootstrap.open_settings(workspace)
+            settings = bootstrap.open_settings(workspace)
             return write_package_operator_result(bootstrap.review_cutover(
                 layout, epoch, windows=windows,
                 read_review=partial(
                     route.read, layout, settings_manager=settings,
                 ),
                 first_settings=settings if action == "prepare" else None,
-                runtime_version=runtime_version,
                 snapshot_admission=(
                     partial(route.admit, layout)
                     if action == "prepare" and route.admit is not None else None
@@ -353,8 +351,7 @@ def run_coding_package_cutover_operator(
 
             return write_package_operator_result(bootstrap.review_cutover(
                 layout, epoch, windows=windows, read_review=read_local_review,
-                first_settings=ops.bootstrap.open_settings(workspace) if prepare_kind is not None else None,
-                runtime_version=runtime_version,
+                first_settings=bootstrap.open_settings(workspace) if prepare_kind is not None else None,
                 snapshot_admission=(
                     partial(ops.admit_local, layout, plugin_id=plugin_id, resource_kind=prepare_kind)
                     if prepare_kind is not None else None
@@ -365,8 +362,8 @@ def run_coding_package_cutover_operator(
             if windows:
                 adopt = partial(adopt, windows_candidate=True)
             receipt = adopt(
-                layout, ops.bootstrap.open_settings(workspace), workspace=workspace,
-                accepted_review_id=cast(str, value), runtime_version=runtime_version(),
+                layout, bootstrap.open_settings(workspace), workspace=workspace,
+                accepted_review_id=cast(str, value), runtime_version=bootstrap.read_installed_version(),
                 runtime_protocol_epoch=bootstrap.runtime_protocol_epoch,
             )
             return write_package_operator_result({
@@ -379,7 +376,7 @@ def run_coding_package_cutover_operator(
             local_receipt = ops.adopt_local(
                 layout, workspace=workspace, plugin_id=local_id,
                 accepted_review_id=review_id, resource_kind=selected_kind,
-                runtime_version=runtime_version(),
+                runtime_version=bootstrap.read_installed_version(),
                 runtime_protocol_epoch=bootstrap.runtime_protocol_epoch,
             )
             acceptance_id = local_receipt.acceptance.acceptance_id
@@ -395,7 +392,6 @@ def run_coding_package_cutover_operator(
             })
         namespace_id = bootstrap.operator(
             layout, epoch, workspace=workspace, windows=windows,
-            runtime_version=runtime_version, open_settings=ops.bootstrap.open_settings,
             replay_posix=ops.replay_posix,
         )
         return {"disposition": "fenced", "namespaceId": namespace_id, "storeId": epoch.store_id}
@@ -1443,7 +1439,6 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
 
     product_id: str
     product_bootstrap: FreshProductBootstrap[_FencedCliLayoutT, Any, Any]
-    open_management: Callable[[_FencedCliLayoutT], FencedProductManagementApplication]
     management: WorkspacePluginManagementCli[_FencedCliLayoutT]
     operation_prefix: str
     runtime_prefix: str
@@ -1510,7 +1505,7 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
             action=action,
             admit_source=partial(catalogs.capture_inert_posix, lifecycle=layout, catalog=catalogs.data.for_roots),
             open_application=partial(self.product_bootstrap.open_installed_application, layout, workspace=workspace),
-            management=self.open_management(layout),
+            management=self.management.bind_fenced_owner(layout, None),
             product_id=self.product_id,
             operation_prefix=self.operation_prefix,
             runtime_prefix=self.runtime_prefix,
@@ -1525,7 +1520,7 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
             return 1
         return run_fenced_package_removals(
             plugin_ids,
-            application=self.open_management(layout),
+            application=self.management.bind_fenced_owner(layout, None),
             authority=self.management.make_profile(layout).desired_authority(),
             max_attempts=self.removal_max_attempts,
             operation_id_for_revision=partial(self.removal_operation_id, layout.scope_id),

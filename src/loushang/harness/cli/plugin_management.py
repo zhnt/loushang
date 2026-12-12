@@ -70,6 +70,9 @@ if TYPE_CHECKING:
         _PackageRepairOperatorClient,
         _PackageRepairOperatorResult,
     )
+    from loushang.harness.package_product._application_runtime import (
+        FencedProductManagementApplication,
+    )
     from loushang.harness.plugin_management.current_preview import (
         PluginCurrentCompositionPreviewV1,
         PluginCurrentPreviewRequestV1,
@@ -304,10 +307,6 @@ def _observe_management_workspace(workspace: Path) -> tuple[int, int] | None:
         return None
 
 
-class _FencedManagementOwner(Protocol):
-    def bind_ports(self) -> PluginManagementApplicationPorts: ...
-
-
 class _LegacyCompatibilityWriter(Protocol):
     def reconcile(self) -> None: ...
 
@@ -327,7 +326,7 @@ class WorkspacePluginManagementCli(Generic[_WorkspaceLayoutT]):
     make_profile: Callable[[_WorkspaceLayoutT], PluginManagementCliProfile]
     fenced_product_exists: Callable[[_WorkspaceLayoutT], bool]
     bind_fenced_owner: Callable[
-        [_WorkspaceLayoutT, Callable[[], None]], _FencedManagementOwner
+        [_WorkspaceLayoutT, Callable[[], None] | None], FencedProductManagementApplication
     ]
     open_legacy_read: Callable[
         [_WorkspaceLayoutT, PluginSourceProjectionSourcePort], PluginManagementApplicationPorts

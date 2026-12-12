@@ -481,7 +481,6 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
         windows: bool,
         read_review: Callable[[_FencedRuntime], _CutoverReview],
         first_settings: SettingsManager | None,
-        runtime_version: Callable[[], str],
         snapshot_admission: Callable[..., None] | None = None,
         disabled_only: bool = False,
     ) -> dict[str, object]:
@@ -500,7 +499,7 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
                     self.cutover.inputs.require_disabled_only_review(layout, first_settings)
                 attempt = self.cutover.prepare_and_commit(
                     layout, first_settings, namespace_id=namespace_id,
-                    minimum_runtime_version=runtime_version(),
+                    minimum_runtime_version=self.read_installed_version(),
                     minimum_runtime_protocol_epoch=self.runtime_protocol_epoch,
                     snapshot_admission=snapshot_admission,
                 ).attempt
@@ -521,8 +520,6 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
         *,
         workspace: Path,
         windows: bool,
-        runtime_version: Callable[[], str],
-        open_settings: Callable[[Path], SettingsManager],
         replay_posix: Callable[..., None],
     ) -> str:
         """Fence a new workspace or continue the explicitly selected offline route."""
@@ -530,15 +527,15 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
         has_fence = legacy_product_fence_exists(epoch.control_root)
         if not has_fence:
             self.cutover.inputs.require_unopened(layout, workspace=workspace)
-        settings = open_settings(workspace)
+        settings = self.open_settings(workspace)
         if not has_fence:
             result = self.first_cutover(
                 layout, settings, workspace=workspace, namespace_id=namespace_id,
-                runtime_version=runtime_version(), runtime_protocol_epoch=self.runtime_protocol_epoch,
+                runtime_version=self.read_installed_version(), runtime_protocol_epoch=self.runtime_protocol_epoch,
                 windows_candidate=windows,
             ).attempt.result
         else:
-            posix_version = None if windows else runtime_version()
+            posix_version = None if windows else self.read_installed_version()
             result = self.cutover.reopen(layout, expected_namespace=namespace_id)
             if windows:
                 if not inspect_fresh_product_epoch(
@@ -548,7 +545,7 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
                     raise RuntimeError(f"{self.label} Product fence is not a fresh cutover")
                 self._require_committed(result.disposition)
                 self.install(
-                    layout, settings, workspace=workspace, runtime_version=runtime_version(),
+                    layout, settings, workspace=workspace, runtime_version=self.read_installed_version(),
                     runtime_protocol_epoch=self.runtime_protocol_epoch, windows_candidate=True,
                     require_current_admission=None,
                 )
