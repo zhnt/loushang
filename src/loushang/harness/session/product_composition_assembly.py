@@ -2843,22 +2843,6 @@ if TYPE_CHECKING:
         def tool_pack(self) -> SessionCapabilityToolPack[_ReservedToolPackOwner]: ...
 
 
-_WorkspaceSpecT = TypeVar("_WorkspaceSpecT", bound="_WorkspaceCapabilitySpec")
-
-
-def select_workspace_capability_specs(
-    specs: tuple[_WorkspaceSpecT, ...], plugin_ids: Iterable[str], *, product_label: str,
-) -> tuple[_WorkspaceSpecT, ...]:
-    """Select admitted declarations in the Product's original order."""
-    selected = frozenset(plugin_ids)
-    unknown = selected.difference(spec.plugin_id for spec in specs)
-    if unknown:
-        raise ValueError(
-            f"Unknown {product_label} Capability Plugin ids: " + ", ".join(sorted(unknown))
-        )
-    return tuple(spec for spec in specs if spec.plugin_id in selected)
-
-
 _WorkspaceRequestT = TypeVar("_WorkspaceRequestT", bound=_WorkspaceApprovalRequest)
 _PlanParentsT = TypeVar("_PlanParentsT", bound="_PluginResumeParentMethods")
 _StoreApprovalRequestT = TypeVar("_StoreApprovalRequestT", bound=_WorkspaceApprovalRequest, covariant=True)
@@ -3577,6 +3561,7 @@ class CapabilityWorkspacePlanPolicy(
 ):
     """Product policy for preparing a workspace from published or Store-selected Plugins."""
 
+    managed_specs: Callable[[Iterable[str]], Sequence[_WorkspaceCapabilitySpec]]
     managed_errors: _ManagedPluginErrors
     make_request: type[_WorkspaceRequestT]
     base_plugin_id: str
@@ -3598,11 +3583,6 @@ class CapabilityWorkspacePlanPolicy(
     @property
     def configuration_types(self) -> dict[str, type[object]]:
         return {spec.plugin_id: spec.configuration_type for spec in self.specs}
-
-    def managed_specs(self, plugin_ids: Iterable[str]) -> tuple[_WorkspaceCapabilitySpec, ...]:
-        return select_workspace_capability_specs(
-            self.specs, plugin_ids, product_label=self.product_label,
-        )
 
     @property
     def _management_disabled_code(self) -> str:

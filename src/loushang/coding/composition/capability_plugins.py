@@ -14,6 +14,7 @@ from loushang.coding.composition.capability_specs import (
     CODING_CAPABILITY_PLUGIN_SPEC_BY_ID,
     CODING_CAPABILITY_PLUGIN_SPECS,
     CodingCapabilityToolOwner,
+    ordered_coding_capability_plugin_specs,
 )
 from loushang.coding.composition.dependency_grants import (
     coding_plugin_distribution_evidence_resolver,
@@ -282,6 +283,7 @@ _CAPABILITY_WORKSPACE: CapabilityWorkspacePlanPolicy[
     tool_owner_id=_TOOL_OWNER_ID, tool_label="Coding Tool owner",
     assembly_type=CodingCapabilityPluginCompositionAssembly,
     specs=CODING_CAPABILITY_PLUGIN_SPECS,
+    managed_specs=ordered_coding_capability_plugin_specs,
     managed_errors=_MANAGED_ASSEMBLY_ERRORS,
     make_request=CodingCapabilityPluginCompositionRequest,
     base_plugin_id=_BASE_PLUGIN_ID,

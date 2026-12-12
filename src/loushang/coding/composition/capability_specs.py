@@ -28,9 +28,6 @@ from loushang.coding.lsp._provider_api import (
     CodingLspPluginConfigV1,
 )
 from loushang.harness.capabilities.contracts import CapabilityDefinition
-from loushang.harness.session.product_composition_assembly import (
-    select_workspace_capability_specs,
-)
 from loushang.harness.session.tool_owner_binding import SessionCapabilityToolPack
 
 CodingCapabilityPluginConfig: TypeAlias = CodingLspPluginConfigV1 | CodingArchPluginConfigV1
@@ -94,8 +91,14 @@ CODING_CAPABILITY_PLUGIN_IDS: frozenset[str] = frozenset(CODING_CAPABILITY_PLUGI
 def ordered_coding_capability_plugin_specs(
     plugin_ids: Iterable[str],
 ) -> tuple[CodingCapabilityPluginSpec, ...]:
-    return select_workspace_capability_specs(
-        CODING_CAPABILITY_PLUGIN_SPECS, plugin_ids, product_label="Coding",
+    selected = frozenset(plugin_ids)
+    unknown = selected - CODING_CAPABILITY_PLUGIN_IDS
+    if unknown:
+        raise ValueError(
+            "Unknown Coding Capability Plugin ids: " + ", ".join(sorted(unknown))
+        )
+    return tuple(
+        spec for spec in CODING_CAPABILITY_PLUGIN_SPECS if spec.plugin_id in selected
     )
 
 
