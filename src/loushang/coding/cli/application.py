@@ -72,7 +72,6 @@ from loushang.coding.plugin_manager.explanation import (
     CodingPluginOperationExplanationError,
 )
 from loushang.coding.plugin_manager.preview import (
-    _PREVIEW_SETTINGS,
     CodingCurrentPreviewError,
 )
 from loushang.coding.plugin_manager.read_sdk import (
@@ -380,7 +379,6 @@ async def run_cli(
                 discover_local_plugins, product_id=CODING_PRODUCT_ID,
                 artifact_kinds=frozenset({"skill", "prompt"}),
                 validate_artifact=validate_coding_data_wheel,
-                capture_settings=_PREVIEW_SETTINGS.disabled_skills,
                 create_catalog_loader=CodingResourceLoader,
                 native_catalog_source_policy=CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY,
                 prepare_catalog=prepare_coding_catalog_projection,
