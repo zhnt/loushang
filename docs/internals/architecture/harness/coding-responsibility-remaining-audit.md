@@ -18,6 +18,14 @@ generation 回滚责任保留。Coding 的两个定义构造体退出，仍声�
 Harness 增 2 行，兼容适配零增量。累计候选 12,456 行，较主线减 10 行，
 全仓生产 Python 净变化为零。
 
+`ce1d86d8e` 删除普通 Worker 查询与准备路径的六个私有转口。普通 Session
+仍由 Harness 的原 Worker 绑定选择和签发收据，探针对照直接取自原 Query Profile
+和 Preparation owner。Wheel 产品事务、查询释放及 Worker turn 的定向回归共
+5 项通过。Windows 同组 49 项成功收集，原生运行尚未验收。额外选择普通 Session、
+Hosted 与崩溃恢复的 7 项在本地按 `--skip-host-runtime` 跳过。
+本项 Coding 与全仓生产 Python 各减 14 行，Harness 与兼容适配零增量。
+累计候选 Coding 归属 12,442 行，较主线减 24 行。全仓生产 Python 净减 14 行。
+
 
 主线 `1dc813912` 已合并 #983。按 Git 树复核，Coding 源目录 11,842 行，
 目录外沿用 775 行的归属口径，合计 12,617 行，距目标 2,617 行。
