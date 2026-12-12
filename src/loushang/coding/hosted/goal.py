@@ -22,9 +22,9 @@ class CodingHostedGoalSessionV1(
     _HostedScopedGoalExecution[CodingGoal], CodingHostedExecutionSessionV1,
 ):
     def __init__(self, binding, setup: HostedGoalSetup, *, owner=None):
-        self._initialize_scoped_execution(
-            binding, owner=owner, configuration=setup, configuration_type=HostedGoalSetup,
-            invalid_configuration="hosted Goal requires fresh Coding binding and fixed setup",
+        self._initialize_execution(
+            binding, owner=owner,
+            scoped_admission=(setup, HostedGoalSetup, "hosted Goal requires fresh Coding binding and fixed setup"),
             prepare=partial(
                 self._stage_scoped_goal, binding=binding, goal_type=CodingGoal, setup=setup,
                 repository_execution=_repository_execution, provider_attempts=1,

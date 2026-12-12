@@ -936,29 +936,19 @@ class _ExecutionSessionServiceAdapter(
     ) -> None:
         self._initialize_execution(binding, owner=owner)
 
-    def _initialize_scoped_execution(
-        self,
-        binding: _ExecutionBindingT,
-        *,
-        owner: _HostedBinding[SnapshotT, EventT] | None,
-        configuration: object,
-        configuration_type: type[object],
-        invalid_configuration: str,
-        prepare: Callable[[], None],
-    ) -> None:
-        """Admit scoped work before claiming the original live Session."""
-        if type(binding) is not self._execution_live_type or type(configuration) is not configuration_type:
-            raise TypeError(invalid_configuration)
-        self._initialize_execution(binding, owner=owner, prepare=prepare)
-
     def _initialize_execution(
         self,
         binding: _ExecutionBindingT,
         *,
         owner: _HostedBinding[SnapshotT, EventT] | None,
         prepare: Callable[[], None] | None = None,
+        scoped_admission: tuple[object, type[object], str] | None = None,
     ) -> None:
         live_type = self._execution_live_type
+        if scoped_admission is not None:
+            configuration, allowed_type, rejection = scoped_admission
+            if type(binding) is not live_type or type(configuration) is not allowed_type:
+                raise TypeError(rejection)
         if not self.accepts_binding(binding):
             raise TypeError(f"execution requires a {self._product_label} Product binding")
         live = cast(_LiveExecutionClaim, binding) if type(binding) is live_type else None
