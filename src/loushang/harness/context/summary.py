@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import partial
 
 _SECTION_RE = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
 _TAG_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
@@ -312,6 +313,39 @@ class SummaryProfile:
             raise KeyError(
                 f"Summary profile {self.profile_id!r} has no mode {mode!r}"
             ) from exc
+
+
+def standard_transcript_summary_profiles(
+    *, system_prompt: str, compaction_id: str, turn_prefix_id: str, branch_id: str,
+) -> tuple[SummaryProfile, SummaryProfile, SummaryProfile]:
+    """Build the standard compaction, turn-prefix and branch profiles in that order."""
+    make_profile = partial(
+        SummaryProfile, system_prompt=system_prompt,
+        placeholder_markers=STANDARD_SUMMARY_PLACEHOLDER_MARKERS,
+        resource_operation_tags=STANDARD_SUMMARY_RESOURCE_OPERATION_TAGS,
+    )
+    return (
+        make_profile(
+            profile_id=compaction_id,
+            prompts={
+                "initial": SUMMARIZATION_PROMPT,
+                "update": UPDATE_SUMMARIZATION_PROMPT,
+                "split-turn-initial": SPLIT_TURN_SUMMARIZATION_PROMPT,
+                "split-turn-update": SPLIT_TURN_SUMMARIZATION_PROMPT,
+            },
+            sections=STANDARD_COMPACTION_SUMMARY_SECTIONS,
+        ),
+        make_profile(
+            profile_id=turn_prefix_id,
+            prompts={"turn-prefix": TURN_PREFIX_SUMMARIZATION_PROMPT},
+            sections=STANDARD_TURN_PREFIX_SUMMARY_SECTIONS,
+        ),
+        make_profile(
+            profile_id=branch_id,
+            prompts={"branch": BRANCH_SUMMARY_PROMPT},
+            sections=STANDARD_BRANCH_SUMMARY_SECTIONS,
+        ),
+    )
 
 
 @dataclass(frozen=True)
