@@ -201,6 +201,11 @@ Arch/LSP 内置 Wheel、精确来源授权及安装发布组合回归 16 项通�
 Coding 减 5 行，Harness 增 7 行，兼容代码零增量，全仓生产 Python 净增 2 行。
 候选归属 12,367 行，距 10,000 行目标还差 2,367 行。
 
+后续 `3c3ea2e82` 将普通启动和子代理筛选使用的 Arch/LSP 保留工具名
+直接取自注册 owner 的同一份身份。两份重复清单退出，原工具名和顺序沿用。
+Coding 和全仓生产 Python 各减 8 行，Harness 和兼容代码零增量。
+当前候选归属 12,359 行，距目标还差 2,359 行。
+
 复核 Plugin CLI 发现、当前预览、解释与 Desired 修复。现有 `run_standalone_plugin_management`
 已负责工作区校验、操作排他、错误映射和保护下发布，`discover_local_plugins`
 负责合并目录证据，`WorkspacePluginManagementCli.repair_desired` 复用原恢复 owner。
