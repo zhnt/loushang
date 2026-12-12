@@ -28,10 +28,12 @@ from loushang.coding.composition.provenance import (
     composition_header_metadata,
 )
 from loushang.coding.composition.sets import resolve_coding_composition_set
+from loushang.coding.control.settings_store import open_coding_workspace_settings
 from loushang.coding.package.product_runtime import (
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     open_coding_fenced_product_application_owner,
 )
+from loushang.coding.plugin_manager.preview import CodingCurrentPreviewQuery
 from loushang.coding.resources.tool_authority import (
     CODING_ARCH_EXACT_OWNER_TOOL_NAMES,
     CODING_LSP_EXACT_OWNER_TOOL_NAMES,
@@ -170,6 +172,26 @@ def test_preview_uses_start_precedence_and_separates_requested_plan(
         resolve_coding_composition_set(expected).fingerprint
     )
     assert document["compiledPluginIds"] == []
+
+
+def test_startup_and_preview_use_the_current_workspace_settings_paths(
+    tmp_path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    shared = tmp_path / "shared.json"
+    project = tmp_path / "project.json"
+    shared.write_text('{"capabilities":{"coding.arch":"always","coding.lsp":"disabled"}}')
+    project.write_text('{"capabilities":{"coding.arch":"on_demand"}}')
+    monkeypatch.setattr(
+        "loushang.coding.control.settings_store.default_global_settings_path", lambda: shared,
+    )
+    monkeypatch.setattr(
+        "loushang.coding.control.settings_store.default_project_settings_path", lambda _: project,
+    )
+    query = CodingCurrentPreviewQuery(tmp_path, resolve_coding_plugin_lifecycle_state_layout(tmp_path))
+    monkeypatch.setattr(CodingCurrentPreviewQuery, "_preview_is_fenced", staticmethod(lambda _: True))
+    expected = {"coding.arch": "on_demand", "coding.lsp": "disabled"}
+    assert open_coding_workspace_settings(tmp_path).get_settings().capabilities == expected
+    assert query.configured_capabilities() == expected
 
 
 def test_preview_rejects_settings_drift_before_publishing(
