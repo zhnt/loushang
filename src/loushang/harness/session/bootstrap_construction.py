@@ -2412,12 +2412,6 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
             unsupported_composition=unsupported_composition,
         )
 
-    def select_composition_id(
-        self, explicit: str | None, configured_capabilities: object,
-    ) -> str:
-        """Resolve explicit selection before consulting the Product's settings policy."""
-        return self.select_composition_plan(explicit, configured_capabilities).set_id
-
     def select_composition_plan(
         self, explicit: str | None, configured_capabilities: object,
     ) -> _StartupCompositionT:
