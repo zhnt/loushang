@@ -124,6 +124,34 @@ Harness 的 Plugin Authoring。现存源码中的默认路径、预算、产品�
 和兼容接缝。本次固定现有交付口径，生产源码零变化。最终逐行归属应保留
 真实产品合同并追踪已被后续改动替换的适配成本。
 
+### Plugin 命令、Package 接纳与私有数据的 156 行
+
+以 `27870851b` 为快照。历史借记按原交付账保留，存续行使用
+`git blame` 追踪原提交，包含导入、注解、文档和空行。后续改写的同一职责
+另按当前调用链识别。
+
+| 历史来源 | 已计行数 | 原提交存续行 | 当前归属 |
+| --- | ---: | ---: | --- |
+| `868f05cf3` 命令 SDK | 65 | 64 | 产品部分是 SDK 名义类型、错误、SDK/TUI actor 和历史模块身份。共享命令客户端负责固定工作区、打开围栏所有者并执行命令。 |
+| `4d6932bb9`、`2ec847836`、`94deb0079` 接纳和围栏 CLI | 25 | 28 | 3 行导入原中断回放绑定，9 行为精确 Package bootstrap 类型及导入，16 行是 CLI 路由绑定及导入。产品提供命令名称、操作命名空间、移除预算及历史布局；现有 Package owner 持有接纳、重放和新装操作。 |
+| `6d871cf31` 修复 | 32 | 30 | 14 行仍在共享 `FencedPackageRepairClient` 所在的应用 Runtime，16 行仍在 Coding Package 状态绑定中。共享客户端持有修复操作，产品指定错误、结果类型、源输入预算和已安装 bootstrap。 |
+| `0e8c84df2` 私有数据 | 34 | 57 | 2 行 CLI 分派、35 行 POSIX SDK、20 行 Windows SDK。产品部分包括 Arch 类型、策略版本、错误及状态布局。共享底层负责固定原工作区、备份读取、恢复计划及应用；两条原生平台路线各使用现有实现。 |
+
+[RPC](../../../../src/loushang/coding/plugin_manager/read_sdk.py) 和
+[TUI](../../../../src/loushang/coding/ui/product_binding.py) 汇入同一个
+[Plugin 命令绑定](../../../../src/loushang/harness/cli/_coding_plugin_management.py)。
+安装、更新和移除由 [CLI application](../../../../src/loushang/coding/cli/application.py)
+选用同一个 [Package CLI 路由](../../../../src/loushang/harness/cli/package_lifecycle.py)。
+显式接纳与中断后重放都取自
+[同一回放绑定](../../../../src/loushang/harness/package_product/_coding_legacy_source_consumption.py)。
+修复 CLI、RPC、TUI 及原生备份的客户端，从
+[同一已安装 Package bootstrap](../../../../src/loushang/harness/package_product/_coding_product_state.py)
+取得布局、版本和打开操作。
+
+历史合计 156 行混有产品绑定、共享机制和已改写的语句。重算归属时，
+按上述入口区分执行和产品契约，并与当前 POSIX、Windows 路线验收对应。
+本次只登记归属证据，仍沿用原交付账，生产源码无变化。
+
 ## 当前候选的总量与后续选择
 
 主线 `3f80ba762` 已合并 #987，Coding 归属 12,361 行。后续候选
