@@ -137,6 +137,21 @@ class ResourceLoaderProfile:
     user_resource_roots: tuple[str | Path, ...] | None = None
     project_resource_mode: Literal["standard", "legacy"] = "standard"
     system_prompt_assembler: SystemPromptAssembler | None = None
+    fallback_system_prompt: str | None = None
+
+    def assemble_system_prompt(
+        self, base_prompt: str | None, load_bundle: Callable[[], ResourceBundle],
+    ) -> str | None:
+        if self.system_prompt_assembler is not None:
+            return self.system_prompt_assembler(base_prompt, load_bundle())
+        if self.fallback_system_prompt is None:
+            return base_prompt
+        from loushang.harness.capabilities.prompt_assembly import assemble_system_prompt
+
+        return assemble_system_prompt(
+            base_prompt=base_prompt, resource_bundle=load_bundle(),
+            fallback_base_prompt=self.fallback_system_prompt,
+        ) or None
 
     def __post_init__(self) -> None:
         if self.project_resource_mode not in {"standard", "legacy"}:
@@ -1205,10 +1220,10 @@ class CatalogSessionResourceLoaderView(ResourceLoader):
 
     def get_system_prompt(self, *, base_prompt: str | None = None) -> str | None:
         profile = getattr(self._source_loader, "_resource_profile", None)
-        assembler = getattr(profile, "system_prompt_assembler", None)
-        if assembler is None:
-            return base_prompt
-        return assembler(base_prompt, self.get_resource_bundle())
+        return (
+            base_prompt if profile is None
+            else profile.assemble_system_prompt(base_prompt, self.get_resource_bundle)
+        )
 
     def close(self) -> None:
         """Release only this view; the shared input loader owns source leases."""
@@ -1241,10 +1256,7 @@ class ProfiledResourceLoader(ResourceLoader):
         self._resource_profile = profile
 
     def get_system_prompt(self, *, base_prompt: str | None = None) -> str | None:
-        assembler = self._resource_profile.system_prompt_assembler
-        if assembler is None:
-            return base_prompt
-        return assembler(base_prompt, self.get_resource_bundle())
+        return self._resource_profile.assemble_system_prompt(base_prompt, self.get_resource_bundle)
 
 
 __all__ = [
