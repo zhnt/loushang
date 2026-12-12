@@ -49,6 +49,10 @@ def build_coding_ui_controller(
     plugin_package_repair_command: Callable[[str], HostActionResult] | None = None,
     on_bash_record: Callable[[CommandExecutionRecord], None] | None = None,
 ) -> ConversationUiController:
+    from loushang.harnesswork.integrations.goal_run import (
+        cancel_foreground_goal_command,
+    )
+
     bind_plugins = partial(
         bind_workspace_plugin_terminal_dispatch,
         fallback_workspace=plugin_workspace,
@@ -73,7 +77,7 @@ def build_coding_ui_controller(
         stale_result_error="Goal result belongs to the previous Session.",
         workspace_command="/plugins",
         bind_workspace=bind_plugins,
-        cancel_local=_cancel_goal_command,
+        cancel_local=cancel_foreground_goal_command,
         on_bash_record=on_bash_record,
         verbose=verbose,
         problem_code_prefix="coding_ui",
@@ -85,14 +89,6 @@ def _read_goal_command(text: str) -> Callable[[object, str], Awaitable[HostActio
     from loushang.coding.interaction.goal import execute_goal_command, is_goal_command
 
     return execute_goal_command if is_goal_command(text) else None
-
-
-async def _cancel_goal_command(current: object) -> None:
-    from loushang.harnesswork.integrations.goal_run import (
-        cancel_foreground_goal_command,
-    )
-
-    await cancel_foreground_goal_command(current)
 
 
 def bind_coding_screen_debug(

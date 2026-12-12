@@ -8,7 +8,9 @@ from loushang.coding.cli.__main__ import run_cli
 
 def main() -> None:
     if sys.argv[1:2] == ["service"]:
-        from loushang.coding.cli.mux import run_installed_local_mux_service_process
+        from loushang.apphost.integrations._foreground_launch import (
+            run_installed_local_mux_service_process,
+        )
 
         raise SystemExit(run_installed_local_mux_service_process(sys.argv[1:]))
     raise SystemExit(asyncio.run(run_cli(("--tui", *sys.argv[1:]))))
