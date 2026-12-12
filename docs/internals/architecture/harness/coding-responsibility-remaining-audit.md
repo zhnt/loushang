@@ -4,8 +4,8 @@
 
 主线 `7ea5cdcdb` 的 Coding 目录为 11,561 行 Python。目录外历史交付账为
 772 行。扣除已经复核的 39 行共享 Channel 和 Work 结构以及 26 行
-Session Runtime 共享交接净额，并扣除 13 行 AppHost 启动结构后，
-保守的 Coding 归属计量为 12,255 行，距 10,000 行还差 2,255 行。
+Session Runtime 共享交接净额、13 行 AppHost 启动结构及 17 行 Worker
+共享构造后，保守的 Coding 归属计量为 12,238 行，距 10,000 行还差 2,238 行。
 固定基线 `5d88cb405` 的对应计量为目录内 58,232 行、归属 59,467 行。
 
 ### Hosted Goal、固定 Method 和普通会话
@@ -80,7 +80,8 @@ composition 决定，避免为装配声明再加一层通用接口。
 | 现行归属调整 | **−39** | `f2b40c0c1` 的 Channel 21 行与 HarnessWork 18 行均是共用入口结构 |
 | Resume 归属调整 | **−26** | `e566663d8` 的 40 行净额中，保留 14 行明确引用 Coding 格式的接收端成本 |
 | Hosted 启动归属调整 | **−13** | 保守保留 Linux 原生 Writer 条件及其导入 |
-| 现行目录外保守计量 | **694** | 其余混合来源保留原借记，待核对剩余产品成本 |
+| Worker 归属调整 | **−17** | 原 Transcript 类型绑定 8 行、原 Session 查询工具的通用构造净增 9 行。 |
+| 现行目录外保守计量 | **677** | 其余混合来源保留原借记，待核对剩余产品成本 |
 
 ### Plugin 作者入口的期初余额
 
@@ -162,7 +163,19 @@ Profile 和 Attempt 构造器，目录内继续全额计入。现行普通目录
 读取 [Package 收据和授权](../../../../src/loushang/harness/package_product/_worker_product_authority.py)，
 随后由 [Session 查询工具](../../../../src/loushang/harness/session/agent_product.py)
 在已绑定的会话上执行。该链仍需保留现有的查询权限、准确的产品错误以及 Native
-恢复验收。历史 69 行混有共享机制和产品配置，暂沿用原交付总账。
+恢复验收。以 `a6edf959c` 核对原交付的两个完整构造改动和现行调用：
+
+- `30d017b41` 新增的 8 行全部在 `bind_worker_transcript_discovery`，
+  只把传入的 Transcript 类型交给同一个发现类。现行 POSIX 与 Windows 收据
+  路线均经 `WorkerReceiptPreparation.bind` 使用该构造器。
+  Coding 传入具体 `SessionManager` 的绑定仍按目录内源码计入，原有发现类的
+  Coding 错误映射也未从历史借记中扣除。
+- `fc741f754` 在原 `WorkerSymbolQueryToolExecution` 内把类级绑定改为
+  构造输入，净增 9 行。Session 由同一工具接管会话绑定和查询执行。
+  工具名称、描述和查询 Profile 仍由 Coding 提供，继续按目录内源码计入。
+
+扣除上述 17 行共享接收成本后，Worker 这组仍保守计入 52 行。准入与查询
+授权构造中的混合成本继续保留。Git 生产源码和系统物理行数无变化。
 
 ### Resume 首输入交接的 40 行
 
