@@ -235,6 +235,32 @@ Linux 证据仍记在 `e5c023330`，Windows 原生尚未验证。
 521 行。较固定基线少 21,384 行，较本地 `main` 少 1,308 行，
 距目标还差 23,083 行。P1 原生与整体验收保持开放。
 
+## 当前主线的 P1 原生验收
+
+以 `f58b83e96` 为源码切点。普通 CLI 与 SDK 由 Harness Session 的
+`construct_ordinary_agent_session` 核对 Writer，取得或借用 Package 工厂，
+并在交付前保管该工厂。Hosted 由 AppHost `HostedCandidateConstruction`
+持有外层候选交付与清理，使用同一 Session 构造器。
+Coding 保留 Worker 的明确选用、产品 Profile、错误与精确收据类型。
+[Session 构造与工厂保管](../../../../src/loushang/harness/session/bootstrap_services.py)
+[Hosted 候选交付](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py)
+
+| 生产阶段 | 执行所有者 | 现有验收路线及证据范围 |
+| --- | --- | --- |
+| 已安装 Wheel 选用、启动和查询 | Harness Package Product 复核当前收据，Harness Session 准备并发布 Provider | Linux 的公开直接会话和 Hosted 首次会话实跑；Windows 对应 `direct` 和 `recovery_direct`。 |
+| 停用、更新、停止和释放 | Package Product 保持选中版本的围栏；Session 与 Worker 接管释放和结清 | Linux 的独立停用与更新用例；Windows 的 `recovery_hosted`、`lifecycle` 和 `windows-worker-gc-normal`。 |
+| 崩溃、重开与历史回放 | Package Product 处理原尝试的重开、回执及结清；Worker History 读回原记录 | Linux 验证同次和前次启动的崩溃恢复，以及两种 V2 历史状态；Windows 的 `recovery_direct`、`recovery_hosted` 和 `windows-worker-gc-crash`。 |
+
+Linux 的 [JUnit 报告](https://github.com/zhnt/loushang/actions/runs/49001439660/artifacts/16628960314)
+在 `28330357c` 上记录 49 项通过、0 项跳过，包含上表 Linux 路线。
+至 `f58b83e96`，Session 构造与 Package 启动绑定已更新，故该报告仍记在原源码切点。
+Windows 的 [定向报告](https://github.com/zhnt/loushang/actions/runs/49032598755/artifacts/16641099541)
+记录 39 项通过与 10 项跳过。直接选用、Hosted 首次会话、停用围栏和两条公开
+崩溃重开均在跳过项中。完整原生路线仍待验证。
+现有 Quality 手动运行仍应用暂停表，现有 Windows 原生命令、分组与报告验证见
+[Session 用例选择器](../../../../scripts/ci/windows_worker_session_cases.py)
+和 [Windows 工作流](../../../../.github/workflows/windows-shell-compatibility.yml)。
+
 ## Linux Worker 历史发布、保留和回收
 
 Package GC CLI 的 Linux 路径、保留审查、检查点发布与回滚、V2 封存与切换，
