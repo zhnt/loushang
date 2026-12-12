@@ -39,6 +39,34 @@ class DefaultModelResolution:
     error: Exception | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class ResumeModelRecovery:
+    """The model decision for the installed historical branch."""
+
+    recorded: ModelSelection | None
+    replacement: ModelSelection | None = None
+    blocked_reason: str | None = None
+    reasoning_reset: bool = False
+
+    @property
+    def message(self) -> str:
+        if self.blocked_reason is not None:
+            return self.blocked_reason
+        assert self.recorded is not None and self.replacement is not None
+        message = (
+            f"Saved model {model_selection_ref(self.recorded)} is unavailable. "
+            f"Using default model {model_selection_ref(self.replacement)}."
+        )
+        if self.reasoning_reset:
+            message += " Reasoning uses the replacement model's default."
+        return message
+
+
+def get_resume_model_recovery(session: object) -> ResumeModelRecovery | None:
+    recovery = getattr(session, "resume_model_recovery", None)
+    return recovery if isinstance(recovery, ResumeModelRecovery) else None
+
+
 def resolve_default_model(
     selection: ModelSelection | None,
     *,
