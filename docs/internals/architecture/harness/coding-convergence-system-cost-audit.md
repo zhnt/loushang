@@ -647,3 +647,31 @@ Coding 新增18行、删除63行。原 Capability 与 Session 层新增63行、�
 系统净增12行。两条 Provider 选择流程共用 Session 装配，续期复用同一签发程序。
 当前430份 Coding 源码111514行、Harness 362183行、1969份系统源码648192行。
 相对 Goal 起点分别净减26241行、净增33864行和净增13398行。见[A146](coding-responsibility-convergence-progress.md#a146共用worker-provider签发与选择)。
+
+## 当前主线总成本
+
+在 `cc9bcd7ac` 复算四个生产根。范围沿用
+[执行记录](coding-responsibility-convergence-progress.md)中的固定规则。
+`src/loushang` 计入 py、c、css、html、js，`gui/src` 计入 css、ts、tsx，
+`gui/src-tauri/src` 计入 rs，`gui/contracts/generated` 计入 rs 与 ts。
+使用 Git 提交树的物理行，包括没有末尾换行的最后一行。
+同一计数规则在 A81 `5b6e702d5` 复现 1,967 个文件、647,780 行。
+
+| 生产区域 | 固定 Git 基线 `5d88cb405` | 主线 `cc9bcd7ac` | 变化 |
+| --- | ---: | ---: | ---: |
+| `src/loushang` | 659,638 | 664,564 | +4,926 |
+| `gui/src` | 11,348 | 11,553 | +205 |
+| `gui/src-tauri/src` | 3,062 | 3,305 | +243 |
+| `gui/contracts/generated` | 1,160 | 1,160 | 0 |
+| 四根合计 | 675,208 | 680,582 | **+5,374** |
+
+主线四根源码共 2,000 个文件，较原始实物基线的 634,794 行增加 45,788 行。
+原始实物基线包含未提交源码，改用当时 Git 主线会得到 634,820 行，差 26 行。
+固定 Git 基线后的 5,374 行是两提交树的总差，包含同期其他产品改动。
+其中 Coding 目录减 46,671 行，Harness 增 37,718 行，AppHost 增 6,911 行，
+HarnessWork 增 5,328 行，HarnessTUI 增 1,987 行。Coding 当前归属 12,255 行，
+其中目录外 694 行已包含在四根各自的源码中。归属扣账不改变系统物理总量。
+
+待交付集成提交 `ed64a3b30` 的四根合计为 680,535 行，较主线少 47 行。
+独立私有转发清理 `61166ae36` 的四根合计为 680,578 行，少 4 行。
+两者的减量须在各自合并后计入主线，并按届时生产树复算。
