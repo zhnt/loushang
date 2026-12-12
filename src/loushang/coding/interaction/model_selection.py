@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from loushang.ai.model import ModelSelection
+from functools import partial
+
 from loushang.harness.session.model_preferences import (
     PreferredModel,
     ensure_preferred_session_model,
@@ -18,8 +19,9 @@ PREFERRED_CODING_MODELS = (
 )
 
 
-async def ensure_usable_session_model(session: object) -> ModelSelection | None:
-    return await ensure_preferred_session_model(session, preferred_models=PREFERRED_CODING_MODELS)
+ensure_usable_session_model = partial(
+    ensure_preferred_session_model, preferred_models=PREFERRED_CODING_MODELS,
+)
 
 __all__ = [
     "ModelSelectionApplyResult",
