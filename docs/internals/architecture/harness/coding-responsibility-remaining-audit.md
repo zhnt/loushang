@@ -295,6 +295,15 @@ HarnessTUI 静态检查清单里的已退役文件、显式围栏策略修订参
 Coding 减 1 行，Harness 增 3 行，兼容适配新增为零。定向类型检查 6 个文件通过，
 同一组启动、LSP 延迟激活、代际注册与失败回滚探针，改动前后各 53 项通过。
 
+`90c4707e9` 的 Coding 目录内为 11,863 行，归属合计 12,638 行，
+距目标差 2,638 行。较 `21965a975` 减少 1,034 行，Harness 增 395 行，
+全仓生产 Python 净减 588 行。Plugin 本地发现使用原工作区预览 Query
+在 Catalog 投影前后读取禁用 Skill 设置及其修订号，保留无围栏发现能力。
+同一组发现、预览和替换拒绝用例，前后各 66 项通过、5 项跳过；
+相关四个文件的类型检查通过。
+[当前生产候选 GitHub Quality](https://github.com/zhnt/loushang/actions/runs/48915024762)
+仍待结束。
+
 ## Package 预览证据与 Git 工作区交接
 
 Plugin 管理预览和 Worker 状态使用 Package 原有只读 Epoch 所有者生成的同一候选
