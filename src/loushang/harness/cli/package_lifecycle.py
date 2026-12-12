@@ -1439,7 +1439,6 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
 
     product_id: str
     product_bootstrap: FreshProductBootstrap[_FencedCliLayoutT, Any, Any]
-    open_management: Callable[[_FencedCliLayoutT], FencedProductManagementApplication]
     management: WorkspacePluginManagementCli[_FencedCliLayoutT]
     operation_prefix: str
     runtime_prefix: str
@@ -1506,7 +1505,7 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
             action=action,
             admit_source=partial(catalogs.capture_inert_posix, lifecycle=layout, catalog=catalogs.data.for_roots),
             open_application=partial(self.product_bootstrap.open_installed_application, layout, workspace=workspace),
-            management=self.open_management(layout),
+            management=self.management.bind_fenced_owner(layout, None),
             product_id=self.product_id,
             operation_prefix=self.operation_prefix,
             runtime_prefix=self.runtime_prefix,
@@ -1521,7 +1520,7 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
             return 1
         return run_fenced_package_removals(
             plugin_ids,
-            application=self.open_management(layout),
+            application=self.management.bind_fenced_owner(layout, None),
             authority=self.management.make_profile(layout).desired_authority(),
             max_attempts=self.removal_max_attempts,
             operation_id_for_revision=partial(self.removal_operation_id, layout.scope_id),
