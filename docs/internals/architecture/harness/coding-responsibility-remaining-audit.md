@@ -328,8 +328,11 @@ CLI 构造、Worker 准入和 Resume 确认组 50 项通过，原批准者绑定
 15 项失败、24 项跳过、82 项未选。失败包括 14 项 lmux 启动及随后的
 连接、选择和关闭检查，以及一项 Repository Goal 评审后的推进。
 多数 lmux 失败在建立测试会话时出现，部分诊断为 `ManagedStorageError: busy`；
-Repository Goal 返回 `paused`，测试预期 `work_finished`。定向复测已经启动。
-这些结果保留为本地门槛未通过，候选此时尚未开 PR。
+Repository Goal 返回 `paused`，测试预期 `work_finished`。定向复测 14 项通过、1 项失败。剩余失败为自动选择保留观测的
+`reservation-args0`，实际在创建测试 Mux 时返回 `busy`，还未执行保留观测断言。
+主线的三项代表性用例通过，同一个剩余参数在候选和主线均已启动单独复验。
+当前开发候选另通过 9 项，覆盖历史回放、拒绝写入、并发退役和清理重试。
+修复版 Windows ConPTY 原生作业已经通过。交付候选的本地门槛仍未通过。
 
 ## Package 预览证据与 Git 工作区交接
 
