@@ -219,6 +219,13 @@ Coding 和全仓生产 Python 各减 8 行，Harness 和兼容代码零增量。
 Graph 管理发布、失败回滚及退役。Coding 再减 2 行，Harness 与兼容代码
 零增量，候选归属 12,357 行。
 
+`1253b55ae` 将 Skill、Prompt、Theme 的脚手架文档路径和 Wheel 内文档
+路径统一到原 Harness Plugin Authoring Profile。构建报告和验证报告读取同一个
+Coding 安装命令。原作者 SDK/CLI 对照两版各通过 29 项，涵盖生成、拒绝、构建、
+验证和禁止覆盖。四个变更文件的 Ruff 与 mypy 通过。Coding 目录内行数不变，
+目录外归属净减 2 行，Harness 增 4 行，兼容零增量，生产 Python 净增 2 行。
+沿用上一候选 775 行的目录外计量基数增量核算，候选合计 12,355 行。
+
 复核 Plugin CLI 发现、当前预览、解释与 Desired 修复。现有 `run_standalone_plugin_management`
 已负责工作区校验、操作排他、错误映射和保护下发布，`discover_local_plugins`
 负责合并目录证据，`WorkspacePluginManagementCli.repair_desired` 复用原恢复 owner。
