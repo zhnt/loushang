@@ -166,6 +166,7 @@ from loushang.harness.session.bootstrap_utils import (
 )
 from loushang.harness.session.composition_evidence import (
     CompositionStartupEvidence,
+    ResumeCapabilityStartup,
     WorkspaceCapabilityMounts,
     WorkspaceCapabilityStartup,
     _CompositionSetPlanRecord,
@@ -1443,7 +1444,6 @@ class PreparedSessionPluginTypes:
     legacy_base: type[object]
     legacy_session: type[object]
     product_base: type[object]
-    worker: Callable[[], type[_WorkerOrdinarySessionBindingMethods]]
     workspace_witness: type[ProductWorkspaceWitness]
 
 
@@ -1488,7 +1488,7 @@ def initialize_prepared_agent_session(
     prepare_extensions: Callable[[ResolvedRuntimeProfile], ExtensionDeclarationPreflight],
     bind_base_packs: _BindBasePacks,
     base_slot: type[DeferredToolRegistrationSlot],
-    capability_packs: Mapping[str, SessionCapabilityToolPack],
+    capability_packs: Mapping[str, SessionCapabilityToolPack[Any]],
     product_id: str,
     product_label: str,
 ) -> None:
@@ -1512,7 +1512,7 @@ def initialize_prepared_agent_session(
     selection: ProductSessionSelection = admit_prepared_product_session(
         plugins=plugins, capability_type=plugin_types.capability,
         legacy_base_type=plugin_types.legacy_base, legacy_session_type=plugin_types.legacy_session,
-        product_base_type=plugin_types.product_base, worker_type=plugin_types.worker,
+        product_base_type=plugin_types.product_base, load_worker_preparation=session._load_worker_preparation,
         session_manager=session_manager, construction_options=construction_options,
         workspace_witness_type=plugin_types.workspace_witness, product_id=product_id, product_label=product_label,
     )
@@ -2369,6 +2369,7 @@ class AdmittedWorkspaceStartup(
     no_tools: NoToolsMode | None
     kernel_prompt: str
     mounts: WorkspaceCapabilityMounts
+    configuration_plugin_id: str
     session_manager: _CatalogTranscriptT = field(repr=False)
     resume: _ResumeStartupParticipation | None = field(repr=False)
     composition_evidence: CompositionStartupEvidence
@@ -2396,8 +2397,20 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
     infer_current: Callable[[object], str]
     resolve_kernel_prompt: Callable[[_StartupCompositionT], str]
     capability_bindings: tuple[tuple[str, str], ...]
-    read_mount: Callable[[SettingsManager, str], CapabilityMountMode]
+    read_mount: Callable[[object | None, str], CapabilityMountMode]
+    configuration_plugin_id: str
     resume_admission: type[ResumeBootstrapAdmission[_StartupCompositionT, Any, Any]]
+
+    def resume_capability_startup(self, *, unsupported_composition: str) -> ResumeCapabilityStartup:
+        """Use the installed startup declaration for historical mount selection."""
+        plugin_id = self.configuration_plugin_id
+        return ResumeCapabilityStartup(
+            historical_plugins={plugin_id: dict(self.capability_bindings)[plugin_id]},
+            resolve_composition=self.resolve_composition,
+            minimal_set_id=self.empty_set_id,
+            read_mode=self.read_mount,
+            unsupported_composition=unsupported_composition,
+        )
 
     def select_composition_id(
         self, explicit: str | None, configured_capabilities: object,
@@ -2501,7 +2514,6 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
         self,
         *,
         load_services: Callable[[], BootstrapServices],
-        bind_composition: Callable[[_CatalogTranscriptT, _StartupCompositionT], _StartupCompositionT],
         require_source_policy: Callable[[_CatalogPolicyT], _CatalogPolicyT],
         require_invocation_profile: Callable[[_StartupInvocationT], _StartupInvocationT],
         read_platform: Callable[[], str],
@@ -2554,7 +2566,6 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
             services=services,
             load_services=load_services,
             composition_choice_from_cli=composition_choice_from_cli,
-            bind_composition=partial(bind_composition, session_manager),
             source_policy=partial(require_source_policy, resource_catalog_source_policy),
             invocation_profile=(
                 lambda: require_invocation_profile(invocation_product_profile)
@@ -2609,7 +2620,6 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
         services: BootstrapServices | None,
         load_services: Callable[[], BootstrapServices],
         composition_choice_from_cli: bool,
-        bind_composition: Callable[[_StartupCompositionT], _StartupCompositionT],
         source_policy: Callable[[], _CatalogPolicyT],
         invocation_profile: Callable[[], _StartupInvocationT | None],
         authority: StartupWorkspaceAuthority,
@@ -2635,7 +2645,7 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
             resolve=self.resolve_composition,
             services=services, load_services=load_services,
             infer_current=self.infer_current if composition_choice_from_cli else None,
-            settings_changed=self.settings_changed, bind=bind_composition,
+            settings_changed=self.settings_changed, bind=transcript.bind_new_composition_plan,
             require_resume=None if resume is None else partial(resume.require, transcript),
         )
         invocation = invocation_profile()
@@ -2684,7 +2694,7 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
         )
         return AdmittedWorkspaceStartup(
             packages, composition, invocation, workspace_services, host, tools_mode, kernel_prompt, mounts,
-            transcript, resume, self.composition_evidence, authority, agent_inputs,
+            self.configuration_plugin_id, transcript, resume, self.composition_evidence, authority, agent_inputs,
         )
 
 
@@ -2822,6 +2832,8 @@ class _CatalogStartupSession(
     def get_entries(self) -> Sequence[object]: ...
 
     def get_header(self) -> ConversationHeader: ...
+
+    def bind_new_composition_plan(self, plan: Any) -> Any: ...
 
 
 class _CatalogWorkspaceBinder(Protocol):
@@ -2993,7 +3005,6 @@ class SessionStartupCustody(
         runtime_builder: Callable[..., ChildSessionRuntime],
         blocked_image_placeholder: str,
         read_failure_custodian: Callable[[BaseException], _PreparationFailureCleanup | None],
-        configuration_plugin_id: str,
         bind_language_servers: Callable[..., WorkspaceLanguageServerDiscovery[LspServerDefinition, LspCatalogSnapshot]],
         configure_language_servers: _BuildSessionConfiguration[LspServerDefinition, _StartupConfigurationT],
         lsp_definitions: Iterable[LspServerDefinition],
@@ -3016,6 +3027,7 @@ class SessionStartupCustody(
 
         multiagent = load_multiagent() if load_multiagent is not None else None
         packages = admission.packages
+        configuration_plugin_id = admission.configuration_plugin_id
         session, resume = admission.session_manager, admission.resume
         discovery = bind_language_servers(
             workspace=session.get_cwd, settings_manager=admission.services.settings_manager,

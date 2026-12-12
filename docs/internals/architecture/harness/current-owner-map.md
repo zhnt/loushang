@@ -6062,7 +6062,7 @@ carries the first input from current epoch and effect-owner selection through
 input identity assignment, Writer admission and the existing continuation.
 It supplies the same attempt-shape guard to live admission and effect
 settlement in both
-[Embedded](../../../../src/loushang/coding/resume/embedded.py) and
+[Embedded](../../../../src/loushang/harness/session/agent_product_runtime.py) and
 [Hosted](../../../../src/loushang/coding/hosted/resume.py).
 The existing Writer admission now negotiates participants before the fixed
 continuation opens the transcript or prepares the Session. Coding retains
@@ -9697,7 +9697,7 @@ idle view reads the original Goal journal and rechecks the current Session and
 tool admission after the history read. The existing command and same-owner
 close retry operate on the same attachment.
 
-[Coding supplies task and product bindings](../../../../src/loushang/coding/hosted/session_goal.py)
+[Coding supplies task and product bindings](../../../../src/loushang/coding/hosted/session.py)
 for the Goal constructor, tool check and read-only journal. Its admission
 and idle-view coordination bodies exited. The constructor and three public
 method signatures match the prior source.
@@ -10936,7 +10936,7 @@ supplies the Product identifiers, concrete types and error labels. The regular
 Embedded and Hosted first-input routes continue through their own subject
 admission.
 [Harness request and confirmation](../../../../src/loushang/harness/session/_resume_continuation.py)
-[Coding entry](../../../../src/loushang/coding/resume/permission_confirmation.py)
+[Regression binding](../../../../tests/coding/resume_permission_support.py)
 
 The baseline `164d2285e` passed 55 Linux permission and first-input cases.
 The candidate `819b77c01` passed the same cases, one import-boundary check and
@@ -11083,9 +11083,9 @@ standalone calculator verifier. Coding's calculator profile, planning reply
 decoder and inspection route use the same HarnessWork module directly.
 The verifier's 278 lines moved byte for byte, preserving SHA-256
 `4a17c03e938263f58a6f88528388dce8b51ecedcbe9f20fc3b294bc96ae28be8`.
-Existing Goal blobs and prepared-input digests therefore still match. The old
-module name resolves through the existing Coding SDK alias loader. The old
-physical script still launches the frozen file for persisted Work commands
+Existing Goal blobs and prepared-input digests therefore still match. Callers
+import the HarnessWork module directly. The old physical script still launches
+the frozen file for persisted Work commands
 invoked with isolated Python. Coding keeps the requirements, prompts, Method
 selection and tool policy.
 [HarnessWork verifier](../../../../src/loushang/harnesswork/integrations/_calculator_verifier.py)
@@ -11238,7 +11238,7 @@ input handoff, the original Writer verifies the committed attempt and input,
 then checks the displayed file, Session, leaf, ancestry and lookup identity.
 The projection runs inside the same synchronous operation scope. Coding still
 supplies the Product history and lookup types and the terminal presentation.
-[Native TUI product binding](../../../../src/loushang/coding/interaction/resume_history.py)
+[Native history regression](../../../../tests/coding/test_ui_resume_history.py)
 [Transcript proof](../../../../src/loushang/harness/transcript/_resume_continuation.py)
 
 The baseline and candidate each passed 33 focused Linux tests covering
@@ -11666,7 +11666,7 @@ supplies the mount policy, historical Plugin ID and Approval state location.
 The original Plugin and Worker journals still settle the attempt before
 input publication.
 [Harness Session composition evidence](../../../../src/loushang/harness/session/composition_evidence.py)
-[Coding first-input binding](../../../../src/loushang/coding/resume/first_input.py)
+[Coding first-input binding](../../../../src/loushang/coding/resume/continuation.py)
 
 At `369b41c30` and `845b2b010`, the same 27 focused Linux cases passed.
 They cover Root and Hosted first input, changed admission and epoch,
@@ -12125,7 +12125,7 @@ a recovery boundary. Coding supplies its nominal history and input types,
 Resume preparer, presentation Profile, and live action host.
 [Shared history action host](../../../../src/loushang/harnesstui/conversation/agent_application.py)
 [Original Writer contract](../../../../src/loushang/harness/session/_resume_continuation.py)
-[Coding history screen entry](../../../../src/loushang/coding/interaction/resume_history.py)
+[Coding history screen regression](../../../../tests/coding/test_ui_resume_history.py)
 
 The same 11 non-live Linux cases passed at the baseline and at the final
 source. They cover read-only tail, the first durable input and its model
@@ -12459,13 +12459,12 @@ guard. Coding supplies the witness identity and the concrete Product
 factories. The JSONL host uses the canonical Coding profile and the shared
 route implementations.
 [Harness RPC routing](../../../../src/loushang/harness/host/rpc/routing.py)
-[Coding RPC profile](../../../../src/loushang/coding/plugin_manager/rpc_scope.py)
+[Coding RPC profile](../../../../src/loushang/coding/plugin_manager/read_sdk.py)
 
 The migration removed the historical import
 `loushang.coding.plugin_management_rpc_scope` and the five Coding method
-forwarders. Current source and tests import
-`loushang.coding.plugin_manager.rpc_scope` directly. A clean Python process
-rejects the retired import before and after resolving the canonical one.
+forwarders. The CLI now binds the five routes from the read SDK through Harness. Both
+retired Coding scope modules can be removed from the import path.
 The canonical scope resolves all five operations to Harness. Its inherited
 return annotations are generic, with the concrete Product types specified
 by the Coding subclass.

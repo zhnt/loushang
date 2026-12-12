@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from loushang.harness.sandbox import SandboxExecutionRuntime
     from loushang.harness.session.cwd_audit import CwdBoundServicesAudit
     from loushang.harness.session.product_composition_assembly import (
+        OrdinaryWorkerSessionPreparation,
         _WorkerOrdinarySessionBindingMethods,
     )
     from loushang.harness.session.prompt_execution import PromptExecutionResult
@@ -498,8 +499,11 @@ class AgentProductSession(AgentSessionAdapterMixin):
 
     _worker_turn_tool_lease: RegistrationLease | None = None
     _worker_query_tool_name: str
+    _load_worker_preparation: ClassVar[
+        staticmethod[[], OrdinaryWorkerSessionPreparation[Any]] | None
+    ] = None
     _worker_query_peer_denied: ClassVar[str | None] = None
-    _capability_tool_packs: ClassVar[Mapping[str, SessionCapabilityToolPack]] = {}
+    _capability_tool_packs: ClassVar[Mapping[str, SessionCapabilityToolPack[Any]]] = {}
     _owner_publication_hooks: tuple[_OwnerPublicationHooks, ...] = ()
     _base_owner_publication: _OwnerPublication[OwnerReceipts] | None = None
     _capability_owner_publication: _OwnerPublication[OwnerReceiptGroups] | None = None
@@ -1772,15 +1776,11 @@ class AgentProductSession(AgentSessionAdapterMixin):
         await self.prepare_model_call_runtime()
         return await self._bind_worker_symbol_consumer().query(symbol=symbol)
 
-    @staticmethod
-    def _load_worker_query_consumer() -> type[_WorkerSymbolFacetConsumer] | None:
-        return None
-
     def _bind_worker_symbol_consumer(self) -> _WorkerSymbolQuery:
-        consumer_type = self._load_worker_query_consumer()
-        if consumer_type is None:
+        load = self._load_worker_preparation
+        if load is None:
             raise NotImplementedError("Session does not provide a Worker query consumer")
-        return capture_worker_symbol_consumer(self, consumer_type)
+        return capture_worker_symbol_consumer(self, load().query_consumer_type)
 
     def _activate_prepared_runtime_tools(self) -> None:
         lease = self._worker_turn_tool_lease

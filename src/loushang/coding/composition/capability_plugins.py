@@ -284,7 +284,7 @@ _CAPABILITY_WORKSPACE: CapabilityWorkspacePlanPolicy[
     distribution_evidence=lambda: coding_plugin_distribution_evidence_resolver(),
     tool_owner_id=_TOOL_OWNER_ID, tool_label="Coding Tool owner",
     tool_specs=lambda: (
-        (spec.plugin_id, spec.tool_contribution_id, spec.capability.capability_id, spec.tool_owner_factory)
+        (spec.plugin_id, spec.tool_contribution_id, spec.capability.capability_id, spec.tool_pack.owner_type)
         for spec in CODING_CAPABILITY_PLUGIN_SPECS
     ),
     assembly_type=CodingCapabilityPluginCompositionAssembly,

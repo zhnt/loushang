@@ -38,7 +38,11 @@ if TYPE_CHECKING:
         FencedProductSourceCatalogs,
         _SessionManagerT,
     )
-    from ._plugin_bootstrap import FreshProductBootstrap, _PluginBootstrapPolicy
+    from ._plugin_bootstrap import (
+        FreshProductBootstrap,
+        _OpenWorkspaceSettings,
+        _PluginBootstrapPolicy,
+    )
 
 CodingLegacyEvidenceDomain = Literal[
     "binding_history",
@@ -141,6 +145,7 @@ class CodingPackagePreBCutover:
 def bind_coding_fresh_product_bootstrap(
     *,
     settings_paths: Callable[[Path], tuple[Path, Path]],
+    open_settings: _OpenWorkspaceSettings,
     policy: _PluginBootstrapPolicy,
     runtime_protocol_epoch: int,
     source_catalogs: FencedProductSourceCatalogs,
@@ -186,4 +191,5 @@ def bind_coding_fresh_product_bootstrap(
             workspace, historical_origin=historical_origin,
         ),
         open_application=open_application,
+        open_settings=open_settings,
     )

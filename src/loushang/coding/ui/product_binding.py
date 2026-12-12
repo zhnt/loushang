@@ -19,15 +19,8 @@ from loushang.foundation.observability import get_log
 from loushang.harness.cli._coding_plugin_management import (
     execute_coding_plugin_management_ui_command,
 )
-from loushang.harness.cli.plugin_explanation import render_plugin_operation_explanation
 from loushang.harness.cli.plugin_management import (
     bind_workspace_plugin_terminal_dispatch,
-)
-from loushang.harness.cli.plugin_preview import (
-    render_plugin_preview as _format_coding_plugin_preview,
-)
-from loushang.harness.cli.plugin_preview import (
-    render_plugin_support_status as _format_coding_plugin_support_status,
 )
 from loushang.harness.conversation import CommandExecutionRecord
 from loushang.harness.host.types import HostActionResult
@@ -41,7 +34,6 @@ from loushang.harnesstui.conversation.controller import (
 from loushang.harnesstui.conversation.debug_action import ScreenDebugActions
 
 _LOG = get_log(__name__).bind(component="CodingUiController")
-_format_coding_plugin_operation_explanation = render_plugin_operation_explanation
 
 def build_coding_ui_controller(
     *,
@@ -62,10 +54,10 @@ def build_coding_ui_controller(
         fallback_workspace=plugin_workspace,
         open_read_client=lambda workspace: open_coding_plugin_management_read_client(workspace),
         correlation_prefix="coding:tui:plugins",
-        preview=(plugin_preview, _format_coding_plugin_preview),
+        preview=plugin_preview,
         inventory=plugin_management_snapshot,
         desired_repair_hint=coding_desired_repair_command,
-        support=(plugin_support_status, _format_coding_plugin_support_status),
+        support=plugin_support_status,
         explain=plugin_operation_explanation,
         command=plugin_command,
         repair_package=plugin_package_repair_command,

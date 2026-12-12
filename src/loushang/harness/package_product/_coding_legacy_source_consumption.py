@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from loushang.harness.package_product._coding_legacy_installation_inventory import (
@@ -38,7 +36,6 @@ from loushang.harness.resources.packages.plugin_lifecycle._record_schema import 
 from ._coding_wheel_sources import trust_class_for_legacy_data_resource
 
 if TYPE_CHECKING:
-    from loushang.harness.config.agent import SettingsManager
 
     from ._application_runtime import (
         _SessionManagerT,
@@ -121,7 +118,6 @@ def _project_local_adoption_receipt(
 
 def bind_coding_legacy_product_replay(
     *,
-    open_settings: Callable[[Path], SettingsManager],
     bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _SessionManagerT],
 ) -> PosixLegacyProductReplay[
     CodingPluginLifecycleStateLayout, CodingLegacyLocalAdoptionReviewV1, CodingLegacyLocalAcceptanceV1,
@@ -147,7 +143,7 @@ def bind_coding_legacy_product_replay(
     source_catalogs = bootstrap.source_catalogs
     local_adoptions = PosixLegacyLocalAdoptions(
         acceptance=_acceptance,
-        open_settings=open_settings,
+        open_settings=bootstrap.open_settings,
         open_application=bootstrap.open_application,
         consume_source=_consumption_protocol,
         source_admission=_DATA_ADMISSION,

@@ -1,6 +1,8 @@
 """Opt-in hosted Goal facade borrowing the original canonical Coding Session."""
 from __future__ import annotations
 
+from functools import partial
+
 from loushang.apphost.integrations._foreground_application import (
     _bind_hosted_execution_profile,
 )
@@ -23,11 +25,13 @@ class CodingHostedGoalSessionV1(
     def __init__(self, binding, setup: HostedGoalSetup, *, owner=None):
         if type(binding) is not CodingRealHostedSessionV1 or type(setup) is not HostedGoalSetup:
             raise TypeError("hosted Goal requires fresh Coding binding and fixed setup")
-        super().__init__(binding, owner=owner)
-        self._stage_scoped_goal(
-            binding=binding, goal_type=CodingGoal, setup=setup,
-            repository_execution=_repository_execution, provider_attempts=1,
-            repository_title="Repository Goal", repository_visible_steps=_REPOSITORY_VISIBLE_STEPS,
+        self._initialize_execution(
+            binding, owner=owner,
+            prepare=partial(
+                self._stage_scoped_goal, binding=binding, goal_type=CodingGoal, setup=setup,
+                repository_execution=_repository_execution, provider_attempts=1,
+                repository_title="Repository Goal", repository_visible_steps=_REPOSITORY_VISIBLE_STEPS,
+            ),
         )
 
 

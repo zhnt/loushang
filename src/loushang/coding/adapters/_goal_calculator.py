@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from functools import partial
 from pathlib import Path
 
@@ -12,7 +11,6 @@ from loushang.coding.adapters._verification_work import (
 )
 from loushang.coding.adapters.harnesswork import _create_coding_turn_executor
 from loushang.coding.domain.app import CodingDomainApp
-from loushang.harness.artifacts import SessionBlobStore
 from loushang.harness.workspace.git import observe_plain_workspace_inventory
 from loushang.harnesswork.goal import (
     GoalError,
@@ -47,22 +45,11 @@ REQUIREMENTS = (
 )
 
 
-def inventory(root: Path) -> dict[str, object]:
-    """Complete bounded inventory, including directories; never follow links."""
-    result = observe_plain_workspace_inventory(
-        root, max_depth=16, max_entries=256, max_file_bytes=64 * 1024,
-        max_bytes=1024 * 1024, limit_label="calculator profile", error_type=GoalError,
-    )
-    entry = result.get("calculator.py")
-    if not isinstance(entry, dict) or entry.get("type") != "file":
-        raise GoalError("calculator.py must be a regular file")
-    return result
-
-
-
-def check_inventory(root: Path, baseline: Mapping[str, object]) -> dict[str, object]:
-    return CalculatorPolicy.check_inventory(root, baseline)
-
+inventory = partial(
+    observe_plain_workspace_inventory,
+    max_depth=16, max_entries=256, max_file_bytes=64 * 1024, max_bytes=1024 * 1024,
+    limit_label="calculator profile", error_type=GoalError, required_file="calculator.py",
+)
 
 
 put = partial(put_goal_input, kind="coding-goal-input", source="coding-goal:trusted-input")
@@ -98,5 +85,4 @@ class CalculatorPolicy(FixedVerificationGoalPolicy):
     _create_fixed_repair_executor = staticmethod(_create_coding_turn_executor)
 
 
-def initial_metadata(root: Path, blobs: SessionBlobStore) -> Mapping[str, object]:
-    return CalculatorPolicy.capture_initial_metadata(root, blobs)
+check_inventory = CalculatorPolicy.check_inventory

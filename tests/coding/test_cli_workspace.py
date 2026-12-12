@@ -6,7 +6,7 @@ from io import StringIO
 from pathlib import Path
 
 from loushang.coding.cli.__main__ import run_cli
-from loushang.coding.cli.workspace import run_coding_workspace_command
+from loushang.coding.cli.application import run_coding_workspace_command
 from loushang.coding.workspace.worktree import create_coding_git_workspace_manager
 from loushang.harness.cli.parser import extract_root_command
 from loushang.harness.workspace.exec import ExecRequest, ExecService

@@ -6,7 +6,6 @@ import json as json
 import os as os
 from dataclasses import dataclass
 from importlib.metadata import version as version
-from pathlib import Path
 from threading import Lock as Lock
 from typing import TYPE_CHECKING
 
@@ -17,7 +16,6 @@ from loushang.harness.package_product._application_runtime import (
     FencedProductApplicationSelection,
     OrdinaryProductSessionOwner,
     ProductWorkspaceWitness,
-    _ProductWorkspaceOpening,
 )
 from loushang.harness.package_product._coding_package_layout import (
     _workspace_scope_id as _workspace_scope_id,
@@ -27,6 +25,9 @@ from loushang.harness.package_product._coding_package_layout import (
 )
 from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_product_state import (
+    _CODING_BUILTIN_BOOTSTRAP_POLICY as _CODING_BUILTIN_BOOTSTRAP_POLICY,
 )
 from loushang.harness.package_product._coding_product_state import (
     CodingPackageProductStateOwners as CodingPackageProductStateOwners,
@@ -39,12 +40,6 @@ from loushang.harness.package_product._coding_product_state import (
 )
 from loushang.harness.package_product._coding_wheel_sources import (
     CODING_PACKAGE_PRODUCT_POLICY_REVISION as CODING_PACKAGE_PRODUCT_POLICY_REVISION,
-)
-from loushang.harness.package_product._coding_wheel_sources import (
-    bind_coding_fenced_source_catalogs,
-)
-from loushang.harness.package_product._plugin_bootstrap import (
-    _PluginBootstrapPolicy,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     CodingApplicationWorkerProductRuntimeFactory as CodingApplicationWorkerProductRuntimeFactory,
@@ -71,7 +66,7 @@ from ..control.settings_store import (
     default_project_settings_path,
     open_coding_workspace_settings,
 )
-from .builtin_wheel import _INSTALLED_WHEELS
+from .builtin_wheel import _SOURCE_CATALOGS as _SOURCE_CATALOGS
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -79,16 +74,6 @@ if TYPE_CHECKING:
     open_coding_fenced_product_application_owner: Callable[..., CodingFencedProductApplicationOwner]
 
 CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH = 2
-
-_SOURCE_CATALOGS = bind_coding_fenced_source_catalogs(_INSTALLED_WHEELS)
-
-_CODING_BUILTIN_BOOTSTRAP_POLICY = _PluginBootstrapPolicy(
-    product_id="coding",
-    operation_id_prefix="coding-builtin-bootstrap:",
-    enable_id_prefix="coding-builtin-bootstrap-enable:",
-    error_prefix="Coding builtin Product bootstrap",
-    plugin_ids=("coding.base", "coding.lsp.default", "coding.arch.default"),
-)
 
 _RESUME_EPOCH_DOMAIN = b"loushang.coding.resume-epoch/v1\0"
 
@@ -123,26 +108,6 @@ class CodingFencedProductApplicationOwner(FencedOrdinaryProductApplication[Sessi
     _runtime_id_prefix = _CODING_SESSION_RUNTIME_ID_PREFIX
 
 
-class CodingFencedProductApplicationSelection(
-    FencedProductApplicationSelection[SessionManager, SettingsManager]
-):
-    """Preserve existing storage; select B for fresh or already fenced workspaces."""
-
-    _application_label = "Coding"
-    _resume_epoch_domain = _RESUME_EPOCH_DOMAIN
-    _session_manager_type = SessionManager
-    _worker_factory = staticmethod(CodingApplicationWorkerProductRuntimeFactory)
-    _session_owned_factory = staticmethod(CodingSessionOwnedProductRuntimeFactory)
-
-    def resume_worker_effect_owner(self, workspace: Path) -> CodingResumeEffectOwnerV1:
-        """Freeze the selected Product's original Worker C5 obligation."""
-
-        return self._read_worker_resume_effect_owner(workspace, owner_type=CodingResumeEffectOwnerV1)
-
-    def _workspace_opening(self) -> _ProductWorkspaceOpening[SessionManager, SettingsManager]:
-        return _FRESH_BOOTSTRAP.select_session_workspace
-
-
 @dataclass(frozen=True, slots=True)
 class CodingProductWorkspaceWitnessV1(ProductWorkspaceWitness):
     """Pin the selected Coding Session workspace through its original factory."""
@@ -164,15 +129,26 @@ class CodingProductWorkspaceWitnessV1(ProductWorkspaceWitness):
     settings_paths=lambda workspace: (
         default_global_settings_path(), default_project_settings_path(workspace)
     ),
-    open_settings=lambda workspace, global_path: open_coding_workspace_settings(
-        workspace, global_settings_path=global_path,
-    ),
-    policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
+    open_settings=open_coding_workspace_settings,
     runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     read_installed_version=lambda: version("loushang"),
 )
 open_coding_fenced_product_application_owner = _APPLICATION_OPENING.open_application
 _SNAPSHOT_CUTOVER = _FRESH_BOOTSTRAP.cutover
+
+
+class CodingFencedProductApplicationSelection(
+    FencedProductApplicationSelection[SessionManager, SettingsManager, CodingResumeEffectOwnerV1]
+):
+    """Bind the shared Package selection to Coding's Workspace and Resume records."""
+
+    _application_label = "Coding"
+    _resume_epoch_domain = _RESUME_EPOCH_DOMAIN
+    _session_manager_type = SessionManager
+    _worker_factory = staticmethod(CodingApplicationWorkerProductRuntimeFactory)
+    _session_owned_factory = staticmethod(CodingSessionOwnedProductRuntimeFactory)
+    _open_product_workspace = staticmethod(_FRESH_BOOTSTRAP.select_session_workspace)
+    _worker_resume_owner_type = CodingResumeEffectOwnerV1
 
 
 __all__ = [

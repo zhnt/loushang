@@ -6,7 +6,6 @@ import shlex
 from functools import partial
 
 from loushang.harness.plugin_management.operation_explanation import (
-    project_plugin_operation_guidance,
     render_desired_operation_repair,
     resolve_plugin_operation_repair_command,
 )
@@ -31,12 +30,4 @@ _coding_operation_repair_command = partial(
 )
 
 
-project_coding_plugin_operation_guidance = partial(
-    project_plugin_operation_guidance, repair_command=_coding_operation_repair_command,
-)
-
-
-__all__ = [
-    "coding_desired_repair_command",
-    "project_coding_plugin_operation_guidance",
-]
+__all__ = ["coding_desired_repair_command"]

@@ -1,21 +1,11 @@
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable
 from functools import partial
 from typing import TYPE_CHECKING, Unpack, cast
 
 from loushang.agent import Agent
-from loushang.coding.arch._plugin_tool_owner import (
-    CodingArchToolOwner,
-    CodingArchToolRegistrationSlot,
-)
-from loushang.coding.compaction.adapter import (
-    coding_single_call_capacity_pressure,
-    execute_coding_branch_summary,
-)
-from loushang.coding.compaction.adapter import (
-    execute_coding_compaction as _execute_coding_compaction,
-)
+from loushang.coding.compaction.profiles import _CODING_SUMMARY_RUNTIME
 from loushang.coding.composition.base_owners import CodingBaseToolRegistrationSlot
 from loushang.coding.composition.base_plugin import (
     _BIND_BASE_REGISTRATIONS,
@@ -31,6 +21,7 @@ from loushang.coding.composition.capability_plugins import (
     CodingCapabilityPluginCompositionAssembly,
     CodingCapabilityPluginCompositionError,
 )
+from loushang.coding.composition.capability_specs import CODING_CAPABILITY_PLUGIN_SPECS
 from loushang.coding.composition.external_data import (
     CodingExternalDataProductCompilation,
 )
@@ -43,19 +34,14 @@ from loushang.coding.composition.runtime_admission import (
     resolve_coding_capability_profile,
 )
 from loushang.coding.composition.sets import CodingCompositionSetPlan
-from loushang.coding.lsp._deferred_generation import dormant_lsp_tool_infos
-from loushang.coding.lsp._plugin_tool_owner import (
-    CodingLspToolOwner,
-    CodingLspToolRegistrationSlot,
+from loushang.coding.lsp import (
+    _SESSION_COMMAND_NAME,
+    _SESSION_DISABLED_MESSAGE,
 )
+from loushang.coding.lsp._plugin_tool_owner import CodingLspToolOwner
 from loushang.coding.lsp._provider_api import (
     CODING_LSP_SESSION_REQUIREMENT,
     CodingLspSessionCapabilityConsumer,
-)
-from loushang.coding.lsp.commands import (
-    LSP_SESSION_COMMAND_NAME,
-    execute_lsp_session_command,
-    lsp_session_command_descriptor,
 )
 from loushang.coding.package import load_ordinary_worker_preparation
 from loushang.coding.package.product_runtime import CodingProductWorkspaceWitnessV1
@@ -71,7 +57,6 @@ from loushang.coding.session.manager import SessionManager
 from loushang.harness.capabilities.tool_intent import (
     DefaultToolProfileSnapshot as DefaultToolProfileSnapshot,
 )
-from loushang.harness.commands import SessionCommandDescriptor
 from loushang.harness.diagnostics.types import DiagnosticDraft as DiagnosticDraft
 from loushang.harness.environment import (
     LocalHostEnvironmentProbe as LocalHostEnvironmentProbe,
@@ -84,7 +69,6 @@ from loushang.harness.package_product._selected_plugin_revisions import (
 from loushang.harness.runtime.registration import RegistrationLease as RegistrationLease
 from loushang.harness.runtime.registration import RegistrationOwner as RegistrationOwner
 from loushang.harness.session import AgentProductSession as AgentProductSession
-from loushang.harness.session import CommandExecutionResult
 from loushang.harness.session._resume_continuation import (
     _ResumeContinuationSession,
 )
@@ -107,10 +91,8 @@ from loushang.harness.session.plugin_lifecycle._session_lease import (
 from loushang.harness.session.plugin_lifecycle._session_lease import (
     plugin_management_restart_diagnostic as plugin_management_restart_diagnostic,
 )
-from loushang.harness.session.tool_owner_binding import (
-    SessionCapabilityToolPack,
-    _SessionLanguageServerAccess,
-)
+from loushang.harness.session.tool_owner_binding import _SessionLanguageServerAccess
+from loushang.harness.tools.workspace.language_server import DormantLanguageServerTools
 from loushang.harness.tools.workspace.selection import (
     default_tool_names as default_tool_names,
 )
@@ -125,7 +107,6 @@ if TYPE_CHECKING:
     )
     from loushang.harness.session.agent_product import (
         WorkerSymbolQueryToolExecution,
-        _WorkerSymbolFacetConsumer,
     )
 
 SessionEventListener = Callable[[AgentSessionEvent], Awaitable[None] | None]
@@ -144,7 +125,6 @@ _PLUGIN_TYPES = PreparedSessionPluginTypes(
     legacy_base=CodingBasePluginAssembly,
     legacy_session=CodingBasePluginSessionAssembly,
     product_base=CodingBaseProductSessionAssembly,
-    worker=lambda: load_ordinary_worker_preparation().binding_type,
     workspace_witness=CodingProductWorkspaceWitnessV1,
 )
 
@@ -155,16 +135,20 @@ def _copy_to_clipboard(text: str) -> object:
     return copy_to_clipboard(text)
 
 
+_execute_coding_compaction = _CODING_SUMMARY_RUNTIME.compact
+execute_coding_branch_summary = _CODING_SUMMARY_RUNTIME.summarize_branch
+
+
 class AgentSession(
     _SessionLanguageServerAccess, _ResumeContinuationSession[CodingActivationAttemptV1]
 ):
     """Coding content and policy bound to the shared Agent Product session."""
 
     _capability_tool_packs = {
-        "coding.lsp.default": SessionCapabilityToolPack(CodingLspToolOwner, CodingLspToolRegistrationSlot, "Coding LSP"),
-        "coding.arch.default": SessionCapabilityToolPack(CodingArchToolOwner, CodingArchToolRegistrationSlot, "Coding Arch"),
+        spec.plugin_id: spec.tool_pack for spec in CODING_CAPABILITY_PLUGIN_SPECS
     }
     _worker_query_tool_name = CODING_WORKER_QUERY_TOOL_NAME
+    _load_worker_preparation = staticmethod(load_ordinary_worker_preparation)
     _worker_query_peer_denied = "Coding Worker query Tool is reserved for the Product owner"
 
     _session_plugin_restart = _PLUGIN_RESTART
@@ -173,15 +157,15 @@ class AgentSession(
     session_manager: SessionManager
     _coding_lsp_plugin_assembly: CodingCapabilityPluginCompositionAssembly | None
     _language_server_plugin_id = "coding.lsp.default"
+    _language_server_command_name = _SESSION_COMMAND_NAME
+    _language_server_disabled_message = _SESSION_DISABLED_MESSAGE
     _language_server_requirement = CODING_LSP_SESSION_REQUIREMENT
     _read_language_server_access = staticmethod(lambda capture: CodingLspSessionCapabilityConsumer(capture).access)
     _deferred_tool_names = CodingLspToolOwner._tool_names
     _deferred_tool_denied = "LSP Tool is not allowed in this Session"
-    _describe_deferred_tools = staticmethod(dormant_lsp_tool_infos)
-
-    @staticmethod
-    def _load_worker_query_consumer() -> type[_WorkerSymbolFacetConsumer]:
-        return load_ordinary_worker_preparation().query_consumer_type
+    _describe_deferred_tools = staticmethod(partial(
+        CodingLspToolOwner.describe_dormant_tools, DormantLanguageServerTools(),
+    ))
 
     def __init__(
         self,
@@ -225,21 +209,13 @@ class AgentSession(
             resolve_extensions=resolve_coding_capability_profile,
             defaults=CODING_SESSION_TOOL_DEFAULTS,
             summarize_compaction=lambda **options: _execute_coding_compaction(**options),
-            read_capacity_probe=lambda: coding_single_call_capacity_pressure,
+            read_capacity_probe=lambda: _CODING_SUMMARY_RUNTIME.single_call_capacity,
             prepare_extensions=CodingExtensionDeclarationPreflight,
             bind_base_packs=_BIND_BASE_REGISTRATIONS,
             base_slot=CodingBaseToolRegistrationSlot,
             capability_packs=self._capability_tool_packs,
             product_id=CODING_PRODUCT_ID, product_label="Coding",
         )
-
-    def _product_session_commands(self) -> Mapping[
-        str, tuple[Callable[[], SessionCommandDescriptor], Callable[[str], Awaitable[object | None]]]
-    ]:
-        return {LSP_SESSION_COMMAND_NAME: (lsp_session_command_descriptor, self.execute_lsp_command)}
-
-    async def execute_lsp_command(self, args: str) -> CommandExecutionResult:
-        return await execute_lsp_session_command(self._language_server_command_access(), args)
 
     _resume_label = "Coding Resume"
     _resume_recovery_error = CodingResumeRecoveryRequired

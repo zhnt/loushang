@@ -69,6 +69,9 @@ from loushang.harness.workspace.process._lsp_supervisor import (
     LspServerSupervisor,
 )
 
+_SESSION_COMMAND_NAME = "lsp"
+_SESSION_DISABLED_MESSAGE = "Coding LSP is disabled for this session."
+
 __all__ = [
     "AuthorizedProcessLauncher",
     "CodeDiagnostic",

@@ -157,6 +157,41 @@ def _run(scenario, *, timeout: int = 20):
     asyncio.run(asyncio.wait_for(scenario, timeout))
 
 
+def test_initial_projection_failure_releases_hosted_execution_owner(tmp_path, monkeypatch):
+    async def scenario():
+        binding, session = await _binding(tmp_path)
+        try:
+            with monkeypatch.context() as patch:
+                subscriptions = set()
+                subscribe = type(session).subscribe_runtime_events
+
+                def track_subscription(self, listener):
+                    unsubscribe = subscribe(self, listener)
+                    subscriptions.add(listener)
+
+                    def release():
+                        subscriptions.remove(listener)
+                        unsubscribe()
+
+                    return release
+
+                def reject_snapshot(self):
+                    raise RuntimeError("projection failed")
+
+                patch.setattr(type(session), "subscribe_runtime_events", track_subscription)
+                patch.setattr(type(binding), "project_snapshot", reject_snapshot)
+                with pytest.raises(RuntimeError, match="projection failed"):
+                    CodingHostedExecutionSessionV1(binding)
+            assert not subscriptions
+            assert not binding.execution_claimed
+            hosted = CodingHostedExecutionSessionV1(binding)
+            await hosted.close()
+        finally:
+            await binding.close()
+
+    _run(scenario())
+
+
 def test_real_command_is_accepted_before_entry_and_succeeds_without_agent(tmp_path):
     async def scenario():
         calls = []

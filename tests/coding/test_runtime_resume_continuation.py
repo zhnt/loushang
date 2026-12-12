@@ -18,16 +18,16 @@ from loushang.coding.package.product_runtime import (
 )
 from loushang.coding.resume.activation_plan import build_session_activation_plan
 from loushang.coding.resume.continuation import CodingResumeContinuationCleanupFailure
-from loushang.coding.resume.permission_confirmation import (
-    CodingResumePermissionConfirmation,
-    coding_resume_permission_request,
-)
 from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval import DenyApprovalResolver, InteractiveApprovalResolver
 from loushang.harness.session.lifecycle import PreparedSessionOperationStateError
 from loushang.harness.transcript.jsonl_file import load_agent_transcript_file
+from tests.coding.resume_permission_support import (
+    CodingResumePermissionConfirmation,
+    coding_resume_permission_request,
+)
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux owned Resume Writer")
 
@@ -264,12 +264,14 @@ def test_formal_epoch_rechecks_original_approval_before_epoch_state_recovery(tmp
             snapshots.append((existed, before, state.exists(), snapshot()))
 
     monkeypatch.setattr(PluginManagementService, "recover", observe_recovery)
+    bootstrap = replace(
+        product._FRESH_BOOTSTRAP,
+        open_application=replace(opening, open_state=revoke_before_state).open_application,
+    )
     monkeypatch.setattr(
-        product, "_FRESH_BOOTSTRAP",
-        replace(
-            product._FRESH_BOOTSTRAP,
-            open_application=replace(opening, open_state=revoke_before_state).open_application,
-        ),
+        CodingFencedProductApplicationSelection,
+        "_open_product_workspace",
+        staticmethod(bootstrap.select_session_workspace),
     )
     try:
         with pytest.raises(PermissionError, match="Root approval subject"):

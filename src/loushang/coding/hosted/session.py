@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable
+from functools import partial
 from typing import TYPE_CHECKING, cast
 
 from loushang.apphost.integrations._canonical_transcript_catalog import (
@@ -14,6 +15,7 @@ from loushang.apphost.integrations._coding_hosted_history import (
     CodingHostedHistoryCandidateBindingV1,
     CodingHostedResumeSourceV1,
 )
+from loushang.apphost.integrations._goal_commands import _HostedGoalAttachment
 from loushang.apphost.integrations._session_projection import (
     CodingHostedEventProjectionV1,
     CodingHostedSnapshotProjectionV1,
@@ -32,7 +34,6 @@ from loushang.coding.hosted.catalog import (
     CodingHostedScopeV1,
     _Record,
 )
-from loushang.coding.hosted.session_goal import HostedSessionGoal
 from loushang.coding.hosted_workspace import CodingHostedWorkspace
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
@@ -48,7 +49,21 @@ CodingHostedProductRuntimeFactoryForSession = Callable[
 ]
 
 if TYPE_CHECKING:
+    from loushang.coding.adapters.goal import GoalConstructionError
+    from loushang.coding.adapters.interactive_goal import InteractiveGoal
     from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
+
+
+def _load_goal_type() -> type[InteractiveGoal]:
+    from loushang.coding.adapters.interactive_goal import InteractiveGoal
+
+    return InteractiveGoal
+
+
+def _load_goal_construction_error() -> type[GoalConstructionError]:
+    from loushang.coding.adapters.goal import GoalConstructionError
+
+    return GoalConstructionError
 
 
 class CodingRealHostedSessionV1(
@@ -66,7 +81,12 @@ class CodingRealHostedSessionV1(
     _execution_claimed_message = "Coding Session already has an execution owner"
     _prompt_execution_type = CodingExecutionWorkV1
 
-    _goal_attachment = HostedSessionGoal
+    _goal_attachment = partial(
+        _HostedGoalAttachment["InteractiveGoal", AgentSession],
+        goal_type=_load_goal_type,
+        construction_error=_load_goal_construction_error,
+        command_task_name="coding-hosted-goal-command",
+    )
 
 
 def _load_resume_binding() -> type[CodingDeferredHostedSessionV1]:

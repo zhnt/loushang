@@ -44,6 +44,7 @@ from loushang.harness.capabilities.workspace_contracts import (
     WORKSPACE_SESSION_COMPOSITION_REQUIREMENT,
     WORKSPACE_WRITE_FACET,
 )
+from loushang.harness.commands import SessionCommandDescriptor
 from loushang.harness.config.agent import CapabilityMountMode
 from loushang.harness.resources.source import SourceInfo
 from loushang.harness.runtime._owned_tasks import _run_owned_sync
@@ -54,6 +55,7 @@ from loushang.harness.runtime.registration import (
     RegistrationScope,
     rollback_registration_scope,
 )
+from loushang.harness.session.command_controller import CommandExecutionResult
 from loushang.harness.tools.core import ToolDefinition, project_tool_definition
 from loushang.harness.tools.workspace.bash import BashOperations
 from loushang.harness.tools.workspace.factory import ToolsOptions, WorkspaceToolProfile
@@ -161,11 +163,14 @@ class _PreparedCapabilityToolOwners(Protocol):
     def tool_owner_for(self, plugin_id: str) -> object | None: ...
 
 
+_PackOwnerT = TypeVar("_PackOwnerT", bound="_ReservedToolPackOwner", covariant=True)
+
+
 @dataclass(frozen=True, slots=True)
-class SessionCapabilityToolPack:
+class SessionCapabilityToolPack(Generic[_PackOwnerT]):
     """Product requirements for one prepared Tool owner and its Session slot."""
 
-    owner_type: type[_ReservedToolPackOwner]
+    owner_type: type[_PackOwnerT]
     slot_type: type[DeferredToolRegistrationSlot]
     plugin_label: str
 
@@ -177,7 +182,7 @@ PreparedCapabilityToolPacks = Mapping[
 
 def select_prepared_capability_tool_packs(
     assembly: _PreparedCapabilityToolOwners | None,
-    packs: Mapping[str, SessionCapabilityToolPack],
+    packs: Mapping[str, SessionCapabilityToolPack[_ReservedToolPackOwner]],
 ) -> dict[str, tuple[_ReservedToolPackOwner, type[DeferredToolRegistrationSlot]]]:
     """Select admitted Tool owners in Product registration order."""
     selected: dict[str, tuple[_ReservedToolPackOwner, type[DeferredToolRegistrationSlot]]] = {}
@@ -764,6 +769,16 @@ class _ReservedToolPackOwner(Generic[_ToolRuntimeT]):
     def _definitions_for_runtime(runtime: _ToolRuntimeT) -> tuple[ToolDefinition, ...]:
         raise NotImplementedError
 
+    @classmethod
+    def describe_dormant_tools(cls, runtime: _ToolRuntimeT) -> list[dict[str, object]]:
+        """Project the reserved pack using its live definition factory."""
+        return [
+            project_tool_definition(
+                definition, SourceInfo(path=f"<{cls._plugin_id}:{definition.name}>", source="plugin"),
+            )
+            for definition in cls._definitions_for_runtime(runtime)
+        ]
+
     def _definitions_from_captures(
         self,
         captures: tuple[SessionCapabilityConsumerCapture, ...],
@@ -821,18 +836,6 @@ def include_dormant_tool_infos(
     ]
 
 
-def describe_dormant_plugin_tools(
-    definitions: Iterable[ToolDefinition], *, plugin_id: str,
-) -> list[dict[str, object]]:
-    """Project the Plugin's advertised tools before it owns live registration."""
-    return [
-        project_tool_definition(
-            definition, SourceInfo(path=f"<{plugin_id}:{definition.name}>", source="plugin"),
-        )
-        for definition in definitions
-    ]
-
-
 class _SessionLanguageServerAccess:
     """Publish a borrowed language-server view while the capability graph owns its lifetime."""
 
@@ -845,6 +848,31 @@ class _SessionLanguageServerAccess:
     _language_server_requirement: ClassVar[CapabilityRequirement]
     _read_language_server_access: ClassVar[staticmethod[[CapabilityFacetSet], CodingLspSessionAccess]]
     _coding_lsp_plugin_assembly: _PublishedCapabilityComposition | None
+
+    _language_server_command_name: ClassVar[str]
+    _language_server_disabled_message: ClassVar[str]
+
+    def _product_session_commands(self) -> Mapping[
+        str, tuple[Callable[[], SessionCommandDescriptor], Callable[[str], Awaitable[object | None]]]
+    ]:
+        from loushang.harness.session.commands.catalog import (
+            language_server_command_descriptor,
+        )
+
+        name = self._language_server_command_name
+        return {name: (partial(language_server_command_descriptor, name), self.execute_lsp_command)}
+
+    async def execute_lsp_command(self, args: str) -> CommandExecutionResult:
+        from loushang.harness.session.command_controller import (
+            run_session_language_server_command,
+        )
+
+        return await run_session_language_server_command(
+            self._language_server_command_access(), args,
+            command=self._language_server_command_name,
+            disabled_status=disabled_lsp_session_status,
+            disabled_message=self._language_server_disabled_message,
+        )
 
     def _prepare_language_server_view(
         self, assembly: _PublishedCapabilityComposition | None, selected: Collection[str],

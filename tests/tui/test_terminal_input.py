@@ -207,21 +207,29 @@ def test_render_waiter_is_cleaned_when_input_wait_is_cancelled() -> None:
 
 
 def test_read_input_chunk_or_render_tick_wakes_for_terminal_runtime_deadline() -> None:
-    async def run() -> tuple[str | None, int]:
+    async def run() -> None:
         runtime = _Runtime()
+        pending_input = asyncio.Future[str]()
+        read_started = asyncio.Event()
+
+        async def read(_stdin: object) -> str:
+            read_started.set()
+            return await pending_input
+
         result = await read_input_chunk_or_render_tick(
             StringIO(""),
             runtime=runtime,
             active_task=None,
-            input_chunk_reader=_DelayedInputReader(block_seconds=0.01),
+            input_chunk_reader=read,
             idle_wakeup_ms=1,
         )
-        return result, runtime.rendered
 
-    result, rendered = asyncio.run(run())
+        assert result is None
+        assert runtime.rendered == 0
+        assert read_started.is_set()
+        assert pending_input.cancelled()
 
-    assert result is None
-    assert rendered == 0
+    asyncio.run(run())
 
 
 @pytest.mark.parametrize("wake", ["turn_completed", "terminal_deadline"])
@@ -645,15 +653,6 @@ class _DelayedDecision:
 class _ImmediateDecision:
     render_now = True
     delay_ms = 0
-
-
-class _DelayedInputReader:
-    def __init__(self, *, block_seconds: float) -> None:
-        self.block_seconds = block_seconds
-
-    async def __call__(self, _stdin: object) -> str:
-        await asyncio.sleep(self.block_seconds)
-        return ""
 
 
 class _TtyInput:

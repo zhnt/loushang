@@ -7,7 +7,6 @@ import inspect
 import json
 import os
 import stat
-from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, field, replace
@@ -1950,12 +1949,14 @@ class _ProductWorkspaceOpening(Protocol[_SessionManagerT, _WorkspaceSettingsCont
     ) -> FencedOrdinaryProductApplication[_SessionManagerT] | LegacyProductWorkspace: ...
 
 
-class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], ABC):
+class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT, _NativeOwnerT]):
     """Own workspace selection, Resume observation and retained epoch lifetimes."""
 
     _application_label: str
     _resume_epoch_domain: bytes
     _session_manager_type: type[_SessionManagerT]
+    _open_product_workspace: _ProductWorkspaceOpening[_SessionManagerT, _SettingsT]
+    _worker_resume_owner_type: type[_NativeOwnerT]
     _worker_factory: Callable[
         [_ProductSessionFactory, Self], PackageProductRuntimeFactoryPort
     ] | None = None
@@ -2025,11 +2026,6 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
             manager, settings_manager=read_settings(), include_worker=include_worker,
         )
 
-    @abstractmethod
-    def _workspace_opening(self) -> _ProductWorkspaceOpening[_SessionManagerT, _SettingsT]:
-        """Load the Product's configured bootstrap and workspace layout."""
-        raise NotImplementedError
-
     def _open_workspace_selection(
         self,
         workspace: Path,
@@ -2040,7 +2036,7 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
         historical_origin: Path | None = None,
     ) -> FencedOrdinaryProductApplication[_SessionManagerT] | LegacyProductWorkspace:
         """Apply Product compatibility and opening policy under the selection lock."""
-        return self._workspace_opening()(
+        return self._open_product_workspace(
             workspace, owner, historical_origin=historical_origin,
             settings_manager=settings_manager, windows_candidate=self._windows_candidate,
             worker_candidates=self._worker_candidates,
@@ -2215,12 +2211,7 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
             check_caller()
         return fingerprint
 
-    def _read_worker_resume_effect_owner(
-        self,
-        workspace: Path,
-        *,
-        owner_type: Callable[[str, str, str, tuple[str, ...]], _NativeOwnerT],
-    ) -> _NativeOwnerT:
+    def resume_worker_effect_owner(self, workspace: Path) -> _NativeOwnerT:
         """Freeze the Worker obligation under the original Product selection lock."""
         from loushang.harness.worker.product_activation import (
             ProductWorkerActivationCoordinator,
@@ -2239,7 +2230,7 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
             return ProductWorkerActivationCoordinator.resume_effect_owner(
                 product_id=product.policy.product_id,
                 product_scope_id=product.policy.project_scope_id,
-                owner_type=owner_type,
+                owner_type=self._worker_resume_owner_type,
             )
 
     def product_owner_for_factory(

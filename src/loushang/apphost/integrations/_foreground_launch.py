@@ -402,6 +402,16 @@ def _installed_web_executable() -> Path | None:
     return binary if binary.is_file() else None
 
 
+def run_installed_local_mux_service_process(argv: Sequence[str]) -> int:
+    """Forward a service command to the Mux executable in this installation."""
+    name = "loushang-mux.exe" if sys.platform == "win32" else "loushang-mux"
+    executable = Path(sys.executable).with_name(name)
+    try:
+        return subprocess.call([str(executable), *argv])
+    except OSError:
+        raise SystemExit("loushang-mux is unavailable") from None
+
+
 def run_installed_local_mux_service(
     parser: ArgumentParser, args: Namespace, *,
     command_name: str,

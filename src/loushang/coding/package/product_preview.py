@@ -63,7 +63,7 @@ from loushang.harness.worker.history._opt_in import (
 )
 from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
 
-from .product_runtime import _SOURCE_CATALOGS
+from .builtin_wheel import _SOURCE_CATALOGS
 
 CodingDataResourceAdmissionPreviewV1 = PluginCurrentResourceAdmissionV1
 CodingCurrentDataResourcePreviewV1 = PluginCurrentCompositionPreviewV1

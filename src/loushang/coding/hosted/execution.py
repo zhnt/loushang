@@ -20,7 +20,7 @@ from loushang.appservice.execution_registry import ExecutionLimitsV1
 from loushang.appservice.execution_service import (
     HostedExecutionServiceBindingV1,
 )
-from loushang.coding.lsp.commands import _LSP_DISABLED_MESSAGE, LSP_SESSION_COMMAND_NAME
+from loushang.coding.lsp import _SESSION_COMMAND_NAME, _SESSION_DISABLED_MESSAGE
 
 from .resume import CodingDeferredHostedSessionV1
 from .session import CodingRealHostedSessionV1
@@ -44,7 +44,7 @@ class CodingHostedExecutionSessionV1(
     _detached_goal_type = CodingDeferredHostedSessionV1
     _session_commands_factory = staticmethod(partial(
         HostedLanguageServerCommands,
-        command=LSP_SESSION_COMMAND_NAME, disabled_message=_LSP_DISABLED_MESSAGE,
+        command=_SESSION_COMMAND_NAME, disabled_message=_SESSION_DISABLED_MESSAGE,
     ))
 
     _execution_live_type = CodingRealHostedSessionV1
@@ -75,7 +75,6 @@ def create_coding_execution_service_binding(
 _EXECUTION_PUBLICATION: _ForegroundExecutionPublication[
     CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1,
 ] = _ForegroundExecutionPublication(
-    execution_types=(CodingRealHostedSessionV1, CodingDeferredHostedSessionV1),
     publish_execution=CodingHostedExecutionSessionV1,
 )
 

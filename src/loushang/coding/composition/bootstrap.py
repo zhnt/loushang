@@ -5,7 +5,6 @@ import time as time
 from collections.abc import Callable, Iterable, Mapping
 from functools import partial
 from pathlib import Path
-from typing import Literal
 
 from loushang.agent import Agent, StreamFn, ThinkingLevel
 from loushang.ai.model import Model, ModelSelection
@@ -26,7 +25,6 @@ from loushang.coding.composition.base_product import (
 )
 from loushang.coding.composition.capabilities import coding_capability_mount_mode
 from loushang.coding.composition.capability_plugins import (
-    _PRODUCT_POLICY_REVISION,
     CodingCapabilityPluginCompositionError,
     CodingResumePluginParents,
     create_coding_capability_plugin_composition_request,
@@ -143,7 +141,7 @@ from loushang.harness.session import (
     CwdBoundServicesAudit as CwdBoundServicesAudit,
 )
 from loushang.harness.session import (
-    CwdBoundServicesAuditIssue as _CwdBoundServicesAuditIssue,
+    CwdBoundServicesAuditIssue as CwdBoundServicesAuditIssue,
 )
 from loushang.harness.session import (
     prepare_agent_session_services as prepare_standard_agent_session_services,  # noqa: F401 -- historical export
@@ -153,6 +151,9 @@ from loushang.harness.session._cleanup import (
 )
 from loushang.harness.session._resume_continuation import (
     ResumeBootstrapAdmission,
+)
+from loushang.harness.session.bootstrap_configuration import (
+    ExtensionFlagValues as ExtensionFlagValues,
 )
 from loushang.harness.session.bootstrap_construction import (
     _SESSION_PLUGIN_HOST_BOOT_ID as _CODING_PLUGIN_HOST_BOOT_ID,  # noqa: F401 (legacy identity)
@@ -175,6 +176,7 @@ from loushang.harness.session.bootstrap_services import (
     bind_standard_agent_session_result,
     construct_standard_agent_session_result,
 )
+from loushang.harness.session.bootstrap_utils import NoToolsMode as NoToolsMode
 from loushang.harness.session.composition_evidence import (
     CODING_COMPOSITION_STARTUP_EVIDENCE as _COMPOSITION_STARTUP,
 )
@@ -202,12 +204,7 @@ from loushang.harness.workspace.process._lsp_ports import WorkspaceTextReader
 
 AgentFactory = Callable[..., Agent]
 ServicesFactory = Callable[[str], "BootstrapServices"]
-NoToolsMode = Literal["all", "builtin"]
 _RESERVED_CODING_EXACT_TOOL_NAMES = frozenset(CODING_EXACT_OWNER_TOOL_NAMES)
-
-
-ExtensionFlagValues = Mapping[str, bool | str]
-CwdBoundServicesAuditIssue = _CwdBoundServicesAuditIssue
 
 
 def create_services(
@@ -304,6 +301,7 @@ _PACKAGE_STARTUP = PackageStartupProfile(
         (spec.plugin_id, spec.capability.capability_id) for spec in CODING_CAPABILITY_PLUGIN_SPECS
     ),
     read_mount=coding_capability_mount_mode,
+    configuration_plugin_id="coding.lsp.default",
     resume_admission=_CodingResumeBootstrapAdmission,
     settings_changed=(
         "Coding composition settings changed before Session startup; retry with the current settings"
@@ -521,7 +519,6 @@ prepare_managed_plugins = bind_coding_managed_plugin_startup(
 _create_agent_session: Callable[..., AgentSession] = partial(
     _PACKAGE_STARTUP.construct_session,
     load_services=lambda: create_services(),
-    bind_composition=lambda manager, plan: manager.bind_new_composition_plan(plan),
     require_source_policy=canonical_coding_resource_catalog_source_policy,
     require_invocation_profile=canonical_coding_agent_invocation_product_profile,
     agent_factory=Agent,
@@ -533,7 +530,6 @@ _create_agent_session: Callable[..., AgentSession] = partial(
         SessionStartupCustody.from_admission,
         construction=_CODING_AGENT_PRODUCT_CONSTRUCTION,
         workspace=_WORKSPACE_SESSION,
-        configuration_plugin_id="coding.lsp.default",
         bind_language_servers=lambda *args, **kwargs: bind_coding_lsp_discovery(*args, **kwargs),
         configure_language_servers=CodingLspPluginConfigV1.from_runtime_inputs,
         workspace_reader_error="Coding LSP reads only through harness.workspace",
@@ -546,11 +542,11 @@ _create_agent_session: Callable[..., AgentSession] = partial(
         prepare_legacy_base=prepare_coding_base_plugin_session,
         bind_catalog_adapter=build_coding_initial_resource_catalog_adapter,
         legacy=LegacyCatalogPreparation(
-            default_revision=_PRODUCT_POLICY_REVISION,
+            default_revision=capability_plugins._CAPABILITY_WORKSPACE.default_policy_revision,
             make_request=create_coding_capability_plugin_composition_request,
-            management_disabled=lambda error: (
-                isinstance(error, CodingCapabilityPluginCompositionError)
-                and error.code == "coding_capability_plugins_management_disabled"
+            management_disabled=partial(
+                capability_plugins._CAPABILITY_WORKSPACE.is_management_disabled,
+                error_type=CodingCapabilityPluginCompositionError,
             ),
         ),
         fenced=FencedCatalogPreparation(

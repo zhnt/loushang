@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, get_args
 
 from loushang.coding.composition.capabilities import (
     CODING_ARCH_CAPABILITY,
@@ -34,9 +34,8 @@ CodingCompositionSetId = Literal[
 ]
 CodingCompositionPluginKind = CompositionPluginKind
 
-_COMPOSITION_SET_IDS = frozenset(
-    {"coding-minimal", "coding-standard", "coding-architecture"}
-)
+CODING_COMPOSITION_SET_CHOICES: tuple[CodingCompositionSetId, ...] = get_args(CodingCompositionSetId)
+_COMPOSITION_SET_IDS = frozenset(CODING_COMPOSITION_SET_CHOICES)
 
 
 @dataclass(frozen=True, order=True, slots=True)

@@ -10,13 +10,14 @@ import pytest
 
 from loushang.coding.arch import INSPECT_IMPORT_GRAPH_TOOL_NAME
 from loushang.coding.cli.__main__ import (
-    _run_coding_pre_runtime_operation,
     build_builtin_tool_registry,
     default_runtime_builder,
 )
+from loushang.coding.cli.application import _CODING_FENCED_CLI_ROUTES
 from loushang.coding.cli.args import parse_args
 from loushang.coding.composition.bootstrap import create_services
 from loushang.harness.cli import AgentCliStatePreparationContext
+from loushang.harness.cli.application import bind_agent_cli_pre_runtime_operations
 from loushang.harness.config.agent import (
     CapabilityMountMode,
     ControlConfig,
@@ -120,7 +121,7 @@ def test_cli_capability_mount_is_applied_as_session_config_overlay(
     )
 
     result = asyncio.run(
-        _run_coding_pre_runtime_operation(context, workflow_runner=None)
+        bind_agent_cli_pre_runtime_operations(_CODING_FENCED_CLI_ROUTES)(context, workflow_runner=None)
     )
 
     assert result is None

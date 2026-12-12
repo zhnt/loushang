@@ -779,7 +779,6 @@ _TerminalRenderer = Callable[[dict[str, object]], str]
 _TerminalCommand = Callable[[str], HostActionResult]
 
 
-_TerminalReadBinding = tuple[_TerminalQuery | None, _TerminalRenderer]
 _TerminalArgs = ParamSpec("_TerminalArgs")
 _TerminalResult = TypeVar("_TerminalResult")
 
@@ -804,10 +803,10 @@ def bind_workspace_plugin_terminal_dispatch(
     fallback_workspace: str | Path | None,
     open_read_client: Callable[[Path], _TerminalPluginReadClient],
     correlation_prefix: str,
-    preview: _TerminalReadBinding,
+    preview: _TerminalQuery | None,
     inventory: _TerminalQuery | None,
     desired_repair_hint: Callable[[str, str], str | None],
-    support: _TerminalReadBinding,
+    support: _TerminalQuery | None,
     explain: Callable[[str], dict[str, object]] | None,
     command: _TerminalCommand | None,
     repair_package: _TerminalCommand | None,
@@ -820,6 +819,10 @@ def bind_workspace_plugin_terminal_dispatch(
         execute_package_repair_terminal_command,
     )
     from loushang.harness.cli.plugin_listing import render_plugin_management_list
+    from loushang.harness.cli.plugin_preview import (
+        render_plugin_preview,
+        render_plugin_support_status,
+    )
 
 
     def scope() -> tuple[object, Path]:
@@ -870,9 +873,9 @@ def bind_workspace_plugin_terminal_dispatch(
     queries = {
         route: (bind_default(provided, partial(read_workspace, route=route)), render)
         for route, (provided, render) in (
-            ("/plugins", preview),
+            ("/plugins", (preview, render_plugin_preview)),
             ("/plugins list", (inventory, partial(render_plugin_management_list, repair_command=desired_repair_hint))),
-            ("/plugins status", support),
+            ("/plugins status", (support, render_plugin_support_status)),
         )
     }
     explain_default = bind_default(explain, explain_workspace)

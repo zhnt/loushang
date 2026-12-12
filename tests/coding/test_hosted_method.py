@@ -225,6 +225,26 @@ def test_second_execution_wrapper_is_rejected_without_closing_first(tmp_path):
     _run(scenario())
 
 
+def test_failed_method_setup_releases_original_execution_claim(tmp_path, monkeypatch):
+    async def scenario():
+        binding, _ = await _binding(tmp_path)
+        try:
+            with monkeypatch.context() as patch:
+                def fail_setup(self, *args, **kwargs):
+                    raise RuntimeError("method setup failed")
+
+                patch.setattr(CodingHostedMethodSessionV1, "_bind_fixed_method", fail_setup)
+                with pytest.raises(RuntimeError, match="method setup failed"):
+                    CodingHostedMethodSessionV1(binding, _method())
+            assert not binding.execution_claimed
+            hosted = CodingHostedMethodSessionV1(binding, _method())
+            await hosted.close()
+        finally:
+            await binding.close()
+
+    _run(scenario())
+
+
 def test_real_apphost_application_executes_and_queries_fixed_method(tmp_path):
     async def scenario():
         launch = CodingHostedLaunchV1(
