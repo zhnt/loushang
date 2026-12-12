@@ -149,7 +149,6 @@ def bind_coding_package_cutover_operations(
     bootstrap: FreshProductBootstrap[
         CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _CutoverSessionT,
     ],
-    open_settings: Callable[[Path], SettingsManager],
 ) -> PackageCutoverOperations[
     CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _CutoverSessionT,
 ]:
@@ -176,6 +175,7 @@ def bind_coding_package_cutover_operations(
         admit_coding_single_legacy_skill_snapshot,
     )
 
+    open_settings = bootstrap.open_settings
     replay = bind_coding_legacy_product_replay(bootstrap=bootstrap, open_settings=open_settings)
     return PackageCutoverOperations(
         bootstrap=bootstrap,

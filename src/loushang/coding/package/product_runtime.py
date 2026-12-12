@@ -129,9 +129,7 @@ class CodingProductWorkspaceWitnessV1(ProductWorkspaceWitness):
     settings_paths=lambda workspace: (
         default_global_settings_path(), default_project_settings_path(workspace)
     ),
-    open_settings=lambda workspace, global_path: open_coding_workspace_settings(
-        workspace, global_settings_path=global_path,
-    ),
+    open_settings=open_coding_workspace_settings,
     runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     read_installed_version=lambda: version("loushang"),
 )
