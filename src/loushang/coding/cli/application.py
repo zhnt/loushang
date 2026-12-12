@@ -77,6 +77,7 @@ from loushang.coding.plugin_manager.preview import (
 )
 from loushang.coding.plugin_manager.read_sdk import (
     CodingPluginManagementReadSdkError,
+    _open_plugin_rpc_scope,
     open_coding_plugin_management_read_client,
 )
 from loushang.coding.resources.catalog import (
@@ -175,13 +176,6 @@ _run_prompt_steps_workflow = partial(
     prepare_agent_session=ensure_usable_session_model,
     command_prefix=("/bin/sh", "-c"),
 )
-
-
-def _open_plugin_rpc_scope():
-    from loushang.coding.plugin_manager.read_sdk import _bind_plugin_rpc_routes
-
-    open_scope, _, _ = _bind_plugin_rpc_routes()
-    return open_scope()
 
 
 _run_coding_rpc_host = partial(

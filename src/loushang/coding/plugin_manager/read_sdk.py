@@ -78,7 +78,7 @@ class CodingPluginManagementReadClientV1(WorkspacePluginManagementReadClient[Cod
 open_coding_plugin_management_read_client = CodingPluginManagementReadClientV1.open_workspace
 
 
-def _bind_plugin_rpc_routes():
+def _open_plugin_rpc_scope():
     from loushang.coding.package.product_runtime import (
         CodingProductWorkspaceWitnessV1,
         open_coding_package_repair_client,
@@ -86,9 +86,9 @@ def _bind_plugin_rpc_routes():
     from loushang.harness.cli._coding_plugin_management import (
         open_coding_plugin_management_command_client,
     )
-    from loushang.harness.host.rpc.routing import bind_workspace_plugin_rpc_routes
+    from loushang.harness.host.rpc.routing import open_workspace_plugin_rpc_scope
 
-    return bind_workspace_plugin_rpc_routes(
+    return open_workspace_plugin_rpc_scope(
         product_id=CODING_PRODUCT_ID,
         actor_id="coding:rpc",
         policy_revision="coding-plugin-management-rpc-v1",
