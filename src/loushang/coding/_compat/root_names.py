@@ -113,4 +113,5 @@ ALIASES = {
     'loushang.coding.plugin_manager.owner_generations': 'loushang.harness.session.plugin_lifecycle._coding_owner_generations',
     'loushang.coding._plugin_owner_generations': 'loushang.harness.session.plugin_lifecycle._coding_owner_generations',
     'loushang.coding.package_product_worker_history_segments': 'loushang.harness.worker._segmented_history',
+    'loushang.coding.package_product_worker_opt_in': 'loushang.harness.worker.history._opt_in',
 }
