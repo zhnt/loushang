@@ -60,6 +60,7 @@ from loushang.harness.session.lifecycle import (
     SessionLifecycleHooks,
     SessionLifecycleTransition,
 )
+from loushang.harness.session.model_selection import get_session_model_selection
 from loushang.harness.session.product_runtime import (
     ProductSessionRuntime,
     ProductSessionRuntimePorts,
@@ -625,6 +626,25 @@ class _ConfiguredSessionResumePlanning(
             return None
         return self._resume_planning.current(history, current_owner_inputs=current_owner_inputs)
 
+async def _inherit_new_session_reasoning(session: object, previous: object) -> None:
+    level = getattr(previous, "thinking_level", object())
+    if level == getattr(session, "thinking_level", object()):
+        return
+    available = getattr(session, "get_available_thinking_levels", None)
+    setter = getattr(session, "set_thinking_level", None)
+    if not callable(available) or not callable(setter):
+        return
+    if level is None:
+        # A model/provider default belongs to its model route. In particular, a
+        # reset on a different model should preserve the new session's startup level.
+        previous_model = await get_session_model_selection(previous)
+        if previous_model is None or previous_model != await get_session_model_selection(session):
+            return
+    elif not isinstance(level, str) or level not in available():
+        return
+    await setter(level)
+
+
 def build_agent_session_lifecycle_hooks(
     *,
     runtime_host: object,
@@ -673,8 +693,8 @@ def build_agent_session_lifecycle_hooks(
 
     async def prepare_session(
         session: object,
-        _previous: object | None,
-        _transition: SessionLifecycleTransition,
+        previous: object | None,
+        transition: SessionLifecycleTransition,
     ) -> None:
         stage_approvals = getattr(session, "_stage_session_approvals", None)
         if callable(stage_approvals):
@@ -683,6 +703,8 @@ def build_agent_session_lifecycle_hooks(
         prepare_model_calls = getattr(session, "prepare_model_call_runtime", None)
         if callable(prepare_model_calls):
             await prepare_model_calls()
+        if previous is not None and transition.reason == "new":
+            await _inherit_new_session_reasoning(session, previous)
 
     async def activate_session(
         session: object,

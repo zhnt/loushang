@@ -17,6 +17,7 @@ import loushang.harness.session.plugin_lifecycle._coding_lifecycle as _coding_li
 import loushang.harness.session.plugin_lifecycle._coding_owner_generations as _coding_owner_generations
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.model import (
+    AnthropicMessagesConfig,
     Capabilities,
     Endpoint,
     Model,
@@ -2440,6 +2441,219 @@ def test_create_agent_session_runtime_can_build_services_per_session_cwd(
         assert first.settings_manager is not second.settings_manager
         assert first.resource_loader is not second.resource_loader
         assert second.cwd_bound_services_audit.ok is True
+
+    asyncio.run(scenario())
+
+
+@pytest.fixture
+def adaptive_reasoning_model() -> Model:
+    model = _model()
+    return replace(
+        model,
+        api="anthropic-messages",
+        adapter=AnthropicMessagesConfig(thinking_mode="adaptive"),
+        capabilities=replace(model.capabilities, reasoning_efforts=("low", "high")),
+    )
+
+
+def test_new_session_keeps_explicit_reasoning_level(
+    tmp_path: Path, adaptive_reasoning_model: Model,
+) -> None:
+    from loushang.coding.composition.bootstrap import create_agent_session_runtime
+    from loushang.harness.session.model_selection import (
+        effective_reasoning_label,
+        select_reasoning_level,
+    )
+
+    seen_efforts: list[str | None] = []
+
+    async def stream_fn(model, context, options=None):
+        reasoning = options.reasoning if options is not None else None
+        seen_efforts.append(reasoning.effort if reasoning is not None else None)
+        return _stream_with_final_message(_assistant_message("bootstrapped"))
+
+    async def scenario() -> None:
+        runtime = create_agent_session_runtime(
+            session_dir=tmp_path,
+            model=adaptive_reasoning_model,
+            stream_fn=stream_fn,
+            persist=False,
+        )
+        previous = await runtime.create_session(cwd=str(tmp_path))
+        await select_reasoning_level(previous, "high")
+        new = await runtime.new_session(cwd=str(tmp_path))
+
+        assert new.thinking_level == "high"
+        assert effective_reasoning_label(new) == "high"
+        assert previous.session_manager.build_session_context().thinking_level == "high"
+        assert new.session_manager.build_session_context().thinking_level == "high"
+        await new.prompt("hi")
+        assert seen_efforts == ["high"]
+        await runtime.dispose()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("reset", [False, True])
+def test_new_session_keeps_startup_reasoning_unless_reset(
+    tmp_path: Path, adaptive_reasoning_model: Model, reset: bool,
+) -> None:
+    from loushang.coding.composition.bootstrap import create_agent_session_runtime
+    from loushang.harness.session.model_selection import (
+        effective_reasoning_label,
+        select_reasoning_level,
+    )
+
+    async def scenario() -> None:
+        runtime = create_agent_session_runtime(
+            session_dir=tmp_path,
+            model=adaptive_reasoning_model,
+            thinking_level="high",
+            persist=False,
+        )
+        previous = await runtime.create_session(cwd=str(tmp_path))
+        assert previous.thinking_level == "high"
+        if reset:
+            await select_reasoning_level(previous, None)
+
+        new = await runtime.new_session(cwd=str(tmp_path))
+        reasoning = new.agent.get_effective_call_options().reasoning
+        assert new.thinking_level == (None if reset else "high")
+        assert effective_reasoning_label(new) == ("default" if reset else "high")
+        assert (reasoning.effort if reasoning is not None else None) == new.thinking_level
+        await runtime.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_new_session_keeps_restored_reasoning_level(
+    tmp_path: Path, adaptive_reasoning_model: Model,
+) -> None:
+    from loushang.agent import synthetic_model_transport
+    from loushang.coding.composition.bootstrap import create_agent_session_runtime
+
+    @synthetic_model_transport
+    async def stream_fn(model, context, options=None):
+        return _stream_with_final_message(_assistant_message("bootstrapped"))
+
+    async def scenario() -> None:
+        workspace = tmp_path / "workspace"
+        workspace.mkdir()
+        session_dir = workspace / "sessions"
+        original_runtime = create_agent_session_runtime(
+            session_dir=session_dir, model=adaptive_reasoning_model, stream_fn=stream_fn,
+        )
+        original = await original_runtime.create_session(cwd=str(workspace))
+        await original.set_thinking_level("high")
+        await original.prompt("hi")
+        path = original.session_manager.get_session_file()
+        assert path is not None and path.is_file()
+        await original_runtime.dispose()
+
+        runtime = create_agent_session_runtime(
+            session_dir=session_dir, model=adaptive_reasoning_model,
+        )
+        restored = await runtime.switch_session(path)
+        assert restored is not original
+        assert restored.thinking_level == "high"
+        new = await runtime.new_session(cwd=str(workspace))
+        reasoning = new.agent.get_effective_call_options().reasoning
+        assert reasoning is not None and reasoning.effort == "high"
+        await runtime.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_new_session_skips_unsupported_reasoning_level(
+    tmp_path: Path, adaptive_reasoning_model: Model,
+) -> None:
+    from loushang.coding.composition.bootstrap import create_agent_session_runtime
+
+    async def scenario() -> None:
+        limited = replace(
+            adaptive_reasoning_model,
+            id="low-only",
+            capabilities=replace(adaptive_reasoning_model.capabilities, reasoning_efforts=("low",)),
+        )
+        runtime = create_agent_session_runtime(
+            session_dir=tmp_path,
+            model=limited,
+            thinking_level="low",
+            persist=False,
+        )
+        previous = await runtime.create_session(cwd=str(tmp_path))
+        await previous.set_model(adaptive_reasoning_model)
+        await previous.set_thinking_level("high")
+        new = await runtime.new_session(cwd=str(tmp_path))
+        assert "high" not in new.get_available_thinking_levels()
+        assert new.thinking_level == "low"
+        await runtime.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_new_session_uses_startup_reasoning_after_automatic_reset_on_another_model(
+    tmp_path: Path, adaptive_reasoning_model: Model,
+) -> None:
+    from loushang.coding.composition.bootstrap import create_agent_session_runtime
+
+    async def scenario() -> None:
+        limited = replace(
+            adaptive_reasoning_model,
+            id="low-only",
+            capabilities=replace(adaptive_reasoning_model.capabilities, reasoning_efforts=("low",)),
+        )
+        runtime = create_agent_session_runtime(
+            session_dir=tmp_path,
+            model=adaptive_reasoning_model,
+            thinking_level="high",
+            persist=False,
+        )
+        previous = await runtime.create_session(cwd=str(tmp_path))
+        await previous.set_model(limited)
+        assert previous.thinking_level is None
+
+        new = await runtime.new_session(cwd=str(tmp_path))
+        assert new.model.id == adaptive_reasoning_model.id
+        assert new.thinking_level == "high"
+        await runtime.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_new_session_keeps_current_session_when_reasoning_write_fails(
+    tmp_path: Path, adaptive_reasoning_model: Model, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from loushang.coding.composition.bootstrap import create_agent_session_runtime
+
+    async def reject_write(manager, level):
+        raise OSError("reasoning write failed")
+
+    async def scenario() -> None:
+        workspace = tmp_path / "workspace"
+        workspace.mkdir()
+        runtime = create_agent_session_runtime(
+            session_dir=workspace / "sessions", model=adaptive_reasoning_model,
+        )
+        previous = await runtime.create_session(cwd=str(workspace))
+        await previous.set_thinking_level("high")
+        rebinds: list[object] = []
+        runtime.set_rebind_session(rebinds.append)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(
+                type(previous.session_manager), "append_thinking_level_change", reject_write,
+            )
+            with pytest.raises(OSError, match="reasoning write failed"):
+                await runtime.new_session(cwd=str(workspace))
+
+        assert runtime.get_current_session() is previous
+        assert previous.session_manager.build_session_context().thinking_level == "high"
+        assert rebinds == []
+        new = await runtime.new_session(cwd=str(workspace))
+        assert new.thinking_level == "high"
+        assert rebinds == [new]
+        await runtime.dispose()
 
     asyncio.run(scenario())
 
