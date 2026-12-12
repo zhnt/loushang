@@ -57,9 +57,6 @@ from loushang.harnesswork.integrations.session_goal import (
     _SessionGoalLifetime,
     project_goal_view,
 )
-from loushang.harnesswork.integrations.session_goal import (
-    SessionGoalPrompt as SessionGoalPrompt,
-)
 from loushang.harnesswork.integrations.transcript import (
     WorkTranscriptSource as WorkTranscriptSource,
 )

@@ -168,9 +168,6 @@ from loushang.harness.session.bootstrap_construction import (
     SessionStartupCustody,
     bind_workspace_execution,
 )
-from loushang.harness.session.bootstrap_construction import (
-    prepare_services_catalog_preview as prepare_services_catalog_preview,
-)
 from loushang.harness.session.bootstrap_services import (
     OrdinaryAgentProductRuntimeBinding,
     bind_standard_agent_session_result,
@@ -193,9 +190,6 @@ from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
 )
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
-from loushang.harness.tools.workspace.selection import (
-    initial_tool_names as initial_tool_names,
-)
 from loushang.harness.transcript._coding_resume_attempt import CodingActivationAttemptV1
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory

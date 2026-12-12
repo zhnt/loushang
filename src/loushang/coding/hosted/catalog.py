@@ -35,9 +35,6 @@ from loushang.apphost.integrations._coding_hosted_identity import (
     _session_path,
 )
 from loushang.apphost.integrations._coding_hosted_identity import (
-    _hosted_session_path as _hosted_session_path,
-)
-from loushang.apphost.integrations._coding_hosted_identity import (
     _scope_fingerprint as _scope_fingerprint,
 )
 from loushang.appserver.protocol import (

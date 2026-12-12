@@ -88,9 +88,6 @@ from loushang.harness.session.event_types import AgentSessionEvent
 from loushang.harness.session.plugin_lifecycle._session_lease import (
     SessionPluginRestartPolicy,
 )
-from loushang.harness.session.plugin_lifecycle._session_lease import (
-    plugin_management_restart_diagnostic as plugin_management_restart_diagnostic,
-)
 from loushang.harness.session.tool_owner_binding import _SessionLanguageServerAccess
 from loushang.harness.tools.workspace.language_server import DormantLanguageServerTools
 from loushang.harness.tools.workspace.selection import (

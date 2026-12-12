@@ -118,12 +118,6 @@ from loushang.harness.cli._coding_plugin_management import (
 from loushang.harness.cli.agent_args import (
     build_agent_cli_tool_registry as build_builtin_tool_registry,
 )
-from loushang.harness.cli.agent_args import (
-    copy_agent_cli_tool_registry as copy_agent_cli_tool_registry,
-)
-from loushang.harness.cli.agent_args import (
-    prepare_agent_cli_runtime_options as prepare_agent_cli_runtime_options,
-)
 from loushang.harness.cli.agent_host import (
     bind_agent_cli_root_commands,
     run_agent_cli_entry,
@@ -138,9 +132,6 @@ from loushang.harness.cli.git_workspaces import run_git_workspace_command
 from loushang.harness.cli.language_server import run_language_server_report
 from loushang.harness.cli.multiagent import run_multiagent_command
 from loushang.harness.cli.parser import CliCommandUsageError
-from loushang.harness.cli.session_resolution import (
-    configure_agent_cli_session_discovery as configure_agent_cli_session_discovery,
-)
 from loushang.harness.host.rpc import run_rpc_host
 from loushang.harness.host.rpc.runtime import run_product_rpc_host
 from loushang.harness.plugin_management.current_preview import discover_local_plugins
