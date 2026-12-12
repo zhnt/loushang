@@ -721,6 +721,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
         agent: Agent,
         session_manager: ProductTranscriptSession[Any, Any],
         initial_model_override: Model | None = None,
+        use_default_model: bool = True,
         capability_runtime: StagedResourceCompositionCandidate,
         execute_compaction: ProductCompactionExecutor,
         single_call_capacity_probe: (
@@ -781,6 +782,8 @@ class AgentProductSession(AgentSessionAdapterMixin):
         self._owner_publication_hooks = owner_publication_hooks
         self.agent = agent
         self._session_default_model = agent.model
+        self._use_default_model = use_default_model
+        self._resume_model_lock = asyncio.Lock()
         self.session_manager = session_manager
         self._settings_controller = SessionSettingsBinding(
             settings_manager=settings_manager,
@@ -1622,6 +1625,9 @@ class AgentProductSession(AgentSessionAdapterMixin):
                     self._before_agent_start_system_prompt_options
                 ),
                 turn_performance=self._turn_start_performance,
+                install_selected_model=self._install_selected_model,
+                prepare_turn_model=self._prepare_recovered_model,
+                require_turn_model=self._require_resumed_model,
             ),
         )
 
@@ -2156,14 +2162,34 @@ class AgentProductSession(AgentSessionAdapterMixin):
                 )
             raise primary
 
+    async def _prepare_recovered_model(self) -> None:
+        if self.resume_model_recovery is None:
+            return
+        async with self._resume_model_lock:
+            self._require_resumed_model()
+            recovery = self.resume_model_recovery
+            if recovery is None:
+                return
+            selection = recovery.replacement
+            assert selection is not None
+            await self.session_manager.append_model_change(
+                selection.provider, selection.model_id, endpoint_id=selection.endpoint_id,
+            )
+            if self.resume_model_recovery is recovery:
+                self.resume_model_recovery = None
+
     def _install_agent_model_call_boundary(self) -> None:
         async def prepare(preparation: ModelCallPreparation) -> CallOptions:
             if (
                 not isinstance(preparation, ModelCallPreparation)
-                or preparation.options.prepared_request_committer is not None
                 or self._is_current_model_call_session() is not True
             ):
                 return await self._model_call_runtime.prepare(preparation)
+            self._require_resumed_model()
+            if preparation.options.prepared_request_committer is not None:
+                return await self._model_call_runtime.prepare(preparation)
+            if preparation.purpose != "branch_summary":
+                await self._prepare_recovered_model()
             await self._ensure_session_graph_prepared()
             # Include cooperative recovery in the existing first-start timing.
             # Its milestone is idempotent when the synchronous preparer marks it.
@@ -3411,6 +3437,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
         async def run(
             entries: Sequence[object], signal: CancellationSignal
         ) -> BranchSummaryOutput:
+            self._require_resumed_model()
             return await self._execute_product_branch_summary(
                 entries,
                 model=self.agent.model,

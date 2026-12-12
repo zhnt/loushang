@@ -42,6 +42,7 @@ from loushang.harness.session._resume_continuation import (
     _PublishedResumeInput,
     _ResumeContinuationSession,
 )
+from loushang.harness.session.model_resolution import get_resume_model_recovery
 from loushang.harness.session.model_selection import (
     current_session_builtin_sdk,
     get_session_model_identity,
@@ -589,6 +590,12 @@ class AgentScreenConversationApplicationBinding(Generic[SurfaceT]):
                 else projection.handle
             )
 
+        def on_start() -> None:
+            recovery = get_resume_model_recovery(active_session())
+            if recovery is not None:
+                self.app.add_status(recovery.message)
+            _trace_start(self.trace, self.startup, interactive=True)
+
         return PreparedScreenConversationRun(
             app=self.app,
             action_host=self.action_host,
@@ -617,7 +624,7 @@ class AgentScreenConversationApplicationBinding(Generic[SurfaceT]):
             on_history_installed=lambda history: _trace_installed_history(
                 self.trace, history
             ),
-            on_start=lambda: _trace_start(self.trace, self.startup, interactive=True),
+            on_start=on_start,
             on_clean_exit=lambda exit_code: write_clean_exit_resume_hint(
                 stdout=self.stdout,
                 exit_code=exit_code,
@@ -1142,6 +1149,9 @@ async def refresh_agent_screen_session(
     app.state.session_id = snapshot.session_observability_id
     app.state.permission_profile = permission_profile_id(approval_interaction)
     app.install_resumed_history(history)
+    recovery = get_resume_model_recovery(session)
+    if recovery is not None:
+        app.add_status(recovery.message)
     event_source.rebind(session)
     app.request_render("product")
 
@@ -1235,6 +1245,12 @@ class AgentPlainConversationApplicationBinding:
             self.renderer,
             tool_definition_resolver=getattr(self.session, "get_tool_definition", None),
         )
+        def on_start() -> None:
+            recovery = get_resume_model_recovery(self.session)
+            if recovery is not None:
+                self.renderer.render_status(recovery.message)
+            _trace_start(self.trace, self.startup, interactive=False)
+
         return PreparedPlainConversationRun(
             event_source=self.session,
             event_listener=event_renderer.handle,
@@ -1248,7 +1264,7 @@ class AgentPlainConversationApplicationBinding:
                 model_label=self.startup.model_label,
             ),
             trace=self.trace,
-            on_start=lambda: _trace_start(self.trace, self.startup, interactive=False),
+            on_start=on_start,
         )
 
 

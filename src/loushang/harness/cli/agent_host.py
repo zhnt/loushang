@@ -45,6 +45,7 @@ from loushang.harness.diagnostics.observability_runtime import (
 from loushang.harness.host.mode import ModeConfig, ModeName
 from loushang.harness.host.product_host import ProductHostLifecycle, stream_is_tty
 from loushang.harness.host.prompt_input import PromptInputPlan
+from loushang.harness.session.model_resolution import get_resume_model_recovery
 
 ArgsT = TypeVar("ArgsT", bound=AgentCliArgs)
 OperationArgsT = TypeVar("OperationArgsT", bound=AgentCliOperationArgs)
@@ -480,6 +481,13 @@ async def run_agent_cli_host(
             stdout=request.stdout,
             stderr=request.stderr,
         )
+    recovery = get_resume_model_recovery(request.session)
+    if recovery is not None:
+        if recovery.blocked_reason is not None:
+            hint = " Pass --model provider:endpoint:model_id for a compatible model."
+            request.stderr.write(f"Error: {recovery.message}{hint}\n")
+            return 1
+        request.stderr.write(f"Warning: {recovery.message}\n")
     if request.workflow_path is not None:
         return await _invoke(
             runners.workflow,

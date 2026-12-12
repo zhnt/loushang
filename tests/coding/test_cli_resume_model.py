@@ -7,13 +7,22 @@ from tempfile import TemporaryDirectory
 
 import pytest
 
+from loushang.agent import synthetic_model_transport
+from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.model import ModelSelection, normalize_model_selection
-from loushang.ai.types import ProviderCompactionWindow, UserMessage
+from loushang.ai.types import (
+    AssistantMessage,
+    ProviderCompactionWindow,
+    TextPart,
+    Usage,
+    UserMessage,
+)
 from loushang.coding.cli.application import run_cli
 from loushang.coding.composition.bootstrap import (
     create_agent_session_runtime,
     create_services,
 )
+from loushang.coding.ui.startup import load_coding_tui_startup_view
 from loushang.harness.transcript import build_agent_transcript_session_context
 from loushang.harness.transcript.jsonl_file import load_agent_transcript_file
 
@@ -243,5 +252,165 @@ def test_cli_keeps_available_saved_model_without_an_override(tmp_path: Path) -> 
         )
         assert result == 0, stderr.getvalue()
         assert seen == [saved]
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("send", [False, True])
+def test_cli_uses_configured_default_for_removed_model(
+    tmp_path: Path, send: bool
+) -> None:
+    async def scenario() -> None:
+        saved = ModelSelection("deepseek", "openai-completions", "removed-chat")
+        replacement = ModelSelection("deepseek", "openai-completions", "deepseek-flash")
+        session_id, session_file = await _saved_history(tmp_path, saved)
+        before = session_file.read_bytes()
+        stderr = StringIO()
+        seen = []
+        calls = []
+
+        @synthetic_model_transport
+        async def stream(model, context, options=None):
+            calls.append(normalize_model_selection(model))
+            assert context.messages[-1].role == "user"
+            assert context.messages[-1].content == "hello"
+            message = AssistantMessage(
+                role="assistant",
+                content=[TextPart(type="text", text="Reply")],
+                api=model.api,
+                endpoint=model.endpoint_id,
+                provider=model.provider_id,
+                model=model.id,
+                response_id=None,
+                timestamp=0,
+                usage=Usage(
+                    input=0,
+                    output=0,
+                    cache_read=0,
+                    cache_write=0,
+                    total_tokens=0,
+                    cost={},
+                ),
+                stop_reason="stop",
+                error_message=None,
+            )
+            result = AssistantMessageEventStream()
+            result.push({"type": "done", "reason": "stop", "message": message})
+            return result
+
+        async def print_runner(**kwargs):
+            session = kwargs["session"]
+            seen.append(session.session_id)
+            assert normalize_model_selection(session.agent.model) == replacement
+            assert any(
+                message.content == "Retain this history" for message in session.messages
+            )
+            assert session_file.read_bytes() == before
+            if send:
+                session.agent.stream_fn = stream
+                await session.prompt("hello")
+            return 0
+
+        result = await run_cli(
+            [
+                "--mode",
+                "json",
+                "--session-dir",
+                str(tmp_path / "sessions"),
+                "--resume",
+                session_id,
+                "hello",
+            ],
+            cwd=tmp_path,
+            stdin=StringIO(),
+            stdout=StringIO(),
+            stderr=stderr,
+            services=create_services(default_model=replacement),
+            print_runner=print_runner,
+        )
+        assert result == 0, stderr.getvalue()
+        assert seen == [session_id]
+        assert "removed-chat" in stderr.getvalue()
+        assert "deepseek-flash" in stderr.getvalue()
+        if send:
+            assert calls == [replacement]
+            _, records = load_agent_transcript_file(session_file, read_only=True)
+            restored = build_agent_transcript_session_context(records)
+            assert normalize_model_selection(restored.model) == replacement
+        else:
+            assert session_file.read_bytes() == before
+
+    asyncio.run(scenario())
+
+
+class _Tty(StringIO):
+    def isatty(self) -> bool:
+        return True
+
+
+@pytest.mark.parametrize("provider_checkpoint", [False, True])
+def test_tui_opens_history_without_a_compatible_model(
+    tmp_path: Path,
+    provider_checkpoint: bool,
+) -> None:
+    async def scenario() -> None:
+        saved = ModelSelection("deepseek", "openai-completions", "removed-chat")
+        replacement = ModelSelection("deepseek", "openai-completions", "deepseek-flash")
+        session_id, session_file = await _saved_history(
+            tmp_path,
+            saved,
+            provider_checkpoint=provider_checkpoint,
+        )
+        before = session_file.read_bytes()
+        seen = []
+
+        async def tui_runner(**kwargs):
+            session = kwargs["session"]
+            seen.append(session.session_id)
+            startup = await load_coding_tui_startup_view(
+                runtime=kwargs["runtime"],
+                session=session,
+            )
+            assert startup.model_label is None
+            assert any(
+                message.content == "Retain this history" for message in session.messages
+            )
+            recovery = session.resume_model_recovery
+            assert "removed-chat" in recovery.message
+            with pytest.raises(ValueError, match="removed-chat"):
+                await session.prompt("hello")
+            with pytest.raises(ValueError, match="removed-chat"):
+                await session.compact()
+            assert session_file.read_bytes() == before
+            if provider_checkpoint:
+                with pytest.raises(ValueError, match="compaction checkpoint"):
+                    await session.set_model(replacement)
+                assert session_file.read_bytes() == before
+            else:
+                await session.set_model(replacement)
+                assert session.resume_model_recovery is None
+                assert normalize_model_selection(session.agent.model) == replacement
+            return 0
+
+        stderr = StringIO()
+        result = await run_cli(
+            [
+                "--tui",
+                "--session-dir",
+                str(tmp_path / "sessions"),
+                "--resume",
+                session_id,
+            ],
+            cwd=tmp_path,
+            stdin=_Tty(),
+            stdout=_Tty(),
+            stderr=stderr,
+            services=create_services(
+                default_model=replacement if provider_checkpoint else None
+            ),
+            tui_runner=tui_runner,
+        )
+        assert result == 0, stderr.getvalue()
+        assert seen == [session_id]
 
     asyncio.run(scenario())

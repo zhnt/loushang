@@ -1380,6 +1380,7 @@ class PreparedAgentSessionOptions(TypedDict, total=False):
     """Optional shared inputs for a Session prepared under startup custody."""
 
     initial_model_override: Model | None
+    use_default_model: bool
     settings_manager: SettingsManager | None
     model_registry: ModelCatalog | None
     resource_loader: ResourceLoader | None
@@ -2865,6 +2866,7 @@ class _CatalogSessionArguments(TypedDict):
     """Session inputs derived from the original Catalog and workspace owners."""
 
     initial_model_override: Model | None
+    use_default_model: bool
     settings_manager: SettingsManager
     model_registry: ModelCatalog
     resource_loader: ResourceLoader
@@ -3458,6 +3460,7 @@ class SessionStartupCustody(
         *,
         defaults: DefaultToolProfileSnapshot,
         model_override: Callable[[], Model | None],
+        use_default_model: bool,
         base_tools: _WorkspaceToolBase | None,
         registry: WorkspaceToolRegistry | None,
         allowed: list[str] | ToolSelection | None,
@@ -3473,6 +3476,7 @@ class SessionStartupCustody(
         active = initial_workspace_tool_names(initial_active, base_tools, registry, defaults)
         return _CatalogSessionArguments(
             initial_model_override=model_override(),
+            use_default_model=use_default_model,
             settings_manager=services.settings_manager,
             model_registry=services.model_registry,
             resource_loader=services.resource_loader,
@@ -3584,6 +3588,7 @@ class SessionStartupCustody(
                 arguments = self.session_arguments(
                     defaults=workspace_profile.defaults,
                     model_override=lambda: agent.model if has_model_override else None,
+                    use_default_model=agent_inputs["use_default_model"],
                     base_tools=product_base if product_base is not None else self.base_assembly,
                     registry=registry,
                     allowed=allowed_tools, requested_active=requested_active_tools,
