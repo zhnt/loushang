@@ -125,6 +125,13 @@ Harness 的 Worker 历史、Package Product、私有数据和原生恢复组件�
 通过。此项 Coding 兼容表净减 1 行，接收方零增量。候选归属 12,402 行，距目标
 2,402 行。本地对照采用 Linux，原生 Windows 路线另验。
 
+`918fc43d3` 将 Managed 与 Store 启动的 Capability 选择归到原 Harness
+Session `CapabilityWorkspacePlanPolicy`。原准备组件按同一顺序索引 Provider、
+工具准入与 Store 修订。Coding 保留两个 Capability 声明和顺序，退出原选择函数。
+两路的空选择、单项、双项、重复和未知 ID 对照逐项一致。Coding 减 18 行，
+Harness 增 3 行，兼容适配零增量，生产 Python 净减 15 行。候选归属
+12,384 行，距目标 2,384 行。
+
 复核 Plugin CLI 发现、当前预览、解释与 Desired 修复。现有 `run_standalone_plugin_management`
 已负责工作区校验、操作排他、错误映射和保护下发布，`discover_local_plugins`
 负责合并目录证据，`WorkspacePluginManagementCli.repair_desired` 复用原恢复 owner。
