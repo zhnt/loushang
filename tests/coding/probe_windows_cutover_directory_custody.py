@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import loushang.coding.package.source_snapshot as product
+import loushang.harness.package_product._coding_source_snapshot as product
 import loushang.harness.resources.packages.plugin_lifecycle.windows_epoch_cutover as core
 
 EVIDENCE = Path(__file__).parent
