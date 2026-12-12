@@ -2,13 +2,9 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 from loushang.coding import _CODING_ARCH_CAPABILITY as CODING_ARCH_CAPABILITY
 from loushang.coding import _CODING_LSP_CAPABILITY as CODING_LSP_CAPABILITY
-
-if TYPE_CHECKING:
-    from loushang.harness.config.agent import CapabilityMountMode
+from loushang.harness.config.agent import CapabilityMountMode
 
 
 def coding_capability_mount_mode(
