@@ -61,7 +61,6 @@ from loushang.coding.lsp._provider_api import (
     CodingLspPluginConfigV1,
 )
 from loushang.coding.lsp.discovery import bind_coding_lsp_discovery
-from loushang.coding.package import load_ordinary_worker_preparation
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
     CodingProductWorkspaceWitnessV1,
@@ -316,7 +315,6 @@ _WORKSPACE_SESSION = CatalogWorkspaceSessionProfile(
         provider_id="coding.workspace.standard", source_id=CODING_PRODUCT_ID,
         fingerprint_namespace="coding.workspace.standard.v1",
     ),
-    load_worker_preparation=load_ordinary_worker_preparation,
     session_type=AgentSession, composition_argument="coding_composition_plan",
 )
 

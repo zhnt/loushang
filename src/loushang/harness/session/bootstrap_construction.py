@@ -2855,15 +2855,14 @@ class _CatalogWorkspaceBinder(Protocol):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CatalogWorkspaceSessionProfile(
-    Generic[_ProductBaseAssemblyT, _CatalogWorkerT, _StartupSessionT],
+    Generic[_ProductBaseAssemblyT, _StartupSessionT],
 ):
     """Product choices for binding the admitted Catalog to a workspace Session."""
 
     product_base_type: type[_ProductBaseAssemblyT]
     defaults: DefaultToolProfileSnapshot
     bind_workspace: _CatalogWorkspaceBinder
-    load_worker_preparation: Callable[[], OrdinaryWorkerSessionPreparation[_CatalogWorkerT]]
-    session_type: Callable[..., _StartupSessionT]
+    session_type: type[_StartupSessionT]
     composition_argument: str
 
 
@@ -2986,7 +2985,7 @@ class SessionStartupCustody(
         *,
         construction: AgentProductConstructionBinding[AgentT, _StartupSessionT, StandardExtensionT],
         workspace: CatalogWorkspaceSessionProfile[
-            _ProductBaseAssemblyT, _CatalogWorkerT, _StartupSessionT,
+            _ProductBaseAssemblyT, _StartupSessionT,
         ],
         deferred: DeferredCatalogPlugin[_DeferredGenerationT, _StartupSessionT],
         product_id: str,
@@ -3584,7 +3583,7 @@ class SessionStartupCustody(
         self,
         *,
         workspace_profile: CatalogWorkspaceSessionProfile[
-            _ProductBaseAssemblyT, _CatalogWorkerT, _StartupSessionT,
+            _ProductBaseAssemblyT, _StartupSessionT,
         ],
         finish: Callable[[_StartupSessionT, CapabilityBundleProviderBinding], None],
     ) -> Callable[
@@ -3666,7 +3665,7 @@ class SessionStartupCustody(
                 legacy_base=cast(_PreparedWorkspaceBase[_LegacyBaseAssemblyT] | None, self.legacy_preparation),
                 product_base=product_base,
                 tool_modes=self.workspace_startup.mounts.tool_modes(),
-                load_worker_preparation=workspace_profile.load_worker_preparation,
+                session_type=workspace_profile.session_type,
                 registry=registry,
                 construct=construct, finish=finish,
             )
@@ -3683,7 +3682,7 @@ class SessionStartupCustody(
         legacy_base: _PreparedWorkspaceBase[_LegacyBaseAssemblyT] | None,
         product_base: _CatalogBaseT | None,
         tool_modes: Mapping[str, CapabilityMountMode],
-        load_worker_preparation: Callable[[], OrdinaryWorkerSessionPreparation[_CatalogWorkerT]],
+        session_type: type[_StartupSessionT],
         registry: WorkspaceToolRegistry | None,
         construct: Callable[
             [_RuntimeT, CapabilityBundleProviderBinding, _CapabilityAssemblyT | None,
@@ -3748,6 +3747,9 @@ class SessionStartupCustody(
             if worker_startup is not None:
                 if product_base_session_assembly is None or runtime_binding is None:
                     raise worker_startup.failure("ordinary_base_product_unavailable")
+                load_worker_preparation = session_type._load_worker_preparation
+                if load_worker_preparation is None:
+                    raise worker_startup.failure("ordinary_worker_preparation_unavailable")
                 preparation = load_worker_preparation()
                 worker = preparation.prepare(
                     ordinary=product_base_session_assembly, runtime=runtime_binding,
@@ -3920,7 +3922,7 @@ class SessionStartupCustody(
         construction: AgentProductConstructionBinding[AgentT, _StartupSessionT, StandardExtensionT],
         *,
         workspace: CatalogWorkspaceSessionProfile[
-            _ProductBaseAssemblyT, _CatalogWorkerT, _StartupSessionT,
+            _ProductBaseAssemblyT, _StartupSessionT,
         ],
         deferred: DeferredCatalogPlugin[_DeferredGenerationT, _StartupSessionT],
         runtime_builder: Callable[..., ChildSessionRuntime],
