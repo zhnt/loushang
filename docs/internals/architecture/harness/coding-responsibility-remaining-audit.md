@@ -2,8 +2,9 @@
 
 ## 主线剩余执行链与目录外计量复核
 
-主线 `212102d28` 的 Coding 目录为 11,561 行 Python。按交付账沿用目录外
-772 行，Coding 归属为 12,333 行，距离 10,000 行还有 2,333 行。
+主线 `ee887476d` 的 Coding 目录为 11,561 行 Python。目录外历史交付账为
+772 行。扣除已经复核的 39 行共享 Channel 和 Work 结构后，保守的 Coding
+归属计量为 12,294 行，距 10,000 行还差 2,294 行。
 固定基线 `5d88cb405` 的对应计量为目录内 58,232 行、归属 59,467 行。
 
 ### Hosted Goal、固定 Method 和普通会话
@@ -36,7 +37,9 @@
 | `7bd597c84`、`f2b40c0c1` | 54 | AppHost Continuity 启动、HarnessWork Session Work、Channel 运行 |
 | `e566663d8` | 40 | Harness Session Runtime 的 Resume 首输入交接 |
 | `1253b55ae`、`8c5e51363` | −3 | Plugin 中 Coding Wheel 作者入口的重复路径和分派退出 |
-| 合计 | **772** | 当前口径尚未扣减 |
+| 历史交付账合计 | **772** | 保留历次交付记录 |
+| 现行归属调整 | **−39** | `f2b40c0c1` 的 Channel 21 行与 HarnessWork 18 行均是共用入口结构 |
+| 现行目录外保守计量 | **733** | 其余混合来源保留原借记，待核对剩余产品成本 |
 
 ### Plugin 作者入口的期初余额
 
@@ -83,9 +86,13 @@ Harness 的 Plugin Authoring。现存源码中的默认路径、预算、产品�
 实际运行由 [Channel](../../../../src/loushang/channel/adapters/harnesswork.py)
 和 [HarnessWork](../../../../src/loushang/harnesswork/integrations/agent_session.py)
 执行。后两项的 39 行是产品中立的共享调用结构。Hosted 的 15 行历史净额
-同时含通用启动接缝和原生平台条件，仍需按实际当前语句拆账。本次保留原
-772 行交付口径，物理源码零变化。最终归属复核时应避免把这 39 行同时计作
-共享机制和 Coding 产品成本。
+同时含通用启动接缝和原生平台条件，仍需按实际当前语句拆账。
+在 `ee887476d` 复核 `f2b40c0c1` 的两个新增行段和现行入口。
+两个公开入口和 Coding 固定 Profile 绑定直接调用同一共享操作，
+增量行段只接收调用方提供的 Profile 和操作端口。Coding 的产品输入仍由
+`coding/adapters/harnesswork.py` 提供，目录内继续全额计入。
+因此从当前目录外归属扣除 39 行，保留原 772 行历史账作为对照。
+这一调整只消除重复归属，物理源码零变化。
 
 ### Worker 收据、查询准入和工具的 69 行
 
