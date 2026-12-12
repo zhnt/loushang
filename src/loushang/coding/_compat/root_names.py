@@ -48,7 +48,6 @@ _PACKAGE_ALIASES = {
     'product_worker_windows_installed_backend': 'loushang.harness.package_product._coding_worker_windows_installed_backend',
     'product_worker_windows_native_approval_journal': 'loushang.harness.package_product._coding_worker_windows_native_approval_journal',
     'product_worker_windows_native_approval_owner': 'loushang.harness.package_product._coding_worker_windows_native_approval_owner',
-    'source_snapshot': 'loushang.harness.package_product._coding_source_snapshot',
     'cutover_backup': 'loushang.harness.package_product._coding_cutover_backup',
     'epoch_layout': 'loushang.harness.package_product._coding_package_layout',
     'installation_private_data': 'loushang.harness.package_product._coding_private_installation',
