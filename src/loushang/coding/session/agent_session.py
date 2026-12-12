@@ -38,11 +38,7 @@ from loushang.coding.lsp import (
     _SESSION_COMMAND_NAME,
     _SESSION_DISABLED_MESSAGE,
 )
-from loushang.coding.lsp._plugin_tool_owner import CodingLspToolOwner
-from loushang.coding.lsp._provider_api import (
-    CODING_LSP_SESSION_REQUIREMENT,
-    CodingLspSessionCapabilityConsumer,
-)
+from loushang.coding.lsp._deferred_generation import CodingDeferredLspGeneration
 from loushang.coding.package import load_ordinary_worker_preparation
 from loushang.coding.package.product_runtime import CodingProductWorkspaceWitnessV1
 from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOOL_NAME
@@ -151,15 +147,16 @@ class AgentSession(
     _runtime_claim_prefix = "coding-session-runtime:"
     session_manager: SessionManager
     _coding_lsp_plugin_assembly: CodingCapabilityPluginCompositionAssembly | None
-    _language_server_plugin_id = "coding.lsp.default"
+    _language_server_plugin_id = CodingDeferredLspGeneration._plugin_id
     _language_server_command_name = _SESSION_COMMAND_NAME
     _language_server_disabled_message = _SESSION_DISABLED_MESSAGE
-    _language_server_requirement = CODING_LSP_SESSION_REQUIREMENT
-    _read_language_server_access = staticmethod(lambda capture: CodingLspSessionCapabilityConsumer(capture).access)
-    _deferred_tool_names = CodingLspToolOwner._tool_names
+    _language_server_requirement = CodingDeferredLspGeneration._session_requirement
+    _read_language_server_access = staticmethod(CodingDeferredLspGeneration._access_from)
+    _deferred_tool_names = CodingDeferredLspGeneration._tool_owner_type._tool_names
     _deferred_tool_denied = "LSP Tool is not allowed in this Session"
     _describe_deferred_tools = staticmethod(partial(
-        CodingLspToolOwner.describe_dormant_tools, DormantLanguageServerTools(),
+        CodingDeferredLspGeneration._tool_owner_type.describe_dormant_tools,
+        DormantLanguageServerTools(),
     ))
 
     def __init__(
