@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol
 
 from loushang.harness.cli.package_lifecycle import FencedPackageCliRoutes
 from loushang.harness.cli.plugin_management import (
@@ -14,6 +14,7 @@ from loushang.harness.cli.plugin_management import (
     PluginTerminalCommandClient,
     WorkspacePluginManagementCli,
     WorkspacePluginManagementCommandClient,
+    WorkspacePluginManagementReadClient,
     execute_plugin_management_terminal_command,
 )
 from loushang.harness.host.types import HostActionResult
@@ -40,6 +41,14 @@ from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
 from loushang.harness.session.plugin_lifecycle._coding_owner_generations import (
     _MANAGEMENT_STARTUP,
 )
+
+if TYPE_CHECKING:
+    from loushang.harness.host.rpc.routing import _SessionWorkspaceWitness
+    from loushang.harness.host.rpc.runtime import RpcProductSessionScope
+    from loushang.harness.package_product._coding_product_state import (
+        CodingPackageRepairClientV1,
+    )
+
 
 CODING_CLI_MANAGEMENT_ACTOR_ID = "coding:cli"
 CODING_CLI_MANAGEMENT_POLICY_REVISION = "coding-plugin-management-cli-v1"
@@ -136,6 +145,31 @@ def open_coding_plugin_management_tui_command_client(
     """Bind the local TUI actor to the same fenced Product command owner."""
 
     return CodingPluginManagementCommandClientV1._open_workspace(workspace, owner_profile="tui")
+
+
+def open_coding_plugin_rpc_scope(
+    *,
+    witness_type: type[_SessionWorkspaceWitness],
+    unavailable: Callable[[], Exception],
+    open_management: Callable[[Path], WorkspacePluginManagementReadClient[CodingPluginLifecycleStateLayout]],
+    open_package_repair: Callable[[Path], CodingPackageRepairClientV1],
+) -> RpcProductSessionScope:
+    """Bind all Plugin RPC operations to the admitted Coding Session workspace."""
+    from loushang.harness.host.rpc.routing import open_workspace_plugin_rpc_scope
+
+    return open_workspace_plugin_rpc_scope(
+        product_id="coding",
+        actor_id="coding:rpc",
+        policy_revision="coding-plugin-management-rpc-v1",
+        witness_attribute="coding_product_workspace_witness",
+        witness_type=witness_type,
+        unavailable=unavailable,
+        open_management=open_management,
+        open_desired=open_coding_plugin_management_command_client,
+        open_package_repair=open_package_repair,
+        open_preview=WorkspacePluginManagementReadClient.bind_preview,
+        open_explanation=WorkspacePluginManagementReadClient.bind_explanation,
+    )
 
 
 class CodingPluginUiCommandClient(PluginTerminalCommandClient, Protocol):
