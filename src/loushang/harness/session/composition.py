@@ -561,6 +561,9 @@ def _legacy_composition_inputs(
             "before_agent_start_system_prompt_options"
         ),
         turn_performance=remaining.pop("turn_performance", None),
+        install_selected_model=remaining.pop("install_selected_model", None),
+        prepare_turn_model=remaining.pop("prepare_turn_model", None),
+        require_turn_model=remaining.pop("require_turn_model", None),
     )
     if remaining:
         unexpected = ", ".join(sorted(remaining))
