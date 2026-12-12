@@ -131,6 +131,9 @@ Session `CapabilityWorkspacePlanPolicy`。原准备组件按同一顺序索引 P
 两路的空选择、单项、双项、重复和未知 ID 对照逐项一致。Coding 减 18 行，
 Harness 增 3 行，兼容适配零增量，生产 Python 净减 15 行。候选归属
 12,384 行，距目标 2,384 行。
+固定树的迁前、迁后定向回归各 5 项通过，覆盖双 Provider 共用 Session Graph、
+工具与私有状态的关闭、注册失败回滚和既有架构边界。依赖图生成检查及文档
+检查通过。
 
 复核 Plugin CLI 发现、当前预览、解释与 Desired 修复。现有 `run_standalone_plugin_management`
 已负责工作区校验、操作排他、错误映射和保护下发布，`discover_local_plugins`
