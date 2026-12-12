@@ -34,7 +34,6 @@ from loushang.coding.plugin_manager.explanation import (
 )
 from loushang.coding.plugin_manager.preview import (
     CodingCurrentPreviewError,
-    _capture_disabled_skills,
 )
 from loushang.coding.plugin_manager.read_sdk import (
     CodingPluginManagementReadClientV1,
@@ -578,7 +577,8 @@ def test_current_preview_revision_excludes_unrelated_settings_content(
             }
         )
     )
-    skills, first_revision = _capture_disabled_skills(workspace)
+    preview = open_coding_plugin_management_read_client(workspace).bind_preview()
+    skills, first_revision = preview.capture_disabled_skills()
     settings_path.write_text(
         json.dumps(
             {
@@ -587,7 +587,7 @@ def test_current_preview_revision_excludes_unrelated_settings_content(
             }
         )
     )
-    same_skills, second_revision = _capture_disabled_skills(workspace)
+    same_skills, second_revision = preview.capture_disabled_skills()
     settings_path.write_text(
         json.dumps(
             {
@@ -596,7 +596,7 @@ def test_current_preview_revision_excludes_unrelated_settings_content(
             }
         )
     )
-    changed_skills, third_revision = _capture_disabled_skills(workspace)
+    changed_skills, third_revision = preview.capture_disabled_skills()
 
     assert skills == same_skills == ("review",)
     assert changed_skills == ("audit",)
