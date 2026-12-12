@@ -173,6 +173,15 @@ class SessionCapabilityApprovalIssuer:
     _error_prefix: ClassVar[str]
     _ttl_ms: ClassVar[int]
     _actor_id: ClassVar[str]
+    _make_error: ClassVar[Callable[[str, str], RuntimeError]]
+
+    @staticmethod
+    def require_issuer_ports(owner: object, *, label: str) -> None:
+        """Require the two issuer ports before admitting a composition request."""
+        if not all(callable(getattr(owner, name, None)) for name in (
+            "approve_definition", "approve_activation",
+        )):
+            raise TypeError(f"{label} requires an Approval owner")
 
     @classmethod
     def for_selection(
@@ -220,7 +229,7 @@ class SessionCapabilityApprovalIssuer:
         )
 
     def _reject(self, message: str, code: str) -> RuntimeError:
-        raise NotImplementedError
+        return type(self)._make_error(message, code)
 
     def bind_selected_instances(
         self,

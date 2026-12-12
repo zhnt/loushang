@@ -162,11 +162,9 @@ class CodingCapabilityPluginCompositionRequest:
     )
 
     def __post_init__(self) -> None:
-        if not all(
-            callable(getattr(self.approval_owner, member, None))
-            for member in ("approve_definition", "approve_activation")
-        ):
-            raise TypeError("Coding Capability composition requires an Approval owner")
+        SessionCapabilityApprovalIssuer.require_issuer_ports(
+            self.approval_owner, label="Coding Capability composition",
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -187,8 +185,7 @@ class _CodingDefaultCapabilityPluginApprovalOwner(SessionCapabilityApprovalIssue
     _ttl_ms = _DEFAULT_APPROVAL_TTL_MS
     _actor_id = _DEFAULT_APPROVAL_ACTOR_ID
 
-    def _reject(self, message: str, code: str) -> RuntimeError:
-        return CodingCapabilityPluginCompositionError(message, code=code)
+    _make_error = staticmethod(lambda message, code: CodingCapabilityPluginCompositionError(message, code=code))
 
 
 def create_coding_capability_plugin_composition_request(
