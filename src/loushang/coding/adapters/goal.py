@@ -17,7 +17,6 @@ from loushang.coding.adapters._goal_calculator import (
     POLICY_ID,
     REQUIREMENTS,
     CalculatorPolicy,
-    initial_metadata,
 )
 from loushang.coding.adapters._goal_work_sources import (
     GoalWorkSourceCleanupError as GoalWorkSourceCleanupError,
@@ -160,7 +159,7 @@ class CodingGoal(_SessionGoalLifetime):
         planning_policy=_read_planning_policy,
         planning_contract=_read_planning_contract,
         planning_tool_policy=_default_planning_tool_policy,
-        initial_metadata=lambda workspace, blobs: initial_metadata(workspace, blobs),
+        initial_metadata=CalculatorPolicy.capture_initial_metadata,
         requirements=lambda: REQUIREMENTS,
         default_limit=6,
         default_planning_limit=20,

@@ -72,6 +72,8 @@ from loushang.harnesswork.types import WorkRunSpec, WorkStepSpec
 class PlanningModelAllowance(ModelCallAllowance):
     """Bind one host budget to the original Work-scoped model allowance."""
 
+    _failed_operation_message = "model Work allowance already failed"
+
     hosted_limits: Mapping[str, object] | None = None
     _budget_snapshot: Callable[[], Mapping[str, int]] | None = None
 

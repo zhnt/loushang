@@ -8,7 +8,6 @@ from pathlib import Path
 from loushang.ai.model import Model, ModelSelection
 from loushang.coding.prompt.defaults import CODING_KERNEL_SYSTEM_PROMPT
 from loushang.coding.resources.tool_authority import CODING_EXACT_OWNER_TOOL_NAMES
-from loushang.coding.runtime import AgentSessionRuntime
 from loushang.coding.session import AgentSession
 from loushang.coding.workspace.worktree import CodingGitWorktreeLeasePort
 from loushang.harness.approval import InteractiveApprovalResolver
@@ -29,13 +28,13 @@ from loushang.harness.session.multiagent import (
 )
 from loushang.harness.session.subagent import (
     AgentSessionSubagentFactory,
+    ChildSessionRuntime,
 )
 from loushang.harness.session.subagent import (
     SubagentConstruction as SubagentConstruction,
 )
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 
-_RuntimeBuilder = Callable[..., AgentSessionRuntime]
 _DefaultModelProvider = Callable[[], Model | ModelSelection | None]
 
 _ROLE_PROMPTS: Mapping[str, str] = {
@@ -177,7 +176,7 @@ class CodingSubagentFactory(AgentSessionSubagentFactory):
         session_dir: str | Path,
         cwd: str | Path,
         tool_registry: WorkspaceToolRegistry,
-        runtime_builder: _RuntimeBuilder,
+        runtime_builder: Callable[..., ChildSessionRuntime],
         default_model: Model | ModelSelection | None = None,
         default_model_provider: _DefaultModelProvider | None = None,
         services: BootstrapServices | None = None,
@@ -186,10 +185,12 @@ class CodingSubagentFactory(AgentSessionSubagentFactory):
         host_environment: HostEnvironment | None = None,
         selected_exact_tool_names: tuple[str, ...],
     ) -> None:
-        resolved_cwd, build = self._prepare_product_builder(
+        self._construct_for_product(
+            super().__init__,
             cwd=cwd, session_dir=session_dir, registry=tool_registry, runtime_builder=runtime_builder,
             default_model=default_model, default_model_provider=default_model_provider,
             services=services, host_environment=host_environment,
+            approval_resolver=approval_resolver, workspace_leases=workspace_leases,
             product_label="Coding",
             exact_owner_tools=CODING_EXACT_OWNER_TOOL_NAMES, selected_exact_tools=selected_exact_tool_names,
             writable_roles=frozenset(
@@ -197,10 +198,6 @@ class CodingSubagentFactory(AgentSessionSubagentFactory):
             ),
             workspace_ceiling=lambda path, writable: workspace_execution_profile(path, writable=writable),
             role_prompt=coding_agent_type_system_prompt,
-        )
-        super().__init__(
-            cwd=resolved_cwd, runtime_builder=build,
-            approval_resolver=approval_resolver, workspace_leases=workspace_leases,
             missing_response="Coding child produced no assistant response.",
             completed_response="Coding child completed.",
         )

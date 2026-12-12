@@ -189,6 +189,21 @@ class PluginDefinitionBuilder:
         contribution._apply(self.__builder)
         self.__contribution_ids.add(contribution.contribution_id)
 
+    def _add_reserved_provider(
+        self,
+        *,
+        contribution_id: str,
+        validate_configuration: Callable[[object], object],
+        describe: Callable[[], CapabilityBundleProvider],
+        factory: str,
+        disposer: str,
+    ) -> None:
+        """Validate the reserved inputs before describing this checked-in Provider."""
+        validate_configuration(self.effective_configuration(contribution_id=contribution_id))
+        self.add(CapabilityProviderSpec._from_provider(
+            describe(), contribution_id=contribution_id, factory=factory, disposer=disposer,
+        ))
+
     def _build(self) -> tuple[PluginDeclaration, ...]:
         return self.__builder.build()
 

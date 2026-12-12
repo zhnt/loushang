@@ -18,19 +18,8 @@ from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
 )
 from loushang.harness.session.tool_owner_binding import (
     _DeferredSessionCapabilityGeneration,
-    describe_dormant_plugin_tools,
 )
-from loushang.harness.tools.workspace.language_server import DormantLanguageServerTools
 from loushang.harness.workspace.process._lsp_runtime import CodingLspSessionAccess
-
-
-def dormant_lsp_tool_infos() -> list[dict[str, object]]:
-    """Product-owned discovery metadata without creating a Provider or Tool lease."""
-
-    return describe_dormant_plugin_tools(
-        CodingLspToolOwner._definitions_for_runtime(DormantLanguageServerTools()),
-        plugin_id=CodingDeferredLspGeneration._plugin_id,
-    )
 
 
 @dataclass(slots=True)

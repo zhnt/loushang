@@ -18,19 +18,16 @@ from loushang.ai.model import Capabilities, Model
 from loushang.harness.runtime import SessionOperationResult
 
 
-def test_lazy_plain_prompt_runners_preserve_keyword_contract() -> None:
+def test_plain_prompt_runners_preserve_harness_work_keyword_contract() -> None:
     from loushang.coding.cli import application
-    from loushang.coding.cli import prompt as prompt_command
+    from loushang.harnesswork.integrations.session import SessionWorkPromptCommands
 
     for name in ("run_prompt_command", "run_prompt_plan_command"):
-        wrapper = inspect.signature(getattr(application, name))
-        implementation = inspect.signature(getattr(prompt_command, name))
-        assert tuple(
-            (parameter.name, parameter.kind, parameter.default)
-            for parameter in wrapper.parameters.values()
-        ) == tuple(
-            (parameter.name, parameter.kind, parameter.default)
-            for parameter in implementation.parameters.values()
+        bound = getattr(application, name)
+        implementation = getattr(SessionWorkPromptCommands, name)
+        assert bound.__func__ is implementation
+        assert tuple(inspect.signature(bound).parameters.values()) == tuple(
+            list(inspect.signature(implementation).parameters.values())[1:]
         )
 
 

@@ -13,6 +13,10 @@ from loushang.coding.package.product_runtime import (
 from loushang.coding.resume._cleanup import (
     CodingResumeContinuationCleanupFailure as CodingResumeContinuationCleanupFailure,
 )
+from loushang.coding.resume.activation_plan import (
+    ResumePlanningConfiguration,
+    ResumePlanningSlot,
+)
 from loushang.coding.session import AgentSession
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.session._coding_continuity_lifetime import (
@@ -34,8 +38,6 @@ from loushang.harness.session.lifecycle import (
 from loushang.harness.transcript._coding_resume_attempt import (
     CodingResumeRecoveryRequired,
 )
-
-from .resume_planning import ResumePlanningConfiguration, ResumePlanningSlot
 
 if TYPE_CHECKING:
     from loushang.coding.composition.sets import CodingCompositionSetPlan

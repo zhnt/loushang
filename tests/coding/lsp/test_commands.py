@@ -1,12 +1,24 @@
 from __future__ import annotations
 
 import asyncio
+from functools import partial
 from pathlib import Path
 
-from loushang.coding.lsp.commands import execute_lsp_session_command
+from loushang.coding.lsp import _SESSION_COMMAND_NAME, _SESSION_DISABLED_MESSAGE
+from loushang.harness.session.command_controller import (
+    run_session_language_server_command,
+)
 from loushang.harness.workspace.process._lsp_status import (
     LspServerRuntimeStatus,
     LspSessionStatus,
+    disabled_lsp_session_status,
+)
+
+execute_lsp_session_command = partial(
+    run_session_language_server_command,
+    command=_SESSION_COMMAND_NAME,
+    disabled_status=disabled_lsp_session_status,
+    disabled_message=_SESSION_DISABLED_MESSAGE,
 )
 
 

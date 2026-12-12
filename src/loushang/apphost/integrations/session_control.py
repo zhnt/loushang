@@ -527,15 +527,18 @@ class _SessionServiceAdapter(Generic[SnapshotT, EventT]):
     async def _apply_selected_model(self, control: SessionControlPort | None, selected: object) -> None:
         await apply_session_model_selection(control, selected)
 
+    def _unsubscribe_runtime_events(self) -> None:
+        if not self._unsubscribed:
+            self._unsubscribed = True
+            with suppress(BaseException):
+                self._unsubscribe()
+            self._listeners.clear()
+
     async def close(self) -> None:
         async with self._close_lock:
             if self._settled:
                 return
-            if not self._unsubscribed:
-                self._unsubscribed = True
-                with suppress(BaseException):
-                    self._unsubscribe()
-                self._listeners.clear()
+            self._unsubscribe_runtime_events()
             if self._close_task is None:
                 self._close_task = asyncio.create_task(self._binding.close())
             task = self._close_task
@@ -931,8 +934,17 @@ class _ExecutionSessionServiceAdapter(
         *,
         owner: _HostedBinding[SnapshotT, EventT] | None = None,
     ) -> None:
+        self._initialize_execution(binding, owner=owner)
+
+    def _initialize_execution(
+        self,
+        binding: _ExecutionBindingT,
+        *,
+        owner: _HostedBinding[SnapshotT, EventT] | None,
+        prepare: Callable[[], None] | None = None,
+    ) -> None:
         live_type = self._execution_live_type
-        if type(binding) not in {live_type, self._detached_goal_type}:
+        if not self.accepts_binding(binding):
             raise TypeError(f"execution requires a {self._product_label} Product binding")
         live = cast(_LiveExecutionClaim, binding) if type(binding) is live_type else None
         source = cast(_HostedBinding[SnapshotT, EventT], binding)
@@ -952,11 +964,21 @@ class _ExecutionSessionServiceAdapter(
             super().__init__(
                 source if owner is None else owner, execution_submission=live is None,
             )
+            try:
+                self._start_execution_observation(source)
+                if prepare is not None:
+                    prepare()
+            except BaseException:
+                self._unsubscribe_runtime_events()
+                raise
         except BaseException:
             if live is not None:
                 live.release_failed_execution_claim()
             raise
-        self._start_execution_observation(source)
+
+    @classmethod
+    def accepts_binding(cls, binding: object) -> bool:
+        return type(binding) in (cls._execution_live_type, cls._detached_goal_type)
 
     def _allows_interactive_goal(self) -> bool:
         return False
@@ -1542,14 +1564,14 @@ def _bind_hosted_execution_profile(
 
 
 class _ForegroundExecutionSessionPort(HostedSessionPortV1, HostedExecutionPortV1, Protocol):
-    pass
+    @classmethod
+    def accepts_binding(cls, binding: object) -> bool: ...
 
 
 @dataclass(frozen=True, slots=True)
 class _ForegroundExecutionPublication(Generic[SnapshotT, EventT]):
     """Publish the port appropriate to the Session held by the profile lease."""
 
-    execution_types: tuple[type[object], ...]
     publish_execution: type[_ForegroundExecutionSessionPort]
     select_execution: Callable[[HostedSessionPortV1], HostedExecutionPortV1 | None] = field(init=False)
     history_type: type[object] = CodingHostedHistoryBindingV1
@@ -1576,7 +1598,7 @@ class _ForegroundExecutionPublication(Generic[SnapshotT, EventT]):
     ) -> HostedSessionPortV1:
         if type(binding) is self.history_type:
             return self.publish_history(owner)
-        if type(binding) not in self.execution_types:
+        if not self.publish_execution.accepts_binding(binding):
             raise TypeError(f"execution requires a {product_label} Product Session")
         create = cast("Callable[..., _ForegroundExecutionSessionPort]", self.publish_execution)
         return create(binding, owner=owner)

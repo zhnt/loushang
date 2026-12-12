@@ -1,17 +1,10 @@
-"""Coding permission-expansion confirmation through the native Approval owner.
-
-This is one prerequisite of current Resume admission. It does not compute the
-actor's current policy or settle activation effects, and grants no Tool scope.
-"""
+"""Configure native Resume permission confirmation for regression scenarios."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from loushang.harness.session._resume_continuation import (
-    NativeResumePolicy as NativeResumePolicy,
-)
 from loushang.harness.session._resume_continuation import (
     ResumePermissionConfirmation,
     ResumePermissionRequestBuilder,

@@ -190,6 +190,12 @@ class _AcceptedBootstrapReview(Protocol):
 _ReceiptT = TypeVar("_ReceiptT", bound=_AcceptedBootstrapReview)
 
 
+class _OpenWorkspaceSettings(Protocol):
+    def __call__(
+        self, workspace: Path, /, *, global_settings_path: Path | None = None,
+    ) -> SettingsManager: ...
+
+
 @dataclass(frozen=True, slots=True)
 class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManagerT]):
     """Share the native fence and builtin installation across Product entry points."""
@@ -202,6 +208,7 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
     source_catalogs: FencedProductSourceCatalogs
     read_installed_version: Callable[[], str]
     resolve_layout: _FreshWorkspaceLayoutResolver[_FreshLayoutT]
+    open_settings: _OpenWorkspaceSettings
 
     def open_installed_application(
         self,
@@ -225,14 +232,13 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
         root: Path,
         workspace: Path,
         *,
-        open_settings: Callable[[Path, Path], SettingsManager],
         namespace_id: str | None = None,
         runtime_version: str | None = None,
         windows_candidate: bool = False,
     ) -> tuple[SettingsManager, Callable[[], None]]:
         """Bind an isolated workspace for the original Product cutover."""
         layout = self.resolve_layout(workspace)
-        settings = open_settings(workspace, root / "global-settings.json")
+        settings = self.open_settings(workspace, global_settings_path=root / "global-settings.json")
 
         def bootstrap() -> None:
             self.first_cutover(

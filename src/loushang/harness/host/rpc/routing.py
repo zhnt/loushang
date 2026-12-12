@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Callable, Iterable
-from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Generic, Protocol, TypeVar
 
@@ -232,7 +231,7 @@ class RpcWorkspaceManagementScope(
 
 
 
-def bind_workspace_plugin_rpc_routes(
+def open_workspace_plugin_rpc_scope(
     *,
     product_id: str,
     actor_id: str,
@@ -245,8 +244,13 @@ def bind_workspace_plugin_rpc_routes(
     open_package_repair: Callable[[Path], _LocalPackageRepairClient[_LocalRepairResultCo]],
     open_preview: Callable[[_PinnedClientT], _PreviewQueryT],
     open_explanation: Callable[[_PinnedClientT], _ExplanationQueryT],
-) -> tuple[partial, Callable[[Path], WorkspacePluginDesiredRpcClient[_LocalDesiredOwnerT]],
-           Callable[[Path], PackageRepairRpcClientBinding[_LocalRepairResultCo]]]:
+) -> RpcWorkspaceManagementScope[
+    _PinnedClientT,
+    WorkspacePluginDesiredRpcClient[_LocalDesiredOwnerT],
+    PackageRepairRpcClientBinding[_LocalRepairResultCo],
+    _PreviewQueryT,
+    _ExplanationQueryT,
+]:
     """Use one Session workspace scope for Plugin queries and mutations."""
     from loushang.harness.host.rpc.commands.package_repair import (
         PackageRepairRpcClientBinding,
@@ -259,12 +263,11 @@ def bind_workspace_plugin_rpc_routes(
         open_desired, product_id=product_id, actor_id=actor_id, policy_revision=policy_revision,
     )
     repair = PackageRepairRpcClientBinding.bind_workspace_opener(open_package_repair, product_id=product_id)
-    scope = partial(
-        RpcWorkspaceManagementScope, witness_attribute=witness_attribute, witness_type=witness_type,
+    return RpcWorkspaceManagementScope(
+        witness_attribute=witness_attribute, witness_type=witness_type,
         unavailable=unavailable, open_management=open_management, open_desired=desired,
         open_package_repair=repair, open_preview=open_preview, open_explanation=open_explanation,
     )
-    return scope, desired, repair
 
 
 __all__ = ["LegacyRpcHandler", "RpcWorkspaceManagementScope", "RpcWorkspaceScope", "legacy_rpc_routes"]

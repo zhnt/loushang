@@ -113,6 +113,5 @@ ALIASES = {
     'loushang.coding.hosted.composition': 'loushang.apphost.integrations._coding_explicit_composition',
     'loushang.coding.plugin_manager.owner_generations': 'loushang.harness.session.plugin_lifecycle._coding_owner_generations',
     'loushang.coding._plugin_owner_generations': 'loushang.harness.session.plugin_lifecycle._coding_owner_generations',
-    'loushang.coding.adapters._goal_driver': 'loushang.harnesswork.integrations._calculator_verifier',
     'loushang.coding.package_product_worker_history_segments': 'loushang.harness.worker._segmented_history',
 }

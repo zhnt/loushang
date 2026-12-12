@@ -52,7 +52,6 @@ _PREVIEW_SETTINGS = PreviewSettingsReader(
     disabled_skills_domain=b"loushang.coding.preview.disabled-skills/v1\x00",
     maximum_bytes=1024 * 1024,
 )
-_capture_disabled_skills = _PREVIEW_SETTINGS.disabled_skills
 
 
 class CodingCurrentPreviewError(RuntimeError):

@@ -8,9 +8,17 @@ settles no external effects and supplies no restart or automatic replay grant.
 from __future__ import annotations
 
 from loushang.coding.composition.bootstrap import (
+    _PACKAGE_STARTUP,
+)
+from loushang.coding.composition.bootstrap import (
     create_resume_agent_session as _create_resume_agent_session,
 )
-from loushang.coding.composition.capability_plugins import CodingResumePluginParents
+from loushang.coding.composition.capability_plugins import (
+    CodingResumePluginParents,
+    prepare_coding_resume_plugin_effect_owners,
+    require_coding_resume_plugin_effect_settlement,
+)
+from loushang.coding.composition.capability_specs import CODING_CAPABILITY_PLUGIN_IDS
 from loushang.coding.composition.sets import (
     resolve_coding_composition_set,
 )
@@ -30,6 +38,7 @@ from loushang.harness.approval._plugin_resume_parents import (
 from loushang.harness.session._resume_continuation import (
     ResumeContinuationBinding,
     ResumeWriterAdmission,
+    bind_coding_first_resume_input,
 )
 from loushang.harness.session._resume_continuation import (
     ResumePreparedContinuation as CodingResumePreparedContinuation,
@@ -57,3 +66,13 @@ __all__ = ["CodingResumePreparedContinuation", "prepare_coding_resume_continuati
 
 _WRITER_ADMISSION = _CONTINUATION.writer_admission
 prepare_coding_resume_continuation = _CONTINUATION.prepare
+
+
+prepare_first_input = bind_coding_first_resume_input(
+    _PACKAGE_STARTUP.resume_capability_startup(
+        unsupported_composition="Coding Resume composition set is unsupported",
+    ),
+    bind_plugin_owners=prepare_coding_resume_plugin_effect_owners,
+    capability_plugin_ids=CODING_CAPABILITY_PLUGIN_IDS,
+    with_plugins=require_coding_resume_plugin_effect_settlement,
+)

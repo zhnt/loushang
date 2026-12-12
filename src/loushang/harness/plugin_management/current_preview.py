@@ -12,7 +12,7 @@ import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field, replace
-from functools import partial
+from functools import cache, partial
 from hashlib import sha256
 from pathlib import Path
 from typing import (
@@ -358,7 +358,15 @@ class _FencedProductPreviewQuery(Generic[_PreviewLayoutT]):
 
     def _disabled_skill_settings(self, error_code: str) -> tuple[tuple[str, ...], str]:
         with self._map_preview_error(error_code):
-            return self._preview_settings.disabled_skills(self.workspace)
+            return self._capture_disabled_skill_settings()
+
+    def capture_disabled_skills(self) -> tuple[tuple[str, ...], str]:
+        """Read bounded settings for local discovery, including before a fence exists."""
+        with WorkspaceOperationGuard(self.workspace_guard):
+            return self._capture_disabled_skill_settings()
+
+    def _capture_disabled_skill_settings(self) -> tuple[tuple[str, ...], str]:
+        return self._preview_settings.disabled_skills(self.workspace)
 
     def read_inert_kinds(
         self, revisions: Mapping[str, PluginPackageRevisionRefV1], *,
@@ -657,6 +665,8 @@ class _LocalDiscoveryReader(Protocol):
 
 
 class _LocalDiscoveryPreview(Protocol):
+    def capture_disabled_skills(self) -> tuple[tuple[str, ...], str]: ...
+
     def read_inert_kinds(
         self, revisions: Mapping[str, PluginPackageRevisionRefV1], *,
         artifact_kinds: frozenset[str],
@@ -1079,7 +1089,6 @@ def discover_local_plugins(
     limit: int,
     artifact_kinds: frozenset[str],
     validate_artifact: Callable[[str | Path], Mapping[str, object]],
-    capture_settings: Callable[[Path], tuple[tuple[str, ...], str]],
     create_catalog_loader: Callable[..., _LocalDiscoveryCatalogLoader],
     native_catalog_source_policy: object,
     prepare_catalog: Callable[..., tuple[object, _LocalDiscoveryCatalogProjection]],
@@ -1098,11 +1107,16 @@ def discover_local_plugins(
     client.assert_workspace_current()
     workspace = client.workspace
     discovery = LocalDiscoveryEvidence()
+
+    @cache
+    def preview_query() -> _LocalDiscoveryPreview:
+        return client.bind_preview()
+
     try:
         if client.local_discovery_is_fenced():
             discovery.read_installations(
                 client, product_id=product_id,
-                read_inert_kinds=lambda revisions: client.bind_preview().read_inert_kinds(
+                read_inert_kinds=lambda revisions: preview_query().read_inert_kinds(
                     revisions, artifact_kinds=artifact_kinds, validate_artifact=validate_artifact,
                 ) if revisions else ({}, {}, {}),
             )
@@ -1113,7 +1127,8 @@ def discover_local_plugins(
 
     receipt: ResourceCatalogInputReceipt | None = None
     try:
-        disabled_skills, settings_revision = capture_settings(workspace)
+        preview = preview_query()
+        disabled_skills, settings_revision = preview.capture_disabled_skills()
         loader = create_catalog_loader(workspace_root=workspace)
         receipt = loader.prepare_catalog_input_receipt(workspace)
         _, projection = prepare_catalog(
@@ -1122,7 +1137,7 @@ def discover_local_plugins(
         )
         discovery.project_native_catalog(projection.catalog)
         discovery.owner_evidence["disabledSkillSettingsRevision"] = settings_revision
-        _, after_settings_revision = capture_settings(workspace)
+        _, after_settings_revision = preview.capture_disabled_skills()
         if settings_revision != after_settings_revision:
             discovery.completeness["catalog"] = "partial"
             discovery.diagnostics.add("local_discovery_settings_stale")

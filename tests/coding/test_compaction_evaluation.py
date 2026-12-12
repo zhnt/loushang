@@ -3,11 +3,8 @@ from __future__ import annotations
 import pytest
 
 from loushang.ai.types import AssistantMessage, TextPart, ToolCall, Usage, UserMessage
-from loushang.coding.compaction.adapter import (
-    execute_coding_branch_summary,
-    execute_coding_compaction,
-)
 from loushang.coding.compaction.profiles import (
+    _CODING_SUMMARY_RUNTIME,
     CODING_BRANCH_SUMMARY_PROFILE,
     CODING_COMPACTION_SUMMARY_PROFILE,
 )
@@ -140,7 +137,7 @@ async def test_evaluate_summary_case_accepts_fixed_compaction_workload() -> None
         del args
         return _structured_compaction_summary()
 
-    result = await execute_coding_compaction(
+    result = await _CODING_SUMMARY_RUNTIME.compact(
         preparation=CompactionPreparation(
             first_kept_entry_id="keep-1",
             messages_to_summarize=[
@@ -224,7 +221,7 @@ async def test_evaluate_summary_case_accepts_fixed_branch_workload() -> None:
         del args
         return _structured_branch_summary()
 
-    result = await execute_coding_branch_summary(
+    result = await _CODING_SUMMARY_RUNTIME.summarize_branch(
         [
             UserMessage(
                 role="user",
