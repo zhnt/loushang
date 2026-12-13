@@ -50,6 +50,12 @@ Windows 原生 Worker 与真实重启路线。随后 Quality 总检查通过，5
 6 个跳过。四个 Coding 分片的逐项报告未列出 `test_default_application_import_keeps_worker_session_composition_dormant`，
 该节点保留本地独立验证。
 
+Package 修复的正式 CLI 中断恢复对照在同一生产源码上通过，用时 107.07 秒。
+`loushang-package-repair` 先由 Harness CLI 解析动作，再加载安装的 Package 绑定。
+CLI 在工作区准入前读取安装版本，SDK 默认则在工作区确认后读取。二者随后进入同一
+`FencedPackageRepairClient`，由它固定工作区并打开原应用执行修复、关闭资源。
+保留读取顺序，以维持安装元数据缺失和工作区无效同时发生时的错误优先级。
+
 ### Worker 查询与恢复的逐项证据
 
 Linux 已安装 Worker 操作入口 `package_worker_native.main` 先由 Harness CLI
