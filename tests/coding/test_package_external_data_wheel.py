@@ -6844,15 +6844,17 @@ def test_management_read_sdk_projection_pins_original_workspace_at_bind(
 def test_management_read_sdk_preview_refuses_workspace_replaced_after_epoch_open(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import loushang.coding.package.product_preview as preview_module
     from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
         InstalledProductWheelInventory,
+    )
+    from loushang.harness.resources.packages.product_epoch_guard import (
+        PackageProductPosixFencedRuntimeOwner,
     )
 
     workspace, _layout, _settings = _p2_workspace(tmp_path, monkeypatch)
     client = open_coding_plugin_management_read_client(workspace)
     original = tmp_path / "original-workspace"
-    epoch_open = preview_module.PackageProductPosixFencedRuntimeOwner.open
+    epoch_open = PackageProductPosixFencedRuntimeOwner.open
     swapped = False
 
     def replace_after_epoch_open(cls, **kwargs: object):
@@ -6869,7 +6871,7 @@ def test_management_read_sdk_preview_refuses_workspace_replaced_after_epoch_open
         pytest.fail("Product Source read crossed a replaced workspace")
 
     monkeypatch.setattr(
-        preview_module.PackageProductPosixFencedRuntimeOwner,
+        PackageProductPosixFencedRuntimeOwner,
         "open",
         classmethod(replace_after_epoch_open),
     )
