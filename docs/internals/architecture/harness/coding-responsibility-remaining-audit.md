@@ -82,7 +82,13 @@ CLI 解析后延迟加载一个 opener，原版在 CLI 与产品 SDK 之间传�
 四个变更模块通过 mypy，依赖图校验通过。六组 CLI 探针通过，帮助及两种无效参数
 在阻断 Product 模块导入时仍由原解析器完成。安装元数据缺失先于工作区类型拒绝。
 元数据可读时，普通文件作为工作区返回原目录类型错误，路径缺失返回原通用拒绝码。
-[当前 Quality](https://github.com/zhnt/loushang/actions/runs/49136379160) 已启动。
+[Package 修复 Quality](https://github.com/zhnt/loushang/actions/runs/49136379160) 总检查通过。
+
+`db41df12f` 沿用 Harness CLI 的 Arch 私有数据参数、平台和工作区准入。在完成这些检查后，
+才从原 Package 绑定装载现有 POSIX 与 Windows 客户端。帮助、未知插件及不存在的工作区
+经阻断 Product 模块导入的探针通过。已准入操作仍使用原备份、恢复与清理所有者。
+Coding 与兼容适配净变化为零，Harness 和系统生产 Python 各增 3 行。
+[私有数据 Quality](https://github.com/zhnt/loushang/actions/runs/49137091849) 正在运行。
 
 `db21140d8` 的生产 `.py` 再计量为 11,229 行，目录外账仍为 640 行。沿用
 仓库 `analyze_import_graph` 的 `module` 粒度和 `imports=all`，折叠至一级组件后
