@@ -39,6 +39,9 @@
 两版生产模块入口的帮助、缺失工作区及未初始化备份状态，退出码分别为 0、1、1，
 标准输出及错误输出逐字节一致。两份生产文件通过 mypy。Coding 与全系统生产
 Python 各净减 7 行，Harness 与兼容适配净增量为零。
+本地旧版对照 8 项通过，1 项在重新打开普通 Session 时因 Arch 审批查询被拒绝。
+候选 10 项通过，包括原失败参数及备份从原快照读取，Windows 原生用例按平台跳过。
+两轮测试的单次差异仍需按远端结果复核，未将其记作审批行为修复。
 [候选 Quality](https://github.com/zhnt/loushang/actions/runs/49126621933)使用现有远端检查。
 
 同一源码树共有 174 个 Coding Python 文件。排除导入和纯字符串表达式后，
@@ -57,7 +60,11 @@ Python 净减 16 行，兼容适配增量为零。旧版同一子进程用例在
 35 秒时限。候选通过该用例，测试与超时配置未改动。Linux 定向用例另行
 通过，覆盖服务注册后发送 systemd READY 通知、SIGTERM 结清和连接记录清除。
 变更的两份生产文件通过仓库常用的 mypy 导入模式，生成的依赖文档检查通过。
-[候选 Quality](https://github.com/zhnt/loushang/actions/runs/49125470328)已启动。
+[首轮候选 Quality](https://github.com/zhnt/loushang/actions/runs/49125470328)
+的 Coding 分片 0 发现一项测试仍向已退出的私有别名注入启动失败。
+`228cca2f5` 将注入点接到观察者实际调用的 AppHost 进程所有者，
+保留原故障和资源结清断言。更新后的观察者及 Mux 命令组合 34 项通过。
+[修复后 Quality](https://github.com/zhnt/loushang/actions/runs/49126998116)已启动。
 
 `decadb64e` 让原 `loushang-hosted` 入口从 AppHost 参数准入直接创建原
 `_InheritedStdioForeground`，并在同一个所有者执行 stdio 和结清。Coding
