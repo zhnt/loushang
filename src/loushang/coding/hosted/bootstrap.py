@@ -25,9 +25,6 @@ from loushang.apphost.integrations._continuity_preparation import (
 from loushang.apphost.integrations._foreground_application import (
     _InstalledForegroundPreparation,
 )
-from loushang.coding.composition.bootstrap import (
-    create_coding_workspace_services as create_hosted_services,
-)
 from loushang.coding.hosted.application import (
     _FOREGROUND_BINDING,
     _MANAGED_CATALOG,
@@ -50,6 +47,13 @@ from loushang.coding.hosted.session import CodingRealHostedSessionFactoryV1
 
 if TYPE_CHECKING:
     from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
+    from loushang.harness.session.bootstrap_services import BootstrapServices
+
+
+def create_hosted_services(project_root: Path | None) -> BootstrapServices:
+    from loushang.coding.composition.bootstrap import create_coding_workspace_services
+
+    return create_coding_workspace_services(project_root)
 
 
 _INSTALLED_FOREGROUND: _InstalledForegroundPreparation[

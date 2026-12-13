@@ -30,14 +30,10 @@ from loushang.apphost.integrations._session_projection import (
 )
 from loushang.apphost.integrations.session_control import CodingExecutionWorkV1
 from loushang.apphost.integrations.user_choice import ASK_USER, HostedUserChoice
-from loushang.coding.composition.bootstrap import (
-    construct_coding_agent_session as create_agent_session,
-)
 from loushang.coding.hosted_workspace import CodingHostedWorkspace
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
-from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,
@@ -51,6 +47,13 @@ if TYPE_CHECKING:
     from loushang.coding.adapters.goal import GoalConstructionError
     from loushang.coding.adapters.interactive_goal import InteractiveGoal
     from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
+    from loushang.coding.session.agent_session import AgentSession
+
+
+def create_agent_session(**opened) -> AgentSession:
+    from loushang.coding.composition.bootstrap import construct_coding_agent_session
+
+    return construct_coding_agent_session(**opened)
 
 
 def _load_goal_type() -> type[InteractiveGoal]:
@@ -67,7 +70,7 @@ def _load_goal_construction_error() -> type[GoalConstructionError]:
 
 class CodingRealHostedSessionV1(
     _HostedLivePresentation[
-        AgentSession, CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1
+        "AgentSession", CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1
     ]
 ):
     _approval_action = "Tool approval"
@@ -81,7 +84,7 @@ class CodingRealHostedSessionV1(
     _prompt_execution_type = CodingExecutionWorkV1
 
     _goal_attachment = partial(
-        _HostedGoalAttachment["InteractiveGoal", AgentSession],
+        _HostedGoalAttachment["InteractiveGoal", "AgentSession"],
         goal_type=_load_goal_type,
         construction_error=_load_goal_construction_error,
         command_task_name="coding-hosted-goal-command",
@@ -98,7 +101,7 @@ class CodingRealHostedSessionFactoryV1(
     HostedCandidateConstruction[
         CodingHostedScopeV1, CodingHostedWorkspace, SessionManager, _Record,
         CodingHostedHistoryBindingV1, CodingHostedResumeSourceV1[SessionManager],
-        "CodingDeferredHostedSessionV1", AgentSession, CodingRealHostedSessionV1,
+        "CodingDeferredHostedSessionV1", "AgentSession", CodingRealHostedSessionV1,
     ],
 ):
     """Trusted outer configuration; no remote module, model or factory names."""
