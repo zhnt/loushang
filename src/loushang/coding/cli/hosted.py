@@ -21,7 +21,6 @@ if TYPE_CHECKING:
 _LAUNCH_OWNER = "loushang.apphost.integrations._coding_stdio_launch"
 _LAUNCH_EXPORTS: dict[str, str | tuple[str, str]] = {
     "CodingHostedLaunchV1": _LAUNCH_OWNER,
-    "_parse_options": (_LAUNCH_OWNER, "parse_coding_stdio_options"),
     "parse_launch": (_LAUNCH_OWNER, "parse_coding_stdio_launch"),
 }
 
@@ -47,8 +46,12 @@ _build_stdio_command = partial(_InheritedStdioForeground, _load_startup)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    from loushang.apphost.integrations._coding_stdio_launch import (
+        parse_coding_stdio_options,
+    )
+
     return run_foreground_stdio_entry(
-        argv, parse=partial(__getattr__("_parse_options"), allow_discovery=True),
+        argv, parse=partial(parse_coding_stdio_options, allow_discovery=True),
         build_command=_build_stdio_command,
         run_command=execute_foreground_stdio_command,
     )
