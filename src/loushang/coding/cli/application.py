@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable, Mapping
-from dataclasses import replace as replace
 from functools import partial
 from pathlib import Path
 from typing import Any, TextIO
@@ -47,11 +46,9 @@ from loushang.coding.composition.continuity import (
     bind_coding_configured_continuity,
 )
 from loushang.coding.composition.invocation_profile import (
-    CodingAgentInvocationProductProfile as CodingAgentInvocationProductProfile,
-)
-from loushang.coding.composition.invocation_profile import (
     resolve_coding_agent_invocation_product_profile,
 )
+from loushang.coding.composition.sets import DEFAULT_CODING_COMPOSITION_SET
 from loushang.coding.diagnostics.profile import (
     coding_diagnostic_source,
     coding_runtime_identity,
@@ -182,7 +179,7 @@ default_runtime_builder = partial(
     create_services=_create_agent_session_services,
     build_runtime=lambda **options: create_agent_session_runtime_with_product_policy(**options),
     select_composition=select_cli_composition_plan,
-    worker_composition="coding-standard",
+    worker_composition=DEFAULT_CODING_COMPOSITION_SET,
     worker_tool_name=CODING_WORKER_QUERY_TOOL_NAME,
     worker_invalid_selection=(
         "Worker query requires a persisted Linux or Windows x86-64 Coding "
