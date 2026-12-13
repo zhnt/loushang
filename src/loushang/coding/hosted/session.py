@@ -51,9 +51,9 @@ if TYPE_CHECKING:
 
 
 def create_agent_session(**opened) -> AgentSession:
-    from loushang.coding.composition.bootstrap import construct_coding_agent_session
+    from loushang.coding.composition.bootstrap import _create_agent_session
 
-    return construct_coding_agent_session(**opened)
+    return _create_agent_session(**opened)
 
 
 def _load_goal_type() -> type[InteractiveGoal]:
