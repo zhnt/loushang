@@ -32,6 +32,16 @@
 | Hosted stdio 命令候选 `decadb64e` | 11,272 | 640 | 11,912 | 47,555 | 1,912 |
 | Local Mux 命令候选 `b27b8cee3` | 11,247 | 640 | 11,887 | 47,580 | 1,887 |
 | Package cutover 候选 `ab53475f4` | 11,240 | 640 | 11,880 | 47,587 | 1,880 |
+| Managed Base 启动候选 `db58c9042` | 11,238 | 640 | 11,878 | 47,589 | 1,878 |
+
+`db58c9042` 让普通、Hosted 和 Resume 共用的 Catalog 启动直接取得已绑定的
+Harness managed Plugin 启动所有者。Base 准备与 Capability 编译随同原租约和
+临时工作区在同一入口装配，Coding 提供 Base 构造、准入和错误绑定。
+迁移前 5 项通过，迁移后 13 项通过，覆盖围栏路线拒绝旧 Base、
+LSP 准备失败关闭 Base、临时租约释放、Hosted 构造失败后重试关闭及 Resume。
+两份生产文件通过 mypy。Coding 净减 2 行，Harness 净增 2 行，
+全系统生产 Python 与兼容适配净变化均为零。
+[本轮 Quality](https://github.com/zhnt/loushang/actions/runs/49127610408)使用现有路径。
 
 `ab53475f4` 让已安装的 cutover 命令从 Harness CLI 直接绑定原 Package 审查、
 采纳和重放所有者。Coding 保留已安装 Product bootstrap，移除私有操作工厂及
@@ -42,7 +52,11 @@ Python 各净减 7 行，Harness 与兼容适配净增量为零。
 本地旧版对照 8 项通过，1 项在重新打开普通 Session 时因 Arch 审批查询被拒绝。
 候选 10 项通过，包括原失败参数及备份从原快照读取，Windows 原生用例按平台跳过。
 两轮测试的单次差异仍需按远端结果复核，未将其记作审批行为修复。
-[候选 Quality](https://github.com/zhnt/loushang/actions/runs/49126621933)使用现有远端检查。
+[候选 Quality](https://github.com/zhnt/loushang/actions/runs/49126621933)的
+Windows 定向 17、18 与 macOS 定向 0 已通过。Windows 定向 17 的报告记录 50 项
+通过、10 项跳过，包含原生 CLI 拒绝未准入的旧状态、Windows 候选成功初始化
+与两项 GC CLI 路线。原生 Worker 端到端崩溃和更新后 GC 仍跳过。
+该轮 Coding 分片 0 的唯一失败为下文已修复的 Mux 测试注入点。
 
 同一源码树共有 174 个 Coding Python 文件。排除导入和纯字符串表达式后，
 函数体占 1,194 个去重物理行，全部删除的算术假设仍余 10,686 行归属。
