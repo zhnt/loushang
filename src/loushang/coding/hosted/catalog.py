@@ -79,7 +79,7 @@ class CodingHostedSessionCatalogV1(
     _history_candidate_binding_type = CodingHostedHistoryCandidateBindingV1
     _writable_candidate_binding_type = CodingHostedCandidateBindingV1
     _product_header_metadata = staticmethod(
-        lambda: composition_header_metadata(resolve_coding_composition_set("coding-standard"))
+        lambda: composition_header_metadata(resolve_coding_composition_set())
     )
 
     _candidate_name_excluded = staticmethod(is_goal_journal_filename)

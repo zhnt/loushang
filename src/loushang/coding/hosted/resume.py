@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from functools import partial
-
 from loushang.apphost.integrations._session_projection import (
     CodingHostedEventProjectionV1,
     CodingHostedSnapshotProjectionV1,
@@ -49,7 +47,7 @@ class CodingDeferredHostedSessionV1(
     _invalid_activation = CodingHostedCatalogError
     _planning_slot = staticmethod(ResumePlanningSlot)
     _planning_configuration = staticmethod(ResumePlanningConfiguration)
-    _read_composition = staticmethod(partial(resolve_coding_composition_set, "coding-standard"))
+    _read_composition = staticmethod(resolve_coding_composition_set)
     _planning_subject_namespace = "coding.hosted.resume-plan/v1"
     _recovery_error = CodingResumeRecoveryRequired
 
