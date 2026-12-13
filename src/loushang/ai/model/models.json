@@ -902,6 +902,49 @@
             "prefix": "Bearer "
           },
           "models": {
+            "gpt-6.3-astra": {
+              "displayName": "GPT-6.3 Astra",
+              "family": "gpt-6.3",
+              "knowledge": "2026-05-18",
+              "defaults": {
+                "maxOutputTokens": 32000,
+                "reasoningEffort": "medium"
+              },
+              "capabilities": {
+                "contextWindow": 1050000,
+                "maxTokens": 128000,
+                "input": [
+                  "text",
+                  "image"
+                ],
+                "output": [
+                  "text"
+                ],
+                "reasoning": true,
+                "reasoningEfforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ],
+                "stream": true,
+                "toolUse": true,
+                "structuredOutput": true,
+                "attachment": false,
+                "temperature": false,
+                "providerCompaction": "openai-responses",
+                "reasoningRequired": true
+              },
+              "lastUpdated": "2026-12-11",
+              "pricing": {
+                "currency": "USD",
+                "input": 8,
+                "output": 40,
+                "cacheRead": 0.4,
+                "cacheWrite": 10
+              }
+            },
             "gpt-6.2-astra": {
               "displayName": "GPT-6.2 Astra",
               "family": "gpt-6.2",
@@ -1088,6 +1131,41 @@
             "OpenAI-Beta": "responses=experimental"
           },
           "models": {
+            "gpt-6.3-astra": {
+              "displayName": "GPT-6.3 Astra oauth",
+              "family": "gpt-6.3",
+              "knowledge": "2026-05-18",
+              "defaults": {
+                "maxOutputTokens": 32000,
+                "reasoningEffort": "low"
+              },
+              "capabilities": {
+                "contextWindow": 272000,
+                "maxTokens": 128000,
+                "input": [
+                  "text",
+                  "image"
+                ],
+                "output": [
+                  "text"
+                ],
+                "reasoning": true,
+                "reasoningEfforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ],
+                "stream": true,
+                "toolUse": true,
+                "structuredOutput": true,
+                "attachment": false,
+                "temperature": false,
+                "reasoningRequired": true
+              },
+              "lastUpdated": "2026-12-11"
+            },
             "gpt-6.2-astra": {
               "displayName": "GPT-6.2 Astra oauth",
               "family": "gpt-6.2",
