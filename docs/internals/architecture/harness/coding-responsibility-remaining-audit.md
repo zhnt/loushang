@@ -35,6 +35,16 @@
 | Managed Base 启动候选 `db58c9042` | 11,238 | 640 | 11,878 | 47,589 | 1,878 |
 | Managed 子进程候选 `bd2dc97fc` | 11,233 | 640 | 11,873 | 47,594 | 1,873 |
 
+`649d7658c` 让外部监督器的前台 Mux 和内部受管子进程共用原 Product
+命令的延迟加载。在生产模块冷导入中验证两端接到同一对象，且未加载命令实现。
+前台绑定仍交给 AppHost 已有的 Mux 发布、启动与关闭所有者，原模块入口保留。
+前台及受管组合 57 项通过，前台真实重启用例在两版均等待端点至原时限，
+随后进程收到 SIGTERM 并以 −15 退出。相关四份生产文件通过 mypy。
+Coding 归属与兼容适配成本持平，AppHost 及系统生产 Python 各增 1 行。
+[组合 Quality](https://github.com/zhnt/loushang/actions/runs/49128577066)已排队。
+先前修复的 Mux 观察者故障注入已在
+[远端 Coding 分片](https://github.com/zhnt/loushang/actions/runs/49126998116)逐项执行并通过。
+
 `bd2dc97fc` 让原受管子进程入口在 AppHost 托管继承端点后，直接绑定已有
 Coding 本地 launch 和 managed 应用准备。Coding 保留安装 Profile、应用命令类
 和旧 macOS 目录策略。AppHost 继续持有注册、输出捕获、连续性迁移及退出清理。
