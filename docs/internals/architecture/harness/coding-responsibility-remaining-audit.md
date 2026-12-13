@@ -166,6 +166,22 @@ Coding 的剩余装配给出目录诊断、数据 Wheel 校验、Catalog 策略�
 未安装的原生资源。旧路线依然提供可观察的生产行为。未发现第二套通用派发
 可直接删除。未改动生产代码或归属计量。
 
+### 修正候选的平台逐项验收
+
+以 Quality 实际运行的 `a5c2806f8` 为准，本地交付分支的生产、测试、脚本、
+工作流树与它一致。[Linux 定向 13](https://github.com/zhnt/loushang/actions/runs/49146951320/artifacts/16689149014)
+有 26 项通过，1 项 Windows 路径用例跳过。真实 Worker CLI 跨进程恢复并查询
+通过，用时 90.678 秒。空 pre-marker stage 的跨进程修复也通过（14.311 秒）。
+[Windows 定向 17](https://github.com/zhnt/loushang/actions/runs/49146951320/artifacts/16690097910)
+有 50 项通过，包含原生备份到期恢复（12.828 秒）与普通候选跨进程重开。
+直接和 Hosted 的公开 Worker、停用、崩溃重开和更新后 GC 等 10 项仍因缺少
+backend review 跳过。真实注册后重启也未在此路由运行，P1 保持开放。
+
+Linux、macOS 和 Windows 的三份 Resume 报告各通过两项，覆盖工具结果持久化、
+恢复、关闭及终端取消后的继续执行。[macOS 报告](https://github.com/zhnt/loushang/actions/runs/49146951320/artifacts/16689699882)
+另有两项平台专测通过，覆盖恢复时使用当前资源且不改写历史，以及 CLI 恢复沿用
+Session 生命周期。这些是本轮 P2、P4 的平台证据。
+
 ### Worker 查询与恢复的逐项证据
 
 Linux 已安装 Worker 操作入口 `package_worker_native.main` 先由 Harness CLI
