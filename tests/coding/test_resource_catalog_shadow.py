@@ -29,6 +29,7 @@ from loushang.coding.prompt import (
 )
 from loushang.coding.resources.catalog import (
     _PACKAGE_COMPILER,
+    CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY,
     CodingResourceCatalogAdmissionError,
     build_coding_initial_resource_catalog_adapter,
 )
@@ -2423,6 +2424,19 @@ def test_coding_minimal_starts_a_real_kernel_only_catalog_session(
             services.resource_loader.close()
 
     asyncio.run(scenario())
+
+
+def test_session_boundary_rejects_forged_resource_catalog_policy(tmp_path: Path) -> None:
+    manager = asyncio.run(
+        SessionManager.new(session_dir=tmp_path / "sessions", cwd=str(tmp_path), persist=False)
+    )
+    forged = replace(
+        CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY,
+        include_native_resources=True,
+    )
+
+    with pytest.raises(ValueError, match="Coding Resource Catalog source policy must be canonical"):
+        _create_agent_session(session_manager=manager, resource_catalog_source_policy=forged)
 
 
 def test_session_boundary_rejects_forged_composition_set_plan(
