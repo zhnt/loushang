@@ -3221,25 +3221,23 @@ class SessionStartupCustody(
             f"{self.product_label} Product base cannot mix Catalog routes"
         )
         disabled_base = capture_catalog_base_selection(runtime, base_plugin_id, self.admission_failure)
+        preparation = self.fenced
         inputs = FencedSelectedResourceInputs(
-            runtime.capture_selected_plugin_manifest_for,
+            runtime.capture_selected_plugin_manifest_for, preparation.resources,
             read_session_id=lambda: self.session_id, read_time=self.clock,
             read_host=lambda: self.workspace_startup.host,
         )
         composition = self.workspace_startup.composition
-        preparation = self.fenced
-        compilers = preparation.resources
         base = external = receipt = evaluated_at = None
         if disabled_base is not None:
             external_ids = runtime.selected_external_data_plugin_ids()
             if external_ids:
                 external = inputs.compile_standalone(
                     external_ids, composition=composition,
-                    compile_data=compilers.compile_standalone_data,
                 )
         else:
             base, evaluated_at = inputs.compile_base(
-                base_plugin_id, composition, compiler=compilers.compile_base,
+                base_plugin_id, composition,
                 **self.workspace_startup.base_contributions,
             )
             receipt = self.require_catalog_input(loader, cwd)
@@ -3284,7 +3282,7 @@ class SessionStartupCustody(
             external_ids = runtime.selected_external_data_plugin_ids()
             if external_ids:
                 base = inputs.extend_base(
-                    base, external_ids, evaluated_at=evaluated_at, compile_data=compilers.extend_base_data,
+                    base, external_ids, evaluated_at=evaluated_at,
                 )
 
         if receipt is None:
