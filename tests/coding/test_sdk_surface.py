@@ -84,16 +84,17 @@ elif {first!r} == 'concurrent-bootstrap':
         value = getattr(coding, name)
         owner = sys.modules['loushang.coding.bootstrap']
         managed = sys.modules['loushang.harness.session.bootstrap_construction']
-        return (name, value, owner, managed._SESSION_MANAGER_PLUGIN_OWNER_LOCK,
-                owner._CODING_PLUGIN_HOST_BOOT_ID)
+        return (name, value, owner, managed, managed._SESSION_MANAGER_PLUGIN_OWNER_LOCK,
+                managed._SESSION_PLUGIN_HOST_BOOT_ID)
     with ThreadPoolExecutor(max_workers=len(names)) as pool:
         resolved = list(pool.map(resolve, names))
     owner = sys.modules['loushang.coding.bootstrap']
     managed = sys.modules['loushang.harness.session.bootstrap_construction']
-    for name, value, module, lock, boot_id in resolved:
+    for name, value, module, managed_module, lock, boot_id in resolved:
+        assert managed_module is managed
         assert module is owner and value is getattr(owner, name)
         assert lock is managed._SESSION_MANAGER_PLUGIN_OWNER_LOCK
-        assert boot_id is owner._CODING_PLUGIN_HOST_BOOT_ID
+        assert boot_id is managed._SESSION_PLUGIN_HOST_BOOT_ID
 else:
     importlib.import_module({first!r})
 import loushang.coding as coding

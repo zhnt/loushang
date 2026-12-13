@@ -2859,12 +2859,12 @@ def test_runtime_commits_base_owners_before_return_and_does_not_revalidate_after
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import loushang.coding.composition.bootstrap as coding_bootstrap
     from loushang.coding.composition.bootstrap import (
         create_agent_session_runtime,
         create_services,
     )
     from loushang.coding.control import ControlConfig, SettingsManager
+    from loushang.harness.session import bootstrap_construction
 
     async def scenario() -> None:
         project = tmp_path / "project"
@@ -2886,9 +2886,9 @@ def test_runtime_commits_base_owners_before_return_and_does_not_revalidate_after
         assert len(generations) == 2
         assert "session" in {item.name for item in session.list_commands()}
 
-        after_admission_ttl = coding_bootstrap.time.time_ns() + 301_000_000_000
+        after_admission_ttl = bootstrap_construction.time.time_ns() + 301_000_000_000
         monkeypatch.setattr(
-            coding_bootstrap.time,
+            bootstrap_construction.time,
             "time_ns",
             lambda: after_admission_ttl,
         )
