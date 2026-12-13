@@ -339,6 +339,15 @@ Coding 增 8 行、Harness 减 22 行、全系统减 14 行。
 当前没有实证表明删除某个共享实现即可补齐 1,970 行差额。继续按生产调用链逐段
 验证可交付的合并，并将可能影响既有公开入口或原生平台的退役范围单列。
 
+`6a6d6d3eb` 的 Linux 定向复核共通过 7 项。既有用例使用 Darwin 选择条件验证
+旧工作区、保留设置及损坏围栏的拒绝，并执行 Linux 新工作区的原生 B 初始化、
+中断后的重试及 Hosted 读取旧设置。实际入口从 `select_session_workspace` 进入
+Harness Package 的 `prepare_session_workspace`；未设围栏时，非 Linux POSIX 的
+平台条件先于旧数据探测命中。随后仍可进入 Harness Session 的
+`prepare_legacy_catalog`，由原所有者持有 Base、Plugin、兼容对账及清理。
+因此即使退役旧工作区格式，现有 macOS 启动仍需要这条执行路径或完整替代。
+这批没有改变平台准入或格式，也没有取得原生 macOS B 路线证据，计零迁移行。
+
 以候选 `7749943aa` 为快照。Git 中 Coding 的 174 个生产 Python 文件共
 11,475 物理行。目录外历史账经下文核销后为 651 行，候选在 Plugin 作者配方
 净增 2 行，合计 653 行。归属为 12,128 行，距目标差 2,128 行。
