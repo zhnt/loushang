@@ -5157,9 +5157,14 @@ def test_create_agent_session_passes_compaction_settings_to_session(
         lambda _runtime, *args, **options: _fake_compact(*args, **options),
     )
 
-    result = asyncio.run(session.compact())
+    async def scenario() -> None:
+        try:
+            result = await session.compact()
+            assert result.first_kept_entry_id == assistant_id
+        finally:
+            await session.dispose()
 
-    assert result.first_kept_entry_id == assistant_id
+    asyncio.run(scenario())
 
 
 def test_create_agent_session_passes_control_thinking_settings(tmp_path) -> None:
