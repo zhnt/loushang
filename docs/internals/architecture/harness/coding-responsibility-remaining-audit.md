@@ -96,6 +96,9 @@ Coding 与兼容适配净变化为零，Harness 和系统生产 Python 各增 3 
 本地两份私有数据 CLI 套件合计 17 项通过。POSIX 真实围栏覆盖预览、确认、删除、
 重放和只读拒绝，另有 Windows 路由对照覆盖只读 Product、恢复计划与确认。
 Windows 的本地对照通过路由注入执行，原生备份到期另由远端作业验证。
+[Windows 定向 17 复验](https://github.com/zhnt/loushang/actions/runs/49137876890/artifacts/16685614208)
+通过 50 项，跳过 10 项。原失败的真实备份到期节点用时 12.591 秒通过，同一份报告
+还通过原生 ACL、确认缺失目标、重命名后删除恢复和跨进程重开同一安装。
 
 `db21140d8` 的生产 `.py` 再计量为 11,229 行，目录外账仍为 640 行。沿用
 仓库 `analyze_import_graph` 的 `module` 粒度和 `imports=all`，折叠至一级组件后
