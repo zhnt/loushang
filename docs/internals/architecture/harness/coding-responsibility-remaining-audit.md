@@ -150,6 +150,22 @@ Coding 的剩余装配给出目录诊断、数据 Wheel 校验、Catalog 策略�
 未安装的原生资源。旧路线依然提供可观察的生产行为。未发现第二套通用派发
 可直接删除。未改动生产代码或归属计量。
 
+### LSP 会话语义视图
+
+独立后续分支的 `37ee62256` 让普通和按需 LSP 会话共同使用 Harness LSP
+Provider 的语义视图校验。共享 Provider 使用同一个语义 facet 标识发布该视图。
+Coding 提供确切的 Capability requirement、原错误文案和原类型入口。共享校验仍
+从同一个 generation lease 取值，关闭与失败重试沿用原 Session 和 Provider。
+
+迁移前 34 项本地回归通过。两版的定向探针均取得同一个借用对象，并以相同错误
+拒绝错误 requirement 和缺少 status/stop 的视图。构造签名、dataclass 字段、
+类型 pickle 解析一致。Ruff、两文件 mypy 和 Capability Catalog 校验均通过。
+迁移后同组运行时回归仍待最终结果。
+
+相对交付候选，Coding 减少 10 行，Harness 增加 18 行，全系统净增 8 行。
+兼容入口复用原类声明，适配成本包含在 Coding 的净变化内。目录内 11,219 行，
+目录外 640 行，共 11,859 行。当前远端主线和交付候选的计量仍按各自快照。
+
 ### Worker 查询与恢复的逐项证据
 
 Linux 已安装 Worker 操作入口 `package_worker_native.main` 先由 Harness CLI
