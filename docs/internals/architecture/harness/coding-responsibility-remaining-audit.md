@@ -14,6 +14,7 @@
 | 后续候选 `cfae82ca0` | 11,330 | 640 | 11,970 | 47,497 | 1,970 |
 | Worker 入口候选 `191df0bcb` | 11,344 | 640 | 11,984 | 47,483 | 1,984 |
 | Resume 直连候选 `4abd40ff6` | 11,331 | 640 | 11,971 | 47,496 | 1,971 |
+| Hosted 直连候选 `4532f9917` | 11,330 | 640 | 11,970 | 47,497 | 1,970 |
 
 候选比主线少 112 行目录内代码和 20 行目录外归属。同期 Harness 减 1 行，
 AppHost 增 3 行，Plugin 增 2 行，生产 Python 合计减 108 行，类型存根另增 4 行。
@@ -42,6 +43,11 @@ Coding 分片中，Windows Worker 测试仍在原 CLI 模块替换已移除的 b
 属性。`36b350a71` 将既有故障注入移至 Package 配置所有者。本地复验通过
 8 项、跳过 1 项，源码归属无变化，原生 Windows 验收另列。
 [修复后的 Quality](https://github.com/zhnt/loushang/actions/runs/49108859052) 已启动。
+
+`4532f9917` 令 AppHost `HostedCandidateConstruction` 的 Coding 构造绑定直接
+调用与 Resume 共用的 Session 构造器，删除一条 Coding 转导出。真实 Hosted
+会话流式投递、历史移交和构造失败清理重试共 11 项通过。Coding 与全仓生产
+Python 各净减 1 行，共享组件和兼容适配成本无变化。
 
 早期主线 `508bee95c` 的 Coding 目录为 11,540 行 Python。目录外历史交付账为
 772 行。扣除已经复核的 39 行共享 Channel 和 Work 结构以及 26 行
