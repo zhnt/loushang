@@ -219,6 +219,13 @@ the request before calling:
 get_model("openai", "coding-responses", "gpt-6.2-sol")
 ```
 
+For GPT-6.3 Astra, use the endpoint that matches your credentials.
+
+```python
+get_model("openai", "openai-responses", "gpt-6.3-astra")  # OPENAI_API_KEY
+get_model("openai", "coding-responses", "gpt-6.3-astra")  # Existing Codex credentials
+```
+
 See
 [openai_codex_live_example.py](../../../examples/auth/openai_codex_live_example.py).
 
