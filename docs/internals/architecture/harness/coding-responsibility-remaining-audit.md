@@ -134,6 +134,22 @@ SHA-256。解包比较时，两份历史夹具和当前 Arch/LSP Wheel 的成员
 声明源码均与已合并的 `a00725e91` 一致。两份夹具分别记录了更早的不同声明
 内容，保留为旧来源打开和回放的输入。历史字节断言继续单列为既有失败。
 
+#### 未设围栏的 Session 与旧格式退役边界
+
+当前 `FreshProductBootstrap.select_session_workspace` 会调用
+`prepare_session_workspace`。未设置围栏时，现行平台策略禁止原生 B 或者
+检测到旧配置与状态，均会返回 `LegacyProductWorkspace`。在 macOS，
+`native_product_session_blocked` 对当前 POSIX 路径恒为真。因此即使是新工作区，
+也可能沿 `SessionStartupCustody.prepare_legacy_catalog` 完成普通启动。
+
+`coding.composition.bootstrap` 向该路径提供原始 Base、Catalog 和 Capability
+策略。`base_plugin.py` 的 251 行中，旧 Base 名义类型、准备错误和委托入口
+仍有实际消费者。相同模块的 `_BASE_PLUGIN`、注册策略及 Store 计划绑定还服务
+于已设围栏的 Base、外部资源与正常 Session。整包移动会保留这些产品成本。
+未来要退出旧执行链，须先让仍受支持的未设围栏会话有等价入口，并分别验收旧
+配置是否仍按已约定范围接纳、现存会话恢复、拒绝和关闭重试。单独退休旧格式
+无法消除 macOS 的普通启动依赖。
+
 同一生产快照按 Git 文件与 AST 行段重新计量。Coding 目录内 11,398 行中，
 导入语句占 3,193 行，去除导入及纯字符串表达式后的函数体语句占 1,224 行，
 另有 754 行函数签名。最大的四个组件为 composition、hosted、adapters 和 CLI，
