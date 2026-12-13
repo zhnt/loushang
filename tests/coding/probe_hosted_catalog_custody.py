@@ -556,7 +556,10 @@ def instrumentation(recorder, stack):
         )
     )
 
-    for module in (hosted, managed):
+    identity_module = importlib.import_module(
+        "loushang.apphost.integrations._coding_hosted_identity"
+    )
+    for module in (identity_module, managed):
         original_scope = module._scope_fingerprint
 
         def scope_identity(scope, root, cwd, original=original_scope):
