@@ -121,7 +121,8 @@ composition 决定，避免为装配声明再加一层通用接口。
 | 原主线快照目录外保守计量 | **673** | `508bee95c` 的交付口径 |
 | Plugin 作者账复核 | **−2** | 补记 `1253b55ae` 在三个产品行段的实际净减，见下节 |
 | Worker Provider 归属复核 | **−2** | `853927a94` 的共享 Session 构造净额，见 Worker 收据一节 |
-| 本轮目录外保守计量 | **669** | 其余混合来源保留原借记，待核对剩余产品成本 |
+| Package CLI 路由复核 | **−1** | `94deb0079` 引入的 `open_management` 产品绑定已在 `f8d9ea1d8` 删除 |
+| 本轮目录外保守计量 | **668** | 其余混合来源保留原借记，待核对剩余产品成本 |
 
 ### Plugin 作者入口的期初余额
 
@@ -358,6 +359,15 @@ CLI、RPC 和 TUI 经同一入口调用。另有 7 行删除来自该文件的�
 [Package 绑定](../../../../src/loushang/harness/package_product/_coding_product_state.py)
 继续按产品归属计量。于是该历史项的保守归属为 35 − 7 = 28 行，
 本组合计为 152 行。其他混合历史项沿用原借记，生产源码无变化。
+
+在 `3558b9d6b` 复查安装、更新与卸载的同一生产路径。`94deb0079`
+在 `_coding_plugin_management.py` 新增的 16 行中有一行将
+`CodingFencedProductManagementApplication` 单独传给 `FencedPackageCliRoutes`。
+`f8d9ea1d8` 删除了这行。现行安装与更新共用 `run_fenced_package_wheel_action`，
+卸载通过 `run_fenced_package_removals`，均从原 `WorkspacePluginManagementCli`
+的 `bind_fenced_owner` 取得同一个应用持有者。此处补扣已删除的 1 行产品绑定，
+保留产品命令名、移除预算和操作命名空间；同一改动在通用路由内部删除的参数
+和协议不计入本次归属修正。该组归属余 151 行，目录外账由 669 降至 668。
 
 ## 当前候选的总量与后续选择
 
