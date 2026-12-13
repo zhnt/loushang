@@ -533,12 +533,14 @@ class _OpenWindowsPrivateData(Protocol):
 def run_coding_arch_private_data_operator(
     argv: Sequence[str] | None,
     *,
-    open_posix: Callable[[Path], _PosixPrivateDataAccess],
-    open_windows: _OpenWindowsPrivateData,
-    product_bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
+    load_clients: Callable[[], tuple[
+        Callable[[Path], _PosixPrivateDataAccess],
+        _OpenWindowsPrivateData,
+        FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
+    ]],
 ) -> int:
     """Run both native operator routes through the installed Package clients."""
-    product_label = product_bootstrap.label
+    product_label = "Coding"
     label = f"{product_label} private-data"
     records = _CODING_ARCH_PRIVATE_DATA_RECORDS
     parser = ArgumentParser(prog="loushang-plugin-private-data")
@@ -556,6 +558,7 @@ def run_coding_arch_private_data_operator(
         return 1
 
     def execute(workspace: Path) -> dict[str, object]:
+        open_posix, open_windows, product_bootstrap = load_clients()
         if selected == "windows":
             windows = open_windows(
                 workspace, layout=product_bootstrap.resolve_layout(workspace),
