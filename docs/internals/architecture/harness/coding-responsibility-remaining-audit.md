@@ -117,6 +117,20 @@ P3 的 Hosted Repository Goal 用例发现私有 `_view` 转口删除后仍有�
 单次耗时受并行负载影响。证据证明候选能完成该路径，以及失败时主要时间花在
 激活阶段；稳定性和完整 P3 验收仍待复核。五个改动模块的定向 mypy 通过。
 
+#### Package 命令与存量 Wheel 对照
+
+当前 CLI 的安装、更新和卸载从 `run_agent_cli_entry` 预检进入
+`FencedPackageCliRoutes.run_selected`，由 Harness 持有围栏、来源捕获、打开、
+关闭和结果输出。`coding.package.product_runtime` 提供原 Session 类型、已安装
+来源目录、Settings 路径和协议版本，Worker 提供查询准入及回执记录绑定。
+已检查的安装与删除路径没有第二个 Coding 执行体可退出。
+
+候选 `d69b338d2` 的两个既有 Package 探针文件共 54 项通过，覆盖公开对象、
+原记录和存量来源重开，另有 4 项 Arch/LSP 旧 Wheel 字节断言失败。主线
+`3558b9d6b` 复现其中两项选定版本的旧快照断言。另在各自进程调用原公开构建
+入口，主线和候选重新生成的 Base、Arch、LSP 三种 Wheel 分别具有相同的长度
+和 SHA-256。旧快照保留，旧字节断言失败与存量来源重开的通过结果分别登记。
+
 同一生产快照按 Git 文件与 AST 行段重新计量。Coding 目录内 11,398 行中，
 导入语句占 3,193 行，去除导入及纯字符串表达式后的函数体语句占 1,224 行，
 另有 754 行函数签名。最大的四个组件为 composition、hosted、adapters 和 CLI，
