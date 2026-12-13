@@ -10,7 +10,7 @@ import pytest
 
 from loushang.coding.control import SettingsManager
 from loushang.coding.package.product_runtime import (
-    _SNAPSHOT_CUTOVER,
+    _FRESH_BOOTSTRAP,
 )
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.package_product._coding_legacy_classification import (
@@ -156,7 +156,7 @@ def test_windows_snapshot_preparation_reads_long_source_projection_path(
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     manager = SettingsManager(
         global_settings_path=tmp_path / "settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
@@ -164,7 +164,7 @@ def test_windows_snapshot_preparation_reads_long_source_projection_path(
     parent = tmp_path / ("projection-" + "x" * 90)
     prepare_windows_product_control_root(parent)
 
-    with _SNAPSHOT_CUTOVER.hold_snapshot(
+    with _FRESH_BOOTSTRAP.cutover.hold_snapshot(
         lifecycle, manager, projection_parent=parent
     ) as prepared:
         source = prepared.source_configuration_root / "coding-source-configuration.json"

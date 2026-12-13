@@ -23,7 +23,7 @@ from loushang.coding.control.settings_store import (
     default_project_settings_path,
 )
 from loushang.coding.package.product_runtime import (
-    _SNAPSHOT_CUTOVER,
+    _FRESH_BOOTSTRAP,
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     open_coding_fenced_product_application_owner,
 )
@@ -116,7 +116,7 @@ def _old_installed_local_source(
     legacy_manifest_disabled: bool = False,
     theme_document: str | None = None,
 ) -> tuple[Path, str]:
-    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     source = tmp_path / "old-source"
     source.mkdir()
     locator = (
@@ -380,7 +380,7 @@ def test_removed_old_local_review_binds_install_and_remove_history(
     namespace_id = sha256(
         b"loushang.coding-fresh-product-epoch/v1\0" + epoch.store_id.encode()
     ).hexdigest()
-    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
+    cutover = _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id=namespace_id,
@@ -2146,7 +2146,7 @@ def test_builtin_only_accepts_real_old_management_journal_shape(
     workspace.mkdir(mode=0o700)
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "private-home"))
     lifecycle = resolve_coding_plugin_lifecycle_state_layout(workspace)
-    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     intents = PluginRetirementIntentLedger(lifecycle.retirement_intents)
     desired_ledger = PluginDesiredStateLedger(lifecycle.desired_state)
     service = PluginManagementService(
@@ -3010,7 +3010,7 @@ def _old_installed_local_skills(
     count: int = 2,
     resource_kinds: tuple[str, ...] | None = None,
 ) -> tuple[tuple[Path, str], ...]:
-    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     if resource_kinds is not None and (
         len(resource_kinds) != count
         or any(kind not in {"skill", "prompt", "theme"} for kind in resource_kinds)
@@ -3134,7 +3134,7 @@ def test_offline_local_disabled_skill_keeps_old_selection(
         tmp_path, lifecycle, old_enabled=False
     )
     epoch = resolve_coding_package_epoch_layout(lifecycle)
-    _SNAPSHOT_CUTOVER.prepare_and_commit(
+    _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         SettingsManager(
             global_settings_path=default_global_settings_path(),
@@ -3675,7 +3675,7 @@ def test_builtin_only_cli_review_is_frozen_and_does_not_claim_adoption(
     workspace.mkdir(mode=0o700)
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "private-home"))
     lifecycle = resolve_coding_plugin_lifecycle_state_layout(workspace)
-    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     project_settings = default_project_settings_path(workspace)
     if scoped_disable:
         project_settings.parent.mkdir(mode=0o700, exist_ok=True)
@@ -3989,7 +3989,7 @@ def test_builtin_only_cli_refuses_unsupported_old_removal_before_first_fence(
     workspace.mkdir(mode=0o700)
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "private-home"))
     lifecycle = resolve_coding_plugin_lifecycle_state_layout(workspace)
-    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     old_path = tmp_path / "old-foreign.jsonl"
     old_desired = PluginDesiredStateLedger(old_path)
     old_desired.commit(
@@ -4030,7 +4030,7 @@ def test_builtin_only_cli_preserves_removed_base_as_product_tombstone(
     workspace.mkdir(mode=0o700)
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "private-home"))
     lifecycle = resolve_coding_plugin_lifecycle_state_layout(workspace)
-    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     old_path = tmp_path / "old-base-removed.jsonl"
     old_desired = PluginDesiredStateLedger(old_path)
     key = PluginInstallationKeyV1(
@@ -4327,7 +4327,7 @@ def test_product_session_distinguishes_unseen_and_removed_capability(
         global_settings_path=default_global_settings_path(),
         project_settings_path=default_project_settings_path(workspace),
     )
-    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
+    cutover = _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="c" * 64,
@@ -6068,7 +6068,7 @@ def test_local_skill_adoption_refuses_prompt_on_preexisting_fence(
     namespace_id = sha256(
         b"loushang.coding-fresh-product-epoch/v1\0" + epoch.store_id.encode()
     ).hexdigest()
-    _SNAPSHOT_CUTOVER.prepare_and_commit(
+    _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         SettingsManager(
             global_settings_path=default_global_settings_path(),

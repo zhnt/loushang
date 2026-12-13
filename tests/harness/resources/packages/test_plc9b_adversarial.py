@@ -4267,7 +4267,7 @@ def _exercise_posix_local_wheel_product_composition(
     )
     from loushang.coding.package.product_runtime import (
         _APPLICATION_OPENING,
-        _SNAPSHOT_CUTOVER,
+        _FRESH_BOOTSTRAP,
         open_coding_fenced_product_application_owner,
         open_coding_package_product_state,
     )
@@ -4483,7 +4483,7 @@ def _exercise_posix_local_wheel_product_composition(
     )
 
     def attempt_cutover(namespace_id: str = "2" * 64):
-        return _SNAPSHOT_CUTOVER.commit(
+        return _FRESH_BOOTSTRAP.cutover.commit(
             legacy_layout,
             settings_manager,
             projection_parent=source_root,
@@ -4494,7 +4494,7 @@ def _exercise_posix_local_wheel_product_composition(
 
     if entrypoint == "session" and not with_dependency:
         with pytest.raises(PackagePosixEpochCutoverError) as missing_fence:
-            _SNAPSHOT_CUTOVER.reopen(legacy_layout)
+            _FRESH_BOOTSTRAP.cutover.reopen(legacy_layout)
         assert missing_fence.value.code == "package_epoch_fence_stale"
         live_old_runtime = pre_fence.register(startup_id="legacy:live")
         try:
@@ -4528,7 +4528,7 @@ def _exercise_posix_local_wheel_product_composition(
         legacy_root.rename(hidden_store)
         legacy_layout.root.rename(hidden_lifecycle)
         try:
-            assert _SNAPSHOT_CUTOVER.reopen(legacy_layout) == cutover_result
+            assert _FRESH_BOOTSTRAP.cutover.reopen(legacy_layout) == cutover_result
         finally:
             hidden_lifecycle.rename(legacy_layout.root)
             hidden_store.rename(legacy_root)
@@ -4547,7 +4547,7 @@ def _exercise_posix_local_wheel_product_composition(
         selected_root.mkdir(mode=0o700)
         try:
             with pytest.raises(PackagePosixEpochCutoverError) as changed_root:
-                _SNAPSHOT_CUTOVER.reopen(legacy_layout)
+                _FRESH_BOOTSTRAP.cutover.reopen(legacy_layout)
             assert changed_root.value.code == "package_epoch_cutover_identity_changed"
         finally:
             selected_root.rmdir()
