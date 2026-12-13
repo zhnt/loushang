@@ -92,6 +92,23 @@ Hosted 工作区目录直接读取 Coding 的设置和资源构造，退出间�
 的版本绑定。两条终端分支共用同一屏幕工作区选择器和屏幕运行器，分别把冷启动
 和已装配状态交给同一 HarnessTUI 执行体。该段剩余为入口和产品配置。
 
+### Fenced Catalog 选用与资源读取的职责
+
+候选 `3087e8274` 上，普通及 Hosted Session 的实时装配由 Harness Session
+的 `SessionStartupCustody.prepare_fenced_catalog` 持有。Plugin 当前预览由
+Harness Resource Catalog 的 `preview_fenced_product_resources` 持有。两者使用
+同一 `FencedResourceCompilers` 和 `FencedSelectedResourceInputs` 捕获与编译
+安装来源。Coding 提供 Base 与外部资源策略、产品错误和公开结果类型。
+
+启用 Capability 时，Harness Package 的 `open_selected_resolution` 持有首次
+快照。`SelectedProductPreparationScope` 在构造依赖和绑定后重新捕获，并对照
+内容摘要、贡献索引、来源身份和信任证据。实时路径的重新捕获还在 Store 锁内
+验证物理根和结清记录并读取成员。`ProductSelectedRevisionHandle.verify` 通过
+`assert_selected_root_current` 复核选择、提交和结清引用，沿用已固定的成员字节。
+两个操作的验证范围有差异，复用首份快照前需要对同一入口验证构造期间物理成员
+被替换、结清撤销及失败后的关闭行为。这个机会属于 Harness Package 的共享
+实现，本轮职责核对计零 Coding 减量。
+
 ### 目录外归属按生产路径对账
 
 以 `8aafc0576` 为源码切点。目录内 11,398 行，目录外保守计量 653 行，
