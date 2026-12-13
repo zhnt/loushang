@@ -39,7 +39,9 @@ partial 及仅供测试使用的进程别名。迁移前 20 项定向通过，�
 含真实 Mux 服务在 stdin EOF 后由独立管理客户端列出、创建、拒绝关闭已附着
 的空间、关闭及停止。Coding 净减 25 行，AppHost 净增 9 行，全系统生产
 Python 净减 16 行，兼容适配增量为零。旧版同一子进程用例在等待服务就绪时触发原
-35 秒时限。候选通过该用例，测试与超时配置未改动。
+35 秒时限。候选通过该用例，测试与超时配置未改动。Linux 定向用例另行
+通过，覆盖服务注册后发送 systemd READY 通知、SIGTERM 结清和连接记录清除。
+变更的两份生产文件通过仓库常用的 mypy 导入模式，生成的依赖文档检查通过。
 [候选 Quality](https://github.com/zhnt/loushang/actions/runs/49125470328)已启动。
 
 `decadb64e` 让原 `loushang-hosted` 入口从 AppHost 参数准入直接创建原
