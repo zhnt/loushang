@@ -30,9 +30,6 @@ from loushang.harness.cli.plugin_management import (
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
 )
-from loushang.harness.package_product._coding_package_layout import (
-    resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.harness.plugin_management.support_evidence import (
     project_plugin_support_evidence,
 )

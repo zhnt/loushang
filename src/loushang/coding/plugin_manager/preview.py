@@ -8,16 +8,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
-from loushang.coding.composition.sets import (
-    resolve_coding_composition_set as resolve_coding_composition_set,
-)
+from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.control.settings_store import coding_workspace_settings_paths
 from loushang.harness.config.agent.manager import PreviewSettingsReader
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
-)
-from loushang.harness.package_product._coding_package_layout import (
-    coding_fenced_product_exists as coding_fenced_product_exists,
+    coding_fenced_product_exists,
 )
 from loushang.harness.plugin_management.current_preview import (
     _FencedProductPreviewQuery,
