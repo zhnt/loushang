@@ -6,7 +6,6 @@ continuity lease owns its Mux history.
 
 from __future__ import annotations
 
-from functools import partial
 from pathlib import Path
 
 from loushang.apphost.local_application import run_foreground_named_mux_entry
@@ -22,7 +21,8 @@ async def run_host(home: Path) -> None:
     await run_coding_foreground_named_mux(home, load_command=_load_command)
 
 
-main = partial(run_foreground_named_mux_entry, description=__doc__, run_host=run_host)
+def main() -> None:
+    run_foreground_named_mux_entry(description=__doc__, run_host=run_host)
 
 
 if __name__ == "__main__":
