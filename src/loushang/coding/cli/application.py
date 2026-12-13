@@ -314,7 +314,6 @@ async def run_cli(
         AgentCliApplicationBinding[CliArgs].bind_fenced(
             build_services=build_default_services, build_registry=build_builtin_tool_registry,
             package_routes=_CODING_FENCED_CLI_ROUTES, workflow_runner=workflow_runner,
-            product_catalog_operation=lambda args: args.method_listing.requested,
         ),
         parse_args=_parse_application_args,
         launch_plan=_cli_launch_plan,
