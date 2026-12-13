@@ -215,9 +215,16 @@ Darwin 两项兼容行为。Windows Worker 完整原生链与 Linux 真实重启
 
 历史 [Windows 原生作业](https://github.com/zhnt/loushang/actions/runs/34245326921)
 虽成功，所用源码早于当前 Worker、Package Product 及 Hosting 迁移。
-现存 [Linux reboot drill](https://github.com/zhnt/loushang/actions/runs/38063364244)
-的准备及恢复步骤失败，上传工件只含 guest 串口日志，缺少重启前后的 boot identity
-和恢复报告。当前主线复用原暂停策略，两个结果不计为当前 P1 的原生证据。
+历史 Linux 重启首轮的准备与恢复失败，随后
+[PR #660 的最终演练](https://github.com/zhnt/loushang/actions/runs/38066579686)
+在 `72b3d527` 验证了两次 OS boot identity、同一 Store 和尝试、无效果结清、
+Package GC 准备及幂等重开。该报告对应迁移前的实现。当前 P1 仍需在现行源码上
+取得 Windows 原生会话、恢复和 GC，以及 Linux 注册后的真实重启证据。
+
+主线 `6533fee6a` 的 Linux 原生 Worker 定向验收通过 4 项、零跳过。
+既有路线覆盖注册后首个效果前的孤儿恢复、切换前混合历史与 V2 活跃历史的
+重开结清，以及通过已安装 Product 实际打开 Hosted 首次会话。沿用原非 live
+选择器，四项合计 260 秒。P1 的真实 OS 重启和 Windows 平台路径仍单列。
 
 ### LSP 会话语义视图
 
