@@ -43,7 +43,7 @@ from loushang.coding.cli.package_cutover import _load_cutover_operations
 from loushang.coding.cli.package_cutover import main as cutover_cli_main
 from loushang.coding.cli.package_gc import main as gc_cli_main
 from loushang.coding.cli.package_worker_windows_candidate import (
-    _ACTIONS as windows_worker_candidate_actions,
+    WindowsWorkerCandidateCommandError,
 )
 from loushang.coding.cli.package_worker_windows_candidate import (
     main as windows_worker_candidate_main,
@@ -80,6 +80,10 @@ from loushang.coding.package.product_worker_session_composition import (
 from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOOL_NAME
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
+from loushang.harness.cli.worker_candidate import (
+    NativeWorkerCandidateOperator,
+    _bind_windows_candidate_actions,
+)
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._coding_cutover_backup import (
     inspect_coding_package_cutover_backup,
@@ -340,6 +344,10 @@ from loushang.plugin._coding_local_worker_wheel import (
 
 _capture_worker_query = partial(
     capture_worker_symbol_consumer, consumer_type=CodingWorkerQueryCapabilityConsumer,
+)
+
+windows_worker_candidate_actions = _bind_windows_candidate_actions(
+    NativeWorkerCandidateOperator.coding_windows(WindowsWorkerCandidateCommandError),
 )
 
 _WORKER_BASE_POLICY = _WORKER_SESSION_INPUT_PREPARATION.base_policy_type
@@ -3389,11 +3397,11 @@ module["_exercise_windows_worker_wheel_transaction"](
             with (
                 patch(
                     "loushang.coding.package.product_runtime._FRESH_BOOTSTRAP",
-                    new=replace(_FRESH_BOOTSTRAP, read_installed_version=lambda: "2.0.0"),
-                ),
-                patch(
-                    "loushang.harness.cli.worker_candidate.resolve_coding_plugin_lifecycle_state_layout",
-                    return_value=lifecycle,
+                    new=replace(
+                        _FRESH_BOOTSTRAP,
+                        read_installed_version=lambda: "2.0.0",
+                        resolve_layout=lambda _: lifecycle,
+                    ),
                 ),
             ):
                 args = (
@@ -4645,8 +4653,8 @@ def _exercise_windows_worker_wheel_transaction(
             and not crash_after_ordinary_query
         ):
             with patch(
-                "loushang.harness.cli.worker_candidate.resolve_coding_plugin_lifecycle_state_layout",
-                return_value=lifecycle,
+                "loushang.coding.package.product_runtime._FRESH_BOOTSTRAP",
+                new=replace(_FRESH_BOOTSTRAP, resolve_layout=lambda _: lifecycle),
             ):
                 assert (
                     windows_worker_candidate_main(
