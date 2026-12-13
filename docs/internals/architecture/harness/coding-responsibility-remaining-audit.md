@@ -13,6 +13,7 @@
 | 交付候选 `20f7af471` | 11,398 | 653 | 12,051 | 47,416 | 2,051 |
 | 后续候选 `cfae82ca0` | 11,330 | 640 | 11,970 | 47,497 | 1,970 |
 | Worker 入口候选 `191df0bcb` | 11,344 | 640 | 11,984 | 47,483 | 1,984 |
+| Resume 直连候选 `4abd40ff6` | 11,331 | 640 | 11,971 | 47,496 | 1,971 |
 
 候选比主线少 112 行目录内代码和 20 行目录外归属。同期 Harness 减 1 行，
 AppHost 增 3 行，Plugin 增 2 行，生产 Python 合计减 108 行，类型存根另增 4 行。
@@ -30,6 +31,11 @@ Plugin 减 11 行，全仓生产 Python 净减 200 行，类型存根另增 4 �
 9 项定向回归及两条帮助冷启动用例，五文件 mypy 通过。原生 Windows 写入和
 恢复待平台复验。本批 Coding 增 14 行、Harness 增 2 行、全仓生产 Python
 净增 16 行，兼容适配增量为零，作为启动边界改善计入全系统成本。
+
+`4abd40ff6` 的 `ResumeContinuationBinding` 直接使用原 Session 构造器，退出
+一层转导出。Resume 构造、首输入与 Linux Product 架构共 20 项通过，Coding
+净减 3 行。该生产与测试快照的[独立 Quality](https://github.com/zhnt/loushang/actions/runs/49108168038)
+已启动。独立的 Linux Worker 跨进程用例仍在执行。
 
 早期主线 `508bee95c` 的 Coding 目录为 11,540 行 Python。目录外历史交付账为
 772 行。扣除已经复核的 39 行共享 Channel 和 Work 结构以及 26 行
