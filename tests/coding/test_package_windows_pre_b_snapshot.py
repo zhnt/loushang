@@ -39,7 +39,6 @@ from loushang.agent import synthetic_model_transport
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.model import Capabilities, Model
 from loushang.ai.types import AssistantMessage, TextPart, ToolCall, Usage
-from loushang.coding.cli.package_cutover import _load_cutover_operations
 from loushang.coding.cli.package_cutover import main as cutover_cli_main
 from loushang.coding.cli.package_gc import main as gc_cli_main
 from loushang.coding.cli.package_worker_windows_candidate import (
@@ -80,6 +79,9 @@ from loushang.coding.package.product_worker_session_composition import (
 from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOOL_NAME
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
+from loushang.harness.cli.package_lifecycle import (
+    bind_coding_package_cutover_operations,
+)
 from loushang.harness.cli.worker_candidate import (
     NativeWorkerCandidateOperator,
     _bind_windows_candidate_actions,
@@ -7539,7 +7541,7 @@ def test_windows_coding_first_b_reviews_frozen_builtin_desired_state(
     finally:
         product.close()
 
-    adopt = _load_cutover_operations().review_routes["builtin"].adopt
+    adopt = bind_coding_package_cutover_operations(bootstrap=_FRESH_BOOTSTRAP).review_routes["builtin"].adopt
     with pytest.raises(RuntimeError, match="not admitted"):
         adopt(
             lifecycle,

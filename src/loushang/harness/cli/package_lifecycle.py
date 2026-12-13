@@ -226,7 +226,7 @@ class _SelectCutoverAction(Action):
 def run_coding_package_cutover_operator(
     argv: Sequence[str] | None, *,
     admit_windows_candidate: bool,
-    load_operations: Callable[[], PackageCutoverOperations[
+    load_bootstrap: Callable[[], FreshProductBootstrap[
         CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _CutoverSessionT,
     ]],
 ) -> int:
@@ -298,7 +298,7 @@ def run_coding_package_cutover_operator(
             return write_package_operator_result(inspect_coding_package_cutover_backup(
                 resolve_coding_plugin_lifecycle_state_layout(workspace),
             ).to_dict())
-        ops = load_operations()
+        ops = bind_coding_package_cutover_operations(bootstrap=load_bootstrap())
         bootstrap = ops.bootstrap
         layout = bootstrap.resolve_layout(workspace)
         epoch = bootstrap.cutover.resolve_epoch(layout)
