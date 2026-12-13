@@ -16,9 +16,6 @@ from loushang.harness.cli.launch import (
 from loushang.harness.cli.launch import (
     resolve_screen_startup_workspace,
 )
-from loushang.harness.cli.launch import (
-    screen_startup_eligible as screen_startup_eligible,
-)
 from loushang.harness.cli.parser import bind_early_root_command
 
 run_early_apphost_command = bind_early_root_command(

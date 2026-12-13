@@ -92,18 +92,12 @@ from loushang.coding.workspace.worktree import create_coding_git_workspace_manag
 from loushang.harness.approval import (
     InteractiveApprovalResolver,
 )
-from loushang.harness.approval import (
-    configure_persistent_approval_policy as configure_persistent_approval_policy,
-)
 from loushang.harness.cli import (
     AgentCliApplicationBinding,
     AgentCliHostRunners,
     distribution_version,
     format_agent_cli_help,
     run_machine_resource_command,
-)
-from loushang.harness.cli import (
-    agent_tool_selection as agent_tool_selection,
 )
 from loushang.harness.cli import (
     format_cli_error as _format_cli_error,
@@ -137,9 +131,6 @@ from loushang.harness.session._coding_continuity_lifetime import (
     shutdown_coding_continuity,
 )
 from loushang.harness.tools import AGENT_DELEGATE_TOOL_NAME
-from loushang.harness.tools.workspace import (
-    workspace_tool_runtime_settings as workspace_tool_runtime_settings,
-)
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harnesstui.continuity import run_continuity_picker
 from loushang.harnesstui.conversation.agent_binding import (

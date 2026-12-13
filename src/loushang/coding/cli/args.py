@@ -22,9 +22,6 @@ from loushang.harness.cli.agent_args import (
 from loushang.harness.cli.method_listing import (
     rewrite_method_subcommands,
 )
-from loushang.harness.cli.parser import (
-    package_mutation_option_requested as package_mutation_option_requested,
-)
 from loushang.harness.config.agent import CapabilityMountMode as CapabilityMountMode
 from loushang.harness.extensions.types import RegisteredFlag, ResolvedFlag
 
