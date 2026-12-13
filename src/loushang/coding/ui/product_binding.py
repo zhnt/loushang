@@ -63,7 +63,6 @@ def build_coding_ui_controller(
 
     bind_plugins = partial(
         bind_workspace_plugin_terminal_dispatch,
-    execute_plugin_management_terminal_command,
         fallback_workspace=plugin_workspace,
         open_read_client=lambda workspace: open_coding_plugin_management_read_client(workspace),
         correlation_prefix="coding:tui:plugins",
