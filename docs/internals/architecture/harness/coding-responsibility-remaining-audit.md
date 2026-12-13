@@ -35,6 +35,7 @@
 | Managed Base 启动候选 `db58c9042` | 11,238 | 640 | 11,878 | 47,589 | 1,878 |
 | Managed 子进程候选 `bd2dc97fc` | 11,233 | 640 | 11,873 | 47,594 | 1,873 |
 | Resume Worker 延迟加载候选 `d0e6e0aa8` | 11,229 | 640 | 11,869 | 47,598 | 1,869 |
+| 主线 `444f4374f` | 11,219 | 640 | 11,859 | 47,608 | 1,859 |
 
 `d0e6e0aa8` 将 Worker 效果结清调用直接交给 Harness Resume Session。
 普通 CLI 加载 Coding Session 时退出原 Provider 导入和静态转接，实际 Resume
@@ -236,7 +237,10 @@ Windows 的原生 Resume 作业均通过。更改记录后的生产、测试、�
 
 相对交付候选，Coding 减少 10 行，Harness 增加 18 行，全系统净增 8 行。
 兼容入口复用原类声明，适配成本包含在 Coding 的净变化内。目录内 11,219 行，
-目录外 640 行，共 11,859 行。主线已同步至包含 #1014 的 `f4520bb61`，Coding 归属 11,869 行。
+目录外 640 行，共 11,859 行，已随 [PR #1016](https://github.com/zhnt/loushang/pull/1016)
+合入主线 `444f4374f`。PR 的四个 Coding、四个 Harness 分片、三平台 Resume 和
+四个真实语言服务器作业均通过，`quality-gate` 通过。
+[PR 验收结果](https://github.com/zhnt/loushang/actions/runs/49176076306)
 
 在以 `062f85d4a` 为基线的交付候选上，Harness 本地 Ruff、mypy 和非 live
 全量用例通过，运行结果为 6,392 项通过、113 项跳过、3 项未选中。Coding
@@ -245,6 +249,13 @@ Windows 的原生 Resume 作业均通过。更改记录后的生产、测试、�
 工作区重绑定在整批及三项组合回归中，从恢复后的默认会话发送 `default-after`
 时返回 `session_unavailable`。独立复跑以及带异常记录的同序复跑通过，
 目前尚无原始异常证据。三项用例均在同一 LSP 源码的远端 Coding 分片中通过。
+
+交付分支按原选中范围串行复跑，4,410 项通过、24 项跳过、82 项未选中。
+两项模型恢复和工作区丢失后的原会话恢复、目录重绑定均在整批通过。
+合并后的 `444f4374f` 另通过 19 项 P4 本地用例，覆盖根 SDK 签名和冷导入、
+名义类型与 pickle 解析、普通与 Hosted Resume 规划配置绑定、旧设置和 Package V4
+工作区及会话重开，以及 Resume 遇到存量存储切换时的拒绝。该组沿用现有非 live
+选择器和测试运行目录。Linux 真实重启及 Windows 原生 Worker 的证据要求仍见 P1。
 
 ### LSP 取消结清与终端等待
 
