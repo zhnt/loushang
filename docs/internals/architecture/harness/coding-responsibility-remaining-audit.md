@@ -74,6 +74,12 @@ Package 修复的正式 CLI 中断恢复对照在同一生产源码上通过，�
 CLI 在工作区准入前读取安装版本，SDK 默认则在工作区确认后读取。二者随后进入同一
 `FencedPackageRepairClient`，由它固定工作区并打开原应用执行修复、关闭资源。
 保留读取顺序，以维持安装元数据缺失和工作区无效同时发生时的错误优先级。
+`b7b79a295` 将 CLI 专用的安装版本选择交给现有 Harness Package 客户端绑定。
+CLI 解析后延迟加载一个 opener，原版在 CLI 与产品 SDK 之间传递的 bootstrap
+和 SDK 二元组退出。仍先读取版本再检查工作区，直接 SDK 默认路径继续在准入后读取。
+同一生产 CLI 中断恢复用例迁移后 84.93 秒通过。Coding、Harness 与兼容适配净变化
+均为 0、−1、0 行，系统生产 Python 减 1 行。
+[当前 Quality](https://github.com/zhnt/loushang/actions/runs/49136379160) 已启动。
 
 ### Worker 查询与恢复的逐项证据
 
