@@ -57,6 +57,22 @@ Transcript 类型、POSIX 收据所有者和符号查询 Profile 构造。Harnes
 Worker Session 装配、只读查询工具、拒绝与资源结清。两项跨进程用例从本地组合
 排除，其中完整 CLI 跨进程查询采用上面的远端实测。此次复核不计新增迁移行。
 
+### 托管服务的旧 macOS 登记与连续性
+
+`loushang-mux service start`、`lmux server start` 与 `lmux new` 都经同一个
+`InstalledManagedLaunchProfile` 进行启动准入。Coding 提供旧服务标记和 job
+命名，AppHost 的 `LegacyForegroundApplicationCutover` 负责查询旧作业和选择
+旧应用目录。若旧作业仍登记，准入在创建启动代次前拒绝。子进程进入 AppHost 的
+`_prepare_managed_local_child` 后，旧目录冲突、Mux 收据导入与原目录绑定由同一个
+启动所有者处理。旧作业解除登记与已运行实例复用是不同阶段。保留原持久路径与
+准入绑定，生产源码和归属行数均无变化。
+
+Linux 上的非宿主运行时对照 5 项通过，包含首次启动、旧作业拒绝、状态冲突和连续性
+恢复。另用真实 Linux AppHost 进程及模拟 Darwin 作业状态验证三条命令，`service`
+与 `lmux new` 通过。`lmux server start` 两版都在模拟卸载后的启动首次返回
+`local_operation_failed`，候选与 `db475e23f` 主线失败于同一个断言。该报告不覆盖
+原生 macOS `launchd`。
+
 `649d7658c` 让外部监督器的前台 Mux 和内部受管子进程共用原 Product
 命令的延迟加载。在生产模块冷导入中验证两端接到同一对象，且未加载命令实现。
 前台绑定仍交给 AppHost 已有的 Mux 发布、启动与关闭所有者，原模块入口保留。
