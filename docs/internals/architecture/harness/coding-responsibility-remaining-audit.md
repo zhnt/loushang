@@ -137,7 +137,9 @@ Harness 本地整批在第 6,397 个节点遇到 PLC9B effect 清单断言失败
 原整批 pytest 正式汇总为 6,394 项通过、113 项跳过、1 项失败，
 用时 51 分 16 秒。唯一失败是上述已修正的 PLC9B 断言。Hosting、AppHost、
 AppService 的原 Make lint 和 mypy 入口也均通过。Hosting 原 Make 回归
-通过 525 项，按原条件跳过 58 项。AppHost 和 AppService 运行时仍在验收。
+通过 525 项，按原条件跳过 58 项。AppHost 本地整批通过 3,264 项、跳过 23 项。
+原 G8、G9、G10 报告校验分别通过 20、16、13 项，Linux 已安装 G10 canary
+以原 POSIX process-group 后端通过。AppService 本地运行时继续验收。
 
 当前生产及测试源码另通过 29 项本地 P2/P3 定向用例。Catalog 刷新覆盖发布失败后恢复旧
 资源与修订、取消后等待候选回收，以及根会话与子会话共用锁时隔离暂存变更。Hosted
