@@ -143,6 +143,18 @@ P3 的 Hosted Repository Goal 用例发现私有 `_view` 转口删除后仍有�
 该次测试自己的 `.gc-*` 目录。最终候选在该快照之后改过 Coding 消费方、
 Harness CLI 绑定和架构用例，仍以自身对 `3558b9d6b` 的正式检查验收。
 
+#### 当前候选的 P1–P4 验收范围
+
+| 波次 | 已取得的证据 | 尚待验收 |
+| --- | --- | --- |
+| P1 Worker | `682f613cd` 的 Linux 停用、更新及 Hosted 各一项通过。`e3406088c` 的 Linux 公开会话复验覆盖查询、两种启动身份下的崩溃结清、历史和 GC，按原时限通过。 | Windows 原生会话、恢复和 GC，及实际注册后主机重启。现有暂停配置不变。 |
+| P2 Session | `422759697` 的 51 项计划及 Embedded Resume 用例通过，同快照有 26 项 Embedded 与 Hosted 的失败清理、恢复和结清对照。 | 正式候选整批及仍受支持的原生平台启动、Plugin 刷新和 Program 入口组合。 |
+| P3 Hosted | `3087e8274` 的 35 项 Repository Goal 通过。生产源码相同的候选另完成目录丢失后恢复和重绑定。 | 整批 AppHost、AppService 和原有平台路线。工作区单项首次超时及主线对照保留。 |
+| P4 入口与存量 | CLI 管理及签名的两组定向共 95 项通过。Package 探针 54 项通过，4 项旧 Wheel 快照断言与主线一致失败。当前公开构建 Wheel 字节一致。 | 当前 PR 的完整检查、旧入口最终归属和 10,000 行目标。冻结 SDK 类型用例的原时限失败仍另列。 |
+
+`e3406088c` 至 `6d8a03d25` 的生产 Python 差异限于 Coding 的 Goal、CLI、
+Multiagent 和 Harness CLI AppHost 绑定。Linux 原生证据仍按其精确提交与场景引用。
+
 #### Package 命令与存量 Wheel 对照
 
 当前 CLI 的安装、更新和卸载从 `run_agent_cli_entry` 预检进入
