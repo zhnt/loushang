@@ -10,10 +10,13 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Literal, get_args
 
 from loushang.coding import _CODING_ARCH_CAPABILITY as CODING_ARCH_CAPABILITY
+from loushang.coding import (
+    _CODING_COMPOSITION_SET_CHOICES as CODING_COMPOSITION_SET_CHOICES,
+)
 from loushang.coding import _CODING_LSP_CAPABILITY as CODING_LSP_CAPABILITY
+from loushang.coding import _CodingCompositionSetId as CodingCompositionSetId
 from loushang.harness.config.agent import CapabilityMountMode
 from loushang.harness.session.composition_evidence import (
     CompositionPluginKind,
@@ -25,14 +28,8 @@ CODING_COMPOSITION_SET_PLAN_VERSION = 1
 CODING_KERNEL_PROMPT_REVISION = "coding-kernel-prompt-v1"
 _COMPOSITION_PLAN_DIGEST_DOMAIN = b"loushang.coding-composition-set-plan/v1\0"
 
-CodingCompositionSetId = Literal[
-    "coding-minimal",
-    "coding-standard",
-    "coding-architecture",
-]
 CodingCompositionPluginKind = CompositionPluginKind
 
-CODING_COMPOSITION_SET_CHOICES: tuple[CodingCompositionSetId, ...] = get_args(CodingCompositionSetId)
 _COMPOSITION_SET_IDS = frozenset(CODING_COMPOSITION_SET_CHOICES)
 
 

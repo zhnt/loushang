@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Literal, TypedDict
+from typing import Literal, TypedDict, cast, get_args
 
 from loushang.agent import ThinkingLevel
 from loushang.ai.model import ModelSelection
@@ -19,6 +19,18 @@ StatusLineAutoValue = Literal["auto", "true", "false"]
 StatusLineSeparator = Literal["pipe", "dot"]
 StatusLineStyle = Literal["codex-like", "muted", "plain"]
 KeybindingValue = str | tuple[str, ...] | None
+
+
+def parse_mount(value: str) -> tuple[str, CapabilityMountMode]:
+    """Parse the capability mount setting's command-line spelling."""
+    capability, separator, mode = value.partition("=")
+    capability = capability.strip()
+    mode = mode.strip()
+    if not separator or not capability:
+        raise ValueError("expected CAPABILITY=disabled|on_demand|always")
+    if mode not in get_args(CapabilityMountMode):
+        raise ValueError("mount mode must be disabled, on_demand, or always")
+    return capability, cast(CapabilityMountMode, mode)
 
 
 class ThinkingBudgetMap(TypedDict, total=False):
