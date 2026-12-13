@@ -58,6 +58,9 @@ Coding 净减 5 行，AppHost 增 15 行，全系统生产 Python 净增 10 行�
 已通过，三平台 Resume 报告均生成。Linux 定向 6 执行了受管端点身份、
 未发布阶段、超时和取消结清。真实受管服务启动、重连和停止的逐项通过证据
 来自此前的 `228cca2f5`，当前生产差异仍需从同一真实节点取得证据。
+[相同候选的 macOS 定向报告](https://github.com/zhnt/loushang/actions/runs/49128060562/artifacts/16682911138)
+中，入口、发布取消、恢复取消和强制退出四项全部通过。当前候选在 Linux 调度
+macOS 专属 Resume 和原语用例时跳过 8 项。该记录不替代真实 macOS 路线。
 
 `db58c9042` 让普通、Hosted 和 Resume 共用的 Catalog 启动直接取得已绑定的
 Harness managed Plugin 启动所有者。Base 准备与 Capability 编译随同原租约和
@@ -486,6 +489,9 @@ Harness CLI 绑定和架构用例，仍以自身对 `3558b9d6b` 的正式检查�
 启动、重连和停止通过。Windows 定向 17 的普通直接及 Hosted 崩溃重开、宿主崩溃
 与更新后回收仍要求 Windows backend review，全部跳过。
 暂停配置继续生效，Windows 原生闭环与原注册后重启仍是缺项。
+[Windows 逐项报告](https://github.com/zhnt/loushang/actions/runs/49126998116/artifacts/16682355300)
+还将首次直接和 Hosted Worker 会话、停用围栏、正常退休、原生退出清理、
+选中依赖闭包及更新后 GC 标为跳过。正式完成 P1 需要这些节点实际通过。
 
 同一 `f6a20d236` 的 P4 第一轮通过 SDK 导出、固定公开签名、真实 SDK
 Session 与冷入口测试。默认应用的 Worker 冷导入隔离节点达到原 60 秒时限，
@@ -493,7 +499,12 @@ Session 与冷入口测试。默认应用的 Worker 冷导入隔离节点达到�
 没有改动时限或选择器。
 候选归属为 11,873 行，较主线减少 310 行。目录内净减 277 行，
 Harness 增 57 行，AppHost 增 30 行，Plugin 减 11 行，全系统生产 Python
-净减 201 行。
+净减 201 行。同一 Git 树的 174 个 Coding Python 文件，含 3,089 行
+导入、1,190 行函数体语句和 742 行签名。统计通过 AST 按物理行去重，函数体
+排除导入、签名和纯字符串表达式。即使算术上扣除整组函数体，仍有 10,683 行归属。
+Composition、Hosted、Adapters、CLI 四组共 5,933 行，其中函数体语句
+分别为 137、111、156 和 188 行。余量须沿公开签名、产品 Profile、
+模块级装配和目录外职责继续复核，不能按目录总量承诺下沉。
 
 
 | 波次 | 已取得的证据 | 尚待验收 |
