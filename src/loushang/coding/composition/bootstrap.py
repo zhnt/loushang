@@ -542,4 +542,3 @@ create_agent_session_services_with_catalog_policy = partial(
 select_cli_composition_plan = _PACKAGE_STARTUP.select_composition_plan
 construct_coding_agent_session = _create_agent_session
 create_agent_session_runtime_with_product_policy = _create_agent_session_runtime
-create_resume_agent_session = _create_resume_agent_session
