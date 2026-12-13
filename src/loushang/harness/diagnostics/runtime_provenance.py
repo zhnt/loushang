@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from importlib import import_module
 from pathlib import Path
 from types import MappingProxyType
 from typing import Literal, Protocol, runtime_checkable
@@ -114,16 +115,20 @@ class BundledRuntimeModule:
 def collect_profiled_runtime_provenance(
     *,
     profile: RuntimeIdentityProfile,
-    package_module: object,
-    related_modules: Mapping[str, object],
-    bundled_module: BundledRuntimeModule,
+    related_module_names: Mapping[str, str],
+    load_bundled_module: Callable[[], BundledRuntimeModule],
     cwd: str | Path | None,
     argv0: str | None,
     env: Mapping[str, str] | None,
     scope: RuntimeProvenanceScope,
     contributors: Sequence[RuntimeProvenanceContributor],
 ) -> dict[str, object]:
-    """Observe a profiled host and its bundled module under one report scope."""
+    """Observe installed modules lazily under one report scope."""
+    package_module = import_module(profile.package_name)
+    related_modules = {
+        key: import_module(name) for key, name in related_module_names.items()
+    }
+    bundled_module = load_bundled_module()
     identity = collect_profiled_runtime_identity(
         profile=profile,
         package_module=package_module,
