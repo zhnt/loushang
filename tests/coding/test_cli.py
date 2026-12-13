@@ -1120,6 +1120,32 @@ def test_default_runtime_builder_maps_tools_to_allowed_and_active_tools(
     }.intersection(session.get_active_tool_names())
 
 
+def test_default_runtime_builder_uses_current_product_factory(tmp_path, monkeypatch) -> None:
+    from loushang.coding.cli import application
+    from loushang.coding.composition.bootstrap import create_services
+    from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
+
+    original = application.create_agent_session_runtime_with_product_policy
+    received = []
+
+    def build_runtime(**options):
+        received.append(options["persist"])
+        return original(**options)
+
+    monkeypatch.setattr(application, "create_agent_session_runtime_with_product_policy", build_runtime)
+    runtime = application.default_runtime_builder(
+        args=SimpleNamespace(no_tools=False, tools=(), no_session=True),
+        cwd=tmp_path,
+        session_dir=tmp_path / "sessions",
+        services=create_services(),
+        tool_registry=WorkspaceToolRegistry(),
+    )
+    try:
+        assert received == [False]
+    finally:
+        asyncio.run(runtime.dispose_session_runtime())
+
+
 @pytest.mark.usefixtures("legacy_coding_route")
 def test_default_runtime_builder_projects_internal_delegate_resource_profile(
     tmp_path: Path,
