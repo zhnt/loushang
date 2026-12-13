@@ -21,13 +21,14 @@ from loushang.harness.capabilities.contracts import (
 )
 from loushang.harness.capabilities.graph_runtime import ExactCapabilityConsumerView
 from loushang.harness.capabilities.language_server_provider import (
+    LANGUAGE_SERVER_SEMANTIC_FACET as CODING_LSP_SEMANTIC_FACET,
+)
+from loushang.harness.capabilities.language_server_provider import (
     LanguageServerProviderConfig,
     LanguageServerProviderConfigCodec,
+    LanguageServerSemanticConsumer,
     bind_language_server_provider_bundle,
     dispose_language_server_provider_bundle,
-)
-from loushang.harness.capabilities.provider_binding import (
-    require_provider_facet_members,
 )
 from loushang.harness.capabilities.providers import CapabilityBundleProvider
 from loushang.harness.capabilities.workspace_contracts import (
@@ -43,12 +44,8 @@ from loushang.harness.workspace.process._lsp_model import (
 from loushang.harness.workspace.process._lsp_ports import (
     InspectSymbolRuntime as CodingLspToolRuntimePort,
 )
-from loushang.harness.workspace.process._lsp_runtime import (
-    CodingLspSessionAccess,
-)
 
 CODING_LSP_PLUGIN_CONFIG_VERSION = 1
-CODING_LSP_SEMANTIC_FACET = "semantic"
 CODING_LSP_TOOL_RUNTIME_FACET = "tool-runtime"
 CODING_LSP_DIAGNOSTICS_FACET = "diagnostics"
 
@@ -89,19 +86,12 @@ CODING_LSP_SESSION_REQUIREMENT = CapabilityRequirement(
 
 
 @dataclass(frozen=True, slots=True)
-class CodingLspSessionCapabilityConsumer(ExactCapabilityConsumerView):
+class CodingLspSessionCapabilityConsumer(LanguageServerSemanticConsumer):
     """Exact-generation non-owning Product view of the semantic facet."""
 
     _consumer_requirement = CODING_LSP_SESSION_REQUIREMENT
     _consumer_label = "Coding LSP Session"
-
-    @property
-    def access(self) -> CodingLspSessionAccess:
-        value = self.facets.require(CODING_LSP_SEMANTIC_FACET)
-        require_provider_facet_members(
-            value, ("status", "stop"), label="Coding LSP Provider semantic facet"
-        )
-        return cast(CodingLspSessionAccess, value)
+    _semantic_facet_label = "Coding LSP Provider semantic facet"
 
 
 @dataclass(frozen=True, slots=True)

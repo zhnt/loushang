@@ -196,6 +196,70 @@ Linux G8、G9、G10 的派生报告分别有 20、16、13 项通过，与 AppHos
 中 Hosted G13 的 45 项、G9 的 16 项、G10 的 15 项及 Harness 跨界 1 项
 通过。该组支持 P3 的平台验收，单独保留完整 P3 和本地 AppHost 运行时结果。
 
+### #1014 合并验收
+
+`f4520bb61` 已包含此批启动和操作链。相对上一主线，Coding 目录净减
+281 行，目录外归属减 33 行，Harness 增 59 行，AppHost 增 30 行，Plugin
+减 11 行，生产 Python 净减 203 行。Coding 当前归属 11,869 行，较固定
+基线少 47,598 行，距 10,000 行差 1,869 行。
+
+合并所用的 [Ubuntu 定向报告](https://github.com/zhnt/loushang/actions/runs/49152485633/artifacts/16693620309)
+通过 457 项，包括已注册 Worker 崩溃后重新打开并定位原孤儿记录，以及已标记
+和未标记 Worker 载荷的部分删除恢复。该 crash 用例没有进行系统重启。
+[Linux](https://github.com/zhnt/loushang/actions/runs/49152485633/artifacts/16692605724)、
+[macOS](https://github.com/zhnt/loushang/actions/runs/49152485633/artifacts/16692763044)
+及 [Windows](https://github.com/zhnt/loushang/actions/runs/49152485633/artifacts/16692107214)
+的真实 Session Resume 汇总为 8 项通过，涵盖持久化、关闭、取消后继续执行及
+Darwin 两项兼容行为。Windows Worker 完整原生链与 Linux 真实重启仍待验证。
+
+历史 [Windows 原生作业](https://github.com/zhnt/loushang/actions/runs/34245326921)
+虽成功，所用源码早于当前 Worker、Package Product 及 Hosting 迁移。
+现存 [Linux reboot drill](https://github.com/zhnt/loushang/actions/runs/38063364244)
+的准备及恢复步骤失败，上传工件只含 guest 串口日志，缺少重启前后的 boot identity
+和恢复报告。当前主线复用原暂停策略，两个结果不计为当前 P1 的原生证据。
+
+### LSP 会话语义视图
+
+独立后续分支的 `37ee62256` 让普通和按需 LSP 会话共同使用 Harness LSP
+Provider 的语义视图校验。共享 Provider 使用同一个语义 facet 标识发布该视图。
+Coding 提供确切的 Capability requirement、原错误文案和原类型入口。共享校验仍
+从同一个 generation lease 取值，关闭与失败重试沿用原 Session 和 Provider。
+
+迁移前 34 项本地回归通过。两版的定向探针均取得同一个借用对象，并以相同错误
+拒绝错误 requirement 和缺少 status/stop 的视图。构造签名、dataclass 字段、
+类型 pickle 解析一致。Ruff、两文件 mypy 和 Capability Catalog 校验均通过。
+迁移后同组 34 项通过，涵盖真实 LSP 查询、失效世代拒绝、历史恢复、按需激活及关闭失败重试。
+[独立 Quality](https://github.com/zhnt/loushang/actions/runs/49145209511) 在
+`aa1b6baf4` 通过，55 个作业成功，6 个按现有路由跳过。Linux、macOS 和
+Windows 的原生 Resume 作业均通过。更改记录后的生产、测试、脚本及工作流树
+与该次验收相同。
+
+相对交付候选，Coding 减少 10 行，Harness 增加 18 行，全系统净增 8 行。
+兼容入口复用原类声明，适配成本包含在 Coding 的净变化内。目录内 11,219 行，
+目录外 640 行，共 11,859 行。主线已同步至包含 #1014 的 `f4520bb61`，Coding 归属 11,869 行。
+
+在以 `062f85d4a` 为基线的交付候选上，Harness 本地 Ruff、mypy 和非 live
+全量用例通过，运行结果为 6,392 项通过、113 项跳过、3 项未选中。Coding
+整批有 4,407 项通过、24 项跳过、82 项未选中，另有三项 Hosted 失败。
+主线复现了模型恢复两个变体的原 60 秒时限，候选后续按原顺序运行时两项均通过。
+工作区重绑定在整批及三项组合回归中，从恢复后的默认会话发送 `default-after`
+时返回 `session_unavailable`。独立复跑以及带异常记录的同序复跑通过，
+目前尚无原始异常证据。三项用例均在同一 LSP 源码的远端 Coding 分片中通过。
+
+### LSP 取消结清与终端等待
+
+合入 #1014 后，原 LSP 定向组合通过 39 项，Esc 变体在原 20 秒时限内
+未显示结清。单独对照当次主线通过、候选失败。失败时 LSP 已转为 active，
+输入也已收到 Esc 后的文本。共享 TUI 输入等待存在一个独立可复现的竞态。
+任务在状态轮询后完成时，原等待集合可能漏掉该任务，且在清理渲染等待后
+只检查原返回的集合。原实现用确定性输入回归复现超时。
+
+`e4e16d62c` 在原共享等待集合中保留活动任务，并在退出等待时读取任务当前
+完成状态。已到达的用户输入仍优先，既有渲染等待清理与 LSP 世代生命周期
+继续沿用。修复分支的终端输入及 LSP 源用例通过 43 项。
+两项改动的组合 `10a4929de` 通过 55 项，覆盖终端输入、原 LSP Esc 两个
+参数及 Provider 接口。此修复不计 Coding 归属减量。
+
 ### Worker 查询与恢复的逐项证据
 
 Linux 已安装 Worker 操作入口 `package_worker_native.main` 先由 Harness CLI
