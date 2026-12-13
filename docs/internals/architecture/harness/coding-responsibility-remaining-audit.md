@@ -35,6 +35,28 @@
 | Managed Base 启动候选 `db58c9042` | 11,238 | 640 | 11,878 | 47,589 | 1,878 |
 | Managed 子进程候选 `bd2dc97fc` | 11,233 | 640 | 11,873 | 47,594 | 1,873 |
 
+### Worker 查询与恢复的逐项证据
+
+Linux 已安装 Worker 操作入口 `package_worker_native.main` 先由 Harness CLI
+`NativeWorkerCandidateOperator` 准入，再延迟读取 Coding 的查询绑定。绑定由
+`OrdinaryWorkerSessionPreparation.bind_operator_query` 使用同一准备对象的
+Transcript 类型、POSIX 收据所有者和符号查询 Profile 构造。Harness Session 的
+`SelectedWorkerOperatorQuery` 持有 Transcript、激活、监督及 C5 结清顺序，
+实际收据读取复用 Package Product 所有者。普通 Session 图也使用同一个收据签发
+操作。Coding 留存符号限制、显式 opt-in、工具名称、产品记录身份与绑定。现有调用
+链未发现可退出的 Coding 查询运行体。
+
+[Linux 定向 13](https://github.com/zhnt/loushang/actions/runs/49130403549/artifacts/16683196525)
+的真实 CLI 跨进程重新打开 Product 并查询通过，用时 97.360 秒。该分片也执行
+两个失败清理参数以及候选选择发生变更时的拒绝。
+[Linux 定向 5](https://github.com/zhnt/loushang/actions/runs/49130403549/artifacts/16682818098)
+单列通过已注册 Worker 崩溃前置效果恢复与两种 V2 活跃历史重新打开。
+[Windows 定向 17](https://github.com/zhnt/loushang/actions/runs/49130403549/artifacts/16683137945)
+的直接、Hosted 与宿主崩溃重新打开仍标记缺少原生 backend review 并跳过。
+真实 Linux guest reboot 也仍需独立验证。本地对照 57 项通过，覆盖公开签名、
+Worker Session 装配、只读查询工具、拒绝与资源结清。两项跨进程用例从本地组合
+排除，其中完整 CLI 跨进程查询采用上面的远端实测。此次复核不计新增迁移行。
+
 `649d7658c` 让外部监督器的前台 Mux 和内部受管子进程共用原 Product
 命令的延迟加载。在生产模块冷导入中验证两端接到同一对象，且未加载命令实现。
 前台绑定仍交给 AppHost 已有的 Mux 发布、启动与关闭所有者，原模块入口保留。
