@@ -31,8 +31,8 @@ from loushang.coding.cli.startup_route import (
 )
 from loushang.coding.composition.bootstrap import (
     BootstrapServices,
+    _create_agent_session_runtime,
     create_agent_session_runtime,
-    create_agent_session_runtime_with_product_policy,
     select_cli_composition_plan,
 )
 from loushang.coding.composition.bootstrap import (
@@ -186,7 +186,7 @@ def default_runtime_builder(
         delegate_name=AGENT_DELEGATE_TOOL_NAME, load_delegate=_load_cli_delegate_registrar,
         resolve_invocation=resolve_coding_agent_invocation_product_profile,
         create_services=_create_agent_session_services,
-        build_runtime=create_agent_session_runtime_with_product_policy,
+        build_runtime=_create_agent_session_runtime,
         select_composition=select_cli_composition_plan,
         worker_composition="coding-standard",
         worker_tool_name=CODING_WORKER_QUERY_TOOL_NAME,

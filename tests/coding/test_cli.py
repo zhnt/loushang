@@ -1125,14 +1125,14 @@ def test_default_runtime_builder_uses_current_product_factory(tmp_path, monkeypa
     from loushang.coding.composition.bootstrap import create_services
     from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 
-    original = application.create_agent_session_runtime_with_product_policy
+    original = application._create_agent_session_runtime
     received = []
 
     def build_runtime(**options):
         received.append(options["persist"])
         return original(**options)
 
-    monkeypatch.setattr(application, "create_agent_session_runtime_with_product_policy", build_runtime)
+    monkeypatch.setattr(application, "_create_agent_session_runtime", build_runtime)
     runtime = application.default_runtime_builder(
         args=SimpleNamespace(no_tools=False, tools=(), no_session=True),
         cwd=tmp_path,

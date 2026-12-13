@@ -540,4 +540,3 @@ create_agent_session_services_with_catalog_policy = partial(
     prepare_catalog=prepare_coding_catalog_projection,
 )
 select_cli_composition_plan = _PACKAGE_STARTUP.select_composition_plan
-create_agent_session_runtime_with_product_policy = _create_agent_session_runtime
