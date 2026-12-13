@@ -428,6 +428,19 @@ Harness Resource Catalog 的 `preview_fenced_product_resources` 持有。两者�
 被替换、结清撤销及失败后的关闭行为。这个机会属于 Harness Package 的共享
 实现，本轮职责核对计零 Coding 减量。
 
+#### Plugin 发现、预览和 Session 的 Catalog 读取边界
+
+| 真实入口 | 共用所有者 | 该路线的失败语义 |
+| --- | --- | --- |
+| `loushang --discover-local-plugins` | Harness Plugin Management 读取已安装来源，Resource Loader 取得 Catalog 输入收据，Product Catalog 绑定投影 | 捕获到收据后，普通投影故障还能回退到受限的原生元数据。来源权限失败直接阻断。 |
+| 当前 Plugin composition preview | Harness Plugin Management 打开原只读 epoch，Harness Catalog 投影已选来源 | 复核原有围栏、设置和所选来源，失败由原 epoch 所有者释放。 |
+| SDK cwd-bound services 与实时 Session | Harness Session 使用原 Resource Loader 输入收据，再交给 Product Catalog 投影或原发布所有者 | 缺少或无效收据触发 Product 准入拒绝，按原 Session 回滚路径清理。 |
+
+三条路线已使用同一收据读取和投影机制。发现需要在投影失败后保留原收据，
+预览需保持两次围栏观察，实时启动使用原有 Loader 和发布过程。Coding 仍提供
+Loader Profile、来源策略、已选资源编译和产品错误。合并这三段外层控制流程
+会改变各自的失败语义，因此本次复核计零 Coding 减量。
+
 ### 目录外归属按生产路径对账
 
 以 `8aafc0576` 为源码切点。目录内 11,398 行，目录外保守计量 653 行，
