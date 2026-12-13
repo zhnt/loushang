@@ -41,7 +41,12 @@
 到达原效果检查后加载同一个 Worker 结清函数。V2 精确类型、唯一性和拒绝码仍由
 原函数校验。原冷入口探针已有兼容模块名断言，本次补充两个实际执行模块名。
 Coding 与系统生产 Python 各净减 4 行，Harness 净变化与兼容适配增量均为零。
-[当前 Quality](https://github.com/zhnt/loushang/actions/runs/49133293595) 已发起。
+三个改动模块通过 mypy。独立 CLI 导入探针确认两个执行模块均保持未加载。
+[当前 Quality](https://github.com/zhnt/loushang/actions/runs/49133293595) 已通过
+架构作业。Linux、macOS、Windows 的逐项 Resume 报告确认真实 Session 工具结果持久化、
+恢复和关闭均通过，取消工具后续发消息并退出也均通过。macOS 另外验证恢复读取当前
+资源而不重写历史，以及 CLI 恢复使用原 Session 生命周期。上述用例共 8 项，独立于
+Windows 原生 Worker 与真实重启路线。
 
 ### Worker 查询与恢复的逐项证据
 
