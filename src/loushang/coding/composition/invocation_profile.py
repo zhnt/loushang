@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from loushang.coding.composition.sets import CodingCompositionSetId
@@ -66,13 +67,17 @@ CODING_READ_ONLY_AGENT_INVOCATION_PRODUCT_PROFILE = CodingAgentInvocationProduct
     sandbox_workspace_writable=False,
 )
 
-_INVOCATION_PROFILES = SessionInvocationProfiles(
+_INVOCATION_PROFILES = SessionInvocationProfiles[CodingAgentInvocationProductProfile](
     profiles={CODING_READ_ONLY_AGENT_INVOCATION_PRODUCT_PROFILE.profile_id: CODING_READ_ONLY_AGENT_INVOCATION_PRODUCT_PROFILE},
     profile_type=CodingAgentInvocationProductProfile,
     product_label="Coding",
 )
-resolve_coding_agent_invocation_product_profile = _INVOCATION_PROFILES.resolve
-canonical_coding_agent_invocation_product_profile = _INVOCATION_PROFILES.require
+resolve_coding_agent_invocation_product_profile: Callable[
+    [str], CodingAgentInvocationProductProfile,
+] = _INVOCATION_PROFILES.resolve
+canonical_coding_agent_invocation_product_profile: Callable[
+    [CodingAgentInvocationProductProfile], CodingAgentInvocationProductProfile,
+] = _INVOCATION_PROFILES.require
 
 
 __all__ = [
