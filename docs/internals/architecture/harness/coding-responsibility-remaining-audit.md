@@ -93,6 +93,9 @@ Coding 与兼容适配净变化为零，Harness 和系统生产 Python 各增 3 
 的真实备份到期测试在调用前遇到旧的 CLI bootstrap 注入点。`b2b3bab70` 将该套件的两处
 版本注入接到实际的 `package.product_runtime`，继续使用原 CLI 及原存量记录断言。
 [修复后 Quality](https://github.com/zhnt/loushang/actions/runs/49137876890) 已触发。
+本地两份私有数据 CLI 套件合计 17 项通过。POSIX 真实围栏覆盖预览、确认、删除、
+重放和只读拒绝，另有 Windows 路由对照覆盖只读 Product、恢复计划与确认。
+Windows 的本地对照通过路由注入执行，原生备份到期另由远端作业验证。
 
 `db21140d8` 的生产 `.py` 再计量为 11,229 行，目录外账仍为 640 行。沿用
 仓库 `analyze_import_graph` 的 `module` 粒度和 `imports=all`，折叠至一级组件后
