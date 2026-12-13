@@ -7,7 +7,6 @@ import secrets
 import threading
 import time
 from collections.abc import (
-    Awaitable,
     Callable,
     Collection,
     Iterable,
@@ -243,6 +242,7 @@ if TYPE_CHECKING:
     from loushang.harness.session._resume_continuation import ResumeBootstrapAdmission
     from loushang.harness.session.agent_product import (
         AgentProductSession,
+        BranchSummaryExecutor,
         FooterDataPort,
         ResourceCatalogRefreshBootstrapFactory,
         WorkerSymbolQueryToolExecution,
@@ -295,7 +295,7 @@ if TYPE_CHECKING:
         ProcessAuditSink,
         ProcessLauncherBinder,
     )
-    from loushang.harness.transcript import BranchSummaryOutput, CompactionPreparation
+    from loushang.harness.transcript import CompactionPreparation
     from loushang.harness.transcript.summarization import (
         TranscriptSummaryRuntime,
     )
@@ -1425,7 +1425,7 @@ class PreparedAgentSessionInitialization(TypedDict):
     capability_runtime: StagedResourceCompositionCandidate
     side_question_binding: LegacySideQuestionBinding
     execute_compaction: ProductCompactionExecutor
-    execute_branch_summary: Callable[..., Awaitable[BranchSummaryOutput]]
+    execute_branch_summary: BranchSummaryExecutor
     single_call_capacity_probe: _CompactionCapacityProbe
     footer_data_provider: FooterDataPort
     default_tool_profile: DefaultToolProfileSnapshot
