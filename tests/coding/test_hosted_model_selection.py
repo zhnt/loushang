@@ -253,6 +253,9 @@ def test_apphost_models_restore_before_input_and_reject_without_consuming_submis
             second, _ = await open_session(client, "second", session_id=session_b)
             await require_current(client, second, second_id)
             assert (await client.list_session_models(second)).thinking.current_level == "high"
+            assert (await select(client, second, second_id, "default")).thinking.current_level is None
+            assert transcript(session_b).records[-1].kind == THINKING_SELECTION_KIND
+            assert settings().get_global_settings().get("thinking_level") is None
             inherited, _ = await open_session(client, "inherited", session_id=inherited_id)
             assert (await client.list_session_models(inherited)).thinking.current_level == "high"
             third, _ = await open_session(client, "project-default", session_id=session_c)

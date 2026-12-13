@@ -5,10 +5,14 @@ from __future__ import annotations
 import inspect
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
+from typing import cast
 
+from loushang.harness.config.agent._settings_patch import UNSET, Unset
 from loushang.harness.session.model_preferences import (
+    ThinkingLevel,
     apply_session_model_preference,
     persistence_warning_message,
+    select_reasoning_preference,
 )
 from loushang.harness.session.model_selection import (
     ModelChoiceData,
@@ -226,8 +230,9 @@ async def select_session_model(
 
 def build_reasoning_selector(session: object) -> ScreenSurfaceView | None:
     levels = reasoning_choices(session)
-    if len(levels) <= 1:
+    if not levels:
         return None
+    choices = ("default", *levels)
     view = command_surface_view(
         title="Select Reasoning",
         purpose="reasoning",
@@ -237,15 +242,15 @@ def build_reasoning_selector(session: object) -> ScreenSurfaceView | None:
                 value=level,
                 description=reasoning_description(session, level),
             )
-            for level in levels
+            for level in choices
         ),
-        subtitle="Choose a reasoning level for this session",
+        subtitle="Choose a reasoning level to use now and on startup",
         footer="Enter to select · Esc to keep current",
         presentation="bottom-exclusive",
     )
     current = getattr(session, "thinking_level", None)
-    if current in levels:
-        view.content.selected_index = levels.index(current)
+    if current in choices:
+        view.content.selected_index = choices.index(current)
     return view
 
 
@@ -259,54 +264,10 @@ def bind_reasoning_selection(
     app.reasoning_label_provider = lambda: effective_reasoning_label(current_session())
     return (
         lambda: build_reasoning_selector(current_session()),
-        lambda level: select_reasoning_level(current_session(), level),
-    )
-
-
-async def select_session_model_with_reasoning(
-    session: object,
-    *,
-    apply_selection: ApplyModelSelection,
-    query: str,
-    choose: ModelInteractionChooser | None,
-    persistence_warning: PersistenceWarning | None,
-    on_model_changed: Callable[[], None] | None,
-    reasoning_choices: Callable[[], tuple[str, ...]],
-    reasoning_description: Callable[[str], str],
-    apply_reasoning: Callable[[str | None], Awaitable[str]],
-) -> str:
-    """Resolve the model and its optional reasoning choice in the same action."""
-    model_query, requested_level = split_session_model_reasoning_query(query)
-    message, applied = await _select_model_outcome(
-        SessionModelSelectionViewPort(session, apply_selection=apply_selection),
-        query=model_query,
-        choose=choose,
-        persistence_warning=persistence_warning,
-    )
-    if on_model_changed is not None:
-        on_model_changed()
-    if not applied:
-        return message
-
-    levels = reasoning_choices()
-    if requested_level is not None:
-        level = None if requested_level == "default" else requested_level
-        return f"{message} · {await apply_reasoning(level)}"
-    if choose is None or not levels:
-        return message
-    result = choose(CommandPalette(
-        title="Select Reasoning",
-        items=tuple(
-            CommandPaletteItem(value=level, label=level, description=reasoning_description(level))
-            for level in levels
+        lambda level: select_reasoning_preference(
+            current_session(), None if level == "default" else cast(ThinkingLevel, level),
         ),
-    ))
-    selected = await result if inspect.isawaitable(result) else result
-    if selected is None:
-        return f"{message} · Reasoning unchanged"
-    if selected not in levels:
-        raise ValueError(f"Unsupported reasoning level: {selected}")
-    return f"{message} · {await apply_reasoning(selected)}"
+    )
 
 
 async def select_session_model_preference(
@@ -317,20 +278,50 @@ async def select_session_model_preference(
     settings_manager: object | None = None,
     on_model_changed: Callable[[], None] | None = None,
 ) -> str:
-    return await select_session_model_with_reasoning(
-        session,
-        apply_selection=lambda selection: apply_session_model_preference(
+    model_query, requested_level = split_session_model_reasoning_query(query)
+    reasoning_message = ""
+
+    async def select_level() -> ThinkingLevel | None | Unset:
+        nonlocal reasoning_message
+        levels = reasoning_choices(session)
+        selected = requested_level
+        if selected is None:
+            if choose is None or not levels:
+                return UNSET
+            result = choose(CommandPalette(
+                title="Select Reasoning",
+                items=tuple(
+                    CommandPaletteItem(
+                        value=level, label=level, description=reasoning_description(session, level),
+                    )
+                    for level in ("default", *levels)
+                ),
+            ))
+            selected = await result if inspect.isawaitable(result) else result
+            if selected is None:
+                reasoning_message = "Reasoning unchanged"
+                return UNSET
+        if selected != "default" and selected not in levels:
+            raise ValueError(f"Unsupported reasoning level: {selected}")
+        level = None if selected == "default" else cast(ThinkingLevel, selected)
+        reasoning_message = await select_reasoning_level(session, level)
+        return level
+
+    async def apply_selection(selection: object) -> object:
+        return await apply_session_model_preference(
             session, selection, settings_manager=settings_manager,
-        ),
-        query=query,
+            requested_level=requested_level, select_level=select_level,
+        )
+
+    message, applied = await _select_model_outcome(
+        SessionModelSelectionViewPort(session, apply_selection=apply_selection),
+        query=model_query,
         choose=choose,
         persistence_warning=persistence_warning_message,
-        on_model_changed=on_model_changed,
-        reasoning_choices=lambda: reasoning_choices(session),
-        reasoning_description=lambda level: reasoning_description(session, level),
-        apply_reasoning=lambda level: select_reasoning_level(session, level),
     )
-
+    if applied and on_model_changed is not None:
+        on_model_changed()
+    return f"{message} · {reasoning_message}" if reasoning_message else message
 
 
 def _model_choices_from_data(
@@ -367,5 +358,4 @@ __all__ = [
     "model_identity_from_value",
     "select_session_model",
     "select_session_model_preference",
-    "select_session_model_with_reasoning",
 ]
