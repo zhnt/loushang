@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 
 from loushang.coding.package.product_runtime import (
-    _CODING_BUILTIN_BOOTSTRAP_POLICY,
     _FRESH_BOOTSTRAP,
     CodingFencedProductApplicationOwner,
     open_coding_fenced_product_application_owner,
@@ -32,6 +31,9 @@ from loushang.harness.package_product._coding_legacy_disabled_review import (
 )
 from loushang.harness.package_product._coding_package_layout import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_product_state import (
+    _CODING_BUILTIN_BOOTSTRAP_POLICY,
 )
 from loushang.harness.package_product._plugin_bootstrap import bootstrap_product_plugin
 from loushang.harness.resources.packages.product_epoch_guard import (

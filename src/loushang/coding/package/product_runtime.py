@@ -15,9 +15,6 @@ from loushang.harness.package_product._application_runtime import (
     ProductWorkspaceWitness,
 )
 from loushang.harness.package_product._coding_product_state import (
-    _CODING_BUILTIN_BOOTSTRAP_POLICY as _CODING_BUILTIN_BOOTSTRAP_POLICY,
-)
-from loushang.harness.package_product._coding_product_state import (
     CodingPackageProductStateOwners as CodingPackageProductStateOwners,
 )
 from loushang.harness.package_product._coding_product_state import (
