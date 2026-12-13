@@ -37,9 +37,6 @@ from loushang.harness.package_product._application_runtime import (
 from loushang.harness.package_product._coding_package_layout import (
     _workspace_scope_id as _workspace_scope_id,
 )
-from loushang.harness.package_product.product_worker_candidate import (
-    WorkerPackageCandidateV1 as WorkerPackageCandidateV1,
-)
 from loushang.harness.plugin_management.current_preview import (
     PluginCurrentCompositionPreviewV1,
     PluginCurrentResourceAdmissionV1,

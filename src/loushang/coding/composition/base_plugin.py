@@ -18,9 +18,6 @@ from loushang.coding.resources.tool_pack import (
     CODING_BUILTIN_TOOL_PACK,
     CODING_WORKSPACE_TOOL_PROFILE,
 )
-from loushang.harness.capabilities.consumer_requirements import (
-    ProductCompositionCompilation as ProductCompositionCompilation,
-)
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionKind,
 )
@@ -42,9 +39,6 @@ from loushang.harness.session.product_composition_assembly import (
     PreparedBasePluginSession,
     ProductBasePluginPolicy,
     _PreparedBasePluginComposition,
-)
-from loushang.harness.session.product_composition_assembly import (
-    ProductContributionOwnerBinding as ProductContributionOwnerBinding,
 )
 
 _PLUGIN_ID = "coding.base"
