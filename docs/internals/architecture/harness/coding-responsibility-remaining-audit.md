@@ -34,6 +34,10 @@ AppHost `run_foreground_terminal_entry`。AppHost 从参数准入、工作区解
 同机复现回收信号超时，另一个真实子进程用例通过。候选[远端定向作业 2](https://github.com/zhnt/loushang/actions/runs/49115305527/job/151084307765)
 逐项执行两例，分别用时 3.458、3.282 秒通过。本地已另行构建候选 Wheel，
 核实隔离解释器从该安装读取 Loushang，并启动原两个节点的复验。
+[整轮 Quality](https://github.com/zhnt/loushang/actions/runs/49115305527)已通过。
+使用主线安装与候选 Wheel 的隔离解释器，从同一生产模块入口分别执行帮助、
+描述、非终端拒绝和无效 Mux 名拒绝。两版退出码依次为 0、0、2、1，标准输出
+和错误输出逐字节一致，四条命令均未在测试工作区生成状态。
 
 候选比主线少 112 行目录内代码和 20 行目录外归属。同期 Harness 减 1 行，
 AppHost 增 3 行，Plugin 增 2 行，生产 Python 合计减 108 行，类型存根另增 4 行。
