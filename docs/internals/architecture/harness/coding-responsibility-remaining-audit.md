@@ -12,8 +12,8 @@ Session Runtime 共享交接净额、13 行 AppHost 启动结构、17 行 Worker
 ### 10,000 行目标的剩余差额
 
 以候选 `7749943aa` 为快照。Git 中 Coding 的 174 个生产 Python 文件共
-11,475 物理行。目录外历史账经下文核销后为 663 行，候选在 Plugin 作者配方
-净增 2 行，合计 665 行。归属为 12,140 行，距目标差 2,140 行。
+11,475 物理行。目录外历史账经下文核销后为 651 行，候选在 Plugin 作者配方
+净增 2 行，合计 653 行。归属为 12,128 行，距目标差 2,128 行。
 相对 `3558b9d6b`，Coding 净减 35 行，Harness 增 15 行，AppHost 增 3 行，
 Plugin 增 2 行，生产 Python 合计净减 15 行。类型声明另外增加 4 行。
 
@@ -148,7 +148,8 @@ composition 决定，避免为装配声明再加一层通用接口。
 | Worker Provider 归属复核 | **−2** | `853927a94` 的共享 Session 构造净额，见 Worker 收据一节 |
 | Package CLI 路由复核 | **−1** | `94deb0079` 引入的 `open_management` 产品绑定已在 `f8d9ea1d8` 删除 |
 | Worker 收据授权复核 | **−5** | `9cfa73eee` 中直接复用既有 Package 收据和 Base 核验契约的五行，见下节 |
-| 本轮目录外保守计量 | **663** | 其余混合来源保留原借记，待核对剩余产品成本 |
+| Arch 私有数据客户端复核 | **−12** | POSIX 和 Windows 现有 Package 客户端的应用打开与源目录注入，见下节 |
+| 本轮目录外保守计量 | **651** | 其余混合来源保留原借记，待核对剩余产品成本 |
 
 ### Plugin 作者入口的期初余额
 
@@ -407,6 +408,27 @@ CLI、RPC 和 TUI 经同一入口调用。另有 7 行删除来自该文件的�
 的 `bind_fenced_owner` 取得同一个应用持有者。此处补扣已删除的 1 行产品绑定，
 保留产品命令名、移除预算和操作命名空间；同一改动在通用路由内部删除的参数
 和协议不计入本次归属修正。该组归属余 151 行，目录外账由 669 降至 668。
+
+### Arch 私有数据客户端的应用打开与源目录注入
+
+在 `1887d9e7a` 复核 `0e8c84df2` 的 34 行历史净额。两条平台入口从
+[同一个已安装 Package bootstrap](../../../../src/loushang/harness/package_product/_coding_product_state.py)
+取得已选定的布局和应用打开操作。POSIX 使用原 `open_installed_application`，
+Windows 使用原 `open_application` 及 `source_catalogs`。客户端均通过已有
+`open_workspace_product_client` 固定目录身份，之后由原私有数据托管机制对
+读、写、验证及恢复操作执行围栏检查并管理应用所有权。
+
+| 平台 | 从历史净额核销 | 仍在使用的接收端代码 |
+| --- | ---: | --- |
+| [POSIX](../../../../src/loushang/harness/package_product/_coding_posix_private_sdk.py) | 7 | `_application_opener` 字段 1 行，`_open_application` 委托 2 行，`open_application` 入参 1 行及构造闭包 3 行 |
+| [Windows](../../../../src/loushang/harness/package_product/_coding_windows_private_sdk.py) | 5 | `_source_catalogs` 与 `_open_application` 字段 2 行，两个注入入参 2 行及构造交接 1 行 |
+
+以上行由 Git blame 定位到原交付。每一行仅传递已选定的共享 Package 组件，
+Arch 安装键、策略版本、错误、记录类型及调用点的具体 Product 配置继续
+计入产品成本。其余 22 行保留原净额口径，包括该提交原有的删除抵扣，未
+把完整 SDK 类或备份动作整体核销。生产源码、公开入口和运行时路径无变化。
+同一组合候选的目录外保守计量由 665 行调整为 653 行，Coding 目录内
+11,456 行，合计 12,109 行，距 10,000 行差 2,109 行。此项只修正归属。
 
 ## 当前候选的总量与后续选择
 
