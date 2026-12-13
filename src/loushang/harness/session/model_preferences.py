@@ -205,6 +205,7 @@ def _preferred_selection(preferred: PreferredModel) -> ModelSelection:
 
 __all__ = [
     "PreferredModel",
+    "ThinkingLevel",
     "available_model_details",
     "ensure_preferred_session_model",
     "preferred_model_candidates",
