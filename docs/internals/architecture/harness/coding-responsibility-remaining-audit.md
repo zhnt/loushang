@@ -1227,6 +1227,13 @@ cutover 原备份读取和不写入，在两版共 3 项均通过。两条命令
 此项 Coding 减 16 行，Harness 增 19 行，兼容代码零增量，全仓净增 3 行。
 累计候选归属 12,513 行，较主线减 104 行，生产 Python 净增 17 行。
 
+后续候选 `06397ba6e` 将 cutover 的两级延迟转发收敛为一个绑定。公开 CLI 选中
+需操作的路由后，才从 Coding 取得已安装 bootstrap 并绑定原 Harness
+`PackageCutoverOperations`。备份状态和帮助保持冷入口，接纳及中断重放仍复用
+原 Package 所有者。公开入口、备份状态、拒绝、移除后接纳及重放等 19 项通过。
+Coding 减 3 行、Harness 减 11 行，兼容适配零增量，生产 Python 净减 14 行。
+沿用 640 行目录外保守账，候选 Coding 归属共 11,970 行。
+
 `a549073d3` 让现有 HarnessWork 委托组件直接构造完整 Goal 子会话族，复用
 原 Session 与 MultiAgent 控制器。Coding 声明子会话工厂及工作区、工具和模型
 策略。原 Coding 构造函数和 HarnessWork 的二次初始化入口退出。
