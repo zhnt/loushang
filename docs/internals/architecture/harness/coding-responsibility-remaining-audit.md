@@ -90,12 +90,19 @@ Hosted 工作区目录直接读取 Coding 的设置和资源构造，退出间�
 | Resume 首输入 | 14 | Coding Attempt、Admission 和输入记录的接收端类型。 |
 | 合计 | **653** | |
 
-生产快照 `e55ec94db` 仍沿用这 653 行，目录内为 11,397 行，归属共
-12,050 行，距 10,000 行差 2,050 行，较固定基线少 47,417 行。
+生产快照 `3087e8274` 仍沿用这 653 行，目录内为 11,398 行，归属共
+12,051 行，距 10,000 行差 2,051 行，较固定基线少 47,416 行。
 CLI Runtime、AppHost Canary 与 Multiagent 的原函数签名恢复和主线一致，
 仍由各自的 Harness 函数执行。恢复三个调用边界相对 `c6bfd56d6` 增 34 行，
-本批相对 `3558b9d6b` 的生产 Python 净变化为 Coding −113、Harness −1、
-AppHost +3、Plugin +2，系统净减 109 行。类型存根另增 4 行。
+对应 41 项 CLI 和 Multiagent 定向用例通过。此前 `b022eb823` 的 CLI 冷入口、
+Plugin 发现及预览围栏等 54 项定向用例也已通过。
+
+P3 的 Hosted Repository Goal 用例发现私有 `_view` 转口删除后仍有一个
+生产导入。`3087e8274` 让 `RepositoryProfile` 直接把原 `CodingGoalView`
+绑定到 `HarnessWork` 的 `project_goal_view`，延续同一投影、状态与拒绝判定。
+这项修复相对签名恢复快照增 1 行。本批相对 `3558b9d6b` 的生产 Python
+净变化为 Coding −112、Harness −1、AppHost +3、Plugin +2，系统净减
+108 行。类型存根另增 4 行。
 
 #### Plugin 作者配方的目录边界
 
