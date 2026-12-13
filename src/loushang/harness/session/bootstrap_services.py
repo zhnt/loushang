@@ -121,6 +121,7 @@ def create_standard_agent_bootstrap_services(
     ai_model_registry: AiModelRegistry | None = None,
     resource_loader: ResourceLoaderT | None = None,
     settings_manager: SettingsManager | None = None,
+    open_settings: Callable[[], SettingsManager] | None = None,
     diagnostics_service: DiagnosticsService | None = None,
     exec_service: ExecService | None = None,
     default_model: ModelSelection | None = None,
@@ -135,6 +136,8 @@ def create_standard_agent_bootstrap_services(
 ]:
     """Construct standard Agent services with Product resource loading injected."""
 
+    if settings_manager is None and open_settings is not None:
+        settings_manager = open_settings()
     resolved_settings_manager = settings_manager or SettingsManager(
         ControlConfig(
             default_model=default_model,
