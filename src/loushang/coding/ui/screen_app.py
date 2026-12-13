@@ -4,12 +4,6 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import ClassVar
 
-from loushang.harness.tools.output_preview import (
-    drop_tool_timing_tail_line as drop_tool_timing_tail_line,
-)
-from loushang.harness.tools.output_preview import (
-    prefers_tail_tool_output as prefers_tail_tool_output,
-)
 from loushang.harnesstui.conversation.screen_frame import ScreenFrameCopy
 from loushang.harnesstui.conversation.screen_state import ScreenConversationState
 from loushang.harnesstui.conversation.theme import (
@@ -19,12 +13,6 @@ from loushang.harnesstui.conversation.transcript_display import (
     TranscriptDisplayProjectionProfile,
     WrappedToolPreview,
 )
-from loushang.harnesstui.conversation.transcript_display import (
-    _preview_wrapped_rows as _preview_wrapped_rows,
-)
-from loushang.harnesstui.conversation.transcript_display import (
-    compact_absolute_display_paths as compact_absolute_display_paths,
-)
 from loushang.harnesstui.conversation.transcript_presentation import (
     ConversationTranscriptCopy,
     ConversationTranscriptPresentationProfile,
@@ -32,27 +20,12 @@ from loushang.harnesstui.conversation.transcript_presentation import (
     ScreenConversationPresentationProfile,
 )
 from loushang.harnesstui.conversation.transcript_style import (
-    apply_transcript_style as apply_coding_transcript_style,
+    apply_transcript_style,
 )
 from loushang.tui import Composer, LoushangWelcomePanel, loushang_welcome_theme
-from loushang.tui.cell_width import (
-    TAB_WIDTH as TAB_WIDTH,
-)
-from loushang.tui.cell_width import (
-    strip_control_sequences as strip_control_sequences,
-)
-from loushang.tui.cell_width import (
-    truncate_to_width as truncate_to_width,
-)
-from loushang.tui.cell_width import (
-    wrap_cells as wrap_cells,
-)
 from loushang.tui.theme import ThemeResolver
-from loushang.tui.transcript import ToolExecutionRecord as ToolExecutionRecord
-from loushang.tui.ui_parts.transcript import DEFAULT_STABLE_TRANSCRIPT_CACHE_ENTRY_LIMIT
 
 DEFAULT_ACTIVE_TRANSCRIPT_LINE_BUDGET = 320
-DEFAULT_STABLE_RENDER_CACHE_ENTRY_LIMIT = DEFAULT_STABLE_TRANSCRIPT_CACHE_ENTRY_LIMIT
 DEFAULT_TOOL_PREVIEW_SCREEN_ROWS = 7
 _TOOL_PREVIEW_HINT = "ctrl + t to view transcript"
 
@@ -76,9 +49,6 @@ _TOOL_PREVIEW = WrappedToolPreview(
     omission_marker=lambda hidden: f"… +{hidden} lines ({_TOOL_PREVIEW_HINT})",
     compact_marker=lambda rows: f"ctrl+t · +{rows}",
 )
-_project_coding_tool_name = _TOOL_PREVIEW.project_name
-_project_coding_tool_command = _TOOL_PREVIEW.project_command
-_project_coding_tool_output = _TOOL_PREVIEW.project_output
 
 
 def _coding_welcome_panel(
@@ -95,11 +65,11 @@ def _coding_welcome_panel(
 
 
 _CODING_TRANSCRIPT_DISPLAY_PROJECTION = TranscriptDisplayProjectionProfile[str](
-    project_tool_name=_project_coding_tool_name,
-    project_tool_output=_project_coding_tool_output,
+    project_tool_name=_TOOL_PREVIEW.project_name,
+    project_tool_output=_TOOL_PREVIEW.project_output,
     suppress_duplicate_tool_command=True,
     tool_record_width_inset=2,
-    project_tool_command=_project_coding_tool_command,
+    project_tool_command=_TOOL_PREVIEW.project_command,
 )
 
 _CODING_TRANSCRIPT_PRESENTATION_PROFILE = ConversationTranscriptPresentationProfile[
@@ -119,7 +89,7 @@ _CODING_TRANSCRIPT_PRESENTATION_PROFILE = ConversationTranscriptPresentationProf
     ),
     project_record=_CODING_TRANSCRIPT_DISPLAY_PROJECTION.project_record,
     record_render_width=_CODING_TRANSCRIPT_DISPLAY_PROJECTION.record_render_width,
-    style_line=apply_coding_transcript_style,
+    style_line=apply_transcript_style,
 )
 
 _CODING_SCREEN_PRESENTATION_PROFILE = ScreenConversationPresentationProfile[str](

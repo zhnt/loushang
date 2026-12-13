@@ -236,11 +236,12 @@ def test_screen_app_preview_helpers_do_not_load_workspace_tools() -> None:
     result = _run_python_import_boundary_check(
         """
 import sys
-from loushang.coding.ui import screen_app
+import loushang.coding.ui.screen_app
 from loushang.harness.tools import output_preview
+from loushang.harnesstui.conversation import transcript_display
 assert 'loushang.harness.tools.workspace' not in sys.modules
-assert screen_app.drop_tool_timing_tail_line is output_preview.drop_tool_timing_tail_line
-assert screen_app.prefers_tail_tool_output is output_preview.prefers_tail_tool_output
+assert transcript_display.drop_tool_timing_tail_line is output_preview.drop_tool_timing_tail_line
+assert transcript_display.prefers_tail_tool_output is output_preview.prefers_tail_tool_output
 from loushang.harness.tools.workspace import output_preview as legacy_preview
 assert legacy_preview.drop_tool_timing_tail_line is output_preview.drop_tool_timing_tail_line
 assert legacy_preview.prefers_tail_tool_output is output_preview.prefers_tail_tool_output
