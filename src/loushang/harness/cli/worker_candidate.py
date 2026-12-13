@@ -627,9 +627,8 @@ class NativeWorkerCandidateOperator:
             sys.stderr.write(f"{self.refused}: {platform_unavailable}\n")
             return 1
 
-        product_bootstrap = read_bootstrap()
-
         def dispatch(workspace: Path) -> dict[str, object]:
+            product_bootstrap = read_bootstrap()
             layout = product_bootstrap.resolve_layout(workspace)
             if args.action == "candidate-status" and actions.open_status is not None:
                 with actions.open_status(layout, product_bootstrap.source_catalogs) as owner:

@@ -77,7 +77,7 @@ sys.meta_path.insert(0, BlockApplication())
 
 
 @pytest.mark.parametrize("entry", ["package_worker_native", "package_worker_windows_candidate"])
-def test_worker_operator_help_keeps_product_bootstrap_unloaded(tmp_path, entry):
+def test_worker_operator_help_and_refusal_keep_product_bootstrap_unloaded(tmp_path, entry):
     _probe(
         tmp_path,
         f"""
@@ -98,6 +98,11 @@ with redirect_stdout(io.StringIO()) as output:
     else:
         raise AssertionError('help must exit through the normal parser')
 assert 'candidate-status' in output.getvalue()
+with redirect_stderr(io.StringIO()) as errors:
+    assert command.main([
+        '--workspace', 'missing-workspace', 'candidate-status', '--plugin-id', 'example',
+    ]) == 1
+assert 'refused:' in errors.getvalue()
 """,
     )
 
