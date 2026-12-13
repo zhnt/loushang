@@ -698,8 +698,7 @@ class SessionModelSelectV1:
         )
         _require_text(self.model_id, field="model id", maximum=512, empty=False)
         if self.thinking_level is not None and (
-            type(self.thinking_level) is not str
-            or self.thinking_level not in (*THINKING_LEVELS, "default")
+            type(self.thinking_level) is not str or self.thinking_level not in (*THINKING_LEVELS, "default")
         ):
             raise ValueError("invalid session thinking level")
 
