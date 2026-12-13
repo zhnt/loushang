@@ -10,6 +10,7 @@ from loushang.coding.resources.catalog import (
     CodingResourceCatalogSourcePolicy,
     canonical_coding_resource_catalog_source_policy,
 )
+from loushang.harness.session.bootstrap_services import SessionInvocationProfiles
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,39 +66,13 @@ CODING_READ_ONLY_AGENT_INVOCATION_PRODUCT_PROFILE = CodingAgentInvocationProduct
     sandbox_workspace_writable=False,
 )
 
-_CODING_AGENT_INVOCATION_PRODUCT_PROFILES = {
-    CODING_READ_ONLY_AGENT_INVOCATION_PRODUCT_PROFILE.profile_id: (
-        CODING_READ_ONLY_AGENT_INVOCATION_PRODUCT_PROFILE
-    )
-}
-
-
-def resolve_coding_agent_invocation_product_profile(
-    profile_id: str,
-) -> CodingAgentInvocationProductProfile:
-    """Resolve one canonical internal invocation profile by exact id."""
-
-    if not isinstance(profile_id, str) or profile_id != profile_id.strip():
-        raise ValueError("Coding agent invocation profile id is invalid")
-    try:
-        return _CODING_AGENT_INVOCATION_PRODUCT_PROFILES[profile_id]
-    except KeyError as exc:
-        raise ValueError(
-            f"Unsupported Coding agent invocation profile: {profile_id!r}"
-        ) from exc
-
-
-def canonical_coding_agent_invocation_product_profile(
-    profile: CodingAgentInvocationProductProfile,
-) -> CodingAgentInvocationProductProfile:
-    """Reject forged invocation profiles while retaining shared values."""
-
-    if not isinstance(profile, CodingAgentInvocationProductProfile):
-        raise TypeError("Coding agent invocation Product profile is invalid")
-    canonical = _CODING_AGENT_INVOCATION_PRODUCT_PROFILES.get(profile.profile_id)
-    if canonical is None or profile != canonical:
-        raise ValueError("Coding agent invocation Product profile must be canonical")
-    return canonical
+_INVOCATION_PROFILES = SessionInvocationProfiles(
+    profiles={CODING_READ_ONLY_AGENT_INVOCATION_PRODUCT_PROFILE.profile_id: CODING_READ_ONLY_AGENT_INVOCATION_PRODUCT_PROFILE},
+    profile_type=CodingAgentInvocationProductProfile,
+    product_label="Coding",
+)
+resolve_coding_agent_invocation_product_profile = _INVOCATION_PROFILES.resolve
+canonical_coding_agent_invocation_product_profile = _INVOCATION_PROFILES.require
 
 
 __all__ = [

@@ -377,6 +377,9 @@ def _require_ordinary_worker_runtime_selection(
 
 class _InvocationRuntimeProfile(Protocol):
     @property
+    def profile_id(self) -> str: ...
+
+    @property
     def composition_set_id(self) -> str: ...
 
     @property
@@ -387,6 +390,33 @@ class _InvocationRuntimeProfile(Protocol):
 
 
 _InvocationRuntimeProfileT = TypeVar("_InvocationRuntimeProfileT", bound=_InvocationRuntimeProfile)
+
+
+@dataclass(frozen=True, slots=True)
+class SessionInvocationProfiles(Generic[_InvocationRuntimeProfileT]):
+    """Admit exact Product profiles before constructing a delegated runtime."""
+
+    profiles: Mapping[str, _InvocationRuntimeProfileT]
+    profile_type: type[_InvocationRuntimeProfileT]
+    product_label: str
+
+    def resolve(self, profile_id: str) -> _InvocationRuntimeProfileT:
+        if not isinstance(profile_id, str) or profile_id != profile_id.strip():
+            raise ValueError(f"{self.product_label} agent invocation profile id is invalid")
+        try:
+            return self.profiles[profile_id]
+        except KeyError as error:
+            raise ValueError(
+                f"Unsupported {self.product_label} agent invocation profile: {profile_id!r}"
+            ) from error
+
+    def require(self, profile: _InvocationRuntimeProfileT) -> _InvocationRuntimeProfileT:
+        if not isinstance(profile, self.profile_type):
+            raise TypeError(f"{self.product_label} agent invocation Product profile is invalid")
+        canonical = self.profiles.get(profile.profile_id)
+        if canonical is None or profile != canonical:
+            raise ValueError(f"{self.product_label} agent invocation Product profile must be canonical")
+        return canonical
 
 
 _DEFAULT_RUNTIME_CATALOG = object()
