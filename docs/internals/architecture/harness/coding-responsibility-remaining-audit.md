@@ -138,6 +138,18 @@ mypy 和 1,078 项 pytest，按原选择器未选 87 项。Coding UI 的 Ruff �
 不能依据静态引用数量把这两组路径计作可删除执行体。本轮复核未变更生产代码或
 归属账。
 
+Plugin CLI 四条管理操作已经在 Harness 的 `run_standalone_plugin_management`
+统一执行。它在派发前固定工作区身份并打开同一个管理读客户端，预览和解释
+复用该客户端，修复使用 `WorkspacePluginManagementCli.repair_desired` 的原
+围栏、授权和重放。原生发现由 `discover_local_plugins` 联合 Catalog 和安装状态。
+Coding 的剩余装配给出目录诊断、数据 Wheel 校验、Catalog 策略和有限错误合同。
+
+当前交付源码的 8 项定向回归均通过。旧启动覆盖显式本地 Git Package 安装、
+配置来源拒绝及 Base 提交故障后恢复 Catalog 和已发布世代。Plugin 入口覆盖
+预览、解释、修复在原工作区被替换后的拒绝，以及未设围栏的只读预览和发现
+未安装的原生资源。旧路线依然提供可观察的生产行为。未发现第二套通用派发
+可直接删除。未改动生产代码或归属计量。
+
 ### Worker 查询与恢复的逐项证据
 
 Linux 已安装 Worker 操作入口 `package_worker_native.main` 先由 Harness CLI
