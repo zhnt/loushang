@@ -27,8 +27,11 @@ AppHost `run_foreground_terminal_entry`。AppHost 从参数准入、工作区解
 描述模式接到原 `_ForegroundClientControl`，沿用同一个启动时限、子进程所有者
 及退出清理。Coding 保留固定子进程入口和延迟加载的呈现配置，退出原私有
 `_build_command` 执行体。与前一候选相比 Coding 减 10 行，AppHost 增 6 行，
-系统生产 Python 净减 4 行。本地 G17 命令和架构定向验证通过 37 项。
-[远端验收](https://github.com/zhnt/loushang/actions/runs/49115305527)覆盖原平台路径。
+系统生产 Python 净减 4 行。本地 G17 命令和架构定向验证通过 37 项，
+两份生产文件的 mypy 和生成的依赖图检查均通过。另跑的两个真实子进程用例
+分别触发原启动预算和 35 秒回收信号预算。本地共享虚拟环境中的隔离子进程
+仍解析到主线安装，不能作为候选端到端安装验收。最新主线的同节点本地对照及
+[远端验收](https://github.com/zhnt/loushang/actions/runs/49115305527)已启动。
 
 候选比主线少 112 行目录内代码和 20 行目录外归属。同期 Harness 减 1 行，
 AppHost 增 3 行，Plugin 增 2 行，生产 Python 合计减 108 行，类型存根另增 4 行。
