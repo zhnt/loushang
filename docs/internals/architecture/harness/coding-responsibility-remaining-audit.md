@@ -41,7 +41,11 @@
 前台及受管组合 57 项通过，前台真实重启用例在两版均等待端点至原时限，
 随后进程收到 SIGTERM 并以 −15 退出。相关四份生产文件通过 mypy。
 Coding 归属与兼容适配成本持平，AppHost 及系统生产 Python 各增 1 行。
-[组合 Quality](https://github.com/zhnt/loushang/actions/runs/49128577066)已排队。
+[组合 Quality](https://github.com/zhnt/loushang/actions/runs/49128577066)
+的 Linux 定向 2 发现故障注入未拦截相对导入，提前抵达 Bootstrap。
+`6395f426e` 恢复旧的绝对后端导入，保留共享加载函数和完成前端点清理。
+原故障节点独立通过，受管参数与导入组合共 19 项通过。源码归属不变。
+[修复后 Quality](https://github.com/zhnt/loushang/actions/runs/49130403549)已排队。
 先前修复的 Mux 观察者故障注入已在
 [远端 Coding 分片](https://github.com/zhnt/loushang/actions/runs/49126998116)逐项执行并通过。
 
