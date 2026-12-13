@@ -113,6 +113,27 @@ Adapters 1,300 行（入 3、出 4）和 CLI 1,157 行（入 2、出 16）。Pac
 557 行（入 10、出 5），Plugin Manager 为 283 行（入 2、出 4）。这些数字用于定位
 调用边界，沿完整操作验证的可退出执行行仍单独计量。
 
+### 本地终端验收与剩余产品绑定
+
+与当前交付相同的生产及测试源码通过本地 HarnessTUI Ruff、143 个生产文件的
+mypy 和 1,078 项 pytest，按原选择器未选 87 项。Coding UI 的 Ruff 和
+17 个生产文件的 mypy 已通过，运行时回归单独统计。仓库文档检查通过 9 项。
+
+复核最大的三组绑定时，从生产消费方追到实际所有者：
+
+| 产品入口 | 已持有完整操作的所有者 | 需要保留的产品输入或合同 |
+| --- | --- | --- |
+| 普通 SDK、Hosted 可写创建、Resume 候选 | Harness `SessionStartupCustody` 持有 Catalog、Plugin 准备、发布和清理 | 三个入口共用原构造绑定。Composition set、Kernel Prompt、未设围栏时的 Base 选择和公开签名仍按产品合同提供。 |
+| Hosted stdio、前台和受管 Session | AppHost `_InstalledContinuityLaunch`、`HostedCandidateConstruction` 和 `_WorkspaceTranscriptCatalogMethods` 持有尝试、候选、历史打开和资源生命周期 | Coding 提供兼容身份、候选类型、会话构造和 Goal／Method 配置。 |
+| Hosted Repository Goal 与本地 Repository Goal | HarnessWork `RepositoryGoalProfile`、`RepositoryCloseoutPolicy` 和 `_RepositoryGoalLifetime` 持有规划、结清和借用 Session 生命周期 | Coding 提供目标、可编辑范围、复核及提示词。Hosted 借用现有 Session，本地入口可独立打开。 |
+
+根兼容表的 23 个旧入口中，13 个未在生产 Python、存根、TOML 和 JSON 文件
+中找到同名引用。其中 `coding._base_plugin` 在源代码引用扫描中也只出现在路由
+表，但原 Catalog 贡献拒绝的 JSONL 对照记录固化了该路径下的
+`CodingBasePluginAssemblyError`。剩余 69 个共享所有者别名另有存量记录兼容职责。
+不能依据静态引用数量把这两组路径计作可删除执行体。本轮复核未变更生产代码或
+归属账。
+
 ### Worker 查询与恢复的逐项证据
 
 Linux 已安装 Worker 操作入口 `package_worker_native.main` 先由 Harness CLI
