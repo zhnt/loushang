@@ -87,9 +87,6 @@ from loushang.coding.resources.runtime import (
 from loushang.coding.resources.tool_authority import (
     CODING_EXACT_OWNER_TOOL_NAMES,
 )
-from loushang.coding.resources.tool_pack import (
-    coding_default_active_tool_names as coding_default_active_tool_names,
-)
 from loushang.coding.resume._cleanup import CodingResumeContinuationCleanupFailure
 from loushang.coding.runtime import AgentSessionRuntime
 from loushang.coding.session import AgentSession
