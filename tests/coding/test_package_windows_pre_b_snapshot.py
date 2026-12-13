@@ -3388,7 +3388,7 @@ module["_exercise_windows_worker_wheel_transaction"](
             # Exercise the offline candidate operator entry over a fresh owner.
             with (
                 patch(
-                    "loushang.coding.cli.package_worker_windows_candidate._FRESH_BOOTSTRAP",
+                    "loushang.coding.package.product_runtime._FRESH_BOOTSTRAP",
                     new=replace(_FRESH_BOOTSTRAP, read_installed_version=lambda: "2.0.0"),
                 ),
                 patch(

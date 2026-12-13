@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from loushang.coding.package import _read_installed_bootstrap
 from loushang.harness.cli.package_lifecycle import (
     bind_coding_package_cutover_operations,
     run_coding_package_cutover_operator,
@@ -13,9 +14,7 @@ _WINDOWS_CANDIDATE_ROUTE_ADMITTED = True
 
 
 def _load_cutover_operations():
-    from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
-
-    return bind_coding_package_cutover_operations(bootstrap=_FRESH_BOOTSTRAP)
+    return bind_coding_package_cutover_operations(bootstrap=_read_installed_bootstrap())
 
 
 def main(argv: Sequence[str] | None = None) -> int:

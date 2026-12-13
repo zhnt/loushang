@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
+from loushang.coding.package import _read_installed_bootstrap
 from loushang.harness.cli.worker_candidate import (
     NativeWorkerCandidateCommandError,
     bind_coding_posix_candidate_command,
@@ -23,7 +23,7 @@ def _load_query():
 
 _CANDIDATE_OPERATOR, _ACTIONS, main = bind_coding_posix_candidate_command(
     error_type=CodingWorkerNativeCandidateCommandError,
-    product_bootstrap=_FRESH_BOOTSTRAP,
+    read_bootstrap=_read_installed_bootstrap,
     load_query=_load_query,
 )
 

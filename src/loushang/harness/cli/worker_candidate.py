@@ -371,7 +371,7 @@ class _WorkerCandidateCommand(Protocol):
 def bind_coding_posix_candidate_command(
     *,
     error_type: type[NativeWorkerCandidateCommandError],
-    product_bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
+    read_bootstrap: Callable[[], FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any]],
     load_query: Callable[[], _WorkerQuery[PosixLocalWheelProductSessionOwner]],
 ) -> tuple[NativeWorkerCandidateOperator, _NativeWorkerCandidateActions[PosixLocalWheelProductSessionOwner], _WorkerCandidateCommand]:
     """Bind the Linux entry, including its selected Session query operation."""
@@ -413,7 +413,7 @@ def bind_coding_posix_candidate_command(
         PosixLocalWheelProductSessionOwner, execute, open_coding_product_worker_status_reader,
     )
     command = operator._bind_coding_command(
-        read_bootstrap=lambda: product_bootstrap, actions=actions,
+        read_bootstrap=read_bootstrap, actions=actions,
     )
     return operator, actions, command
 
@@ -590,7 +590,7 @@ class NativeWorkerCandidateOperator:
                 argv,
                 program="loushang-worker-windows-candidate" if windows else "loushang-worker-native",
                 workspace_help="fenced Coding workspace",
-                product_bootstrap=read_bootstrap(), actions=actions,
+                read_bootstrap=read_bootstrap, actions=actions,
                 platform_unavailable=(
                     "windows_worker_candidate_platform_closed" if windows else "platform_unsupported"
                 ),
@@ -608,7 +608,7 @@ class NativeWorkerCandidateOperator:
         *,
         program: str,
         workspace_help: str,
-        product_bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
+        read_bootstrap: Callable[[], FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any]],
         actions: _NativeWorkerCandidateActions[_ProductT],
         platform_unavailable: str,
         product_unavailable: str,
@@ -626,6 +626,8 @@ class NativeWorkerCandidateOperator:
         if not admitted:
             sys.stderr.write(f"{self.refused}: {platform_unavailable}\n")
             return 1
+
+        product_bootstrap = read_bootstrap()
 
         def dispatch(workspace: Path) -> dict[str, object]:
             layout = product_bootstrap.resolve_layout(workspace)
