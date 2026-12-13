@@ -87,6 +87,9 @@ Python 再各减 1 行。改动只退出一条转导出，原执行与清理责�
 Plugin 减 11 行，全仓生产 Python 净减 200 行，类型存根另增 4 行。
 [最新主线组合验收](https://github.com/zhnt/loushang/actions/runs/49113606950)
 独立验证本次合入的生产和测试源码。
+其中[定向作业 2](https://github.com/zhnt/loushang/actions/runs/49113606950/job/151078942226)
+逐项确认原 G14 当前目录、用户目录的恢复用例分别在 5.860、5.756 秒通过。
+同轮 HarnessTUI 与 Coding UI 作业通过。
 
 早期主线 `508bee95c` 的 Coding 目录为 11,540 行 Python。目录外历史交付账为
 772 行。扣除已经复核的 39 行共享 Channel 和 Work 结构以及 26 行
