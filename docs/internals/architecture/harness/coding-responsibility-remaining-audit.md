@@ -42,7 +42,9 @@ Plugin 减 11 行，全仓生产 Python 净减 200 行，类型存根另增 4 �
 Coding 分片中，Windows Worker 测试仍在原 CLI 模块替换已移除的 bootstrap
 属性。`36b350a71` 将既有故障注入移至 Package 配置所有者。本地复验通过
 8 项、跳过 1 项，源码归属无变化，原生 Windows 验收另列。
-[修复后的 Quality](https://github.com/zhnt/loushang/actions/runs/49108859052) 已启动。
+[修复后的 Quality](https://github.com/zhnt/loushang/actions/runs/49108859052) 的
+四个 Coding 分片均通过。逐项 JUnit 证实原五个失败用例全部通过，Windows
+原生执行用例依旧按运行平台选择器跳过。该轮绑定测试提交为 `36b350a71`。
 
 `4532f9917` 令 AppHost `HostedCandidateConstruction` 的 Coding 构造绑定直接
 调用与 Resume 共用的 Session 构造器，删除一条 Coding 转导出。真实 Hosted
