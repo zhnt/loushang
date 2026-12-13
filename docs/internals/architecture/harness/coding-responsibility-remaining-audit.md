@@ -90,6 +90,26 @@ Hosted 工作区目录直接读取 Coding 的设置和资源构造，退出间�
 | Resume 首输入 | 14 | Coding Attempt、Admission 和输入记录的接收端类型。 |
 | 合计 | **653** | |
 
+最新生产快照 `c6bfd56d6` 仍沿用这 653 行，目录内为 11,363 行，
+归属共 12,016 行，距 10,000 行差 2,016 行。
+
+#### Plugin 作者配方的目录边界
+
+在 `5c8898aff` 的源码上，以独立 Python 进程的导入拦截器拒绝
+`loushang.coding` 及其全部子模块。通用 Plugin SDK 仍能编译一项 Skill 声明，
+Coding Prompt 作者 SDK 仍能生成 Wheel，`loushang-plugin --help` 仍列出
+Coding Worker 子命令。探针直接调用现有公开 SDK 和 CLI `main`，覆盖冷导入、
+通用编译与一个 Coding 配方。完整 CLI、四个配方及跨平台行为仍由各自的回归覆盖。
+
+四个配方共 354 行。当前 Plugin 根 SDK 会直接导入其中三个，开发者 CLI
+装配时会加载全部四个。Skill、Prompt、Theme 配方使用 Plugin SDK 的
+`compile_resource_artifacts` 完成制品编译，而 Coding 默认 Arch 和 LSP
+插件也使用该公开 SDK。若直接搬文件并从 Plugin 重新导入，通用 SDK 的
+冷入口会新增 `Plugin → Coding`，与当前 `Coding → Plugin` 形成双向依赖。
+配方归位的验收条件包括保留通用 SDK 的独立加载、Coding 专用命令与公开签名，
+以及原制品字节、拒绝和写入失败行为。保持 Harness 的既有作者执行体和
+唯一 Wheel 写入路径。仅变更目录位置计零归属减量。
+
 `8aafc0576` 的普通终端仍经
 [工作区分派](../../../../src/loushang/harness/cli/plugin_management.py)
 选择当前 Session。对应
