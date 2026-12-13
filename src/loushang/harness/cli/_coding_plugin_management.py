@@ -6,18 +6,15 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Protocol
+from typing import TYPE_CHECKING, Literal
 
 from loushang.harness.cli.package_lifecycle import FencedPackageCliRoutes
 from loushang.harness.cli.plugin_management import (
     PluginManagementCliProfile,
-    PluginTerminalCommandClient,
     WorkspacePluginManagementCli,
     WorkspacePluginManagementCommandClient,
     WorkspacePluginManagementReadClient,
-    execute_plugin_management_terminal_command,
 )
-from loushang.harness.host.types import HostActionResult
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
     coding_fenced_product_exists,
@@ -169,25 +166,6 @@ def open_coding_plugin_rpc_scope(
         open_preview=WorkspacePluginManagementReadClient.bind_preview,
         open_explanation=WorkspacePluginManagementReadClient.bind_explanation,
     )
-
-
-class CodingPluginUiCommandClient(PluginTerminalCommandClient, Protocol):
-    @property
-    def layout(self) -> CodingPluginLifecycleStateLayout: ...
-
-
-def execute_coding_plugin_management_ui_command(
-    workspace: str | Path,
-    text: str,
-    *,
-    open_client: Callable[[str | Path], CodingPluginUiCommandClient] = (
-        open_coding_plugin_management_tui_command_client
-    ),
-) -> HostActionResult:
-    return execute_plugin_management_terminal_command(
-        workspace, text, open_client=open_client, product_id="coding"
-    )
-
 
 
 _command_sdk_identity = "loushang.coding.plugin_management_command_sdk"

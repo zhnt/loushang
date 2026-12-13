@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Never
 
-from loushang.harness.cli._coding_plugin_management import (
+from loushang.coding.ui.product_binding import (
     execute_coding_plugin_management_ui_command,
 )
 from loushang.harness.cli.package_lifecycle import (

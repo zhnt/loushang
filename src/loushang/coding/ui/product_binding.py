@@ -7,6 +7,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from loushang.coding import _CODING_PRODUCT_ID
 from loushang.coding.diagnostics.debug_status import debug_status_text
 from loushang.coding.package.product_runtime import open_coding_package_repair_client
 from loushang.coding.plugin_manager.operation_guidance import (
@@ -17,10 +18,11 @@ from loushang.coding.plugin_manager.read_sdk import (
 )
 from loushang.foundation.observability import get_log
 from loushang.harness.cli._coding_plugin_management import (
-    execute_coding_plugin_management_ui_command,
+    open_coding_plugin_management_tui_command_client,
 )
 from loushang.harness.cli.plugin_management import (
     bind_workspace_plugin_terminal_dispatch,
+    execute_plugin_management_terminal_command,
 )
 from loushang.harness.conversation import CommandExecutionRecord
 from loushang.harness.host.types import HostActionResult
@@ -34,6 +36,12 @@ from loushang.harnesstui.conversation.controller import (
 from loushang.harnesstui.conversation.debug_action import ScreenDebugActions
 
 _LOG = get_log(__name__).bind(component="CodingUiController")
+execute_coding_plugin_management_ui_command = partial(
+    execute_plugin_management_terminal_command,
+    open_client=open_coding_plugin_management_tui_command_client,
+    product_id=_CODING_PRODUCT_ID,
+)
+
 
 def build_coding_ui_controller(
     *,
@@ -55,6 +63,7 @@ def build_coding_ui_controller(
 
     bind_plugins = partial(
         bind_workspace_plugin_terminal_dispatch,
+    execute_plugin_management_terminal_command,
         fallback_workspace=plugin_workspace,
         open_read_client=lambda workspace: open_coding_plugin_management_read_client(workspace),
         correlation_prefix="coding:tui:plugins",
