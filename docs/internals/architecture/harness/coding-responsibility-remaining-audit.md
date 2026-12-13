@@ -69,6 +69,15 @@ Python 再各减 1 行。改动只退出一条转导出，原执行与清理责�
 [合入后 Quality](https://github.com/zhnt/loushang/actions/runs/49111142583)
 与模型首启、Hosted 会话和 TUI 定向回归已启动。
 
+首轮合入验证发现主线 #1012 从 HarnessTUI 直接导入 Foundation 推理类型，
+同一架构断言已在 `a6b187c6a` 复现。修复 `c3c407711` 让 TUI 从
+现有 Harness 模型偏好模块引用同一类型。原导入边界断言及三个推理用例通过，
+并在合入修复后的[远端 HarnessTUI 作业](https://github.com/zhnt/loushang/actions/runs/49112051216/job/151074006040)通过。
+同一轮候选 `80c6de370` 的[定向作业 2](https://github.com/zhnt/loushang/actions/runs/49112051216/job/151074006588)
+原样运行两个 G14 Mux 和 Transcript 恢复节点，JUnit 分别记录 5.561、5.500 秒通过。
+独立 Harness 分片 0 在安装 bubblewrap 前因 runner 的微软 APT 录得 403 退出，
+该分片未生成测试报告，须复跑。
+
 早期主线 `508bee95c` 的 Coding 目录为 11,540 行 Python。目录外历史交付账为
 772 行。扣除已经复核的 39 行共享 Channel 和 Work 结构以及 26 行
 Session Runtime 共享交接净额、13 行 AppHost 启动结构、17 行 Worker
