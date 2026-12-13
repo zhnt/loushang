@@ -119,10 +119,6 @@ def _copy_to_clipboard(text: str) -> object:
     return copy_to_clipboard(text)
 
 
-_execute_coding_compaction = _CODING_SUMMARY_RUNTIME.compact
-execute_coding_branch_summary = _CODING_SUMMARY_RUNTIME.summarize_branch
-
-
 class AgentSession(
     _SessionLanguageServerAccess, _ResumeContinuationSession[CodingActivationAttemptV1]
 ):
@@ -173,9 +169,6 @@ class AgentSession(
             self,
             partial(
                 super().__init__,
-                execute_branch_summary=lambda entries, **options: execute_coding_branch_summary(
-                    entries, **options
-                ),
                 copy_to_clipboard=_copy_to_clipboard,
             ),
             agent=agent,
@@ -191,8 +184,7 @@ class AgentSession(
             ),
             profile=CODING_CAPABILITY_PROFILE,
             resolve_extensions=resolve_coding_capability_profile,
-            summarize_compaction=lambda **options: _execute_coding_compaction(**options),
-            read_capacity_probe=lambda: _CODING_SUMMARY_RUNTIME.single_call_capacity,
+            summary_runtime=_CODING_SUMMARY_RUNTIME,
             prepare_extensions=CodingExtensionDeclarationPreflight,
             bind_base_packs=_BIND_BASE_REGISTRATIONS,
             base_slot=CodingBaseToolRegistrationSlot,

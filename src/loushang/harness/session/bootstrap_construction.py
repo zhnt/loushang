@@ -295,7 +295,10 @@ if TYPE_CHECKING:
         ProcessAuditSink,
         ProcessLauncherBinder,
     )
-    from loushang.harness.transcript import CompactionPreparation, CompactionResult
+    from loushang.harness.transcript import BranchSummaryOutput, CompactionPreparation
+    from loushang.harness.transcript.summarization import (
+        TranscriptSummaryRuntime,
+    )
     from loushang.harness.workspace.exec import ExecCaptureFactory
     from loushang.harness.workspace.operations import ToolOperations
     from loushang.harness.workspace.process._lsp_model import LspServerDefinition
@@ -1422,6 +1425,7 @@ class PreparedAgentSessionInitialization(TypedDict):
     capability_runtime: StagedResourceCompositionCandidate
     side_question_binding: LegacySideQuestionBinding
     execute_compaction: ProductCompactionExecutor
+    execute_branch_summary: Callable[..., Awaitable[BranchSummaryOutput]]
     single_call_capacity_probe: _CompactionCapacityProbe
     footer_data_provider: FooterDataPort
     default_tool_profile: DefaultToolProfileSnapshot
@@ -1481,8 +1485,7 @@ def initialize_prepared_agent_session(
     ],
     profile: ResolvedRuntimeProfile,
     resolve_extensions: Callable[[Iterable[LoadedExtension]], SessionExtensionProfileResolution],
-    summarize_compaction: Callable[..., Awaitable[CompactionResult]],
-    read_capacity_probe: Callable[[], _CompactionCapacityProbe],
+    summary_runtime: TranscriptSummaryRuntime,
     prepare_extensions: Callable[[ResolvedRuntimeProfile], ExtensionDeclarationPreflight],
     bind_base_packs: _BindBasePacks,
     base_slot: type[DeferredToolRegistrationSlot],
@@ -1566,13 +1569,16 @@ def initialize_prepared_agent_session(
         bound_side_question = bind_side_question()
         compaction = ConfiguredSessionCompaction(
             agent, options.get("settings_manager"),
-            summarize=summarize_compaction,
-            probe=read_capacity_probe(),
+            summarize=lambda **options: summary_runtime.compact(**options),
+            probe=summary_runtime.single_call_capacity,
         )
         initialize(
             capability_runtime=runtime,
             side_question_binding=bound_side_question,
             execute_compaction=compaction.execute,
+            execute_branch_summary=lambda entries, **options: summary_runtime.summarize_branch(
+                entries, **options,
+            ),
             single_call_capacity_probe=compaction.single_call_capacity,
             footer_data_provider=(
                 options.get("footer_data_provider")

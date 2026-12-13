@@ -162,8 +162,8 @@ def test_coding_provider_strategy_commits_window_and_refreshes_agent(
         )
 
     monkeypatch.setattr(
-        "loushang.coding.session.agent_session._execute_coding_compaction",
-        fake_compact,
+        "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.compact",
+        lambda _runtime, *args, **options: fake_compact(*args, **options),
     )
     asyncio.run(session.compact())
     assert observed == ["provider"]
@@ -260,8 +260,8 @@ def test_agent_session_compact_appends_compaction_and_rebuilds_context(
         )
 
     monkeypatch.setattr(
-        "loushang.coding.session.agent_session._execute_coding_compaction",
-        _fake_compact,
+        "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.compact",
+        lambda _runtime, *args, **options: _fake_compact(*args, **options),
     )
     session.subscribe(events.append)
 
@@ -383,8 +383,8 @@ def test_agent_session_exposes_compaction_service_surface(
         )
 
     monkeypatch.setattr(
-        "loushang.coding.session.agent_session._execute_coding_compaction",
-        _fake_compact,
+        "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.compact",
+        lambda _runtime, *args, **options: _fake_compact(*args, **options),
     )
 
     assert session.get_compaction_status().is_compacting is False
@@ -445,8 +445,8 @@ def test_agent_session_abort_compaction_cancels_public_manual_operation(
         raise AssertionError("unreachable")
 
     monkeypatch.setattr(
-        "loushang.coding.session.agent_session._execute_coding_compaction",
-        _blocking_compact,
+        "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.compact",
+        lambda _runtime, *args, **options: _blocking_compact(*args, **options),
     )
     session.subscribe(events.append)
 
@@ -520,8 +520,8 @@ def test_session_dispose_aborts_and_joins_manual_compaction(
             raise AssertionError("unreachable")
 
         monkeypatch.setattr(
-            "loushang.coding.session.agent_session._execute_coding_compaction",
-            _blocking_compact,
+            "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.compact",
+            lambda _runtime, *args, **options: _blocking_compact(*args, **options),
         )
         task = asyncio.create_task(session.compact())
         await started.wait()
@@ -593,8 +593,8 @@ def test_session_dispose_from_active_compaction_fails_fast(
             )
 
         monkeypatch.setattr(
-            "loushang.coding.session.agent_session._execute_coding_compaction",
-            _reentrant_compact,
+            "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.compact",
+            lambda _runtime, *args, **options: _reentrant_compact(*args, **options),
         )
 
         result = await asyncio.wait_for(session.compact(), timeout=2)
@@ -675,8 +675,8 @@ def test_agent_session_compact_emits_error_event_on_failure(
         _fake_prepare,
     )
     monkeypatch.setattr(
-        "loushang.coding.session.agent_session._execute_coding_compaction",
-        _failing_compact,
+        "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.compact",
+        lambda _runtime, *args, **options: _failing_compact(*args, **options),
     )
     session.subscribe(events.append)
 
@@ -887,8 +887,8 @@ def test_agent_session_compact_respects_extension_before_compact_result_override
     )
 
     monkeypatch.setattr(
-        "loushang.coding.session.agent_session._execute_coding_compaction",
-        _failing_compact,
+        "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.compact",
+        lambda _runtime, *args, **options: _failing_compact(*args, **options),
     )
     result = asyncio.run(session.compact())
 
@@ -1006,8 +1006,8 @@ def test_agent_session_auto_compacts_after_agent_end_when_threshold_exceeded(
         )
 
     monkeypatch.setattr(
-        "loushang.coding.session.agent_session._execute_coding_compaction",
-        _fake_compact,
+        "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.compact",
+        lambda _runtime, *args, **options: _fake_compact(*args, **options),
     )
     session.subscribe(events.append)
 
@@ -1228,8 +1228,8 @@ def test_agent_session_auto_compaction_uses_compact_percent_threshold(
         )
 
     monkeypatch.setattr(
-        "loushang.coding.session.agent_session._execute_coding_compaction",
-        _fake_compact,
+        "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.compact",
+        lambda _runtime, *args, **options: _fake_compact(*args, **options),
     )
     session.subscribe(events.append)
 
@@ -1322,8 +1322,8 @@ def test_agent_session_auto_compaction_ignores_stale_assistant_usage_before_late
         raise AssertionError("stale assistant usage should not trigger compaction")
 
     monkeypatch.setattr(
-        "loushang.coding.session.agent_session._execute_coding_compaction",
-        _unexpected_compact,
+        "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.compact",
+        lambda _runtime, *args, **options: _unexpected_compact(*args, **options),
     )
 
     result = asyncio.run(session.maybe_compact_after_turn(stale_assistant))
@@ -1406,8 +1406,8 @@ def test_agent_session_auto_compacts_error_message_using_last_successful_usage(
         )
 
     monkeypatch.setattr(
-        "loushang.coding.session.agent_session._execute_coding_compaction",
-        _fake_compact,
+        "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.compact",
+        lambda _runtime, *args, **options: _fake_compact(*args, **options),
     )
     session.subscribe(events.append)
 
@@ -1501,8 +1501,8 @@ def test_agent_session_compacts_before_prompt_when_previous_usage_crossed_thresh
         assert any(getattr(message, "role", None) == "user" for message in messages)
 
     monkeypatch.setattr(
-        "loushang.coding.session.agent_session._execute_coding_compaction",
-        _fake_compact,
+        "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.compact",
+        lambda _runtime, *args, **options: _fake_compact(*args, **options),
     )
     monkeypatch.setattr(session.agent, "prompt", _fake_prompt)
 
@@ -1597,8 +1597,8 @@ def test_agent_session_streaming_control_does_not_pre_prompt_compact(
         )
 
     monkeypatch.setattr(
-        "loushang.coding.session.agent_session._execute_coding_compaction",
-        _unexpected_compact,
+        "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.compact",
+        lambda _runtime, *args, **options: _unexpected_compact(*args, **options),
     )
 
     asyncio.run(session.prompt("queued control", streaming_behavior=streaming_behavior))
@@ -1693,8 +1693,8 @@ def test_agent_session_threshold_auto_compaction_resumes_agent_level_queue(
         return asyncio.create_task(asyncio.sleep(0))
 
     monkeypatch.setattr(
-        "loushang.coding.session.agent_session._execute_coding_compaction",
-        _fake_compact,
+        "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.compact",
+        lambda _runtime, *args, **options: _fake_compact(*args, **options),
     )
     monkeypatch.setattr(session.agent, "continue_run", _continue_run)
 
@@ -1807,8 +1807,8 @@ def test_agent_session_overflow_recovery_emits_compaction_with_retry_flag(
         )
 
     monkeypatch.setattr(
-        "loushang.coding.session.agent_session._execute_coding_compaction",
-        _fake_compact,
+        "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.compact",
+        lambda _runtime, *args, **options: _fake_compact(*args, **options),
     )
     session.subscribe(events.append)
 
@@ -1929,8 +1929,8 @@ def test_agent_session_overflow_recovery_is_limited_to_one_attempt(
         return asyncio.create_task(asyncio.sleep(0))
 
     monkeypatch.setattr(
-        "loushang.coding.session.agent_session._execute_coding_compaction",
-        _fake_compact,
+        "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.compact",
+        lambda _runtime, *args, **options: _fake_compact(*args, **options),
     )
     monkeypatch.setattr(
         session._composition.session_runtime, "schedule_continue_run", _continue_run

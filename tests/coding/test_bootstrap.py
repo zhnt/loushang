@@ -5153,8 +5153,8 @@ def test_create_agent_session_passes_compaction_settings_to_session(
         )
 
     monkeypatch.setattr(
-        "loushang.coding.session.agent_session._execute_coding_compaction",
-        _fake_compact,
+        "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.compact",
+        lambda _runtime, *args, **options: _fake_compact(*args, **options),
     )
 
     result = asyncio.run(session.compact())
