@@ -165,6 +165,31 @@ def test_render_waiter_is_cleaned_after_immediate_render() -> None:
     assert asyncio.run(run()) == ("x", 0)
 
 
+def test_turn_completion_between_poll_and_wait_wakes_terminal_input() -> None:
+    async def run() -> None:
+        turn = asyncio.get_running_loop().create_future()
+
+        class CompletingRuntime:
+            def request_next_animation_frame(self):
+                turn.set_result(None)
+                return _Decision()
+
+        async def read(_stdin: object) -> str:
+            await asyncio.Event().wait()
+            raise AssertionError("input was not supplied")
+
+        async with asyncio.timeout(1):
+            result = await read_input_chunk_or_render_tick(
+                StringIO(),
+                runtime=CompletingRuntime(),
+                active_task=turn,
+                input_chunk_reader=read,
+            )
+        assert result is None
+
+    asyncio.run(run())
+
+
 def test_render_waiter_is_cleaned_when_input_wait_is_cancelled() -> None:
     async def run() -> int:
         waiting = asyncio.Event()

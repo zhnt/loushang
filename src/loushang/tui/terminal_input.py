@@ -198,7 +198,7 @@ async def read_input_chunk_or_render_tick(
                     timeout_reason = "idle_wakeup"
 
             wait_for: set[asyncio.Task[Any]] = {input_task}
-            if active_task is not None and not active_task.done():
+            if active_task is not None:
                 wait_for.add(active_task)
             render_task: asyncio.Task[bool] | None = None
             if render_wakeup is not None:
@@ -246,7 +246,7 @@ async def read_input_chunk_or_render_tick(
             # returning a turn-completion or terminal-deadline wakeup.
             if input_task.done():
                 return input_task.result()
-            if active_task is not None and active_task in done:
+            if active_task is not None and active_task.done():
                 return None
             if render_wakeup_fired:
                 if return_on_render_wakeup:
