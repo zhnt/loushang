@@ -37,6 +37,12 @@ Plugin 减 11 行，全仓生产 Python 净减 200 行，类型存根另增 4 �
 净减 3 行。该生产与测试快照的[独立 Quality](https://github.com/zhnt/loushang/actions/runs/49108168038)
 已启动。独立的 Linux Worker 跨进程用例仍在执行。
 
+`06c8b18b3` 的 Embedded 与首输入扩展回归通过 60 项。`4abd40ff6` 的远端
+Coding 分片中，Windows Worker 测试仍在原 CLI 模块替换已移除的 bootstrap
+属性。`36b350a71` 将既有故障注入移至 Package 配置所有者。本地复验通过
+8 项、跳过 1 项，源码归属无变化，原生 Windows 验收另列。
+[修复后的 Quality](https://github.com/zhnt/loushang/actions/runs/49108859052) 已启动。
+
 早期主线 `508bee95c` 的 Coding 目录为 11,540 行 Python。目录外历史交付账为
 772 行。扣除已经复核的 39 行共享 Channel 和 Work 结构以及 26 行
 Session Runtime 共享交接净额、13 行 AppHost 启动结构、17 行 Worker
