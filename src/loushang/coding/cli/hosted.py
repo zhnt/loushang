@@ -35,10 +35,10 @@ def __getattr__(name: str) -> Any:
 def _load_startup() -> tuple[
     Callable[..., CodingHostedContinuityAttemptV1], Callable[[CodingHostedLaunchV1], None],
 ]:
-    from loushang.coding.hosted.bootstrap import (
-        create_coding_hosted_attempt,
+    from loushang.apphost.integrations._coding_stdio_launch import (
         prepare_coding_hosted_session_roots,
     )
+    from loushang.coding.hosted.bootstrap import create_coding_hosted_attempt
 
     return create_coding_hosted_attempt, prepare_coding_hosted_session_roots
 
