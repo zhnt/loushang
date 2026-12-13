@@ -9,6 +9,31 @@ Session Runtime 共享交接净额、13 行 AppHost 启动结构、17 行 Worker
 12,213 行，距 10,000 行还差 2,213 行。
 固定基线 `5d88cb405` 的对应计量为目录内 58,232 行、归属 59,467 行。
 
+### 10,000 行目标的剩余差额
+
+以候选 `7749943aa` 为快照。Git 中 Coding 的 174 个生产 Python 文件共
+11,475 物理行。目录外历史账经下文核销后为 663 行，候选在 Plugin 作者配方
+净增 2 行，合计 665 行。归属为 12,140 行，距目标差 2,140 行。
+相对 `3558b9d6b`，Coding 净减 35 行，Harness 增 15 行，AppHost 增 3 行，
+Plugin 增 2 行，生产 Python 合计净减 15 行。类型声明另外增加 4 行。
+
+按同样的 AST 口径，目录内有 3,254 行导入和 1,228 行函数体语句
+（排除纯字符串表达式和导入）。与 `3558b9d6b` 相比，函数体语句数相同。
+即使算术上减去全部函数体语句，仍有 10,912 行归属。这个算式只说明函数体
+清理不足以满足目标，其中也包含必须保留的产品行为。
+
+| 调用链 | 当前接收方 | 仍在 Coding 的主要成本 |
+| --- | --- | --- |
+| CLI 普通、管理和屏幕启动 | Harness `run_agent_cli_entry` 和 `AgentCliApplicationBinding` 执行预检、独立路由、会话生命周期和交付 | CLI 的 `run_cli` 有 85 行语句，绑定 Product 路由、兼容的 runner 默认参数及显示策略 |
+| SDK 和 Hosted 会话创建、发布与恢复 | Harness `construct_ordinary_agent_session` 和 AppHost `HostedCandidateConstruction` 保有 Writer、候选发布和失败清理；Resume 与原 Session Runtime 协同 | SDK 的明确公开签名，产品设置、资源计划、历史类型和 Callable 绑定 |
+| Plugin 工作区预览与支持状态 | AppHost 保有工作区准入；Harness Plugin Management 保有围栏、证据读取与投影；模型预览使用 Harness ModelCatalog | Product 专属计划、读边界和诊断。单独检查的模型预览接管累计需要多 4 行生产源码 |
+| Worker 选用、收据核验、恢复与结清 | Harness Package 和 Session 保有原生收据、查询、持久状态及收尾 | 编码查询契约、公开错误、默认配置与工具文案。Package 子组件剩 557 行，函数体语句 28 行 |
+| Hosted Goal、固定 Method 和普通会话 | AppHost 和 HarnessWork 持有发布、控制、执行、关闭与恢复 | Goal、Method 和 Repository 的产品 Profile、提示、授权范围与证据策略 |
+
+下一轮先验证实际调用方能否直连现有组件并删除整组绑定和导入。在每条链上
+核对公开签名、历史导入和失败动作，再估算净减量。若差额需要退役已证明仍被
+支持的 SDK 或持久格式，先列出具体契约及每个选项的成本，原验收阈值待裁决。
+
 ### Hosted Goal、固定 Method 和普通会话
 
 | 生产路径 | 现有执行与资源所有者 | 仍由 Coding 提供 |
