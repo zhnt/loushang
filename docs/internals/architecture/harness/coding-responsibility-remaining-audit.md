@@ -49,6 +49,9 @@ AppHost `run_foreground_terminal_entry`。AppHost 从参数准入、工作区解
 退出码、标准输出和错误输出逐字节一致。候选在四条命令中都通过阻止导入
 `coding.package.product_runtime` 的探针。Coding 与 Harness 各增 3 行，
 全系统净增 6 行，此项改善操作准入边界，单列为成本。
+本地定向 7 项通过，包括原公开命令更新的 CAS 后交接故障、修复重放，
+以及工作区替换拒绝和工厂失败释放。[组合候选 Quality](https://github.com/zhnt/loushang/actions/runs/49117018042)
+与仓库原有本地变更检查均已启动。
 
 候选比主线少 112 行目录内代码和 20 行目录外归属。同期 Harness 减 1 行，
 AppHost 增 3 行，Plugin 增 2 行，生产 Python 合计减 108 行，类型存根另增 4 行。
