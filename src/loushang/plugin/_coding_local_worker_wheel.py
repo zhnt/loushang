@@ -11,7 +11,6 @@ from functools import partial
 from pathlib import Path
 
 from loushang.harness.plugin_authoring.worker_wheel import (
-    author_worker_wheel_filename,
     build_local_worker_candidate_wheel,
     prepare_worker_candidate_wheel,
 )
@@ -28,17 +27,6 @@ _MAX_TREE_BYTES = 16 * 1024 * 1024
 _MAX_WHEEL_BYTES = 2 * 1024 * 1024
 _MAX_FILENAME = 180
 _WORKER_LABEL = "Coding Worker"
-
-
-def coding_local_worker_candidate_wheel_filename(
-    *, plugin_id: str, version: str, wheel_tag: str
-) -> str:
-    """Return the exact Wheel filename after bounded author-input validation."""
-
-    return author_worker_wheel_filename(
-        plugin_id=plugin_id, version=version, wheel_tag=wheel_tag,
-        label=_WORKER_LABEL, filename_limit=_MAX_FILENAME,
-    )
 
 
 _prepare_coding_local_worker_candidate_wheel = partial(
@@ -105,6 +93,5 @@ def write_coding_local_worker_candidate_wheel(
 
 __all__ = [
     "build_coding_local_worker_candidate_wheel",
-    "coding_local_worker_candidate_wheel_filename",
     "write_coding_local_worker_candidate_wheel",
 ]
