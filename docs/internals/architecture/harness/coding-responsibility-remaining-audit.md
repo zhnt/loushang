@@ -172,6 +172,16 @@ Harness CLI 绑定和架构用例，仍以自身对 `3558b9d6b` 的正式检查�
 `e3406088c` 至 `6d8a03d25` 的生产 Python 差异限于 Coding 的 Goal、CLI、
 Multiagent 和 Harness CLI AppHost 绑定。Linux 原生证据仍按其精确提交与场景引用。
 
+`cb2198220` 的[独立 GitHub Quality](https://github.com/zhnt/loushang/actions/runs/49095849915)
+通过 54 项，六个流程按现有选择策略跳过。四个 Coding 测试分片共通过 4,405 项，
+跳过 24 项。Linux AppHost 通过 2,771 项，跳过 21 项，三平台原生 Resume 均通过。
+Windows 两个定向平台作业通过 68 项。逐项核对 `targeted-17.xml`，其 10 个跳过项
+均要求原生 Windows backend review，涵盖公共 Session Worker 查询、Hosted 首次
+运行、停用、直接与 Hosted 崩溃恢复、正常结清、主机崩溃恢复、依赖闭包及 GC。
+Windows AppHost 的 G8、G9、G10 与 G13 已另行通过。真实重启钻演在此快照跳过，
+项目原 [PR #660 的隔离 VM 证据](plugin/plugin-worker-registered-recovery.md#isolated-host-reboot-drill)
+继续按原提交引用。本候选的正式本地回归仍需独立核对。
+
 #### Package 命令与存量 Wheel 对照
 
 当前 CLI 的安装、更新和卸载从 `run_agent_cli_entry` 预检进入
