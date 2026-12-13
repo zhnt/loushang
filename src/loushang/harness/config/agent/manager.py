@@ -11,7 +11,7 @@ from threading import RLock
 from typing import Any, Literal, Self, cast
 
 from loushang.agent import ThinkingLevel
-from loushang.ai.model import ModelSelection
+from loushang.ai.model import ModelSelection, normalize_model_selection
 from loushang.harness.config import (
     ConfigLayer,
     ConfigScope,
@@ -421,6 +421,28 @@ class SettingsManager:
         self, selection: ModelSelection | None, *, scope: SettingsScope = "session"
     ) -> None:
         self.update_settings(scope=scope, default_model=selection)
+
+    def set_default_model_preference(
+        self,
+        selection: ModelSelection,
+        *,
+        thinking_level: ThinkingLevel | None | Unset = UNSET,
+        scope: SettingsScope = "global",
+    ) -> None:
+        """Save one model route and its startup reasoning preference together."""
+        with self.transaction():
+            saved = self._config.scope(scope).patch
+            previous_model = normalize_model_selection(saved.get("default_model"))
+            if (
+                thinking_level is UNSET
+                and "thinking_level" in saved
+                and previous_model is not None
+                and previous_model != selection
+            ):
+                thinking_level = None
+            self.update_settings(
+                scope=scope, default_model=selection, thinking_level=thinking_level,
+            )
 
     def set_steering_mode(
         self, mode: QueueMode, *, scope: SettingsScope = "session"

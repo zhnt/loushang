@@ -409,6 +409,11 @@ def test_hosted_session_sets_only_supported_thinking_levels(tmp_path: Path) -> N
             after = await hosted.select_model(before.current_id, "max")
             assert after.thinking is not None and after.thinking.current_level == "max"
             assert binding.control.thinking_level == "max"
+            settings_path = binding.control.settings_manager.global_settings_path
+            assert SettingsManager(global_settings_path=settings_path).get_settings().thinking_level == "max"
+            reset = await hosted.select_model(before.current_id, "default")
+            assert reset.thinking is not None and reset.thinking.current_level is None
+            assert SettingsManager(global_settings_path=settings_path).get_settings().thinking_level is None
         finally:
             await hosted.close()
 
