@@ -9,21 +9,13 @@ from typing import Literal
 from loushang.coding.composition.base_plugin import (
     _BASE_PLUGIN,
     CodingBasePluginAssemblyError,
+    prepare_coding_base_product_plan,
 )
 from loushang.coding.composition.base_plugin import (
     _PLUGIN_ID as CODING_BASE_PLUGIN_ID,
 )
-from loushang.coding.composition.base_plugin import (
-    _owner_bindings as _owner_bindings,
-)
-from loushang.coding.composition.base_plugin import (
-    prepare_coding_base_product_plan as prepare_coding_base_product_plan,
-)
 from loushang.coding.composition.sets import CodingCompositionSetPlan
 from loushang.foundation.dataclass_records import compatibility_record
-from loushang.harness.capabilities.contribution_admission import (
-    OwnerContributionCandidateEnvelope as OwnerContributionCandidateEnvelope,
-)
 from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleProviderBinding,
 )
@@ -42,15 +34,6 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
 )
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     permits_external_data_owner as permits_external_data_owner,
-)
-from loushang.harness.resources.plugins.declarations import (
-    PluginContributionReservation as PluginContributionReservation,
-)
-from loushang.harness.resources.plugins.declarations import (
-    PluginDeclaration as PluginDeclaration,
-)
-from loushang.harness.session.product_composition_assembly import (
-    ProductContributionOwnerBinding as ProductContributionOwnerBinding,
 )
 from loushang.harness.session.product_composition_assembly import (
     ProductDataResourcePolicy,
@@ -127,7 +110,7 @@ _EXTERNAL_DATA_RESOURCES: ProductDataResourcePolicy[CodingBaseProductResourceBod
     resource_owners=EXTERNAL_DATA_RESOURCE_OWNERS,
     permits_owner=permits_external_data_owner,
     prepare_candidate=_candidate,
-    make_resource_owners=_owner_bindings,
+    make_resource_owners=_BASE_PLUGIN.bind_owners,
     capture_bodies=_resource_bodies,
 )
 

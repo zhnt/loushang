@@ -36,6 +36,16 @@ def coding_diagnostic_source(record: ProblemRecord):
     return diagnostic_source_for_problem(record)
 
 
+def _load_bundled_renderer() -> BundledRuntimeModule:
+    import loushang.tui as renderer
+    from loushang.tui.renderer_contract import (
+        TUI_RENDERER_CONTRACT_VERSION,
+        TUI_RENDERER_ID,
+    )
+
+    return BundledRuntimeModule(TUI_RENDERER_ID, "renderer", renderer, TUI_RENDERER_CONTRACT_VERSION)
+
+
 def coding_runtime_identity(
     *,
     cwd: str | Path | None = None,
@@ -44,29 +54,11 @@ def coding_runtime_identity(
     provenance_scope: RuntimeProvenanceScope = "installation",
     contributors: Sequence[RuntimeProvenanceContributor] = (),
 ) -> dict[str, object]:
-    import loushang
-    import loushang.coding as loushang_coding
-    import loushang.tui as loushang_tui
-    from loushang.tui.renderer_contract import (
-        TUI_RENDERER_CONTRACT_VERSION,
-        TUI_RENDERER_ID,
-    )
-
     return collect_profiled_runtime_provenance(
         profile=CODING_RUNTIME_IDENTITY_PROFILE,
-        package_module=loushang,
-        related_modules={"coding": loushang_coding},
-        bundled_module=BundledRuntimeModule(
-            component_id=TUI_RENDERER_ID,
-            kind="renderer",
-            module=loushang_tui,
-            contract_version=TUI_RENDERER_CONTRACT_VERSION,
-        ),
-        cwd=cwd,
-        argv0=argv0,
-        env=env,
-        scope=provenance_scope,
-        contributors=contributors,
+        related_module_names={"coding": "loushang.coding"},
+        load_bundled_module=_load_bundled_renderer,
+        cwd=cwd, argv0=argv0, env=env, scope=provenance_scope, contributors=contributors,
     )
 
 

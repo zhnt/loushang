@@ -119,7 +119,6 @@ def test_G17_COMMAND_is_one_optional_product_composition_with_fixed_dependencies
             elif node.module.startswith("loushang."):
                 project_imports.add(node.module)
     expected_imports = {
-        "loushang.apphost.integrations._foreground_client_control",
         "loushang.apphost.integrations._foreground_launch",
         "loushang.harnesstui.mux.launch",
         "loushang.apphost.integrations._coding_stdio_launch",

@@ -10,10 +10,14 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Literal, get_args
+from typing import Final
 
 from loushang.coding import _CODING_ARCH_CAPABILITY as CODING_ARCH_CAPABILITY
+from loushang.coding import (
+    _CODING_COMPOSITION_SET_CHOICES as CODING_COMPOSITION_SET_CHOICES,
+)
 from loushang.coding import _CODING_LSP_CAPABILITY as CODING_LSP_CAPABILITY
+from loushang.coding import _CodingCompositionSetId as CodingCompositionSetId
 from loushang.harness.config.agent import CapabilityMountMode
 from loushang.harness.session.composition_evidence import (
     CompositionPluginKind,
@@ -23,16 +27,11 @@ from loushang.harness.session.composition_evidence import (
 
 CODING_COMPOSITION_SET_PLAN_VERSION = 1
 CODING_KERNEL_PROMPT_REVISION = "coding-kernel-prompt-v1"
+DEFAULT_CODING_COMPOSITION_SET: Final = "coding-standard"
 _COMPOSITION_PLAN_DIGEST_DOMAIN = b"loushang.coding-composition-set-plan/v1\0"
 
-CodingCompositionSetId = Literal[
-    "coding-minimal",
-    "coding-standard",
-    "coding-architecture",
-]
 CodingCompositionPluginKind = CompositionPluginKind
 
-CODING_COMPOSITION_SET_CHOICES: tuple[CodingCompositionSetId, ...] = get_args(CodingCompositionSetId)
 _COMPOSITION_SET_IDS = frozenset(CODING_COMPOSITION_SET_CHOICES)
 
 
@@ -113,7 +112,7 @@ _PLANS: dict[CodingCompositionSetId, CodingCompositionSetPlan] = {
 
 
 def resolve_coding_composition_set(
-    set_id: str = "coding-standard",
+    set_id: str = DEFAULT_CODING_COMPOSITION_SET,
 ) -> CodingCompositionSetPlan:
     """Resolve one exact Product-authored set without performing live effects."""
 
@@ -125,9 +124,9 @@ def infer_coding_composition_set(
 ) -> CodingCompositionSetId:
     """Preserve the ordinary CLI's historical Arch-key inference."""
 
-    if isinstance(configured_capabilities, Mapping) and "coding.arch" in configured_capabilities:
+    if isinstance(configured_capabilities, Mapping) and CODING_ARCH_CAPABILITY in configured_capabilities:
         return "coding-architecture"
-    return "coding-standard"
+    return DEFAULT_CODING_COMPOSITION_SET
 
 
 __all__ = [

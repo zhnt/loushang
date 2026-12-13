@@ -4,16 +4,17 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable, Mapping
-from dataclasses import replace as replace
 from functools import partial
 from pathlib import Path
 from typing import Any, TextIO
 
+from loushang.coding import _CODING_LSP_CAPABILITY as CODING_LSP_CAPABILITY
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.adapters.harnesswork import (
     create_coding_work_runtime,
     run_coding_work_channel,
 )
+from loushang.coding.cli import _load_screen_first_runner
 from loushang.coding.cli.apphost import (
     run_coding_apphost_command,
 )
@@ -30,8 +31,8 @@ from loushang.coding.cli.startup_route import (
 )
 from loushang.coding.composition.bootstrap import (
     BootstrapServices,
+    _create_agent_session_runtime,
     create_agent_session_runtime,
-    create_agent_session_runtime_with_product_policy,
     select_cli_composition_plan,
 )
 from loushang.coding.composition.bootstrap import (
@@ -40,17 +41,13 @@ from loushang.coding.composition.bootstrap import (
 from loushang.coding.composition.bootstrap import (
     create_coding_workspace_services as build_default_services,
 )
-from loushang.coding.composition.capabilities import CODING_LSP_CAPABILITY
+from loushang.coding.composition.capabilities import coding_capability_mount_mode
 from loushang.coding.composition.continuity import (
     bind_coding_configured_continuity,
 )
 from loushang.coding.composition.invocation_profile import (
-    CodingAgentInvocationProductProfile as CodingAgentInvocationProductProfile,
-)
-from loushang.coding.composition.invocation_profile import (
     resolve_coding_agent_invocation_product_profile,
 )
-from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.diagnostics.profile import (
     coding_diagnostic_source,
     coding_runtime_identity,
@@ -89,21 +86,13 @@ from loushang.coding.session.multiagent import (
 )
 from loushang.coding.ui.mode import run_coding_tui
 from loushang.coding.workspace.worktree import create_coding_git_workspace_manager
-from loushang.harness.approval import (
-    InteractiveApprovalResolver,
-)
-from loushang.harness.approval import (
-    configure_persistent_approval_policy as configure_persistent_approval_policy,
-)
+from loushang.harness.approval import InteractiveApprovalResolver
 from loushang.harness.cli import (
     AgentCliApplicationBinding,
     AgentCliHostRunners,
     distribution_version,
     format_agent_cli_help,
     run_machine_resource_command,
-)
-from loushang.harness.cli import (
-    agent_tool_selection as agent_tool_selection,
 )
 from loushang.harness.cli import (
     format_cli_error as _format_cli_error,
@@ -137,9 +126,6 @@ from loushang.harness.session._coding_continuity_lifetime import (
     shutdown_coding_continuity,
 )
 from loushang.harness.tools import AGENT_DELEGATE_TOOL_NAME
-from loushang.harness.tools.workspace import (
-    workspace_tool_runtime_settings as workspace_tool_runtime_settings,
-)
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harnesstui.continuity import run_continuity_picker
 from loushang.harnesstui.conversation.agent_binding import (
@@ -156,7 +142,10 @@ from loushang.harnesswork.cli import (
 )
 from loushang.harnesswork.integrations.session import SessionWorkPromptCommands
 from loushang.method import MethodDomainRuntime
-from loushang.plugin._coding_data_wheel_validation import validate_coding_data_wheel
+from loushang.plugin._coding_data_wheel_validation import (
+    CODING_VALIDATED_DATA_WHEEL_KINDS,
+    validate_coding_data_wheel,
+)
 
 _METHOD_DOMAIN = MethodDomainRuntime(profile=CODING_METHOD_DOMAIN_PROFILE)
 _run_prompt_steps_workflow = partial(
@@ -197,7 +186,7 @@ def default_runtime_builder(
         delegate_name=AGENT_DELEGATE_TOOL_NAME, load_delegate=_load_cli_delegate_registrar,
         resolve_invocation=resolve_coding_agent_invocation_product_profile,
         create_services=_create_agent_session_services,
-        build_runtime=create_agent_session_runtime_with_product_policy,
+        build_runtime=_create_agent_session_runtime,
         select_composition=select_cli_composition_plan,
         worker_composition="coding-standard",
         worker_tool_name=CODING_WORKER_QUERY_TOOL_NAME,
@@ -248,7 +237,7 @@ run_coding_workspace_command = partial(
 run_coding_lsp_command = partial(
     run_language_server_report,
     usage_error=CliCommandUsageError,
-    read_mount_mode=resolve_coding_composition_set("coding-standard").read_mount_mode,
+    read_mount_mode=coding_capability_mount_mode,
     bind_discovery=bind_coding_lsp_discovery,
     program="loushang lsp",
     description="Inspect Coding LSP configuration without starting a server.",
@@ -319,7 +308,6 @@ async def run_cli(
         AgentCliApplicationBinding[CliArgs].bind_fenced(
             build_services=build_default_services, build_registry=build_builtin_tool_registry,
             package_routes=_CODING_FENCED_CLI_ROUTES, workflow_runner=workflow_runner,
-            product_catalog_operation=lambda args: args.method_listing.requested,
         ),
         parse_args=_parse_application_args,
         launch_plan=_cli_launch_plan,
@@ -354,7 +342,7 @@ async def run_cli(
             client_error=CodingPluginManagementReadSdkError, product_id=CODING_PRODUCT_ID,
             discover=partial(
                 discover_local_plugins, product_id=CODING_PRODUCT_ID,
-                artifact_kinds=frozenset({"skill", "prompt"}),
+                artifact_kinds=CODING_VALIDATED_DATA_WHEEL_KINDS,
                 validate_artifact=validate_coding_data_wheel,
                 create_catalog_loader=CodingResourceLoader,
                 native_catalog_source_policy=CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY,
@@ -371,14 +359,8 @@ async def run_cli(
         build_host=build_host, build_application=build_application, build_runners=build_runners,
         prepared_screen_runner=_prepared_screen_runner,
         screen_workspace=early_screen_project_root if tui_runner is run_coding_tui else None,
-        load_screen_runner=_load_screen_runner,
+        load_screen_runner=_load_screen_first_runner,
     )
-
-
-def _load_screen_runner():
-    from loushang.coding.cli.screen_startup import run_screen_first_cli
-
-    return run_screen_first_cli
 
 
 _reject_removed_legacy_resource_input, _parse_application_args = bind_cli_argument_preflight(

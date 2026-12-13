@@ -6,21 +6,19 @@ continuity lease owns its Mux history.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 from loushang.apphost.local_application import run_foreground_named_mux_entry
 
-if TYPE_CHECKING:
-    from pathlib import Path
+from .managed import _load_command
 
 
 async def run_host(home: Path) -> None:
     from loushang.apphost.integrations._coding_launch import (
         run_coding_foreground_named_mux,
     )
-    from loushang.coding.hosted.managed.local import CodingManagedLocalCommandV1
 
-    await run_coding_foreground_named_mux(home, make_command=CodingManagedLocalCommandV1)
+    await run_coding_foreground_named_mux(home, load_command=_load_command)
 
 
 def main() -> None:

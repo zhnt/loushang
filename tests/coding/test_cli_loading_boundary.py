@@ -76,6 +76,41 @@ sys.meta_path.insert(0, BlockApplication())
 """
 
 
+@pytest.mark.parametrize("entry", ["package_worker_native", "package_worker_windows_candidate"])
+def test_worker_operator_help_and_refusal_keep_product_owners_unloaded(tmp_path, entry):
+    _probe(
+        tmp_path,
+        f"""
+import importlib
+
+class BlockProductOwners(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname in {{
+            'loushang.coding.package.product_runtime',
+            'loushang.harness.package_product._linux_worker_recovery',
+            'loushang.harness.package_product._coding_windows_worker_retirement',
+        }}:
+            raise AssertionError(f'help and refusal must not load Product owners: {{fullname}}')
+
+sys.meta_path.insert(0, BlockProductOwners())
+command = importlib.import_module('loushang.coding.cli.' + {entry!r})
+with redirect_stdout(io.StringIO()) as output:
+    try:
+        command.main(['--help'])
+    except SystemExit as error:
+        assert error.code == 0
+    else:
+        raise AssertionError('help must exit through the normal parser')
+assert 'candidate-status' in output.getvalue()
+with redirect_stderr(io.StringIO()) as errors:
+    assert command.main([
+        '--workspace', 'missing-workspace', 'candidate-status', '--plugin-id', 'example',
+    ]) == 1
+assert 'refused:' in errors.getvalue()
+""",
+    )
+
+
 def test_cold_entry_and_grammar_facade_do_not_import_runtime(tmp_path):
     _probe(
         tmp_path,
@@ -342,6 +377,8 @@ def test_default_application_import_keeps_worker_session_composition_dormant(
 import loushang.coding.cli.application
 assert 'loushang.coding.package_product_worker_session_composition' not in sys.modules
 assert 'loushang.coding.package_product_worker_provider' not in sys.modules
+assert 'loushang.coding.package.product_worker_session_composition' not in sys.modules
+assert 'loushang.harness.session._worker_provider' not in sys.modules
 """,
     )
 
@@ -392,7 +429,6 @@ def test_entrypoint_project_imports_are_only_explicit_startup_boundaries():
         "loushang.coding.cli",
         "loushang.coding.cli.application",
         "loushang.coding.cli.startup_route",
-        "loushang.coding.cli.screen_startup",
         "loushang.foundation.observability.identity",
         "loushang.harness.host.product_host",
     }

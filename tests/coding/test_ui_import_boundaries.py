@@ -236,11 +236,12 @@ def test_screen_app_preview_helpers_do_not_load_workspace_tools() -> None:
     result = _run_python_import_boundary_check(
         """
 import sys
-from loushang.coding.ui import screen_app
+import loushang.coding.ui.screen_app
 from loushang.harness.tools import output_preview
+from loushang.harnesstui.conversation import transcript_display
 assert 'loushang.harness.tools.workspace' not in sys.modules
-assert screen_app.drop_tool_timing_tail_line is output_preview.drop_tool_timing_tail_line
-assert screen_app.prefers_tail_tool_output is output_preview.prefers_tail_tool_output
+assert transcript_display.drop_tool_timing_tail_line is output_preview.drop_tool_timing_tail_line
+assert transcript_display.prefers_tail_tool_output is output_preview.prefers_tail_tool_output
 from loushang.harness.tools.workspace import output_preview as legacy_preview
 assert legacy_preview.drop_tool_timing_tail_line is output_preview.drop_tool_timing_tail_line
 assert legacy_preview.prefers_tail_tool_output is output_preview.prefers_tail_tool_output
@@ -695,7 +696,7 @@ def test_shared_transcript_style_does_not_own_screen_product_policy() -> None:
     assert "TranscriptDisplayProjectionProfile" in shared
     assert "TranscriptDisplayProjectionProfile" in screen
     assert "compact_absolute_display_paths" in shared
-    assert "compact_absolute_display_paths" in screen
+    assert "compact_absolute_display_paths" not in screen
     assert "_compact_display_paths" not in screen
     assert "_TOOL_PREVIEW = WrappedToolPreview(" in screen
     assert "_collapse_coding_tool_preview" not in screen
@@ -1371,9 +1372,9 @@ def test_tui_owns_transcript_region_while_coding_owns_presentation_policy() -> N
 
     assert "class _ScreenTranscriptRegion" not in coding
     for token in (
-        "_project_coding_tool_name",
-        "_project_coding_tool_command",
-        "_project_coding_tool_output",
+        "_TOOL_PREVIEW.project_name",
+        "_TOOL_PREVIEW.project_command",
+        "_TOOL_PREVIEW.project_output",
         "_TOOL_PREVIEW = WrappedToolPreview(",
         "DEFAULT_TOOL_PREVIEW_SCREEN_ROWS",
     ):

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from loushang.coding.package.product_runtime import (
-    _SNAPSHOT_CUTOVER,
+    _FRESH_BOOTSTRAP,
 )
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._coding_legacy_classification import (
@@ -172,7 +172,7 @@ def test_snapshot_preparation_carries_exact_legacy_classification(
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     lifecycle.desired_state.write_bytes(b"old desired state\n")
     global_path = tmp_path / "global-settings.json"
     project_path = workspace / ".loushang" / "settings.json"
@@ -184,7 +184,7 @@ def test_snapshot_preparation_carries_exact_legacy_classification(
     projection_parent = tmp_path / "projection"
     projection_parent.mkdir(mode=0o700)
 
-    with _SNAPSHOT_CUTOVER.hold_snapshot(
+    with _FRESH_BOOTSTRAP.cutover.hold_snapshot(
         lifecycle, settings, projection_parent=projection_parent
     ) as prepared:
         classification = prepared.legacy_classification

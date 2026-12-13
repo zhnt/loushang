@@ -7,7 +7,6 @@ import secrets
 import threading
 import time
 from collections.abc import (
-    Awaitable,
     Callable,
     Collection,
     Iterable,
@@ -243,6 +242,7 @@ if TYPE_CHECKING:
     from loushang.harness.session._resume_continuation import ResumeBootstrapAdmission
     from loushang.harness.session.agent_product import (
         AgentProductSession,
+        BranchSummaryExecutor,
         FooterDataPort,
         ResourceCatalogRefreshBootstrapFactory,
         WorkerSymbolQueryToolExecution,
@@ -295,7 +295,10 @@ if TYPE_CHECKING:
         ProcessAuditSink,
         ProcessLauncherBinder,
     )
-    from loushang.harness.transcript import CompactionPreparation, CompactionResult
+    from loushang.harness.transcript import CompactionPreparation
+    from loushang.harness.transcript.summarization import (
+        TranscriptSummaryRuntime,
+    )
     from loushang.harness.workspace.exec import ExecCaptureFactory
     from loushang.harness.workspace.operations import ToolOperations
     from loushang.harness.workspace.process._lsp_model import LspServerDefinition
@@ -894,7 +897,8 @@ class AgentProductConstructionBinding(Generic[AgentT, SessionT, StandardExtensio
                 resource_loader_factory=resource_loader_factory,
                 ai_model_registry=ai_model_registry,
                 resource_loader=resource_loader,
-                settings_manager=settings_manager or open_settings(resolved_cwd),
+                settings_manager=settings_manager,
+                open_settings=partial(open_settings, resolved_cwd),
                 exec_service=exec_service,
                 default_model=default_model,
                 thinking_level=thinking_level,
@@ -1422,6 +1426,7 @@ class PreparedAgentSessionInitialization(TypedDict):
     capability_runtime: StagedResourceCompositionCandidate
     side_question_binding: LegacySideQuestionBinding
     execute_compaction: ProductCompactionExecutor
+    execute_branch_summary: BranchSummaryExecutor
     single_call_capacity_probe: _CompactionCapacityProbe
     footer_data_provider: FooterDataPort
     default_tool_profile: DefaultToolProfileSnapshot
@@ -1481,8 +1486,7 @@ def initialize_prepared_agent_session(
     ],
     profile: ResolvedRuntimeProfile,
     resolve_extensions: Callable[[Iterable[LoadedExtension]], SessionExtensionProfileResolution],
-    summarize_compaction: Callable[..., Awaitable[CompactionResult]],
-    read_capacity_probe: Callable[[], _CompactionCapacityProbe],
+    summary_runtime: TranscriptSummaryRuntime,
     prepare_extensions: Callable[[ResolvedRuntimeProfile], ExtensionDeclarationPreflight],
     bind_base_packs: _BindBasePacks,
     base_slot: type[DeferredToolRegistrationSlot],
@@ -1566,13 +1570,16 @@ def initialize_prepared_agent_session(
         bound_side_question = bind_side_question()
         compaction = ConfiguredSessionCompaction(
             agent, options.get("settings_manager"),
-            summarize=summarize_compaction,
-            probe=read_capacity_probe(),
+            summarize=lambda **options: summary_runtime.compact(**options),
+            probe=summary_runtime.single_call_capacity,
         )
         initialize(
             capability_runtime=runtime,
             side_question_binding=bound_side_question,
             execute_compaction=compaction.execute,
+            execute_branch_summary=lambda entries, **options: summary_runtime.summarize_branch(
+                entries, **options,
+            ),
             single_call_capacity_probe=compaction.single_call_capacity,
             footer_data_provider=(
                 options.get("footer_data_provider")
@@ -3214,25 +3221,23 @@ class SessionStartupCustody(
             f"{self.product_label} Product base cannot mix Catalog routes"
         )
         disabled_base = capture_catalog_base_selection(runtime, base_plugin_id, self.admission_failure)
+        preparation = self.fenced
         inputs = FencedSelectedResourceInputs(
-            runtime.capture_selected_plugin_manifest_for,
+            runtime.capture_selected_plugin_manifest_for, preparation.resources,
             read_session_id=lambda: self.session_id, read_time=self.clock,
             read_host=lambda: self.workspace_startup.host,
         )
         composition = self.workspace_startup.composition
-        preparation = self.fenced
-        compilers = preparation.resources
         base = external = receipt = evaluated_at = None
         if disabled_base is not None:
             external_ids = runtime.selected_external_data_plugin_ids()
             if external_ids:
                 external = inputs.compile_standalone(
                     external_ids, composition=composition,
-                    compile_data=compilers.compile_standalone_data,
                 )
         else:
             base, evaluated_at = inputs.compile_base(
-                base_plugin_id, composition, compiler=compilers.compile_base,
+                base_plugin_id, composition,
                 **self.workspace_startup.base_contributions,
             )
             receipt = self.require_catalog_input(loader, cwd)
@@ -3277,7 +3282,7 @@ class SessionStartupCustody(
             external_ids = runtime.selected_external_data_plugin_ids()
             if external_ids:
                 base = inputs.extend_base(
-                    base, external_ids, evaluated_at=evaluated_at, compile_data=compilers.extend_base_data,
+                    base, external_ids, evaluated_at=evaluated_at,
                 )
 
         if receipt is None:

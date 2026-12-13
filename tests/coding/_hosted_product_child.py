@@ -18,9 +18,10 @@ from loushang.apphost.integrations._coding_stdio_launch import (
     parse_coding_stdio_options,
 )
 from loushang.apphost.integrations._foreground_stdio import (
+    _InheritedStdioForeground,
     execute_foreground_stdio_command,
 )
-from loushang.coding.cli.hosted import _build_stdio_command
+from loushang.coding.cli.hosted import _load_startup
 from loushang.coding.session.agent_session import AgentSession
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.execution import (
@@ -147,8 +148,8 @@ if __name__ == "__main__":
     launch, _, session_discovery, session_execution = parse_coding_stdio_options(
         None, allow_discovery=True
     )
-    command = _build_stdio_command(
-        launch,
+    command = _InheritedStdioForeground(
+        _load_startup, launch,
         model=Model(
             id="faux-model",
             name="Faux",

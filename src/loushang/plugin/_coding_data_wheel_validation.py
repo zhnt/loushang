@@ -16,6 +16,8 @@ from loushang.harness.resources.packages.plugin_lifecycle.wheel import (
     PackageInspectionBudgetV1,
 )
 
+CODING_VALIDATED_DATA_WHEEL_KINDS = frozenset({"skill", "prompt"})
+
 _BUDGET = PackageInspectionBudgetV1(
     max_entries=16,
     max_total_expanded_bytes=1024 * 1024,
@@ -37,7 +39,7 @@ def validate_coding_data_wheel(path: str | Path) -> dict[str, object]:
         wheel_name=AUTHORED_DATA_WHEEL_FILENAME_PATTERN,
         filename_limit=AUTHORED_DATA_WHEEL_FILENAME_LIMIT,
         maximum_bytes=AUTHORED_DATA_WHEEL_MAX_BYTES,
-        supported_kinds=frozenset({"skill", "prompt"}),
+        supported_kinds=CODING_VALIDATED_DATA_WHEEL_KINDS,
         error_prefix="coding_data_wheel",
         profile_name=lambda kind: f"coding-data-{kind}-v1",
         install_command=coding_data_wheel_install_command,

@@ -30,6 +30,7 @@ from loushang.harnesswork.integrations.repository_task import (
 from loushang.harnesswork.integrations.session_goal import (
     RepositoryCloseoutPolicy,
     _RepositoryGoalLifetime,
+    project_goal_view,
 )
 from loushang.harnesswork.integrations.verification import (
     validate_repository_check_result as validate_repository_check_result,
@@ -50,7 +51,7 @@ from ._verification_work import (
     inspect_verification,
     prepare_coding_repository_check,
 )
-from .goal import CodingGoal, CodingGoalView, _inspect_goal, _view
+from .goal import CodingGoal, CodingGoalView, _inspect_goal
 from .harnesswork import _create_coding_turn_executor
 
 LIMITS = {**DEFAULT_LIMITS, "planning_intents": 8}
@@ -139,7 +140,7 @@ class RepositoryProfile(RepositoryGoalProfile):
     _read_repository_limits = staticmethod(_repository_limits)
     _write_repository_task = staticmethod(put)
     _repository_view_type = CodingGoalView
-    _render_repository_view = staticmethod(_view)
+    _render_repository_view = staticmethod(partial(project_goal_view, CodingGoalView))
     @staticmethod
     def _execution_policy_type() -> type:
         from ._goal_execution_context import SessionExecutionPolicy

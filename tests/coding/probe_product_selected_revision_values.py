@@ -316,9 +316,9 @@ def _member_case(case):
 
         try:
             with patch.object(Path, "read_bytes", read):
-                body = wheels._product_source_files.read_installed_member(
+                body = wheels._INSTALLED_WHEELS.files.read_installed_member(
                     root, relative,
-                    maximum_bytes=wheels._PRODUCT_WHEEL_RECIPE.maximum_member_bytes,
+                    maximum_bytes=wheels._INSTALLED_WHEELS.recipe.maximum_member_bytes,
                 )
             return {"bytes": body, "nlink": path.lstat().st_nlink}
         except BaseException as error:

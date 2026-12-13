@@ -13,7 +13,6 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field, replace
 from functools import cache, partial
-from hashlib import sha256
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -22,13 +21,22 @@ from typing import (
     Literal,
     Protocol,
     TypeVar,
-    get_args,
 )
 
+from loushang.harness.plugin_management.discovery_options import (
+    DEFAULT_LOCAL_DISCOVERY_LIMIT as DEFAULT_LOCAL_DISCOVERY_LIMIT,
+)
+from loushang.harness.plugin_management.discovery_options import (
+    LOCAL_DISCOVERY_KINDS,
+    LOCAL_DISCOVERY_SOURCES,
+    LocalKind,
+    LocalSource,
+)
 from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
 from loushang.harness.plugin_management.records import (
     PluginInstallationKeyV1,
     PluginPackageRevisionRefV1,
+    plugin_package_revision_fingerprint,
 )
 from loushang.harness.resources._catalog_records import NativeHostOrigin
 from loushang.harness.resources._loader_discovery_filesystem import (
@@ -143,18 +151,6 @@ class PluginCurrentResourceSelectionV1:
             "catalogGeneration": self.catalog_generation,
             "catalogSnapshotFingerprint": self.catalog_snapshot_fingerprint,
         }
-
-
-def plugin_package_revision_fingerprint(revision: PluginPackageRevisionRefV1) -> str:
-    """Keep Source identity inside the owner while preserving exact revision equality."""
-
-    digest = sha256(b"loushang.plugin-package-revision-fingerprint/v1\0")
-    digest.update(
-        json.dumps(
-            revision.to_dict(), sort_keys=True, separators=(",", ":"), ensure_ascii=True
-        ).encode("utf-8")
-    )
-    return digest.hexdigest()
 
 
 @dataclass(frozen=True, slots=True)
@@ -631,12 +627,6 @@ __all__ = [
 ]
 
 
-LocalKind = Literal["all", "plugin", "skill", "prompt", "theme"]
-LocalSource = Literal["all", "project_local", "user_global", "local", "builtin"]
-
-LOCAL_DISCOVERY_KINDS = get_args(LocalKind)
-LOCAL_DISCOVERY_SOURCES = get_args(LocalSource)
-DEFAULT_LOCAL_DISCOVERY_LIMIT = 200
 MAX_LOCAL_DISCOVERY_ROWS = 500
 
 

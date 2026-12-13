@@ -7,12 +7,6 @@ from pathlib import Path
 
 from loushang.coding import _plugins as _installed_plugin_sources
 from loushang.harness.package_product._coding_wheel_sources import (
-    _MAX_WHEEL_BYTES as _MAX_WHEEL_BYTES,
-)
-from loushang.harness.package_product._coding_wheel_sources import (
-    _worker_source_files as _product_source_files,  # noqa: F401 (compatibility probe)
-)
-from loushang.harness.package_product._coding_wheel_sources import (
     bind_coding_fenced_source_catalogs,
     bind_coding_installed_wheels,
 )
@@ -78,7 +72,6 @@ _INSTALLED_WHEELS = bind_coding_installed_wheels(
     capabilities=_CAPABILITY_SPECS,
     maximum_member_bytes=lambda: _MAX_MEMBER_BYTES,
 )
-_PRODUCT_WHEEL_RECIPE = _INSTALLED_WHEELS.recipe
 _SOURCE_CATALOGS = bind_coding_fenced_source_catalogs(_INSTALLED_WHEELS)
 
 

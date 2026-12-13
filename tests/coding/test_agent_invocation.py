@@ -11,6 +11,11 @@ from loushang.agent import AbortController
 from loushang.ai.types import ToolCall
 from loushang.coding.adapters.agent_invocation import CodingCliAgentInvocationAdapter
 from loushang.coding.cli.args import parse_args, removed_legacy_resource_option
+from loushang.coding.composition.invocation_profile import (
+    CODING_READ_ONLY_AGENT_INVOCATION_PRODUCT_PROFILE,
+    canonical_coding_agent_invocation_product_profile,
+    resolve_coding_agent_invocation_product_profile,
+)
 from loushang.harness.tools.agent_delegate import (
     AgentDelegateToolPack,
     AgentInvocationRequest,
@@ -20,6 +25,23 @@ from loushang.harness.tools.workspace.authorization import (
     create_workspace_tool_execution_host,
 )
 from loushang.harness.workspace.exec import ExecResult, ExecService
+
+
+def test_coding_invocation_profile_admission_is_exact() -> None:
+    expected = CODING_READ_ONLY_AGENT_INVOCATION_PRODUCT_PROFILE
+    assert resolve_coding_agent_invocation_product_profile(expected.profile_id) is expected
+    assert canonical_coding_agent_invocation_product_profile(replace(expected)) is expected
+
+    with pytest.raises(ValueError, match="Unsupported Coding agent invocation profile"):
+        resolve_coding_agent_invocation_product_profile("unknown")
+    with pytest.raises(ValueError, match="Coding agent invocation profile id is invalid"):
+        resolve_coding_agent_invocation_product_profile("read-only-v1 ")
+    with pytest.raises(TypeError, match="Coding agent invocation Product profile is invalid"):
+        canonical_coding_agent_invocation_product_profile(expected.profile_id)
+    with pytest.raises(ValueError, match="Coding agent invocation Product profile must be canonical"):
+        canonical_coding_agent_invocation_product_profile(
+            replace(expected, sandbox_workspace_writable=True),
+        )
 
 
 def _executable(tmp_path: Path) -> Path:

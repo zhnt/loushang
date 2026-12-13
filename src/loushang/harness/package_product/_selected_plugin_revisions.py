@@ -1006,10 +1006,11 @@ class FencedResourceCompilers(Generic[_CatalogCompositionT, _CatalogBaseT, _Cata
 
 
 @dataclass(frozen=True, slots=True)
-class FencedSelectedResourceInputs:
+class FencedSelectedResourceInputs(Generic[_CatalogCompositionT, _CatalogBaseT, _CatalogDataT]):
     """Compile one detached or live Catalog from its caller's selected revisions."""
 
     capture_manifest: Callable[..., PackageProductSelectedPluginManifestV1]
+    compilers: FencedResourceCompilers[_CatalogCompositionT, _CatalogBaseT, _CatalogDataT]
     read_session_id: Callable[[], str]
     read_time: Callable[[], int]
     read_host: Callable[[], HostEnvironment]
@@ -1018,13 +1019,11 @@ class FencedSelectedResourceInputs:
         self,
         base_plugin_id: str,
         composition: _CatalogCompositionT,
-        *,
-        compiler: CatalogBaseCompiler[_CatalogCompositionT, _CatalogBaseT],
         **contributions: Unpack[CatalogBaseContributionOptions],
     ) -> tuple[_CatalogBaseT, int]:
         selected = _capture_composition_manifest(self.capture_manifest, base_plugin_id)
         evaluated_at = self.read_time()
-        base = compiler(
+        base = self.compilers.compile_base(
             selected, composition,
             installation_key=selected.snapshot.installation_key,
             evaluated_at=evaluated_at,
@@ -1036,18 +1035,17 @@ class FencedSelectedResourceInputs:
 
     def compile_standalone(
         self, plugin_ids: tuple[str, ...], *, composition: _CatalogCompositionT,
-        compile_data: CatalogStandaloneDataCompiler[_CatalogCompositionT, _CatalogDataT],
     ) -> _CatalogDataT:
-        return compile_data(
+        return self.compilers.compile_standalone_data(
             capture_selected_manifests(self.capture_manifest, plugin_ids),
             composition_set=composition, evaluated_at=self.read_time(), session_id=self.read_session_id(),
         )
 
     def extend_base(
         self, base: _CatalogBaseT, plugin_ids: tuple[str, ...], *,
-        evaluated_at: int, compile_data: CatalogBaseDataExtender[_CatalogBaseT],
+        evaluated_at: int,
     ) -> _CatalogBaseT:
-        return compile_data(
+        return self.compilers.extend_base_data(
             base, capture_selected_manifests(self.capture_manifest, plugin_ids),
             evaluated_at=evaluated_at,
         )

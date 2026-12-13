@@ -13,8 +13,8 @@ import signal
 import stat
 import sys
 import time
-from argparse import ArgumentParser, Namespace
-from collections.abc import Awaitable, Callable, Sequence
+from argparse import ArgumentParser
+from collections.abc import Awaitable, Callable, Coroutine, Sequence
 from contextlib import redirect_stdout, suppress
 from functools import partial
 from pathlib import Path
@@ -41,6 +41,7 @@ if TYPE_CHECKING:
     from loushang.appserver.client import AppServicePortV1, SessionDiscoveryPortV1
 
     from ._canonical_transcript_identity import CanonicalTranscriptScope
+    from ._coding_launch import CodingLocalLaunchV1
 
 from ._foreground_launch import (
     _ScopedForegroundLaunch,
@@ -51,6 +52,7 @@ from ._foreground_launch import (
     require_foreground_startup_remaining,
     require_local_mux_arguments,
     resolve_foreground_launch_arguments,
+    run_installed_local_mux_service,
 )
 from ._foreground_process import run_local_mux_process
 
@@ -259,18 +261,23 @@ def run_local_mux_entry(
     argv: Sequence[str] | None = None, *,
     build_parser: Callable[[], ArgumentParser],
     product_id: str,
-    run_service: Callable[[ArgumentParser, Namespace], int],
-    prepare_foreground: Callable[
-        [Callable[[], tuple[Path, Path, str, Path, Path]], Path, str, bool],
-        tuple[Callable[[], dict[str, object]], Callable[[], _LocalApplicationStartup]],
-    ],
+    command_name: str,
+    load_service_control: Callable[[], tuple[
+        Callable[[str, str | None], Coroutine[object, object, dict[str, object]]],
+        type[RuntimeError],
+    ]],
+    stream_service_logs: Callable[..., int],
+    load_local_command: Callable[[], Callable[[CodingLocalLaunchV1], _LocalApplicationStartup]],
     load_presentation: Callable[[], _LocalMuxPresentation[ShellT]],
 ) -> int:
     """Route one local command to its existing foreground or client owner."""
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.action == "service":
-        return run_service(parser, args)
+        return run_installed_local_mux_service(
+            parser, args, command_name=command_name, load_control=load_service_control,
+            stream_logs=stream_service_logs,
+        )
     output = sys.stdout
     require_local_mux_arguments(parser, args, stdin=sys.stdin, stdout=output)
     try:
@@ -280,10 +287,12 @@ def run_local_mux_entry(
                 run_systemd_foreground_application,
             )
 
+            from ._coding_launch import prepare_coding_foreground_local_mux
+
             notify = local_mux_notification_socket(parser, args)
-            describe, create_command = prepare_foreground(
+            describe, create_command = prepare_coding_foreground_local_mux(
                 partial(resolve_foreground_launch_arguments, args),
-                root, args.endpoint, args.session_discovery,
+                root, args.endpoint, args.session_discovery, make_command=load_local_command(),
             )
             if args.describe:
                 emit_local_mux_value(describe(), output)

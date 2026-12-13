@@ -1608,7 +1608,6 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
     _missing_composition_receipt_plan: ClassVar[str]
     _composition_session_info_key: ClassVar[str | None] = None
     _product_session_selection: ProductSessionSelection
-    _resume_worker_settlement: Callable[[IntentT, CodingWorkerResumeSettlementBinding | None], None]
 
     @property
     def execution_available(self) -> bool:
@@ -1782,8 +1781,10 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
             )
 
     def _require_resume_worker_effect_settlement(self, attempt: IntentT) -> None:
+        from ._worker_provider import _require_coding_worker_resume_settlement
+
         binding = self._receipt_worker
-        self._resume_worker_settlement(
+        _require_coding_worker_resume_settlement(
             attempt, None if binding is None else binding.resume_settlement,
         )
 

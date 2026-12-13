@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
 from functools import partial
 from typing import TYPE_CHECKING, Unpack, cast
 
@@ -42,34 +41,11 @@ from loushang.coding.lsp._deferred_generation import CodingDeferredLspGeneration
 from loushang.coding.package import load_ordinary_worker_preparation
 from loushang.coding.package.product_runtime import CodingProductWorkspaceWitnessV1
 from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOOL_NAME
-from loushang.coding.resources.tool_pack import (
-    CODING_BUILTIN_TOOL_NAMES as CODING_BUILTIN_TOOL_NAMES,
-)
 from loushang.coding.resources.tool_pack import CODING_SESSION_TOOL_DEFAULTS
-from loushang.coding.resources.tool_pack import (
-    coding_default_active_tool_names as coding_default_active_tool_names,
-)
 from loushang.coding.session.manager import SessionManager
-from loushang.harness.capabilities.tool_intent import (
-    DefaultToolProfileSnapshot as DefaultToolProfileSnapshot,
-)
-from loushang.harness.diagnostics.types import DiagnosticDraft as DiagnosticDraft
-from loushang.harness.environment import (
-    LocalHostEnvironmentProbe as LocalHostEnvironmentProbe,
-)
-from loushang.harness.events import RuntimeEvent
 from loushang.harness.multiagent import DelegatedExecutionProfile
-from loushang.harness.package_product._selected_plugin_revisions import (
-    translate_selection_failure as translate_selection_failure,
-)
-from loushang.harness.runtime.registration import RegistrationLease as RegistrationLease
-from loushang.harness.runtime.registration import RegistrationOwner as RegistrationOwner
-from loushang.harness.session import AgentProductSession as AgentProductSession
 from loushang.harness.session._resume_continuation import (
     _ResumeContinuationSession,
-)
-from loushang.harness.session._worker_provider import (
-    _require_coding_worker_resume_settlement,
 )
 from loushang.harness.session.bootstrap_construction import (
     CatalogPreparedSessionPlugins,
@@ -80,15 +56,11 @@ from loushang.harness.session.bootstrap_construction import (
 from loushang.harness.session.composition_evidence import (
     CODING_COMPOSITION_STARTUP_EVIDENCE as _COMPOSITION_STARTUP,
 )
-from loushang.harness.session.event_types import AgentSessionEvent
 from loushang.harness.session.plugin_lifecycle._session_lease import (
     SessionPluginRestartPolicy,
 )
 from loushang.harness.session.tool_owner_binding import _SessionLanguageServerAccess
 from loushang.harness.tools.workspace.language_server import DormantLanguageServerTools
-from loushang.harness.tools.workspace.selection import (
-    default_tool_names as default_tool_names,
-)
 from loushang.harness.transcript._coding_resume_attempt import (
     CodingActivationAttemptV1,
     CodingResumeRecoveryRequired,
@@ -101,11 +73,6 @@ if TYPE_CHECKING:
     from loushang.harness.session.agent_product import (
         WorkerSymbolQueryToolExecution,
     )
-
-SessionEventListener = Callable[[AgentSessionEvent], Awaitable[None] | None]
-# project_runtime_event_to_session_event remains an external migration label.
-RuntimeEventListener = Callable[[RuntimeEvent[object]], Awaitable[None] | None]
-
 
 _PLUGIN_RESTART = SessionPluginRestartPolicy(
     product_label="Coding", code_prefix="coding", base_plugin_id="coding.base",
@@ -128,10 +95,6 @@ def _copy_to_clipboard(text: str) -> object:
     return copy_to_clipboard(text)
 
 
-_execute_coding_compaction = _CODING_SUMMARY_RUNTIME.compact
-execute_coding_branch_summary = _CODING_SUMMARY_RUNTIME.summarize_branch
-
-
 class AgentSession(
     _SessionLanguageServerAccess, _ResumeContinuationSession[CodingActivationAttemptV1]
 ):
@@ -145,7 +108,6 @@ class AgentSession(
     _worker_query_peer_denied = "Coding Worker query Tool is reserved for the Product owner"
 
     _session_plugin_restart = _PLUGIN_RESTART
-    _resume_worker_settlement = staticmethod(_require_coding_worker_resume_settlement)
     _runtime_claim_prefix = "coding-session-runtime:"
     session_manager: SessionManager
     _coding_lsp_plugin_assembly: CodingCapabilityPluginCompositionAssembly | None
@@ -182,9 +144,6 @@ class AgentSession(
             self,
             partial(
                 super().__init__,
-                execute_branch_summary=lambda entries, **options: execute_coding_branch_summary(
-                    entries, **options
-                ),
                 copy_to_clipboard=_copy_to_clipboard,
             ),
             agent=agent,
@@ -200,8 +159,7 @@ class AgentSession(
             ),
             profile=CODING_CAPABILITY_PROFILE,
             resolve_extensions=resolve_coding_capability_profile,
-            summarize_compaction=lambda **options: _execute_coding_compaction(**options),
-            read_capacity_probe=lambda: _CODING_SUMMARY_RUNTIME.single_call_capacity,
+            summary_runtime=_CODING_SUMMARY_RUNTIME,
             prepare_extensions=CodingExtensionDeclarationPreflight,
             bind_base_packs=_BIND_BASE_REGISTRATIONS,
             base_slot=CodingBaseToolRegistrationSlot,

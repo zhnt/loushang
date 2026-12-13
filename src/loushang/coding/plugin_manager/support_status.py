@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from loushang.coding.composition.sets import DEFAULT_CODING_COMPOSITION_SET
 from loushang.coding.plugin_manager.read_sdk import (
     open_coding_plugin_management_read_client,
 )
@@ -18,7 +19,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         argv,
         program="loushang-coding-plugin-status",
         description="Read partial Plugin support stages from the fenced Coding Product.",
-        default_composition="coding-standard",
+        default_composition=DEFAULT_CODING_COMPOSITION_SET,
         open_client=open_coding_plugin_management_read_client,
         correlation_id="coding:cli:plugin-status",
     )

@@ -46,6 +46,7 @@ from .defaults import current_managed_user
 from .event_log import ManagedLifecycleEventV1, ManagedLifecycleLogV1
 from .handoff import ManagedChildControlV1
 from .invocation import (
+    InstalledManagedLaunchProfile,
     ManagedChildInvocationV1,
     managed_child_environment,
     require_managed_descriptor,
@@ -681,11 +682,25 @@ def _run_managed_child_process(
         return 1
 
 
-def bind_managed_child_process(
-    *, product_id: str, load_application: Callable[[], ManagedChildApplicationPreparation],
+def bind_coding_managed_child_process(
+    *,
+    profile: InstalledManagedLaunchProfile,
+    load_command: Callable[[], Callable[..., ManagedChildApplicationPortV1]],
+    load_legacy_root: Callable[[], Callable[[Path, Path], Path | None]],
 ) -> Callable[..., int]:
+    def load_application() -> ManagedChildApplicationPreparation:
+        from ..integrations._coding_launch import create_coding_managed_local_launch
+        from ..local_application import _prepare_managed_local_child
+
+        return _prepare_managed_local_child(
+            profile=profile, make_launch=create_coding_managed_local_launch,
+            make_command=load_command(), load_legacy_root=load_legacy_root,
+        )
+
     def main(argv: Sequence[str] | None = None) -> int:
-        return _run_managed_child_process(argv, product_id=product_id, load_application=load_application)
+        return _run_managed_child_process(
+            argv, product_id=profile.product_id, load_application=load_application,
+        )
 
     return main
 

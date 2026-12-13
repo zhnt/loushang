@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-import json as json
-import os as os
 from dataclasses import dataclass
 from importlib.metadata import version as version
-from threading import Lock as Lock
 from typing import TYPE_CHECKING
 
 from loushang.coding.session.manager import SessionManager
@@ -16,18 +13,6 @@ from loushang.harness.package_product._application_runtime import (
     FencedProductApplicationSelection,
     OrdinaryProductSessionOwner,
     ProductWorkspaceWitness,
-)
-from loushang.harness.package_product._coding_package_layout import (
-    _workspace_scope_id as _workspace_scope_id,
-)
-from loushang.harness.package_product._coding_package_layout import (
-    resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
-)
-from loushang.harness.package_product._coding_package_layout import (
-    resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
-)
-from loushang.harness.package_product._coding_product_state import (
-    _CODING_BUILTIN_BOOTSTRAP_POLICY as _CODING_BUILTIN_BOOTSTRAP_POLICY,
 )
 from loushang.harness.package_product._coding_product_state import (
     CodingPackageProductStateOwners as CodingPackageProductStateOwners,
@@ -118,6 +103,7 @@ class CodingProductWorkspaceWitnessV1(ProductWorkspaceWitness):
     _APPLICATION_OPENING,
     _FRESH_BOOTSTRAP,
     open_coding_package_repair_client,
+    _open_installed_package_repair_client,
     open_coding_arch_private_data_backup_client,
     open_coding_windows_arch_backup_candidate_client,
     bind_disposable_coding_product_bootstrap,
@@ -131,7 +117,6 @@ class CodingProductWorkspaceWitnessV1(ProductWorkspaceWitness):
     read_installed_version=lambda: version("loushang"),
 )
 open_coding_fenced_product_application_owner = _APPLICATION_OPENING.open_application
-_SNAPSHOT_CUTOVER = _FRESH_BOOTSTRAP.cutover
 
 
 class CodingFencedProductApplicationSelection(

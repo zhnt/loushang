@@ -9,9 +9,7 @@ from __future__ import annotations
 
 from loushang.coding.composition.bootstrap import (
     _PACKAGE_STARTUP,
-)
-from loushang.coding.composition.bootstrap import (
-    create_resume_agent_session as _create_resume_agent_session,
+    _create_resume_agent_session,
 )
 from loushang.coding.composition.capability_plugins import (
     CodingResumePluginParents,

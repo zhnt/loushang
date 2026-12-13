@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import sys
-import time as time
 from collections.abc import Callable, Iterable, Mapping
 from functools import partial
 from pathlib import Path
@@ -20,6 +19,7 @@ from loushang.coding.composition.base_plugin import (
     prepare_coding_base_plugin_session,
     prepare_managed_coding_base_plugin_assembly,
 )
+from loushang.coding.composition.capabilities import coding_capability_mount_mode
 from loushang.coding.composition.capability_plugins import (
     CodingCapabilityPluginCompositionError,
     CodingResumePluginParents,
@@ -42,6 +42,7 @@ from loushang.coding.composition.runtime_admission import (
 )
 from loushang.coding.composition.sets import (
     CODING_KERNEL_PROMPT_REVISION,
+    DEFAULT_CODING_COMPOSITION_SET,
     CodingCompositionSetId,
     CodingCompositionSetPlan,
     infer_coding_composition_set,
@@ -87,9 +88,6 @@ from loushang.coding.resources.runtime import (
 from loushang.coding.resources.tool_authority import (
     CODING_EXACT_OWNER_TOOL_NAMES,
 )
-from loushang.coding.resources.tool_pack import (
-    coding_default_active_tool_names as coding_default_active_tool_names,
-)
 from loushang.coding.resume._cleanup import CodingResumeContinuationCleanupFailure
 from loushang.coding.runtime import AgentSessionRuntime
 from loushang.coding.session import AgentSession
@@ -97,12 +95,6 @@ from loushang.coding.session.manager import SessionManager
 from loushang.coding.workspace.operations import CodingWorkspaceOperations
 from loushang.foundation.platform_paths import resolve_platform_home
 from loushang.harness.approval import InteractiveApprovalResolver
-from loushang.harness.approval._plugin_resume_parents import (
-    _coding_capability_plugin_state_root as _coding_capability_plugin_state_root,
-)
-from loushang.harness.bootstrap import (
-    create_standard_resource_bootstrap_runtime as create_standard_resource_bootstrap_runtime,
-)
 from loushang.harness.capabilities.tools import ToolSelection
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.diagnostics.runtime_provenance import (
@@ -110,9 +102,6 @@ from loushang.harness.diagnostics.runtime_provenance import (
 )
 from loushang.harness.extensions.agent import ExtensionRunner
 from loushang.harness.extensions.context import SessionStartEvent
-from loushang.harness.package_product._coding_package_layout import (
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout as resolve_ephemeral_coding_plugin_lifecycle_state_layout,
-)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     CodingApplicationWorkerProductRuntimeFactory,
     CodingSessionOwnedProductRuntimeFactory,
@@ -134,20 +123,11 @@ from loushang.harness.session import (
 from loushang.harness.session import (
     CwdBoundServicesAuditIssue as CwdBoundServicesAuditIssue,
 )
-from loushang.harness.session import (
-    prepare_agent_session_services as prepare_standard_agent_session_services,  # noqa: F401 -- historical export
-)
-from loushang.harness.session._cleanup import (
-    get_session_construction_cleanup as get_session_construction_cleanup,
-)
 from loushang.harness.session._resume_continuation import (
     ResumeBootstrapAdmission,
 )
 from loushang.harness.session.bootstrap_configuration import (
     ExtensionFlagValues as ExtensionFlagValues,
-)
-from loushang.harness.session.bootstrap_construction import (
-    _SESSION_PLUGIN_HOST_BOOT_ID as _CODING_PLUGIN_HOST_BOOT_ID,  # noqa: F401 (legacy identity)
 )
 from loushang.harness.session.bootstrap_construction import (
     CatalogCapabilityStartup,
@@ -174,9 +154,6 @@ from loushang.harness.session.extension_profiles import (
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     bind_coding_managed_plugin_startup,
     coding_capability_plugin_failure_custodian,
-)
-from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
-    build_coding_plugin_lifecycle as build_coding_plugin_lifecycle,
 )
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
@@ -208,7 +185,10 @@ def create_services(
 
 def create_coding_workspace_services(project_root: Path | None) -> BootstrapServices:
     """Use the Coding settings layout for the standard Harness services."""
-    return create_services(settings_manager=open_coding_workspace_settings(project_root))
+    return create_standard_agent_bootstrap_services(
+        resource_loader_factory=DefaultResourceLoader,
+        open_settings=partial(open_coding_workspace_settings, project_root),
+    )
 
 
 def create_agent_session_services(
@@ -267,13 +247,13 @@ _PACKAGE_STARTUP = PackageStartupProfile(
     worker_failure=lambda reason: CodingWorkerOrdinaryBootstrapError(f"coding_worker_{reason}"),
     legacy_conflict=_package_product_legacy_conflict,
     composition_evidence=_COMPOSITION_STARTUP,
-    product_label="Coding", empty_set_id="coding-minimal", standard_set_id="coding-standard",
+    product_label="Coding", empty_set_id="coding-minimal", standard_set_id=DEFAULT_CODING_COMPOSITION_SET,
     composition_type=CodingCompositionSetPlan,
     resolve_composition=resolve_coding_composition_set,
     infer_current=infer_coding_composition_set,
     resolve_kernel_prompt=_resolve_coding_kernel_prompt,
     capability_bindings=capability_plugins._CAPABILITY_WORKSPACE.capability_bindings,
-    read_mount=resolve_coding_composition_set("coding-architecture").read_mount_mode,
+    read_mount=coding_capability_mount_mode,
     configuration_plugin_id="coding.lsp.default",
     resume_admission=_CodingResumeBootstrapAdmission,
     settings_changed=(
@@ -474,6 +454,7 @@ def create_agent_session_runtime(
 
 prepare_managed_plugins = bind_coding_managed_plugin_startup(
     read_materializer_type=lambda: PackageMaterializer,
+    prepare_primary=lambda *args, **kwargs: prepare_managed_coding_base_plugin_assembly(*args, **kwargs),
     primary_error=CodingBasePluginAssemblyError,
     compile_capability=lambda request, **inputs: capability_plugins._MANAGED_CAPABILITY_COMPILER(request, **inputs),
     make_deferred_request=create_coding_capability_plugin_composition_request,
@@ -517,10 +498,7 @@ _create_agent_session: Callable[..., AgentSession] = partial(
                 product_capability_plugins.prepare_coding_fenced_capabilities(*args, **kwargs)
             ),
         ),
-        prepare_managed=partial(
-            prepare_managed_plugins,
-            prepare_primary=lambda *args, **kwargs: prepare_managed_coding_base_plugin_assembly(*args, **kwargs),
-        ),
+        prepare_managed=prepare_managed_plugins,
         capability_startup=CatalogCapabilityStartup(
             temporary_prefix="loushang-coding-",
             private_plugin_id="coding.arch.default",
@@ -556,6 +534,3 @@ create_agent_session_services_with_catalog_policy = partial(
     prepare_catalog=prepare_coding_catalog_projection,
 )
 select_cli_composition_plan = _PACKAGE_STARTUP.select_composition_plan
-construct_coding_agent_session = _create_agent_session
-create_agent_session_runtime_with_product_policy = _create_agent_session_runtime
-create_resume_agent_session = _create_resume_agent_session

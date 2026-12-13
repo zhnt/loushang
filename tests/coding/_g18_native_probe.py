@@ -626,6 +626,7 @@ def _managed_observation(environment, stage, *, name, native_identity=None, veri
         raise ValueError("unsupported managed verification budget")
     if verification_seconds and verify is None:
         raise ValueError("extended verification requires explicit callback")
+    from loushang.apphost.integrations._foreground_process import run_local_mux_process
     from loushang.apphost.managed.connection import (
         ManagedConnectionLeaseV1,
         _settled_native,
@@ -637,7 +638,6 @@ def _managed_observation(environment, stage, *, name, native_identity=None, veri
     from loushang.apphost.managed.namespace_admission import ManagedNamespaceAdmissionV1
     from loushang.apphost.managed.paths import resolve_managed_service_paths
     from loushang.appserver.protocol import MuxReadV1, MuxSelectorV1
-    from loushang.coding.cli.mux import _execute
     from loushang.coding.hosted.managed.process import APPLICATION_ID, ENDPOINT
 
     if stage not in {"first-member", "second-member", "detached", "reattached"}:
@@ -719,7 +719,7 @@ def _managed_observation(environment, stage, *, name, native_identity=None, veri
         manager = ManagedMuxManagerV1(registry, journal, defaults.namespace, item.service,
                                      item.instance, application_id=APPLICATION_ID)
         mux_id = manager.inspect_mux(item.reservation, deadline=deadline, wait_for_lock=True).creation.mux_space_id
-        if _execute(read, pending) != 0 or result is None:
+        if run_local_mux_process(read, pending) != 0 or result is None:
             raise RuntimeError("managed authenticated read did not settle successfully") from operation_failure
         if native_identity is not None:
             assert native is not None

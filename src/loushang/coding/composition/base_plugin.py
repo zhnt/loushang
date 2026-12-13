@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -18,9 +17,6 @@ from loushang.coding.resources.tool_pack import (
     _WINDOWS_BUILTIN_TOOL_PACK_ID,
     CODING_BUILTIN_TOOL_PACK,
     CODING_WORKSPACE_TOOL_PROFILE,
-)
-from loushang.harness.capabilities.consumer_requirements import (
-    ProductCompositionCompilation as ProductCompositionCompilation,
 )
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionKind,
@@ -43,9 +39,6 @@ from loushang.harness.session.product_composition_assembly import (
     PreparedBasePluginSession,
     ProductBasePluginPolicy,
     _PreparedBasePluginComposition,
-)
-from loushang.harness.session.product_composition_assembly import (
-    ProductContributionOwnerBinding as ProductContributionOwnerBinding,
 )
 
 _PLUGIN_ID = "coding.base"
@@ -86,9 +79,6 @@ _BASE_PLUGIN: ProductBasePluginPolicy = ProductBasePluginPolicy(
     legacy_revision_namespace="coding-base-plc6-v1",
     selected_store_revision_namespace="coding-base-plc9b-v1",
 )
-
-_owner_bindings: Callable[[Collection[str]], tuple[ProductContributionOwnerBinding, ...]] = _BASE_PLUGIN.bind_owners
-
 
 class _BaseContributions(BasePluginContributionSelection):
     __slots__ = ()

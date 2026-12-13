@@ -1055,7 +1055,9 @@ class AgentCliApplicationBinding(Generic[AgentArgsT]):
         build_registry: Callable[..., object],
         package_routes: FencedPackageCliRoutes[_FencedCliLayoutT],
         workflow_runner: WorkflowCliRunner,
-        product_catalog_operation: Callable[[_FencedAgentArgsT], bool],
+        product_catalog_operation: Callable[[_FencedAgentArgsT], bool] = (
+            lambda args: args.method_listing.requested
+        ),
     ) -> partial[AgentCliApplicationBinding[_FencedAgentArgsT]]:
         """Bind fenced Package state to the existing standard startup factory."""
         return partial(

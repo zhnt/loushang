@@ -261,6 +261,18 @@ Windows 的 [定向报告](https://github.com/zhnt/loushang/actions/runs/4903259
 [Session 用例选择器](../../../../scripts/ci/windows_worker_session_cases.py)
 和 [Windows 工作流](../../../../.github/workflows/windows-shell-compatibility.yml)。
 
+### Linux 公开会话候选复验
+
+候选 `682f613cd` 使用现有 Linux Worker 原生用例，停用围栏、更新围栏和
+Hosted 首次会话各通过一项。公开会话已通过切换后的符号查询，随后在独立崩溃
+子进程触发原 90 秒时限。该子进程输出 `session-created`，尚未输出
+`runtime-prepared`。这一项未证明崩溃后的结清。原用例和时限均沿用既有路线。
+主线 `3558b9d6b` 的同用例对照通过，包含同次和前次启动的崩溃结清。
+候选与主线使用相同的用例及崩溃探针源码。候选 `e3406088c` 单项复测
+按原时限通过，涵盖切换后的符号查询、同次及前次启动的崩溃结清、历史与
+Package GC 校验。保留 `682f613cd` 的首次超时记录。该复测是 Linux
+公开会话证据，Windows 原生与实际注册后重启证据仍待单独验收。
+
 ## Linux Worker 历史发布、保留和回收
 
 Package GC CLI 的 Linux 路径、保留审查、检查点发布与回滚、V2 封存与切换，

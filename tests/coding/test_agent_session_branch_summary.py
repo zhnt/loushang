@@ -474,8 +474,8 @@ def test_navigate_tree_with_summary_appends_branch_summary_and_emits_events(
         )
 
     monkeypatch.setattr(
-        "loushang.coding.session.agent_session.execute_coding_branch_summary",
-        _fake_generate,
+        "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.summarize_branch",
+        lambda _runtime, *args, **options: _fake_generate(*args, **options),
     )
     session.subscribe(events.append)
 
@@ -600,8 +600,8 @@ def test_navigate_tree_uses_extension_before_tree_summary_override(
         )
 
     monkeypatch.setattr(
-        "loushang.coding.session.agent_session.execute_coding_branch_summary",
-        _fake_generate,
+        "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.summarize_branch",
+        lambda _runtime, *args, **options: _fake_generate(*args, **options),
     )
 
     result = asyncio.run(
@@ -688,8 +688,8 @@ def test_abort_branch_summary_cancels_inflight_navigation(
         return BranchSummaryOutput(aborted=True)
 
     monkeypatch.setattr(
-        "loushang.coding.session.agent_session.execute_coding_branch_summary",
-        _fake_generate,
+        "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.summarize_branch",
+        lambda _runtime, *args, **options: _fake_generate(*args, **options),
     )
     session.subscribe(events.append)
 
@@ -764,8 +764,8 @@ def test_navigate_tree_records_branch_summary_failure_in_diagnostics(
         raise RuntimeError("branch summary boom")
 
     monkeypatch.setattr(
-        "loushang.coding.session.agent_session.execute_coding_branch_summary",
-        _failing_generate,
+        "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.summarize_branch",
+        lambda _runtime, *args, **options: _failing_generate(*args, **options),
     )
 
     with pytest.raises(RuntimeError, match="branch summary boom"):

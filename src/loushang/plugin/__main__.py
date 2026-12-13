@@ -23,6 +23,7 @@ from loushang.plugin._coding_data_wheel_validation import (
     validate_coding_data_wheel,
 )
 from loushang.plugin._coding_local_worker_wheel import (
+    _DEFAULT_WORKER_TAGS,
     _prepare_coding_local_worker_candidate_wheel,
 )
 from loushang.plugin._conformance import (
@@ -70,10 +71,6 @@ _DATA_AUTHOR_CLI = DataWheelAuthorCli(
     install_command=coding_data_wheel_install_command,
 )
 _WORKER_COMMAND = "build-coding-worker-candidate"
-_WORKER_TAGS = {
-    "linux-x86_64": "py3-none-manylinux_2_17_x86_64",
-    "windows-amd64": "py3-none-win_amd64",
-}
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -100,7 +97,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     conformance_parser.add_argument("--approve-execution", action="store_true")
     _DATA_AUTHOR_CLI.register(commands)
     register_worker_wheel_command(
-        commands, name=_WORKER_COMMAND, native_platforms=tuple(_WORKER_TAGS),
+        commands, name=_WORKER_COMMAND, native_platforms=tuple(_DEFAULT_WORKER_TAGS),
         dependency_help="exact project==version candidate dependency (up to three)",
     )
     args = parser.parse_args(argv)
@@ -136,7 +133,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0 if result.valid else 1
     if args.command == _WORKER_COMMAND:
         return run_worker_wheel_command(
-            parser, args, default_tag=_WORKER_TAGS.__getitem__,
+            parser, args, default_tag=_DEFAULT_WORKER_TAGS.__getitem__,
             prepare=_prepare_coding_local_worker_candidate_wheel,
             profile_id="coding-local-worker-candidate-v1",
         )

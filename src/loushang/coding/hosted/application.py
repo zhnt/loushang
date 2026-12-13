@@ -12,12 +12,6 @@ from loushang.apphost import (
     AppHostShutdownBudgetV1,  # noqa: F401 (foreground request annotation)
     ProductCandidateValidatorV1,  # noqa: F401 (foreground request annotation)
 )
-from loushang.apphost import (
-    OpenedProductCandidateV1 as OpenedProductCandidateV1,
-)
-from loushang.apphost import (
-    ScopedProductRuntimeV1 as ScopedProductRuntimeV1,
-)
 from loushang.apphost.application import (
     HostedApplicationActivationV1,  # noqa: F401 (foreground request annotation)
     HostedApplicationRuntimeV1,
@@ -48,7 +42,6 @@ from loushang.appservice.discovery_ports import (
     HostedSessionDiscoveryBindingV1,  # noqa: F401 (foreground request annotation)
 )
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
-from loushang.appservice.ports import HostedWorkspacePort as HostedWorkspacePort
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.hosted._goal_config import HostedGoalSetup
 from loushang.coding.hosted._method_config import CodingHostedMethodV1

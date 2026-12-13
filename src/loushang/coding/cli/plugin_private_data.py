@@ -4,21 +4,21 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from loushang.coding.package.product_runtime import (
-    _FRESH_BOOTSTRAP,
-    open_coding_arch_private_data_backup_client,
-    open_coding_windows_arch_backup_candidate_client,
-)
 from loushang.harness.cli.package_lifecycle import run_coding_arch_private_data_operator
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    return run_coding_arch_private_data_operator(
-        argv,
-        open_posix=open_coding_arch_private_data_backup_client,
-        open_windows=open_coding_windows_arch_backup_candidate_client,
-        product_bootstrap=_FRESH_BOOTSTRAP,
+def _load_clients():
+    from loushang.coding.package import product_runtime
+
+    return (
+        product_runtime.open_coding_arch_private_data_backup_client,
+        product_runtime.open_coding_windows_arch_backup_candidate_client,
+        product_runtime._FRESH_BOOTSTRAP,
     )
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    return run_coding_arch_private_data_operator(argv, load_clients=_load_clients)
 
 
 if __name__ == "__main__":

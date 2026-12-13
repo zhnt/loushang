@@ -15,12 +15,6 @@ from loushang.harness.resources.loader import (
     ResourceLoaderProfile,
 )
 from loushang.harness.resources.packages.materializer import (
-    PackageMaterializer as PackageMaterializer,
-)
-from loushang.harness.resources.packages.materializer import (
-    PackageSourcePolicy as PackageSourcePolicy,
-)
-from loushang.harness.resources.packages.materializer import (
     ProfiledPackageMaterializer,
 )
 from loushang.harness.resources.types import ResourceBundle

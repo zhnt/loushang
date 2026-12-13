@@ -1,5 +1,7 @@
 """Explicit public Coding SDK types from their implementation owners."""
 
+from typing import Literal
+
 from loushang.ai.model import ModelSelection
 from loushang.coding.arch import (
         CODING_ARCH_TOOL_PACK,
@@ -71,6 +73,8 @@ from loushang.harness.transcript import (
 _CODING_PRODUCT_ID: str
 _CODING_ARCH_CAPABILITY: str
 _CODING_LSP_CAPABILITY: str
+_CodingCompositionSetId = Literal["coding-minimal", "coding-standard", "coding-architecture"]
+_CODING_COMPOSITION_SET_CHOICES: tuple[_CodingCompositionSetId, ...]
 
 __all__ = [
     "AgentSessionServices",

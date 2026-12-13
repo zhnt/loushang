@@ -144,7 +144,8 @@ def build_coding_plugin_lifecycle(
 
 
 def bind_coding_managed_plugin_startup(
-    *, read_materializer_type, primary_error, compile_capability, make_deferred_request,
+    *, read_materializer_type, prepare_primary, primary_error, compile_capability,
+    make_deferred_request,
 ):
     """Use the original Session startup lease and Coding's installed layout."""
     from loushang.harness.session.bootstrap_construction import (
@@ -159,6 +160,7 @@ def bind_coding_managed_plugin_startup(
         read_materializer_type=read_materializer_type,
         ephemeral_prefix="loushang-coding-plugin-",
         primary_plugin_id="coding.base",
+        prepare_primary=prepare_primary,
         session_owner_attribute="_loushang_coding_plugin_owner_id",
         invalid_session_owner="Coding SessionManager Plugin owner id is invalid",
         authority_mismatch=partial(

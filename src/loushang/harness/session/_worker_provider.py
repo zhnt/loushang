@@ -42,7 +42,6 @@ from loushang.harness.session.capability_composition_inputs import (
     SessionCapabilityWorkerComponentRequest,
 )
 from loushang.harness.transcript._coding_resume_attempt import (
-    CodingActivationAttemptV1,
     CodingResumeRecoveryRequired,
 )
 from loushang.harness.transcript._coding_resume_attempt_v2 import (
@@ -726,7 +725,7 @@ class CodingWorkerResumeSettlementBinding(_WorkerResumeSettlementMethods):
 
 
 def _require_coding_worker_resume_settlement(
-    attempt: CodingActivationAttemptV1,
+    attempt: object,
     settlement: CodingWorkerResumeSettlementBinding | None,
     *,
     require_unique: bool = True,

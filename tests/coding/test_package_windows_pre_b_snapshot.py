@@ -39,11 +39,10 @@ from loushang.agent import synthetic_model_transport
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.model import Capabilities, Model
 from loushang.ai.types import AssistantMessage, TextPart, ToolCall, Usage
-from loushang.coding.cli.package_cutover import _load_cutover_operations
 from loushang.coding.cli.package_cutover import main as cutover_cli_main
 from loushang.coding.cli.package_gc import main as gc_cli_main
 from loushang.coding.cli.package_worker_windows_candidate import (
-    _ACTIONS as windows_worker_candidate_actions,
+    WindowsWorkerCandidateCommandError,
 )
 from loushang.coding.cli.package_worker_windows_candidate import (
     main as windows_worker_candidate_main,
@@ -57,7 +56,6 @@ from loushang.coding.composition.bootstrap import (
 from loushang.coding.package.product_runtime import (
     _APPLICATION_OPENING,
     _FRESH_BOOTSTRAP,
-    _SNAPSHOT_CUTOVER,
     _SOURCE_CATALOGS,
     CodingFencedProductApplicationSelection,
     open_coding_fenced_product_application_owner,
@@ -81,6 +79,13 @@ from loushang.coding.package.product_worker_session_composition import (
 from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOOL_NAME
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
+from loushang.harness.cli.package_lifecycle import (
+    bind_coding_package_cutover_operations,
+)
+from loushang.harness.cli.worker_candidate import (
+    NativeWorkerCandidateOperator,
+    _bind_windows_candidate_actions,
+)
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._coding_cutover_backup import (
     inspect_coding_package_cutover_backup,
@@ -341,6 +346,10 @@ from loushang.plugin._coding_local_worker_wheel import (
 
 _capture_worker_query = partial(
     capture_worker_symbol_consumer, consumer_type=CodingWorkerQueryCapabilityConsumer,
+)
+
+windows_worker_candidate_actions = _bind_windows_candidate_actions(
+    NativeWorkerCandidateOperator.coding_windows(WindowsWorkerCandidateCommandError),
 )
 
 _WORKER_BASE_POLICY = _WORKER_SESSION_INPUT_PREPARATION.base_policy_type
@@ -701,7 +710,7 @@ def test_windows_public_ordinary_session_enters_fresh_b_product(
             assert session._package_controller.get_package_materializer() is None
         finally:
             asyncio.run(session.dispose())
-    assert _SNAPSHOT_CUTOVER.reopen(lifecycle).disposition == "fenced"
+    assert _FRESH_BOOTSTRAP.cutover.reopen(lifecycle).disposition == "fenced"
     assert not lifecycle.desired_state.exists()
     assert not (lifecycle.package_root / "package-lock.json").exists()
 
@@ -753,7 +762,7 @@ def test_windows_public_runtime_session_enters_fresh_b_product(
                 await runtime.dispose_session_runtime()
 
         asyncio.run(create_and_close())
-    assert _SNAPSHOT_CUTOVER.reopen(lifecycle).disposition == "fenced"
+    assert _FRESH_BOOTSTRAP.cutover.reopen(lifecycle).disposition == "fenced"
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows native orphan lock")
@@ -946,7 +955,7 @@ def test_windows_candidate_ordinary_session_uses_fresh_b_product(
                 asyncio.run(session.dispose())
         finally:
             selection.close()
-        assert _SNAPSHOT_CUTOVER.reopen(lifecycle).disposition == "fenced"
+        assert _FRESH_BOOTSTRAP.cutover.reopen(lifecycle).disposition == "fenced"
         assert not lifecycle.desired_state.exists()
         assert not (lifecycle.package_root / "package-lock.json").exists()
         resumed = CodingFencedProductApplicationSelection(windows_candidate=True)
@@ -1777,7 +1786,7 @@ def test_windows_arch_backup_expiry_recovers_across_native_effects(
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.cli.plugin_private_data._FRESH_BOOTSTRAP",
+            "loushang.coding.package.product_runtime._FRESH_BOOTSTRAP",
             new=replace(_FRESH_BOOTSTRAP, read_installed_version=lambda: "2.0.0"),
         ),
     ):
@@ -1860,7 +1869,7 @@ def test_windows_arch_backup_expiry_recovers_across_native_effects(
                 return_value=lifecycle,
             ),
             patch(
-                "loushang.coding.cli.plugin_private_data._FRESH_BOOTSTRAP",
+                "loushang.coding.package.product_runtime._FRESH_BOOTSTRAP",
                 new=replace(_FRESH_BOOTSTRAP, read_installed_version=lambda: "2.0.0"),
             ),
         ):
@@ -2647,7 +2656,7 @@ with (
     crashed = run("crash")
     assert crashed.returncode == 52, crashed.stderr
     assert crashed.stdout == ""
-    assert _SNAPSHOT_CUTOVER.reopen(lifecycle).disposition == "fenced"
+    assert _FRESH_BOOTSTRAP.cutover.reopen(lifecycle).disposition == "fenced"
     epoch = resolve_coding_package_epoch_layout(lifecycle)
     fence = (epoch.control_root / "epoch.jsonl").read_bytes()
     desired_path = epoch.control_root / "product-state" / "desired-state.jsonl"
@@ -2715,7 +2724,7 @@ def test_windows_candidate_ordinary_session_retries_interrupted_fresh_bootstrap(
         finally:
             first.close()
         assert interrupted
-        assert _SNAPSHOT_CUTOVER.reopen(lifecycle).disposition == "fenced"
+        assert _FRESH_BOOTSTRAP.cutover.reopen(lifecycle).disposition == "fenced"
         retry = CodingFencedProductApplicationSelection(windows_candidate=True)
         try:
             factory = retry.factory_for_session(manager, settings_manager=settings)
@@ -3389,12 +3398,12 @@ module["_exercise_windows_worker_wheel_transaction"](
             # Exercise the offline candidate operator entry over a fresh owner.
             with (
                 patch(
-                    "loushang.coding.cli.package_worker_windows_candidate._FRESH_BOOTSTRAP",
-                    new=replace(_FRESH_BOOTSTRAP, read_installed_version=lambda: "2.0.0"),
-                ),
-                patch(
-                    "loushang.harness.cli.worker_candidate.resolve_coding_plugin_lifecycle_state_layout",
-                    return_value=lifecycle,
+                    "loushang.coding.package.product_runtime._FRESH_BOOTSTRAP",
+                    new=replace(
+                        _FRESH_BOOTSTRAP,
+                        read_installed_version=lambda: "2.0.0",
+                        resolve_layout=lambda _: lifecycle,
+                    ),
                 ),
             ):
                 args = (
@@ -4510,7 +4519,7 @@ def _exercise_windows_worker_wheel_transaction(
         global_settings_path=tmp_path / "global" / "settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
+    cutover = _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="e" * 64,
@@ -4646,8 +4655,8 @@ def _exercise_windows_worker_wheel_transaction(
             and not crash_after_ordinary_query
         ):
             with patch(
-                "loushang.harness.cli.worker_candidate.resolve_coding_plugin_lifecycle_state_layout",
-                return_value=lifecycle,
+                "loushang.coding.package.product_runtime._FRESH_BOOTSTRAP",
+                new=replace(_FRESH_BOOTSTRAP, resolve_layout=lambda _: lifecycle),
             ):
                 assert (
                     windows_worker_candidate_main(
@@ -7308,7 +7317,7 @@ def test_windows_coding_first_b_captures_real_fresh_workspace(
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
 
-    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
+    cutover = _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="a" * 64,
@@ -7317,8 +7326,8 @@ def test_windows_coding_first_b_captures_real_fresh_workspace(
     )
 
     assert cutover.attempt.result.disposition == "fenced"
-    assert _SNAPSHOT_CUTOVER.reopen(lifecycle) == cutover.attempt.result
-    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    assert _FRESH_BOOTSTRAP.cutover.reopen(lifecycle) == cutover.attempt.result
+    epoch = _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     switch = cutover.attempt.result.switch_receipt
     assert switch is not None
     evidence = read_windows_product_pre_b_snapshot(
@@ -7405,7 +7414,7 @@ def test_windows_coding_first_b_reviews_frozen_builtin_desired_state(
         global_settings_path=tmp_path / "global" / "settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     old_path = tmp_path / "old-builtin.jsonl"
     PluginDesiredStateLedger(old_path).commit(
         PluginDesiredStateMutationV1(
@@ -7432,7 +7441,7 @@ def test_windows_coding_first_b_reviews_frozen_builtin_desired_state(
     )
     lifecycle.desired_state.write_bytes(old_path.read_bytes())
     epoch = resolve_coding_package_epoch_layout(lifecycle)
-    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
+    cutover = _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="b" * 64,
@@ -7532,7 +7541,7 @@ def test_windows_coding_first_b_reviews_frozen_builtin_desired_state(
     finally:
         product.close()
 
-    adopt = _load_cutover_operations().review_routes["builtin"].adopt
+    adopt = bind_coding_package_cutover_operations(bootstrap=_FRESH_BOOTSTRAP).review_routes["builtin"].adopt
     with pytest.raises(RuntimeError, match="not admitted"):
         adopt(
             lifecycle,
@@ -7709,7 +7718,7 @@ def test_windows_builtin_candidate_cli_prepares_reviews_and_adopts(
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     old_path = tmp_path / "old-builtin.jsonl"
     PluginDesiredStateLedger(old_path).commit(
         PluginDesiredStateMutationV1(
@@ -7839,13 +7848,13 @@ def test_windows_coding_first_b_refuses_live_old_process_then_retries(
         global_settings_path=tmp_path / "global" / "settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    epoch = _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     fences = PackageEpochFenceJournal(epoch.control_root / "epoch.jsonl")
     registration = PackageWindowsPreFenceRegistrationOwner(
         epoch.control_root, store_id=epoch.store_id, fences=fences
     ).register(startup_id="old-coding-session")
     try:
-        refused = _SNAPSHOT_CUTOVER.prepare_and_commit(
+        refused = _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
             lifecycle,
             settings,
             namespace_id="b" * 64,
@@ -7858,7 +7867,7 @@ def test_windows_coding_first_b_refuses_live_old_process_then_retries(
     finally:
         registration.release()
 
-    accepted = _SNAPSHOT_CUTOVER.prepare_and_commit(
+    accepted = _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="b" * 64,
@@ -7880,7 +7889,7 @@ def test_windows_coding_first_b_installs_and_selects_builtin_product_wheel(
         global_settings_path=tmp_path / "global" / "settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
+    cutover = _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="e" * 64,
@@ -7968,7 +7977,7 @@ def test_windows_coding_product_gc_reclaims_only_removed_builtin_root(
         global_settings_path=tmp_path / "global" / "settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
+    cutover = _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="f" * 64,
@@ -8543,7 +8552,7 @@ def test_windows_fresh_candidate_replay_refuses_old_desired_snapshot(
         global_settings_path=settings_path,
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     old_path = tmp_path / "old-desired.jsonl"
     PluginDesiredStateLedger(old_path).commit(
         PluginDesiredStateMutationV1(
@@ -8574,7 +8583,7 @@ def test_windows_fresh_candidate_replay_refuses_old_desired_snapshot(
     namespace_id = sha256(
         b"loushang.coding-fresh-product-epoch/v1\0" + epoch.store_id.encode()
     ).hexdigest()
-    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
+    cutover = _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id=namespace_id,
@@ -8625,7 +8634,7 @@ def test_windows_coding_gc_cli_requires_candidate_and_reads_product(
         global_settings_path=tmp_path / "global" / "settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
+    cutover = _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="9" * 64,
@@ -8678,7 +8687,7 @@ def test_windows_coding_gc_cli_deletes_exact_removed_builtin_root(
         global_settings_path=tmp_path / "global" / "settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
+    cutover = _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="a" * 64,
@@ -8813,7 +8822,7 @@ def test_windows_coding_default_cutover_refuses_old_plugin_state_before_fence(
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    epoch = _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     (lifecycle.package_root / "package-lock.json").write_bytes(b"{}")
     settings = SettingsManager(
         global_settings_path=tmp_path / "global" / "settings.json",
@@ -8821,7 +8830,7 @@ def test_windows_coding_default_cutover_refuses_old_plugin_state_before_fence(
     )
 
     with pytest.raises(RuntimeError, match="pre-B workspace is unsupported"):
-        _SNAPSHOT_CUTOVER.prepare_and_commit(
+        _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
             lifecycle,
             settings,
             namespace_id="d" * 64,

@@ -303,7 +303,7 @@ def test_fenced_product_reopens_retained_provider_wheels(tmp_path, monkeypatch, 
         "runtime_version": "2.0.0",
         "runtime_protocol_epoch": CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     }
-    canonical = wheel._product_source_files.build_installed_wheel
+    canonical = wheel._INSTALLED_WHEELS.files.build_installed_wheel
 
     def build_retained(spec, *, recipe):
         if spec.plugin_id in retained:
@@ -311,7 +311,7 @@ def test_fenced_product_reopens_retained_provider_wheels(tmp_path, monkeypatch, 
         return canonical(spec, recipe=recipe)
 
     with monkeypatch.context() as seed:
-        seed.setattr(wheel._product_source_files, "build_installed_wheel", build_retained)
+        seed.setattr(wheel._INSTALLED_WHEELS.files, "build_installed_wheel", build_retained)
         _FRESH_BOOTSTRAP.first_cutover(
             layout, settings, namespace_id="8" * 64, **runtime,
             windows_candidate=False,

@@ -195,17 +195,6 @@ def bind_coding_package_cutover_operations(
     )
 
 
-def bind_coding_package_cutover_loader(
-    read_bootstrap: Callable[[], FreshProductBootstrap[
-        CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _CutoverSessionT,
-    ]],
-) -> Callable[[], PackageCutoverOperations[
-    CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _CutoverSessionT,
-]]:
-    """Keep the installed Package bootstrap lazy for inert operator routes."""
-    return lambda: bind_coding_package_cutover_operations(bootstrap=read_bootstrap())
-
-
 _CUTOVER_REVIEW_HELP = {
     "disabled": (
         "read the first-B snapshot's scoped disabled-only migration review",
@@ -237,7 +226,7 @@ class _SelectCutoverAction(Action):
 def run_coding_package_cutover_operator(
     argv: Sequence[str] | None, *,
     admit_windows_candidate: bool,
-    load_operations: Callable[[], PackageCutoverOperations[
+    load_bootstrap: Callable[[], FreshProductBootstrap[
         CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _CutoverSessionT,
     ]],
 ) -> int:
@@ -309,7 +298,7 @@ def run_coding_package_cutover_operator(
             return write_package_operator_result(inspect_coding_package_cutover_backup(
                 resolve_coding_plugin_lifecycle_state_layout(workspace),
             ).to_dict())
-        ops = load_operations()
+        ops = bind_coding_package_cutover_operations(bootstrap=load_bootstrap())
         bootstrap = ops.bootstrap
         layout = bootstrap.resolve_layout(workspace)
         epoch = bootstrap.cutover.resolve_epoch(layout)
@@ -544,12 +533,14 @@ class _OpenWindowsPrivateData(Protocol):
 def run_coding_arch_private_data_operator(
     argv: Sequence[str] | None,
     *,
-    open_posix: Callable[[Path], _PosixPrivateDataAccess],
-    open_windows: _OpenWindowsPrivateData,
-    product_bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
+    load_clients: Callable[[], tuple[
+        Callable[[Path], _PosixPrivateDataAccess],
+        _OpenWindowsPrivateData,
+        FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
+    ]],
 ) -> int:
     """Run both native operator routes through the installed Package clients."""
-    product_label = product_bootstrap.label
+    product_label = "Coding"
     label = f"{product_label} private-data"
     records = _CODING_ARCH_PRIVATE_DATA_RECORDS
     parser = ArgumentParser(prog="loushang-plugin-private-data")
@@ -567,6 +558,7 @@ def run_coding_arch_private_data_operator(
         return 1
 
     def execute(workspace: Path) -> dict[str, object]:
+        open_posix, open_windows, product_bootstrap = load_clients()
         if selected == "windows":
             windows = open_windows(
                 workspace, layout=product_bootstrap.resolve_layout(workspace),
@@ -888,18 +880,13 @@ class _PackageRepairOperatorClient(Protocol):
     def perform(self, action: PackageRepairActionV1, operation_id: str) -> _PackageRepairOperatorResult: ...
 
 
-class _InstalledPackageRepairClientOpener(Protocol):
-    def __call__(self, workspace: str, /, *, runtime_version: str) -> _PackageRepairOperatorClient: ...
-
-
 def run_package_repair_operator(
     argv: Sequence[str] | None,
     *,
-    product_bootstrap: FreshProductBootstrap[Any, Any, Any],
-    open_client: _InstalledPackageRepairClientOpener,
+    product_label: str,
+    load_client_opener: Callable[[], Callable[[str], _PackageRepairOperatorClient]],
 ) -> int:
     """Use the installed Product contract for explicit Package repair."""
-    product_label = product_bootstrap.label
     parser = ArgumentParser(prog="loushang-package-repair")
     parser.add_argument("--workspace", default=".", help=f"fenced {product_label} workspace")
     actions = parser.add_subparsers(dest="action", required=True)
@@ -921,7 +908,7 @@ def run_package_repair_operator(
         action.add_argument("operation_id", help="exact Package operation ID")
     args = parser.parse_args(argv)
     try:
-        client = open_client(args.workspace, runtime_version=product_bootstrap.read_installed_version())
+        client = load_client_opener()(args.workspace)
         result = client.perform(args.action, args.operation_id)
     except (OSError, RuntimeError, ValueError, PackageNotFoundError) as error:
         reason = package_operator_error_code(error, fallback="package_repair_unavailable")

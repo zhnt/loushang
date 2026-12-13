@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio as asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,7 +10,7 @@ from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
 from loushang.coding.resume._cleanup import (
-    CodingResumeContinuationCleanupFailure as CodingResumeContinuationCleanupFailure,
+    CodingResumeContinuationCleanupFailure,
 )
 from loushang.coding.resume.activation_plan import (
     ResumePlanningConfiguration,
@@ -32,9 +31,6 @@ from loushang.harness.session.agent_product_runtime import (
 from loushang.harness.session.lifecycle import (
     PreparedSessionLifecycleOperation,
 )
-from loushang.harness.session.lifecycle import (
-    SessionLifecycleTransition as SessionLifecycleTransition,
-)
 from loushang.harness.transcript._coding_resume_attempt import (
     CodingResumeRecoveryRequired,
 )
@@ -54,9 +50,6 @@ if TYPE_CHECKING:
     from loushang.harness.transcript._coding_resume_input_lookup import (
         CodingResumeInputLookupQueryV1,
     )
-
-SessionFactory = Callable[..., AgentSession]
-
 
 @dataclass(frozen=True, slots=True)
 class CodingRuntimePreparedResume(_PreparedAgentProductResume[AgentSession]):

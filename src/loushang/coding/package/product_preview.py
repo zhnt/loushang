@@ -11,6 +11,7 @@ from loushang.coding.composition.base_plugin import (
 from loushang.coding.composition.external_data import (
     _FENCED_RESOURCE_COMPILERS,
 )
+from loushang.coding.composition.sets import DEFAULT_CODING_COMPOSITION_SET
 from loushang.coding.composition.sets import (
     resolve_coding_composition_set as resolve_coding_composition_set,
 )
@@ -36,27 +37,12 @@ from loushang.harness.package_product._application_runtime import (
 from loushang.harness.package_product._coding_package_layout import (
     _workspace_scope_id as _workspace_scope_id,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    _LocalWheelSelectedManifestReader,  # noqa: F401 (constructor annotation)
-)
-from loushang.harness.package_product.product_worker_candidate import (
-    WorkerPackageCandidateV1 as WorkerPackageCandidateV1,
-)
 from loushang.harness.plugin_management.current_preview import (
     PluginCurrentCompositionPreviewV1,
     PluginCurrentResourceAdmissionV1,
 )
-from loushang.harness.plugin_management.package_gc_reservation import (
-    PluginPackageGcReservationJournal,  # noqa: F401 (constructor annotation)
-)
 from loushang.harness.resource_catalog.bootstrap_projection import (
     preview_fenced_product_resources,
-)
-from loushang.harness.resources.packages.product_epoch_guard import (
-    PackageProductPosixFencedRuntimeOwner,  # noqa: F401 (constructor annotation)
-)
-from loushang.harness.resources.packages.product_local_wheel_policy import (
-    PackageProductLocalWheelPolicy,  # noqa: F401 (constructor annotation)
 )
 from loushang.harness.worker.history._opt_in import (
     CodingWorkerOptInDecisionV1,
@@ -83,7 +69,7 @@ class CodingFencedProductReadOnlyPreviewOwner(
         self,
         *,
         workspace: Path,
-        composition_set_id: str = "coding-standard",
+        composition_set_id: str = DEFAULT_CODING_COMPOSITION_SET,
         disabled_skills: tuple[str, ...] | None = None,
     ) -> CodingCurrentDataResourcePreviewV1:
         """Compile installed data under Product policy without live activation."""

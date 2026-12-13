@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from loushang.coding.package.product_runtime import (
-    _SNAPSHOT_CUTOVER,
+    _FRESH_BOOTSTRAP,
 )
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._coding_legacy_lock_evidence import (
@@ -102,14 +102,14 @@ def test_first_b_fence_reads_old_binding_only_from_verified_snapshot(
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    epoch = _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     if lock_present:
         (lifecycle.package_root / "package-lock.json").write_bytes(raw)
     settings = SettingsManager(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
+    cutover = _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="a" * 64,

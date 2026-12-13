@@ -24,7 +24,6 @@ from loushang.coding.package.product_preview import (
 )
 from loushang.coding.package.product_runtime import (
     _FRESH_BOOTSTRAP,
-    _SNAPSHOT_CUTOVER,
     _SOURCE_CATALOGS,
     open_coding_fenced_product_application_owner,
 )
@@ -195,7 +194,7 @@ def test_prompt_acceptance_binds_type_and_reopens_without_original_source(
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    epoch = _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     binding = _real_binding(tmp_path, prompt_resource=True)
     (lifecycle.package_root / "package-lock.json").write_bytes(
         (tmp_path / "old-package" / "package-lock.json").read_bytes()
@@ -920,7 +919,7 @@ def test_old_builtin_intent_is_reviewed_and_selected_after_local_adoption(
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    epoch = _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     binding = _real_binding(tmp_path)
     (lifecycle.package_root / "package-lock.json").write_bytes(
         (tmp_path / "old-package" / "package-lock.json").read_bytes()
@@ -972,7 +971,7 @@ def test_old_builtin_intent_is_reviewed_and_selected_after_local_adoption(
         "loushang.coding.control.settings_store.default_global_settings_path",
         lambda: settings_path,
     )
-    _SNAPSHOT_CUTOVER.prepare_and_commit(
+    _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="b" * 64,
@@ -1081,7 +1080,7 @@ def test_old_local_skill_prefence_admission_and_refusals(
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    epoch = _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     binding = _real_binding(
         tmp_path,
         executable_member=case in {"executable", "prompt_selection_of_executable"},
@@ -1169,7 +1168,7 @@ def test_old_local_skill_prefence_admission_and_refusals(
         )
 
     def cutover():
-        return _SNAPSHOT_CUTOVER.prepare_and_commit(
+        return _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
             lifecycle,
             settings,
             namespace_id="b" * 64,
@@ -1215,7 +1214,7 @@ def test_inventory_reads_one_verified_first_b_snapshot_after_old_roots_change(
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    epoch = _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     binding = _real_binding(tmp_path)
     (lifecycle.package_root / "package-lock.json").write_bytes(
         (tmp_path / "old-package" / "package-lock.json").read_bytes()
@@ -1241,7 +1240,7 @@ def test_inventory_reads_one_verified_first_b_snapshot_after_old_roots_change(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
+    cutover = _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="a" * 64,
@@ -2131,7 +2130,7 @@ def test_accepted_legacy_local_migration_respects_skill_and_enablement_gates(
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    epoch = _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     binding = _real_binding(
         tmp_path,
         executable_member=case == "executable",
@@ -2165,7 +2164,7 @@ def test_accepted_legacy_local_migration_respects_skill_and_enablement_gates(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
+    cutover = _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="b" * 64,
@@ -2280,7 +2279,7 @@ def test_inventory_accepts_missing_lock_only_for_empty_old_state(
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    epoch = _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     if old_desired:
         lifecycle.desired_state.write_bytes(b"old desired state\n")
     global_path = tmp_path / "global-settings.json"
@@ -2289,7 +2288,7 @@ def test_inventory_accepts_missing_lock_only_for_empty_old_state(
         global_settings_path=global_path,
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
+    cutover = _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="a" * 64,
@@ -2323,7 +2322,7 @@ def test_inventory_reads_builtin_only_desired_without_old_lock(tmp_path: Path) -
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    epoch = _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     builtin = PluginPackageRevisionRefV1(
         plugin_id="coding.arch.default",
         plugin_version="1",
@@ -2344,7 +2343,7 @@ def test_inventory_reads_builtin_only_desired_without_old_lock(tmp_path: Path) -
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
+    cutover = _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="a" * 64,

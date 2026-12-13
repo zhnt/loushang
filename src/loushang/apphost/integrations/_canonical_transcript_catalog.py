@@ -123,6 +123,7 @@ if TYPE_CHECKING:
         PackageProductRuntimeFactoryPort,
     )
     from loushang.harness.policy import PolicyEvaluator
+    from loushang.harness.resources.loader import ResourceLoader
     from loushang.harness.session.agent_product import AgentProductSession
     from loushang.harness.session.bootstrap_services import BootstrapServices
     from loushang.harness.session.bootstrap_utils import NoToolsMode
@@ -2019,7 +2020,8 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
     _workspace_scope_factory: Callable[..., _HostedScopeT]
     _native_catalog_factory: Callable[[tuple[_HostedScopeT, ...]], WorkspaceCatalogT]
     _managed_catalog_factory: Callable[..., WorkspaceCatalogT]
-    _open_workspace_services: Callable[[Path | None], BootstrapServices]
+    _open_workspace_settings: Callable[[Path | None], SettingsManager]
+    _open_workspace_resource_loader: Callable[[], ResourceLoader]
     _make_runtime_workspace: staticmethod[
         [
             Path, Path, Path | None, Path | None, tuple[Path, ...], tuple[Path, ...],
@@ -2311,7 +2313,7 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
             project_workspace_models,
         )
         from loushang.harness.session.model_resolution import (
-            preview_workspace_models_from_services,
+            preview_workspace_models,
         )
 
         if self._closed:
@@ -2322,8 +2324,9 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
             if link is not None:
                 workspace = link.path
         active, choices, default_level = await settled_io(
-            preview_workspace_models_from_services, workspace, self._model,
-            open_services=self._open_workspace_services,
+            preview_workspace_models, workspace, self._model,
+            open_settings=self._open_workspace_settings,
+            open_resource_loader=self._open_workspace_resource_loader,
         )
         return project_workspace_models(active, choices, default_level, model_id=model_id)
 

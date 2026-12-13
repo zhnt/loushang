@@ -32,9 +32,10 @@ if TYPE_CHECKING:
         FrozenRepositoryTaskInputs,
     )
 
+    from ..continuity import _ContinuityAttemptLifecycle
     from ..launcher import ProcessLaunchRequest
     from ._canonical_transcript_identity import CanonicalTranscriptScope
-    from ._foreground_client_control import _Command
+    from ._foreground_client_control import ShellT, _BindForegroundPresentation
 
 _LAUNCH_OPTIONS = ("workspace", "application-root", "application-id", "cwd-sessions", "home-sessions")
 LOCAL_MUX_SERVICE_OPERATIONS = ("start", "stop", "restart", "status", "logs")
@@ -97,9 +98,6 @@ class _ScopedForegroundLaunch(_ForegroundLaunch, Protocol[_ScopeCo]):
 
 
 _LaunchT = TypeVar("_LaunchT", bound=_ForegroundLaunch)
-_CommandT = TypeVar("_CommandT")
-_LaunchT_contra = TypeVar("_LaunchT_contra", bound=_ForegroundLaunch, contravariant=True)
-_CommandT_co = TypeVar("_CommandT_co", covariant=True)
 _BuildLaunch = Callable[[Path, Path, str, Path, Path], _LaunchT]
 
 
@@ -173,17 +171,10 @@ def build_foreground_execution_child_request(
     )
 
 
-class _BuildStdioCommand(Protocol[_LaunchT_contra, _CommandT_co]):
-    def __call__(
-        self, launch: _LaunchT_contra, *, session_discovery: bool, session_execution: bool,
-    ) -> _CommandT_co: ...
-
-
 def run_foreground_stdio_entry(
     argv: Sequence[str] | None, *,
     parse: Callable[[Sequence[str] | None], tuple[_LaunchT, bool, bool, bool]],
-    build_command: _BuildStdioCommand[_LaunchT, _CommandT],
-    run_command: Callable[[_CommandT], int],
+    load_startup: Callable[[], tuple[Callable[..., _ContinuityAttemptLifecycle], Callable[[_LaunchT], None]]],
 ) -> int:
     """Parse and run the explicit stdio route through its original process owner."""
     launch, describe, discovery, execution = parse(argv)
@@ -195,25 +186,33 @@ def run_foreground_stdio_entry(
         profile = _stdio_connection_profile(discovery, execution)
         print(json.dumps(launch.describe(profile=profile), ensure_ascii=False, sort_keys=True))
         return 0
+    from ._foreground_stdio import (
+        _InheritedStdioForeground,
+        execute_foreground_stdio_command,
+    )
+
     try:
-        command = build_command(
-            launch, session_discovery=discovery, session_execution=execution,
+        command = _InheritedStdioForeground(
+            load_startup, launch, session_discovery=discovery, session_execution=execution,
         )
     except Exception:
         print("hosted_configuration_unavailable", file=sys.stderr)
         return 1
-    return run_command(command)
+    return execute_foreground_stdio_command(command)
 
 
 def run_foreground_terminal_entry(
     argv: Sequence[str] | None, *, program: str, description: str,
-    default_application_id: str,
-    load_launch: Callable[[], _BuildLaunch[_LaunchT]],
-    build_command: Callable[[_LaunchT, str, float], _Command],
+    default_application_id: str, product_id: str, child_module: str,
+    load_launch: Callable[[], _BuildLaunch[_ScopedForegroundLaunch[CanonicalTranscriptScope]]],
+    load_presentation: Callable[[], _BindForegroundPresentation[ShellT]],
 ) -> int:
     """Keep terminal admission and execution under one startup deadline."""
     started_at = time.monotonic()
-    from ._foreground_client_control import execute_foreground_command
+    from ._foreground_client_control import (
+        _ForegroundClientControl,
+        execute_foreground_command,
+    )
 
     parser = ArgumentParser(prog=program, description=description)
     add_foreground_launch_arguments(
@@ -239,7 +238,10 @@ def run_foreground_terminal_entry(
             value.update(exitEndsApplication=True, mux=args.mux)
             print(json.dumps(value, ensure_ascii=True, sort_keys=True))
             return 0
-        command = build_command(launch, args.mux, started_at)
+        command = _ForegroundClientControl.for_launch(
+            launch, module=child_module, mux_name=args.mux, started_at=started_at,
+            product_id=product_id, bind_presentation=load_presentation(),
+        )
     except Exception:
         print("hosted_configuration_unavailable", file=sys.stderr)
         return 1

@@ -711,7 +711,6 @@ def test_coding_tool_preview_does_not_wrap_full_large_ascii_output(
 def test_coding_tool_preview_counts_many_short_lines_without_per_line_wrapping(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import loushang.coding.ui.screen_app as screen_app
     import loushang.harnesstui.conversation.transcript_display as transcript_display
 
     def unexpected_strip(_value: str) -> str:
@@ -719,7 +718,7 @@ def test_coding_tool_preview_counts_many_short_lines_without_per_line_wrapping(
 
     monkeypatch.setattr(transcript_display, "strip_control_sequences", unexpected_strip)
     output = "ok\n" * 100_000
-    count, head, tail = screen_app._preview_wrapped_rows(
+    count, head, tail = transcript_display._preview_wrapped_rows(
         output, width=80, limit=7
     )
 

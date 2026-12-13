@@ -4,10 +4,14 @@ import sys as _sys
 from contextlib import suppress as _suppress
 from importlib import import_module as _import_module
 from typing import Any as _Any
+from typing import Literal as _Literal
+from typing import get_args as _get_args
 
 _CODING_PRODUCT_ID = "coding"
 _CODING_ARCH_CAPABILITY = "coding.arch"
 _CODING_LSP_CAPABILITY = "coding.lsp"
+_CodingCompositionSetId = _Literal["coding-minimal", "coding-standard", "coding-architecture"]
+_CODING_COMPOSITION_SET_CHOICES = _get_args(_CodingCompositionSetId)
 
 
 class _DeferredComponentImports:

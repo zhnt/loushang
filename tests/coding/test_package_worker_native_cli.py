@@ -18,7 +18,7 @@ import pytest
 import loushang.harness.session._worker_operator_query as operator_query
 from loushang.ai.types import UserMessage
 from loushang.coding.cli.package_worker_native import (
-    _CANDIDATE_OPERATOR,
+    CodingWorkerNativeCandidateCommandError,
 )
 from loushang.coding.cli.package_worker_native import (
     main as worker_native_main,
@@ -33,6 +33,7 @@ from loushang.coding.package.product_worker_session_composition import (
     query_coding_product_worker,
 )
 from loushang.coding.session.manager import SessionManager
+from loushang.harness.cli.worker_candidate import NativeWorkerCandidateOperator
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout,
@@ -63,6 +64,8 @@ from loushang.harness.worker.contracts import WorkerLaunchIdentityV1
 from loushang.harness.worker.history._activation_store import (
     CodingProductWorkerActivationStateJournal,
 )
+
+_CANDIDATE_OPERATOR = NativeWorkerCandidateOperator.coding_linux(CodingWorkerNativeCandidateCommandError)
 
 _ROOT = Path(__file__).resolve().parents[2]
 _BUILDER = _ROOT / "scripts/dev/build_posix_containment_launcher.py"

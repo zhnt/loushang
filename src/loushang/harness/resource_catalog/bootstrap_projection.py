@@ -209,7 +209,7 @@ def preview_fenced_product_resources(
     external_ids = manifests.selected_external_data_plugin_ids()
     evaluated_at = int(time.time())
     selected = FencedSelectedResourceInputs(
-        manifests.capture_selected_manifest_for_plugin,
+        manifests.capture_selected_manifest_for_plugin, resource_compilers,
         read_session_id=lambda: preview_session_id, read_time=lambda: evaluated_at,
         read_host=lambda: LocalHostEnvironmentProbe().detect(),
     )
@@ -307,17 +307,17 @@ def preview_fenced_product_resources(
             if external_ids:
                 plugin_ids = external_ids
                 compiled = selected.compile_standalone(
-                    external_ids, composition=composition, compile_data=resource_compilers.compile_standalone_data,
+                    external_ids, composition=composition,
                 )
         else:
             compiled_base, _ = selected.compile_base(
-                base_plugin_id, composition, compiler=resource_compilers.compile_base,
+                base_plugin_id, composition,
             )
             plugin_ids = compiled_base.plan.selected_plugin_ids
             if external_ids:
                 plugin_ids = tuple(sorted((*plugin_ids, *external_ids)))
                 compiled_base = selected.extend_base(
-                    compiled_base, external_ids, evaluated_at=evaluated_at, compile_data=resource_compilers.extend_base_data,
+                    compiled_base, external_ids, evaluated_at=evaluated_at,
                 )
                 plugin_ids = compiled_base.plan.selected_plugin_ids
             compiled = compiled_base

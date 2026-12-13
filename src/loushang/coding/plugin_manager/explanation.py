@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import os as os
 from collections.abc import Callable
 from dataclasses import dataclass
-from dataclasses import replace as replace
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.plugin_manager.operation_guidance import (
@@ -16,9 +14,7 @@ from loushang.harness.package_product._application_runtime import (
 )
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
-)
-from loushang.harness.package_product._coding_package_layout import (
-    coding_fenced_product_exists as coding_fenced_product_exists,
+    coding_fenced_product_exists,
 )
 from loushang.harness.package_product._coding_product_state import (
     CodingFencedProductManagementApplication,
@@ -39,7 +35,7 @@ class CodingPluginOperationExplanationQuery(
     workspace_guard: Callable[[], None] | None = None
 
     _product_id = CODING_PRODUCT_ID
-    _fence_exists = staticmethod(lambda layout: coding_fenced_product_exists(layout))
+    _fence_exists = staticmethod(coding_fenced_product_exists)
     _bind_owner = staticmethod(CodingFencedProductManagementApplication)
     _error = staticmethod(lambda code: CodingPluginOperationExplanationError(code=code))
     _repair_command = staticmethod(_coding_operation_repair_command)
