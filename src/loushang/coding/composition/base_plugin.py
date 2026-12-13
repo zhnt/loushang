@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -86,9 +85,6 @@ _BASE_PLUGIN: ProductBasePluginPolicy = ProductBasePluginPolicy(
     legacy_revision_namespace="coding-base-plc6-v1",
     selected_store_revision_namespace="coding-base-plc9b-v1",
 )
-
-_owner_bindings: Callable[[Collection[str]], tuple[ProductContributionOwnerBinding, ...]] = _BASE_PLUGIN.bind_owners
-
 
 class _BaseContributions(BasePluginContributionSelection):
     __slots__ = ()
