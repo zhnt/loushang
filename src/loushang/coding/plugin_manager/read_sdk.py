@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from functools import partial, partialmethod
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
+from loushang.coding.composition.sets import DEFAULT_CODING_COMPOSITION_SET
 from loushang.coding.plugin_manager.explanation import (
     CodingPluginOperationExplanationQuery,
 )
@@ -63,10 +64,10 @@ class CodingPluginManagementReadClientV1(WorkspacePluginManagementReadClient[Cod
 
     _project_support_status = staticmethod(project_coding_plugin_support_status)
     preview_current = partialmethod(
-        WorkspacePluginManagementReadClient.preview_current, composition_set_id="coding-standard",
+        WorkspacePluginManagementReadClient.preview_current, composition_set_id=DEFAULT_CODING_COMPOSITION_SET,
     )
     support_status = partialmethod(
-        WorkspacePluginManagementReadClient.support_status, composition_set_id="coding-standard",
+        WorkspacePluginManagementReadClient.support_status, composition_set_id=DEFAULT_CODING_COMPOSITION_SET,
     )
 
     @staticmethod

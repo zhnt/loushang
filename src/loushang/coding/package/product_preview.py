@@ -11,6 +11,7 @@ from loushang.coding.composition.base_plugin import (
 from loushang.coding.composition.external_data import (
     _FENCED_RESOURCE_COMPILERS,
 )
+from loushang.coding.composition.sets import DEFAULT_CODING_COMPOSITION_SET
 from loushang.coding.composition.sets import (
     resolve_coding_composition_set as resolve_coding_composition_set,
 )
@@ -83,7 +84,7 @@ class CodingFencedProductReadOnlyPreviewOwner(
         self,
         *,
         workspace: Path,
-        composition_set_id: str = "coding-standard",
+        composition_set_id: str = DEFAULT_CODING_COMPOSITION_SET,
         disabled_skills: tuple[str, ...] | None = None,
     ) -> CodingCurrentDataResourcePreviewV1:
         """Compile installed data under Product policy without live activation."""

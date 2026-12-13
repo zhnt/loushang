@@ -42,6 +42,7 @@ from loushang.coding.composition.runtime_admission import (
 )
 from loushang.coding.composition.sets import (
     CODING_KERNEL_PROMPT_REVISION,
+    DEFAULT_CODING_COMPOSITION_SET,
     CodingCompositionSetId,
     CodingCompositionSetPlan,
     infer_coding_composition_set,
@@ -264,7 +265,7 @@ _PACKAGE_STARTUP = PackageStartupProfile(
     worker_failure=lambda reason: CodingWorkerOrdinaryBootstrapError(f"coding_worker_{reason}"),
     legacy_conflict=_package_product_legacy_conflict,
     composition_evidence=_COMPOSITION_STARTUP,
-    product_label="Coding", empty_set_id="coding-minimal", standard_set_id="coding-standard",
+    product_label="Coding", empty_set_id="coding-minimal", standard_set_id=DEFAULT_CODING_COMPOSITION_SET,
     composition_type=CodingCompositionSetPlan,
     resolve_composition=resolve_coding_composition_set,
     infer_current=infer_coding_composition_set,
