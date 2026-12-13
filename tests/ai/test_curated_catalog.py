@@ -113,12 +113,14 @@ def test_curated_catalog_tracks_current_primary_model_roster() -> None:
             "gpt-6.1-terra",
             "gpt-6.2-astra",
             "gpt-6.2-sol",
+            "gpt-6.3-astra",
         },
         ("openai", "coding-responses"): {
             "gpt-6-luna",
             "gpt-6.1-terra",
             "gpt-6.2-astra",
             "gpt-6.2-sol",
+            "gpt-6.3-astra",
         },
         ("stepfun", "openai-completions"): {"step-3.7-flash", "step-5-preview"},
         ("tencent-hunyuan", "openai-responses"): {"hy4", "hy4-flash"},
@@ -302,6 +304,44 @@ def test_gpt_6_models_resolve_on_both_openai_responses_routes() -> None:
         "xhigh",
         "max",
     )
+
+
+def test_gpt_6_3_astra_uses_route_specific_catalog_metadata() -> None:
+    registry = _load_curated_registry()
+    api = registry.get_model("openai", "openai-responses", "gpt-6.3-astra")
+    coding = registry.get_model("openai", "coding-responses", "gpt-6.3-astra")
+
+    for model in (api, coding):
+        assert model.api == "openai-responses"
+        assert model.upstream_id is None
+        assert model.capabilities.max_tokens == 128000
+        assert model.capabilities.input == ("text", "image")
+        assert model.capabilities.reasoning_efforts == (
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+        )
+        assert model.capabilities.reasoning_required is True
+
+    assert api.auth is not None and api.auth.kind == "apiKey"
+    assert api.capabilities.context_window == 1050000
+    assert api.defaults["reasoningEffort"] == "medium"
+    assert api.provider_compaction == "openai-responses"
+    assert api.pricing is not None
+    assert (
+        api.pricing.input,
+        api.pricing.output,
+        api.pricing.cache_read,
+        api.pricing.cache_write,
+    ) == (8, 40, 0.4, 10)
+
+    assert coding.auth is not None and coding.auth.kind == "oauth"
+    assert coding.capabilities.context_window == 272000
+    assert coding.defaults["reasoningEffort"] == "low"
+    assert coding.provider_compaction is None
+    assert coding.pricing is None
 
 
 def test_curated_catalog_keeps_corrected_base_pricing() -> None:

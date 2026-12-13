@@ -15,6 +15,7 @@ Providers may accept additional wire values and map them to these levels.
 
 | Provider and models | Effective levels and provider default | Off and protocol details | Sources |
 | --- | --- | --- | --- |
+| OpenAI Responses and Codex OAuth, GPT-6.3 Astra | `low`, `medium`, `high`, `xhigh`, `max`. Loushang defaults to `medium` for the API and `low` for Codex. | Responses uses `reasoning.effort`. The Codex route uses the documented default context window of 272,000 tokens. | [Model reference](https://developers.openai.com/api/docs/models/gpt-6.3-astra), [Codex models](https://learn.chatgpt.com/docs/models) |
 | OpenAI Responses and Codex OAuth, GPT-6.2 Astra and Sol | `low`, `medium`, `high`, `xhigh`, `max`. Start with `medium`. | Responses uses `reasoning.effort`. `none` returns HTTP 400. Codex access depends on the account. | [Migration guide](https://developers.openai.com/api/docs/guides/latest-model), [Astra](https://developers.openai.com/api/docs/models/gpt-6.2-astra), [Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol), [Codex availability](https://openai.com/index/introducing-gpt-6-2-astra-sol/) |
 | OpenAI Responses and Codex OAuth, GPT-6.1 Terra and GPT-6 Luna | `low`, `medium`, `high`, `xhigh`, `max`. Default `medium`. | `reasoning.effort: "none"` turns thinking off. | [Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra), [Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) |
 | Anthropic Messages, Fable 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5 | `low`, `medium`, `high`, `xhigh`, `max`. Fable and Sonnet default to `high`, Opus and Haiku to `medium`. | `output_config.effort` with adaptive thinking. Fable and Opus always think. Sonnet uses `thinking.type: "between_tools"` for reduced thinking and rejects `disabled`. Haiku supports reduced thinking via `between_tools` at `high` or below. These routes expose their confirmed effort levels and omit Off. | [Models](https://platform.claude.com/docs/en/models/overview), [Effort](https://platform.claude.com/docs/en/build-with-claude/effort), [Thinking](https://platform.claude.com/docs/en/build-with-claude/thinking) |
@@ -116,9 +117,9 @@ control. The shipped catalog uses matching strength names throughout.
 | `minimax/anthropic-messages` | `MiniMax-M4` | low, medium, high, xhigh, max → low, medium, high, xhigh, max | — |
 | `moonshot/openai-completions` | `kimi-k3.1-pro`, `kimi-k3.1-pro-highspeed` | low, high, max → low, high, max | `kimi-k2.6`, `kimi-k2.7-code`, `kimi-k3` |
 | `openai/coding-responses` | `gpt-6-luna`, `gpt-6.1-terra` | none, low, medium, high, xhigh, max → off, low, medium, high, xhigh, max | `gpt-5.5`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6.1-sol` |
-| `openai/coding-responses` | `gpt-6.2-astra`, `gpt-6.2-sol` | low, medium, high, xhigh, max → low, medium, high, xhigh, max | — |
+| `openai/coding-responses` | `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.3-astra` | low, medium, high, xhigh, max → low, medium, high, xhigh, max | — |
 | `openai/openai-responses` | `gpt-6-luna`, `gpt-6.1-terra` | none, low, medium, high, xhigh, max → off, low, medium, high, xhigh, max | `gpt-5.4-mini`, `gpt-5.5`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6.1-sol` |
-| `openai/openai-responses` | `gpt-6.2-astra`, `gpt-6.2-sol` | low, medium, high, xhigh, max → low, medium, high, xhigh, max | — |
+| `openai/openai-responses` | `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.3-astra` | low, medium, high, xhigh, max → low, medium, high, xhigh, max | — |
 | `stepfun/openai-completions` | `step-3.7-flash`, `step-5-preview` | low, medium, high → low, medium, high | — |
 | `tencent-hunyuan/openai-responses` | `hy4`, `hy4-flash` | none, high → off, high | `hy3` |
 | `volcano-ark/openai-completions-cn-beijing` | `doubao-seed-2-1-lite-260915`, `doubao-seed-2-1-pro-260915`, `doubao-seed-evolving` | none, low, medium, high → off, low, medium, high | `doubao-seed-2-1-pro-260628`, `doubao-seed-2-1-turbo-260628` |
