@@ -16,13 +16,11 @@ from loushang.ai.model import (
 from loushang.ai.model.selection import is_usable_model_selection
 from loushang.foundation.reasoning import THINKING_LEVELS, ThinkingLevel
 from loushang.harness.diagnostics.service import DiagnosticsService
-from loushang.harness.model_catalog import reload_workspace_model_layer
+from loushang.harness.model_catalog import ModelCatalog, reload_workspace_model_layer
 
 if TYPE_CHECKING:
     from loushang.harness.config.agent import SettingsManager
-    from loushang.harness.model_catalog import ModelCatalog
     from loushang.harness.resources.loader import ResourceLoader
-    from loushang.harness.session.bootstrap_services import BootstrapServices
 
 ModelBuilder = Callable[[ModelSelection], Model]
 ModelLookup = Callable[[str], ModelSelection | None]
@@ -154,17 +152,18 @@ def preview_workspace_model_catalog(
     return active, choices, settings.thinking_level
 
 
-def preview_workspace_models_from_services(
+def preview_workspace_models(
     workspace: Path | None,
     explicit: Model | ModelSelection | None,
     *,
-    open_services: Callable[[Path | None], BootstrapServices],
+    open_settings: Callable[[Path | None], SettingsManager],
+    open_resource_loader: Callable[[], ResourceLoader],
 ) -> tuple[Model | None, list[Model], ThinkingLevel | None]:
-    """Resolve a workspace preview using the same services as Session startup."""
-    services = open_services(workspace)
+    """Resolve a workspace preview using the Product's settings and resource layout."""
+    settings_manager = open_settings(workspace)
     return preview_workspace_model_catalog(
-        catalog=services.model_registry, loader=services.resource_loader,
-        settings_manager=services.settings_manager, workspace=workspace, explicit=explicit,
+        catalog=ModelCatalog(), loader=open_resource_loader(),
+        settings_manager=settings_manager, workspace=workspace, explicit=explicit,
     )
 
 
