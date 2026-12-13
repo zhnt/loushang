@@ -31,9 +31,10 @@ def _bind_test_product(product: object, **overrides):
     operator_type = worker_candidate.NativeWorkerCandidateOperator
     run = operator_type.run
 
-    def dispatch(operator, argv, *, actions, **kwargs):
+    def dispatch(operator, argv, *, load_actions, **kwargs):
         return run(
-            operator, argv, actions=replace(actions, product_type=type(product), **overrides),
+            operator, argv,
+            load_actions=lambda: replace(load_actions(), product_type=type(product), **overrides),
             **kwargs,
         )
 

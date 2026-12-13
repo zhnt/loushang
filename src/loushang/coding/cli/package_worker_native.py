@@ -21,7 +21,7 @@ def _load_query():
     return query_coding_product_worker
 
 
-_CANDIDATE_OPERATOR, _ACTIONS, main = bind_coding_posix_candidate_command(
+main = bind_coding_posix_candidate_command(
     error_type=CodingWorkerNativeCandidateCommandError,
     read_bootstrap=_read_installed_bootstrap,
     load_query=_load_query,

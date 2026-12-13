@@ -373,8 +373,20 @@ def bind_coding_posix_candidate_command(
     error_type: type[NativeWorkerCandidateCommandError],
     read_bootstrap: Callable[[], FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any]],
     load_query: Callable[[], _WorkerQuery[PosixLocalWheelProductSessionOwner]],
-) -> tuple[NativeWorkerCandidateOperator, _NativeWorkerCandidateActions[PosixLocalWheelProductSessionOwner], _WorkerCandidateCommand]:
-    """Bind the Linux entry, including its selected Session query operation."""
+) -> _WorkerCandidateCommand:
+    """Bind the Linux entry to the existing native operator."""
+    operator = NativeWorkerCandidateOperator.coding_linux(error_type)
+    return operator._bind_coding_command(
+        read_bootstrap=read_bootstrap,
+        load_actions=partial(_bind_posix_candidate_actions, operator, load_query=load_query),
+    )
+
+
+def _bind_posix_candidate_actions(
+    operator: NativeWorkerCandidateOperator,
+    *,
+    load_query: Callable[[], _WorkerQuery[PosixLocalWheelProductSessionOwner]],
+) -> _NativeWorkerCandidateActions[PosixLocalWheelProductSessionOwner]:
     from loushang.harness.package_product import _worker_product_authority
     from loushang.harness.package_product._coding_product_state import (
         open_coding_product_worker_status_reader,
@@ -392,7 +404,6 @@ def bind_coding_posix_candidate_command(
         _CODING_GATED_RECOVERY,
     )
 
-    operator = NativeWorkerCandidateOperator.coding_linux(error_type)
     execute = operator.bind_product_actions(
         opt_in_owner=lambda product: _worker_product_authority.CodingWorkerProductOptInOwner(product),
         recover=partial(
@@ -409,21 +420,27 @@ def bind_coding_posix_candidate_command(
         ),
         load_query=load_query,
     )
-    actions = _NativeWorkerCandidateActions(
+    return _NativeWorkerCandidateActions(
         PosixLocalWheelProductSessionOwner, execute, open_coding_product_worker_status_reader,
     )
-    command = operator._bind_coding_command(
-        read_bootstrap=read_bootstrap, actions=actions,
-    )
-    return operator, actions, command
 
 
 def bind_coding_windows_candidate_command(
     *,
     error_type: type[NativeWorkerCandidateCommandError],
     read_bootstrap: Callable[[], FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any]],
-) -> tuple[_NativeWorkerCandidateActions[WindowsLocalWheelProductSessionOwner], _WorkerCandidateCommand]:
-    """Bind the Windows entry to its installed owners and offline recovery."""
+) -> _WorkerCandidateCommand:
+    """Bind the Windows entry to the existing native operator."""
+    operator = NativeWorkerCandidateOperator.coding_windows(error_type)
+    return operator._bind_coding_command(
+        read_bootstrap=read_bootstrap,
+        load_actions=partial(_bind_windows_candidate_actions, operator),
+    )
+
+
+def _bind_windows_candidate_actions(
+    operator: NativeWorkerCandidateOperator,
+) -> _NativeWorkerCandidateActions[WindowsLocalWheelProductSessionOwner]:
     from loushang.harness.package_product import _worker_product_authority
     from loushang.harness.package_product._coding_windows_worker_retirement import (
         _NORMAL_STAGE_RETIREMENT,
@@ -436,7 +453,6 @@ def bind_coding_windows_candidate_command(
         CodingWindowsWorkerNativeApprovalOwner,
     )
 
-    operator = NativeWorkerCandidateOperator.coding_windows(error_type)
     execute = operator.bind_product_actions(
         opt_in_owner=lambda product: _worker_product_authority.CodingWindowsWorkerProductOptInOwner(product),
         recover=partial(
@@ -453,10 +469,7 @@ def bind_coding_windows_candidate_command(
             backend_type=CodingWindowsWorkerInstalledBackendV1,
         ),
     )
-    actions = _NativeWorkerCandidateActions(WindowsLocalWheelProductSessionOwner, execute)
-    return actions, operator._bind_coding_command(
-        read_bootstrap=read_bootstrap, actions=actions,
-    )
+    return _NativeWorkerCandidateActions(WindowsLocalWheelProductSessionOwner, execute)
 
 
 class _WorkerQuery(Protocol[_ProductContraT]):
@@ -580,7 +593,7 @@ class NativeWorkerCandidateOperator:
     def _bind_coding_command(
         self, *,
         read_bootstrap: Callable[[], FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any]],
-        actions: _NativeWorkerCandidateActions[_ProductT],
+        load_actions: Callable[[], _NativeWorkerCandidateActions[_ProductT]],
     ) -> _WorkerCandidateCommand:
         """Bind an installed entry point to the native operator and its original owners."""
         windows = self.native_platform == "windows-amd64"
@@ -590,7 +603,7 @@ class NativeWorkerCandidateOperator:
                 argv,
                 program="loushang-worker-windows-candidate" if windows else "loushang-worker-native",
                 workspace_help="fenced Coding workspace",
-                read_bootstrap=read_bootstrap, actions=actions,
+                read_bootstrap=read_bootstrap, load_actions=load_actions,
                 platform_unavailable=(
                     "windows_worker_candidate_platform_closed" if windows else "platform_unsupported"
                 ),
@@ -609,7 +622,7 @@ class NativeWorkerCandidateOperator:
         program: str,
         workspace_help: str,
         read_bootstrap: Callable[[], FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any]],
-        actions: _NativeWorkerCandidateActions[_ProductT],
+        load_actions: Callable[[], _NativeWorkerCandidateActions[_ProductT]],
         platform_unavailable: str,
         product_unavailable: str,
     ) -> int:
@@ -630,10 +643,11 @@ class NativeWorkerCandidateOperator:
         def dispatch(workspace: Path) -> dict[str, object]:
             product_bootstrap = read_bootstrap()
             layout = product_bootstrap.resolve_layout(workspace)
-            if args.action == "candidate-status" and actions.open_status is not None:
-                with actions.open_status(layout, product_bootstrap.source_catalogs) as owner:
-                    return self.read_candidate_status(owner, args.plugin_id)
             if args.action != "candidate-capture":
+                actions = load_actions()
+                if args.action == "candidate-status" and actions.open_status is not None:
+                    with actions.open_status(layout, product_bootstrap.source_catalogs) as owner:
+                        return self.read_candidate_status(owner, args.plugin_id)
                 application = product_bootstrap.open_installed_application(
                     layout, workspace=workspace, worker_candidates=True, windows_candidate=windows,
                 )

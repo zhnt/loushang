@@ -13,7 +13,7 @@ class WindowsWorkerCandidateCommandError(NativeWorkerCandidateCommandError):
     """A classified operator refusal for this native Product route."""
 
 
-_ACTIONS, main = bind_coding_windows_candidate_command(
+main = bind_coding_windows_candidate_command(
     error_type=WindowsWorkerCandidateCommandError,
     read_bootstrap=_read_installed_bootstrap,
 )

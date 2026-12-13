@@ -77,18 +77,22 @@ sys.meta_path.insert(0, BlockApplication())
 
 
 @pytest.mark.parametrize("entry", ["package_worker_native", "package_worker_windows_candidate"])
-def test_worker_operator_help_and_refusal_keep_product_bootstrap_unloaded(tmp_path, entry):
+def test_worker_operator_help_and_refusal_keep_product_owners_unloaded(tmp_path, entry):
     _probe(
         tmp_path,
         f"""
 import importlib
 
-class BlockProductBootstrap(importlib.abc.MetaPathFinder):
+class BlockProductOwners(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
-        if fullname == 'loushang.coding.package.product_runtime':
-            raise AssertionError('help must not load the installed Product bootstrap')
+        if fullname in {{
+            'loushang.coding.package.product_runtime',
+            'loushang.harness.package_product._linux_worker_recovery',
+            'loushang.harness.package_product._coding_windows_worker_retirement',
+        }}:
+            raise AssertionError(f'help and refusal must not load Product owners: {{fullname}}')
 
-sys.meta_path.insert(0, BlockProductBootstrap())
+sys.meta_path.insert(0, BlockProductOwners())
 command = importlib.import_module('loushang.coding.cli.' + {entry!r})
 with redirect_stdout(io.StringIO()) as output:
     try:

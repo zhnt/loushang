@@ -51,7 +51,9 @@ from loushang.agent import Agent, synthetic_model_transport
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.model import Capabilities, Model
 from loushang.ai.types import AssistantMessage, TextPart, ToolCall, Usage, UserMessage
-from loushang.coding.cli.package_worker_native import _ACTIONS as native_cli_actions
+from loushang.coding.cli.package_worker_native import (
+    CodingWorkerNativeCandidateCommandError,
+)
 from loushang.coding.composition.base_product import (
     compile_coding_base_product_selection,
     extend_coding_base_product_data_resources,
@@ -89,6 +91,7 @@ from loushang.coding.package.product_worker_session_composition import (
     CodingWorkerSessionCompositionError,
     compose_coding_product_worker_with_ordinary_session,
     prepare_coding_product_worker_session_inputs,
+    query_coding_product_worker,
     validate_coding_product_worker_ordinary_session_inputs,
 )
 from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOOL_NAME
@@ -139,6 +142,10 @@ from loushang.harness.capabilities.provider_selection import (
 from loushang.harness.capabilities.providers import CapabilityBundleProvider
 from loushang.harness.capabilities.workspace_provider import (
     workspace_capability_provider_binding,
+)
+from loushang.harness.cli.worker_candidate import (
+    NativeWorkerCandidateOperator,
+    _bind_posix_candidate_actions,
 )
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.conversation import ConversationHeader
@@ -384,6 +391,11 @@ from tests.coding.test_package_product_worker_activation_segments import (
 from tests.coding.worker_crash_support import WORKER_PLUGIN_ID as _PLUGIN
 from tests.harness.worker.test_product_activation import _CleanupEvidenceOwner
 from tests.hosting.test_posix_launch_preparation import _native_host
+
+native_cli_actions = _bind_posix_candidate_actions(
+    NativeWorkerCandidateOperator.coding_linux(CodingWorkerNativeCandidateCommandError),
+    load_query=lambda: query_coding_product_worker,
+)
 
 _capture_worker_query = partial(
     capture_worker_symbol_consumer, consumer_type=CodingWorkerQueryCapabilityConsumer,
