@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
@@ -48,6 +49,18 @@ _TRANSITION_KINDS = frozenset({"install", "enable", "disable", "remove", "unchan
 
 class PluginLifecycleCodecError(JournalCodecError):
     """Strict value-record decoding failure with a stable lifecycle code."""
+
+
+def plugin_package_revision_fingerprint(revision: PluginPackageRevisionRefV1) -> str:
+    """Keep Source identity inside the owner while preserving exact revision equality."""
+
+    digest = sha256(b"loushang.plugin-package-revision-fingerprint/v1\0")
+    digest.update(
+        json.dumps(
+            revision.to_dict(), sort_keys=True, separators=(",", ":"), ensure_ascii=True
+        ).encode("utf-8")
+    )
+    return digest.hexdigest()
 
 
 @dataclass(frozen=True, slots=True)

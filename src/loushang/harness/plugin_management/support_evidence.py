@@ -5,12 +5,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Protocol
 
-from loushang.harness.plugin_management.current_preview import (
-    plugin_package_revision_fingerprint,
-)
 from loushang.harness.plugin_management.records import (
     PluginInstallationKeyV1,
     PluginPackageRevisionRefV1,
+    plugin_package_revision_fingerprint,
 )
 from loushang.harness.resources.plugins.selection import PluginInstanceRevisionRef
 from loushang.harness.workspace.paths import WorkspaceOperationGuard

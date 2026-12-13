@@ -24,7 +24,7 @@ from typing import (
 from loushang.ai.types import UserMessage
 from loushang.foundation.json import JSONValue
 from loushang.harness.config.agent import CapabilityMountMode
-from loushang.harness.plugin_management.current_preview import (
+from loushang.harness.plugin_management.records import (
     plugin_package_revision_fingerprint,
 )
 from loushang.harness.resources._catalog_records import (
