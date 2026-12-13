@@ -137,7 +137,14 @@ Harness 本地整批在第 6,397 个节点遇到 PLC9B effect 清单断言失败
 原整批 pytest 正式汇总为 6,394 项通过、113 项跳过、1 项失败，
 用时 51 分 16 秒。唯一失败是上述已修正的 PLC9B 断言。Hosting、AppHost、
 AppService 的原 Make lint 和 mypy 入口也均通过。Hosting 原 Make 回归
-通过 525 项，按原条件跳过 58 项。AppHost 和 AppService 运行时仍在验收。
+通过 525 项，按原条件跳过 58 项。AppHost 本地整批通过 3,264 项、跳过 23 项。
+原 G8、G9、G10 报告校验分别通过 20、16、13 项，Linux 已安装 G10 canary
+以原 POSIX process-group 后端通过。AppService 本地运行时继续验收。
+
+当前生产及测试源码另通过 29 项本地 P2/P3 定向用例。Catalog 刷新覆盖发布失败后恢复旧
+资源与修订、取消后等待候选回收，以及根会话与子会话共用锁时隔离暂存变更。Hosted
+覆盖构造失败后保留清理责任、关闭时先禁止新候选再重试清理，以及关闭失败后保留确切
+绑定供重试。这组覆盖可定位到原 Session 和 AppHost 所有者。
 
 复核最大的三组绑定时，从生产消费方追到实际所有者：
 
@@ -166,6 +173,29 @@ Coding 的剩余装配给出目录诊断、数据 Wheel 校验、Catalog 策略�
 未安装的原生资源。旧路线依然提供可观察的生产行为。未发现第二套通用派发
 可直接删除。未改动生产代码或归属计量。
 
+### 修正候选的平台逐项验收
+
+以 Quality 实际运行的 `a5c2806f8` 为准，本地交付分支的生产、测试、脚本、
+工作流树与它一致。[Linux 定向 13](https://github.com/zhnt/loushang/actions/runs/49146951320/artifacts/16689149014)
+有 26 项通过，1 项 Windows 路径用例跳过。真实 Worker CLI 跨进程恢复并查询
+通过，用时 90.678 秒。空 pre-marker stage 的跨进程修复也通过（14.311 秒）。
+[Windows 定向 17](https://github.com/zhnt/loushang/actions/runs/49146951320/artifacts/16690097910)
+有 50 项通过，包含原生备份到期恢复（12.828 秒）与普通候选跨进程重开。
+直接和 Hosted 的公开 Worker、停用、崩溃重开和更新后 GC 等 10 项仍因缺少
+backend review 跳过。真实注册后重启也未在此路由运行，P1 保持开放。
+
+Linux、macOS 和 Windows 的三份 Resume 报告各通过两项，覆盖工具结果持久化、
+恢复、关闭及终端取消后的继续执行。[macOS 报告](https://github.com/zhnt/loushang/actions/runs/49146951320/artifacts/16689699882)
+另有两项平台专测通过，覆盖恢复时使用当前资源且不改写历史，以及 CLI 恢复沿用
+Session 生命周期。这些是本轮 P2、P4 的平台证据。
+
+同次 [AppHost Linux 报告](https://github.com/zhnt/loushang/actions/runs/49146951320/artifacts/16690640314)
+为 2,772 项通过、21 项跳过，包含原路径重绑定以及失败关闭后的重试。
+Linux G8、G9、G10 的派生报告分别有 20、16、13 项通过，与 AppHost 主报告
+重叠。[Windows 原生报告](https://github.com/zhnt/loushang/actions/runs/49146951320/artifacts/16689948332)
+中 Hosted G13 的 45 项、G9 的 16 项、G10 的 15 项及 Harness 跨界 1 项
+通过。该组支持 P3 的平台验收，单独保留完整 P3 和本地 AppHost 运行时结果。
+
 ### LSP 会话语义视图
 
 独立后续分支的 `37ee62256` 让普通和按需 LSP 会话共同使用 Harness LSP
@@ -184,7 +214,7 @@ Windows 的原生 Resume 作业均通过。更改记录后的生产、测试、�
 
 相对交付候选，Coding 减少 10 行，Harness 增加 18 行，全系统净增 8 行。
 兼容入口复用原类声明，适配成本包含在 Coding 的净变化内。目录内 11,219 行，
-目录外 640 行，共 11,859 行。当前远端主线和交付候选的计量仍按各自快照。
+目录外 640 行，共 11,859 行。主线已同步至包含 #1014 的 `f4520bb61`，Coding 归属 11,869 行。
 
 ### Worker 查询与恢复的逐项证据
 
