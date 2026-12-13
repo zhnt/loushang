@@ -76,6 +76,32 @@ sys.meta_path.insert(0, BlockApplication())
 """
 
 
+@pytest.mark.parametrize("entry", ["package_worker_native", "package_worker_windows_candidate"])
+def test_worker_operator_help_keeps_product_bootstrap_unloaded(tmp_path, entry):
+    _probe(
+        tmp_path,
+        f"""
+import importlib
+
+class BlockProductBootstrap(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname == 'loushang.coding.package.product_runtime':
+            raise AssertionError('help must not load the installed Product bootstrap')
+
+sys.meta_path.insert(0, BlockProductBootstrap())
+command = importlib.import_module('loushang.coding.cli.' + {entry!r})
+with redirect_stdout(io.StringIO()) as output:
+    try:
+        command.main(['--help'])
+    except SystemExit as error:
+        assert error.code == 0
+    else:
+        raise AssertionError('help must exit through the normal parser')
+assert 'candidate-status' in output.getvalue()
+""",
+    )
+
+
 def test_cold_entry_and_grammar_facade_do_not_import_runtime(tmp_path):
     _probe(
         tmp_path,
