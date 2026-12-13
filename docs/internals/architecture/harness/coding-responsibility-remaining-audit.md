@@ -34,6 +34,14 @@
 | Package cutover 候选 `ab53475f4` | 11,240 | 640 | 11,880 | 47,587 | 1,880 |
 | Managed Base 启动候选 `db58c9042` | 11,238 | 640 | 11,878 | 47,589 | 1,878 |
 | Managed 子进程候选 `bd2dc97fc` | 11,233 | 640 | 11,873 | 47,594 | 1,873 |
+| Resume Worker 延迟加载候选 `d0e6e0aa8` | 11,229 | 640 | 11,869 | 47,598 | 1,869 |
+
+`d0e6e0aa8` 将 Worker 效果结清调用直接交给 Harness Resume Session。
+普通 CLI 加载 Coding Session 时退出原 Provider 导入和静态转接，实际 Resume
+到达原效果检查后加载同一个 Worker 结清函数。V2 精确类型、唯一性和拒绝码仍由
+原函数校验。原冷入口探针已有兼容模块名断言，本次补充两个实际执行模块名。
+Coding 与系统生产 Python 各净减 4 行，Harness 净变化与兼容适配增量均为零。
+[当前 Quality](https://github.com/zhnt/loushang/actions/runs/49133293595) 已发起。
 
 ### Worker 查询与恢复的逐项证据
 
