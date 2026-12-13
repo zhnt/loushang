@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from functools import partial
+from collections.abc import Sequence
+from pathlib import Path
+from typing import TextIO
 
 from loushang.harness.cli.apphost import (
     AppHostCanaryCliResult as AppHostCanaryCliResult,
@@ -19,22 +21,30 @@ class AppHostCanaryCliUsageError(CliCommandUsageError):
     pass
 
 
+async def run_coding_apphost_command(
+    argv: Sequence[str],
+    *,
+    stdout: TextIO,
+    stderr: TextIO,
+    cwd: str | Path | None = None,
+    canary_runner: AppHostCanaryCliRunner | None = None,
+) -> int:
+    """Parse one explicit canary operation before normal Coding bootstrap."""
+
+    return await run_apphost_canary_command(
+        argv, stdout=stdout, stderr=stderr, cwd=cwd,
+        runner=canary_runner, load_installed_runner=_load_installed_canary,
+        usage_error=AppHostCanaryCliUsageError, program="loushang apphost",
+        product_label="Coding", failed="coding_apphost_canary_command_failed",
+    )
+
+
 def _load_installed_canary() -> AppHostCanaryCliRunner:
     from loushang.apphost.integrations._coding_explicit_canary import (
         run_installed_canary_operation,
     )
 
     return run_installed_canary_operation
-
-
-run_coding_apphost_command = partial(
-    run_apphost_canary_command,
-    load_installed_runner=_load_installed_canary,
-    usage_error=AppHostCanaryCliUsageError,
-    program="loushang apphost",
-    product_label="Coding",
-    failed="coding_apphost_canary_command_failed",
-)
 
 
 __all__ = [
