@@ -196,6 +196,22 @@ Linux G8、G9、G10 的派生报告分别有 20、16、13 项通过，与 AppHos
 中 Hosted G13 的 45 项、G9 的 16 项、G10 的 15 项及 Harness 跨界 1 项
 通过。该组支持 P3 的平台验收，单独保留完整 P3 和本地 AppHost 运行时结果。
 
+### #1014 合并验收
+
+`f4520bb61` 已包含此批启动和操作链。相对上一主线，Coding 目录净减
+281 行，目录外归属减 33 行，Harness 增 59 行，AppHost 增 30 行，Plugin
+减 11 行，生产 Python 净减 203 行。Coding 当前归属 11,869 行，较固定
+基线少 47,598 行，距 10,000 行差 1,869 行。
+
+合并所用的 [Ubuntu 定向报告](https://github.com/zhnt/loushang/actions/runs/49152485633/artifacts/16693620309)
+通过 457 项，包括已注册 Worker 崩溃后重新打开并定位原孤儿记录，以及已标记
+和未标记 Worker 载荷的部分删除恢复。该 crash 用例没有进行系统重启。
+[Linux](https://github.com/zhnt/loushang/actions/runs/49152485633/artifacts/16692605724)、
+[macOS](https://github.com/zhnt/loushang/actions/runs/49152485633/artifacts/16692763044)
+及 [Windows](https://github.com/zhnt/loushang/actions/runs/49152485633/artifacts/16692107214)
+的真实 Session Resume 汇总为 8 项通过，涵盖持久化、关闭、取消后继续执行及
+Darwin 两项兼容行为。Windows Worker 完整原生链与 Linux 真实重启仍待验证。
+
 ### LSP 会话语义视图
 
 独立后续分支的 `37ee62256` 让普通和按需 LSP 会话共同使用 Harness LSP
