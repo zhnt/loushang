@@ -31,8 +31,17 @@ Coding 退出两条入口中预先装配的动作表，保留 Product bootstrap�
 本次 Coding 净变化为 0，Harness 及全系统生产 Python 净增 14 行，兼容适配净增 0 行。
 本地两条入口的帮助及拒绝路径已验证三个 Product 和恢复模块保持未加载。
 Windows CLI 在 Linux 可执行的 7 项回归通过，1 项原生用例跳过。
-独立远端 [Quality 49119651951](https://github.com/zhnt/loushang/actions/runs/49119651951)
-和本地跨进程对照尚待结果，P1 继续按整条闭环验收。
+旧版和候选在两个实际命令的帮助、无效参数及工作区拒绝上，六组退出码及输出逐字节一致。
+针对延迟装配的两项独立冷进程回归也已通过。首轮远端
+[Quality 49119651951](https://github.com/zhnt/loushang/actions/runs/49119651951)
+发现 Windows 快照套件还引用旧动作表，致多个作业在收集阶段失败。
+`aa6a891fd` 将该套件接到现有 Harness 动作绑定，保留通过原 CLI 入口执行的断言。
+本地已成功收集该套件 49 个节点，远端
+[Quality 49120447691](https://github.com/zhnt/loushang/actions/runs/49120447691)
+的 Linux 和 Windows 确定性渲染作业，以及
+[Windows 定向平台作业 #17](https://github.com/zhnt/loushang/actions/runs/49120447691/job/151100645035)
+均已通过。独立的 Windows ConPTY 用例等待 Session idle 达到原 30 秒时限。
+本地 Linux 跨进程对照仍在进行，P1 继续按整条闭环验收。
 
 `ed839815a` 将公开 `loushang-hosted-tui` 入口的命令构造交给现有
 AppHost `run_foreground_terminal_entry`。AppHost 从参数准入、工作区解析和
