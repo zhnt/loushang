@@ -1624,8 +1624,12 @@ class _ReasoningSession(_Session):
         self.thinking_level = level
 
 
-def test_model_surface_selects_reasoning_and_updates_statusline() -> None:
+def test_model_surface_selects_reasoning_and_updates_statusline(tmp_path) -> None:
+    from loushang.coding.control import SettingsManager
+
     session = _ReasoningSession()
+    settings_path = tmp_path / "settings.json"
+    session.settings_manager = SettingsManager(global_settings_path=settings_path)
     app = _app()
     manager = _manager(app, session)
 
@@ -1642,6 +1646,9 @@ def test_model_surface_selects_reasoning_and_updates_statusline() -> None:
     asyncio.run(manager.handle_surface_intent(InputIntent(kind="select", text="xhigh")))
 
     assert session.thinking_changes == ["xhigh"]
+    saved = SettingsManager(global_settings_path=settings_path).get_settings()
+    assert saved.default_model == session.current_model
+    assert saved.thinking_level == "xhigh"
     assert app.active_surface is None
     assert app.state.status_message == "Reasoning: xhigh"
     snapshot = app.statusline_preview_snapshot()
@@ -1653,6 +1660,30 @@ def test_model_surface_selects_reasoning_and_updates_statusline() -> None:
     assert "gpt-5.4 xhigh |" in "\n".join(
         strip_control_sequences(line.text) for line in rendered.lines
     )
+
+
+def test_model_reasoning_selection_reports_failed_preference_write(tmp_path, monkeypatch) -> None:
+    from loushang.coding.control import SettingsManager
+
+    session = _ReasoningSession()
+    settings_path = tmp_path / "settings.json"
+    session.settings_manager = SettingsManager(global_settings_path=settings_path)
+    app = _app()
+    manager = _manager(app, session)
+
+    def fail_write(*args, **kwargs) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(session.settings_manager, "set_default_model_preference", fail_write)
+    asyncio.run(manager.handle_text("/model openai:test-endpoint:gpt-5.4 xhigh"))
+
+    assert session.thinking_level == "xhigh"
+    assert app.active_surface is None
+    assert app.state.status_message == (
+        "Model set: openai:test-endpoint:gpt-5.4, but saving the default failed: disk full"
+        " · Reasoning: xhigh"
+    )
+    assert not settings_path.exists()
 
 
 def test_initial_screen_frame_shows_current_reasoning_level() -> None:

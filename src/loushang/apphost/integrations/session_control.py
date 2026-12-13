@@ -178,6 +178,7 @@ from loushang.foundation._owned_tasks import (
 from loushang.foundation.json import JSONValue
 from loushang.foundation.reasoning import ThinkingLevel
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.config.agent._settings_patch import UNSET
 from loushang.harness.events import RuntimeEvent
 from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.policy import PolicyEvaluator
@@ -190,6 +191,7 @@ from loushang.harness.session import (
     SessionPromptRequest,
 )
 from loushang.harness.session._cleanup import SessionConstructionCleanup
+from loushang.harness.session.model_preferences import save_session_model_preference
 from loushang.harness.session.model_resolution import (
     load_models_from_workspace_preview,
     resolve_recorded_session_model,
@@ -493,11 +495,11 @@ class _SessionServiceAdapter(Generic[SnapshotT, EventT]):
             if (
                 getattr(control, "is_streaming", False)
                 or before.current_id != model_id or before.thinking is None
-                or thinking_level not in before.thinking.available_levels
+                or (thinking_level != "default" and thinking_level not in before.thinking.available_levels)
                 or not callable(setter)
             ):
                 raise ValueError(f"{self._product_id}_thinking_level_unavailable")
-            await setter(thinking_level)
+            await setter(None if thinking_level == "default" else thinking_level)
         else:
             choices = model_choice_data_from_details(
                 await iter_available_model_details(control)
@@ -515,11 +517,14 @@ class _SessionServiceAdapter(Generic[SnapshotT, EventT]):
             if isinstance(settings, SettingsManager) and result.current_id == model_id:
                 choice = next(model for model in result.models if model.id == model_id)
                 selection = ModelSelection(choice.provider, choice.endpoint_id, choice.model_id)
-                level = cast(ThinkingLevel | None, result.thinking.current_level if result.thinking else None)
-                try:
-                    await settled_io(settings.update_settings, scope="global", default_model=selection, thinking_level=level)
-                except Exception:
-                    # The Session and Transcript have already confirmed the change.
+                saved = await save_session_model_preference(
+                    control, selection, settings_manager=settings,
+                    thinking_level=(
+                        UNSET if thinking_level is None
+                        else cast(ThinkingLevel | None, result.thinking.current_level if result.thinking else None)
+                    ),
+                )
+                if saved.persistence_error is not None:
                     logger.warning("Could not save the default model preference")
         return result
 
@@ -3324,7 +3329,7 @@ class _DeferredSessionControl(Generic[_HostedLiveBindingT, _HostedWriterT]):
             )
             return continuation
 
-    async def _change_resume_setting(self, value: ModelSelection | str) -> None:
+    async def _change_resume_setting(self, value: ModelSelection | str | None) -> None:
         """Serialize display-side changes with activation and Session closing."""
         async with self.transition_lock:
             if not self.execution_available:
@@ -3354,7 +3359,7 @@ class _DeferredSessionControl(Generic[_HostedLiveBindingT, _HostedWriterT]):
                     require_current=require_current,
                     refresh_history=self._source.refresh_after_model_change,
                 )
-            elif isinstance(value, str):
+            elif not isinstance(value, ModelSelection):
                 setter = getattr(binding.control, "set_thinking_level", None)
                 if not callable(setter):
                     raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
@@ -3511,7 +3516,7 @@ class _DeferredSessionControl(Generic[_HostedLiveBindingT, _HostedWriterT]):
         getter = getattr(self._delegate, "get_available_thinking_levels", None)
         return tuple(getter()) if callable(getter) else ()
 
-    async def set_thinking_level(self, level: str) -> None:
+    async def set_thinking_level(self, level: str | None) -> None:
         await self._change_resume_setting(level)
 
     def close(self) -> None:
@@ -3743,7 +3748,7 @@ class _HostedDeferredSession(
     async def set_model(self, selection: ModelSelection) -> None:
         await self._control.set_model(selection)
 
-    async def set_thinking_level(self, level: str) -> None:
+    async def set_thinking_level(self, level: str | None) -> None:
         await self._control.set_thinking_level(level)
 
     async def _current_plan(self) -> _HostedResumePlanT:

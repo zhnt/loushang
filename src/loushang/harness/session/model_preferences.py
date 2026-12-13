@@ -2,17 +2,27 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
 from functools import partial
 
-from loushang.ai.model import ModelSelection, normalize_model_selection
+from loushang.ai.model import (
+    Model,
+    ModelSelection,
+    available_thinking_levels,
+    normalize_model_selection,
+)
+from loushang.foundation.reasoning import ThinkingLevel
+from loushang.harness.config.agent._settings_patch import UNSET, Unset
+from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.session.model_selection import (
     ModelSelectionApplyResult,
     apply_session_model_selection,
     ensure_usable_session_model,
+    get_session_model_selection,
     iter_available_model_details,
     iter_available_model_selections,
+    select_reasoning_level,
 )
 
 
@@ -105,15 +115,57 @@ async def apply_session_model_preference(
     *,
     settings_manager: object | None = None,
     scope: str = "global",
+    requested_level: str | None = None,
+    select_level: Callable[[], Awaitable[ThinkingLevel | None | Unset]] | None = None,
 ) -> ModelSelectionApplyResult:
-    """Switch the live model, then save its default through the selected Settings owner."""
+    """Apply the confirmed Session selection before publishing the startup preference."""
+    if (
+        requested_level not in (None, "default")
+        and isinstance(selection, Model)
+        and requested_level not in available_thinking_levels(selection)
+    ):
+        raise ValueError(f"Unsupported reasoning level: {requested_level}")
+    applied = await apply_session_model_selection(session, selection)
+    level = await select_level() if select_level is not None else UNSET
+    return await save_session_model_preference(
+        session, applied.selection, thinking_level=level,
+        settings_manager=settings_manager, scope=scope,
+    )
+
+
+async def save_session_model_preference(
+    session: object,
+    selection: ModelSelection,
+    *,
+    thinking_level: ThinkingLevel | None | Unset = UNSET,
+    settings_manager: object | None = None,
+    scope: str = "global",
+) -> ModelSelectionApplyResult:
     if settings_manager is None:
         settings_manager = getattr(session, "settings_manager", None)
-    persist = getattr(settings_manager, "set_default_model", None)
-    return await apply_session_model_selection(
-        session, selection,
-        persist=(lambda model: persist(model, scope=scope)) if callable(persist) else None,
-    )
+    persist_preference = getattr(settings_manager, "set_default_model_preference", None)
+    persist_model = getattr(settings_manager, "set_default_model", None)
+    try:
+        if callable(persist_preference):
+            await settled_io(persist_preference, selection, scope=scope, thinking_level=thinking_level)
+        elif callable(persist_model) and thinking_level is UNSET:
+            await settled_io(persist_model, selection, scope=scope)
+        else:
+            return ModelSelectionApplyResult(selection)
+    except Exception as error:
+        return ModelSelectionApplyResult(selection, persistence_error=error)
+    return ModelSelectionApplyResult(selection, persisted=True)
+
+
+async def select_reasoning_preference(session: object, level: ThinkingLevel | None) -> str:
+    """Confirm the reasoning choice opened by the model picker."""
+    selection = await get_session_model_selection(session)
+    message = await select_reasoning_level(session, level)
+    if selection is None:
+        return message
+    result = await save_session_model_preference(session, selection, thinking_level=level)
+    warning = persistence_warning_message(result)
+    return f"{message}, but {warning}" if warning else message
 
 
 def persistence_warning_message(result: object) -> str | None:
