@@ -121,6 +121,20 @@ Harness `SdkModuleImports` 执行，Coding 只声明原名称表。
 
 ### Fenced Catalog 选用与资源读取的职责
 
+后续开发快照 `c05024c64` 相对交付候选 `7a63a1018`，Coding 减 60 行，
+其中 composition 减 45 行、package 减 15 行。Harness、目录外归属和兼容
+适配增量均为零，全仓生产 Python 减 60 行，测试净增 2 行。目录内 11,338 行，
+归属 11,991 行，距目标还差 1,991 行。使用现有导入图按模块复算，Coding 内部
+去重有向边仍为 94，其它 `loushang` 顶层包对 Coding 的静态入边为零。
+
+Base 资源选用直接绑定原 `ProductBasePluginPolicy.bind_owners`，退役私有转口。
+Plugin 预览的工作区替换用例在 Harness epoch 所有者注入故障，同时退出 Coding
+的中间类型转口。各提交定向验证分别覆盖 Catalog 投影、Base 开关、预览拒绝
+与 epoch 释放、CLI 冷启、Resume 配置、SDK 身份及 Base、LSP、Arch 共用租约。
+最后一批定向通过 7 项，前置提交另有 49 项 Catalog、11 项预览、43 项启动与
+架构、7 项 SDK 身份通过。已查的 TUI、RPC 和 CLI 仍分别使用各自公开入口和
+工作区准入，实际读写走原 Plugin Management 与 Package 修复所有者。
+
 候选 `3087e8274` 上，普通及 Hosted Session 的实时装配由 Harness Session
 的 `SessionStartupCustody.prepare_fenced_catalog` 持有。Plugin 当前预览由
 Harness Resource Catalog 的 `preview_fenced_product_resources` 持有。两者使用
