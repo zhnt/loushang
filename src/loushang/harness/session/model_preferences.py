@@ -12,7 +12,7 @@ from loushang.ai.model import (
     available_thinking_levels,
     normalize_model_selection,
 )
-from loushang.foundation.reasoning import ThinkingLevel as ThinkingLevel
+from loushang.foundation.reasoning import ThinkingLevel
 from loushang.harness.config.agent._settings_patch import UNSET, Unset
 from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.session.model_selection import (
