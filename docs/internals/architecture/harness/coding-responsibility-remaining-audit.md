@@ -20,6 +20,12 @@ AppHost 增 3 行，Plugin 增 2 行，生产 Python 合计减 108 行，类型�
 同一轮先通过 HarnessTUI 1,078 项、Coding UI 619 项、TUI 1,322 项和终端回放
 319 项。测试日志记录各自选择器与报告，后续 Hosting 和 AppHost 范围继续执行。
 
+Hosting 后续通过 525 项、跳过 58 项。主线 `3558b9d6b` 的本地原阈值对照中，
+G17 外层控制器在等待 stderr 回收信号时触发 35 秒限时，两个已安装 stdio
+历史发现用例在握手时触发原 30 秒限时。交付候选的 AppHost 整批仍在运行，
+最终节点和堆栈以本轮 JUnit 为准。两个 stdio 节点在候选 `cb2198220` 的
+远端定向作业各用时 3.896、3.654 秒通过。
+
 早期主线 `508bee95c` 的 Coding 目录为 11,540 行 Python。目录外历史交付账为
 772 行。扣除已经复核的 39 行共享 Channel 和 Work 结构以及 26 行
 Session Runtime 共享交接净额、13 行 AppHost 启动结构、17 行 Worker
