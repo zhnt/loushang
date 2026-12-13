@@ -2,7 +2,7 @@
 
 The collector in :mod:`loushang.foundation.observability.identity` describes
 the host process and imported package.  This module adds independently owned
-component facts without importing a Product, plugin, or terminal UI package.
+component facts from the modules and contributors specified by the caller.
 """
 
 from __future__ import annotations
