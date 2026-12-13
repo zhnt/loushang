@@ -46,9 +46,6 @@ from loushang.coding.resources.tool_pack import (
     CODING_BUILTIN_TOOL_NAMES as CODING_BUILTIN_TOOL_NAMES,
 )
 from loushang.coding.resources.tool_pack import CODING_SESSION_TOOL_DEFAULTS
-from loushang.coding.resources.tool_pack import (
-    coding_default_active_tool_names as coding_default_active_tool_names,
-)
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.capabilities.tool_intent import (
     DefaultToolProfileSnapshot as DefaultToolProfileSnapshot,
@@ -59,9 +56,6 @@ from loushang.harness.environment import (
 )
 from loushang.harness.events import RuntimeEvent
 from loushang.harness.multiagent import DelegatedExecutionProfile
-from loushang.harness.package_product._selected_plugin_revisions import (
-    translate_selection_failure as translate_selection_failure,
-)
 from loushang.harness.runtime.registration import RegistrationLease as RegistrationLease
 from loushang.harness.runtime.registration import RegistrationOwner as RegistrationOwner
 from loushang.harness.session import AgentProductSession as AgentProductSession
@@ -86,9 +80,6 @@ from loushang.harness.session.plugin_lifecycle._session_lease import (
 )
 from loushang.harness.session.tool_owner_binding import _SessionLanguageServerAccess
 from loushang.harness.tools.workspace.language_server import DormantLanguageServerTools
-from loushang.harness.tools.workspace.selection import (
-    default_tool_names as default_tool_names,
-)
 from loushang.harness.transcript._coding_resume_attempt import (
     CodingActivationAttemptV1,
     CodingResumeRecoveryRequired,
