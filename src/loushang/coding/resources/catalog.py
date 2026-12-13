@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 
@@ -77,19 +78,6 @@ _CODING_RESOURCE_CATALOG_SOURCE_POLICIES = {
 }
 
 
-def canonical_coding_resource_catalog_source_policy(
-    policy: object,
-) -> CodingResourceCatalogSourcePolicy:
-    """Reject forged Product policies while retaining immutable shared values."""
-
-    if not isinstance(policy, CodingResourceCatalogSourcePolicy):
-        raise TypeError("Coding Resource Catalog source policy is invalid")
-    canonical = _CODING_RESOURCE_CATALOG_SOURCE_POLICIES.get(policy.policy_id)
-    if canonical is None or policy != canonical:
-        raise ValueError("Coding Resource Catalog source policy must be canonical")
-    return canonical
-
-
 class CodingResourceCatalogAdmissionError(ResourceCatalogAdmissionError):
     """Coding cannot faithfully admit an input to its Resource Catalog."""
 
@@ -109,12 +97,16 @@ _PACKAGE_COMPILER = CatalogPackageCompiler(
 _CATALOG_RECEIPTS = ProductCatalogReceiptBinding(
     product_id=_CATALOG_PRODUCT_ID,
     product_label=_CATALOG_PRODUCT_LABEL,
-    canonical_policy=canonical_coding_resource_catalog_source_policy,
+    source_policy_type=CodingResourceCatalogSourcePolicy,
+    source_policies=_CODING_RESOURCE_CATALOG_SOURCE_POLICIES,
     reject=CodingResourceCatalogAdmissionError,
     compile_package=_PACKAGE_COMPILER.compile,
 )
 
 
+canonical_coding_resource_catalog_source_policy: Callable[
+    [object], CodingResourceCatalogSourcePolicy,
+] = _CATALOG_RECEIPTS.canonical_policy
 build_coding_initial_resource_catalog_adapter = partial(
     _CATALOG_RECEIPTS.bind, source_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
 )

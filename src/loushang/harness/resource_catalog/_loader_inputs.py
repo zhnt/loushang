@@ -45,6 +45,9 @@ from loushang.harness.resources.plugins.selection import PluginSelection
 
 class _CatalogSourcePolicy(Protocol):
     @property
+    def policy_id(self) -> str: ...
+
+    @property
     def product_policy_revision(self) -> str: ...
     @property
     def include_native_resources(self) -> bool: ...
@@ -88,12 +91,23 @@ class ProductCatalogReceiptBinding(Generic[_SourcePolicyT]):
 
     product_id: str
     product_label: str
-    canonical_policy: Callable[[_SourcePolicyT], _SourcePolicyT]
+    source_policy_type: type[_SourcePolicyT]
+    source_policies: Mapping[str, _SourcePolicyT]
     reject: Callable[[Sequence[str]], Exception]
     compile_package: Callable[
         [ResourceCatalogInputReceipt, str | None, int, PluginSelection | None],
         ProductCompositionCompilation | None,
     ]
+
+    def canonical_policy(self, policy: object) -> _SourcePolicyT:
+        """Require an exact Product policy before using its declared source classes."""
+        label = f"{self.product_label} Resource Catalog source policy"
+        if not isinstance(policy, self.source_policy_type):
+            raise TypeError(f"{label} is invalid")
+        canonical = self.source_policies.get(policy.policy_id)
+        if canonical is None or policy != canonical:
+            raise ValueError(f"{label} must be canonical")
+        return canonical
 
     def project(
         self,
