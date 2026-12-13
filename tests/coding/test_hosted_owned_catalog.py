@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-from loushang.coding.hosted import catalog as module
+from loushang.coding.composition.plan import CODING_TRANSCRIPT_RUNTIME
 from loushang.coding.hosted.catalog import (
     CodingHostedCatalogError,
     CodingHostedSessionCatalogV1,
@@ -51,7 +51,7 @@ def test_owned_catalog_real_create_busy_resume_and_close_preserves_delivered_can
 def test_owned_catalog_retains_raw_session_when_wrapper_and_cleanup_fail(tmp_path, monkeypatch, stage):
     async def scenario():
         owner, scope = catalog(tmp_path)
-        runtime = module.CODING_TRANSCRIPT_RUNTIME
+        runtime = CODING_TRANSCRIPT_RUNTIME
 
         def fail(*args, **kwargs):
             raise ValueError("test wrapper failed")

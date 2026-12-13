@@ -11,9 +11,6 @@ from loushang.coding.plugin_manager.read_sdk import (
     project_coding_plugin_support_status as project_coding_plugin_support_status,
 )
 from loushang.harness.cli.plugin_preview import run_plugin_support_status_command
-from loushang.harness.plugin_management.current_preview import (
-    plugin_package_revision_fingerprint as plugin_package_revision_fingerprint,
-)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

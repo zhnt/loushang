@@ -6,26 +6,16 @@ in a parallel Session index. Candidate tokens never supply filesystem paths.
 
 from __future__ import annotations
 
-from loushang.apphost import SessionCandidateMode as SessionCandidateMode
-from loushang.apphost import SessionCandidateRefV1 as SessionCandidateRefV1
-from loushang.apphost import SessionIdentityEnvelopeV1 as SessionIdentityEnvelopeV1
-from loushang.apphost import (
-    SessionIdentityProjectionV1 as SessionIdentityProjectionV1,
-)
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     _CanonicalTranscriptCandidate,
     _HostedOwnedTranscript,
 )
 from loushang.apphost.integrations._coding_hosted_history import (
-    _HOSTED_HISTORY,
     CodingHostedCandidateBindingV1,
     CodingHostedCandidateValidatorV1,
     CodingHostedHistoryCandidateBindingV1,
     CodingHostedResumeSourceV1,
     _CodingHostedHistoryCatalog,
-)
-from loushang.apphost.integrations._coding_hosted_identity import (
-    _METADATA_KEY as _METADATA_KEY,
 )
 from loushang.apphost.integrations._coding_hosted_identity import (
     CODING_HOSTED_COMPATIBILITY_ID,
@@ -34,17 +24,10 @@ from loushang.apphost.integrations._coding_hosted_identity import (
     _Record,
     _session_path,
 )
+
+# AppHost preserves this function's original module for existing pickles.
 from loushang.apphost.integrations._coding_hosted_identity import (
     _scope_fingerprint as _scope_fingerprint,
-)
-from loushang.appserver.protocol import (
-    SessionIdentityV1 as SessionIdentityV1,
-)
-from loushang.appserver.protocol import (
-    SessionScopeV1 as SessionScopeV1,
-)
-from loushang.coding.composition.plan import (
-    CODING_TRANSCRIPT_RUNTIME as CODING_TRANSCRIPT_RUNTIME,
 )
 from loushang.coding.composition.provenance import composition_header_metadata
 from loushang.coding.composition.sets import resolve_coding_composition_set
@@ -57,8 +40,6 @@ from loushang.harness.transcript import (
     AgentTranscriptSessionFactory,
 )
 from loushang.harnesswork.integrations.goal_store import is_goal_journal_filename
-
-_MAX_TRANSCRIPT_BYTES = _HOSTED_HISTORY.max_bytes
 
 _HOSTED_FACTORY = CODING_SESSION_TRANSCRIPT_FACTORY._for_layout(
     session_file_factory=_session_path,

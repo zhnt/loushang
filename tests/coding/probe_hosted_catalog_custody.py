@@ -35,6 +35,7 @@ from loushang.apphost.integrations._canonical_transcript_catalog import (
     _CanonicalOpenedCandidate,
     _CanonicalTranscriptCandidate,
 )
+from loushang.coding.composition.plan import CODING_TRANSCRIPT_RUNTIME
 from tests.coding import (
     test_hosted_catalog,
     test_hosted_discovery,
@@ -555,7 +556,10 @@ def instrumentation(recorder, stack):
         )
     )
 
-    for module in (hosted, managed):
+    identity_module = importlib.import_module(
+        "loushang.apphost.integrations._coding_hosted_identity"
+    )
+    for module in (identity_module, managed):
         original_scope = module._scope_fingerprint
 
         def scope_identity(scope, root, cwd, original=original_scope):
@@ -649,7 +653,7 @@ def own_scenario(case, root, monkeypatch, tests, recorder):
         def broken_wrapper(*args, **kwargs):
             raise ValueError("observer wrapper failed")
 
-        binder = hosted.CODING_TRANSCRIPT_RUNTIME._binder
+        binder = CODING_TRANSCRIPT_RUNTIME._binder
 
         async def bad_dispose(binding):
             raise OSError("observer inner close failed")
