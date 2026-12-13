@@ -20,6 +20,7 @@ from loushang.coding.composition.base_plugin import (
     prepare_coding_base_plugin_session,
     prepare_managed_coding_base_plugin_assembly,
 )
+from loushang.coding.composition.capabilities import coding_capability_mount_mode
 from loushang.coding.composition.capability_plugins import (
     CodingCapabilityPluginCompositionError,
     CodingResumePluginParents,
@@ -271,7 +272,7 @@ _PACKAGE_STARTUP = PackageStartupProfile(
     infer_current=infer_coding_composition_set,
     resolve_kernel_prompt=_resolve_coding_kernel_prompt,
     capability_bindings=capability_plugins._CAPABILITY_WORKSPACE.capability_bindings,
-    read_mount=resolve_coding_composition_set("coding-architecture").read_mount_mode,
+    read_mount=coding_capability_mount_mode,
     configuration_plugin_id="coding.lsp.default",
     resume_admission=_CodingResumeBootstrapAdmission,
     settings_changed=(
