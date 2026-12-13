@@ -16,6 +16,10 @@
 AppHost 增 3 行，Plugin 增 2 行，生产 Python 合计减 108 行，类型存根另增 4 行。
 候选的源码、测试、脚本和工作流与通过独立 GitHub Quality 的 `cb2198220` 一致。
 
+交付提交 `0353a7726` 的本地 Harness 回归汇总为 6,395 项通过、113 项跳过。
+同一轮先通过 HarnessTUI 1,078 项、Coding UI 619 项、TUI 1,322 项和终端回放
+319 项。测试日志记录各自选择器与报告，后续 Hosting 和 AppHost 范围继续执行。
+
 早期主线 `508bee95c` 的 Coding 目录为 11,540 行 Python。目录外历史交付账为
 772 行。扣除已经复核的 39 行共享 Channel 和 Work 结构以及 26 行
 Session Runtime 共享交接净额、13 行 AppHost 启动结构、17 行 Worker
