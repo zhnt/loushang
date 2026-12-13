@@ -7,7 +7,7 @@ from contextlib import AsyncExitStack
 from loushang.ai.model import Model, ModelSelection
 from loushang.ai.types import ImagePart, UserMessage
 from loushang.apphost import SessionBindingKeyV1
-from loushang.coding.hosted import bootstrap as hosted_bootstrap
+from loushang.coding.composition import bootstrap as coding_bootstrap
 from loushang.coding.hosted.catalog import (
     CodingHostedScopeV1,
     CodingHostedSessionCatalogV1,
@@ -34,7 +34,7 @@ async def seed_hosted_history(
         if owns_catalog:
             cleanup.push_async_callback(catalog.close)
         factory = CodingRealHostedSessionFactoryV1(
-            services_factory=lambda cwd: hosted_bootstrap.create_hosted_services(cwd),
+            services_factory=coding_bootstrap.create_coding_workspace_services,
             model=model,
             tools=tools,
         )

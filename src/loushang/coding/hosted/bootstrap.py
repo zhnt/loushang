@@ -6,6 +6,7 @@ installed Coding code, not a transport, process owner or installed command.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path as Path
 from typing import TYPE_CHECKING
 
@@ -50,10 +51,10 @@ if TYPE_CHECKING:
     from loushang.harness.session.bootstrap_services import BootstrapServices
 
 
-def create_hosted_services(project_root: Path | None) -> BootstrapServices:
+def _load_workspace_services() -> Callable[[Path | None], BootstrapServices]:
     from loushang.coding.composition.bootstrap import create_coding_workspace_services
 
-    return create_coding_workspace_services(project_root)
+    return create_coding_workspace_services
 
 
 _INSTALLED_FOREGROUND: _InstalledForegroundPreparation[
@@ -65,7 +66,7 @@ _INSTALLED_FOREGROUND: _InstalledForegroundPreparation[
     distribution_name="loushang",
     make_candidate_validator=lambda: CodingHostedCandidateValidatorV1(),
     load_session_factory=lambda: CodingRealHostedSessionFactoryV1,
-    load_services_factory=lambda: create_hosted_services,
+    load_services_factory=_load_workspace_services,
     load_execution=_load_execution_publisher,
     make_shutdown_budget=lambda: AppHostShutdownBudgetV1(10.0, 5.0),
     make_request=CodingForegroundHostedApplicationRequestV1,
