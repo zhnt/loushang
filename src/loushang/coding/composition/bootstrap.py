@@ -454,6 +454,7 @@ def create_agent_session_runtime(
 
 prepare_managed_plugins = bind_coding_managed_plugin_startup(
     read_materializer_type=lambda: PackageMaterializer,
+    prepare_primary=lambda *args, **kwargs: prepare_managed_coding_base_plugin_assembly(*args, **kwargs),
     primary_error=CodingBasePluginAssemblyError,
     compile_capability=lambda request, **inputs: capability_plugins._MANAGED_CAPABILITY_COMPILER(request, **inputs),
     make_deferred_request=create_coding_capability_plugin_composition_request,
@@ -497,10 +498,7 @@ _create_agent_session: Callable[..., AgentSession] = partial(
                 product_capability_plugins.prepare_coding_fenced_capabilities(*args, **kwargs)
             ),
         ),
-        prepare_managed=partial(
-            prepare_managed_plugins,
-            prepare_primary=lambda *args, **kwargs: prepare_managed_coding_base_plugin_assembly(*args, **kwargs),
-        ),
+        prepare_managed=prepare_managed_plugins,
         capability_startup=CatalogCapabilityStartup(
             temporary_prefix="loushang-coding-",
             private_plugin_id="coding.arch.default",
