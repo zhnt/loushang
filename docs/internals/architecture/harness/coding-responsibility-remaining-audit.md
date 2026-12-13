@@ -23,6 +23,12 @@
 | 前台终端候选 `ed839815a` | 11,319 | 640 | 11,959 | 47,508 | 1,959 |
 | 原生 Worker 准入候选 `55a0ce0c2` | 11,322 | 640 | 11,962 | 47,505 | 1,962 |
 | 工作区服务构造候选 `46cb97dc7` | 11,325 | 640 | 11,965 | 47,502 | 1,965 |
+| 私有转口清理候选 `c59a17fff` | 11,316 | 640 | 11,956 | 47,511 | 1,956 |
+
+`c59a17fff` 退出只被测试使用的启动计时和宿主启动标识转口，以及无消费者的
+服务准备、Plugin 检索辅助转口。测试从现有 Harness Session 所有者读取时钟与
+宿主标识，保留公开 SDK 签名及并发导入验证。Coding 和生产 Python 各净减
+9 行，Harness、目录外归属和兼容适配增量均为 0。存量持久记录的模块路由仍在。
 
 `46cb97dc7` 让普通 CLI、Installed Hosted 新建/恢复，以及 SDK 的 cwd-bound
 服务走同一个 Harness `create_standard_agent_bootstrap_services` 获取 Settings。
@@ -31,7 +37,7 @@
 服务构造及实际 Hosted Resume。Coding 增 3 行、Harness 增 4 行、兼容适配增 0 行，
 退出两个调用方自行取得 Settings 的写法，生产 Python 净增 7 行。
 [独立 Quality 49121642904](https://github.com/zhnt/loushang/actions/runs/49121642904)
-覆盖更广路线，结果待核对。
+覆盖更广路线，结果待核对。变更涉及的三份生产文件通过 mypy。
 
 `55a0ce0c2` 将 Linux 和 Windows Worker 操作依赖的装配纳入现有
 Harness CLI `NativeWorkerCandidateOperator`。两个已安装命令继续使用各自原入口，
@@ -53,7 +59,9 @@ Windows CLI 在 Linux 可执行的 7 项回归通过，1 项原生用例跳过�
 均已通过。Windows ConPTY 首次等待 Session idle 达到原 30 秒时限，同一提交
 单独复跑以原时限通过，Quality 总门槛随后通过。迁移前 Linux 对照通过 13 项，
 跳过 1 项，两项失败发生在子进程已输出预期的修复和查询结果后等待退出期间。
-迁移后本地 Linux 跨进程对照仍在进行，P1 继续按整条闭环验收。
+迁移后本地组合通过 14 项、跳过 1 项，4 项触发原时限。两个 Linux 跨进程
+节点的限时分别为 30 和 90 秒，与迁移前失败节点相同，这次未观测到超时前的
+预期输出。两项 60 秒冷导入用例独立复跑通过。P1 继续按整条闭环验收。
 
 `ed839815a` 将公开 `loushang-hosted-tui` 入口的命令构造交给现有
 AppHost `run_foreground_terminal_entry`。AppHost 从参数准入、工作区解析和
