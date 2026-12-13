@@ -30,6 +30,15 @@
 | Catalog 来源策略候选 `1d01e1231` | 11,280 | 640 | 11,920 | 47,547 | 1,920 |
 | 共用已选资源编译候选 `6e8374aed` | 11,280 | 640 | 11,920 | 47,547 | 1,920 |
 | Hosted stdio 命令候选 `decadb64e` | 11,272 | 640 | 11,912 | 47,555 | 1,912 |
+| Local Mux 命令候选 `b27b8cee3` | 11,247 | 640 | 11,887 | 47,580 | 1,887 |
+
+`b27b8cee3` 让原 `loushang-mux` 入口由 AppHost 持有本地服务派发、
+前台命令准备与 systemd 交接，并复用原服务控制和进程所有者。Coding 只提供
+命令名、Product 命令类、服务控制与终端呈现绑定，退出前台准备函数、服务
+partial 及仅供测试使用的进程别名。迁移前 20 项定向通过，迁移后 21 项通过，
+含真实 Mux 服务在 stdin EOF 后由独立管理客户端列出、创建、拒绝关闭已附着
+的空间、关闭及停止。Coding 净减 25 行，AppHost 净增 9 行，全系统生产
+Python 净减 16 行，兼容适配增量为零。
 
 `decadb64e` 让原 `loushang-hosted` 入口从 AppHost 参数准入直接创建原
 `_InheritedStdioForeground`，并在同一个所有者执行 stdio 和结清。Coding
