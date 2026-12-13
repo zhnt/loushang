@@ -45,7 +45,11 @@ Coding 归属与兼容适配成本持平，AppHost 及系统生产 Python 各增
 的 Linux 定向 2 发现故障注入未拦截相对导入，提前抵达 Bootstrap。
 `6395f426e` 恢复旧的绝对后端导入，保留共享加载函数和完成前端点清理。
 原故障节点独立通过，受管参数与导入组合共 19 项通过。源码归属不变。
-[修复后 Quality](https://github.com/zhnt/loushang/actions/runs/49130403549)已排队。
+[修复后 Quality](https://github.com/zhnt/loushang/actions/runs/49130403549)总检查通过，
+61 个作业均为通过或按配置跳过，其中包括原失败的 Linux 定向 2。后续
+`831fb9276` 只更新审计与 Catalog 对照证据，`src`、`tests`、`scripts` 和
+`.github` 与该次验证提交相同。本地整批在 `db58c9042` 启动，运行中已出现失败，
+归因须等具体节点结果。该次整批不作为当前候选的本地通过证明。
 先前修复的 Mux 观察者故障注入已在
 [远端 Coding 分片](https://github.com/zhnt/loushang/actions/runs/49126998116)逐项执行并通过。
 
