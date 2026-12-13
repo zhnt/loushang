@@ -96,13 +96,14 @@ def create_coding_managed_local_launch(
 
 
 async def run_coding_foreground_named_mux(
-    home: Path, *, make_command: Callable[[CodingManagedLocalLaunchV1], _LocalApplicationStartup],
+    home: Path, *,
+    load_command: Callable[[], Callable[[CodingManagedLocalLaunchV1], _LocalApplicationStartup]],
 ) -> None:
     await run_foreground_named_mux_application(
         home, home / "state/macos-host",
         application_id="coding.default", endpoint="workspace", session_root=home / "data/sessions",
         make_application=CodingManagedApplicationLaunchV1,
-        make_launch=CodingManagedLocalLaunchV1, make_command=make_command,
+        make_launch=CodingManagedLocalLaunchV1, make_command=load_command(),
     )
 
 

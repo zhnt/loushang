@@ -16,6 +16,8 @@ from loushang.apphost.managed.invocation import (
     bind_managed_child_launch_request,
 )
 
+from . import _load_command
+
 APPLICATION_ID = "coding.default"
 ENDPOINT = "workspace"
 
@@ -36,12 +38,6 @@ _MANAGED_LAUNCH = InstalledManagedLaunchProfile(
     product_id="coding", application_id=APPLICATION_ID, endpoint=ENDPOINT,
     read_request=lambda: coding_managed_process_request, check_start=check_coding_managed_start,
 )
-
-
-def _load_command():
-    from loushang.coding.hosted.managed.local import CodingManagedLocalCommandV1
-
-    return CodingManagedLocalCommandV1
 
 
 def _load_legacy_cutover():
