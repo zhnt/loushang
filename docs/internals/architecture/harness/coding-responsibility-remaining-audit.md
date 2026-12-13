@@ -182,6 +182,13 @@ Linux、macOS 和 Windows 的三份 Resume 报告各通过两项，覆盖工具�
 另有两项平台专测通过，覆盖恢复时使用当前资源且不改写历史，以及 CLI 恢复沿用
 Session 生命周期。这些是本轮 P2、P4 的平台证据。
 
+同次 [AppHost Linux 报告](https://github.com/zhnt/loushang/actions/runs/49146951320/artifacts/16690640314)
+为 2,772 项通过、21 项跳过，包含原路径重绑定以及失败关闭后的重试。
+Linux G8、G9、G10 的派生报告分别有 20、16、13 项通过，与 AppHost 主报告
+重叠。[Windows 原生报告](https://github.com/zhnt/loushang/actions/runs/49146951320/artifacts/16689948332)
+中 Hosted G13 的 45 项、G9 的 16 项、G10 的 15 项及 Harness 跨界 1 项
+通过。该组支持 P3 的平台验收，单独保留完整 P3 和本地 AppHost 运行时结果。
+
 ### Worker 查询与恢复的逐项证据
 
 Linux 已安装 Worker 操作入口 `package_worker_native.main` 先由 Harness CLI
