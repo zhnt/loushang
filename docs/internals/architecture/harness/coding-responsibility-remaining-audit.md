@@ -122,7 +122,8 @@ composition 决定，避免为装配声明再加一层通用接口。
 | Plugin 作者账复核 | **−2** | 补记 `1253b55ae` 在三个产品行段的实际净减，见下节 |
 | Worker Provider 归属复核 | **−2** | `853927a94` 的共享 Session 构造净额，见 Worker 收据一节 |
 | Package CLI 路由复核 | **−1** | `94deb0079` 引入的 `open_management` 产品绑定已在 `f8d9ea1d8` 删除 |
-| 本轮目录外保守计量 | **668** | 其余混合来源保留原借记，待核对剩余产品成本 |
+| Worker 收据授权复核 | **−5** | `9cfa73eee` 中直接复用既有 Package 收据和 Base 核验契约的五行，见下节 |
+| 本轮目录外保守计量 | **663** | 其余混合来源保留原借记，待核对剩余产品成本 |
 
 ### Plugin 作者入口的期初余额
 
@@ -302,6 +303,19 @@ Coding 的 Base、查询 Profile 和具体收据所有者仍在产品调用点�
 `9cfa73eee` 的 50 行混合成本继续保守归 Coding。
 连同上文独立核销的 Plugin 作者账 2 行，目录外保守估算从 673 调整为 669 行。
 两个核销均为归属调整，候选的实际生产源码变化另计。
+
+在 `eeb6e18d0` 用 Git blame 复核 `9cfa73eee` 的 50 行净额。原提交的
+五行仍直接用于 Package 的内部核验契约：Base 事实字段、激活收据字段、
+Base 类型槽及候选准入和查询授权各自的收据所有者类型槽。
+[Coding 装配](../../../../src/loushang/coding/package/product_worker_session_composition.py)
+把具体 Base、查询 Profile 和收据所有者类型交给
+[Session 准备](../../../../src/loushang/harness/session/_worker_provider.py)，后者一次构造
+候选与查询授权。两条路径分别由
+[Package 授权](../../../../src/loushang/harness/package_product/_worker_product_authority.py)
+按同一已绑定的所有者类型核验。五行只保存已有的输入和类型约束，产品调用点
+继续承担具体类型的归属。原提交唯一删除行是 `dataclasses` 导入替换，已随净额
+计入。剩余 45 行保留原借记，包含产品 ID、错误、查询 Profile 和具体载荷类型。
+这次只调整归属，未改变收据接受条件、运行时路径或生产物理行数。
 
 ### Resume 首输入交接的 40 行
 
