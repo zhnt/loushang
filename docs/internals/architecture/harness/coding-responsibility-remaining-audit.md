@@ -52,6 +52,9 @@ AppHost `run_foreground_terminal_entry`。AppHost 从参数准入、工作区解
 本地定向 7 项通过，包括原公开命令更新的 CAS 后交接故障、修复重放，
 以及工作区替换拒绝和工厂失败释放。[组合候选 Quality](https://github.com/zhnt/loushang/actions/runs/49117018042)
 与仓库原有本地变更检查均已启动。
+组合 Quality 已通过，四个 Coding 分片均通过。分片 0 和 2 的逐项报告
+确认工作区分别在打开 Package 前及打开后被替换时均被拒绝。四个变更的
+生产文件也通过本地 mypy。公开 CLI 的交接故障与修复重放使用上文定向证据。
 
 候选比主线少 112 行目录内代码和 20 行目录外归属。同期 Harness 减 1 行，
 AppHost 增 3 行，Plugin 增 2 行，生产 Python 合计减 108 行，类型存根另增 4 行。
