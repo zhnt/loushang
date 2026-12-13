@@ -75,6 +75,9 @@ class CodingGoalView:
 class GoalConstructionError(GoalAttachmentCleanupPending):
     """Construction failed and its cleanup owner must be retained for close."""
 
+    def __init__(self, owner: _SessionGoalLifetime, error: BaseException):
+        super().__init__(owner, error)
+
 
 _GOAL_EXECUTION_PROFILE = SessionGoalExecutionProfile(
     label="calculator Goal", file_tools=("read", "edit", "write"), command_tool="bash",
