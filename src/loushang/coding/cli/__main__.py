@@ -5,6 +5,7 @@ from __future__ import annotations
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
+from loushang.coding.cli import _load_screen_first_runner
 from loushang.harness.host.product_host import (
     run_product_console_entry,
     run_product_console_main,
@@ -14,7 +15,6 @@ if TYPE_CHECKING:
     from loushang.coding.cli.application import run_cli as run_cli
     from loushang.harness.host.product_host import (
         _EarlyCommand,
-        _EarlyScreenRun,
         _EarlyScreenWorkspace,
     )
 
@@ -40,12 +40,6 @@ def _load_early_routes() -> tuple[_EarlyCommand, _EarlyScreenWorkspace]:
     return run_early_apphost_command, early_screen_project_root
 
 
-def _load_early_screen() -> _EarlyScreenRun:
-    from loushang.coding.cli.screen_startup import run_screen_first_cli
-
-    return run_screen_first_cli
-
-
 def _read_version() -> str:
     from loushang.foundation.observability.identity import installed_package_version
 
@@ -60,7 +54,7 @@ _run_entry = partial(
     load_runner=lambda: globals()["run_cli"] if "run_cli" in globals() else __getattr__("run_cli"),
     direct_screen_forms=((), ("--tui",)),
     load_routes=_load_early_routes,
-    load_screen=_load_early_screen,
+    load_screen=_load_screen_first_runner,
 )
 
 

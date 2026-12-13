@@ -14,6 +14,7 @@ from loushang.coding.adapters.harnesswork import (
     create_coding_work_runtime,
     run_coding_work_channel,
 )
+from loushang.coding.cli import _load_screen_first_runner
 from loushang.coding.cli.apphost import (
     run_coding_apphost_command,
 )
@@ -365,14 +366,8 @@ async def run_cli(
         build_host=build_host, build_application=build_application, build_runners=build_runners,
         prepared_screen_runner=_prepared_screen_runner,
         screen_workspace=early_screen_project_root if tui_runner is run_coding_tui else None,
-        load_screen_runner=_load_screen_runner,
+        load_screen_runner=_load_screen_first_runner,
     )
-
-
-def _load_screen_runner():
-    from loushang.coding.cli.screen_startup import run_screen_first_cli
-
-    return run_screen_first_cli
 
 
 _reject_removed_legacy_resource_input, _parse_application_args = bind_cli_argument_preflight(
