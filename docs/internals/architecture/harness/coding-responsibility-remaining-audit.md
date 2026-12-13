@@ -24,6 +24,13 @@
 | 原生 Worker 准入候选 `55a0ce0c2` | 11,322 | 640 | 11,962 | 47,505 | 1,962 |
 | 工作区服务构造候选 `46cb97dc7` | 11,325 | 640 | 11,965 | 47,502 | 1,965 |
 | 私有转口清理候选 `c59a17fff` | 11,316 | 640 | 11,956 | 47,511 | 1,956 |
+| 运行来源采集候选 `0d85757f3` | 11,308 | 640 | 11,948 | 47,519 | 1,948 |
+
+`0d85757f3` 将 CLI 来源信息、启动诊断及 Debug 报告共用的主包和关联模块
+加载移入已有 Harness Runtime Provenance 组件。Coding 保留公开函数签名、报告
+标签、模块配置及随附 Renderer 绑定。Python 仅在实际采集时按同一顺序加载这些模块。
+迁移前 8 项通过，迁移后 17 项通过，涵盖原 CLI 文本、JSON、组件来源和诊断桥。
+Coding 净减 8 行、Harness 净增 5 行、兼容适配增量 0 行、系统净减 3 行。
 
 `c59a17fff` 退出只被测试使用的启动计时和宿主启动标识转口，以及无消费者的
 服务准备、Plugin 检索辅助转口。测试从现有 Harness Session 所有者读取时钟与
@@ -37,7 +44,7 @@
 服务构造及实际 Hosted Resume。Coding 增 3 行、Harness 增 4 行、兼容适配增 0 行，
 退出两个调用方自行取得 Settings 的写法，生产 Python 净增 7 行。
 [独立 Quality 49121642904](https://github.com/zhnt/loushang/actions/runs/49121642904)
-覆盖更广路线，结果待核对。变更涉及的三份生产文件通过 mypy。
+已全绿。变更涉及的三份生产文件通过 mypy。
 
 `55a0ce0c2` 将 Linux 和 Windows Worker 操作依赖的装配纳入现有
 Harness CLI `NativeWorkerCandidateOperator`。两个已安装命令继续使用各自原入口，
