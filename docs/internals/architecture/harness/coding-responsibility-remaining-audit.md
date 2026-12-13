@@ -36,7 +36,9 @@ Plugin 减 11 行，全仓生产 Python 净减 200 行，类型存根另增 4 �
 `4abd40ff6` 的 `ResumeContinuationBinding` 直接使用原 Session 构造器，退出
 一层转导出。Resume 构造、首输入与 Linux Product 架构共 20 项通过，Coding
 净减 3 行。该生产与测试快照的[独立 Quality](https://github.com/zhnt/loushang/actions/runs/49108168038)
-已启动。独立的 Linux Worker 跨进程用例仍在执行。
+已启动。生产快照 `06c8b18b3` 的 Linux Worker CLI 两项跨进程回归已通过。
+真实空暂存修复用时 246.238 秒，公开 Worker 安装、重开、查询、停用、移除重放
+和物理回收用时 1,001.568 秒。未修改用例超时，测试运行目录已由原租约回收。
 
 `06c8b18b3` 的 Embedded 与首输入扩展回归通过 60 项。`4abd40ff6` 的远端
 Coding 分片中，Windows Worker 测试仍在原 CLI 模块替换已移除的 bootstrap
