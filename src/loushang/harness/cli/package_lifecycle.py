@@ -884,11 +884,12 @@ class _InstalledPackageRepairClientOpener(Protocol):
 def run_package_repair_operator(
     argv: Sequence[str] | None,
     *,
-    product_bootstrap: FreshProductBootstrap[Any, Any, Any],
-    open_client: _InstalledPackageRepairClientOpener,
+    product_label: str,
+    load_bindings: Callable[
+        [], tuple[FreshProductBootstrap[Any, Any, Any], _InstalledPackageRepairClientOpener]
+    ],
 ) -> int:
     """Use the installed Product contract for explicit Package repair."""
-    product_label = product_bootstrap.label
     parser = ArgumentParser(prog="loushang-package-repair")
     parser.add_argument("--workspace", default=".", help=f"fenced {product_label} workspace")
     actions = parser.add_subparsers(dest="action", required=True)
@@ -910,6 +911,7 @@ def run_package_repair_operator(
         action.add_argument("operation_id", help="exact Package operation ID")
     args = parser.parse_args(argv)
     try:
+        product_bootstrap, open_client = load_bindings()
         client = open_client(args.workspace, runtime_version=product_bootstrap.read_installed_version())
         result = client.perform(args.action, args.operation_id)
     except (OSError, RuntimeError, ValueError, PackageNotFoundError) as error:
