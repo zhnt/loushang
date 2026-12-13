@@ -55,7 +55,6 @@ from loushang.harnesswork.integrations.session_goal import (
     SessionGoalExecutionProfile,
     _GoalSessionAssembly,
     _SessionGoalLifetime,
-    project_goal_view,
 )
 from loushang.harnesswork.integrations.transcript import (
     WorkTranscriptSource as WorkTranscriptSource,
@@ -73,14 +72,9 @@ class CodingGoalView:
     planning: dict[str, object] | None = None
 
 
-_view = partial(project_goal_view, CodingGoalView)
-
-
 class GoalConstructionError(GoalAttachmentCleanupPending):
     """Construction failed and its cleanup owner must be retained for close."""
 
-    def __init__(self, owner: _SessionGoalLifetime, error: BaseException):
-        super().__init__(owner, error)
 
 _GOAL_EXECUTION_PROFILE = SessionGoalExecutionProfile(
     label="calculator Goal", file_tools=("read", "edit", "write"), command_tool="bash",
