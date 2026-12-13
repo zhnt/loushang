@@ -10,9 +10,7 @@ import pytest
 
 from loushang.coding.package.builtin_wheel import (
     _INSTALLED_WHEELS,
-    _PRODUCT_WHEEL_RECIPE,
     CODING_BASE_PRODUCT_WHEEL_FILENAME,
-    _product_source_files,
     build_coding_base_product_wheel,
     build_coding_capability_product_wheel,
 )
@@ -43,10 +41,10 @@ def test_installed_product_member_accepts_hardlinked_wheel_install(tmp_path):
     os.link(member, tmp_path / "package-cache-member")
 
     assert member.stat().st_nlink == 2
-    assert _product_source_files.read_installed_member(
+    assert _INSTALLED_WHEELS.files.read_installed_member(
         package_root,
         "plugin.json",
-        maximum_bytes=_PRODUCT_WHEEL_RECIPE.maximum_member_bytes,
+        maximum_bytes=_INSTALLED_WHEELS.recipe.maximum_member_bytes,
     ) == b"installed product member"
 
 
