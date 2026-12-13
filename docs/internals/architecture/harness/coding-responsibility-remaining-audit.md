@@ -283,6 +283,15 @@ SHA-256。解包比较时，两份历史夹具和当前 Arch/LSP Wheel 的成员
 
 #### Plugin 作者配方的目录边界
 
+后续开发提交 `e9db8d92c` 删除了 Plugin 私有 Worker 配方中无消费者的文件名转发。
+公开 SDK 的构建和写入及 Developer CLI 仍由同一个 Harness
+`prepare_worker_candidate_wheel` 计算文件名、核对平台标签、生成制品，再经原
+`AuthoredWheel.write` 独占写入。作者 SDK 和 Linux、Windows Worker 制品定向共
+31 项通过，涵盖制品重现和拒绝替换。该提交减少 Plugin 目录及 Coding 归属各
+13 行，Harness 和兼容代码无增量。与前续调用绑定清理合计，候选目录内
+11,333 行、目录外保守计量 640 行，共 11,973 行，比固定基线少 47,494 行，
+距 10,000 行还差 1,973 行。
+
 在 `5c8898aff` 的源码上，以独立 Python 进程的导入拦截器拒绝
 `loushang.coding` 及其全部子模块。通用 Plugin SDK 仍能编译一项 Skill 声明，
 Coding Prompt 作者 SDK 仍能生成 Wheel，`loushang-plugin --help` 仍列出
