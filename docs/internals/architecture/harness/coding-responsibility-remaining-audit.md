@@ -161,6 +161,10 @@ Coding 提供确切的 Capability requirement、原错误文案和原类型入�
 拒绝错误 requirement 和缺少 status/stop 的视图。构造签名、dataclass 字段、
 类型 pickle 解析一致。Ruff、两文件 mypy 和 Capability Catalog 校验均通过。
 迁移后同组 34 项通过，涵盖真实 LSP 查询、失效世代拒绝、历史恢复、按需激活及关闭失败重试。
+[独立 Quality](https://github.com/zhnt/loushang/actions/runs/49145209511) 在
+`aa1b6baf4` 通过，55 个作业成功，6 个按现有路由跳过。Linux、macOS 和
+Windows 的原生 Resume 作业均通过。更改记录后的生产、测试、脚本及工作流树
+与该次验收相同。
 
 相对交付候选，Coding 减少 10 行，Harness 增加 18 行，全系统净增 8 行。
 兼容入口复用原类声明，适配成本包含在 Coding 的净变化内。目录内 11,219 行，
