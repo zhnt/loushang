@@ -50,6 +50,10 @@ Windows 原生 Worker 与真实重启路线。随后 Quality 总检查通过，5
 6 个跳过。四个 Coding 分片的逐项报告未列出 `test_default_application_import_keeps_worker_session_composition_dormant`，
 本地定向组合 46 项通过，包括该冷入口探针（整个节点 59.603 秒，子进程仍使用
 原 60 秒时限）、Resume 发布和所有者校验、Plugin 结清、否决与恢复分支。
+按 `db58c9042` 本地整批日志的同一参数重新收集，4,434 个选中节点的第 1,294 项
+为 `test_foreground_workspace_and_named_mux_survive_restart`，对应整批首个失败标记。
+最终堆栈仍待该次运行结束。当前源码的[远端 Coding 分片 1](https://github.com/zhnt/loushang/actions/runs/49133293595/artifacts/16684367876)
+实际执行同节点，用时 5.394 秒通过。此前本地候选和主线的原时限对照仍见下文。
 
 Package 修复的正式 CLI 中断恢复对照在同一生产源码上通过，用时 107.07 秒。
 `loushang-package-repair` 先由 Harness CLI 解析动作，再加载安装的 Package 绑定。
