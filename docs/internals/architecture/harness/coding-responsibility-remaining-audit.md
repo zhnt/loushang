@@ -506,6 +506,12 @@ Composition、Hosted、Adapters、CLI 四组共 5,933 行，其中函数体语�
 分别为 137、111、156 和 188 行。余量须沿公开签名、产品 Profile、
 模块级装配和目录外职责继续复核，不能按目录总量承诺下沉。
 
+最新候选的 P2、P3 组合 25 项通过。从真实 Session 入口验证 Catalog 交付和
+Base 回滚、Resume 首输入只调用原生传输一次、Hosted Goal 并发准入及清理重试。
+[同一生产树的 Linux 定向 6](https://github.com/zhnt/loushang/actions/runs/49128577066)
+实跑受管子进程启动、连接发布、重连和停止，用时 2.800 秒。
+独立前台服务的命名 Mux 重启缺项仍单列。
+
 
 | 波次 | 已取得的证据 | 尚待验收 |
 | --- | --- | --- |
