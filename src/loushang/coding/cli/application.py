@@ -147,7 +147,10 @@ from loushang.harnesswork.cli import (
 )
 from loushang.harnesswork.integrations.session import SessionWorkPromptCommands
 from loushang.method import MethodDomainRuntime
-from loushang.plugin._coding_data_wheel_validation import validate_coding_data_wheel
+from loushang.plugin._coding_data_wheel_validation import (
+    CODING_VALIDATED_DATA_WHEEL_KINDS,
+    validate_coding_data_wheel,
+)
 
 _METHOD_DOMAIN = MethodDomainRuntime(profile=CODING_METHOD_DOMAIN_PROFILE)
 _run_prompt_steps_workflow = partial(
@@ -345,7 +348,7 @@ async def run_cli(
             client_error=CodingPluginManagementReadSdkError, product_id=CODING_PRODUCT_ID,
             discover=partial(
                 discover_local_plugins, product_id=CODING_PRODUCT_ID,
-                artifact_kinds=frozenset({"skill", "prompt"}),
+                artifact_kinds=CODING_VALIDATED_DATA_WHEEL_KINDS,
                 validate_artifact=validate_coding_data_wheel,
                 create_catalog_loader=CodingResourceLoader,
                 native_catalog_source_policy=CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY,
