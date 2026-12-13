@@ -7,9 +7,9 @@ from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import cast
 
-from loushang.foundation.reasoning import ThinkingLevel
 from loushang.harness.config.agent._settings_patch import UNSET, Unset
 from loushang.harness.session.model_preferences import (
+    ThinkingLevel,
     apply_session_model_preference,
     persistence_warning_message,
     select_reasoning_preference,
