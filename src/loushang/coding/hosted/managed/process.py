@@ -6,11 +6,10 @@ import sys
 from pathlib import Path
 
 from loushang.apphost.managed.bootstrap import (
-    ManagedChildApplicationPreparation,
-    bind_managed_child_process,
+    ManagedChildBootstrapV1 as ManagedChildBootstrapV1,
 )
 from loushang.apphost.managed.bootstrap import (
-    ManagedChildBootstrapV1 as ManagedChildBootstrapV1,
+    bind_coding_managed_child_process,
 )
 from loushang.apphost.managed.invocation import (
     InstalledManagedLaunchProfile,
@@ -39,18 +38,11 @@ _MANAGED_LAUNCH = InstalledManagedLaunchProfile(
 )
 
 
-def _load_application() -> ManagedChildApplicationPreparation:
-    from loushang.apphost.integrations._coding_launch import (
-        create_coding_managed_local_launch,
-    )
-    from loushang.apphost.local_application import _prepare_managed_local_child
+def _load_command():
     from loushang.coding.hosted.managed.local import CodingManagedLocalCommandV1
 
-    return _prepare_managed_local_child(
-        profile=_MANAGED_LAUNCH, make_launch=create_coding_managed_local_launch,
-        make_command=CodingManagedLocalCommandV1,
-        load_legacy_root=lambda: _load_legacy_cutover().legacy_application_root,
-    )
+    return CodingManagedLocalCommandV1
+
 
 def _load_legacy_cutover():
     from loushang.coding.hosted import macos_service
@@ -58,7 +50,10 @@ def _load_legacy_cutover():
     return macos_service
 
 
-main = bind_managed_child_process(product_id=_MANAGED_LAUNCH.product_id, load_application=_load_application)
+main = bind_coding_managed_child_process(
+    profile=_MANAGED_LAUNCH, load_command=_load_command,
+    load_legacy_root=lambda: _load_legacy_cutover().legacy_application_root,
+)
 
 
 if __name__ == "__main__":
