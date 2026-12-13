@@ -64,7 +64,7 @@ def build_coding_ui_controller(
     bind_plugins = partial(
         bind_workspace_plugin_terminal_dispatch,
         fallback_workspace=plugin_workspace,
-        open_read_client=lambda workspace: open_coding_plugin_management_read_client(workspace),
+        open_read_client=open_coding_plugin_management_read_client,
         correlation_prefix="coding:tui:plugins",
         preview=plugin_preview,
         inventory=plugin_management_snapshot,
@@ -73,7 +73,7 @@ def build_coding_ui_controller(
         explain=plugin_operation_explanation,
         command=plugin_command,
         repair_package=plugin_package_repair_command,
-        execute_command=lambda workspace, text: execute_coding_plugin_management_ui_command(workspace, text),
+        execute_command=execute_coding_plugin_management_ui_command,
         open_package_repair_client=open_coding_package_repair_client,
         package_repair_result=CodingPackageRepairResultV1,
     )
