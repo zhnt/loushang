@@ -54,6 +54,8 @@ Windows 原生 Worker 与真实重启路线。随后 Quality 总检查通过，5
 为 `test_foreground_workspace_and_named_mux_survive_restart`，对应整批首个失败标记。
 最终堆栈仍待该次运行结束。当前源码的[远端 Coding 分片 1](https://github.com/zhnt/loushang/actions/runs/49133293595/artifacts/16684367876)
 实际执行同节点，用时 5.394 秒通过。此前本地候选和主线的原时限对照仍见下文。
+当前候选使用原选择器单独重跑该节点通过，整轮耗时 32.55 秒。两次独立进程
+启动和停止仍各使用原 20 秒预算，并验证命名 Mux 在重启后沿用原身份。
 
 Package 修复的正式 CLI 中断恢复对照在同一生产源码上通过，用时 107.07 秒。
 `loushang-package-repair` 先由 Harness CLI 解析动作，再加载安装的 Package 绑定。
