@@ -181,9 +181,10 @@ P3 的 Hosted Repository Goal 用例发现私有 `_view` 转口删除后仍有�
 单次耗时受并行负载影响。证据证明候选能完成该路径，以及失败时主要时间花在
 激活阶段；稳定性和完整 P3 验收仍待复核。五个改动模块的定向 mypy 通过。
 
-`d69b338d2` 的正式本地 Coding 回归在同一个重绑定用例出现失败标记。按本次
-原选择器和 `--collect-only` 核对顺序，失败标记对应第 2,175 个用例，最终堆栈
-以整批汇总为准。候选 `cb2198220` 的[远端 Coding 分片 2/4](https://github.com/zhnt/loushang/actions/runs/49095849915/job/151022683368)
+`d69b338d2` 的正式本地 Coding 回归为 4,406 项通过、24 项跳过、82 项未选，
+唯一失败为同一个重绑定用例。正式堆栈确认在恢复后等待 `default-after` 执行结清
+时达到原 15 秒上限。`check_changed.py` 已结束，后续本地范围未由该次运行触达。
+候选 `cb2198220` 的[远端 Coding 分片 2/4](https://github.com/zhnt/loushang/actions/runs/49095849915/job/151022683368)
 在同一生产与测试源码上执行该用例，JUnit 记录 8.242 秒通过。
 
 较早交付快照 `1887d9e7a` 的 Harness pytest 通过 6,395 项、跳过 113 项。
