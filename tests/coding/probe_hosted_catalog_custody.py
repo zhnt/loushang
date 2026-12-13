@@ -35,6 +35,7 @@ from loushang.apphost.integrations._canonical_transcript_catalog import (
     _CanonicalOpenedCandidate,
     _CanonicalTranscriptCandidate,
 )
+from loushang.coding.composition.plan import CODING_TRANSCRIPT_RUNTIME
 from tests.coding import (
     test_hosted_catalog,
     test_hosted_discovery,
@@ -649,7 +650,7 @@ def own_scenario(case, root, monkeypatch, tests, recorder):
         def broken_wrapper(*args, **kwargs):
             raise ValueError("observer wrapper failed")
 
-        binder = hosted.CODING_TRANSCRIPT_RUNTIME._binder
+        binder = CODING_TRANSCRIPT_RUNTIME._binder
 
         async def bad_dispose(binding):
             raise OSError("observer inner close failed")

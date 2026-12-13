@@ -13,12 +13,14 @@ from loushang.apphost.integrations._canonical_transcript_catalog import (
     _CanonicalTranscriptCandidate,
     _ManagedCanonicalTranscriptCatalogMethods,
 )
-from loushang.coding.hosted.catalog import (
+from loushang.apphost.integrations._coding_hosted_identity import (
     CodingHostedScopeV1,
-    CodingHostedSessionCatalogV1,
-    _CodingHostedCandidateBinding,
     _Record,
     _scope_fingerprint,
+)
+from loushang.coding.hosted.catalog import (
+    CodingHostedSessionCatalogV1,
+    _CodingHostedCandidateBinding,
 )
 from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
 

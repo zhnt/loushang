@@ -20,13 +20,24 @@ from unittest.mock import patch
 
 import pytest
 
-from loushang.apphost import SessionCreateIntentV1, SessionCreateRequestV1
+from loushang.apphost import (
+    SessionCandidateMode,
+    SessionCandidateRefV1,
+    SessionCreateIntentV1,
+    SessionCreateRequestV1,
+    SessionIdentityEnvelopeV1,
+    SessionIdentityProjectionV1,
+)
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     _CanonicalClaimedCandidate,
     _CanonicalOpenedCandidate,
     _CanonicalTranscriptCandidate,
 )
-from loushang.apphost.integrations._coding_hosted_identity import _HOSTED_IDENTITY
+from loushang.apphost.integrations._coding_hosted_history import _HOSTED_HISTORY
+from loushang.apphost.integrations._coding_hosted_identity import (
+    _HOSTED_IDENTITY,
+    _Record,
+)
 from loushang.appserver.protocol import SessionScopeV1
 from loushang.coding.hosted import catalog as hosted
 from loushang.coding.hosted.managed import catalog as managed
@@ -293,7 +304,7 @@ def record_for(scope, *, compatibility="coding-hosted-v1"):
         header, scope=scope.scope, fingerprint=scope.fingerprint,
         error=hosted.CodingHostedCatalogError,
     )
-    envelope = hosted.SessionIdentityEnvelopeV1(
+    envelope = SessionIdentityEnvelopeV1(
         "coding",
         compat,
         identity.continuity_id,
@@ -301,13 +312,13 @@ def record_for(scope, *, compatibility="coding-hosted-v1"):
         "coding.jsonl",
         sid,
     )
-    projection = hosted.SessionIdentityProjectionV1(
-        hosted.SessionCandidateRefV1(scope.source_id, sid, "a" * 64),
+    projection = SessionIdentityProjectionV1(
+        SessionCandidateRefV1(scope.source_id, sid, "a" * 64),
         scope.discovery_scope,
-        hosted.SessionCandidateMode.CANONICAL,
+        SessionCandidateMode.CANONICAL,
         envelope,
     )
-    return hosted._Record(
+    return _Record(
         projection,
         identity,
         scope,
@@ -398,7 +409,7 @@ async def binding_case(case, record):
             "after_close": caught(binding.manager_for_construction),
         }
     candidate = _CanonicalTranscriptCandidate(
-        record, binding, hosted.CodingHostedCatalogError, hosted._MAX_TRANSCRIPT_BYTES,
+        record, binding, hosted.CodingHostedCatalogError, _HOSTED_HISTORY.max_bytes,
     )
     with patch.object(
         _canonical_header, "canonical_transcript_revision", return_value="a" * 64

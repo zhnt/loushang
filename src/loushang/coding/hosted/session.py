@@ -14,6 +14,11 @@ from loushang.apphost.integrations._coding_hosted_history import (
     CodingHostedHistoryCandidateBindingV1,
     CodingHostedResumeSourceV1,
 )
+from loushang.apphost.integrations._coding_hosted_identity import (
+    CodingHostedCatalogError,
+    CodingHostedScopeV1,
+    _Record,
+)
 from loushang.apphost.integrations._goal_commands import _HostedGoalAttachment
 from loushang.apphost.integrations._session_projection import (
     CodingHostedEventProjectionV1,
@@ -27,11 +32,6 @@ from loushang.apphost.integrations.session_control import CodingExecutionWorkV1
 from loushang.apphost.integrations.user_choice import ASK_USER, HostedUserChoice
 from loushang.coding.composition.bootstrap import (
     construct_coding_agent_session as create_agent_session,
-)
-from loushang.coding.hosted.catalog import (
-    CodingHostedCatalogError,
-    CodingHostedScopeV1,
-    _Record,
 )
 from loushang.coding.hosted_workspace import CodingHostedWorkspace
 from loushang.coding.package.product_runtime import (
