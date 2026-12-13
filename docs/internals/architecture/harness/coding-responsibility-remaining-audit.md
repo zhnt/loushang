@@ -9,6 +9,33 @@ Session Runtime 共享交接净额、13 行 AppHost 启动结构、17 行 Worker
 12,213 行，距 10,000 行还差 2,213 行。
 固定基线 `5d88cb405` 的对应计量为目录内 58,232 行、归属 59,467 行。
 
+### 目录外归属按生产路径对账
+
+以 `8aafc0576` 为源码切点。目录内 11,398 行，目录外保守计量 653 行，
+合计 12,051 行，距 10,000 行差 2,051 行。较基线少 47,416 行。
+下表将历史接收净额和已核销项按职责汇总，便于按生产链路复核。
+其中带混合职责的项目仍按保守净额计，实际系统源码减量按 Git 差异计算。
+
+| 生产路径 | 目录外归属 | 剩余 Coding 职责 |
+| --- | ---: | --- |
+| Plugin 作者 CLI 与 SDK | 453 | 四个产品配方 354 行。命令注册、产品帮助及 SDK 导出 99 行。 |
+| Plugin 命令 SDK | 65 | SDK/TUI actor、名义类型和工作区错误。 |
+| Package 围栏 CLI、旧工作区接纳与重放 | 24 | 操作命名空间、预算、命令名称及具体布局。 |
+| Package 修复与 Arch 私有数据 | 50 | Arch 策略、备份记录、产品错误及修复结果身份。 |
+| Worker 候选、收据与查询 | 45 | 明确选用、Coding Base 准入、符号查询产品约束。 |
+| Hosted 入口 | 2 | Linux 原生 Writer 条件及其导入。 |
+| Resume 首输入 | 14 | Coding Attempt、Admission 和输入记录的接收端类型。 |
+| 合计 | **653** | |
+
+`8aafc0576` 的普通终端仍经
+[工作区分派](../../../../src/loushang/harness/cli/plugin_management.py)
+选择当前 Session。对应
+[产品绑定](../../../../src/loushang/coding/ui/product_binding.py)
+仅为现有执行器提供 Client 和产品 ID。
+退出的命令转发由 `1d0ce58d3` 引入，位于 `868f05cf3` 的
+65 行原借记之外。按此计量不重复扣减 653 行。实际 Python 变化为
+Coding 增 8 行、Harness 减 22 行、全系统减 14 行。
+
 ### 10,000 行目标的剩余差额
 
 以候选 `7749943aa` 为快照。Git 中 Coding 的 174 个生产 Python 文件共
@@ -153,7 +180,7 @@ composition 决定，避免为装配声明再加一层通用接口。
 
 ### Plugin 作者入口的期初余额
 
-[所有者图](current-owner-map.md#public-plugin-wheel-author-commands)在
+[所有者图](current-owner-map.md#author-wheel-publication-and-coding-attribution-inside-the-public-plugin-sdk)在
 `36045e3f4` 记入已定位的四个作者配方 487 行、混合 CLI 78 行和 SDK
 26 行。到 `f319a875a`，配方从 487 行减到 352 行，混合 CLI 的八行
 替换和 SDK 的共同导出没有净变化。`08ddd4d90` 的交付实现
