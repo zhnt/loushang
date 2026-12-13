@@ -95,6 +95,8 @@ Coding 与兼容适配净变化为零，Harness 和系统生产 Python 各增 3 
 [修复后 Quality](https://github.com/zhnt/loushang/actions/runs/49137876890) 总检查通过，
 55 个作业通过，6 个跳过。后续记录提交与该检查的 `src`、`tests`、`scripts` 和
 `.github` 树一致。原本地整批仍在运行。
+当前交付树的 Coding SDK 固定公开签名通过原测试（12.10 秒），
+`pyproject.toml` 的已安装命令入口与主线一致。
 本地两份私有数据 CLI 套件合计 17 项通过。POSIX 真实围栏覆盖预览、确认、删除、
 重放和只读拒绝，另有 Windows 路由对照覆盖只读 Product、恢复计划与确认。
 Windows 的本地对照通过路由注入执行，原生备份到期另由远端作业验证。
