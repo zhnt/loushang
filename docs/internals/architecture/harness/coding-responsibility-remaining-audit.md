@@ -132,10 +132,12 @@ Harness 本地整批在第 6,397 个节点遇到 PLC9B effect 清单断言失败
 已随迁移退出，清单仍记录了一次模块级出现。修复提交 `a5c2806f8` 删除该项，
 保留源代码扫描和剩余 139 项、158 次出现的全量等值检查。修复后完整 PLC9B
 架构文件 49 项通过，Ruff 和文档检查也通过。生产、脚本和工作流源码无变化。
-[修复候选 Quality](https://github.com/zhnt/loushang/actions/runs/49146951320)
-已启动。原整批 pytest 正式汇总为 6,394 项通过、113 项跳过、1 项失败，
+[修复候选 Quality](https://github.com/zhnt/loushang/actions/runs/49146951320/attempts/2)
+在第二次尝试通过。首轮三个 macOS 作业被取消，第二轮补跑后通过。
+原整批 pytest 正式汇总为 6,394 项通过、113 项跳过、1 项失败，
 用时 51 分 16 秒。唯一失败是上述已修正的 PLC9B 断言。Hosting、AppHost、
-AppService 的原 Make lint 和 mypy 入口也均通过，运行时验收另行核对。
+AppService 的原 Make lint 和 mypy 入口也均通过。Hosting 原 Make 回归
+通过 525 项，按原条件跳过 58 项。AppHost 和 AppService 运行时仍在验收。
 
 复核最大的三组绑定时，从生产消费方追到实际所有者：
 
