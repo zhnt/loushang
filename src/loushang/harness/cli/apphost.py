@@ -37,8 +37,8 @@ async def run_apphost_canary_command(
     *,
     stdout: TextIO,
     stderr: TextIO,
-    cwd: str | Path | None,
-    runner: AppHostCanaryCliRunner | None,
+    cwd: str | Path | None = None,
+    canary_runner: AppHostCanaryCliRunner | None = None,
     load_installed_runner: Callable[[], AppHostCanaryCliRunner],
     usage_error: type[CliCommandUsageError],
     program: str,
@@ -63,7 +63,7 @@ async def run_apphost_canary_command(
         return 2
     operation = cast(AppHostCanaryCliOperation, namespace.operation)
     try:
-        selected_runner = runner or load_installed_runner()
+        selected_runner = canary_runner or load_installed_runner()
         report = await selected_runner(operation=operation, cwd=project_root)
         value = report.to_dict()
     except asyncio.CancelledError:
