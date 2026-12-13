@@ -254,7 +254,7 @@ PLUGIN_MANAGEMENT_ROOT_OPTIONS = (
 
 def plugin_management_arguments(argument_namespace: str) -> tuple[CliArgumentSpec, ...]:
     """Declare the explicit installed Plugin preview, inventory and repair options."""
-    from loushang.harness.plugin_management.current_preview import (
+    from loushang.harness.plugin_management.discovery_options import (
         DEFAULT_LOCAL_DISCOVERY_LIMIT,
         LOCAL_DISCOVERY_KINDS,
         LOCAL_DISCOVERY_SOURCES,

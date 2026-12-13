@@ -21,9 +21,17 @@ from typing import (
     Literal,
     Protocol,
     TypeVar,
-    get_args,
 )
 
+from loushang.harness.plugin_management.discovery_options import (
+    DEFAULT_LOCAL_DISCOVERY_LIMIT as DEFAULT_LOCAL_DISCOVERY_LIMIT,
+)
+from loushang.harness.plugin_management.discovery_options import (
+    LOCAL_DISCOVERY_KINDS,
+    LOCAL_DISCOVERY_SOURCES,
+    LocalKind,
+    LocalSource,
+)
 from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
 from loushang.harness.plugin_management.records import (
     PluginInstallationKeyV1,
@@ -619,12 +627,6 @@ __all__ = [
 ]
 
 
-LocalKind = Literal["all", "plugin", "skill", "prompt", "theme"]
-LocalSource = Literal["all", "project_local", "user_global", "local", "builtin"]
-
-LOCAL_DISCOVERY_KINDS = get_args(LocalKind)
-LOCAL_DISCOVERY_SOURCES = get_args(LocalSource)
-DEFAULT_LOCAL_DISCOVERY_LIMIT = 200
 MAX_LOCAL_DISCOVERY_ROWS = 500
 
 
