@@ -21,7 +21,18 @@
 | 主线 `db475e23f` | 11,510 | 673 | 12,183 | 47,284 | 2,183 |
 | 同步 #1013 的候选 `4e855e416` | 11,329 | 640 | 11,969 | 47,498 | 1,969 |
 | 前台终端候选 `ed839815a` | 11,319 | 640 | 11,959 | 47,508 | 1,959 |
-| Package 准入候选 `049a7ece7` | 11,322 | 640 | 11,962 | 47,505 | 1,962 |
+| 原生 Worker 准入候选 `55a0ce0c2` | 11,322 | 640 | 11,962 | 47,505 | 1,962 |
+
+`55a0ce0c2` 将 Linux 和 Windows Worker 操作依赖的装配纳入现有
+Harness CLI `NativeWorkerCandidateOperator`。两个已安装命令继续使用各自原入口，
+由 Harness 先解析参数并准入平台及工作区，再装配查询、恢复和发布所需的原所有者。
+`candidate-capture` 仍只走已有的来源目录，Linux `candidate-status` 仍使用只读租约。
+Coding 退出两条入口中预先装配的动作表，保留 Product bootstrap、查询和错误类型的绑定。
+本次 Coding 净变化为 0，Harness 及全系统生产 Python 净增 14 行，兼容适配净增 0 行。
+本地两条入口的帮助及拒绝路径已验证三个 Product 和恢复模块保持未加载。
+Windows CLI 在 Linux 可执行的 7 项回归通过，1 项原生用例跳过。
+独立远端 [Quality 49119651951](https://github.com/zhnt/loushang/actions/runs/49119651951)
+和本地跨进程对照尚待结果，P1 继续按整条闭环验收。
 
 `ed839815a` 将公开 `loushang-hosted-tui` 入口的命令构造交给现有
 AppHost `run_foreground_terminal_entry`。AppHost 从参数准入、工作区解析和
