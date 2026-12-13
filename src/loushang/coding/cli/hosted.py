@@ -7,10 +7,6 @@ from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from loushang.apphost.integrations._foreground_launch import run_foreground_stdio_entry
-from loushang.apphost.integrations._foreground_stdio import (
-    _InheritedStdioForeground,
-    execute_foreground_stdio_command,
-)
 
 if TYPE_CHECKING:
     from loushang.apphost.integrations._coding_stdio_launch import (
@@ -42,9 +38,6 @@ def _load_startup() -> tuple[
     return create_coding_hosted_attempt, prepare_coding_hosted_session_roots
 
 
-_build_stdio_command = partial(_InheritedStdioForeground, _load_startup)
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     from loushang.apphost.integrations._coding_stdio_launch import (
         parse_coding_stdio_options,
@@ -52,8 +45,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     return run_foreground_stdio_entry(
         argv, parse=partial(parse_coding_stdio_options, allow_discovery=True),
-        build_command=_build_stdio_command,
-        run_command=execute_foreground_stdio_command,
+        load_startup=_load_startup,
     )
 
 
