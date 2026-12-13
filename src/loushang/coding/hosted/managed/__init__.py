@@ -2,6 +2,6 @@
 
 
 def _load_command():
-    from .local import CodingManagedLocalCommandV1
+    from loushang.coding.hosted.managed.local import CodingManagedLocalCommandV1
 
     return CodingManagedLocalCommandV1
