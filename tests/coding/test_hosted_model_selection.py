@@ -42,6 +42,7 @@ from loushang.coding.hosted.bootstrap import (
 )
 from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.session import bootstrap_services
 from loushang.harness.session._coding_resume_history import read_coding_resume_snapshot
 from loushang.harness.transcript.kinds import (
     MODEL_SELECTION_KIND,
@@ -179,9 +180,15 @@ def test_apphost_models_restore_before_input_and_reject_without_consuming_submis
             if managed:
                 settings().update_settings(scope="project", default_model=selection_b, thinking_level="low")
                 before = await client.workspace(WorkspaceRequestV1("list"))
-                project_models = await client.workspace_models(
-                    WorkspaceModelsRequestV1(str(tmp_path))
-                )
+                def unexpected_session_service():
+                    pytest.fail("workspace model preview constructed a Session service")
+
+                with monkeypatch.context() as patch:
+                    patch.setattr(bootstrap_services, "DiagnosticsService", unexpected_session_service)
+                    patch.setattr(bootstrap_services, "ExecService", unexpected_session_service)
+                    project_models = await client.workspace_models(
+                        WorkspaceModelsRequestV1(str(tmp_path))
+                    )
                 assert project_models.current_id == second_id
                 assert project_models.thinking is None
                 reasoning_preview = await client.workspace_models(
