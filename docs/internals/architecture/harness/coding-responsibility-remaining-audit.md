@@ -105,6 +105,20 @@ Hosted 工作区目录直接读取 Coding 的设置和资源构造，退出间�
 的版本绑定。两条终端分支共用同一屏幕工作区选择器和屏幕运行器，分别把冷启动
 和已装配状态交给同一 HarnessTUI 执行体。该段剩余为入口和产品配置。
 
+### 兼容导入与摘要的剩余产品职责
+
+在 `90891bc6c` 的隔离进程里逐一先导入旧路径，再导入当前实现，22 条根模块身份
+路由和 69 条历史来源路由均返回同一个模块对象。现行对象未使用旧 `__module__`
+的两个历史路由也有存量消费者。分段历史探针直接用默认 `pickle.loads` 打开四个
+原对象，opt-in 路径曾在真实旧样本里因删除路由而失败，`f29701242` 恢复后通过。
+因此这两个路由的退役需要变更明确的存量契约。模块发现和身份恢复由现有
+Harness `SdkModuleImports` 执行，Coding 只声明原名称表。
+
+`coding.compaction` 共 47 物理行。普通 Session 为原 `TranscriptSummaryRuntime`
+提供三个 Coding 摘要 Profile。标准模板和 schema 由 Harness Context 构造，摘要执行
+由 Harness Transcript 持有。Coding 的剩余源码为产品提示词、Profile ID、装配及
+已有导出。两处职责复核都计零生产减量。
+
 ### Fenced Catalog 选用与资源读取的职责
 
 候选 `3087e8274` 上，普通及 Hosted Session 的实时装配由 Harness Session
