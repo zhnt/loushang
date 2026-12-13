@@ -377,6 +377,8 @@ def test_default_application_import_keeps_worker_session_composition_dormant(
 import loushang.coding.cli.application
 assert 'loushang.coding.package_product_worker_session_composition' not in sys.modules
 assert 'loushang.coding.package_product_worker_provider' not in sys.modules
+assert 'loushang.coding.package.product_worker_session_composition' not in sys.modules
+assert 'loushang.harness.session._worker_provider' not in sys.modules
 """,
     )
 

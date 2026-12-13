@@ -47,9 +47,6 @@ from loushang.harness.multiagent import DelegatedExecutionProfile
 from loushang.harness.session._resume_continuation import (
     _ResumeContinuationSession,
 )
-from loushang.harness.session._worker_provider import (
-    _require_coding_worker_resume_settlement,
-)
 from loushang.harness.session.bootstrap_construction import (
     CatalogPreparedSessionPlugins,
     PreparedAgentSessionOptions,
@@ -111,7 +108,6 @@ class AgentSession(
     _worker_query_peer_denied = "Coding Worker query Tool is reserved for the Product owner"
 
     _session_plugin_restart = _PLUGIN_RESTART
-    _resume_worker_settlement = staticmethod(_require_coding_worker_resume_settlement)
     _runtime_claim_prefix = "coding-session-runtime:"
     session_manager: SessionManager
     _coding_lsp_plugin_assembly: CodingCapabilityPluginCompositionAssembly | None
