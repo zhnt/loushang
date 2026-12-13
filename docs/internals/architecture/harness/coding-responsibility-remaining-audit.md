@@ -452,6 +452,20 @@ Coding 增 8 行、Harness 减 22 行、全系统减 14 行。
 未设围栏的 macOS 启动和存量会话恢复仍需保持同一正式入口。Package 与
 Plugin Manager 的整个组件规模不作为这一批减量估计。
 
+当前 SDK 直接创建、Hosted 可写创建和 Resume 候选已汇入同一个
+`PackageStartupProfile.construct_session`，然后由 `SessionStartupCustody`
+接管 Catalog、Plugin 及失败释放。SDK 在调用前通过 `construct_direct`
+取得 Package 工厂，Hosted 通过 AppHost 的候选构造取得工厂，Resume 先核对
+规划、原 Writer 和效果所有者。三处调用前步骤的准入条件各有生产用途。
+这一轮复核未发现第三个公共 Session 构造实现。继续核对的范围是共享启动
+Profile 里可退出的重复字段和回调。
+
+早期组合 `1cae292b8` 的 285 项本地模型、Hosted、协议和终端组合回归已结束，
+281 项通过、1 项跳过、3 项超时。两项 Hosted 模型超时已在当前主线复现。
+另一项是在等待后台标题启动的原 5 秒限时触发，主线单独执行两个参数均通过。
+当前组合的远端 Coding 分片 3 逐项执行两个标题参数，分别用时 1.399 和
+1.391 秒通过。当前组合的本地单独对照正在执行。
+
 后续候选 `cfae82ca0` 的 174 个生产 Python 文件有 11,330 行。其中去除导入、
 函数签名和纯字符串后的函数体语句仍为 1,224 行，导入 3,131 行，函数签名 754 行。
 即使把全部函数体语句从现行归属账扣除，仍有 10,746 行。这个算式说明剩余差额
