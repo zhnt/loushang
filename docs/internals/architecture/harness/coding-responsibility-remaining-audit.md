@@ -510,7 +510,7 @@ Composition、Hosted、Adapters、CLI 四组共 5,933 行，其中函数体语�
 Base 回滚、Resume 首输入只调用原生传输一次、Hosted Goal 并发准入及清理重试。
 [同一生产树的 Linux 定向 6](https://github.com/zhnt/loushang/actions/runs/49128577066)
 实跑受管子进程启动、连接发布、重连和停止，用时 2.800 秒。
-独立前台服务的命名 Mux 重启缺项仍单列。
+同一候选的 Coding 分片 1 实跑独立前台服务两次启动，验证工作区注册、同一命名 Mux 跨重启复用和关闭，用时 5.294 秒通过。保留本地两版的连接发布超时对照。
 
 
 | 波次 | 已取得的证据 | 尚待验收 |
