@@ -696,7 +696,7 @@ def test_shared_transcript_style_does_not_own_screen_product_policy() -> None:
     assert "TranscriptDisplayProjectionProfile" in shared
     assert "TranscriptDisplayProjectionProfile" in screen
     assert "compact_absolute_display_paths" in shared
-    assert "compact_absolute_display_paths" in screen
+    assert "compact_absolute_display_paths" not in screen
     assert "_compact_display_paths" not in screen
     assert "_TOOL_PREVIEW = WrappedToolPreview(" in screen
     assert "_collapse_coding_tool_preview" not in screen
@@ -1372,9 +1372,9 @@ def test_tui_owns_transcript_region_while_coding_owns_presentation_policy() -> N
 
     assert "class _ScreenTranscriptRegion" not in coding
     for token in (
-        "_project_coding_tool_name",
-        "_project_coding_tool_command",
-        "_project_coding_tool_output",
+        "_TOOL_PREVIEW.project_name",
+        "_TOOL_PREVIEW.project_command",
+        "_TOOL_PREVIEW.project_output",
         "_TOOL_PREVIEW = WrappedToolPreview(",
         "DEFAULT_TOOL_PREVIEW_SCREEN_ROWS",
     ):
