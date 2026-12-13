@@ -16,6 +16,7 @@ from loushang.harness.session.inspection_projection import (
     read_session_context_usage,
     read_session_usage_snapshot,
 )
+from loushang.harness.session.model_selection import split_session_model_reasoning_query
 from loushang.harnesstui.continuity import build_continuity_surface_view
 from loushang.harnesstui.conversation.agent_application import (
     AgentScreenApprovalHandler,
@@ -288,6 +289,29 @@ class AgentScreenSurfaceWorkflow(ScreenSurfaceWorkflow):
         self.runtime = runtime
         self._usage_snapshot = bind_agent_screen_session_usage(app, self._current_session)
         build_reasoning, select_reasoning = bind_reasoning_selection(app, self._current_session)
+        pending_reasoning_session: object | None = None
+
+        async def select_model(value: str) -> str:
+            nonlocal pending_reasoning_session
+            pending_reasoning_session = None
+            current = self._current_session()
+            _, requested_level = split_session_model_reasoning_query(value)
+
+            def model_applied() -> None:
+                nonlocal pending_reasoning_session
+                if requested_level is None:
+                    pending_reasoning_session = current
+                if on_model_changed is not None:
+                    on_model_changed()
+
+            return await select_session_model_preference(
+                current, query=value, on_model_changed=model_applied,
+            )
+
+        def build_model_reasoning() -> ScreenSurfaceView | None:
+            nonlocal pending_reasoning_session
+            pending, pending_reasoning_session = pending_reasoning_session, None
+            return build_reasoning() if pending is self._current_session() else None
 
         async def build_settings_content() -> SettingsPageView:
             current = self._current_session()
@@ -305,9 +329,7 @@ class AgentScreenSurfaceWorkflow(ScreenSurfaceWorkflow):
             continuity_reference=continuity_reference,
             session_provider=self._current_session,
             approval_interaction_provider=approval_interaction_provider,
-            select_model=lambda value: select_session_model_preference(
-                self._current_session(), query=value, on_model_changed=on_model_changed,
-            ),
+            select_model=select_model,
             set_model_label=lambda label: setattr(app.state, "model_label", label),
             set_session_label=lambda label: setattr(app.state, "session_label", label),
             set_permission_profile_label=lambda label: setattr(app.state, "permission_profile", label),
@@ -322,7 +344,7 @@ class AgentScreenSurfaceWorkflow(ScreenSurfaceWorkflow):
             on_approval=on_approval,
             command_catalog=command_catalog,
             model_selector_profile=model_selector_profile,
-            build_reasoning_selector=build_reasoning,
+            build_reasoning_selector=build_model_reasoning,
             select_reasoning_level=select_reasoning,
             is_running=lambda: app.state.running,
         )

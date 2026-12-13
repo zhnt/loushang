@@ -14,7 +14,10 @@ from loushang.ai.model import (
     model_selection_ref,
     normalize_model_selection,
 )
-from loushang.ai.model.reasoning import native_reasoning_effort
+from loushang.ai.model.reasoning import (
+    native_reasoning_effort,
+    preferred_thinking_level,
+)
 from loushang.ai.sdk_import import builtin_sdk_for_model
 from loushang.ai.sdk_import import is_sdk_loaded as is_sdk_loaded
 from loushang.ai.sdk_import import load_sdk_symbols as load_sdk_symbols
@@ -88,6 +91,9 @@ def reasoning_description(session: object, level: str) -> str:
         details.append("current")
     model = getattr(session, "model", None)
     if isinstance(model, Model):
+        if level == "default":
+            preferred = preferred_thinking_level(model)
+            return f"Model default ({preferred})" if preferred is not None else "Model default"
         native = native_reasoning_effort(model, level)
         if native is not None and native != level:
             details.append(f"API: {native}")
@@ -101,7 +107,10 @@ def effective_reasoning_label(session: object) -> str | None:
     level = getattr(session, "thinking_level", None)
     model = getattr(session, "model", None)
     if isinstance(model, Model) and model.capabilities.reasoning:
-        return level if isinstance(level, str) else "default"
+        if isinstance(level, str):
+            return level
+        preferred = preferred_thinking_level(model)
+        return f"default ({preferred})" if preferred is not None else "default"
     return None
 
 
@@ -110,7 +119,7 @@ async def select_reasoning_level(session: object, level: str | None) -> str:
     if not callable(setter):
         raise RuntimeError("Reasoning selection is not available for this session")
     await setter(level)
-    return f"Reasoning: {effective_reasoning_label(session) or level}"
+    return f"Reasoning: {effective_reasoning_label(session) or level or 'default'}"
 
 
 def model_identity_data(selection: object | None) -> ModelIdentityData:

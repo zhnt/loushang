@@ -299,7 +299,7 @@ async def read_history_after_writer_update(
 
 
 async def update_detached_resume_selection(
-    value: ModelSelection | str,
+    value: ModelSelection | str | None,
     *,
     context: AgentTranscriptContext,
     current_model: Callable[[], Model | None],
@@ -309,9 +309,9 @@ async def update_detached_resume_selection(
     refresh_history: Callable[[_SelectionWriterT], Awaitable[None]],
 ) -> None:
     """Validate saved history, append one selection and refresh under its Writer."""
-    if isinstance(value, str):
+    if not isinstance(value, ModelSelection):
         model = current_model()
-        if model is None or value not in available_thinking_levels(model):
+        if model is None or (value is not None and value not in available_thinking_levels(model)):
             raise ValueError("Thinking level is unavailable for the saved session model")
         if value == context.thinking_level:
             return
@@ -325,7 +325,7 @@ async def update_detached_resume_selection(
     writer = await open_writer()
     try:
         require_current()
-        if isinstance(value, str):
+        if not isinstance(value, ModelSelection):
             await writer.append_thinking_level_change(value)
         else:
             await writer.append_model_change(

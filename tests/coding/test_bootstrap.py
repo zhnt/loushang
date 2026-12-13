@@ -2462,6 +2462,66 @@ def adaptive_reasoning_model() -> Model:
     )
 
 
+def test_model_reasoning_preference_loads_on_fresh_startup(
+    standalone_workspace: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from loushang.ai.model import ModelSelection
+    from loushang.ai.provider.resolution import resolve_request_for_model
+    from loushang.coding.composition.bootstrap import (
+        create_agent_session_runtime,
+        create_coding_workspace_services,
+    )
+    from loushang.harness.session.model_selection import (
+        effective_reasoning_label,
+        select_reasoning_level,
+    )
+    from loushang.harnesstui.selection.binding import select_session_model_preference
+
+    monkeypatch.setenv("LOUSHANG_HOME", str(standalone_workspace / "home"))
+    workspace = standalone_workspace / "workspace"
+    workspace.mkdir(mode=0o700)
+    selection = ModelSelection("kimi-code", "kimi-code-anthropic", "kimi-for-coding")
+    query = f"{selection.provider}:{selection.endpoint_id}:{selection.model_id}"
+
+    def services_factory(cwd: str):
+        return create_coding_workspace_services(Path(cwd))
+
+    async def scenario() -> None:
+        for selected, next_label, next_effort in (
+            ("high", "high", "high"),
+            ("default", "default (max)", "max"),
+        ):
+            runtime = create_agent_session_runtime(
+                session_dir=workspace / "sessions", model=selection, persist=False,
+                services_factory=services_factory,
+            )
+            try:
+                session = await runtime.create_session(cwd=workspace)
+                outcome = await select_session_model_preference(session, query=f"{query} {selected}")
+                assert outcome.startswith("Model set:") and "failed" not in outcome
+                await select_reasoning_level(session, "low")
+            finally:
+                await runtime.dispose()
+
+            restarted = create_agent_session_runtime(
+                session_dir=workspace / "sessions", persist=False,
+                services_factory=services_factory,
+            )
+            try:
+                fresh = await restarted.create_session(cwd=workspace)
+                assert fresh.get_model_selection() == selection
+                assert effective_reasoning_label(fresh) == next_label
+                request = resolve_request_for_model(
+                    fresh.model, options=fresh.agent.get_effective_call_options(),
+                    env={"KIMI_CODE_API_KEY": "offline-test-key"},
+                )
+                assert request.reasoning_effort == next_effort
+            finally:
+                await restarted.dispose()
+
+    asyncio.run(scenario())
+
+
 def test_new_session_keeps_explicit_reasoning_level(
     tmp_path: Path, adaptive_reasoning_model: Model,
 ) -> None:

@@ -138,3 +138,21 @@ def test_apply_model_selection_reports_persistence_failure_after_runtime_switch(
     assert result.selection == selection
     assert isinstance(result.persistence_error, OSError)
     assert session.settings_manager.default_model_calls == [(selection, "global")]
+
+
+def test_selecting_model_without_level_preserves_that_routes_saved_level(tmp_path) -> None:
+    from loushang.coding.control import SettingsManager
+
+    path = tmp_path / "settings.json"
+    first = ModelSelection("openai", "responses", "gpt-5.4")
+    second = ModelSelection("openai", "another-endpoint", "gpt-5.4")
+    writer = SettingsManager(global_settings_path=path)
+    other_writer = SettingsManager(global_settings_path=path)
+
+    writer.set_default_model_preference(first, thinking_level="high")
+    other_writer.set_default_model_preference(first)
+    assert other_writer.get_settings().thinking_level == "high"
+
+    writer.set_default_model_preference(second)
+    saved = SettingsManager(global_settings_path=path).get_settings()
+    assert (saved.default_model, saved.thinking_level) == (second, None)
