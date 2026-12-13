@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from functools import partial
 from pathlib import Path
 
 from loushang.ai.model import Model, ModelSelection
 from loushang.coding.prompt.defaults import CODING_KERNEL_SYSTEM_PROMPT
 from loushang.coding.resources.tool_authority import CODING_EXACT_OWNER_TOOL_NAMES
-from loushang.coding.session import AgentSession
 from loushang.coding.workspace.worktree import CodingGitWorktreeLeasePort
 from loushang.harness.approval import InteractiveApprovalResolver
 from loushang.harness.environment import HostEnvironment
@@ -21,8 +21,6 @@ from loushang.harness.sandbox.authorization import workspace_execution_profile
 from loushang.harness.session import BootstrapServices
 from loushang.harness.session.bootstrap_construction import RootMultiagentStartup
 from loushang.harness.session.multiagent import (
-    SessionMultiAgentRuntime,
-    SessionSubagentFactory,
     bind_agent_session_multiagent,
     render_multiagent_collaboration_prompt,
 )
@@ -199,27 +197,15 @@ class CodingSubagentFactory(AgentSessionSubagentFactory):
             completed_response="Coding child completed.",
         )
 
-def install_coding_multiagent_session(
-    session: AgentSession,
-    *,
-    child_factory: SessionSubagentFactory,
-    agent_types: AgentTypeRegistry,
-    register_tools: bool = False,
-) -> SessionMultiAgentRuntime:
-    """Bind one explicit Coding child factory to one live root session."""
-
-    return bind_agent_session_multiagent(
-        session,
-        child_factory=child_factory,
-        agent_types=agent_types,
-        agent_type_hints={
-            "explorer": "read-only investigation",
-            "reviewer": "review",
-            "implementation_worker": "implementation in an isolated worktree",
-        },
-        register_tools=register_tools,
-        product_label="Coding",
-    )
+install_coding_multiagent_session = partial(
+    bind_agent_session_multiagent,
+    agent_type_hints={
+        "explorer": "read-only investigation",
+        "reviewer": "review",
+        "implementation_worker": "implementation in an isolated worktree",
+    },
+    product_label="Coding",
+)
 
 
 def coding_agent_type_system_prompt(agent_type: str) -> str:
