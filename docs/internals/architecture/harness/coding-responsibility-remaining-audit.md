@@ -62,6 +62,13 @@ Windows Shell Compatibility 和 Registered Worker Reboot Drill 都只接受
 当前候选使用原选择器单独重跑该节点通过，整轮耗时 32.55 秒。两次独立进程
 启动和停止仍各使用原 20 秒预算，并验证命名 Mux 在重启后沿用原身份。
 
+当前源码的 Hosted 工作区丢失、历史恢复及重绑定完整用例在本地通过（70.83 秒），
+沿用原 15 秒单次等待。该用例同时验证既有默认会话恢复和新会话使用新的资源世代。
+[远端 Coding 分片 2](https://github.com/zhnt/loushang/actions/runs/49133293595/artifacts/16684945834)
+的同节点 8.547 秒通过。
+[远端 Coding 分片 3](https://github.com/zhnt/loushang/actions/runs/49133293595/artifacts/16683918637)
+的原托管 Goal 只读重开节点 2.147 秒通过。以上是当前 P3 对照，整体本地回归仍在运行。
+
 Package 修复的正式 CLI 中断恢复对照在同一生产源码上通过，用时 107.07 秒。
 `loushang-package-repair` 先由 Harness CLI 解析动作，再加载安装的 Package 绑定。
 CLI 在工作区准入前读取安装版本，SDK 默认则在工作区确认后读取。二者随后进入同一
