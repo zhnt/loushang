@@ -759,7 +759,11 @@ def test_coding_session_uses_harness_runtime_events_as_the_only_internal_stream(
     assert not Path("src/loushang/coding/session/session_view_controller.py").exists()
     assert not Path("src/loushang/coding/session/compaction_controller.py").exists()
     assert not Path("src/loushang/coding/session/tree_controller.py").exists()
-    assert "project_runtime_event_to_session_event" in session_source
+    facade_source = Path("src/loushang/harness/session/facade.py").read_text(
+        encoding="utf-8"
+    )
+    assert "return self.runtime.subscribe(listener)" in facade_source
+    assert "return self.runtime.subscribe(relay)" in facade_source
 
 
 def _coding_session_inherits_resume_session(coding_source: str) -> bool:
