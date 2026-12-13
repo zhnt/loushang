@@ -48,7 +48,8 @@ Coding 与系统生产 Python 各净减 4 行，Harness 净变化与兼容适配
 资源而不重写历史，以及 CLI 恢复使用原 Session 生命周期。上述用例共 8 项，独立于
 Windows 原生 Worker 与真实重启路线。随后 Quality 总检查通过，55 个作业通过、
 6 个跳过。四个 Coding 分片的逐项报告未列出 `test_default_application_import_keeps_worker_session_composition_dormant`，
-该节点保留本地独立验证。
+本地定向组合 46 项通过，包括该冷入口探针（整个节点 59.603 秒，子进程仍使用
+原 60 秒时限）、Resume 发布和所有者校验、Plugin 结清、否决与恢复分支。
 
 Package 修复的正式 CLI 中断恢复对照在同一生产源码上通过，用时 107.07 秒。
 `loushang-package-repair` 先由 Harness CLI 解析动作，再加载安装的 Package 绑定。
