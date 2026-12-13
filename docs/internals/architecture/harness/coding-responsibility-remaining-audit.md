@@ -50,6 +50,11 @@ Windows 原生 Worker 与真实重启路线。随后 Quality 总检查通过，5
 6 个跳过。四个 Coding 分片的逐项报告未列出 `test_default_application_import_keeps_worker_session_composition_dormant`，
 本地定向组合 46 项通过，包括该冷入口探针（整个节点 59.603 秒，子进程仍使用
 原 60 秒时限）、Resume 发布和所有者校验、Plugin 结清、否决与恢复分支。
+同一源码的 Linux 定向 13 再次通过真实 Worker CLI 跨进程重开（91.829 秒），
+定向 5 通过注册后崩溃恢复及两种 V2 历史恢复。Windows 定向 17 通过显式候选
+准入及两个平台标记的事务用例，10 项真实 backend 场景仍按缺少 review 跳过。
+Windows Shell Compatibility 和 Registered Worker Reboot Drill 都只接受
+`workflow_call`，现有 Quality 选择器暂停这两个入口。本机也没有 QEMU。
 按 `db58c9042` 本地整批日志的同一参数重新收集，4,434 个选中节点的第 1,294 项
 为 `test_foreground_workspace_and_named_mux_survive_restart`，对应整批首个失败标记。
 最终堆栈仍待该次运行结束。当前源码的[远端 Coding 分片 1](https://github.com/zhnt/loushang/actions/runs/49133293595/artifacts/16684367876)
