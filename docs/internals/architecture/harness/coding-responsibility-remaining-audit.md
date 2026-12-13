@@ -54,7 +54,10 @@ Coding 净减 5 行，AppHost 增 15 行，全系统生产 Python 净增 10 行�
 真实模块入口的空参数和不合法参数都返回原错误文本与退出码 1。
 两版真实服务用例均在等待连接记录时达到原 20 秒时限，启动、重连
 和停止的端到端验收仍待现有远端路线复验。
-[本轮 Quality](https://github.com/zhnt/loushang/actions/runs/49128060562)使用现有门槛。
+[本轮 Quality](https://github.com/zhnt/loushang/actions/runs/49128060562)
+已通过，三平台 Resume 报告均生成。Linux 定向 6 执行了受管端点身份、
+未发布阶段、超时和取消结清。真实受管服务启动、重连和停止的逐项通过证据
+来自此前的 `228cca2f5`，当前生产差异仍需从同一真实节点取得证据。
 
 `db58c9042` 让普通、Hosted 和 Resume 共用的 Catalog 启动直接取得已绑定的
 Harness managed Plugin 启动所有者。Base 准备与 Capability 编译随同原租约和
@@ -486,7 +489,8 @@ Harness CLI 绑定和架构用例，仍以自身对 `3558b9d6b` 的正式检查�
 
 同一 `f6a20d236` 的 P4 第一轮通过 SDK 导出、固定公开签名、真实 SDK
 Session 与冷入口测试。默认应用的 Worker 冷导入隔离节点达到原 60 秒时限，
-未执行最后的模块断言。该次结果保留，另行原样复验。
+未执行最后的模块断言。候选单项复测与主线同配置对照均达到同一 60 秒时限，
+没有改动时限或选择器。
 候选归属为 11,873 行，较主线减少 310 行。目录内净减 277 行，
 Harness 增 57 行，AppHost 增 30 行，Plugin 减 11 行，全系统生产 Python
 净减 201 行。
