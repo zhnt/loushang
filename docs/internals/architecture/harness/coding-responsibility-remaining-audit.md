@@ -46,7 +46,9 @@ Coding 与系统生产 Python 各净减 4 行，Harness 净变化与兼容适配
 架构作业。Linux、macOS、Windows 的逐项 Resume 报告确认真实 Session 工具结果持久化、
 恢复和关闭均通过，取消工具后续发消息并退出也均通过。macOS 另外验证恢复读取当前
 资源而不重写历史，以及 CLI 恢复使用原 Session 生命周期。上述用例共 8 项，独立于
-Windows 原生 Worker 与真实重启路线。
+Windows 原生 Worker 与真实重启路线。随后 Quality 总检查通过，55 个作业通过、
+6 个跳过。四个 Coding 分片的逐项报告未列出 `test_default_application_import_keeps_worker_session_composition_dormant`，
+该节点保留本地独立验证。
 
 ### Worker 查询与恢复的逐项证据
 
