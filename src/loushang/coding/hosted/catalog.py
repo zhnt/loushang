@@ -24,6 +24,11 @@ from loushang.apphost.integrations._coding_hosted_identity import (
     _Record,
     _session_path,
 )
+
+# AppHost preserves this function's original module for existing pickles.
+from loushang.apphost.integrations._coding_hosted_identity import (
+    _scope_fingerprint as _scope_fingerprint,
+)
 from loushang.coding.composition.provenance import composition_header_metadata
 from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.session.manager import (
