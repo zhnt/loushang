@@ -22,9 +22,6 @@ from loushang.coding.composition.dependency_grants import (
     coding_plugin_distribution_evidence_resolver,
 )
 from loushang.harness.approval._plugin_resume_parents import (
-    coding_session_plugin_state_relative_path as coding_session_plugin_state_relative_path,
-)
-from loushang.harness.approval._plugin_resume_parents import (
     prepare_coding_product_approval_state_root as prepare_coding_product_approval_state_root,
 )
 from loushang.harness.package_product._selected_plugin_revisions import (
