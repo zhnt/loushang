@@ -84,6 +84,14 @@ CLI 解析后延迟加载一个 opener，原版在 CLI 与产品 SDK 之间传�
 元数据可读时，普通文件作为工作区返回原目录类型错误，路径缺失返回原通用拒绝码。
 [当前 Quality](https://github.com/zhnt/loushang/actions/runs/49136379160) 已启动。
 
+`db21140d8` 的生产 `.py` 再计量为 11,229 行，目录外账仍为 640 行。沿用
+仓库 `analyze_import_graph` 的 `module` 粒度和 `imports=all`，折叠至一级组件后
+有 93 条 Coding 内部有向边和 68 条组件至外部包的边。静态外部入边为 0。
+最大的四组为 Composition 2,096 行（入 11、出 12）、Hosted 1,379 行（入 1、出 10）、
+Adapters 1,300 行（入 3、出 4）和 CLI 1,157 行（入 2、出 16）。Package 为
+557 行（入 10、出 5），Plugin Manager 为 283 行（入 2、出 4）。这些数字用于定位
+调用边界，沿完整操作验证的可退出执行行仍单独计量。
+
 ### Worker 查询与恢复的逐项证据
 
 Linux 已安装 Worker 操作入口 `package_worker_native.main` 先由 Harness CLI
