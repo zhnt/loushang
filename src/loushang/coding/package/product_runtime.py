@@ -103,6 +103,7 @@ class CodingProductWorkspaceWitnessV1(ProductWorkspaceWitness):
     _APPLICATION_OPENING,
     _FRESH_BOOTSTRAP,
     open_coding_package_repair_client,
+    _open_installed_package_repair_client,
     open_coding_arch_private_data_backup_client,
     open_coding_windows_arch_backup_candidate_client,
     bind_disposable_coding_product_bootstrap,

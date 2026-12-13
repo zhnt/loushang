@@ -136,6 +136,7 @@ def _bind_coding_package_management_clients(
     bootstrap: FreshProductBootstrap,
 ) -> tuple[
     Callable[..., CodingPackageRepairClientV1],
+    Callable[[str], CodingPackageRepairClientV1],
     Callable[..., CodingArchPrivateDataBackupClientV1],
     Callable[..., CodingWindowsArchBackupCandidateClientV1],
 ]:
@@ -155,6 +156,10 @@ def _bind_coding_package_management_clients(
             open_application=bootstrap.open_application,
         )
 
+    def open_installed_repair_client(workspace: str) -> CodingPackageRepairClientV1:
+        # The standalone command reads the installed version before checking the workspace.
+        return open_coding_package_repair_client(workspace, runtime_version=bootstrap.read_installed_version())
+
     backup = partial(
         CodingArchPrivateDataBackupClientV1.open_workspace,
         open_application=bootstrap.open_installed_application,
@@ -169,7 +174,7 @@ def _bind_coding_package_management_clients(
         source_catalogs=bootstrap.source_catalogs,
         open_application=bootstrap.open_application,
     )
-    return open_coding_package_repair_client, backup, windows_backup
+    return open_coding_package_repair_client, open_installed_repair_client, backup, windows_backup
 
 
 _RuntimeOwnerT = TypeVar("_RuntimeOwnerT")
@@ -183,6 +188,7 @@ class _CodingPackageEntrypoints(NamedTuple, Generic[_SessionManagerT, _RuntimeOw
     ]
     bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _SessionManagerT]
     repair: Callable[..., CodingPackageRepairClientV1]
+    installed_repair: Callable[[str], CodingPackageRepairClientV1]
     posix_backup: Callable[..., CodingArchPrivateDataBackupClientV1]
     windows_backup: Callable[..., CodingWindowsArchBackupCandidateClientV1]
     disposable: Callable[..., tuple[SettingsManager, Callable[[], None]]]
