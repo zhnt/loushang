@@ -212,6 +212,12 @@ Linux G8、G9、G10 的派生报告分别有 20、16、13 项通过，与 AppHos
 的真实 Session Resume 汇总为 8 项通过，涵盖持久化、关闭、取消后继续执行及
 Darwin 两项兼容行为。Windows Worker 完整原生链与 Linux 真实重启仍待验证。
 
+历史 [Windows 原生作业](https://github.com/zhnt/loushang/actions/runs/34245326921)
+虽成功，所用源码早于当前 Worker、Package Product 及 Hosting 迁移。
+现存 [Linux reboot drill](https://github.com/zhnt/loushang/actions/runs/38063364244)
+的准备及恢复步骤失败，上传工件只含 guest 串口日志，缺少重启前后的 boot identity
+和恢复报告。当前主线复用原暂停策略，两个结果不计为当前 P1 的原生证据。
+
 ### LSP 会话语义视图
 
 独立后续分支的 `37ee62256` 让普通和按需 LSP 会话共同使用 Harness LSP
