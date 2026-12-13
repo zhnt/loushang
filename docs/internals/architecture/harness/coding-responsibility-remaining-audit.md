@@ -33,6 +33,16 @@
 | Local Mux 命令候选 `b27b8cee3` | 11,247 | 640 | 11,887 | 47,580 | 1,887 |
 | Package cutover 候选 `ab53475f4` | 11,240 | 640 | 11,880 | 47,587 | 1,880 |
 | Managed Base 启动候选 `db58c9042` | 11,238 | 640 | 11,878 | 47,589 | 1,878 |
+| Managed 子进程候选 `bd2dc97fc` | 11,233 | 640 | 11,873 | 47,594 | 1,873 |
+
+`bd2dc97fc` 让原受管子进程入口在 AppHost 托管继承端点后，直接绑定已有
+Coding 本地 launch 和 managed 应用准备。Coding 保留安装 Profile、应用命令类
+和旧 macOS 目录策略。AppHost 继续持有注册、输出捕获、连续性迁移及退出清理。
+Coding 净减 5 行，AppHost 增 15 行，全系统生产 Python 净增 10 行，
+兼容适配净增量为零。两份生产文件通过 mypy。旧版定向 26 项通过，候选组合
+44 项通过。两版真实服务用例均在等待连接记录时达到原 20 秒时限，启动、重连
+和停止的端到端验收仍待现有远端路线复验。
+[本轮 Quality](https://github.com/zhnt/loushang/actions/runs/49128060562)使用现有门槛。
 
 `db58c9042` 让普通、Hosted 和 Resume 共用的 Catalog 启动直接取得已绑定的
 Harness managed Plugin 启动所有者。Base 准备与 Capability 编译随同原租约和
