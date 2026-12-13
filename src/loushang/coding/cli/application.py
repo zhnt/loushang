@@ -86,6 +86,7 @@ from loushang.coding.session.multiagent import (
 )
 from loushang.coding.ui.mode import run_coding_tui
 from loushang.coding.workspace.worktree import create_coding_git_workspace_manager
+from loushang.harness.approval import InteractiveApprovalResolver
 from loushang.harness.cli import (
     AgentCliApplicationBinding,
     AgentCliHostRunners,
@@ -168,25 +169,34 @@ def _load_cli_delegate_registrar() -> Callable[..., WorkspaceToolRegistry]:
     return register_coding_agent_delegate_tool
 
 
-default_runtime_builder = partial(
-    build_agent_cli_runtime,
-    approval_resolver=None,
-    tool_policy_evaluator=None,
-    delegate_name=AGENT_DELEGATE_TOOL_NAME,
-    load_delegate=_load_cli_delegate_registrar,
-    resolve_invocation=resolve_coding_agent_invocation_product_profile,
-    create_services=_create_agent_session_services,
-    build_runtime=lambda **options: create_agent_session_runtime_with_product_policy(**options),
-    select_composition=select_cli_composition_plan,
-    worker_composition="coding-standard",
-    worker_tool_name=CODING_WORKER_QUERY_TOOL_NAME,
-    worker_invalid_selection=(
-        "Worker query requires a persisted Linux or Windows x86-64 Coding "
-        "standard print or text Session with Tools enabled"
-    ),
-    resume_runtime_type=AgentSessionRuntime,
-    enable_multiagent=True,
-)
+def default_runtime_builder(
+    *,
+    args: CliArgs,
+    cwd: Path,
+    session_dir: Path,
+    services: BootstrapServices,
+    tool_registry: WorkspaceToolRegistry,
+    approval_resolver: InteractiveApprovalResolver | None = None,
+    tool_policy_evaluator: object | None = None,
+):
+    return build_agent_cli_runtime(
+        args=args, cwd=cwd, session_dir=session_dir, services=services,
+        tool_registry=tool_registry, approval_resolver=approval_resolver,
+        tool_policy_evaluator=tool_policy_evaluator,
+        delegate_name=AGENT_DELEGATE_TOOL_NAME, load_delegate=_load_cli_delegate_registrar,
+        resolve_invocation=resolve_coding_agent_invocation_product_profile,
+        create_services=_create_agent_session_services,
+        build_runtime=create_agent_session_runtime_with_product_policy,
+        select_composition=select_cli_composition_plan,
+        worker_composition="coding-standard",
+        worker_tool_name=CODING_WORKER_QUERY_TOOL_NAME,
+        worker_invalid_selection=(
+            "Worker query requires a persisted Linux or Windows x86-64 Coding "
+            "standard print or text Session with Tools enabled"
+        ),
+        resume_runtime_type=AgentSessionRuntime,
+        enable_multiagent=True,
+    )
 
 
 def _build_renderer(stdout: TextIO, stderr: TextIO) -> object:
