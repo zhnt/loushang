@@ -92,7 +92,9 @@ Coding 与兼容适配净变化为零，Harness 和系统生产 Python 各增 3 
 [首轮 Windows 定向 17](https://github.com/zhnt/loushang/actions/runs/49137091849/artifacts/16686221060)
 的真实备份到期测试在调用前遇到旧的 CLI bootstrap 注入点。`b2b3bab70` 将该套件的两处
 版本注入接到实际的 `package.product_runtime`，继续使用原 CLI 及原存量记录断言。
-[修复后 Quality](https://github.com/zhnt/loushang/actions/runs/49137876890) 已触发。
+[修复后 Quality](https://github.com/zhnt/loushang/actions/runs/49137876890) 总检查通过，
+55 个作业通过，6 个跳过。后续记录提交与该检查的 `src`、`tests`、`scripts` 和
+`.github` 树一致。原本地整批仍在运行。
 本地两份私有数据 CLI 套件合计 17 项通过。POSIX 真实围栏覆盖预览、确认、删除、
 重放和只读拒绝，另有 Windows 路由对照覆盖只读 Product、恢复计划与确认。
 Windows 的本地对照通过路由注入执行，原生备份到期另由远端作业验证。
