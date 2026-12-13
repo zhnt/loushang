@@ -160,7 +160,7 @@ Coding 提供确切的 Capability requirement、原错误文案和原类型入�
 迁移前 34 项本地回归通过。两版的定向探针均取得同一个借用对象，并以相同错误
 拒绝错误 requirement 和缺少 status/stop 的视图。构造签名、dataclass 字段、
 类型 pickle 解析一致。Ruff、两文件 mypy 和 Capability Catalog 校验均通过。
-迁移后同组运行时回归仍待最终结果。
+迁移后同组 34 项通过，涵盖真实 LSP 查询、失效世代拒绝、历史恢复、按需激活及关闭失败重试。
 
 相对交付候选，Coding 减少 10 行，Harness 增加 18 行，全系统净增 8 行。
 兼容入口复用原类声明，适配成本包含在 Coding 的净变化内。目录内 11,219 行，
