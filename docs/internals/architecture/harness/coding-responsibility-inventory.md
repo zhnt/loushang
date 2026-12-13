@@ -136,7 +136,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [_product_capability_plugin_composition.py](../../../../src/loushang/coding/composition/product_capability_plugins.py) | C01 | 781 | M | A213两preparation完整中性capture/lineage/失败close/recheck归原PackageProduct；保领域体/3root入口 | d6b4d65c94c5 | 700 | 036256ea579d |
 | [_product_worker_canary.py](../../../../src/loushang/harness/worker/_product_attempt_lifecycle.py) | C05 | 1,323 | V | C05 显式 canary 与作者验证入口 | eab63edf23d0 | 854 | f47c7d90b1c9 |
 | [_resource_catalog_adapter.py](../../../../src/loushang/coding/resources/catalog.py) | C01 | 1,094 | M | C01 启动、Plugin 与资源装配 | 2b8769dc3b26 | 445 | f18b7d57d369 |
-| `_resource_catalog_shadow.py` | C01 | 52 | C | C01 启动、Plugin 与资源装配 | e859f501846e | 52 | e859f501846e |
+| `_resource_catalog_shadow.py` | C01 | 52 | C | 旧 shadow 转发已退出（`99833bd8f`）。产品 Catalog 绑定见 [Coding](../../../../src/loushang/coding/resources/catalog.py)，整段准备与预览归 [Harness Catalog](../../../../src/loushang/harness/resource_catalog/bootstrap_projection.py)。 | e859f501846e | 52 | e859f501846e |
 | [_resume_cleanup.py](../../../../src/loushang/coding/resume/_cleanup.py) | C03 | 54 | M | C03 Resume 与 SessionManager | 03dd4945aceb | 54 | 03dd4945aceb |
 | [_tool_authority.py](../../../../src/loushang/coding/resources/tool_authority.py) | C01 | 42 | K | C01 启动、Plugin 与资源装配 | 47847151bc24 | 42 | 47847151bc24 |
 | [_worker_tool_identity.py](../../../../src/loushang/coding/package/worker_tool_identity.py) | C06 | 5 | K | C06 其余根目录入口与策略 | c1b1add5e98b | 5 | c1b1add5e98b |
@@ -151,12 +151,12 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [adapters/_goal_planning_limits.py](../../../../src/loushang/coding/adapters/_goal_planning_limits.py) | C12 | 99 | M | C12 Goal/Work/证据适配 | 6361118f9e51 | 99 | 6361118f9e51 |
 | [adapters/_goal_planning_response.py](../../../../src/loushang/harnesswork/integrations/planning.py) | C12 | 45 | M | C12 Goal/Work/证据适配 | 7cdacc26a57b | 45 | 7cdacc26a57b |
 | [adapters/_goal_planning_shared.py](../../../../src/loushang/coding/adapters/_goal_planning_shared.py) | C12 | 162 | M | C12 Goal/Work/证据适配 | ef707defac27 | 162 | ef707defac27 |
-| `adapters/_goal_planning_work.py`（已退役） | C12 | 237 | M | C12 Goal/Work/证据适配 | 35d41406b91d | 196 | 028fb43095cb |
+| `adapters/_goal_planning_work.py`（已退役） | C12 | 237 | M | 旧 planning Work 门面已退出（`6e1a6c3cf`）。[HarnessWork Planning](../../../../src/loushang/harnesswork/integrations/planning.py) 持有 Work 的准备和报告发布。 | 35d41406b91d | 196 | 028fb43095cb |
 | [adapters/_goal_proposal.py](../../../../src/loushang/coding/adapters/_goal_proposal.py) | C12 | 220 | M | C12 Goal/Work/证据适配 | e48b5eaef6cc | 220 | e48b5eaef6cc |
 | [adapters/_goal_repository.py](../../../../src/loushang/coding/adapters/_goal_repository.py) | C12 | 1,423 | M | C12 Goal/Work/证据适配 | 945099f58eab | 1,423 | 945099f58eab |
 | [adapters/_goal_repository_driver.py](../../../../src/loushang/harnesswork/integrations/_repository_verifier.py) | C12 | 155 | M | C12 Goal/Work/证据适配，原私有驱动入口已退出 | e4e6774a9f1e | 155 | e4e6774a9f1e |
-| `adapters/_goal_repository_hosted_task.py` | C12 | 191 | M | C12 Goal/Work/证据适配 | 643a69c015b0 | 191 | 643a69c015b0 |
-| `adapters/_goal_repository_review.py` | C12 | 162 | M | C12 Goal/Work/证据适配 | fe9c7a2a1ff5 | 162 | fe9c7a2a1ff5 |
+| `adapters/_goal_repository_hosted_task.py` | C12 | 191 | M | Hosted 和本地共用 [Coding Repository Task](../../../../src/loushang/coding/adapters/_goal_repository_task.py) 的任务政策（`591eed317`）。 | 643a69c015b0 | 191 | 643a69c015b0 |
+| `adapters/_goal_repository_review.py` | C12 | 162 | M | 原审核约束已并入 [Coding Repository Task](../../../../src/loushang/coding/adapters/_goal_repository_task.py)，Hosted 和本地取同一政策（`591eed317`）。 | fe9c7a2a1ff5 | 162 | fe9c7a2a1ff5 |
 | [adapters/_goal_repository_task.py](../../../../src/loushang/coding/adapters/_goal_repository_task.py) | C12 | 115 | M | C12 Goal/Work/证据适配 | d129c11e56ba | 97 | 259ee96c32e8 |
 | [adapters/_goal_store.py](../../../../src/loushang/harnesswork/integrations/goal_store.py) | C12 | 138 | M | F06 / G03：HarnessWork 集成；原路径/锁身份保留 | accbdcd03f3f | 35 | cbf3ea092858 |
 | [adapters/_goal_work_sources.py](../../../../src/loushang/coding/adapters/_goal_work_sources.py) | C12 | 195 | M | C12 Goal/Work/证据适配 | 14d63c19232f | 112 | 66c91f653536 |
@@ -174,8 +174,8 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [arch/__main__.py](../../../../src/loushang/coding/arch/__main__.py) | C14 | 8 | K/M | C14 Arch Capability | bad84da03694 | 8 | bad84da03694 |
 | [arch/_plugin_tool_owner.py](../../../../src/loushang/coding/arch/_plugin_tool_owner.py) | C14 | 287 | K/M | A208完整reserved准入/绑定/capture共用原Session；保Arch工具内容/typed facade | 35ebdbcbe510 | 113 | 86a670c20380 |
 | [arch/_provider_api.py](../../../../src/loushang/coding/arch/_provider_api.py) | C14 | 614 | K/M | C14 Arch Capability | 894181936fa4 | 599 | be32b58bb2f6 |
-| `arch/cache.py`（已退役） | C14 | 454 | K/M | C14 Arch Capability | e0fa8e9c4abc | 434 | a6469e39b041 |
-| `arch/cli.py`（已退役） | C14 | 193 | K/M | C14 Arch Capability | a2b034e7e325 | 193 | a2b034e7e325 |
+| `arch/cache.py`（已退役） | C14 | 454 | K/M | 原 cache 门面退出（`f6be2a479`）。[Harness Import Graph](../../../../src/loushang/harness/tools/workspace/import_graph/cache.py) 持有缓存。 | e0fa8e9c4abc | 434 | a6469e39b041 |
+| `arch/cli.py`（已退役） | C14 | 193 | K/M | 原 CLI 门面退出（`f6be2a479`）。Coding 模块入口复用 [Harness Import Graph CLI](../../../../src/loushang/harness/cli/import_graph.py)。 | a2b034e7e325 | 193 | a2b034e7e325 |
 | [arch/import_graph.py](../../../../src/loushang/harness/tools/workspace/import_graph/analysis.py) | C14 | 672 | K/M | C14 Arch Capability | d48e06875474 | 672 | d48e06875474 |
 | [arch/model.py](../../../../src/loushang/harness/tools/workspace/import_graph/model.py) | C14 | 148 | K/M | C14 Arch Capability | 06b684585ff3 | 148 | 06b684585ff3 |
 | [arch/providers/__init__.py](../../../../src/loushang/harness/tools/workspace/import_graph/providers/__init__.py) | C14 | 13 | K/M | C14 Arch Capability | eba65e0ae1cd | 13 | eba65e0ae1cd |
@@ -212,7 +212,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [cli/workspace.py](../../../../src/loushang/coding/cli/application.py) | C11 | 223 | M | C11 CLI | 556e0e0687b0 | 223 | 556e0e0687b0 |
 | [compaction/__init__.py](../../../../src/loushang/coding/compaction/__init__.py) | C19 | 7 | R/K | C19 压缩 profile/适配 | 43cc3ac4596a | 7 | 43cc3ac4596a |
 | [compaction/adapter.py](../../../../src/loushang/coding/compaction/profiles.py) | C19 | 139 | R/K | C19 压缩 profile/适配 | 1833247b5ad2 | 139 | 1833247b5ad2 |
-| `compaction/evaluation.py` | C19 | 28 | R/K | C19 压缩 profile/适配 | 58bf56e8ae92 | 28 | 58bf56e8ae92 |
+| `compaction/evaluation.py` | C19 | 28 | R/K | 旧求值适配已退出（`59e2d69fb`）。Coding 的回归输入使用 [Harness Summary Evaluator](../../../../src/loushang/harness/context/summary_evaluation.py)。 | 58bf56e8ae92 | 28 | 58bf56e8ae92 |
 | [compaction/profiles.py](../../../../src/loushang/coding/compaction/profiles.py) | C19 | 266 | K | C19 压缩 profile/适配 | 5325b9284b25 | 266 | 5325b9284b25 |
 | [composition_provenance.py](../../../../src/loushang/coding/composition/provenance.py) | C01 | 214 | M | C01 启动、Plugin 与资源装配 | 30a8b59d8d49 | 214 | 30a8b59d8d49 |
 | [composition_sets.py](../../../../src/loushang/coding/composition/sets.py) | C01 | 236 | M | C01 启动、Plugin 与资源装配 | e77cb0ebf1e1 | 236 | e77cb0ebf1e1 |
@@ -266,7 +266,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [lsp/status.py](../../../../src/loushang/harness/workspace/process/_lsp_status.py) | C13 | 62 | K/M | C13 LSP Capability | 7dddf17a5409 | 62 | 7dddf17a5409 |
 | [lsp/supervisor.py](../../../../src/loushang/harness/workspace/process/_lsp_supervisor.py) | C13 | 441 | K/M | C13 LSP Capability | 24675a3ef20a | 325 | cb80bda9db90 |
 | [lsp/tools.py](../../../../src/loushang/coding/lsp/tools.py) | C13 | 752 | K/M | C13 LSP Capability | 01c821d48cfa | 728 | 62414981154f |
-| `managed_bootstrap.py`（已退役） | C02 | 149 | B | C02 托管与受管运行接入 | caf5eed49a10 | 150 | 64e4246db0a0 |
+| `managed_bootstrap.py`（已退役） | C02 | 149 | B | 旧转口退出（`3cab4dac0`）。[Coding Hosted](../../../../src/loushang/coding/hosted/bootstrap.py) 提供产品装配，由 [AppHost Continuity](../../../../src/loushang/apphost/integrations/_continuity_preparation.py) 准备托管请求。 | caf5eed49a10 | 150 | 64e4246db0a0 |
 | [managed_catalog.py](../../../../src/loushang/coding/hosted/managed/catalog.py) | C02 | 301 | B | C02 托管与受管运行接入 | f59741d1cc8f | 228 | e392695cb5f3 |
 | [managed_local.py](../../../../src/loushang/coding/hosted/managed/local.py) | C02 | 172 | B | C02 托管与受管运行接入 | 92b01ff32c7a | 182 | efdc0c98e6c7 |
 | [managed_process.py](../../../../src/loushang/coding/hosted/managed/process.py) | C02 | 164 | B | C02 托管与受管运行接入 | 5d34ff8a9094 | 196 | 91aa6c3e2851 |
@@ -297,13 +297,13 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [package_legacy_instance_evidence.py](../../../../src/loushang/harness/package_product/_coding_legacy_instance_evidence.py) | C09 | 94 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 6f8ef6768e31 | 59 | 6a1c025b9b69 |
 | [package_legacy_local_acceptance.py](../../../../src/loushang/harness/package_product/_coding_legacy_local_acceptance.py) | C09 | 553 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | c9e2dd4611ce | 427 | fd300c65b72d |
 | [package_legacy_local_adoption.py](../../../../src/loushang/harness/package_product/_coding_legacy_source_consumption.py) | C09 | 391 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 4520a048b922 | 338 | 93b843085b93 |
-| `package_legacy_local_adoption_read.py` | C09 | 287 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | d610506d1d8d | 176 | 868951385b9f |
-| `package_legacy_local_binding_owner.py` | C09 | 120 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 31bf7110fa83 | 120 | 31bf7110fa83 |
+| `package_legacy_local_adoption_read.py` | C09 | 287 | E | 旧读门面退出（`545e1d908`）。[Harness Package Product](../../../../src/loushang/harness/package_product/_coding_legacy_source_consumption.py) 接管同一已批准来源的消费与重放。 | d610506d1d8d | 176 | 868951385b9f |
+| `package_legacy_local_binding_owner.py` | C09 | 120 | E | 旧绑定门面退出（`545e1d908`）。已批准来源经 [原 Package 接纳路径](../../../../src/loushang/harness/package_product/_coding_legacy_source_consumption.py) 复用验证和发布。 | 31bf7110fa83 | 120 | 31bf7110fa83 |
 | [package_legacy_local_installation.py](../../../../src/loushang/harness/package_product/_coding_legacy_source_consumption.py) | C09 | 464 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 18df309776e4 | 289 | 95747f5a623c |
 | [package_legacy_local_wheel.py](../../../../src/loushang/harness/package_product/_coding_wheel_sources.py) | C09 | 273 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | e77caeeccbc1 | 95 | 526e3854b036 |
 | [package_legacy_lock_evidence.py](../../../../src/loushang/harness/package_product/_coding_legacy_lock_evidence.py) | C09 | 186 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 78bfb61a21c1 | 183 | eb3f3a2ed5e5 |
 | [package_legacy_operation_evidence.py](../../../../src/loushang/harness/package_product/_coding_legacy_operation_evidence.py) | C09 | 271 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 4e5551fa7c06 | 149 | 0642973de715 |
-| `package_legacy_reacquisition.py` | C09 | 90 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | e7c83f8bf878 | 90 | e7c83f8bf878 |
+| `package_legacy_reacquisition.py` | C09 | 90 | E | 重复的来源再捕获视图退出（`b1e245c28`）。[Package Wheel 来源](../../../../src/loushang/harness/package_product/_coding_wheel_sources.py) 提供原有捕获机制。 | e7c83f8bf878 | 90 | e7c83f8bf878 |
 | [package_legacy_removed_acceptance.py](../../../../src/loushang/harness/package_product/_coding_legacy_removed_acceptance.py) | C09 | 239 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 0b5a3f8f3390 | 153 | b4731a67c951 |
 | [package_legacy_removed_adoption.py](../../../../src/loushang/harness/package_product/_coding_legacy_source_consumption.py) | C09 | 157 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 15d2f1b31525 | 127 | 8eb8cb2adcfe |
 | [package_legacy_removed_review.py](../../../../src/loushang/harness/package_product/_coding_legacy_removed_review.py) | C09 | 800 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 4a989c4b6081 | 788 | 1bd5ab770d13 |
@@ -348,7 +348,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [package_product_preview.py](../../../../src/loushang/coding/package/product_preview.py) | C10 | 668 | M | C10 包分发与 Product 管理 | 9a98648bd20d | 585 | 51852051216e |
 | [package_product_repair.py](../../../../src/loushang/harness/package_product/_coding_product_state.py) | C10 | 321 | M | 11类修复执行/释放归原ProductRuntime；Code保DTO、准入、创建及parent关闭 | 2c060b56dfaf | 228 | ace479ee6a09 |
 | [package_product_repair_rpc.py](../../../../src/loushang/harness/host/rpc/commands/package_repair.py) | C10 | 49 | M | C10 包分发与 Product 管理 | 74413ce3f304 | 49 | 74413ce3f304 |
-| `package_product_repair_ui.py` | C10 | 86 | M | C10 包分发与 Product 管理 | f38309028385 | 86 | f38309028385 |
+| `package_product_repair_ui.py` | C10 | 86 | M | 旧 TUI 修复门面退出（`f69fa0c8c`）。[Coding UI](../../../../src/loushang/coding/ui/product_binding.py) 提供产品接线，实际修复由 [Harness Package Runtime](../../../../src/loushang/harness/package_product/_application_runtime.py) 执行。 | f38309028385 | 86 | f38309028385 |
 | [package_product_revisions.py](../../../../src/loushang/harness/package_product/_selected_plugin_revisions.py) | C10 | 442 | M | C10 包分发与 Product 管理 | 30e7ae99295b | 219 | 9818e5b9c3e5 |
 | [package_product_runtime.py](../../../../src/loushang/coding/package/product_runtime.py) | C10 | 1,996 | M | A206完整factory/release归原Product；保Selection政策/名义dataclass/构造桥 | 952f0b207e63 | 1,650 | 9988a1355258 |
 | package_product_worker_activation_base_v2.py | C07 | 235 | M | V2 激活基线及重放归 [Harness Worker](../../../../src/loushang/harness/worker/history/_activation_base.py)，原名字仅用于兼容导入和持久身份。 | b3f853b2bbd9 | 32 | 0a6180fdfc03 |
@@ -537,19 +537,33 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [_worker_preparation_inputs.py](../../../../src/loushang/coding/package/product_worker_session_composition.py) | C07 | — | M | Worker准备的Coding准入与配置；剩余须按场景复核 | — | 348 | 290a23d3566b |
 | [managed_service.py](../../../../src/loushang/coding/hosted/managed/service.py) | C02 | — | B | A156完整准入/控制/清理归原AppHost；保身份、时限、延迟factory及公开错误薄适配 | — | 75 | f2c519480049 |
 
-| `app_tunnel.py` | C02 | — | M | 托管凭据产品政策；通用凭据存储复用AppHost | — | 64 | ecfdc75a5acc |
+| `app_tunnel.py` | C02 | — | M | [AppHost 本地应用](../../../../src/loushang/apphost/local_application.py) 选用托管连接，[AppServer](../../../../src/loushang/appserver/app_tunnel_record.py) 持有受保护连接记录的读写。 | — | 64 | ecfdc75a5acc |
 | [workspace_catalog.py](../../../../src/loushang/coding/hosted/workspace_catalog.py) | C02 | — | M | A202完整集合协调归原AppHost；保实际类、旧store/Windows构造、open政策和薄回复 | — | 196 | 2ac5257fa7ce |
 | `client_settings.py`（旧入口已移除，现由[共享组件](../../../../src/loushang/apphost/client_preferences.py)负责） | C02 | — | M | A203完整共享连接流程归原AppHost；保请求分派/平台/临时工作区政策和五公开reexports | — | 66 | 55b7f88d0fd5 |
 | `cli/mux_service.py` | C11 | — | M | 原分派已退出，现由 [AppHost Mux 服务入口](../../../../src/loushang/apphost/integrations/_foreground_launch.py) 执行 | — | 171 | 7f8f0df7a90b |
 
 | `hosted_execution_goal.py`（已删除） | C02 | — | M | [Coding 执行绑定](../../../../src/loushang/coding/hosted/execution.py)直接接入[原 AppHost Goal 执行](../../../../src/loushang/apphost/integrations/session_control.py)。产品仍提供 Goal 构造错误类型。未计入 C07 迁移收益 | — | 119 | 93552456d292 |
-| `hosted_goal_commands.py` | C02 | — | M | 上游 PR #900 新增的托管 Goal/模型/用户选择产品接入；未计入 C07 迁移收益 | — | 191 | c482844de736 |
+| `hosted_goal_commands.py` | C02 | — | M | Coding 的命令转口退出（`ae379ac7c`）。[AppHost Hosted Goal](../../../../src/loushang/apphost/integrations/_goal_commands.py) 负责命令创建、执行、停止与结清。 | — | 191 | c482844de736 |
 | `hosted_goal_recovery.py` | C02 | — | M | 上游 PR #900 新增的产品接入，现由 [AppHost 会话控制](../../../../src/loushang/apphost/integrations/session_control.py) 承接。未计入 C07 迁移收益 | — | 119 | e5efc27b273d |
 | `hosted_goal_review.py` | C02 | — | M | 上游 PR #900 新增的产品接入，现由 [AppHost Goal 命令](../../../../src/loushang/apphost/integrations/_goal_commands.py) 承接。未计入 C07 迁移收益 | — | 59 | d439a2e09933 |
-| `hosted_models.py`（已退役） | C02 | — | M | 上游 PR #900 新增的托管 Goal/模型/用户选择产品接入；未计入 C07 迁移收益 | — | 53 | b1e9ec024858 |
+| `hosted_models.py`（已退役） | C02 | — | M | 旧模型服务转口退出（`4ecbdbca2`）。[Hosted Bootstrap](../../../../src/loushang/coding/hosted/bootstrap.py) 直接使用原 [Coding 服务工厂](../../../../src/loushang/coding/composition/bootstrap.py)，模型预览由 [Harness Session](../../../../src/loushang/harness/session/model_resolution.py) 执行。 | — | 53 | b1e9ec024858 |
 | [hosted_session_goal.py](../../../../src/loushang/coding/hosted/session.py) | C02 | — | M | 上游 PR #900 新增的托管 Goal/模型/用户选择产品接入；未计入 C07 迁移收益 | — | 261 | e07db9c02940 |
 | [hosted_user_choice.py](../../../../src/loushang/apphost/integrations/user_choice.py) | C02 | — | M | 上游 PR #900 新增的托管 Goal/模型/用户选择产品接入；未计入 C07 迁移收益 | — | 255 | 097763d27d2e |
 | `workspace_inspection.py`（旧入口已移除，现由[共享组件](../../../../src/loushang/harness/workspace/inspection.py)负责） | C06 | — | M | 上游 PR #900 新增的工作区检查与预览产品策略；未计入 C07 迁移收益 | — | 196 | 72ccd23a1e93 |
+
+### Plugin 作者配方的放置
+
+在 `8c5a30e83`，四个独立作者配方共 349 物理行，包含 Coding 专用
+模板、平台标签、预算与公开数据类型。通用制品编译、来源校验和独占写入
+使用 [现有 Harness Plugin Authoring](../../../../src/loushang/harness/plugin_authoring)。
+[公开 Plugin SDK](../../../../src/loushang/plugin/__init__.py) 和
+[Plugin CLI](../../../../src/loushang/plugin/__main__.py) 都从同一组
+配方取得产品配置。Coding 的内置
+[Arch 声明](../../../../src/loushang/coding/_plugins/coding_arch_default/definition.py)
+和 [LSP 声明](../../../../src/loushang/coding/_plugins/coding_lsp_default/definition.py)
+使用该 SDK。直接移动全部配方并保留现有的两套导入位置会增加
+Plugin 对 Coding 的反向依赖。仅搬目录的归属减量为零，保留原位置并
+继续按产品职责计量。公开名称与工具命令已纳入现有验收。
 
 ## 当前分组计量与剩余处置
 
