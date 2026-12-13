@@ -195,6 +195,13 @@ Windows AppHost 的 G8、G9、G10 与 G13 已另行通过。真实重启钻演�
 项目原 [PR #660 的隔离 VM 证据](plugin/plugin-worker-registered-recovery.md#isolated-host-reboot-drill)
 继续按原提交引用。本候选的正式本地回归仍需独立核对。
 
+冻结批次 `09d2b6a12` 的 AppHost 整批首个失败标记对应 G17 双作用域 Picker。
+当前 `e2ece71b1` 与主线 `3558b9d6b` 在本机分别单独运行同一测试，使用相同
+选择器与原时限，均在提交恢复输入后等待助手记录的 30 秒内层时限失败。两次
+pytest 用时分别为 60.97 秒和 63.31 秒。`cb2198220` 的 GitHub Quality 定向
+集成作业 #9 在同一生产与测试源码上运行该节点，逐项 JUnit 记录为 4.781 秒通过。
+本地与远端结果独立保留，产品、用例和时限均未因这次对照改动。
+
 #### Package 命令与存量 Wheel 对照
 
 当前 CLI 的安装、更新和卸载从 `run_agent_cli_entry` 预检进入
