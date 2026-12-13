@@ -63,6 +63,7 @@ from loushang.harness.workspace.paths import (
     is_workspace_directory_identity,
     read_workspace_directory_identity,
     require_workspace_directory,
+    resolve_workspace_directory_identity,
 )
 
 if TYPE_CHECKING:
@@ -346,8 +347,9 @@ class WorkspacePluginManagementCli(Generic[_WorkspaceLayoutT]):
         make_client: Callable[[Path, _WorkspaceLayoutT, tuple[int, int]], _ReadClientT],
         changed: Callable[[], Exception],
     ) -> _ReadClientT:
-        root = require_workspace_directory(workspace, unavailable=_MANAGEMENT_DIRECTORY_UNAVAILABLE)
-        identity = capture_workspace_directory_identity(root, unavailable=_MANAGEMENT_DIRECTORY_UNAVAILABLE)
+        root, identity = resolve_workspace_directory_identity(
+            workspace, unavailable=partial(ValueError, _MANAGEMENT_DIRECTORY_UNAVAILABLE),
+        )
         if expected_workspace_identity is not None and identity != expected_workspace_identity:
             raise changed()
         client = make_client(root, self.resolve_layout(root), identity)
