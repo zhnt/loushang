@@ -88,7 +88,11 @@ CLI 解析后延迟加载一个 opener，原版在 CLI 与产品 SDK 之间传�
 才从原 Package 绑定装载现有 POSIX 与 Windows 客户端。帮助、未知插件及不存在的工作区
 经阻断 Product 模块导入的探针通过。已准入操作仍使用原备份、恢复与清理所有者。
 Coding 与兼容适配净变化为零，Harness 和系统生产 Python 各增 3 行。
-[私有数据 Quality](https://github.com/zhnt/loushang/actions/runs/49137091849) 正在运行。
+两个生产模块通过 mypy，仓库依赖图检查通过。
+[首轮 Windows 定向 17](https://github.com/zhnt/loushang/actions/runs/49137091849/artifacts/16686221060)
+的真实备份到期测试在调用前遇到旧的 CLI bootstrap 注入点。`b2b3bab70` 将该套件的两处
+版本注入接到实际的 `package.product_runtime`，继续使用原 CLI 及原存量记录断言。
+[修复后 Quality](https://github.com/zhnt/loushang/actions/runs/49137876890) 已触发。
 
 `db21140d8` 的生产 `.py` 再计量为 11,229 行，目录外账仍为 640 行。沿用
 仓库 `analyze_import_graph` 的 `module` 粒度和 `imports=all`，折叠至一级组件后
