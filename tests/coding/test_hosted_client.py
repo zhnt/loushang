@@ -18,16 +18,21 @@ from loushang.apphost.integrations._foreground_client_control import _LaunchPrep
 from loushang.apphost.integrations._foreground_launch import (
     build_foreground_execution_child_request,
 )
-from loushang.coding.cli.hosted_client import (
-    _build_command,
-    main,
-)
+from loushang.coding.cli.hosted_client import main
 from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
+from loushang.harnesstui.mux.launch import bind_foreground_terminal_presentation
 
 
 def _launch(root):
     return CodingHostedLaunchV1(
         root, root / "application", "coding.default", root / "cwd", root / "home"
+    )
+
+
+def _build_command(launch, mux_name, started_at):
+    return control._ForegroundClientControl.for_launch(
+        launch, module="loushang.coding.cli.hosted", mux_name=mux_name, started_at=started_at,
+        product_id="coding", bind_presentation=bind_foreground_terminal_presentation,
     )
 
 

@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 
     from ..launcher import ProcessLaunchRequest
     from ._canonical_transcript_identity import CanonicalTranscriptScope
-    from ._foreground_client_control import _Command
+    from ._foreground_client_control import ShellT, _BindForegroundPresentation
 
 _LAUNCH_OPTIONS = ("workspace", "application-root", "application-id", "cwd-sessions", "home-sessions")
 LOCAL_MUX_SERVICE_OPERATIONS = ("start", "stop", "restart", "status", "logs")
@@ -207,13 +207,16 @@ def run_foreground_stdio_entry(
 
 def run_foreground_terminal_entry(
     argv: Sequence[str] | None, *, program: str, description: str,
-    default_application_id: str,
-    load_launch: Callable[[], _BuildLaunch[_LaunchT]],
-    build_command: Callable[[_LaunchT, str, float], _Command],
+    default_application_id: str, product_id: str, child_module: str,
+    load_launch: Callable[[], _BuildLaunch[_ScopedForegroundLaunch[CanonicalTranscriptScope]]],
+    load_presentation: Callable[[], _BindForegroundPresentation[ShellT]],
 ) -> int:
     """Keep terminal admission and execution under one startup deadline."""
     started_at = time.monotonic()
-    from ._foreground_client_control import execute_foreground_command
+    from ._foreground_client_control import (
+        _ForegroundClientControl,
+        execute_foreground_command,
+    )
 
     parser = ArgumentParser(prog=program, description=description)
     add_foreground_launch_arguments(
@@ -239,7 +242,10 @@ def run_foreground_terminal_entry(
             value.update(exitEndsApplication=True, mux=args.mux)
             print(json.dumps(value, ensure_ascii=True, sort_keys=True))
             return 0
-        command = build_command(launch, args.mux, started_at)
+        command = _ForegroundClientControl.for_launch(
+            launch, module=child_module, mux_name=args.mux, started_at=started_at,
+            product_id=product_id, bind_presentation=load_presentation(),
+        )
     except Exception:
         print("hosted_configuration_unavailable", file=sys.stderr)
         return 1

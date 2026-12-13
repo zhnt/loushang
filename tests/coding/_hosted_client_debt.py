@@ -9,11 +9,12 @@ from io import StringIO
 from pathlib import Path
 
 from loushang.apphost.integrations._foreground_client_control import (
+    _ForegroundClientControl,
     execute_foreground_command,
 )
-from loushang.coding.cli.hosted_client import _build_command
 from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
 from loushang.harnesstui.mux import terminal
+from loushang.harnesstui.mux.launch import bind_foreground_terminal_presentation
 from loushang.hosting import runtime
 from loushang.tui.terminal import FakeTerminalPort, TerminalSize
 from loushang.tui.terminal_session import TerminalSession
@@ -79,7 +80,10 @@ terminal.run_hosted_mux_shell = simulated_terminal
 launch = CodingHostedLaunchV1(
     root, root / "application", "coding.default", root / "cwd", root / "home"
 )
-command = _build_command(launch, "main", time.monotonic())
+command = _ForegroundClientControl.for_launch(
+    launch, module="loushang.coding.cli.hosted", mux_name="main", started_at=time.monotonic(),
+    product_id="coding", bind_presentation=bind_foreground_terminal_presentation,
+)
 getattr(command, "_control", command)._owner._close_timeout = 0.1
 getattr(command, "_control", command)._owner._graceful_timeout = 0.02
 raise SystemExit(execute_foreground_command(command, StringIO()))
