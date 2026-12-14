@@ -141,10 +141,12 @@ def run_product(argv: list[str], witness: Callable[[str, str], None], *, admissi
     constructor = original
     startup_observation = nullcontext()
     if admission_diagnostic is not None:
+        from loushang.apphost.managed.bootstrap import ManagedChildBootstrapV1
+
         diagnostic = runpy.run_path(str(Path(__file__).with_name("_lmux_admission_diagnostic.py")))
         trace = diagnostic["AdmissionTrace"](admission_diagnostic)
         startup = runpy.run_path(str(Path(__file__).with_name("_lmux_startup_diagnostic.py")))
-        startup_observation = startup["observe_startup"](managed_process.ManagedChildBootstrapV1, admission_diagnostic)
+        startup_observation = startup["observe_startup"](ManagedChildBootstrapV1, admission_diagnostic)
 
         def constructor(launch, **kwargs):
             if launch.managed_mux is None:
