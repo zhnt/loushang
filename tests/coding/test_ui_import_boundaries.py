@@ -915,7 +915,7 @@ def test_shared_conversation_interaction_separates_product_and_clipboard_policy(
     assert "class ScreenInputRouter" not in screen_input
     assert "ConversationScreenRunProfile.with_clipboard_input(" in screen_input
     assert "ConversationInputRouterFactoryPort" not in screen_input
-    assert "cast(" not in screen_input
+    assert "ConversationScreenRuntimeProfile" not in screen_input
     assert "PromptIntent" in intents
     assert "BashIntent" in intents
     assert "ConversationRoutingProfile" in shared
