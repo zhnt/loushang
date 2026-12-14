@@ -4,8 +4,32 @@
 
 固定基线 `5d88cb405` 的 Coding 归属为 59,467 物理行，现行验收上限为
 11,800 行。按 Git 跟踪的生产 `.py` 计目录内行数，另计 Coding 在其他目录
-持有的产品职责。主线 `57e14373f` 为 11,215 目录内行加 640 目录外归属行，共
-11,855 行，距现行上限 55 行，较基线减少 47,612 行。历史快照表沿用当时的验收上限。
+持有的产品职责。主线 `8e2f28be7` 为 11,157 目录内行加 640 目录外归属行，共
+11,797 行，低于现行上限 3 行，较基线减少 47,670 行。P1 两项原生验收仍待完成。
+历史快照表沿用当时的验收上限。
+
+### 主线 Goal 历史读取与兼容复验
+
+[PR #1040](https://github.com/zhnt/loushang/pull/1040) 将调用 Profile 的形状校验、
+终端的两条剪贴板输入装配和 Goal 委派校验归入原来的 Harness Session、HarnessTUI
+和 HarnessWork。计入保留 Goal 公开构造和 attach 签名后，Coding 净减 9 行，
+Harness 增 33 行，HarnessTUI 增 20 行，HarnessWork 净变化为零，系统净增 44 行。
+本地 Coding 4,410 项、Coding UI 620 项、终端回放 319 项及 Harness 5,975 项通过。
+[PR 必需检查](https://github.com/zhnt/loushang/actions/runs/49274579787)通过。
+
+[PR #1041](https://github.com/zhnt/loushang/pull/1041) 让旧证据读取和库存探针直连
+原 HarnessWork、Harness Workspace 所有者，删去 56 行私有转口。Goal 的只读回放
+仍经原 HarnessWork reader，写入时才加载 Coding Session 和子代理构造，增加 7 行。
+本批兼容记录和公开入口继续由 Coding 绑定，Coding 与全系统生产 Python 各净减 49 行，
+Harness、HarnessWork 和目录外 Coding 归属的净变化均为零。
+
+精确候选 `d6b68b4a5` 的 69 项定向测试通过，覆盖跨进程冷读、原有证据、失败清理、
+工作区拒绝及写入路径。跨进程用例保持原超时，并确认只读路径未加载会话启动和
+多智能体模块。本地正式检查通过 4,408 项 Coding 用例及两项端到端烟测。
+独立远端首轮有三项 Hosted 用例因子进程找不到 bubblewrap 失败，同三项本地复测
+通过，远端失败作业重试后通过。GitHub 合并结果与受检候选的生产、测试、脚本、
+工作流及依赖锁一致。[独立 Quality](https://github.com/zhnt/loushang/actions/runs/49281717007)
+与 [PR 必需检查](https://github.com/zhnt/loushang/actions/runs/49287927800)均已通过。
 
 [PR #1026](https://github.com/zhnt/loushang/pull/1026) 已合并。合并提交与
 PR 受检提交 `7be979c03` 的生产、测试、检查脚本、工作流及依赖锁一致。
