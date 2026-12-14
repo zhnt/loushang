@@ -21,6 +21,7 @@ from loushang.harness.model_catalog import ModelCatalog
 from loushang.harness.resources.types import ResourceBundle
 from loushang.harness.session._cleanup import guard_session_construction_handoff
 from loushang.harness.session.bootstrap_configuration import ExtensionFlagValues
+from loushang.harness.session.bootstrap_utils import _BasePluginStartupProfile
 from loushang.harness.session.resource_refresh_gate import (
     ResourceCatalogRefreshGate,
 )
@@ -387,6 +388,38 @@ class _InvocationRuntimeProfile(Protocol):
 
     @property
     def sandbox_workspace_writable(self) -> bool: ...
+
+
+class _InvocationProfileAdmission(_InvocationRuntimeProfile, _BasePluginStartupProfile, Protocol):
+    @property
+    def include_configured_resource_plugins(self) -> bool: ...
+
+    @property
+    def include_lsp_provider(self) -> bool: ...
+
+
+def validate_session_invocation_profile(
+    profile: _InvocationProfileAdmission,
+    *,
+    product_label: str,
+    require_catalog_policy: Callable[[], object],
+) -> None:
+    """Validate delegated Session options before a Product profile is usable."""
+    profile_id = profile.profile_id
+    if not isinstance(profile_id, str) or not profile_id.strip() or profile_id != profile_id.strip():
+        raise ValueError(f"{product_label} agent invocation profile id is invalid")
+    require_catalog_policy()
+    for value in (
+        profile.include_base_tool_contribution,
+        profile.include_base_tool_claim_prompt,
+        profile.include_base_skill_contribution,
+        profile.include_base_command_contribution,
+        profile.include_configured_resource_plugins,
+        profile.include_lsp_provider,
+        profile.sandbox_workspace_writable,
+    ):
+        if not isinstance(value, bool):
+            raise TypeError(f"{product_label} agent invocation profile flags must be bools")
 
 
 _InvocationRuntimeProfileT = TypeVar("_InvocationRuntimeProfileT", bound=_InvocationRuntimeProfile)

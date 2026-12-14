@@ -168,6 +168,19 @@ class CodingGoal(_SessionGoalLifetime):
         load_delegation=_load_delegation,
     )
 
+    def __init__(self, workspace: Path, data_root: Path):
+        super().__init__(workspace, data_root)
+
+    @classmethod
+    async def attach(
+        cls, *, session, max_model_calls: int | None = None,
+        max_output_tokens: int | None = None,
+    ) -> CodingGoal:
+        """Attach to the original writable Session and its transport."""
+        return await cls._attach(
+            session=session, max_model_calls=max_model_calls, max_output_tokens=max_output_tokens,
+        )
+
     @classmethod
     async def open(
         cls, *, workspace: Path, data_root: Path,
