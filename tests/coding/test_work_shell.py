@@ -3111,6 +3111,8 @@ async def main():
         views = await read_goal_work_sources(data_root=Path(root), session_id=sid, goal_id="g", reader=reader)
         print(json.dumps([v.status for v in views]))
         await reader.inspect_identity()
+        assert "loushang.coding.composition.bootstrap" not in sys.modules
+        assert "loushang.coding.session.multiagent" not in sys.modules
     finally:
         await reader.aclose()
 asyncio.run(main())
