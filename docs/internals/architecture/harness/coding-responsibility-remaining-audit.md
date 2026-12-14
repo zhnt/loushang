@@ -4,8 +4,31 @@
 
 固定基线 `5d88cb405` 的 Coding 归属为 59,467 物理行，现行验收上限为
 11,500 行。按 Git 跟踪的生产 `.py` 计目录内行数，另计 Coding 在其他目录
-持有的产品职责。主线 `f084fc693` 归属为 11,853 行，距现行上限 353 行。
+持有的产品职责。主线 `4573e9a8a` 为 11,210 目录内行加 640 目录外归属行，共
+11,850 行，距现行上限 350 行，较基线减少 47,617 行。
 下表与后续各批次记录中的差额沿用当时的 10,000 行上限。
+
+### 当前闭合条件及证据
+
+| 路线 | 当前生产控制点 | 已核对的行为 | 还需核对 |
+| --- | --- | --- | --- |
+| P1 Worker 选用、恢复和结清 | Package Product 提供工厂，Harness Session 接管会话和结清，Worker History 读写原始记录 | Linux 已安装 Hosted 首次会话、跨进程重开、注册后孤儿恢复及分段历史结清 | 当前树的 Linux 真实系统重启，以及 Windows 原生普通与 Hosted Worker 的开放、停用、崩溃重开和更新后 GC |
+| P2 会话构造和 Plugin 生命周期 | SDK、Hosted、Resume 共用 `SessionStartupCustody`，Plugin 发布和释放归 Harness Session | 新建、恢复首输入、目录和 Plugin 世代回滚，三平台 Resume 的持久化与取消后继续 | 将当前交付树的整批结果与旧 Base 装配、失败关闭重试的原合同逐项对上 |
+| P3 Hosted、Continuity 和 Goal | AppHost 持有请求准入、候选和资源释放，HarnessWork 持有 Goal 生命周期 | Linux 工作区重绑定和失败关闭重试，Windows Hosted 原生报告 | Hosted 候选以相同入口验收启动、交接、失败关闭和重试，并记录实际合并结果 |
+| P4 CLI、SDK、UI 与存量 | Harness CLI 和 Plugin Management 持有操作，SDK 路由维持 Coding 原有模块身份 | Plugin 预览及修复拒绝已被替换的工作区，SDK 公开签名和存量身份已有定向证据 | 确认最终树的公开签名、冷导入、存量恢复和目录外归属 |
+
+Plugin 的直接 CLI 经 `run_standalone_plugin_management` 固定工作区后走已有查询和修复。
+SDK 的 `WorkspacePluginManagementReadClient` 用同一布局绑定预览与解释，RPC 的
+`open_workspace_plugin_rpc_scope` 从已接纳 Session 固定作用域，再复用同一读客户端。
+CLI 的修复执行使用 CLI actor，RPC 的 Desired 写入使用 RPC actor，TUI 使用其自身 actor。
+应保留这三种权限输入和 Coding 的目录选择、Wheel 校验与错误合同。本轮对照源码确认此链
+已复用通用实现，可确认的新增生产减量为零。
+
+当前机器无 QEMU 和 Windows 原生运行环境。现有 Linux 重启与 Windows Shell 验证为
+可复用工作流，Quality 选择器中均暂停。完成 P1 需要在隔离的对应平台运行既有用例并留存
+当前生产树的逐项结果。现有跨进程证据继续按原范围使用。
+
+### 历史快照
 
 | 快照 | 目录内 | 目录外 | 归属合计 | 较基线减少 | 距目标 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
