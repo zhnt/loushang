@@ -1477,7 +1477,6 @@ def initialize_prepared_agent_session(
         _CatalogSeedSourceT, _CapabilityAssemblyT, _LegacyBaseAssemblyT,
         _ProductBaseAssemblyT, _CatalogWorkerT, _CatalogWorkerToolT, _CatalogDataT,
     ] | None,
-    prepare_product_access: Callable[[_CapabilityAssemblyT | None, Collection[str]], None],
     bind_owner_publications: _BindPreparedOwnerPublications[
         _PreparedManagerT, CatalogPreparedSessionPlugins[
             _CatalogSeedSourceT, _CapabilityAssemblyT, _LegacyBaseAssemblyT,
@@ -1520,7 +1519,7 @@ def initialize_prepared_agent_session(
         workspace_witness_type=plugin_types.workspace_witness, product_id=product_id, product_label=product_label,
     )
     selected_packs = select_prepared_capability_tool_packs(plugins.capabilities, capability_packs)
-    prepare_product_access(plugins.capabilities, selected_packs.keys())
+    session._clear_retired_profile_access()
     publication_hooks = bind_owner_publications(session_manager, plugins=plugins, selection=selection)
     options = construction_options
     extension_runner = options.get("extension_runner")
