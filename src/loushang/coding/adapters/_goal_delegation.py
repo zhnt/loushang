@@ -4,11 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from loushang.coding.composition.bootstrap import (
-    _create_agent_session_runtime,
-)
-from loushang.coding.composition.sets import resolve_coding_composition_set
-from loushang.coding.session.multiagent import CodingSubagentFactory
 from loushang.harnesswork.integrations.delegation import (
     DelegatedSessionView,
     DelegatedSessionWork,
@@ -49,9 +44,16 @@ class DelegatedSessions(SessionGoalDelegation):
     _report_writer = staticmethod(put)
     _evidence_codec = EVIDENCE_CODEC
 
-    _create_factory = staticmethod(lambda **options: CodingSubagentFactory(**options))
+    @staticmethod
+    def _create_factory(**options):
+        from loushang.coding.session.multiagent import CodingSubagentFactory
+
+        return CodingSubagentFactory(**options)
 
     def _create_child_sdk(self, **kwargs):
+        from loushang.coding.composition.bootstrap import _create_agent_session_runtime
+        from loushang.coding.composition.sets import resolve_coding_composition_set
+
         return _create_agent_session_runtime(
             composition_set=resolve_coding_composition_set("coding-standard"),
             enable_multiagent=False,

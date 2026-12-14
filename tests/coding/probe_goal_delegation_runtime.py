@@ -506,11 +506,14 @@ async def scenario(case, workspace):
         kwargs["monotonic_clock"] = lambda: 0.0
         return handle_init(self, **kwargs)
 
+    from loushang.coding.composition import bootstrap
+    from loushang.coding.session import multiagent
+
     with ExitStack() as stack:
-        stack.enter_context(patch.object(module, "CodingSubagentFactory", FactoryPort))
+        stack.enter_context(patch.object(multiagent, "CodingSubagentFactory", FactoryPort))
         stack.enter_context(
             patch.object(
-                module,
+                bootstrap,
                 "_create_agent_session_runtime",
                 lambda **kwargs: SdkPort(trace, model, **kwargs),
             )

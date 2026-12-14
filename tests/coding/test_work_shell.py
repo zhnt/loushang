@@ -2034,7 +2034,7 @@ def test_goal_planning_refuses_context_replacement_before_model_or_writer(
 ):
     from types import SimpleNamespace
 
-    from loushang.coding.adapters import goal as module
+    from loushang import coding
 
     calls = []
 
@@ -2051,7 +2051,7 @@ def test_goal_planning_refuses_context_replacement_before_model_or_writer(
         async def dispose_session_runtime(self):
             calls.append("disposed")
 
-    monkeypatch.setattr(module, "create_agent_session_runtime", lambda **kwargs: SDK())
+    monkeypatch.setattr(coding, "create_agent_session_runtime", lambda **kwargs: SDK())
     with pytest.raises(GoalError, match="execution-replacing hooks"):
         asyncio.run(
             CodingGoal.open(
