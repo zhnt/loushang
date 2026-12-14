@@ -93,6 +93,21 @@ SDK 和 TUI 的入口都调用同一个
 沿已有启动准入完成标识与开关形状校验，Catalog 策略及公开类型仍由 Coding
 提供。候选待通过交付检查。
 
+### 委派启动的 Hosted 本地失败对照
+
+按原选择器重新收集 4,432 个 Coding 节点，确认候选 `0e635a7a1` 整批前两个
+失败分别是受管模型恢复和 Repository Goal 的跨等待撤销。主线 `77d8e001c`
+与候选的 Hosted、AppHost、HarnessWork 以及两个用例源码一致。候选和
+`edb758ac2` 的生产、测试、检查脚本、工作流和依赖锁也一致。
+
+| 用例 | 主线原参数 | 候选原参数 | 同源码的远端逐项报告 |
+| --- | --- | --- | --- |
+| Hosted 模型恢复 `managed` | 触发原 60 秒时限 | 触发原 60 秒时限 | [Coding 分片 3](https://github.com/zhnt/loushang/actions/runs/49230721783/artifacts/16724672662) 通过，4.140 秒 |
+| Repository Goal 跨等待撤销 | 等待 reviewer 进入时触发原 20 秒时限 | 单项通过，含启动及收尾共 64.89 秒 | [Coding 分片 1](https://github.com/zhnt/loushang/actions/runs/49230721783/artifacts/16724893053) 通过，1.991 秒 |
+
+本地整批仍在执行。Repository Goal 的候选整批堆栈待最终汇总。远端逐项结果
+和本地复测随验收记录保留，候选尚未交付。
+
 ### Hosted 公开构造与关闭路径复验
 
 `4c53b472b` 与上述主线的生产源码一致。本地 13 项定向用例通过，
