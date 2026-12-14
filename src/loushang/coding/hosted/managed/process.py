@@ -6,9 +6,6 @@ import sys
 from pathlib import Path
 
 from loushang.apphost.managed.bootstrap import (
-    ManagedChildBootstrapV1 as ManagedChildBootstrapV1,
-)
-from loushang.apphost.managed.bootstrap import (
     bind_coding_managed_child_process,
 )
 from loushang.apphost.managed.invocation import (
