@@ -36,6 +36,33 @@
 | Managed 子进程候选 `bd2dc97fc` | 11,233 | 640 | 11,873 | 47,594 | 1,873 |
 | Resume Worker 延迟加载候选 `d0e6e0aa8` | 11,229 | 640 | 11,869 | 47,598 | 1,869 |
 | 主线 `444f4374f` | 11,219 | 640 | 11,859 | 47,608 | 1,859 |
+| 主线 `af3f64499` | 11,213 | 640 | 11,853 | 47,614 | 1,853 |
+
+### `af3f64499` 剩余启动执行链复核
+
+普通 SDK 通过 `PackageStartupProfile.construct_direct` 使用 Harness 的
+`construct_ordinary_agent_session`。Hosted 的 AppHost Catalog 从候选取得 Writer
+和工厂后进入同一函数。Resume 则由 `ResumeBootstrapAdmission.construct_candidate`
+在获取工厂前后以及候选交接后核对同一提交尝试。三条路径继续汇入
+`PackageStartupProfile.construct_session` 与 `SessionStartupCustody`。Coding 侧
+`bootstrap.py` 保留配置、能力和工厂绑定。`base_plugin.py` 保留声明的贡献、信任
+规则、错误及名义类型。macOS 未准入工作区的兼容选择归 Harness Package Product。
+选中的旧 Base 计划编译、Catalog 投影、所有者发布和释放归 Harness Session 与
+Plugin Management。移除这条路线会影响现有 macOS 工作区入口及拒绝语义，路径
+本身已经由接收组件执行。
+
+同一主线通过 3 项平台选择测试，使用 Darwin 条件验证旧工作区路径、保留设置和
+拒绝损坏围栏。本地另有 5 项从普通会话、Hosted 和 Resume 入口覆盖 Base 发布、
+LSP 准备失败后关闭 Base、临时租约及目录释放、Hosted 失败后重试清理、Resume
+首次准备时重查禁用设置。平台条件选择测试运行于 Linux。原生 Linux 重启及
+Windows Worker 恢复和 GC 仍是 P1 独立验收项。
+
+Repository 与 Interactive Goal 的打开、附着、观察与生命周期同样已经进入
+HarnessWork `integrations.session_goal`。Coding 持有任务要求、文件范围、Method
+和验证绑定。目录内函数体的非导入、非纯字符串语句共覆盖 1,188 个去重物理行。
+即使把它们全部扣除，按现有归属口径仍余 10,665 行，其中还包含必须保留的
+产品行为。下一轮按类和模块级声明的生产消费者定位可删除的重复装配。此轮归属
+复核与测试均计零生产减量。
 
 `d0e6e0aa8` 将 Worker 效果结清调用直接交给 Harness Resume Session。
 普通 CLI 加载 Coding Session 时退出原 Provider 导入和静态转接，实际 Resume
