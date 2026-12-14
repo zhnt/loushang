@@ -859,13 +859,17 @@ def test_index_fingerprint_detects_replaced_authority_even_with_older_mtime(
 def test_read_only_index_rejects_links_oversize_and_external_projection_paths(
     tmp_path: Path,
 ) -> None:
-    transcript = tmp_path / "session.jsonl"
+    catalog_dir = tmp_path / "catalog"
+    outside_dir = tmp_path / "outside"
+    catalog_dir.mkdir()
+    outside_dir.mkdir()
+    transcript = catalog_dir / "session.jsonl"
     write_agent_transcript_export(
         transcript,
         _header("session", cwd="/workspace"),
         [_record("record", "prompt")],
     )
-    catalog = AgentTranscriptSessionCatalog(tmp_path)
+    catalog = AgentTranscriptSessionCatalog(catalog_dir)
     catalog.refresh_index()
     payload = json.loads(catalog.index_path.read_text(encoding="utf-8"))
     without_fingerprint = json.loads(json.dumps(payload))
@@ -877,18 +881,18 @@ def test_read_only_index_rejects_links_oversize_and_external_projection_paths(
         encoding="utf-8",
     )
     legacy = AgentTranscriptSessionCatalog(
-        tmp_path, index_writable=False
+        catalog_dir, index_writable=False
     ).try_query_index_snapshot()
     assert legacy.index_state == "stale"
     assert legacy.items == ()
 
-    external = tmp_path.parent / "external.jsonl"
+    external = outside_dir / "external.jsonl"
     external.write_bytes(transcript.read_bytes())
     payload["items"][0]["projection"]["session_file"] = str(external)
     catalog.index_path.write_text(json.dumps(payload), encoding="utf-8")
 
     forged = AgentTranscriptSessionCatalog(
-        tmp_path, index_writable=False
+        catalog_dir, index_writable=False
     ).try_query_index_snapshot()
     assert forged.index_state == "stale"
     assert forged.items == ()
@@ -896,19 +900,19 @@ def test_read_only_index_rejects_links_oversize_and_external_projection_paths(
     with catalog.index_path.open("wb") as handle:
         handle.truncate(64 * 1024 * 1024 + 1)
     oversized = AgentTranscriptSessionCatalog(
-        tmp_path, index_writable=False
+        catalog_dir, index_writable=False
     ).try_query_index_snapshot()
     assert oversized.index_state == "stale"
     assert oversized.items == ()
 
     catalog.index_path.unlink()
-    outside_index = tmp_path.parent / "outside-index.json"
+    outside_index = outside_dir / "outside-index.json"
     outside_index.write_text("{}", encoding="utf-8")
     try:
         catalog.index_path.symlink_to(outside_index)
     except (NotImplementedError, OSError):
         pytest.skip("file symlinks are unavailable")
-    read_only = AgentTranscriptSessionCatalog(tmp_path, index_writable=False)
+    read_only = AgentTranscriptSessionCatalog(catalog_dir, index_writable=False)
     assert read_only.try_query_index_snapshot().index_state == "stale"
     assert outside_index.read_text(encoding="utf-8") == "{}"
 
