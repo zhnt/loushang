@@ -6,11 +6,8 @@ The managed child still owns durable handoff and every shutdown phase.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from pathlib import Path as Path
 
-from loushang.agent.types import StreamFn
-from loushang.ai.model import Model, ModelSelection
 from loushang.apphost.integrations._coding_launch import (
     CodingManagedApplicationLaunchV1 as CodingManagedApplicationLaunchV1,
 )
@@ -20,20 +17,16 @@ from loushang.apphost.integrations._coding_launch import (
 from loushang.apphost.integrations._coding_launch import (
     create_coding_managed_local_launch as create_coding_managed_local_launch,
 )
-from loushang.apphost.managed.output_capture import ManagedOutputCaptureFactory
 from loushang.appserver.local_record import (
     LocalConnectionRecordV1 as LocalConnectionRecordV1,
 )
 from loushang.appservice.managed_mux import (
     ManagedMuxServiceBindingV1 as ManagedMuxServiceBindingV1,
 )
-from loushang.coding.hosted.continuity import CodingHostedContinuityAttemptV1
-from loushang.coding.hosted.local import CodingLocalCommandV1
-from loushang.coding.hosted.managed.bootstrap import (
+from loushang.coding.hosted.bootstrap import (
     create_coding_managed_attempt,
 )
-from loushang.coding.hosted.session import CodingHostedProductRuntimeFactoryForSession
-from loushang.harness.tools.core import ToolDefinition
+from loushang.coding.hosted.local import CodingLocalCommandV1
 
 
 class CodingManagedLocalCommandV1(CodingLocalCommandV1):
@@ -42,25 +35,9 @@ class CodingManagedLocalCommandV1(CodingLocalCommandV1):
     _launch_type = CodingManagedLocalLaunchV1
     _invalid_launch = "managed local command requires exact admitted launch facts"
 
-    def __init__(self, launch: CodingManagedLocalLaunchV1, *, model: Model | ModelSelection | None = None,
-                 stream_fn: StreamFn | None = None, tools: list[ToolDefinition] | None = None,
-                 startup_timeout: float = 30.0, settlement_timeout: float = 30.0,
-                 output_capture_factory: ManagedOutputCaptureFactory | None = None,
-                 package_product_runtime_factory_for_session: (
-                     CodingHostedProductRuntimeFactoryForSession | None
-                 ) = None) -> None:
-        self._output_capture_factory = output_capture_factory
-        super().__init__(launch, model=model, stream_fn=stream_fn, tools=tools,
-                         startup_timeout=startup_timeout, settlement_timeout=settlement_timeout,
-                         package_product_runtime_factory_for_session=(
-                             package_product_runtime_factory_for_session
-                         ))
-
     _uses_managed_launch = True
 
-    @staticmethod
-    def _load_attempt_factory() -> Callable[..., CodingHostedContinuityAttemptV1]:
-        return create_coding_managed_attempt
+    _make_attempt = staticmethod(create_coding_managed_attempt)
 
 
 __all__ = ["CodingManagedLocalLaunchV1", "CodingManagedLocalCommandV1", "create_coding_managed_local_launch"]

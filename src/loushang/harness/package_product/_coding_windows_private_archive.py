@@ -27,7 +27,6 @@ from loushang.harness.plugin_management._private_data_backup_windows import (
 from loushang.harness.plugin_management._private_data_expiry import (
     PrivateDataBackupExpiryEventWire,
 )
-from loushang.harness.sdk_surface import _restore_identity
 
 from ._coding_windows_private_target import (
     _ARCH_TARGET_ACCESS,
@@ -69,9 +68,3 @@ class CodingWindowsArchPrivateDataBackupOwner(
     _require_writer = staticmethod(require_coding_arch_backup_writer)
     _retention = _RETENTION
     _expiry_history = staticmethod(_read_expiry_history)
-
-
-_restore_identity(
-    CodingWindowsArchPrivateDataBackupOwner, __name__,
-    "loushang.coding.package_private_data_windows_backup", set(),
-)

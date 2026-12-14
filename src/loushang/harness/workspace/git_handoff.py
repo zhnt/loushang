@@ -155,12 +155,12 @@ class GitWorkspaceManager:
     @classmethod
     def for_workspace(
         cls,
+        default_state_root: Callable[[], Path],
         *,
         cwd: str | Path,
-        default_state_root: Callable[[], Path],
+        exec_service: ExecService | None = None,
         state_root: str | Path | None = None,
         managed_root: str | Path | None = None,
-        exec_service: ExecService | None = None,
         uuid_factory: _UuidFactory | None = None,
         timeout_seconds: float = 60.0,
     ) -> Self:

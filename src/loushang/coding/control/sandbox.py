@@ -1,23 +1,19 @@
 from __future__ import annotations
 
 from collections.abc import Callable as Callable
-from pathlib import Path
+from functools import partial
+from pathlib import Path as Path  # record annotation
 
 from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.authorization import (
-    EffectiveExecutionProfile,
-    ExecutionProfileProvider,
+    EffectiveExecutionProfile as EffectiveExecutionProfile,
+)
+from loushang.harness.authorization import (
+    ExecutionProfileProvider as ExecutionProfileProvider,
 )
 from loushang.harness.authorization.execution_profile import WorkspaceExecutionSelection
-from loushang.harness.diagnostics.service import DiagnosticsService
-from loushang.harness.environment import HostEnvironmentProbe
 from loushang.harness.permissions import (
     PermissionProfileSnapshot,  # noqa: F401 (record annotation)
-)
-from loushang.harness.sandbox import (
-    SandboxBackendRegistry,
-    SandboxExecutionRuntime,
-    SandboxSettings,
 )
 from loushang.harness.sandbox.authorization import WorkspaceSandboxScopePolicy
 from loushang.harness.sandbox.authorization import (
@@ -27,7 +23,6 @@ from loushang.harness.sandbox.authorization import (
     workspace_execution_profile as coding_workspace_execution_profile,
 )
 from loushang.harness.sandbox.runtime import bind_workspace_sandbox_runtime
-from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.git import git_workspace_access_roots
 
 
@@ -44,22 +39,7 @@ class CodingSandboxScopePolicy(WorkspaceSandboxScopePolicy):
     _product_label = "Coding"
 
 
-def bind_coding_sandbox_runtime(
-    *,
-    workspace_root: str | Path,
-    writable_workspace: bool,
-    settings: SandboxSettings,
-    base_exec_service: ExecService,
-    diagnostics_service: DiagnosticsService | None = None,
-    session_id: str | None = None,
-    registry: SandboxBackendRegistry | None = None,
-    environment_probe: HostEnvironmentProbe | None = None,
-    execution_profile: EffectiveExecutionProfile | None = None,
-    execution_profile_provider: ExecutionProfileProvider | None = None,
-) -> SandboxExecutionRuntime:
-    """Bind Coding's workspace policy to the Product-neutral sandbox runtime."""
-
-    return bind_workspace_sandbox_runtime(CodingSandboxScopePolicy, **locals())
+bind_coding_sandbox_runtime = partial(bind_workspace_sandbox_runtime, CodingSandboxScopePolicy)
 
 
 __all__ = [

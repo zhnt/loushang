@@ -233,8 +233,8 @@ def test_hosted_compaction_survives_detach_and_same_id_never_replays(
             )
 
         monkeypatch.setattr(
-            "loushang.coding.session.agent_session._execute_coding_compaction",
-            summarize,
+            "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.compact",
+            lambda _runtime, *args, **options: summarize(*args, **options),
         )
         manager = await SessionManager.new(
             session_dir=tmp_path, cwd=str(tmp_path), persist=False
@@ -345,8 +345,8 @@ def test_hosted_tui_reports_compaction_failure_and_targeted_interrupt(
             raise AssertionError("unreachable")
 
         monkeypatch.setattr(
-            "loushang.coding.session.agent_session._execute_coding_compaction",
-            summarize,
+            "loushang.harness.transcript.summarization.TranscriptSummaryRuntime.compact",
+            lambda _runtime, *args, **options: summarize(*args, **options),
         )
         manager = await SessionManager.new(
             session_dir=tmp_path, cwd=str(tmp_path), persist=False

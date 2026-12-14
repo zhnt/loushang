@@ -58,14 +58,57 @@ sys.path.insert(0, {str(source)!r})
 
 
 _BLOCK_APPLICATION = """
+_ENTRY_HOST = {
+    "loushang.harness", "loushang.harness.host",
+    "loushang.harness.host.product_host", "loushang.harness.host.stdout_guard",
+}
+
 class BlockApplication(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
         if fullname.startswith('loushang.') and fullname not in {
             'loushang.coding', 'loushang.coding.cli', 'loushang.coding.cli.__main__',
-        }:
+        } | _ENTRY_HOST and not (
+            fullname in {'loushang.foundation', 'loushang.foundation.json'} or
+            fullname.startswith('loushang.foundation.observability')
+        ):
             raise AssertionError(f'unexpected runtime import: {fullname}')
 sys.meta_path.insert(0, BlockApplication())
 """
+
+
+@pytest.mark.parametrize("entry", ["package_worker_native", "package_worker_windows_candidate"])
+def test_worker_operator_help_and_refusal_keep_product_owners_unloaded(tmp_path, entry):
+    _probe(
+        tmp_path,
+        f"""
+import importlib
+
+class BlockProductOwners(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname in {{
+            'loushang.coding.package.product_runtime',
+            'loushang.harness.package_product._linux_worker_recovery',
+            'loushang.harness.package_product._coding_windows_worker_retirement',
+        }}:
+            raise AssertionError(f'help and refusal must not load Product owners: {{fullname}}')
+
+sys.meta_path.insert(0, BlockProductOwners())
+command = importlib.import_module('loushang.coding.cli.' + {entry!r})
+with redirect_stdout(io.StringIO()) as output:
+    try:
+        command.main(['--help'])
+    except SystemExit as error:
+        assert error.code == 0
+    else:
+        raise AssertionError('help must exit through the normal parser')
+assert 'candidate-status' in output.getvalue()
+with redirect_stderr(io.StringIO()) as errors:
+    assert command.main([
+        '--workspace', 'missing-workspace', 'candidate-status', '--plugin-id', 'example',
+    ]) == 1
+assert 'refused:' in errors.getvalue()
+""",
+    )
 
 
 def test_cold_entry_and_grammar_facade_do_not_import_runtime(tmp_path):
@@ -80,7 +123,7 @@ assert set(cli.__all__) <= set(dir(cli))
 assert not hasattr(cli, 'main') and not hasattr(cli, 'run_cli')
 assert not hasattr(entry, '__path__')
 assert 'run_cli' not in vars(entry)
-assert not any(name.startswith('loushang.harness') for name in sys.modules)
+assert {name for name in sys.modules if name.startswith('loushang.harness')} == _ENTRY_HOST
 """,
     )
 
@@ -89,8 +132,12 @@ def test_plugin_lifecycle_identity_does_not_load_composition_plan(tmp_path):
     _probe(
         tmp_path,
         """
-from loushang.coding.plugin_manager import lifecycle
-assert lifecycle.CODING_PRODUCT_ID == "coding"
+from importlib.util import find_spec
+from loushang.harness.session.plugin_lifecycle import _coding_lifecycle
+
+assert _coding_lifecycle.CodingPluginLifecycle.__module__ == _coding_lifecycle.__name__
+assert find_spec("loushang.coding.plugin_manager.lifecycle") is None
+assert find_spec("loushang.coding._plugin_lifecycle") is None
 assert "loushang.coding.composition.plan" not in sys.modules
 """,
     )
@@ -235,6 +282,11 @@ def test_exact_apphost_entry_avoids_application_and_preserves_earlier_options(tm
         """
 import loushang.coding.cli.__main__ as entry
 
+_ENTRY_HOST = {
+    "loushang.harness", "loushang.harness.host",
+    "loushang.harness.host.product_host", "loushang.harness.host.stdout_guard",
+}
+
 class BlockApplication(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
         if fullname == 'loushang.coding.cli.application':
@@ -325,6 +377,8 @@ def test_default_application_import_keeps_worker_session_composition_dormant(
 import loushang.coding.cli.application
 assert 'loushang.coding.package_product_worker_session_composition' not in sys.modules
 assert 'loushang.coding.package_product_worker_provider' not in sys.modules
+assert 'loushang.coding.package.product_worker_session_composition' not in sys.modules
+assert 'loushang.harness.session._worker_provider' not in sys.modules
 """,
     )
 
@@ -335,6 +389,7 @@ def test_grammar_facade_caches_only_successful_owner_lookup(tmp_path, phase):
         tmp_path,
         f"""
 import loushang.coding.cli as cli
+from loushang.harness import sdk_surface
 marker = RuntimeError('owner failure')
 value = object()
 class Owner:
@@ -346,7 +401,7 @@ def fail(name):
     if {phase!r} == 'import':
         raise marker
     return Owner()
-cli._import_module = fail
+sdk_surface.import_module = fail
 try:
     cli.parse_args
 except RuntimeError as error:
@@ -354,7 +409,7 @@ except RuntimeError as error:
 else:
     raise AssertionError('owner failure was hidden')
 assert 'parse_args' not in vars(cli)
-cli._import_module = lambda name: types.SimpleNamespace(parse_args=value)
+sdk_surface.import_module = lambda name: types.SimpleNamespace(parse_args=value)
 assert cli.parse_args is value and vars(cli)['parse_args'] is value
 """,
     )
@@ -374,6 +429,6 @@ def test_entrypoint_project_imports_are_only_explicit_startup_boundaries():
         "loushang.coding.cli",
         "loushang.coding.cli.application",
         "loushang.coding.cli.startup_route",
-        "loushang.coding.cli.screen_startup",
+        "loushang.foundation.observability.identity",
         "loushang.harness.host.product_host",
     }

@@ -12,6 +12,9 @@ import pytest
 
 from loushang.ai.model import ModelSelection
 from loushang.ai.model.selection import model_selection_ref
+from loushang.apphost.integrations._coding_launch import (
+    CodingManagedApplicationLaunchV1,
+)
 from loushang.appserver.protocol import (
     AppErrorCodeV1,
     AppServiceError,
@@ -33,14 +36,14 @@ from loushang.coding.control.settings_store import (
     default_global_settings_path,
     default_project_settings_path,
 )
-from loushang.coding.hosted.bootstrap import create_coding_hosted_attempt
-from loushang.coding.hosted.managed.bootstrap import (
-    CodingManagedApplicationLaunchV1,
+from loushang.coding.hosted.bootstrap import (
+    create_coding_hosted_attempt,
     create_coding_managed_attempt,
 )
 from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
-from loushang.coding.resume.history import read_coding_resume_snapshot
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.session import bootstrap_services
+from loushang.harness.session._coding_resume_history import read_coding_resume_snapshot
 from loushang.harness.transcript.kinds import (
     MODEL_SELECTION_KIND,
     THINKING_SELECTION_KIND,
@@ -177,9 +180,15 @@ def test_apphost_models_restore_before_input_and_reject_without_consuming_submis
             if managed:
                 settings().update_settings(scope="project", default_model=selection_b, thinking_level="low")
                 before = await client.workspace(WorkspaceRequestV1("list"))
-                project_models = await client.workspace_models(
-                    WorkspaceModelsRequestV1(str(tmp_path))
-                )
+                def unexpected_session_service():
+                    pytest.fail("workspace model preview constructed a Session service")
+
+                with monkeypatch.context() as patch:
+                    patch.setattr(bootstrap_services, "DiagnosticsService", unexpected_session_service)
+                    patch.setattr(bootstrap_services, "ExecService", unexpected_session_service)
+                    project_models = await client.workspace_models(
+                        WorkspaceModelsRequestV1(str(tmp_path))
+                    )
                 assert project_models.current_id == second_id
                 assert project_models.thinking is None
                 reasoning_preview = await client.workspace_models(
@@ -244,6 +253,9 @@ def test_apphost_models_restore_before_input_and_reject_without_consuming_submis
             second, _ = await open_session(client, "second", session_id=session_b)
             await require_current(client, second, second_id)
             assert (await client.list_session_models(second)).thinking.current_level == "high"
+            assert (await select(client, second, second_id, "default")).thinking.current_level is None
+            assert transcript(session_b).records[-1].kind == THINKING_SELECTION_KIND
+            assert settings().get_global_settings().get("thinking_level") is None
             inherited, _ = await open_session(client, "inherited", session_id=inherited_id)
             assert (await client.list_session_models(inherited)).thinking.current_level == "high"
             third, _ = await open_session(client, "project-default", session_id=session_c)

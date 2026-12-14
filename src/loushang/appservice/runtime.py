@@ -317,10 +317,10 @@ class _SessionOwner:
         value = await self._invoke_async(callback, *args)
         if type(value) is not SessionModelsV1 or value.current_id != model_id:
             raise _error(AppErrorCodeV1.OPERATION_UNAVAILABLE)
-        if thinking_level is not None and (
-            value.thinking is None or value.thinking.current_level != thinking_level
-        ):
-            raise _error(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        if thinking_level is not None:
+            expected_level = None if thinking_level == "default" else thinking_level
+            if value.thinking is None or value.thinking.current_level != expected_level:
+                raise _error(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         return value
 
     async def lookup_resume_input(

@@ -20,6 +20,7 @@ from loushang.harness.worker.history._v2_names import (
     PRODUCT_OWNER_INDEX_NAME,
     semantic_base_name,
 )
+from tests.coding.probe_worker_history_public_values import _current_observed_type
 from tests.coding.test_package_product_worker_history_commit_v2 import _locks
 from tests.coding.test_package_product_worker_history_read_v2 import _write_sources
 from tests.coding.test_package_product_worker_history_stage_v2 import _prepared, _rooted
@@ -159,4 +160,8 @@ def test_original_publication_commands(case, tmp_path, monkeypatch):
     expected = json.loads(
         (Path(__file__).parent / "fixtures/worker_publication_v2.json").read_text()
     )
-    assert observe_publication(case, tmp_path, monkeypatch) == expected[case]
+    observation = expected[case]
+    for outcome in observation["outcomes"]:
+        if isinstance(outcome["value"], dict):
+            outcome["value"]["type"] = _current_observed_type(outcome["value"]["type"])
+    assert observe_publication(case, tmp_path, monkeypatch) == observation

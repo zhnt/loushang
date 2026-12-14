@@ -9,7 +9,10 @@ def test_prompt_steps_commands_use_the_live_session_exec_service(
     tmp_path,
     monkeypatch,
 ) -> None:
-    import loushang.coding.workflow.command as command_module
+    from loushang.coding.cli.application import (
+        _run_prompt_steps_workflow as run_prompt_steps_workflow,
+    )
+    from loushang.harness.scenario import cli as workflow_cli
     from loushang.harness.workspace.exec import ExecResult
 
     calls: list[object] = []
@@ -24,26 +27,28 @@ def test_prompt_steps_commands_use_the_live_session_exec_service(
         def get_exec_service(self):
             return ExecService()
 
-    async def fake_run_workflow_cli(**kwargs):
+    async def run_scenario(*args, **kwargs):
         result = await kwargs["command_runner"](
             "printf bound",
             cwd=tmp_path,
             timeout_s=5,
         )
         assert result.stdout == "bound\n"
-        return 0
+        return await original_run_workflow(*args, **kwargs)
 
-    monkeypatch.setattr(
-        command_module,
-        "run_workflow_cli",
-        fake_run_workflow_cli,
+    original_run_workflow = workflow_cli.run_workflow
+    monkeypatch.setattr(workflow_cli, "run_workflow", run_scenario)
+    workflow_file = tmp_path / "workflow.json"
+    workflow_file.write_text(
+        '{"name": "bound exec", "backend": "fake", "steps": [{"prompt": "hello"}]}',
+        encoding="utf-8",
     )
 
     exit_code = asyncio.run(
-        command_module.run_prompt_steps_workflow(
+        run_prompt_steps_workflow(
             runtime=object(),
             session=Session(),
-            workflow_path=tmp_path / "unused.yaml",
+            workflow_path=workflow_file,
             cwd=tmp_path,
             stdout=StringIO(),
             stderr=StringIO(),
@@ -56,7 +61,9 @@ def test_prompt_steps_commands_use_the_live_session_exec_service(
 
 
 def test_prompt_steps_command_prints_progress_before_waiting(tmp_path) -> None:
-    from loushang.coding.workflow import run_prompt_steps_workflow
+    from loushang.coding.cli.application import (
+        _run_prompt_steps_workflow as run_prompt_steps_workflow,
+    )
 
     workflow_file = tmp_path / "workflow.json"
     workflow_file.write_text(
@@ -90,7 +97,9 @@ def test_prompt_steps_command_prints_progress_before_waiting(tmp_path) -> None:
 
 
 def test_prompt_steps_command_handles_cancelled_prompt_cleanly(tmp_path) -> None:
-    from loushang.coding.workflow import run_prompt_steps_workflow
+    from loushang.coding.cli.application import (
+        _run_prompt_steps_workflow as run_prompt_steps_workflow,
+    )
 
     workflow_file = tmp_path / "workflow.json"
     workflow_file.write_text(
@@ -133,7 +142,9 @@ def test_prompt_steps_command_handles_cancelled_prompt_cleanly(tmp_path) -> None
 def test_prompt_steps_command_runs_fake_workflow_without_session_prompt(
     tmp_path,
 ) -> None:
-    from loushang.coding.workflow import run_prompt_steps_workflow
+    from loushang.coding.cli.application import (
+        _run_prompt_steps_workflow as run_prompt_steps_workflow,
+    )
 
     workflow_file = tmp_path / "workflow.yaml"
     workflow_file.write_text(
@@ -180,7 +191,9 @@ steps:
 
 
 def test_prompt_steps_command_runs_workflow_directory_matrix(tmp_path) -> None:
-    from loushang.coding.workflow import run_prompt_steps_workflow
+    from loushang.coding.cli.application import (
+        _run_prompt_steps_workflow as run_prompt_steps_workflow,
+    )
 
     workflows_dir = tmp_path / "workflows"
     workflows_dir.mkdir()
@@ -226,7 +239,9 @@ steps:
 
 
 def test_prompt_steps_command_outputs_json_matrix_report(tmp_path) -> None:
-    from loushang.coding.workflow import run_prompt_steps_workflow
+    from loushang.coding.cli.application import (
+        _run_prompt_steps_workflow as run_prompt_steps_workflow,
+    )
 
     workflows_dir = tmp_path / "workflows"
     workflows_dir.mkdir()

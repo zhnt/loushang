@@ -5,6 +5,7 @@ from __future__ import annotations
 import json as json
 from collections.abc import Collection
 from dataclasses import dataclass
+from functools import partial
 
 from loushang.harnesswork.goal import GoalError
 from loushang.harnesswork.goal.proposal import (
@@ -52,11 +53,11 @@ class Action(PlanningAction):
 
     @classmethod
     def parse(cls, name: object, targets: object) -> Action:
-        name = _text(name)
+        name = _DECODER.text(name)
         if name not in EXPECTED_EVIDENCE:
             raise ProposalRejected("unknown planning action")
         scope = _ACTION_SCOPES.get(name, _NO_SCOPE)
-        return cls(name, canonical_action_targets(_strings(targets), *scope, rejection=ProposalRejected))
+        return cls(name, canonical_action_targets(_DECODER.strings(targets), *scope, rejection=ProposalRejected))
 
     @property
     def required_requirements(self) -> frozenset[str]:
@@ -83,27 +84,12 @@ class Proposal(PlanningProposal[Action]):
 _DECODER = PlanningProposalDecoder(ProposalRejected, Proposal)
 
 
-def _text(value: object, *, empty: bool = False) -> str:
-    return _DECODER.text(value, empty=empty)
-
-
-def _strings(value: object) -> tuple[str, ...]:
-    return _DECODER.strings(value)
-
-
-def parse_proposal(
-    raw: bytes,
-    *,
-    known_evidence: Collection[str],
+parse_proposal = partial(
+    _DECODER.decode,
     action_type=Action,
     requirement_ids=REQUIREMENT_IDS,
     expected_evidence=EXPECTED_EVIDENCE,
-) -> Proposal:
-    """Decode only model-owned fields. Identity and authority come from the owner."""
-    return _DECODER.decode(
-        raw, known_evidence=known_evidence, action_type=action_type,
-        requirement_ids=requirement_ids, expected_evidence=expected_evidence,
-    )
+)
 
 
 def planning_instructions() -> str:

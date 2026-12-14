@@ -181,7 +181,9 @@ def test_g8_join_adopts_before_inspection_and_recovers_before_effect() -> None:
 
 
 def test_g8_profile_projection_is_frozen_pathless_and_noncontrolling() -> None:
-    from loushang.coding.hosted.product import CodingAppHostProductBindingV1
+    from loushang.apphost.integrations._coding_explicit_product import (
+        CodingAppHostProductBindingV1,
+    )
 
     projected_fields = {field.name for field in fields(CodingAppHostProductBindingV1)}
     assert projected_fields == {

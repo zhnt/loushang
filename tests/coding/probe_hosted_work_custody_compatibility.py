@@ -23,7 +23,6 @@ from loushang.appserver.protocol import AckV1
 from loushang.appservice.client_scope import ScopedAppServicePortV1
 from loushang.appservice.execution_guard import ExecutionControlV1
 from loushang.coding.hosted import _execution_work as ordinary
-from loushang.coding.hosted import resume
 from tests.coding.test_hosted_execution import _message
 
 HERE = Path(__file__).resolve().parent
@@ -265,7 +264,7 @@ def observe(case):
                 arguments["subject_digest"],
                 arguments["submission_id"],
             )
-            return resume._ActivatedHostedResumeV1(session, "attempt-1", "input-1")
+            return SimpleNamespace(session=session, attempt_id="attempt-1", input_record_id="input-1")
 
         def start_title_if_unnamed(self):
             event("title_start")

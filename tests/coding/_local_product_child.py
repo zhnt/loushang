@@ -9,7 +9,8 @@ from pathlib import Path
 from _hosted_product_child import _preview_tool, scripted_stream
 
 from loushang.ai.model import Capabilities, Model
-from loushang.coding.cli.mux import _execute, _parser
+from loushang.apphost.integrations._foreground_process import run_local_mux_process
+from loushang.coding.cli.mux import _parser
 from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
 from loushang.coding.hosted.local import CodingLocalCommandV1, CodingLocalLaunchV1
 
@@ -43,7 +44,7 @@ if __name__ == "__main__":
     )
     output = sys.stdout
     raise SystemExit(
-        _execute(
+        run_local_mux_process(
             lambda: command.run(
                 ready=lambda: print(
                     json.dumps({"status": "ready", **launch.describe()}),

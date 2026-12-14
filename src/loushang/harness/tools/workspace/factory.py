@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal, TypedDict
 
@@ -90,6 +90,22 @@ readOnlyToolNames: set[ToolName] = set(READ_ONLY_TOOL_NAMES)
 
 def _identity_tool_definition(definition: ToolDefinition) -> ToolDefinition:
     return definition
+
+
+def workspace_tool_copy(
+    overrides: Mapping[str, tuple[str, str]],
+) -> Callable[[ToolDefinition], ToolDefinition]:
+    """Bind description and prompt overrides, leaving all other Tool fields intact."""
+    copy = dict(overrides)
+
+    def decorate(definition: ToolDefinition) -> ToolDefinition:
+        text = copy.get(definition.name)
+        if text is None:
+            return definition
+        description, prompt_snippet = text
+        return replace(definition, description=description, prompt_snippet=prompt_snippet)
+
+    return decorate
 
 
 @dataclass(frozen=True)

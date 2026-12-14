@@ -4,6 +4,7 @@ import asyncio
 from types import SimpleNamespace
 
 from loushang.ai.model import ModelSelection
+from loushang.harnesstui.selection.binding import select_session_model_preference
 
 
 class _Session:
@@ -298,11 +299,9 @@ def test_available_model_completion_provider_lists_current_model_first() -> None
     assert provider.items[0].description == "current"
 
 
-def test_select_available_model_sets_unique_match() -> None:
-    from loushang.coding.presentation.tui.model_selection import select_available_model
-
+def test_select_session_model_preference_sets_unique_match() -> None:
     session = _Session()
-    text = asyncio.run(select_available_model(session, query="gpt"))
+    text = asyncio.run(select_session_model_preference(session, query="gpt"))
 
     assert text == "Model set: openai:test-endpoint:gpt-5.4"
     selection = ModelSelection(
@@ -312,11 +311,9 @@ def test_select_available_model_sets_unique_match() -> None:
     assert session.default_model_calls == [(selection, "global")]
 
 
-def test_select_available_model_lists_models_when_query_is_empty() -> None:
-    from loushang.coding.presentation.tui.model_selection import select_available_model
-
+def test_select_session_model_preference_lists_models_when_query_is_empty() -> None:
     session = _Session()
-    text = asyncio.run(select_available_model(session, query=""))
+    text = asyncio.run(select_session_model_preference(session, query=""))
 
     assert text == (
         "Available models:\n"
@@ -326,8 +323,7 @@ def test_select_available_model_lists_models_when_query_is_empty() -> None:
     assert session.set_model_calls == []
 
 
-def test_select_available_model_uses_injected_palette_chooser() -> None:
-    from loushang.coding.presentation.tui.model_selection import select_available_model
+def test_select_session_model_preference_uses_injected_palette_chooser() -> None:
     from loushang.tui import CommandPalette
 
     session = _Session()
@@ -337,7 +333,7 @@ def test_select_available_model_uses_injected_palette_chooser() -> None:
         seen.append(palette)
         return "openai:test-endpoint:gpt-5.4"
 
-    text = asyncio.run(select_available_model(session, query="", choose=choose))
+    text = asyncio.run(select_session_model_preference(session, query="", choose=choose))
 
     assert text == "Model set: openai:test-endpoint:gpt-5.4"
     assert session.set_model_calls == [
@@ -353,7 +349,6 @@ def test_select_available_model_uses_injected_palette_chooser() -> None:
 
 
 def test_plain_model_palette_selects_model_then_reasoning() -> None:
-    from loushang.coding.presentation.tui.model_selection import select_available_model
     from loushang.tui import CommandPalette
 
     class ReasoningSession(_Session):
@@ -377,7 +372,7 @@ def test_plain_model_palette_selects_model_then_reasoning() -> None:
             else "high"
         )
 
-    text = asyncio.run(select_available_model(session, choose=choose))
+    text = asyncio.run(select_session_model_preference(session, choose=choose))
 
     assert text == "Model set: openai:test-endpoint:gpt-5.4 · Reasoning: high"
     assert [palette.title for palette in palettes] == ["Models", "Select Reasoning"]
@@ -385,8 +380,6 @@ def test_plain_model_palette_selects_model_then_reasoning() -> None:
 
 
 def test_plain_model_command_accepts_explicit_reasoning_level() -> None:
-    from loushang.coding.presentation.tui.model_selection import select_available_model
-
     class ReasoningSession(_Session):
         thinking_level = "off"
 
@@ -400,7 +393,7 @@ def test_plain_model_command_accepts_explicit_reasoning_level() -> None:
 
     session = ReasoningSession()
     text = asyncio.run(
-        select_available_model(
+        select_session_model_preference(
             session,
             query="openai:test-endpoint:gpt-5.4 high",
         )
@@ -410,21 +403,18 @@ def test_plain_model_command_accepts_explicit_reasoning_level() -> None:
     assert session.thinking_level == "high"
 
 
-def test_select_available_model_reports_cancelled_palette_choice() -> None:
-    from loushang.coding.presentation.tui.model_selection import select_available_model
-
+def test_select_session_model_preference_reports_cancelled_palette_choice() -> None:
     session = _Session()
 
     text = asyncio.run(
-        select_available_model(session, query="", choose=lambda _palette: None)
+        select_session_model_preference(session, query="", choose=lambda _palette: None)
     )
 
     assert text == "Model selection cancelled."
     assert session.set_model_calls == []
 
 
-def test_select_available_model_passes_empty_palette_to_chooser() -> None:
-    from loushang.coding.presentation.tui.model_selection import select_available_model
+def test_select_session_model_preference_passes_empty_palette_to_chooser() -> None:
     from loushang.tui import CommandPalette
 
     session = _EmptySession()
@@ -433,7 +423,7 @@ def test_select_available_model_passes_empty_palette_to_chooser() -> None:
     def choose(palette: CommandPalette) -> None:
         seen.append(palette)
 
-    text = asyncio.run(select_available_model(session, choose=choose))
+    text = asyncio.run(select_session_model_preference(session, choose=choose))
 
     assert text == "Model selection cancelled."
     assert len(seen) == 1
@@ -441,11 +431,9 @@ def test_select_available_model_passes_empty_palette_to_chooser() -> None:
     assert session.set_model_calls == []
 
 
-def test_select_available_model_reports_ambiguous_matches_with_hint() -> None:
-    from loushang.coding.presentation.tui.model_selection import select_available_model
-
+def test_select_session_model_preference_reports_ambiguous_matches_with_hint() -> None:
     session = _AmbiguousSession()
-    text = asyncio.run(select_available_model(session, query="moonshot"))
+    text = asyncio.run(select_session_model_preference(session, query="moonshot"))
 
     assert text == (
         "Multiple models match:\n"
@@ -456,14 +444,12 @@ def test_select_available_model_reports_ambiguous_matches_with_hint() -> None:
     assert session.set_model_calls == []
 
 
-def test_select_available_model_uses_full_identity_for_duplicate_endpoint_choice() -> (
+def test_select_session_model_preference_uses_full_identity_for_duplicate_endpoint_choice() -> (
     None
 ):
-    from loushang.coding.presentation.tui.model_selection import select_available_model
-
     session = _DuplicateEndpointSession()
     text = asyncio.run(
-        select_available_model(
+        select_session_model_preference(
             session,
             query="dashscope:openai-responses:qwen3.6-plus",
         )
@@ -479,13 +465,11 @@ def test_select_available_model_uses_full_identity_for_duplicate_endpoint_choice
     assert session.default_model_calls == [(selection, "global")]
 
 
-def test_select_available_model_does_not_guess_preferred_endpoint_for_shorthand() -> (
+def test_select_session_model_preference_does_not_guess_preferred_endpoint_for_shorthand() -> (
     None
 ):
-    from loushang.coding.presentation.tui.model_selection import select_available_model
-
     session = _DuplicateEndpointSession()
-    text = asyncio.run(select_available_model(session, query="dashscope:qwen3.6-plus"))
+    text = asyncio.run(select_session_model_preference(session, query="dashscope:qwen3.6-plus"))
 
     assert text == (
         "Multiple models match:\n"
@@ -496,13 +480,11 @@ def test_select_available_model_does_not_guess_preferred_endpoint_for_shorthand(
     assert session.set_model_calls == []
 
 
-def test_select_available_model_reports_duplicate_endpoint_label_as_ambiguous_without_preferred() -> (
+def test_select_session_model_preference_reports_duplicate_endpoint_label_as_ambiguous_without_preferred() -> (
     None
 ):
-    from loushang.coding.presentation.tui.model_selection import select_available_model
-
     session = _AmbiguousDuplicateEndpointSession()
-    text = asyncio.run(select_available_model(session, query="dashscope:qwen3.6-plus"))
+    text = asyncio.run(select_session_model_preference(session, query="dashscope:qwen3.6-plus"))
 
     assert text == (
         "Multiple models match:\n"

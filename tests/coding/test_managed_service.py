@@ -16,6 +16,11 @@ pytestmark = [pytest.mark.requires_host_runtime,
               pytest.mark.skipif(sys.platform != "linux", reason="Linux managed lifecycle")]
 
 
+@pytest.fixture(name="tmp_path")
+def managed_workspace(standalone_workspace: Path) -> Path:
+    return standalone_workspace
+
+
 def test_failed_native_spawn_is_not_reported_as_ready(tmp_path, monkeypatch):
     from loushang.coding.hosted.managed.process import coding_managed_process_request
     from loushang.coding.hosted.managed.service import (

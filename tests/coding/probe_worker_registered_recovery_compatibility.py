@@ -22,45 +22,33 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 
 import pytest
-from loushang.coding.package.product_backup_types import _topology_bytes
-from loushang.coding.package.product_worker_activation_state_journal import (
-    CodingProductWorkerActivationStateJournal,
-)
-from loushang.coding.package.product_worker_installed_native import (
-    CodingProductInstalledWorkerReleaseReader,
-)
-from loushang.coding.package.product_worker_native_release import (
-    CodingWorkerNativeReleaseError,
-)
-from loushang.coding.package.product_worker_start_gate_journal import (
-    CodingWorkerStartGateJournal,
-)
-from loushang.coding.package.product_worker_supervisor_journal import (
-    CodingProductWorkerSupervisorJournal,
-)
 
-from loushang.coding.package import product_worker_activation_state as activation
-from loushang.coding.package import product_worker_cleanup_evidence as cleanup
-from loushang.coding.package import product_worker_crash_c5_settlement as crash
-from loushang.coding.package import (
-    product_worker_registered_c5_settlement as registered_c5,
-)
-from loushang.coding.package import product_worker_registered_payload_repair as repair
-from loushang.coding.package import product_worker_registered_recovery as registered
-from loushang.coding.package.product_worker_payload import (
-    CodingWorkerPayloadDebtPlanV1,
-)
-from loushang.coding.package.product_worker_receipt import (
-    CodingWorkerReceiptRecordV1,
-)
+import loushang.harness.package_product._linux_worker_recovery as crash
+import loushang.harness.package_product._linux_worker_recovery as registered_c5
 from loushang.harness.journal import _rooted_io
 from loushang.harness.package_product import _linux_worker_history as history
+from loushang.harness.package_product import _linux_worker_recovery as cleanup
+from loushang.harness.package_product import _linux_worker_recovery as registered
+from loushang.harness.package_product import _linux_worker_recovery as repair
+from loushang.harness.package_product import _worker_history_access as activation
+from loushang.harness.package_product._coding_backup_topology import _topology_bytes
+from loushang.harness.package_product._coding_worker_installed_native import (
+    CodingProductInstalledWorkerReleaseReader,
+)
+from loushang.harness.package_product._coding_worker_native_release import (
+    CodingWorkerNativeReleaseError,
+)
 from loushang.harness.package_product._linux_worker_recovery import (
     RegisteredCleanupEvidenceAuthority,
     _expected_intent,
 )
+from loushang.harness.package_product._posix_worker_journals import (
+    CodingProductWorkerSupervisorJournal,
+    CodingWorkerStartGateJournal,
+)
 from loushang.harness.package_product._worker_payload_records import (
     _CODING_PAYLOAD_STORAGE,
+    CodingWorkerPayloadDebtPlanV1,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -78,10 +66,20 @@ from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
 from loushang.harness.worker.gated_start import WorkerNativeProcessIdentityV1
+from loushang.harness.worker.history._activation_store import (
+    CodingProductWorkerActivationStateJournal,
+)
 from loushang.harness.worker.history._opt_in import opt_in_line
-from loushang.harness.worker.history._receipts import receipt_line
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptRecordV1,
+    receipt_line,
+)
 from loushang.harness.worker.payload._repair import RepairJournal
 from loushang.harness.worker.product_activation import _AttemptKey, _initial_state
+from tests.coding._worker_registered_identity import (
+    LEGACY_REGISTERED_IDENTITIES,
+    original_registered_module,
+)
 from tests.coding.test_package_product_worker_activation_segments import (
     _next_state,
     _registered_attempt,
@@ -618,8 +616,8 @@ def observe(name, base, patch):
         policyFingerprint=policy.fingerprint,
         hostIdentity="host-a",
         bootIdentity=BOOT,
-        evidenceAuthorityId=cleanup._AUTHORITY_ID,
-        evidenceAuthorityFingerprint=cleanup._AUTHORITY_FINGERPRINT,
+        evidenceAuthorityId=cleanup._POSIX_CLEANUP_AUTHORITY_ID,
+        evidenceAuthorityFingerprint=cleanup._POSIX_CLEANUP_AUTHORITY_FINGERPRINT,
     )
     state = _next_state(initial)
     state["attempts"] = {key: attempt}
@@ -738,25 +736,11 @@ def observe(name, base, patch):
             completed_path.write_bytes(canonical_json_bytes(raw) + b"\n")
 
     if program == "v2-reopen":
-        from loushang.coding.package.product_worker_history_checkpoint import (
-            publish_coding_product_worker_history_checkpoint,
-        )
-        from loushang.coding.package.product_worker_history_deletion_v2 import (
-            CodingWorkerV2DeletionLedger,
-        )
-        from loushang.coding.package.product_worker_history_preflight_v2 import (
-            CodingWorkerCutoverPreflightError,
-        )
-        from loushang.coding.package.product_worker_history_prepared_v2 import (
-            CodingWorkerPreparedProductCutoverV2,
-        )
-        from loushang.coding.package.product_worker_opt_in import (
-            CodingWorkerOptInJournal,
-        )
-
         from loushang.harness.package_product._linux_worker_history import (
             _PRODUCT_HISTORY_CUTOVER,
+            CodingWorkerCutoverPreflightError,
             _history_proof_bindings,
+            publish_coding_product_worker_history_checkpoint,
         )
         from loushang.harness.worker._segmented_history import (
             CodingWorkerSegmentManifestV1,
@@ -764,6 +748,15 @@ def observe(name, base, patch):
             _segment_name,
             read_coding_worker_segmented_history,
             seal_coding_worker_active_segment,
+        )
+        from loushang.harness.worker.history._deletion import (
+            CodingWorkerV2DeletionLedger,
+        )
+        from loushang.harness.worker.history._opt_in_store import (
+            CodingWorkerOptInJournal,
+        )
+        from loushang.harness.worker.history._prepared import (
+            CodingWorkerPreparedProductCutoverV2,
         )
         from loushang.harness.worker.history._v2_names import (
             DELETION_LEDGER_NAME,
@@ -966,7 +959,7 @@ def observe(name, base, patch):
                             evidence_authority_fingerprint=evidence.authority_fingerprint,
                         )
             elif program == "v2-reopen":
-                from loushang.coding.package.product_worker_posix_gc_history import (
+                from loushang.harness.package_product._linux_worker_history import (
                     CodingPosixWorkerGcHistoryAuthority,
                 )
 
@@ -1070,7 +1063,7 @@ def canonical_observation(value):
             symbol = names.setdefault(match[0], len(names) + 1)
             return match["stem"] + f".<TMP{symbol}>.tmp"
 
-        text = temporary.sub(replace, text)
+        text = temporary.sub(replace, LEGACY_REGISTERED_IDENTITIES.get(text, text))
         try:
             body = bytes.fromhex(text)
         except ValueError:
@@ -1116,7 +1109,7 @@ def fingerprint(value):
 def reflect():
     return {
         cls.__name__: dict(
-            module=cls.__module__,
+            module=original_registered_module(cls.__module__, cls.__name__),
             qualname=cls.__qualname__,
             annotations=cls.__annotations__,
             fields=[f.name for f in dataclasses.fields(cls)],

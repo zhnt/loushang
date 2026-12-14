@@ -8,6 +8,7 @@ from typing import TypeVar
 from loushang.harness.worker._segmented_history import CodingWorkerSegmentedHistoryV1
 from loushang.harness.worker.history._read_v2 import _CODING_HISTORY_READER
 from loushang.harness.worker.history._snapshot import (
+    CODING_WORKER_HISTORY_STREAM_STEMS,
     CodingWorkerHistoryStreamSnapshotV1,
     _SnapshotMethods,
 )
@@ -66,3 +67,12 @@ _CODING_POSIX_WORKER_SNAPSHOTS = PosixProductWorkerSnapshots(
 read_coding_worker_histories_under_gc_guard = _CODING_POSIX_WORKER_SNAPSHOTS.read_product_histories
 capture_coding_worker_history_streams_under_gc_guard = _CODING_POSIX_WORKER_SNAPSHOTS.capture_product
 verify_coding_worker_history_stream_extensions_under_gc_guard = _CODING_POSIX_WORKER_SNAPSHOTS.verify_product_extensions
+
+
+__all__ = [
+    "CODING_WORKER_HISTORY_STREAM_STEMS",
+    "CodingWorkerHistoryStreamSnapshotV1",
+    "capture_coding_worker_history_streams_under_gc_guard",
+    "read_coding_worker_histories_under_gc_guard",
+    "verify_coding_worker_history_stream_extensions_under_gc_guard",
+]

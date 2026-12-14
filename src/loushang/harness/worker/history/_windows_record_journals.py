@@ -22,7 +22,6 @@ from loushang.harness.resources.packages._windows_journal_file import (
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
-from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationPolicyV1,
     ProductWorkerActivationReceiptV1,
@@ -433,11 +432,6 @@ class CodingWindowsWorkerOptInJournal(
     _opt_in_type = CodingWorkerOptInV1
 
 
-_restore_identity(
-    CodingWindowsWorkerOptInJournal, __name__, "loushang.coding.package_product_worker_windows_opt_in_journal", set(),
-)
-
-
 class CodingWindowsWorkerReceiptJournal(
     WindowsReceiptRecords[CodingWorkerReceiptRecordV1]
 ):
@@ -449,8 +443,3 @@ class CodingWindowsWorkerReceiptJournal(
     _decode_error = CodingWorkerReceiptError
     _record_codec = _CODING_RECEIPT_CODEC
     _record_type = CodingWorkerReceiptRecordV1
-
-
-_restore_identity(
-    CodingWindowsWorkerReceiptJournal, __name__, "loushang.coding.package_product_worker_windows_receipt_journal", set(),
-)

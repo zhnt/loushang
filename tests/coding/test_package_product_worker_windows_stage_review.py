@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from loushang.coding.package.product_worker_windows_stage_review import (
+from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerStageReviewError,
     CodingWindowsWorkerStageReviewV1,
 )

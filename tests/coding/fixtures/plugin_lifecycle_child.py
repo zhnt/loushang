@@ -80,7 +80,7 @@ async def _run(args: argparse.Namespace) -> None:
             CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
             open_coding_fenced_product_application_owner,
         )
-        from loushang.coding.plugin_manager.lifecycle import (
+        from loushang.harness.package_product._coding_package_layout import (
             resolve_coding_plugin_lifecycle_state_layout,
         )
 

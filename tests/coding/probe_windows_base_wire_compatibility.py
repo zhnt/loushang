@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding.package.product_worker_windows_launch_intent import (
+from loushang.harness.package_product._coding_windows_worker_launch_intent import (
     CodingWindowsWorkerLaunchIntentError,
 )
 

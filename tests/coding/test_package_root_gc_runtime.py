@@ -11,20 +11,18 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 
 from loushang.coding.cli.application import run_cli
 from loushang.coding.cli.package_gc import main as package_gc_main
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     open_coding_fenced_product_application_owner,
 )
 from loushang.foundation.platform_paths import resolve_platform_paths
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.package_product._plugin_bootstrap import FreshProductBootstrap
 from loushang.harness.package_product.product_gc_executor import (
     PackageProductGcExecutionError,

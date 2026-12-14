@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, Self, TypeVar, cast
@@ -44,6 +44,7 @@ from loushang.harness.capabilities.workspace_contracts import (
     WORKSPACE_SESSION_COMPOSITION_REQUIREMENT,
     WORKSPACE_WRITE_FACET,
 )
+from loushang.harness.commands import SessionCommandDescriptor
 from loushang.harness.config.agent import CapabilityMountMode
 from loushang.harness.resources.source import SourceInfo
 from loushang.harness.runtime._owned_tasks import _run_owned_sync
@@ -54,9 +55,13 @@ from loushang.harness.runtime.registration import (
     RegistrationScope,
     rollback_registration_scope,
 )
+from loushang.harness.session.command_controller import CommandExecutionResult
 from loushang.harness.tools.core import ToolDefinition, project_tool_definition
 from loushang.harness.tools.workspace.bash import BashOperations
-from loushang.harness.tools.workspace.factory import ToolsOptions
+from loushang.harness.tools.workspace.factory import ToolsOptions, WorkspaceToolProfile
+from loushang.harness.tools.workspace.selection import (
+    create_builtin_workspace_tool_definitions,
+)
 from loushang.harness.workspace.exec import AuthorizedProcessExecBackend, ExecService
 from loushang.harness.workspace.generation_bindings import GenerationBoundOperationSet
 from loushang.harness.workspace.operations import (
@@ -95,16 +100,16 @@ from .plugin_lifecycle._composition_cleanup import _PublishedCapabilityCompositi
 
 if TYPE_CHECKING:
     from loushang.harness.diagnostics.service import DiagnosticsService
-    from loushang.harness.environment import HostEnvironment
     from loushang.harness.package_product.product_runtime import (
         PackageProductRuntimeBindingV1,
     )
     from loushang.harness.session.bootstrap_construction import (
         CatalogPreparedSessionPlugins,
-        _CatalogSeedSource,
     )
     from loushang.harness.session.product_composition_assembly import (
         ProductPluginCompositionAssembly,
+        StoreBaseSessionCompilation,
+        _PreparedBasePluginComposition,
     )
     from loushang.harness.workspace.process._lsp_runtime import CodingLspSessionAccess
 
@@ -158,11 +163,14 @@ class _PreparedCapabilityToolOwners(Protocol):
     def tool_owner_for(self, plugin_id: str) -> object | None: ...
 
 
+_PackOwnerT = TypeVar("_PackOwnerT", bound="_ReservedToolPackOwner", covariant=True)
+
+
 @dataclass(frozen=True, slots=True)
-class SessionCapabilityToolPack:
+class SessionCapabilityToolPack(Generic[_PackOwnerT]):
     """Product requirements for one prepared Tool owner and its Session slot."""
 
-    owner_type: type[_ReservedToolPackOwner]
+    owner_type: type[_PackOwnerT]
     slot_type: type[DeferredToolRegistrationSlot]
     plugin_label: str
 
@@ -174,7 +182,7 @@ PreparedCapabilityToolPacks = Mapping[
 
 def select_prepared_capability_tool_packs(
     assembly: _PreparedCapabilityToolOwners | None,
-    packs: Mapping[str, SessionCapabilityToolPack],
+    packs: Mapping[str, SessionCapabilityToolPack[_ReservedToolPackOwner]],
 ) -> dict[str, tuple[_ReservedToolPackOwner, type[DeferredToolRegistrationSlot]]]:
     """Select admitted Tool owners in Product registration order."""
     selected: dict[str, tuple[_ReservedToolPackOwner, type[DeferredToolRegistrationSlot]]] = {}
@@ -240,11 +248,6 @@ def prepare_session_owner_bindings(
     return PreparedOwnerBindings(tuple(generations), command_registry, tuple(slots))
 
 
-class _RegistrationBase(Protocol):
-    @property
-    def host_environment(self) -> HostEnvironment: ...
-
-
 class _BaseOwnerPacks(Protocol):
     @property
     def tool(self) -> _WorkspaceToolPackOwner | None: ...
@@ -252,35 +255,24 @@ class _BaseOwnerPacks(Protocol):
     def command(self) -> _StandardCommandPackOwner | None: ...
 
 
-class _ProductRegistrationBase(_RegistrationBase, Protocol):
-    def build_owners(
-        self, *, clock: Callable[[], int], tool_options: ToolsOptions,
-    ) -> _BaseOwnerPacks: ...
-
-
 class _RegistrationPluginAssembly(Protocol):
     @property
     def plugin_assembly(self) -> ProductPluginCompositionAssembly: ...
 
 
-_LegacyRegistrationBaseT = TypeVar("_LegacyRegistrationBaseT", bound="_CatalogSeedSource")
-_LegacyRegistrationBaseContra = TypeVar(
-    "_LegacyRegistrationBaseContra", bound=_RegistrationBase, contravariant=True,
-)
-
-
-class _BuildLegacyBasePacks(Protocol[_LegacyRegistrationBaseContra]):
+class _BindBasePacks(Protocol):
     def __call__(
-        self, base: _LegacyRegistrationBaseContra, assembly: ProductPluginCompositionAssembly,
-        /, *, clock: Callable[[], int], tool_options: ToolsOptions,
+        self, base: _PreparedBasePluginComposition[Any] | StoreBaseSessionCompilation[Any], /, *,
+        published: ProductPluginCompositionAssembly | None,
+        clock: Callable[[], int], tool_options: ToolsOptions,
     ) -> _BaseOwnerPacks: ...
 
 
 def prepare_catalog_owner_bindings(
     *,
-    plugins: CatalogPreparedSessionPlugins[_LegacyRegistrationBaseT, Any, Any, Any, Any, Any, Any],
+    plugins: CatalogPreparedSessionPlugins[Any, Any, Any, Any, Any, Any, Any],
     has_catalog_bootstrap: bool,
-    build_legacy_base: _BuildLegacyBasePacks[_LegacyRegistrationBaseT],
+    bind_base_packs: _BindBasePacks,
     base_slot: type[DeferredToolRegistrationSlot],
     capability_packs: PreparedCapabilityToolPacks,
     settings: object | None,
@@ -291,7 +283,7 @@ def prepare_catalog_owner_bindings(
     legacy_base = plugins.primary
     legacy_session: _RegistrationPluginAssembly | None = plugins.legacy
     capabilities: _RegistrationPluginAssembly | None = plugins.capabilities
-    product_base: _ProductRegistrationBase | None = (
+    product_base: StoreBaseSessionCompilation[Any] | None = (
         plugins.base.compilation if plugins.base is not None else None
     )
     plugin_assembly = (
@@ -307,13 +299,9 @@ def prepare_catalog_owner_bindings(
         options = ToolsOptions.for_session_owner(
             settings, diagnostics_service=diagnostics, host_environment=base.host_environment,
         )
-        if product_base is not None:
-            owners = product_base.build_owners(clock=clock, tool_options=options)
-        else:
-            assert legacy_base is not None and plugin_assembly is not None
-            owners = build_legacy_base(
-                legacy_base, plugin_assembly, clock=clock, tool_options=options,
-            )
+        owners = bind_base_packs(
+            base, published=plugin_assembly, clock=clock, tool_options=options,
+        )
     return prepare_session_owner_bindings(
         require_command_registry=has_catalog_bootstrap or owners is not None,
         base_tool=(
@@ -616,6 +604,7 @@ class _WorkspaceToolPackOwner(_StandardPackOwner):
     scope_id: str = ""
     _bound: bool = field(default=False, init=False, repr=False)
     _tool_packs: ClassVar[Mapping[str, tuple[str, ...]]]
+    _tool_profile: ClassVar[WorkspaceToolProfile]
     _requirement: ClassVar[CapabilityRequirement] = replace(
         WORKSPACE_SESSION_COMPOSITION_REQUIREMENT,
         facets=tuple(sorted(WORKSPACE_SESSION_COMPOSITION_REQUIREMENT.facets)),
@@ -703,11 +692,20 @@ class _WorkspaceToolPackOwner(_StandardPackOwner):
         return identities
 
     def _tool_definitions(self, options: ToolsOptions) -> list[ToolDefinition]:
-        raise NotImplementedError
+        return create_builtin_workspace_tool_definitions(self._tool_profile, options=options)
+
+
+class ReservedToolPackDisposalError(RuntimeError):
+    def __init__(self, message: str, *, code: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+_ToolRuntimeT = TypeVar("_ToolRuntimeT")
 
 
 @dataclass(slots=True)
-class _ReservedToolPackOwner:
+class _ReservedToolPackOwner(Generic[_ToolRuntimeT]):
     """Validate and bind one reserved Tool pack using its Product's facts."""
 
     admission: OwnerContributionAdmissionRecord
@@ -722,8 +720,18 @@ class _ReservedToolPackOwner:
     _tool_names: ClassVar[tuple[str, ...]]
     _requirement: ClassVar[CapabilityRequirement]
     _label: ClassVar[str]
-    _disposal_error: ClassVar[Callable[[], Exception]]
-    _generation_family: ClassVar[Callable[[], object]]
+    _disposal_error_type: ClassVar[type[ReservedToolPackDisposalError]]
+    _disposal_error_code: ClassVar[str]
+    _tool_runtime_facet: ClassVar[str]
+
+    _definition_factories: ClassVar[tuple[Callable[..., ToolDefinition], ...]]
+
+    @classmethod
+    def _disposal_error(cls) -> ReservedToolPackDisposalError:
+        return cls._disposal_error_type(
+            f"{cls._label} generation disposal remains incomplete.",
+            code=cls._disposal_error_code,
+        )
 
     def __post_init__(self) -> None:
         require_reserved_owner_admission(
@@ -754,15 +762,24 @@ class _ReservedToolPackOwner:
             self.authority_gate,
             registration=registration,
             definitions_from_captures=self._definitions_from_captures,
-            generation_family=type(self)._generation_family(),
+            generation_family=type(self),
             label=self._label,
             disposal_error=type(self)._disposal_error,
         )
 
-    def _tool_definitions(
-        self, facets: CapabilityFacetSet
-    ) -> tuple[ToolDefinition, ...]:
-        raise NotImplementedError
+    @classmethod
+    def _definitions_for_runtime(cls, runtime: _ToolRuntimeT) -> tuple[ToolDefinition, ...]:
+        return tuple(factory(runtime) for factory in cls._definition_factories)
+
+    @classmethod
+    def describe_dormant_tools(cls, runtime: _ToolRuntimeT) -> list[dict[str, object]]:
+        """Project the reserved pack using its live definition factory."""
+        return [
+            project_tool_definition(
+                definition, SourceInfo(path=f"<{cls._plugin_id}:{definition.name}>", source="plugin"),
+            )
+            for definition in cls._definitions_for_runtime(runtime)
+        ]
 
     def _definitions_from_captures(
         self,
@@ -771,7 +788,8 @@ class _ReservedToolPackOwner:
         capture = _require_tool_consumer(
             captures, self.admission, self._requirement, label=self._label
         )
-        definitions = self._tool_definitions(capture.facets)
+        runtime = cast(_ToolRuntimeT, capture.facets.require(self._tool_runtime_facet))
+        definitions = self._definitions_for_runtime(runtime)
         if tuple(item.name for item in definitions) != self._tool_names:
             raise RuntimeError(f"{self._label} factories changed admitted identities")
         return definitions
@@ -820,18 +838,6 @@ def include_dormant_tool_infos(
     ]
 
 
-def describe_dormant_plugin_tools(
-    definitions: Iterable[ToolDefinition], *, plugin_id: str,
-) -> list[dict[str, object]]:
-    """Project the Plugin's advertised tools before it owns live registration."""
-    return [
-        project_tool_definition(
-            definition, SourceInfo(path=f"<{plugin_id}:{definition.name}>", source="plugin"),
-        )
-        for definition in definitions
-    ]
-
-
 class _SessionLanguageServerAccess:
     """Publish a borrowed language-server view while the capability graph owns its lifetime."""
 
@@ -840,18 +846,53 @@ class _SessionLanguageServerAccess:
     _capability_graph_runtime: RuntimeCapabilityGraphRuntime
     _deferred_tool_slot: DeferredCapabilitySlot[PreparedDeferredCapability] | None
 
-    def _publish_language_server_access(
-        self,
-        assembly: _PublishedCapabilityComposition,
-        *,
-        plugin_id: str,
-        requirement: CapabilityRequirement,
-        read_access: Callable[[CapabilityFacetSet], CodingLspSessionAccess],
+    _language_server_plugin_id: ClassVar[str]
+    _language_server_requirement: ClassVar[CapabilityRequirement]
+    _read_language_server_access: ClassVar[staticmethod[[CapabilityFacetSet], CodingLspSessionAccess]]
+    _coding_lsp_plugin_assembly: _PublishedCapabilityComposition | None
+
+    _language_server_command_name: ClassVar[str]
+    _language_server_disabled_message: ClassVar[str]
+
+    def _product_session_commands(self) -> Mapping[
+        str, tuple[Callable[[], SessionCommandDescriptor], Callable[[str], Awaitable[object | None]]]
+    ]:
+        from loushang.harness.session.commands.catalog import (
+            language_server_command_descriptor,
+        )
+
+        name = self._language_server_command_name
+        return {name: (partial(language_server_command_descriptor, name), self.execute_lsp_command)}
+
+    async def execute_lsp_command(self, args: str) -> CommandExecutionResult:
+        from loushang.harness.session.command_controller import (
+            run_session_language_server_command,
+        )
+
+        return await run_session_language_server_command(
+            self._language_server_command_access(), args,
+            command=self._language_server_command_name,
+            disabled_status=disabled_lsp_session_status,
+            disabled_message=self._language_server_disabled_message,
+        )
+
+    def _prepare_language_server_view(
+        self, assembly: _PublishedCapabilityComposition | None, selected: Collection[str],
     ) -> None:
-        if assembly.tool_owners.get(plugin_id) is not None and self._coding_lsp_plugin_capture is None:
-            capture = self._capability_graph_runtime.capture(requirement)
-            self._lsp_access = read_access(capture)
+        self._clear_retired_profile_access()
+        self._coding_lsp_plugin_assembly = assembly if self._language_server_plugin_id in selected else None
+
+    def _publish_language_server_access(self, assembly: _PublishedCapabilityComposition) -> None:
+        if assembly.tool_owners.get(self._language_server_plugin_id) is not None and self._coding_lsp_plugin_capture is None:
+            capture = self._capability_graph_runtime.capture(self._language_server_requirement)
+            self._lsp_access = self._read_language_server_access(capture)
             self._coding_lsp_plugin_capture = capture
+
+    def _bind_deferred_tool_access(self, generation: PreparedDeferredCapability) -> None:
+        self._lsp_access = cast(
+            "_DeferredSessionCapabilityGeneration[_PublishedCapabilityComposition, CodingLspSessionAccess]",
+            generation,
+        ).access
 
     def get_lsp_status(self) -> LspSessionStatus:
         if self._lsp_access is not None:

@@ -366,7 +366,7 @@ class Observer(shared.Observer):
 
 def observed(case):
     module = importlib.import_module(
-        'loushang.coding.package.product_worker_windows_partial_stage_review'
+        'loushang.harness.package_product._coding_windows_worker_retirement'
     )
     io = importlib.import_module("loushang.harness.worker.payload._windows_stage_io")
     effect = importlib.import_module(
@@ -513,7 +513,7 @@ def observed(case):
     }, observer.raw
 
 
-PUBLIC_FQN = "loushang.coding.package_product_worker_windows_partial_stage_review.CodingWindowsWorkerPartialStageReviewV1"
+PUBLIC_FQN = "loushang.harness.package_product._coding_windows_worker_retirement.CodingWindowsWorkerPartialStageReviewV1"
 DOMAIN = b"loushang.coding-windows-worker-partial-stage-review/v1\0"
 
 

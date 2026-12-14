@@ -8,7 +8,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Generic, Protocol, TypeVar
+from typing import ClassVar, Generic, Protocol, TypeVar
 
 from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionCompilation,
@@ -45,6 +45,9 @@ from loushang.harness.resources.plugins.selection import PluginSelection
 
 class _CatalogSourcePolicy(Protocol):
     @property
+    def policy_id(self) -> str: ...
+
+    @property
     def product_policy_revision(self) -> str: ...
     @property
     def include_native_resources(self) -> bool: ...
@@ -52,6 +55,31 @@ class _CatalogSourcePolicy(Protocol):
     def include_package_resources(self) -> bool: ...
     @property
     def include_embedded_resources(self) -> bool: ...
+
+
+@dataclass(frozen=True, slots=True)
+class CatalogSourcePolicy:
+    """Validate the source classes admitted by a Product policy."""
+
+    policy_id: str
+    product_policy_revision: str
+    include_native_resources: bool
+    include_package_resources: bool
+    include_embedded_resources: bool
+
+    _policy_label: ClassVar[str] = "Resource Catalog source policy"
+
+    def __post_init__(self) -> None:
+        if any(
+            not isinstance(value, str) or not value.strip()
+            for value in (self.policy_id, self.product_policy_revision)
+        ):
+            raise ValueError(f"{self._policy_label} is invalid")
+        if any(not isinstance(value, bool) for value in (
+            self.include_native_resources, self.include_package_resources,
+            self.include_embedded_resources,
+        )):
+            raise TypeError(f"{self._policy_label} flags must be bools")
 
 
 _SourcePolicyT = TypeVar("_SourcePolicyT", bound=_CatalogSourcePolicy)
@@ -63,12 +91,23 @@ class ProductCatalogReceiptBinding(Generic[_SourcePolicyT]):
 
     product_id: str
     product_label: str
-    canonical_policy: Callable[[_SourcePolicyT], _SourcePolicyT]
+    source_policy_type: type[_SourcePolicyT]
+    source_policies: Mapping[str, _SourcePolicyT]
     reject: Callable[[Sequence[str]], Exception]
     compile_package: Callable[
         [ResourceCatalogInputReceipt, str | None, int, PluginSelection | None],
         ProductCompositionCompilation | None,
     ]
+
+    def canonical_policy(self, policy: object) -> _SourcePolicyT:
+        """Require an exact Product policy before using its declared source classes."""
+        label = f"{self.product_label} Resource Catalog source policy"
+        if not isinstance(policy, self.source_policy_type):
+            raise TypeError(f"{label} is invalid")
+        canonical = self.source_policies.get(policy.policy_id)
+        if canonical is None or policy != canonical:
+            raise ValueError(f"{label} must be canonical")
+        return canonical
 
     def project(
         self,

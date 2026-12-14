@@ -7,17 +7,12 @@ does not expose the future public Plugin author SDK.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import cast
 
-from loushang.coding.arch.tool import (
-    ImportGraphInspectionRuntime as CodingArchToolRuntimePort,
-)
-from loushang.coding.composition.capabilities import CODING_ARCH_CAPABILITY
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
-from loushang.coding.package.arch_private_cache import (
-    write_coding_arch_private_windows_snapshot,
-)
+from loushang.coding import _CODING_ARCH_CAPABILITY as CODING_ARCH_CAPABILITY
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.harness.capabilities.contracts import (
     CapabilityContractRange,
     CapabilityDefinition,
@@ -30,10 +25,6 @@ from loushang.harness.capabilities.import_graph_provider import (
     bind_import_graph_provider_bundle,
     dispose_import_graph_provider_bundle,
 )
-from loushang.harness.capabilities.provider_binding import (
-    CapabilityBundleValue,
-    CapabilityProviderContext,
-)
 from loushang.harness.capabilities.providers import CapabilityBundleProvider
 from loushang.harness.capabilities.workspace_contracts import (
     WORKSPACE_LIST_FACET,
@@ -41,7 +32,10 @@ from loushang.harness.capabilities.workspace_contracts import (
     WORKSPACE_SEARCH_FACET,
 )
 from loushang.harness.plugin_authoring.capability_provider import (
-    PLUGIN_PROVIDER_SELECTION_RULE,
+    describe_plugin_capability_provider,
+)
+from loushang.harness.tools.workspace.import_graph.inspection import (
+    ImportGraphInspectionRuntime as CodingArchToolRuntimePort,
 )
 
 CODING_ARCH_PLUGIN_CONFIG_VERSION = 1
@@ -127,10 +121,6 @@ class CodingArchPluginConfigV1(ImportGraphProviderConfiguration):
             private_state_quota_bytes=private_state_quota_bytes,
         )
 
-    @classmethod
-    def from_mapping(cls, value: object) -> CodingArchPluginConfigV1:
-        return _CONFIG_CODEC.decode(value, construct=cls)
-
 
 @dataclass(frozen=True, slots=True)
 class CodingArchToolRuntimeCapabilityConsumer(ExactCapabilityConsumerView):
@@ -166,37 +156,26 @@ class CodingArchAnalysisCapabilityConsumer(ExactCapabilityConsumerView):
 def coding_arch_capability_provider() -> CapabilityBundleProvider:
     """Describe the fixed private Provider without constructing live state."""
 
-    return CapabilityBundleProvider.for_definition(
+    return describe_plugin_capability_provider(
         CODING_ARCH_CAPABILITY_DEFINITION,
-        provider_id="coding.arch.default",
-        implementation_version=1,
+        plugin_id="coding.arch.default",
         requirements=(CODING_ARCH_WORKSPACE_REQUIREMENT,),
         required_authorities=frozenset({"filesystem"}),
-        source_id="plugin:coding.arch.default",
-        selection_rule=PLUGIN_PROVIDER_SELECTION_RULE,
     )
 
 
-def create_coding_arch_provider(
-    context: CapabilityProviderContext,
-) -> CapabilityBundleValue:
-    """Construct one lazy Arch Bundle from exact Product inputs."""
+create_coding_arch_provider = partial(
+    bind_import_graph_provider_bundle,
+    product_id=CODING_PRODUCT_ID,
+    product_label="Coding",
+    label="Coding Arch",
+    workspace_requirement=CODING_ARCH_WORKSPACE_REQUIREMENT,
+    read_config=CodingArchPluginConfigV1.from_mapping,
+)
 
-    return bind_import_graph_provider_bundle(
-        context,
-        product_id=CODING_PRODUCT_ID,
-        product_label="Coding",
-        label="Coding Arch",
-        workspace_requirement=CODING_ARCH_WORKSPACE_REQUIREMENT,
-        read_config=CodingArchPluginConfigV1.from_mapping,
-        private_writer=write_coding_arch_private_windows_snapshot,
-    )
-
-
-def dispose_coding_arch_provider(value: CapabilityBundleValue) -> None:
-    """Dispose only the owner shared by the exact Arch Bundle facets."""
-
-    dispose_import_graph_provider_bundle(value, product_id=CODING_PRODUCT_ID, label="Coding Arch")
+dispose_coding_arch_provider = partial(
+    dispose_import_graph_provider_bundle, product_id=CODING_PRODUCT_ID, label="Coding Arch",
+)
 
 
 __all__ = [

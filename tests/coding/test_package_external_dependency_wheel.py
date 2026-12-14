@@ -11,25 +11,23 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding.package.external_dependency_wheel import (
-    CodingExternalDependencyWheelCatalog,
-    CodingExternalDependencyWheelError,
-)
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-)
 from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner,
 )
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     _SOURCE_CATALOGS,
     open_coding_fenced_product_application_owner,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
-)
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.journal import journal_file_lock
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingExternalDependencyWheelCatalog,
+    CodingExternalDependencyWheelError,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.closure import (
     NormalizedPackageRequirementV1,
 )

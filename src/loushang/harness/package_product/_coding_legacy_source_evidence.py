@@ -34,7 +34,6 @@ from loushang.harness.package_product._legacy_local_migration import (
 from loushang.harness.resources.packages.plugin_lifecycle.posix_epoch_cutover import (
     PackageEpochCutoverSnapshotReceiptV1,
 )
-from loushang.harness.sdk_surface import _restore_identity
 
 _MAX_PROJECTION_BYTES = 8 * 1024 * 1024
 
@@ -113,16 +112,3 @@ __all__ = [
     "parse_coding_legacy_source_evidence",
     "read_coding_legacy_source_evidence",
 ]
-
-
-_seen_exports: set[int] = set()
-for _export in (
-    CodingLegacySourceEvidenceError,
-    CodingLegacySourceEvidenceV1,
-):
-    _restore_identity(_export, __name__, "loushang.coding.package_legacy_source_evidence", _seen_exports)
-
-_restore_identity(
-    admit_coding_single_legacy_skill_snapshot, __name__,
-    "loushang.coding.package_legacy_skill_cutover_admission", _seen_exports,
-)

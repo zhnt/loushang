@@ -149,3 +149,8 @@ retain_history_value_identity(
     "product_worker_history_deletion_v2",
     CodingWorkerV2DeletionLedger,
 )
+
+
+__all__ = [
+    "CodingWorkerV2DeletionLedger",
+]

@@ -9,19 +9,21 @@ import pytest
 
 from loushang.ai.types import UserMessage
 from loushang.coding.composition.sets import resolve_coding_composition_set
-from loushang.coding.resume.activation_attempt import CodingResumeRecoveryRequired
-from loushang.coding.resume.activation_attempt_v2 import (
+from loushang.coding.resume.activation_plan import build_session_activation_plan
+from loushang.coding.resume.continuation import (
+    _CONTINUATION,
+    prepare_coding_resume_continuation,
+)
+from loushang.coding.session.manager import SessionManager
+from loushang.harness.session._coding_resume_history import read_coding_resume_snapshot
+from loushang.harness.transcript._coding_resume_attempt import (
+    CodingResumeRecoveryRequired,
+)
+from loushang.harness.transcript._coding_resume_attempt_v2 import (
     CodingActivationAttemptV2,
     CodingResumeEffectOwnerV1,
 )
-from loushang.coding.resume.activation_plan import build_session_activation_plan
-from loushang.coding.resume.binding_v2 import CodingRuntimeBindingV2
-from loushang.coding.resume.continuation import (
-    _WRITER_ADMISSION,
-    prepare_coding_resume_continuation,
-)
-from loushang.coding.resume.history import read_coding_resume_snapshot
-from loushang.coding.session.manager import SessionManager
+from loushang.harness.transcript._coding_resume_binding_v2 import CodingRuntimeBindingV2
 from loushang.harness.worker import activation_state_journal
 from tests.coding.owned_transcript_support import (
     bind_owned_session_manager,
@@ -52,15 +54,15 @@ def test_v2_worker_owner_requires_exact_selection_and_phases():
         effect_owners=(worker,),
     )
 
-    plugins, parent = _WRITER_ADMISSION.native_parents(
+    plugins, parent = _CONTINUATION.writer_admission.native_parents(
         attempt, worker_plugin_id="worker.example",
     )
     assert plugins is None
     assert parent == attempt.parent_context(worker)
     with pytest.raises(CodingResumeRecoveryRequired):
-        _WRITER_ADMISSION.native_parents(attempt, worker_plugin_id=None)
+        _CONTINUATION.writer_admission.native_parents(attempt, worker_plugin_id=None)
     with pytest.raises(CodingResumeRecoveryRequired):
-        _WRITER_ADMISSION.native_parents(
+        _CONTINUATION.writer_admission.native_parents(
             replace(attempt, effect_owners=(replace(worker, phases=("start",)),)),
             worker_plugin_id="worker.example",
         )
@@ -75,7 +77,7 @@ def test_v2_capability_aggregation_refuses_missing_native_writer_without_io(
     )
 
     with pytest.raises(CodingResumeRecoveryRequired) as caught:
-        _WRITER_ADMISSION.require_native_writers(SessionManager)
+        _CONTINUATION.writer_admission.require_native_writers(SessionManager)
 
     assert caught.value.reason_code == "writer.resume_protocol_unsupported"
     assert not (tmp_path / ".resume-protocol-probe").exists()

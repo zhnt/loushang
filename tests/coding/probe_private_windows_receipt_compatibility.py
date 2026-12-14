@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import pytest
 
-import loushang.coding.package.legacy_windows_receipt as legacy
+import loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt as legacy
 from loushang.harness.resources.packages import _file_consumption
 
 CASES = (

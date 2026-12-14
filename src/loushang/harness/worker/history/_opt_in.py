@@ -33,7 +33,6 @@ from ._base_codec import (
     _unchanged,
     history_journal_codec,
     history_record,
-    retain_history_value_identity,
     wire_history_record,
 )
 
@@ -573,14 +572,6 @@ class CodingWorkerOptInRetentionProjectionV1:
     revision: int
 
 
-retain_history_value_identity(
-    __name__,
-    "product_worker_opt_in",
-    CodingWorkerOptInJournalError,
-    CodingWorkerOptInDecisionV1,
-    CodingWorkerOptInRetentionProjectionV1,
-)
-
 
 @history_record
 class CodingWorkerOptInReplayV2(_OptInReplayFields):
@@ -594,11 +585,3 @@ class CodingWorkerOptInSemanticBaseV2(_OptInBaseMethods):
     _decision_type = CodingWorkerOptInDecisionV1
     _error_type = CodingWorkerOptInJournalError
     _replay_type = CodingWorkerOptInReplayV2
-
-
-retain_history_value_identity(
-    __name__,
-    "product_worker_opt_in_base_v2",
-    CodingWorkerOptInReplayV2,
-    CodingWorkerOptInSemanticBaseV2,
-)

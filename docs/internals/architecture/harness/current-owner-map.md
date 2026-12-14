@@ -3036,7 +3036,7 @@ before handing the material to review. On `399cbb125`,
 [workspace inspection](../../../../src/loushang/harness/workspace/inspection.py)
 performs those checks and the bracketed read. It uses the same digest as Git
 inventory and the existing workspace operation guard. The original
-[Hosted entry](../../../../src/loushang/coding/adapters/_goal_repository_hosted_task.py)
+[Hosted entry](../../../../src/loushang/coding/adapters/_goal_repository_task.py)
 supplies the file scope, pinned baseline and snapshot reader. Its path adapter
 uses the Harness member resolver. Local admission retains its original leaf
 symlink rule and Hosted checks every component. Coding still specifies the
@@ -5095,7 +5095,7 @@ The component scan found 109 directed internal edges.
 ### Explicit Hosted Worker composition and settlement
 
 In `fab393e3f`, the
-[explicit Hosted Worker canary](../../../../src/loushang/coding/hosted/canary.py)
+[explicit Hosted Worker canary](../../../../src/loushang/apphost/integrations/_coding_explicit_canary.py)
 continues to create the Coding composition through its existing factory.
 [AppHost ownership](../../../../src/loushang/apphost/_ownership.py) validates
 the request identifiers and ports, derives the admitted Profile identifiers,
@@ -5358,7 +5358,7 @@ platform acceptance remain open.
 ### Offline private-data SDK command scope
 
 In `e2ce8c39e` and `b7a7134d4`, the original
-[Coding POSIX backup client](../../../../src/loushang/coding/package/private_data_backup_sdk.py)
+[Coding POSIX backup client](../../../../src/loushang/harness/package_product/_coding_posix_private_sdk.py)
 and its CLI callers enter
 [Package Product SDK custody](../../../../src/loushang/harness/package_product/_private_data_custody.py)
 for offline command admission and Installation binding. Custody checks the
@@ -5973,7 +5973,7 @@ In `d433a9e96` and `270d098f4`, the existing
 [Package Product custody](../../../../src/loushang/harness/package_product/_private_data_custody.py)
 owns the POSIX Installation archive operations for both the original
 [Coding CLI](../../../../src/loushang/coding/cli/plugin_private_data.py)
-and [SDK](../../../../src/loushang/coding/package/private_data_backup_sdk.py).
+and [SDK](../../../../src/loushang/harness/package_product/_coding_posix_private_sdk.py).
 The same Installation binding and offline Product fence now enclose backup
 retention, snapshot and verification, restore preview and publication,
 restore confirmation and reopening, and archive expiry and recovery.
@@ -6016,7 +6016,7 @@ for the entire ephemeral candidate lifetime. In `dc74ac939`, AppHost took
 over allocating the static Session identity, preparing the admission sources
 and borrowed Profile, attaching the candidate, and settling it. It reuses
 the existing static catalog, Profile lease and ordered close path. The
-[Coding canary](../../../../src/loushang/coding/hosted/canary.py) supplies
+[Coding canary](../../../../src/loushang/apphost/integrations/_coding_explicit_canary.py) supplies
 the product identifiers, policy selection, shutdown budget and report.
 The durable selection journal still gates the entire operation.
 
@@ -6062,7 +6062,7 @@ carries the first input from current epoch and effect-owner selection through
 input identity assignment, Writer admission and the existing continuation.
 It supplies the same attempt-shape guard to live admission and effect
 settlement in both
-[Embedded](../../../../src/loushang/coding/resume/embedded.py) and
+[Embedded](../../../../src/loushang/harness/session/agent_product_runtime.py) and
 [Hosted](../../../../src/loushang/coding/hosted/resume.py).
 The existing Writer admission now negotiates participants before the fixed
 continuation opens the transcript or prepares the Session. Coding retains
@@ -6130,7 +6130,7 @@ In `9a640e800`, the original
 [Package Product custody](../../../../src/loushang/harness/package_product/_private_data_custody.py)
 took over Windows restore, confirmation and expiry transaction admission.
 The existing Coding private-data CLI and
-[SDK](../../../../src/loushang/coding/package/private_data_windows_backup_client.py)
+[SDK](../../../../src/loushang/harness/package_product/_coding_windows_private_sdk.py)
 continue to submit the same plans and confirmations. Package Product
 enters the same native restore scope, yields the expiry transaction over
 that original restore owner and descriptor, and releases the borrow
@@ -6167,7 +6167,7 @@ through the same Coding base and installed binding entry points. The
 applies the existing Profile binder and Hub factory for both routes. It
 retains the base composition, reserves the runtime slot before activating
 an installed generation, and releases it through the existing settlement
-and retry logic. The [Coding bindings](../../../../src/loushang/coding/session/continuity.py)
+and retry logic. The [Coding bindings](../../../../src/loushang/coding/composition/continuity.py)
 supply the nominal composition and reservation types, Provider, activation
 bridge and product policy. The product-local base composition constructor,
 installed publication callback and unused retention helper have exited.
@@ -6267,7 +6267,7 @@ the final attribution review remain open.
 In `34426712a`, the existing
 [Worker attempt lifecycle](../../../../src/loushang/harness/worker/_product_attempt_lifecycle.py)
 classifies missing, disabled, degraded and selected routes at the
-[Coding Canary entry](../../../../src/loushang/coding/hosted/_worker_canary.py).
+[Coding Canary entry](../../../../src/loushang/harness/worker/_product_attempt_lifecycle.py).
 Only the selected route checks the caller's Product Session evidence and
 rechecks the original locator through Transcript discovery. It then resolves
 the admitted start-gate types and binds the same POSIX or Windows native
@@ -6362,7 +6362,7 @@ P1–P4 acceptance and final attribution review remain open.
 ### Windows private-data SDK command ownership
 
 In `29c068b73`, the installed private-data CLI and the direct
-[Coding Windows candidate client](../../../../src/loushang/coding/package/private_data_windows_backup_client.py)
+[Coding Windows candidate client](../../../../src/loushang/harness/package_product/_coding_windows_private_sdk.py)
 run the same thirteen backup, status, deletion, restore and expiry
 operations through the existing
 [Harness Package Product private-data owner](../../../../src/loushang/harness/package_product/_private_data_custody.py).
@@ -6395,7 +6395,7 @@ attribution review remain open.
 ### POSIX private-data SDK and read ownership
 
 In `547b11db1`, the installed private-data command and the direct
-[Coding backup client](../../../../src/loushang/coding/package/private_data_backup_sdk.py)
+[Coding backup client](../../../../src/loushang/harness/package_product/_coding_posix_private_sdk.py)
 now dispatch their SDK operations in the existing
 [Harness Package Product private-data owner](../../../../src/loushang/harness/package_product/_private_data_custody.py).
 Harness applies the same submitted-plan checks and uses the original
@@ -9623,7 +9623,7 @@ joins the original selection journal to the existing Worker probe run and
 temporary Resume Session owner. It opens the probe for the admitted
 generation, binds the existing completion and failure reports, and reuses
 the lease, Session and composition settlement path. The former Coding
-`_run_native_canary` orchestration exited. The [installed Coding entry](../../../../src/loushang/coding/hosted/canary.py)
+`_run_native_canary` orchestration exited. The [installed Coding entry](../../../../src/loushang/apphost/integrations/_coding_explicit_canary.py)
 supplies its native Worker policy, control journal, composition binding,
 and report contract. The selection journal still covers the whole run.
 
@@ -9697,7 +9697,7 @@ idle view reads the original Goal journal and rechecks the current Session and
 tool admission after the history read. The existing command and same-owner
 close retry operate on the same attachment.
 
-[Coding supplies task and product bindings](../../../../src/loushang/coding/hosted/session_goal.py)
+[Coding supplies task and product bindings](../../../../src/loushang/coding/hosted/session.py)
 for the Goal constructor, tool check and read-only journal. Its admission
 and idle-view coordination bodies exited. The constructor and three public
 method signatures match the prior source.
@@ -10909,7 +10909,7 @@ from the same profile factory. Coding retains the Product identity, actor,
 policy revision, errors and original entry. SDK, TUI and RPC still use
 their own actor profiles.
 [Workspace CLI binding](../../../../src/loushang/harness/cli/plugin_management.py)
-[Coding compatibility entry](../../../../src/loushang/coding/package/management_binding.py)
+[Harness Coding workspace binding](../../../../src/loushang/harness/cli/_coding_plugin_management.py)
 
 Six Linux cases passed at both `482095321` and `1a5122baf`. They cover CLI,
 SDK, TUI and RPC recovery, Package removal with an external data resource
@@ -10936,7 +10936,7 @@ supplies the Product identifiers, concrete types and error labels. The regular
 Embedded and Hosted first-input routes continue through their own subject
 admission.
 [Harness request and confirmation](../../../../src/loushang/harness/session/_resume_continuation.py)
-[Coding entry](../../../../src/loushang/coding/resume/permission_confirmation.py)
+[Regression binding](../../../../tests/coding/resume_permission_support.py)
 
 The baseline `164d2285e` passed 55 Linux permission and first-input cases.
 The candidate `819b77c01` passed the same cases, one import-boundary check and
@@ -11031,7 +11031,7 @@ epoch, checks the Product state and transfers custody to the reader. Coding
 binds its original Installation roots, archive policy, record types and SDK
 entry signatures.
 [Backup source and read custody](../../../../src/loushang/harness/package_product/_private_data_custody.py)
-[Coding SDK](../../../../src/loushang/coding/package/private_data_backup_sdk.py)
+[Coding SDK](../../../../src/loushang/harness/package_product/_coding_posix_private_sdk.py)
 
 The baseline and candidate each passed 94 targeted Linux cases covering
 partial state, missing read locks, workspace replacement, interrupted deletion
@@ -11083,9 +11083,9 @@ standalone calculator verifier. Coding's calculator profile, planning reply
 decoder and inspection route use the same HarnessWork module directly.
 The verifier's 278 lines moved byte for byte, preserving SHA-256
 `4a17c03e938263f58a6f88528388dce8b51ecedcbe9f20fc3b294bc96ae28be8`.
-Existing Goal blobs and prepared-input digests therefore still match. The old
-module name resolves through the existing Coding SDK alias loader. The old
-physical script still launches the frozen file for persisted Work commands
+Existing Goal blobs and prepared-input digests therefore still match. Callers
+import the HarnessWork module directly. The old physical script still launches
+the frozen file for persisted Work commands
 invoked with isolated Python. Coding keeps the requirements, prompts, Method
 selection and tool policy.
 [HarnessWork verifier](../../../../src/loushang/harnesswork/integrations/_calculator_verifier.py)
@@ -11238,7 +11238,7 @@ input handoff, the original Writer verifies the committed attempt and input,
 then checks the displayed file, Session, leaf, ancestry and lookup identity.
 The projection runs inside the same synchronous operation scope. Coding still
 supplies the Product history and lookup types and the terminal presentation.
-[Native TUI product binding](../../../../src/loushang/coding/interaction/resume_history.py)
+[Native history regression](../../../../tests/coding/test_ui_resume_history.py)
 [Transcript proof](../../../../src/loushang/harness/transcript/_resume_continuation.py)
 
 The baseline and candidate each passed 33 focused Linux tests covering
@@ -11666,7 +11666,7 @@ supplies the mount policy, historical Plugin ID and Approval state location.
 The original Plugin and Worker journals still settle the attempt before
 input publication.
 [Harness Session composition evidence](../../../../src/loushang/harness/session/composition_evidence.py)
-[Coding first-input binding](../../../../src/loushang/coding/resume/first_input.py)
+[Coding first-input binding](../../../../src/loushang/coding/resume/continuation.py)
 
 At `369b41c30` and `845b2b010`, the same 27 focused Linux cases passed.
 They cover Root and Hosted first input, changed admission and epoch,
@@ -11911,7 +11911,7 @@ record consolidation needs the same evidence for each family before
 counting any source as removable.
 [Registered review](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py)
 [Gated review](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py)
-[Opt-in](../../../../src/loushang/coding/package/product_worker_policy.py)
+[Opt-in](../../../../src/loushang/harness/package_product/_worker_product_authority.py)
 [Fixed review value probe](../../../../tests/coding/probe_worker_registered_recovery_values.py)
 
 A same-name base-class scan located 130 Coding/Harness class pairs with 311
@@ -11937,7 +11937,7 @@ settlement and base history publication expose thin, callable operations
 over the existing Harness owners. The name scan alone does not remove
 the compatibility obligation. It gives no evidence that the Harness
 execution bodies are duplicated in Coding.
-[Compatibility name table](../../../../src/loushang/coding/package/_legacy_names.py)
+[Compatibility name table](../../../../src/loushang/coding/_compat/root_names.py)
 [Reserved settlement](../../../../src/loushang/harness/package_product/_windows_worker_recovery.py)
 [Windows base history owner](../../../../src/loushang/harness/package_product/_windows_worker_history.py)
 
@@ -11971,7 +11971,7 @@ bindings. The exclusive recovery, history and journal operations
 continue to go through their existing owners.
 [Registered review](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py)
 [Gated review](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py)
-[Opt-in](../../../../src/loushang/coding/package/product_worker_policy.py)
+[Opt-in](../../../../src/loushang/harness/package_product/_worker_product_authority.py)
 
 On Linux, the same 197 targeted nodes had 196 passes and one existing
 failure against a historical internal API reflection fixture on both
@@ -12090,7 +12090,7 @@ uses the configured Product and that Session's identity to create the
 probe policy and receipt. The Session catalog and receipt take the locator
 revision from the same probe configuration. The shared Worker owner keeps
 process probe settlement and reporting, using the original Hosting adapter.
-[Installed Coding entry](../../../../src/loushang/coding/hosted/canary.py)
+[Installed Coding entry](../../../../src/loushang/apphost/integrations/_coding_explicit_canary.py)
 [AppHost native canary selection](../../../../src/loushang/apphost/integrations/session_product.py)
 [Harness Worker probe](../../../../src/loushang/harness/worker/_product_attempt_lifecycle.py)
 
@@ -12125,7 +12125,7 @@ a recovery boundary. Coding supplies its nominal history and input types,
 Resume preparer, presentation Profile, and live action host.
 [Shared history action host](../../../../src/loushang/harnesstui/conversation/agent_application.py)
 [Original Writer contract](../../../../src/loushang/harness/session/_resume_continuation.py)
-[Coding history screen entry](../../../../src/loushang/coding/interaction/resume_history.py)
+[Coding history screen regression](../../../../tests/coding/test_ui_resume_history.py)
 
 The same 11 non-live Linux cases passed at the baseline and at the final
 source. They cover read-only tail, the first durable input and its model
@@ -12459,13 +12459,12 @@ guard. Coding supplies the witness identity and the concrete Product
 factories. The JSONL host uses the canonical Coding profile and the shared
 route implementations.
 [Harness RPC routing](../../../../src/loushang/harness/host/rpc/routing.py)
-[Coding RPC profile](../../../../src/loushang/coding/plugin_manager/rpc_scope.py)
+[Coding RPC profile](../../../../src/loushang/coding/plugin_manager/read_sdk.py)
 
 The migration removed the historical import
 `loushang.coding.plugin_management_rpc_scope` and the five Coding method
-forwarders. Current source and tests import
-`loushang.coding.plugin_manager.rpc_scope` directly. A clean Python process
-rejects the retired import before and after resolving the canonical one.
+forwarders. The CLI now binds the five routes from the read SDK through Harness. Both
+retired Coding scope modules can be removed from the import path.
 The canonical scope resolves all five operations to Harness. Its inherited
 return annotations are generic, with the concrete Product types specified
 by the Coding subclass.
@@ -12656,7 +12655,7 @@ output and operation-ID aliases, and the historical root module import
 have exited. The active CLI flags, operation inputs and record codecs
 continue to use the existing owner.
 [Harness CLI routes](../../../../src/loushang/harness/cli/package_lifecycle.py)
-[Coding CLI route profile](../../../../src/loushang/coding/package/product_cli.py)
+[Coding CLI route profile](../../../../src/loushang/coding/cli/application.py)
 
 All 108 controlled preview and archive cases and both real CLI regressions
 pass before and after these changes. A separate six-case comparison matches
@@ -12746,8 +12745,11 @@ The legacy managed child fixture now uses the existing AppHost launch
 admission directly. The macOS continuity fixture uses the existing
 AppHost receipt-import operation. The two Coding forwarding entries have
 exited, including the former `create_coding_managed_launch` export.
-The historical `loushang.coding.managed_bootstrap` module alias still
-resolves for the retained managed launch type and attempt constructor.
+The managed launch type is imported from AppHost and the attempt
+constructor from Coding Hosted product bootstrap. The historical
+`loushang.coding.managed_bootstrap` module alias has been retired. Pickles
+that reference the retired module no longer load. New launch values
+use the AppHost type identity.
 Existing wire formats, stores and receipt formats continue to use their
 original owners.
 [AppHost launch and receipt import](../../../../src/loushang/apphost/local_application.py)
@@ -12849,7 +12851,7 @@ workspace guard. For CLI Desired State recovery it resolves the workspace
 layout, checks the fence, and replays only the original CLI authority.
 Coding still supplies its scope, actor, policy, and backup retention reader.
 [Harness management entry](../../../../src/loushang/harness/cli/plugin_management.py)
-[Coding CLI identity and repair binding](../../../../src/loushang/coding/plugin_manager/binding.py)
+[Coding CLI identity and repair binding](../../../../src/loushang/harness/cli/_coding_plugin_management.py)
 [Fenced Product application](../../../../src/loushang/harness/package_product/_application_runtime.py)
 
 Seven old forwards for management-port construction, operation explanation,
@@ -12975,7 +12977,7 @@ signatures. The Coding terminal wrapper and its historical private import
 alias have exited.
 [Harness operator](../../../../src/loushang/harness/cli/package_lifecycle.py)
 [Harness fenced repair client](../../../../src/loushang/harness/package_product/_application_runtime.py)
-[Coding SDK binding](../../../../src/loushang/coding/package/product_repair.py)
+[Coding SDK binding](../../../../src/loushang/harness/package_product/_coding_product_state.py)
 
 The same 22 Linux cases passed before and after. Existing recovery cases
 covered interruption after Desired publication, exact-operation rejection,
@@ -13071,7 +13073,7 @@ preparation and retryable cleanup. Public constructor, prepare and history
 signatures matched, as did four invalid constructor limit observations.
 Scoped Ruff and mypy passed.
 [Harness Continuity Session bridge](../../../../src/loushang/harness/session/_continuity_index.py)
-[Coding Continuity profile](../../../../src/loushang/coding/session/continuity.py)
+[Coding Continuity profile](../../../../src/loushang/coding/composition/continuity.py)
 
 In `cc3b158b5`, Coding removed 38 production Python lines and added eight.
 Harness gained 35 net lines, for five more lines system-wide. There is no

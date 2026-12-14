@@ -1,9 +1,17 @@
 from __future__ import annotations
 
+from functools import partial
+
+from loushang.coding.ui.screen_input import CODING_CONVERSATION_INPUT_POLICY
+from loushang.harnesstui.conversation.info import format_conversation_hotkeys
+from loushang.harnesstui.conversation.input_policy import ConversationInputCapabilities
+
+format_hotkeys = partial(
+    format_conversation_hotkeys, policy=CODING_CONVERSATION_INPUT_POLICY,
+)
+
 
 def test_format_hotkeys_documents_current_inline_bindings() -> None:
-    from loushang.coding.ui.hotkeys import format_hotkeys
-
     text = format_hotkeys()
 
     assert text == (
@@ -19,8 +27,6 @@ def test_format_hotkeys_documents_current_inline_bindings() -> None:
 
 
 def test_format_hotkeys_uses_resolved_conversation_followup_binding() -> None:
-    from loushang.coding.ui.hotkeys import format_hotkeys
-
     text = format_hotkeys({"conversation.input.followUp": ("ctrl+enter",)})
 
     assert "Running Ctrl+Enter: queue follow-up" in text
@@ -28,11 +34,6 @@ def test_format_hotkeys_uses_resolved_conversation_followup_binding() -> None:
 
 
 def test_format_hotkeys_reports_an_unavailable_followup_capability() -> None:
-    from loushang.coding.ui.hotkeys import format_hotkeys
-    from loushang.harnesstui.conversation.input_policy import (
-        ConversationInputCapabilities,
-    )
-
     text = format_hotkeys(
         capabilities=ConversationInputCapabilities(steer=True, follow_up=False)
     )

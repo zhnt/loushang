@@ -114,7 +114,25 @@ def create_agent_session_work_runtime(
     recording_policy: WorkRecordingPolicy | None = None,
 ) -> SessionWorkRuntime:
     """Bind a Product profile to the existing session Work runtime."""
+    return _create_profiled_agent_session_work_runtime(
+        profile, session=session, event_log=event_log, session_id=session_id,
+        clock=clock, cancellation_timeout=cancellation_timeout,
+        transcript_source=transcript_source, recording_policy=recording_policy,
+    )
 
+
+def _create_profiled_agent_session_work_runtime(
+    profile: SessionWorkProfile,
+    /,
+    *,
+    session: SessionPromptPort,
+    event_log: EventLogBackend,
+    session_id: Callable[[], str] = lambda: "",
+    clock: Callable[[], datetime] = agent_work_utc_now,
+    cancellation_timeout: float | None = 30.0,
+    transcript_source: WorkTranscriptSource | None = None,
+    recording_policy: WorkRecordingPolicy | None = None,
+) -> SessionWorkRuntime:
     existing = getattr(session, "work_execution_backend", None)
     if existing is not None:
         if not isinstance(existing, SessionWorkRuntime):

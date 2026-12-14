@@ -14,14 +14,14 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from loushang.coding.package import installation_private_data as code
-from loushang.coding.package import legacy_windows_receipt as receipts
-from loushang.coding.package import private_data_windows_deletion_journal as deletion
-from loushang.coding.package import private_data_windows_restore_journal as restore
-from loushang.coding.package.private_data_deletion_journal import (
+import loushang.harness.package_product._coding_private_installation as code
+import loushang.harness.package_product._coding_windows_private_deletion_journal as deletion
+import loushang.harness.package_product._coding_windows_private_restore_journal as restore
+import loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt as receipts
+from loushang.harness.package_product._coding_posix_private_deletion_journal import (
     CodingArchPrivateDataDeletionEventV1 as Event,
 )
-from loushang.coding.package.private_data_deletion_preview import (
+from loushang.harness.package_product._coding_private_snapshot import (
     CodingArchPrivateDataTargetSnapshotV1 as Target,
 )
 from loushang.harness.plugin_management import _private_data_deletion_windows as history

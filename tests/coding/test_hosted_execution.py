@@ -13,6 +13,7 @@ from loushang.ai.errors import AIProviderError
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.model import Capabilities, Model
 from loushang.ai.types import AssistantMessage, TextPart, ToolCall, Usage
+from loushang.apphost.integrations.session_control import CodingHostedSessionV1
 from loushang.appserver.protocol import (
     AckV1,
     AppErrorCodeV1,
@@ -27,7 +28,6 @@ from loushang.appservice.execution_contract import (
     InterruptModeV1,
 )
 from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
-from loushang.coding.hosted.service_adapter import CodingHostedSessionV1
 from loushang.coding.hosted.session import CodingRealHostedSessionV1
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
@@ -157,6 +157,41 @@ def _run(scenario, *, timeout: int = 20):
     asyncio.run(asyncio.wait_for(scenario, timeout))
 
 
+def test_initial_projection_failure_releases_hosted_execution_owner(tmp_path, monkeypatch):
+    async def scenario():
+        binding, session = await _binding(tmp_path)
+        try:
+            with monkeypatch.context() as patch:
+                subscriptions = set()
+                subscribe = type(session).subscribe_runtime_events
+
+                def track_subscription(self, listener):
+                    unsubscribe = subscribe(self, listener)
+                    subscriptions.add(listener)
+
+                    def release():
+                        subscriptions.remove(listener)
+                        unsubscribe()
+
+                    return release
+
+                def reject_snapshot(self):
+                    raise RuntimeError("projection failed")
+
+                patch.setattr(type(session), "subscribe_runtime_events", track_subscription)
+                patch.setattr(type(binding), "project_snapshot", reject_snapshot)
+                with pytest.raises(RuntimeError, match="projection failed"):
+                    CodingHostedExecutionSessionV1(binding)
+            assert not subscriptions
+            assert not binding.execution_claimed
+            hosted = CodingHostedExecutionSessionV1(binding)
+            await hosted.close()
+        finally:
+            await binding.close()
+
+    _run(scenario())
+
+
 def test_real_command_is_accepted_before_entry_and_succeeds_without_agent(tmp_path):
     async def scenario():
         calls = []
@@ -187,6 +222,7 @@ def test_real_command_is_accepted_before_entry_and_succeeds_without_agent(tmp_pa
 
 def test_real_execution_service_closes_apphost_lease_after_whole_execution_settlement(tmp_path):
     from loushang.apphost import SessionBindingKeyV1
+    from loushang.apphost.integrations.session_control import _LeasedForegroundBinding
     from loushang.appserver.protocol import (
         MuxAttachV1,
         MuxCreateV1,
@@ -198,7 +234,6 @@ def test_real_execution_service_closes_apphost_lease_after_whole_execution_settl
     )
     from loushang.appservice.client_scope import ScopedAppServiceV1
     from loushang.appservice.runtime import AppServiceV1
-    from loushang.coding.hosted.application import _LeasedCodingHostedBinding
     from loushang.coding.hosted.execution import create_coding_execution_service_binding
 
     async def scenario():
@@ -229,7 +264,7 @@ def test_real_execution_service_closes_apphost_lease_after_whole_execution_settl
                 events.append("runtime-close")
                 await binding.close()
 
-        leased = _LeasedCodingHostedBinding(runtime=Runtime(), lease=Lease(), binding=binding)
+        leased = _LeasedForegroundBinding(runtime=Runtime(), lease=Lease(), binding=binding)
         hosted = CodingHostedExecutionSessionV1(binding, owner=leased)
 
         class Resolver:
@@ -680,7 +715,7 @@ def test_automatic_retry_stays_in_same_execution_until_second_run_settles(
             return None
 
         monkeypatch.setattr(
-            "loushang.coding.session.agent_session.sleep_for_retry", immediate_retry
+            "loushang.harness.session.composition.sleep_for_retry", immediate_retry
         )
 
         @synthetic_model_transport

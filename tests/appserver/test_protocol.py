@@ -184,6 +184,12 @@ def test_snapshot_execution_submission_mode_is_optional_and_round_trips():
             ),
         ),
         (
+            AppOperationV1.SESSION_MODEL_SELECT,
+            SessionModelSelectV1(
+                "attachment-1", 2, "member-1", "provider:endpoint:model", "default"
+            ),
+        ),
+        (
             AppOperationV1.TURN_START,
             TurnTextV1("attachment-1", 2, "member-1", "hello"),
         ),

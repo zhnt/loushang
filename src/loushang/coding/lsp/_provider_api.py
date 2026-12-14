@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import cast
 
@@ -20,15 +21,14 @@ from loushang.harness.capabilities.contracts import (
 )
 from loushang.harness.capabilities.graph_runtime import ExactCapabilityConsumerView
 from loushang.harness.capabilities.language_server_provider import (
+    LANGUAGE_SERVER_SEMANTIC_FACET as CODING_LSP_SEMANTIC_FACET,
+)
+from loushang.harness.capabilities.language_server_provider import (
     LanguageServerProviderConfig,
     LanguageServerProviderConfigCodec,
+    LanguageServerSemanticConsumer,
     bind_language_server_provider_bundle,
     dispose_language_server_provider_bundle,
-)
-from loushang.harness.capabilities.provider_binding import (
-    CapabilityBundleValue,
-    CapabilityProviderContext,
-    require_provider_facet_members,
 )
 from loushang.harness.capabilities.providers import CapabilityBundleProvider
 from loushang.harness.capabilities.workspace_contracts import (
@@ -36,7 +36,7 @@ from loushang.harness.capabilities.workspace_contracts import (
     WORKSPACE_READ_FACET,
 )
 from loushang.harness.plugin_authoring.capability_provider import (
-    PLUGIN_PROVIDER_SELECTION_RULE,
+    describe_plugin_capability_provider,
 )
 from loushang.harness.workspace.process._lsp_model import (
     LspServerDefinition,
@@ -44,12 +44,8 @@ from loushang.harness.workspace.process._lsp_model import (
 from loushang.harness.workspace.process._lsp_ports import (
     InspectSymbolRuntime as CodingLspToolRuntimePort,
 )
-from loushang.harness.workspace.process._lsp_runtime import (
-    CodingLspSessionAccess,
-)
 
 CODING_LSP_PLUGIN_CONFIG_VERSION = 1
-CODING_LSP_SEMANTIC_FACET = "semantic"
 CODING_LSP_TOOL_RUNTIME_FACET = "tool-runtime"
 CODING_LSP_DIAGNOSTICS_FACET = "diagnostics"
 
@@ -90,19 +86,12 @@ CODING_LSP_SESSION_REQUIREMENT = CapabilityRequirement(
 
 
 @dataclass(frozen=True, slots=True)
-class CodingLspSessionCapabilityConsumer(ExactCapabilityConsumerView):
+class CodingLspSessionCapabilityConsumer(LanguageServerSemanticConsumer):
     """Exact-generation non-owning Product view of the semantic facet."""
 
     _consumer_requirement = CODING_LSP_SESSION_REQUIREMENT
     _consumer_label = "Coding LSP Session"
-
-    @property
-    def access(self) -> CodingLspSessionAccess:
-        value = self.facets.require(CODING_LSP_SEMANTIC_FACET)
-        require_provider_facet_members(
-            value, ("status", "stop"), label="Coding LSP Provider semantic facet"
-        )
-        return cast(CodingLspSessionAccess, value)
+    _semantic_facet_label = "Coding LSP Provider semantic facet"
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,35 +139,25 @@ class CodingLspPluginConfigV1(LanguageServerProviderConfig[LspServerDefinition])
 def coding_lsp_capability_provider() -> CapabilityBundleProvider:
     """Describe the fixed private Provider without constructing live state."""
 
-    return CapabilityBundleProvider.for_definition(
+    return describe_plugin_capability_provider(
         CODING_LSP_CAPABILITY_DEFINITION,
-        provider_id="coding.lsp.default",
-        implementation_version=1,
+        plugin_id="coding.lsp.default",
         requirements=(CODING_LSP_WORKSPACE_REQUIREMENT,),
         required_authorities=frozenset({"filesystem", "process"}),
-        source_id="plugin:coding.lsp.default",
-        selection_rule=PLUGIN_PROVIDER_SELECTION_RULE,
     )
 
 
-def create_coding_lsp_provider(
-    context: CapabilityProviderContext,
-) -> CapabilityBundleValue:
-    """Construct one lazy complete Bundle from declared dependency facets."""
+create_coding_lsp_provider = partial(
+    bind_language_server_provider_bundle,
+    product_id=CODING_PRODUCT_ID,
+    product_label="Coding",
+    workspace_requirement=CODING_LSP_WORKSPACE_REQUIREMENT,
+    read_config=CodingLspPluginConfigV1.from_mapping,
+)
 
-    return bind_language_server_provider_bundle(
-        context,
-        product_id=CODING_PRODUCT_ID,
-        product_label="Coding",
-        workspace_requirement=CODING_LSP_WORKSPACE_REQUIREMENT,
-        read_config=CodingLspPluginConfigV1.from_mapping,
-    )
-
-
-async def dispose_coding_lsp_provider(value: CapabilityBundleValue) -> None:
-    """Dispose only the runtime returned by this complete-Bundle factory."""
-
-    await dispose_language_server_provider_bundle(value, product_id=CODING_PRODUCT_ID, product_label="Coding")
+dispose_coding_lsp_provider = partial(
+    dispose_language_server_provider_bundle, product_id=CODING_PRODUCT_ID, product_label="Coding",
+)
 
 
 __all__ = [

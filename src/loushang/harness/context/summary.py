@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import partial
 
 _SECTION_RE = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
 _TAG_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
@@ -37,6 +38,210 @@ class SummaryResourceOperationTag:
 STANDARD_SUMMARY_RESOURCE_OPERATION_TAGS = (
     SummaryResourceOperationTag(operation="read", tag="read-files"),
     SummaryResourceOperationTag(operation="modified", tag="modified-files"),
+)
+
+
+SUMMARIZATION_PROMPT = """The messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work.
+
+Use this EXACT format:
+
+## Goal
+[What is the user trying to accomplish? Can be multiple items if the session covers different tasks.]
+
+## Constraints & Preferences
+- [Any constraints, preferences, or requirements mentioned by user]
+- [Or "(none)" if none were mentioned]
+
+## Progress
+### Done
+- [x] [Completed tasks/changes]
+
+### In Progress
+- [ ] [Current work]
+
+### Blocked
+- [Issues preventing progress, if any]
+
+## Key Decisions
+- **[Decision]**: [Brief rationale]
+
+## Next Steps
+1. [Ordered list of what should happen next]
+
+## Critical Context
+- [Any data, examples, or references needed to continue]
+- [Or "(none)" if not applicable]
+
+Keep each section concise. Preserve exact file paths, function names, and error messages."""
+
+UPDATE_SUMMARIZATION_PROMPT = """The messages above are NEW conversation messages to incorporate into the existing summary provided in <previous-summary> tags.
+
+Update the existing structured summary with new information. RULES:
+- PRESERVE all existing information from the previous summary
+- ADD new progress, decisions, and context from the new messages
+- UPDATE the Progress section: move items from "In Progress" to "Done" when completed
+- UPDATE "Next Steps" based on what was accomplished
+- PRESERVE exact file paths, function names, and error messages
+- If something is no longer relevant, you may remove it
+
+Use this EXACT format:
+
+## Goal
+[Preserve existing goals, add new ones if the task expanded]
+
+## Constraints & Preferences
+- [Preserve existing, add new ones discovered]
+
+## Progress
+### Done
+- [x] [Include previously done items AND newly completed items]
+
+### In Progress
+- [ ] [Current work - update based on progress]
+
+### Blocked
+- [Current blockers - remove if resolved]
+
+## Key Decisions
+- **[Decision]**: [Brief rationale] (preserve all previous, add new)
+
+## Next Steps
+1. [Update based on current state]
+
+## Critical Context
+- [Preserve important context, add new if needed]
+
+Keep each section concise. Preserve exact file paths, function names, and error messages."""
+
+TURN_PREFIX_SUMMARIZATION_PROMPT = """This is the PREFIX of a turn that was too large to keep. The SUFFIX (recent work) is retained.
+
+Summarize the prefix to provide context for the retained suffix:
+
+## Original Request
+[What did the user ask for in this turn?]
+
+## Early Progress
+- [Key decisions and work done in the prefix]
+
+## Context for Suffix
+- [Information needed to understand the retained recent work]
+
+Be concise. Focus on what's needed to understand the kept suffix."""
+
+SPLIT_TURN_SUMMARIZATION_PROMPT = """Create one context checkpoint from the two labeled parts above.
+
+The [Older conversation] belongs in the main summary. The [Current turn prefix]
+is the beginning of an unfinished turn; its recent suffix remains available as
+original messages. Keep its request and early work in a separate Turn Context
+section so the next assistant can understand the retained suffix.
+
+If <previous-summary> is present, update it with the older conversation. Preserve
+still-relevant goals, constraints, decisions, completed work, and exact paths.
+Do not treat the current turn prefix as a completed task.
+
+Output this exact structure:
+
+## Goal
+[Goals from the older conversation and previous summary]
+
+## Constraints & Preferences
+- [Important constraints]
+
+## Progress
+### Done
+- [x] [Completed work]
+
+### In Progress
+- [ ] [Current work]
+
+### Blocked
+- [Current blockers or (none)]
+
+## Key Decisions
+- **[Decision]**: [Rationale]
+
+## Next Steps
+1. [Next action]
+
+## Critical Context
+- [Exact paths, errors, and facts needed to continue]
+
+---
+
+**Turn Context (split turn):**
+
+## Original Request
+[What the user asked in the unfinished turn]
+
+## Early Progress
+- [Work and decisions in its prefix]
+
+## Context for Suffix
+- [Facts needed to understand the retained recent work]
+
+Be concise. Preserve exact file paths, function names, and error messages.
+Do not continue the conversation."""
+
+BRANCH_SUMMARY_PROMPT = """Create a structured summary of this conversation branch for context when returning later.
+
+Use this EXACT format:
+
+## Goal
+[What was the user trying to accomplish in this branch?]
+
+## Constraints & Preferences
+- [Any constraints, preferences, or requirements mentioned]
+- [Or "(none)" if none were mentioned]
+
+## Progress
+### Done
+- [x] [Completed tasks/changes]
+
+### In Progress
+- [ ] [Work that was started but not finished]
+
+### Blocked
+- [Issues preventing progress, if any]
+
+## Key Decisions
+- **[Decision]**: [Brief rationale]
+
+## Next Steps
+1. [What should happen next to continue this work]
+
+Keep each section concise. Preserve exact file paths, function names, and error messages."""
+
+STANDARD_COMPACTION_SUMMARY_SECTIONS = (
+    SummarySection("Goal"),
+    SummarySection("Constraints & Preferences"),
+    SummarySection("Progress"),
+    SummarySection("Key Decisions"),
+    SummarySection("Next Steps"),
+    SummarySection("Critical Context"),
+)
+STANDARD_BRANCH_SUMMARY_SECTIONS = STANDARD_COMPACTION_SUMMARY_SECTIONS[:-1]
+STANDARD_SUMMARY_PLACEHOLDER_MARKERS = (
+    "[what ",
+    "[any ",
+    '[or "(none)"',
+    "[completed ",
+    "[include previously ",
+    "[current work",
+    "[work that ",
+    "[issues ",
+    "[decision]",
+    "[brief rationale]",
+    "[ordered list",
+    "[what should happen",
+    "[update based",
+    "[information needed",
+    "[preserve ",
+)
+
+STANDARD_TURN_PREFIX_SUMMARY_SECTIONS = (
+    SummarySection("Original Request"),
+    SummarySection("Early Progress"),
+    SummarySection("Context for Suffix"),
 )
 
 
@@ -108,6 +313,40 @@ class SummaryProfile:
             raise KeyError(
                 f"Summary profile {self.profile_id!r} has no mode {mode!r}"
             ) from exc
+
+
+def standard_transcript_summary_profiles(
+    *, system_prompt: str, compaction_id: str, turn_prefix_id: str, branch_id: str,
+) -> tuple[SummaryProfile, SummaryProfile, SummaryProfile]:
+    """Build the standard compaction, turn-prefix and branch profiles in that order."""
+    make_profile = partial(
+        SummaryProfile, system_prompt=system_prompt,
+        placeholder_markers=STANDARD_SUMMARY_PLACEHOLDER_MARKERS,
+    )
+    return (
+        make_profile(
+            profile_id=compaction_id,
+            prompts={
+                "initial": SUMMARIZATION_PROMPT,
+                "update": UPDATE_SUMMARIZATION_PROMPT,
+                "split-turn-initial": SPLIT_TURN_SUMMARIZATION_PROMPT,
+                "split-turn-update": SPLIT_TURN_SUMMARIZATION_PROMPT,
+            },
+            sections=STANDARD_COMPACTION_SUMMARY_SECTIONS,
+            resource_operation_tags=STANDARD_SUMMARY_RESOURCE_OPERATION_TAGS,
+        ),
+        make_profile(
+            profile_id=turn_prefix_id,
+            prompts={"turn-prefix": TURN_PREFIX_SUMMARIZATION_PROMPT},
+            sections=STANDARD_TURN_PREFIX_SUMMARY_SECTIONS,
+        ),
+        make_profile(
+            profile_id=branch_id,
+            prompts={"branch": BRANCH_SUMMARY_PROMPT},
+            sections=STANDARD_BRANCH_SUMMARY_SECTIONS,
+            resource_operation_tags=STANDARD_SUMMARY_RESOURCE_OPERATION_TAGS,
+        ),
+    )
 
 
 @dataclass(frozen=True)

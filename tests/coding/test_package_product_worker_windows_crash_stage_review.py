@@ -9,9 +9,9 @@ from typing import Any
 
 import pytest
 
-import loushang.coding.package.product_worker_windows_stage_retirement as retirement
+import loushang.harness.package_product._coding_windows_worker_retirement as retirement
 import loushang.harness.package_product._windows_worker_recovery as recovery_owner
-from loushang.coding.package.product_worker_windows_crash_stage_review import (
+from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerCrashStageReviewV1,
 )
 

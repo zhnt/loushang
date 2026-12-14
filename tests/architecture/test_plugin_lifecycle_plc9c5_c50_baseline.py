@@ -34,9 +34,8 @@ HARNESS_ROOT = SOURCE_ROOT / "harness"
 WORKER_ROOT = HARNESS_ROOT / "worker"
 SANDBOX_RUNTIME = HARNESS_ROOT / "sandbox/runtime.py"
 CODING_ROOT = SOURCE_ROOT / "coding"
-CODING_CANARY = CODING_ROOT / 'hosted/_worker_canary.py'
+CANARY_FIXTURE = Path("tests/harness/worker/coding_canary_support.py")
 CODING_APPHOST_PRODUCT = CODING_ROOT / 'hosted/product.py'
-CODING_APPHOST_CANARY = CODING_ROOT / 'hosted/canary.py'
 HOSTING_ROOT = SOURCE_ROOT / "hosting"
 APPHOST_ROOT = SOURCE_ROOT / "apphost"
 AUTHOR_ROOT = SOURCE_ROOT / "plugin"
@@ -60,7 +59,7 @@ MAKEFILE = Path("Makefile")
 
 EXPECTED_CURRENT_SOURCE_PATHS = {
     'src/loushang/coding/composition/bootstrap.py',
-    'src/loushang/coding/hosted/_worker_canary.py',
+    'src/loushang/harness/worker/_product_attempt_lifecycle.py',
     "src/loushang/coding/cli/application.py",
     'src/loushang/coding/session/manager.py',
     "src/loushang/harness/capabilities/component_host.py",
@@ -819,7 +818,8 @@ def test_c50_freezes_dependency_and_native_shape_decisions() -> None:
 def test_c50_guard_transitions_are_exact_through_c54() -> None:
     production_sources = tuple(SOURCE_ROOT.rglob("*.py"))
     source = "\n".join(_read(path) for path in production_sources)
-    assert source.count("def bind_coding_product_worker_canary(") == 1
+    assert "def bind_coding_product_worker_canary(" not in source
+    assert _read(CANARY_FIXTURE).count("def bind_coding_product_worker_canary(") == 1
     c51_source = _read(WORKER_ROOT / "product_activation.py")
     for token in (
         RESERVED_TRANSITION_TOKENS
@@ -828,7 +828,7 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
     ):
         assert token in c51_source
     assert "ProductWorkerNativeProfilePort" in _read(NATIVE_PROFILE_BRIDGE)
-    assert "def bind_coding_product_worker_canary(" in _read(CODING_CANARY)
+    assert "def _bind_product_worker_attempt(" in _read(WORKER_ROOT / "_product_attempt_lifecycle.py")
 
     composition_names = {
         "HostingManagedWorkerSessionAdapter",
@@ -910,6 +910,7 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
             f"{worker}.product_activation._ActivationStateStore",
         },
         HARNESS_ROOT / "package_product/_posix_worker_snapshots.py": {
+            f"{worker}.history._snapshot.CODING_WORKER_HISTORY_STREAM_STEMS",
             f"{worker}.history._read_v2",
             f"{worker}.history._read_v2._CODING_HISTORY_READER",
             f"{worker}.history._snapshot.CodingWorkerHistoryStreamSnapshotV1",
@@ -1135,50 +1136,11 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
     }
     # Older trees re-exported the journal through Resume without using it.
     retired_resume_consumer = {CODING_ROOT / "resume/continuation.py"}
-    # These Product bindings may drop their last direct Worker re-export.
-    retired_package_consumers = {
-        CODING_ROOT / "package/product_worker_supervisor_journal.py",
-        CODING_ROOT / "package/product_worker_windows_provisioning.py",
-    }
     assert (
-        coding_worker_consumers | retired_package_consumers
+        coding_worker_consumers
     ) - optional_initial_seal - optional_retirement_proofs - retired_resume_consumer == {
-        CODING_CANARY,
         CODING_ROOT / "package/product_preview.py",
-        CODING_ROOT / "package/product_runtime.py",
-        CODING_ROOT / "package/product_worker_capability.py",
-        CODING_ROOT / "package/product_worker_activation_state_journal.py",
-        CODING_ROOT / "package/product_worker_activation_history.py",
-        CODING_ROOT / "package/product_worker_activation_base_v2.py",
-        CODING_ROOT / "package/product_worker_history_prepared_v2.py",
-        CODING_ROOT / "package/product_worker_registered_payload_repair.py",
-        CODING_ROOT / "package/product_worker_registered_recovery.py",
-        CODING_ROOT / "package/product_worker_payload.py",
-        CODING_ROOT / "package/product_worker_policy.py",
-        CODING_ROOT / "package/product_worker_provider.py",
         CODING_ROOT / "package/product_worker_query_consumer.py",
-        CODING_ROOT / "package/product_worker_receipt.py",
-        CODING_ROOT / "package/product_worker_start_gate.py",
-        CODING_ROOT / "package/product_worker_start_gate_journal.py",
-        CODING_ROOT / "package/product_worker_supervisor_journal.py",
-        CODING_ROOT / "package/product_worker_supervisor_base_v2.py",
-        CODING_ROOT / "package/product_worker_start_gate_recovery.py",
-        CODING_ROOT / "package/product_worker_windows_provisioning.py",
-        CODING_ROOT / "package/product_worker_windows_payload.py",
-        CODING_ROOT / "package/product_worker_windows_receipt_journal.py",
-        CODING_ROOT / "package/product_worker_windows_opt_in_journal.py",
-        CODING_ROOT / "package/product_worker_windows_orphan_review.py",
-        CODING_ROOT / "package/product_worker_history_checkpoint_anchor.py",
-        CODING_ROOT / "package/product_worker_history_cutover_v2.py",
-        CODING_ROOT / "package/product_worker_history_deletion_v2.py",
-        CODING_ROOT / "package/product_worker_history_read_v2.py",
-        CODING_ROOT / "package/product_worker_history_retirement_preview.py",
-        CODING_ROOT / "package/product_worker_history_stream_snapshot.py",
-        CODING_ROOT / "package/product_worker_no_effect_archive_v2.py",
-        CODING_ROOT / "package/product_worker_opt_in.py",
-        CODING_ROOT / "package/product_worker_opt_in_base_v2.py",
-        CODING_ROOT / "package/product_worker_receipt_base_v2.py",
-        CODING_ROOT / "package/product_worker_start_gate_base_v2.py",
         CODING_ROOT / "package/product_worker_ordinary_error.py",
     }
     hosting_consumers = {
@@ -1190,7 +1152,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         )
     }
     optional_shared_hosting_consumers = {
-        CODING_ROOT / "package/product_worker_windows_receipt.py",
         CODING_ROOT / "control/sandbox.py",
     }
     foreground_launch = APPHOST_ROOT / "integrations/_foreground_launch.py"
@@ -1199,11 +1160,16 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         if imported.startswith("loushang.hosting")
     } <= {"loushang.hosting.contracts", "loushang.hosting.contracts.ProcessLaunchRequest"}:
         optional_shared_hosting_consumers.add(foreground_launch)
+    canary_owner = APPHOST_ROOT / "integrations/_coding_explicit_canary.py"
+    if {
+        imported for imported in _imports_containing(canary_owner, "hosting")
+        if imported.startswith("loushang.hosting")
+    } <= {"loushang.hosting", "loushang.hosting.create_process_host"}:
+        optional_shared_hosting_consumers.add(canary_owner)
     assert hosting_consumers - optional_shared_hosting_consumers == {
         APPHOST_ROOT / "managed/coordinator.py",
         APPHOST_ROOT / "integrations/_foreground_client_control.py",
         APPHOST_ROOT / "integrations/_foreground_stdio.py",
-        CODING_APPHOST_CANARY,
         APPHOST_ROOT / "launcher.py",
         APPHOST_ROOT / "local_application.py",
         APPHOST_ROOT / "managed/handoff.py",
@@ -1217,7 +1183,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         APPHOST_ROOT / "managed/mux_management.py",
         CODING_ROOT / "hosted/macos_service.py",
         APPHOST_ROOT / "managed/systemd.py",
-        CODING_ROOT / 'hosted/managed/process.py',
     }
     # Managed AppHost composition consumes public Hosting contracts only. Keep the reviewed
     # module and symbol edges exact rather than exempting the managed package.
@@ -1295,10 +1260,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
                 "ProcessStdoutMode",
                 "ProcessStderrMode",
             },
-            "service_windows": {"WindowsServiceLaunchRequestV1"},
-        },
-        CODING_ROOT / 'hosted/managed/process.py': {
-            "contracts": {"ProcessLaunchRequest"},
             "service_windows": {"WindowsServiceLaunchRequestV1"},
         },
     }

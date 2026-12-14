@@ -9,20 +9,20 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.package.private_data_backup_records import (
+from loushang.harness.package_product import _private_data_custody
+from loushang.harness.package_product._coding_posix_private_deletion_journal import (
+    CodingArchPrivateDataDeletionEventV1,
+)
+from loushang.harness.package_product._coding_private_backup_records import (
     CodingArchPrivateDataBackupReceiptV1,
     backup_id,
 )
-from loushang.coding.package.private_data_deletion_journal import (
-    CodingArchPrivateDataDeletionEventV1,
-)
-from loushang.coding.package.private_data_deletion_preview import (
+from loushang.harness.package_product._coding_private_snapshot import (
     CodingArchPrivateDataTargetSnapshotV1,
 )
-from loushang.coding.package.private_data_windows_restore_preview import (
+from loushang.harness.package_product._coding_windows_private_restore_preview import (
     CodingWindowsArchPrivateDataRestorePreview,
 )
-from loushang.harness.package_product import _private_data_custody
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionPlanV1,

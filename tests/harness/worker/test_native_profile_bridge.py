@@ -12,12 +12,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from loushang.coding.package.product_worker_windows_payload_inventory import (
+
+from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
+from loushang.harness.package_product._coding_windows_worker_payload_inventory import (
     CodingWindowsWorkerPayloadInventoryError,
     inspect_windows_worker_payload_stages,
 )
-
-from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine import (
     open_windows_directory,
     open_windows_regular_file_at,

@@ -18,13 +18,12 @@ from unittest.mock import patch
 
 import pytest
 
-from loushang.coding.package import private_data_windows_deletion_journal as journal
-from loushang.coding.package import private_data_windows_deletion_owner as module
-from loushang.coding.package.legacy_windows_receipt import write_windows_private_receipt
-from loushang.coding.package.private_data_deletion_journal import (
+import loushang.harness.package_product._coding_windows_private_deletion as module
+import loushang.harness.package_product._coding_windows_private_deletion_journal as journal
+from loushang.harness.package_product._coding_posix_private_deletion_journal import (
     CodingArchPrivateDataDeletionEventV1,
 )
-from loushang.coding.package.private_data_deletion_preview import (
+from loushang.harness.package_product._coding_private_snapshot import (
     CodingArchPrivateDataTargetSnapshotV1,
 )
 from loushang.harness.plugin_management import _private_data_deletion_windows as native
@@ -33,6 +32,9 @@ from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionPlanV1,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
+from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
+    write_windows_private_receipt,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )

@@ -7,13 +7,13 @@ from time import monotonic
 
 from loushang.agent import synthetic_model_transport
 from loushang.apphost.continuity import HostedApplicationContinuityRuntimeV1
+from loushang.apphost.integrations.session_control import _LeasedForegroundBinding
 from loushang.apphost.local import HostedLocalRuntimeV1
 from loushang.apphost.runtime import AppHostRuntimeV1
 from loushang.appservice.execution_registry import ExecutionRegistryV1
 from loushang.appservice.runtime import _SessionOwner
 from loushang.coding.hosted.application import (
     CodingForegroundProductFactoryV1,
-    _LeasedCodingHostedBinding,
 )
 from loushang.coding.hosted.catalog import CodingHostedSessionCatalogV1
 from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
@@ -109,7 +109,7 @@ def install(root, audit):
 
     observe(_SessionOwner, "_close_port", "session_owner")
     observe(CodingHostedExecutionSessionV1, "_close_execution", "adapter")
-    observe(_LeasedCodingHostedBinding, "_close_once", "lease_runtime")
+    observe(_LeasedForegroundBinding, "_close_once", "lease_runtime")
     observe(CodingRealHostedSessionV1, "_close_once", "product")
     observe(CodingHostedSessionCatalogV1, "close", "catalog", identity=False)
     observe(CodingForegroundProductFactoryV1, "close", "product_factory", identity=False)
@@ -129,7 +129,7 @@ def install(root, audit):
         self._session.dispose = dispose
 
     CodingRealHostedSessionV1.__init__ = product_init
-    original_lease_init = _LeasedCodingHostedBinding.__init__
+    original_lease_init = _LeasedForegroundBinding.__init__
 
     def lease_init(self, *args, **kwargs):
         original_lease_init(self, *args, **kwargs)
@@ -151,7 +151,7 @@ def install(root, audit):
         lease_class.close = close
 
     lease_sessions, patched = {}, set()
-    _LeasedCodingHostedBinding.__init__ = lease_init
+    _LeasedForegroundBinding.__init__ = lease_init
     original_shutdown = AppHostRuntimeV1.shutdown
 
     async def shutdown(self, *args, **kwargs):

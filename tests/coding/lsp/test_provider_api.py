@@ -6,7 +6,6 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from loushang.coding.lsp.model import LspServerDefinition
 
 from loushang.coding.lsp._provider_api import (
     CODING_LSP_CAPABILITY_DEFINITION,
@@ -42,6 +41,7 @@ from loushang.harness.runtime.registration import (
     RegistrationOwner,
     RegistrationScope,
 )
+from loushang.harness.workspace.process._lsp_model import LspServerDefinition
 
 
 class _WorkspaceRead:

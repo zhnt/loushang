@@ -14,14 +14,10 @@ from unittest.mock import patch
 
 import pytest
 
-from loushang.coding.package import product_worker_windows_backend_release as release
-from loushang.coding.package import (
-    product_worker_windows_installed_backend as installed,
-)
-from loushang.coding.package import (
-    product_worker_windows_native_approval_owner as owner,
-)
-from loushang.coding.package.product_worker_native_approval import (
+import loushang.harness.package_product._coding_worker_windows_backend_release as release
+import loushang.harness.package_product._coding_worker_windows_installed_backend as installed
+import loushang.harness.package_product._coding_worker_windows_native_approval_owner as owner
+from loushang.harness.package_product._coding_worker_native_approval import (
     CodingWorkerNativeReleaseApprovalV1,
     CodingWorkerNativeReleaseReviewV1,
 )

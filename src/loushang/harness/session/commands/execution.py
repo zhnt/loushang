@@ -650,7 +650,6 @@ async def execute_language_server_command(
     command: str,
     disabled_status: Callable[[], _LanguageServerStatusT],
     disabled_message: str,
-    display_status: Callable[[_LanguageServerStatusT], str],
 ) -> dict[str, object]:
     """Observe or stop an existing session server without requesting activation."""
     def error(message: str) -> dict[str, object]:
@@ -675,7 +674,7 @@ async def execute_language_server_command(
     if values[0] == "status":
         status = runtime.status() if runtime is not None else disabled_status()
         projected = payload(status)
-        projected["display"] = display_status(status)
+        projected["display"] = _render_language_server_session_status(status)
         return projected
     if runtime is None:
         return error(disabled_message)
@@ -698,6 +697,27 @@ async def execute_language_server_command(
         ),
     )
     return projected
+
+
+def _render_language_server_session_status(status: LanguageServerSessionStatus[Any]) -> str:
+    if not status.enabled:
+        return "LSP session capability: disabled"
+    lines = [
+        "LSP session runtime: "
+        f"{status.ready_count} ready, {status.starting_count} starting, "
+        f"{status.failed_count} failed"
+    ]
+    if not status.servers:
+        lines.append("No language server has been started in this session.")
+    for server in status.servers:
+        lines.append(
+            f"{server.state}\t{server.definition_id}\t{server.workspace_root}\t"
+            f"documents={server.open_document_count}\t"
+            f"diagnostics={server.current_diagnostic_count}\t"
+            f"requests={server.request_count}\ttimeouts={server.timeout_count}\t"
+            f"replacements={server.replacement_count}"
+        )
+    return "\n".join(lines)
 
 
 __all__ = [

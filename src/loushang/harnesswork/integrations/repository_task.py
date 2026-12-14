@@ -39,14 +39,21 @@ def read_repository_planning_limits(
     read_manifest: Callable[[], bytes],
     *,
     defaults: Mapping[str, int],
-    closeout_phases: Mapping[str, int],
     decode_closeout: Callable[[object], Mapping[str, int]],
 ) -> dict[str, int]:
     """Read closeout limits from the checked manifest bytes for both Goal routes."""
     config = json.loads(read_manifest())
     if "closeout_budget" not in config:
         return dict(defaults)
-    return {**defaults, **decode_closeout(config["closeout_budget"]), **closeout_phases}
+    return {
+        **defaults,
+        **decode_closeout(config["closeout_budget"]),
+        "inspect_intents": 1,
+        "repair_intents": 1,
+        "verification_intents": 1,
+        "review_intents": 1,
+        "check_intents": 0,
+    }
 
 
 class RepositoryTaskInputs:

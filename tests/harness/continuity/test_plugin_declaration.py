@@ -11,11 +11,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.session.continuity import (
-    CodingContinuityComposition,
-    bind_coding_plugin_continuity,
-    shutdown_coding_continuity,
-)
 from loushang.harness.approval.plugin_activation import (
     PluginActivationDecisionJournal,
 )
@@ -127,6 +122,11 @@ from loushang.harness.resources.plugins.types import (
     PluginSource,
     PluginSourceBinding,
     PublishedPluginPackage,
+)
+from loushang.harness.session._coding_continuity_lifetime import (
+    CodingContinuityComposition,
+    bind_coding_plugin_continuity,
+    shutdown_coding_continuity,
 )
 from loushang.harness.transcript import SessionIndexPage
 

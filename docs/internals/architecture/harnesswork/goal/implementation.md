@@ -17,7 +17,7 @@
 Controller 只协调一次显式批次，查询原 operation→run/取消观察，不创建执行引擎。
 
 Coding 的 `adapters/goal.py` 提供专用 SDK owner/受控输入/只读冷重开；私有
-`_goal_store` 复用原 retained writer/rooted I/O/Journal，`_goal_calculator` 复用原
+HarnessWork 的 `integrations/goal_store.py` 复用原 retained writer/rooted I/O/Journal，`_goal_calculator` 复用原
 Method/SessionTurnExecutor/Blob，`_goal_driver` 承担限定纯函数语法及固定测试执行。
 原验证器只最小拆出 executor，standalone wrapper 的原行为保留。
 

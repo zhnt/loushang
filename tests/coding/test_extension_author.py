@@ -66,3 +66,29 @@ def test_extension_author_smoke_reports_invalid_source(
     assert report["sourceLoad"] == "failed"
     assert report["sessionSelection"] == "not_checked"
     assert report["toolUse"] == "not_checked"
+
+
+def test_extension_author_releases_unpublished_transcript(tmp_path, capsys, monkeypatch):
+    import loushang.coding.authoring.extension as extension
+
+    events = []
+    dispose = extension.SessionManager.dispose_runtime_profile
+
+    async def observe_dispose(manager):
+        events.append("dispose")
+        await dispose(manager)
+
+    def reject_session(**options):
+        events.append("construct")
+        raise RuntimeError("injected Session construction failure")
+
+    monkeypatch.setattr(extension.SessionManager, "dispose_runtime_profile", observe_dispose)
+    monkeypatch.setattr(extension, "create_agent_session", reject_session)
+    source = tmp_path / "hello.py"
+    assert main(["init", str(source)]) == 0
+    capsys.readouterr()
+    assert main(["smoke", str(source), "--tool", "hello_echo"]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["failedStage"] == "source_load"
+    assert report["detail"] == "injected Session construction failure"
+    assert events == ["construct", "dispose"]

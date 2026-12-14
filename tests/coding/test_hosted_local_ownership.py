@@ -86,8 +86,7 @@ def _command(tmp_path, monkeypatch, *, timeout=1):
 
     attempt = Attempt()
     monkeypatch.setattr(
-        'loushang.coding.hosted.local.create_coding_hosted_attempt',
-        lambda *a, **k: attempt,
+        CodingLocalCommandV1, "_make_attempt", staticmethod(lambda *a, **k: attempt),
     )
     monkeypatch.setattr("loushang.apphost.local.HostedLocalRuntimeV1", Local)
     command = CodingLocalCommandV1(

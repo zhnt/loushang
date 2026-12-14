@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding.hosted._canary_control import (
+from loushang.apphost.integrations._explicit_canary_state import (
     CodingAppHostCanaryControlError,
     CodingAppHostCanaryControlJournal,
     default_coding_apphost_canary_control_path,

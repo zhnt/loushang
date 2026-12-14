@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 
 from loushang.harness.resource_catalog._loader_inputs import (
+    CatalogSourcePolicy,
     ProductCatalogReceiptBinding,
 )
 from loushang.harness.resource_catalog.bootstrap_projection import (
@@ -35,32 +37,10 @@ _CATALOG_OWNER_POLICY = CatalogContributionOwnerPolicy(
 
 
 @dataclass(frozen=True, slots=True)
-class CodingResourceCatalogSourcePolicy:
+class CodingResourceCatalogSourcePolicy(CatalogSourcePolicy):
     """Product-authored admission policy for Catalog source classes."""
 
-    policy_id: str
-    product_policy_revision: str
-    include_native_resources: bool
-    include_package_resources: bool
-    include_embedded_resources: bool
-
-    def __post_init__(self) -> None:
-        if (
-            not isinstance(self.policy_id, str)
-            or not self.policy_id.strip()
-            or not isinstance(self.product_policy_revision, str)
-            or not self.product_policy_revision.strip()
-        ):
-            raise ValueError("Coding Resource Catalog source policy is invalid")
-        for value in (
-            self.include_native_resources,
-            self.include_package_resources,
-            self.include_embedded_resources,
-        ):
-            if not isinstance(value, bool):
-                raise TypeError(
-                    "Coding Resource Catalog source policy flags must be bools"
-                )
+    _policy_label = "Coding Resource Catalog source policy"
 
 
 CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY = CodingResourceCatalogSourcePolicy(
@@ -98,19 +78,6 @@ _CODING_RESOURCE_CATALOG_SOURCE_POLICIES = {
 }
 
 
-def canonical_coding_resource_catalog_source_policy(
-    policy: object,
-) -> CodingResourceCatalogSourcePolicy:
-    """Reject forged Product policies while retaining immutable shared values."""
-
-    if not isinstance(policy, CodingResourceCatalogSourcePolicy):
-        raise TypeError("Coding Resource Catalog source policy is invalid")
-    canonical = _CODING_RESOURCE_CATALOG_SOURCE_POLICIES.get(policy.policy_id)
-    if canonical is None or policy != canonical:
-        raise ValueError("Coding Resource Catalog source policy must be canonical")
-    return canonical
-
-
 class CodingResourceCatalogAdmissionError(ResourceCatalogAdmissionError):
     """Coding cannot faithfully admit an input to its Resource Catalog."""
 
@@ -130,12 +97,16 @@ _PACKAGE_COMPILER = CatalogPackageCompiler(
 _CATALOG_RECEIPTS = ProductCatalogReceiptBinding(
     product_id=_CATALOG_PRODUCT_ID,
     product_label=_CATALOG_PRODUCT_LABEL,
-    canonical_policy=canonical_coding_resource_catalog_source_policy,
+    source_policy_type=CodingResourceCatalogSourcePolicy,
+    source_policies=_CODING_RESOURCE_CATALOG_SOURCE_POLICIES,
     reject=CodingResourceCatalogAdmissionError,
     compile_package=_PACKAGE_COMPILER.compile,
 )
 
 
+canonical_coding_resource_catalog_source_policy: Callable[
+    [object], CodingResourceCatalogSourcePolicy,
+] = _CATALOG_RECEIPTS.canonical_policy
 build_coding_initial_resource_catalog_adapter = partial(
     _CATALOG_RECEIPTS.bind, source_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
 )

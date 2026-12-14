@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding.package.product_worker_supervisor_journal import (
+from loushang.harness.package_product._posix_worker_journals import (
     CodingProductWorkerSupervisorJournal,
 )
 from loushang.harness.worker import (

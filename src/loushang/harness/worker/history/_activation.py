@@ -21,7 +21,7 @@ from loushang.harness.worker.product_activation import (
     ProductWorkerActivationReceiptV1,
 )
 
-from ._base_codec import history_record, retain_history_value_identity
+from ._base_codec import history_record
 
 _IMMUTABLE_ATTEMPT_FIELDS = (
     "attemptId",
@@ -245,11 +245,3 @@ def project_coding_worker_retained_attempts(
     return project_retained_attempts(
         records, record_type=CodingProductWorkerRetainedAttemptV1
     )
-
-
-retain_history_value_identity(
-    __name__,
-    "product_worker_activation_history",
-    CodingProductWorkerRetainedAttemptV1,
-    project_coding_worker_retained_attempts,
-)

@@ -7,13 +7,6 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from loushang.coding.hosted.product import (
-    CodingAppHostProductBindingV1,
-    CodingAppHostProductError,
-    CodingAppHostProductFactoryV1,
-    CodingAppHostWorkerAttemptV1,
-    coding_apphost_product_registration,
-)
 
 from loushang.apphost import (
     AdmissionIdentityV1,
@@ -36,14 +29,21 @@ from loushang.apphost import (
     SessionIdentityEnvelopeV1,
     SessionIdentityProjectionV1,
 )
-from loushang.coding.hosted._worker_canary import (
-    CodingProductWorkerCanary,
-    CodingProductWorkerCanaryStatusV1,
-    bind_coding_product_worker_canary,
+from loushang.apphost.integrations._coding_explicit_product import (
+    CodingAppHostProductBindingV1,
+    CodingAppHostProductError,
+    CodingAppHostProductFactoryV1,
+    CodingAppHostWorkerAttemptV1,
+    coding_apphost_product_registration,
 )
 from loushang.harness.worker import (
     ProductWorkerActivationPolicyV1,
     ProductWorkerActivationReceiptV1,
+)
+from tests.harness.worker.coding_canary_support import (
+    CodingProductWorkerCanary,
+    CodingProductWorkerCanaryStatusV1,
+    bind_coding_product_worker_canary,
 )
 
 _DIGEST_A = "a" * 64

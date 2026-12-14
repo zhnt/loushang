@@ -14,13 +14,6 @@ from loushang.ai.model import Capabilities, Model
 from loushang.ai.types import TextPart, UserMessage
 from loushang.coding.composition.bootstrap import create_agent_session_runtime
 from loushang.coding.composition.provenance import CODING_COMPOSITION_HEADER_KEY
-from loushang.coding.session.continuity import (
-    ConflictedContinuityTargetError,
-    StaleContinuityTargetError,
-    bind_coding_continuity,
-    resolve_coding_continuity_history_source,
-    shutdown_coding_continuity,
-)
 from loushang.harness.artifacts import SessionBlobStore
 from loushang.harness.continuity import (
     ContinuityQuery,
@@ -29,7 +22,12 @@ from loushang.harness.continuity import (
 )
 from loushang.harness.conversation import ConversationHeader, ConversationRecord
 from loushang.harness.session._coding_continuity_lifetime import (
+    ConflictedContinuityTargetError,
+    StaleContinuityTargetError,
     _CodingIndexedSessionContinuity,
+    bind_coding_continuity,
+    resolve_coding_continuity_history_source,
+    shutdown_coding_continuity,
 )
 from loushang.harness.transcript import (
     AGENT_MESSAGE_KIND,

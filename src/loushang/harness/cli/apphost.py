@@ -11,6 +11,7 @@ from typing import Literal, Protocol, TextIO, cast
 from loushang.harness.cli.parser import (
     CliCommandUsageError,
     RaisingArgumentParser,
+    command_usage_parser,
     extract_root_command,
 )
 
@@ -38,7 +39,7 @@ async def run_apphost_canary_command(
     stderr: TextIO,
     cwd: str | Path | None,
     runner: AppHostCanaryCliRunner | None,
-    installed_runner: AppHostCanaryCliRunner,
+    load_installed_runner: Callable[[], AppHostCanaryCliRunner],
     usage_error: type[CliCommandUsageError],
     program: str,
     product_label: str,
@@ -60,10 +61,10 @@ async def run_apphost_canary_command(
     if not project_root.is_dir():
         stderr.write("Error: apphost canary cwd is not a directory\n")
         return 2
-    runner = runner or installed_runner
     operation = cast(AppHostCanaryCliOperation, namespace.operation)
     try:
-        report = await runner(operation=operation, cwd=project_root)
+        selected_runner = runner or load_installed_runner()
+        report = await selected_runner(operation=operation, cwd=project_root)
         value = report.to_dict()
     except asyncio.CancelledError:
         raise
@@ -81,12 +82,9 @@ async def run_apphost_canary_command(
 def _parser(
     program: str, product_label: str, usage_error: type[CliCommandUsageError],
 ) -> RaisingArgumentParser:
-    class _NoExitParser(RaisingArgumentParser):
-        usage_error_type = usage_error
-
-    parser = _NoExitParser(
-        prog=program,
-        add_help=False,
+    parser = command_usage_parser(
+        program=program,
+        usage_error=usage_error,
         description=f"Operate the explicit, default-dark {product_label} AppHost canary.",
     )
     parser.add_help_option()

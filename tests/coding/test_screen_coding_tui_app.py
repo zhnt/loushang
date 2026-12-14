@@ -649,7 +649,7 @@ def test_screen_coding_tui_caps_wrapped_tool_preview_by_screen_rows(
 def test_coding_tool_preview_keeps_wrapped_row_semantics(
     source: str, width: int, rows: int
 ) -> None:
-    from loushang.coding.ui.screen_app import _collapse_coding_tool_preview
+    from loushang.coding.ui.screen_app import _TOOL_PREVIEW
     from loushang.tui.cell_width import TAB_WIDTH, truncate_to_width, wrap_cells
 
     def original(tail: bool) -> str:
@@ -679,7 +679,7 @@ def test_coding_tool_preview_keeps_wrapped_row_semantics(
         return "\n".join([*head, *wrap_cells(marker, width=width), *end])
 
     for tail in (False, True):
-        assert _collapse_coding_tool_preview(
+        assert _TOOL_PREVIEW.collapse(
             source, width=width, max_rows=rows, tail=tail
         ) == original(tail)
 
@@ -699,7 +699,7 @@ def test_coding_tool_preview_does_not_wrap_full_large_ascii_output(
     monkeypatch.setattr(transcript_display, "wrap_cells", bounded_wrap)
     output = "a" * 2_000_000
 
-    preview = screen_app._collapse_coding_tool_preview(
+    preview = screen_app._TOOL_PREVIEW.collapse(
         output, width=80, max_rows=7, tail=True
     )
 
@@ -711,7 +711,6 @@ def test_coding_tool_preview_does_not_wrap_full_large_ascii_output(
 def test_coding_tool_preview_counts_many_short_lines_without_per_line_wrapping(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import loushang.coding.ui.screen_app as screen_app
     import loushang.harnesstui.conversation.transcript_display as transcript_display
 
     def unexpected_strip(_value: str) -> str:
@@ -719,7 +718,7 @@ def test_coding_tool_preview_counts_many_short_lines_without_per_line_wrapping(
 
     monkeypatch.setattr(transcript_display, "strip_control_sequences", unexpected_strip)
     output = "ok\n" * 100_000
-    count, head, tail = screen_app._preview_wrapped_rows(
+    count, head, tail = transcript_display._preview_wrapped_rows(
         output, width=80, limit=7
     )
 

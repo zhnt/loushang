@@ -111,7 +111,7 @@ Resource. The version 2 support-status projection joins this receipt with the
 management owner's exact Installation, selected Package and Instance revision,
 then retains `productUse=not_checked`. It marks policy, authority, settings, or
 Desired State drift as stale. See the
-[TUI command adapter](../../../../../src/loushang/coding/plugin_manager/ui.py),
+[TUI command adapter](../../../../../src/loushang/harness/cli/_coding_plugin_management.py),
 [preview contract](../../../../../src/loushang/harness/plugin_management/current_preview.py),
 and [read SDK](../../../../../src/loushang/coding/plugin_manager/read_sdk.py).
 

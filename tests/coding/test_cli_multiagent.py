@@ -21,7 +21,7 @@ from loushang.coding.cli.__main__ import (
     build_builtin_tool_registry,
     run_cli,
 )
-from loushang.coding.cli.multiagent import run_coding_multiagent_command
+from loushang.coding.cli.application import run_coding_multiagent_command
 from loushang.coding.composition.bootstrap import (
     create_agent_session_runtime,
     create_services,

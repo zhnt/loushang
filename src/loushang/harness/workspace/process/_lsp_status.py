@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Literal as Literal
 
 from loushang.foundation.dataclass_records import compatibility_record
-from loushang.harness.sdk_surface import _restore_module_identities
 from loushang.harness.workspace.process.language_server_supervision import (
     LanguageServerRuntimeStatus,
     LanguageServerSessionStatus,
@@ -37,6 +36,3 @@ __all__ = [
     "LspSessionStatus",
     "disabled_lsp_session_status",
 ]
-
-
-_restore_module_identities(globals(), __name__, "loushang.coding.lsp.status")

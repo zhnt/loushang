@@ -19,7 +19,7 @@ from typing import Any, cast
 from loushang.agent import AgentMessage, ModelCallPreparation, PrepareModelCallFn
 from loushang.ai import CallOptions, Context, Model, get_model, stream
 from loushang.ai.types import AssistantMessage, TextPart, Usage, UserMessage
-from loushang.coding.compaction.adapter import execute_coding_compaction
+from loushang.coding.compaction.profiles import _CODING_SUMMARY_RUNTIME
 from loushang.harness.transcript import CompactionPreparation
 from loushang.harness.transcript.summarization import CompactionStrategy
 
@@ -227,7 +227,7 @@ async def _measure(
         )
 
     started = perf_counter()
-    result = await execute_coding_compaction(
+    result = await _CODING_SUMMARY_RUNTIME.compact(
         preparation=_case(case_name, model),
         model=model,
         api_key=api_key,

@@ -308,9 +308,9 @@ class _PiGrepOperationsAdapter:
         return _decode_text_payload(path, payload)
 
     def walk_files(self, path: Path) -> Iterable[Path]:
-        return (
-            candidate for candidate in sorted(path.rglob("*")) if candidate.is_file()
-        )
+        for candidate in sorted(path.rglob("*")):
+            if candidate.is_file():
+                yield candidate
 
 
 def _path_from_pi_entry(root: Path, entry: Any) -> Path:

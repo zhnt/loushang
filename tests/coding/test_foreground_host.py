@@ -11,12 +11,12 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding.hosted.foreground import NamedMuxProvisioner
+from loushang.apphost.local_application import ForegroundNamedMuxProvisioner
 
 
 def test_foreground_provisioner_rejects_unissued_permits_and_fences_stop(tmp_path):
     async def scenario():
-        owner = NamedMuxProvisioner(tmp_path)
+        owner = ForegroundNamedMuxProvisioner(tmp_path, application_id="coding.default")
         captured = []
 
         async def commit(request):
@@ -36,7 +36,7 @@ def test_foreground_provisioner_rejects_unissued_permits_and_fences_stop(tmp_pat
         with pytest.raises(ValueError, match="fenced"):
             await permit.acquire()
         with pytest.raises(ValueError, match="not_admitted"):
-            NamedMuxProvisioner(tmp_path).prepare(captured[0])
+            ForegroundNamedMuxProvisioner(tmp_path, application_id="coding.default").prepare(captured[0])
 
     asyncio.run(scenario())
 
@@ -102,7 +102,7 @@ def test_foreground_named_operations_are_stable_across_instances(tmp_path):
             issued.append(request)
 
         for _ in range(2):
-            await NamedMuxProvisioner(tmp_path).ensure_named("gui-temporary", commit)
+            await ForegroundNamedMuxProvisioner(tmp_path, application_id="coding.default").ensure_named("gui-temporary", commit)
         assert issued[0].operation_id == issued[1].operation_id
         assert issued[0].instance_id != issued[1].instance_id
         assert issued[0].authority != issued[1].authority

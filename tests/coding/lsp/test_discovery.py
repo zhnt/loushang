@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import pickle
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -11,10 +12,18 @@ from loushang.coding.lsp import (
     LspCatalog,
     LspSelector,
     LspServerDefinition,
+    coding_lsp_config_paths,
     default_lsp_environment,
     discover_lsp_catalog,
     product_default_lsp_definitions,
 )
+
+
+@pytest.mark.parametrize("entry", [coding_lsp_config_paths, discover_lsp_catalog])
+def test_lsp_discovery_sdk_function_preserves_original_pickle_identity(entry) -> None:
+    original = pickle.dumps(entry, protocol=0)
+    assert original == f"cloushang.coding.lsp.discovery\n{entry.__name__}\np0\n.".encode()
+    assert pickle.loads(original) is entry
 
 
 def test_selector_resolves_root_markers_through_async_workspace_access(

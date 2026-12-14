@@ -203,9 +203,14 @@ def assemble_prompt(
     resource_activation: ResourceActivation | None = None,
     skill_summaries: Sequence[SkillPromptSummary] | None = None,
     prompt_section_composer: PromptSectionComposer | None = None,
+    fallback_base_prompt: str | None = None,
 ) -> PromptAssembly:
     """Build the standard Harness prompt, allowing every input to be overridden."""
 
+    if fallback_base_prompt is not None and (
+        not isinstance(base_prompt, str) or not base_prompt.strip()
+    ):
+        base_prompt = fallback_base_prompt
     if base_prompt is not None and not isinstance(base_prompt, str):
         raise TypeError("base prompt must be a string or None")
 
@@ -276,10 +281,12 @@ def assemble_system_prompt(
     *,
     base_prompt: str | None = None,
     resource_bundle: ResourceBundle | None = None,
+    fallback_base_prompt: str | None = None,
 ) -> str:
     return assemble_prompt(
         base_prompt=base_prompt,
         resource_bundle=resource_bundle,
+        fallback_base_prompt=fallback_base_prompt,
     ).system_prompt
 
 

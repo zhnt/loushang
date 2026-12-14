@@ -144,14 +144,14 @@ def value(instance):
 
 def scenario(case):
     module = importlib.import_module(
-        'loushang.coding.package.product_worker_windows_reserved_review'
+        'loushang.harness.package_product._coding_windows_worker_retirement'
     )
     io = importlib.import_module("loushang.harness.worker.payload._windows_stage_io")
     consumption = importlib.import_module(
         "loushang.harness.resources.packages._file_consumption"
     )
     intent_module = importlib.import_module(
-        'loushang.coding.package.product_worker_windows_launch_intent'
+        'loushang.harness.package_product._coding_windows_worker_launch_intent'
     )
     root, stage, entrypoint = shared.seeded(case)
     observer = ReservedObserver(case, root)
@@ -336,7 +336,7 @@ def portable_observation(observed, context, case):
     assert set(result) == {"type", "fields", "bytes", "fingerprint"}
     assert (
         result["type"]
-        == "loushang.coding.package_product_worker_windows_reserved_review.CodingWindowsWorkerReservedNoEffectReviewV1"
+        == "loushang.harness.package_product._coding_windows_worker_retirement.CodingWindowsWorkerReservedNoEffectReviewV1"
     )
     expected, intent = _public_input_fields(context, case)
     fields = result["fields"]

@@ -10,7 +10,7 @@ from threading import Event
 import pytest
 
 from loushang.coding.control import SettingsManager
-from loushang.coding.package.source_snapshot import (
+from loushang.harness.package_product._coding_source_snapshot import (
     _source_projection,
 )
 

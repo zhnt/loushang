@@ -13,7 +13,7 @@ import asyncio
 import inspect
 import io
 import sys
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import (
@@ -392,8 +392,17 @@ async def run_product_console_entry(
     direct_screen_forms: tuple[tuple[str, ...], ...],
     load_routes: Callable[[], tuple[_EarlyCommand, _EarlyScreenWorkspace]],
     load_screen: Callable[[], _EarlyScreenRun],
+    read_runner_override: Callable[[], _ConsoleRunner | None] | None = None,
+    read_version: Callable[[], str] | None = None,
 ) -> int:
     """Dispatch early Product commands and screens before loading the application."""
+    if read_runner_override is not None:
+        runner = read_runner_override()
+        if runner is not None:
+            return await runner(argv)
+    if read_version is not None and tuple(argv) == ("--version",):
+        sys.stdout.write(f"{read_version()}\n")
+        return 0
     if application_module not in sys.modules:
         status = await run_early_product_host(
             tuple(argv), direct_screen_forms=direct_screen_forms,
@@ -402,6 +411,19 @@ async def run_product_console_entry(
         if status is not None:
             return status
     return await load_runner()(argv)
+
+
+def run_product_console_main(
+    argv: _ConsoleArgv | None = None,
+    *,
+    run_entry: Callable[[_ConsoleArgv], Coroutine[Any, Any, int]],
+) -> int:
+    """Run one Product console invocation using the process signal and argv contract."""
+    try:
+        return asyncio.run(run_entry(sys.argv[1:] if argv is None else argv))
+    except KeyboardInterrupt:
+        sys.stderr.write("Interrupted.\n")
+        return 130
 
 
 __all__ = [

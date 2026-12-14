@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from loushang.harness.sdk_surface import _restore_module_identities
 from loushang.harness.workspace.process._lsp_model import LspProtocolError
 from loushang.harness.workspace.process.language_server import (
     ConnectionClosedHandler,
@@ -28,6 +27,3 @@ class LspClient(LanguageServerJsonRpcClient):
 
 
 __all__ = ["ConnectionClosedHandler", "DiagnosticPublicationHandler", "LspClient"]
-
-
-_restore_module_identities(globals(), __name__, "loushang.coding.lsp.client")

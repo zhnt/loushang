@@ -12,8 +12,11 @@ from loushang.coding.composition.bootstrap import (
     create_agent_session_runtime,
     create_services,
 )
-from loushang.coding.composition.provenance import startup_composition_record
+from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.harness.config.agent import ControlConfig, SettingsManager
+from loushang.harness.session.composition_evidence import (
+    CODING_COMPOSITION_STARTUP_EVIDENCE,
+)
 from loushang.harness.transcript import load_agent_transcript_file
 
 
@@ -61,8 +64,9 @@ def test_darwin_resume_uses_current_resources_without_rewriting_history(
             assert session_file is not None
             session_id = original.session_id
             header = original.session_manager.header
-            historical_receipt = startup_composition_record(
-                original.session_manager.get_entries()
+            historical_receipt = CODING_COMPOSITION_STARTUP_EVIDENCE.read_current_receipt(
+                original.session_manager.get_entries(),
+                resolve=resolve_coding_composition_set,
             )
             assert historical_receipt is not None
         finally:

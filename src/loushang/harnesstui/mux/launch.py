@@ -93,6 +93,21 @@ def bind_foreground_mux_presentation(
     )
 
 
+def bind_foreground_terminal_presentation(
+    connection: _MuxShellConnection,
+    *, product_id: str, read_launch_scopes: Callable[[], tuple[_ForegroundMuxScope, ...]],
+):
+    """Pair the original foreground shell with its lazily loaded terminal runner."""
+    def bind_terminal():
+        from .terminal import run_hosted_mux_shell
+
+        return run_hosted_mux_shell
+
+    return bind_foreground_mux_presentation(
+        connection, product_id=product_id, read_launch_scopes=read_launch_scopes,
+    ), bind_terminal
+
+
 def bind_local_mux_presentation(*, product_id: str) -> tuple[
     Callable[[_MuxShellConnection, MuxSelectorV1, _MuxScopes], HostedMuxShellV1],
     Callable[[HostedMuxShellV1, TextIO], Awaitable[int]],
@@ -113,6 +128,7 @@ from .shell import HostedMuxShellV1  # noqa: E402
 __all__ = [
     "bind_foreground_mux_presentation",
     "bind_foreground_mux_shell",
+    "bind_foreground_terminal_presentation",
     "bind_local_mux_presentation",
     "bind_mux_connection_shell",
     "run_local_mux_terminal",

@@ -10,6 +10,9 @@ from loushang.harnesstui.conversation.tool_transcript import (
     ToolTranscriptBlock,
     tool_block_to_record,
 )
+from loushang.harnesstui.conversation.transcript_presentation import (
+    apply_transcript_line_copy,
+)
 from loushang.harnesstui.status.plain import (
     PlainToolbarSnapshot,
     render_plain_toolbar,
@@ -58,6 +61,15 @@ class PlainConversationGlyphs:
     interruption: str = "! "
     # Worked-divider width accounting requires one terminal cell per repetition.
     rule: str = "-"
+
+
+    def transcript_line(self, line: str, record: DisplayRecord) -> str:
+        return apply_transcript_line_copy(
+            strip_control_sequences(line), record,
+            user_prompt_prefix=self.user_prompt, assistant_prefix=self.assistant,
+            error_prefix=self.error, tool_success_prefix=f"{self.item}Ran ",
+            tool_error_prefix=f"{self.interruption}Ran ", worked_divider=self.rule,
+        )
 
 
 @dataclass(frozen=True, slots=True)

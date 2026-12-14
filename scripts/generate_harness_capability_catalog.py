@@ -108,8 +108,8 @@ SOURCE_BACKED_SEAMS = (
             "CODING_WORKER_QUERY_DEFINITION"
         ),
         providers=(
-            "loushang.coding.package.product_worker_provider:"
-            "coding_worker_query_capability_provider",
+            "loushang.harness.worker.facet_owner:"
+            "WorkerSymbolQueryProfile.provider",
         ),
         consumers=(
             (
@@ -559,7 +559,10 @@ def _validate_providers(seam: CapabilitySeam, definition: CapabilityDefinition) 
             # This factory declares inert metadata and takes only a Plugin ID.
             if isinstance(profile, WorkerSymbolQueryProfile) and profile.definition is definition:
                 plugin_id = "catalog-proof"
-                actual = factory(plugin_id)
+                if factory is WorkerSymbolQueryProfile.provider:
+                    actual = factory(profile, plugin_id)
+                else:
+                    actual = factory(plugin_id)
                 if actual == profile.provider(plugin_id, implementation_version=1):
                     continue
         raise RuntimeError(
@@ -583,6 +586,20 @@ def _uses_definition_factory(
         }
         for node in ast.walk(function):
             match node:
+                case ast.Call(
+                    func=ast.Name(id="describe_plugin_capability_provider"),
+                    args=[argument],
+                ) if _mentions(argument, definition_symbol):
+                    return any(
+                        isinstance(statement, ast.ImportFrom)
+                        and statement.module == "loushang.harness.plugin_authoring.capability_provider"
+                        and any(
+                            imported.name == "describe_plugin_capability_provider"
+                            and imported.asname is None
+                            for imported in statement.names
+                        )
+                        for statement in tree.body
+                    )
                 case ast.Call(
                     func=ast.Attribute(
                         value=ast.Name(id="CapabilityBundleProvider"),
@@ -698,7 +715,10 @@ def _label(reference: SymbolRef) -> str:
 def _resolve(reference: SymbolRef) -> object:
     module, symbol = _parts(reference)
     try:
-        return getattr(importlib.import_module(module), symbol)
+        value: object = importlib.import_module(module)
+        for name in symbol.split("."):
+            value = getattr(value, name)
+        return value
     except AttributeError as error:
         raise RuntimeError(f"missing catalog symbol: {_label(reference)}") from error
 

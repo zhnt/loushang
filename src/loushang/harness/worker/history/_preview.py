@@ -179,3 +179,10 @@ retain_history_value_identity(
     CodingWorkerRetirementPreviewError,
     CodingWorkerStreamRetirementPreviewV2,
 )
+
+
+__all__ = [
+    "CodingWorkerRetirementPreviewError",
+    "CodingWorkerStreamRetirementPreviewV2",
+    "preview_first_coding_worker_stream_retirement_v2",
+]

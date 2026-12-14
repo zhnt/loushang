@@ -330,11 +330,6 @@ class CodingHostedEventProjectionV1:
         require_hosted_event_projection(self, label="Coding")
 
 
-_seen_coding_projections: set[int] = set()
-for _projection in (CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1):
-    _restore_identity(
-        _projection, __name__, "loushang.coding.appservice_adapter", _seen_coding_projections
-    )
 
 
 _SnapshotT = TypeVar("_SnapshotT", bound=_SnapshotProjection)
@@ -742,14 +737,6 @@ class _HostedResumeInputReader(Protocol):
     ) -> CodingResumeInputLookupResultV1: ...
 
 
-class _HostedResourceTranscript(Protocol):
-    @property
-    def session_dir(self) -> Path: ...
-
-    @property
-    def _hosted_workspace(self) -> WorkspaceReferencePaths | None: ...
-
-
 class _HostedLivePresentation(
     _HostedApprovalPresentation, Generic[_LiveSessionT, _SnapshotT, _LiveEventT]
 ):
@@ -762,6 +749,7 @@ class _HostedLivePresentation(
     _user_choice_type: type[HostedUserChoiceRuntime]
     _execution_claimed_message: str
     _prompt_execution_type: type[_HostedPromptExecutionWork]
+    _goal_attachment: Callable[..., _HostedGoalAttachment[Any, _LiveSessionT]]
 
     def __init__(
         self,
@@ -769,14 +757,11 @@ class _HostedLivePresentation(
         identity: SessionIdentityV1,
         approval: InteractiveApprovalResolver,
         *,
-        goal_attachment: Callable[..., _HostedGoalAttachment[Any, _LiveSessionT]],
-        workspace: Path | None,
-        user_choice_enabled: bool,
-        resource_access: HostedResourceAccess | None,
-        resource_transcript: Callable[[_LiveSessionT], _HostedResourceTranscript],
+        workspace: Path | None = None,
+        resource_access: HostedResourceAccess | None = None,
+        user_choice_enabled: bool = False,
     ) -> None:
         self._resource_access = resource_access
-        self._resource_transcript = resource_transcript
         self._session = session
         self.identity = identity
         self._approval = approval
@@ -790,7 +775,7 @@ class _HostedLivePresentation(
             messages=self._title_messages,
         )
         self._execution_idle_for_goal: Callable[[], bool] | None = None
-        self._goal = goal_attachment(
+        self._goal = type(self)._goal_attachment(
             session, identity,
             workspace if workspace is not None else Path(session.session_manager.get_cwd()).resolve(),
             closing=lambda: self._close_task is not None,
@@ -817,7 +802,7 @@ class _HostedLivePresentation(
     def create_resource_access(self) -> HostedResourceAccess:
         """Reuse carried access or bind the live Session's original resource identity."""
         if self._resource_access is None:
-            manager = self._resource_transcript(self._session)
+            manager = self._session.session_manager
             self._resource_access = HostedResourceAccess(
                 self.identity.session_id, manager.session_dir,
                 self.canonical_records, manager._hosted_workspace,

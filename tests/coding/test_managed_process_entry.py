@@ -364,8 +364,13 @@ def test_creation_operation_cold_start_and_warm_second_name_use_one_real_child(p
             assert first.mux_space_id != second.mux_space_id
             assert len(launches) == 1 and operations[1]._coordinator._starter._process is None
             assert {item.name for item in (await operations[1].connection.client.list_muxes()).mux_spaces} == {"main", "second"}
-            assert registry.resolve("main").operation_id == first.operation_id
-            assert registry.resolve("second").operation_id == second.operation_id
+            registry_deadline = monotonic() + 5
+            for name, expected in (("main", first), ("second", second)):
+                reservation = await asyncio.to_thread(
+                    registry.resolve, name, deadline=registry_deadline, wait_for_lock=True,
+                )
+                assert reservation is not None
+                assert reservation.operation_id == expected.operation_id
             stop = LocalAppClientConnectionV1(
                 directory, ENDPOINT, mode=LocalConnectionModeV1.STOP, expected_instance=second.instance_id,
             )

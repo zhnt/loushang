@@ -15,7 +15,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.session import continuity as product
 from loushang.harness.continuity import (
     CONTINUITY_JSONL_MEDIA_TYPE,
     ContinuityActivationPayload,
@@ -23,6 +22,7 @@ from loushang.harness.continuity import (
     ContinuityTarget,
 )
 from loushang.harness.continuity._payload_staging import _ContinuityPayloadStaging
+from loushang.harness.session import _coding_continuity_lifetime as product
 
 CASES = (
     "success",

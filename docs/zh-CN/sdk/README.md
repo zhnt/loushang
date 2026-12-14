@@ -205,6 +205,13 @@ credential，不执行 ChatGPT OAuth login。live 示例不解析 token 文件�
 get_model("openai", "coding-responses", "gpt-6.2-sol")
 ```
 
+使用 GPT-6.3 Astra 时，按凭据类型选择对应端点。
+
+```python
+get_model("openai", "openai-responses", "gpt-6.3-astra")  # OPENAI_API_KEY
+get_model("openai", "coding-responses", "gpt-6.3-astra")  # 已有的 Codex 凭据
+```
+
 详见
 [openai_codex_live_example.py](../../../examples/auth/openai_codex_live_example.py)。
 

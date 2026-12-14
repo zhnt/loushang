@@ -355,7 +355,7 @@ class TrustedReviewRecord:
 
     def assess_repository(
         self, basis: GoalBasis, facts: GoalFacts, *,
-        read_inputs: Callable[[], tuple[object, ...]],
+        read_inventory: Callable[[], Mapping[str, Any]],
         read_observations: Callable[[], tuple[list[dict[str, Any]], object, object, int, int, int]],
         read_review_identity: Callable[[Mapping[str, Any]], Mapping[str, object]],
         read_coverage: Callable[[], tuple[str, ...]],
@@ -363,7 +363,7 @@ class TrustedReviewRecord:
     ) -> GoalAssessment:
         """Assess only current verification and its exact review evidence."""
         try:
-            snapshot, *_ = read_inputs()
+            snapshot = read_inventory()
             if facts.busy or facts.unresolved:
                 return GoalAssessment(basis, "more_evidence", "work_busy_or_unresolved")
             evidence, _, _, _, invalid, stalled = read_observations()

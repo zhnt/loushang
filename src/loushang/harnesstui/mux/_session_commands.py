@@ -66,7 +66,7 @@ def _model_choices(models: SessionModelsV1) -> tuple[ModelChoice, ...]:
 def _thinking_hint(models: SessionModelsV1) -> str:
     if models.thinking is None:
         return ""
-    levels = ", ".join(models.thinking.available_levels)
+    levels = ", ".join(("default", *models.thinking.available_levels))
     return f"Reasoning {models.thinking.current_level or 'default'} · {levels} · /model --thinking <level>"
 
 
@@ -302,7 +302,7 @@ class HostedSessionCommandUI:
                 if (
                     models.current_id
                     and models.thinking
-                    and level in models.thinking.available_levels
+                    and level in ("default", *models.thinking.available_levels)
                 ):
                     await select(models.current_id, level)
                 else:

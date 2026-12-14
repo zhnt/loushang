@@ -29,7 +29,7 @@ pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="original Linux 
 
 
 def observe(kind, scenario, root, monkeypatch):
-    module = importlib.import_module(f"loushang.coding.package_legacy_{kind}_acceptance")
+    module = importlib.import_module(f"loushang.harness.package_product._coding_legacy_{kind}_acceptance")
     root.mkdir(mode=0o700)
     path = root / "acceptance.jsonl"
     # Exercise the original codec projection with inert Unicode/nested values.
@@ -165,7 +165,7 @@ def test_original_receipt_encoding_and_failure_precedence(kind, scenario, tmp_pa
 
 
 def test_windows_builtin_keeps_original_jsonl_bytes(tmp_path, monkeypatch):
-    module = importlib.import_module('loushang.coding.package.legacy_builtin_acceptance')
+    module = importlib.import_module('loushang.harness.package_product._coding_legacy_builtin_acceptance')
     record = SimpleNamespace(
         acceptance_id="a" * 64, acceptance_version=1,
         review=SimpleNamespace(to_dict=lambda: {"label": "旧版é", "nested": [1, True, None]}),

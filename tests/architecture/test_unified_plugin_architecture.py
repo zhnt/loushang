@@ -2328,7 +2328,10 @@ def test_plc7_uses_one_neutral_composer_and_has_no_direct_arch_publisher() -> No
     assert "coding_lsp_" not in composer
     assert "CODING_LSP_CAPABILITY_DEFINITION" in specs
     assert "CODING_ARCH_CAPABILITY_DEFINITION" in specs
-    assert "ordered_coding_capability_plugin_specs" in composer
+    store_composer = CODING_CAPABILITY_COMPOSER_PATH.with_name(
+        "product_capability_plugins.py"
+    ).read_text(encoding="utf-8")
+    assert "order_capabilities=_CAPABILITY_WORKSPACE.select_plugin_ids" in store_composer
     assert "_CAPABILITY_WORKSPACE.prepare_managed" in composer
     assert "prepare_managed_plugins" in bootstrap
     assert "prepare_coding_lsp_plugin_opt_in" not in bootstrap
@@ -4563,7 +4566,8 @@ def test_plc6e_catalog_session_has_no_peer_exact_tool_or_command_publisher() -> 
     ).read_text(encoding="utf-8")
     assert "prepare_catalog_owner_bindings" not in coding_session
     assert "initialize_prepared_agent_session(" in coding_session
-    assert "build_legacy_base=build_coding_base_plugin_owners" in coding_session
+    assert "bind_base_packs=_BIND_BASE_REGISTRATIONS" in coding_session
+    assert "build_coding_base_plugin_owners" not in coding_session
     assert "prepare_registrations=partial(\n            prepare_catalog_owner_bindings," in catalog_bootstrap
     session_bindings = Path("src/loushang/harness/session/tool_owner_binding.py").read_text(
         encoding="utf-8"

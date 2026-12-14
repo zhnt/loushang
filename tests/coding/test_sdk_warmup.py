@@ -4,7 +4,6 @@ import asyncio
 import sys
 from types import ModuleType, SimpleNamespace
 
-from loushang.coding.interaction import sdk_warmup
 from loushang.coding.ui.screen_app import ScreenCodingTuiApp
 from loushang.harnesstui.conversation import agent_application
 from loushang.tui import RenderConstraints
@@ -31,7 +30,10 @@ def test_preparation_hint_never_replaces_running_and_clears_on_completion(monkey
     app = _app()
     renders: list[str] = []
     app.render_requester = lambda kind: renders.append(kind)
-    warmer = sdk_warmup.CodingSdkWarmup(app=app, session_provider=object)
+    warmer = agent_application.AgentScreenSdkPreparation(
+        app=app, session_provider=object, task_name="test-sdk-warmup",
+        record_failure=lambda _event, _error: None,
+    )
 
     async def run() -> None:
         warmer.observe_current()
@@ -67,7 +69,10 @@ def test_old_model_completion_cannot_clear_new_model_hint(monkeypatch) -> None:
     monkeypatch.setattr(agent_application, "is_sdk_loaded", lambda _package: False)
     monkeypatch.setattr(agent_application, "load_sdk_symbols", load)
     app = _app()
-    warmer = sdk_warmup.CodingSdkWarmup(app=app, session_provider=object)
+    warmer = agent_application.AgentScreenSdkPreparation(
+        app=app, session_provider=object, task_name="test-sdk-warmup",
+        record_failure=lambda _event, _error: None,
+    )
 
     async def run() -> None:
         try:
@@ -138,7 +143,10 @@ def test_loaded_sdk_does_not_start_preparation(monkeypatch) -> None:
 
     monkeypatch.setattr(agent_application, "load_sdk_symbols", load)
     app = _app()
-    warmer = sdk_warmup.CodingSdkWarmup(app=app, session_provider=object)
+    warmer = agent_application.AgentScreenSdkPreparation(
+        app=app, session_provider=object, task_name="test-sdk-warmup",
+        record_failure=lambda _event, _error: None,
+    )
 
     async def run() -> None:
         try:

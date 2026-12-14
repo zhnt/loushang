@@ -62,6 +62,7 @@ from loushang.harnesswork.goal.contracts import (
     NextWorkPolicy,
     PolicyStop,
     WorkCandidate,
+    goal_assessment_validity,
 )
 from loushang.harnesswork.goal.controller import GoalController
 from loushang.harnesswork.goal.records import (
@@ -126,10 +127,19 @@ if TYPE_CHECKING:
     from loushang.harness.transcript.source_reader import TranscriptSourceReader
     from loushang.harnesswork.goal.tasks import TrustedReviewRecord
     from loushang.harnesswork.integrations.agent_session import StreamFn
-    from loushang.harnesswork.integrations.delegation import SessionGoalDelegation
+    from loushang.harnesswork.integrations.delegation import (
+        DelegatedWorkEvidence,
+        SessionGoalDelegation,
+    )
     from loushang.harnesswork.integrations.evidence import WorkEvidenceCodec
+    from loushang.harnesswork.integrations.fixed_verification_goal import (
+        FixedVerificationGoalPolicy,
+    )
     from loushang.harnesswork.integrations.goal_store import JsonlGoalRecordStore
-    from loushang.harnesswork.integrations.planning import PlanningModelAllowance
+    from loushang.harnesswork.integrations.planning import (
+        PlanningModelAllowance,
+        RepositoryGoalProfile,
+    )
     from loushang.harnesswork.integrations.session import SessionPromptPort
     from loushang.harnesswork.integrations.transcript import WorkTranscriptSource
     from loushang.harnesswork.integrations.verification import _VerificationSession
@@ -259,8 +269,8 @@ class _InteractiveTaskReportWork:
     async def execute(self, operation, context):
         await publish_final_inventory_report(
             self, operation, context, observe=self.policy._observe_inventory,
-            publish=lambda value: self.policy._publish_task_report(
-                self.policy.blobs, operation, context, value, role="task_report",
+            publish=lambda value: self.policy._publish_operation_report(
+                operation, context, value, role="task_report",
             ),
         )
 
@@ -890,8 +900,8 @@ class _RepositoryWorkReport:
         await publish_workspace_change_report(
             self, operation, context, observe=lambda: self.policy.task.snapshot(),
             read_targets=read_targets,
-            publish=lambda report: self.policy._publish_repository_report(
-                self.policy.blobs, operation, context, report, role="repository_report",
+            publish=lambda report: self.policy._publish_operation_report(
+                operation, context, report, role="repository_report",
             ),
         )
 
@@ -911,21 +921,33 @@ class _RepositoryReviewWork(SnapshotReviewWork):
         return self.policy.task.snapshot()
 
     def _publish_report(self, operation, context, value, *, role):
-        self.policy._publish_repository_report(
-            self.policy.blobs, operation, context, value, role=role,
+        self.policy._publish_operation_report(
+            operation, context, value, role=role,
         )
 
 
 class RepositoryCloseoutPolicy:
     """Prepare, retain and verify repository Work under the original Goal admission."""
 
-    _repository_phase_budget: ClassVar[GoalPhaseBudget]
+    _repository_phase_budget = GoalPhaseBudget(
+        phases=("planning", "inspect", "repair", "verification", "review", "check"),
+        required_phases={
+            "planning": ("planning", "repair", "verification", "review"),
+            "inspect": ("inspect", "planning", "repair", "verification", "review"),
+            "repair": ("repair", "verification", "review"),
+            "verification": ("verification", "review"),
+            "review": ("review",),
+        },
+        blocked_by={"planning": ("repair",), "inspect": ("repair",)},
+    )
     _repository_review: ClassVar[TrustedReviewRecord]
     _read_repository_blob: Callable[[SessionBlobStore, object], bytes]
     _repository_domain: ClassVar[str]
+    _repository_repair_heading: ClassVar[str]
     _prepare_recorded_repository_method: Callable[
         [Path, Path, Callable[[], str]], Sequence[PreparedSessionWorkTurn]
     ]
+    _read_repository_delegation: staticmethod[[], DelegatedWorkEvidence]
     pending_review: Mapping[str, object] | None
     pending_verification: dict[str, object] | None
 
@@ -957,7 +979,7 @@ class RepositoryCloseoutPolicy:
         self.source_reader = None
 
     def _confirm_repository_delegation(self, candidate):
-        key = self._repository_delegation_key()
+        key = self._read_repository_delegation().payload_key
         return key not in candidate.source or (
             self.delegation is not None
             and plain(candidate.source[key]) == plain(candidate.operation.payload.get(key))
@@ -978,7 +1000,7 @@ class RepositoryCloseoutPolicy:
     def assess_now(self, basis, facts):
         return self._repository_review.assess_repository(
             basis, facts,
-            read_inputs=partial(self._current_inputs, basis),
+            read_inventory=partial(self._current_inventory, basis),
             read_observations=lambda: self._observations(basis, facts),
             read_review_identity=partial(self._review_identity, basis),
             read_coverage=lambda: tuple(r.id for r in self.task.requirements),
@@ -988,7 +1010,7 @@ class RepositoryCloseoutPolicy:
 
     def confirm_current(self, assessment):
         try:
-            return self._current_inputs(assessment.basis)[0] == plain(
+            return self._current_inventory(assessment.basis) == plain(
                 assessment.proof["inventory"]
             )
         except (ValueError, OSError, KeyError):
@@ -1026,7 +1048,20 @@ class RepositoryCloseoutPolicy:
         )
         return cls.project_repair_turn(turns)
 
-    def _implementation(self, basis, proposal, snapshot, source, tests, code, evidence):
+    def _repository_repair_prompt(self, proposal, evidence):
+        return self._repository_repair_heading + canonical(
+            {
+                "proposal": proposal.data(),
+                "material": self.task.material(),
+                "evidence": evidence,
+                **(self.allowance.model_budget() if self.allowance is not None else {}),
+            }
+        )
+
+    def planning_context(self, basis):
+        return self._current_inventory(basis), None
+
+    def bind_planned_action(self, basis, proposal, snapshot, context, evidence):
         action = proposal.action
         if action.name == "stop":
             return PolicyStop("model_requested_stop:" + proposal.rationale)
@@ -1069,7 +1104,7 @@ class RepositoryCloseoutPolicy:
                 )
             except MultiAgentError as error:
                 return PolicyStop("child_session_admission:" + error.code)
-            common[self._repository_delegation_key()] = selection
+            common[self._read_repository_delegation().payload_key] = selection
         else:
             scoped = self._scope_session_work(original, phase="repair")
         executor = _RepositoryWorkReport(self, snapshot, scoped)
@@ -1101,7 +1136,7 @@ class RepositoryCloseoutPolicy:
             host_verification_intent(batch, history)
             run = self._run(batch, facts)
             delegated = (
-                self._observe_repository_delegation(batch, run, delegated_reports)
+                self._read_repository_delegation().observe(self, batch, run, delegated_reports)
                 if run is not None
                 else None
             )
@@ -1118,7 +1153,7 @@ class RepositoryCloseoutPolicy:
         )
 
     def _prepare_repository_review(self, basis, value):
-        inventory = self._current_inputs(basis)[0]
+        inventory = self._current_inventory(basis)
         self._repository_review.require_work_basis(basis, value, inventory)
         op_id = "goal-review-" + uuid4().hex
         executor = _RepositoryReviewWork(self, value)
@@ -1130,7 +1165,7 @@ class RepositoryCloseoutPolicy:
             source=self._repository_review.work_source(basis, value, inventory),
         )
 
-    def _current_inputs(self, basis):
+    def _current_inventory(self, basis):
         if (
             self.allowance is not None
             and self.allowance.hosted_limits is not None
@@ -1153,7 +1188,7 @@ class RepositoryCloseoutPolicy:
             != self.task.path.read_bytes()
         ):
             raise GoalError("repository task evidence changed")
-        return self.task.snapshot(), None, None, None
+        return self.task.snapshot()
 
     def confirm_candidate(self, candidate):
         try:
@@ -1181,7 +1216,7 @@ class RepositoryCloseoutPolicy:
                 if self.transcript_source is None:
                     return False
                 self.transcript_source.check()
-            return self._current_inputs(candidate.basis)[0] == plain(
+            return self._current_inventory(candidate.basis) == plain(
                 candidate.source["inventory"]
             )
         except (ValueError, OSError, KeyError):
@@ -1195,7 +1230,7 @@ class RepositoryCloseoutPolicy:
 
     def confirm_resume(self, basis, work_facts):
         try:
-            self._current_inputs(basis)
+            self._current_inventory(basis)
             _, _, _, count, invalid, stalled = self._observations(basis, work_facts)
             if invalid >= 3 or stalled >= 2:
                 return False
@@ -1222,7 +1257,7 @@ class RepositoryCloseoutPolicy:
         )
 
     def _stage_verification(self, basis: GoalBasis, facts: GoalFacts, value: dict[str, object]) -> None:
-        if self._current_inputs(basis)[0] != value["expected_inventory"]:
+        if self._current_inventory(basis) != value["expected_inventory"]:
             raise GoalError("host verification inventory changed")
         if not self._host_capacity(basis):
             raise GoalError("host verification requires two Work slots")
@@ -1245,7 +1280,7 @@ class RepositoryCloseoutPolicy:
         if self.pending_verification is not None:
             if not self._closeout_admits(basis, "verification"):
                 raise GoalError("repository closeout verification budget exhausted")
-            snapshot = self._current_inputs(basis)[0]
+            snapshot = self._current_inventory(basis)
             if snapshot != self.pending_verification[
                 "expected_inventory"
             ] or not self._host_capacity(basis):
@@ -1303,6 +1338,19 @@ class _InteractiveTaskPolicy(Protocol):
 _GoalResultT = TypeVar("_GoalResultT")
 
 
+def project_goal_view(
+    make_view: Callable[[GoalState, str, str, bool], _GoalResultT],
+    state: GoalState,
+    assessment: GoalAssessment,
+    *,
+    unresolved: bool = False,
+    busy: bool = False,
+) -> _GoalResultT:
+    """Use the same validity rules for live and detached Goal observations."""
+    validity = goal_assessment_validity(state, assessment, unresolved=unresolved, busy=busy)
+    return make_view(state, validity, assessment.reason, unresolved)
+
+
 class _GoalSessionRuntime(Protocol):
     async def create_session(self, *, cwd: str) -> AgentProductSession: ...
 
@@ -1332,7 +1380,7 @@ class _GoalSessionAssembly:
     open_reader: Callable[[Path, str], TranscriptSourceReader]
     transcript_namespace: str
     verification_type: type[VerificationExecutor]
-    fixed_policy: Callable[..., _SessionGoalPolicy]
+    fixed_policy: type[FixedVerificationGoalPolicy]
     planning_policy: Callable[[], Callable[..., _SessionGoalPolicy]]
     planning_contract: Callable[[], tuple[str, Mapping[str, int]]]
     planning_tool_policy: Callable[[], Callable[[Path], PolicyEvaluator]]
@@ -1345,6 +1393,24 @@ class _GoalSessionAssembly:
     runtime_factory: Callable[[Any, Any], _GoalSessionRuntimeFactory]
     system_prompt: Callable[[bool], str | None]
     construction_error: Callable[[_SessionGoalLifetime, BaseException], BaseException]
+    load_delegation: Callable[[], Callable[..., SessionGoalDelegation]]
+
+    def inspect(
+        self, *, workspace: Path, data_root: Path, session_id: str, goal_id: str,
+        make_view: Callable[[GoalState, str, str, bool], _GoalResultT],
+        apply_trace: Callable[[_GoalResultT, dict[str, object]], _GoalResultT],
+        profile: RepositoryGoalProfile | None = None, session_directory: Path | None = None,
+    ) -> _GoalResultT:
+        """Reopen history using the same store and policy as the writable Goal."""
+        from loushang.harnesswork.integrations.planning import inspect_profile_goal
+
+        return inspect_profile_goal(
+            workspace=workspace, data_root=data_root, session_id=session_id, goal_id=goal_id,
+            session_directory=session_directory, profile=profile, fixed_policy=self.fixed_policy,
+            read_planning_contract=self.planning_contract, read_planning_policy=self.planning_policy,
+            new_read_only_store=partial(self.store_type, read_only=True), make_view=make_view,
+            project_assessment=partial(project_goal_view, make_view), apply_trace=apply_trace,
+        )
 
 
 class _SessionGoalLifetime:
@@ -1381,6 +1447,10 @@ class _SessionGoalLifetime:
         self._ordinary_session = False
         self._ordinary_transport: StreamFn | None = None
         self.session_id = ""
+        self._session = cast("AgentProductSession", None)
+        self._policy = cast("_SessionGoalPolicy", None)
+        self._work = cast("WorkRuntime", None)
+        self._session_work = None
         self._sdk = None
         self._model_planning = False
         self._allowance: PlanningModelAllowance | None = None
@@ -1403,6 +1473,15 @@ class _SessionGoalLifetime:
         self._dependents_released = False
         self._verification_executor: VerificationExecutor | ScopedVerificationWork
 
+    @classmethod
+    def _stage_goal(
+        cls, workspace: Path, data_root: Path, *, profile: RepositoryGoalProfile | None,
+    ) -> Self:
+        """Choose the Goal policy before attaching a runtime or opening its journal."""
+        owner = cls(workspace, data_root)
+        owner._profile = profile
+        return owner
+
     async def _dispose_bound_goal_session(self) -> None:
         assert self._sdk is not None
         await self._sdk.dispose_bound_session(self._session)
@@ -1410,13 +1489,6 @@ class _SessionGoalLifetime:
     async def _dispose_goal_runtime(self) -> None:
         assert self._sdk is not None
         await self._sdk.dispose_session_runtime()
-
-    def _new_goal_delegation(
-        self, profile: Any, blobs: SessionBlobStore, reader: TranscriptSourceReader,
-        source_identity: str, approval_resolver: object,
-        additional_tool_policy: PolicyEvaluator | None,
-    ) -> SessionGoalDelegation:
-        raise NotImplementedError
 
     def _planning_policy_id(self) -> str:
         if self._profile is not None:
@@ -1453,9 +1525,8 @@ class _SessionGoalLifetime:
         if model_planning and (stream_fn is not None or session_id is not None):
             raise GoalError("model planning requires a fresh Session and the standard AI stream")
 
-        owner = cls(workspace.resolve(), data_root.resolve())
+        owner = cls._stage_goal(workspace.resolve(), data_root.resolve(), profile=profile)
         owner._model_planning = model_planning
-        owner._profile = profile
         additional_tool_policy = tool_policy
         async with owner._guard_goal_construction(assembly.construction_error):
             planning_tool_policy = None
@@ -1528,12 +1599,14 @@ class _SessionGoalLifetime:
             raise GoalError("current Session Goal requires a persistent Transcript")
         directory = Path(manager.get_session_dir()).resolve()
         delegate = cls._read_ordinary_goal_transport(session)
-        owner = cls(Path(manager.get_cwd()).resolve(), resolve_session_blob_data_root(directory))
+        owner = cls._stage_goal(
+            Path(manager.get_cwd()).resolve(), resolve_session_blob_data_root(directory),
+            profile=profile,
+        )
         owner._journal_directory = directory
         owner._ordinary_session = True
         owner._session, owner.session_id = session, session.session_id
         owner._model_planning = True
-        owner._profile = profile
         owner._ordinary_transport = delegate
         owner._allowance = allowance_type.from_stream(
             delegate, total_limit=max_model_calls, max_output_tokens=max_output_tokens,
@@ -1549,7 +1622,11 @@ class _SessionGoalLifetime:
                     policy_id=owner._planning_policy_id(), create=True, planning_tool_policy=policy,
                 ),
             )
+            owner._finalize_attached_goal()
             return owner
+
+    def _finalize_attached_goal(self) -> None:
+        """Complete attachment-specific state before releasing construction custody."""
 
     async def _initialize_borrowed(
         self, session: AgentProductSession, allowance: PlanningModelAllowance,
@@ -1682,8 +1759,8 @@ class _SessionGoalLifetime:
         if use_delegation:
             assert self._source_reader is not None
             identity = await self._source_reader.inspect_identity()
-            self._delegation = self._new_goal_delegation(
-                profile, blobs, self._source_reader, identity.store_identity,
+            self._delegation = assembly.load_delegation()(
+                self, profile, blobs, self._source_reader, identity.store_identity,
                 approval_resolver, additional_tool_policy,
             )
         executor = assembly.verification_type(
@@ -1696,7 +1773,7 @@ class _SessionGoalLifetime:
                 executor, policy=planning_tool_policy, session=self._session,
                 execution=self._current_execution,
             )
-        policy_factory = assembly.fixed_policy
+        policy_factory: Callable[..., _SessionGoalPolicy] = assembly.fixed_policy
         if self._model_planning:
             default_policy = assembly.planning_policy()
             policy_factory = profile.policy if profile is not None else default_policy
@@ -1914,20 +1991,21 @@ class _SessionGoalLifetime:
         self,
         goal_id: str,
         *,
-        closing: Callable[[GoalState], _GoalResultT],
-        project: Callable[[GoalState, GoalAssessment, GoalFacts], _GoalResultT],
+        make_view: Callable[[GoalState, str, str, bool], _GoalResultT],
     ) -> _GoalResultT:
         core = self.controller
         state = core.query(goal_id)
         if self._closing or self._closed or core.fenced:
-            return closing(state)
+            return make_view(state, "not_checked", "closing_or_fenced", False)
 
         async def assess() -> _GoalResultT:
             facts = core.facts()
             assessment = await self._policy.assess(
                 GoalBasis(core.header, state, core.history.sequence), facts
             )
-            return project(state, assessment, facts)
+            return project_goal_view(
+                make_view, state, assessment, unresolved=facts.unresolved, busy=facts.busy,
+            )
 
         return await self._observations.invoke(assess)
 
@@ -2132,6 +2210,16 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
 
     _allowances: dict[str, PlanningModelAllowance]
     _task_allowance_type: ClassVar[type[PlanningModelAllowance]]
+    _task_profile: ClassVar[object]
+
+    @classmethod
+    def require_session_tools(cls, session, workspace: Path) -> None:
+        cls._read_ordinary_goal_transport(session)
+        cls._goal_execution_profile.require_session(session, workspace, True, ordinary=True)
+
+    @classmethod
+    async def attach(cls, *, session, **limits):
+        return await cls._attach(session=session, profile=cls._task_profile, **limits)
 
     @staticmethod
     def _select_task_method(explicit: str | None, settings_manager: object) -> str | None:
@@ -2141,7 +2229,7 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
     def _task_policy(self) -> _InteractiveTaskPolicy:
         return cast(_InteractiveTaskPolicy, self._policy)
 
-    def _initialize_task_history(self) -> None:
+    def _finalize_attached_goal(self) -> None:
         self._allowances = {}
         self._task_policy._facts = self.controller.facts
 
@@ -2317,7 +2405,7 @@ class _RepositoryGoalLifetime(_SessionGoalLifetime):
             self.controller, goal_id, busy_error="review execution unresolved",
         )
         policy = cast(RepositoryCloseoutPolicy, self._policy)
-        snapshot = policy._current_inputs(basis)[0]
+        snapshot = policy._current_inventory(basis)
         evidence, *_ = policy._observations(basis, facts)
         result = policy._repository_review.current_verification(basis, evidence, snapshot)
         if result is None:

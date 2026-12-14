@@ -51,6 +51,11 @@ class DataWheelAuthorCli:
     validation_entry: str
     install_command: Callable[[Path], list[str]]
 
+    def register_validation(
+        self, commands: _SubParsersAction[ArgumentParser], *, help: str,
+    ) -> None:
+        commands.add_parser(self.validation_entry, help=help).add_argument("path")
+
     def register(self, commands: _SubParsersAction[ArgumentParser]) -> None:
         for profile in self.profiles:
             init = commands.add_parser(
@@ -80,6 +85,8 @@ class DataWheelAuthorCli:
 
     def dispatch(self, parser: ArgumentParser, args: Namespace) -> int | None:
         """Handle only author commands registered by this data profile."""
+        if args.command == self.validation_entry:
+            return self.validate_artifact(args.path)
         action, _, kind = args.command.partition(f"-{self.product_id}-")
         for profile in self.profiles:
             if kind != profile.kind:

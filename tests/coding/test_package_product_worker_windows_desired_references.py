@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding.package.product_worker_windows_desired_references import (
+from loushang.harness.package_product._coding_windows_worker_desired_references import (
     CodingWindowsWorkerDesiredReferenceReviewV1,
 )
-from loushang.coding.package.product_worker_windows_history_preparation import (
+from loushang.harness.package_product._coding_windows_worker_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
 )
 from loushang.harness.package_product._windows_worker_references import (

@@ -59,12 +59,3 @@ def open_coding_windows_product_worker_activation_state_store(
     """Open the production C5 port only under a candidate Product policy."""
 
     return CodingWindowsWorkerActivationStateStore(product)
-
-
-for _store_export in (
-    CodingWindowsWorkerActivationStateStore,
-    open_coding_windows_product_worker_activation_state_store,
-):
-    _restore_identity(
-        _store_export, __name__, "loushang.coding.package_product_worker_activation_state", set(),
-    )

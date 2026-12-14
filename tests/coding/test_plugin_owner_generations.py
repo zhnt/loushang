@@ -4,12 +4,6 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding.plugin_manager.owner_generations import (
-    CODING_OWNER_GENERATION_EVIDENCE_CODEC,
-    CodingOwnerGenerationEvidenceError,
-    CodingOwnerGenerationEvidenceEventV1,
-    CodingOwnerGenerationEvidenceLedger,
-)
 from loushang.harness.journal import (
     DURABLE_LOCKED_JOURNAL,
     SORTED_UNICODE_JSONL_FORMAT,
@@ -18,6 +12,12 @@ from loushang.harness.journal import (
 from loushang.harness.resources.plugins import PluginInstanceRevisionRef
 from loushang.harness.runtime.registration import (
     OwnerGenerationRetirementReceipt,
+)
+from loushang.harness.session.plugin_lifecycle._coding_owner_generations import (
+    CODING_OWNER_GENERATION_EVIDENCE_CODEC,
+    CodingOwnerGenerationEvidenceError,
+    CodingOwnerGenerationEvidenceEventV1,
+    CodingOwnerGenerationEvidenceLedger,
 )
 
 

@@ -24,7 +24,3 @@ class PlanningCallAllowance(PlanningModelAllowance):
     _work_error_type = PlanningCallLimit
     _work_retry_attempts: int | None = None
     _read_standard_stream = staticmethod(lambda: stream)
-
-    def _error(self, message: str) -> Exception:
-        return PlanningCallLimit(message.replace("model operation allowance already failed",
-                                                 "model Work allowance already failed"))

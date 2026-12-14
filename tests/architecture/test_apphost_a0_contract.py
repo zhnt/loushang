@@ -407,6 +407,7 @@ def test_a0_1_has_only_the_reviewed_g8_through_g17_consumers() -> None:
             "_foreground_application": {"_bind_hosted_execution_profile"},
         },
         "hosted/_goal_config.py": {
+            "session_control": {"_HostedGoalSetup"},
             "_foreground_launch": {
                 "validate_foreground_goal_configuration",
                 "validate_foreground_goal_deadline",
@@ -415,17 +416,13 @@ def test_a0_1_has_only_the_reviewed_g8_through_g17_consumers() -> None:
         },
         "hosted/_repository_config.py": {"_foreground_launch": {
             "admit_foreground_repository_task", "validate_foreground_goal_deadline",
+            "validate_foreground_repository_review",
         }},
-        "hosted/_method_config.py": {"_fixed_method": {"_FrozenMethodLoader", "_HostedFixedMethodSelection"}},
-        "hosted/_goal_work.py": {"session_control": {"_HostedGoalCloseout", "_HostedGoalInvocation"}},
+        "hosted/_method_config.py": {"_fixed_method": {"_HostedFixedMethodSelection"}},
         "hosted/goal.py": {
-            "session_control": {"_HostedScopedGoalExecution", "project_private_goal_work"},
+            "session_control": {"_HostedGoalReview", "_HostedScopedGoalExecution"},
             "_foreground_application": {"_bind_hosted_execution_profile"},
         },
-        "resume/permission_confirmation.py": {"session_control": {
-            "HostedResumeSubjectControl", "HostedResumeSubjectScope",
-            "require_current_coding_hosted_resume_subject",
-        }},
     }
     optional_work = {
         path
@@ -439,39 +436,41 @@ def test_a0_1_has_only_the_reviewed_g8_through_g17_consumers() -> None:
             f"{module}.{symbol}" for module, symbols in shared_work[relative].items() for symbol in symbols
         }
     }
-    assert consumers - optional_execution - optional_work == {
-        Path('src/loushang/coding/hosted/client_settings.py'),
+    installed_canary = {
+        path for path in consumers
+        if path == Path("src/loushang/coding/cli/apphost.py")
+        and {
+            name for name in _resolved_imports(path)
+            if name == "loushang.apphost" or name.startswith("loushang.apphost.")
+        } <= {
+            "loushang.apphost.integrations._coding_explicit_canary",
+            "loushang.apphost.integrations._coding_explicit_canary.run_installed_canary_operation",
+        }
+    }
+    assert consumers - optional_execution - optional_work - installed_canary == {
         # G1: desktop composition over the existing managed lifecycle owners.
         Path('src/loushang/coding/hosted/managed/service.py'),
         Path('src/loushang/coding/hosted/macos_service.py'),
-        Path('src/loushang/coding/hosted/canary.py'),
-        Path('src/loushang/coding/hosted/_canary_control.py'),
-        Path('src/loushang/coding/hosted/service_adapter.py'),
         Path('src/loushang/coding/hosted/application.py'),
         # COD-KD-HMW-001: explicit application-local Method composition.
         Path('src/loushang/coding/hosted/method_application.py'),
         # COD-KD-HG-001: opt-in Goal application on the same AppHost owner.
         Path('src/loushang/coding/hosted/goal_application.py'),
-        Path('src/loushang/coding/hosted/goal_commands.py'),
         Path('src/loushang/coding/hosted/continuity.py'),
         Path('src/loushang/coding/hosted/catalog.py'),
         Path('src/loushang/coding/hosted/session.py'),
-        Path('src/loushang/coding/hosted/_session_commands.py'),
-        Path('src/loushang/coding/hosted/session_goal.py'),
         # Stage 1A: validate the original managed lease binding key.
         Path('src/loushang/coding/hosted/execution.py'),
         Path("src/loushang/coding/cli/hosted.py"),
         Path("src/loushang/coding/cli/hosted_client.py"),
         Path("src/loushang/coding/cli/mux.py"),
-        Path("src/loushang/coding/cli/mux_service.py"),
+        Path("src/loushang/coding/ui/cli.py"),  # Explicit loushang-tui service entry.
         Path('src/loushang/coding/hosted/bootstrap.py'),
         Path('src/loushang/coding/hosted/foreground.py'),
         Path('src/loushang/coding/hosted/local.py'),
         # Accepted optional lmux deployment composition; never a core edge.
         Path("src/loushang/coding/cli/lmux.py"),
         Path("src/loushang/coding/cli/lmux_command.py"),
-        Path("src/loushang/coding/cli/lmux_stop_all.py"),
-        Path('src/loushang/coding/hosted/managed/bootstrap.py'),
         Path('src/loushang/coding/hosted/managed/catalog.py'),
         Path('src/loushang/coding/hosted/workspace_catalog.py'),
         Path('src/loushang/coding/hosted/managed/local.py'),

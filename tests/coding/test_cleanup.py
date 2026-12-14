@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from loushang.coding._cleanup import run_cleanup_steps
+from loushang.harness.session._cleanup import run_cleanup_steps
 
 
 def test_cleanup_steps_preserve_primary_failure_and_attempt_every_owner() -> None:

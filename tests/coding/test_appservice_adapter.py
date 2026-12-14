@@ -13,6 +13,11 @@ from loushang.apphost import SessionDiscoveryScope, SessionIdentityEnvelopeV1
 from loushang.apphost.integrations._canonical_transcript_identity import (
     canonical_session_identity_from_envelope,
 )
+from loushang.apphost.integrations._session_projection import (
+    CodingHostedEventProjectionV1,
+    CodingHostedSnapshotProjectionV1,
+)
+from loushang.apphost.integrations.session_control import CodingHostedSessionV1
 from loushang.appserver.protocol import (
     InteractionOutcomeV1,
     MuxAttachV1,
@@ -28,11 +33,6 @@ from loushang.appserver.protocol import (
     TurnTextV1,
 )
 from loushang.appservice import AppServiceV1, InProcessAppClientV1
-from loushang.coding.hosted.service_adapter import (
-    CodingHostedEventProjectionV1,
-    CodingHostedSessionV1,
-    CodingHostedSnapshotProjectionV1,
-)
 from loushang.harness.events import RuntimeEvent
 
 FINGERPRINT = "c" * 64

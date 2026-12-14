@@ -7,12 +7,15 @@ from pathlib import Path
 
 from loushang.ai.types import ImagePart
 from loushang.coding.ui.product_binding import (
-    ScreenCodingDebugBinding,
-    build_screen_coding_action_host,
+    bind_coding_screen_debug,
 )
 from loushang.harness.host.types import HostActionResult
+from loushang.harnesstui.conversation.agent_binding import (
+    build_agent_screen_action_host,
+)
 from loushang.harnesstui.conversation.attachments import PromptImageAttachment
 from loushang.harnesstui.conversation.control import ConversationTextAction
+from loushang.harnesstui.conversation.debug_action import ScreenDebugActions
 from loushang.harnesstui.conversation.intents import (
     AbortIntent,
     ConversationIntent,
@@ -83,9 +86,9 @@ def _host(
     *,
     stderr: StringIO | None = None,
     verbose: bool = False,
-    debug: ScreenCodingDebugBinding | None = None,
+    debug: ScreenDebugActions[Path] | None = None,
 ):
-    return build_screen_coding_action_host(
+    return build_agent_screen_action_host(
         presenter=presenter,
         controller=controller,
         stderr=stderr or StringIO(),
@@ -187,7 +190,7 @@ def test_screen_action_host_projects_debug_status_without_dispatching_session() 
     host = _host(
         controller,
         presenter,
-        debug=ScreenCodingDebugBinding(
+        debug=bind_coding_screen_debug(
             current_session=lambda: session,
             current_cwd=lambda: "/repo",
             enable=enable_debug,

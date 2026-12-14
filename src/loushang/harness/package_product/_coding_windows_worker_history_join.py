@@ -33,7 +33,6 @@ from loushang.harness.package_product._coding_windows_worker_receipt_base import
 from loushang.harness.package_product._coding_windows_worker_supervisor_base import (
     CodingWindowsWorkerSupervisorSemanticBaseV1,
 )
-from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.history._windows_history_join import (
     _WindowsHistoryJoinMethods,
 )
@@ -60,8 +59,3 @@ class CodingWindowsWorkerHistorySemanticJoinV1(_WindowsHistoryJoinMethods):
 
 
 __all__ = ["CodingWindowsWorkerHistorySemanticJoinV1"]
-
-
-_restore_identity(
-    CodingWindowsWorkerHistorySemanticJoinV1, __name__, "loushang.coding.package_product_worker_windows_history_join", set()
-)

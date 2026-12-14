@@ -4,16 +4,16 @@ import asyncio
 from dataclasses import replace
 
 import pytest
-from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
 
-from loushang.coding.resume.permission_confirmation import (
-    CodingResumePermissionConfirmation,
-    coding_resume_permission_request,
-)
 from loushang.harness.approval import DenyApprovalResolver, InteractiveApprovalResolver
 from loushang.harness.authorization import EffectiveExecutionProfile
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.tools.workspace.factory import workspace_tool_runtime_settings
+from loushang.harness.transcript._coding_resume_attempt import CodingActivationAttemptV1
+from tests.coding.resume_permission_support import (
+    CodingResumePermissionConfirmation,
+    coding_resume_permission_request,
+)
 
 
 @pytest.mark.parametrize("mode", ["current", "outside_view", "owner_closed", "root_closed", "owner_replaced", "subject_changed", "actor_changed", "binding_removed", "root_changed", "view_revoked", "unbound_attempt"])

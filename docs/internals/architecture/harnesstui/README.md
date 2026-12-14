@@ -7,7 +7,6 @@ direction is:
 ```text
 `loushang.coding.ui` -> `loushang.harnesstui` -> `loushang.tui`
 `loushang.coding.interaction.*` -> `loushang.harnesstui`
-`loushang.coding.model_selection_tui` -> `loushang.harnesstui`
 `loushang.coding.presentation.tui.*` -> `loushang.harnesstui`
 `loushang.harnesstui` -> `loushang.harness`
 
@@ -520,8 +519,8 @@ repository manual runner is `scripts/run_tui_playback.py`; none of this product
 test support is part of the installed Coding Python package. The temporary
 `loushang.coding.ui.playback*` and `loushang.coding.ui.perf_probe` compatibility
 paths were retired after their consumers moved to the canonical testing Python
-packages. Persisted Coding Session materialization remains in
-`loushang.coding.presentation.tui.history`.
+packages. The performance example passes Coding’s `SessionManager.load` directly to
+`loushang.harnesstui.conversation.agent_binding`.
 
 ## Prepared Conversation Application Hosts
 
@@ -563,7 +562,7 @@ directly:
   `tests/coding/tui_support`, invoked through
   `scripts/run_tui_playback.py`;
 - persisted-session transcript loading from
-  `loushang.coding.presentation.tui.history`.
+  `loushang.harnesstui.conversation.agent_binding`.
 
 `loushang.coding.ui.cli` remains the product console entrypoint, while real
 Coding UI adapters that own product policy, copy, or runtime binding remain in

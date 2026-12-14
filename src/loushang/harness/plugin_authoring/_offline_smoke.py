@@ -149,9 +149,18 @@ class OfflineAuthoringModel:
             manager = await transcript_type.new(
                 session_dir=session_dir, cwd=str(workspace), persist=True,
             )
-            session = build_session(manager, adapter.model(
-                model_id=self.model_id, name=self.model_name, endpoint=self.endpoint,
-            ))
+            try:
+                session = build_session(manager, adapter.model(
+                    model_id=self.model_id, name=self.model_name, endpoint=self.endpoint,
+                ))
+            except BaseException as error:
+                try:
+                    await manager.dispose_runtime_profile()
+                except Exception as cleanup_error:
+                    error.add_note(
+                        f"Offline authoring Transcript cleanup failed: {type(cleanup_error).__name__}"
+                    )
+                raise
             try:
                 yield manager, session
             finally:
@@ -286,7 +295,12 @@ def smoke_authoring_extension(
     name_pattern: Pattern[str],
     source_directory: Path,
     bind_product: Callable[[Path, Path, str], tuple[_ProductSettingsT, Callable[[], object]]],
-    prove_tool: Callable[[Path, str, dict[str, object], _ProductSettingsT], Coroutine[object, object, None]],
+    offline_model: OfflineAuthoringModel,
+    transcript_type: type[_TranscriptT],
+    build_session: Callable[[Path, _TranscriptT, Model, _ProductSettingsT], _DisposableAuthoringSession],
+    arguments: dict[str, object],
+    expected_text: str | None,
+    session_label: str,
 ) -> dict[str, object]:
     """Exercise trusted Extension source in a disposable, offline Product."""
     report: dict[str, object] = {
@@ -327,7 +341,14 @@ def smoke_authoring_extension(
                 Path(scratch), workspace, sha256(source_bytes).hexdigest()
             )
             bootstrap()
-            asyncio.run(prove_tool(workspace, source.stem, report, settings))
+            asyncio.run(prove_offline_authoring_extension(
+                offline_model,
+                transcript_type,
+                lambda manager, model: build_session(workspace, manager, model, settings),
+                workspace=workspace, extension_name=source.stem, report=report,
+                tool_name=tool_name, arguments=arguments, expected_text=expected_text,
+                session_label=session_label,
+            ))
         except Exception as exc:
             stage = (
                 "tool_use"

@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-from loushang.harness.artifacts import SessionBlobStore
-from loushang.harnesswork.event_log import EventLogEntry
 from loushang.harnesswork.integrations.verification import (
     StandaloneVerificationWork,
     VerificationExecutor,
@@ -14,9 +11,6 @@ from loushang.harnesswork.integrations.verification import (
 )
 from loushang.harnesswork.integrations.verification import (
     VerificationEvidence as _VerificationEvidence,
-)
-from loushang.harnesswork.integrations.verification import (
-    inspect_verification as _inspect_verification,
 )
 
 from ._work_evidence import EVIDENCE_CODEC
@@ -46,19 +40,6 @@ class VerificationEvidence(_VerificationEvidence):
     pass
 
 
-def inspect_verification(
-    entries: Iterable[EventLogEntry],
-    *,
-    run_id: str,
-    blobs: SessionBlobStore,
-    support_bindings: Mapping[str, tuple[str, int]] | None = None,
-) -> VerificationEvidence:
-    return _inspect_verification(
-        _PROFILE, EVIDENCE_CODEC, VerificationEvidence, entries,
-        run_id=run_id, blobs=blobs, support_bindings=support_bindings,
-    )
-
-
 class CodingVerificationExecutor(VerificationExecutor):
     """Coding's command and artifact identity over the shared executor."""
 
@@ -71,3 +52,6 @@ class CodingVerificationWork(StandaloneVerificationWork, CodingVerificationExecu
     """Standalone convenience wrapper; shared compositions borrow only executor."""
 
     _operation_id_prefix = "coding-verification-"
+
+
+inspect_verification = CodingVerificationExecutor.bind_inspection(VerificationEvidence)

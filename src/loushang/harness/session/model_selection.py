@@ -14,11 +14,15 @@ from loushang.ai.model import (
     model_selection_ref,
     normalize_model_selection,
 )
-from loushang.ai.model.reasoning import native_reasoning_effort
+from loushang.ai.model.reasoning import (
+    native_reasoning_effort,
+    preferred_thinking_level,
+)
 from loushang.ai.sdk_import import builtin_sdk_for_model
 from loushang.ai.sdk_import import is_sdk_loaded as is_sdk_loaded
 from loushang.ai.sdk_import import load_sdk_symbols as load_sdk_symbols
 from loushang.foundation.reasoning import THINKING_LEVELS
+from loushang.harness.session.model_resolution import get_resume_model_recovery
 
 ModelCandidates = Callable[[object], Iterable[object] | Awaitable[Iterable[object]]]
 PersistModelSelection = Callable[[ModelSelection], object]
@@ -26,6 +30,9 @@ PersistModelSelection = Callable[[ModelSelection], object]
 
 def current_session_builtin_sdk(session: object) -> tuple[str, str] | None:
     """Find the SDK for the live Agent model through the built-in adapter registry."""
+    recovery = get_resume_model_recovery(session)
+    if recovery is not None and recovery.blocked_reason is not None:
+        return None
     model = getattr(getattr(session, "agent", None), "model", None)
     return builtin_sdk_for_model(model)
 
@@ -69,6 +76,9 @@ def split_session_model_reasoning_query(query: str) -> tuple[str, str | None]:
 
 
 def reasoning_choices(session: object) -> tuple[str, ...]:
+    recovery = get_resume_model_recovery(session)
+    if recovery is not None and recovery.blocked_reason is not None:
+        return ()
     getter = getattr(session, "get_available_thinking_levels", None)
     if not callable(getter):
         return ()
@@ -81,6 +91,9 @@ def reasoning_description(session: object, level: str) -> str:
         details.append("current")
     model = getattr(session, "model", None)
     if isinstance(model, Model):
+        if level == "default":
+            preferred = preferred_thinking_level(model)
+            return f"Model default ({preferred})" if preferred is not None else "Model default"
         native = native_reasoning_effort(model, level)
         if native is not None and native != level:
             details.append(f"API: {native}")
@@ -88,10 +101,16 @@ def reasoning_description(session: object, level: str) -> str:
 
 
 def effective_reasoning_label(session: object) -> str | None:
+    recovery = get_resume_model_recovery(session)
+    if recovery is not None and recovery.blocked_reason is not None:
+        return None
     level = getattr(session, "thinking_level", None)
     model = getattr(session, "model", None)
     if isinstance(model, Model) and model.capabilities.reasoning:
-        return level if isinstance(level, str) else "default"
+        if isinstance(level, str):
+            return level
+        preferred = preferred_thinking_level(model)
+        return f"default ({preferred})" if preferred is not None else "default"
     return None
 
 
@@ -100,7 +119,7 @@ async def select_reasoning_level(session: object, level: str | None) -> str:
     if not callable(setter):
         raise RuntimeError("Reasoning selection is not available for this session")
     await setter(level)
-    return f"Reasoning: {effective_reasoning_label(session) or level}"
+    return f"Reasoning: {effective_reasoning_label(session) or level or 'default'}"
 
 
 def model_identity_data(selection: object | None) -> ModelIdentityData:
@@ -225,6 +244,9 @@ async def get_session_model_selection(session: object) -> ModelSelection | None:
 async def get_session_model_identity(session: object) -> ModelIdentityData:
     """Resolve the live Agent model first, then the persisted session selection."""
 
+    recovery = get_resume_model_recovery(session)
+    if recovery is not None and recovery.blocked_reason is not None:
+        return ModelIdentityData()
     agent = getattr(session, "agent", None)
     identity = model_identity_data(getattr(agent, "model", None))
     if identity.value is not None:
@@ -270,6 +292,8 @@ async def ensure_usable_session_model(
     """Ensure a usable model using a product-provided candidate policy."""
 
     current = await get_session_model_selection(session)
+    if get_resume_model_recovery(session) is not None:
+        return current
     if is_usable_model_selection(current):
         return current
     raw_candidates = (

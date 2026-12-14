@@ -7,11 +7,6 @@ adapter supplies Product policy, durable paths, and configuration preflight.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from pathlib import Path
-from time import time_ns
-from typing import Protocol
-
 from loushang.coding.composition.dependency_grants import (
     coding_plugin_distribution_evidence_resolver as coding_plugin_distribution_evidence_resolver,
 )
@@ -19,19 +14,13 @@ from loushang.coding.resources.runtime import CodingPackageMaterializer
 from loushang.harness.approval.plugin_execution import (
     PluginApprovalAuthorizationV1,
 )
-from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.package_product._coding_plugin_enablement import (
     bind_coding_plugin_enablement_compatibility as bind_coding_plugin_enablement_compatibility,
-)
-from loushang.harness.resources.packages.materializer import (
-    PackageMaterializer,
 )
 from loushang.harness.session._coding_continuity_lifetime import (
     CODING_EXPERIENCE_ID,
     CodingContinuityBootstrapError,
     CodingContinuityBootstrapStatus,
-    CodingContinuityComposition,
-    CodingContinuityRuntimePort,
     CodingContinuityStateLayout,
     _continuity_lifecycle_error,
     get_coding_continuity_bootstrap_status,
@@ -50,8 +39,8 @@ from loushang.harness.session._coding_continuity_lifetime import (
     supports_coding_continuity_secure_staging as supports_coding_continuity_secure_staging,
 )
 from loushang.harness.session.plugin_lifecycle._continuity_installed_plugins import (
+    ConfiguredContinuityStartup,
     InstalledContinuityApprovalPolicy,
-    bind_configured_continuity,
 )
 
 _PRODUCT_POLICY_REVISION = "coding-continuity-production-1"
@@ -63,67 +52,12 @@ _CONTINUITY_REVOCATION_EPOCH = 0
 _APPROVAL_TTL_MS = 300_000
 
 
-class CodingContinuitySettingsPort(Protocol):
-    @property
-    def global_base_dir(self) -> Path | None: ...
-
-    @property
-    def project_base_dir(self) -> Path | None: ...
-
-    def get_settings(self) -> object: ...
-
-
-async def bind_coding_configured_continuity(
-    runtime: CodingContinuityRuntimePort,
-    *,
-    settings_manager: CodingContinuitySettingsPort | object | None,
-    session_dir: str | Path,
-    cwd: str | Path,
-    all_sessions: bool = False,
-    diagnostics_service: DiagnosticsService | None = None,
-    materializer: PackageMaterializer | None = None,
-    state_layout: CodingContinuityStateLayout | None = None,
-    clock: Callable[[], int] = lambda: time_ns() // 1_000_000,
-    runtime_id: str | None = None,
-) -> CodingContinuityComposition:
-    """Bind base continuity plus all enabled configured Continuity Plugins.
-
-    A configured source that has no Continuity contribution remains outside this
-    owner.  A configured Continuity source is fail-closed: it must complete the
-    full installed selection and recovery chain or no replacement Hub is
-    published.  Calling this function again after a clean failure is the manual
-    retry operation.
-    """
-
+def _read_fenced_selection_type() -> type[object]:
     from loushang.coding.package.product_runtime import (
         CodingFencedProductApplicationSelection,
     )
 
-    return await bind_configured_continuity(
-        runtime,
-        settings_manager=settings_manager,
-        cwd=cwd,
-        all_sessions=all_sessions,
-        diagnostics_service=diagnostics_service,
-        materializer=materializer,
-        state_layout=state_layout,
-        clock=clock,
-        runtime_id=runtime_id,
-        approval=_INSTALLED_CONTINUITY_APPROVAL,
-        request_digest_domain=_REQUEST_DIGEST_DOMAIN,
-        fenced_selection_type=CodingFencedProductApplicationSelection,
-        materializer_type=CodingPackageMaterializer,
-        distribution_evidence_resolver=coding_plugin_distribution_evidence_resolver,
-    )
-
-
-async def retry_coding_continuity_bootstrap(
-    runtime: CodingContinuityRuntimePort,
-    **kwargs: object,
-) -> CodingContinuityComposition:
-    """Explicit retry surface after a fail-closed pre-publication failure."""
-
-    return await bind_coding_configured_continuity(runtime, **kwargs)  # type: ignore[arg-type]
+    return CodingFencedProductApplicationSelection
 
 
 def _approval_authorization() -> PluginApprovalAuthorizationV1:
@@ -145,6 +79,17 @@ _INSTALLED_CONTINUITY_APPROVAL = InstalledContinuityApprovalPolicy(
     authorization=_approval_authorization,
     error=_continuity_lifecycle_error,
 )
+
+
+_CONFIGURED_CONTINUITY = ConfiguredContinuityStartup(
+    approval=_INSTALLED_CONTINUITY_APPROVAL,
+    request_digest_domain=_REQUEST_DIGEST_DOMAIN,
+    read_fenced_selection_type=_read_fenced_selection_type,
+    materializer_type=CodingPackageMaterializer,
+    distribution_evidence_resolver=coding_plugin_distribution_evidence_resolver,
+)
+bind_coding_configured_continuity = _CONFIGURED_CONTINUITY.bind
+retry_coding_continuity_bootstrap = _CONFIGURED_CONTINUITY.retry
 
 
 __all__ = [

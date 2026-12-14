@@ -34,25 +34,25 @@ def _outcome(operation, root):
 
 
 def _observe(case, root, monkeypatch):
-    from loushang.coding.package.legacy_windows_receipt import (
-        CodingWindowsPrivateReceiptError,
-        write_windows_private_receipt,
-    )
-    from loushang.coding.package.private_data_backup_records import (
+    from loushang.harness.package_product._coding_private_backup_records import (
         CodingArchPrivateDataBackupReceiptV1,
     )
-    from loushang.coding.package.private_data_deletion_preview import (
+    from loushang.harness.package_product._coding_private_snapshot import (
         CodingArchPrivateDataTargetSnapshotV1,
     )
-    from loushang.coding.package.private_data_restore_records import (
+    from loushang.harness.plugin_management._arch_private_data_records import (
         CodingArchPrivateDataRestorePlanV1,
     )
     from loushang.harness.plugin_management.records import PluginInstallationKeyV1
+    from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
+        CodingWindowsPrivateReceiptError,
+        write_windows_private_receipt,
+    )
     from loushang.harness.resources.packages.plugin_lifecycle.records import (
         canonical_json_bytes,
     )
 
-    module = importlib.import_module('loushang.coding.package.private_data_windows_restore_journal')
+    module = importlib.import_module('loushang.harness.package_product._coding_windows_private_restore_journal')
     cls = module.CodingWindowsArchPrivateDataRestoreTransaction
     transaction = cls(SimpleNamespace(), SimpleNamespace(state_root=root), 7)
     native_io = getattr(cls, "_receipt_io", None)

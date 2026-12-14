@@ -20,7 +20,6 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWheelPolicy,
     has_worker_candidate_binding,
 )
-from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.history._activation_store import (
     CodingProductWorkerActivationStateJournal,
     SegmentedActivationJournal,
@@ -396,10 +395,6 @@ class _CodingReceiptHistory(ReceiptHistory[CodingWorkerReceiptRecordV1]):
         )
 
 
-_restore_identity(
-    _CodingReceiptHistory, __name__, "loushang.coding.package_product_worker_receipt", set(),
-)
-
 
 class CodingProductWorkerActivationStateStore(PosixProductActivationStateStore):
     """Epoch-checked Product binding around one private durable C5 journal."""
@@ -416,12 +411,3 @@ def open_coding_product_worker_activation_state_store(
     """Bind one explicit Worker candidate to its Product-fixed state root."""
 
     return CodingProductWorkerActivationStateStore(product)
-
-
-for _store_export in (
-    CodingProductWorkerActivationStateStore,
-    open_coding_product_worker_activation_state_store,
-):
-    _restore_identity(
-        _store_export, __name__, "loushang.coding.package_product_worker_activation_state", set(),
-    )

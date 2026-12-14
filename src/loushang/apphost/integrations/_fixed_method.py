@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import fields, is_dataclass, replace
 from pathlib import Path
 from types import MappingProxyType
@@ -12,11 +12,10 @@ from typing import Any
 
 from loushang.appserver.method_work import method_identifier
 from loushang.harnesswork.integrations.session import (
-    PreparedSessionWorkTurn,
     SessionWorkTurn,
     project_prepared_session_work_turns,
 )
-from loushang.method import MethodLoader
+from loushang.method import MethodDomainProfile, MethodDomainRuntime
 from loushang.method.types import MethodApplicability, MethodDescriptor
 
 
@@ -48,20 +47,13 @@ def _descriptor_document(value: Any) -> Any:
     return value
 
 
-class _FrozenMethodLoader(MethodLoader):
-    def __init__(self, descriptor: MethodDescriptor) -> None:
-        self._descriptor = descriptor
-
-    def discover_methods(self, cwd: str | Path) -> list[MethodDescriptor]:
-        return [self._descriptor]
-
-
 class _HostedFixedMethodSelection:
     """Verify a fixed descriptor and its projected plan before accepting Work."""
 
     __slots__ = ()
     descriptor: MethodDescriptor
     max_steps: int
+    _method_profile: MethodDomainProfile
 
     def __post_init__(self) -> None:
         if type(self.descriptor) is not MethodDescriptor:
@@ -87,13 +79,11 @@ class _HostedFixedMethodSelection:
         )
         return hashlib.sha256(body.encode()).hexdigest()
 
-    def _prepare_product_turns(self, text: str, cwd: Path) -> Sequence[PreparedSessionWorkTurn]:
-        raise NotImplementedError
-
     def prepare(self, text: str, cwd: Path) -> tuple[SessionWorkTurn, ...]:
-        turns = project_prepared_session_work_turns(
-            self._prepare_product_turns(text, cwd), images=None, follow_up_messages=(),
+        prepared = MethodDomainRuntime(profile=self._method_profile).prepare_fixed_turns(
+            text, cwd, self.descriptor,
         )
+        turns = project_prepared_session_work_turns(prepared, images=None, follow_up_messages=())
         if not turns or len(turns) > self.max_steps:
             raise ValueError("unsupported Method step count")
         seen: set[str] = set()

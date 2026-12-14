@@ -7,21 +7,19 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-)
-from loushang.coding.package.private_data_deletion_journal import (
-    CodingArchPrivateDataDeletionJournal,
-)
 from loushang.coding.package.product_runtime import (
     _APPLICATION_OPENING,
+    _FRESH_BOOTSTRAP,
     open_coding_fenced_product_application_owner,
     open_coding_package_product_state,
 )
-from loushang.coding.plugin_manager.lifecycle import (
+from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_package_layout import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
-from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_posix_private_deletion_journal import (
+    CodingArchPrivateDataDeletionJournal,
+)
 from loushang.harness.plugin_management.private_data_confirmation import (
     PluginPrivateDataConfirmationJournal,
 )

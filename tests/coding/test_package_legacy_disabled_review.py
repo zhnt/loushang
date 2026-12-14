@@ -6,31 +6,35 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding.package import legacy_disabled_acceptance as acceptance_module
-from loushang.coding.package.legacy_classification import CodingScopedLegacyDisableV1
-from loushang.coding.package.legacy_disabled_acceptance import (
+from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
+    CodingFencedProductApplicationOwner,
+    open_coding_fenced_product_application_owner,
+)
+from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product import (
+    _coding_legacy_disabled_acceptance as acceptance_module,
+)
+from loushang.harness.package_product._coding_legacy_classification import (
+    CodingScopedLegacyDisableV1,
+)
+from loushang.harness.package_product._coding_legacy_disabled_acceptance import (
     CodingLegacyDisabledOnlyAcceptanceError,
     CodingLegacyDisabledOnlyAcceptanceV1,
     accept_coding_first_b_disabled_only,
     read_coding_first_b_disabled_only_acceptance,
 )
-from loushang.coding.package.legacy_disabled_review import (
+from loushang.harness.package_product._coding_legacy_disabled_review import (
     CodingLegacyDisabledOnlyReviewError,
     CodingLegacyDisabledOnlyReviewV1,
     review_coding_first_b_disabled_only,
 )
-from loushang.coding.package.pre_b_snapshot import (
-    _SNAPSHOT_CUTOVER,
-)
-from loushang.coding.package.product_runtime import (
-    _CODING_BUILTIN_BOOTSTRAP_POLICY,
-    CodingFencedProductApplicationOwner,
-    open_coding_fenced_product_application_owner,
-)
-from loushang.coding.plugin_manager.lifecycle import (
+from loushang.harness.package_product._coding_package_layout import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
-from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_product_state import (
+    _CODING_BUILTIN_BOOTSTRAP_POLICY,
+)
 from loushang.harness.package_product._plugin_bootstrap import bootstrap_product_plugin
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
@@ -154,7 +158,7 @@ def test_disabled_only_review_uses_immutable_first_fence_and_refuses_old_state(
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    epoch = _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     if old_state:
         lifecycle.desired_state.write_bytes(b"old desired state\n")
     global_path = tmp_path / "global-settings.json"
@@ -166,7 +170,7 @@ def test_disabled_only_review_uses_immutable_first_fence_and_refuses_old_state(
         global_settings_path=global_path,
         project_settings_path=project_path,
     )
-    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
+    cutover = _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="a" * 64,
@@ -221,7 +225,7 @@ def test_disabled_only_review_refuses_configured_source(tmp_path: Path) -> None:
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    epoch = _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     global_path = tmp_path / "global-settings.json"
     global_path.write_bytes(b'{"disabled_plugins":["coding.base"]}\n')
     project_path = workspace / ".loushang" / "settings.json"
@@ -231,7 +235,7 @@ def test_disabled_only_review_refuses_configured_source(tmp_path: Path) -> None:
         global_settings_path=global_path,
         project_settings_path=project_path,
     )
-    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
+    cutover = _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="b" * 64,
@@ -268,7 +272,7 @@ def test_disabled_only_acceptance_is_explicit_durable_and_replayable(
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    epoch = _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     global_path = tmp_path / "global-settings.json"
     global_path.write_bytes(b'{"disabled_plugins":["coding.base"]}\n')
     project_path = workspace / ".loushang" / "settings.json"
@@ -276,7 +280,7 @@ def test_disabled_only_acceptance_is_explicit_durable_and_replayable(
         global_settings_path=global_path,
         project_settings_path=project_path,
     )
-    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
+    cutover = _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="c" * 64,
@@ -375,14 +379,14 @@ def test_disabled_only_acceptance_refuses_product_desired_history(
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    epoch = _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     global_path = tmp_path / "global-settings.json"
     global_path.write_bytes(b'{"disabled_plugins":["coding.base"]}\n')
     settings = SettingsManager(
         global_settings_path=global_path,
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
+    cutover = _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="d" * 64,

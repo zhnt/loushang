@@ -6,7 +6,6 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Protocol
 
-from loushang.harness.sdk_surface import _restore_module_identities
 from loushang.harness.workspace.process import (
     AuthorizedProcessLauncher,
     ProcessExit,
@@ -62,6 +61,3 @@ __all__ = [
     "TextReadResult",
     "WorkspaceTextReader",
 ]
-
-
-_restore_module_identities(globals(), __name__, "loushang.coding.lsp.ports")

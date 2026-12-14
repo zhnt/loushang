@@ -20,17 +20,10 @@ from loushang.coding.composition.bootstrap import (
     create_agent_session_runtime,
     create_services,
 )
-from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-    _SNAPSHOT_CUTOVER,
-)
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     CodingFencedProductApplicationSelection,
     open_coding_fenced_product_application_owner,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.cli.package_lifecycle import (
@@ -41,6 +34,10 @@ from loushang.harness.cli.package_lifecycle import (
 from loushang.harness.config.agent import ControlConfig, SettingsManager
 from loushang.harness.host.rpc.commands.packages import RpcPackageCommands
 from loushang.harness.host.rpc.output import RpcOutput
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_package_epoch_layout,
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,
 )
@@ -70,7 +67,7 @@ def test_unadmitted_posix_platform_keeps_existing_session_route(tmp_path: Path) 
     selection = CodingFencedProductApplicationSelection()
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch("loushang.harness.package_product._legacy_runtime.sys.platform", "darwin"),
@@ -98,7 +95,7 @@ def test_unadmitted_posix_platform_preserves_old_settings(tmp_path: Path) -> Non
     selection = CodingFencedProductApplicationSelection()
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch("loushang.harness.package_product._legacy_runtime.sys.platform", "darwin"),
@@ -110,7 +107,9 @@ def test_unadmitted_posix_platform_preserves_old_settings(tmp_path: Path) -> Non
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX platform selection")
 def test_unadmitted_posix_platform_validates_existing_fence(tmp_path: Path) -> None:
-    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_coding_package_epoch_layout,
+    )
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
         PackageEpochFenceError,
     )
@@ -131,7 +130,7 @@ def test_unadmitted_posix_platform_validates_existing_fence(tmp_path: Path) -> N
     selection = CodingFencedProductApplicationSelection()
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch("loushang.harness.package_product._legacy_runtime.sys.platform", "darwin"),
@@ -154,14 +153,14 @@ def test_empty_coding_workspace_prepares_private_roots_and_cuts_over(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
+    cutover = _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="a" * 64,
         minimum_runtime_version="2.0.0",
         minimum_runtime_protocol_epoch=2,
     )
-    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    epoch = _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     for root in (
         lifecycle.root,
         lifecycle.package_root,
@@ -171,7 +170,7 @@ def test_empty_coding_workspace_prepares_private_roots_and_cuts_over(
     ):
         assert stat.S_IMODE(root.lstat().st_mode) == 0o700
     assert cutover.attempt.result.disposition == "fenced"
-    assert _SNAPSHOT_CUTOVER.reopen(lifecycle) == cutover.attempt.result
+    assert _FRESH_BOOTSTRAP.cutover.reopen(lifecycle) == cutover.attempt.result
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux rooted cutover")
@@ -188,7 +187,7 @@ def test_cutover_preparation_refuses_unsafe_existing_base_without_rewriting(
     )
 
     with pytest.raises(ValueError, match="not private"):
-        _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+        _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
 
     assert stat.S_IMODE(private_base.lstat().st_mode) == 0o775
     assert not lifecycle.root.exists()
@@ -206,7 +205,7 @@ def test_combined_cutover_refuses_implicit_legacy_plugin_adoption(
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     legacy_state = b"legacy desired state must survive\n"
     if legacy_kind == "journal":
         lifecycle.desired_state.write_bytes(legacy_state)
@@ -233,7 +232,7 @@ def test_combined_cutover_refuses_implicit_legacy_plugin_adoption(
 
     if legacy_kind == "journal":
         assert lifecycle.desired_state.read_bytes() == legacy_state
-    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    epoch = _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     assert not (epoch.control_root / "epoch.jsonl").exists()
 
 
@@ -324,11 +323,11 @@ def test_ordinary_selection_preserves_pre_b_workspace_without_writing(
     before = snapshot()
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.package_product_runtime.default_global_settings_path",
+            "loushang.coding.control.settings_store.default_global_settings_path",
             return_value=global_settings,
         ),
     ):
@@ -364,11 +363,11 @@ def test_ordinary_session_initializes_fresh_workspace_in_b_product(
     try:
         with (
             patch(
-                "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                 return_value=lifecycle,
             ),
             patch(
-                "loushang.coding.package_product_runtime.default_global_settings_path",
+                "loushang.coding.control.settings_store.default_global_settings_path",
                 return_value=tmp_path / "global-settings.json",
             ),
             patch(
@@ -401,7 +400,7 @@ def test_ordinary_session_initializes_fresh_workspace_in_b_product(
             second = selection.factory_for_session(manager, settings_manager=settings)
             assert second is not None
             second.dispose_unbound_runtime()
-        assert _SNAPSHOT_CUTOVER.reopen(lifecycle).disposition == "fenced"
+        assert _FRESH_BOOTSTRAP.cutover.reopen(lifecycle).disposition == "fenced"
         assert not lifecycle.desired_state.exists()
         assert not (lifecycle.package_root / "package-lock.json").exists()
     finally:
@@ -429,11 +428,11 @@ def test_live_product_owner_refuses_replaced_state_root_with_identical_journals(
     selection = CodingFencedProductApplicationSelection()
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.package_product_runtime.default_global_settings_path",
+            "loushang.coding.control.settings_store.default_global_settings_path",
             return_value=tmp_path / "global-settings.json",
         ),
         patch("loushang.coding.package_product_runtime.version", return_value="2.0.0"),
@@ -497,7 +496,9 @@ def test_live_product_owner_refuses_replaced_state_root_with_identical_journals(
 def test_ordinary_product_repairs_only_builtin_session_orphan(
     tmp_path: Path,
 ) -> None:
-    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_coding_package_epoch_layout,
+    )
 
     workspace = tmp_path / "workspace"
     workspace.mkdir(mode=0o700)
@@ -517,11 +518,11 @@ def test_ordinary_product_repairs_only_builtin_session_orphan(
     try:
         with (
             patch(
-                "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                 return_value=lifecycle,
             ),
             patch(
-                "loushang.coding.package_product_runtime.default_global_settings_path",
+                "loushang.coding.control.settings_store.default_global_settings_path",
                 return_value=tmp_path / "global-settings.json",
             ),
             patch(
@@ -632,11 +633,11 @@ def test_ordinary_session_retries_interrupted_fresh_product_bootstrap(
 
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.package_product_runtime.default_global_settings_path",
+            "loushang.coding.control.settings_store.default_global_settings_path",
             return_value=tmp_path / "global-settings.json",
         ),
         patch(
@@ -654,7 +655,7 @@ def test_ordinary_session_retries_interrupted_fresh_product_bootstrap(
         finally:
             first.close()
         assert interrupted
-        assert _SNAPSHOT_CUTOVER.reopen(lifecycle).disposition == "fenced"
+        assert _FRESH_BOOTSTRAP.cutover.reopen(lifecycle).disposition == "fenced"
         retry = CodingFencedProductApplicationSelection()
         try:
             factory = retry.factory_for_session(manager, settings_manager=settings)
@@ -703,11 +704,11 @@ def test_ordinary_session_preserves_operator_disable_after_fresh_b_bootstrap(
     )
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.package_product_runtime.default_global_settings_path",
+            "loushang.coding.control.settings_store.default_global_settings_path",
             return_value=tmp_path / "global-settings.json",
         ),
         patch(
@@ -794,11 +795,11 @@ def test_ordinary_session_does_not_bootstrap_old_snapshot_with_fresh_namespace(
         global_settings_path=global_settings,
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    epoch = _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     namespace_id = sha256(
         b"loushang.coding-fresh-product-epoch/v1\0" + epoch.store_id.encode()
     ).hexdigest()
-    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
+    cutover = _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id=namespace_id,
@@ -810,7 +811,7 @@ def test_ordinary_session_does_not_bootstrap_old_snapshot_with_fresh_namespace(
     try:
         with (
             patch(
-                "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                 return_value=lifecycle,
             ),
             patch(
@@ -845,11 +846,11 @@ def test_ordinary_session_requires_existing_workspace_before_first_b_writes(
     try:
         with (
             patch(
-                "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                 return_value=lifecycle,
             ),
             patch(
-                "loushang.coding.package_product_runtime.default_global_settings_path",
+                "loushang.coding.control.settings_store.default_global_settings_path",
                 return_value=tmp_path / "global-settings.json",
             ),
             pytest.raises(ValueError, match="existing directory"),
@@ -890,7 +891,7 @@ def test_runtime_session_preserves_effective_old_settings_without_product_cutove
             await runtime.dispose()
 
     with patch(
-        "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+        "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
         return_value=lifecycle,
     ):
         asyncio.run(scenario())
@@ -932,7 +933,7 @@ def test_fenced_product_routes_package_entrances_and_preserves_operator_disable(
                 runtime_protocol_epoch=2,
                 windows_candidate=False,
             )
-    assert _SNAPSHOT_CUTOVER.reopen(lifecycle).disposition == "fenced"
+    assert _FRESH_BOOTSTRAP.cutover.reopen(lifecycle).disposition == "fenced"
     retry = _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
@@ -962,7 +963,7 @@ def test_fenced_product_routes_package_entrances_and_preserves_operator_disable(
     try:
         with (
             patch(
-                "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+                "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
                 return_value=lifecycle,
             ),
             patch(
@@ -997,7 +998,7 @@ def test_fenced_product_routes_package_entrances_and_preserves_operator_disable(
 
     with (
         patch(
-            "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
+            "loushang.harness.package_product._coding_legacy_snapshot_member.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
         patch(

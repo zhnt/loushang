@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import ClassVar, Protocol
+from typing import ClassVar
 
 from loushang.coding.lsp._provider_api import (
+    CODING_LSP_TOOL_RUNTIME_FACET,
     CODING_LSP_TOOL_RUNTIME_REQUIREMENT,
-    CodingLspToolRuntimeCapabilityConsumer,
 )
 from loushang.coding.lsp.tools import (
     DOCUMENT_OUTLINE_TOOL_NAME,
@@ -16,19 +16,13 @@ from loushang.coding.lsp.tools import (
     create_document_outline_tool_definition,
     create_inspect_symbol_tool_definition,
 )
-from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
 from loushang.harness.session.tool_owner_binding import (
     DeferredToolRegistrationSlot,
-    SessionToolRegistrationPort,
+    ReservedToolPackDisposalError,
     _ReservedToolPackOwner,
 )
-from loushang.harness.tools.core import ToolDefinition
 
 _TOOL_NAMES = (DOCUMENT_OUTLINE_TOOL_NAME, INSPECT_SYMBOL_TOOL_NAME)
-
-
-class CodingLspToolRegistrationPort(SessionToolRegistrationPort, Protocol):
-    """Product-compatible name for the shared narrow registration port."""
 
 
 @dataclass(slots=True)
@@ -36,16 +30,11 @@ class CodingLspToolRegistrationSlot(DeferredToolRegistrationSlot):
     label: ClassVar[str] = "Coding LSP Tool"
 
 
-class CodingLspToolOwnerError(RuntimeError):
+class CodingLspToolOwnerError(ReservedToolPackDisposalError):
     """Stable Product error for one exact LSP Tool owner generation."""
 
-    def __init__(self, message: str, *, code: str) -> None:
-        super().__init__(message)
-        self.code = code
-
-
 @dataclass(slots=True)
-class CodingLspToolOwner(_ReservedToolPackOwner):
+class CodingLspToolOwner(_ReservedToolPackOwner[InspectSymbolRuntime]):
     """Bind one admitted Tool pack to one future live Session registration port."""
 
     _owner_id = "coding.tools"
@@ -55,33 +44,18 @@ class CodingLspToolOwner(_ReservedToolPackOwner):
     _tool_names = _TOOL_NAMES
     _requirement = CODING_LSP_TOOL_RUNTIME_REQUIREMENT
     _label = "Coding LSP Tool"
-    _generation_family = staticmethod(lambda: CodingLspToolOwner)
-    _disposal_error = staticmethod(
-        lambda: CodingLspToolOwnerError(
-            "Coding LSP Tool generation disposal remains incomplete.",
-            code="coding_lsp_tool_generation_disposal_failed",
-        )
+    _tool_runtime_facet = CODING_LSP_TOOL_RUNTIME_FACET
+    _disposal_error_type = CodingLspToolOwnerError
+    _disposal_error_code = "coding_lsp_tool_generation_disposal_failed"
+
+    _definition_factories = (
+        create_document_outline_tool_definition,
+        create_inspect_symbol_tool_definition,
     )
-
-    def _tool_definitions(
-        self, facets: CapabilityFacetSet
-    ) -> tuple[ToolDefinition, ...]:
-        runtime = CodingLspToolRuntimeCapabilityConsumer(facets).runtime
-        return self._definitions_for_runtime(runtime)
-
-    @staticmethod
-    def _definitions_for_runtime(
-        runtime: InspectSymbolRuntime,
-    ) -> tuple[ToolDefinition, ...]:
-        return (
-            create_document_outline_tool_definition(runtime),
-            create_inspect_symbol_tool_definition(runtime),
-        )
 
 
 __all__ = [
     "CodingLspToolOwner",
     "CodingLspToolOwnerError",
-    "CodingLspToolRegistrationPort",
     "CodingLspToolRegistrationSlot",
 ]

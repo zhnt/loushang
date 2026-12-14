@@ -211,12 +211,6 @@ _MANAGEMENT_STARTUP = _legacy_runtime.LegacyPluginManagementStartup(
 _SETTLED_HOST_POLICY = bind_coding_settled_host_retirement(_MEMBERSHIP_POLICY)
 
 
-# The private owner lease appears in the public Session lease's annotations.
-_restore_identity(
-    _ProcessSessionOwnerLease, __name__, "loushang.coding._plugin_lifecycle", set()
-)
-
-
 _legacy_seen: set[int] = set()
 for _value in (
     CodingOwnerGenerationEvidenceError,

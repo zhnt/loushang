@@ -11,11 +11,10 @@ prompt workflow commands such as:
 - `loushang -ps workflow.yaml`: run a prompt script or workflow against a
   coding session or deterministic fake backend.
 
-The implementation point is now `src/loushang/coding/workflow/`. It provides a
-small auxiliary engine for loading workflow files, executing steps, recording
-normalized events, and checking assertions. It is not a replacement for
-`AgentSessionRuntime`; real workflows adapt into the existing runtime, and fake
-workflows use a deterministic adapter for fast regression.
+`loushang.harness.scenario` loads workflow files, executes steps, records
+normalized events, and checks assertions. The Coding CLI supplies model
+readiness and the command prefix. Real workflows use the existing Session and
+its execution service. Fake workflows use a deterministic adapter.
 
 The older scripts remain useful references:
 
@@ -195,7 +194,7 @@ interactive path is the running `Alt+Enter` keybinding.
 
 ## Promotion Path
 
-1. Keep `src/loushang/coding/workflow/` as an auxiliary engine.
+1. Use the existing Harness scenario engine from the Coding CLI.
 2. Continue migrating deterministic control-flow scenarios into workflow files.
 3. Add richer wait and expectation patterns only when a real scenario needs
    them.

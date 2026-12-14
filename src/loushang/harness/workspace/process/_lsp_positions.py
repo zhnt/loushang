@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from loushang.harness.sdk_surface import _restore_module_identities
 from loushang.harness.workspace.process import lsp_positions
 from loushang.harness.workspace.process._lsp_model import (
     CodePosition,
@@ -55,6 +54,3 @@ __all__ = [
     "to_public_position",
     "to_public_range",
 ]
-
-
-_restore_module_identities(globals(), __name__, "loushang.coding.lsp.positions")

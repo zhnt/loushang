@@ -14,11 +14,14 @@ from loushang.agent.types import AgentToolResult
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.model import Capabilities, Model
 from loushang.ai.types import AssistantMessage, TextPart, ToolCall, Usage
-from loushang.coding.cli.hosted import (
-    CodingHostedCommandV1,
-    _parse_options,
-    execute_hosted_command,
+from loushang.apphost.integrations._coding_stdio_launch import (
+    parse_coding_stdio_options,
 )
+from loushang.apphost.integrations._foreground_stdio import (
+    _InheritedStdioForeground,
+    execute_foreground_stdio_command,
+)
+from loushang.coding.cli.hosted import _load_startup
 from loushang.coding.session.agent_session import AgentSession
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.execution import (
@@ -142,11 +145,11 @@ if __name__ == "__main__":
             raise RuntimeError("private-disposal-sentinel")
 
         AgentSession.dispose = fail_dispose
-    launch, _, session_discovery, session_execution = _parse_options(
+    launch, _, session_discovery, session_execution = parse_coding_stdio_options(
         None, allow_discovery=True
     )
-    command = CodingHostedCommandV1(
-        launch,
+    command = _InheritedStdioForeground(
+        _load_startup, launch,
         model=Model(
             id="faux-model",
             name="Faux",
@@ -162,6 +165,6 @@ if __name__ == "__main__":
         session_execution=session_execution,
     )
     try:
-        raise SystemExit(execute_hosted_command(command))
+        raise SystemExit(execute_foreground_stdio_command(command))
     finally:
         faulthandler.cancel_dump_traceback_later()

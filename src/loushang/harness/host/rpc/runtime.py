@@ -752,9 +752,11 @@ class RpcProductSessionScope(Protocol):
 
 async def run_product_rpc_host(
     *, runtime: object, stdin: TextIO, stdout: TextIO, stderr: TextIO,
-    render_tool_events: bool, scope: RpcProductSessionScope, enable_package_repair: bool,
+    render_tool_events: bool, open_scope: Callable[[], RpcProductSessionScope],
+    package_repair_enabled: Callable[[], bool],
 ) -> int:
-    """Bind the optional Product commands to one Session-scoped RPC owner."""
+    """Open one product scope and bind its optional commands for this RPC host."""
+    scope = open_scope()
     return await run_rpc_host(
         runtime=runtime, stdin=stdin, stdout=stdout, stderr=stderr,
         render_tool_events=render_tool_events,
@@ -763,7 +765,7 @@ async def run_product_rpc_host(
         plugin_desired_factory=scope.bind_desired,
         plugin_management_factory=scope.bind_management,
         on_plugin_session_bound=scope.bind_session,
-        package_repair_factory=scope.bind_package_repair if enable_package_repair else None,
+        package_repair_factory=scope.bind_package_repair if package_repair_enabled() else None,
     )
 
 

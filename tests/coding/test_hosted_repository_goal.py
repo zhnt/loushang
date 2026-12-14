@@ -492,14 +492,11 @@ def test_review_return_after_absolute_deadline_does_not_admit_work(
     tmp_path, monkeypatch
 ):
     import time
-    from types import SimpleNamespace
 
-    from loushang.coding.hosted import _goal_work as _hosted_goal_work
+    from loushang.apphost.integrations import session_control
 
     clock = time.monotonic()
-    monkeypatch.setattr(
-        _hosted_goal_work, "time", SimpleNamespace(monotonic=lambda: clock)
-    )
+    monkeypatch.setattr(session_control, "_hosted_goal_clock", lambda: clock)
 
     async def scenario():
         async def reviewer(material):
@@ -643,12 +640,13 @@ def test_review_request_material_size_bound(tmp_path):
 
 
 def test_unknown_repository_step_is_not_echoed():
+    from loushang.apphost.integrations.session_control import _project_private_goal_work
     from loushang.appserver.method_work import (
         MethodWorkObservationV1,
         WorkRunObservationV1,
         WorkStepObservationV1,
     )
-    from loushang.coding.hosted.goal import _repository_observation
+    from loushang.coding.hosted.goal import _REPOSITORY_VISIBLE_STEPS
 
     work = WorkRunObservationV1(
         "op",
@@ -661,7 +659,7 @@ def test_unknown_repository_step_is_not_echoed():
         (WorkStepObservationV1("/private/step", "running"),),
     )
     original = MethodWorkObservationV1("present", work)
-    result = _repository_observation(original)
+    result = _project_private_goal_work(original, visible_steps=_REPOSITORY_VISIBLE_STEPS)
     assert "/private" not in json.dumps(asdict(result))
     assert result.work.operation_id == "op" and result.work.run_id == "run"
     assert result.errors == ("work_plan_unavailable",)

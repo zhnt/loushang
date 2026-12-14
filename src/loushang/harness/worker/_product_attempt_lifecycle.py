@@ -867,7 +867,7 @@ def _bind_product_worker_attempt(
     failure: Callable[[str, str], RuntimeError],
     error_code_prefix: str,
     start_gate: _StartGatePort | None,
-    start_gate_types: Callable[[], tuple[type[_StartGatePort], type[RuntimeError]]],
+    start_gate_types: Callable[[], tuple[type[_StartGatePort] | None, type[RuntimeError]]],
     authority: ProductWorkerActivationAuthorityPort | None,
     evidence_authority: object | None,
     trusted_evidence_authority_id: str | None,

@@ -24,7 +24,8 @@ from typing import (
 from loushang.ai.types import UserMessage
 from loushang.foundation.json import JSONValue
 from loushang.harness.config.agent import CapabilityMountMode
-from loushang.harness.plugin_management.current_preview import (
+from loushang.harness.config.agent.types import parse_mount as parse_mount
+from loushang.harness.plugin_management.records import (
     plugin_package_revision_fingerprint,
 )
 from loushang.harness.resources._catalog_records import (
@@ -199,6 +200,20 @@ class _CompositionSetPlanRecord(Generic[_CompositionSetIdT, _CompositionPluginRe
             return plans[cast(_CompositionSetIdT, set_id)]
         except KeyError as exc:
             raise ValueError(f"Unsupported {cls._product_label} composition set: {set_id!r}") from exc
+
+    def read_mount_mode(
+        self, settings_manager: object | None, capability: str,
+    ) -> CapabilityMountMode:
+        """Read Settings using the installed Product plan as the default."""
+        default: CapabilityMountMode = next(
+            (
+                request.mount_mode
+                for request in self.plugin_requests
+                if request.capability_id == capability and request.mount_mode is not None
+            ),
+            "disabled",
+        )
+        return configured_mount_mode(settings_manager, capability, default)
 
     @property
     def fingerprint(self) -> str:
@@ -496,18 +511,6 @@ def configured_mount_mode(
         return default
     mode = configured.get(capability, default)
     return mode if mode in _MOUNT_MODES else default
-
-
-def parse_mount(value: str) -> tuple[str, CapabilityMountMode]:
-    """Parse the existing command-line capability mount syntax."""
-    capability, separator, mode = value.partition("=")
-    capability = capability.strip()
-    mode = mode.strip()
-    if not separator or not capability:
-        raise ValueError("expected CAPABILITY=disabled|on_demand|always")
-    if mode not in _MOUNT_MODES:
-        raise ValueError("mount mode must be disabled, on_demand, or always")
-    return capability, cast(CapabilityMountMode, mode)
 
 
 def should_defer_mount(

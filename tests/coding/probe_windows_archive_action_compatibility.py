@@ -13,16 +13,16 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-from loushang.coding.package.private_data_deletion_preview import (
-    CodingArchPrivateDataTargetSnapshotV1,
-)
 
-import loushang.coding.package.private_data_windows_backup as coding
-from loushang.coding.package.private_data_backup_records import (
+import loushang.harness.package_product._coding_windows_private_archive as coding
+from loushang.harness.package_product._coding_private_backup_records import (
     CodingArchPrivateDataBackupReceiptV1,
 )
-from loushang.coding.package.private_data_backup_records import (
+from loushang.harness.package_product._coding_private_backup_records import (
     backup_id as backup_id_for,
+)
+from loushang.harness.package_product._coding_private_snapshot import (
+    CodingArchPrivateDataTargetSnapshotV1,
 )
 from loushang.harness.plugin_management import _private_data_backup_windows as action
 from loushang.harness.resources.packages import _file_consumption

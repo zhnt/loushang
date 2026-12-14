@@ -361,8 +361,10 @@ async def test_runtime_clone_session_forks_current_leaf(
     tmp_path, composition_set: str
 ) -> None:
     from loushang.coding.composition.bootstrap import create_agent_session_runtime
-    from loushang.coding.composition.provenance import pinned_composition_plan
     from loushang.coding.composition.sets import resolve_coding_composition_set
+    from loushang.harness.session.composition_evidence import (
+        CODING_COMPOSITION_STARTUP_EVIDENCE,
+    )
 
     project = tmp_path / "project"
     project.mkdir()
@@ -382,7 +384,7 @@ async def test_runtime_clone_session_forks_current_leaf(
     assert runtime.get_current_session() is cloned
     assert cloned.session_manager.session_file != session.session_manager.session_file
     assert cloned.session_manager.get_leaf_id() == leaf_id
-    assert pinned_composition_plan(cloned.session_manager.get_header().metadata) is (
+    assert CODING_COMPOSITION_STARTUP_EVIDENCE.resolve_pinned_plan(cloned.session_manager.get_header().metadata, resolve=resolve_coding_composition_set) is (
         resolve_coding_composition_set(composition_set)
     )
     assert [

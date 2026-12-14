@@ -29,6 +29,8 @@ from loushang.harnesstui.conversation.control import (
     ConversationTextAction,
 )
 from loushang.harnesstui.conversation.info import ConversationLocalActionRegistry
+from loushang.harnesstui.conversation.input import bind_clipboard_image_input_router
+from loushang.harnesstui.conversation.input_policy import ConversationInputPolicy
 from loushang.harnesstui.conversation.intents import (
     ConversationIntent,
     FollowUpIntent,
@@ -358,6 +360,21 @@ class ConversationScreenRuntimeProfile:
     observe_sweep: RuntimeSweepObserver = _ignore_runtime_sweep
     context_factory: RuntimeScopeContextFactory = _null_runtime_context
     artifact_store_factory: ArtifactStoreFactory = DEFAULT_ARTIFACT_STORE_FACTORY
+
+    @classmethod
+    def with_clipboard_input(
+        cls, *, policy: ConversationInputPolicy, observe_sweep: RuntimeSweepObserver,
+        context_factory: RuntimeScopeContextFactory,
+    ) -> ConversationScreenRuntimeProfile:
+        """Bind clipboard drafts and runtime diagnostics to the same run scope."""
+
+        return cls(
+            input_router_factory=lambda scope: bind_clipboard_image_input_router(
+                policy=policy, runtime_scope=scope,
+            ),
+            observe_sweep=observe_sweep,
+            context_factory=context_factory,
+        )
 
 
 @dataclass(frozen=True, slots=True)

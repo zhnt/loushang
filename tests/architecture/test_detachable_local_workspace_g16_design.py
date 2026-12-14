@@ -36,8 +36,8 @@ def test_G16_DESIGN_inventory_preserves_current_routes_and_platform_scope() -> N
     }
     for name, target in inventory["implementedScript"].items():
         assert scripts[name] == target
-    assert "retained Git workspaces" in Path(
-        "src/loushang/coding/cli/workspace.py"
+    assert "run_coding_workspace_command = partial(" in Path(
+        "src/loushang/coding/cli/application.py"
     ).read_text()
 
 

@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
-from typing import Generic, Protocol, Self, TypeVar, cast
+from typing import ClassVar, Generic, Protocol, Self, TypeVar, cast
 
 from loushang.harness.workspace.operations import OperationResult, resolve_operation
 from loushang.harness.workspace.process import AuthorizedProcessLauncher
@@ -18,6 +18,7 @@ from loushang.harness.workspace.process._lsp_model import (
 )
 from loushang.harness.workspace.process._lsp_runtime import (
     CodingLspRuntime,
+    CodingLspSessionAccess,
     _bind_coding_lsp_runtime_from_launcher,
 )
 from loushang.harness.workspace.process._lsp_status import LspSessionStatus
@@ -28,6 +29,7 @@ from loushang.harness.workspace.process.language_server_config import (
 )
 
 from .contracts import CapabilityRequirement
+from .graph_runtime import ExactCapabilityConsumerView
 from .provider_binding import (
     CapabilityBundleValue,
     CapabilityProviderContext,
@@ -37,12 +39,15 @@ from .provider_binding import (
     require_product_provider_context,
     require_provider_configuration,
     require_provider_dependency_facets,
+    require_provider_facet_members,
 )
 from .workspace_contracts import WORKSPACE_PROCESS_LAUNCH_FACET, WORKSPACE_READ_FACET
 
 _CONFIG_FIELDS = frozenset(
     {"baselineEnvironment", "configVersion", "servers", "workspaceRoot"}
 )
+LANGUAGE_SERVER_SEMANTIC_FACET = "semantic"
+
 _DefinitionT = TypeVar("_DefinitionT", bound=LanguageServerDefinition)
 _ConfigT = TypeVar("_ConfigT")
 
@@ -234,6 +239,19 @@ class LanguageServerSemanticFacet:
         )
 
 
+class LanguageServerSemanticConsumer(ExactCapabilityConsumerView):
+    """Borrow status and stop from the exact graph generation chosen by the Session."""
+
+    __slots__ = ()
+    _semantic_facet_label: ClassVar[str]
+
+    @property
+    def access(self) -> CodingLspSessionAccess:
+        value = self.facets.require(LANGUAGE_SERVER_SEMANTIC_FACET)
+        require_provider_facet_members(value, ("status", "stop"), label=self._semantic_facet_label)
+        return cast(CodingLspSessionAccess, value)
+
+
 @dataclass(frozen=True, slots=True)
 class _LanguageServerToolFacet(_CodingLspQueries):
     _owner: LanguageServerProviderOwner = field(repr=False)
@@ -258,7 +276,7 @@ class LanguageServerDiagnosticsFacet:
 _LANGUAGE_SERVER_VIEWS: tuple[
     tuple[str, type[_OwnedFacetView[LanguageServerProviderOwner]]], ...
 ] = (
-    ("semantic", LanguageServerSemanticFacet),
+    (LANGUAGE_SERVER_SEMANTIC_FACET, LanguageServerSemanticFacet),
     ("tool-runtime", _LanguageServerToolFacet),
     ("diagnostics", LanguageServerDiagnosticsFacet),
 )

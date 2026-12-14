@@ -3,7 +3,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.package.product_revisions import _ProductSelectedRevisionHandle
+from loushang.harness.package_product._selected_plugin_revisions import (
+    ProductSelectedRevisionHandle,
+)
 from loushang.harness.resources.plugins.revisions import PluginRevisionError
 
 
@@ -29,7 +31,7 @@ def test_pinned_product_revision_rechecks_selection_without_recapturing_bytes() 
             raise AssertionError("Pinned bytes must not be recaptured for a recheck")
 
     runtime = Runtime()
-    handle = object.__new__(_ProductSelectedRevisionHandle)
+    handle = object.__new__(ProductSelectedRevisionHandle)
     handle.root = Path("/__loushang_product_snapshot__/pinned")
     handle._runtime = runtime
     handle._selected = selected

@@ -183,9 +183,3 @@ for _value in (
     _restore_identity(
         _value, __name__, "loushang.coding.plugin_enablement_compatibility", _seen_exports
     )
-for _lifecycle_export in (
-    project_coding_plugin_enablement_compatibility,
-    _capture_existing_plugin_enablement_state,
-    _private_state_read_error,
-):
-    _restore_identity(_lifecycle_export, __name__, "loushang.coding._plugin_lifecycle", _seen_exports)

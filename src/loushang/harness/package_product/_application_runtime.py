@@ -7,7 +7,7 @@ import inspect
 import json
 import os
 import stat
-from abc import ABC, abstractmethod
+import sys
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, field, replace
@@ -343,27 +343,6 @@ class FencedProductSourceCatalogs(Generic[_SourceLayoutT, WindowsRecordT, Legacy
         ).project_policy_group(policy, trust_classes=self.legacy_trust_classes)
         return expected_data == observed_data and expected_legacy == observed_legacy
 
-    def bind_management_sources(
-        self,
-        runtime: PackageProductPosixFencedRuntimeOwner,
-        desired_state: PluginDesiredStateLedger,
-        *,
-        lifecycle: _SourceLayoutT,
-        read_only: bool,
-    ) -> PluginSourceProjectionSourcePort:
-        roots = fenced_source_catalog_roots(
-            runtime,
-            scope_id=lifecycle.scope_id,
-            no_namespace="Fenced Product Source namespace is unavailable",
-            read_only=read_only,
-            require_existing_source=True,
-        )
-        return _ManagementDataSourceProjection(
-            self.data.for_roots(roots, read_only=read_only),
-            desired_state,
-            f"{self.identity_prefix}-source:",
-        )
-
     def compose_policy(
         self,
         runtime: _FencedRuntime,
@@ -676,7 +655,7 @@ class _FencedProductOperationExplanationQuery(Generic[_SourceLayoutT]):
                 correlation_id=request.correlation_id,
                 partial_handoff_from=self._bind_owner(self.layout, None),
             )
-        return replace(explanation, repair_command=self._repair_command(explanation.to_dict()))
+            return replace(explanation, repair_command=self._repair_command(explanation.to_dict()))
 
 
 
@@ -692,27 +671,46 @@ class _OpenProductManagementState(Protocol[_ManagementLayoutContra]):
     ) -> _FencedSessionState: ...
 
 
-class FencedProductManagementApplication(Generic[_SourceLayoutT], ABC):
+class FencedProductManagementApplication(Generic[_SourceLayoutT]):
     """Scope each management or Package observation to its POSIX Product epoch."""
 
     __slots__ = ()
     layout: _SourceLayoutT
     workspace_guard: Callable[[], None] | None
-    _source_catalogs: FencedProductSourceCatalogs[_SourceLayoutT, Any, Any]
+    _data_sources: type[_DataWheelSourceCatalog]
+    _source_revision_prefix: str
+    _resolve_product_epoch: staticmethod[[_SourceLayoutT], LegacyProductEpochLayout]
     _open_product_state: _OpenProductManagementState[_SourceLayoutT]
-
-    def _resolve_epoch(self) -> LegacyProductEpochLayout:
-        return self._source_catalogs.resolve_epoch(self.layout)
 
     def _open_epoch(self, *, read_only: bool) -> PackageProductPosixFencedRuntimeOwner:
         return PackageProductPosixFencedRuntimeOwner.open(
-            **self._resolve_epoch().fenced_runtime_open_kwargs(), read_only=read_only
+            **self._resolve_product_epoch(self.layout).fenced_runtime_open_kwargs(), read_only=read_only
         )
 
-    @abstractmethod
-    def _backup_retention(
-        self, runtime: PackageProductPosixFencedRuntimeOwner
-    ) -> PluginBackupRetentionProjectionSourcePort: ...
+    _bind_backup_retention: staticmethod[
+        [_SourceLayoutT, PackageProductPosixFencedRuntimeOwner],
+        PluginBackupRetentionProjectionSourcePort,
+    ]
+
+    def _bind_management_sources(
+        self,
+        runtime: PackageProductPosixFencedRuntimeOwner,
+        desired_state: PluginDesiredStateLedger,
+        *,
+        read_only: bool,
+    ) -> PluginSourceProjectionSourcePort:
+        roots = fenced_source_catalog_roots(
+            runtime,
+            scope_id=self.layout.scope_id,
+            no_namespace="Fenced Product Source namespace is unavailable",
+            read_only=read_only,
+            require_existing_source=True,
+        )
+        return _ManagementDataSourceProjection(
+            self._data_sources.for_roots(roots, read_only=read_only),
+            desired_state,
+            self._source_revision_prefix,
+        )
 
     def assert_workspace_current(self) -> None:
         if self.workspace_guard is not None:
@@ -741,10 +739,8 @@ class FencedProductManagementApplication(Generic[_SourceLayoutT], ABC):
                     desired_state=desired,
                     operations=management,
                     retirement=management.retirement_projection,
-                    source=self._source_catalogs.bind_management_sources(
-                        runtime, desired, lifecycle=self.layout, read_only=read_only,
-                    ),
-                    backup_retention=self._backup_retention(runtime),
+                    source=self._bind_management_sources(runtime, desired, read_only=read_only),
+                    backup_retention=self._bind_backup_retention(self.layout, runtime),
                 ),
             )
             runtime.assert_current()
@@ -1075,12 +1071,20 @@ class _FencedSessionState(Protocol):
     def private_data_deletion(self) -> _JournalPath: ...
 
 
-class _WorkerCandidateReadEvidence(Protocol):
-    @property
-    def candidate(self) -> WorkerPackageCandidateV1: ...
+@dataclass(frozen=True, slots=True)
+class CodingWorkerCandidateReadEvidenceV1:
+    """Selected candidate identity observed without a Worker-use decision."""
+
+    candidate: WorkerPackageCandidateV1
+    artifact_digest: str
+    native_platform: str
 
 
-_CandidateEvidenceT = TypeVar("_CandidateEvidenceT", bound=_WorkerCandidateReadEvidence)
+_restore_identity(
+    CodingWorkerCandidateReadEvidenceV1, __name__, "loushang.coding.package_product_preview", set(),
+)
+
+
 _OptInDecisionT = TypeVar("_OptInDecisionT")
 
 
@@ -1125,19 +1129,36 @@ class _SettlementManifestReader(_FencedProductManifestCustody):
 
 
 class FencedProductManifestPreview(
-    _FencedProductManifestCustody, Generic[_CandidateEvidenceT, _OptInDecisionT],
+    _FencedProductManifestCustody, Generic[_OptInDecisionT],
 ):
     """Add Worker observations to the same read-only epoch custody."""
 
     __slots__ = ()
-    _candidate_evidence_type: type[_CandidateEvidenceT]
+    _preview_source_catalogs: ClassVar[Callable[[], FencedProductSourceCatalogs]]
     _opt_in_journal: Callable[..., _ReadOnlyOptIn[_OptInDecisionT]]
+
+    @classmethod
+    def open(
+        cls,
+        layout: LegacyPluginLifecycleLayout,
+        *,
+        workspace_guard: Callable[[], None] | None = None,
+        worker_candidates: bool = False,
+    ) -> Self:
+        """Open the exact selected manifest lease with the Product's source policy."""
+        return open_fenced_product_manifest_reader(
+            layout,
+            workspace_guard=workspace_guard,
+            source_catalogs=cls._preview_source_catalogs(),
+            include_worker_candidates=worker_candidates,
+            preview_type=cls,
+        )
 
     def selected_worker_candidate(self, plugin_id: str) -> WorkerPackageCandidateV1:
         """Verify inert bytes of one currently selected Worker."""
         return self.selected_worker_candidate_evidence(plugin_id).candidate
 
-    def selected_worker_candidate_evidence(self, plugin_id: str) -> _CandidateEvidenceT:
+    def selected_worker_candidate_evidence(self, plugin_id: str) -> CodingWorkerCandidateReadEvidenceV1:
         if not self.worker_candidates:
             raise PermissionError("Worker candidate read was not selected")
         from .product_worker_candidate import read_selected_worker_candidate
@@ -1145,8 +1166,7 @@ class FencedProductManifestPreview(
         candidate, digest, platform = read_selected_worker_candidate(
             self.epoch_runtime, self.selected_manifests, self.policy, plugin_id,
         )
-        project = cast(Callable[..., _CandidateEvidenceT], self._candidate_evidence_type)
-        return project(candidate=candidate, artifact_digest=digest, native_platform=platform)
+        return CodingWorkerCandidateReadEvidenceV1(candidate, digest, platform)
 
     def worker_opt_in_decision(self, plugin_id: str) -> _OptInDecisionT | None:
         """Read a retained decision under the existing read-only GC guard."""
@@ -1155,19 +1175,12 @@ class FencedProductManifestPreview(
             policy=self.policy, gc_gate=self.gc_gate,
         )
 
-class _SelectedWorkerEvidence(NamedTuple):
-    candidate: WorkerPackageCandidateV1
-    artifact_digest: str
-    native_platform: str
-
-
 @dataclass(slots=True)
 class _WorkerManifestReader(
-    FencedProductManifestPreview[_SelectedWorkerEvidence, _OptInDecisionT],
+    FencedProductManifestPreview[_OptInDecisionT],
 ):
     _preview_label: str = field(kw_only=True)
     _opt_in_journal: Callable[..., _ReadOnlyOptIn[_OptInDecisionT]] = field(kw_only=True, repr=False)
-    _candidate_evidence_type = _SelectedWorkerEvidence
 
 
 _ManifestPreviewT = TypeVar("_ManifestPreviewT", bound=_FencedProductManifestCustody)
@@ -1236,7 +1249,7 @@ def open_fenced_product_worker_reader(
     source_catalogs: FencedProductSourceCatalogs[_SourceLayoutT, WindowsRecordT, LegacyAcceptanceT],
     *,
     journal: Callable[..., _ReadOnlyOptIn[_OptInDecisionT]],
-) -> FencedProductManifestPreview[_SelectedWorkerEvidence, _OptInDecisionT]:
+) -> FencedProductManifestPreview[_OptInDecisionT]:
     """Hold selected Worker and opt-in evidence under the same read-only epoch."""
     return open_fenced_product_manifest_reader(
         lifecycle,
@@ -1558,6 +1571,22 @@ class FencedOrdinaryProductApplication(Generic[_SessionManagerT]):
             )
             return self.runtime_owner.factory_for_session(manager)
 
+    async def repair_package(
+        self,
+        action: PackageRepairActionV1,
+        operation_id: str,
+        *,
+        workspace: Path,
+        max_bytes: int,
+        result_factory: Callable[..., _RepairResultT],
+    ) -> _RepairResultT:
+        """Run the exact repair on this application's Product and temporary runtime."""
+        return await _perform_package_repair(
+            self.runtime_owner.product_owner, action, operation_id,
+            product_id=self.runtime_owner._product_id, workspace=workspace,
+            max_bytes=max_bytes, result_factory=result_factory,
+        )
+
     def close(self) -> None:
         self.epoch_runtime.close()
 
@@ -1612,7 +1641,6 @@ def hold_fenced_application_product(
 
 
 _WorkspaceProductClientT = TypeVar("_WorkspaceProductClientT")
-_RepairClientT = TypeVar("_RepairClientT")
 
 
 def open_workspace_product_client(
@@ -1627,28 +1655,6 @@ def open_workspace_product_client(
     return make_client(root, layout or resolve_layout(root), identity)
 
 
-def open_workspace_package_repair_client(
-    workspace: str | Path, *,
-    resolve_layout: Callable[[Path], _SourceLayoutT],
-    make_client: Callable[[Path, _SourceLayoutT, tuple[int, int], str], _RepairClientT],
-    runtime_version: str | None,
-    installed_version: Callable[[], str],
-    error_type: type[RuntimeError],
-) -> _RepairClientT:
-    """Bind the offline repair client to an exact POSIX workspace."""
-    if os.name != "posix":
-        raise error_type("package_repair_posix_only")
-    return open_workspace_product_client(
-        workspace,
-        resolve_layout=resolve_layout,
-        make_client=lambda root, layout, identity: make_client(
-            root, layout, identity,
-            runtime_version if runtime_version is not None else installed_version(),
-        ),
-        unavailable=lambda: error_type("package_repair_workspace_not_directory"),
-    )
-
-
 @dataclass(frozen=True, slots=True)
 class FencedPackageRepairClient(
     _BoundWorkspaceProductDirectory[_SourceLayoutT], Generic[_SourceLayoutT, _RepairResultT],
@@ -1657,11 +1663,34 @@ class FencedPackageRepairClient(
 
     layout: _SourceLayoutT
     runtime_version: str
-    _product_id: ClassVar[str]
     _max_source_bytes: ClassVar[int]
     _error_type: ClassVar[type[RuntimeError]]
-    _open_application: ClassVar[Callable[..., FencedOrdinaryProductApplication[Any]]]
-    _runtime_protocol_epoch: ClassVar[int]
+    _open_application: Callable[..., FencedOrdinaryProductApplication[Any]] = field(kw_only=True, repr=False, compare=False)
+    _runtime_protocol_epoch: int = field(kw_only=True, repr=False, compare=False)
+
+    @classmethod
+    def open_workspace(
+        cls, workspace: str | Path, *,
+        runtime_version: str | None,
+        resolve_layout: Callable[[Path], _SourceLayoutT],
+        installed_version: Callable[[], str],
+        runtime_protocol_epoch: int,
+        open_application: Callable[..., FencedOrdinaryProductApplication[Any]],
+    ) -> Self:
+        """Pin the POSIX workspace before constructing its Product repair client."""
+        if os.name != "posix":
+            raise cls._error_type("package_repair_posix_only")
+        return open_workspace_product_client(
+            workspace,
+            resolve_layout=resolve_layout,
+            make_client=lambda root, layout, identity: cls(
+                root, layout, identity,
+                runtime_version if runtime_version is not None else installed_version(),
+                _open_application=open_application,
+                _runtime_protocol_epoch=runtime_protocol_epoch,
+            ),
+            unavailable=lambda: cls._error_type("package_repair_workspace_not_directory"),
+        )
 
     @property
     def _result_type(self) -> type[_RepairResultT]:
@@ -1673,6 +1702,7 @@ class FencedPackageRepairClient(
             workspace=self.workspace,
             runtime_version=self.runtime_version,
             runtime_protocol_epoch=self._runtime_protocol_epoch,
+            require_current_admission=self._assert_workspace_identity,
         )
 
     @classmethod
@@ -1701,10 +1731,9 @@ class FencedPackageRepairClient(
         self._assert_workspace_identity()
         with closing(self._open_repair_application()) as owner:
             self._assert_workspace_identity()
-            return await _perform_package_repair(
-                owner.runtime_owner.product_owner, action, operation_id,
-                product_id=self._product_id, workspace=self.workspace, max_bytes=self._max_source_bytes,
-                result_factory=self._result_type,
+            return await owner.repair_package(
+                action, operation_id, workspace=self.workspace,
+                max_bytes=self._max_source_bytes, result_factory=self._result_type,
             )
 
 
@@ -1717,12 +1746,6 @@ class CodingPackageRepairError(RuntimeError):
 @dataclass(frozen=True, slots=True)
 class CodingPackageRepairResultV1(PackageRepairResultV1):
     """Package repair evidence exposed by the Coding management SDK."""
-
-
-for _repair_sdk_record in (CodingPackageRepairError, CodingPackageRepairResultV1):
-    _restore_identity(
-        _repair_sdk_record, __name__, "loushang.coding.package_product_repair", set(),
-    )
 
 
 def repair_ordinary_product_runtime_leases(
@@ -1927,12 +1950,14 @@ class _ProductWorkspaceOpening(Protocol[_SessionManagerT, _WorkspaceSettingsCont
     ) -> FencedOrdinaryProductApplication[_SessionManagerT] | LegacyProductWorkspace: ...
 
 
-class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], ABC):
+class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT, _NativeOwnerT]):
     """Own workspace selection, Resume observation and retained epoch lifetimes."""
 
     _application_label: str
     _resume_epoch_domain: bytes
     _session_manager_type: type[_SessionManagerT]
+    _open_product_workspace: _ProductWorkspaceOpening[_SessionManagerT, _SettingsT]
+    _worker_resume_owner_type: type[_NativeOwnerT]
     _worker_factory: Callable[
         [_ProductSessionFactory, Self], PackageProductRuntimeFactoryPort
     ] | None = None
@@ -1954,6 +1979,18 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
         self._lock = RLock()
         self._selection_in_progress = False
         self._fenced = False
+
+    @staticmethod
+    def local_windows_candidate() -> bool:
+        return sys.platform == "win32"
+
+    @classmethod
+    def for_local_application(cls, worker_candidates: bool = False) -> Self:
+        """Select the host Package route while retaining explicit Worker admission."""
+        return cls(
+            windows_candidate=cls.local_windows_candidate(),
+            worker_candidates=worker_candidates,
+        )
 
     @classmethod
     def require_resume_selection(
@@ -2002,11 +2039,6 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
             manager, settings_manager=read_settings(), include_worker=include_worker,
         )
 
-    @abstractmethod
-    def _workspace_opening(self) -> _ProductWorkspaceOpening[_SessionManagerT, _SettingsT]:
-        """Load the Product's configured bootstrap and workspace layout."""
-        raise NotImplementedError
-
     def _open_workspace_selection(
         self,
         workspace: Path,
@@ -2017,7 +2049,7 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
         historical_origin: Path | None = None,
     ) -> FencedOrdinaryProductApplication[_SessionManagerT] | LegacyProductWorkspace:
         """Apply Product compatibility and opening policy under the selection lock."""
-        return self._workspace_opening()(
+        return self._open_product_workspace(
             workspace, owner, historical_origin=historical_origin,
             settings_manager=settings_manager, windows_candidate=self._windows_candidate,
             worker_candidates=self._worker_candidates,
@@ -2192,12 +2224,7 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
             check_caller()
         return fingerprint
 
-    def _read_worker_resume_effect_owner(
-        self,
-        workspace: Path,
-        *,
-        owner_type: Callable[[str, str, str, tuple[str, ...]], _NativeOwnerT],
-    ) -> _NativeOwnerT:
+    def resume_worker_effect_owner(self, workspace: Path) -> _NativeOwnerT:
         """Freeze the Worker obligation under the original Product selection lock."""
         from loushang.harness.worker.product_activation import (
             ProductWorkerActivationCoordinator,
@@ -2216,7 +2243,7 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
             return ProductWorkerActivationCoordinator.resume_effect_owner(
                 product_id=product.policy.product_id,
                 product_scope_id=product.policy.project_scope_id,
-                owner_type=owner_type,
+                owner_type=self._worker_resume_owner_type,
             )
 
     def product_owner_for_factory(

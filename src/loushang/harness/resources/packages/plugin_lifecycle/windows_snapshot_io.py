@@ -62,8 +62,10 @@ DEFAULT_PACKAGE_WINDOWS_OFFLINE_RESTORE_MAX_BYTES = 16 * 1024 * 1024 * 1024
 DEFAULT_PACKAGE_WINDOWS_OFFLINE_RESTORE_MAX_DEPTH = 128
 
 
-def _write_inherited_private_snapshot(path: Path, encoded: bytes) -> None:
+def write_coding_arch_private_windows_snapshot(path: Path, encoded: bytes) -> None:
     """Replace one file using its parent's private ACL and original buffered flush."""
+    if os.name != "nt":
+        raise OSError("Windows Coding Arch private cache writer is unavailable")
     temporary_path: Path | None = None
     with WindowsPrivateDirectoryAcl(inherit_children=True) as acl:
         parent_fd = open_windows_directory(path.parent, read_control=True)

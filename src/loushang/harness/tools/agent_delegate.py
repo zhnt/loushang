@@ -47,6 +47,10 @@ AGENT_DELEGATE_TOOL_PACK = ToolPackDefinition(
     tools=(AGENT_DELEGATE_TOOL_NAME,),
 )
 MAX_AGENT_DELEGATE_TASK_CHARS = 100_000
+DEFAULT_AGENT_INVOCATION_TIMEOUT_SECONDS = 300.0
+DEFAULT_AGENT_INVOCATION_PREVIEW_BYTES = 64 * 1024
+DEFAULT_AGENT_INVOCATION_PREVIEW_LINES = 1_000
+DEFAULT_AGENT_INVOCATION_ROLLING_BYTES = 128 * 1024
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,10 +187,10 @@ class _CliAgentInvocationAdapter(ABC):
         executable: str | Path | None = None,
         environment: Mapping[str, str] | None = None,
         agent_types: AgentTypeRegistry | None = None,
-        timeout_seconds: float,
-        preview_max_bytes: int,
-        preview_max_lines: int,
-        rolling_max_bytes: int,
+        timeout_seconds: float = DEFAULT_AGENT_INVOCATION_TIMEOUT_SECONDS,
+        preview_max_bytes: int = DEFAULT_AGENT_INVOCATION_PREVIEW_BYTES,
+        preview_max_lines: int = DEFAULT_AGENT_INVOCATION_PREVIEW_LINES,
+        rolling_max_bytes: int = DEFAULT_AGENT_INVOCATION_ROLLING_BYTES,
     ) -> None:
         root = (
             Path(workspace_root).expanduser().resolve(strict=False)
@@ -214,6 +218,24 @@ class _CliAgentInvocationAdapter(ABC):
         self._preview_max_bytes = preview_max_bytes
         self._preview_max_lines = preview_max_lines
         self._rolling_max_bytes = rolling_max_bytes
+
+    @classmethod
+    def register(
+        cls,
+        registry: WorkspaceToolRegistry,
+        *,
+        workspace_root: str | Path | None = None,
+        parent_allowed_tools: Iterable[str],
+        executable: str | Path | None = None,
+        environment: Mapping[str, str] | None = None,
+    ) -> WorkspaceToolRegistry:
+        adapter = cls(
+            workspace_root=workspace_root,
+            parent_allowed_tools=parent_allowed_tools,
+            executable=executable,
+            environment=environment,
+        )
+        return AgentDelegateToolPack(adapter=adapter).register(registry)
 
     @property
     def admitted_agent_types(self) -> tuple[str, ...]:

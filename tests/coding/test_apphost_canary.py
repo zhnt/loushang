@@ -10,7 +10,7 @@ from typing import Any, cast
 
 import pytest
 
-from loushang.coding.hosted.canary import (
+from loushang.apphost.integrations._coding_explicit_canary import (
     CodingAppHostCanaryReportV1,
     CodingAppHostCanaryRequestV1,
     run_coding_apphost_canary,

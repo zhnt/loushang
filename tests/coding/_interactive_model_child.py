@@ -125,7 +125,7 @@ def run(wrapper: Path, trace: Path, argv: list[str]) -> None:
         def find_spec(self, fullname, path=None, target=None):
             if fullname not in {
                 "loushang.agent.agent",
-                "loushang.coding.interaction.resume_history",
+                "loushang.harnesstui.conversation.agent_application",
                 "loushang.coding.runtime.agent_session_runtime",
                 'loushang.coding.session.manager',
                 "loushang.coding.session.agent_session",
@@ -254,9 +254,9 @@ def run(wrapper: Path, trace: Path, argv: list[str]) -> None:
                         session._commit_resume_first_user_input = observed_commit
                     elif (
                         resume_probe
-                        and fullname == "loushang.coding.interaction.resume_history"
+                        and fullname == "loushang.harnesstui.conversation.agent_application"
                     ):
-                        actions = module._HistoryActions
+                        actions = module.ResumeHistoryActions
                         submit = actions.submit
 
                         async def observed_submit(self, action):

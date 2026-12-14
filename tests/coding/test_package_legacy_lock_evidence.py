@@ -9,21 +9,23 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding.package.legacy_lock_evidence import (
-    CodingLegacyLockError,
-)
-from loushang.coding.package.legacy_operation_evidence import (
-    CodingLegacyOperationEvidenceError,
-)
-from loushang.coding.package.legacy_review import _LOCAL_REVIEWS
-from loushang.coding.package.legacy_snapshot_member import _snapshot_reader
-from loushang.coding.package.pre_b_snapshot import (
-    _SNAPSHOT_CUTOVER,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
 )
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_legacy_lock_evidence import (
+    CodingLegacyLockError,
+)
+from loushang.harness.package_product._coding_legacy_operation_evidence import (
+    CodingLegacyOperationEvidenceError,
+)
+from loushang.harness.package_product._coding_legacy_review import _LOCAL_REVIEWS
+from loushang.harness.package_product._coding_legacy_snapshot_member import (
+    _snapshot_reader,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.package_product._legacy_binding_evidence import (
     decode_legacy_local_binding_heads,
     read_required_legacy_binding_lock,
@@ -100,14 +102,14 @@ def test_first_b_fence_reads_old_binding_only_from_verified_snapshot(
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    epoch = _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     if lock_present:
         (lifecycle.package_root / "package-lock.json").write_bytes(raw)
     settings = SettingsManager(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
+    cutover = _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="a" * 64,

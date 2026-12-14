@@ -9,10 +9,10 @@ import stat
 import sys
 from pathlib import Path
 
-import loushang.coding.package.product_worker_registered_payload_repair as registered
 import pytest
 
-import loushang.coding.package.product_worker_payload as payload
+import loushang.harness.package_product._linux_worker_recovery as registered
+import loushang.harness.package_product._worker_payload_records as payload
 from loushang.harness.package_product._linux_worker_history import (
     _history_proof_bindings,
 )

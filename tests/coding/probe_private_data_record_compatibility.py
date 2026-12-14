@@ -15,11 +15,23 @@ _REFERENCE = json.loads(
 )["records"]
 
 
+# The fixture records historical import identities as well as wire values.
+# Replay these rows through the owner that now implements those contracts.
+_RETIRED_RECORD_MODULES = frozenset({
+    "loushang.coding.package_private_data_restore_records",
+    "loushang.coding.package_private_data_restore_journal",
+    "loushang.coding.package_private_data_restore_confirmation",
+    "loushang.coding.package_private_data_backup_expiry_journal",
+})
+_RECORD_OWNER = "loushang.harness.plugin_management._arch_private_data_records"
+
+
 @pytest.mark.parametrize("reference", _REFERENCE, ids=lambda row: row["class"])
 def test_original_private_record_contracts(reference) -> None:
-    constructor = getattr(
-        importlib.import_module(reference["module"]), reference["class"]
-    )
+    module = reference["module"]
+    if module in _RETIRED_RECORD_MODULES:
+        module = _RECORD_OWNER
+    constructor = getattr(importlib.import_module(module), reference["class"])
     for index, case in enumerate(reference["cases"]):
         expected = case["expected"]
         document = (

@@ -15,6 +15,9 @@ from time import monotonic
 
 import pytest
 
+from loushang.apphost.integrations._coding_launch import (
+    CodingManagedApplicationLaunchV1,
+)
 from loushang.apphost.managed._files import ManagedStorageError
 from loushang.apphost.managed.lifecycle import ManagedServiceJournalV1
 from loushang.apphost.managed.mux_management import ManagedMuxManagerV1
@@ -34,7 +37,6 @@ from loushang.appserver.protocol import (
     TurnTextV1,
     WorkspaceRequestV1,
 )
-from loushang.coding.hosted.managed.bootstrap import CodingManagedApplicationLaunchV1
 from loushang.coding.hosted.managed.local import CodingManagedLocalLaunchV1
 from loushang.hosting.service import LinuxServiceObserverV1
 from tests.apphost.test_managed_bootstrap import deployment as deployment
@@ -44,6 +46,12 @@ from .test_hosted_local import _local_launch
 from .test_managed_process_entry import _same_control_operation
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux detached Product")
+
+
+@pytest.fixture
+def tmp_path(standalone_workspace: Path) -> Path:
+    """Use a private workspace for native Managed storage admission."""
+    return standalone_workspace
 
 
 @pytest.mark.parametrize("exit_mode,controller_failure,late_birth,stop_signal,canonical", [

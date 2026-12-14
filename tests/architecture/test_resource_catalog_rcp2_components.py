@@ -316,7 +316,11 @@ def test_rcp4_product_input_adapter_is_explicit_private_and_source_narrow() -> N
     )
     assert not Path("src/loushang/coding/resource_authority.py").exists()
     assert "enable_initial_resource_catalog_shadow" not in bootstrap_source
-    assert "initial_resource_catalog_product_composition_assembly" in bootstrap_source
+    assert "bind_catalog_adapter=build_coding_initial_resource_catalog_adapter" in bootstrap_source
+    session_bootstrap = SESSION_BOOTSTRAP_CONSTRUCTION_PATH.read_text(encoding="utf-8")
+    assert "initial_resource_catalog_product_composition_assembly" in session_bootstrap
+    assert "return self.bind_catalog_adapter(" in session_bootstrap
+    assert "product_composition=composition" in session_bootstrap
     assert "initial_resource_catalog_product_composition:" not in bootstrap_source
     assert "initial_resource_catalog_package_admissions" not in bootstrap_source
 
@@ -338,13 +342,10 @@ def test_rcp4_plc5_product_composition_assembly_is_one_private_product_root() ->
         CODING_PRODUCT_CAPABILITY_COMPOSITION_PATH,
     }
     common_importers = {
-        CODING_BOOTSTRAP_PATH,
         CODING_BASE_PLUGIN_PATH,
         CODING_CAPABILITY_PLUGIN_COMPOSITION_PATH,
         CODING_BASE_PRODUCT_COMPOSITION_PATH,
-        CODING_EXTERNAL_DATA_PRODUCT_COMPOSITION_PATH,
         CODING_SHADOW_ADAPTER_PATH,
-        Path("src/loushang/coding/session/agent_session.py"),
         # Resume types its staged base Session using the same prepared input.
         Path("src/loushang/harness/session/_resume_continuation.py"),
         Path("src/loushang/harness/session/_worker_provider.py"),
@@ -352,13 +353,8 @@ def test_rcp4_plc5_product_composition_assembly_is_one_private_product_root() ->
         Path("src/loushang/harness/session/bootstrap_construction.py"),
         Path("src/loushang/harness/session/plugin_lifecycle/_composition_cleanup.py"),
     }
-    managed_preparation = Path("src/loushang/coding/composition/managed_plugin_preparation.py")
     tool_owner_binding = Path("src/loushang/harness/session/tool_owner_binding.py")
-    assert importers in (
-        common_importers | {managed_preparation},
-        common_importers | {tool_owner_binding},
-        common_importers | {managed_preparation, tool_owner_binding},
-    )
+    assert importers == common_importers | {tool_owner_binding}
     imports = _imported_modules(PRODUCT_COMPOSITION_ASSEMBLY_PATH)
     assert not imports & {
         "time",

@@ -5,14 +5,12 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-import loushang.coding.package.product_worker_windows_stage_retirement as retirement
 import pytest
-from loushang.coding.package.product_worker_windows_crash_cleanup_review import (
-    CodingWindowsWorkerCrashCleanupReviewV1,
-)
 
+import loushang.harness.package_product._coding_windows_worker_retirement as retirement
 import loushang.harness.package_product._windows_worker_recovery as recovery
 from loushang.harness.package_product._coding_windows_worker_retirement import (
+    CodingWindowsWorkerCrashCleanupReviewV1,
     _recovery_program,
 )
 from loushang.harness.worker import WorkerLaunchIdentityV1

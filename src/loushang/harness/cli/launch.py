@@ -63,6 +63,11 @@ class AgentCliLaunchOverlay:
         )
 
 
+def method_work_cli_launch_plan(args: AgentCliOperationArgs) -> CliLaunchPlan:
+    """Use the standard Method and Work overlay for both launch decisions."""
+    return agent_cli_launch_plan(args, overlay=AgentCliLaunchOverlay.method_work(args))
+
+
 def agent_cli_launch_plan(
     args: AgentCliArgs,
     *,

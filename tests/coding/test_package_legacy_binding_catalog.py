@@ -8,17 +8,19 @@ from typing import Literal
 
 import pytest
 
-from loushang.coding.package.legacy_binding_catalog import (
+from loushang.harness.journal import JournalCodecError, journal_file_lock
+from loushang.harness.package_product._coding_legacy_local_acceptance import (
+    CodingLegacyLocalAcceptanceV1,
+)
+from loushang.harness.package_product._coding_legacy_review import (
+    CodingLegacyLocalAdoptionReviewV1,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
     CodingLegacyBindingError,
     CodingLegacyLocalBindingCatalog,
     CodingLegacyLocalBindingV1,
+    CodingLegacyLocalWheelCandidateV1,
 )
-from loushang.coding.package.legacy_local_acceptance import (
-    CodingLegacyLocalAcceptanceV1,
-)
-from loushang.coding.package.legacy_local_wheel import CodingLegacyLocalWheelCandidateV1
-from loushang.coding.package.legacy_review import CodingLegacyLocalAdoptionReviewV1
-from loushang.harness.journal import JournalCodecError, journal_file_lock
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWheelBindingV1,
     PackageProductLocalWheelPolicy,

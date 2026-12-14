@@ -9,7 +9,6 @@ from typing import Literal
 
 from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.diagnostics.language_server import LanguageServerDiagnostic
-from loushang.harness.sdk_surface import _restore_module_identities
 from loushang.harness.workspace.process.language_server_config import (
     LanguageServerDefinition,
 )
@@ -146,6 +145,3 @@ __all__ = [
     "LspServerSelection",
     "LspUnavailableError",
 ]
-
-
-_restore_module_identities(globals(), __name__, "loushang.coding.lsp.model")

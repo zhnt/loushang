@@ -14,6 +14,7 @@ import pytest
 
 from loushang.coding.cli import package_worker_native as linux
 from loushang.coding.cli import package_worker_windows_candidate as windows
+from loushang.harness.package_product import _worker_product_authority
 from loushang.harness.plugin_management.ledger import (
     PluginDesiredStateLedger,
 )
@@ -411,7 +412,7 @@ def observe(platform, case, root, monkeypatch):
 
     module = linux if platform == "linux" else windows
     monkeypatch.setattr(
-        module,
+        _worker_product_authority,
         "CodingWorkerProductOptInOwner"
         if platform == "linux"
         else "CodingWindowsWorkerProductOptInOwner",

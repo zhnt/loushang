@@ -435,3 +435,22 @@ for _bootstrap_export in (
 _restore_identity(
     get_coding_configured_continuity_composition, __name__, "loushang.coding.composition.continuity", set()
 )
+
+
+__all__ = [
+    "CODING_CONTINUITY_IMPLEMENTATION",
+    "CODING_CONTINUITY_IMPLEMENTATION_VERSION",
+    "CODING_CONTINUITY_PROVIDER_ID",
+    "CODING_EXPERIENCE_ID",
+    "CodingContinuityComposition",
+    "CodingContinuityActivationBridge",
+    "CodingContinuityProvider",
+    "ConflictedContinuityTargetError",
+    "StaleContinuityTargetError",
+    "bind_coding_continuity",
+    "bind_coding_plugin_continuity",
+    "get_coding_continuity_composition",
+    "resolve_coding_continuity_history_source",
+    "shutdown_coding_continuity",
+    "supports_coding_continuity_secure_staging",
+]

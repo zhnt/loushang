@@ -90,20 +90,6 @@ def resolve_ephemeral_coding_plugin_lifecycle_state_layout(
     return CodingPluginLifecycleStateLayout._for_disposable_session(session_dir, cwd=cwd)
 
 
-# Existing imports and pickle records identify these as Plugin lifecycle values.
-for _layout_export in (
-    CodingPluginLifecycleError,
-    _lifecycle_error,
-    _prepare_private_tree,
-    CodingPluginLifecycleStateLayout,
-    _workspace_scope_id,
-    resolve_coding_plugin_lifecycle_state_layout,
-    matches_coding_workspace_layout,
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
-):
-    _layout_export.__module__ = "loushang.coding._plugin_lifecycle"
-
-
 @compatibility_record
 class CodingPackageEpochLayoutV1(LegacyProductEpochLayout):
 
@@ -175,22 +161,8 @@ def coding_fenced_product_exists(layout: CodingPluginLifecycleStateLayout) -> bo
     )
 
 
-# Preserve the deployed callable/pickle route after moving its implementation.
-coding_fenced_product_exists.__module__ = (
-    "loushang.coding.package_product_management_cli"
-)
-
-
 _seen_exports: set[int] = set()
 for _export in (
-    CodingPluginLifecycleError,
-    _lifecycle_error,
-    _prepare_private_tree,
-    CodingPluginLifecycleStateLayout,
-    _workspace_scope_id,
-    resolve_coding_plugin_lifecycle_state_layout,
-    matches_coding_workspace_layout,
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
     CodingPackageEpochLayoutV1,
     CodingPackagePreBStoreMembersV1,
     CodingLifecyclePreBMembersV1,

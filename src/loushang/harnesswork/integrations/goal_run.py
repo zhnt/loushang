@@ -28,16 +28,23 @@ if TYPE_CHECKING:
 _OwnerT = TypeVar("_OwnerT")
 
 
+class GoalAttachmentCleanupPending(RuntimeError):
+    """Retain the partially constructed owner for a same-owner close retry."""
+
+    def __init__(self, owner: object, error: BaseException):
+        super().__init__("Goal construction cleanup pending")
+        self.owner, self.error = owner, error
+
+
 async def attach_goal_owner(
     open_owner: Callable[[], Awaitable[_OwnerT]],
     retain: Callable[[_OwnerT], None],
-    construction_error: type[RuntimeError],
 ) -> _OwnerT:
     """Keep the same owner for close after successful or partial construction."""
     try:
         owner = await open_owner()
-    except construction_error as error:
-        retain(cast(_OwnerT, getattr(error, "owner")))
+    except GoalAttachmentCleanupPending as error:
+        retain(cast(_OwnerT, error.owner))
         raise
     retain(owner)
     return owner
@@ -208,9 +215,7 @@ class _ForegroundGoalCommands:
     def _retain_goal_owner(self, owner: _ForegroundGoalOwner) -> None:
         self.owner = owner
 
-    def _attachment_inputs(
-        self,
-    ) -> tuple[Callable[[], Awaitable[_ForegroundGoalOwner]], type[RuntimeError]]:
+    def _open_goal_attachment(self) -> Awaitable[_ForegroundGoalOwner]:
         raise NotImplementedError
 
     async def _create_foreground_task(self, args: str) -> str:
@@ -221,8 +226,7 @@ class _ForegroundGoalCommands:
             task = parse_foreground_goal_task(args, help_text=self._help_text)
             owner = self.owner
             if owner is None:
-                open_owner, construction_error = self._attachment_inputs()
-                owner = await attach_goal_owner(open_owner, self._retain_goal_owner, construction_error)
+                owner = await attach_goal_owner(self._open_goal_attachment, self._retain_goal_owner)
             self.goal_id = await owner.create_task(task)
             return self.status()
         finally:

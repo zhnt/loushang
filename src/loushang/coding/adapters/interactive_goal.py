@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json as json
-from pathlib import Path
 from types import SimpleNamespace
 
 from loushang.coding.domain.app import CodingDomainApp
@@ -33,13 +32,12 @@ from loushang.method.runtime import resolve_method_policy
 
 from ._goal_planning_limits import PlanningCallAllowance
 from ._goal_planning_shared import BatchPlanningPolicy
-from ._goal_planning_work import publish_report
 from ._goal_proposal import ProposalRejected, parse_proposal
 from ._verification_work import (
     inspect_verification,
     prepare_coding_verification_command,
 )
-from .goal import CodingGoal, _validate_goal_session
+from .goal import CodingGoal
 from .harnesswork import _create_coding_turn_executor
 
 
@@ -69,7 +67,6 @@ class _Domain(InteractiveTaskWork):
     _prepare_task_verification = staticmethod(prepare_coding_verification_command)
     _inspect_task_verification = staticmethod(inspect_verification)
     _create_task_turn_executor = staticmethod(_create_coding_turn_executor)
-    _publish_task_report = staticmethod(publish_report)
     _prepare_task_method = staticmethod(CodingDomainApp().prepare_selected_turns)
 
     @staticmethod
@@ -85,8 +82,6 @@ class _Domain(InteractiveTaskWork):
 
 class _Policy(InteractiveSessionTaskPolicy, BatchPlanningPolicy, _Domain):
     make_prompt = staticmethod(_prompt)
-    planning_context = _Domain.planning_context
-    bind_planned_action = _Domain.bind_planned_action
 
 
 _PROFILE = SimpleNamespace(
@@ -98,6 +93,7 @@ class InteractiveGoal(_InteractiveGoalLifetime, CodingGoal):
     """One retained current-Session binding, with explicit task creation."""
 
     _task_allowance_type = _TaskAllowance
+    _task_profile = _PROFILE
 
     @staticmethod
     def _select_task_method(explicit: str | None, settings_manager: object) -> str | None:
@@ -105,14 +101,3 @@ class InteractiveGoal(_InteractiveGoalLifetime, CodingGoal):
             explicit_method=explicit, disabled=False, settings_manager=settings_manager,
         )
         return policy.selected_method if policy.mode != "off" else None
-
-    @classmethod
-    def require_session_tools(cls, session, workspace: Path) -> None:
-        cls._read_ordinary_goal_transport(session)
-        _validate_goal_session(session, workspace, True, ordinary=True)
-
-    @classmethod
-    async def attach(cls, *, session, **limits):
-        owner = await cls._attach(session=session, profile=_PROFILE, **limits)
-        owner._initialize_task_history()
-        return owner

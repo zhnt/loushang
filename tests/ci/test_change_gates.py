@@ -167,10 +167,10 @@ class ScopeTests(unittest.TestCase):
 
     def test_existing_cross_package_support_paths_keep_their_owner(self):
         self.assertIn(
-            "harness", self.selected("src/loushang/coding/hosted/_worker_canary.py")
+            "harness", self.selected("src/loushang/foundation/runtime_scope.py")
         )
         self.assertIn(
-            "appservice", self.selected("src/loushang/coding/hosted/service_adapter.py")
+            "apphost", self.selected("src/loushang/apphost/integrations/session_control.py")
         )
         self.assertIn(
             "harnesstui", self.selected("tests/harness/session/test_footer.py")
@@ -669,7 +669,6 @@ class ScopeTests(unittest.TestCase):
             "src/loushang/coding/package/product_worker_native_release.py",
             "src/loushang/harness/package_product/_coding_worker_native_release.py",
             "src/loushang/harness/package_product/_coding_worker_windows_installed_backend.py",
-            "src/loushang/coding/package/product_worker_policy.py",
             "src/loushang/plugin/_coding_local_worker_wheel.py",
             "src/loushang/coding/package/product_worker_windows_gc_history.py",
             "src/loushang/coding/package/product_worker_windows_opt_in_owner.py",

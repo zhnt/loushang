@@ -10,12 +10,16 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Protocol
 
+from loushang.harness.resources.layout import resolve_platform_home
 from loushang.harness.tools.workspace.import_graph.analysis import (
     ImportGraphAnalyzer,
     has_import_boundary_violations,
     query_import_graph,
 )
-from loushang.harness.tools.workspace.import_graph.cache import ImportFactCache
+from loushang.harness.tools.workspace.import_graph.cache import (
+    ImportFactCache,
+    import_fact_cache_path,
+)
 from loushang.harness.tools.workspace.import_graph.model import (
     IMPORT_GRAPH_GRANULARITIES,
     IMPORT_GRAPH_QUERIES,
@@ -102,6 +106,29 @@ def build_import_graph_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--pretty", action="store_true")
     return parser
+
+
+def default_import_fact_cache_path(
+    root: str | Path,
+    *,
+    language: str,
+    provider_version: int,
+    cache_root: str | Path | None = None,
+) -> Path:
+    """Use the established import-graph cache location for the CLI."""
+    return import_fact_cache_path(
+        root,
+        language=language,
+        provider_version=provider_version,
+        cache_root=cache_root,
+        default_cache_root=lambda: resolve_platform_home() / "cache" / "coding" / "arch",
+    )
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    return run_import_graph_cli(
+        build_import_graph_parser(), argv, cache_path=default_import_fact_cache_path,
+    )
 
 
 class _CachePath(Protocol):

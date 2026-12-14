@@ -14,23 +14,23 @@ from loushang.coding.composition.plan import (
 )
 from loushang.coding.composition.provenance import CODING_COMPOSITION_HEADER_KEY
 from loushang.coding.composition.sets import resolve_coding_composition_set
-from loushang.coding.resume.binding import (
+from loushang.coding.resume.composition_comparison import (
+    compare_coding_resume_composition,
+)
+from loushang.coding.session.manager import SessionManager
+from loushang.harness.conversation import ConversationHeader, ConversationRecord
+from loushang.harness.session._coding_resume_history import (
+    inspect_coding_resume_header,
+    read_coding_resume_header,
+    read_coding_resume_snapshot,
+)
+from loushang.harness.transcript import AGENT_MESSAGE_KIND
+from loushang.harness.transcript._coding_resume_binding import (
     CODING_RUNTIME_BINDING_METADATA_KEY,
     CodingRuntimeBindingV1,
     coding_user_payload_digest,
     prepare_coding_resume_user_record,
 )
-from loushang.coding.resume.composition_comparison import (
-    compare_coding_resume_composition,
-)
-from loushang.coding.resume.history import (
-    inspect_coding_resume_header,
-    read_coding_resume_header,
-    read_coding_resume_snapshot,
-)
-from loushang.coding.session.manager import SessionManager
-from loushang.harness.conversation import ConversationHeader, ConversationRecord
-from loushang.harness.transcript import AGENT_MESSAGE_KIND
 from loushang.harness.transcript.jsonl_file import (
     AgentTranscriptFileError,
     load_agent_transcript_file,

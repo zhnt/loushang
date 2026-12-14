@@ -7,6 +7,7 @@ through publication.
 from __future__ import annotations
 
 import asyncio
+import sys
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -20,7 +21,6 @@ from typing import (
     Protocol,
     TypedDict,
     TypeVar,
-    Unpack,
 )
 
 from loushang.appservice import (
@@ -66,24 +66,19 @@ if TYPE_CHECKING:
 
     from ..local_application import _ManagedApplicationLaunch
     from ._canonical_transcript_identity import CanonicalTranscriptScope
-    from ._foreground_application import _LoadableForegroundWorkspaceCatalog
-    from ._foreground_launch import _ForegroundLaunch
+    from ._foreground_application import (
+        _ForegroundTranscriptCatalogFactory,
+        _InstalledForegroundCatalog,
+        _LoadableForegroundWorkspaceCatalog,
+    )
+    from ._foreground_launch import _ScopedForegroundLaunch
 
 ForegroundT = TypeVar("ForegroundT", bound=_ForegroundApplicationInput)
 _ContinuityRequestT = TypeVar("_ContinuityRequestT")
 _ContinuityAttemptT = TypeVar("_ContinuityAttemptT")
 
 
-_CatalogScopeContra = TypeVar("_CatalogScopeContra", contravariant=True)
-_ForegroundCatalogCo = TypeVar("_ForegroundCatalogCo", covariant=True)
-_LaunchCatalogT = TypeVar("_LaunchCatalogT")
 _LaunchScopeT = TypeVar("_LaunchScopeT", bound="CanonicalTranscriptScope")
-
-
-class _ForegroundTranscriptCatalogFactory(Protocol[_CatalogScopeContra, _ForegroundCatalogCo]):
-    def __call__(
-        self, scopes: tuple[_CatalogScopeContra, ...], /, *, owned_transcripts: bool,
-    ) -> _ForegroundCatalogCo: ...
 
 
 _ManagedLaunchCatalogT = TypeVar(
@@ -91,14 +86,18 @@ _ManagedLaunchCatalogT = TypeVar(
 )
 
 
+_CatalogScopeContra = TypeVar("_CatalogScopeContra", contravariant=True)
 _ContinuityForegroundCo = TypeVar(
     "_ContinuityForegroundCo", bound=_ForegroundApplicationInput, covariant=True,
 )
 
 
-class _InstalledContinuityForeground(Protocol[_ContinuityForegroundCo]):
+class _InstalledContinuityForeground(Protocol[_ContinuityForegroundCo, _CatalogScopeContra]):
     @property
     def scoped_profile_id(self) -> str: ...
+
+    @property
+    def catalog(self) -> _ForegroundTranscriptCatalogFactory[_CatalogScopeContra, _InstalledForegroundCatalog]: ...
 
     @property
     def request(self) -> Callable[..., _ContinuityForegroundCo]: ...
@@ -113,12 +112,18 @@ class _ContinuitySessionInputs(TypedDict):
 
 
 @dataclass(frozen=True, slots=True)
-class _InstalledContinuityLaunch(Generic[ForegroundT, _ContinuityRequestT, _ContinuityAttemptT]):
+class _InstalledContinuityLaunch(
+    Generic[ForegroundT, _ContinuityRequestT, _ContinuityAttemptT, _LaunchScopeT, _ManagedLaunchCatalogT],
+):
     """Prepare an installed foreground attempt against its selected catalog."""
 
-    foreground: _InstalledContinuityForeground[ForegroundT]
+    foreground: _InstalledContinuityForeground[ForegroundT, _LaunchScopeT]
     make_request: Callable[..., _ContinuityRequestT]
     make_attempt: Callable[[_ContinuityRequestT], _ContinuityAttemptT]
+
+    detached_catalog: _ForegroundTranscriptCatalogFactory[_LaunchScopeT, _InstalledForegroundCatalog]
+    managed_launch_type: type[_ManagedApplicationLaunch]
+    managed_policy: _ManagedForegroundCatalogPolicy[_ManagedLaunchCatalogT]
 
     def from_foreground(
         self, *, application_id: str, application_root: Path, foreground: ForegroundT,
@@ -132,46 +137,48 @@ class _InstalledContinuityLaunch(Generic[ForegroundT, _ContinuityRequestT, _Cont
         ))
 
     def scoped(
-        self, launch: _ForegroundLaunch, *,
-        read_scopes: Callable[[], tuple[_LaunchScopeT, ...]],
-        session_discovery: bool, owned_transcripts: bool,
-        native_writer: bool,
-        catalog: _ForegroundTranscriptCatalogFactory[_LaunchScopeT, _LaunchCatalogT],
-        detached_catalog: _ForegroundTranscriptCatalogFactory[_LaunchScopeT, _LaunchCatalogT],
-        **session: Unpack[_ContinuitySessionInputs],
+        self, launch: _ScopedForegroundLaunch[_LaunchScopeT], *,
+        model: Model | ModelSelection | None = None,
+        stream_fn: StreamFn | None = None, tools: list[ToolDefinition] | None = None,
+        session_discovery: bool = False, owned_transcripts: bool = False,
+        package_product_runtime_factory_for_session: Callable[..., PackageProductRuntimeFactoryPort] | None = None,
     ) -> _ContinuityAttemptT:
         from loushang.harness.transcript import AgentTranscriptSessionFactory
 
         if type(session_discovery) is not bool:
             raise TypeError("invalid discovery activation")
         AgentTranscriptSessionFactory.require_ownership_flags(owned_transcripts)
-        owned = owned_transcripts and native_writer
+        owned = owned_transcripts and sys.platform == "linux"
         generation = token_hex(16)
         make_catalog = (
-            detached_catalog
-            if owned and session["package_product_runtime_factory_for_session"] is None
-            else catalog
+            self.detached_catalog
+            if owned and package_product_runtime_factory_for_session is None
+            else self.foreground.catalog
         )
-        sessions = make_catalog(read_scopes(), owned_transcripts=owned)
+        sessions = make_catalog(launch.scopes, owned_transcripts=owned)
         root, application_id = launch.application_root, launch.application_id
         return self.from_foreground(
             application_root=root, application_id=application_id,
             foreground=self.foreground.request(
                 sessions, owned, generation, application_id,
                 session_discovery=session_discovery, profile_id=self.foreground.scoped_profile_id,
-                **session,
+                model=model, stream_fn=stream_fn, tools=tools,
+                package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
             ),
         )
 
     def managed(
-        self, launch: _ManagedApplicationLaunch, *, launch_type: type[_ManagedApplicationLaunch],
-        policy: _ManagedForegroundCatalogPolicy[_ManagedLaunchCatalogT],
-        session_discovery: bool, managed_mux: ManagedMuxServiceBindingV1 | None,
-        **session: Unpack[_ContinuitySessionInputs],
+        self, launch: _ManagedApplicationLaunch, *,
+        model: Model | ModelSelection | None = None,
+        stream_fn: StreamFn | None = None, tools: list[ToolDefinition] | None = None,
+        session_discovery: bool = False, managed_mux: ManagedMuxServiceBindingV1 | None = None,
+        output_capture_factory: ExecCaptureFactory | None = None,
+        package_product_runtime_factory_for_session: Callable[..., PackageProductRuntimeFactoryPort] | None = None,
     ) -> _ContinuityAttemptT:
+        policy = self.managed_policy
         sessions = policy.prepare_launch_catalog(
-            launch, launch_type=launch_type, session_discovery=session_discovery,
-            managed_mux=managed_mux, model=session["model"],
+            launch, launch_type=self.managed_launch_type, session_discovery=session_discovery,
+            managed_mux=managed_mux, model=model,
         )
         root, application_id = launch.application_root, launch.application_id
         return self.from_foreground(
@@ -179,7 +186,10 @@ class _InstalledContinuityLaunch(Generic[ForegroundT, _ContinuityRequestT, _Cont
             foreground=self.foreground.request(
                 sessions, True, token_hex(16), application_id,
                 session_discovery=session_discovery, profile_id=policy.profile_id,
-                managed_selection=True, managed_mux=managed_mux, **session,
+                managed_selection=True, managed_mux=managed_mux,
+                model=model, stream_fn=stream_fn, tools=tools,
+                output_capture_factory=output_capture_factory,
+                package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
             ),
         )
 
@@ -233,11 +243,15 @@ class _ProductContinuityAttempt(_ContinuityAttemptLifecycle, Generic[ForegroundT
     _request: _ProductContinuityRequest[ForegroundT]
     _product_factory: _ForegroundProductOwner
     _foreground_binding: _ForegroundApplicationBinding[ForegroundT]
+    _request_type: type[_ProductContinuityRequest[ForegroundT]]
+    _invalid_request: ClassVar[str]
     _prefix_cleanup_error: ClassVar[str]
 
-    def _initialize_product_continuity_state(
+    def __init__(
         self, request: _ProductContinuityRequest[ForegroundT],
     ) -> None:
+        if type(request) is not self._request_type:
+            raise TypeError(self._invalid_request)
         self._request = request
         self._product_factory = self._foreground_binding.make_product_factory(request.foreground)
         self._catalog: AppHostCatalogV1 | None = None

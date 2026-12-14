@@ -210,7 +210,7 @@ application instance; create a fresh instance ID after application restart.
 G13 recovery restores desired Session membership, never the execution ledger.
 
 Coding composition can call `create_coding_execution_service_binding` from
-`loushang.coding.hosted_execution`, then pass the result as `execution` in
+`loushang.coding.hosted.execution`, then pass the result as `execution` in
 `CodingForegroundHostedApplicationRequestV1`. This selects the real execution
 adapter on the canonical AppHost resolver. The adapter retains the exact
 AppHost lease owner, so cleanup completes before profile detach and runtime

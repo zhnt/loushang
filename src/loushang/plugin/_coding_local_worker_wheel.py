@@ -11,7 +11,6 @@ from functools import partial
 from pathlib import Path
 
 from loushang.harness.plugin_authoring.worker_wheel import (
-    author_worker_wheel_filename,
     build_local_worker_candidate_wheel,
     prepare_worker_candidate_wheel,
 )
@@ -20,22 +19,14 @@ from loushang.harness.worker.native_executable_format import (
 )
 
 _LINUX_TAG = re.compile(r"py3-none-(?:linux|manylinux_[0-9]+_[0-9]+)_x86_64\Z")
-_WINDOWS_TAG = "py3-none-win_amd64"
+_DEFAULT_WORKER_TAGS = {
+    "linux-x86_64": "py3-none-manylinux_2_17_x86_64",
+    "windows-amd64": "py3-none-win_amd64",
+}
 _MAX_TREE_BYTES = 16 * 1024 * 1024
 _MAX_WHEEL_BYTES = 2 * 1024 * 1024
 _MAX_FILENAME = 180
 _WORKER_LABEL = "Coding Worker"
-
-
-def coding_local_worker_candidate_wheel_filename(
-    *, plugin_id: str, version: str, wheel_tag: str
-) -> str:
-    """Return the exact Wheel filename after bounded author-input validation."""
-
-    return author_worker_wheel_filename(
-        plugin_id=plugin_id, version=version, wheel_tag=wheel_tag,
-        label=_WORKER_LABEL, filename_limit=_MAX_FILENAME,
-    )
 
 
 _prepare_coding_local_worker_candidate_wheel = partial(
@@ -43,7 +34,7 @@ _prepare_coding_local_worker_candidate_wheel = partial(
     label=_WORKER_LABEL, filename_limit=_MAX_FILENAME,
     platform_tags={
         "linux-x86_64": ("Linux", _LINUX_TAG.fullmatch),
-        "windows-amd64": ("Windows", lambda tag: tag == _WINDOWS_TAG),
+        "windows-amd64": ("Windows", lambda tag: tag == _DEFAULT_WORKER_TAGS["windows-amd64"]),
     },
     build=partial(
         build_local_worker_candidate_wheel, max_pins=3,
@@ -102,6 +93,5 @@ def write_coding_local_worker_candidate_wheel(
 
 __all__ = [
     "build_coding_local_worker_candidate_wheel",
-    "coding_local_worker_candidate_wheel_filename",
     "write_coding_local_worker_candidate_wheel",
 ]

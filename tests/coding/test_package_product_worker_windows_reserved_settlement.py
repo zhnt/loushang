@@ -5,7 +5,7 @@ from functools import partial
 
 import pytest
 
-from loushang.coding.package.product_worker_windows_reserved_review import (
+from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerReservedNoEffectReviewV1,
     CodingWindowsWorkerReservedSettlementError,
 )

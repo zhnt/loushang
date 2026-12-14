@@ -1,3 +1,4 @@
+import asyncio
 import fnmatch
 import json
 import os
@@ -461,14 +462,15 @@ async def _search_contents_with_operations(
     all_matches: list[dict[str, Any]] = []
     search_is_file = base_dir != search_path
     ignore_matcher = (
-        load_ignore_matcher(search_path)
+        await asyncio.to_thread(load_ignore_matcher, search_path)
         if respect_ignore and not search_is_file
         else None
     )
     candidates = (
         [search_path]
         if search_is_file
-        else sorted(
+        else await asyncio.to_thread(
+            sorted,
             await resolve_operation(operations.walk_files(search_path)),
             key=lambda item: str(item),
         )

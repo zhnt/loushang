@@ -104,6 +104,7 @@ def test_product_first_frame_runtime_owner_and_output_order(
     if threaded_entry and os.name != "posix":
         pytest.skip("POSIX pipe transport")
     from loushang.coding.cli import screen_startup as module
+    from loushang.harness.cli.agent_host import AgentCliSessionHostBinding
     from loushang.harness.host.product_host import ProductHostLifecycle
     from loushang.harnesstui.conversation import startup_host
     from loushang.harnesstui.conversation.host import ConversationScreenRunProfile
@@ -119,6 +120,7 @@ def test_product_first_frame_runtime_owner_and_output_order(
     @dataclass
     class Runners:
         tui: object = None
+        run_turns: object = None
 
     async def scenario():
         output, errors, stdin = TTY(), TTY(), TTY()
@@ -327,7 +329,14 @@ def test_product_first_frame_runtime_owner_and_output_order(
         binding = Binding(
             ProductHostLifecycle.resolve(stdin=stdin, stdout=output, stderr=errors),
         )
-        host_binding = SimpleNamespace(bind=lambda runners: runners.tui)
+        class Host:
+            bind_application_host = AgentCliSessionHostBinding.bind_application_host
+
+            def bind(self, runners):
+                assert runners.run_turns.__self__ is not binding.host_lifecycle
+                return runners.tui
+
+        host_binding = Host()
         runners = Runners()
 
         async def bind_after_frame(_argv, *, cwd, _prepared_screen_runner):

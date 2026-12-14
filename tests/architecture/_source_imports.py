@@ -8,25 +8,11 @@ from pathlib import Path
 
 
 def coding_package_sources(root: Path) -> tuple[Path, ...]:
-    """Include the virtual SDK files when checking Coding's package boundary."""
-    from loushang.coding._compat.package_facades import PACKAGE_FACADES
-
-    package = root / "package"
-    facades = (package / f"{name}.py" for name in PACKAGE_FACADES)
-    return tuple(sorted({*root.rglob("*.py"), *facades}))
+    return tuple(sorted(root.rglob("*.py")))
 
 
 def read_python_source(path: Path) -> str:
-    try:
-        return path.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        if path.parent.as_posix().endswith("/loushang/coding/package"):
-            from loushang.coding._compat.package_facades import PACKAGE_FACADES
-
-            facade = PACKAGE_FACADES.get(path.stem)
-            if facade is not None:
-                return facade.source()
-        raise
+    return path.read_text(encoding="utf-8")
 
 
 @lru_cache(maxsize=4096)

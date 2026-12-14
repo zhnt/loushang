@@ -90,6 +90,14 @@ class InstalledProductWheelRecipe:
     wheel_metadata: bytes
     maximum_member_bytes: Callable[[], int]
 
+    def source_location(self, spec: InstalledProductWheelSpec) -> tuple[str, tuple[str, ...]]:
+        """Return the declared source before resolving or reading installed files."""
+        parts = (self.package_directory, spec.package_name) if self.package_directory else (spec.package_name,)
+        return self.module_file(), parts
+
+    def source_root(self, spec: InstalledProductWheelSpec) -> Path:
+        return resolve_installed_product_root(*self.source_location(spec))
+
 
 def resolve_installed_product_root(module_file: str, parts: tuple[str, ...]) -> Path:
     """Keep the original module resolution and independent strict root lookup."""
@@ -356,9 +364,7 @@ class ExactProductSourceFiles:
     def build_installed_wheel(
         self, spec: InstalledProductWheelSpec, *, recipe: InstalledProductWheelRecipe
     ) -> bytes:
-        root = resolve_installed_product_root(
-            recipe.module_file(), (recipe.package_directory, spec.package_name)
-        )
+        root = recipe.source_root(spec)
         files = {
             f"{spec.package_name}/{relative}": self.read_installed_member(
                 root, relative, maximum_bytes=recipe.maximum_member_bytes
@@ -444,6 +450,15 @@ class InstalledProductWheelInventory:
         except (KeyError, TypeError) as exc:
             raise ValueError(f"Unknown {self.files._product} Capability Product Plugin") from exc
 
+    def base_source_root(self) -> Path:
+        return self.recipe.source_root(self.base)
+
+    def capability_source_location(self, plugin_id: str) -> tuple[str, tuple[str, ...]]:
+        return self.recipe.source_location(self.capabilities[plugin_id])
+
+    def capability_source_root(self, plugin_id: str) -> Path:
+        return self.recipe.source_root(self.capabilities[plugin_id])
+
     def build_base(self) -> bytes:
         return self.files.build_installed_wheel(self.base, recipe=self.recipe)
 
@@ -451,6 +466,14 @@ class InstalledProductWheelInventory:
         return self.files.build_installed_wheel(
             self._capability(plugin_id), recipe=self.recipe
         )
+
+    def generation_id(self, namespace: bytes) -> str:
+        """Identify the exact installed base and capability Wheel bytes."""
+        generation = sha256(namespace)
+        generation.update(sha256(self.build_base()).digest())
+        for plugin_id in sorted(self.capabilities):
+            generation.update(sha256(self.build_capability(plugin_id)).digest())
+        return generation.hexdigest()[:32]
 
     def matches_digest(self, plugin_id: str, artifact_digest: str) -> bool:
         spec = self.base if plugin_id == self.base.plugin_id else self._capability(plugin_id)

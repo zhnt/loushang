@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import inspect
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
-from typing import ClassVar, NotRequired, TypedDict, cast
+from typing import ClassVar, NotRequired, Protocol, TypedDict, cast
 
 from loushang.harness.tools.authoring import (
     FilesystemActionAdapter,
@@ -51,10 +51,34 @@ class BoundaryRuleInput(TypedDict):
     rule_id: NotRequired[str]
 
 
+class ImportGraphInspectionRuntime(Protocol):
+    """Bounded query port shared by local and workspace capability runtimes."""
+
+    def inspect(
+        self,
+        *,
+        workspace: str | Path,
+        root: str = ".",
+        package_prefix: str | None = None,
+        language: str = "auto",
+        granularity: str = "module",
+        imports: str = "eager",
+        query: str = "summary",
+        source: str | None = None,
+        target: str | None = None,
+        limit: int = 100,
+        excludes: list[str] | None = None,
+        boundary_rules: list[BoundaryRuleInput] | None = None,
+        refresh_cache: bool = False,
+        signal: object | None = None,
+    ) -> dict[str, object] | Awaitable[dict[str, object]]: ...
+
+
+@dataclass
 class _LocalImportGraphInspection:
     """Run a bounded query through a caller-owned local analyzer."""
 
-    analyzer: ImportGraphAnalyzer
+    analyzer: ImportGraphAnalyzer = field(default_factory=ImportGraphAnalyzer)
     _root_escape_message: ClassVar[str]
 
     def inspect(
@@ -111,24 +135,34 @@ class _LocalImportGraphInspection:
         )
 
 
+INSPECT_IMPORT_GRAPH_TOOL_NAME = "inspect_import_graph"
+
+
 def build_import_graph_inspection_tool(
-    query_runtime: Callable[..., dict[str, object] | Awaitable[dict[str, object]]],
+    runtime: ImportGraphInspectionRuntime,
     *,
-    name: str,
-    label: str,
-    description: str,
-    prompt_snippet: str,
-    prompt_guidelines: tuple[str, ...],
-    workspace_label: str,
+    workspace_label: str = "workspace",
 ) -> ToolDefinition:
     """Authorize a bounded import graph query through the Workspace tool Gateway."""
 
     @tool(
-        name=name,
-        label=label,
-        description=description,
-        prompt_snippet=prompt_snippet,
-        prompt_guidelines=prompt_guidelines,
+        name=INSPECT_IMPORT_GRAPH_TOOL_NAME,
+        label="Inspect Import Graph",
+        description=(
+            "Inspect a bounded, deterministic import dependency view within the "
+            f"current {workspace_label}. Query summaries, cycles, edges, paths, "
+            "hotspots, or boundary violations without returning the full graph."
+        ),
+        prompt_snippet=(
+            "- inspect_import_graph: Query architecture dependency facts for a "
+            "workspace source tree; prefer summary first and narrow follow-up queries."
+        ),
+        prompt_guidelines=(
+            "Use inspect_import_graph for verifiable import dependencies, cycles, "
+            "paths, hotspots, and boundary violations.",
+            "Start with query=summary, then use bounded focused queries instead of "
+            "requesting a complete dependency graph.",
+        ),
         schema_overrides={
             "properties": {
                 "root": {
@@ -172,8 +206,8 @@ def build_import_graph_inspection_tool(
         refresh_cache: bool = False,
     ) -> dict[str, object]:
         if ctx.cwd is None:
-            raise RuntimeError(f"{name} requires a {workspace_label}")
-        result = query_runtime(
+            raise RuntimeError(f"{INSPECT_IMPORT_GRAPH_TOOL_NAME} requires a {workspace_label}")
+        result = runtime.inspect(
             workspace=ctx.cwd,
             root=root,
             package_prefix=package_prefix,

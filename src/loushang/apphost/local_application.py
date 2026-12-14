@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import os
@@ -12,7 +13,7 @@ from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from secrets import token_hex
-from typing import TYPE_CHECKING, Any, ClassVar, Protocol, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Protocol, TypeVar, Unpack, cast
 
 from loushang.appserver.app_tunnel_record import read_app_tunnel_record
 from loushang.appserver.local_record import (
@@ -25,6 +26,7 @@ from loushang.appserver.protocol.connection_profile import AppConnectionProfileV
 from loushang.appservice.continuity import ApplicationContinuityRecordV1
 from loushang.appservice.continuity_file import JsonFileApplicationContinuityStoreV1
 from loushang.appservice.managed_mux import CommitMux, ManagedMuxServiceBindingV1
+from loushang.foundation.platform_paths import resolve_platform_home
 from loushang.harness.machine_resources import prepare_private_directory_chain
 from loushang.hosting.foreground_service import foreground_stop_signals
 from loushang.hosting.service_launchd import (
@@ -35,7 +37,7 @@ from loushang.hosting.service_launchd import (
 from . import local
 from .application import HostedApplicationError
 from .continuity import HostedApplicationContinuityRuntimeV1
-from .local import _LocalStartup, _wait
+from .local import _LocalStartup, _require_budget, _wait
 from .managed._files import ManagedStorageError
 from .managed.contracts import ManagedContractError
 from .managed.invocation import (
@@ -50,12 +52,22 @@ from .managed.paths import (
 )
 
 if TYPE_CHECKING:
+    from loushang.agent.types import StreamFn
+    from loushang.ai.model import Model, ModelSelection
+    from loushang.harness.package_product.product_runtime import (
+        PackageProductRuntimeFactoryPort,
+    )
+    from loushang.harness.tools.core import ToolDefinition
+
     from .integrations._canonical_transcript_identity import CanonicalTranscriptScope
+    from .integrations._continuity_preparation import _ContinuitySessionInputs
+    from .integrations._foreground_launch import _ScopedForegroundLaunch
     from .managed.bootstrap import (
         ManagedChildApplicationPreparation,
         ManagedChildBootstrapV1,
     )
     from .managed.child import ManagedChildApplicationPortV1
+    from .managed.invocation import InstalledManagedLaunchProfile
     from .managed.output_capture import ManagedOutputCaptureFactory
 
 
@@ -143,16 +155,25 @@ async def run_foreground_named_mux_application(
     home: Path,
     state: Path,
     *,
-    provision: Callable[[Path], ForegroundNamedMuxProvisioner],
-    build: Callable[[Path, Path, ForegroundNamedMuxProvisioner], _LocalApplicationStartup],
+    application_id: str,
+    endpoint: str,
+    session_root: Path,
+    make_application: Callable[..., _ManagedApplicationT],
+    make_launch: Callable[..., _ManagedLocalLaunchT],
+    make_command: Callable[[_ManagedLocalLaunchT], _LocalApplicationStartup],
 ) -> None:
-    """Prepare local roots, publish readiness, and fence the original Mux owner."""
+    """Prepare the launch and retain its named Mux owner through shutdown."""
     connections = state / "connections"
     for directory in (home, state, connections):
         prepare_private_directory_chain(directory)
     application = state / "application"
-    provisioner = provision(application)
-    command = build(application, connections, provisioner)
+    provisioner = ForegroundNamedMuxProvisioner(application, application_id=application_id)
+    launch = make_launch(
+        make_application(home, application, application_id, session_root),
+        connections, endpoint, session_discovery=True,
+        instance_id=provisioner.instance, managed_mux=provisioner.binding,
+    )
+    command = make_command(launch)
 
     def ready() -> None:
         publish_local_service_endpoint(state / "endpoint.json", {
@@ -163,6 +184,14 @@ async def run_foreground_named_mux_application(
     await command.run_under_service_manager(
         ready=ready, include_interrupt=True, fence_external_admission=provisioner.fence,
     )
+
+
+def run_foreground_named_mux_entry(
+    *, description: str | None, run_host: Callable[[Path], Coroutine[object, object, None]],
+) -> None:
+    """Parse the installed foreground command and run its service lifetime."""
+    argparse.ArgumentParser(description=description).parse_args()
+    asyncio.run(run_host(resolve_platform_home()))
 
 
 @dataclass(frozen=True)
@@ -191,26 +220,9 @@ class _LocalLaunchFacts(Protocol):
     def scopes(self) -> tuple[LocalRecordScopeV1, ...]: ...
 
 
-class _ExplicitLocalApplicationLaunch(Protocol):
-    @property
-    def application_id(self) -> str: ...
-    @property
-    def workspace(self) -> Path: ...
-    @property
-    def application_root(self) -> Path: ...
-    @property
-    def cwd_sessions(self) -> Path: ...
-    @property
-    def home_sessions(self) -> Path: ...
-    @property
-    def scopes(self) -> tuple[CanonicalTranscriptScope, ...]: ...
-
-    def describe(self, *, profile: AppConnectionProfileV1) -> dict[str, object]: ...
-
-
 class _ExplicitLocalLaunch(_LocalLaunchFacts, Protocol):
     @property
-    def application(self) -> _ExplicitLocalApplicationLaunch: ...
+    def application(self) -> _ScopedForegroundLaunch[CanonicalTranscriptScope]: ...
 
 
 def _explicit_local_scopes(launch: _ExplicitLocalLaunch) -> tuple[LocalRecordScopeV1, ...]:
@@ -355,7 +367,7 @@ def _validate_local_launch(
 
 def _validate_explicit_local_launch(
     launch: _ExplicitLocalLaunch, *,
-    application_type: type[_ExplicitLocalApplicationLaunch], product_id: str,
+    application_type: type[_ScopedForegroundLaunch[CanonicalTranscriptScope]], product_id: str,
 ) -> None:
     """Admit the private listener against the exact foreground application."""
     if type(launch.session_discovery) is not bool:
@@ -450,13 +462,10 @@ class LegacyForegroundApplicationCutover:
 
 def _prepare_managed_local_child(
     *,
-    product_id: str,
-    application_id: str,
-    endpoint: str,
-    make_application: Callable[..., _ManagedApplicationT],
+    profile: InstalledManagedLaunchProfile,
     make_launch: Callable[..., _ManagedLocalLaunchT],
     make_command: Callable[..., ManagedChildApplicationPortV1],
-    legacy_root: Callable[[Path, Path], Path | None],
+    load_legacy_root: Callable[[], Callable[[Path, Path], Path | None]],
 ) -> ManagedChildApplicationPreparation:
     """Bind the managed launch and capture to the child's admitted bootstrap."""
 
@@ -466,19 +475,18 @@ def _prepare_managed_local_child(
         bootstrap: ManagedChildBootstrapV1,
         deadline: float,
     ) -> Callable[[], ManagedChildApplicationPortV1]:
-        launch = _prepare_managed_local_launch(
-            invocation, product_id=product_id, application_id=application_id, endpoint=endpoint,
+        launch = make_launch(
+            invocation, application_id=profile.application_id, endpoint=profile.endpoint,
             session_root=session_root, session_discovery=True,
             store_state_root=Path(invocation.namespace.platform_home) / "state/session-stores",
-            managed_mux=bootstrap.managed_mux_binding(application_id=application_id),
-            make_application=make_application, make_local_launch=make_launch,
+            managed_mux=bootstrap.managed_mux_binding(application_id=profile.application_id),
         )
         if sys.platform == "darwin":
-            legacy = legacy_root(launch.application.host_root, launch.application.application_root)
+            legacy = load_legacy_root()(launch.application.host_root, launch.application.application_root)
             if legacy is not None:
                 asyncio.run(import_foreground_continuity(
                     legacy, partial(bootstrap.import_foreground_muxes, deadline=deadline),
-                    application_id=application_id, service_id=invocation.service.service_id,
+                    application_id=profile.application_id, service_id=invocation.service.service_id,
                     attempt_id=invocation.attempt_id,
                 ))
                 launch = replace(launch, application=replace(
@@ -514,27 +522,53 @@ class _LocalApplicationStartup(_LocalStartup):
     _launch_type: ClassVar[type[_LocalLaunchFacts]]
     _invalid_launch: ClassVar[str]
 
+    _budget_exceeds_bound: ClassVar[str]
+
+    _make_attempt: ClassVar[staticmethod[..., _ApplicationAttempt]]
+
     def __init__(
+        self,
+        launch: _LocalLaunchFacts,
+        *,
+        model: Model | ModelSelection | None = None,
+        stream_fn: StreamFn | None = None,
+        tools: list[ToolDefinition] | None = None,
+        startup_timeout: float = 30.0,
+        settlement_timeout: float = 30.0,
+        output_capture_factory: ManagedOutputCaptureFactory | None = None,
+        package_product_runtime_factory_for_session: Callable[..., PackageProductRuntimeFactoryPort] | None = None,
+    ) -> None:
+        if output_capture_factory is not None and not self._uses_managed_launch:
+            raise TypeError("output capture requires a managed local launch")
+        self._initialize_local_application(
+            launch, startup_timeout=startup_timeout, settlement_timeout=settlement_timeout,
+            capture_factory=output_capture_factory,
+            model=model, stream_fn=stream_fn, tools=tools,
+            package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
+        )
+
+    def _initialize_local_application(
         self, launch: _LocalLaunchFacts, *, startup_timeout: float, settlement_timeout: float,
-        require_budget: Callable[[float], None],
-        load_attempt_factory: Callable[[], Callable[..., _ApplicationAttempt]],
-        attempt_options: dict[str, object],
+        capture_factory: ManagedOutputCaptureFactory | None = None,
+        **session: Unpack[_ContinuitySessionInputs],
     ) -> None:
         if type(launch) is not self._launch_type:
             raise TypeError(self._invalid_launch)
+        require_budget = partial(_require_budget, exceeds_bound=self._budget_exceeds_bound)
         for timeout in (startup_timeout, settlement_timeout):
             require_budget(timeout)
         self._launch = launch
         self._managed_launch = cast(_ManagedLocalLaunch, launch) if self._uses_managed_launch else None
         self._require_launch_budget = require_budget
+        self._output_capture_factory = capture_factory
         self._directory = LocalConnectionDirectoryV1(launch.connection_root)
-        make_attempt = load_attempt_factory()
+        make_attempt = type(self)._make_attempt
         if self._managed_launch is None:
             self._attempt = make_attempt(
                 cast(_ExplicitLocalLaunch, launch).application,
                 session_discovery=launch.session_discovery,
                 owned_transcripts=True,
-                **attempt_options,
+                **session,
             )
         else:
             self._attempt = make_attempt(
@@ -542,7 +576,7 @@ class _LocalApplicationStartup(_LocalStartup):
                 session_discovery=launch.session_discovery,
                 managed_mux=self._managed_launch.managed_mux,
                 output_capture_factory=self._output_capture_factory,
-                **attempt_options,
+                **session,
             )
         super().__init__(startup_timeout, settlement_timeout)
         self._application: HostedApplicationContinuityRuntimeV1 | None = None
@@ -554,11 +588,12 @@ class _LocalApplicationStartup(_LocalStartup):
     def _prepare_session_roots(self) -> None:
         if self._managed_launch is None:
             from .integrations._foreground_launch import (
-                prepare_foreground_session_roots,
+                prepare_scoped_foreground_session_roots,
             )
 
-            application = cast(_ExplicitLocalLaunch, self._launch).application
-            prepare_foreground_session_roots(scope.session_dir for scope in application.scopes)
+            prepare_scoped_foreground_session_roots(
+                cast(_ExplicitLocalLaunch, self._launch).application,
+            )
 
     @property
     def cleanup_pending(self) -> bool:

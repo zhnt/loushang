@@ -3,11 +3,11 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from typing import TextIO
 
-from loushang.coding.ui.product_binding import (
-    build_screen_coding_action_host,
-)
 from loushang.harnesstui.conversation.action_presentation import (
     ConversationActionPresentationPort,
+)
+from loushang.harnesstui.conversation.agent_binding import (
+    build_agent_screen_action_host,
 )
 from loushang.harnesstui.conversation.control import ConversationTextAction
 from loushang.harnesstui.conversation.controller import ConversationUiController
@@ -22,7 +22,7 @@ def coding_screen_prompt_handler(
 ) -> Callable[[str], Awaitable[int | None]]:
     """Bind the production Coding action host to a playback prompt callback."""
 
-    host = build_screen_coding_action_host(
+    host = build_agent_screen_action_host(
         presenter=presenter,
         controller=controller,
         stderr=stderr,

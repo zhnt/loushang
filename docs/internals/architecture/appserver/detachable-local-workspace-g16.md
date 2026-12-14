@@ -417,7 +417,7 @@ daemon auto-discovery, auto-start or installation is added.
 The source entrypoint is `coding/cli/mux.py`. Harness CLI handles retained Git
 workspaces through `harness/cli/git_workspaces.py`. Coding binds that workflow
 to `loushang workspace` and its Product state directory in
-`coding/cli/workspace.py`.
+`coding/cli/application.py`.
 
 The client can create/list named muxes and attach the Harnesstui hosted shell.
 The shell supports scoped member creation/resume, local window navigation,

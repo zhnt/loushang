@@ -9,17 +9,17 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from loushang.coding.package.product_worker_activation_history import (
-    CodingProductWorkerRetainedAttemptV1,
-)
-from loushang.coding.package.product_worker_windows_history_sources import (
+
+from loushang.harness.package_product._coding_windows_worker_history_sources import (
     CodingWindowsWorkerHistorySourceFileV1,
     CodingWindowsWorkerHistorySourceSnapshotV1,
 )
-from loushang.coding.package.product_worker_windows_recovery_inventory import (
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
     CodingWindowsWorkerRecoveryAttemptV1,
 )
-
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1,
+)
 from loushang.harness.worker.history._windows_recovery import (
     require_windows_worker_c5_gc_history as _require_c5_gc_history,
 )
@@ -95,26 +95,23 @@ def test_windows_worker_gc_accepts_current_owned_state_names() -> None:
 def test_windows_worker_history_source_capture_is_private_and_fail_closed(
     tmp_path: Path,
 ) -> None:
-    from loushang.coding.package.pre_b_snapshot import (
-        _FRESH_BOOTSTRAP,
-    )
-    from loushang.coding.package.product_worker_windows_history_sources import (
-        CodingWindowsWorkerHistorySemanticReadV1,
-        capture_coding_windows_worker_history_sources,
-        read_coding_windows_worker_history_semantics,
-        review_coding_windows_worker_settled_history_sources,
-    )
-    from loushang.coding.plugin_manager.lifecycle import (
-        resolve_ephemeral_coding_plugin_lifecycle_state_layout,
-    )
-
     from loushang.coding.package.product_runtime import (
+        _FRESH_BOOTSTRAP,
         open_coding_fenced_product_application_owner,
     )
     from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
     from loushang.harness.config.agent import SettingsManager
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+    )
     from loushang.harness.package_product._coding_windows_worker_checkpoint import (
         _HISTORY_COMMANDS,
+    )
+    from loushang.harness.package_product._coding_windows_worker_history_sources import (
+        CodingWindowsWorkerHistorySemanticReadV1,
+        capture_coding_windows_worker_history_sources,
+        read_coding_windows_worker_history_semantics,
+        review_coding_windows_worker_settled_history_sources,
     )
     from loushang.harness.package_product.product_runtime import (
         PackageProductRuntimeRequestV1,

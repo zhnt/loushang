@@ -5,10 +5,11 @@ import asyncio
 import sys
 from pathlib import Path
 
-from loushang.coding.presentation.tui.history import (
-    load_persisted_session_history_records,
-)
+from loushang.coding.session.manager import SessionManager
 from loushang.coding.ui.screen_app import ScreenCodingTuiApp
+from loushang.harnesstui.conversation.agent_binding import (
+    load_agent_session_history_records,
+)
 from loushang.harnesstui.testing.performance import (
     build_synthetic_long_transcript_records,
     characterize_long_transcript_rendering,
@@ -51,7 +52,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.session_file:
         records = asyncio.run(
-            load_persisted_session_history_records(Path(args.session_file))
+            load_agent_session_history_records(Path(args.session_file), load_session=SessionManager.load)
         )
         source = str(Path(args.session_file).expanduser().resolve())
     else:

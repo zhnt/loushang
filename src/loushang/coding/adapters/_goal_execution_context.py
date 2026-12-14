@@ -5,7 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from loushang.harness.multiagent import (
+    AgentRef as AgentRef,
+)
+from loushang.harness.multiagent import (
     ControlLimits,
+)
+from loushang.harness.multiagent import (
+    ForkTier as ForkTier,
 )
 from loushang.harnesswork.goal import GoalError
 from loushang.harnesswork.integrations.delegation import (
@@ -25,6 +31,9 @@ ROLE = "delegated_method_report"
 @dataclass(frozen=True)
 class SessionChoice(DelegatedSessionChoice):
     pass
+
+
+SessionChoice.__annotations__ = DelegatedSessionChoice.__annotations__.copy()
 
 
 @dataclass(frozen=True)

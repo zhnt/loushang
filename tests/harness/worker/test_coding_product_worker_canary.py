@@ -11,12 +11,6 @@ from pathlib import Path
 import pytest
 
 import loushang.harness.worker._product_attempt_lifecycle as canary_lifecycle
-from loushang.coding.hosted._worker_canary import (
-    CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
-    CodingProductWorkerCanaryError,
-    bind_coding_product_worker_canary,
-    coding_product_worker_session_fingerprint,
-)
 from loushang.harness.resources.plugins.declarations import (
     PluginLocalWorkerConfiguration,
 )
@@ -42,6 +36,12 @@ from loushang.harness.worker._native_profile_bridge import (
 from loushang.harness.worker.journal import WorkerSupervisorJournal
 from loushang.harness.workspace.process import ProcessStderrTail
 from loushang.hosting import ProcessExit
+from tests.harness.worker.coding_canary_support import (
+    CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
+    CodingProductWorkerCanaryError,
+    bind_coding_product_worker_canary,
+    coding_product_worker_session_fingerprint,
+)
 
 PLC9C5_C54_CASES = (
     "C54-PRODUCT-SELECTED",

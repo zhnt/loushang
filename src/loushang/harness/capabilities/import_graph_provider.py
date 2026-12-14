@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import ClassVar, Protocol, TypeVar, cast
+from typing import ClassVar, Protocol, Self, TypeVar, cast
 
 from loushang.harness.tools.workspace.import_graph.cache import ImportFactCache
 from loushang.harness.tools.workspace.import_graph.inspection import (
@@ -135,6 +135,10 @@ class ImportGraphProviderConfiguration:
     config_version: int
     _codec: ClassVar[ImportGraphProviderConfigCodec]
 
+    @classmethod
+    def from_mapping(cls, value: object) -> Self:
+        return cls._codec.decode(value, construct=cls)
+
     def __post_init__(self) -> None:
         workspace, private_data = self._codec.normalize(self)
         object.__setattr__(self, "workspace_root", workspace)
@@ -166,7 +170,7 @@ def bind_import_graph_provider_bundle(
     label: str,
     workspace_requirement: CapabilityRequirement,
     read_config: Callable[[object], _ImportGraphConfig],
-    private_writer: Callable[[Path, bytes], None],
+    private_writer: Callable[[Path, bytes], None] | None = None,
 ) -> CapabilityBundleValue:
     """Bind the read-only Workspace facets and retain one lazy graph owner."""
     provider_label = f"{label} Provider"
@@ -183,6 +187,12 @@ def bind_import_graph_provider_bundle(
         ),
         label=provider_label,
     )
+    if private_writer is None:
+        from loushang.harness.resources.packages.plugin_lifecycle.windows_snapshot_io import (
+            write_coding_arch_private_windows_snapshot,
+        )
+
+        private_writer = write_coding_arch_private_windows_snapshot
     cache = ImportFactCache(
         config.private_data_root / f"import-facts-v{config.private_state_schema_version}.json",
         max_bytes=config.private_state_quota_bytes, private_writer=private_writer,

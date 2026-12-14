@@ -128,6 +128,18 @@ STANDARD_SESSION_COMMANDS: tuple[StandardSessionCommandDefinition, ...] = (
 )
 
 
+def language_server_command_descriptor(command: str) -> SessionCommandDescriptor:
+    return SessionCommandDescriptor(
+        name=command,
+        description="Show or stop language servers owned by this session",
+        source="builtin",
+        source_info=create_source_info(
+            "<builtin>", source="builtin", scope="project", origin="top-level",
+        ),
+        argument_hint="[status | stop <server-id> <root>]",
+    )
+
+
 def list_standard_session_command_descriptors() -> list[SessionCommandDescriptor]:
     source_info = create_source_info(
         "<builtin>",

@@ -109,8 +109,12 @@ async def run_workflow_cli(
     output_mode: str = "text",
     prepare_agent_session: AgentSessionPreparer | None = None,
     command_runner: CommandRunner | None = None,
+    command_prefix: tuple[str, ...] | None = None,
 ) -> int:
     """Run a workflow matrix through the existing scenario runner."""
+
+    if command_runner is None and command_prefix is not None:
+        command_runner = bind_workflow_command_runner(session, command_prefix=command_prefix)
 
     exit_code = 0
     try:

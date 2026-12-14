@@ -150,10 +150,17 @@ class _PreviewResourceLoader(Protocol):
     def prepare_catalog_input_receipt(self, workspace: Path, /) -> ResourceCatalogInputReceipt: ...
 
 
+class _FencedResourcePreviewOwner(Protocol):
+    @property
+    def epoch_runtime(self) -> PackageProductPosixFencedRuntimeOwner: ...
+    @property
+    def policy(self) -> PackageProductLocalWheelPolicy: ...
+    @property
+    def selected_manifests(self) -> _LocalWheelSelectedManifestReader: ...
+
+
 def preview_fenced_product_resources(
-    epoch: PackageProductPosixFencedRuntimeOwner,
-    policy: PackageProductLocalWheelPolicy,
-    manifests: _LocalWheelSelectedManifestReader,
+    owner: _FencedResourcePreviewOwner,
     *,
     workspace: Path,
     workspace_scope: Callable[[Path], str],
@@ -166,17 +173,18 @@ def preview_fenced_product_resources(
     resource_compilers: FencedResourceCompilers[_PreviewCompositionT, _InstalledBaseT, _InstalledDataT],
     create_catalog_loader: Callable[..., _PreviewResourceLoader],
     prepare_catalog: Callable[..., tuple[object, ResourceCatalogBootstrapResult]],
-    preview_session_id: str,
     base_disabled_source_policy: object,
     standard_source_policy: object,
     base_missing: Callable[[], Exception],
     composition_errors: tuple[type[Exception], ...],
+    preview_session_id: str = "plugin-preview-current",
 ) -> PluginCurrentCompositionPreviewV1:
     """Project exact installed Resources using the caller's read-only Product authority."""
     from loushang.harness.package_product._selected_plugin_revisions import (
         FencedSelectedResourceInputs,
     )
 
+    epoch, policy, manifests = owner.epoch_runtime, owner.policy, owner.selected_manifests
     epoch.assert_current()
     if (
         not isinstance(workspace, Path)
@@ -201,7 +209,7 @@ def preview_fenced_product_resources(
     external_ids = manifests.selected_external_data_plugin_ids()
     evaluated_at = int(time.time())
     selected = FencedSelectedResourceInputs(
-        manifests.capture_selected_manifest_for_plugin,
+        manifests.capture_selected_manifest_for_plugin, resource_compilers,
         read_session_id=lambda: preview_session_id, read_time=lambda: evaluated_at,
         read_host=lambda: LocalHostEnvironmentProbe().detect(),
     )
@@ -299,17 +307,17 @@ def preview_fenced_product_resources(
             if external_ids:
                 plugin_ids = external_ids
                 compiled = selected.compile_standalone(
-                    external_ids, composition=composition, compile_data=resource_compilers.compile_standalone_data,
+                    external_ids, composition=composition,
                 )
         else:
             compiled_base, _ = selected.compile_base(
-                base_plugin_id, composition, compiler=resource_compilers.compile_base,
+                base_plugin_id, composition,
             )
             plugin_ids = compiled_base.plan.selected_plugin_ids
             if external_ids:
                 plugin_ids = tuple(sorted((*plugin_ids, *external_ids)))
                 compiled_base = selected.extend_base(
-                    compiled_base, external_ids, evaluated_at=evaluated_at, compile_data=resource_compilers.extend_base_data,
+                    compiled_base, external_ids, evaluated_at=evaluated_at,
                 )
                 plugin_ids = compiled_base.plan.selected_plugin_ids
             compiled = compiled_base

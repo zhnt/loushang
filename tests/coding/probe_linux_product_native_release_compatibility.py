@@ -19,21 +19,21 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from loushang.coding.package import product_worker_installed_native as installed
-from loushang.coding.package import product_worker_native_release as raw
-from loushang.coding.package.product_worker_native_approval import (
+import loushang.harness.package_product._coding_worker_installed_native as installed
+import loushang.harness.package_product._coding_worker_native_release as raw
+from loushang.harness.package_product import _linux_worker_native_release as effects
+from loushang.harness.package_product._coding_worker_native_approval import (
     CodingWorkerNativeApprovalDecisionV1 as Decision,
 )
-from loushang.coding.package.product_worker_native_approval import (
+from loushang.harness.package_product._coding_worker_native_approval import (
     CodingWorkerNativeApprovalError as ApprovalError,
 )
-from loushang.coding.package.product_worker_native_approval import (
+from loushang.harness.package_product._coding_worker_native_approval import (
     CodingWorkerNativeApprovalJournal as Journal,
 )
-from loushang.coding.package.product_worker_native_approval import (
+from loushang.harness.package_product._coding_worker_native_approval import (
     CodingWorkerNativeReleaseApprovalV1 as Approval,
 )
-from loushang.harness.package_product import _linux_worker_native_release as effects
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner as Product,
 )

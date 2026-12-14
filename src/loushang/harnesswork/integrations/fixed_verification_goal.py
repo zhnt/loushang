@@ -5,7 +5,6 @@ from __future__ import annotations
 import ast
 import json
 import sys
-from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,7 +22,7 @@ from loushang.harnesswork.goal import (
     Requirement,
     WorkCandidate,
 )
-from loushang.harnesswork.goal.records import document, plain
+from loushang.harnesswork.goal.records import canonical, document, plain
 from loushang.harnesswork.integrations import _calculator_verifier as driver
 from loushang.harnesswork.integrations.session import (
     PreparedSessionWorkTurn,
@@ -115,6 +114,22 @@ class FixedGoalVerificationDriver(Protocol):
     def content_entry(self, data: bytes, /) -> Mapping[str, object]: ...
 
 
+class _FixedRepairTurn(PreparedSessionWorkTurn, Protocol):
+    @property
+    def plan_mode(self) -> str | None: ...
+
+
+class _FixedRepairMethod(Protocol):
+    @property
+    def name(self) -> str: ...
+
+    @property
+    def id(self) -> str: ...
+
+    @property
+    def source_path(self) -> str | Path | None: ...
+
+
 @dataclass(frozen=True, slots=True)
 class FixedGoalVerificationProfile:
     """Inputs and existing Work bindings for one Product verifier."""
@@ -123,7 +138,10 @@ class FixedGoalVerificationProfile:
     source_name: str
     tests_name: str
     inventory: Callable[[Path], dict[str, object]]
-    select_method: Callable[[Path], tuple[str, str]]
+    method_name: str
+    discover_methods: Callable[[Path], Sequence[_FixedRepairMethod]]
+    prepare_method: Callable[[str, Path, str], Sequence[_FixedRepairTurn]]
+    repair_prompt: str
     input_budget_error: str
     driver: FixedGoalVerificationDriver
     driver_path: Callable[[], Path]
@@ -132,12 +150,7 @@ class FixedGoalVerificationProfile:
     inspect_verification: Callable[..., VerificationEvidence]
 
 
-class _FixedRepairTurn(PreparedSessionWorkTurn, Protocol):
-    @property
-    def plan_mode(self) -> str | None: ...
-
-
-class FixedVerificationGoalPolicy(ABC):
+class FixedVerificationGoalPolicy:
     """Bind fixed inputs, original verification Work and its completion evidence.
 
     Product bindings select the allowed source, the verifier and the repair
@@ -177,13 +190,20 @@ class FixedVerificationGoalPolicy(ABC):
         tests = (root / profile.tests_name).read_bytes()
         profile.driver.validate_tests(tests)
         profile.driver.validate_source((root / profile.source_name).read_bytes())
-        method_id, method_path = profile.select_method(root)
+        selected = [
+            method for method in profile.discover_methods(root)
+            if method.name == profile.method_name
+        ]
+        source_path = selected[0].source_path if len(selected) == 1 else None
+        if source_path is None:
+            raise GoalError(f"explicit {profile.method_name} Method required")
+        method_path = Path(source_path).resolve().relative_to(root).as_posix()
         return {
             "profile": cls.policy_id,
             "baseline": baseline,
             "tests_ref": profile.put_input(blobs, tests, "fixed-tests.json"),
             "driver_ref": profile.put_input(blobs, profile.driver_path().read_bytes(), "fixed-driver.py"),
-            "method_id": method_id,
+            "method_id": selected[0].id,
             "method_path": method_path,
             "method_sha256": profile.driver.digest((root / method_path).read_bytes()),
         }
@@ -276,16 +296,21 @@ class FixedVerificationGoalPolicy(ABC):
             "method_sha256": basis.goal.metadata["method_sha256"],
         }
 
-    @abstractmethod
-    def _compile_fixed_repair(
-        self, basis: GoalBasis, previous,
-    ) -> Sequence[_FixedRepairTurn]:
-        """Compile Product Method turns from the original failed verification."""
-
     def prepare_repair(self, basis: GoalBasis, snapshot, previous):
-        """Validate and bind the Product Method against current failed verification."""
+        """Compile, validate, and bind the Method against current verification."""
         op_id, common = self._operation_inputs(basis, snapshot)
-        prepared = self._compile_fixed_repair(basis, previous)
+        profile = self._fixed_verification
+        request = profile.repair_prompt + canonical(
+            {
+                "requirements": [
+                    {"id": r.id, "text": r.text} for r in basis.goal.requirements
+                ],
+                "revision": basis.goal.revision,
+                "epoch": basis.goal.epoch,
+                "evidence": previous,
+            }
+        )
+        prepared = profile.prepare_method(request, self.root, profile.method_name)
         if not prepared or any(
             t.plan_mode != "fixed" or t.method_id != basis.goal.metadata["method_id"]
             for t in prepared

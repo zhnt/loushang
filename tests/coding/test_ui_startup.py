@@ -6,7 +6,7 @@ from loushang.ai.model import ModelSelection
 
 
 def test_load_coding_tui_startup_view_resolves_model_and_session_metadata() -> None:
-    from loushang.coding.ui.startup import load_coding_tui_startup_view
+    from loushang.coding.ui.mode import load_coding_tui_startup_view
 
     class Runtime:
         def get_cwd(self) -> str:

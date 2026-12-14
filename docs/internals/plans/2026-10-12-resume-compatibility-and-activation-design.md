@@ -402,7 +402,7 @@ Embedded 在前台进程内创建 Coding continuity owner；Hosted 在 LMUX AppH
 可共享纯值定义和静态缓存，mutable runtime、Writer、审批与 Worker lease 按 Session
 隔离。既有边界见
 [AppService Boundary](../architecture/drafts/appservice-embedded-tui-hosted-boundary-plan.md)
-与 [Coding Hosted Adapter](../../../src/loushang/coding/hosted/service_adapter.py)。
+与 [Coding Hosted Adapter](../../../src/loushang/apphost/integrations/session_control.py)。
 
 ```text
 Embedded CLI/TUI ───────────────────────┐

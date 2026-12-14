@@ -255,8 +255,8 @@ def test_controller_plugin_management_follows_current_session_workspace(
     def read_client(workspace: Path):
         reads.append(Path(workspace))
         return SimpleNamespace(preview_current=lambda **_kwargs: {
-            "snapshotStatus": "complete",
-            "disposition": "admitted",
+            "snapshotStatus": "partial_evidence",
+            "disposition": "projected",
             "compiledPluginIds": ["coding.base"],
             "catalogResources": [],
             "catalogDiagnosticCodes": [],
@@ -270,9 +270,6 @@ def test_controller_plugin_management_follows_current_session_workspace(
     )
     monkeypatch.setattr(
         binding_module, "open_coding_plugin_management_read_client", read_client
-    )
-    monkeypatch.setattr(
-        binding_module, "_format_coding_plugin_preview", lambda _document: "preview"
     )
     controller = build_coding_ui_controller(
         session=first, runtime=runtime, plugin_workspace=first_root
@@ -632,16 +629,16 @@ def test_controller_prefers_session_command_display_text_for_status() -> None:
 
 
 def test_controller_dispatches_coding_lsp_session_status_without_model_prompt() -> None:
-    from loushang.coding.lsp.commands import (
-        execute_lsp_session_command,
-        lsp_session_command_descriptor,
-    )
     from loushang.coding.ui.product_binding import build_coding_ui_controller
+    from loushang.harness.session.commands.catalog import (
+        language_server_command_descriptor,
+    )
     from loushang.harnesstui.conversation.intents import PromptIntent
+    from tests.coding.lsp.test_commands import execute_lsp_session_command
 
     class LspCommandSession(_Session):
         def list_commands(self) -> list[object]:
-            return [lsp_session_command_descriptor()]
+            return [language_server_command_descriptor("lsp")]
 
         async def execute_command_async(self, invocation_name: str, args: str) -> object:
             assert invocation_name == "lsp"

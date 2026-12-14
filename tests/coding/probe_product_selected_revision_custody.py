@@ -77,7 +77,7 @@ RESOLUTION_CASES = (
 
 def load_product() -> NS:
     return NS(
-        revision=importlib.import_module('loushang.coding.package.product_revisions'),
+        revision=importlib.import_module('loushang.coding.composition.product_capability_plugins'),
         wheel=importlib.import_module('loushang.coding.package.builtin_wheel'),
     )
 
@@ -194,14 +194,18 @@ def observe_resolution(product: NS, case: str) -> dict[str, object]:
     source_root = (
         Path(importlib.import_module("loushang").__file__).resolve().parent.parent
     )
-    actual_runtime_type = module.PackageProductRuntimeBindingV1
+    from loushang.harness.package_product.product_runtime import (
+        PackageProductRuntimeBindingV1,
+    )
+
+    actual_runtime_type = PackageProductRuntimeBindingV1
     runtime = object.__new__(actual_runtime_type)
     object.__setattr__(runtime, "product_id", "coding")
     original_manifest = local.PackageProductSelectedPluginManifestV1.verified_manifest
     original_declarations = (
         local.PackageProductSelectedPluginManifestV1.verified_data_only_declarations
     )
-    handle_type = module._ProductSelectedRevisionHandle
+    handle_type = module.ProductSelectedRevisionHandle
     original_handle_init, original_close = (handle_type.__init__, handle_type.close)
     original_resolver_init = (
         evidence_module.InstalledPythonDistributionEvidenceResolver.__init__
@@ -526,45 +530,51 @@ def observe_resolution(product: NS, case: str) -> dict[str, object]:
         ):
             stack.enter_context(patch.object(owner, name, replacement))
 
+        def open_builtin(runtime, *, capability_plugin_ids=("coding.arch.default", "coding.lsp.default"),
+                         external_data_plugin_ids=()):
+            return module._SELECTED_REVISIONS.open_composition(
+                runtime, capability_plugin_ids, include_base=True, external_ids=external_data_plugin_ids,
+            )
+
         def operation():
             if case == "wrong-runtime":
-                resolution = module._open_selected_resolution(
+                resolution = module._SELECTED_REVISIONS.open_selected(
                     object(), ("coding.base",)
                 )
             elif case == "public-wrong-runtime":
-                resolution = module.open_coding_product_builtin_resolution(object())
+                resolution = open_builtin(object())
             elif case == "public-empty-capabilities":
-                resolution = module.open_coding_product_builtin_resolution(
+                resolution = open_builtin(
                     runtime, capability_plugin_ids=()
                 )
             elif case == "public-external-list":
-                resolution = module.open_coding_product_builtin_resolution(
+                resolution = open_builtin(
                     runtime, external_data_plugin_ids=[]
                 )
             elif case == "public-external-mismatch":
-                resolution = module.open_coding_product_builtin_resolution(runtime)
+                resolution = open_builtin(runtime)
             elif case == "public-external-overlap":
-                resolution = module.open_coding_product_builtin_resolution(
+                resolution = open_builtin(
                     runtime, external_data_plugin_ids=("coding.base",)
                 )
             elif case == "public-external":
-                resolution = module.open_coding_product_builtin_resolution(
+                resolution = open_builtin(
                     runtime, external_data_plugin_ids=("reviewpack",)
                 )
             elif case.startswith("external-"):
-                resolution = module._open_selected_resolution(
+                resolution = module._SELECTED_REVISIONS.open_selected(
                     runtime,
                     ("reviewpack",),
                     external_data_plugin_ids=frozenset({"reviewpack"}),
                 )
             elif case == "public-builtin":
-                resolution = module.open_coding_product_builtin_resolution(runtime)
+                resolution = open_builtin(runtime)
             elif case == "public-capability":
-                resolution = module.open_coding_product_capability_resolution(
-                    runtime, plugin_ids=("coding.arch.default", "coding.lsp.default")
+                resolution = module._SELECTED_REVISIONS.open_composition(
+                    runtime, ("coding.arch.default", "coding.lsp.default"), include_base=False
                 )
             else:
-                resolution = module._open_selected_resolution(
+                resolution = module._SELECTED_REVISIONS.open_selected(
                     runtime,
                     ("coding.base",)
                     if case == "base-only"

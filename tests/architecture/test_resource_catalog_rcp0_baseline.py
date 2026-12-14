@@ -149,6 +149,28 @@ EXPECTED_CALL_SITES = {
 }
 
 EXPECTED_SKILLS_ATTRIBUTE_LOAD_SITES = {
+    # Settings patch serialization and discovery-depth reads carry configuration only.
+    (
+        Path("src/loushang/harness/config/agent/_settings_patch.py"),
+        "build_settings_patch",
+    ),
+    (
+        Path("src/loushang/harness/config/agent/manager.py"),
+        "SettingsManager.get_skill_discovery_max_depth",
+    ),
+    # Base startup reads a boolean contribution selector, never Skill bodies.
+    (
+        Path("src/loushang/harness/session/product_composition_assembly.py"),
+        "BasePluginContributionSelection.owner_contributions",
+    ),
+    (
+        Path("src/loushang/harness/session/product_composition_assembly.py"),
+        "BasePluginContributionSelection.policy_revision",
+    ),
+    (
+        Path("src/loushang/harness/session/product_composition_assembly.py"),
+        "_PreparedBasePluginComposition.prepare_managed_base",
+    ),
     # Hashes configured enable/disable facts, without reading Skill bodies.
     (
         Path("src/loushang/harness/resources/_catalog_input_receipt.py"),
@@ -262,10 +284,6 @@ EXPECTED_SKILLS_ATTRIBUTE_LOAD_SITES = {
     (
         Path("src/loushang/harness/resources/_loader_pipeline.py"),
         "_discover_snapshot",
-    ),
-    (
-        Path("src/loushang/harness/resources/_loader_pipeline.py"),
-        "_legacy_package_resource_candidate_facts",
     ),
     (
         Path("src/loushang/harness/resources/loader.py"),

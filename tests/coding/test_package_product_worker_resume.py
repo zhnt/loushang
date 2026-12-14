@@ -4,13 +4,15 @@ from dataclasses import replace
 
 import pytest
 
-from loushang.coding.package.product_worker_resume import (
+from loushang.harness.session._worker_provider import (
     CodingWorkerResumeParentError,
     CodingWorkerResumeSettlementBinding,
     _parent_failure,
 )
-from loushang.coding.resume.activation_attempt import CodingResumeRecoveryRequired
-from loushang.coding.resume.activation_attempt_v2 import (
+from loushang.harness.transcript._coding_resume_attempt import (
+    CodingResumeRecoveryRequired,
+)
+from loushang.harness.transcript._coding_resume_attempt_v2 import (
     CodingActivationAttemptV2,
     CodingResumeEffectOwnerV1,
 )

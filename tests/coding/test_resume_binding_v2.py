@@ -5,24 +5,26 @@ from datetime import UTC, datetime
 import pytest
 
 from loushang.ai.types import TextPart, UserMessage
-from loushang.coding.resume.activation_attempt_v2 import (
-    prepare_coding_activation_attempt_v2_record,
-    validate_coding_activation_attempt_v2_record,
-)
-from loushang.coding.resume.binding import coding_user_payload_digest
-from loushang.coding.resume.binding_v2 import (
-    CODING_RUNTIME_BINDING_V2_METADATA_KEY,
-    CodingRuntimeBindingV2,
-    decode_coding_runtime_binding_v2,
-    prepare_coding_resume_v2_user_record,
-    validate_coding_resume_v2_user_record,
-)
 from loushang.harness.conversation import (
     ConversationHeader,
     StoreCommitOutcomeUnknown,
     StoreOperationConflictError,
 )
 from loushang.harness.conversation.stores import file as file_store_module
+from loushang.harness.transcript._coding_resume_attempt_v2 import (
+    prepare_coding_activation_attempt_v2_record,
+    validate_coding_activation_attempt_v2_record,
+)
+from loushang.harness.transcript._coding_resume_binding import (
+    coding_user_payload_digest,
+)
+from loushang.harness.transcript._coding_resume_binding_v2 import (
+    CODING_RUNTIME_BINDING_V2_METADATA_KEY,
+    CodingRuntimeBindingV2,
+    decode_coding_runtime_binding_v2,
+    prepare_coding_resume_v2_user_record,
+    validate_coding_resume_v2_user_record,
+)
 from loushang.harness.transcript.jsonl_file import (
     AgentTranscriptFileLayout,
     create_agent_transcript_file_store,

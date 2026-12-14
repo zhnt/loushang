@@ -6,14 +6,30 @@ import traceback
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from functools import partial
-from typing import Generic, TypeVar
+from typing import TYPE_CHECKING, Generic, TypeVar
 
 from loushang.harness.host.types import HostActionResult
 from loushang.harnesstui.conversation.intents import ConversationIntent, DebugIntent
 from loushang.harnesstui.conversation.run_context import StableEmit
 
+if TYPE_CHECKING:
+    from loushang.harnesstui.conversation.action_presentation import (
+        ConversationActionResultPort,
+    )
+
 EnableResultT = TypeVar("EnableResultT")
 DebugScopes = tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ScreenDebugActions(Generic[EnableResultT]):
+    """Effects and status presentation for a screen's debug command."""
+
+    enable: Callable[[DebugScopes], EnableResultT]
+    disable: Callable[[], None]
+    enabled_status: Callable[[EnableResultT, DebugScopes], str]
+    on_error: Callable[[Exception, str], object]
+    disabled_status: str = "Debug logging disabled."
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,32 +102,28 @@ def _apply_debug_action(
 
 
 def bind_screen_debug_action(
-    dispatch: Callable[[ConversationIntent], Awaitable[HostActionResult]],
+    dispatch: Callable[[ConversationIntent], Awaitable[ConversationActionResultPort]],
     *,
-    enable: Callable[[DebugScopes], EnableResultT],
-    disable: Callable[[], None],
-    enabled_status: Callable[[EnableResultT, DebugScopes], str],
-    disabled_status: str,
-    on_error: Callable[[Exception, str], object],
+    actions: ScreenDebugActions[EnableResultT],
     verbose: bool,
-) -> Callable[[ConversationIntent], Awaitable[HostActionResult]]:
+) -> Callable[[ConversationIntent], Awaitable[ConversationActionResultPort]]:
     """Route screen debug through the same effect as the plain terminal."""
-    async def handle(intent: ConversationIntent) -> HostActionResult:
+    async def handle(intent: ConversationIntent) -> ConversationActionResultPort:
         if not isinstance(intent, DebugIntent):
             return await dispatch(intent)
         try:
             status = _apply_debug_action(
                 enabled=intent.enabled,
                 scopes=intent.scopes,
-                enable=enable,
-                disable=disable,
-                enabled_status=enabled_status,
-                disabled_status=disabled_status,
+                enable=actions.enable,
+                disable=actions.disable,
+                enabled_status=actions.enabled_status,
+                disabled_status=actions.disabled_status,
             )
             return HostActionResult(status_message=status())
         except Exception as error:
             message = str(error) or error.__class__.__name__
-            on_error(error, message)
+            actions.on_error(error, message)
             return HostActionResult(
                 error_message=message,
                 traceback_text=traceback.format_exc() if verbose else None,
@@ -125,5 +137,6 @@ __all__ = [
     "DebugActionHandler",
     "DebugActionPorts",
     "DebugScopes",
+    "ScreenDebugActions",
     "bind_screen_debug_action",
 ]

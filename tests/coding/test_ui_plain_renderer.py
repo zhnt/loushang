@@ -597,8 +597,8 @@ def test_event_renderer_includes_failed_tool_error_summary() -> None:
 
 
 def test_plain_renderer_prints_worked_divider_to_terminal_width(monkeypatch) -> None:
-    from loushang.coding.presentation.tui import plain as renderer_module
     from loushang.coding.presentation.tui.plain import PlainCodingUiRenderer
+    from loushang.harnesstui.plain import renderer as renderer_module
 
     monkeypatch.setattr(
         renderer_module.shutil,

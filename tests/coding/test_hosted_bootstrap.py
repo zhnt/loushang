@@ -4,9 +4,9 @@ import asyncio
 
 import pytest
 
+from loushang.apphost.integrations import _continuity_preparation
 from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
 from loushang.coding.cli.hosted import CodingHostedLaunchV1 as LegacyLaunch
-from loushang.coding.hosted import bootstrap as hosted_bootstrap
 from loushang.coding.hosted.bootstrap import (
     CodingHostedLaunchV1,
     create_coding_hosted_attempt,
@@ -58,7 +58,7 @@ def test_hosted_owned_writer_keeps_the_embedded_platform_boundary(
     tmp_path, monkeypatch, platform, owned
 ):
     async def scenario():
-        monkeypatch.setattr(hosted_bootstrap.sys, "platform", platform)
+        monkeypatch.setattr(_continuity_preparation.sys, "platform", platform)
         attempt = create_coding_hosted_attempt(
             _launch(tmp_path), owned_transcripts=True
         )

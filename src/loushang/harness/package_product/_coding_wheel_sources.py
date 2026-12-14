@@ -8,6 +8,7 @@ enter through their existing bindings.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, ClassVar, Literal
 
 from loushang.foundation.dataclass_records import compatibility_record
@@ -20,6 +21,9 @@ from loushang.harness.resources.packages._wheel_archive import (
 from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
     ExactProductSourceFiles,
     InstalledProductWheelInventory,
+    InstalledProductWheelRecipe,
+    InstalledProductWheelSpec,
+    product_wheel_metadata,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
     _receipt_io as _worker_receipt_io,
@@ -44,7 +48,6 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWorkerAdmissionV1 as PackageProductLocalWorkerAdmissionV1,
 )
-from loushang.harness.sdk_surface import _restore_identity
 
 from ._coding_legacy_installation_inventory import _BUILTINS as _BUILTIN_PLUGIN_IDS
 from ._coding_legacy_records import (
@@ -285,7 +288,33 @@ class CodingWindowsExternalWorkerWheelCatalog(_CodingWindowsWorkerWheelSource):
     _source_files = _worker_source_files
 
 
+_PRODUCT_SOURCE_IDENTITY = "coding-product"
+
 CODING_PACKAGE_PRODUCT_POLICY_REVISION = "coding-product-package-policy:1"
+
+
+def bind_coding_installed_wheels(
+    *,
+    module_file: Callable[[], str],
+    base: InstalledProductWheelSpec,
+    capabilities: Mapping[str, InstalledProductWheelSpec],
+    maximum_member_bytes: Callable[[], int],
+) -> InstalledProductWheelInventory:
+    """Use the original Package Source owner and format for installed Wheels."""
+    return InstalledProductWheelInventory(
+        files=_worker_source_files,
+        recipe=InstalledProductWheelRecipe(
+            module_file=module_file,
+            package_directory="",
+            metadata_version="2.1",
+            wheel_metadata=product_wheel_metadata("loushang-coding-product"),
+            maximum_member_bytes=maximum_member_bytes,
+        ),
+        base=base,
+        capabilities=capabilities,
+        product_id="coding",
+        trust_class="host-equivalent-local",
+    )
 
 
 def bind_coding_fenced_source_catalogs(
@@ -319,40 +348,8 @@ def bind_coding_fenced_source_catalogs(
         authority_id="coding-product-local-source",
         max_transport_bytes=2 * 1024 * 1024,
         product_label="Coding",
-        identity_prefix="coding-product",
+        identity_prefix=_PRODUCT_SOURCE_IDENTITY,
         layout_type=CodingPluginLifecycleStateLayout,
         resolve_epoch=resolve_coding_package_epoch_layout,
         read_legacy_acceptance=reopen_coding_legacy_installed_local_acceptance,
     )
-
-
-for _legacy_name, _values in {
-    "external_data_wheel": (
-        CodingExternalDataWheelError,
-        CodingExternalDataWheelBindingV1,
-        CodingExternalDataWheelCatalog,
-    ),
-    "external_dependency_wheel": (
-        CodingExternalDependencyWheelError,
-        CodingExternalDependencyWheelBindingV1,
-        CodingExternalDependencyWheelCatalog,
-    ),
-    "external_worker_wheel": (
-        CodingExternalWorkerWheelError,
-        CodingExternalWorkerWheelBindingV1,
-        _CodingWorkerWheelSource,
-        CodingExternalWorkerWheelCatalog,
-        CodingWindowsExternalWorkerWheelCatalog,
-    ),
-    "legacy_data_trust": (trust_class_for_legacy_data_resource,),
-    "legacy_local_wheel": (CodingLegacyLocalWheelCandidateV1,),
-    "legacy_binding_catalog": (
-        CodingLegacyBindingError,
-        CodingLegacyLocalBindingV1,
-        CodingLegacyLocalBindingCatalog,
-    ),
-}.items():
-    _legacy_module = f"loushang.coding.package_{_legacy_name}"
-    _seen: set[int] = set()
-    for _value in _values:
-        _restore_identity(_value, __name__, _legacy_module, _seen)

@@ -11,11 +11,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.package import (
-    product_worker_windows_recovery_inventory as recovery,
-)
-from loushang.coding.package import (
-    product_worker_windows_stage_retirement as retirement,
+import loushang.harness.package_product._coding_windows_worker_recovery_inventory as recovery
+from loushang.harness.package_product import (
+    _coding_windows_worker_retirement as retirement,
 )
 from loushang.harness.package_product import _windows_worker_recovery as recovery_owner
 
@@ -232,7 +230,7 @@ def observe_join(case, patch):
         bound.setattr(recovery_owner, "os", SimpleNamespace(name="nt"))
         bound.setattr(recovery_owner, "WindowsLocalWheelProductSessionOwner", Product)
         bound.setattr(
-            type(retirement._operations),
+            type(retirement._NORMAL_STAGE_RETIREMENT),
             "inspect_attempt_ids",
             supplied(
                 "retirement",
@@ -240,23 +238,23 @@ def observe_join(case, patch):
             ),
         )
         bound.setattr(
-            type(recovery._HISTORY_INVENTORY),
+            type(retirement._HISTORY_INVENTORY),
             "inspect_payloads",
             staticmethod(supplied("payloads", payloads)),
         )
-        histories = recovery._HISTORY_INVENTORY
+        histories = retirement._HISTORY_INVENTORY
         inspect_intents = staticmethod(supplied("intents", (intent,) if populated else ()))
         if hasattr(histories, "intent_records"):
             bound.setattr(type(histories.intent_records), "inspect_under_guard", inspect_intents)
         else:
             bound.setattr(type(histories), "inspect_intents", inspect_intents)
         bound.setattr(
-            type(recovery._HISTORY_INVENTORY),
+            type(retirement._HISTORY_INVENTORY),
             "inspect_native",
             staticmethod(supplied("native", (native,) if populated else ())),
         )
         bound.setattr(
-            type(recovery._HISTORY_INVENTORY),
+            type(retirement._HISTORY_INVENTORY),
             "supervisor",
             staticmethod(
                 lambda _: SimpleNamespace(

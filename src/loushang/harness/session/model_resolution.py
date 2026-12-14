@@ -16,11 +16,10 @@ from loushang.ai.model import (
 from loushang.ai.model.selection import is_usable_model_selection
 from loushang.foundation.reasoning import THINKING_LEVELS, ThinkingLevel
 from loushang.harness.diagnostics.service import DiagnosticsService
-from loushang.harness.model_catalog import reload_workspace_model_layer
+from loushang.harness.model_catalog import ModelCatalog, reload_workspace_model_layer
 
 if TYPE_CHECKING:
     from loushang.harness.config.agent import SettingsManager
-    from loushang.harness.model_catalog import ModelCatalog
     from loushang.harness.resources.loader import ResourceLoader
 
 ModelBuilder = Callable[[ModelSelection], Model]
@@ -36,6 +35,34 @@ class DefaultModelResolution:
     model: Model | None
     reason: str | None = None
     error: Exception | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ResumeModelRecovery:
+    """The model decision for the installed historical branch."""
+
+    recorded: ModelSelection | None
+    replacement: ModelSelection | None = None
+    blocked_reason: str | None = None
+    reasoning_reset: bool = False
+
+    @property
+    def message(self) -> str:
+        if self.blocked_reason is not None:
+            return self.blocked_reason
+        assert self.recorded is not None and self.replacement is not None
+        message = (
+            f"Saved model {model_selection_ref(self.recorded)} is unavailable. "
+            f"Using default model {model_selection_ref(self.replacement)}."
+        )
+        if self.reasoning_reset:
+            message += " Reasoning uses the replacement model's default."
+        return message
+
+
+def get_resume_model_recovery(session: object) -> ResumeModelRecovery | None:
+    recovery = getattr(session, "resume_model_recovery", None)
+    return recovery if isinstance(recovery, ResumeModelRecovery) else None
 
 
 def resolve_default_model(
@@ -123,6 +150,21 @@ def preview_workspace_model_catalog(
     if active is not None:
         choices.append(active)
     return active, choices, settings.thinking_level
+
+
+def preview_workspace_models(
+    workspace: Path | None,
+    explicit: Model | ModelSelection | None,
+    *,
+    open_settings: Callable[[Path | None], SettingsManager],
+    open_resource_loader: Callable[[], ResourceLoader],
+) -> tuple[Model | None, list[Model], ThinkingLevel | None]:
+    """Resolve a workspace preview using the Product's settings and resource layout."""
+    settings_manager = open_settings(workspace)
+    return preview_workspace_model_catalog(
+        catalog=ModelCatalog(), loader=open_resource_loader(),
+        settings_manager=settings_manager, workspace=workspace, explicit=explicit,
+    )
 
 
 def resolve_recorded_session_model(

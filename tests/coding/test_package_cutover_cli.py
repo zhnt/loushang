@@ -15,36 +15,16 @@ from unittest.mock import patch
 import pytest
 
 from loushang.ai.model import Capabilities, Model
-from loushang.coding.cli.package_cutover import _load_cutover_operations
 from loushang.coding.cli.package_cutover import main as cutover_main
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
 from loushang.coding.control.settings_store import (
     default_global_settings_path,
     default_project_settings_path,
 )
-from loushang.coding.package.epoch_layout import (
-    resolve_coding_lifecycle_pre_b_members,
-    resolve_coding_package_epoch_layout,
-)
-from loushang.coding.package.legacy_binding_catalog import CodingLegacyBindingError
-from loushang.coding.package.legacy_builtin_review import (
-    CodingLegacyBuiltinOnlyReviewV1,
-)
-from loushang.coding.package.legacy_removed_review import (
-    CodingLegacyRemovedReviewV1,
-    admit_coding_removed_local_snapshot,
-    review_coding_first_b_removed_local,
-)
-from loushang.coding.package.legacy_review import CodingLegacyLocalAdoptionReviewV1
-from loushang.coding.package.pre_b_snapshot import (
-    _SNAPSHOT_CUTOVER,
-)
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     open_coding_fenced_product_application_owner,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.coding.resources.catalog import (
     CodingResourceCatalogAdmissionError,
@@ -52,11 +32,33 @@ from loushang.coding.resources.catalog import (
 from loushang.coding.session.manager import SessionManager
 from loushang.coding.ui.plugin_theme import select_coding_plugin_theme
 from loushang.foundation.platform_paths import resolve_platform_paths
+from loushang.harness.cli.package_lifecycle import (
+    bind_coding_package_cutover_operations,
+)
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product import (
     _legacy_local_migration as source_consumption_owner,
 )
 from loushang.harness.package_product import _plugin_bootstrap
+from loushang.harness.package_product._coding_legacy_builtin_review import (
+    CodingLegacyBuiltinOnlyReviewV1,
+)
+from loushang.harness.package_product._coding_legacy_removed_review import (
+    CodingLegacyRemovedReviewV1,
+    admit_coding_removed_local_snapshot,
+    review_coding_first_b_removed_local,
+)
+from loushang.harness.package_product._coding_legacy_review import (
+    CodingLegacyLocalAdoptionReviewV1,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_lifecycle_pre_b_members,
+    resolve_coding_package_epoch_layout,
+    resolve_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingLegacyBindingError,
+)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,
 )
@@ -116,7 +118,7 @@ def _old_installed_local_source(
     legacy_manifest_disabled: bool = False,
     theme_document: str | None = None,
 ) -> tuple[Path, str]:
-    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     source = tmp_path / "old-source"
     source.mkdir()
     locator = (
@@ -380,7 +382,7 @@ def test_removed_old_local_review_binds_install_and_remove_history(
     namespace_id = sha256(
         b"loushang.coding-fresh-product-epoch/v1\0" + epoch.store_id.encode()
     ).hexdigest()
-    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
+    cutover = _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id=namespace_id,
@@ -417,7 +419,7 @@ def test_removed_old_local_review_binds_install_and_remove_history(
     with pytest.raises(ValueError, match="ID changed"):
         CodingLegacyRemovedReviewV1.from_dict(changed)
 
-    adopt = _load_cutover_operations().review_routes["removed"].adopt
+    adopt = bind_coding_package_cutover_operations(bootstrap=_FRESH_BOOTSTRAP).review_routes["removed"].adopt
     receipt = adopt(
         lifecycle,
         settings,
@@ -2146,7 +2148,7 @@ def test_builtin_only_accepts_real_old_management_journal_shape(
     workspace.mkdir(mode=0o700)
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "private-home"))
     lifecycle = resolve_coding_plugin_lifecycle_state_layout(workspace)
-    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     intents = PluginRetirementIntentLedger(lifecycle.retirement_intents)
     desired_ledger = PluginDesiredStateLedger(lifecycle.desired_state)
     service = PluginManagementService(
@@ -3010,7 +3012,7 @@ def _old_installed_local_skills(
     count: int = 2,
     resource_kinds: tuple[str, ...] | None = None,
 ) -> tuple[tuple[Path, str], ...]:
-    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     if resource_kinds is not None and (
         len(resource_kinds) != count
         or any(kind not in {"skill", "prompt", "theme"} for kind in resource_kinds)
@@ -3134,7 +3136,7 @@ def test_offline_local_disabled_skill_keeps_old_selection(
         tmp_path, lifecycle, old_enabled=False
     )
     epoch = resolve_coding_package_epoch_layout(lifecycle)
-    _SNAPSHOT_CUTOVER.prepare_and_commit(
+    _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         SettingsManager(
             global_settings_path=default_global_settings_path(),
@@ -3344,7 +3346,7 @@ def test_offline_local_skill_review_adoption_and_replay(
     assert capsys.readouterr().out == ""
     adoption = (*bad_adoption[:-1], review["reviewId"])
     with patch(
-        "loushang.coding.package.legacy_binding_catalog.CodingLegacyLocalBindingCatalog.publish_reviewed_source",
+        "loushang.harness.package_product._coding_wheel_sources.CodingLegacyLocalBindingCatalog.publish_reviewed_source",
         side_effect=RuntimeError("interrupted after acceptance"),
     ):
         assert cutover_main(adoption) == 1
@@ -3675,7 +3677,7 @@ def test_builtin_only_cli_review_is_frozen_and_does_not_claim_adoption(
     workspace.mkdir(mode=0o700)
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "private-home"))
     lifecycle = resolve_coding_plugin_lifecycle_state_layout(workspace)
-    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     project_settings = default_project_settings_path(workspace)
     if scoped_disable:
         project_settings.parent.mkdir(mode=0o700, exist_ok=True)
@@ -3778,7 +3780,7 @@ def test_builtin_only_cli_review_is_frozen_and_does_not_claim_adoption(
         review["reviewId"],
     )
     with patch(
-        "loushang.coding.package.product_runtime.open_coding_fenced_product_application_owner",
+        "loushang.harness.package_product._application_runtime.open_native_fenced_product_epoch",
         side_effect=RuntimeError("interrupted after acceptance"),
     ):
         assert cutover_main(adoption) == 1
@@ -3989,7 +3991,7 @@ def test_builtin_only_cli_refuses_unsupported_old_removal_before_first_fence(
     workspace.mkdir(mode=0o700)
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "private-home"))
     lifecycle = resolve_coding_plugin_lifecycle_state_layout(workspace)
-    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     old_path = tmp_path / "old-foreign.jsonl"
     old_desired = PluginDesiredStateLedger(old_path)
     old_desired.commit(
@@ -4030,7 +4032,7 @@ def test_builtin_only_cli_preserves_removed_base_as_product_tombstone(
     workspace.mkdir(mode=0o700)
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "private-home"))
     lifecycle = resolve_coding_plugin_lifecycle_state_layout(workspace)
-    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
+    _FRESH_BOOTSTRAP.cutover.prepare_roots(lifecycle)
     old_path = tmp_path / "old-base-removed.jsonl"
     old_desired = PluginDesiredStateLedger(old_path)
     key = PluginInstallationKeyV1(
@@ -4327,7 +4329,7 @@ def test_product_session_distinguishes_unseen_and_removed_capability(
         global_settings_path=default_global_settings_path(),
         project_settings_path=default_project_settings_path(workspace),
     )
-    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
+    cutover = _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="c" * 64,
@@ -6068,7 +6070,7 @@ def test_local_skill_adoption_refuses_prompt_on_preexisting_fence(
     namespace_id = sha256(
         b"loushang.coding-fresh-product-epoch/v1\0" + epoch.store_id.encode()
     ).hexdigest()
-    _SNAPSHOT_CUTOVER.prepare_and_commit(
+    _FRESH_BOOTSTRAP.cutover.prepare_and_commit(
         lifecycle,
         SettingsManager(
             global_settings_path=default_global_settings_path(),
@@ -6190,7 +6192,7 @@ def test_offline_command_fences_persistent_workspace_and_replays(
     assert (epoch.control_root / "epoch.jsonl").read_bytes() == fence_bytes
 
     monkeypatch.setenv("LOUSHANG_HOME", environ["LOUSHANG_HOME"])
-    with patch("loushang.coding.cli.package_cutover.version", return_value="9.0.0"):
+    with patch("loushang.coding.package.product_runtime.version", return_value="9.0.0"):
         assert cutover_main(("--workspace", str(workspace))) == 0
     assert json.loads(capsys.readouterr().out) == result
     assert (epoch.control_root / "epoch.jsonl").read_bytes() == fence_bytes
@@ -6383,7 +6385,7 @@ def test_disabled_only_review_command_reads_frozen_first_b_without_writes(
         first["reviewId"],
     )
     with patch(
-        "loushang.coding.package_product_runtime.open_coding_fenced_product_application_owner",
+        "loushang.harness.package_product._application_runtime.open_native_fenced_product_epoch",
         side_effect=RuntimeError("interrupted after acceptance"),
     ):
         assert cutover_main(adoption) == 1

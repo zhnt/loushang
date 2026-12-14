@@ -24,7 +24,6 @@ from loushang.harness.package_product._windows_worker_history import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._windows_sources import (
     WINDOWS_WORKER_BASE_STAGE_NAMES as WINDOWS_WORKER_BASE_STAGE_NAMES,
@@ -71,9 +70,6 @@ def bind_windows_worker_history_sources(
     )
 
 
-_restore_identity(
-    CodingWindowsWorkerHistorySemanticReadV1, __name__, "loushang.coding.package_product_worker_windows_history_sources", set()
-)
 
 
 _HISTORY_SOURCES = bind_windows_worker_history_sources(

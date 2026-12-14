@@ -17,9 +17,9 @@ from types import SimpleNamespace
 
 import pytest
 
-import loushang.coding.lsp.supervisor as code
-from loushang.coding.lsp.catalog import LspCatalog
-from loushang.coding.lsp.model import (
+import loushang.harness.workspace.process._lsp_supervisor as code
+from loushang.harness.workspace.process._lsp_catalog import LspCatalog
+from loushang.harness.workspace.process._lsp_model import (
     LspServerDefinition,
     LspServerKey,
     LspServerSelection,
@@ -377,4 +377,10 @@ async def observe(case, monkeypatch):
 @pytest.mark.parametrize("case", CASES)
 def test_original_supervisor(case, monkeypatch):
     observed = asyncio.run(observe(case, monkeypatch))
-    assert observed == json.loads(gzip.decompress(EXPECTED.read_bytes()))[case]
+    expected = json.loads(
+        gzip.decompress(EXPECTED.read_bytes()).decode().replace(
+            "loushang.coding.lsp.supervisor.LspRuntimeHandle",
+            "loushang.harness.workspace.process._lsp_supervisor.LspRuntimeHandle",
+        )
+    )
+    assert observed == expected[case]

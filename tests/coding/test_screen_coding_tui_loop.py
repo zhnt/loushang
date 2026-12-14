@@ -1185,14 +1185,16 @@ def test_screen_loop_waits_for_abort_settle_before_running_popped_pending_steer(
 ):
     from loushang.coding.ui.product_binding import (
         build_coding_ui_controller,
-        build_screen_coding_action_host,
+    )
+    from loushang.harnesstui.conversation.agent_binding import (
+        build_agent_screen_action_host,
     )
     from tests.coding.tui_support.playback import ScreenTuiLoopPlayback
 
     playback = ScreenTuiLoopPlayback()
     session = _AbortSettlingSession()
     controller = build_coding_ui_controller(session=session)
-    host = build_screen_coding_action_host(
+    host = build_agent_screen_action_host(
         presenter=playback.app,
         controller=controller,
         stderr=StringIO(),
@@ -1222,14 +1224,16 @@ def test_screen_loop_waits_for_abort_settle_before_running_popped_pending_steer(
 def test_screen_loop_dispatches_session_command_without_prompting_agent() -> None:
     from loushang.coding.ui.product_binding import (
         build_coding_ui_controller,
-        build_screen_coding_action_host,
+    )
+    from loushang.harnesstui.conversation.agent_binding import (
+        build_agent_screen_action_host,
     )
     from tests.coding.tui_support.playback import ScreenTuiLoopPlayback
 
     playback = ScreenTuiLoopPlayback()
     session = _NameCommandSession()
     controller = build_coding_ui_controller(session=session)
-    host = build_screen_coding_action_host(
+    host = build_agent_screen_action_host(
         presenter=playback.app,
         controller=controller,
         stderr=StringIO(),
@@ -1250,21 +1254,23 @@ def test_screen_loop_dispatches_session_command_without_prompting_agent() -> Non
 
 def test_screen_loop_renders_debug_provenance_as_a_status_record() -> None:
     from loushang.coding.ui.product_binding import (
-        ScreenCodingDebugBinding,
+        bind_coding_screen_debug,
         build_coding_ui_controller,
-        build_screen_coding_action_host,
+    )
+    from loushang.harnesstui.conversation.agent_binding import (
+        build_agent_screen_action_host,
     )
     from tests.coding.tui_support.playback import ScreenTuiLoopPlayback
 
     playback = ScreenTuiLoopPlayback()
     session = object()
     controller = build_coding_ui_controller(session=session)
-    host = build_screen_coding_action_host(
+    host = build_agent_screen_action_host(
         presenter=playback.app,
         controller=controller,
         stderr=StringIO(),
         verbose=False,
-        debug=ScreenCodingDebugBinding(
+        debug=bind_coding_screen_debug(
             current_session=lambda: session,
             current_cwd=lambda: "/repo",
             enable=lambda **_kwargs: Path("/repo/.loushang/debug/session.log"),

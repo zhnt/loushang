@@ -5,21 +5,19 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from functools import partial
-from pathlib import Path
 from typing import Protocol
 
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.composition.base_plugin import CodingBasePluginAssembly
 from loushang.coding.composition.capability_specs import (
     CODING_CAPABILITY_PLUGIN_IDS,
     CODING_CAPABILITY_PLUGIN_SPEC_BY_ID,
     CODING_CAPABILITY_PLUGIN_SPECS,
     CodingCapabilityToolOwner,
-    ordered_coding_capability_plugin_specs,
 )
 from loushang.coding.composition.dependency_grants import (
     coding_plugin_distribution_evidence_resolver,
 )
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.resources.catalog import (
     _CATALOG_OWNER_POLICY,
     CodingResourceCatalogAdmissionError,
@@ -37,13 +35,9 @@ from loushang.harness.approval._plugin_resume_parents import (
 )
 from loushang.harness.approval._plugin_resume_parents import (
     _PluginResumeParentMethods,
-    plugin_resume_effect_owners,
 )
 from loushang.harness.approval.plugin_activation import (
     PluginActivationJournalError as PluginActivationJournalError,
-)
-from loushang.harness.approval.plugin_execution import (
-    PluginApprovalAuthorizationV1,
 )
 from loushang.harness.approval.plugin_execution import (
     PluginExecutionJournalError as PluginExecutionJournalError,
@@ -68,7 +62,6 @@ from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
 )
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     CodingPluginLifecycle,
-    CodingPluginManagementChange,
     CodingPluginSessionLease,
 )
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
@@ -76,9 +69,6 @@ from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
 )
 from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
     _PublishedCapabilityComposition,
-)
-from loushang.harness.session.plugin_lifecycle._session_lease import (
-    read_plugin_management_changes,
 )
 from loushang.harness.session.product_composition_assembly import (
     CapabilityWorkspacePlanPolicy,
@@ -149,44 +139,16 @@ class CodingResumePluginParents(_PluginResumeParentMethods):
         )
 
 
-def prepare_coding_resume_plugin_effect_owners(
-    *, session_id: str, state_root: Path
-) -> tuple[CodingResumeEffectOwnerV1, ...]:
-    """Freeze the two original Plugin journal lookup obligations without I/O."""
-
-    return plugin_resume_effect_owners(
-        session_id=session_id,
-        state_root=state_root,
-        product_id=CODING_PRODUCT_ID,
-        label=_RESUME_PLUGIN_LABEL,
-        owner_type=CodingResumeEffectOwnerV1,
-    )
-
-
-def require_coding_resume_plugin_effect_settlement(
-    attempt: CodingActivationAttemptV2,
-    receipt: Mapping[str, object],
-    *,
-    state_root: Path,
-    clock: Callable[[], int],
-    allowed_external_owner_ids: frozenset[str] = frozenset(),
-) -> None:
-    """Reconcile the audited first-party startup closure in original journals.
-
-    This adapter covers only the checked-in LSP and Architecture declaration and
-    factory closures. Their factories construct lazy in-memory owners: process
-    launch, workspace scans and private-cache I/O begin only on later Tool use.
-    The surrounding candidate gate must separately prove that the receipt still
-    names the current Product-selected first-party package revisions.
-    """
-
-    CodingResumePluginParents.require_settled_intent(
-        attempt, receipt, intent_type=CodingActivationAttemptV2, label=_RESUME_PLUGIN_LABEL,
-        state_root=state_root, clock=clock, allowed_external_owner_ids=allowed_external_owner_ids,
-        capability_plugin_ids=CODING_CAPABILITY_PLUGIN_IDS,
-        unsupported=lambda: CodingResumeRecoveryRequired("input.effect_owner_set_unsupported"),
-        unsettled=lambda: CodingResumeRecoveryRequired("input.effect_settlement_unknown"),
-    )
+(
+    prepare_coding_resume_plugin_effect_owners,
+    require_coding_resume_plugin_effect_settlement,
+) = CodingResumePluginParents.bind_resume_effects(
+    label=_RESUME_PLUGIN_LABEL,
+    owner_type=CodingResumeEffectOwnerV1,
+    intent_type=CodingActivationAttemptV2,
+    capability_plugin_ids=CODING_CAPABILITY_PLUGIN_IDS,
+    recovery_error=CodingResumeRecoveryRequired,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -199,11 +161,9 @@ class CodingCapabilityPluginCompositionRequest:
     )
 
     def __post_init__(self) -> None:
-        if not all(
-            callable(getattr(self.approval_owner, member, None))
-            for member in ("approve_definition", "approve_activation")
-        ):
-            raise TypeError("Coding Capability composition requires an Approval owner")
+        SessionCapabilityApprovalIssuer.require_issuer_ports(
+            self.approval_owner, label="Coding Capability composition",
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -222,9 +182,7 @@ class _CodingDefaultCapabilityPluginApprovalOwner(SessionCapabilityApprovalIssue
     _label = "Coding Capability"
     _error_prefix = "coding_capability"
     _ttl_ms = _DEFAULT_APPROVAL_TTL_MS
-
-    def _authorization(self) -> PluginApprovalAuthorizationV1:
-        return _default_approval_authorization(self.approval_source)
+    _actor_id = _DEFAULT_APPROVAL_ACTOR_ID
 
     def _reject(self, message: str, code: str) -> RuntimeError:
         return CodingCapabilityPluginCompositionError(message, code=code)
@@ -252,26 +210,12 @@ def create_coding_capability_plugin_composition_request(
 
 
 @dataclass(slots=True)
-class CodingCapabilityPluginCompositionAssembly(_PublishedCapabilityComposition):
+class CodingCapabilityPluginCompositionAssembly(
+    _PublishedCapabilityComposition[CodingCapabilityToolOwner, CodingPluginSessionLease],
+):
     """Approved Product closure awaiting bootstrap and Graph ownership transfer."""
 
     _cleanup_label = "Coding Capability"
-
-    tool_owners: Mapping[str, CodingCapabilityToolOwner] = field(repr=False)
-    management_leases: Mapping[str, CodingPluginSessionLease] = field(
-        default_factory=dict, repr=False
-    )
-
-    def tool_owner_for(self, plugin_id: str) -> CodingCapabilityToolOwner | None:
-        """Return a selected Tool owner without encoding Provider identities."""
-
-        return self.tool_owners.get(plugin_id)
-
-    def evaluate_management_changes(
-        self,
-    ) -> Mapping[str, CodingPluginManagementChange]:
-        return read_plugin_management_changes(self.management_leases)
-
 
 @dataclass(slots=True)
 class CodingCapabilityPluginCompositionPreparation(
@@ -286,10 +230,6 @@ class CodingCapabilityPluginCompositionPreparation(
         default_factory=dict, repr=False
     )
     resume_parents: CodingResumePluginParents | None = field(default=None, repr=False)
-
-    @property
-    def product_composition(self):
-        return super(CodingCapabilityPluginCompositionPreparation, self).product_composition
 
     @property
     def _workspace_policy(self) -> CapabilityWorkspacePolicy[CodingCapabilityPluginCompositionAssembly]:
@@ -330,27 +270,6 @@ _MANAGED_ASSEMBLY_ERRORS = _ManagedPluginErrors(
 )
 
 
-def _initial_approval_recovery(
-    approval_owner: object,
-) -> tuple[PluginApprovalAuthorizationV1, frozenset[str]] | None:
-    if (
-        isinstance(approval_owner, _CodingDefaultCapabilityPluginApprovalOwner)
-        and approval_owner.approval_source == _DEFAULT_APPROVAL_SOURCE
-    ):
-        return (
-            _default_approval_authorization(_DEFAULT_APPROVAL_SOURCE),
-            approval_owner.plugin_ids,
-        )
-    return None
-
-
-def _default_approval_authorization(source: str) -> PluginApprovalAuthorizationV1:
-    return PluginApprovalAuthorizationV1.direct(
-        actor_id=_DEFAULT_APPROVAL_ACTOR_ID,
-        source=source,
-    )
-
-
 _CAPABILITY_WORKSPACE: CapabilityWorkspacePlanPolicy[
     CodingCapabilityPluginCompositionAssembly, CodingCapabilityPluginCompositionRequest,
     CodingResumePluginParents, CodingCapabilityPluginCompositionPreparation,
@@ -361,21 +280,19 @@ _CAPABILITY_WORKSPACE: CapabilityWorkspacePlanPolicy[
     error_factory=lambda message, code: CodingCapabilityPluginCompositionError(message, code=code),
     distribution_evidence=lambda: coding_plugin_distribution_evidence_resolver(),
     tool_owner_id=_TOOL_OWNER_ID, tool_label="Coding Tool owner",
-    tool_specs=lambda: (
-        (spec.plugin_id, spec.tool_contribution_id, spec.capability.capability_id, spec.tool_owner_factory)
-        for spec in CODING_CAPABILITY_PLUGIN_SPECS
-    ),
     assembly_type=CodingCapabilityPluginCompositionAssembly,
-    configuration_types={
-        spec.plugin_id: spec.configuration_type for spec in CODING_CAPABILITY_PLUGIN_SPECS
-    },
-    managed_specs=ordered_coding_capability_plugin_specs,
+    specs=CODING_CAPABILITY_PLUGIN_SPECS,
     managed_errors=_MANAGED_ASSEMBLY_ERRORS,
     make_request=CodingCapabilityPluginCompositionRequest,
+    base_plugin_id=_BASE_PLUGIN_ID,
+    default_policy_revision=_PRODUCT_POLICY_REVISION,
     declaration_host=lambda: PluginDeclarationHost,
     resume_parent_type=CodingResumePluginParents,
     invalid_resume_parents="Coding Resume requires original Plugin parent lookups",
-    initial_approval_recovery=_initial_approval_recovery,
+    initial_approval_recovery=partial(
+        _CodingDefaultCapabilityPluginApprovalOwner.initial_recovery,
+        default_source=_DEFAULT_APPROVAL_SOURCE,
+    ),
     catalog_policy=_CATALOG_OWNER_POLICY,
     reject_catalog=CodingResourceCatalogAdmissionError,
     authority_source_trust_class=_SOURCE_TRUST_CLASS,
@@ -387,13 +304,9 @@ _CAPABILITY_WORKSPACE: CapabilityWorkspacePlanPolicy[
 
 _MANAGED_CAPABILITY_COMPILER: Callable[..., CodingCapabilityPluginCompositionPreparation] = partial(
     _CAPABILITY_WORKSPACE.prepare_managed,
-    request_type=CodingCapabilityPluginCompositionRequest,
     materializer_type=CodingPackageMaterializer,
     lifecycle_type=CodingPluginLifecycle,
     base_type=CodingBasePluginAssembly,
-    base_plugin_id=_BASE_PLUGIN_ID,
-    policy_revision=_PRODUCT_POLICY_REVISION,
-    source_trust_class=_SOURCE_TRUST_CLASS,
     source_trust_policy_revision=_SOURCE_TRUST_POLICY_REVISION,
     cleanup_custodian=CodingCapabilityPluginCleanupCustodian,
 )

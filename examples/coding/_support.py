@@ -29,8 +29,8 @@ from loushang.coding import (
     create_agent_session_runtime,
     create_services,
 )
-from loushang.coding.resources.tool_pack import coding_platform_tool_names
 from loushang.harness.environment import LocalHostEnvironmentProbe
+from loushang.harness.tools.workspace.selection import platform_tool_names
 
 
 class CodingSession(Protocol):
@@ -54,7 +54,7 @@ def _resolve_active_tool_names(
     if tool_names is None:
         return None
     return list(
-        coding_platform_tool_names(
+        platform_tool_names(
             tool_names,
             LocalHostEnvironmentProbe().detect(),
         )

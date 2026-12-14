@@ -36,7 +36,6 @@ from loushang.harness.resources.packages.plugin_lifecycle.posix_epoch_cutover im
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
-from loushang.harness.sdk_surface import _restore_identity
 
 from ._coding_legacy_snapshot_member import CodingPreBSnapshotPreparation
 
@@ -76,11 +75,3 @@ __all__ = [
     "admit_coding_removed_local_snapshot",
     "review_coding_first_b_removed_local",
 ]
-
-
-_seen_exports: set[int] = set()
-for _export in (
-    admit_coding_removed_local_snapshot,
-    review_coding_first_b_removed_local,
-):
-    _restore_identity(_export, __name__, "loushang.coding.package_legacy_removed_review", _seen_exports)

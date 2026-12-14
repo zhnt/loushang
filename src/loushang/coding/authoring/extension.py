@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from functools import partial
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
 from loushang.coding.package.product_runtime import (
@@ -20,9 +20,12 @@ from loushang.harness.cli.application import (
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.plugin_authoring._offline_smoke import (
     OfflineAuthoringModel,
-    prove_offline_authoring_extension,
     smoke_authoring_extension,
 )
+
+if TYPE_CHECKING:
+    from loushang.ai.model import Model
+    from loushang.coding.session.agent_session import AgentSession
 
 _PROGRAM = "loushang-coding-extension"
 _NAME = re.compile(r"[a-z][a-z0-9_]*\Z")
@@ -77,45 +80,29 @@ def smoke_extension_source(
         bind_product=lambda root, workspace, digest: bind_disposable_coding_product_bootstrap(
             root, workspace, namespace_id=digest, runtime_version="0.1.0",
         ),
-        prove_tool=partial(
-            _prove_tool_use, tool_name=tool_name, arguments=arguments,
-            expected_text=expected_text,
-        ),
-    )
-
-
-async def _prove_tool_use(
-    workspace: Path,
-    extension_name: str,
-    report: dict[str, object],
-    settings: SettingsManager,
-    *,
-    tool_name: str,
-    arguments: dict[str, object],
-    expected_text: str | None,
-) -> None:
-    await prove_offline_authoring_extension(
-        _OFFLINE_MODEL,
-        SessionManager,
-        lambda manager, model: create_agent_session(
-            session_manager=manager,
-            model=model,
-            system_prompt="Run the author Extension tool.",
-            tools=[],
-            services=create_services(
-                settings_manager=settings,
-                resource_loader=CodingResourceLoader(
-                    workspace_root=workspace, project_resource_mode="standard"
-                ),
-            ),
-        ),
-        workspace=workspace,
-        extension_name=extension_name,
-        tool_name=tool_name,
+        offline_model=_OFFLINE_MODEL,
+        transcript_type=SessionManager,
+        build_session=_build_extension_session,
         arguments=arguments,
         expected_text=expected_text,
         session_label="Coding Session",
-        report=report,
+    )
+
+
+def _build_extension_session(
+    workspace: Path, manager: SessionManager, model: Model, settings: SettingsManager,
+) -> AgentSession:
+    return create_agent_session(
+        session_manager=manager,
+        model=model,
+        system_prompt="Run the author Extension tool.",
+        tools=[],
+        services=create_services(
+            settings_manager=settings,
+            resource_loader=CodingResourceLoader(
+                workspace_root=workspace, project_resource_mode="standard"
+            ),
+        ),
     )
 
 

@@ -9,6 +9,9 @@ import pytest
 
 from loushang.agent import synthetic_model_transport
 from loushang.ai.types import ImagePart
+from loushang.apphost.integrations._coding_launch import (
+    CodingManagedApplicationLaunchV1,
+)
 from loushang.appserver.protocol import (
     AppServiceError,
     MuxCreateV1,
@@ -25,9 +28,6 @@ from loushang.coding.hosted.application import (
 from loushang.coding.hosted.bootstrap import (
     _INSTALLED_CONTINUITY,
     _coding_foreground_request,
-)
-from loushang.coding.hosted.managed.bootstrap import (
-    CodingManagedApplicationLaunchV1,
 )
 from loushang.coding.hosted.session import CodingRealHostedSessionFactoryV1
 from loushang.coding.session.manager import SessionManager
@@ -344,11 +344,11 @@ def test_execution_projection_rejects_substituted_owner_before_claim(tmp_path, m
             elif fault == "binding":
                 leased._binding = SimpleNamespace(identity=binding.identity, control=object())
             elif fault in {"copied_owner", "unsealed_owner"}:
-                from loushang.coding.hosted.application import (
-                    _LeasedCodingHostedBinding,
+                from loushang.apphost.integrations.session_control import (
+                    _LeasedForegroundBinding,
                 )
 
-                candidate = _LeasedCodingHostedBinding(runtime=original_runtime, lease=original_lease,
+                candidate = _LeasedForegroundBinding(runtime=original_runtime, lease=original_lease,
                     binding=binding, identity=leased.identity)
                 if fault == "copied_owner":
                     candidate._execution_projection = leased._execution_projection
@@ -386,9 +386,9 @@ def test_execution_projection_rejects_substituted_owner_before_claim(tmp_path, m
 def test_managed_adapter_construction_failure_releases_claim_and_original_lease(tmp_path, monkeypatch):
     from loushang.apphost import AppHostRuntimeV1
     from loushang.apphost.integrations.session_control import (
+        CodingHostedSessionV1,
         _ForegroundExecutionPublication,
     )
-    from loushang.coding.hosted.service_adapter import CodingHostedSessionV1
 
     async def scenario():
         monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "platform"))

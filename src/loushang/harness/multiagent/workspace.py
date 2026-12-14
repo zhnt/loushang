@@ -154,7 +154,7 @@ class GitWorktreeLeasePort(WorkspaceLeasePort):
 class _ConfiguredGitWorktreeLeasePort(GitWorktreeLeasePort):
     """Admit the lease inputs now and open the persistent Git manager on use."""
 
-    _default_state_root: ClassVar[Callable[[], Path]]
+    _open_manager: ClassVar[Callable[..., GitWorkspaceManager]]
 
     def __init__(
         self,
@@ -170,9 +170,8 @@ class _ConfiguredGitWorktreeLeasePort(GitWorktreeLeasePort):
         if timeout_seconds <= 0:
             raise ValueError("worktree timeout_seconds must be positive")
         super().__init__(partial(
-            GitWorkspaceManager.for_workspace,
+            type(self)._open_manager,
             cwd=directory,
-            default_state_root=type(self)._default_state_root,
             state_root=state_root,
             managed_root=lease_root,
             exec_service=exec_service,

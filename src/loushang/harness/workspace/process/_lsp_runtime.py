@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from loushang.harness.sdk_surface import _restore_module_identities
 from loushang.harness.workspace.process import AuthorizedProcessLauncher
 from loushang.harness.workspace.process._lsp_binding import (
     CodingLspBinding,
@@ -122,6 +121,3 @@ __all__ = [
 
 
 _DORMANT_LSP_ACCESS = DormantLanguageServerAccess(LspSessionStatus)
-
-
-_restore_module_identities(globals(), __name__, "loushang.coding.lsp.runtime")

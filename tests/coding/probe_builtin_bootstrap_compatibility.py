@@ -9,7 +9,9 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-import loushang.coding.package.product_runtime as module
+from loushang.harness.package_product._coding_product_state import (
+    _CODING_BUILTIN_BOOTSTRAP_POLICY,
+)
 from loushang.harness.package_product._plugin_bootstrap import (
     bootstrap_product_plugin,
     product_bootstrap_completed,
@@ -253,14 +255,14 @@ def observe(case, completed, monkeypatch):
     try:
         if completed:
             result = product_bootstrap_completed(
-                owner, policy=module._CODING_BUILTIN_BOOTSTRAP_POLICY
+                owner, policy=_CODING_BUILTIN_BOOTSTRAP_POLICY
             )
         else:
             result = bootstrap_product_plugin(
                 product,
                 plugin_ids[0],
                 store_id=owner.epoch_runtime.registry.store_id,
-                policy=module._CODING_BUILTIN_BOOTSTRAP_POLICY,
+                policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
                 enable="no-enable" not in case,
             )
     except BaseException as exc:

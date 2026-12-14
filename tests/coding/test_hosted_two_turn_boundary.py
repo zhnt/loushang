@@ -12,9 +12,9 @@ import pytest
 from loushang.agent import synthetic_model_transport
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.types import TextPart
+from loushang.apphost.integrations.session_control import CodingHostedSessionV1
 from loushang.appserver.protocol import AppServiceError, SessionEventKindV1
 from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
-from loushang.coding.hosted.service_adapter import CodingHostedSessionV1
 
 from .test_hosted_execution import _binding, _message
 from .test_hosted_legacy_evidence import _private_environment as _isolated_environment

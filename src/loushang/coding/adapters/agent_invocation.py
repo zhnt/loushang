@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
-from pathlib import Path
-
 from loushang.coding.session.multiagent import (
     coding_agent_type_system_prompt,
     coding_read_only_agent_types,
@@ -12,16 +9,14 @@ from loushang.coding.session.multiagent import (
 from loushang.harness.multiagent import AgentTypeRegistry, AgentTypeSpec
 from loushang.harness.tools.agent_delegate import (
     AGENT_DELEGATE_TOOL_NAME,
-    AgentDelegateToolPack,
+    DEFAULT_AGENT_INVOCATION_PREVIEW_BYTES,
+    DEFAULT_AGENT_INVOCATION_PREVIEW_LINES,
+    DEFAULT_AGENT_INVOCATION_ROLLING_BYTES,
+    DEFAULT_AGENT_INVOCATION_TIMEOUT_SECONDS,
     _CliAgentInvocationAdapter,
 )
 from loushang.harness.tools.multiagent import MULTIAGENT_TOOL_NAMES
-from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 
-DEFAULT_AGENT_INVOCATION_TIMEOUT_SECONDS = 300.0
-DEFAULT_AGENT_INVOCATION_PREVIEW_BYTES = 64 * 1024
-DEFAULT_AGENT_INVOCATION_PREVIEW_LINES = 1_000
-DEFAULT_AGENT_INVOCATION_ROLLING_BYTES = 128 * 1024
 _SUBPROCESS_FORBIDDEN_TOOL_NAMES = frozenset(
     {
         AGENT_DELEGATE_TOOL_NAME,
@@ -46,31 +41,6 @@ class CodingCliAgentInvocationAdapter(_CliAgentInvocationAdapter):
     _invocation_profile = "read-only-v1"
     _forbidden_tool_names = _SUBPROCESS_FORBIDDEN_TOOL_NAMES
 
-    def __init__(
-        self,
-        *,
-        workspace_root: str | Path | None = None,
-        parent_allowed_tools: Iterable[str],
-        executable: str | Path | None = None,
-        environment: Mapping[str, str] | None = None,
-        agent_types: AgentTypeRegistry | None = None,
-        timeout_seconds: float = DEFAULT_AGENT_INVOCATION_TIMEOUT_SECONDS,
-        preview_max_bytes: int = DEFAULT_AGENT_INVOCATION_PREVIEW_BYTES,
-        preview_max_lines: int = DEFAULT_AGENT_INVOCATION_PREVIEW_LINES,
-        rolling_max_bytes: int = DEFAULT_AGENT_INVOCATION_ROLLING_BYTES,
-    ) -> None:
-        super().__init__(
-            workspace_root=workspace_root,
-            parent_allowed_tools=parent_allowed_tools,
-            executable=executable,
-            environment=environment,
-            agent_types=agent_types,
-            timeout_seconds=timeout_seconds,
-            preview_max_bytes=preview_max_bytes,
-            preview_max_lines=preview_max_lines,
-            rolling_max_bytes=rolling_max_bytes,
-        )
-
     def _default_agent_types(self) -> AgentTypeRegistry:
         return coding_read_only_agent_types()
 
@@ -78,21 +48,7 @@ class CodingCliAgentInvocationAdapter(_CliAgentInvocationAdapter):
         return f"{coding_agent_type_system_prompt(spec.name)}\n\n{_ONE_SHOT_READ_ONLY_PROMPT}"
 
 
-def register_coding_agent_delegate_tool(
-    registry: WorkspaceToolRegistry,
-    *,
-    workspace_root: str | Path | None = None,
-    parent_allowed_tools: Iterable[str],
-    executable: str | Path | None = None,
-    environment: Mapping[str, str] | None = None,
-) -> WorkspaceToolRegistry:
-    adapter = CodingCliAgentInvocationAdapter(
-        workspace_root=workspace_root,
-        parent_allowed_tools=parent_allowed_tools,
-        executable=executable,
-        environment=environment,
-    )
-    return AgentDelegateToolPack(adapter=adapter).register(registry)
+register_coding_agent_delegate_tool = CodingCliAgentInvocationAdapter.register
 
 
 __all__ = [

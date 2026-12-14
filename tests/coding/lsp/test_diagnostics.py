@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from loushang.coding.lsp.diagnostics import (
+from loushang.harness.workspace.process._lsp_diagnostics import (
     MAX_DIAGNOSTIC_MESSAGE_CHARACTERS,
     DiagnosticInbox,
 )
-from loushang.coding.lsp.documents import DocumentSnapshot
-from loushang.coding.lsp.model import CodePosition, CodeRange
+from loushang.harness.workspace.process._lsp_documents import DocumentSnapshot
+from loushang.harness.workspace.process._lsp_model import CodePosition, CodeRange
 
 
 def _snapshot(

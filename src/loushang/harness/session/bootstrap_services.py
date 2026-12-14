@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from functools import partial
+from functools import partial, wraps
+from inspect import signature
 from pathlib import Path
-from typing import TYPE_CHECKING, Generic, Protocol, TypeVar, cast
+from typing import TYPE_CHECKING, Generic, ParamSpec, Protocol, TypeVar, cast
 
 from loushang.agent.types import ThinkingLevel
 from loushang.ai.model.registry import ModelRegistry as AiModelRegistry
@@ -120,6 +121,7 @@ def create_standard_agent_bootstrap_services(
     ai_model_registry: AiModelRegistry | None = None,
     resource_loader: ResourceLoaderT | None = None,
     settings_manager: SettingsManager | None = None,
+    open_settings: Callable[[], SettingsManager] | None = None,
     diagnostics_service: DiagnosticsService | None = None,
     exec_service: ExecService | None = None,
     default_model: ModelSelection | None = None,
@@ -134,6 +136,8 @@ def create_standard_agent_bootstrap_services(
 ]:
     """Construct standard Agent services with Product resource loading injected."""
 
+    if settings_manager is None and open_settings is not None:
+        settings_manager = open_settings()
     resolved_settings_manager = settings_manager or SettingsManager(
         ControlConfig(
             default_model=default_model,
@@ -297,6 +301,7 @@ class _SessionPersistence(Protocol):
 
 
 class _OrdinarySessionWriter(_SessionPersistence, Protocol):
+    def get_cwd(self) -> str: ...
     def require_no_unsettled_resume_activation(self) -> None: ...
 
 
@@ -350,6 +355,14 @@ def construct_ordinary_agent_session(
         return build_session_with_factory(read_builder(), manager, factory, read_options())
 
 
+class _AcquireDirectSessionFactory(Protocol[_BorrowingManagerT, _BorrowingSettingsT]):
+    def __call__(
+        self, manager: _BorrowingManagerT, /, *,
+        read_settings: Callable[[], _BorrowingSettingsT | None],
+        worker_candidates: bool, windows_candidate: bool,
+    ) -> PackageProductRuntimeFactoryPort | None: ...
+
+
 def _require_ordinary_worker_runtime_selection(
     plugin_id: str | None, *, persistent: bool, failure: Callable[[], Exception],
 ) -> None:
@@ -364,6 +377,12 @@ def _require_ordinary_worker_runtime_selection(
 
 class _InvocationRuntimeProfile(Protocol):
     @property
+    def profile_id(self) -> str: ...
+
+    @property
+    def composition_set_id(self) -> str: ...
+
+    @property
     def resource_catalog_source_policy(self) -> object: ...
 
     @property
@@ -373,100 +392,140 @@ class _InvocationRuntimeProfile(Protocol):
 _InvocationRuntimeProfileT = TypeVar("_InvocationRuntimeProfileT", bound=_InvocationRuntimeProfile)
 
 
-def build_ordinary_agent_product_session_runtime(
-    *,
-    session_dir: Path,
-    runtime_factory: Callable[..., RuntimeT],
-    worker_plugin_id: str | None,
-    worker_selection_failure: Callable[[], Exception],
-    make_product_selection: Callable[[bool], _OrdinaryProductSelection[_OrdinaryManagerT, SettingsT]],
-    services: ServicesT | None,
-    create_services: Callable[[], ServicesT],
-    read_session_builder: Callable[[], Callable[..., _OrdinarySessionT]],
-    session_options: Mapping[str, object],
-    invocation_profile: _InvocationRuntimeProfileT | None,
-    require_invocation_profile: Callable[[_InvocationRuntimeProfileT], _InvocationRuntimeProfileT],
-    resource_catalog_source_policy: object,
-    sandbox_workspace_writable: bool,
-    resolve_composition: Callable[[], _CompositionT],
-    lsp_definitions: Iterable[object],
-    lsp_baseline_environment: Mapping[str, str] | None,
-    session_cwd: Callable[[_OrdinaryManagerT], str],
-    services_factory: Callable[[str], ServicesT] | None,
-    diagnostics_for: Callable[[ServicesT], object],
-    persist: bool,
-    use_owned_transcripts: Callable[[], bool],
-    platform_home: Callable[[], Path],
-    new_session_metadata: Callable[[_CompositionT], dict[str, JSONValue]],
-    settings_for: Callable[[ServicesT], SettingsT],
-) -> RuntimeT:
-    """Build one runtime with the standard store and guarded construction of each Session."""
-    _require_ordinary_worker_runtime_selection(
-        worker_plugin_id, persistent=persist, failure=worker_selection_failure,
-    )
-    if invocation_profile is not None:
-        invocation_profile = require_invocation_profile(invocation_profile)
-        resource_catalog_source_policy = invocation_profile.resource_catalog_source_policy
-        sandbox_workspace_writable = invocation_profile.sandbox_workspace_writable
-    fixed_services = services if services is not None else create_services()
-    definitions = tuple(lsp_definitions)
-    environment = dict(lsp_baseline_environment) if lsp_baseline_environment is not None else None
-    include_worker = worker_plugin_id is not None
-    product_selection = make_product_selection(include_worker)
-    composition = resolve_composition()
-    session_dir = Path(session_dir)
-    diagnostics_service = diagnostics_for(fixed_services)
-    owned_transcripts = use_owned_transcripts()
-    build_session = partial(
-        read_session_builder(),
-        **{
-            **session_options,
-            "invocation_product_profile": invocation_profile,
-            "worker_candidate_plugin_id": worker_plugin_id,
-            "resource_catalog_source_policy": resource_catalog_source_policy,
-            "sandbox_workspace_writable": sandbox_workspace_writable,
-            "composition_set": composition,
-            "lsp_definitions": definitions,
-            "lsp_baseline_environment": environment,
-        },
-    )
+@dataclass(frozen=True, slots=True)
+class SessionInvocationProfiles(Generic[_InvocationRuntimeProfileT]):
+    """Admit exact Product profiles before constructing a delegated runtime."""
 
-    def construct(
-        manager: _OrdinaryManagerT, services: ServicesT, start_event: object | None,
-    ) -> _OrdinarySessionT:
-        return construct_ordinary_agent_session(
-            manager,
-            require_writer=manager.require_no_unsettled_resume_activation,
-            acquire_factory=lambda: product_selection.borrow_factory_for_session(
-                manager, settings_manager=settings_for(services), include_worker=include_worker,
-            ),
-            read_builder=lambda: build_session,
-            read_options=lambda: {"services": services, "session_start_event": start_event},
+    profiles: Mapping[str, _InvocationRuntimeProfileT]
+    profile_type: type[_InvocationRuntimeProfileT]
+    product_label: str
+
+    def resolve(self, profile_id: str) -> _InvocationRuntimeProfileT:
+        if not isinstance(profile_id, str) or profile_id != profile_id.strip():
+            raise ValueError(f"{self.product_label} agent invocation profile id is invalid")
+        try:
+            return self.profiles[profile_id]
+        except KeyError as error:
+            raise ValueError(
+                f"Unsupported {self.product_label} agent invocation profile: {profile_id!r}"
+            ) from error
+
+    def require(self, profile: _InvocationRuntimeProfileT) -> _InvocationRuntimeProfileT:
+        if not isinstance(profile, self.profile_type):
+            raise TypeError(f"{self.product_label} agent invocation Product profile is invalid")
+        canonical = self.profiles.get(profile.profile_id)
+        if canonical is None or profile != canonical:
+            raise ValueError(f"{self.product_label} agent invocation Product profile must be canonical")
+        return canonical
+
+
+_DEFAULT_RUNTIME_CATALOG = object()
+
+
+@dataclass(frozen=True, slots=True)
+class OrdinaryAgentProductRuntimeBinding(Generic[
+    RuntimeT, _OrdinaryManagerT, _OrdinarySessionT,
+    _InvocationRuntimeProfileT, _CompositionT,
+]):
+    """Product inputs for shared Session runtime construction."""
+
+    runtime_factory: Callable[..., RuntimeT]
+    worker_selection_failure: Callable[[], Exception]
+    make_product_selection: Callable[[bool], _OrdinaryProductSelection[_OrdinaryManagerT, SettingsManager]]
+    create_services: Callable[[], BootstrapServices]
+    read_session_builder: Callable[[], Callable[..., _OrdinarySessionT]]
+    require_invocation_profile: Callable[[_InvocationRuntimeProfileT], _InvocationRuntimeProfileT]
+    resolve_invocation_composition: Callable[[str], _CompositionT]
+    use_owned_transcripts: Callable[[], bool]
+    platform_home: Callable[[], Path]
+    new_session_metadata: Callable[[_CompositionT], dict[str, JSONValue]]
+    resolve_composition: Callable[[_CompositionT | None], _CompositionT]
+    default_catalog_policy: object
+
+    def build(
+        self, *, session_dir: Path, composition_set: _CompositionT | None = None,
+        services: BootstrapServices | None = None,
+        services_factory: Callable[[str], BootstrapServices] | None = None,
+        persist: bool = True, worker_candidate_plugin_id: str | None = None,
+        sandbox_workspace_writable: bool = True, lsp_definitions: Iterable[object] = (),
+        lsp_baseline_environment: Mapping[str, str] | None = None,
+        resource_catalog_source_policy: object = _DEFAULT_RUNTIME_CATALOG,
+        invocation_product_profile: _InvocationRuntimeProfileT | None = None,
+        **session_options: object,
+    ) -> RuntimeT:
+        """Build one runtime with the standard store and guarded construction of each Session."""
+        worker_plugin_id = worker_candidate_plugin_id
+        invocation_profile = invocation_product_profile
+        if resource_catalog_source_policy is _DEFAULT_RUNTIME_CATALOG:
+            resource_catalog_source_policy = self.default_catalog_policy
+        _require_ordinary_worker_runtime_selection(
+            worker_plugin_id, persistent=persist, failure=self.worker_selection_failure,
+        )
+        if invocation_profile is not None:
+            invocation_profile = self.require_invocation_profile(invocation_profile)
+            resource_catalog_source_policy = invocation_profile.resource_catalog_source_policy
+            sandbox_workspace_writable = invocation_profile.sandbox_workspace_writable
+        fixed_services = services if services is not None else self.create_services()
+        definitions = tuple(lsp_definitions)
+        environment = dict(lsp_baseline_environment) if lsp_baseline_environment is not None else None
+        include_worker = worker_plugin_id is not None
+        product_selection = self.make_product_selection(include_worker)
+        composition = (
+            self.resolve_composition(composition_set) if invocation_profile is None
+            else self.resolve_invocation_composition(invocation_profile.composition_set_id)
+        )
+        session_dir = Path(session_dir)
+        owned_transcripts = self.use_owned_transcripts()
+        build_session = partial(
+            self.read_session_builder(),
+            **{
+                **session_options,
+                "invocation_product_profile": invocation_profile,
+                "worker_candidate_plugin_id": worker_plugin_id,
+                "resource_catalog_source_policy": resource_catalog_source_policy,
+                "sandbox_workspace_writable": sandbox_workspace_writable,
+                "composition_set": composition,
+                "lsp_definitions": definitions,
+                "lsp_baseline_environment": environment,
+            },
         )
 
-    return build_agent_product_session_runtime(
-        session_dir=session_dir,
-        runtime_factory=partial(
-            runtime_factory,
-            product_owner_selection=product_selection,
-            owned_transcripts=owned_transcripts,
-            store_state_root=platform_home() / "state/session-stores" if owned_transcripts else None,
-            enroll_legacy_shared_store=(
-                owned_transcripts
-                and session_dir.expanduser().resolve(strict=False)
-                == (platform_home() / "data/sessions").resolve(strict=False)
+        def construct(
+            manager: _OrdinaryManagerT, services: BootstrapServices, start_event: object | None,
+        ) -> _OrdinarySessionT:
+            return construct_ordinary_agent_session(
+                manager,
+                require_writer=manager.require_no_unsettled_resume_activation,
+                acquire_factory=lambda: product_selection.borrow_factory_for_session(
+                    manager, settings_manager=services.settings_manager, include_worker=include_worker,
+                ),
+                read_builder=lambda: build_session,
+                read_options=lambda: {"services": services, "session_start_event": start_event},
+            )
+
+        return build_agent_product_session_runtime(
+            session_dir=session_dir,
+            runtime_factory=partial(
+                self.runtime_factory,
+                product_owner_selection=product_selection,
+                owned_transcripts=owned_transcripts,
+                store_state_root=self.platform_home() / "state/session-stores" if owned_transcripts else None,
+                enroll_legacy_shared_store=(
+                    owned_transcripts
+                    and session_dir.expanduser().resolve(strict=False)
+                    == (self.platform_home() / "data/sessions").resolve(strict=False)
+                ),
+                materialize_new_transcript=include_worker,
+                new_session_header_metadata=self.new_session_metadata(composition),
             ),
-            materialize_new_transcript=include_worker,
-            new_session_header_metadata=new_session_metadata(composition),
-        ),
-        fixed_services=fixed_services,
-        build_session=construct,
-        session_cwd=session_cwd,
-        services_factory=services_factory,
-        persist=persist,
-        diagnostics_service=diagnostics_service,
-        on_non_persistent_session=lambda session: setattr(session.agent, "session_id", None),
-    )
+            fixed_services=fixed_services,
+            build_session=construct,
+            session_cwd=lambda manager: manager.get_cwd(),
+            services_factory=services_factory,
+            persist=persist,
+            diagnostics_service=fixed_services.diagnostics_service,
+            on_non_persistent_session=lambda session: setattr(session.agent, "session_id", None),
+        )
 
 
 @dataclass(frozen=True)
@@ -502,7 +561,6 @@ def construct_standard_agent_session_result(
     create_services: Callable[[], BootstrapServices],
     construct: Callable[..., _OrdinarySessionT],
     session_options: Mapping[str, object],
-    read_prepared_services: Callable[[], AgentSessionServices] | None = None,
 ) -> CreateAgentSessionResult[_OrdinarySessionT, ResourceBundle, DiagnosticRecord, CwdBoundServicesAudit]:
     """Collect prepared inputs and hold custody until the SDK result is published."""
     from loushang.harness.package_product.product_runtime import guard_unbound_factory
@@ -512,16 +570,17 @@ def construct_standard_agent_session_result(
         session_options.get("package_product_runtime_factory"),
     )
     with guard_unbound_factory(factory):
-        if read_prepared_services is None:
-            services = cast("BootstrapServices | None", session_options.get("services"))
-        else:
-            prepared = read_prepared_services()
+        options = dict(session_options)
+        if "agent_services" in options:
+            prepared = cast(AgentSessionServices, options.pop("agent_services"))
             runner = prepared.extension_runner
-            flags = runner.get_flag_values() if runner is not None else None
+            options["extension_flag_values"] = runner.get_flag_values() if runner is not None else None
             services = prepared.services
-            session_options = {**session_options, "extension_flag_values": flags}
+        else:
+            services = cast("BootstrapServices | None", options.get("services"))
         services = services or create_services()
-    session = construct(**{**session_options, "services": services})
+    options["services"] = services
+    session = construct(**options)
     with guard_session_construction_handoff(session):
         return build_standard_agent_session_result(
             session,
@@ -530,6 +589,35 @@ def construct_standard_agent_session_result(
             session_id=session.session_id,
             cwd_bound_services_audit=session.cwd_bound_services_audit,
         )
+
+
+_SessionArguments = ParamSpec("_SessionArguments")
+
+
+def bind_standard_agent_session_result(
+    construct: Callable[_SessionArguments, _OrdinarySessionT],
+    *,
+    create_services: Callable[[], BootstrapServices],
+) -> Callable[
+    _SessionArguments,
+    CreateAgentSessionResult[_OrdinarySessionT, ResourceBundle, DiagnosticRecord, CwdBoundServicesAudit],
+]:
+    """Publish the original Session through its result owner with the same inputs."""
+    result_signature = signature(construct).replace(return_annotation="CreateAgentSessionResult")
+
+    @wraps(construct)
+    def create_result(*args: _SessionArguments.args, **kwargs: _SessionArguments.kwargs):
+        options = result_signature.bind(*args, **kwargs)
+        options.apply_defaults()
+        return construct_standard_agent_session_result(
+            create_services=create_services, construct=construct, session_options=options.arguments,
+        )
+
+    create_result.__name__ = f"{construct.__name__}_result"
+    create_result.__qualname__ = f"{construct.__qualname__}_result"
+    create_result.__annotations__ = {**construct.__annotations__, "return": "CreateAgentSessionResult"}
+    setattr(create_result, "__signature__", result_signature)
+    return create_result
 
 
 __all__ = [

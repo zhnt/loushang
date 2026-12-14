@@ -37,7 +37,6 @@ from ._base_codec import (
     _unchanged,
     history_journal_codec,
     history_record,
-    retain_history_value_identity,
     wire_history_record,
 )
 
@@ -445,14 +444,6 @@ _CODING_RECEIPT_CODEC = history_journal_codec(
 )
 
 
-retain_history_value_identity(
-    __name__,
-    "product_worker_receipt",
-    CodingWorkerReceiptError,
-    CodingWorkerReceiptRecordV1,
-)
-
-
 _parse_coding_receipt_segment = partial(
     parse_receipt_segment, record_codec=_CODING_RECEIPT_CODEC, error_type=CodingWorkerReceiptError,
 )
@@ -467,11 +458,3 @@ class CodingWorkerReceiptReplayV2(_ReceiptReplayFields):
 class CodingWorkerReceiptSemanticBaseV2(_ReceiptBaseMethods):
     _replay_type = CodingWorkerReceiptReplayV2
     _decode_segment = staticmethod(_parse_coding_receipt_segment)
-
-
-retain_history_value_identity(
-    __name__,
-    "product_worker_receipt_base_v2",
-    CodingWorkerReceiptReplayV2,
-    CodingWorkerReceiptSemanticBaseV2,
-)

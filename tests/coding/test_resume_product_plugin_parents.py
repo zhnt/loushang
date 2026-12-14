@@ -16,16 +16,7 @@ from loushang.coding.composition.product_capability_plugins import (
     prepare_coding_product_approval_state_root,
 )
 from loushang.coding.composition.sets import resolve_coding_composition_set
-from loushang.coding.resume.activation_attempt import CodingResumeRecoveryRequired
-from loushang.coding.resume.activation_attempt_v2 import (
-    CodingActivationAttemptV2,
-    CodingResumeEffectOwnerV1,
-    prepare_coding_activation_attempt_v2_record,
-)
 from loushang.coding.resume.activation_plan import build_session_activation_plan
-from loushang.coding.resume.binding import coding_user_payload_digest
-from loushang.coding.resume.binding_v2 import CodingRuntimeBindingV2
-from loushang.coding.resume.history import read_coding_resume_snapshot
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval.plugin_activation import PluginActivationDecisionJournal
 from loushang.harness.approval.plugin_execution import (
@@ -38,6 +29,19 @@ from loushang.harness.resources.plugins.selection import (
     PluginInstanceRevisionRef,
 )
 from loushang.harness.resume_effects import ResumeEffectParentContextV1
+from loushang.harness.session._coding_resume_history import read_coding_resume_snapshot
+from loushang.harness.transcript._coding_resume_attempt import (
+    CodingResumeRecoveryRequired,
+)
+from loushang.harness.transcript._coding_resume_attempt_v2 import (
+    CodingActivationAttemptV2,
+    CodingResumeEffectOwnerV1,
+    prepare_coding_activation_attempt_v2_record,
+)
+from loushang.harness.transcript._coding_resume_binding import (
+    coding_user_payload_digest,
+)
+from loushang.harness.transcript._coding_resume_binding_v2 import CodingRuntimeBindingV2
 from tests.coding.owned_transcript_support import (
     bind_owned_session_manager,
     create_owned_session_factory,

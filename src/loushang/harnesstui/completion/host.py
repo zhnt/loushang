@@ -27,11 +27,20 @@ CompletionProviderSource = Callable[
 
 
 @dataclass(frozen=True, slots=True)
+class LocalCommandCompletion:
+    reserved: CompletionItem
+    conflict_description: str
+    invalid_provider: str
+    additional: tuple[CompletionItem, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class CatalogCompletionProfile:
     """Product policy and wording for prepared catalog completion."""
 
     model_command_value: str
     model_argument_group: str
+    local_commands: LocalCommandCompletion | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,12 +134,31 @@ def build_session_catalog_completion_host(
 ) -> PreparedCatalogCompletionHost:
     """Bind a standard session command/model catalog to the completion host."""
 
-    return PreparedCatalogCompletionHost(
+    host = PreparedCatalogCompletionHost(
         command_provider_source=lambda: _session_command_provider(session),
         model_provider_source=lambda: available_session_model_completion_provider(
             session
         ),
         profile=profile,
+    )
+
+    local = profile.local_commands
+    if local is None:
+        return host
+    return host.with_local_commands(
+        reserved=local.reserved,
+        read_session_command_provider=lambda: getattr(session, "list_commands", None),
+        conflict_description=local.conflict_description,
+        invalid_provider=local.invalid_provider,
+        additional=local.additional,
+    )
+
+
+async def session_inline_completion_provider(
+    session: object, *, profile: CatalogCompletionProfile, base_path: Path | None,
+) -> SlashCommandCompletionProvider | CombinedCompletionProvider:
+    return await build_session_catalog_completion_host(session, profile=profile).inline_provider(
+        base_path=base_path,
     )
 
 
@@ -152,6 +180,8 @@ async def _resolve_provider(source: CompletionProviderSource) -> CompletionProvi
 __all__ = [
     "CatalogCompletionProfile",
     "CompletionProviderSource",
+    "LocalCommandCompletion",
     "PreparedCatalogCompletionHost",
     "build_session_catalog_completion_host",
+    "session_inline_completion_provider",
 ]

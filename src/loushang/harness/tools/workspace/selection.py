@@ -3,16 +3,21 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Set
-from dataclasses import replace
-from typing import Literal, TypeVar
+from dataclasses import dataclass, replace
+from typing import Any, Literal, TypeVar
 
+from loushang.agent.types import AgentTool
 from loushang.harness.environment import HostEnvironment
+from loushang.harness.tools.authoring import ToolContextProvider
 from loushang.harness.tools.contribution import ToolPackDefinition
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.factory import (
+    ToolName,
     ToolsOptions,
     WorkspaceToolProfile,
+    create_profiled_workspace_tool_definition,
     create_profiled_workspace_tool_definitions,
+    create_profiled_workspace_tools,
 )
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 
@@ -61,6 +66,32 @@ def workspace_profile_from_options(
     """Use explicit host facts when available and retain the original profile otherwise."""
     environment = options.host_environment if options is not None else None
     return platform_tool_profile(profile, environment) if environment is not None else profile
+
+
+@dataclass(frozen=True, slots=True)
+class WorkspaceToolFactory:
+    """Use one Product profile for tool definitions and executable wrappers."""
+
+    profile: WorkspaceToolProfile
+
+    def definition(
+        self, tool_name: ToolName, *, options: ToolsOptions | None = None,
+    ) -> ToolDefinition:
+        selected = workspace_profile_from_options(self.profile, options)
+        return create_profiled_workspace_tool_definition(selected, tool_name, options=options)
+
+    def definitions(self, *, options: ToolsOptions | None = None) -> list[ToolDefinition]:
+        selected = workspace_profile_from_options(self.profile, options)
+        return create_profiled_workspace_tool_definitions(selected, options=options)
+
+    def tools(
+        self, *, cwd: str | None = None, options: ToolsOptions | None = None,
+        context_provider: ToolContextProvider | None = None, model: object | None = None,
+    ) -> list[AgentTool[Any]]:
+        selected = workspace_profile_from_options(self.profile, options)
+        return create_profiled_workspace_tools(
+            selected, cwd=cwd, options=options, context_provider=context_provider, model=model,
+        )
 
 
 def create_builtin_workspace_tool_definitions(

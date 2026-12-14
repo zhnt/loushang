@@ -7,7 +7,6 @@ import hashlib as hashlib
 from dataclasses import dataclass
 from pathlib import Path
 
-from loushang.harness.sdk_surface import _restore_module_identities
 from loushang.harness.workspace.documents import LanguageServerDocumentRevisions
 from loushang.harness.workspace.process._lsp_model import LspInvalidInputError
 from loushang.harness.workspace.process._lsp_ports import WorkspaceTextReader
@@ -62,6 +61,3 @@ class LspDocumentManager(LanguageServerDocumentRevisions[DocumentSnapshot]):
 
 
 __all__ = ["DocumentSnapshot", "LspDocumentManager"]
-
-
-_restore_module_identities(globals(), __name__, "loushang.coding.lsp.documents")

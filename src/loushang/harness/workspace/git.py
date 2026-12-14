@@ -223,6 +223,7 @@ def observe_plain_workspace_inventory(
     max_bytes: int,
     limit_label: str,
     error_type: type[Exception],
+    required_file: str | None = None,
 ) -> dict[str, object]:
     """Observe every file and directory in order, refusing links and special entries."""
     result: dict[str, object] = {}
@@ -258,6 +259,10 @@ def observe_plain_workspace_inventory(
                     raise error_type(f"unsupported project entry: {relative}")
 
     visit(root, 0)
+    if required_file is not None:
+        entry = result.get(required_file)
+        if not isinstance(entry, dict) or entry.get("type") != "file":
+            raise error_type(f"{required_file} must be a regular file")
     return result
 
 

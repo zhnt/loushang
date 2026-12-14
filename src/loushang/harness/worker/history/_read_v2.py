@@ -419,3 +419,12 @@ _CODING_HISTORY_READER = RetainedHistoryReader(
 
 read_coding_worker_v2_retained_history = _CODING_HISTORY_READER.read
 verify_coding_worker_v2_precommit_history = _CODING_HISTORY_READER.verify_precommit
+
+
+__all__ = [
+    "CodingWorkerV2ReadError",
+    "CodingWorkerV2Replay",
+    "CodingWorkerV2RetainedHistory",
+    "read_coding_worker_v2_retained_history",
+    "verify_coding_worker_v2_precommit_history",
+]

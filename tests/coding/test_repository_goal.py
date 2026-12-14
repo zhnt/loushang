@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -33,6 +34,55 @@ from loushang.harnesswork.integrations import _repository_verifier as driver
 @pytest.fixture
 def tmp_path(standalone_workspace: Path) -> Path:
     return standalone_workspace
+
+
+def test_repository_cold_read_retains_reader_when_close_fails(tmp_path, monkeypatch):
+    from loushang.coding.adapters._goal_repository import (
+        RepositoryProfile,
+        RepositorySourceCleanupError,
+    )
+    from loushang.harnesswork.integrations import planning
+
+    class Reader:
+        attempts = 0
+
+        def close(self):
+            self.attempts += 1
+            if self.attempts == 1:
+                raise close_error
+
+    reader = Reader()
+    close_error = OSError("close interrupted")
+    read_error = ValueError("read interrupted")
+    task = task_package(tmp_path)
+    profile = RepositoryProfile(task)
+    transcript = tmp_path / "retained.jsonl"
+    history = SimpleNamespace(header=SimpleNamespace(session_id="retained"))
+    state = SimpleNamespace()
+    basis = SimpleNamespace(header=SimpleNamespace(policy_id=profile.policy_id), goal=state)
+
+    def open_reader(session_file, session_id):
+        assert (session_file, session_id) == (transcript, "retained")
+        return reader
+
+    def assess_now(basis, facts):
+        assert policy.source_reader is reader
+        raise read_error
+
+    policy = SimpleNamespace(assess_now=assess_now)
+    monkeypatch.setattr(profile, "policy", lambda **kwargs: policy)
+    monkeypatch.setattr(planning, "open_goal_transcript_reader", open_reader)
+    monkeypatch.setattr(planning, "read_planning_transcript",
+                        lambda *args: SimpleNamespace(session_file=transcript))
+
+    with pytest.raises(RepositorySourceCleanupError) as caught:
+        profile.inspect(task.root, tmp_path, history, basis, None, None, None)
+    assert caught.value.owner is reader
+    assert caught.value.error is close_error
+    assert caught.value.__cause__ is close_error
+    assert close_error.__context__ is read_error
+    caught.value.owner.close()
+    assert reader.attempts == 2
 
 
 def task_package(tmp_path, *, initial="VALUE = 1\n"):
@@ -1006,13 +1056,13 @@ def test_review_failure_never_becomes_approval(tmp_path, monkeypatch, fault):
                 findings=[],
             )
             if fault == "publish_failed":
-                original = owner._policy._publish_repository_report
+                original = owner._policy._publish_operation_report
 
                 def failed(*a, **kw):
                     original(*a, **kw)
                     raise OSError("append acknowledgement unknown")
 
-                monkeypatch.setattr(type(owner._policy), "_publish_repository_report", staticmethod(failed))
+                monkeypatch.setattr(owner._policy, "_publish_operation_report", failed)
                 await owner.submit_review("g", **args)
                 assert owner.controller.query("g").status != "completed"
                 assert (await owner.query("g")).validity == "unknown"
@@ -1241,9 +1291,9 @@ def test_delegated_goal_reuse_fresh_inherit_and_cold_proof(tmp_path, monkeypatch
             task=task, data_root=tmp_path / "data", session_id=sid, goal_id="g"
         )
         assert cold.validity == "current", cold
-        from loushang.coding.adapters._goal_store import goal_journal_path
         from loushang.coding.adapters.goal import read_goal_work_sources
         from loushang.harness.transcript.source_reader import TranscriptSourceReader
+        from loushang.harnesswork.integrations.goal_store import goal_journal_path
 
         reader = TranscriptSourceReader(
             session_file=Path(owner._session.session_manager.get_session_file()),
@@ -1313,8 +1363,8 @@ def test_delegated_goal_reuse_fresh_inherit_and_cold_proof(tmp_path, monkeypatch
 
 @pytest.mark.parametrize("stage", ["create", "round", "reuse"])
 def test_delegated_cancellation_joins_actual_child(tmp_path, monkeypatch, stage):
-    from loushang.coding.adapters import _goal_delegation as delegation
     from loushang.coding.adapters._goal_execution_context import SessionExecutionPolicy
+    from loushang.harnesswork.integrations.delegation import DelegatedChildRuntime
 
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "platform"))
     task = task_package(tmp_path)
@@ -1342,7 +1392,7 @@ def test_delegated_cancellation_joins_actual_child(tmp_path, monkeypatch, stage)
             model=model(adapter),
             execution_policy=SessionExecutionPolicy(),
         )
-        original_create = delegation._ChildRuntime.create_session
+        original_create = DelegatedChildRuntime.create_session
         if stage == "create":
 
             async def wait_create(self, *, cwd):
@@ -1353,7 +1403,7 @@ def test_delegated_cancellation_joins_actual_child(tmp_path, monkeypatch, stage)
                 finally:
                     stopped.set()
 
-            monkeypatch.setattr(delegation._ChildRuntime, "create_session", wait_create)
+            monkeypatch.setattr(DelegatedChildRuntime, "create_session", wait_create)
         try:
             owner.create("g", command_id="create")
             count = 3 if stage == "reuse" else 1
@@ -1857,9 +1907,9 @@ def test_host_verification_zero_model_closeout_and_request_identity(
 ):
     from dataclasses import replace
 
-    from loushang.coding.adapters._goal_store import goal_journal_path
     from loushang.harnesswork.goal import GoalBasis, GoalFacts
     from loushang.harnesswork.goal.records import plain, replay
+    from loushang.harnesswork.integrations.goal_store import goal_journal_path
 
     def corrupt_source(data):
         if "host_verification" in data.get("source", {}):

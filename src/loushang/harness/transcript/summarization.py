@@ -12,6 +12,7 @@ import inspect
 import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from functools import partial
 from types import MappingProxyType
 from typing import Literal, TypeAlias, cast
 
@@ -35,6 +36,7 @@ from loushang.ai.trace import emit_trace
 from loushang.ai.types import AssistantMessage, Message, TextPart, UserMessage
 from loushang.foundation.json import JSONValue, require_json_value
 from loushang.harness.context import (
+    STANDARD_SUMMARY_RESOURCE_OPERATION_TAGS,
     SummaryProfile,
     SummaryResourceOperations,
     build_summary_prompt,
@@ -1537,6 +1539,14 @@ def _is_aborted(signal: object | None) -> bool:
     return bool(signal is not None and getattr(signal, "aborted", False))
 
 
+STANDARD_WORKSPACE_SUMMARY_RESOURCE_OPERATIONS = SummaryResourceOperationDecorationProfile(
+    tool_operations={"read": "read", "write": "modified", "edit": "modified"},
+    detail_keys={"read": "readFiles", "modified": "modifiedFiles"},
+    tags={entry.operation: entry.tag for entry in STANDARD_SUMMARY_RESOURCE_OPERATION_TAGS},
+    excluded_by={"read": ("modified",)},
+)
+
+
 @dataclass(frozen=True, slots=True)
 class TranscriptSummaryRuntime:
     """Bind one Product's profiles to transcript compaction and branch summary."""
@@ -1545,6 +1555,21 @@ class TranscriptSummaryRuntime:
     turn_prefix_profile: SummaryProfile
     branch_profile: SummaryProfile
     decorate: SummaryDecorator | None = None
+
+    @classmethod
+    def for_workspace_tools(
+        cls, *, compaction_profile: SummaryProfile, turn_prefix_profile: SummaryProfile,
+        branch_profile: SummaryProfile,
+    ) -> TranscriptSummaryRuntime:
+        """Use the same workspace file evidence for compaction and branch summaries."""
+        return cls(
+            compaction_profile=compaction_profile, turn_prefix_profile=turn_prefix_profile,
+            branch_profile=branch_profile,
+            decorate=partial(
+                decorate_summary_resource_operations,
+                profile=STANDARD_WORKSPACE_SUMMARY_RESOURCE_OPERATIONS,
+            ),
+        )
 
     def single_call_capacity(
         self,
