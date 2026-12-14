@@ -816,3 +816,18 @@ wide profile税不值，非功能否决/永久领域下界。原POSIX/receipt已
 | [workspace/__init__.py](../../../../src/loushang/coding/workspace/__init__.py) | 1 | `4108db2f6a75` | 无 |
 | [workspace/operations.py](../../../../src/loushang/coding/workspace/operations.py) | 25 | `a036b4b92dc0` | 有 |
 | [workspace/worktree.py](../../../../src/loushang/coding/workspace/worktree.py) | 37 | `f23b8cd2eb6f` | 有 |
+
+### 现行新增路径与原职责的交接
+
+上述 174 个文件中，160 个在历史表中已有同路径源码链接。其余 14 个文件的当前
+职责与下游所有者如下。这份对账覆盖现行新增路径，历史条目中已删除或迁出目录的
+原实现仍按各场景的验收记录核对。
+
+| 现行路径 | Coding 保留的职责 | 执行所有者 |
+| --- | --- | --- |
+| `_compat/__init__.py`、`authoring/__init__.py`、`composition/__init__.py`、`hosted/__init__.py`、`plugin_manager/__init__.py`、`resume/__init__.py`、`workspace/__init__.py` | 命名空间说明，每个文件一行 | 各组件原入口 |
+| `_compat/root_names.py`、`_component_imports.py` | 原导入身份、持久记录别名及公开 SDK 名称 | [Harness SDK 导入组件](../../../../src/loushang/harness/sdk_surface.py)装载原实现并恢复兼容身份 |
+| `hosted/foreground.py`、`hosted/managed/__init__.py` | 前台启动命令、Coding 应用工厂和延迟加载 | [AppHost 前台与受管启动](../../../../src/loushang/apphost/integrations/_coding_launch.py)负责运行及交接 |
+| `hosted/macos_service.py` | macOS 原 Job 标签、旧目录声明和产品错误 | [AppHost 本地应用](../../../../src/loushang/apphost/local_application.py)处理原服务停用检查与旧目录定位 |
+| `hosted_workspace.py` | 既有 Coding 工作区类型和序列化身份 | [Harness 工作区](../../../../src/loushang/harness/workspace/hosted.py)持有记录字段和验证 |
+| `package/__init__.py` | 延迟选用 Coding 安装入口和 Worker 会话准备 | [Harness Package Product](../../../../src/loushang/harness/package_product/_plugin_bootstrap.py)与[Harness Session](../../../../src/loushang/harness/session/bootstrap_construction.py)分别持有打开与装配 |
