@@ -83,9 +83,9 @@ def test_private_evidence_schema_is_strict_and_versioned(tmp_path, change):
     from dataclasses import replace
 
     from loushang.coding.adapters._work_evidence import (
+        EVIDENCE_CODEC,
         EvidenceReplayError,
         UnsupportedEvidenceVersion,
-        project_work_evidence,
     )
     from loushang.harnesswork import WorkRunReplayError
 
@@ -124,7 +124,7 @@ def test_private_evidence_schema_is_strict_and_versioned(tmp_path, change):
         )
         selected = [changed if item == entry else item for item in history]
         if change == "extra_evidence_field":
-            assert project_work_evidence(selected) == project_work_evidence(history)
+            assert EVIDENCE_CODEC.project_work_evidence(selected) == EVIDENCE_CODEC.project_work_evidence(history)
         else:
             error_type = (
                 UnsupportedEvidenceVersion
@@ -132,13 +132,13 @@ def test_private_evidence_schema_is_strict_and_versioned(tmp_path, change):
                 else EvidenceReplayError
             )
             with pytest.raises(error_type):
-                project_work_evidence(selected)
+                EVIDENCE_CODEC.project_work_evidence(selected)
         with pytest.raises(WorkRunReplayError):
-            project_work_evidence([*selected, selected[-1]])
+            EVIDENCE_CODEC.project_work_evidence([*selected, selected[-1]])
         operation = replace(
             history[0], payload={**history[0].payload, "kind": "WorkEvidenceReported"}
         )
-        assert project_work_evidence([operation]) == ()
+        assert EVIDENCE_CODEC.project_work_evidence([operation]) == ()
 
     asyncio.run(scenario())
 
@@ -311,7 +311,7 @@ def test_verification_consumer_rechecks_document_bindings(tmp_path, change):
     from dataclasses import replace
 
     from loushang.coding.adapters._verification_work import inspect_verification
-    from loushang.coding.adapters._work_evidence import work_evidence_fact
+    from loushang.coding.adapters._work_evidence import EVIDENCE_CODEC
 
     async def scenario():
         work, store, log = _verification_owner(tmp_path)
@@ -357,7 +357,7 @@ def test_verification_consumer_rechecks_document_bindings(tmp_path, change):
                     if entry.sequence == original.records[0].sequence
                     else "validation"
                 )
-                payload = work_evidence_fact(
+                payload = EVIDENCE_CODEC.work_evidence_fact(
                     replacements[entry.sequence], role=role, reported_step_id="GHOST"
                 ).payload
                 entry = replace(entry, payload={**entry.payload, "payload": payload})
@@ -624,7 +624,7 @@ def test_validation_quota_failure_keeps_report_and_fails_work(tmp_path):
 def test_evidence_append_failure_preserves_error_and_durable_bytes(
     tmp_path, after_write
 ):
-    from loushang.coding.adapters._work_evidence import project_work_evidence
+    from loushang.coding.adapters._work_evidence import EVIDENCE_CODEC
     from loushang.harnesswork import JsonlEventLogBackend
 
     error = OSError("injected append failure")
@@ -648,7 +648,7 @@ def test_evidence_append_failure_preserves_error_and_durable_bytes(
         assert work.runtime.get_run("write-failed").status == "failed"
 
     asyncio.run(scenario())
-    assert len(project_work_evidence(JsonlEventLogBackend(path).query())) == int(
+    assert len(EVIDENCE_CODEC.project_work_evidence(JsonlEventLogBackend(path).query())) == int(
         after_write
     )
 
@@ -674,25 +674,23 @@ def test_evidence_guard_rejects_every_extra_top_level_key(tmp_path, key):
     from dataclasses import replace
 
     from loushang.coding.adapters._work_evidence import (
+        EVIDENCE_CODEC,
         EvidenceReplayError,
-        project_work_evidence,
-        validate_evidence_fact,
-        work_evidence_fact,
     )
 
     async def scenario():
         work, store, log = _verification_owner(tmp_path)
         await work.run("check-project", run_id="guard")
         history = log.query()
-        record, _ = project_work_evidence(history)
-        fact = work_evidence_fact(record.blob, role="report", reported_step_id="report")
+        record, _ = EVIDENCE_CODEC.project_work_evidence(history)
+        fact = EVIDENCE_CODEC.work_evidence_fact(record.blob, role="report", reported_step_id="report")
         dirty = replace(fact, payload={**fact.payload, key: "GHOST"})
         with pytest.raises(EvidenceReplayError, match="top-level"):
-            validate_evidence_fact(dirty, session_id="session-1")
+            EVIDENCE_CODEC.validate_evidence_fact(dirty, session_id="session-1")
         entry = next(e for e in history if e.sequence == record.sequence)
         changed = replace(entry, payload={**entry.payload, "payload": dirty.payload})
         with pytest.raises(EvidenceReplayError, match="top-level"):
-            project_work_evidence([changed if e == entry else e for e in history])
+            EVIDENCE_CODEC.project_work_evidence([changed if e == entry else e for e in history])
 
     asyncio.run(scenario())
 
@@ -701,8 +699,7 @@ def test_evidence_legacy_references_remain_edges_not_duplicate_reports(tmp_path)
     from dataclasses import replace
 
     from loushang.coding.adapters._work_evidence import (
-        deviation_support,
-        project_work_evidence,
+        EVIDENCE_CODEC,
     )
 
     async def scenario():
@@ -727,8 +724,8 @@ def test_evidence_legacy_references_remain_edges_not_duplicate_reports(tmp_path)
             },
         )
         history = [changed if e == completed else e for e in history]
-        records = project_work_evidence(history)
-        support = deviation_support(
+        records = EVIDENCE_CODEC.project_work_evidence(history)
+        support = EVIDENCE_CODEC.deviation_support(
             history, records, bindings={"report-note": records[0].key}
         )
         assert len(records) == 2 and len(support) == 2
@@ -2034,7 +2031,7 @@ def test_goal_planning_refuses_context_replacement_before_model_or_writer(
 ):
     from types import SimpleNamespace
 
-    from loushang.coding.adapters import goal as module
+    from loushang import coding
 
     calls = []
 
@@ -2051,7 +2048,7 @@ def test_goal_planning_refuses_context_replacement_before_model_or_writer(
         async def dispose_session_runtime(self):
             calls.append("disposed")
 
-    monkeypatch.setattr(module, "create_agent_session_runtime", lambda **kwargs: SDK())
+    monkeypatch.setattr(coding, "create_agent_session_runtime", lambda **kwargs: SDK())
     with pytest.raises(GoalError, match="execution-replacing hooks"):
         asyncio.run(
             CodingGoal.open(
@@ -2132,7 +2129,6 @@ def test_goal_planning_work_uses_original_runtime_and_publishes_bound_evidence(
     from loushang.coding.adapters._goal_proposal import ProposalRejected, parse_proposal
     from loushang.coding.adapters._work_evidence import (
         EVIDENCE_CODEC,
-        project_work_evidence,
     )
     from loushang.coding.adapters.harnesswork import (
         CODING_WORK_PROFILE,
@@ -2250,7 +2246,7 @@ def test_goal_planning_work_uses_original_runtime_and_publishes_bound_evidence(
         )
         settled = await runtime.wait(run.run_id)
         assert settled.status == "completed"
-        reports = project_work_evidence(log.query())
+        reports = EVIDENCE_CODEC.project_work_evidence(log.query())
         assert len(reports) == 1 and reports[0].operation_id == "op-1"
         report = json.loads(blobs.read_bytes(reports[0].blob))
         assert report["rejection"] is None
@@ -3111,6 +3107,8 @@ async def main():
         views = await read_goal_work_sources(data_root=Path(root), session_id=sid, goal_id="g", reader=reader)
         print(json.dumps([v.status for v in views]))
         await reader.inspect_identity()
+        assert "loushang.coding.composition.bootstrap" not in sys.modules
+        assert "loushang.coding.session.multiagent" not in sys.modules
     finally:
         await reader.aclose()
 asyncio.run(main())
@@ -3481,18 +3479,18 @@ def test_original_fixed_verifier_command_replays_frozen_driver_digest(tmp_path):
 
 
 def test_inventory_detects_unlisted_files_and_links(tmp_path):
-    from loushang.coding.adapters._goal_calculator import check_inventory
+    from loushang.coding.adapters._goal_calculator import CalculatorPolicy
 
     root = _goal_project(tmp_path)
     baseline = inventory(root)
     (root / "new.txt").write_text("unrelated")
     with pytest.raises(GoalError, match="paths changed"):
-        check_inventory(root, baseline)
+        CalculatorPolicy.check_inventory(root, baseline)
     (root / "new.txt").unlink()
     (root / "TESTS.json").unlink()
     (root / "TESTS.json").symlink_to("/dev/null")
     with pytest.raises(GoalError, match="unsupported project entry"):
-        check_inventory(root, baseline)
+        CalculatorPolicy.check_inventory(root, baseline)
 
 
 @pytest.mark.requires_host_runtime

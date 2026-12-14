@@ -20,15 +20,15 @@ from loushang.coding.adapters._goal_repository import (
     inspect_repository_goal,
     open_repository_goal,
     parse_repository_proposal,
-    validate_check_result,
 )
-from loushang.coding.adapters._goal_repository_task import (
-    RepositoryTask,
-    digest,
-    inventory,
-)
+from loushang.coding.adapters._goal_repository_task import RepositoryTask
+from loushang.harness.workspace.git import observe_git_inventory
+from loushang.harness.workspace.inspection import workspace_digest
 from loushang.harnesswork.goal import GoalError
 from loushang.harnesswork.integrations import _repository_verifier as driver
+from loushang.harnesswork.integrations.verification import (
+    validate_repository_check_result,
+)
 
 
 @pytest.fixture
@@ -37,11 +37,9 @@ def tmp_path(standalone_workspace: Path) -> Path:
 
 
 def test_repository_cold_read_retains_reader_when_close_fails(tmp_path, monkeypatch):
-    from loushang.coding.adapters._goal_repository import (
-        RepositoryProfile,
-        RepositorySourceCleanupError,
-    )
+    from loushang.coding.adapters._goal_repository import RepositoryProfile
     from loushang.harnesswork.integrations import planning
+    from loushang.harnesswork.integrations.planning import RepositorySourceCleanupError
 
     class Reader:
         attempts = 0
@@ -130,7 +128,7 @@ def task_package(tmp_path, *, initial="VALUE = 1\n"):
         "requirements": [
             {"id": f"RC-0{i}", "text": f"requirement {i}"} for i in range(1, 7)
         ],
-        "workspace_start": inventory(root),
+        "workspace_start": observe_git_inventory(root),
         "inspect_files": {
             "reader": ["target.py"],
             "operations": ["target.py"],
@@ -146,11 +144,11 @@ def task_package(tmp_path, *, initial="VALUE = 1\n"):
         "python": sys.executable,
         "temporary_root": str(tmp_path),
         "check_timeout_seconds": 20,
-        "protected": {p.name: digest(p.read_bytes()) for p in package.iterdir()},
+        "protected": {p.name: workspace_digest(p.read_bytes()) for p in package.iterdir()},
     }
     path = package / "manifest.json"
     path.write_text(json.dumps(config))
-    return RepositoryTask(path, digest(path.read_bytes()))
+    return RepositoryTask(path, workspace_digest(path.read_bytes()))
 
 
 async def submit(owner, goal_id, *, expected_inventory, approved, reviewer, reason):
@@ -374,7 +372,7 @@ def test_repository_result_refuses_unknown_or_incomplete_proof(change):
             for n in ("contract", "regression")
         ],
     }
-    validate_check_result(result, "all")
+    validate_repository_check_result(result, "all")
     damaged = copy.deepcopy(result)
     if change == "version":
         damaged["version"] = True
@@ -389,7 +387,7 @@ def test_repository_result_refuses_unknown_or_incomplete_proof(change):
     else:
         damaged["results"][0]["collected"] = True
     with pytest.raises(GoalError):
-        validate_check_result(damaged, "all")
+        validate_repository_check_result(damaged, "all")
 
 
 @pytest.mark.parametrize("recover", [False, True])
@@ -1030,7 +1028,7 @@ def test_rejected_review_reaches_next_plan_and_survives_cold_read(
 
 @pytest.mark.parametrize("fault", ["publish_failed", "busy", "missing_blob"])
 def test_review_failure_never_becomes_approval(tmp_path, monkeypatch, fault):
-    from loushang.coding.adapters._work_evidence import project_work_evidence
+    from loushang.coding.adapters._work_evidence import EVIDENCE_CODEC
     from loushang.harnesswork.integrations.session_goal import _RepositoryReviewWork
 
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "platform"))
@@ -1092,7 +1090,7 @@ def test_review_failure_never_becomes_approval(tmp_path, monkeypatch, fault):
                 assert (await owner.submit_review("g", **args)).outcome == "completed"
                 record = next(
                     r
-                    for r in project_work_evidence(owner._policy.log.query())
+                    for r in EVIDENCE_CODEC.project_work_evidence(owner._policy.log.query())
                     if r.role == "repository_review"
                 )
                 original = owner._policy.blobs.read_bytes
@@ -1501,8 +1499,8 @@ def test_goal_inherited_context_fixed_watermark_and_original_codecs(tier):
         UserMessage,
     )
     from loushang.coding.adapters._goal_execution_context import (
+        _CONTEXT_HISTORY,
         SessionChoice,
-        build_context,
     )
     from loushang.harness.conversation.types import ConversationRecord
     from loushang.harness.multiagent import ForkTier
@@ -1562,7 +1560,7 @@ def test_goal_inherited_context_fixed_watermark_and_original_codecs(tier):
     choice = SessionChoice(
         "inherit", tier=ForkTier.all() if tier == "all" else ForkTier.last(1)
     )
-    plan, material = build_context(
+    plan, material = _CONTEXT_HISTORY.build(
         session=session,
         blobs=None,
         choice=choice,
@@ -1573,7 +1571,7 @@ def test_goal_inherited_context_fixed_watermark_and_original_codecs(tier):
     assert list(plan.history.messages) == (messages if tier == "all" else messages[2:])
     messages[3].content[0].arguments["path"] = "changed"
     assert plan.history.messages[-3].content[0].arguments["path"] == "a"
-    _, changed = build_context(
+    _, changed = _CONTEXT_HISTORY.build(
         session=session,
         blobs=None,
         choice=choice,
@@ -1594,7 +1592,7 @@ def test_goal_inherited_context_fixed_watermark_and_original_codecs(tier):
         ),
     )
     manager.get_leaf_id = lambda: "6"
-    _, fixed = build_context(
+    _, fixed = _CONTEXT_HISTORY.build(
         session=session,
         blobs=None,
         choice=choice,
@@ -1610,8 +1608,8 @@ def test_goal_inherited_history_refuses_orphans_unknown_versions_and_empty_fallb
 
     from loushang.ai.types import TextPart, ToolResultMessage
     from loushang.coding.adapters._goal_execution_context import (
+        _CONTEXT_HISTORY,
         SessionChoice,
-        build_context,
     )
     from loushang.harness.conversation.types import ConversationRecord
     from loushang.harness.multiagent import ForkTier
@@ -1646,12 +1644,12 @@ def test_goal_inherited_history_refuses_orphans_unknown_versions_and_empty_fallb
         source_identity="trusted",
     )
     with pytest.raises(GoalError, match="repair"):
-        build_context(**kwargs, choice=SessionChoice("inherit", tier=ForkTier.all()))
+        _CONTEXT_HISTORY.build(**kwargs, choice=SessionChoice("inherit", tier=ForkTier.all()))
     from dataclasses import replace
 
     records = (replace(records[0], payload_version=999),)
     with pytest.raises(GoalError, match="unsupported"):
-        build_context(**kwargs, choice=SessionChoice("inherit", tier=ForkTier.all()))
+        _CONTEXT_HISTORY.build(**kwargs, choice=SessionChoice("inherit", tier=ForkTier.all()))
     from loushang.harness.transcript.kinds import CONVERSATION_METADATA_PATCH_KIND
     from loushang.harness.transcript.types import ConversationMetadataPatch
 
@@ -1665,8 +1663,8 @@ def test_goal_inherited_history_refuses_orphans_unknown_versions_and_empty_fallb
     )
     # An entirely non-context branch cannot silently mean fresh.
     with pytest.raises(GoalError, match="empty"):
-        build_context(**kwargs, choice=SessionChoice("inherit", tier=ForkTier.last(1)))
-    plan, material = build_context(
+        _CONTEXT_HISTORY.build(**kwargs, choice=SessionChoice("inherit", tier=ForkTier.last(1)))
+    plan, material = _CONTEXT_HISTORY.build(
         **kwargs,
         choice=SessionChoice("inherit", tier=ForkTier.last(1), allow_empty=True),
     )
@@ -1680,8 +1678,8 @@ def test_inherited_images_are_preserved_or_rejected(tmp_path):
 
     from loushang.ai.types import ImagePart, UserMessage
     from loushang.coding.adapters._goal_execution_context import (
+        _CONTEXT_HISTORY,
         SessionChoice,
-        build_context,
     )
     from loushang.harness.artifacts import SessionBlobStore
     from loushang.harness.conversation.types import ConversationRecord
@@ -1715,10 +1713,10 @@ def test_inherited_images_are_preserved_or_rejected(tmp_path):
         system_prompt="bounded",
         source_identity="trusted",
     )
-    plan, _ = build_context(**kwargs, blobs=blobs)
+    plan, _ = _CONTEXT_HISTORY.build(**kwargs, blobs=blobs)
     assert isinstance(plan.history.messages[0].content[0], ImagePart)
     with pytest.raises(GoalError, match="image could not be preserved"):
-        build_context(**kwargs, blobs=SessionBlobStore(tmp_path, "other"))
+        _CONTEXT_HISTORY.build(**kwargs, blobs=SessionBlobStore(tmp_path, "other"))
 
 
 @pytest.mark.parametrize("failure", ["preflight", "dispatch"])
@@ -2311,7 +2309,7 @@ def test_frozen_closeout_budget_matches_model_input_and_admission(
         },
     )
     task.path.write_text(json.dumps(config))
-    task = RepositoryTask(task.path, digest(task.path.read_bytes()))
+    task = RepositoryTask(task.path, workspace_digest(task.path.read_bytes()))
     if pause_after_repair:
         # The mutable cache cannot replace the frozen manifest's budget, even
         # when a caller drops it before Profile/Policy and Goal creation.
@@ -2476,7 +2474,7 @@ def test_closeout_budget_refuses_invalid_or_expanded_limits(tmp_path, change):
     path = tmp_path / "manifest.json"
     path.write_bytes(content)
     task = RepositoryTask.__new__(RepositoryTask)
-    task.path, task.digest = path, digest(content)
+    task.path, task.digest = path, workspace_digest(content)
     with pytest.raises(GoalError, match="invalid repository closeout budget"):
         _repository_limits(task)
 
@@ -2493,7 +2491,7 @@ def test_closeout_budget_stops_before_first_model_call(tmp_path, monkeypatch):
         },
     )
     task.path.write_text(json.dumps(config))
-    task = RepositoryTask(task.path, digest(task.path.read_bytes()))
+    task = RepositoryTask(task.path, workspace_digest(task.path.read_bytes()))
     adapter = NoModelAdapter()
 
     async def scenario():
@@ -2541,7 +2539,7 @@ def test_closeout_budget_uses_frozen_manifest_not_mutable_config(tmp_path, mutat
             },
         )
         task.path.write_text(json.dumps(config))
-        task = RepositoryTask(task.path, digest(task.path.read_bytes()))
+        task = RepositoryTask(task.path, workspace_digest(task.path.read_bytes()))
     if mutation == "remove":
         task.config.pop("closeout_budget")
     else:
@@ -2571,7 +2569,7 @@ def test_closeout_budget_host_rejection_leaves_no_pending_command(
         },
     )
     task.path.write_text(json.dumps(config))
-    task = RepositoryTask(task.path, digest(task.path.read_bytes()))
+    task = RepositoryTask(task.path, workspace_digest(task.path.read_bytes()))
     adapter = NoModelAdapter()
 
     async def scenario():
