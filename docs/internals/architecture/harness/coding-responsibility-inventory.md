@@ -831,3 +831,17 @@ wide profile税不值，非功能否决/永久领域下界。原POSIX/receipt已
 | `hosted/macos_service.py` | macOS 原 Job 标签、旧目录声明和产品错误 | [AppHost 本地应用](../../../../src/loushang/apphost/local_application.py)处理原服务停用检查与旧目录定位 |
 | `hosted_workspace.py` | 既有 Coding 工作区类型和序列化身份 | [Harness 工作区](../../../../src/loushang/harness/workspace/hosted.py)持有记录字段和验证 |
 | `package/__init__.py` | 延迟选用 Coding 安装入口和 Worker 会话准备 | [Harness Package Product](../../../../src/loushang/harness/package_product/_plugin_bootstrap.py)与[Harness Session](../../../../src/loushang/harness/session/bootstrap_construction.py)分别持有打开与装配 |
+
+### 当前大块执行链的保留边界
+
+下表按 `e9513cf99` 重新核对调用方与接收方。物理行数是目录内生产 Python，
+用于定位。下表各项已有执行所有者，所列目录体量不计作可退出代码。
+
+| Coding 组件 | 物理行 | 生产入口与执行所有者 | Coding 保留边界 |
+| --- | ---: | --- | --- |
+| composition | 2,086 | `create_agent_session` 和 `create_agent_session_runtime` 通过 [Harness Session 构造](../../../../src/loushang/harness/session/bootstrap_construction.py)接管工作区启动、所有者发布与未交接资源清理 | 标准/最小/架构装配选项、首方 Plugin 信任、配置、原 SDK 参数和错误 |
+| hosted | 1,403 | 公开前台应用经 [AppHost 应用装配](../../../../src/loushang/apphost/integrations/_foreground_application.py)，独立本地与受管进程共用 [AppHost 本地启动](../../../../src/loushang/apphost/local_application.py) | 应用 Profile、能公开交付的会话类型、Goal/Method 输入、旧启动标识和签名 |
+| adapters | 1,295 | 交互 Goal 与 Repository Goal 将历史、验证和生命周期交给 [HarnessWork Session Goal](../../../../src/loushang/harnesswork/integrations/session_goal.py) | 验收词表、模型提示词、Method 及工具准入、验证与任务绑定 |
+| cli | 1,155 | `run_cli` 把预解析、运行时构造、命令分派和关闭交给 [Harness CLI](../../../../src/loushang/harness/cli/application.py) | 子命令和模式选择、产品会话工厂、默认帮助与 TUI/遗留命令入口 |
+| package | 557 | `_FRESH_BOOTSTRAP` 复用 [Package Product](../../../../src/loushang/harness/package_product/_coding_product_state.py)，普通与恢复会话进入 [Session Worker 装配](../../../../src/loushang/harness/session/_worker_provider.py) | 内建 Wheel 清单、工作区设置输入、会话绑定名义类型和查询工具声明 |
+| plugin_manager | 283 | CLI、SDK 与 RPC 经 [Harness CLI 的工作区绑定](../../../../src/loushang/harness/cli/plugin_management.py)复用读取与修复，围栏内资源预览交给 [Resource Catalog](../../../../src/loushang/harness/resource_catalog/bootstrap_projection.py) | 预览默认装配、产品错误、操作帮助与公开类型 |
