@@ -28,6 +28,28 @@ CLI 的修复执行使用 CLI actor，RPC 的 Desired 写入使用 RPC actor，T
 可复用工作流，Quality 选择器中均暂停。完成 P1 需要在隔离的对应平台运行既有用例并留存
 当前生产树的逐项结果。现有跨进程证据继续按原范围使用。
 
+### Hosted 公开构造与关闭路径复验
+
+`4c53b472b` 与上述主线的生产源码一致。本地 13 项定向用例通过，
+包括 Base 发布、准备失败后的释放、Hosted 未发布候选的清理债务，以及
+关闭失败后保留原绑定供重试。另有 5 项通过 Resume 首输入、拒绝变更后的历史、
+确认丢失后的防重放、重试和关闭。
+
+冻结的 Continuity 探针发现构造器参数由原 `CodingHostedContinuityRequestV1`
+变成了 AppHost 的泛型名。普通和 Managed Local 的历史签名也各有差异。
+候选 `7f68fff19` 恢复三个公开构造签名，两个 Local 路线仍调用同一个
+AppHost 初始化方法。AppHost 多余的私有入口与五份旧转口退出，Coding
+生产 Python 净增 24 行，AppHost 净减 27 行，全系统净减 3 行。
+Coding 增量包含恢复签名的 51 行薄适配，已计入总量。
+
+候选本地 38 项定向用例通过，包含冻结 Continuity 探针、公开签名、惰性
+启动以及 G11/G13 架构合同。两个 G16 参数在本地候选和主线都于首次打开
+Mux 成员超时。两个 Managed Child 用例在本地被工作区祖先目录权限拒绝。
+相同组合候选的 [G16 逐项报告](https://github.com/zhnt/loushang/actions/runs/49217010828/artifacts/16719941144)
+与 [Managed Child 逐项报告](https://github.com/zhnt/loushang/actions/runs/49217010828/artifacts/16719617462)
+分别确认两个真实入口场景都通过，另验证了恢复后的构造签名。
+组合候选仍待交付，主线行数及 P1 原生平台待验收项按本页开头记录。
+
 ### 历史快照
 
 | 快照 | 目录内 | 目录外 | 归属合计 | 较基线减少 | 距目标 |
