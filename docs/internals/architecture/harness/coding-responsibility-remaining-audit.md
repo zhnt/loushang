@@ -57,9 +57,20 @@ HarnessWork、HarnessTUI 和 POSIX/ConPTY 原生终端检查。本地 61 项定�
 | 路线 | 当前生产控制点 | 已核对的行为 | 还需核对 |
 | --- | --- | --- | --- |
 | P1 Worker 选用、恢复和结清 | Package Product 提供工厂，Harness Session 接管会话和结清，Worker History 读写原始记录 | Linux 已安装 Hosted 首次会话、跨进程重开、注册后孤儿恢复及分段历史结清 | 当前树的 Linux 真实系统重启，以及 Windows 原生普通与 Hosted Worker 的开放、停用、崩溃重开和更新后 GC |
-| P2 会话构造和 Plugin 生命周期 | SDK、Hosted、Resume 共用 `SessionStartupCustody`，Plugin 发布和释放归 Harness Session | 新建、恢复首输入、目录和 Plugin 世代回滚，三平台 Resume 的持久化与取消后继续 | 将当前交付树的整批结果与旧 Base 装配、失败关闭重试的原合同逐项对上 |
-| P3 Hosted、Continuity 和 Goal | AppHost 持有请求准入、候选和资源释放，HarnessWork 持有 Goal 生命周期 | Linux 工作区重绑定、会话启动、交接及失败关闭重试，Windows Hosted 原生报告 | 复核最终交付树的 Hosted 和 Goal 结果 |
-| P4 CLI、SDK、UI 与存量 | Harness CLI 和 Plugin Management 持有操作，SDK 路由维持 Coding 原有模块身份 | Plugin 预览及修复拒绝已被替换的工作区，SDK 公开签名和存量身份已有定向证据 | 确认最终树的公开签名、冷导入、存量恢复和目录外归属 |
+| P2 会话构造和 Plugin 生命周期 | SDK、Hosted、Resume 共用 `SessionStartupCustody`，Plugin 发布和释放归 Harness Session | 新建、恢复首输入、目录和 Plugin 世代回滚，三平台 Resume 的持久化与取消后继续；最终生产树已复测 Resume | 随 P1 原生验收核对 Worker 会话发布与结清 |
+| P3 Hosted、Continuity 和 Goal | AppHost 持有请求准入、候选和资源释放，HarnessWork 持有 Goal 生命周期 | 最终主线 Hosted 创建、恢复、失败关闭重试与 Goal 跨进程回放通过；此前 Linux 工作区重绑定和 Windows Hosted 原生报告仍按原提交记录 | 随 P1 原生验收核对 Windows Hosted Worker 会话 |
+| P4 CLI、SDK、UI 与存量 | Harness CLI 和 Plugin Management 持有操作，SDK 路由维持 Coding 原有模块身份 | 最终主线公开签名、CLI 冷导入和历史值反序列化通过；目录内外归属已复核 | 随原生 Worker 结清复验平台特有存量记录 |
+
+最终主线 `d8a1fac79` 与 PR #1041 受检提交的生产、测试、脚本、工作流和依赖锁
+一致。在该主线上直接追加两组 Linux 非 live 回归，共 54 项通过、零跳过。
+P2/P4 的 25 项覆盖 [Resume 首输入](../../../../tests/coding/test_resume_continuation_versions.py)、
+[公开 SDK 签名和历史 pickle](../../../../tests/coding/test_sdk_surface.py)、
+[CLI 冷导入](../../../../tests/coding/test_cli_loading_boundary.py)与原 Goal 记录。
+P3 的 29 项覆盖 [Hosted 创建、恢复和关闭](../../../../tests/coding/test_hosted_application.py)、
+[Repository 执行、审查和结清重试](../../../../tests/coding/test_hosted_repository_goal.py)、
+[本地托管交接](../../../../tests/coding/test_hosted_local_ownership.py)与
+[Goal 跨进程冷读](../../../../tests/coding/test_work_shell.py)。这些结果补齐同一主线的
+定向证据，两项 P1 原生路线及其相关平台成果仍待实跑。
 
 Plugin 的直接 CLI 经 `run_standalone_plugin_management` 固定工作区后走已有查询和修复。
 SDK 的 `WorkspacePluginManagementReadClient` 用同一布局绑定预览与解释，RPC 的
