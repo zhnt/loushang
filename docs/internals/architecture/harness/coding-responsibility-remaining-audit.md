@@ -48,6 +48,25 @@ CLI 的修复执行使用 CLI actor，RPC 的 Desired 写入使用 RPC actor，T
 可复用工作流，Quality 选择器中均暂停。完成 P1 需要在隔离的对应平台运行既有用例并留存
 当前生产树的逐项结果。现有跨进程证据继续按原范围使用。
 
+### Plugin 命令归属和 Windows 原生缺项复核
+
+在 `d87668039` 重核目录外命令 SDK 的 65 行借记。历史提交 `868f05cf3`
+将公开客户端类型、两个 actor 配置、拒绝错误和旧模块身份绑定到
+[Harness 的 Coding Plugin 适配](../../../../src/loushang/harness/cli/_coding_plugin_management.py)。
+SDK 和 TUI 的入口都调用同一个
+[`WorkspacePluginManagementCommandClient._open_workspace`](../../../../src/loushang/harness/cli/plugin_management.py)。
+共享客户端和 Workspace 管理组件负责目录身份复核、围栏打开、Desired 命令与恢复。
+历史新增块主要是产品名义类型、权限输入和兼容签名。继续保留原借记，源码与归属总量零变化。
+
+主线 13 项 SDK/TUI 用例通过。覆盖固定所有者前后目录替换拒绝、替换后禁止继续恢复、
+预览打开 epoch 后禁止读取变更目录、只修复当前 actor 的中断操作以及 TUI 本地命令分派。
+
+委派候选 `edb758ac2` 的
+[Windows 定向报告](https://github.com/zhnt/loushang/actions/runs/49230721783/artifacts/16724652327)
+收集 60 项，50 项通过，10 项因缺少原生 Windows backend review 跳过。跳过项涵盖
+普通和 Hosted Worker 首次选用、主动停用后的围栏、两类崩溃重开和结清、正常退出证据、
+依赖闭包保持惰性及更新后 GC。该报告仍留下 P1 的 Windows 原生缺项。
+
 ### Hosted 公开构造与关闭路径复验
 
 `4c53b472b` 与上述主线的生产源码一致。本地 13 项定向用例通过，
