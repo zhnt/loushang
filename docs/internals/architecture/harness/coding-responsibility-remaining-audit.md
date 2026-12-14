@@ -48,6 +48,25 @@ CLI 的修复执行使用 CLI actor，RPC 的 Desired 写入使用 RPC actor，T
 可复用工作流，Quality 选择器中均暂停。完成 P1 需要在隔离的对应平台运行既有用例并留存
 当前生产树的逐项结果。现有跨进程证据继续按原范围使用。
 
+### 主线 Linux 原生 Worker 和存量记录复验
+
+在 Linux x86-64 上以 `f0c466cea` 运行原非 live 安装与恢复路径，共 4 项
+通过、零跳过，耗时 1,381.45 秒。该提交到主线 `ca2fb2c4b` 的生产、测试、
+检查脚本和依赖锁一致。
+
+- [已安装 Hosted Worker 的首次会话](../../../../tests/coding/test_package_worker_candidate_wheel.py#L7391)
+  从现有 Product 入口验证显式候选选用与查询。
+- [已注册孤儿在首个效果前恢复](../../../../tests/coding/test_package_worker_candidate_wheel.py#L6636)
+  重开原已登记尝试，验证收据与结清。
+- [V2 混合和活跃历史重开](../../../../tests/coding/test_package_worker_candidate_wheel.py#L7178)
+  覆盖 `mixed-before-v2` 和 `v2-active` 两个参数，验证保留记录与重试。
+
+[冻结恢复观察修复](https://github.com/zhnt/loushang/commit/5a29bf78e)
+仅识别已退役的 Python 路径。对照 `49da8ff22` 的四个代表性恢复结果后，
+按原指纹比较的 86 项轨迹均通过。值与历史探针有 995 项通过，唯一原反射失败
+经修正后单项通过。原冻结 JSON 和生产源码均一致，探针补件仍待交付。
+Linux 真实系统重启及 Windows 原生 Worker 两项继续按 P1 原生范围验收。
+
 ### 主线目录外归属复核
 
 在 `039e2fb8a` 核对目录外保守计量的七条生产路径。以历史分项 653 行为起点，
