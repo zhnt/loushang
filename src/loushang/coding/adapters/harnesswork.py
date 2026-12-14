@@ -13,7 +13,6 @@ from loushang.harnesswork.integrations.agent_session import (
     project_agent_runtime_event_to_work_facts,
 )
 from loushang.harnesswork.integrations.session import (
-    SessionTurnExecutor,
     SessionWorkProfile,
 )
 
@@ -30,10 +29,6 @@ CODING_WORK_CHANNEL_PROFILE = SessionWorkChannelProfile(
 project_coding_runtime_event = project_agent_runtime_event_to_work_facts
 create_coding_work_runtime = partial(
     _create_profiled_agent_session_work_runtime, CODING_WORK_PROFILE,
-)
-_create_coding_turn_executor = partial(
-    SessionTurnExecutor, profile=CODING_WORK_PROFILE,
-    project_event_facts=project_coding_runtime_event,
 )
 
 

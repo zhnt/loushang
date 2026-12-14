@@ -61,7 +61,6 @@ def test_G13_DEPENDENCY_DIRECTION_keeps_core_and_mechanism_owners_independent() 
     coding = _imports(CODING_CONTINUITY)
     for required in (
         "loushang.apphost.integrations._continuity_preparation",
-        "loushang.appservice",
         'loushang.coding.hosted.application',
     ):
         assert _has(coding, required)

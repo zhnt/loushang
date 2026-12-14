@@ -38,7 +38,7 @@ from ._verification_work import (
     prepare_coding_verification_command,
 )
 from .goal import CodingGoal
-from .harnesswork import _create_coding_turn_executor
+from .harnesswork import CODING_WORK_PROFILE
 
 
 class _TaskAllowance(PlanningCallAllowance):
@@ -66,7 +66,7 @@ class _Domain(InteractiveTaskWork):
     _task_proposal_rejection = ProposalRejected
     _prepare_task_verification = staticmethod(prepare_coding_verification_command)
     _inspect_task_verification = staticmethod(inspect_verification)
-    _create_task_turn_executor = staticmethod(_create_coding_turn_executor)
+    _repair_work_profile = CODING_WORK_PROFILE
     _prepare_task_method = staticmethod(CodingDomainApp().prepare_selected_turns)
 
     @staticmethod

@@ -6,9 +6,6 @@ from loushang.apphost.integrations._continuity_preparation import (
     _ProductContinuityAttempt,
     _ProductContinuityRequest,
 )
-from loushang.appservice import (
-    ApplicationContinuityStoreV1 as ApplicationContinuityStoreV1,
-)
 from loushang.coding.hosted.application import (
     _FOREGROUND_BINDING,
     CodingForegroundHostedApplicationRequestV1,
@@ -40,6 +37,9 @@ class CodingHostedContinuityAttemptV1(
     _foreground_binding = _FOREGROUND_BINDING
     _request_type = CodingHostedContinuityRequestV1
     _invalid_request = "invalid Coding hosted continuity request"
+
+    def __init__(self, request: CodingHostedContinuityRequestV1) -> None:
+        super().__init__(request)
 
 
 def create_coding_hosted_continuity_attempt(

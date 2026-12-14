@@ -346,10 +346,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
                "name": creation.name, "muxId": creation.mux_space_id,
                "reconciled": reconciled, "historical": historical, **followup})
 
-    def _bind_shell(self) -> _ShellFactory[ShellT]:
-        raise NotImplementedError
-
-    def _bind_terminal_runner(self) -> _TerminalRunner[ShellT]:
+    def _bind_presentation(self) -> tuple[_ShellFactory[ShellT], _TerminalRunner[ShellT]]:
         raise NotImplementedError
 
     def _execute_probe(self) -> int:
@@ -1029,8 +1026,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
                 selector = MuxSelectorV1(mux_space_id=self.mux_space_id)
             if connection.application_id != self._managed_launch.application_id:
                 raise ManagedStorageError("conflict")
-            make_shell = self._bind_shell()
-            run_hosted_mux_shell = self._bind_terminal_runner()
+            make_shell, run_hosted_mux_shell = self._bind_presentation()
 
             scopes: tuple[tuple[SessionScopeV1, str], ...] = ()
             if self.creation is None:
