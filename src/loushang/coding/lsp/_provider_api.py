@@ -6,7 +6,7 @@ not a public Plugin SDK or an ambient service-locator boundary.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -136,15 +136,13 @@ class CodingLspPluginConfigV1(LanguageServerProviderConfig[LspServerDefinition])
     _codec = _CONFIG_CODEC
 
 
-def coding_lsp_capability_provider() -> CapabilityBundleProvider:
-    """Describe the fixed private Provider without constructing live state."""
-
-    return describe_plugin_capability_provider(
-        CODING_LSP_CAPABILITY_DEFINITION,
-        plugin_id="coding.lsp.default",
-        requirements=(CODING_LSP_WORKSPACE_REQUIREMENT,),
-        required_authorities=frozenset({"filesystem", "process"}),
-    )
+coding_lsp_capability_provider: Callable[[], CapabilityBundleProvider] = partial(
+    describe_plugin_capability_provider,
+    CODING_LSP_CAPABILITY_DEFINITION,
+    plugin_id="coding.lsp.default",
+    requirements=(CODING_LSP_WORKSPACE_REQUIREMENT,),
+    required_authorities=frozenset({"filesystem", "process"}),
+)
 
 
 create_coding_lsp_provider = partial(
