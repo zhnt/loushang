@@ -48,6 +48,24 @@ CLI 的修复执行使用 CLI actor，RPC 的 Desired 写入使用 RPC actor，T
 可复用工作流，Quality 选择器中均暂停。完成 P1 需要在隔离的对应平台运行既有用例并留存
 当前生产树的逐项结果。现有跨进程证据继续按原范围使用。
 
+### 主线 P2 会话启动与恢复复验
+
+主线 `ac18f0db3` 在 Linux 通过 62 项定向回归，零跳过，耗时 1,386.36 秒。
+使用仓库的本地测试入口和原有非 live 选择器。用例覆盖以下生产调用链。
+
+- [普通启动与交接](../../../../tests/coding/test_bootstrap.py#L5571) 覆盖新建时单次恢复、
+  证据先于会话构造、失败阶段释放启动资源、Base 提交和 LSP 暂存失败回滚、
+  以及围栏预检拒绝后释放未绑定的租约。
+- [恢复准入](../../../../tests/coding/test_resume_bootstrap.py#L33) 与
+  [运行时准备](../../../../tests/coding/test_resume_runtime_preparation.py#L31)
+  覆盖保持历史头、拒绝过时或未知意图、构造后撤销与清理失败。
+- [恢复发布](../../../../tests/coding/test_resume_runtime_publication.py#L66) 和
+  [Plugin 世代记录](../../../../tests/coding/test_plugin_owner_generations.py#L24)
+  覆盖原提交与当前图复核、重复输入、取消、撤销、重开重放及损坏记录拒绝。
+
+本轮生产源码及归属行数均无变化。覆盖范围为当前 Linux 主线的 P2 启动与恢复；
+候选整批回归及 P1 的系统重启和 Windows 原生 Worker 仍使用各自的验收路线。
+
 ### 主线 Linux 原生 Worker 和存量记录复验
 
 在 Linux x86-64 上以 `f0c466cea` 运行原非 live 安装与恢复路径，共 4 项
