@@ -66,7 +66,11 @@ HarnessWork 增 22 行，生产 Python 全系统净增 17 行，兼容适配零�
 真实写入和独立检查、拒绝关闭、规划或修复取消、保留来源和新进程重读。
 候选本地 HarnessWork 的事件、Session 和 transcript 三个套件共 38 项通过。
 本地主线对照另有 10 项通过，Repository 的 model、host 和 host_rejected_review
-三个参数在独立核验处返回 `paused`。候选本地对照与适用检查仍待收尾。
+三个参数在独立核验处返回 `paused`。候选本地组合通过 20 项，失败 4 项。
+其中 model 与 host 在主线复现，host_failed_check 出现在候选，
+host_rejected_review 出现在主线，失败均发生在独立核验返回 `paused`。
+候选另有新进程冷读触发原 30 秒时限。远端同一用例在基线和候选均通过，
+本地冷读仍待单项对照，候选适用检查仍在执行。
 
 ### 历史快照
 
