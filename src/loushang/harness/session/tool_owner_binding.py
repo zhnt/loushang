@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, Self, TypeVar, cast
@@ -849,7 +849,7 @@ class _SessionLanguageServerAccess:
     _language_server_plugin_id: ClassVar[str]
     _language_server_requirement: ClassVar[CapabilityRequirement]
     _read_language_server_access: ClassVar[staticmethod[[CapabilityFacetSet], CodingLspSessionAccess]]
-    _coding_lsp_plugin_assembly: _PublishedCapabilityComposition | None
+    _read_profile_capabilities: Callable[[], _PublishedCapabilityComposition | None]
 
     _language_server_command_name: ClassVar[str]
     _language_server_disabled_message: ClassVar[str]
@@ -876,14 +876,15 @@ class _SessionLanguageServerAccess:
             disabled_message=self._language_server_disabled_message,
         )
 
-    def _prepare_language_server_view(
-        self, assembly: _PublishedCapabilityComposition | None, selected: Collection[str],
-    ) -> None:
-        self._clear_retired_profile_access()
-        self._coding_lsp_plugin_assembly = assembly if self._language_server_plugin_id in selected else None
+    @property
+    def _coding_lsp_plugin_assembly(self) -> _PublishedCapabilityComposition | None:
+        assembly = self._read_profile_capabilities()
+        if assembly is not None and assembly.tool_owner_for(self._language_server_plugin_id) is not None:
+            return assembly
+        return None
 
     def _publish_language_server_access(self, assembly: _PublishedCapabilityComposition) -> None:
-        if assembly.tool_owners.get(self._language_server_plugin_id) is not None and self._coding_lsp_plugin_capture is None:
+        if assembly.tool_owner_for(self._language_server_plugin_id) is not None and self._coding_lsp_plugin_capture is None:
             capture = self._capability_graph_runtime.capture(self._language_server_requirement)
             self._lsp_access = self._read_language_server_access(capture)
             self._coding_lsp_plugin_capture = capture

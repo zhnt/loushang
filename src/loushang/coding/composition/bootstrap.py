@@ -512,7 +512,6 @@ _create_agent_session: Callable[..., AgentSession] = partial(
         deferred=DeferredCatalogPlugin(
             generation=CodingDeferredLspGeneration,
             state_directory="deferred-lsp", capability_label="LSP",
-            existing_owner=lambda session: session._coding_lsp_plugin_assembly,
             duplicate_owner="Coding LSP already has an owner",
             invalid_declaration="deferred slot does not declare Coding LSP",
         ),

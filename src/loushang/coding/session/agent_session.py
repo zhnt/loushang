@@ -110,7 +110,6 @@ class AgentSession(
     _session_plugin_restart = _PLUGIN_RESTART
     _runtime_claim_prefix = "coding-session-runtime:"
     session_manager: SessionManager
-    _coding_lsp_plugin_assembly: CodingCapabilityPluginCompositionAssembly | None
     _language_server_plugin_id = CodingDeferredLspGeneration._plugin_id
     _language_server_command_name = _SESSION_COMMAND_NAME
     _language_server_disabled_message = _SESSION_DISABLED_MESSAGE
@@ -150,7 +149,6 @@ class AgentSession(
             session_manager=session_manager,
             construction_options=construction_options,
             plugins=_catalog_plugin_inputs,
-            prepare_product_access=self._prepare_language_server_view,
             bind_owner_publications=partial(
                 self._bind_prepared_session_profile,
                 base_plugin_id="coding.base",

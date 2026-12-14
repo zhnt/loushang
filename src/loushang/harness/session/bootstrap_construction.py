@@ -1477,7 +1477,6 @@ def initialize_prepared_agent_session(
         _CatalogSeedSourceT, _CapabilityAssemblyT, _LegacyBaseAssemblyT,
         _ProductBaseAssemblyT, _CatalogWorkerT, _CatalogWorkerToolT, _CatalogDataT,
     ] | None,
-    prepare_product_access: Callable[[_CapabilityAssemblyT | None, Collection[str]], None],
     bind_owner_publications: _BindPreparedOwnerPublications[
         _PreparedManagerT, CatalogPreparedSessionPlugins[
             _CatalogSeedSourceT, _CapabilityAssemblyT, _LegacyBaseAssemblyT,
@@ -1520,7 +1519,7 @@ def initialize_prepared_agent_session(
         workspace_witness_type=plugin_types.workspace_witness, product_id=product_id, product_label=product_label,
     )
     selected_packs = select_prepared_capability_tool_packs(plugins.capabilities, capability_packs)
-    prepare_product_access(plugins.capabilities, selected_packs.keys())
+    session._clear_retired_profile_access()
     publication_hooks = bind_owner_publications(session_manager, plugins=plugins, selection=selection)
     options = construction_options
     extension_runner = options.get("extension_runner")
@@ -2864,11 +2863,10 @@ class CatalogWorkspaceSessionProfile(Generic[_StartupSessionT]):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class DeferredCatalogPlugin(Generic[_DeferredGenerationT, _StartupSessionT]):
+class DeferredCatalogPlugin(Generic[_DeferredGenerationT]):
     generation: type[_DeferredGenerationT]
     state_directory: str
     capability_label: str
-    existing_owner: Callable[[_StartupSessionT], object | None]
     duplicate_owner: str
     invalid_declaration: str
 
@@ -2982,7 +2980,7 @@ class SessionStartupCustody(
         *,
         construction: AgentProductConstructionBinding[AgentT, _StartupSessionT, StandardExtensionT],
         workspace: CatalogWorkspaceSessionProfile[_StartupSessionT],
-        deferred: DeferredCatalogPlugin[_DeferredGenerationT, _StartupSessionT],
+        deferred: DeferredCatalogPlugin[_DeferredGenerationT],
         product_id: str,
         product_label: str,
         admission_failure: type[ResourceCatalogAdmissionError],
@@ -3793,7 +3791,7 @@ class SessionStartupCustody(
         session: _StartupSessionT,
         workspace_binding: CapabilityBundleProviderBinding,
         *,
-        deferred: DeferredCatalogPlugin[_DeferredGenerationT, _StartupSessionT],
+        deferred: DeferredCatalogPlugin[_DeferredGenerationT],
     ) -> None:
         """Connect the admitted Catalog to one dormant workspace capability."""
         generation = deferred.generation
@@ -3859,7 +3857,7 @@ class SessionStartupCustody(
             install=lambda slot: session._install_deferred_tool_slot(
                 slot,
                 capability_id=generation._capability.capability_id,
-                existing_owner=lambda: deferred.existing_owner(session),
+                plugin_id=generation._plugin_id,
                 management_cleanup=management_cleanup,
                 duplicate_owner=deferred.duplicate_owner,
                 invalid_declaration=deferred.invalid_declaration,
@@ -3912,7 +3910,7 @@ class SessionStartupCustody(
         construction: AgentProductConstructionBinding[AgentT, _StartupSessionT, StandardExtensionT],
         *,
         workspace: CatalogWorkspaceSessionProfile[_StartupSessionT],
-        deferred: DeferredCatalogPlugin[_DeferredGenerationT, _StartupSessionT],
+        deferred: DeferredCatalogPlugin[_DeferredGenerationT],
         runtime_builder: Callable[..., ChildSessionRuntime],
         blocked_image_placeholder: str,
         read_failure_custodian: Callable[[BaseException], _PreparationFailureCleanup | None],
