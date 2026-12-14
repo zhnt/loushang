@@ -48,6 +48,28 @@ CLI 的修复执行使用 CLI actor，RPC 的 Desired 写入使用 RPC actor，T
 可复用工作流，Quality 选择器中均暂停。完成 P1 需要在隔离的对应平台运行既有用例并留存
 当前生产树的逐项结果。现有跨进程证据继续按原范围使用。
 
+### 主线目录外归属复核
+
+在 `039e2fb8a` 核对目录外保守计量的七条生产路径。以历史分项 653 行为起点，
+扣除已交付 `e9db8d92c` 删除的私有 Worker Wheel 文件名转接 13 行。
+当前四个作者配方合计 341 物理行，余下 99 行沿用混合 CLI 与 SDK 的产品
+行段边界。此后 Plugin 源码树与该交付提交一致。
+
+| 生产路径 | 目录外计量 | 当前调用方与负责人 |
+| --- | ---: | --- |
+| Plugin 作者命令和 SDK | 440 | 公共 Plugin CLI 和 SDK 提供 Coding 作者配方。制品编译与独占发布由 [Harness Plugin Authoring](../../../../src/loushang/harness/plugin_authoring)完成。 |
+| Plugin 命令 SDK | 65 | 公共 SDK 与 TUI 的产品 actor 进入[共同工作区命令客户端](../../../../src/loushang/harness/cli/plugin_management.py)。 |
+| Package 围栏、旧工作区接纳与重放 | 24 | [Package CLI](../../../../src/loushang/harness/cli/package_lifecycle.py)与 Package Product 使用同一已接纳重放入口，Coding 保留路由和旧工作区范围。 |
+| Package 修复与 Arch 私有数据 | 50 | 同一 Package CLI 执行原修复、备份、恢复与删除流程，产品范围和错误继续计量。 |
+| Worker 候选、收据与查询 | 45 | [Session Worker](../../../../src/loushang/harness/session/_worker_provider.py)与 Package Product 执行准入、查询和收据结清，产品收据及工具契约继续计量。 |
+| Hosted 入口 | 2 | [AppHost Continuity](../../../../src/loushang/apphost/integrations/_continuity_preparation.py)执行 Linux Writer 的平台条件。 |
+| Resume 首输入 | 14 | [Harness Session](../../../../src/loushang/harness/session/_resume_continuation.py)持有首输入事务，Coding Attempt 与接纳记录的类型绑定继续计量。 |
+| 合计 | **640** | 沿用已交付的历史行段口径。 |
+
+Coding 目录内 11,215 行，合计 11,855 行。按相同 Git 范围比较，
+`57e14373f` 到此次复核主线的生产源码完全一致。这轮对账的归属调整及生产
+净变化均为零。
+
 ### Plugin 命令归属和 Windows 原生缺项复核
 
 在 `d87668039` 重核目录外命令 SDK 的 65 行借记。历史提交 `868f05cf3`
