@@ -1576,16 +1576,6 @@ class _SessionGoalLifetime:
             return owner
 
     @classmethod
-    async def attach(
-        cls, *, session: AgentProductSession,
-        max_model_calls: int | None = None, max_output_tokens: int | None = None,
-    ) -> Self:
-        """Attach a Goal to its existing writable Session and original transport."""
-        return await cls._attach(
-            session=session, max_model_calls=max_model_calls, max_output_tokens=max_output_tokens,
-        )
-
-    @classmethod
     def _read_ordinary_goal_transport(cls, session: AgentProductSession) -> StreamFn:
         return cls._goal_execution_profile.ordinary_transport(
             session, standard_stream=read_standard_stream(),

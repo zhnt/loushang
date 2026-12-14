@@ -1050,6 +1050,14 @@ def observe(name, base, patch):
     return value
 
 
+_RETIRED_RESULT_IDENTITIES = {
+    "loushang.harness.worker.history._activation.CodingProductWorkerRetainedAttemptV1":
+        "loushang.coding.package_product_worker_activation_history.CodingProductWorkerRetainedAttemptV1",
+    "loushang.harness.package_product._worker_payload_records.CodingWorkerPayloadDebtPlanV1":
+        "loushang.coding.package_product_worker_payload.CodingWorkerPayloadDebtPlanV1",
+}
+
+
 def canonical_observation(value):
     """Normalize only fixture's original physical stage ID and unique tmp names."""
     names = {}
@@ -1088,6 +1096,8 @@ def canonical_observation(value):
         if key == "stage_inode" and item == inode:
             return "<STAGE_INODE>"
         if isinstance(item, str):
+            if key == "type":
+                item = _RETIRED_RESULT_IDENTITIES.get(item, item)
             return string(item)
         if isinstance(item, dict):
             return {string(k): visit(v, k) for k, v in item.items()}
