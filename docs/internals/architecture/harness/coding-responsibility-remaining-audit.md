@@ -50,6 +50,28 @@ Mux 成员超时。两个 Managed Child 用例在本地被工作区祖先目录�
 分别确认两个真实入口场景都通过，另验证了恢复后的构造签名。
 组合候选仍待交付，主线行数及 P1 原生平台待验收项按本页开头记录。
 
+### Goal 修复 Work 执行器归属复验
+
+候选 `a6a2afc6f` 在交互 Goal、Repository Goal 与固定验证 Goal 的
+修复提交处直接创建原 `SessionTurnExecutor`。既有 HarnessWork Agent
+Session 集成负责绑定事件投影。Coding 用原 `SessionWorkProfile` 提供
+产品 domain 与 operation kind，产品任务要求、Method、验证和准入仍由原
+各策略提供。候选删除三个 Coding 工厂回调及其共享绑定，Coding 减 5 行，
+HarnessWork 增 22 行，生产 Python 全系统净增 17 行，兼容适配零增量。
+
+基线 `0931fa6a2` 与 `b0f95fe66` 的生产、测试、脚本、工作流与依赖锁
+一致。在[基线分片](https://github.com/zhnt/loushang/actions/runs/49205683055)
+和[候选分片](https://github.com/zhnt/loushang/actions/runs/49219594046)
+中，同一组 20 项均通过。覆盖交互 Goal 原历史和模型传输、Repository
+真实写入和独立检查、拒绝关闭、规划或修复取消、保留来源和新进程重读。
+候选本地 HarnessWork 的事件、Session 和 transcript 三个套件共 38 项通过。
+本地主线对照另有 10 项通过，Repository 的 model、host 和 host_rejected_review
+三个参数在独立核验处返回 `paused`。候选本地组合通过 20 项，失败 4 项。
+其中 model 与 host 在主线复现，host_failed_check 出现在候选，
+host_rejected_review 出现在主线，失败均发生在独立核验返回 `paused`。
+候选另有新进程冷读触发原 30 秒时限。远端同一用例在基线和候选均通过，
+本地冷读仍待单项对照，候选适用检查仍在执行。
+
 ### 历史快照
 
 | 快照 | 目录内 | 目录外 | 归属合计 | 较基线减少 | 距目标 |
