@@ -52,12 +52,6 @@ from .managed.paths import (
 )
 
 if TYPE_CHECKING:
-    from loushang.agent.types import StreamFn
-    from loushang.ai.model import Model, ModelSelection
-    from loushang.harness.package_product.product_runtime import (
-        PackageProductRuntimeFactoryPort,
-    )
-    from loushang.harness.tools.core import ToolDefinition
 
     from .integrations._canonical_transcript_identity import CanonicalTranscriptScope
     from .integrations._continuity_preparation import _ContinuitySessionInputs
@@ -525,27 +519,6 @@ class _LocalApplicationStartup(_LocalStartup):
     _budget_exceeds_bound: ClassVar[str]
 
     _make_attempt: ClassVar[staticmethod[..., _ApplicationAttempt]]
-
-    def __init__(
-        self,
-        launch: _LocalLaunchFacts,
-        *,
-        model: Model | ModelSelection | None = None,
-        stream_fn: StreamFn | None = None,
-        tools: list[ToolDefinition] | None = None,
-        startup_timeout: float = 30.0,
-        settlement_timeout: float = 30.0,
-        output_capture_factory: ManagedOutputCaptureFactory | None = None,
-        package_product_runtime_factory_for_session: Callable[..., PackageProductRuntimeFactoryPort] | None = None,
-    ) -> None:
-        if output_capture_factory is not None and not self._uses_managed_launch:
-            raise TypeError("output capture requires a managed local launch")
-        self._initialize_local_application(
-            launch, startup_timeout=startup_timeout, settlement_timeout=settlement_timeout,
-            capture_factory=output_capture_factory,
-            model=model, stream_fn=stream_fn, tools=tools,
-            package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
-        )
 
     def _initialize_local_application(
         self, launch: _LocalLaunchFacts, *, startup_timeout: float, settlement_timeout: float,

@@ -54,9 +54,9 @@ class CodingLocalCommandV1(_LocalApplicationStartup):
             CodingHostedProductRuntimeFactoryForSession | None
         ) = None,
     ) -> None:
-        super().__init__(
-            launch, model=model, stream_fn=stream_fn, tools=tools,
-            startup_timeout=startup_timeout, settlement_timeout=settlement_timeout,
+        self._initialize_local_application(
+            launch, startup_timeout=startup_timeout, settlement_timeout=settlement_timeout,
+            model=model, stream_fn=stream_fn, tools=tools,
             package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
         )
 
