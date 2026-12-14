@@ -41,6 +41,9 @@ class CodingHostedContinuityAttemptV1(
     _request_type = CodingHostedContinuityRequestV1
     _invalid_request = "invalid Coding hosted continuity request"
 
+    def __init__(self, request: CodingHostedContinuityRequestV1) -> None:
+        super().__init__(request)
+
 
 def create_coding_hosted_continuity_attempt(
     request: CodingHostedContinuityRequestV1,
