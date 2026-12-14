@@ -135,7 +135,6 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         Path("src/loushang/apphost/integrations/_coding_launch.py"),
         canonical_catalog,
         Path('src/loushang/coding/hosted/application.py'),
-        Path('src/loushang/coding/hosted/continuity.py'),
         Path('src/loushang/coding/hosted/execution.py'),
         Path("src/loushang/apphost/integrations/_session_commands.py"),
         # COD-KD-HMW-001: original guard/registry, no second execution owner.
@@ -145,7 +144,6 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         Path("src/loushang/apphost/managed/mux_creation.py"),
         Path("src/loushang/apphost/managed/mux_management.py"),
         Path("src/loushang/apphost/managed/mux_probe.py"),
-        Path('src/loushang/coding/hosted/managed/local.py'),
         Path("src/loushang/apphost/local_application.py"),
     }
     assert {name for name in _imports(Path("src/loushang/apphost/managed/mux_probe.py"))

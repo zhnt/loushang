@@ -25,12 +25,10 @@ class ManagedMuxCommand(_ManagedMuxCommandLifecycle["HostedMuxShellV1"]):
     _managed_command_name = "lmux"
     _managed_safe_errors = (ServiceControlError,)
 
-    def _bind_shell(self) -> _ShellFactory[HostedMuxShellV1]:
-        from loushang.harnesstui.mux.launch import bind_mux_connection_shell
+    def _bind_presentation(self) -> tuple[_ShellFactory[HostedMuxShellV1], _TerminalRunner[HostedMuxShellV1]]:
+        from loushang.harnesstui.mux.launch import (
+            bind_mux_connection_shell,
+            load_mux_terminal_runner,
+        )
 
-        return bind_mux_connection_shell(product_id=self._managed_launch.product_id)
-
-    def _bind_terminal_runner(self) -> _TerminalRunner[HostedMuxShellV1]:
-        from loushang.harnesstui.mux.terminal import run_hosted_mux_shell
-
-        return run_hosted_mux_shell
+        return bind_mux_connection_shell(product_id=self._managed_launch.product_id), load_mux_terminal_runner()

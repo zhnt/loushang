@@ -52,7 +52,7 @@ from ._verification_work import (
     prepare_coding_repository_check,
 )
 from .goal import CodingGoal, CodingGoalView, _inspect_goal
-from .harnesswork import _create_coding_turn_executor
+from .harnesswork import CODING_WORK_PROFILE
 
 LIMITS = {**DEFAULT_LIMITS, "planning_intents": 8}
 def _repository_limits(task: RepositoryTask):
@@ -161,7 +161,7 @@ class RepositoryDomain(RepositoryCloseoutPolicy):
     _repository_limits_for_task = staticmethod(_repository_limits)
     _inspect_repository_verification = staticmethod(inspect_verification)
     _prepare_repository_verification = staticmethod(prepare_coding_repository_check)
-    _new_repository_turn_executor = staticmethod(_create_coding_turn_executor)
+    _repair_work_profile = CODING_WORK_PROFILE
     _prepare_recorded_repository_method = staticmethod(CodingDomainApp().prepare_recorded_turns)
 
     @staticmethod

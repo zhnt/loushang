@@ -24,9 +24,12 @@ from loushang.harnesswork.goal import (
 )
 from loushang.harnesswork.goal.records import canonical, document, plain
 from loushang.harnesswork.integrations import _calculator_verifier as driver
+from loushang.harnesswork.integrations.agent_session import (
+    _create_agent_session_turn_executor,
+)
 from loushang.harnesswork.integrations.session import (
     PreparedSessionWorkTurn,
-    SessionTurnExecutor,
+    SessionWorkProfile,
     project_prepared_session_work_turns,
 )
 from loushang.harnesswork.integrations.transcript import (
@@ -159,7 +162,7 @@ class FixedVerificationGoalPolicy:
 
     policy_id: str
     _fixed_verification: ClassVar[FixedGoalVerificationProfile]
-    _create_fixed_repair_executor: Callable[..., SessionTurnExecutor]
+    _repair_work_profile: ClassVar[SessionWorkProfile]
 
     def __init__(
         self,
@@ -328,8 +331,8 @@ class FixedVerificationGoalPolicy:
             images=None,
             follow_up_messages=(),
         )
-        operation, spec, executor = self._create_fixed_repair_executor(
-            self.execution_session, turns=turns,
+        operation, spec, executor = _create_agent_session_turn_executor(
+            self.execution_session, profile=self._repair_work_profile, turns=turns,
         ).prepare_submission(
             session_id=basis.header.session_id, operation_id=op_id,
             planned=True, source=self.transcript_source,

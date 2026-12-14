@@ -22,8 +22,10 @@ from loushang.harness.transcript import create_agent_transcript_message_codec
 from loushang.harnesswork.event_log import EventLogBackend, EventLogEntry
 from loushang.harnesswork.integrations.session import (
     SessionPromptPort,
+    SessionTurnExecutor,
     SessionWorkProfile,
     SessionWorkRuntime,
+    SessionWorkTurn,
 )
 from loushang.harnesswork.integrations.transcript import WorkTranscriptSource
 from loushang.harnesswork.types import DeliveryHint, WorkEventFact, WorkRecordingPolicy
@@ -118,6 +120,18 @@ def create_agent_session_work_runtime(
         profile, session=session, event_log=event_log, session_id=session_id,
         clock=clock, cancellation_timeout=cancellation_timeout,
         transcript_source=transcript_source, recording_policy=recording_policy,
+    )
+
+
+def _create_agent_session_turn_executor(
+    session: SessionPromptPort,
+    *,
+    profile: SessionWorkProfile,
+    turns: tuple[SessionWorkTurn, ...],
+) -> SessionTurnExecutor:
+    return SessionTurnExecutor(
+        session, profile=profile, turns=turns,
+        project_event_facts=project_agent_runtime_event_to_work_facts,
     )
 
 
