@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import time
 from dataclasses import replace
 
@@ -23,6 +24,7 @@ from loushang.appserver.protocol import (
     TurnTextV1,
 )
 from loushang.coding.hosted.local import CodingLocalCommandV1, CodingLocalLaunchV1
+from loushang.coding.hosted.managed.local import CodingManagedLocalCommandV1
 
 from ._hosted_product_child import scripted_stream
 from .test_hosted_bootstrap import _launch
@@ -44,6 +46,22 @@ def _model():
             input=("text",), context_window=128000, max_tokens=4096
         ),
     )
+
+
+def test_local_command_constructors_expose_their_original_parameters():
+    ordinary = inspect.signature(CodingLocalCommandV1).parameters
+    managed = inspect.signature(CodingManagedLocalCommandV1).parameters
+    common = (
+        "launch", "model", "stream_fn", "tools", "startup_timeout", "settlement_timeout",
+    )
+    runtime_factory = "package_product_runtime_factory_for_session"
+    assert tuple(ordinary) == (*common, runtime_factory)
+    assert tuple(managed) == (*common, "output_capture_factory", runtime_factory)
+    assert managed["launch"].annotation == "CodingManagedLocalLaunchV1"
+    assert ordinary[runtime_factory].annotation == (
+        "CodingHostedProductRuntimeFactoryForSession | None"
+    )
+    assert managed[runtime_factory].annotation == ordinary[runtime_factory].annotation
 
 
 def test_G16_PRODUCT_launch_rejects_shared_storage_and_does_not_create_files(tmp_path):
