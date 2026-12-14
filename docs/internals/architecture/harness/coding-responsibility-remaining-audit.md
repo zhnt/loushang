@@ -34,7 +34,7 @@ HarnessWork、HarnessTUI 和 POSIX/ConPTY 原生终端检查。本地 61 项定�
 | --- | --- | --- | --- |
 | P1 Worker 选用、恢复和结清 | Package Product 提供工厂，Harness Session 接管会话和结清，Worker History 读写原始记录 | Linux 已安装 Hosted 首次会话、跨进程重开、注册后孤儿恢复及分段历史结清 | 当前树的 Linux 真实系统重启，以及 Windows 原生普通与 Hosted Worker 的开放、停用、崩溃重开和更新后 GC |
 | P2 会话构造和 Plugin 生命周期 | SDK、Hosted、Resume 共用 `SessionStartupCustody`，Plugin 发布和释放归 Harness Session | 新建、恢复首输入、目录和 Plugin 世代回滚，三平台 Resume 的持久化与取消后继续 | 将当前交付树的整批结果与旧 Base 装配、失败关闭重试的原合同逐项对上 |
-| P3 Hosted、Continuity 和 Goal | AppHost 持有请求准入、候选和资源释放，HarnessWork 持有 Goal 生命周期 | Linux 工作区重绑定和失败关闭重试，Windows Hosted 原生报告 | Hosted 候选以相同入口验收启动、交接、失败关闭和重试，并记录实际合并结果 |
+| P3 Hosted、Continuity 和 Goal | AppHost 持有请求准入、候选和资源释放，HarnessWork 持有 Goal 生命周期 | Linux 工作区重绑定、会话启动、交接及失败关闭重试，Windows Hosted 原生报告 | 复核最终交付树的 Hosted 和 Goal 结果 |
 | P4 CLI、SDK、UI 与存量 | Harness CLI 和 Plugin Management 持有操作，SDK 路由维持 Coding 原有模块身份 | Plugin 预览及修复拒绝已被替换的工作区，SDK 公开签名和存量身份已有定向证据 | 确认最终树的公开签名、冷导入、存量恢复和目录外归属 |
 
 Plugin 的直接 CLI 经 `run_standalone_plugin_management` 固定工作区后走已有查询和修复。
@@ -47,6 +47,24 @@ CLI 的修复执行使用 CLI actor，RPC 的 Desired 写入使用 RPC actor，T
 当前机器无 QEMU 和 Windows 原生运行环境。现有 Linux 重启与 Windows Shell 验证为
 可复用工作流，Quality 选择器中均暂停。完成 P1 需要在隔离的对应平台运行既有用例并留存
 当前生产树的逐项结果。现有跨进程证据继续按原范围使用。
+
+### 主线 P3 Hosted 启动、交接和结清复验
+
+主线 `964466d7d` 在 Linux 通过 25 项定向用例，零跳过，耗时 17.49 秒。
+[前台应用用例](../../../../tests/coding/test_hosted_application.py#L531)从真实装配
+验证创建、输入、重开和关闭，并核对失败关闭保留原绑定的清理责任。
+[本地托管用例](../../../../tests/coding/test_hosted_local_ownership.py#L98)覆盖启动时限、
+预备与发布之间取消、AppHost 接管、重复关闭及取消后加入原结清。
+[关闭围栏与重试用例](../../../../tests/coding/test_hosted_session.py#L811)验证拒绝新候选
+及撤销未发布的恢复绑定。生产入口仍由
+[AppHost 本地启动](../../../../src/loushang/apphost/local_application.py#L503)负责建立尝试、
+交接和释放。Coding 的本地与托管构造函数选择产品尝试，保留各自的公开参数。
+
+组合候选 `79e48393e` 以相同入口复跑这 25 项，并补验 SDK 与 Goal 的公开签名、
+CLI 冷导入及历史入口身份、Plugin 状态和命令权限，共 45 项通过，零跳过，
+耗时 57.28 秒。[该提交的独立远端 Quality](https://github.com/zhnt/loushang/actions/runs/49255840302)
+通过 55 个作业，另有 6 个跳过。候选本地整批及交付仍单独跟踪。本节记录
+Linux 已验证的 P3 行为和组合候选的相应 P4 证据，生产代码及主线归属行数零变化。
 
 ### 主线 P2 会话启动与恢复复验
 
