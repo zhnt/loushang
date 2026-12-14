@@ -188,7 +188,7 @@ def test_tui_arbitrary_target_real_tools_work_review_and_parent_survival(
             assert (await owner.query(gid)).validity == "current"
             if checks:
                 from loushang.coding.adapters._work_evidence import (
-                    project_work_evidence,
+                    EVIDENCE_CODEC,
                 )
                 from loushang.harnesswork.plan_projection import project_work_plan_runs
 
@@ -199,7 +199,7 @@ def test_tui_arbitrary_target_real_tools_work_review_and_parent_survival(
                 )
                 entries = owner._work.query(operation_id=repair.operation_id)
                 reports = [
-                    e for e in project_work_evidence(entries) if e.role == "task_report"
+                    e for e in EVIDENCE_CODEC.project_work_evidence(entries) if e.role == "task_report"
                 ]
                 assert len(reports) == 1
                 plan = project_work_plan_runs(entries)[0]

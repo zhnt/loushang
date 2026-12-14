@@ -38,8 +38,3 @@ EVIDENCE_CODEC = WorkEvidenceCodec(
     unsupported_version=UnsupportedEvidenceVersion,
     invalid_kind_message="not a Coding evidence report",
 )
-
-work_evidence_fact = EVIDENCE_CODEC.work_evidence_fact
-validate_evidence_fact = EVIDENCE_CODEC.validate_evidence_fact
-project_work_evidence = EVIDENCE_CODEC.project_work_evidence
-deviation_support = EVIDENCE_CODEC.deviation_support

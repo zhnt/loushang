@@ -48,5 +48,3 @@ class SessionExecutionPolicy:
 
 
 _CONTEXT_HISTORY = DelegatedContextHistory(mapper=MAPPER, allowed_tools=TOOLS)
-build_context = _CONTEXT_HISTORY.build
-context_material = _CONTEXT_HISTORY.material
