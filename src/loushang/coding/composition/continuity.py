@@ -14,9 +14,6 @@ from loushang.coding.resources.runtime import CodingPackageMaterializer
 from loushang.harness.approval.plugin_execution import (
     PluginApprovalAuthorizationV1,
 )
-from loushang.harness.package_product._coding_plugin_enablement import (
-    bind_coding_plugin_enablement_compatibility as bind_coding_plugin_enablement_compatibility,
-)
 from loushang.harness.session._coding_continuity_lifetime import (
     CODING_EXPERIENCE_ID,
     CodingContinuityBootstrapError,
@@ -30,13 +27,7 @@ from loushang.harness.session._coding_continuity_lifetime import (
     bind_coding_continuity as bind_coding_continuity,
 )
 from loushang.harness.session._coding_continuity_lifetime import (
-    bind_coding_plugin_continuity as bind_coding_plugin_continuity,
-)
-from loushang.harness.session._coding_continuity_lifetime import (
     get_coding_configured_continuity_composition as get_coding_configured_continuity_composition,
-)
-from loushang.harness.session._coding_continuity_lifetime import (
-    supports_coding_continuity_secure_staging as supports_coding_continuity_secure_staging,
 )
 from loushang.harness.session.plugin_lifecycle._continuity_installed_plugins import (
     ConfiguredContinuityStartup,
