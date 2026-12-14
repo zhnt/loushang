@@ -70,7 +70,26 @@ HarnessWork 增 22 行，生产 Python 全系统净增 17 行，兼容适配零�
 其中 model 与 host 在主线复现，host_failed_check 出现在候选，
 host_rejected_review 出现在主线，失败均发生在独立核验返回 `paused`。
 候选另有新进程冷读触发原 30 秒时限。远端同一用例在基线和候选均通过，
-本地冷读仍待单项对照，候选适用检查仍在执行。
+随后按相同配置串行复测。Repository 的 host_failed_check 两版均通过，
+冷读在两版均触发原 30 秒超时。候选适用检查仍待交付。
+
+### 组合交付树计量
+
+`eb2717c76` 以主线 `dc5903530` 合并 Hosted、Mux、Continuity 转口和
+Goal Work 四个候选。61 项本地联合定向用例通过，覆盖 Hosted 公共构造签名、
+Continuity 冻结行为、Mux 启动失败后的原所有者结清，以及 HarnessWork Session。
+[独立 Quality](https://github.com/zhnt/loushang/actions/runs/49223197223)
+按组合源码另行运行。
+
+组合树的 Coding 目录内为 11,218 行，目录外沿用 640 行归属账，共
+11,858 行，距 11,500 行上限差 358 行。对主线的生产 Python 净变化为
+Coding +8、AppHost −31、HarnessWork +22、HarnessTUI 0，系统净减 1 行。
+Coding 计入 Hosted 公共签名的 51 行兼容适配。以 `5d88cb405` 为基线，
+主线 `src/loushang` 跟踪的生产 Python 净增 4,746 行，组合树净增 4,745 行。
+
+使用仓库 `analyze_import_graph.py` 的全类别模块边折叠到 Coding 一级组件，
+主线与组合树均为 93 条内部有向边。同一生成包级图确认 Coding 到 AppServer
+的直接静态边退出。组合交付及 P1 现行树原生验收仍待完成。
 
 ### 历史快照
 
