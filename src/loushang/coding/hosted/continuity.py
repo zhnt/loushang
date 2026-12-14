@@ -6,9 +6,6 @@ from loushang.apphost.integrations._continuity_preparation import (
     _ProductContinuityAttempt,
     _ProductContinuityRequest,
 )
-from loushang.appservice import (
-    ApplicationContinuityStoreV1 as ApplicationContinuityStoreV1,
-)
 from loushang.coding.hosted.application import (
     _FOREGROUND_BINDING,
     CodingForegroundHostedApplicationRequestV1,
