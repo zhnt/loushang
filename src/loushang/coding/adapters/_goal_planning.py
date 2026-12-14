@@ -11,9 +11,7 @@ from loushang.harnesswork.integrations.planning import (
 
 from ._goal_calculator import CalculatorPolicy
 from ._goal_planning_shared import BatchPlanningPolicy
-from ._goal_planning_shared import planning_prompt as planning_prompt
 from ._goal_proposal import LIMITS, POLICY_ID
-from ._goal_proposal import planning_instructions as planning_instructions
 
 
 class ModelPlanningPolicy(FixedVerificationBatchPlanningPolicy, BatchPlanningPolicy, CalculatorPolicy):

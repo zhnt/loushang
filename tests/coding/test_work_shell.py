@@ -3477,18 +3477,18 @@ def test_original_fixed_verifier_command_replays_frozen_driver_digest(tmp_path):
 
 
 def test_inventory_detects_unlisted_files_and_links(tmp_path):
-    from loushang.coding.adapters._goal_calculator import check_inventory
+    from loushang.coding.adapters._goal_calculator import CalculatorPolicy
 
     root = _goal_project(tmp_path)
     baseline = inventory(root)
     (root / "new.txt").write_text("unrelated")
     with pytest.raises(GoalError, match="paths changed"):
-        check_inventory(root, baseline)
+        CalculatorPolicy.check_inventory(root, baseline)
     (root / "new.txt").unlink()
     (root / "TESTS.json").unlink()
     (root / "TESTS.json").symlink_to("/dev/null")
     with pytest.raises(GoalError, match="unsupported project entry"):
-        check_inventory(root, baseline)
+        CalculatorPolicy.check_inventory(root, baseline)
 
 
 @pytest.mark.requires_host_runtime

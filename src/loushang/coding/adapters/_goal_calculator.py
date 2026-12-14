@@ -83,6 +83,3 @@ class CalculatorPolicy(FixedVerificationGoalPolicy):
     )
 
     _repair_work_profile = CODING_WORK_PROFILE
-
-
-check_inventory = CalculatorPolicy.check_inventory

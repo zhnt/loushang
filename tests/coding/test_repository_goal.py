@@ -20,15 +20,15 @@ from loushang.coding.adapters._goal_repository import (
     inspect_repository_goal,
     open_repository_goal,
     parse_repository_proposal,
-    validate_check_result,
 )
-from loushang.coding.adapters._goal_repository_task import (
-    RepositoryTask,
-    digest,
-    inventory,
-)
+from loushang.coding.adapters._goal_repository_task import RepositoryTask
+from loushang.harness.workspace.git import observe_git_inventory
+from loushang.harness.workspace.inspection import workspace_digest
 from loushang.harnesswork.goal import GoalError
 from loushang.harnesswork.integrations import _repository_verifier as driver
+from loushang.harnesswork.integrations.verification import (
+    validate_repository_check_result,
+)
 
 
 @pytest.fixture
@@ -37,11 +37,9 @@ def tmp_path(standalone_workspace: Path) -> Path:
 
 
 def test_repository_cold_read_retains_reader_when_close_fails(tmp_path, monkeypatch):
-    from loushang.coding.adapters._goal_repository import (
-        RepositoryProfile,
-        RepositorySourceCleanupError,
-    )
+    from loushang.coding.adapters._goal_repository import RepositoryProfile
     from loushang.harnesswork.integrations import planning
+    from loushang.harnesswork.integrations.planning import RepositorySourceCleanupError
 
     class Reader:
         attempts = 0
@@ -130,7 +128,7 @@ def task_package(tmp_path, *, initial="VALUE = 1\n"):
         "requirements": [
             {"id": f"RC-0{i}", "text": f"requirement {i}"} for i in range(1, 7)
         ],
-        "workspace_start": inventory(root),
+        "workspace_start": observe_git_inventory(root),
         "inspect_files": {
             "reader": ["target.py"],
             "operations": ["target.py"],
@@ -146,11 +144,11 @@ def task_package(tmp_path, *, initial="VALUE = 1\n"):
         "python": sys.executable,
         "temporary_root": str(tmp_path),
         "check_timeout_seconds": 20,
-        "protected": {p.name: digest(p.read_bytes()) for p in package.iterdir()},
+        "protected": {p.name: workspace_digest(p.read_bytes()) for p in package.iterdir()},
     }
     path = package / "manifest.json"
     path.write_text(json.dumps(config))
-    return RepositoryTask(path, digest(path.read_bytes()))
+    return RepositoryTask(path, workspace_digest(path.read_bytes()))
 
 
 async def submit(owner, goal_id, *, expected_inventory, approved, reviewer, reason):
@@ -374,7 +372,7 @@ def test_repository_result_refuses_unknown_or_incomplete_proof(change):
             for n in ("contract", "regression")
         ],
     }
-    validate_check_result(result, "all")
+    validate_repository_check_result(result, "all")
     damaged = copy.deepcopy(result)
     if change == "version":
         damaged["version"] = True
@@ -389,7 +387,7 @@ def test_repository_result_refuses_unknown_or_incomplete_proof(change):
     else:
         damaged["results"][0]["collected"] = True
     with pytest.raises(GoalError):
-        validate_check_result(damaged, "all")
+        validate_repository_check_result(damaged, "all")
 
 
 @pytest.mark.parametrize("recover", [False, True])
@@ -2311,7 +2309,7 @@ def test_frozen_closeout_budget_matches_model_input_and_admission(
         },
     )
     task.path.write_text(json.dumps(config))
-    task = RepositoryTask(task.path, digest(task.path.read_bytes()))
+    task = RepositoryTask(task.path, workspace_digest(task.path.read_bytes()))
     if pause_after_repair:
         # The mutable cache cannot replace the frozen manifest's budget, even
         # when a caller drops it before Profile/Policy and Goal creation.
@@ -2476,7 +2474,7 @@ def test_closeout_budget_refuses_invalid_or_expanded_limits(tmp_path, change):
     path = tmp_path / "manifest.json"
     path.write_bytes(content)
     task = RepositoryTask.__new__(RepositoryTask)
-    task.path, task.digest = path, digest(content)
+    task.path, task.digest = path, workspace_digest(content)
     with pytest.raises(GoalError, match="invalid repository closeout budget"):
         _repository_limits(task)
 
@@ -2493,7 +2491,7 @@ def test_closeout_budget_stops_before_first_model_call(tmp_path, monkeypatch):
         },
     )
     task.path.write_text(json.dumps(config))
-    task = RepositoryTask(task.path, digest(task.path.read_bytes()))
+    task = RepositoryTask(task.path, workspace_digest(task.path.read_bytes()))
     adapter = NoModelAdapter()
 
     async def scenario():
@@ -2541,7 +2539,7 @@ def test_closeout_budget_uses_frozen_manifest_not_mutable_config(tmp_path, mutat
             },
         )
         task.path.write_text(json.dumps(config))
-        task = RepositoryTask(task.path, digest(task.path.read_bytes()))
+        task = RepositoryTask(task.path, workspace_digest(task.path.read_bytes()))
     if mutation == "remove":
         task.config.pop("closeout_budget")
     else:
@@ -2571,7 +2569,7 @@ def test_closeout_budget_host_rejection_leaves_no_pending_command(
         },
     )
     task.path.write_text(json.dumps(config))
-    task = RepositoryTask(task.path, digest(task.path.read_bytes()))
+    task = RepositoryTask(task.path, workspace_digest(task.path.read_bytes()))
     adapter = NoModelAdapter()
 
     async def scenario():
