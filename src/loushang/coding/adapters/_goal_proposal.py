@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json as json
 from collections.abc import Collection
 from dataclasses import dataclass
 from functools import partial

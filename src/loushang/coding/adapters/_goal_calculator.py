@@ -23,9 +23,6 @@ from loushang.harnesswork.integrations.fixed_verification_goal import (
     put_goal_input,
     read_goal_input,
 )
-from loushang.harnesswork.integrations.fixed_verification_goal import (
-    GoalEvidenceUnavailable as GoalEvidenceUnavailable,
-)
 from loushang.method.loader import MethodLoader
 
 POLICY_ID = "coding-calculator/v1"
