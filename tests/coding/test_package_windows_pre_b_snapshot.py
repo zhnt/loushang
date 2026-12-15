@@ -6886,6 +6886,7 @@ from loushang.coding.package.product_runtime import open_coding_fenced_product_a
 from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsProductWorkerProvisioningStateStore
 from loushang.coding.package.product_worker_session_composition import (
     CodingWindowsWorkerProductReceiptOwner,
+    _WORKER_RECEIPTS,
 )
 from loushang.harness.package_product._coding_windows_worker_retirement import inspect_coding_windows_product_worker_offline_recovery
 from loushang.harness.package_product._coding_windows_worker_retirement import _STAGE_REVIEWS
@@ -6897,6 +6898,8 @@ from loushang.harness.worker._native_profile_bridge import _bind_windows_lpac_co
 from loushang.harness.worker.hosting_adapter import HostingManagedWorkerSessionAdapter
 from loushang.hosting._windows_lpac_runtime import _create_windows_lpac_child_session_host
 from loushang.hosting.windows_backend_material import WINDOWS_LPAC_PLATFORM_IMPORTS
+
+_WINDOWS_PREPARATION = _WORKER_RECEIPTS.windows_preparation
 
 workspace = Path(sys.argv[1])
 lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(Path(sys.argv[2]), cwd=workspace)
@@ -7068,11 +7071,14 @@ from loushang.coding.package.product_runtime import open_coding_fenced_product_a
 from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsProductWorkerProvisioningStateStore
 from loushang.coding.package.product_worker_session_composition import (
     CodingWindowsWorkerProductReceiptOwner,
+    _WORKER_RECEIPTS,
 )
 from loushang.harness.package_product._coding_windows_worker_retirement import _STAGE_REVIEWS
 from loushang.harness.package_product._coding_windows_worker_retirement import retire_coding_windows_product_worker_complete_stage
 from loushang.harness.package_product.product_runtime import PackageProductRuntimeRequestV1
 from loushang.harness.worker._native_profile_bridge import _windows_lpac_provisioning_identity
+
+_WINDOWS_PREPARATION = _WORKER_RECEIPTS.windows_preparation
 
 workspace = Path(sys.argv[1])
 lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(Path(sys.argv[2]), cwd=workspace)
@@ -7160,6 +7166,7 @@ from loushang.harness.package_product._coding_windows_worker_retirement import _
 from loushang.harness.package_product._coding_windows_worker_retirement import inspect_coding_windows_product_worker_offline_recovery
 from loushang.coding.package.product_worker_session_composition import (
     CodingWindowsWorkerProductReceiptOwner,
+    _WORKER_RECEIPTS,
 )
 from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerReservedNoEffectReviewV1,
@@ -7171,6 +7178,8 @@ from loushang.harness.package_product._coding_windows_worker_retirement import _
 from loushang.harness.package_product._windows_worker_recovery import settle_windows_product_worker_reserved_no_effect
 from loushang.harness.package_product._coding_windows_worker_retirement import _UNLAUNCHED_STAGE
 from loushang.harness.package_product.product_runtime import PackageProductRuntimeRequestV1
+
+_WINDOWS_PREPARATION = _WORKER_RECEIPTS.windows_preparation
 
 workspace = Path(sys.argv[1])
 lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(Path(sys.argv[2]), cwd=workspace)
