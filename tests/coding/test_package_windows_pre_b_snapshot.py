@@ -4255,7 +4255,7 @@ def _assert_windows_worker_retired_history_allows_gc(
         checkpoint_stage = (
             product.state_root / "worker-history-checkpoint-v1.json.stage"
         )
-        checkpoint_stage.write_bytes(b"unpublished")
+        write_windows_private_receipt(checkpoint_stage, b"unpublished")
         try:
             with pytest.raises(ValueError, match="persisted stage remains"):
                 _PERSISTED_HISTORY.review_cutover_candidate(
@@ -4277,7 +4277,9 @@ def _assert_windows_worker_retired_history_allows_gc(
         } == set(semantic.offline_recovery.retained_receipt_fingerprints)
         assert joined.launched_attempt_ids == joined.supervisor.retired_attempt_ids
         assert "9" * 32 in joined.launched_attempt_ids
-        assert "a" * 32 in joined.launch_intent.intent_attempt_ids
+        assert ("a" * 32 in joined.launch_intent.intent_attempt_ids) == (
+            partial_attempt_id is not None
+        )
         assert "a" * 32 not in joined.launched_attempt_ids
         assert "operator:windows-worker-gc-revoke" in (
             semantic.offline_recovery.retained_opt_in_operation_ids
@@ -5396,11 +5398,12 @@ finally:
                                             "workerprobe",
                                         ]
                                     )
+                                    build_cli_runtime = application._create_agent_session_runtime
                                     with patch.object(
                                         application,
-                                        "create_agent_session_runtime",
+                                        "_create_agent_session_runtime",
                                         side_effect=lambda **kwargs: (
-                                            create_agent_session_runtime(
+                                            build_cli_runtime(
                                                 model=query_model,
                                                 stream_fn=worker_turn_stream,
                                                 **kwargs,
@@ -5497,9 +5500,9 @@ finally:
                                     )
                                     with patch.object(
                                         application,
-                                        "create_agent_session_runtime",
+                                        "_create_agent_session_runtime",
                                         side_effect=lambda **kwargs: (
-                                            create_agent_session_runtime(
+                                            build_cli_runtime(
                                                 model=query_model,
                                                 stream_fn=worker_turn_stream,
                                                 **kwargs,
@@ -6886,6 +6889,7 @@ from loushang.coding.package.product_runtime import open_coding_fenced_product_a
 from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsProductWorkerProvisioningStateStore
 from loushang.coding.package.product_worker_session_composition import (
     CodingWindowsWorkerProductReceiptOwner,
+    _WORKER_RECEIPTS,
 )
 from loushang.harness.package_product._coding_windows_worker_retirement import inspect_coding_windows_product_worker_offline_recovery
 from loushang.harness.package_product._coding_windows_worker_retirement import _STAGE_REVIEWS
@@ -6897,6 +6901,8 @@ from loushang.harness.worker._native_profile_bridge import _bind_windows_lpac_co
 from loushang.harness.worker.hosting_adapter import HostingManagedWorkerSessionAdapter
 from loushang.hosting._windows_lpac_runtime import _create_windows_lpac_child_session_host
 from loushang.hosting.windows_backend_material import WINDOWS_LPAC_PLATFORM_IMPORTS
+
+_WINDOWS_PREPARATION = _WORKER_RECEIPTS.windows_preparation
 
 workspace = Path(sys.argv[1])
 lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(Path(sys.argv[2]), cwd=workspace)
@@ -7068,11 +7074,14 @@ from loushang.coding.package.product_runtime import open_coding_fenced_product_a
 from loushang.harness.package_product._coding_windows_worker_retirement import CodingWindowsProductWorkerProvisioningStateStore
 from loushang.coding.package.product_worker_session_composition import (
     CodingWindowsWorkerProductReceiptOwner,
+    _WORKER_RECEIPTS,
 )
 from loushang.harness.package_product._coding_windows_worker_retirement import _STAGE_REVIEWS
 from loushang.harness.package_product._coding_windows_worker_retirement import retire_coding_windows_product_worker_complete_stage
 from loushang.harness.package_product.product_runtime import PackageProductRuntimeRequestV1
 from loushang.harness.worker._native_profile_bridge import _windows_lpac_provisioning_identity
+
+_WINDOWS_PREPARATION = _WORKER_RECEIPTS.windows_preparation
 
 workspace = Path(sys.argv[1])
 lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(Path(sys.argv[2]), cwd=workspace)
@@ -7160,6 +7169,7 @@ from loushang.harness.package_product._coding_windows_worker_retirement import _
 from loushang.harness.package_product._coding_windows_worker_retirement import inspect_coding_windows_product_worker_offline_recovery
 from loushang.coding.package.product_worker_session_composition import (
     CodingWindowsWorkerProductReceiptOwner,
+    _WORKER_RECEIPTS,
 )
 from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerReservedNoEffectReviewV1,
@@ -7171,6 +7181,8 @@ from loushang.harness.package_product._coding_windows_worker_retirement import _
 from loushang.harness.package_product._windows_worker_recovery import settle_windows_product_worker_reserved_no_effect
 from loushang.harness.package_product._coding_windows_worker_retirement import _UNLAUNCHED_STAGE
 from loushang.harness.package_product.product_runtime import PackageProductRuntimeRequestV1
+
+_WINDOWS_PREPARATION = _WORKER_RECEIPTS.windows_preparation
 
 workspace = Path(sys.argv[1])
 lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(Path(sys.argv[2]), cwd=workspace)

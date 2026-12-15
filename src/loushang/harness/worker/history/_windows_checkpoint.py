@@ -417,7 +417,7 @@ class _WindowsHistoryCheckpointMethods(_BaseWireMethods):
             "nativeApprovalRecordDigests": [
                 item.record_digest for item in native_approvals
             ],
-            "optInOperationIds": list(recovery.retained_opt_in_operation_ids),
+            "optInOperationIds": list(joined.opt_in.retired_operation_ids),
             "packageReferenceDigest": package_review.review_digest,
             "preparationDigest": prepared.record_digest,
             "receiptFingerprints": list(recovery.retained_receipt_fingerprints),
@@ -439,7 +439,7 @@ class _WindowsHistoryCheckpointMethods(_BaseWireMethods):
                 sorted(item.operation_id for item in native_approvals)
             ),
             native_approval_generation=len(native_approvals),
-            opt_in_operation_ids=recovery.retained_opt_in_operation_ids,
+            opt_in_operation_ids=joined.opt_in.retired_operation_ids,
             receipt_fingerprints=recovery.retained_receipt_fingerprints,
             attempt_ids=joined.observed_attempt_ids,
             native_provisioning_attempt_ids=joined.native_provisioning.attempt_ids,
