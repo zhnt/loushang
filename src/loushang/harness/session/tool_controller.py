@@ -20,6 +20,7 @@ from loushang.harness.policy import PolicyEvaluatorChain
 from loushang.harness.resources.activation import ResourceActivationRuntime
 from loushang.harness.resources.types import ResourceBundle
 from loushang.harness.runtime.registration import RegistrationLease, RegistrationOwner
+from loushang.harness.session.command_execution import SessionCommands
 from loushang.harness.session.execution_configuration import (
     SessionExecutionConfiguration,
 )
@@ -176,6 +177,7 @@ class SessionToolController:
     get_effective_skills: Callable[[], Sequence[SkillPromptSummary] | None] | None = (
         None
     )
+    command_scope: SessionCommands = field(default_factory=SessionCommands, init=False, repr=False)
     _runtime: SessionToolRuntime = field(init=False, repr=False)
     _execution_host: ToolExecutionHost = field(init=False, repr=False)
     _execution_configuration: SessionExecutionConfiguration | None = field(default=None, init=False, repr=False)
@@ -200,6 +202,7 @@ class SessionToolController:
             else None
         )
         self._execution_host = create_workspace_tool_execution_host(
+            commands=self.command_scope,
             policy_evaluator=PolicyEvaluatorChain((policy_evaluator, self)),
             approval_resolver=approval_resolver,
         )
@@ -357,6 +360,7 @@ class SessionToolController:
             ToolCallContext(
                 tool_call_id=tool_call_id,
                 cwd=base.cwd,
+                user_command=True,
                 diagnostics=base.diagnostics,
                 signal=signal,
                 model=base.model,

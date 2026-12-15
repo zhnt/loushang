@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, TypeVar, cast
+from typing import Any, Protocol, TypeVar, cast
 
 from loushang.harness.approval import ApprovalResolver, approval_actor_id
 from loushang.harness.authorization import (
@@ -49,6 +49,13 @@ WorkspaceActionObservation = Callable[
     object | Awaitable[object],
 ]
 
+class CommandScope(Protocol):
+    async def execute(
+        self, action: AuthorizedToolAction, context: AuthorizedToolContext,
+        invoke: Callable[[AuthorizedToolContext], Awaitable[T]],
+    ) -> T: ...
+
+
 @dataclass(frozen=True, slots=True)
 class WorkspaceToolAuthorizationGateway:
     """Session-owned Policy/Approval gateway for protected tool actions."""
@@ -56,6 +63,7 @@ class WorkspaceToolAuthorizationGateway:
     policy_evaluator: ToolPolicyEvaluator | None
     approval_resolver: ApprovalResolver | None = None
     execution_environment: object | None = None
+    commands: CommandScope | None = None
 
     async def execute(
         self,
@@ -66,13 +74,12 @@ class WorkspaceToolAuthorizationGateway:
         ],
         context: AuthorizedToolContext,
     ) -> T:
-        return await _execute_authorized_tool_action(
+        action = await _authorize_workspace_tool_action(
             self.policy_evaluator,
             tool_name=prepared.tool_name,
             arguments=prepared.authorization_arguments,
             execution_arguments=prepared.execution_arguments,
             effects=prepared.effects,
-            executor=lambda action: handler(action, context),
             cwd=prepared.cwd,
             policy_subject=prepared.policy_subject,
             approval_resolver=self.approval_resolver,
@@ -90,17 +97,29 @@ class WorkspaceToolAuthorizationGateway:
             ),
         )
 
+        async def invoke(bound: AuthorizedToolContext) -> T:
+            return await _run_authorized_action(
+                action, executor=lambda admitted: handler(admitted, bound),
+                tool_call_id=context.tool_call_id, audit_sink=context.event_sink,
+            )
+
+        if self.commands is not None:
+            return await self.commands.execute(action, context, invoke)
+        return await invoke(context)
+
 
 def create_workspace_tool_execution_host(
     *,
     policy_evaluator: ToolPolicyEvaluator,
     approval_resolver: ApprovalResolver | None = None,
     execution_environment: object | None = None,
+    commands: CommandScope | None = None,
 ) -> ToolExecutionHost:
     """Compose the one live Workspace Gateway owned by an execution scope."""
 
     return ToolExecutionHost(
         WorkspaceToolAuthorizationGateway(
+            commands=commands,
             policy_evaluator=policy_evaluator,
             approval_resolver=approval_resolver,
             execution_environment=execution_environment,
@@ -235,6 +254,20 @@ async def _execute_authorized_tool_action(
         execution_environment=execution_environment,
         execution_profile_ceiling=execution_profile_ceiling,
     )
+    return await _run_authorized_action(
+        action, executor=executor, on_authorized=on_authorized,
+        tool_call_id=tool_call_id, audit_sink=audit_sink,
+    )
+
+
+async def _run_authorized_action(
+    action: AuthorizedToolAction,
+    *,
+    executor: WorkspaceActionExecutor[T],
+    tool_call_id: str | None,
+    audit_sink: Any,
+    on_authorized: WorkspaceActionObservation | None = None,
+) -> T:
     try:
         _revalidate_authorized_action(action)
         if on_authorized is not None:

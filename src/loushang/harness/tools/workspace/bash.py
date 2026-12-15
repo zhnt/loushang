@@ -306,6 +306,8 @@ class _BashAuthorizedHandler:
 
         async def _forward_exec_update(update: ExecOutputChunk) -> None:
             nonlocal last_preview_at, last_preview_bytes
+            if context.command_output is not None:
+                context.command_output(update.stream, update.text)
             partial_result = partial_output.append(update)
             now = time.monotonic()
             if (

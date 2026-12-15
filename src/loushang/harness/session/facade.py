@@ -638,6 +638,9 @@ class SessionFacade(
 
     async def prepare_execution_release(self) -> None:
         self.runtime.execution_admission.close_admission()
+        commands = getattr(self.tools, "command_scope", None)
+        if commands is not None:
+            await commands.close()
         scope = self.runtime.execution_scope
         if scope is not None:
             await scope.prepare_release()
