@@ -149,3 +149,49 @@ def test_turn_abort_releases_yielded_command_through_its_owner():
         assert not await work.collect(settle=True)
 
     asyncio.run(scenario())
+
+
+def test_wait_interruption_and_uncommitted_result_preserve_delivery():
+    async def scenario():
+        work = PendingWork()
+        signal = AbortSignal()
+        signal.pending_work = work
+        commands = SessionCommands(first_wait_seconds=0)
+        release = asyncio.Event()
+
+        async def run(context):
+            await release.wait()
+            context.on_update.chunk("stderr", "final-output")
+            return AgentToolResult(content=[], details={})
+
+        initial = await commands.execute(
+            action(), AuthorizedToolContext(tool_call_id="first", signal=signal), run,
+        )
+        key = initial.details["command_id"]
+        tool, = work.tools([])
+        assert work.tools([tool]) == [tool]
+        with pytest.raises(ValueError, match="unavailable"):
+            await tool.execute("foreign", {"work_id": key}, AbortSignal())
+        with pytest.raises(ValueError, match="unavailable"):
+            await tool.execute("unknown", {"work_id": "missing"}, signal)
+        waiting = asyncio.create_task(tool.execute("second", {"work_id": key}, signal))
+        asyncio.get_running_loop().call_soon(work.wake)
+        returned = await asyncio.wait_for(waiting, 1)
+        assert not returned.details["done"]
+        assert commands.book.read(key).status == "running"
+        work.consumed()
+        release.set()
+        final = await tool.execute("third", {"work_id": key}, signal)
+        assert final.details["done"]
+        assert "final-output" in final.content[0].text
+        with pytest.raises(ValueError, match="claimed"):
+            await tool.execute("duplicate", {"work_id": key}, signal)
+        # A failed append must not lose the terminal message.
+        work.commit_waits([])
+        message, = await work.collect(settle=False)
+        assert "final-output" in message.content
+        work.acknowledge(message)
+        assert not work.pending and not work.tools([])
+        assert not await work.collect(settle=True)
+
+    asyncio.run(scenario())

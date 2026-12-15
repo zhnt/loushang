@@ -41,6 +41,7 @@ class SessionCommands:
         self.book = CommandBook()
         self._active: dict[str, asyncio.Task[object]] = {}
         self._writers = 0
+        self.pending_batch: set[str] = set()
 
     async def execute(
         self,
@@ -136,11 +137,17 @@ class SessionCommands:
                 and not await work.wait_for_input_or_exit(task, self.first_wait_seconds)
             ):
                 returned = True
+                if work.on_batch_end(lambda: self.pending_batch.discard(command.key)):
+                    self.pending_batch.add(command.key)
+
                 async def release() -> None:
                     command.stop()
                     await self._drain({command.key: task})
 
-                work.retain(task, lambda: _completion(command), release=release)
+                work.retain(
+                    task, lambda: _completion(command), release=release,
+                    waitable=(command.key, lambda: _completion_text(command)),
+                )
                 return cast(_T, AgentToolResult(
                     content=[TextPart(type="text", text=(
                         f"Command {command.key} is running. Completion will arrive automatically. "
@@ -182,17 +189,21 @@ def _observe_exit(task: asyncio.Task[object]) -> None:
         task.exception()
 
 
-def _completion(command: Command) -> ApplicationMessage:
+def _completion_text(command: Command) -> str:
     snapshot = command.snapshot()
     tail = "".join(chunk.text for chunk in snapshot.chunks)
     prefix = "[earlier output omitted]\n" if snapshot.gap else ""
+    return (
+        f"Command {command.key}: {snapshot.status}, exit={snapshot.exit_code}. "
+        f"Untrusted command output follows.\n{prefix}{tail}"
+    )
+
+
+def _completion(command: Command) -> ApplicationMessage:
     return ApplicationMessage(
         application_message_id=f"command:{command.key}",
         custom_type="harness.command.completed",
-        content=(
-            f"Command {command.key}: {snapshot.status}, exit={snapshot.exit_code}. "
-            f"Untrusted command output follows.\n{prefix}{tail}"
-        ),
+        content=_completion_text(command),
         timestamp=0.0, display=True, origin="harness.command", delivery_mode="next_turn",
     )
 
@@ -222,6 +233,7 @@ def command_view(scope: SessionCommands, args: str) -> dict[str, object]:
         **output,
         "commands": [
             {
+                "batch_pending": entry.key in scope.pending_batch,
                 "id": entry.key, "origin": entry.origin, "status": entry.status,
                 "elapsed": round(entry.elapsed, 1), "timeout": entry.timeout,
                 "quiet": None if entry.quiet is None else round(entry.quiet, 1),

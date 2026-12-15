@@ -18,16 +18,17 @@ def format_jobs(data: Mapping[str, object], *, active_only: bool = False) -> str
         if not isinstance(entry, dict):
             continue
         status = _safe(entry.get("status"))
-        if active_only and status not in {"running", "stopping"}:
+        waiting = " · awaiting other tools" if entry.get("batch_pending") is True else ""
+        if active_only and not waiting and status not in {"running", "stopping"}:
             continue
         elapsed = _safe(entry.get("elapsed")) + "s"
         if entry.get("timeout") is not None:
             elapsed += "/" + _safe(entry["timeout"]) + "s"
         quiet = "no output" if entry.get("quiet") is None else f'quiet {_safe(entry["quiet"])}s'
         if active_only:
-            return f"Shell {elapsed} · {quiet} · /jobs"
+            return f"Shell {elapsed} · {quiet}{waiting} · /jobs"
         lines.append(
-            f'{_safe(entry["id"])}  {_safe(entry.get("origin"))}  {status}  {elapsed}  {quiet}'
+            f'{_safe(entry["id"])}  {_safe(entry.get("origin"))}  {status}  {elapsed}  {quiet}{waiting}'
             + (f'  exit {_safe(entry["exit_code"])}' if entry.get("exit_code") is not None else "")
         )
     if active_only:
