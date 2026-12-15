@@ -2953,3 +2953,40 @@ def test_agent_loop_event_snapshots_preserve_distinct_renderer_views() -> None:
     assert terminal.event_details() == {"view": "terminal-event"}
     assert terminal.for_presentation().details == {"view": "terminal-transcript"}
     assert messages[2].details == {"view": "terminal-transcript"}
+
+
+def test_pending_tool_retains_run_through_final_text_without_polling() -> None:
+    from loushang.agent.agent import AbortSignal
+    from loushang.agent.agent_loop import run_agent_loop
+    from loushang.agent.pending_work import PendingWork
+
+    async def scenario():
+        signal = AbortSignal()
+        work = signal.pending_work = PendingWork()
+        release = asyncio.Event()
+        attempts = []
+        events = []
+
+        async def stream(model, context, options=None):
+            attempts.append(context)
+            if len(attempts) == 1:
+                work.retain(asyncio.create_task(release.wait()), lambda: UserMessage(
+                    role="user", content="settled", timestamp=0.0,
+                ))
+            return _stream_with_final_message(_assistant_text_message("done"))
+
+        async def emit(event):
+            events.append(event["type"])
+            if event["type"] == "turn_end":
+                asyncio.get_running_loop().call_soon(release.set)
+
+        await run_agent_loop(
+            [UserMessage(role="user", content="start", timestamp=0.0)],
+            AgentContext(system_prompt="system", messages=[], tools=[]),
+            _config(stream), emit, signal=signal, stream_fn=stream,
+        )
+        assert len(attempts) == 2
+        assert attempts[1].messages[-1].content == "settled"
+        assert events.count("agent_end") == 1
+
+    asyncio.run(scenario())

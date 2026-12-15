@@ -23,6 +23,7 @@ from loushang.harness.tools.execution import (
     PreparedToolAction,
     ToolCallContext,
 )
+from loushang.harness.tools.workspace.command_updates import CommandUpdates
 from loushang.harness.workspace.exec import (
     ExecOutputChunk,
     ExecRequest,
@@ -240,6 +241,17 @@ def _build_exec_request(
     )
 
 
+def _command_arguments(call: ToolCall, context: ToolCallContext) -> dict[str, Any]:
+    arguments = dict(call.arguments)
+    default_timeout = getattr(context.signal, "default_tool_timeout", None)
+    if (
+        default_timeout is not None
+        and not {"timeout", "timeout_seconds", "timeoutSeconds"}.intersection(arguments)
+    ):
+        arguments["timeout"] = default_timeout
+    return arguments
+
+
 @dataclass(frozen=True)
 class _BashActionAdapter:
     command_prefix: str | None
@@ -251,7 +263,7 @@ class _BashActionAdapter:
         call: ToolCall,
         context: ToolCallContext,
     ) -> PreparedToolAction:
-        arguments = dict(getattr(call, "arguments"))
+        arguments = _command_arguments(call, context)
         exec_request = materialize_exec_request(
             _build_exec_request(
                 arguments,
@@ -275,6 +287,18 @@ class _BashActionAdapter:
             policy_subject=policy_subject,
             effects=(effect,),
             execution_environment=exec_request.effective_environment,
+        )
+
+
+@dataclass(frozen=True)
+class _GenerationSignal:
+    operations: BashOperations
+    parent: object | None
+
+    @property
+    def aborted(self) -> bool:
+        return not getattr(self.operations, "generation_current", True) or bool(
+            getattr(self.parent, "aborted", False)
         )
 
 
@@ -306,7 +330,11 @@ class _BashAuthorizedHandler:
 
         async def _forward_exec_update(update: ExecOutputChunk) -> None:
             nonlocal last_preview_at, last_preview_bytes
+            if isinstance(context.on_update, CommandUpdates) and context.on_update.chunk is not None:
+                context.on_update.chunk(update.stream, update.text)
             partial_result = partial_output.append(update)
+            if isinstance(context.on_update, CommandUpdates) and context.on_update.user:
+                partial_result.details["cumulative"] = True
             now = time.monotonic()
             if (
                 partial_output.total_bytes > DEFAULT_MAX_BYTES
@@ -334,7 +362,10 @@ class _BashAuthorizedHandler:
         result = await _execute_bash_operations(
             selected_operations,
             authorized_request,
-            signal=context.signal,
+            signal=(
+                _GenerationSignal(selected_operations, context.signal)
+                if hasattr(selected_operations, "generation_current") else context.signal
+            ),
             on_update=_forward_exec_update,
         )
         tool_result = _exec_result_to_tool_result(result)

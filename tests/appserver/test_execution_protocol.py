@@ -77,7 +77,8 @@ def test_closed_execution_call_round_trip(operation):
         if operation is ExecutionOperationV1.RESUME_INPUT_LOOKUP else None,
         command_prefix="/tools on " if operation is ExecutionOperationV1.COMMAND_CATALOG else None,
         command=SessionCommandInvocationV1("compact", "保留设计决策")
-        if operation in {ExecutionOperationV1.COMMAND_SUBMIT, ExecutionOperationV1.COMMAND_READ} else None,
+        if operation in {ExecutionOperationV1.COMMAND_SUBMIT, ExecutionOperationV1.COMMAND_READ}
+        else SessionCommandInvocationV1("jobs", "stop job") if operation is ExecutionOperationV1.COMMAND_CONTROL else None,
         resource_query=SessionResourceQueryV1("upload", "a" * 64, 0, 3, "text/plain", "YWJj", name="data.txt")
         if operation is ExecutionOperationV1.RESOURCE else None,
     )

@@ -1064,6 +1064,13 @@ class _ExecutionSessionServiceAdapter(
     async def session_command_catalog(self, prefix: str) -> SessionCommandCatalogV1:
         return await self._require_session_commands().catalog(prefix)
 
+    def control_command(self, invocation: SessionCommandInvocationV1) -> SessionCommandResultV1:
+        result = self._require_session_commands().control(invocation)
+        elapsed = self._guard.elapsed_seconds
+        if elapsed is None:
+            return result
+        return SessionCommandResultV1.from_data({**result.data, "execution_elapsed": round(elapsed, 1)})
+
     async def read_session_command(self, invocation: SessionCommandInvocationV1) -> SessionCommandResultV1:
         return await self._require_session_commands().read(invocation)
 

@@ -656,3 +656,267 @@ def test_phase_two_lsp_stop_uses_guard_and_session_owned_runtime(tmp_path):
             await lsp.dispose()
 
     asyncio.run(asyncio.wait_for(scenario(), 15))
+
+
+def test_hosted_command_control_targets_bound_session_only(tmp_path):
+    async def scenario():
+        binding, session = await _binding(tmp_path, model_available=False)
+        async with _service(binding) as (_, scope, selector, member):
+            async with _remote(scope) as remote:
+                shell = HostedMuxShellV1(
+                    remote, selector=selector, product_id="coding",
+                    scopes=((binding.identity.scope, binding.identity.scope_fingerprint),),
+                )
+                try:
+                    await shell.start()
+                    state = shell.state
+                    control = SessionSnapshotRequestV1(
+                        state.attachment_id, state.controller_generation, member,
+                    )
+                    client = remote.execution_client
+                    command = session.tools.command_scope.book.reserve("agent", "call", "digest", 30)
+                    command.append("stdout", "test-output")
+                    request = SessionCommandInvocationV1("jobs", f"stop {command.key}")
+                    for instance, invocation in [
+                        ("old-instance", request),
+                        ("instance", SessionCommandInvocationV1("jobs", "stop unknown")),
+                        ("instance", SessionCommandInvocationV1("jobs", "launch echo")),
+                    ]:
+                        with pytest.raises((AppServiceError, ExecutionServiceErrorV1)):
+                            await client.control_command(control, instance, invocation)
+                        assert not command.aborted
+                    output = await client.control_command(
+                        control, "instance", SessionCommandInvocationV1("jobs", f"output {command.key}"),
+                    )
+                    assert output.data["tail"] == "test-output"
+                    await _submit(shell, "/jobs")
+                    assert command.key in _screen(shell)
+                    shell.handle(InputEvent(kind="key", key="esc"))
+                    await _submit(shell, f"/jobs output {command.key}")
+                    assert "test-output" in _screen(shell)
+                    shell.handle(InputEvent(kind="key", key="esc"))
+                    await _submit(shell, f"/jobs stop {command.key}")
+                    assert command.aborted
+                    result = await client.control_command(control, "instance", request)
+                    assert command.aborted and result.data["commands"][0]["status"] == "stopping"
+                    command.finish("cancelled", None)
+                    repeated = await client.control_command(control, "instance", request)
+                    assert repeated.data["commands"][0]["status"] == "cancelled"
+                finally:
+                    await shell.close()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("mode", ["reconnect-stop", "application-exit", "steer", "interrupt"])
+def test_hosted_agent_command_survives_observer_reconnect_and_can_be_stopped(tmp_path, mode):
+    import sys
+    from dataclasses import replace
+    from functools import partial
+
+    from loushang.agent import Agent, synthetic_model_transport
+    from loushang.ai.types import ToolCall
+    from loushang.harness.tools.workspace import (
+        create_bash_tool_definition,
+        create_shell_tool_definition,
+    )
+    from loushang.harness.transcript.profile import context_items_to_model_messages
+
+    from .test_agent_session import _stream_with_assistant_message
+
+    shutdown = mode == "application-exit"
+    steering = mode in {"steer", "interrupt"}
+    calls = []
+    windows = sys.platform == "win32"
+    definition = create_shell_tool_definition() if windows else create_bash_tool_definition()
+
+    @synthetic_model_transport
+    async def stream(model, context, options=None):
+        calls.append(context)
+        if len(calls) == 1:
+            return _stream_with_assistant_message(replace(
+                _message("tool_use"), content=[ToolCall(
+                    type="toolCall", id="hosted-call", name=definition.name,
+                    arguments={"command": (
+                        "[Console]::WriteLine('reconnect-marker'); Start-Sleep 12"
+                        if windows else "echo reconnect-marker && sleep 12"
+                    )},
+                )],
+            ))
+        return _stream_with_assistant_message(_message())
+
+    async def scenario():
+        binding, session = await _binding(
+            tmp_path, stream_fn=stream, tools=(definition,),
+            agent_factory=partial(
+                Agent, deferred_tool_results=steering, convert_to_llm=context_items_to_model_messages,
+            ),
+        )
+        async with _service(binding) as (owner, scope, selector, member):
+            key = None
+            for first in (True, False):
+                if not first and mode == "steer":
+                    assert key is not None
+                    await scope.close()
+                    await _observe_in_child(
+                        tmp_path / "observer", owner, binding.identity, selector, member, key,
+                    )
+                async with _remote(scope if first else owner.open_client_scope()) as remote:
+                    shell = HostedMuxShellV1(
+                        remote, selector=selector, product_id="coding",
+                        scopes=((binding.identity.scope, binding.identity.scope_fingerprint),),
+                    )
+                    try:
+                        await shell.start()
+                        state = shell.state
+                        control = SessionSnapshotRequestV1(
+                            state.attachment_id, state.controller_generation, member,
+                        )
+                        client = remote.execution_client
+                        if first:
+                            record = await client.submit_execution(control, "instance", "start", "run")
+                            if windows:
+                                async with asyncio.timeout(4):
+                                    while not shell.state.active_window.pending_interaction_id:
+                                        await shell.poll()
+                                        await asyncio.sleep(0.01)
+                                assert session.command_jobs()["commands"] == []
+                                shell.handle(InputEvent(kind="key", key="f2"))
+                                assert "reconnect-marker" in _screen(shell)
+                                assert shell.screen.approval_presented()
+                                shell.handle(InputEvent(kind="key", key="escape"))
+                                await _submit(shell, "/approve")
+                            async with asyncio.timeout(4):
+                                while True:
+                                    jobs = session.command_jobs()["commands"]
+                                    if jobs and jobs[0]["cursor"]:
+                                        break
+                                    assert len(calls) <= 1, [
+                                        str(m.content)[:250] for m in calls[-1].messages if m.role == "toolResult"
+                                    ]
+                                    await asyncio.sleep(0.02)
+                            key = jobs[0]["id"]
+                            if shutdown:
+                                break
+                            if steering:
+                                await shell.poll()
+                                if mode == "steer":
+                                    await _submit(shell, "/followup after settlement")
+                                await _submit(shell, "/steer review before exit")
+                                async with asyncio.timeout(3):
+                                    while len(calls) < 2:
+                                        await asyncio.sleep(0.01)
+                                assert "review before exit" in str(calls[1].messages)
+                                assert "after settlement" not in str(calls[1].messages)
+                                assert session.command_jobs()["commands"][0]["status"] == "running"
+                            previous_control = control
+                            async with _remote(owner.open_client_scope()) as other:
+                                with pytest.raises(AppServiceError) as attached:
+                                    await other.attach_mux(MuxAttachV1(selector))
+                                assert attached.value.code is AppErrorCodeV1.ALREADY_ATTACHED
+                                with pytest.raises((AppServiceError, ExecutionServiceErrorV1)):
+                                    await other.execution_client.control_command(
+                                        control, "instance",
+                                        SessionCommandInvocationV1("jobs", f"stop {key}"),
+                                    )
+                        else:
+                            with pytest.raises((AppServiceError, ExecutionServiceErrorV1)):
+                                await client.control_command(
+                                    previous_control, "instance",
+                                    SessionCommandInvocationV1("jobs", f"stop {key}"),
+                                )
+                            recovered = await client.find_execution_by_submission(
+                                control, "instance", "start",
+                            )
+                            assert recovered.state.execution_id == record.state.execution_id
+                            replay = await client.submit_execution(control, "instance", "start", "run")
+                            assert replay.state.execution_id == record.state.execution_id
+                            with pytest.raises(ExecutionServiceErrorV1) as conflict:
+                                await client.submit_execution(control, "instance", "start", "different")
+                            assert conflict.value.code is ExecutionErrorCodeV1.SUBMISSION_CONFLICT
+                            assert len(session.command_jobs()["commands"]) == 1
+                            invocation = SessionCommandInvocationV1("jobs", f"output {key}")
+                            output = await client.control_command(control, "instance", invocation)
+                            assert output.data["execution_elapsed"] >= output.data["commands"][0]["elapsed"]
+                            assert output.data["tail"].strip() == "reconnect-marker"
+                            assert output.data["commands"][0]["status"] == "running"
+                            if mode == "interrupt":
+                                await client.interrupt_execution(control, "instance", record.state.execution_id)
+                                async with asyncio.timeout(4):
+                                    while not (await client.get_execution(
+                                        control, "instance", record.state.execution_id,
+                                    )).state.status.terminal:
+                                        await asyncio.sleep(0.02)
+                                assert len(calls) == 2
+                                assert session.command_jobs()["commands"][0]["status"] == "cancelled"
+                                continue
+                            start = asyncio.get_running_loop().time()
+                            shell.handle(InputEvent(kind="paste", text="/jobs stop x"))
+                            shell.handle(InputEvent(kind="key", key="backspace"))
+                            assert shell.screen.composer.value == "/jobs stop "
+                            assert "/jobs stop" in _screen(shell)
+                            assert asyncio.get_running_loop().time() - start < 0.25
+                            await _submit(shell, key)
+                            async with asyncio.timeout(4):
+                                while not (await client.get_execution(
+                                    control, "instance", record.state.execution_id,
+                                )).state.status.terminal:
+                                    await asyncio.sleep(0.02)
+                            assert session.command_jobs()["commands"][0]["status"] == "cancelled"
+                            if steering:
+                                assert len(calls) == 4
+                                assert "cancelled" in str(calls[2].messages)
+                                assert "after settlement" not in str(calls[2].messages)
+                                assert "after settlement" in str(calls[3].messages)
+                            else:
+                                assert len(calls) == 2
+                    finally:
+                        await shell.close()
+
+        if shutdown:
+            from loushang.harness.session.execution_admission import (
+                SessionExecutionUnavailable,
+            )
+
+            with pytest.raises(SessionExecutionUnavailable):
+                session.command_jobs()
+            assert session.tools.command_scope.book.read(key).status == "cancelled"
+            assert len(calls) == 1
+
+    asyncio.run(asyncio.wait_for(scenario(), 12))
+
+
+async def _observe_in_child(root, owner, identity, selector, member, key):
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    from loushang.appserver.local import LocalAppServerV1
+    from loushang.appserver.local_record import (
+        LocalConnectionDirectoryV1,
+        LocalRecordScopeV1,
+    )
+
+    directory = LocalConnectionDirectoryV1(root)
+    server = LocalAppServerV1(
+        directory, "workspace", application_id="application", product_id="coding",
+        scopes=(LocalRecordScopeV1(identity.scope, identity.scope_fingerprint),),
+        scope_factory=owner.open_client_scope, execution_scope_factory=owner.open_client_scope,
+        request_stop=lambda _: pytest.fail("observer disconnect must not stop the application"),
+    )
+    try:
+        await server.start()
+        script = Path(__file__).with_name("_command_observer.py")
+        await asyncio.to_thread(
+            subprocess.run,
+            [sys.executable, str(script), str(root), selector.mux_space_id, member, key],
+            env={**os.environ, "PYTHONPATH": str(script.resolve().parents[2] / "src")},
+            stdin=subprocess.DEVNULL, timeout=10, check=True,
+        )
+        async with asyncio.timeout(3):
+            while server.connection_counts != (0, 0):
+                await asyncio.sleep(0.01)
+    finally:
+        await server.close()
+        directory.close()

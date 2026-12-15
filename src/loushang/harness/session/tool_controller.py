@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -20,6 +21,7 @@ from loushang.harness.policy import PolicyEvaluatorChain
 from loushang.harness.resources.activation import ResourceActivationRuntime
 from loushang.harness.resources.types import ResourceBundle
 from loushang.harness.runtime.registration import RegistrationLease, RegistrationOwner
+from loushang.harness.session.command_execution import SessionCommands
 from loushang.harness.session.execution_configuration import (
     SessionExecutionConfiguration,
 )
@@ -37,6 +39,7 @@ from loushang.harness.tools.execution import (
 from loushang.harness.tools.workspace.authorization import (
     create_workspace_tool_execution_host,
 )
+from loushang.harness.tools.workspace.command_updates import CommandUpdates
 from loushang.harness.tools.workspace.policy import ToolPolicyEvaluator
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harness.workspace.exec import ExecService
@@ -176,6 +179,7 @@ class SessionToolController:
     get_effective_skills: Callable[[], Sequence[SkillPromptSummary] | None] | None = (
         None
     )
+    command_scope: SessionCommands = field(default_factory=SessionCommands, init=False, repr=False)
     _runtime: SessionToolRuntime = field(init=False, repr=False)
     _execution_host: ToolExecutionHost = field(init=False, repr=False)
     _execution_configuration: SessionExecutionConfiguration | None = field(default=None, init=False, repr=False)
@@ -200,6 +204,7 @@ class SessionToolController:
             else None
         )
         self._execution_host = create_workspace_tool_execution_host(
+            commands=self.command_scope,
             policy_evaluator=PolicyEvaluatorChain((policy_evaluator, self)),
             approval_resolver=approval_resolver,
         )
@@ -268,6 +273,16 @@ class SessionToolController:
         if self._execution_configuration is not None and self._execution_configuration is not owner:
             raise ValueError("tool controller already has an execution configuration owner")
         self._execution_configuration = owner
+        self.command_scope.child_scope = self._command_child_scope
+
+    def _command_child_scope(self) -> AbstractContextManager[None]:
+        owner = self._execution_configuration
+        if owner is None:
+            return nullcontext()
+        reservation = owner.admission.require_execution_actor()
+        if reservation is None:
+            return nullcontext()
+        return owner.admission.execution_scope(reservation)()
 
     async def evaluate(self, subject, /):
         if self._execution_configuration is not None:
@@ -362,7 +377,7 @@ class SessionToolController:
                 model=base.model,
                 event_sink=base.event_sink,
                 exec_service=base.exec_service,
-                on_update=on_update if callable(on_update) else None,
+                on_update=CommandUpdates(on_update if callable(on_update) else None, user=True),
                 operation_bindings={
                     **(operation_bindings or {}),
                     **self.operation_bindings,

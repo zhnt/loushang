@@ -518,3 +518,9 @@ Product composition, the explicitly selected short-lived G10 canary, and the
 explicit foreground in-process G12 library. It grants no default Product,
 normal-session Hosting route, AppServer transport, launcher, omitted-owner
 change, or Current deletion.
+
+## Command execution target
+
+[ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](../harness/command-execution-goal.md)
+
+Compose hosted bindings and settle application shutdown. Design accepted. See [implementation evidence and gaps](../harness/command-execution-progress.md).

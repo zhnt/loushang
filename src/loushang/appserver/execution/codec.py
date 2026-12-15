@@ -321,7 +321,10 @@ def decode_call(payload: bytes) -> ExecutionCallV1:
             fields.add("resumeQuery")
         if operation is ExecutionOperationV1.RESOURCE:
             fields.add("resourceQuery")
-        if operation in {ExecutionOperationV1.COMMAND_SUBMIT, ExecutionOperationV1.COMMAND_READ}:
+        if operation in {
+            ExecutionOperationV1.COMMAND_SUBMIT, ExecutionOperationV1.COMMAND_READ,
+            ExecutionOperationV1.COMMAND_CONTROL,
+        }:
             fields.add("command")
         if operation is ExecutionOperationV1.COMMAND_CATALOG:
             fields.add("commandPrefix")

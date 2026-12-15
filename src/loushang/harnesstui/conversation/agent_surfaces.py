@@ -59,6 +59,8 @@ from loushang.harnesstui.surface.workflow import (
     ScreenSurfaceWorkflowPorts,
 )
 
+from .jobs import local_jobs
+
 
 def bind_agent_screen_session_usage(
     app: ScreenConversationApp,
@@ -348,6 +350,7 @@ class AgentScreenSurfaceWorkflow(ScreenSurfaceWorkflow):
             select_reasoning_level=select_reasoning,
             is_running=lambda: app.state.running,
         )
+        app.state.command_summary = lambda: local_jobs(self._current_session(), active_only=True)
         self.command_catalog = ports.command_catalog
         super().__init__(
             app=app,
@@ -355,6 +358,20 @@ class AgentScreenSurfaceWorkflow(ScreenSurfaceWorkflow):
             copy=STANDARD_SCREEN_SURFACE_WORKFLOW_COPY,
             local_surface_route=local_surface_route,
         )
+
+    def is_local_command(self, text: str) -> bool:
+        return text.strip().split(maxsplit=1)[:1] == ["/jobs"] or super().is_local_command(text)
+
+    async def handle_text(self, text: str) -> int | None:
+        parts = text.strip().split(maxsplit=1)
+        if parts[:1] == ["/jobs"]:
+            self.open_info(
+                title="Workspace commands",
+                text=local_jobs(self._current_session(), parts[1] if len(parts) == 2 else ""),
+                presentation="bottom-exclusive",
+            )
+            return None
+        return await super().handle_text(text)
 
     def _terminal_diagnostics(self) -> str:
         provider = self.app.terminal_diagnostics_provider

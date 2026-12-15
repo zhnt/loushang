@@ -707,3 +707,9 @@ The deterministic render-performance contract remains a separate gate. Run
 `make test-tui-render-contract` independently when changing render-path code or
 moving a marked contract test; `check-harnesstui` does not change or duplicate
 its thresholds.
+
+## Command execution target
+
+[ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](../harness/command-execution-goal.md)
+
+Route local actions and present the selected Session without owning its child processes. Design accepted. See [implementation evidence and gaps](../harness/command-execution-progress.md).

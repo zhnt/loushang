@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from .shell import HostedMuxShellV1
 
 _HELP = """Enter sends a turn when idle, or steers when running; Alt+Enter queues a follow-up while running.
+/jobs lists workspace commands. /jobs output ID shows recent output. /jobs stop ID stops only that command.
 Shift+Enter inserts a newline. // sends text beginning with a literal slash.
 Tab / Shift+Tab or Ctrl+B n/p selects another Session window.
 Ctrl+B 1..9 selects a window. Each window retains its own local draft.
@@ -272,6 +273,8 @@ class HostedMuxScreenV1(ScreenConversationApp):
                 for index, item in enumerate(mux.windows)
             )
         )
+        if summary := self.shell._session_commands.job_summary():
+            footer += " | " + summary
         footer += " | /help " + ("/exit ends app" if self.shell.exit_ends_application else "/detach")
         row = RenderLine(
             truncate_to_width(footer, max_width=max(1, constraints.width - 1))

@@ -12,6 +12,7 @@ from loushang.agent.model_transport import (
     is_prepared_request_conformant,
     is_synthetic_model_transport,
 )
+from loushang.agent.pending_work import PendingWork
 from loushang.agent.tool_output import (
     STRICT_JSON_TOOL_OUTPUT_PROJECTOR,
     ToolOutputProjectionError,
@@ -207,6 +208,7 @@ async def _run_loop(
     stream_fn: StreamFn | None,
     initial_model_call_purpose: str,
 ) -> None:
+    base_tools = current_context.tools
     first_turn = True
     model_call_purpose = initial_model_call_purpose
     model_call_sequence = 0
@@ -237,6 +239,9 @@ async def _run_loop(
                     await _emit(emit, {"type": "message_end", "message": message})
                     current_context.messages.append(message)
                     new_messages.append(message)
+                    pending_work = getattr(signal, "pending_work", None)
+                    if isinstance(pending_work, PendingWork):
+                        pending_work.acknowledge(message)
                 pending_messages = []
 
             if _is_aborted(signal):
@@ -250,6 +255,9 @@ async def _run_loop(
                 return
 
             try:
+                run_work = getattr(signal, "pending_work", None)
+                if isinstance(run_work, PendingWork):
+                    current_context = replace(current_context, tools=run_work.tools(base_tools))
                 model_call_sequence += 1
                 assistant_message = await _stream_assistant_response(
                     current_context,
@@ -423,13 +431,30 @@ async def _run_loop(
                     new_messages,
                     tool_results,
                 )
+                if isinstance(run_work, PendingWork):
+                    run_work.commit_waits(tool_results)
                 model_call_purpose = "tool_continuation"
 
             await _emit_tool_turn_end(emit, assistant_message, tool_results)
             if terminate_after_tool_batch:
                 await _emit(emit, {"type": "agent_end", "messages": new_messages})
                 return
-            pending_messages = await _poll_immediate_inputs(config)
+            work = getattr(signal, "pending_work", None)
+            if isinstance(work, PendingWork):
+                while True:
+                    ready = await work.collect(settle=not has_more_tool_calls)
+                    work.consumed()
+                    pending_messages = [*ready, *await _poll_immediate_inputs(config)]
+                    if has_more_tool_calls or pending_messages or not work.pending or _is_aborted(signal):
+                        break
+                if _is_aborted(signal):
+                    await _emit_aborted_turn(
+                        current_context, new_messages, config, emit,
+                        error_message="Request aborted by user",
+                    )
+                    return
+            else:
+                pending_messages = await _poll_immediate_inputs(config)
             if not has_more_tool_calls and pending_messages:
                 model_call_purpose = "continuation"
 
@@ -643,27 +668,21 @@ async def _execute_tool_calls(
     tool_calls = [
         item for item in assistant_message.content if isinstance(item, ToolCall)
     ]
-    if config.tool_execution == "sequential" or _has_sequential_tool_call(
-        current_context, tool_calls
-    ):
-        return await _execute_tool_calls_sequential(
-            current_context,
-            assistant_message,
-            tool_calls,
-            config,
-            emit,
-            signal=signal,
-            finalized_messages=finalized_messages,
+    work = getattr(signal, "pending_work", None)
+    if isinstance(work, PendingWork):
+        work.start_batch(len(tool_calls))
+    try:
+        sequential = config.tool_execution == "sequential" or _has_sequential_tool_call(
+            current_context, tool_calls
         )
-    return await _execute_tool_calls_parallel(
-        current_context,
-        assistant_message,
-        tool_calls,
-        config,
-        emit,
-        signal=signal,
-        finalized_messages=finalized_messages,
-    )
+        execute = _execute_tool_calls_sequential if sequential else _execute_tool_calls_parallel
+        return await execute(
+            current_context, assistant_message, tool_calls, config, emit,
+            signal=signal, finalized_messages=finalized_messages,
+        )
+    finally:
+        if isinstance(work, PendingWork):
+            work.end_batch()
 
 
 def _append_tool_results(

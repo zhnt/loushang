@@ -45,6 +45,7 @@ async def dispatch_execution(client: ExecutionObservationPortV1, call: Execution
     if call.operation.value.startswith("session/interactive_goal_"):
         return await dispatch_goal(client, call)
     command_operations = {
+        ExecutionOperationV1.COMMAND_CONTROL: ("control_command", (call.command,)),
         ExecutionOperationV1.COMMAND_CATALOG: ("session_command_catalog", (call.command_prefix,)),
         ExecutionOperationV1.COMMAND_READ: ("read_session_command", (call.command,)),
         ExecutionOperationV1.COMMAND_SUBMIT: ("submit_session_command", (call.submission_id, call.command)),

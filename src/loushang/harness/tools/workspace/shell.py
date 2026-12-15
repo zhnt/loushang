@@ -44,6 +44,7 @@ from .bash import (
     ExecServiceBashOperations,
     _BashAuthorizedHandler,
     _build_exec_request,
+    _command_arguments,
 )
 from .builtin_renderers import render_bash_call, render_bash_result
 from .types import ToolDefinition
@@ -105,7 +106,7 @@ class _ShellActionAdapter:
         call: ToolCall,
         context: ToolCallContext,
     ) -> PreparedToolAction:
-        arguments = dict(getattr(call, "arguments"))
+        arguments = _command_arguments(call, context)
         command = arguments.get("command")
         if not isinstance(command, str) or not command.strip():
             raise TypeError("command must be a non-empty string")

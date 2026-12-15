@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import ntpath
 import os
+import posixpath
 import shutil
 import subprocess
 from collections.abc import Callable, Mapping
@@ -474,14 +475,14 @@ def _environment_value(environment: Mapping[str, str], name: str) -> str | None:
 def _normalize_target_path(path: str, os_family: OperatingSystemFamily) -> str:
     if os_family == "windows":
         return ntpath.normpath(path)
-    return os.path.abspath(path)
+    return posixpath.abspath(path)
 
 
 def _target_path_is_absolute(
     path: str,
     os_family: OperatingSystemFamily,
 ) -> bool:
-    return ntpath.isabs(path) if os_family == "windows" else os.path.isabs(path)
+    return ntpath.isabs(path) if os_family == "windows" else posixpath.isabs(path)
 
 
 def _target_path_is_within(
@@ -489,7 +490,7 @@ def _target_path_is_within(
     parent: str,
     os_family: OperatingSystemFamily,
 ) -> bool:
-    path_module = ntpath if os_family == "windows" else os.path
+    path_module = ntpath if os_family == "windows" else posixpath
     normalized_path = path_module.normcase(path_module.abspath(path))
     normalized_parent = path_module.normcase(path_module.abspath(parent))
     try:

@@ -54,6 +54,10 @@ class _GenerationBoundOperations:
         self._lease = lease
         self._name = name
 
+    @property
+    def generation_current(self) -> bool:
+        return self._lease.is_current
+
     def __getattr__(self, name: str) -> object:
         target = self._lease.require()[self._name]
         try:

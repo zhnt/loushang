@@ -30,7 +30,7 @@ async def spawn_local_process(
             cwd=cwd,
             env=dict(environment),
             creationflags=_CREATE_NO_WINDOW,
-            stdin=asyncio.subprocess.PIPE if pipe_stdin else None,
+            stdin=asyncio.subprocess.PIPE if pipe_stdin else asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
@@ -39,7 +39,7 @@ async def spawn_local_process(
         cwd=cwd,
         env=dict(environment),
         start_new_session=True,
-        stdin=asyncio.subprocess.PIPE if pipe_stdin else None,
+        stdin=asyncio.subprocess.PIPE if pipe_stdin else asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
         pass_fds=inherited_file_descriptors,

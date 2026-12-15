@@ -91,6 +91,8 @@ Transcript，并升级回新版本后再继续。
 
 在交互界面中，内置 slash commands 包括 `/session`、`/resume`、`/fork`、`/clone`、`/branch`、`/tree`、`/tools`、`/extensions`、`/export`、`/compact`、`/reload` 和 `/quit`。`/fork` 把当前 chat 复制为一个新会话，`/clone` 是兼容别名，`/branch` 则打开 prompt 选择器，从较早的用户消息创建分支。
 
+长命令运行时，可以用 `/jobs` 查看当前会话的命令 ID、来源、状态、耗时、期限和最近输出。用 `/jobs output ID [cursor]` 查看有限的输出尾部，`/jobs stop ID` 只停止指定命令。显示 `stopping` 表示已收到请求，请再用 `/jobs` 确认最终状态。安静的命令可能仍在计算。托管模式需要服务端支持命令控制，重连后请先查看原命令，避免重复执行。
+
 ## 工具
 
 工具把可执行能力暴露给 agent。Coding 产品包含内置工具面，并支持启用、禁用和收窄工具范围：

@@ -16,6 +16,10 @@ history. Their authority is intentionally different.
 Loushang's architecture governance rules are recorded in the
 [Architecture Governance Profile](governance-profile.md).
 
+## Command execution across local and hosted sessions
+
+[ARD-022](decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](harness/command-execution-goal.md) · [Design review](command-execution-review.md) · [Implementation review and validation](harness/command-execution-progress.md)
+
 ## Start Here
 
 For a whole-system architecture reading:

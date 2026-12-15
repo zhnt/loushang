@@ -1849,3 +1849,23 @@ def _only_overlay_view(app: ScreenCodingTuiApp) -> ScreenSurfaceView:
     view = app.surface_host.entries[0].surface.renderable
     assert isinstance(view, ScreenSurfaceView)
     return view
+
+
+def test_jobs_remains_local_while_a_command_runs():
+    class Session(_Session):
+        def command_jobs(self, args):
+            return {"commands": [{
+                "id": "test-id", "origin": "agent", "elapsed": 2, "timeout": 45,
+                "status": "stopping" if args else "running", "quiet": 1,
+            }]}
+
+    app = _app()
+    manager = _manager(app, Session())
+    app.state.active_started_at = 1.0
+    assert manager.is_local_command("/jobs stop test-id")
+    assert not manager.is_local_command("/jobsx")
+    assert "2s/45s" in app._working_line().label
+    asyncio.run(manager.handle_text("/jobs stop test-id"))
+    assert isinstance(app.active_surface, ScreenSurfaceView)
+    rendered = app.active_surface.render(RenderConstraints(width=120, max_height=14))
+    assert "stopping" in "\n".join(line.text for line in rendered.lines)

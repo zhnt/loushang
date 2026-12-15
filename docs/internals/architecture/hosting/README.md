@@ -287,3 +287,9 @@ model.
   called stable.
 - Source migration must retain the Harness behavior and default-dark Worker
   gates until a separately reviewed activation slice changes them.
+
+## Command execution target
+
+[ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](../harness/command-execution-goal.md)
+
+Keep platform process mechanics independent of Session policy. Design accepted. See [implementation evidence and gaps](../harness/command-execution-progress.md).

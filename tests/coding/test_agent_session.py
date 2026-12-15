@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
+import sys
 from dataclasses import replace
 from datetime import date
 from types import SimpleNamespace
@@ -6723,5 +6724,301 @@ def test_agent_session_serializes_async_queue_updates_for_follow_up(tmp_path) ->
             if event_type == "queue_update"
         ]
         assert queue_update_indexes[1] < event_types.index("message_start")
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(("explicit_wait", "mixed"), [(False, False), (True, False), (False, True)])
+def test_session_steer_reaches_model_before_shell_exit_and_preserves_pairing(tmp_path, explicit_wait, mixed):
+    from loushang.agent import Agent
+    from loushang.agent.types import AgentToolResult
+    from loushang.coding.session import AgentSession
+    from loushang.coding.session.manager import SessionManager
+    from loushang.harness.tools.core import ToolDefinition
+    from loushang.harness.tools.execution import direct_execution
+    from loushang.harness.tools.workspace.bash import create_bash_tool_definition
+    from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
+    from loushang.harness.transcript.profile import context_items_to_model_messages
+    from loushang.harness.workspace.exec import ExecOutputChunk, ExecResult
+
+    async def scenario():
+        started = asyncio.Event()
+        release = asyncio.Event()
+        samples = []
+        offered = []
+        blocked = asyncio.Event()
+        unblock = asyncio.Event()
+
+        async def other_tool(tool_call_id, params, signal=None, on_update=None):
+            blocked.set()
+            await unblock.wait()
+            return AgentToolResult(content=[TextPart(type="text", text="other result")], details={})
+
+        class Operations:
+            async def execute(self, request, *, on_update, signal):
+                started.set()
+                await release.wait()
+                await on_update(ExecOutputChunk(stream="stdout", text="late_output_42"))
+                return ExecResult(exit_code=0, stdout="late_output_42")
+
+        async def stream(model, context, options=None):
+            samples.append(list(context.messages))
+            offered.append([tool.name for tool in context.tools])
+            if len(samples) == 1:
+                return _stream_with_assistant_message(replace(
+                    _assistant_text_message(""), stop_reason="tool_use",
+                    content=[ToolCall(type="toolCall", id="tc", name="bash",
+                                      arguments={"command": "echo hello"})] + (
+                        [ToolCall(type="toolCall", id="other", name="other", arguments={})]
+                        if mixed else []
+                    ),
+                ))
+            release.set()
+            if explicit_wait and len(samples) == 2:
+                return _stream_with_assistant_message(replace(
+                    _assistant_text_message(""), stop_reason="tool_use",
+                    content=[ToolCall(type="toolCall", id="wait-1", name="wait_for_work",
+                                      arguments={"work_id": key})],
+                ))
+            return _stream_with_final_message(_assistant_text_message("received"))
+
+        registry = WorkspaceToolRegistry()
+        registry.register_tool(create_bash_tool_definition(operations=Operations()))
+        if mixed:
+            registry.register_tool(ToolDefinition(
+                name="other", description="Wait for a test barrier", label="Other",
+                parameters={"type": "object", "properties": {}},
+                execution=direct_execution(other_tool), execution_mode="sequential",
+            ))
+        session = AgentSession(
+            agent=Agent(
+                initial_state={"model": _model()}, stream_fn=stream,
+                convert_to_llm=context_items_to_model_messages, deferred_tool_results=True,
+                deferred_tool_timeout=1800,
+            ),
+            session_manager=await SessionManager.new(
+                session_dir=tmp_path / "sessions", cwd=str(tmp_path), persist=False,
+            ),
+            tool_registry=registry, active_tool_names=["bash", "other"] if mixed else ["bash"],
+        )
+        try:
+            task = asyncio.create_task(session.prompt("start"))
+            async with asyncio.timeout(5):
+                await started.wait()
+                assert session.command_jobs()["commands"][0]["status"] == "running"
+                assert session.command_jobs()["commands"][0]["timeout"] == 1800
+                key = session.command_jobs()["commands"][0]["id"]
+                session.steer("continue reviewing")
+                if mixed:
+                    await blocked.wait()
+                    assert session.command_jobs()["commands"][0]["batch_pending"]
+                    assert len(samples) == 1
+                    unblock.set()
+                await task
+                assert not session.command_jobs()["commands"][0]["batch_pending"]
+            assert len(samples) == 3, [str(s)[-180:] for s in samples]
+            assert "continue reviewing" in str(samples[1])
+            assert "late_output_42" not in str(samples[1])
+            assert str(samples[2]).count("late_output_42") == 1
+            results = [m for m in samples[2] if m.role == "toolResult"]
+            assert len(results) == 1 + int(explicit_wait) + int(mixed)
+            if explicit_wait:
+                assert "wait_for_work" in offered[1]
+                assert "wait_for_work" not in offered[0] + offered[2]
+                assert results[-1].tool_call_id == "wait-1"
+                assert "late_output_42" in str(results[-1].content)
+        finally:
+            unblock.set()
+            release.set()
+            await session.dispose()
+
+    asyncio.run(scenario())
+
+
+class _ApproveFixtureScript:
+    def __init__(self, command):
+        self.command = command
+        self.count = 0
+
+    def resolve(self, request):
+        from loushang.harness.approval import ApprovalDecision
+
+        assert request.tool_name == "shell"
+        assert request.arguments["command"] == self.command
+        self.count += 1
+        assert self.count == 1
+        return ApprovalDecision.allow(scope="once")
+
+
+@pytest.mark.parametrize("native_shell", [True] if sys.platform == "win32" else [False, True])
+def test_stop_excluded_user_command_returns_cancelled_without_leaking_output(tmp_path, native_shell):
+    from loushang.agent import Agent
+    from loushang.coding.session import AgentSession
+    from loushang.coding.session.manager import SessionManager
+    from loushang.harness.approval import InteractiveApprovalResolver
+    from loushang.harness.tools.workspace import (
+        create_bash_tool_definition,
+        create_shell_tool_definition,
+    )
+    from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
+
+    async def scenario():
+        command = (
+            "[Console]::WriteLine('excluded-sentinel'); "
+            "while (!(Test-Path observed)) { Start-Sleep -Milliseconds 20 }; "
+            "[Console]::WriteLine('second'); Start-Sleep 8"
+            if sys.platform == "win32" else
+            "echo excluded-sentinel && while [ ! -f observed ]; do sleep 0.02; done; echo second && sleep 8"
+        )
+        approval = _ApproveFixtureScript(command)
+        registry = WorkspaceToolRegistry()
+        definition = create_shell_tool_definition() if native_shell else create_bash_tool_definition()
+        registry.register_tool(definition)
+        session = AgentSession(
+            agent=Agent(),
+            session_manager=await SessionManager.new(
+                session_dir=tmp_path / "sessions", cwd=str(tmp_path), persist=False,
+            ),
+            tool_registry=registry, active_tool_names=[definition.name],
+            approval_resolver=InteractiveApprovalResolver(fallback=approval),
+        )
+        observing = asyncio.Event()
+        stopped = asyncio.Event()
+
+        async def slow_observer(chunk):
+            observing.set()
+            (tmp_path / "observed").touch()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                stopped.set()
+
+        try:
+            async with asyncio.timeout(5):
+                task = asyncio.create_task(session.execute_bash(
+                    command,
+                    exclude_from_context=True, on_output=slow_observer,
+                ))
+                observed = asyncio.create_task(observing.wait())
+                try:
+                    await asyncio.wait((observed, task), return_when=asyncio.FIRST_COMPLETED)
+                    if task.done():
+                        await task
+                        pytest.fail("Command exited before its first output")
+                finally:
+                    observed.cancel()
+                    await asyncio.gather(observed, return_exceptions=True)
+                while not task.done():
+                    jobs = session.command_jobs()["commands"]
+                    if jobs and jobs[0]["cursor"] >= 2:
+                        key = jobs[0]["id"]
+                        assert jobs[0]["origin"] == "user"
+                        assert "excluded-sentinel" in session.command_jobs(f"output {key}")["tail"]
+                        start = asyncio.get_running_loop().time()
+                        assert session.command_jobs(f"stop {key}")["commands"][0]["status"] == "stopping"
+                        assert asyncio.get_running_loop().time() - start < 0.25
+                        break
+                    await asyncio.sleep(0.01)
+                result = await task
+                assert result["cancelled"]
+                assert result["output"].count("excluded-sentinel") == 1
+                assert "second" in result["output"]
+                assert stopped.is_set()
+                assert session.command_jobs()["commands"][0]["status"] == "cancelled"
+                assert not session.get_session_context().messages
+            if sys.platform == "win32":
+                assert approval.count == 1
+        finally:
+            await session.dispose()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("native_shell", [True] if sys.platform == "win32" else [False, True])
+def test_quiet_command_yields_once_without_resetting_explicit_deadline(tmp_path, native_shell):
+    import shlex
+
+    from loushang.agent import Agent
+    from loushang.coding.session import AgentSession
+    from loushang.coding.session.manager import SessionManager
+    from loushang.harness.approval import InteractiveApprovalResolver
+    from loushang.harness.tools.workspace import (
+        create_bash_tool_definition,
+        create_shell_tool_definition,
+    )
+    from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
+    from loushang.harness.transcript.profile import context_items_to_model_messages
+
+    async def scenario():
+        samples = []
+        source = tmp_path / "quiet.py"
+        command = (
+            "& '" + sys.executable.replace("'", "''") + "' quiet.py"
+            if sys.platform == "win32" else shlex.join([sys.executable, source.name])
+        )
+        approval = _ApproveFixtureScript(command)
+        source.write_text(
+            "import time\nfrom pathlib import Path\n"
+            "with Path('starts').open('a') as f: f.write('x')\n"
+            "for i in range(80):\n"
+            "    Path('progress').write_text(str(i))\n"
+            "    time.sleep(0.05)\n"
+        )
+
+        async def stream(model, context, options=None):
+            samples.append(list(context.messages))
+            if len(samples) == 1:
+                return _stream_with_assistant_message(replace(
+                    _assistant_text_message(""), stop_reason="tool_use",
+                    content=[ToolCall(type="toolCall", id="quiet", name=definition.name, arguments={
+                        "command": command, "timeout": 1.5,
+                    })],
+                ))
+            return _stream_with_final_message(_assistant_text_message("done"))
+
+        registry = WorkspaceToolRegistry()
+        definition = create_shell_tool_definition() if native_shell else create_bash_tool_definition()
+        registry.register_tool(definition)
+        session = AgentSession(
+            agent=Agent(
+                initial_state={"model": _model()}, stream_fn=stream,
+                convert_to_llm=context_items_to_model_messages, deferred_tool_results=True,
+                deferred_tool_timeout=30,
+            ),
+            session_manager=await SessionManager.new(
+                session_dir=tmp_path / "sessions", cwd=str(tmp_path), persist=False,
+            ),
+            tool_registry=registry, active_tool_names=[definition.name],
+            approval_resolver=InteractiveApprovalResolver(fallback=approval),
+        )
+        session.tools.command_scope.first_wait_seconds = 0.05
+        try:
+            async with asyncio.timeout(5):
+                task = asyncio.create_task(session.prompt("quiet computation"))
+                while len(samples) < 2 and not task.done():
+                    await asyncio.sleep(0.01)
+                if task.done():
+                    await task
+                assert session.command_jobs()["commands"], [
+                    str(m.content)[:250] for m in samples[-1] if m.role == "toolResult"
+                ]
+                for _ in range(3):
+                    entry, = session.command_jobs()["commands"]
+                    assert entry["quiet"] is None and entry["timeout"] == 1.5
+                    assert entry["status"] == "running"
+                    assert len(samples) == 2
+                    await asyncio.sleep(0.1)
+                await task
+            assert len(samples) == 3
+            assert (tmp_path / "starts").read_text() == "x"
+            assert int((tmp_path / "progress").read_text()) > 1
+            entry, = session.command_jobs()["commands"]
+            assert entry["status"] == "timed_out"
+            assert 1.4 <= entry["elapsed"] < 3.5
+            assert str(samples[-1]).count("timed_out") == 1
+            if sys.platform == "win32":
+                assert approval.count == 1
+        finally:
+            await session.dispose()
 
     asyncio.run(scenario())
