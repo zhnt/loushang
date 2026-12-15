@@ -1064,6 +1064,9 @@ class _ExecutionSessionServiceAdapter(
     async def session_command_catalog(self, prefix: str) -> SessionCommandCatalogV1:
         return await self._require_session_commands().catalog(prefix)
 
+    def control_command(self, invocation: SessionCommandInvocationV1) -> SessionCommandResultV1:
+        return self._require_session_commands().control(invocation)
+
     async def read_session_command(self, invocation: SessionCommandInvocationV1) -> SessionCommandResultV1:
         return await self._require_session_commands().read(invocation)
 

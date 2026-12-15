@@ -656,3 +656,45 @@ def test_phase_two_lsp_stop_uses_guard_and_session_owned_runtime(tmp_path):
             await lsp.dispose()
 
     asyncio.run(asyncio.wait_for(scenario(), 15))
+
+
+def test_hosted_command_control_targets_bound_session_only(tmp_path):
+    async def scenario():
+        binding, session = await _binding(tmp_path, model_available=False)
+        async with _service(binding) as (_, scope, selector, member):
+            async with _remote(scope) as remote:
+                shell = HostedMuxShellV1(
+                    remote, selector=selector, product_id="coding",
+                    scopes=((binding.identity.scope, binding.identity.scope_fingerprint),),
+                )
+                try:
+                    await shell.start()
+                    state = shell.state
+                    control = SessionSnapshotRequestV1(
+                        state.attachment_id, state.controller_generation, member,
+                    )
+                    client = remote.execution_client
+                    command = session.tools.command_scope.book.reserve("agent", "call", "digest", 30)
+                    command.append("stdout", "test-output")
+                    request = SessionCommandInvocationV1("jobs", f"stop {command.key}")
+                    for instance, invocation in [
+                        ("old-instance", request),
+                        ("instance", SessionCommandInvocationV1("jobs", "stop unknown")),
+                        ("instance", SessionCommandInvocationV1("jobs", "launch echo")),
+                    ]:
+                        with pytest.raises((AppServiceError, ExecutionServiceErrorV1)):
+                            await client.control_command(control, instance, invocation)
+                        assert not command.aborted
+                    output = await client.control_command(
+                        control, "instance", SessionCommandInvocationV1("jobs", f"output {command.key}"),
+                    )
+                    assert output.data["tail"] == "test-output"
+                    result = await client.control_command(control, "instance", request)
+                    assert command.aborted and result.data["commands"][0]["status"] == "stopping"
+                    command.finish("cancelled", None)
+                    repeated = await client.control_command(control, "instance", request)
+                    assert repeated.data["commands"][0]["status"] == "cancelled"
+                finally:
+                    await shell.close()
+
+    asyncio.run(scenario())

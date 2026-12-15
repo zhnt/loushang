@@ -144,3 +144,38 @@ def _completion(command: Command) -> ApplicationMessage:
         ),
         timestamp=0.0, display=True, origin="harness.command", delivery_mode="next_turn",
     )
+
+
+def command_view(scope: SessionCommands, args: str) -> dict[str, object]:
+    """Read a bounded snapshot or request an idempotent, single-command stop."""
+    parts = args.split()
+    book = scope.book
+    output: dict[str, object] = {}
+    if not parts:
+        entries = tuple(reversed(book.snapshots()))
+    elif len(parts) == 2 and parts[0] == "stop":
+        entries = (book.stop(parts[1]),)
+    elif len(parts) in (2, 3) and parts[0] == "output":
+        cursor = int(parts[2]) if len(parts) == 3 else 0
+        entry = book.read(parts[1], cursor)
+        entries = (entry,)
+        # Keep command results within the hosted JSON budget, even after escaping.
+        tail = "".join(c.text for c in entry.chunks)
+        output = {
+            "tail": "".join(c for c in tail[-1800:] if c.isprintable() or c in "\n\t"),
+            "gap": entry.gap or len(tail) > 1800,
+        }
+    else:
+        raise ValueError("Expected /jobs, /jobs output ID [cursor], or /jobs stop ID")
+    return {
+        **output,
+        "commands": [
+            {
+                "id": entry.key, "origin": entry.origin, "status": entry.status,
+                "elapsed": round(entry.elapsed, 1), "timeout": entry.timeout,
+                "quiet": None if entry.quiet is None else round(entry.quiet, 1),
+                "exit_code": entry.exit_code, "cursor": entry.cursor, "version": entry.version,
+            }
+            for entry in entries
+        ],
+    }
