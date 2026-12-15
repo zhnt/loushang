@@ -854,7 +854,9 @@ def test_optional_execution_contract_has_bounded_modules_and_no_activation() -> 
     )
     for name in modules:
         path = APPSERVICE_SOURCE / f"{name}.py"
-        assert len(_read(path).splitlines()) <= 250
+        # ARD-022 adds the monotonic start and elapsed property only on the guard.
+        maximum = 258 if name == "execution_guard" else 250
+        assert len(_read(path).splitlines()) <= maximum
         expected = {"loushang.appserver.protocol"}
         if name in {"execution_contract", "execution_ports"}:
             expected.add("loushang.appserver.execution.model")
@@ -873,7 +875,9 @@ def test_execution_service_and_transport_have_separate_bounded_owners() -> None:
     for name, maximum in {
         # Resource-bound submission identity and guarded Session commands
         # extend the original Registry and service by 32 and 57 lines.
-        "execution_notifications": 60, "execution_registry": 400 + 32, "execution_service": 250 + 57,
+        "execution_notifications": 60, "execution_registry": 400 + 32,
+        # ARD-022 adds synchronous, scoped command control to the client.
+        "execution_service": 250 + 57 + 11,
         "execution_goal": 160,
     }.items():
         path = APPSERVICE_SOURCE / f"{name}.py"
@@ -887,8 +891,19 @@ def test_execution_service_and_transport_have_separate_bounded_owners() -> None:
     assert goal_transport.keys() == goal_limits.keys()
     # The resource and command values and their client/codec routes add
     # 544 lines to the base transport. Keep per-owner bounds for all files.
-    assert sum(len(_read(path).splitlines()) for path in base_transport) <= 1200 + 544
-    additions = {"codec.py": 97, "model.py": 73}
+    # ARD-022 uses the original command values. Only the probe and control
+    # dispatch change the transport. Keep the legacy aggregate independently bounded.
+    control_files = {
+        "remote.py": 218, "model.py": 474, "dispatch.py": 80,
+        "operation.py": 44, "codec.py": 410,
+    }
+    for name, maximum in control_files.items():
+        path = APPSERVER_SOURCE / "execution" / name
+        assert len(_read(path).splitlines()) <= maximum, path
+    other = [path for path in base_transport if path.name not in control_files]
+    assert sum(len(_read(path).splitlines()) for path in other) <= 540
+    assert sum(len(_read(path).splitlines()) for path in base_transport) <= 1200 + 544 + 22
+    additions = {"codec.py": 97, "model.py": 73 + 1}
     assert all(len(_read(path).splitlines()) <= 400 + additions.get(path.name, 0) for path in base_transport)
     assert sum(len(_read(path).splitlines()) for path in goal_transport.values()) <= 560
     for name, path in goal_transport.items():

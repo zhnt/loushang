@@ -2,11 +2,9 @@
 
 - Authority: delivery plan — [ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) 定义边界
 - Design status: accepted
-- Implementation status: partial — macOS local and hosted checks, native matrix pending
+- Implementation status: implemented — [验收证据与运行限制](command-execution-progress.md)
 - Owner: Harness 协调，分段责任见下表
 - Revision: G1，2026-12-15。[三视角评审](../command-execution-review.md)
-
-[实施记录与剩余验收项](command-execution-progress.md)
 
 ## 完成定义
 
@@ -55,4 +53,4 @@ T1–T8 在 L/F/D 支持入口分别执行，后端合同再单独跑 B。T9 专
 
 测试优先用可控管道、进程屏障、假时钟和终端回放，避免依赖真实 31 分钟等待或模型网络。与基线比较首个输入回显、停止确认、短命令耗时、峰值缓冲和模型请求数。C0 冻结数值预算后才能据此验收，超预算需记录原因并复审，不能事后静默放宽。
 
-现有回归入口包括 [Exec](../../../../tests/coding/test_exec_service.py)、[Agent](../../../../tests/agent/test_agent_loop.py)、[TUI](../../../../tests/coding/ui/test_screen_input.py)、[托管命令](../../../../tests/coding/test_hosted_session_commands.py)和[断开收尾](../../../../tests/harnesstui/test_hosted_mux_settlement.py)。这些是基线，尚未证明新增场景。
+现有回归入口包括 [Exec](../../../../tests/coding/test_exec_service.py)、[Agent](../../../../tests/agent/test_agent_loop.py)、[TUI](../../../../tests/coding/ui/test_screen_input.py)、[托管命令](../../../../tests/coding/test_hosted_session_commands.py)和[断开收尾](../../../../tests/harnesstui/test_hosted_mux_settlement.py)。新增场景与平台结果见[实施记录](command-execution-progress.md)。

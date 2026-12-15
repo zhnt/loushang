@@ -110,7 +110,7 @@ and upgrade forward before continuing it.
 
 Inside the interactive surface, built-in slash commands include `/session`, `/resume`, `/fork`, `/clone`, `/branch`, `/tree`, `/tools`, `/extensions`, `/export`, `/compact`, `/reload`, and `/quit`. `/fork` duplicates the current chat into a new session, `/clone` is a compatibility alias, and `/branch` opens a prompt picker for branching from an earlier user message.
 
-While a command runs, use `/jobs` to inspect command IDs, origin, state, elapsed time, deadline and output activity in this session. Use `/jobs output ID` to read bounded recent output or `/jobs stop ID` to stop one command. The state `stopping` acknowledges the request. Check `/jobs` again to verify the outcome. Quiet commands may still be computing. Hosted sessions require a server with command control support. After reconnecting, check the original command before running it again.
+While a command runs, use `/jobs` to inspect command IDs, origin, state, elapsed time, deadline and output activity in this session. Use `/jobs output ID [cursor]` to read bounded recent output or `/jobs stop ID` to stop one command. The state `stopping` acknowledges the request. Check `/jobs` again to verify the outcome. Quiet commands may still be computing. Hosted sessions require a server with command control support. After reconnecting, check the original command before running it again.
 
 ## Tools
 

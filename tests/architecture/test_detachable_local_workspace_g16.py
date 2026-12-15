@@ -253,7 +253,10 @@ def test_G16_BOUNDARIES_shell_borrows_only_semantics_and_owns_no_native_connecti
     # R2.1 stable execution recovery and approval projection add 79 net lines.
     # Hosted Session commands (bb5ba7903/b74a99709) add 48 lines of
     # input routing, completion, read-only details and model picker presentation.
-    assert sum(len(path.read_text().splitlines()) for path in paths) <= 950 + 72 + 22 + 79 + 48
+    # ARD-022 adds one refresh call, one help line and two footer lines.
+    assert sum(len(path.read_text().splitlines()) for path in paths) <= 950 + 72 + 22 + 79 + 48 + 4
+    assert len((root / "shell.py").read_text().splitlines()) <= 666 + 1
+    assert len((root / "_shell_screen.py").read_text().splitlines()) <= 305 + 3
     picker = root / "session_picker.py"
     assert len(picker.read_text().splitlines()) <= 450
     paths.append(picker)
@@ -264,7 +267,7 @@ def test_G16_BOUNDARIES_shell_borrows_only_semantics_and_owns_no_native_connecti
     # consuming the retained 32-line margin and increasing the cap by 63.
     assert len(binding.read_text().splitlines()) <= 150 + 63
     paths.append(binding)
-    for name in ("request_presentation.py", "theme.py"):
+    for name in ("request_presentation.py", "theme.py", "jobs.py"):
         neutral = root.parent / "conversation" / name
         assert len(neutral.read_text().splitlines()) <= 60
         paths.append(neutral)

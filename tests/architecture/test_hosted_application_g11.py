@@ -407,11 +407,16 @@ def test_g11_package_budgets_keep_new_owners_reviewable() -> None:
         # Stable execution recovery and explicit profile wiring from main.
         # Hosted command completion, invocation, and recovery add 572 lines
         # across the client-only command UI, controller, and model.
-        "harnesstui-mux": 688 + 572,
+        # ARD-022 job observation is confined to the Session command UI.
+        "harnesstui-mux": 688 + 572 + 68,
     }
     for name, paths in groups.items():
         lines = sum(len(_read(path).splitlines()) for path in paths)
         assert lines <= limits[name], (name, lines, limits[name])
+    commands = HARNESSTUI_MUX / "_session_commands.py"
+    assert len(_read(commands).splitlines()) <= 561 + 68
+    other = set(groups["harnesstui-mux"]) - {commands}
+    assert sum(len(_read(path).splitlines()) for path in other) <= 688 + 572 - 561
     # Terminal interaction retains its G16 budget. Launch only binds borrowed
     # ports and standard streams before interaction starts.
     assert {path.name for path in HARNESSTUI_MUX.glob("*.py")} == {

@@ -9,6 +9,8 @@
 - 日期与评审者：2026-12-15，Codex 以本任务架构设计与评审代理身份完成三视角自审，没有独立评审人或用户签署。
 - 范围：[ARD-022 D1](decisions/accepted/ARD-022-command-execution-lifetime.md) 与 [CMD-GOAL-001 G1](harness/command-execution-goal.md)。源码基线 b44488a0b94c336aaaefbc9fc6dd307cea01d112，本地 archmethod 0f9bd3ff51afabeaaf76cc38dff1ceb279b7d37e。
 
+C0–C5 实现后的三视角复审及平台验证见[实施记录](harness/command-execution-progress.md)。
+
 ## 评审输入
 
 用户报告了无路径搜索长时间等待、静默性能分析与回合计时混淆，并明确要求兼顾进程内与托管执行。其余故障由评审推演。未取得历史子进程栈、生产负载分布或独立操作员反馈，不能锁定第一次现场后端或据此确定统一超时。审阅依据为 [治理画像](governance-profile.md)、决定中的源码与既有合同、Goal 中的测试入口。以下关闭指设计已修订，运行验证均待实施。
