@@ -53,3 +53,14 @@ def test_capacity_retains_pending_results_and_allows_control():
     assert all(c.aborted for c in commands)
     with pytest.raises(RuntimeError):
         book.reserve("user", "late", "x", 1)
+
+
+def test_history_capacity_also_bounds_simultaneous_completions():
+    book = CommandBook()
+    for index in range(32):
+        book.reserve("agent", str(index), "digest", None).finish("succeeded", 0)
+    commands = [book.reserve("agent", str(index), "digest", None) for index in range(32, 36)]
+    for command in reversed(commands):
+        command.finish("succeeded", 0)
+    assert len(book.snapshots()) == 32
+    assert all(book.read(command.key).status == "succeeded" for command in commands)

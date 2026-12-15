@@ -121,7 +121,10 @@ class CommandBook:
         self._records: dict[str, Command] = {}
         self._closed = False
 
-    def reserve(self, origin: str, request: str, digest: str, timeout: float | None) -> Command:
+    def reserve(
+        self, origin: str, request: str, digest: str, timeout: float | None,
+        *, busy: bool = False,
+    ) -> Command:
         if self._closed:
             raise RuntimeError("Command admission closed")
         for record in self._records.values():
@@ -129,10 +132,13 @@ class CommandBook:
                 if record.digest != digest:
                     raise ValueError("Mismatched command retry")
                 return record
+        if busy:
+            raise RuntimeError("A workspace command is still running")
         if sum(not entry.done for entry in self._records.values()) >= _ACTIVE:
             raise RuntimeError("Command capacity reached")
         finished = [k for k, entry in self._records.items() if entry.done]
-        for key in finished[:max(0, len(finished) - _HISTORY + 1)]:
+        # Reserve a history slot for every live command before starting it.
+        for key in finished[:max(0, len(self._records) - _HISTORY + 1)]:
             del self._records[key]
         record = Command(origin, request, digest, timeout)
         self._records[record.key] = record

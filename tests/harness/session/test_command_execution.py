@@ -195,3 +195,43 @@ def test_wait_interruption_and_uncommitted_result_preserve_delivery():
         assert not await work.collect(settle=True)
 
     asyncio.run(scenario())
+
+
+def test_busy_and_retries_do_not_create_phantom_records_or_lose_first_stop():
+    from dataclasses import replace
+
+    async def scenario():
+        commands = SessionCommands(first_wait_seconds=30)
+        signal = AbortSignal()
+        signal.pending_work = PendingWork()
+        ctx = AuthorizedToolContext(tool_call_id="stable", signal=signal)
+        started = asyncio.Event()
+        release = asyncio.Event()
+        launches = []
+
+        async def late_exit(context):
+            launches.append(context.tool_call_id)
+            started.set()
+            await release.wait()
+            return AgentToolResult(content=[], details={"exit_code": 0})
+
+        task = asyncio.create_task(commands.execute(action(), ctx, late_exit))
+        await started.wait()
+        entry, = commands.book.snapshots()
+        retry = await commands.execute(action(), ctx, late_exit)
+        assert retry.details == {"command_id": entry.key, "status": "running"}
+        with pytest.raises(ValueError, match="Mismatched"):
+            await commands.execute(replace(action(), fingerprint="changed"), ctx, late_exit)
+        with pytest.raises(RuntimeError, match="still running"):
+            await commands.execute(action(), replace(ctx, tool_call_id="second"), late_exit)
+        assert len(commands.book.snapshots()) == 1
+        assert launches == ["stable"]
+        commands.book.stop(entry.key)
+        release.set()
+        with pytest.raises(RuntimeError, match="Command aborted") as stopped:
+            await task
+        assert stopped.value.tool_result_details["cancelled"]
+        assert commands.book.read(entry.key).status == "cancelled"
+        assert not signal.aborted
+
+    asyncio.run(scenario())

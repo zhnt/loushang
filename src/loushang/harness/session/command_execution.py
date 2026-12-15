@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, replace
@@ -80,16 +81,13 @@ class SessionCommands:
         )
         child_scope = self.child_scope()
         command = self.book.reserve(
-            origin, request_id, action.fingerprint, request.timeout_seconds,
+            origin, request_id, action.fingerprint, request.timeout_seconds, busy=bool(self._active),
         )
         if command.done or command.key in self._active:
             return cast(_T, AgentToolResult(
                 content=[TextPart(type="text", text=f"Command {command.key}: {command.status}")],
                 details={"command_id": command.key, "status": command.status},
             ))
-        if self._active:
-            command.finish("busy", None)
-            raise RuntimeError("A workspace command is still running")
         signal = _Signal(context.signal, command)
         returned = False
 
@@ -124,6 +122,15 @@ class SessionCommands:
                 if command.status == "lost":
                     raise RuntimeError("Command cleanup unconfirmed")
                 command.finish("succeeded", 0)
+                if command.status == "cancelled":
+                    # A backend may complete normally after a stop was accepted.
+                    # Preserve the cancellation decision for the original waiter.
+                    cancel_error = RuntimeError("Command aborted")
+                    details = getattr(result, "details", None)
+                    metadata = dict(details) if isinstance(details, dict) else {}
+                    metadata.update(cancelled=True, exit_code=None)
+                    setattr(cancel_error, "tool_result_details", metadata)
+                    raise cancel_error
                 return result
             finally:
                 self._active.pop(command.key, None)
@@ -204,7 +211,7 @@ def _completion(command: Command) -> ApplicationMessage:
         application_message_id=f"command:{command.key}",
         custom_type="harness.command.completed",
         content=_completion_text(command),
-        timestamp=0.0, display=True, origin="harness.command", delivery_mode="next_turn",
+        timestamp=time.time() * 1000, display=True, origin="harness.command", delivery_mode="next_turn",
     )
 
 
