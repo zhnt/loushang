@@ -712,4 +712,4 @@ its thresholds.
 
 [ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](../harness/command-execution-goal.md)
 
-Route local actions and present the selected Session without owning its child processes. Design accepted, implementation pending.
+Route local actions and present the selected Session without owning its child processes. Design accepted. See [implementation evidence and gaps](../harness/command-execution-progress.md).

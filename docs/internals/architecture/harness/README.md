@@ -592,4 +592,4 @@ The same command runs in the dedicated Harness CI workflow.
 
 [ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](../harness/command-execution-goal.md)
 
-Session owns command custody and delivery. Workspace Exec owns execution facts and cleanup. Design accepted, implementation pending.
+Session owns command custody and delivery. Workspace Exec owns execution facts and cleanup. Design accepted. See [implementation evidence and gaps](../harness/command-execution-progress.md).

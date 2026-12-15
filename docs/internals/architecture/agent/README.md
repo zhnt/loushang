@@ -199,4 +199,4 @@ Use `stream_proxy()` when the model stream comes from a remote proxy instead of 
 
 [ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](../harness/command-execution-goal.md)
 
-Own batch pairing, wake-up and sampling order. Design accepted, implementation pending.
+Own batch pairing, wake-up and sampling order. Design accepted. See [implementation evidence and gaps](../harness/command-execution-progress.md).

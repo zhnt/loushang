@@ -206,4 +206,4 @@ Embedded Profile and installed Coding CLI/TUI/SDK routes remain unchanged.
 
 [ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](../harness/command-execution-goal.md)
 
-Authorize observation and control independently of the delivery connection. Design accepted, implementation pending.
+Authorize observation and control independently of the delivery connection. Design accepted. See [implementation evidence and gaps](../harness/command-execution-progress.md).

@@ -253,4 +253,4 @@ add a shared execution loop or establish generic repository Goal availability.
 
 [ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](../harness/command-execution-goal.md)
 
-Select workspace and execution policy within existing admission. Design accepted, implementation pending.
+Select workspace and execution policy within existing admission. Design accepted. See [implementation evidence and gaps](../harness/command-execution-progress.md).

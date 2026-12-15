@@ -292,4 +292,4 @@ model.
 
 [ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](../harness/command-execution-goal.md)
 
-Keep platform process mechanics independent of Session policy. Design accepted, implementation pending.
+Keep platform process mechanics independent of Session policy. Design accepted. See [implementation evidence and gaps](../harness/command-execution-progress.md).

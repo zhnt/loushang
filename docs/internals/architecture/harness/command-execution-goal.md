@@ -2,9 +2,11 @@
 
 - Authority: delivery plan — [ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) 定义边界
 - Design status: accepted
-- Implementation status: not-started
+- Implementation status: partial — macOS local and hosted checks, native matrix pending
 - Owner: Harness 协调，分段责任见下表
 - Revision: G1，2026-12-15。[三视角评审](../command-execution-review.md)
+
+[实施记录与剩余验收项](command-execution-progress.md)
 
 ## 完成定义
 

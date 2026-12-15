@@ -284,4 +284,4 @@ links the accepted platform evidence. The G14 foreground contract is unchanged.
 
 [ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](../harness/command-execution-goal.md)
 
-Negotiate capabilities and encode bounded values. Design accepted, implementation pending.
+Negotiate capabilities and encode bounded values. Design accepted. See [implementation evidence and gaps](../harness/command-execution-progress.md).

@@ -4,7 +4,7 @@
 
 - Authority: normative — 跨域执行边界与行为约束
 - Design status: accepted
-- Implementation status: not-started
+- Implementation status: partial — macOS local and hosted checks, native matrix pending
 - Owner: Loushang architecture，Harness 负责执行语义，各协作者见下表
 - Revision: D1，2026-12-15。[Goal](../../harness/command-execution-goal.md) · [评审与接受](../../command-execution-review.md)
 

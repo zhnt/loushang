@@ -523,4 +523,4 @@ change, or Current deletion.
 
 [ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](../harness/command-execution-goal.md)
 
-Compose hosted bindings and settle application shutdown. Design accepted, implementation pending.
+Compose hosted bindings and settle application shutdown. Design accepted. See [implementation evidence and gaps](../harness/command-execution-progress.md).
