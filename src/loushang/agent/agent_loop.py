@@ -12,6 +12,7 @@ from loushang.agent.model_transport import (
     is_prepared_request_conformant,
     is_synthetic_model_transport,
 )
+from loushang.agent.pending_work import PendingWork
 from loushang.agent.tool_output import (
     STRICT_JSON_TOOL_OUTPUT_PROJECTOR,
     ToolOutputProjectionError,
@@ -429,7 +430,22 @@ async def _run_loop(
             if terminate_after_tool_batch:
                 await _emit(emit, {"type": "agent_end", "messages": new_messages})
                 return
-            pending_messages = await _poll_immediate_inputs(config)
+            work = getattr(signal, "pending_work", None)
+            if isinstance(work, PendingWork):
+                while True:
+                    ready = await work.collect(settle=not has_more_tool_calls)
+                    work.consumed()
+                    pending_messages = [*ready, *await _poll_immediate_inputs(config)]
+                    if has_more_tool_calls or pending_messages or not work.pending or _is_aborted(signal):
+                        break
+                if _is_aborted(signal):
+                    await _emit_aborted_turn(
+                        current_context, new_messages, config, emit,
+                        error_message="Request aborted by user",
+                    )
+                    return
+            else:
+                pending_messages = await _poll_immediate_inputs(config)
             if not has_more_tool_calls and pending_messages:
                 model_call_purpose = "continuation"
 

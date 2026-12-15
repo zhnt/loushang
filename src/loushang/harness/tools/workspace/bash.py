@@ -279,6 +279,18 @@ class _BashActionAdapter:
 
 
 @dataclass(frozen=True)
+class _GenerationSignal:
+    operations: BashOperations
+    parent: object | None
+
+    @property
+    def aborted(self) -> bool:
+        return not getattr(self.operations, "generation_current", True) or bool(
+            getattr(self.parent, "aborted", False)
+        )
+
+
+@dataclass(frozen=True)
 class _BashAuthorizedHandler:
     bash_operations: BashOperations
 
@@ -336,7 +348,10 @@ class _BashAuthorizedHandler:
         result = await _execute_bash_operations(
             selected_operations,
             authorized_request,
-            signal=context.signal,
+            signal=(
+                _GenerationSignal(selected_operations, context.signal)
+                if hasattr(selected_operations, "generation_current") else context.signal
+            ),
             on_update=_forward_exec_update,
         )
         tool_result = _exec_result_to_tool_result(result)

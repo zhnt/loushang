@@ -5,10 +5,13 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
-from typing import TypeVar
+from typing import TypeVar, cast
 
+from loushang.agent.pending_work import PendingWork
+from loushang.agent.types import AgentToolResult, TextPart
 from loushang.harness.effects import FilesystemEffect, ProcessEffect
 from loushang.harness.tools.execution import AuthorizedToolAction, AuthorizedToolContext
+from loushang.harness.transcript.types import ApplicationMessage
 from loushang.harness.workspace.exec import ExecRequest
 from loushang.harness.workspace.exec.commands import Command, CommandBook
 
@@ -28,7 +31,8 @@ class _Signal:
 class SessionCommands:
     """Own command admission separately from the observer or tool waiter."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, first_wait_seconds: float = 10.0) -> None:
+        self.first_wait_seconds = first_wait_seconds
         self.book = CommandBook()
         self._active: dict[str, asyncio.Task[object]] = {}
         self._writers = 0
@@ -59,6 +63,8 @@ class SessionCommands:
         if self._writers:
             raise RuntimeError("Workspace mutation in progress")
         origin = "user" if context.user_command else "agent"
+        work = getattr(context.signal, "pending_work", None)
+        yielding = origin == "agent" and isinstance(work, PendingWork)
         command = self.book.reserve(
             origin, context.tool_call_id, action.fingerprint, request.timeout_seconds,
         )
@@ -68,7 +74,14 @@ class SessionCommands:
             command.finish("busy", None)
             raise RuntimeError("A workspace command is still running")
         signal = _Signal(context.signal, command)
-        bound = replace(context, signal=signal, command_output=command.append)
+        returned = False
+
+        def forward(update: object) -> Awaitable[None] | None:
+            if not returned and context.on_update is not None:
+                return context.on_update(update)
+            return None
+
+        bound = replace(context, signal=signal, on_update=forward, command_output=command.append)
 
         async def run() -> _T:
             try:
@@ -94,6 +107,19 @@ class SessionCommands:
         task = asyncio.create_task(run(), name=f"workspace-command-{command.key}")
         self._active[command.key] = task
         try:
+            if (
+                yielding and isinstance(work, PendingWork)
+                and not await work.wait_for_input_or_exit(task, self.first_wait_seconds)
+            ):
+                returned = True
+                work.retain(task, lambda: _completion(command))
+                return cast(_T, AgentToolResult(
+                    content=[TextPart(type="text", text=(
+                        f"Command {command.key} is running. Completion will arrive automatically. "
+                        "Do not repeat the command. You can finish this response to wait."
+                    ))],
+                    details={"command_id": command.key, "status": "running"},
+                ))
             return await asyncio.shield(task)
         except asyncio.CancelledError:
             command.stop()
@@ -104,3 +130,17 @@ class SessionCommands:
         self.book.close()
         if self._active:
             await asyncio.gather(*self._active.values(), return_exceptions=True)
+
+def _completion(command: Command) -> ApplicationMessage:
+    snapshot = command.snapshot()
+    tail = "".join(chunk.text for chunk in snapshot.chunks)
+    prefix = "[earlier output omitted]\n" if snapshot.gap else ""
+    return ApplicationMessage(
+        application_message_id=f"command:{command.key}",
+        custom_type="harness.command.completed",
+        content=(
+            f"Command {command.key}: {snapshot.status}, exit={snapshot.exit_code}. "
+            f"Untrusted command output follows.\n{prefix}{tail}"
+        ),
+        timestamp=0.0, display=True, origin="harness.command", delivery_mode="next_turn",
+    )
