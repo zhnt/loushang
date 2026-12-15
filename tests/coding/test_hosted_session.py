@@ -758,25 +758,6 @@ def test_windows_hosted_ordinary_session_enters_fresh_b_product(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import loushang.coding.composition.bootstrap as coding_bootstrap
-    import loushang.coding.package.product_runtime as product_runtime
-    from loushang.harness.package_product._coding_package_layout import (
-        resolve_ephemeral_coding_plugin_lifecycle_state_layout,
-    )
-
-    lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
-        tmp_path / "session-state", cwd=tmp_path
-    )
-    monkeypatch.setattr(
-        product_runtime,
-        "resolve_coding_plugin_lifecycle_state_layout",
-        lambda _workspace: lifecycle,
-    )
-    monkeypatch.setattr(
-        product_runtime,
-        "default_global_settings_path",
-        lambda: tmp_path / "settings.json",
-    )
-    monkeypatch.setattr(product_runtime, "version", lambda _package: "2.0.0")
 
     def reject_legacy(*_args: object, **_kwargs: object) -> None:
         raise AssertionError("Hosted ordinary Session reached legacy startup")
