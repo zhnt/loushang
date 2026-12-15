@@ -706,3 +706,72 @@ def test_hosted_command_control_targets_bound_session_only(tmp_path):
                     await shell.close()
 
     asyncio.run(scenario())
+
+
+def test_hosted_agent_command_survives_observer_reconnect_and_can_be_stopped(tmp_path):
+    from dataclasses import replace
+
+    from loushang.agent import synthetic_model_transport
+    from loushang.ai.types import ToolCall
+    from loushang.harness.tools.workspace.bash import create_bash_tool_definition
+
+    from .test_agent_session import _stream_with_assistant_message
+
+    calls = []
+
+    @synthetic_model_transport
+    async def stream(model, context, options=None):
+        calls.append(context)
+        if len(calls) == 1:
+            return _stream_with_assistant_message(replace(
+                _message("tool_use"), content=[ToolCall(
+                    type="toolCall", id="hosted-call", name="bash",
+                    arguments={"command": "echo reconnect-marker && sleep 12"},
+                )],
+            ))
+        return _stream_with_assistant_message(_message())
+
+    async def scenario():
+        binding, session = await _binding(
+            tmp_path, stream_fn=stream, tools=(create_bash_tool_definition(),),
+        )
+        async with _service(binding) as (owner, scope, selector, member):
+            for first in (True, False):
+                async with _remote(scope if first else owner.open_client_scope()) as remote:
+                    shell = HostedMuxShellV1(
+                        remote, selector=selector, product_id="coding",
+                        scopes=((binding.identity.scope, binding.identity.scope_fingerprint),),
+                    )
+                    try:
+                        await shell.start()
+                        state = shell.state
+                        control = SessionSnapshotRequestV1(
+                            state.attachment_id, state.controller_generation, member,
+                        )
+                        client = remote.execution_client
+                        if first:
+                            record = await client.submit_execution(control, "instance", "start", "run")
+                            async with asyncio.timeout(4):
+                                while True:
+                                    jobs = session.command_jobs()["commands"]
+                                    if jobs and jobs[0]["cursor"]:
+                                        break
+                                    await asyncio.sleep(0.02)
+                            key = jobs[0]["id"]
+                        else:
+                            invocation = SessionCommandInvocationV1("jobs", f"output {key}")
+                            output = await client.control_command(control, "instance", invocation)
+                            assert output.data["tail"].strip() == "reconnect-marker"
+                            assert output.data["commands"][0]["status"] == "running"
+                            await _submit(shell, f"/jobs stop {key}")
+                            async with asyncio.timeout(4):
+                                while not (await client.get_execution(
+                                    control, "instance", record.state.execution_id,
+                                )).state.status.terminal:
+                                    await asyncio.sleep(0.02)
+                            assert session.command_jobs()["commands"][0]["status"] == "cancelled"
+                            assert len(calls) == 2
+                    finally:
+                        await shell.close()
+
+    asyncio.run(asyncio.wait_for(scenario(), 12))

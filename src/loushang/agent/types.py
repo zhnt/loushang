@@ -681,6 +681,7 @@ class AgentRunOptions:
 @dataclass(frozen=True)
 class AgentOptions:
     deferred_tool_results: bool = field(default=False, kw_only=True)
+    deferred_tool_timeout: float | None = field(default=None, kw_only=True)
     initial_state: AgentState | dict[str, Any] | object | None = None
     convert_to_llm: ConvertToLlmFn | None = None
     transform_context: TransformContextFn | None = None

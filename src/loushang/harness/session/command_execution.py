@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, replace
 from typing import TypeVar, cast
+from uuid import uuid4
 
 from loushang.agent.pending_work import PendingWork
 from loushang.agent.types import AgentToolResult, TextPart
@@ -32,8 +34,10 @@ class _Signal:
 class SessionCommands:
     """Own command admission separately from the observer or tool waiter."""
 
-    def __init__(self, *, first_wait_seconds: float = 10.0) -> None:
+    def __init__(self, *, first_wait_seconds: float = 10.0, drain_seconds: float = 5.0) -> None:
+        self.drain_seconds = drain_seconds
         self.first_wait_seconds = first_wait_seconds
+        self.child_scope: Callable[[], AbstractContextManager[None]] = nullcontext
         self.book = CommandBook()
         self._active: dict[str, asyncio.Task[object]] = {}
         self._writers = 0
@@ -67,15 +71,21 @@ class SessionCommands:
         origin = "user" if is_user else "agent"
         work = getattr(context.signal, "pending_work", None)
         yielding = origin == "agent" and isinstance(work, PendingWork)
+        # Direct and user calls have no retry envelope. Their display IDs may
+        # legitimately repeat when no transcript entry has been appended.
         request_id = (
             f"{work.run_id}:{context.tool_call_id}" if isinstance(work, PendingWork)
-            else context.tool_call_id
+            else uuid4().hex
         )
+        child_scope = self.child_scope()
         command = self.book.reserve(
             origin, request_id, action.fingerprint, request.timeout_seconds,
         )
         if command.done or command.key in self._active:
-            raise RuntimeError(f"Command already admitted: {command.key} ({command.status})")
+            return cast(_T, AgentToolResult(
+                content=[TextPart(type="text", text=f"Command {command.key}: {command.status}")],
+                details={"command_id": command.key, "status": command.status},
+            ))
         if self._active:
             command.finish("busy", None)
             raise RuntimeError("A workspace command is still running")
@@ -93,7 +103,8 @@ class SessionCommands:
             try:
                 if signal.aborted:
                     raise asyncio.CancelledError
-                result = await invoke(bound)
+                with child_scope:
+                    result = await invoke(bound)
             except BaseException as error:
                 details = getattr(error, "tool_result_details", None)
                 info = details if isinstance(details, dict) else {}
@@ -105,12 +116,19 @@ class SessionCommands:
                 command.finish(status, info.get("exit_code"))
                 raise
             else:
+                if command.cursor == 0 and isinstance(result, AgentToolResult):
+                    for part in result.content:
+                        if isinstance(part, TextPart):
+                            command.append("stdout", part.text)
+                if command.status == "lost":
+                    raise RuntimeError("Command cleanup unconfirmed")
                 command.finish("succeeded", 0)
                 return result
             finally:
                 self._active.pop(command.key, None)
 
-        task = asyncio.create_task(run(), name=f"workspace-command-{command.key}")
+        # Publish to the Session before running user code, including with eager factories.
+        task = asyncio.Task(run(), loop=asyncio.get_running_loop(), name=f"workspace-command-{command.key}")
         self._active[command.key] = task
         try:
             if (
@@ -118,7 +136,11 @@ class SessionCommands:
                 and not await work.wait_for_input_or_exit(task, self.first_wait_seconds)
             ):
                 returned = True
-                work.retain(task, lambda: _completion(command))
+                async def release() -> None:
+                    command.stop()
+                    await self._drain({command.key: task})
+
+                work.retain(task, lambda: _completion(command), release=release)
                 return cast(_T, AgentToolResult(
                     content=[TextPart(type="text", text=(
                         f"Command {command.key} is running. Completion will arrive automatically. "
@@ -129,13 +151,36 @@ class SessionCommands:
             return await asyncio.shield(task)
         except asyncio.CancelledError:
             command.stop()
-            await asyncio.gather(task, return_exceptions=True)
+            await self._drain({command.key: task})
             raise
 
     async def close(self) -> None:
         self.book.close()
-        if self._active:
-            await asyncio.gather(*self._active.values(), return_exceptions=True)
+        await self._drain(dict(self._active))
+
+    async def _drain(self, tasks: dict[str, asyncio.Task[object]]) -> None:
+        if not tasks:
+            return
+        _, pending = await asyncio.wait(tasks.values(), timeout=self.drain_seconds)
+        for task in pending:
+            task.cancel()
+        if pending:
+            _, pending = await asyncio.wait(pending, timeout=self.drain_seconds)
+        for key, task in tasks.items():
+            if task in pending:
+                # Keep the owner and writer exclusion until actual cleanup.
+                self.book.mark_lost(key)
+                task.add_done_callback(_observe_exit)
+            else:
+                _observe_exit(task)
+        if pending:
+            raise RuntimeError("Command cleanup unconfirmed")
+
+
+def _observe_exit(task: asyncio.Task[object]) -> None:
+    if not task.cancelled():
+        task.exception()
+
 
 def _completion(command: Command) -> ApplicationMessage:
     snapshot = command.snapshot()

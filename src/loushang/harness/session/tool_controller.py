@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -272,6 +273,16 @@ class SessionToolController:
         if self._execution_configuration is not None and self._execution_configuration is not owner:
             raise ValueError("tool controller already has an execution configuration owner")
         self._execution_configuration = owner
+        self.command_scope.child_scope = self._command_child_scope
+
+    def _command_child_scope(self) -> AbstractContextManager[None]:
+        owner = self._execution_configuration
+        if owner is None:
+            return nullcontext()
+        reservation = owner.admission.require_execution_actor()
+        if reservation is None:
+            return nullcontext()
+        return owner.admission.execution_scope(reservation)()
 
     async def evaluate(self, subject, /):
         if self._execution_configuration is not None:

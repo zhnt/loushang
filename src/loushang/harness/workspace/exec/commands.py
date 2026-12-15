@@ -92,7 +92,7 @@ class Command:
             return
         self.ended = time.monotonic()
         self.exit_code = exit_code
-        self.status = status
+        self.status = "cancelled" if self.aborted and status != "lost" else status
         self._publish()
 
     async def wait(self, version: int, timeout: float | None) -> None:
@@ -148,6 +148,9 @@ class CommandBook:
         entry = self._records[key]
         entry.stop()
         return entry.snapshot(entry.cursor)
+
+    def mark_lost(self, key: str) -> None:
+        self._records[key].finish("lost", None)
 
     def close(self) -> None:
         self._closed = True

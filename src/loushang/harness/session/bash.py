@@ -242,6 +242,7 @@ class BashCommandExecutionRuntime:
                 )
                 error_details = getattr(exc, "tool_result_details", None)
                 if isinstance(error_details, Mapping):
+                    aborted = aborted or error_details.get('cancelled') is True
                     result = bash_result_from_tool_result(
                         AgentToolResult(
                             content=[

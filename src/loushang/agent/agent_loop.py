@@ -238,6 +238,9 @@ async def _run_loop(
                     await _emit(emit, {"type": "message_end", "message": message})
                     current_context.messages.append(message)
                     new_messages.append(message)
+                    pending_work = getattr(signal, "pending_work", None)
+                    if isinstance(pending_work, PendingWork):
+                        pending_work.acknowledge(message)
                 pending_messages = []
 
             if _is_aborted(signal):

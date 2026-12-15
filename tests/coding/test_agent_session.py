@@ -6765,6 +6765,7 @@ def test_session_steer_reaches_model_before_shell_exit_and_preserves_pairing(tmp
             agent=Agent(
                 initial_state={"model": _model()}, stream_fn=stream,
                 convert_to_llm=context_items_to_model_messages, deferred_tool_results=True,
+                deferred_tool_timeout=1800,
             ),
             session_manager=await SessionManager.new(
                 session_dir=tmp_path / "sessions", cwd=str(tmp_path), persist=False,
@@ -6776,6 +6777,7 @@ def test_session_steer_reaches_model_before_shell_exit_and_preserves_pairing(tmp
             async with asyncio.timeout(5):
                 await started.wait()
                 assert session.command_jobs()["commands"][0]["status"] == "running"
+                assert session.command_jobs()["commands"][0]["timeout"] == 1800
                 session.steer("continue reviewing")
                 await task
             assert len(samples) == 3, [str(s)[-180:] for s in samples]
@@ -6785,6 +6787,48 @@ def test_session_steer_reaches_model_before_shell_exit_and_preserves_pairing(tmp
             assert sum(m.role == "toolResult" for m in samples[2]) == 1
         finally:
             release.set()
+            await session.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_stop_excluded_user_command_returns_cancelled_without_leaking_output(tmp_path):
+    from loushang.agent import Agent
+    from loushang.coding.session import AgentSession
+    from loushang.coding.session.manager import SessionManager
+    from loushang.harness.tools.workspace.bash import create_bash_tool_definition
+    from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
+
+    async def scenario():
+        registry = WorkspaceToolRegistry()
+        registry.register_tool(create_bash_tool_definition())
+        session = AgentSession(
+            agent=Agent(),
+            session_manager=await SessionManager.new(
+                session_dir=tmp_path / "sessions", cwd=str(tmp_path), persist=False,
+            ),
+            tool_registry=registry, active_tool_names=["bash"],
+        )
+        try:
+            async with asyncio.timeout(5):
+                task = asyncio.create_task(session.execute_bash(
+                    "echo excluded-sentinel && sleep 8", exclude_from_context=True,
+                ))
+                while not task.done():
+                    jobs = session.command_jobs()["commands"]
+                    if jobs and jobs[0]["cursor"]:
+                        key = jobs[0]["id"]
+                        assert jobs[0]["origin"] == "user"
+                        assert "excluded-sentinel" in session.command_jobs(f"output {key}")["tail"]
+                        start = asyncio.get_running_loop().time()
+                        assert session.command_jobs(f"stop {key}")["commands"][0]["status"] == "stopping"
+                        assert asyncio.get_running_loop().time() - start < 0.25
+                        break
+                    await asyncio.sleep(0.01)
+                assert (await task)["cancelled"]
+                assert session.command_jobs()["commands"][0]["status"] == "cancelled"
+                assert not session.get_session_context().messages
+        finally:
             await session.dispose()
 
     asyncio.run(scenario())

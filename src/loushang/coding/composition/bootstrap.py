@@ -164,7 +164,7 @@ from loushang.harness.workspace.process._lsp_model import LspServerDefinition
 from loushang.harness.workspace.process._lsp_ports import WorkspaceTextReader
 
 AgentFactory = Callable[..., Agent]
-_CODING_AGENT = partial(Agent, deferred_tool_results=True)
+_CODING_AGENT = partial(Agent, deferred_tool_results=True, deferred_tool_timeout=1800.0)
 ServicesFactory = Callable[[str], "BootstrapServices"]
 _RESERVED_CODING_EXACT_TOOL_NAMES = frozenset(CODING_EXACT_OWNER_TOOL_NAMES)
 
