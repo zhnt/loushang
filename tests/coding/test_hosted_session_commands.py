@@ -761,12 +761,23 @@ def test_hosted_agent_command_survives_observer_reconnect_and_can_be_stopped(tmp
                         client = remote.execution_client
                         if first:
                             record = await client.submit_execution(control, "instance", "start", "run")
+                            if windows:
+                                async with asyncio.timeout(4):
+                                    while not shell.state.active_window.pending_interaction_id:
+                                        await shell.poll()
+                                        await asyncio.sleep(0.01)
+                                assert session.command_jobs()["commands"] == []
+                                shell.handle(InputEvent(kind="key", key="f2"))
+                                assert "reconnect-marker" in _screen(shell)
+                                assert shell.screen.approval_presented()
+                                shell.handle(InputEvent(kind="key", key="escape"))
+                                await _submit(shell, "/approve")
                             async with asyncio.timeout(4):
                                 while True:
                                     jobs = session.command_jobs()["commands"]
                                     if jobs and jobs[0]["cursor"]:
                                         break
-                                    assert len(calls) == 1 or not calls, [
+                                    assert len(calls) <= 1, [
                                         str(m.content)[:250] for m in calls[-1].messages if m.role == "toolResult"
                                     ]
                                     await asyncio.sleep(0.02)

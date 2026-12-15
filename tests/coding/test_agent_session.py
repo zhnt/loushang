@@ -6835,13 +6835,27 @@ def test_session_steer_reaches_model_before_shell_exit_and_preserves_pairing(tmp
     asyncio.run(scenario())
 
 
+class _ApproveFixtureScript:
+    def __init__(self, command):
+        self.command = command
+        self.count = 0
+
+    def resolve(self, request):
+        from loushang.harness.approval import ApprovalDecision
+
+        assert request.tool_name == "shell"
+        assert request.arguments["command"] == self.command
+        self.count += 1
+        assert self.count == 1
+        return ApprovalDecision.allow(scope="once")
+
+
 @pytest.mark.parametrize("native_shell", [True] if sys.platform == "win32" else [False, True])
 def test_stop_excluded_user_command_returns_cancelled_without_leaking_output(tmp_path, native_shell):
-    import sys
-
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
     from loushang.coding.session.manager import SessionManager
+    from loushang.harness.approval import InteractiveApprovalResolver
     from loushang.harness.tools.workspace import (
         create_bash_tool_definition,
         create_shell_tool_definition,
@@ -6849,6 +6863,14 @@ def test_stop_excluded_user_command_returns_cancelled_without_leaking_output(tmp
     from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 
     async def scenario():
+        command = (
+            "[Console]::WriteLine('excluded-sentinel'); "
+            "while (!(Test-Path observed)) { Start-Sleep -Milliseconds 20 }; "
+            "[Console]::WriteLine('second'); Start-Sleep 8"
+            if sys.platform == "win32" else
+            "echo excluded-sentinel && while [ ! -f observed ]; do sleep 0.02; done; echo second && sleep 8"
+        )
+        approval = _ApproveFixtureScript(command)
         registry = WorkspaceToolRegistry()
         definition = create_shell_tool_definition() if native_shell else create_bash_tool_definition()
         registry.register_tool(definition)
@@ -6858,6 +6880,7 @@ def test_stop_excluded_user_command_returns_cancelled_without_leaking_output(tmp
                 session_dir=tmp_path / "sessions", cwd=str(tmp_path), persist=False,
             ),
             tool_registry=registry, active_tool_names=[definition.name],
+            approval_resolver=InteractiveApprovalResolver(fallback=approval),
         )
         observing = asyncio.Event()
         stopped = asyncio.Event()
@@ -6873,13 +6896,7 @@ def test_stop_excluded_user_command_returns_cancelled_without_leaking_output(tmp
         try:
             async with asyncio.timeout(5):
                 task = asyncio.create_task(session.execute_bash(
-                    (
-                        "[Console]::WriteLine('excluded-sentinel'); "
-                        "while (!(Test-Path observed)) { Start-Sleep -Milliseconds 20 }; "
-                        "[Console]::WriteLine('second'); Start-Sleep 8"
-                        if sys.platform == "win32" else
-                        "echo excluded-sentinel && while [ ! -f observed ]; do sleep 0.02; done; echo second && sleep 8"
-                    ),
+                    command,
                     exclude_from_context=True, on_output=slow_observer,
                 ))
                 observed = asyncio.create_task(observing.wait())
@@ -6909,6 +6926,8 @@ def test_stop_excluded_user_command_returns_cancelled_without_leaking_output(tmp
                 assert stopped.is_set()
                 assert session.command_jobs()["commands"][0]["status"] == "cancelled"
                 assert not session.get_session_context().messages
+            if sys.platform == "win32":
+                assert approval.count == 1
         finally:
             await session.dispose()
 
@@ -6918,11 +6937,11 @@ def test_stop_excluded_user_command_returns_cancelled_without_leaking_output(tmp
 @pytest.mark.parametrize("native_shell", [True] if sys.platform == "win32" else [False, True])
 def test_quiet_command_yields_once_without_resetting_explicit_deadline(tmp_path, native_shell):
     import shlex
-    import sys
 
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
     from loushang.coding.session.manager import SessionManager
+    from loushang.harness.approval import InteractiveApprovalResolver
     from loushang.harness.tools.workspace import (
         create_bash_tool_definition,
         create_shell_tool_definition,
@@ -6933,6 +6952,11 @@ def test_quiet_command_yields_once_without_resetting_explicit_deadline(tmp_path,
     async def scenario():
         samples = []
         source = tmp_path / "quiet.py"
+        command = (
+            "& '" + sys.executable.replace("'", "''") + "' quiet.py"
+            if sys.platform == "win32" else shlex.join([sys.executable, source.name])
+        )
+        approval = _ApproveFixtureScript(command)
         source.write_text(
             "import time\nfrom pathlib import Path\n"
             "with Path('starts').open('a') as f: f.write('x')\n"
@@ -6947,10 +6971,7 @@ def test_quiet_command_yields_once_without_resetting_explicit_deadline(tmp_path,
                 return _stream_with_assistant_message(replace(
                     _assistant_text_message(""), stop_reason="tool_use",
                     content=[ToolCall(type="toolCall", id="quiet", name=definition.name, arguments={
-                        "command": (
-                            "& '" + sys.executable.replace("'", "''") + "' quiet.py"
-                            if sys.platform == "win32" else shlex.join([sys.executable, source.name])
-                        ), "timeout": 1.5,
+                        "command": command, "timeout": 1.5,
                     })],
                 ))
             return _stream_with_final_message(_assistant_text_message("done"))
@@ -6968,6 +6989,7 @@ def test_quiet_command_yields_once_without_resetting_explicit_deadline(tmp_path,
                 session_dir=tmp_path / "sessions", cwd=str(tmp_path), persist=False,
             ),
             tool_registry=registry, active_tool_names=[definition.name],
+            approval_resolver=InteractiveApprovalResolver(fallback=approval),
         )
         session.tools.command_scope.first_wait_seconds = 0.05
         try:
@@ -6994,6 +7016,8 @@ def test_quiet_command_yields_once_without_resetting_explicit_deadline(tmp_path,
             assert entry["status"] == "timed_out"
             assert 1.4 <= entry["elapsed"] < 3.5
             assert str(samples[-1]).count("timed_out") == 1
+            if sys.platform == "win32":
+                assert approval.count == 1
         finally:
             await session.dispose()
 
