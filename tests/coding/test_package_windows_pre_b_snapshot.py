@@ -5398,7 +5398,7 @@ finally:
                                     )
                                     with patch.object(
                                         application,
-                                        "create_agent_session_runtime",
+                                        "_create_agent_session_runtime",
                                         side_effect=lambda **kwargs: (
                                             create_agent_session_runtime(
                                                 model=query_model,
@@ -5497,7 +5497,7 @@ finally:
                                     )
                                     with patch.object(
                                         application,
-                                        "create_agent_session_runtime",
+                                        "_create_agent_session_runtime",
                                         side_effect=lambda **kwargs: (
                                             create_agent_session_runtime(
                                                 model=query_model,
