@@ -279,3 +279,9 @@ links the accepted platform evidence. The G14 foreground contract is unchanged.
   verified properties, not conclusions inferred from report names. Gate
   implementation is distinct from the observed platform results recorded in
   the [final delivery record](detachable-local-workspace-g16.md#final-delivery-acceptance).
+
+## Command execution target
+
+[ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](../harness/command-execution-goal.md)
+
+Negotiate capabilities and encode bounded values. Design accepted, implementation pending.

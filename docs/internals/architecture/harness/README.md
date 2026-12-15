@@ -587,3 +587,9 @@ Run `make check-harness` before integrating Harness changes. The gate runs Ruff
 over Harness production and tests, mypy over the complete Harness source tree,
 the full Harness test suite, and the architecture import-boundary contracts.
 The same command runs in the dedicated Harness CI workflow.
+
+## Command execution target
+
+[ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](../harness/command-execution-goal.md)
+
+Session owns command custody and delivery. Workspace Exec owns execution facts and cleanup. Design accepted, implementation pending.

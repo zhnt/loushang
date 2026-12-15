@@ -201,3 +201,9 @@ Embedded Profile and installed Coding CLI/TUI/SDK routes remain unchanged.
   prove lease-last settlement, current-generation cwd/user-home recovery,
   fresh Harnesstui authority and default-dark inventory v6.
 - `make check-appservice` runs the focused lint, typecheck and behavioral suite.
+
+## Command execution target
+
+[ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](../harness/command-execution-goal.md)
+
+Authorize observation and control independently of the delivery connection. Design accepted, implementation pending.
