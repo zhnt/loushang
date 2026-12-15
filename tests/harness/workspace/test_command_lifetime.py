@@ -52,7 +52,7 @@ def test_input_is_explicit(tmp_path, authorized, content, monkeypatch):
     async def scenario():
         async with service(authorized) as exec_service:
             result = await exec_service.execute(ExecRequest(
-                (sys.executable, "-c", "import sys; sys.stdout.write(sys.stdin.read())"),
+                (sys.executable, "-c", "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"),
                 cwd=str(tmp_path), stdin=content, timeout_seconds=3,
                 effective_environment=tuple(os.environ.items()),
             ))

@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
+import sys
 from dataclasses import replace
 from datetime import date
 from types import SimpleNamespace
@@ -6834,7 +6835,8 @@ def test_session_steer_reaches_model_before_shell_exit_and_preserves_pairing(tmp
     asyncio.run(scenario())
 
 
-def test_stop_excluded_user_command_returns_cancelled_without_leaking_output(tmp_path):
+@pytest.mark.parametrize("native_shell", [True] if sys.platform == "win32" else [False, True])
+def test_stop_excluded_user_command_returns_cancelled_without_leaking_output(tmp_path, native_shell):
     import sys
 
     from loushang.agent import Agent
@@ -6848,7 +6850,7 @@ def test_stop_excluded_user_command_returns_cancelled_without_leaking_output(tmp
 
     async def scenario():
         registry = WorkspaceToolRegistry()
-        definition = create_shell_tool_definition() if sys.platform == "win32" else create_bash_tool_definition()
+        definition = create_shell_tool_definition() if native_shell else create_bash_tool_definition()
         registry.register_tool(definition)
         session = AgentSession(
             agent=Agent(),
@@ -6880,7 +6882,15 @@ def test_stop_excluded_user_command_returns_cancelled_without_leaking_output(tmp
                     ),
                     exclude_from_context=True, on_output=slow_observer,
                 ))
-                await asyncio.wait_for(observing.wait(), 2)
+                observed = asyncio.create_task(observing.wait())
+                try:
+                    await asyncio.wait((observed, task), return_when=asyncio.FIRST_COMPLETED)
+                    if task.done():
+                        await task
+                        pytest.fail("Command exited before its first output")
+                finally:
+                    observed.cancel()
+                    await asyncio.gather(observed, return_exceptions=True)
                 while not task.done():
                     jobs = session.command_jobs()["commands"]
                     if jobs and jobs[0]["cursor"] >= 2:
@@ -6905,7 +6915,8 @@ def test_stop_excluded_user_command_returns_cancelled_without_leaking_output(tmp
     asyncio.run(scenario())
 
 
-def test_quiet_command_yields_once_without_resetting_explicit_deadline(tmp_path):
+@pytest.mark.parametrize("native_shell", [True] if sys.platform == "win32" else [False, True])
+def test_quiet_command_yields_once_without_resetting_explicit_deadline(tmp_path, native_shell):
     import shlex
     import sys
 
@@ -6945,7 +6956,7 @@ def test_quiet_command_yields_once_without_resetting_explicit_deadline(tmp_path)
             return _stream_with_final_message(_assistant_text_message("done"))
 
         registry = WorkspaceToolRegistry()
-        definition = create_shell_tool_definition() if sys.platform == "win32" else create_bash_tool_definition()
+        definition = create_shell_tool_definition() if native_shell else create_bash_tool_definition()
         registry.register_tool(definition)
         session = AgentSession(
             agent=Agent(
@@ -6964,6 +6975,11 @@ def test_quiet_command_yields_once_without_resetting_explicit_deadline(tmp_path)
                 task = asyncio.create_task(session.prompt("quiet computation"))
                 while len(samples) < 2 and not task.done():
                     await asyncio.sleep(0.01)
+                if task.done():
+                    await task
+                assert session.command_jobs()["commands"], [
+                    str(m.content)[:250] for m in samples[-1] if m.role == "toolResult"
+                ]
                 for _ in range(3):
                     entry, = session.command_jobs()["commands"]
                     assert entry["quiet"] is None and entry["timeout"] == 1.5

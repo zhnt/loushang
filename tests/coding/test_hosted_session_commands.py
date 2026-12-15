@@ -766,6 +766,9 @@ def test_hosted_agent_command_survives_observer_reconnect_and_can_be_stopped(tmp
                                     jobs = session.command_jobs()["commands"]
                                     if jobs and jobs[0]["cursor"]:
                                         break
+                                    assert len(calls) == 1 or not calls, [
+                                        str(m.content)[:250] for m in calls[-1].messages if m.role == "toolResult"
+                                    ]
                                     await asyncio.sleep(0.02)
                             key = jobs[0]["id"]
                             if shutdown:
