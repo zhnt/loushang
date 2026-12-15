@@ -5,7 +5,6 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any, NotRequired, Protocol, TypedDict, cast
 
-from loushang.agent.pending_work import PendingWork
 from loushang.agent.types import AgentToolResult, TextPart
 from loushang.ai.types import ToolCall
 from loushang.harness.artifacts import SessionBlobRef
@@ -244,12 +243,12 @@ def _build_exec_request(
 
 def _command_arguments(call: ToolCall, context: ToolCallContext) -> dict[str, Any]:
     arguments = dict(call.arguments)
-    work = getattr(context.signal, "pending_work", None)
+    default_timeout = getattr(context.signal, "default_tool_timeout", None)
     if (
-        isinstance(work, PendingWork) and work.default_timeout is not None
+        default_timeout is not None
         and not {"timeout", "timeout_seconds", "timeoutSeconds"}.intersection(arguments)
     ):
-        arguments["timeout"] = work.default_timeout
+        arguments["timeout"] = default_timeout
     return arguments
 
 

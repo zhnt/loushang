@@ -708,7 +708,8 @@ def test_hosted_command_control_targets_bound_session_only(tmp_path):
     asyncio.run(scenario())
 
 
-def test_hosted_agent_command_survives_observer_reconnect_and_can_be_stopped(tmp_path):
+@pytest.mark.parametrize("shutdown", [False, True], ids=["reconnect-stop", "application-exit"])
+def test_hosted_agent_command_survives_observer_reconnect_and_can_be_stopped(tmp_path, shutdown):
     from dataclasses import replace
 
     from loushang.agent import synthetic_model_transport
@@ -758,6 +759,8 @@ def test_hosted_agent_command_survives_observer_reconnect_and_can_be_stopped(tmp
                                         break
                                     await asyncio.sleep(0.02)
                             key = jobs[0]["id"]
+                            if shutdown:
+                                break
                         else:
                             invocation = SessionCommandInvocationV1("jobs", f"output {key}")
                             output = await client.control_command(control, "instance", invocation)
@@ -773,5 +776,15 @@ def test_hosted_agent_command_survives_observer_reconnect_and_can_be_stopped(tmp
                             assert len(calls) == 2
                     finally:
                         await shell.close()
+
+        if shutdown:
+            from loushang.harness.session.execution_admission import (
+                SessionExecutionUnavailable,
+            )
+
+            with pytest.raises(SessionExecutionUnavailable):
+                session.command_jobs()
+            assert session.tools.command_scope.book.read(key).status == "cancelled"
+            assert len(calls) == 1
 
     asyncio.run(asyncio.wait_for(scenario(), 12))

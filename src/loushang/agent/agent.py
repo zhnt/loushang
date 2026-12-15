@@ -132,6 +132,10 @@ class AbortSignal:
         self.aborted = False
         self._execution_tasks: set[asyncio.Task[Any]] = set()
 
+    @property
+    def default_tool_timeout(self) -> float | None:
+        return self.pending_work.default_timeout if self.pending_work is not None else None
+
     def _register_execution_task(self, task: asyncio.Task[Any]) -> None:
         self._execution_tasks.add(task)
         task.add_done_callback(self._execution_tasks.discard)
