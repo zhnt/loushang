@@ -5,7 +5,7 @@
 固定基线 `5d88cb405` 的 Coding 归属为 59,467 物理行，现行验收上限为
 11,800 行。按 Git 跟踪的生产 `.py` 计目录内行数，另计 Coding 在其他目录
 持有的产品职责。主线 `8e2f28be7` 为 11,157 目录内行加 640 目录外归属行，共
-11,797 行，低于现行上限 3 行，较基线减少 47,670 行。P1 两项原生验收仍待完成。
+11,797 行，低于现行上限 3 行，较基线减少 47,670 行。P1 两项原生验收已通过。
 历史快照表沿用当时的验收上限。
 
 ### 主线 Goal 历史读取与兼容复验
@@ -52,14 +52,35 @@ HarnessWork、HarnessTUI 和 POSIX/ConPTY 原生终端检查。本地 61 项定�
 回滚、Resume 首次输入和不受支持的所有者在接纳前被拒绝，以及 Hosted Goal 关闭失败
 后的重试。P1 原生 Worker 的平台证据仍按下表验收。
 
+### P1 原生 Worker 验收
+
+一次性分支使用现有 Linux 重启和 Windows Worker 工作流。独立入口只在该分支运行，
+本批 PR 未调整主线门禁。原生运行暴露了两个生产问题。Windows Wheel 的必需源码仍指向
+已删除的转发文件，校验改为绑定当前 Harness Package Product 实现。Windows 历史检查点
+写入沿用了日志中的操作顺序，与原有规范排序约束冲突。检查点现在直接采用历史基座的
+规范序列，保留日志回放顺序和原有持久校验。Linux 重启、Windows CLI、Hosted 和清理探针
+也改为调用现有实现，原有原生断言继续执行。
+
+Linux 的 [真实重启报告](https://github.com/zhnt/loushang/actions/runs/49438828335/job/152182708774)
+来自与交付 PR 一致的生产源码和 Linux 演练脚本。起止内核 boot ID 不同，QEMU PID、
+Worker attempt ID 和 Product store ID 一致。重启后状态为 settled，noEffect 为 true，
+GC prepare 通过，重新打开得到同一结清结果。
+
+Windows 的 [原生报告](https://github.com/zhnt/loushang/actions/runs/49442967559)
+对应 PR 的生产和测试源码，共 40 项通过，零失败、零跳过。覆盖原生准入及结清 19 项，
+公开 Session 直接入口、Hosted 恢复、直接恢复和生命周期分别 1、2、2、12 项，
+正常退出与更新后 GC 3 项，崩溃恢复后 GC 1 项。本地定向回归为 33 项及 12 项，
+此外从源分发包构建的实际 Wheel 通过了完整性检查，核对 1,928 个成员。
+本批 Coding、目录外 Coding 归属、Harness、Hosting 和全系统的生产 Python 净变化均为零。
+
 ### 当前闭合条件及证据
 
-| 路线 | 当前生产控制点 | 已核对的行为 | 还需核对 |
+| 路线 | 当前生产控制点 | 已核对的行为 | 原生复验 |
 | --- | --- | --- | --- |
-| P1 Worker 选用、恢复和结清 | Package Product 提供工厂，Harness Session 接管会话和结清，Worker History 读写原始记录 | Linux 已安装 Hosted 首次会话、跨进程重开、注册后孤儿恢复及分段历史结清 | 当前树的 Linux 真实系统重启，以及 Windows 原生普通与 Hosted Worker 的开放、停用、崩溃重开和更新后 GC |
-| P2 会话构造和 Plugin 生命周期 | SDK、Hosted、Resume 共用 `SessionStartupCustody`，Plugin 发布和释放归 Harness Session | 新建、恢复首输入、目录和 Plugin 世代回滚，三平台 Resume 的持久化与取消后继续；最终生产树已复测 Resume | 随 P1 原生验收核对 Worker 会话发布与结清 |
-| P3 Hosted、Continuity 和 Goal | AppHost 持有请求准入、候选和资源释放，HarnessWork 持有 Goal 生命周期 | 最终主线 Hosted 创建、恢复、失败关闭重试与 Goal 跨进程回放通过；此前 Linux 工作区重绑定和 Windows Hosted 原生报告仍按原提交记录 | 随 P1 原生验收核对 Windows Hosted Worker 会话 |
-| P4 CLI、SDK、UI 与存量 | Harness CLI 和 Plugin Management 持有操作，SDK 路由维持 Coding 原有模块身份 | 最终主线公开签名、CLI 冷导入和历史值反序列化通过；目录内外归属已复核 | 随原生 Worker 结清复验平台特有存量记录 |
+| P1 Worker 选用、恢复和结清 | Package Product 提供工厂，Harness Session 接管会话和结清，Worker History 读写原始记录 | Linux 已安装 Hosted 首次会话、跨进程重开、注册后孤儿恢复及分段历史结清 | Linux 真实系统重启与 Windows 原生普通及 Hosted Worker 的开放、停用、崩溃重开和更新后 GC 均通过 |
+| P2 会话构造和 Plugin 生命周期 | SDK、Hosted、Resume 共用 `SessionStartupCustody`，Plugin 发布和释放归 Harness Session | 新建、恢复首输入、目录和 Plugin 世代回滚，三平台 Resume 的持久化与取消后继续；最终生产树已复测 Resume | P1 已复验 Worker 会话发布与结清 |
+| P3 Hosted、Continuity 和 Goal | AppHost 持有请求准入、候选和资源释放，HarnessWork 持有 Goal 生命周期 | 最终主线 Hosted 创建、恢复、失败关闭重试与 Goal 跨进程回放通过；此前 Linux 工作区重绑定和 Windows Hosted 原生报告仍按原提交记录 | P1 已复验 Windows Hosted Worker 会话 |
+| P4 CLI、SDK、UI 与存量 | Harness CLI 和 Plugin Management 持有操作，SDK 路由维持 Coding 原有模块身份 | 最终主线公开签名、CLI 冷导入和历史值反序列化通过；目录内外归属已复核 | P1 已复验 Windows Worker 历史记录、检查点和 GC |
 
 最终主线 `d8a1fac79` 与 PR #1041 受检提交的生产、测试、脚本、工作流和依赖锁
 一致。在该主线上直接追加两组 Linux 非 live 回归，共 54 项通过、零跳过。
@@ -70,7 +91,7 @@ P3 的 29 项覆盖 [Hosted 创建、恢复和关闭](../../../../tests/coding/t
 [Repository 执行、审查和结清重试](../../../../tests/coding/test_hosted_repository_goal.py)、
 [本地托管交接](../../../../tests/coding/test_hosted_local_ownership.py)与
 [Goal 跨进程冷读](../../../../tests/coding/test_work_shell.py)。这些结果补齐同一主线的
-定向证据，两项 P1 原生路线及其相关平台成果仍待实跑。
+定向证据。两项 P1 原生路线及其相关平台成果见本节原生报告。
 
 Plugin 的直接 CLI 经 `run_standalone_plugin_management` 固定工作区后走已有查询和修复。
 SDK 的 `WorkspacePluginManagementReadClient` 用同一布局绑定预览与解释，RPC 的
@@ -79,9 +100,8 @@ CLI 的修复执行使用 CLI actor，RPC 的 Desired 写入使用 RPC actor，T
 应保留这三种权限输入和 Coding 的目录选择、Wheel 校验与错误合同。本轮对照源码确认此链
 已复用通用实现，可确认的新增生产减量为零。
 
-当前机器无 QEMU 和 Windows 原生运行环境。现有 Linux 重启与 Windows Shell 验证为
-可复用工作流，Quality 选择器中均暂停。完成 P1 需要在隔离的对应平台运行既有用例并留存
-当前生产树的逐项结果。现有跨进程证据继续按原范围使用。
+现有 Linux 重启和 Windows Shell 工作流在 Quality 选择器中仍处于暂停状态。
+本次 P1 使用一次性分支上的隔离平台运行，结果链接见上文。
 
 ### 主线 P3 Hosted 启动、交接和结清复验
 
