@@ -333,6 +333,8 @@ class _BashAuthorizedHandler:
             if isinstance(context.on_update, CommandUpdates) and context.on_update.chunk is not None:
                 context.on_update.chunk(update.stream, update.text)
             partial_result = partial_output.append(update)
+            if isinstance(context.on_update, CommandUpdates) and context.on_update.user:
+                partial_result.details["cumulative"] = True
             now = time.monotonic()
             if (
                 partial_output.total_bytes > DEFAULT_MAX_BYTES

@@ -6835,30 +6835,55 @@ def test_session_steer_reaches_model_before_shell_exit_and_preserves_pairing(tmp
 
 
 def test_stop_excluded_user_command_returns_cancelled_without_leaking_output(tmp_path):
+    import sys
+
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
     from loushang.coding.session.manager import SessionManager
-    from loushang.harness.tools.workspace.bash import create_bash_tool_definition
+    from loushang.harness.tools.workspace import (
+        create_bash_tool_definition,
+        create_shell_tool_definition,
+    )
     from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 
     async def scenario():
         registry = WorkspaceToolRegistry()
-        registry.register_tool(create_bash_tool_definition())
+        definition = create_shell_tool_definition() if sys.platform == "win32" else create_bash_tool_definition()
+        registry.register_tool(definition)
         session = AgentSession(
             agent=Agent(),
             session_manager=await SessionManager.new(
                 session_dir=tmp_path / "sessions", cwd=str(tmp_path), persist=False,
             ),
-            tool_registry=registry, active_tool_names=["bash"],
+            tool_registry=registry, active_tool_names=[definition.name],
         )
+        observing = asyncio.Event()
+        stopped = asyncio.Event()
+
+        async def slow_observer(chunk):
+            observing.set()
+            (tmp_path / "observed").touch()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                stopped.set()
+
         try:
             async with asyncio.timeout(5):
                 task = asyncio.create_task(session.execute_bash(
-                    "echo excluded-sentinel && sleep 8", exclude_from_context=True,
+                    (
+                        "[Console]::WriteLine('excluded-sentinel'); "
+                        "while (!(Test-Path observed)) { Start-Sleep -Milliseconds 20 }; "
+                        "[Console]::WriteLine('second'); Start-Sleep 8"
+                        if sys.platform == "win32" else
+                        "echo excluded-sentinel && while [ ! -f observed ]; do sleep 0.02; done; echo second && sleep 8"
+                    ),
+                    exclude_from_context=True, on_output=slow_observer,
                 ))
+                await asyncio.wait_for(observing.wait(), 2)
                 while not task.done():
                     jobs = session.command_jobs()["commands"]
-                    if jobs and jobs[0]["cursor"]:
+                    if jobs and jobs[0]["cursor"] >= 2:
                         key = jobs[0]["id"]
                         assert jobs[0]["origin"] == "user"
                         assert "excluded-sentinel" in session.command_jobs(f"output {key}")["tail"]
@@ -6867,9 +6892,92 @@ def test_stop_excluded_user_command_returns_cancelled_without_leaking_output(tmp
                         assert asyncio.get_running_loop().time() - start < 0.25
                         break
                     await asyncio.sleep(0.01)
-                assert (await task)["cancelled"]
+                result = await task
+                assert result["cancelled"]
+                assert result["output"].count("excluded-sentinel") == 1
+                assert "second" in result["output"]
+                assert stopped.is_set()
                 assert session.command_jobs()["commands"][0]["status"] == "cancelled"
                 assert not session.get_session_context().messages
+        finally:
+            await session.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_quiet_command_yields_once_without_resetting_explicit_deadline(tmp_path):
+    import shlex
+    import sys
+
+    from loushang.agent import Agent
+    from loushang.coding.session import AgentSession
+    from loushang.coding.session.manager import SessionManager
+    from loushang.harness.tools.workspace import (
+        create_bash_tool_definition,
+        create_shell_tool_definition,
+    )
+    from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
+    from loushang.harness.transcript.profile import context_items_to_model_messages
+
+    async def scenario():
+        samples = []
+        source = tmp_path / "quiet.py"
+        source.write_text(
+            "import time\nfrom pathlib import Path\n"
+            "with Path('starts').open('a') as f: f.write('x')\n"
+            "for i in range(80):\n"
+            "    Path('progress').write_text(str(i))\n"
+            "    time.sleep(0.05)\n"
+        )
+
+        async def stream(model, context, options=None):
+            samples.append(list(context.messages))
+            if len(samples) == 1:
+                return _stream_with_assistant_message(replace(
+                    _assistant_text_message(""), stop_reason="tool_use",
+                    content=[ToolCall(type="toolCall", id="quiet", name=definition.name, arguments={
+                        "command": (
+                            "& '" + sys.executable.replace("'", "''") + "' quiet.py"
+                            if sys.platform == "win32" else shlex.join([sys.executable, source.name])
+                        ), "timeout": 1.5,
+                    })],
+                ))
+            return _stream_with_final_message(_assistant_text_message("done"))
+
+        registry = WorkspaceToolRegistry()
+        definition = create_shell_tool_definition() if sys.platform == "win32" else create_bash_tool_definition()
+        registry.register_tool(definition)
+        session = AgentSession(
+            agent=Agent(
+                initial_state={"model": _model()}, stream_fn=stream,
+                convert_to_llm=context_items_to_model_messages, deferred_tool_results=True,
+                deferred_tool_timeout=30,
+            ),
+            session_manager=await SessionManager.new(
+                session_dir=tmp_path / "sessions", cwd=str(tmp_path), persist=False,
+            ),
+            tool_registry=registry, active_tool_names=[definition.name],
+        )
+        session.tools.command_scope.first_wait_seconds = 0.05
+        try:
+            async with asyncio.timeout(5):
+                task = asyncio.create_task(session.prompt("quiet computation"))
+                while len(samples) < 2 and not task.done():
+                    await asyncio.sleep(0.01)
+                for _ in range(3):
+                    entry, = session.command_jobs()["commands"]
+                    assert entry["quiet"] is None and entry["timeout"] == 1.5
+                    assert entry["status"] == "running"
+                    assert len(samples) == 2
+                    await asyncio.sleep(0.1)
+                await task
+            assert len(samples) == 3
+            assert (tmp_path / "starts").read_text() == "x"
+            assert int((tmp_path / "progress").read_text()) > 1
+            entry, = session.command_jobs()["commands"]
+            assert entry["status"] == "timed_out"
+            assert 1.4 <= entry["elapsed"] < 3.5
+            assert str(samples[-1]).count("timed_out") == 1
         finally:
             await session.dispose()
 

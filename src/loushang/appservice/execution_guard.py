@@ -8,6 +8,7 @@ It owns one binding's active and latest invocation, not a submission ledger.
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Callable
 from dataclasses import replace
 from typing import Protocol
@@ -62,6 +63,7 @@ class ExecutionWorkV1(Protocol):
 class ExecutionGuardV1:
     def __init__(self, *, source_cursor: Callable[[], int] = lambda: 0) -> None:
         self._source_cursor = source_cursor
+        self._started_at = 0.0
         self._state: ExecutionStateV1 | None = None
         self._observation = ExecutionObservationV1()
         self._task: asyncio.Task[ExecutionOutcomeV1] | None = None
@@ -90,6 +92,12 @@ class ExecutionGuardV1:
     def interrupt_requested(self) -> bool:
         return self._state is not None and self._state.interrupt_requested
 
+    @property
+    def elapsed_seconds(self) -> float | None:
+        if self._state is None or self._state.status.terminal:
+            return None
+        return time.monotonic() - self._started_at
+
     def start(self, request: ExecutionRequestV1, work: ExecutionWorkV1) -> None:
         if type(request) is not ExecutionRequestV1:
             raise TypeError("invalid execution request")
@@ -111,6 +119,7 @@ class ExecutionGuardV1:
         except BaseException:
             invocation.close()
             raise
+        self._started_at = time.monotonic()
         self._state = ExecutionStateV1(
             request.execution_id, ExecutionStatusV1.ACCEPTED, 1
         )

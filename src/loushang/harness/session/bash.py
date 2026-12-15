@@ -119,6 +119,47 @@ class UserBashHookResult:
 BashCommandHook = Callable[[UserBashRequest], Awaitable[UserBashHookResult | None]]
 
 
+class _OutputObserver:
+    """Keep at most one in-flight callback and the newest cumulative preview."""
+
+    def __init__(self, callback: CommandOutputCallback | None) -> None:
+        self.callback = callback
+        self.latest: ExecOutputChunk | None = None
+        self.task: asyncio.Task[None] | None = None
+
+    def publish(self, chunk: ExecOutputChunk) -> None:
+        if self.callback is None:
+            return
+        if self.task is not None:
+            if not self.task.done():
+                self.latest = chunk
+                return
+            self.task.result()
+        forwarded = self.callback(chunk)
+        if inspect.isawaitable(forwarded):
+            self.task = asyncio.create_task(self._deliver(forwarded))
+
+    async def _deliver(self, forwarded: Awaitable[None]) -> None:
+        await forwarded
+        while self.latest is not None and self.callback is not None:
+            chunk, self.latest = self.latest, None
+            update = self.callback(chunk)
+            if inspect.isawaitable(update):
+                await update
+
+    async def close(self) -> None:
+        if self.task is None:
+            return
+        try:
+            done, _ = await asyncio.wait((self.task,), timeout=0.1)
+            if done:
+                self.task.result()
+        finally:
+            if not self.task.done():
+                self.task.cancel()
+                await asyncio.gather(self.task, return_exceptions=True)
+
+
 @dataclass
 class BashCommandExecutionRuntime:
     """Run one Bash tool at a time and commit its result to the transcript."""
@@ -161,7 +202,8 @@ class BashCommandExecutionRuntime:
         self._abort_controller = controller
         completion = self._completion = asyncio.get_running_loop().create_future()
         failure: BaseException | None = None
-        streamed_chunks: list[str] = []
+        preview = ""
+        observer = _OutputObserver(on_output)
         try:
             effective_cwd = cwd or self.get_cwd()
             selected_operations = (
@@ -192,6 +234,7 @@ class BashCommandExecutionRuntime:
                 raise RuntimeError(f"{self.command_name} tool is not registered")
 
             async def forward_update(partial_result: object) -> None:
+                nonlocal preview
                 details = getattr(partial_result, "details", None)
                 stream = details.get("stream") if isinstance(details, dict) else None
                 if stream not in {"stdout", "stderr"}:
@@ -204,12 +247,18 @@ class BashCommandExecutionRuntime:
                 )
                 if not text:
                     return
-                streamed_chunks.append(text)
-                if on_output is None:
-                    return
-                forwarded = on_output(ExecOutputChunk(stream=stream, text=text))
-                if inspect.isawaitable(forwarded):
-                    await forwarded
+                # Built-in commands publish cumulative previews. Older adapters
+                # supply individual deltas and expect them in arrival order.
+                chunk = ExecOutputChunk(stream=stream, text=text)
+                if isinstance(details, Mapping) and details.get("cumulative") is True:
+                    preview = text
+                    observer.publish(chunk)
+                else:
+                    preview = (preview + text)[-65536:]
+                    if on_output is not None:
+                        forwarded = on_output(chunk)
+                        if inspect.isawaitable(forwarded):
+                            await forwarded
 
             params: dict[str, object] = (
                 {"command": command, "cwd": effective_cwd}
@@ -223,18 +272,21 @@ class BashCommandExecutionRuntime:
             if stdin is not None:
                 params["stdin"] = stdin
             try:
-                tool_result = await self.execute_definition(
-                    definition,
-                    tool_call_id=self.create_call_id(),
-                    arguments=params,
-                    signal=controller.signal,
-                    on_update=forward_update,
-                    operation_bindings=(
-                        {"bash_operations": selected_operations}
-                        if selected_operations is not None
-                        else None
-                    ),
-                )
+                try:
+                    tool_result = await self.execute_definition(
+                        definition,
+                        tool_call_id=self.create_call_id(),
+                        arguments=params,
+                        signal=controller.signal,
+                        on_update=forward_update,
+                        operation_bindings=(
+                            {"bash_operations": selected_operations}
+                            if selected_operations is not None
+                            else None
+                        ),
+                    )
+                finally:
+                    await observer.close()
                 result = bash_result_from_tool_result(tool_result)
             except (RuntimeError, TimeoutError) as exc:
                 aborted = "Command aborted" in str(exc) and bool(
@@ -242,13 +294,13 @@ class BashCommandExecutionRuntime:
                 )
                 error_details = getattr(exc, "tool_result_details", None)
                 if isinstance(error_details, Mapping):
-                    aborted = aborted or error_details.get('cancelled') is True
+                    aborted = aborted or error_details.get("cancelled") is True
                     result = bash_result_from_tool_result(
                         AgentToolResult(
                             content=[
                                 TextPart(
                                     type="text",
-                                    text="".join(streamed_chunks) or str(exc),
+                                    text=preview or str(exc),
                                 )
                             ],
                             details=dict(error_details),
@@ -265,7 +317,7 @@ class BashCommandExecutionRuntime:
                     raise
                 else:
                     result = {
-                        "output": "".join(streamed_chunks),
+                        "output": preview,
                         "exit_code": None,
                         "cancelled": True,
                         "truncated": False,

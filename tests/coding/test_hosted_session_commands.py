@@ -710,15 +710,21 @@ def test_hosted_command_control_targets_bound_session_only(tmp_path):
 
 @pytest.mark.parametrize("shutdown", [False, True], ids=["reconnect-stop", "application-exit"])
 def test_hosted_agent_command_survives_observer_reconnect_and_can_be_stopped(tmp_path, shutdown):
+    import sys
     from dataclasses import replace
 
     from loushang.agent import synthetic_model_transport
     from loushang.ai.types import ToolCall
-    from loushang.harness.tools.workspace.bash import create_bash_tool_definition
+    from loushang.harness.tools.workspace import (
+        create_bash_tool_definition,
+        create_shell_tool_definition,
+    )
 
     from .test_agent_session import _stream_with_assistant_message
 
     calls = []
+    windows = sys.platform == "win32"
+    definition = create_shell_tool_definition() if windows else create_bash_tool_definition()
 
     @synthetic_model_transport
     async def stream(model, context, options=None):
@@ -726,15 +732,18 @@ def test_hosted_agent_command_survives_observer_reconnect_and_can_be_stopped(tmp
         if len(calls) == 1:
             return _stream_with_assistant_message(replace(
                 _message("tool_use"), content=[ToolCall(
-                    type="toolCall", id="hosted-call", name="bash",
-                    arguments={"command": "echo reconnect-marker && sleep 12"},
+                    type="toolCall", id="hosted-call", name=definition.name,
+                    arguments={"command": (
+                        "[Console]::WriteLine('reconnect-marker'); Start-Sleep 12"
+                        if windows else "echo reconnect-marker && sleep 12"
+                    )},
                 )],
             ))
         return _stream_with_assistant_message(_message())
 
     async def scenario():
         binding, session = await _binding(
-            tmp_path, stream_fn=stream, tools=(create_bash_tool_definition(),),
+            tmp_path, stream_fn=stream, tools=(definition,),
         )
         async with _service(binding) as (owner, scope, selector, member):
             for first in (True, False):
@@ -761,12 +770,34 @@ def test_hosted_agent_command_survives_observer_reconnect_and_can_be_stopped(tmp
                             key = jobs[0]["id"]
                             if shutdown:
                                 break
+                            previous_control = control
+                            async with _remote(owner.open_client_scope()) as other:
+                                with pytest.raises(AppServiceError) as attached:
+                                    await other.attach_mux(MuxAttachV1(selector))
+                                assert attached.value.code is AppErrorCodeV1.ALREADY_ATTACHED
+                                with pytest.raises((AppServiceError, ExecutionServiceErrorV1)):
+                                    await other.execution_client.control_command(
+                                        control, "instance",
+                                        SessionCommandInvocationV1("jobs", f"stop {key}"),
+                                    )
                         else:
+                            with pytest.raises((AppServiceError, ExecutionServiceErrorV1)):
+                                await client.control_command(
+                                    previous_control, "instance",
+                                    SessionCommandInvocationV1("jobs", f"stop {key}"),
+                                )
                             invocation = SessionCommandInvocationV1("jobs", f"output {key}")
                             output = await client.control_command(control, "instance", invocation)
+                            assert output.data["execution_elapsed"] >= output.data["commands"][0]["elapsed"]
                             assert output.data["tail"].strip() == "reconnect-marker"
                             assert output.data["commands"][0]["status"] == "running"
-                            await _submit(shell, f"/jobs stop {key}")
+                            start = asyncio.get_running_loop().time()
+                            shell.handle(InputEvent(kind="paste", text="/jobs stop x"))
+                            shell.handle(InputEvent(kind="key", key="backspace"))
+                            assert shell.screen.composer.value == "/jobs stop "
+                            assert "/jobs stop" in _screen(shell)
+                            assert asyncio.get_running_loop().time() - start < 0.25
+                            await _submit(shell, key)
                             async with asyncio.timeout(4):
                                 while not (await client.get_execution(
                                     control, "instance", record.state.execution_id,
