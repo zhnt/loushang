@@ -109,7 +109,7 @@ def _prepare(root: Path, *, fixture_timeout: int) -> dict[str, object]:
             (
                 sys.executable,
                 "-c",
-                "from tests.coding.test_package_worker_candidate_wheel "
+                "from tests.coding.worker_crash_support "
                 "import _run_independent_registered_worker_crash; "
                 "import sys; "
                 "_run_independent_registered_worker_crash(*sys.argv[1:])",
