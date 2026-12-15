@@ -6,6 +6,7 @@ import difflib
 import importlib
 import sys
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,6 +21,9 @@ if str(SOURCE_ROOT) not in sys.path:
 from loushang.harness.capabilities.contracts import (  # noqa: E402
     CapabilityDefinition,
     CapabilityRequirement,
+)
+from loushang.harness.plugin_authoring.capability_provider import (  # noqa: E402
+    describe_plugin_capability_provider,
 )
 
 SymbolRef = str
@@ -541,6 +545,18 @@ def _validate_providers(seam: CapabilitySeam, definition: CapabilityDefinition) 
         factory = _resolve(provider)
         if not callable(factory):
             raise TypeError(f"catalog Provider is not callable: {_label(provider)}")
+        # A partial binds the definition at declaration time. Check the actual
+        # binding without invoking the provider or scanning unrelated factories.
+        if isinstance(factory, partial):
+            if (
+                factory.func is describe_plugin_capability_provider
+                and len(factory.args) == 1
+                and factory.args[0] is definition
+            ):
+                continue
+            raise RuntimeError(
+                f"catalog Provider does not bind {definition_symbol}: {_label(provider)}"
+            )
         tree = _parse_source(provider)
         provider_call = any(
             isinstance(node, ast.Call)
