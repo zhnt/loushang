@@ -708,20 +708,24 @@ def test_hosted_command_control_targets_bound_session_only(tmp_path):
     asyncio.run(scenario())
 
 
-@pytest.mark.parametrize("shutdown", [False, True], ids=["reconnect-stop", "application-exit"])
-def test_hosted_agent_command_survives_observer_reconnect_and_can_be_stopped(tmp_path, shutdown):
+@pytest.mark.parametrize("mode", ["reconnect-stop", "application-exit", "steer", "interrupt"])
+def test_hosted_agent_command_survives_observer_reconnect_and_can_be_stopped(tmp_path, mode):
     import sys
     from dataclasses import replace
+    from functools import partial
 
-    from loushang.agent import synthetic_model_transport
+    from loushang.agent import Agent, synthetic_model_transport
     from loushang.ai.types import ToolCall
     from loushang.harness.tools.workspace import (
         create_bash_tool_definition,
         create_shell_tool_definition,
     )
+    from loushang.harness.transcript.profile import context_items_to_model_messages
 
     from .test_agent_session import _stream_with_assistant_message
 
+    shutdown = mode == "application-exit"
+    steering = mode in {"steer", "interrupt"}
     calls = []
     windows = sys.platform == "win32"
     definition = create_shell_tool_definition() if windows else create_bash_tool_definition()
@@ -744,6 +748,9 @@ def test_hosted_agent_command_survives_observer_reconnect_and_can_be_stopped(tmp
     async def scenario():
         binding, session = await _binding(
             tmp_path, stream_fn=stream, tools=(definition,),
+            agent_factory=partial(
+                Agent, deferred_tool_results=steering, convert_to_llm=context_items_to_model_messages,
+            ),
         )
         async with _service(binding) as (owner, scope, selector, member):
             for first in (True, False):
@@ -784,6 +791,17 @@ def test_hosted_agent_command_survives_observer_reconnect_and_can_be_stopped(tmp
                             key = jobs[0]["id"]
                             if shutdown:
                                 break
+                            if steering:
+                                await shell.poll()
+                                if mode == "steer":
+                                    await _submit(shell, "/followup after settlement")
+                                await _submit(shell, "/steer review before exit")
+                                async with asyncio.timeout(3):
+                                    while len(calls) < 2:
+                                        await asyncio.sleep(0.01)
+                                assert "review before exit" in str(calls[1].messages)
+                                assert "after settlement" not in str(calls[1].messages)
+                                assert session.command_jobs()["commands"][0]["status"] == "running"
                             previous_control = control
                             async with _remote(owner.open_client_scope()) as other:
                                 with pytest.raises(AppServiceError) as attached:
@@ -800,11 +818,31 @@ def test_hosted_agent_command_survives_observer_reconnect_and_can_be_stopped(tmp
                                     previous_control, "instance",
                                     SessionCommandInvocationV1("jobs", f"stop {key}"),
                                 )
+                            recovered = await client.find_execution_by_submission(
+                                control, "instance", "start",
+                            )
+                            assert recovered.state.execution_id == record.state.execution_id
+                            replay = await client.submit_execution(control, "instance", "start", "run")
+                            assert replay.state.execution_id == record.state.execution_id
+                            with pytest.raises(ExecutionServiceErrorV1) as conflict:
+                                await client.submit_execution(control, "instance", "start", "different")
+                            assert conflict.value.code is ExecutionErrorCodeV1.SUBMISSION_CONFLICT
+                            assert len(session.command_jobs()["commands"]) == 1
                             invocation = SessionCommandInvocationV1("jobs", f"output {key}")
                             output = await client.control_command(control, "instance", invocation)
                             assert output.data["execution_elapsed"] >= output.data["commands"][0]["elapsed"]
                             assert output.data["tail"].strip() == "reconnect-marker"
                             assert output.data["commands"][0]["status"] == "running"
+                            if mode == "interrupt":
+                                await client.interrupt_execution(control, "instance", record.state.execution_id)
+                                async with asyncio.timeout(4):
+                                    while not (await client.get_execution(
+                                        control, "instance", record.state.execution_id,
+                                    )).state.status.terminal:
+                                        await asyncio.sleep(0.02)
+                                assert len(calls) == 2
+                                assert session.command_jobs()["commands"][0]["status"] == "cancelled"
+                                continue
                             start = asyncio.get_running_loop().time()
                             shell.handle(InputEvent(kind="paste", text="/jobs stop x"))
                             shell.handle(InputEvent(kind="key", key="backspace"))
@@ -818,7 +856,13 @@ def test_hosted_agent_command_survives_observer_reconnect_and_can_be_stopped(tmp
                                 )).state.status.terminal:
                                     await asyncio.sleep(0.02)
                             assert session.command_jobs()["commands"][0]["status"] == "cancelled"
-                            assert len(calls) == 2
+                            if steering:
+                                assert len(calls) == 4
+                                assert "cancelled" in str(calls[2].messages)
+                                assert "after settlement" not in str(calls[2].messages)
+                                assert "after settlement" in str(calls[3].messages)
+                            else:
+                                assert len(calls) == 2
                     finally:
                         await shell.close()
 

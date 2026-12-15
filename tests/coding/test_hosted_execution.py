@@ -89,6 +89,7 @@ async def _binding(
     *,
     command=None,
     stream_fn=_stream,
+    agent_factory=Agent,
     tools=(),
     persist=False,
     manager=None,
@@ -113,7 +114,7 @@ async def _binding(
     for tool in tools:
         registry.register_tool(tool)
     session = AgentSession(
-        agent=Agent(
+        agent=agent_factory(
             initial_state={
                 "model": Model(
                     id="faux",
