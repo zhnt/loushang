@@ -1200,7 +1200,7 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
             "service_launchd": {"LaunchdUserJob", "require_stopped_legacy_user_job"},
         },
         CODING_ROOT / "hosted/macos_service.py": {
-            "service_launchd": {"LaunchdJobError", "LaunchdUserJob"},
+            "service_launchd": {"LaunchdUserJob"},
         },
         APPHOST_ROOT / "managed/systemd.py": {
             "foreground_service": {"notify_systemd_ready"},
