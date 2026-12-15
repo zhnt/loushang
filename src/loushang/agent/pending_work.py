@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from uuid import uuid4
 
 from loushang.agent.types import AgentMessage
 
 
 class PendingWork:
     def __init__(self) -> None:
+        self.run_id = uuid4().hex
         self._work: dict[asyncio.Task[object], Callable[[], AgentMessage]] = {}
         self._input = asyncio.Event()
 

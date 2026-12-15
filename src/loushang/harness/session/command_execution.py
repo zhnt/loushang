@@ -11,6 +11,7 @@ from loushang.agent.pending_work import PendingWork
 from loushang.agent.types import AgentToolResult, TextPart
 from loushang.harness.effects import FilesystemEffect, ProcessEffect
 from loushang.harness.tools.execution import AuthorizedToolAction, AuthorizedToolContext
+from loushang.harness.tools.workspace.command_updates import CommandUpdates
 from loushang.harness.transcript.types import ApplicationMessage
 from loushang.harness.workspace.exec import ExecRequest
 from loushang.harness.workspace.exec.commands import Command, CommandBook
@@ -62,11 +63,16 @@ class SessionCommands:
 
         if self._writers:
             raise RuntimeError("Workspace mutation in progress")
-        origin = "user" if context.user_command else "agent"
+        is_user = isinstance(context.on_update, CommandUpdates) and context.on_update.user
+        origin = "user" if is_user else "agent"
         work = getattr(context.signal, "pending_work", None)
         yielding = origin == "agent" and isinstance(work, PendingWork)
+        request_id = (
+            f"{work.run_id}:{context.tool_call_id}" if isinstance(work, PendingWork)
+            else context.tool_call_id
+        )
         command = self.book.reserve(
-            origin, context.tool_call_id, action.fingerprint, request.timeout_seconds,
+            origin, request_id, action.fingerprint, request.timeout_seconds,
         )
         if command.done or command.key in self._active:
             raise RuntimeError(f"Command already admitted: {command.key} ({command.status})")
@@ -81,7 +87,7 @@ class SessionCommands:
                 return context.on_update(update)
             return None
 
-        bound = replace(context, signal=signal, on_update=forward, command_output=command.append)
+        bound = replace(context, signal=signal, on_update=CommandUpdates(forward, is_user, command.append))
 
         async def run() -> _T:
             try:

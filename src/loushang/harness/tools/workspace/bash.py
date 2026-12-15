@@ -23,6 +23,7 @@ from loushang.harness.tools.execution import (
     PreparedToolAction,
     ToolCallContext,
 )
+from loushang.harness.tools.workspace.command_updates import CommandUpdates
 from loushang.harness.workspace.exec import (
     ExecOutputChunk,
     ExecRequest,
@@ -318,8 +319,8 @@ class _BashAuthorizedHandler:
 
         async def _forward_exec_update(update: ExecOutputChunk) -> None:
             nonlocal last_preview_at, last_preview_bytes
-            if context.command_output is not None:
-                context.command_output(update.stream, update.text)
+            if isinstance(context.on_update, CommandUpdates) and context.on_update.chunk is not None:
+                context.on_update.chunk(update.stream, update.text)
             partial_result = partial_output.append(update)
             now = time.monotonic()
             if (

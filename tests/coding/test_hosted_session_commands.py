@@ -689,6 +689,14 @@ def test_hosted_command_control_targets_bound_session_only(tmp_path):
                         control, "instance", SessionCommandInvocationV1("jobs", f"output {command.key}"),
                     )
                     assert output.data["tail"] == "test-output"
+                    await _submit(shell, "/jobs")
+                    assert command.key in _screen(shell)
+                    shell.handle(InputEvent(kind="key", key="esc"))
+                    await _submit(shell, f"/jobs output {command.key}")
+                    assert "test-output" in _screen(shell)
+                    shell.handle(InputEvent(kind="key", key="esc"))
+                    await _submit(shell, f"/jobs stop {command.key}")
+                    assert command.aborted
                     result = await client.control_command(control, "instance", request)
                     assert command.aborted and result.data["commands"][0]["status"] == "stopping"
                     command.finish("cancelled", None)

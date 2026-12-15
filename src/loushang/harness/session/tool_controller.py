@@ -38,6 +38,7 @@ from loushang.harness.tools.execution import (
 from loushang.harness.tools.workspace.authorization import (
     create_workspace_tool_execution_host,
 )
+from loushang.harness.tools.workspace.command_updates import CommandUpdates
 from loushang.harness.tools.workspace.policy import ToolPolicyEvaluator
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harness.workspace.exec import ExecService
@@ -360,13 +361,12 @@ class SessionToolController:
             ToolCallContext(
                 tool_call_id=tool_call_id,
                 cwd=base.cwd,
-                user_command=True,
                 diagnostics=base.diagnostics,
                 signal=signal,
                 model=base.model,
                 event_sink=base.event_sink,
                 exec_service=base.exec_service,
-                on_update=on_update if callable(on_update) else None,
+                on_update=CommandUpdates(on_update if callable(on_update) else None, user=True),
                 operation_bindings={
                     **(operation_bindings or {}),
                     **self.operation_bindings,

@@ -203,6 +203,7 @@ class Agent:
         options = AgentOptions(**kwargs)
         self._state = _create_agent_state(options.initial_state)
         self.convert_to_llm = options.convert_to_llm or _default_convert_to_llm
+        self._deferred_tool_results = options.deferred_tool_results and options.convert_to_llm is not None
         self.transform_context = options.transform_context
         self.stream_fn = options.stream_fn or _default_stream
         self.model_transport_requires_prepared_request_conformance = False
@@ -788,7 +789,7 @@ class Agent:
         )
 
         abort_controller = AbortController()
-        if run_options is None or run_options.deliver_queued_input:
+        if self._deferred_tool_results and (run_options is None or run_options.deliver_queued_input):
             abort_controller.signal.pending_work = PendingWork()
         self._active_abort_controller = abort_controller
         self._state.is_streaming = True

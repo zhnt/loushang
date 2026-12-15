@@ -31,7 +31,6 @@ class ToolCallContext:
     operation_bindings: Mapping[str, object] = field(
         default_factory=lambda: MappingProxyType({})
     )
-    user_command: bool = False
 
     def direct(self) -> DirectToolContext:
         return DirectToolContext(
@@ -54,7 +53,6 @@ class ToolCallContext:
             signal=self.signal,
             model=self.model,
             event_sink=self.event_sink,
-            user_command=self.user_command,
             exec_service=self.exec_service,
             on_update=self.on_update,
             operation_bindings=MappingProxyType(
@@ -77,7 +75,6 @@ class ToolCallContext:
             signal=self.signal,
             model=self.model,
             event_sink=self.event_sink,
-            user_command=self.user_command,
             exec_service=self.exec_service,
             on_update=self.on_update,
             operation_bindings=MappingProxyType(dict(self.operation_bindings)),
@@ -111,8 +108,6 @@ class AuthorizedToolContext:
     operation_bindings: Mapping[str, object] = field(
         default_factory=lambda: MappingProxyType({})
     )
-    user_command: bool = False
-    command_output: Callable[[str, str], None] | None = None
 
 
 @dataclass(frozen=True, slots=True)

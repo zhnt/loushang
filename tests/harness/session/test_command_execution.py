@@ -9,6 +9,7 @@ from loushang.agent.pending_work import PendingWork
 from loushang.agent.types import AgentToolResult
 from loushang.harness.session.command_execution import SessionCommands
 from loushang.harness.tools.execution import AuthorizedToolAction, AuthorizedToolContext
+from loushang.harness.tools.workspace.command_updates import CommandUpdates
 from loushang.harness.workspace.exec import ExecRequest
 
 
@@ -34,7 +35,7 @@ def test_yield_then_single_completion(wake):
         async def run(context):
             started.set()
             await release.wait()
-            context.command_output("stdout", "late")
+            context.on_update.chunk("stdout", "late")
             context.on_update("should not reach a returned tool")
             return AgentToolResult(content=[], details={})
 
@@ -73,7 +74,7 @@ def test_user_shell_stays_foreground_and_targeted_stop_does_not_abort_turn():
             raise RuntimeError("stopped")
 
         invocation = asyncio.create_task(commands.execute(
-            action(), AuthorizedToolContext(tool_call_id="call", signal=signal, user_command=True), run,
+            action(), AuthorizedToolContext(tool_call_id="call", signal=signal, on_update=CommandUpdates(None, user=True)), run,
         ))
         await started.wait()
         entry, = commands.book.snapshots()

@@ -6725,3 +6725,66 @@ def test_agent_session_serializes_async_queue_updates_for_follow_up(tmp_path) ->
         assert queue_update_indexes[1] < event_types.index("message_start")
 
     asyncio.run(scenario())
+
+
+def test_session_steer_reaches_model_before_shell_exit_and_preserves_pairing(tmp_path):
+    from loushang.agent import Agent
+    from loushang.coding.session import AgentSession
+    from loushang.coding.session.manager import SessionManager
+    from loushang.harness.tools.workspace.bash import create_bash_tool_definition
+    from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
+    from loushang.harness.transcript.profile import context_items_to_model_messages
+    from loushang.harness.workspace.exec import ExecOutputChunk, ExecResult
+
+    async def scenario():
+        started = asyncio.Event()
+        release = asyncio.Event()
+        samples = []
+
+        class Operations:
+            async def execute(self, request, *, on_update, signal):
+                started.set()
+                await release.wait()
+                await on_update(ExecOutputChunk(stream="stdout", text="late_output_42"))
+                return ExecResult(exit_code=0, stdout="late_output_42")
+
+        async def stream(model, context, options=None):
+            samples.append(list(context.messages))
+            if len(samples) == 1:
+                return _stream_with_assistant_message(replace(
+                    _assistant_text_message(""), stop_reason="tool_use",
+                    content=[ToolCall(type="toolCall", id="tc", name="bash",
+                                      arguments={"command": "echo hello"})],
+                ))
+            release.set()
+            return _stream_with_final_message(_assistant_text_message("received"))
+
+        registry = WorkspaceToolRegistry()
+        registry.register_tool(create_bash_tool_definition(operations=Operations()))
+        session = AgentSession(
+            agent=Agent(
+                initial_state={"model": _model()}, stream_fn=stream,
+                convert_to_llm=context_items_to_model_messages, deferred_tool_results=True,
+            ),
+            session_manager=await SessionManager.new(
+                session_dir=tmp_path / "sessions", cwd=str(tmp_path), persist=False,
+            ),
+            tool_registry=registry, active_tool_names=["bash"],
+        )
+        try:
+            task = asyncio.create_task(session.prompt("start"))
+            async with asyncio.timeout(5):
+                await started.wait()
+                assert session.command_jobs()["commands"][0]["status"] == "running"
+                session.steer("continue reviewing")
+                await task
+            assert len(samples) == 3, [str(s)[-180:] for s in samples]
+            assert "continue reviewing" in str(samples[1])
+            assert "late_output_42" not in str(samples[1])
+            assert str(samples[2]).count("late_output_42") == 1
+            assert sum(m.role == "toolResult" for m in samples[2]) == 1
+        finally:
+            release.set()
+            await session.dispose()
+
+    asyncio.run(scenario())

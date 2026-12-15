@@ -128,10 +128,13 @@ class ScreenFramePresentation:
     ) -> WorkingLine | None:
         if not state.running:
             return None
+        label = self.copy.stopping_label if state.stopping else self.copy.working_label
+        if not state.stopping and state.command_summary is not None:
+            summary = state.command_summary()
+            if summary:
+                label = f"{summary} · {label}"
         return WorkingLine(
-            label=(
-                self.copy.stopping_label if state.stopping else self.copy.working_label
-            ),
+            label=label,
             elapsed_seconds=elapsed_seconds,
         )
 
