@@ -4255,7 +4255,7 @@ def _assert_windows_worker_retired_history_allows_gc(
         checkpoint_stage = (
             product.state_root / "worker-history-checkpoint-v1.json.stage"
         )
-        checkpoint_stage.write_bytes(b"unpublished")
+        write_windows_private_receipt(checkpoint_stage, b"unpublished")
         try:
             with pytest.raises(ValueError, match="persisted stage remains"):
                 _PERSISTED_HISTORY.review_cutover_candidate(
@@ -5396,11 +5396,12 @@ finally:
                                             "workerprobe",
                                         ]
                                     )
+                                    build_cli_runtime = application._create_agent_session_runtime
                                     with patch.object(
                                         application,
                                         "_create_agent_session_runtime",
                                         side_effect=lambda **kwargs: (
-                                            create_agent_session_runtime(
+                                            build_cli_runtime(
                                                 model=query_model,
                                                 stream_fn=worker_turn_stream,
                                                 **kwargs,
@@ -5499,7 +5500,7 @@ finally:
                                         application,
                                         "_create_agent_session_runtime",
                                         side_effect=lambda **kwargs: (
-                                            create_agent_session_runtime(
+                                            build_cli_runtime(
                                                 model=query_model,
                                                 stream_fn=worker_turn_stream,
                                                 **kwargs,
