@@ -753,7 +753,14 @@ def test_hosted_agent_command_survives_observer_reconnect_and_can_be_stopped(tmp
             ),
         )
         async with _service(binding) as (owner, scope, selector, member):
+            key = None
             for first in (True, False):
+                if not first and mode == "steer":
+                    assert key is not None
+                    await scope.close()
+                    await _observe_in_child(
+                        tmp_path / "observer", owner, binding.identity, selector, member, key,
+                    )
                 async with _remote(scope if first else owner.open_client_scope()) as remote:
                     shell = HostedMuxShellV1(
                         remote, selector=selector, product_id="coding",
@@ -877,3 +884,39 @@ def test_hosted_agent_command_survives_observer_reconnect_and_can_be_stopped(tmp
             assert len(calls) == 1
 
     asyncio.run(asyncio.wait_for(scenario(), 12))
+
+
+async def _observe_in_child(root, owner, identity, selector, member, key):
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    from loushang.appserver.local import LocalAppServerV1
+    from loushang.appserver.local_record import (
+        LocalConnectionDirectoryV1,
+        LocalRecordScopeV1,
+    )
+
+    directory = LocalConnectionDirectoryV1(root)
+    server = LocalAppServerV1(
+        directory, "workspace", application_id="application", product_id="coding",
+        scopes=(LocalRecordScopeV1(identity.scope, identity.scope_fingerprint),),
+        scope_factory=owner.open_client_scope, execution_scope_factory=owner.open_client_scope,
+        request_stop=lambda _: pytest.fail("observer disconnect must not stop the application"),
+    )
+    try:
+        await server.start()
+        script = Path(__file__).with_name("_command_observer.py")
+        await asyncio.to_thread(
+            subprocess.run,
+            [sys.executable, str(script), str(root), selector.mux_space_id, member, key],
+            env={**os.environ, "PYTHONPATH": str(script.resolve().parents[2] / "src")},
+            stdin=subprocess.DEVNULL, timeout=10, check=True,
+        )
+        async with asyncio.timeout(3):
+            while server.connection_counts != (0, 0):
+                await asyncio.sleep(0.01)
+    finally:
+        await server.close()
+        directory.close()
