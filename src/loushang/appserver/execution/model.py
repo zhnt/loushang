@@ -399,7 +399,10 @@ class ExecutionCallV1:
             raise ValueError("unexpected resource references")
         if (type(self.resource_query) is SessionResourceQueryV1) != (self.operation is ExecutionOperationV1.RESOURCE):
             raise ValueError("unexpected resource query")
-        if (self.command is not None) != (self.operation in {ExecutionOperationV1.COMMAND_SUBMIT, ExecutionOperationV1.COMMAND_READ}):
+        if (self.command is not None) != (self.operation in {
+            ExecutionOperationV1.COMMAND_SUBMIT, ExecutionOperationV1.COMMAND_READ,
+            ExecutionOperationV1.COMMAND_CONTROL,
+        }):
             raise ValueError("unexpected Session command")
         if self.command is not None:
             ExecutionInputV1("", command=self.command)

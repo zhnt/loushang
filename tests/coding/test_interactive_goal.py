@@ -188,7 +188,7 @@ def test_tui_arbitrary_target_real_tools_work_review_and_parent_survival(
             assert (await owner.query(gid)).validity == "current"
             if checks:
                 from loushang.coding.adapters._work_evidence import (
-                    project_work_evidence,
+                    EVIDENCE_CODEC,
                 )
                 from loushang.harnesswork.plan_projection import project_work_plan_runs
 
@@ -199,7 +199,7 @@ def test_tui_arbitrary_target_real_tools_work_review_and_parent_survival(
                 )
                 entries = owner._work.query(operation_id=repair.operation_id)
                 reports = [
-                    e for e in project_work_evidence(entries) if e.role == "task_report"
+                    e for e in EVIDENCE_CODEC.project_work_evidence(entries) if e.role == "task_report"
                 ]
                 assert len(reports) == 1
                 plan = project_work_plan_runs(entries)[0]
@@ -403,8 +403,10 @@ def test_gitlink_is_explicitly_unsupported_instead_of_reusing_missing_identity(
 ):
     import subprocess
 
-    from loushang.coding.adapters.interactive_goal import workspace_snapshot
     from loushang.harnesswork.goal import GoalError
+    from loushang.harnesswork.integrations.session_goal import (
+        observe_interactive_task_inventory,
+    )
 
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     subprocess.run(
@@ -421,7 +423,7 @@ def test_gitlink_is_explicitly_unsupported_instead_of_reusing_missing_identity(
     (tmp_path / "vendor").mkdir()
     (tmp_path / "vendor/lib.py").write_text("before")
     with pytest.raises(GoalError, match="submodules"):
-        workspace_snapshot(tmp_path)
+        observe_interactive_task_inventory(tmp_path)
 
 
 def test_snapshot_worker_keeps_ui_responsive_and_close_joins_it(tmp_path, monkeypatch):

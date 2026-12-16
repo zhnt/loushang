@@ -93,19 +93,21 @@ def bind_foreground_mux_presentation(
     )
 
 
+def load_mux_terminal_runner():
+    """Load the terminal loop after the Mux route has been selected."""
+    from .terminal import run_hosted_mux_shell
+
+    return run_hosted_mux_shell
+
+
 def bind_foreground_terminal_presentation(
     connection: _MuxShellConnection,
     *, product_id: str, read_launch_scopes: Callable[[], tuple[_ForegroundMuxScope, ...]],
 ):
     """Pair the original foreground shell with its lazily loaded terminal runner."""
-    def bind_terminal():
-        from .terminal import run_hosted_mux_shell
-
-        return run_hosted_mux_shell
-
     return bind_foreground_mux_presentation(
         connection, product_id=product_id, read_launch_scopes=read_launch_scopes,
-    ), bind_terminal
+    ), load_mux_terminal_runner
 
 
 def bind_local_mux_presentation(*, product_id: str) -> tuple[
@@ -117,9 +119,7 @@ def bind_local_mux_presentation(*, product_id: str) -> tuple[
 
 
 async def run_local_mux_terminal(shell: HostedMuxShellV1, output: TextIO) -> int:
-    from .terminal import run_hosted_mux_shell
-
-    return await run_hosted_mux_shell(shell, stdin=sys.stdin, stdout=output)
+    return await load_mux_terminal_runner()(shell, stdin=sys.stdin, stdout=output)
 
 
 # Resolve annotations after defining the factories that the shell re-exports.

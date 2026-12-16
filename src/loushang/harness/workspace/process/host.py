@@ -267,45 +267,30 @@ class _HostedProcess(ProcessHandle):
     async def _terminate_owned(self) -> ProcessExit:
         if self._exit.done():
             return await asyncio.shield(self._exit)
-        stdin_error: BaseException | None = None
-        try:
-            await self.close_stdin()
-        except BaseException as exc:
-            stdin_error = exc
+        # A writer can hold the stdin lock while the child refuses input.
+        # Signal the process tree before waiting for any buffered writes.
         await terminate_local_process_tree(self._transport)
         try:
-            try:
-                result = await asyncio.wait_for(
-                    asyncio.shield(self._exit),
-                    self._termination_grace_seconds,
-                )
-            except TimeoutError:
-                await kill_local_process_tree(self._transport)
-                result = await asyncio.shield(self._exit)
-        except BaseException as settlement_error:
-            if stdin_error is not None:
-                stdin_error.add_note(
-                    f"process settlement also failed: {settlement_error}"
-                )
-                raise stdin_error from settlement_error
-            raise
-        if stdin_error is not None:
-            raise stdin_error
+            result = await asyncio.wait_for(
+                asyncio.shield(self._exit), self._termination_grace_seconds,
+            )
+        except TimeoutError:
+            await kill_local_process_tree(self._transport)
+            result = await asyncio.shield(self._exit)
+        await self.close_stdin()
         return result
 
     async def _close_owned(self) -> None:
         primary_error: BaseException | None = None
         try:
-            await self.close_stdin()
+            await self.terminate()
         except BaseException as exc:
             primary_error = exc
         try:
-            await self.terminate()
+            await self.close_stdin()
         except BaseException as exc:
             primary_error = _record_cleanup_error(
-                primary_error,
-                exc,
-                context="process termination also failed",
+                primary_error, exc, context="process stdin close also failed",
             )
         for stream_name, reader in (
             ("stdout", self._transport.stdout),

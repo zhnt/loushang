@@ -11,7 +11,10 @@ from loushang.coding.resources.catalog import (
     CodingResourceCatalogSourcePolicy,
     canonical_coding_resource_catalog_source_policy,
 )
-from loushang.harness.session.bootstrap_services import SessionInvocationProfiles
+from loushang.harness.session.bootstrap_services import (
+    SessionInvocationProfiles,
+    validate_session_invocation_profile,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,26 +33,13 @@ class CodingAgentInvocationProductProfile:
     sandbox_workspace_writable: bool
 
     def __post_init__(self) -> None:
-        if (
-            not isinstance(self.profile_id, str)
-            or not self.profile_id.strip()
-            or self.profile_id != self.profile_id.strip()
-        ):
-            raise ValueError("Coding agent invocation profile id is invalid")
-        canonical_coding_resource_catalog_source_policy(
-            self.resource_catalog_source_policy
+        validate_session_invocation_profile(
+            self,
+            product_label="Coding",
+            require_catalog_policy=lambda: canonical_coding_resource_catalog_source_policy(
+                self.resource_catalog_source_policy
+            ),
         )
-        for value in (
-            self.include_base_tool_contribution,
-            self.include_base_tool_claim_prompt,
-            self.include_base_skill_contribution,
-            self.include_base_command_contribution,
-            self.include_configured_resource_plugins,
-            self.include_lsp_provider,
-            self.sandbox_workspace_writable,
-        ):
-            if not isinstance(value, bool):
-                raise TypeError("Coding agent invocation profile flags must be bools")
 
 
 CODING_READ_ONLY_AGENT_INVOCATION_PRODUCT_PROFILE = CodingAgentInvocationProductProfile(

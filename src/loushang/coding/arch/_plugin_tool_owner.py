@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 from typing import ClassVar
 
 from loushang.coding.arch._provider_api import (
@@ -10,14 +11,14 @@ from loushang.coding.arch._provider_api import (
     CODING_ARCH_TOOL_RUNTIME_REQUIREMENT,
     CodingArchToolRuntimePort,
 )
-from loushang.coding.arch.tool import (
-    INSPECT_IMPORT_GRAPH_TOOL_NAME,
-    create_inspect_import_graph_tool_definition,
-)
 from loushang.harness.session.tool_owner_binding import (
     DeferredToolRegistrationSlot,
     ReservedToolPackDisposalError,
     _ReservedToolPackOwner,
+)
+from loushang.harness.tools.workspace.import_graph.inspection import (
+    INSPECT_IMPORT_GRAPH_TOOL_NAME,
+    build_import_graph_inspection_tool,
 )
 
 _TOOL_NAMES = (INSPECT_IMPORT_GRAPH_TOOL_NAME,)
@@ -46,7 +47,7 @@ class CodingArchToolOwner(_ReservedToolPackOwner[CodingArchToolRuntimePort]):
     _disposal_error_type = CodingArchToolOwnerError
     _disposal_error_code = "coding_arch_tool_generation_disposal_failed"
 
-    _definition_factories = (lambda runtime: create_inspect_import_graph_tool_definition(runtime=runtime),)
+    _definition_factories = (partial(build_import_graph_inspection_tool, workspace_label="coding workspace"),)
 
 
 __all__ = [

@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import traceback
+from contextlib import ExitStack
 from pathlib import Path
 
 import pytest
@@ -182,22 +183,43 @@ def managed_cli(tmp_path, monkeypatch, capsys):
     try:
         yield module, commands
     finally:
-        from loushang.hosting.service import LinuxServiceObserverV1
+        # Always settle every test-owned child, even if one teardown fails.
+        with ExitStack() as cleanup:
+            for command in commands:
+                coordinator = command.starter if command.starter is not None else (
+                    command.creation._coordinator if command.creation is not None else None
+                )
+                if coordinator is not None:
+                    cleanup.callback(_stop_cli_child, coordinator._starter)
 
-        from .test_managed_process_entry import _stop_original
 
-        for command in commands:
-            coordinator = command.starter if command.starter is not None else (
-                command.creation._coordinator if command.creation is not None else None
-            )
-            if coordinator is None:
-                continue
-            starter = coordinator._starter
-            native = starter._process
-            observer = None
-            if native is not None and native._process is not None and native._process.poll() is None:
-                observer = LinuxServiceObserverV1.reopen(native.identity)
-            _stop_original(starter, observer)
+def _stop_cli_child(starter):
+    from loushang.hosting.service import reopen_service_observer
+
+    from .test_managed_process_entry import _stop_original
+
+    native = starter._process
+    process = native._process if native is not None else None
+    if process is None or process.poll() is not None:
+        _stop_original(starter)
+        return
+    if sys.platform != "darwin":
+        _stop_original(starter, reopen_service_observer(native.identity))
+        return
+
+    # Only the original test parent owns this live Popen. Never signal a
+    # rediscovered PID. macOS observes exit with kqueue, not Linux pidfd.
+    try:
+        observer = reopen_service_observer(native.identity)
+        try:
+            if not observer.exited():
+                process.terminate()
+            process.wait(timeout=20)
+            assert observer.exited(timeout=5)
+        finally:
+            observer.close()
+    finally:
+        starter.close()
 
 
 @pytest.mark.parametrize("first_name", ["dev", "main"])

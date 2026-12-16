@@ -85,6 +85,24 @@ class RemoteExecutionClientV1:
             ), SessionCommandCatalogV1, True, False,
         ))
 
+    async def control_command(
+        self, control: SessionSnapshotRequestV1, expected_instance_id: str,
+        command: SessionCommandInvocationV1,
+    ) -> SessionCommandResultV1:
+        # Probe through the original catalog before sending an unknown wire operation.
+        catalog = await self.session_command_catalog(control, expected_instance_id, "/jobs")
+        if command.name != "jobs" or not any(
+            entry.name == "jobs" and entry.source == "command-control-v1"
+            for entry in catalog.commands
+        ):
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        return cast(SessionCommandResultV1, await self._send(
+            lambda request_id: ExecutionCallV1(
+                request_id, ExecutionOperationV1.COMMAND_CONTROL, control, expected_instance_id,
+                command=command,
+            ), SessionCommandResultV1, True, False,
+        ))
+
     async def read_session_command(
         self, control: SessionSnapshotRequestV1, expected_instance_id: str,
         command: SessionCommandInvocationV1,

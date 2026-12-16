@@ -12,7 +12,6 @@ from datetime import datetime
 from functools import partial
 from pathlib import Path
 
-from loushang.coding import create_agent_session_runtime
 from loushang.coding.adapters._goal_calculator import (
     POLICY_ID,
     REQUIREMENTS,
@@ -133,6 +132,15 @@ def _standalone_goal_system_prompt(model_planning: bool) -> str:
     )
 
 
+def _goal_runtime_factory(model, approval):
+    from loushang.coding import create_agent_session_runtime
+
+    return partial(
+        create_agent_session_runtime, model=model, composition_set="coding-standard",
+        approval_resolver=approval,
+    )
+
+
 class CodingGoal(_SessionGoalLifetime):
     """A retained profile owner. Use open() or attach(); retain failed cleanup owners."""
 
@@ -159,14 +167,24 @@ class CodingGoal(_SessionGoalLifetime):
         default_planning_limit=20,
         fixed_policy_id=POLICY_ID,
         allowance_type=_planning_allowance_type,
-        runtime_factory=lambda model, approval: partial(
-            create_agent_session_runtime, model=model, composition_set="coding-standard",
-            approval_resolver=approval,
-        ),
+        runtime_factory=_goal_runtime_factory,
         system_prompt=_standalone_goal_system_prompt,
         construction_error=GoalConstructionError,
         load_delegation=_load_delegation,
     )
+
+    def __init__(self, workspace: Path, data_root: Path):
+        super().__init__(workspace, data_root)
+
+    @classmethod
+    async def attach(
+        cls, *, session, max_model_calls: int | None = None,
+        max_output_tokens: int | None = None,
+    ) -> CodingGoal:
+        """Attach to the original writable Session and its transport."""
+        return await cls._attach(
+            session=session, max_model_calls=max_model_calls, max_output_tokens=max_output_tokens,
+        )
 
     @classmethod
     async def open(

@@ -593,6 +593,7 @@ class HostedMuxShellV1:
         try:
             await self._controller.poll()
             self._session_commands.refresh()
+            self._session_commands.refresh_jobs()
             self.screen.approval_presented()  # Revoke receipts on observed invalidation, even with details closed.
             if self.state.snapshot_required:
                 self.notice = "snapshot_required: /refresh"

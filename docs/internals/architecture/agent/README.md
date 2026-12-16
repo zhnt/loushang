@@ -194,3 +194,9 @@ Use `stream_proxy()` when the model stream comes from a remote proxy instead of 
 - reconstructs standard assistant message events from proxy events
 - rebuilds partial assistant messages on the client side
 - maps proxy errors and aborts into standard assistant error events
+
+## Command execution target
+
+[ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](../harness/command-execution-goal.md)
+
+Own batch pairing, wake-up and sampling order. Design accepted. See [implementation evidence and gaps](../harness/command-execution-progress.md).

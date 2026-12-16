@@ -164,6 +164,7 @@ from loushang.harness.workspace.process._lsp_model import LspServerDefinition
 from loushang.harness.workspace.process._lsp_ports import WorkspaceTextReader
 
 AgentFactory = Callable[..., Agent]
+_CODING_AGENT = partial(Agent, deferred_tool_results=True, deferred_tool_timeout=1800.0)
 ServicesFactory = Callable[[str], "BootstrapServices"]
 _RESERVED_CODING_EXACT_TOOL_NAMES = frozenset(CODING_EXACT_OWNER_TOOL_NAMES)
 
@@ -288,7 +289,7 @@ _create_resume_agent_session = partial(
     windows_candidate=CodingFencedProductApplicationSelection.local_windows_candidate,
     read_builder=lambda: _create_agent_session,
     cleanup_error=CodingResumeContinuationCleanupFailure,
-    agent_factory=Agent,
+    agent_factory=_CODING_AGENT,
 )
 
 
@@ -307,7 +308,7 @@ def create_agent_session(
     composition_set: CodingCompositionSetId | None = None,
     services: BootstrapServices | None = None,
     output_capture_factory: ExecCaptureFactory | None = None,
-    agent_factory: AgentFactory = Agent,
+    agent_factory: AgentFactory = _CODING_AGENT,
     session_start_event: SessionStartEvent | None = None,
     package_materializer: PackageMaterializer | None = None,
     package_product_runtime_factory: PackageProductRuntimeFactoryPort | None = None,
@@ -350,7 +351,7 @@ def create_agent_session_from_services(
     active_tool_names: list[str] | None = None,
     no_tools: NoToolsMode | bool | None = None,
     composition_set: CodingCompositionSetId | None = None,
-    agent_factory: AgentFactory = Agent,
+    agent_factory: AgentFactory = _CODING_AGENT,
     session_start_event: SessionStartEvent | None = None,
     package_materializer: PackageMaterializer | None = None,
     package_product_runtime_factory: PackageProductRuntimeFactoryPort | None = None,
@@ -437,7 +438,7 @@ def create_agent_session_runtime(
     composition_choice_from_cli: bool = False,
     services: BootstrapServices | None = None,
     services_factory: ServicesFactory | None = None,
-    agent_factory: AgentFactory = Agent,
+    agent_factory: AgentFactory = _CODING_AGENT,
     persist: bool = True,
     worker_candidate_plugin_id: str | None = None,
     worker_query_turn_tool: bool = False,
@@ -465,7 +466,7 @@ _create_agent_session: Callable[..., AgentSession] = partial(
     load_services=lambda: create_services(),
     require_source_policy=canonical_coding_resource_catalog_source_policy,
     require_invocation_profile=canonical_coding_agent_invocation_product_profile,
-    agent_factory=Agent,
+    agent_factory=_CODING_AGENT,
     resource_catalog_source_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
     read_platform=lambda: sys.platform,
     read_materializer_type=lambda: PackageMaterializer,
@@ -512,7 +513,6 @@ _create_agent_session: Callable[..., AgentSession] = partial(
         deferred=DeferredCatalogPlugin(
             generation=CodingDeferredLspGeneration,
             state_directory="deferred-lsp", capability_label="LSP",
-            existing_owner=lambda session: session._coding_lsp_plugin_assembly,
             duplicate_owner="Coding LSP already has an owner",
             invalid_declaration="deferred slot does not declare Coding LSP",
         ),

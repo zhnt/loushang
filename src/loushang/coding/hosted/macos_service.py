@@ -6,9 +6,6 @@ from pathlib import Path
 
 from loushang.apphost.local_application import LegacyForegroundApplicationCutover
 from loushang.coding.hosted.managed.service import ServiceControlError
-from loushang.hosting.service_launchd import (
-    LaunchdJobError as LaunchdJobError,
-)
 from loushang.hosting.service_launchd import LaunchdUserJob
 
 _CUTOVER = LegacyForegroundApplicationCutover(

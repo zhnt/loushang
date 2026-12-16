@@ -535,12 +535,15 @@ class AgentProductSession(AgentSessionAdapterMixin):
 
     def _install_deferred_tool_slot(
         self, slot: DeferredCapabilitySlot[_DeferredToolCandidateT], *,
-        capability_id: str, existing_owner: Callable[[], object | None],
+        capability_id: str, plugin_id: str,
         management_cleanup: Callable[[], None] | None,
         duplicate_owner: str, invalid_declaration: str,
     ) -> None:
         """Retain one deferred registration and its original management cleanup."""
-        if self._deferred_tool_slot is not None or existing_owner():
+        if self._deferred_tool_slot is not None:
+            raise RuntimeError(duplicate_owner)
+        assembly = self._read_profile_capabilities()
+        if assembly is not None and assembly.tool_owner_for(plugin_id) is not None:
             raise RuntimeError(duplicate_owner)
         if slot.declaration.capability_id != capability_id:
             raise ValueError(invalid_declaration)

@@ -5,24 +5,12 @@ from __future__ import annotations
 from functools import partial
 
 from loushang.coding.domain.app import CodingDomainApp
-from loushang.foundation.platform_paths import (
-    resolve_platform_home as resolve_platform_home,
-)
-from loushang.harness.transcript.source_reader import (
-    TranscriptSourceReader as TranscriptSourceReader,
-)
 from loushang.harnesswork.goal.proposal import canonical_action_targets
 from loushang.harnesswork.goal.records import canonical
-from loushang.harnesswork.goal.tasks import (
-    host_verification_request as _host_request,  # noqa: F401
-)
 from loushang.harnesswork.integrations.planning import (
     RepositoryBatchPlanningPolicy,
     RepositoryGoalProfile,
     trusted_planning_material,
-)
-from loushang.harnesswork.integrations.planning import (
-    RepositorySourceCleanupError as RepositorySourceCleanupError,
 )
 from loushang.harnesswork.integrations.repository_task import (
     read_repository_planning_limits,
@@ -31,9 +19,6 @@ from loushang.harnesswork.integrations.session_goal import (
     RepositoryCloseoutPolicy,
     _RepositoryGoalLifetime,
     project_goal_view,
-)
-from loushang.harnesswork.integrations.verification import (
-    validate_repository_check_result as validate_repository_check_result,
 )
 
 from ._goal_calculator import put, read
@@ -46,13 +31,12 @@ from ._goal_repository_task import (
     RepositoryTask,
     require_repository_closeout_budget,
 )
-from ._goal_repository_task import digest as digest
 from ._verification_work import (
     inspect_verification,
     prepare_coding_repository_check,
 )
 from .goal import CodingGoal, CodingGoalView, _inspect_goal
-from .harnesswork import _create_coding_turn_executor
+from .harnesswork import CODING_WORK_PROFILE
 
 LIMITS = {**DEFAULT_LIMITS, "planning_intents": 8}
 def _repository_limits(task: RepositoryTask):
@@ -80,9 +64,6 @@ _ACTION_SCOPES: dict[str, tuple[tuple[str, ...], str, int | None]] = {
     "implement": (("reader", "tests"), _INVALID_TARGETS, None),
     "check": (("reader", "regression"), _INVALID_TARGETS, 1),
 }
-
-
-validate_check_result = validate_repository_check_result
 
 
 class RepositoryAction(Action):
@@ -161,7 +142,7 @@ class RepositoryDomain(RepositoryCloseoutPolicy):
     _repository_limits_for_task = staticmethod(_repository_limits)
     _inspect_repository_verification = staticmethod(inspect_verification)
     _prepare_repository_verification = staticmethod(prepare_coding_repository_check)
-    _new_repository_turn_executor = staticmethod(_create_coding_turn_executor)
+    _repair_work_profile = CODING_WORK_PROFILE
     _prepare_recorded_repository_method = staticmethod(CodingDomainApp().prepare_recorded_turns)
 
     @staticmethod

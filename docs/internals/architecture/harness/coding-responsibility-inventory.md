@@ -631,3 +631,263 @@ wide profile税不值，非功能否决/永久领域下界。原POSIX/receipt已
 无发布能力kernel并复用原打包器，私文件与全部import成本+17，Code行数与操作体不变。
 合计+49计入Harness，不计迁移收益。上一轮交付时Code107998/Harness367497/AppHost20629，
 2064源账本661437含GUI测试/support4524，生产2033源656913；验证、私注解及FQN变化见执行记录。
+
+## 原始 427 文件与现行生产路径对账
+
+以原审计 Git 树 `739f947d` 的 Coding 生产 Python 路径为全集，在主线
+`f0c466cea` 核对表中各行的当前文件链接和职责说明链接。427 个原始文件
+全部有登记，15 个后续登记单列。95 个原始路径仍在 Coding 目录下；
+其余原始路径的现行链接包含重组后的 Coding 配置或接收组件。
+
+按每个原始文件的有效生产源码链接计数，172 项只链接 Coding，4 项同时链接
+Coding 与其他组件，251 项只链接其他组件。该计量包括各行明确关联的
+接收模块。一个接收模块可以承接多个原始文件，数字按原始文件去重。
+
+| 原职责组 | 只链接 Coding | 同时链接两侧 | 只链接其他组件 |
+| --- | ---: | ---: | ---: |
+| C01 | 18 | 1 | 3 |
+| C02 | 18 | 1 | 8 |
+| C03 | 5 | 0 | 10 |
+| C04 | 1 | 0 | 1 |
+| C05 | 2 | 0 | 4 |
+| C06 | 18 | 0 | 8 |
+| C07 | 5 | 0 | 105 |
+| C08 | 0 | 0 | 31 |
+| C09 | 0 | 0 | 34 |
+| C10 | 4 | 1 | 7 |
+| C11 | 22 | 0 | 3 |
+| C12 | 19 | 0 | 6 |
+| C13 | 6 | 1 | 14 |
+| C14 | 6 | 0 | 7 |
+| C15 | 2 | 0 | 0 |
+| C16 | 10 | 0 | 4 |
+| C17 | 3 | 0 | 0 |
+| C18 | 3 | 0 | 2 |
+| C19 | 3 | 0 | 1 |
+| C20 | 3 | 0 | 0 |
+| C21 | 3 | 0 | 0 |
+| C22 | 6 | 0 | 0 |
+| C23 | 3 | 0 | 1 |
+| C24 | 0 | 0 | 2 |
+| C25 | 3 | 0 | 0 |
+| C26 | 2 | 0 | 0 |
+| C27 | 2 | 0 | 0 |
+| C28 | 5 | 0 | 0 |
+| 合计 | 172 | 4 | 251 |
+
+这份对账验证了历史清单的路径覆盖。现行调用方、职责与恢复行为仍按各项
+[生产路径复核](coding-responsibility-remaining-audit.md)和 P1–P4 验收记录核验。
+
+## 现行主线逐文件计量
+
+以下为 Git 提交 `cb60bd641` 的 174 个 Coding 目录内生产 Python 文件，
+共 11,215 物理行。计量包含空行、注释与文档字符串。目录外 640 行按
+[生产调用链归属账](coding-responsibility-remaining-audit.md#目录外归属按生产路径对账)另计。
+仓库路径与历史表相同只证明存在源码引用。表中的未匹配项也可能是迁移后形成的
+新模块、组合入口或兼容路径。历史条目的最终处置仍须按原调用链与存量合同核对。
+
+| 现行文件 | 物理行 | Git blob | 历史表有同路径链接 |
+| --- | ---: | --- | --- |
+| [__init__.py](../../../../src/loushang/coding/__init__.py) | 104 | `33900ad37c6b` | 有 |
+| [_compat/__init__.py](../../../../src/loushang/coding/_compat/__init__.py) | 1 | `961e681f973a` | 无 |
+| [_compat/root_names.py](../../../../src/loushang/coding/_compat/root_names.py) | 106 | `0a8ab073ec51` | 无 |
+| [_component_imports.py](../../../../src/loushang/coding/_component_imports.py) | 40 | `b4cc1fac7d7e` | 无 |
+| [_plugins/__init__.py](../../../../src/loushang/coding/_plugins/__init__.py) | 1 | `515c5e22720e` | 有 |
+| [_plugins/coding_arch_default/__init__.py](../../../../src/loushang/coding/_plugins/coding_arch_default/__init__.py) | 1 | `71e58d837e5a` | 有 |
+| [_plugins/coding_arch_default/definition.py](../../../../src/loushang/coding/_plugins/coding_arch_default/definition.py) | 35 | `4cba016d0e9e` | 有 |
+| [_plugins/coding_base/__init__.py](../../../../src/loushang/coding/_plugins/coding_base/__init__.py) | 1 | `924d71dbafe1` | 有 |
+| [_plugins/coding_lsp_default/__init__.py](../../../../src/loushang/coding/_plugins/coding_lsp_default/__init__.py) | 1 | `fcfba06eea66` | 有 |
+| [_plugins/coding_lsp_default/definition.py](../../../../src/loushang/coding/_plugins/coding_lsp_default/definition.py) | 35 | `d4962f4d9ef7` | 有 |
+| [adapters/__init__.py](../../../../src/loushang/coding/adapters/__init__.py) | 3 | `65817c5e5c32` | 有 |
+| [adapters/_goal_calculator.py](../../../../src/loushang/coding/adapters/_goal_calculator.py) | 88 | `46f6a9a9d449` | 有 |
+| [adapters/_goal_delegation.py](../../../../src/loushang/coding/adapters/_goal_delegation.py) | 76 | `42a490c9f42b` | 有 |
+| [adapters/_goal_driver.py](../../../../src/loushang/coding/adapters/_goal_driver.py) | 8 | `f2194c62c3a5` | 有 |
+| [adapters/_goal_execution_context.py](../../../../src/loushang/coding/adapters/_goal_execution_context.py) | 55 | `1f943501b416` | 有 |
+| [adapters/_goal_planning.py](../../../../src/loushang/coding/adapters/_goal_planning.py) | 33 | `65fb5bf73602` | 有 |
+| [adapters/_goal_planning_limits.py](../../../../src/loushang/coding/adapters/_goal_planning_limits.py) | 26 | `eb7ca3808f34` | 有 |
+| [adapters/_goal_planning_shared.py](../../../../src/loushang/coding/adapters/_goal_planning_shared.py) | 54 | `abb87756b697` | 有 |
+| [adapters/_goal_proposal.py](../../../../src/loushang/coding/adapters/_goal_proposal.py) | 118 | `e1777c25e1a2` | 有 |
+| [adapters/_goal_repository.py](../../../../src/loushang/coding/adapters/_goal_repository.py) | 231 | `113f18e82957` | 有 |
+| [adapters/_goal_repository_task.py](../../../../src/loushang/coding/adapters/_goal_repository_task.py) | 50 | `637d37788ae9` | 有 |
+| [adapters/_goal_work_sources.py](../../../../src/loushang/coding/adapters/_goal_work_sources.py) | 34 | `102f0abfbb32` | 有 |
+| [adapters/_verification_work.py](../../../../src/loushang/coding/adapters/_verification_work.py) | 57 | `55a88e4ee112` | 有 |
+| [adapters/_work_evidence.py](../../../../src/loushang/coding/adapters/_work_evidence.py) | 45 | `903f172bae2d` | 有 |
+| [adapters/agent_invocation.py](../../../../src/loushang/coding/adapters/agent_invocation.py) | 61 | `6812a78d8b31` | 有 |
+| [adapters/goal.py](../../../../src/loushang/coding/adapters/goal.py) | 207 | `3c1b478442c3` | 有 |
+| [adapters/harnesswork.py](../../../../src/loushang/coding/adapters/harnesswork.py) | 46 | `6078b4bfc8af` | 有 |
+| [adapters/interactive_goal.py](../../../../src/loushang/coding/adapters/interactive_goal.py) | 103 | `75a0be9567d1` | 有 |
+| [arch/__init__.py](../../../../src/loushang/coding/arch/__init__.py) | 79 | `c11d92f20451` | 有 |
+| [arch/__main__.py](../../../../src/loushang/coding/arch/__main__.py) | 8 | `961d44417340` | 有 |
+| [arch/_plugin_tool_owner.py](../../../../src/loushang/coding/arch/_plugin_tool_owner.py) | 57 | `43e24aa8a1ee` | 有 |
+| [arch/_provider_api.py](../../../../src/loushang/coding/arch/_provider_api.py) | 200 | `a5a9e0368600` | 有 |
+| [arch/tool.py](../../../../src/loushang/coding/arch/tool.py) | 61 | `f77573f5ba0b` | 有 |
+| [arch/tool_pack.py](../../../../src/loushang/coding/arch/tool_pack.py) | 38 | `184d850126b3` | 有 |
+| [authoring/__init__.py](../../../../src/loushang/coding/authoring/__init__.py) | 1 | `dbc0073769c4` | 无 |
+| [authoring/extension.py](../../../../src/loushang/coding/authoring/extension.py) | 109 | `6d9525b67929` | 有 |
+| [authoring/plugin_smoke.py](../../../../src/loushang/coding/authoring/plugin_smoke.py) | 126 | `3f485ae171d7` | 有 |
+| [cli/__init__.py](../../../../src/loushang/coding/cli/__init__.py) | 30 | `ae556698d051` | 有 |
+| [cli/__main__.py](../../../../src/loushang/coding/cli/__main__.py) | 66 | `855ff6d25768` | 有 |
+| [cli/apphost.py](../../../../src/loushang/coding/cli/apphost.py) | 56 | `4ca3f6755f43` | 有 |
+| [cli/application.py](../../../../src/loushang/coding/cli/application.py) | 390 | `d6c99fee84cd` | 有 |
+| [cli/args.py](../../../../src/loushang/coding/cli/args.py) | 76 | `a28e5c0b1b66` | 有 |
+| [cli/hosted.py](../../../../src/loushang/coding/cli/hosted.py) | 53 | `57d38d80a3a4` | 有 |
+| [cli/hosted_client.py](../../../../src/loushang/coding/cli/hosted_client.py) | 40 | `82b3ba5c3051` | 有 |
+| [cli/lmux.py](../../../../src/loushang/coding/cli/lmux.py) | 25 | `af490a994140` | 有 |
+| [cli/lmux_command.py](../../../../src/loushang/coding/cli/lmux_command.py) | 34 | `3a43f643fcaa` | 有 |
+| [cli/mux.py](../../../../src/loushang/coding/cli/mux.py) | 66 | `f3fa267742b2` | 有 |
+| [cli/package_cutover.py](../../../../src/loushang/coding/cli/package_cutover.py) | 21 | `b669a9529652` | 有 |
+| [cli/package_gc.py](../../../../src/loushang/coding/cli/package_gc.py) | 22 | `0ac5255027ec` | 有 |
+| [cli/package_repair.py](../../../../src/loushang/coding/cli/package_repair.py) | 23 | `86024b427311` | 有 |
+| [cli/package_worker_native.py](../../../../src/loushang/coding/cli/package_worker_native.py) | 32 | `20ece5043a26` | 有 |
+| [cli/package_worker_windows_candidate.py](../../../../src/loushang/coding/cli/package_worker_windows_candidate.py) | 23 | `8b31769a7ee2` | 有 |
+| [cli/plugin_private_data.py](../../../../src/loushang/coding/cli/plugin_private_data.py) | 25 | `43ae020a84c4` | 有 |
+| [cli/profile.py](../../../../src/loushang/coding/cli/profile.py) | 102 | `e1ed2c6fe4d2` | 有 |
+| [cli/screen_startup.py](../../../../src/loushang/coding/cli/screen_startup.py) | 39 | `fa7896e6b8ac` | 有 |
+| [cli/startup_route.py](../../../../src/loushang/coding/cli/startup_route.py) | 32 | `89940901ca6f` | 有 |
+| [compaction/__init__.py](../../../../src/loushang/coding/compaction/__init__.py) | 1 | `b888b1e28d65` | 有 |
+| [compaction/profiles.py](../../../../src/loushang/coding/compaction/profiles.py) | 46 | `09363a547c7c` | 有 |
+| [composition/__init__.py](../../../../src/loushang/coding/composition/__init__.py) | 1 | `f5a1a880e16a` | 无 |
+| [composition/base_owners.py](../../../../src/loushang/coding/composition/base_owners.py) | 81 | `cab7d0afa0e3` | 有 |
+| [composition/base_plugin.py](../../../../src/loushang/coding/composition/base_plugin.py) | 241 | `428c19d18345` | 有 |
+| [composition/base_product.py](../../../../src/loushang/coding/composition/base_product.py) | 140 | `510e64303c2d` | 有 |
+| [composition/bootstrap.py](../../../../src/loushang/coding/composition/bootstrap.py) | 535 | `bd56326b2f64` | 有 |
+| [composition/capabilities.py](../../../../src/loushang/coding/composition/capabilities.py) | 18 | `7964aa587236` | 有 |
+| [composition/capability_plugins.py](../../../../src/loushang/coding/composition/capability_plugins.py) | 323 | `b16b77481284` | 有 |
+| [composition/capability_specs.py](../../../../src/loushang/coding/composition/capability_specs.py) | 98 | `697b764c3122` | 有 |
+| [composition/continuity.py](../../../../src/loushang/coding/composition/continuity.py) | 95 | `cda1b76fe3fc` | 有 |
+| [composition/dependency_grants.py](../../../../src/loushang/coding/composition/dependency_grants.py) | 74 | `252233acae77` | 有 |
+| [composition/external_data.py](../../../../src/loushang/coding/composition/external_data.py) | 48 | `681259f9b712` | 有 |
+| [composition/invocation_profile.py](../../../../src/loushang/coding/composition/invocation_profile.py) | 88 | `d50287919269` | 有 |
+| [composition/plan.py](../../../../src/loushang/coding/composition/plan.py) | 47 | `29df52f29cc2` | 有 |
+| [composition/product_capability_plugins.py](../../../../src/loushang/coding/composition/product_capability_plugins.py) | 75 | `1f8b6a9808e3` | 有 |
+| [composition/provenance.py](../../../../src/loushang/coding/composition/provenance.py) | 32 | `22e132b666c8` | 有 |
+| [composition/runtime_admission.py](../../../../src/loushang/coding/composition/runtime_admission.py) | 50 | `636a6c41b3ca` | 有 |
+| [composition/sets.py](../../../../src/loushang/coding/composition/sets.py) | 140 | `aaaa8b7df320` | 有 |
+| [control/__init__.py](../../../../src/loushang/coding/control/__init__.py) | 39 | `d40b494844c5` | 有 |
+| [control/sandbox.py](../../../../src/loushang/coding/control/sandbox.py) | 51 | `451697513e7d` | 有 |
+| [control/settings_store.py](../../../../src/loushang/coding/control/settings_store.py) | 26 | `68b0191d9615` | 有 |
+| [diagnostics/__init__.py](../../../../src/loushang/coding/diagnostics/__init__.py) | 5 | `72b798809913` | 有 |
+| [diagnostics/debug_status.py](../../../../src/loushang/coding/diagnostics/debug_status.py) | 22 | `7763d17cbc04` | 有 |
+| [diagnostics/profile.py](../../../../src/loushang/coding/diagnostics/profile.py) | 75 | `dca1053d50bf` | 有 |
+| [domain/__init__.py](../../../../src/loushang/coding/domain/__init__.py) | 23 | `3f18bd9f1aa9` | 有 |
+| [domain/app.py](../../../../src/loushang/coding/domain/app.py) | 45 | `b784cab53d60` | 有 |
+| [hosted/__init__.py](../../../../src/loushang/coding/hosted/__init__.py) | 1 | `b0a299201baa` | 无 |
+| [hosted/_goal_config.py](../../../../src/loushang/coding/hosted/_goal_config.py) | 47 | `0561e48be61d` | 有 |
+| [hosted/_method_config.py](../../../../src/loushang/coding/hosted/_method_config.py) | 19 | `209035204fa4` | 有 |
+| [hosted/_repository_config.py](../../../../src/loushang/coding/hosted/_repository_config.py) | 60 | `e1ba675df9f0` | 有 |
+| [hosted/application.py](../../../../src/loushang/coding/hosted/application.py) | 213 | `f6c7bf13bc9c` | 有 |
+| [hosted/bootstrap.py](../../../../src/loushang/coding/hosted/bootstrap.py) | 105 | `8742a9d287a9` | 有 |
+| [hosted/catalog.py](../../../../src/loushang/coding/hosted/catalog.py) | 103 | `c971dcf6ddd1` | 有 |
+| [hosted/continuity.py](../../../../src/loushang/coding/hosted/continuity.py) | 57 | `9d2927457878` | 有 |
+| [hosted/execution.py](../../../../src/loushang/coding/hosted/execution.py) | 82 | `8c08afd108d8` | 有 |
+| [hosted/foreground.py](../../../../src/loushang/coding/hosted/foreground.py) | 29 | `985e2c18d6be` | 无 |
+| [hosted/goal.py](../../../../src/loushang/coding/hosted/goal.py) | 49 | `3b58e93b6460` | 有 |
+| [hosted/goal_application.py](../../../../src/loushang/coding/hosted/goal_application.py) | 53 | `e20299cf3e6d` | 有 |
+| [hosted/local.py](../../../../src/loushang/coding/hosted/local.py) | 65 | `9e2a9a8c57d7` | 有 |
+| [hosted/macos_service.py](../../../../src/loushang/coding/hosted/macos_service.py) | 21 | `4e5b15ee1c32` | 无 |
+| [hosted/managed/__init__.py](../../../../src/loushang/coding/hosted/managed/__init__.py) | 7 | `8e885db1b4f3` | 无 |
+| [hosted/managed/catalog.py](../../../../src/loushang/coding/hosted/managed/catalog.py) | 42 | `12bbece65503` | 有 |
+| [hosted/managed/local.py](../../../../src/loushang/coding/hosted/managed/local.py) | 57 | `0c30fd08caa2` | 有 |
+| [hosted/managed/process.py](../../../../src/loushang/coding/hosted/managed/process.py) | 56 | `4b33028d3ae3` | 有 |
+| [hosted/managed/service.py](../../../../src/loushang/coding/hosted/managed/service.py) | 15 | `8d44022e489d` | 有 |
+| [hosted/method.py](../../../../src/loushang/coding/hosted/method.py) | 47 | `0f4c1e9f3fe0` | 有 |
+| [hosted/method_application.py](../../../../src/loushang/coding/hosted/method_application.py) | 30 | `645dffaab589` | 有 |
+| [hosted/resume.py](../../../../src/loushang/coding/hosted/resume.py) | 70 | `4569b3001196` | 有 |
+| [hosted/session.py](../../../../src/loushang/coding/hosted/session.py) | 125 | `6b56582106a8` | 有 |
+| [hosted/workspace_catalog.py](../../../../src/loushang/coding/hosted/workspace_catalog.py) | 50 | `0064e49e0c2e` | 有 |
+| [hosted_workspace.py](../../../../src/loushang/coding/hosted_workspace.py) | 9 | `998a99f36c10` | 无 |
+| [interaction/__init__.py](../../../../src/loushang/coding/interaction/__init__.py) | 1 | `f1b7af20cc07` | 有 |
+| [interaction/goal.py](../../../../src/loushang/coding/interaction/goal.py) | 101 | `57078c7f262d` | 有 |
+| [interaction/model_selection.py](../../../../src/loushang/coding/interaction/model_selection.py) | 31 | `c05cbda3a6e9` | 有 |
+| [interaction/settings_profile.py](../../../../src/loushang/coding/interaction/settings_profile.py) | 67 | `7d79df756b17` | 有 |
+| [lsp/__init__.py](../../../../src/loushang/coding/lsp/__init__.py) | 128 | `da32cf138de6` | 有 |
+| [lsp/_deferred_generation.py](../../../../src/loushang/coding/lsp/_deferred_generation.py) | 43 | `2d6c0873ed7d` | 有 |
+| [lsp/_plugin_tool_owner.py](../../../../src/loushang/coding/lsp/_plugin_tool_owner.py) | 61 | `e2ea0141e59c` | 有 |
+| [lsp/_provider_api.py](../../../../src/loushang/coding/lsp/_provider_api.py) | 178 | `7d620935bcce` | 有 |
+| [lsp/discovery.py](../../../../src/loushang/coding/lsp/discovery.py) | 98 | `fb7221ae1d21` | 有 |
+| [lsp/tools.py](../../../../src/loushang/coding/lsp/tools.py) | 44 | `9322663bbb91` | 有 |
+| [package/__init__.py](../../../../src/loushang/coding/package/__init__.py) | 34 | `b2ec4879e26c` | 无 |
+| [package/builtin_wheel.py](../../../../src/loushang/coding/package/builtin_wheel.py) | 95 | `ebdbe451150e` | 有 |
+| [package/product_preview.py](../../../../src/loushang/coding/package/product_preview.py) | 109 | `6ccf4f4f8356` | 有 |
+| [package/product_runtime.py](../../../../src/loushang/coding/package/product_runtime.py) | 147 | `079c441535e9` | 有 |
+| [package/product_worker_ordinary_error.py](../../../../src/loushang/coding/package/product_worker_ordinary_error.py) | 12 | `dc44f3a352ef` | 有 |
+| [package/product_worker_query_consumer.py](../../../../src/loushang/coding/package/product_worker_query_consumer.py) | 63 | `609d6d0702db` | 有 |
+| [package/product_worker_session_composition.py](../../../../src/loushang/coding/package/product_worker_session_composition.py) | 92 | `68bef97077e3` | 有 |
+| [package/worker_tool_identity.py](../../../../src/loushang/coding/package/worker_tool_identity.py) | 5 | `c899e6907424` | 有 |
+| [platform/__init__.py](../../../../src/loushang/coding/platform/__init__.py) | 5 | `5067f225f963` | 有 |
+| [platform/version_check.py](../../../../src/loushang/coding/platform/version_check.py) | 45 | `55a5443f16ae` | 有 |
+| [plugin_manager/__init__.py](../../../../src/loushang/coding/plugin_manager/__init__.py) | 1 | `b03d3fa17f0c` | 无 |
+| [plugin_manager/explanation.py](../../../../src/loushang/coding/plugin_manager/explanation.py) | 47 | `95f98c913945` | 有 |
+| [plugin_manager/operation_guidance.py](../../../../src/loushang/coding/plugin_manager/operation_guidance.py) | 33 | `08755c982e23` | 有 |
+| [plugin_manager/preview.py](../../../../src/loushang/coding/plugin_manager/preview.py) | 73 | `4804daf5b83d` | 有 |
+| [plugin_manager/read_sdk.py](../../../../src/loushang/coding/plugin_manager/read_sdk.py) | 101 | `ee00f8989ef9` | 有 |
+| [plugin_manager/support_status.py](../../../../src/loushang/coding/plugin_manager/support_status.py) | 28 | `3474d04da0bd` | 有 |
+| [presentation/__init__.py](../../../../src/loushang/coding/presentation/__init__.py) | 1 | `965884684e16` | 有 |
+| [presentation/tui/__init__.py](../../../../src/loushang/coding/presentation/tui/__init__.py) | 1 | `b8a7f20cd16c` | 有 |
+| [presentation/tui/plain.py](../../../../src/loushang/coding/presentation/tui/plain.py) | 49 | `f2d4264d59c2` | 有 |
+| [prompt/__init__.py](../../../../src/loushang/coding/prompt/__init__.py) | 19 | `cedead4f9337` | 有 |
+| [prompt/assembler.py](../../../../src/loushang/coding/prompt/assembler.py) | 54 | `fc8b8832a1a4` | 有 |
+| [prompt/defaults.py](../../../../src/loushang/coding/prompt/defaults.py) | 48 | `a1e8a9478958` | 有 |
+| [resources/__init__.py](../../../../src/loushang/coding/resources/__init__.py) | 1 | `c9776de2b286` | 有 |
+| [resources/catalog.py](../../../../src/loushang/coding/resources/catalog.py) | 127 | `d5dc7e8d41d9` | 有 |
+| [resources/extensions/__init__.py](../../../../src/loushang/coding/resources/extensions/__init__.py) | 1 | `af20478e02bd` | 有 |
+| [resources/prompts/__init__.py](../../../../src/loushang/coding/resources/prompts/__init__.py) | 1 | `71e2cecccf1d` | 有 |
+| [resources/runtime.py](../../../../src/loushang/coding/resources/runtime.py) | 66 | `434552f612dd` | 有 |
+| [resources/skills/__init__.py](../../../../src/loushang/coding/resources/skills/__init__.py) | 1 | `ba49c7e18935` | 有 |
+| [resources/themes/__init__.py](../../../../src/loushang/coding/resources/themes/__init__.py) | 1 | `424c3190aec5` | 有 |
+| [resources/tool_authority.py](../../../../src/loushang/coding/resources/tool_authority.py) | 26 | `babaa1cb8d39` | 有 |
+| [resources/tool_pack.py](../../../../src/loushang/coding/resources/tool_pack.py) | 146 | `8c6bf9234372` | 有 |
+| [resume/__init__.py](../../../../src/loushang/coding/resume/__init__.py) | 1 | `7cb76086a991` | 无 |
+| [resume/_cleanup.py](../../../../src/loushang/coding/resume/_cleanup.py) | 9 | `4d329e94354b` | 有 |
+| [resume/activation_plan.py](../../../../src/loushang/coding/resume/activation_plan.py) | 128 | `3b909e8d0e98` | 有 |
+| [resume/composition_comparison.py](../../../../src/loushang/coding/resume/composition_comparison.py) | 41 | `9488808166ac` | 有 |
+| [resume/continuation.py](../../../../src/loushang/coding/resume/continuation.py) | 75 | `e3af1613d897` | 有 |
+| [runtime/__init__.py](../../../../src/loushang/coding/runtime/__init__.py) | 7 | `0271ef1d298a` | 有 |
+| [runtime/agent_session_runtime.py](../../../../src/loushang/coding/runtime/agent_session_runtime.py) | 117 | `222e059089a2` | 有 |
+| [sdk_surface.py](../../../../src/loushang/coding/sdk_surface.py) | 61 | `628026cac2b3` | 有 |
+| [session/__init__.py](../../../../src/loushang/coding/session/__init__.py) | 47 | `2d65fb3ef3ad` | 有 |
+| [session/agent_session.py](../../../../src/loushang/coding/session/agent_session.py) | 186 | `0f13f0809290` | 有 |
+| [session/manager.py](../../../../src/loushang/coding/session/manager.py) | 80 | `6da26fad9002` | 有 |
+| [session/multiagent.py](../../../../src/loushang/coding/session/multiagent.py) | 249 | `91bd68736339` | 有 |
+| [ui/__init__.py](../../../../src/loushang/coding/ui/__init__.py) | 1 | `1d97f5e2821b` | 有 |
+| [ui/cli.py](../../../../src/loushang/coding/ui/cli.py) | 19 | `4974fea14fcb` | 有 |
+| [ui/completion.py](../../../../src/loushang/coding/ui/completion.py) | 29 | `8b1ba8f45d53` | 有 |
+| [ui/mode.py](../../../../src/loushang/coding/ui/mode.py) | 141 | `58781a00c5f9` | 有 |
+| [ui/plain_app.py](../../../../src/loushang/coding/ui/plain_app.py) | 17 | `79bfb871e9bc` | 有 |
+| [ui/plugin_theme.py](../../../../src/loushang/coding/ui/plugin_theme.py) | 56 | `0b675e2c002d` | 有 |
+| [ui/product_binding.py](../../../../src/loushang/coding/ui/product_binding.py) | 126 | `5b015104768b` | 有 |
+| [ui/screen_app.py](../../../../src/loushang/coding/ui/screen_app.py) | 122 | `8905390505d7` | 有 |
+| [ui/screen_input.py](../../../../src/loushang/coding/ui/screen_input.py) | 72 | `38c780a92efd` | 有 |
+| [ui/screen_surfaces.py](../../../../src/loushang/coding/ui/screen_surfaces.py) | 99 | `0fb9855a92d1` | 有 |
+| [workspace/__init__.py](../../../../src/loushang/coding/workspace/__init__.py) | 1 | `4108db2f6a75` | 无 |
+| [workspace/operations.py](../../../../src/loushang/coding/workspace/operations.py) | 25 | `a036b4b92dc0` | 有 |
+| [workspace/worktree.py](../../../../src/loushang/coding/workspace/worktree.py) | 37 | `f23b8cd2eb6f` | 有 |
+
+### 现行新增路径与原职责的交接
+
+上述 174 个文件中，160 个在历史表中已有同路径源码链接。其余 14 个文件的当前
+职责与下游所有者如下。这份对账覆盖现行新增路径，历史条目中已删除或迁出目录的
+原实现仍按各场景的验收记录核对。
+
+| 现行路径 | Coding 保留的职责 | 执行所有者 |
+| --- | --- | --- |
+| `_compat/__init__.py`、`authoring/__init__.py`、`composition/__init__.py`、`hosted/__init__.py`、`plugin_manager/__init__.py`、`resume/__init__.py`、`workspace/__init__.py` | 命名空间说明，每个文件一行 | 各组件原入口 |
+| `_compat/root_names.py`、`_component_imports.py` | 原导入身份、持久记录别名及公开 SDK 名称 | [Harness SDK 导入组件](../../../../src/loushang/harness/sdk_surface.py)装载原实现并恢复兼容身份 |
+| `hosted/foreground.py`、`hosted/managed/__init__.py` | 前台启动命令、Coding 应用工厂和延迟加载 | [AppHost 前台与受管启动](../../../../src/loushang/apphost/integrations/_coding_launch.py)负责运行及交接 |
+| `hosted/macos_service.py` | macOS 原 Job 标签、旧目录声明和产品错误 | [AppHost 本地应用](../../../../src/loushang/apphost/local_application.py)处理原服务停用检查与旧目录定位 |
+| `hosted_workspace.py` | 既有 Coding 工作区类型和序列化身份 | [Harness 工作区](../../../../src/loushang/harness/workspace/hosted.py)持有记录字段和验证 |
+| `package/__init__.py` | 延迟选用 Coding 安装入口和 Worker 会话准备 | [Harness Package Product](../../../../src/loushang/harness/package_product/_plugin_bootstrap.py)与[Harness Session](../../../../src/loushang/harness/session/bootstrap_construction.py)分别持有打开与装配 |
+
+### 当前大块执行链的保留边界
+
+下表按 `e9513cf99` 重新核对调用方与接收方。物理行数是目录内生产 Python，
+用于定位。下表各项已有执行所有者，所列目录体量不计作可退出代码。
+
+| Coding 组件 | 物理行 | 生产入口与执行所有者 | Coding 保留边界 |
+| --- | ---: | --- | --- |
+| composition | 2,086 | `create_agent_session` 和 `create_agent_session_runtime` 通过 [Harness Session 构造](../../../../src/loushang/harness/session/bootstrap_construction.py)接管工作区启动、所有者发布与未交接资源清理 | 标准/最小/架构装配选项、首方 Plugin 信任、配置、原 SDK 参数和错误 |
+| hosted | 1,403 | 公开前台应用经 [AppHost 应用装配](../../../../src/loushang/apphost/integrations/_foreground_application.py)，独立本地与受管进程共用 [AppHost 本地启动](../../../../src/loushang/apphost/local_application.py) | 应用 Profile、能公开交付的会话类型、Goal/Method 输入、旧启动标识和签名 |
+| adapters | 1,295 | 交互 Goal 与 Repository Goal 将历史、验证和生命周期交给 [HarnessWork Session Goal](../../../../src/loushang/harnesswork/integrations/session_goal.py) | 验收词表、模型提示词、Method 及工具准入、验证与任务绑定 |
+| cli | 1,155 | `run_cli` 把预解析、运行时构造、命令分派和关闭交给 [Harness CLI](../../../../src/loushang/harness/cli/application.py) | 子命令和模式选择、产品会话工厂、默认帮助与 TUI/遗留命令入口 |
+| package | 557 | `_FRESH_BOOTSTRAP` 复用 [Package Product](../../../../src/loushang/harness/package_product/_coding_product_state.py)，普通与恢复会话进入 [Session Worker 装配](../../../../src/loushang/harness/session/_worker_provider.py) | 内建 Wheel 清单、工作区设置输入、会话绑定名义类型和查询工具声明 |
+| plugin_manager | 283 | CLI、SDK 与 RPC 经 [Harness CLI 的工作区绑定](../../../../src/loushang/harness/cli/plugin_management.py)复用读取与修复，围栏内资源预览交给 [Resource Catalog](../../../../src/loushang/harness/resource_catalog/bootstrap_projection.py) | 预览默认装配、产品错误、操作帮助与公开类型 |

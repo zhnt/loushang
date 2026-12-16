@@ -61,7 +61,7 @@ def test_windows_checkpoint_roundtrip_keeps_all_six_bases_and_references(
         "nativeProvisioning",
     )
     assert checkpoint.receipt_fingerprints
-    assert checkpoint.opt_in_operation_ids
+    assert checkpoint.opt_in_operation_ids == ("operator:revoke", "worker:allow")
     assert checkpoint.source_snapshot.files
 
 

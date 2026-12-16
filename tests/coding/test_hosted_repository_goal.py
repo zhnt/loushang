@@ -21,10 +21,11 @@ from loushang.coding.hosted.goal_application import (
     CodingHostedRepositoryGoalV1,
     create_coding_repository_goal_application,
 )
+from loushang.harness.workspace.inspection import workspace_digest
 from loushang.harnesswork.goal import GoalError
 
 from .test_hosted_execution import _private_home as _private_home
-from .test_repository_goal import digest, implementation_adapter, model, task_package
+from .test_repository_goal import implementation_adapter, model, task_package
 
 
 @pytest.fixture(autouse=True)
@@ -65,7 +66,7 @@ def package(tmp_path, reviewer=approve, **budgets):
     descriptor = json.loads(method.read_text())
     descriptor["id"] = str(tmp_path / "private-method")
     method.write_text(json.dumps(descriptor))
-    config["protected"]["method.json"] = digest(method.read_bytes())
+    config["protected"]["method.json"] = workspace_digest(method.read_bytes())
     task.path.write_text(json.dumps(config))
     launch = CodingHostedLaunchV1(
         task.root,
@@ -78,7 +79,7 @@ def package(tmp_path, reviewer=approve, **budgets):
         task.root,
         tmp_path / "goal-data",
         manifest=task.path,
-        expected_sha256=digest(task.path.read_bytes()),
+        expected_sha256=workspace_digest(task.path.read_bytes()),
         reviewer_id="trusted-test",
         reviewer=reviewer,
         **budgets,
@@ -273,7 +274,7 @@ def test_reject_task_before_app_resources(tmp_path, fault):
     elif fault == "interpreter":
         values["python"] = "/untrusted/python"
     task.path.write_text(json.dumps(values))
-    config = replace(config, expected_sha256=digest(task.path.read_bytes()))
+    config = replace(config, expected_sha256=workspace_digest(task.path.read_bytes()))
     with pytest.raises((ValueError, GoalError)):
         config.prepare(launch)
 

@@ -386,6 +386,26 @@ class ConversationScreenRunProfile:
     cancellation_message: str
     runtime: ConversationScreenRuntimeProfile | None = None
 
+    @classmethod
+    def with_clipboard_input(
+        cls,
+        *,
+        policy: ConversationInputPolicy,
+        interruption_message: str,
+        cancellation_message: str,
+        observe_sweep: RuntimeSweepObserver,
+        context_factory: RuntimeScopeContextFactory,
+    ) -> ConversationScreenRunProfile:
+        """Use one clipboard and submission policy for scoped and direct input."""
+        return cls(
+            input_router_factory=bind_clipboard_image_input_router(policy=policy),
+            interruption_message=interruption_message,
+            cancellation_message=cancellation_message,
+            runtime=ConversationScreenRuntimeProfile.with_clipboard_input(
+                policy=policy, observe_sweep=observe_sweep, context_factory=context_factory,
+            ),
+        )
+
 
 def bind_action_host_to_screen_runner(
     host: ConversationActionHost,

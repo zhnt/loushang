@@ -13,6 +13,7 @@ from loushang.agent.model_transport import (
     is_synthetic_model_transport,
     prepared_request_conformant,
 )
+from loushang.agent.pending_work import PendingWork
 from loushang.agent.types import (
     AfterToolCallContext,
     AfterToolCallResult,
@@ -127,8 +128,13 @@ def _default_convert_to_llm(messages: list[AgentMessage]) -> list[Message]:
 
 class AbortSignal:
     def __init__(self) -> None:
+        self.pending_work: PendingWork | None = None
         self.aborted = False
         self._execution_tasks: set[asyncio.Task[Any]] = set()
+
+    @property
+    def default_tool_timeout(self) -> float | None:
+        return self.pending_work.default_timeout if self.pending_work is not None else None
 
     def _register_execution_task(self, task: asyncio.Task[Any]) -> None:
         self._execution_tasks.add(task)
@@ -154,6 +160,8 @@ class AbortController:
         if self.signal.aborted:
             return
         self.signal.aborted = True
+        if self.signal.pending_work is not None:
+            self.signal.pending_work.wake()
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:
@@ -199,6 +207,8 @@ class Agent:
         options = AgentOptions(**kwargs)
         self._state = _create_agent_state(options.initial_state)
         self.convert_to_llm = options.convert_to_llm or _default_convert_to_llm
+        self._deferred_tool_timeout = options.deferred_tool_timeout
+        self._deferred_tool_results = options.deferred_tool_results and options.convert_to_llm is not None
         self.transform_context = options.transform_context
         self.stream_fn = options.stream_fn or _default_stream
         self.model_transport_requires_prepared_request_conformance = False
@@ -472,9 +482,15 @@ class Agent:
 
         return unsubscribe
 
+    def _wake_pending_work(self) -> None:
+        controller = self._active_abort_controller
+        if controller is not None and controller.signal.pending_work is not None:
+            controller.signal.pending_work.wake()
+
     def steer(self, message: AgentMessage) -> AgentMessage:
         queued_message = canonicalize_user_message(message)
         self.steering_queue.enqueue(queued_message)
+        self._wake_pending_work()
         return queued_message
 
     def follow_up(self, message: AgentMessage) -> AgentMessage:
@@ -487,6 +503,7 @@ class Agent:
 
         queued_message = canonicalize_user_message(message)
         self.mailbox_queue.enqueue(queued_message)
+        self._wake_pending_work()
         return queued_message
 
     def clear_mailbox_queue(self) -> None:
@@ -777,6 +794,8 @@ class Agent:
         )
 
         abort_controller = AbortController()
+        if self._deferred_tool_results and (run_options is None or run_options.deliver_queued_input):
+            abort_controller.signal.pending_work = PendingWork(self._deferred_tool_timeout)
         self._active_abort_controller = abort_controller
         self._state.is_streaming = True
         self._state.streaming_message = None
@@ -801,7 +820,12 @@ class Agent:
             try:
                 with scope:
                     entered = True
-                    await execute()
+                    try:
+                        await execute()
+                    finally:
+                        work = abort_controller.signal.pending_work
+                        if work is not None:
+                            await work.close()
             except Exception as error:
                 if entered:
                     raise

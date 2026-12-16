@@ -482,6 +482,15 @@ class SessionFacade(
     def get_session_file(self) -> object | None:
         return self.transcript.get_session_file()
 
+    def command_jobs(self, args: str = "") -> dict[str, object]:
+        from loushang.harness.session.command_execution import command_view
+
+        self.runtime.execution_admission.require_current()
+        commands = getattr(self.tools, "command_scope", None)
+        if commands is None:
+            raise RuntimeError("Command observation unavailable")
+        return command_view(commands, args)
+
     def get_active_tool_names(self) -> list[str]:
         return self.tools.get_active_tool_names()
 
@@ -638,6 +647,9 @@ class SessionFacade(
 
     async def prepare_execution_release(self) -> None:
         self.runtime.execution_admission.close_admission()
+        commands = getattr(self.tools, "command_scope", None)
+        if commands is not None:
+            await commands.close()
         scope = self.runtime.execution_scope
         if scope is not None:
             await scope.prepare_release()

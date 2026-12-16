@@ -6,27 +6,21 @@ The managed child still owns durable handoff and every shutdown phase.
 
 from __future__ import annotations
 
-from pathlib import Path as Path
-
-from loushang.apphost.integrations._coding_launch import (
-    CodingManagedApplicationLaunchV1 as CodingManagedApplicationLaunchV1,
-)
+from loushang.agent.types import StreamFn
+from loushang.ai.model import Model, ModelSelection
 from loushang.apphost.integrations._coding_launch import (
     CodingManagedLocalLaunchV1 as CodingManagedLocalLaunchV1,
 )
 from loushang.apphost.integrations._coding_launch import (
     create_coding_managed_local_launch as create_coding_managed_local_launch,
 )
-from loushang.appserver.local_record import (
-    LocalConnectionRecordV1 as LocalConnectionRecordV1,
-)
-from loushang.appservice.managed_mux import (
-    ManagedMuxServiceBindingV1 as ManagedMuxServiceBindingV1,
-)
+from loushang.apphost.managed.output_capture import ManagedOutputCaptureFactory
 from loushang.coding.hosted.bootstrap import (
     create_coding_managed_attempt,
 )
 from loushang.coding.hosted.local import CodingLocalCommandV1
+from loushang.coding.hosted.session import CodingHostedProductRuntimeFactoryForSession
+from loushang.harness.tools.core import ToolDefinition
 
 
 class CodingManagedLocalCommandV1(CodingLocalCommandV1):
@@ -36,6 +30,26 @@ class CodingManagedLocalCommandV1(CodingLocalCommandV1):
     _invalid_launch = "managed local command requires exact admitted launch facts"
 
     _uses_managed_launch = True
+
+    def __init__(
+        self,
+        launch: CodingManagedLocalLaunchV1,
+        *,
+        model: Model | ModelSelection | None = None,
+        stream_fn: StreamFn | None = None,
+        tools: list[ToolDefinition] | None = None,
+        startup_timeout: float = 30.0,
+        settlement_timeout: float = 30.0,
+        output_capture_factory: ManagedOutputCaptureFactory | None = None,
+        package_product_runtime_factory_for_session: (
+            CodingHostedProductRuntimeFactoryForSession | None
+        ) = None,
+    ) -> None:
+        self._initialize_local_application(
+            launch, startup_timeout=startup_timeout, settlement_timeout=settlement_timeout,
+            capture_factory=output_capture_factory, model=model, stream_fn=stream_fn, tools=tools,
+            package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
+        )
 
     _make_attempt = staticmethod(create_coding_managed_attempt)
 

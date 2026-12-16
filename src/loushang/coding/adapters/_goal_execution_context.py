@@ -13,10 +13,10 @@ from loushang.harness.multiagent import (
 from loushang.harness.multiagent import (
     ForkTier as ForkTier,
 )
-from loushang.harnesswork.goal import GoalError
 from loushang.harnesswork.integrations.delegation import (
     DelegatedContextHistory,
     DelegatedSessionChoice,
+    require_delegated_execution_policy,
 )
 from loushang.harnesswork.integrations.delegation import (
     ref_data as ref_data,
@@ -44,12 +44,7 @@ class SessionExecutionPolicy:
     limits: ControlLimits = field(default_factory=ControlLimits)
 
     def __post_init__(self):
-        if self.choice is not None and not isinstance(self.choice, SessionChoice):
-            raise GoalError("invalid Goal execution policy")
-        if not isinstance(self.limits, ControlLimits):
-            raise GoalError("invalid child control limits")
+        require_delegated_execution_policy(self.choice, self.limits, choice_type=SessionChoice)
 
 
 _CONTEXT_HISTORY = DelegatedContextHistory(mapper=MAPPER, allowed_tools=TOOLS)
-build_context = _CONTEXT_HISTORY.build
-context_material = _CONTEXT_HISTORY.material

@@ -327,3 +327,36 @@ def test_cold_goal_recovery_capability_is_fenced_by_the_hello_echo(extensions):
             await service.close()
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("collision", [False, True])
+def test_command_control_never_sends_new_operation_to_legacy_peer(collision):
+    from loushang.appserver.execution.remote import RemoteExecutionClientV1
+    from loushang.appserver.execution.session_commands import (
+        SessionCommandCatalogV1,
+        SessionCommandChoiceV1,
+        SessionCommandInvocationV1,
+    )
+
+    async def scenario():
+        sent = []
+
+        async def send(build, expected, control_lane, *_):
+            call = build("request")
+            sent.append(call.operation)
+            assert call.operation is ExecutionOperationV1.COMMAND_CATALOG
+            assert call.command_prefix == "/jobs"
+            assert expected is SessionCommandCatalogV1 and control_lane
+            choices = (SessionCommandChoiceV1("jobs", "Plugin", "extension", (), "", None),)
+            return SessionCommandCatalogV1(choices if collision else ())
+
+        remote = RemoteExecutionClientV1("instance", send)
+        with pytest.raises(AppServiceError) as error:
+            await remote.control_command(
+                SessionSnapshotRequestV1("attachment", 1, "member"), "instance",
+                SessionCommandInvocationV1("jobs", "stop opaque"),
+            )
+        assert error.value.code is AppErrorCodeV1.OPERATION_UNAVAILABLE
+        assert sent == [ExecutionOperationV1.COMMAND_CATALOG]
+
+    asyncio.run(scenario())

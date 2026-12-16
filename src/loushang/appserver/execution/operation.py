@@ -18,6 +18,7 @@ class ExecutionOperationV1(str, Enum):
     INTERRUPT = "execution/interrupt"
     SNAPSHOT = "execution/snapshot"
     EVENTS = "execution/read_events"
+    COMMAND_CONTROL = "session/command_control"
     COMMAND_CATALOG = "session/command_catalog"
     COMMAND_READ = "session/command_read"
     COMMAND_SUBMIT = "session/command_submit"

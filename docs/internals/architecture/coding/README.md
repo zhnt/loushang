@@ -248,3 +248,9 @@ add a shared execution loop or establish generic repository Goal availability.
 - several older Coding documents still require incremental classification as
   superseded or historical;
 - Coding is still the only installed Product validating the shared substrate.
+
+## Command execution target
+
+[ARD-022](../decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](../harness/command-execution-goal.md)
+
+Select workspace and execution policy within existing admission. Design accepted. See [implementation evidence and gaps](../harness/command-execution-progress.md).

@@ -9,7 +9,7 @@ from loushang.coding.adapters._verification_work import (
     inspect_verification,
     prepare_coding_python_verification,
 )
-from loushang.coding.adapters.harnesswork import _create_coding_turn_executor
+from loushang.coding.adapters.harnesswork import CODING_WORK_PROFILE
 from loushang.coding.domain.app import CodingDomainApp
 from loushang.harness.workspace.git import observe_plain_workspace_inventory
 from loushang.harnesswork.goal import (
@@ -22,9 +22,6 @@ from loushang.harnesswork.integrations.fixed_verification_goal import (
     FixedVerificationGoalPolicy,
     put_goal_input,
     read_goal_input,
-)
-from loushang.harnesswork.integrations.fixed_verification_goal import (
-    GoalEvidenceUnavailable as GoalEvidenceUnavailable,
 )
 from loushang.method.loader import MethodLoader
 
@@ -82,7 +79,4 @@ class CalculatorPolicy(FixedVerificationGoalPolicy):
         inspect_verification=inspect_verification,
     )
 
-    _create_fixed_repair_executor = staticmethod(_create_coding_turn_executor)
-
-
-check_inventory = CalculatorPolicy.check_inventory
+    _repair_work_profile = CODING_WORK_PROFILE

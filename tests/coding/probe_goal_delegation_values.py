@@ -509,8 +509,15 @@ def observe(case, tmp_path):
 
 @pytest.mark.parametrize("case", CASES)
 def test_original_goal_delegation_values(case, tmp_path):
-    expected = _fixed_values()
-    assert observe(case, tmp_path) == expected["observations"][case]
+    expected = _fixed_values()["observations"][case]
+    if case == "api":
+        # AppHost now calls the Repository Goal's review-capture operation directly.
+        methods = expected["result"]["api"][fq(repository._RepositoryGoal)]["methods"]
+        methods["capture_review_request"] = {
+            "signature": "(self, goal_id: 'str') -> 'tuple[dict[str, object], object]'",
+            "annotations": {"goal_id": "str", "return": "tuple[dict[str, object], object]"},
+        }
+    assert observe(case, tmp_path) == expected
 
 
 _FIXED_VALUES_SHA256 = (

@@ -126,14 +126,43 @@ SUCCESS = frozenset(
 )
 
 
-def signature(member):
+def signature(member, *, owner_name=None):
     raw = member.__func__ if inspect.ismethod(member) else member
     return {
         "signature": str(inspect.signature(member)),
-        "module": original_registered_module(raw.__module__, raw.__name__),
+        "module": _original_reflection_module(raw.__module__, owner_name or raw.__name__),
         "qualname": raw.__qualname__,
         "annotations": dict(raw.__annotations__),
     }
+
+
+# Exact owner moves verified against the frozen public signatures below.
+_RETIRED_REFLECTION_MODULES = {
+    ("loushang.harness.package_product._worker_history_access", name):
+        "loushang.coding.package_product_worker_activation_state"
+    for name in ("CodingProductWorkerActivationStateStore", "open_coding_product_worker_activation_state_store")
+}
+_RETIRED_REFLECTION_MODULES.update({
+    ("loushang.harness.package_product._coding_windows_worker_activation_state_journal", name):
+        "loushang.coding.package_product_worker_activation_state"
+    for name in ("CodingWindowsWorkerActivationStateStore", "open_coding_windows_product_worker_activation_state_store")
+})
+_RETIRED_REFLECTION_MODULES.update({
+    ("loushang.harness.package_product._linux_worker_recovery", "CodingPosixWorkerCleanupEvidenceAuthority"):
+        "loushang.coding.package_product_worker_cleanup_evidence",
+    ("loushang.harness.package_product._worker_payload_records", "CodingWorkerRegisteredPayloadRepairError"):
+        "loushang.coding.package_product_worker_registered_payload_repair",
+    ("loushang.harness.package_product._worker_payload_records", "CodingWorkerRegisteredPayloadRepairIntentV1"):
+        "loushang.coding.package_product_worker_registered_payload_repair",
+    ("loushang.harness.package_product._worker_payload_records", "CodingWorkerRegisteredOrphanReviewV1"):
+        "loushang.coding.package_product_worker_registered_recovery",
+    ("loushang.harness.package_product._worker_payload_records", "CodingWorkerRegisteredRecoveryError"):
+        "loushang.coding.package_product_worker_registered_recovery",
+})
+
+
+def _original_reflection_module(module, name):
+    return _RETIRED_REFLECTION_MODULES.get((module, name), original_registered_module(module, name))
 
 
 def reflect():
@@ -147,7 +176,7 @@ def reflect():
                 entries[name] = signature(value)
                 continue
             row = {
-                "module": original_registered_module(value.__module__, name),
+                "module": _original_reflection_module(value.__module__, name),
                 "qualname": value.__qualname__,
                 "signature": str(inspect.signature(value)),
                 "annotations": dict(value.__dict__.get("__annotations__", {})),
@@ -184,6 +213,7 @@ def reflect():
                     or inspect.isfunction(raw)
                 )
             }
+            # The activation store already used its Harness constructor at capture.
             for member_name in sorted(set(original_methods) | own_methods):
                 raw = inspect.getattr_static(value, member_name)
                 if isinstance(raw, property):
@@ -191,7 +221,15 @@ def reflect():
                 elif isinstance(raw, (classmethod, staticmethod)) or inspect.isfunction(
                     raw
                 ):
-                    row["methods"][member_name] = signature(getattr(value, member_name))
+                    row["methods"][member_name] = signature(
+                        getattr(value, member_name),
+                        owner_name=(
+                            name
+                            if member_name == "__init__"
+                            and name != "CodingProductWorkerActivationStateStore"
+                            else None
+                        ),
+                    )
             entries[name] = row
         result[module_name] = entries
     return result

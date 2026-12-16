@@ -84,6 +84,7 @@ from loushang.harnesswork.goal.tasks import (
     is_host_verification_replay,
 )
 from loushang.harnesswork.integrations.agent_session import (
+    _create_agent_session_turn_executor,
     agent_provider_window_is_open,
     agent_stream_supports_prepared_requests,
     create_agent_session_work_runtime,
@@ -313,6 +314,7 @@ class InteractiveTaskWork:
     """Build and retain Work for the existing interactive-task contract."""
 
     _task_domain: str
+    _repair_work_profile: ClassVar[SessionWorkProfile]
     _decode_task_proposal: ClassVar[Callable[..., Any]]
     _task_proposal_rejection: ClassVar[type[GoalError]]
     _prepare_task_method: Callable[
@@ -447,7 +449,9 @@ class InteractiveTaskWork:
                 turns, images=None, follow_up_messages=()
             )
         )
-        original = self._create_task_turn_executor(self.execution_session, turns=prepared)
+        original = _create_agent_session_turn_executor(
+            self.execution_session, profile=self._repair_work_profile, turns=prepared,
+        )
         scoped = self._scope_session_work(
             original,
             phase="repair",
@@ -943,6 +947,7 @@ class RepositoryCloseoutPolicy:
     _repository_review: ClassVar[TrustedReviewRecord]
     _read_repository_blob: Callable[[SessionBlobStore, object], bytes]
     _repository_domain: ClassVar[str]
+    _repair_work_profile: ClassVar[SessionWorkProfile]
     _repository_repair_heading: ClassVar[str]
     _prepare_recorded_repository_method: Callable[
         [Path, Path, Callable[[], str]], Sequence[PreparedSessionWorkTurn]
@@ -1091,8 +1096,8 @@ class RepositoryCloseoutPolicy:
         )
         if repair_turn is None:
             raise GoalError("protected repository Method changed")
-        operation, spec, original = self._new_repository_turn_executor(
-            self.execution_session, turns=(repair_turn,),
+        operation, spec, original = _create_agent_session_turn_executor(
+            self.execution_session, profile=self._repair_work_profile, turns=(repair_turn,),
         ).prepare_submission(
             session_id=basis.header.session_id, operation_id=op_id,
             source=self.transcript_source if self.delegation is None else None,
@@ -1569,16 +1574,6 @@ class _SessionGoalLifetime:
                 ),
             )
             return owner
-
-    @classmethod
-    async def attach(
-        cls, *, session: AgentProductSession,
-        max_model_calls: int | None = None, max_output_tokens: int | None = None,
-    ) -> Self:
-        """Attach a Goal to its existing writable Session and original transport."""
-        return await cls._attach(
-            session=session, max_model_calls=max_model_calls, max_output_tokens=max_output_tokens,
-        )
 
     @classmethod
     def _read_ordinary_goal_transport(cls, session: AgentProductSession) -> StreamFn:

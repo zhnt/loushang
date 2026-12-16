@@ -2,19 +2,12 @@
 
 from __future__ import annotations
 
-import json as json
 from types import SimpleNamespace
 
 from loushang.coding.domain.app import CodingDomainApp
 from loushang.harnesswork.goal.tasks import (
     TASK_LIMITS,
     TASK_POLICY,
-)
-from loushang.harnesswork.goal.tasks import (
-    GoalTask as GoalTask,
-)
-from loushang.harnesswork.integrations.goal_store import (
-    read_task_history as read_task_history,
 )
 from loushang.harnesswork.integrations.planning import (
     WorkspaceTaskToolPolicy,
@@ -24,9 +17,6 @@ from loushang.harnesswork.integrations.session_goal import (
     InteractiveSessionTaskPolicy,
     InteractiveTaskWork,
     _InteractiveGoalLifetime,
-)
-from loushang.harnesswork.integrations.session_goal import (
-    observe_interactive_task_inventory as workspace_snapshot,  # noqa: F401
 )
 from loushang.method.runtime import resolve_method_policy
 
@@ -38,7 +28,7 @@ from ._verification_work import (
     prepare_coding_verification_command,
 )
 from .goal import CodingGoal
-from .harnesswork import _create_coding_turn_executor
+from .harnesswork import CODING_WORK_PROFILE
 
 
 class _TaskAllowance(PlanningCallAllowance):
@@ -66,7 +56,7 @@ class _Domain(InteractiveTaskWork):
     _task_proposal_rejection = ProposalRejected
     _prepare_task_verification = staticmethod(prepare_coding_verification_command)
     _inspect_task_verification = staticmethod(inspect_verification)
-    _create_task_turn_executor = staticmethod(_create_coding_turn_executor)
+    _repair_work_profile = CODING_WORK_PROFILE
     _prepare_task_method = staticmethod(CodingDomainApp().prepare_selected_turns)
 
     @staticmethod

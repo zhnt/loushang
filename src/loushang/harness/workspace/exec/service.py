@@ -324,50 +324,21 @@ class LocalExecBackend:
         stdin_task: asyncio.Task[None] | None = None
 
         try:
-            if capture is not None:
-                stdin_task = _process_task(_write_process_stdin(process, request.stdin), captured=True)
-                reason = await wait_for_captured_process(
-                    exit_task=root_exit_task, stdin_task=stdin_task,
-                    readers=(stdout_task, stderr_task), abort_task=abort_task,
-                    timeout=request.timeout_seconds,
-                )
-                if reason != "exit":
-                    cancelled, timed_out = reason == "abort", reason == "timeout"
-                    force_terminated = True
-                    if cancelled:
-                        capture.stop_accepting()
-                    await _kill_process(process)
-                    await asyncio.shield(root_exit_task)
-            else:
-                await _write_process_stdin(process, request.stdin)
-            if capture is not None:
-                pass
-            elif request.timeout_seconds is None and abort_task is None:
+            stdin_task = _process_task(
+                _write_process_stdin(process, request.stdin), captured=capture is not None,
+            )
+            reason = await wait_for_captured_process(
+                exit_task=root_exit_task, stdin_task=stdin_task,
+                readers=(stdout_task, stderr_task), abort_task=abort_task,
+                timeout=request.timeout_seconds,
+            )
+            if reason != "exit":
+                cancelled, timed_out = reason == "abort", reason == "timeout"
+                force_terminated = True
+                if cancelled and capture is not None:
+                    capture.stop_accepting()
+                await _kill_process(process)
                 await asyncio.shield(root_exit_task)
-            else:
-                waiters: set[asyncio.Task[int] | asyncio.Task[None]] = {root_exit_task}
-                if abort_task is not None:
-                    waiters.add(abort_task)
-                done, pending = await asyncio.wait(
-                    waiters,
-                    timeout=request.timeout_seconds,
-                    return_when=asyncio.FIRST_COMPLETED,
-                )
-                if root_exit_task in done:
-                    pass
-                elif abort_task is not None and abort_task in done:
-                    cancelled = True
-                    force_terminated = True
-                    await _kill_process(process)
-                    await asyncio.shield(root_exit_task)
-                else:
-                    timed_out = True
-                    force_terminated = True
-                    await _kill_process(process)
-                    await asyncio.shield(root_exit_task)
-                for task in pending:
-                    task.cancel()
-                    await asyncio.gather(task, return_exceptions=True)
         except asyncio.CancelledError as error:
             if capture is not None:
                 capture.stop_accepting()
@@ -614,47 +585,20 @@ class AuthorizedProcessExecBackend:
             await handle.close_stdin()
 
         try:
-            if capture is not None:
-                wait_task = _process_task(handle.wait(), captured=True)
-                stdin_task = _process_task(write_input(), captured=True)
-                reason = await wait_for_captured_process(
-                    exit_task=wait_task, stdin_task=stdin_task, readers=drain_tasks,
-                    abort_task=abort_task, timeout=request.timeout_seconds,
-                )
-                if reason == "exit":
-                    exit_status = wait_task.result()
-                else:
-                    cancelled, timed_out = reason == "abort", reason == "timeout"
-                    if cancelled:
-                        capture.stop_accepting()
-                    exit_status = await handle.terminate()
-                await _cancel_tasks({stdin_task})
+            wait_task = _process_task(handle.wait(), captured=capture is not None)
+            stdin_task = _process_task(write_input(), captured=capture is not None)
+            reason = await wait_for_captured_process(
+                exit_task=wait_task, stdin_task=stdin_task, readers=drain_tasks,
+                abort_task=abort_task, timeout=request.timeout_seconds,
+            )
+            if reason == "exit":
+                exit_status = wait_task.result()
             else:
-                await write_input()
-                wait_task = asyncio.create_task(handle.wait())
-            if capture is not None:
-                pass
-            elif request.timeout_seconds is None and abort_task is None:
-                exit_status = await wait_task
-            else:
-                waiters: set[asyncio.Task[object]] = {
-                    wait_task,  # type: ignore[arg-type]
-                }
-                if abort_task is not None:
-                    waiters.add(abort_task)  # type: ignore[arg-type]
-                done, _ = await asyncio.wait(
-                    waiters,
-                    timeout=request.timeout_seconds,
-                    return_when=asyncio.FIRST_COMPLETED,
-                )
-                if wait_task in done:
-                    exit_status = wait_task.result()
-                elif abort_task is not None and abort_task in done:
-                    cancelled = True
-                    exit_status = await handle.terminate()
-                else:
-                    timed_out = True
-                    exit_status = await handle.terminate()
+                cancelled, timed_out = reason == "abort", reason == "timeout"
+                if cancelled and capture is not None:
+                    capture.stop_accepting()
+                exit_status = await handle.terminate()
+            await _cancel_tasks({stdin_task})
             if wait_task is not None and not wait_task.done():
                 wait_task.cancel()
                 await asyncio.gather(wait_task, return_exceptions=True)

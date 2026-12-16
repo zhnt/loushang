@@ -34,6 +34,7 @@ from loushang.appserver.protocol import (
 from loushang.tui import CompletionItem, CompletionProvider
 from loushang.tui.completion import SlashCommand
 
+from ..conversation.jobs import format_jobs
 from ..selection.catalog import (
     ModelChoice,
     current_model_choice_first,
@@ -80,6 +81,10 @@ def command_name(text: str) -> str:
 class HostedSessionCommandUI:
     def __init__(self, shell: HostedMuxShellV1, local_names: tuple[str, ...]) -> None:
         self._shell, self._local_names = shell, frozenset(local_names)
+        self._jobs_pending = False
+        self._jobs_checked = 0.0
+        self._jobs_window: HarnessWindowState | None = None
+        self._jobs_text = ""
         self._catalog: SessionCommandCatalogV1 | None = None
         self._prefix = ""
         self._model_arguments: CompletionProvider | None = None
@@ -177,6 +182,65 @@ class HostedSessionCommandUI:
             )
 
         return control, window, current
+
+    def refresh_jobs(self) -> None:
+        shell = self._shell
+        window = shell.state.active_window
+        if window is not self._jobs_window or window is None or not window.running:
+            self._jobs_window, self._jobs_text, self._jobs_checked = window, "", 0.0
+        if (
+            window is None or not window.running or shell.state.snapshot_required
+            or shell._membership_pending or self._jobs_pending or shell._closing
+            or shell.pending_actions >= 56
+        ):
+            return
+        now = asyncio.get_running_loop().time()
+        if now - self._jobs_checked < 2.0:
+            return
+        self._jobs_checked = now
+        if callable(getattr(self.client, "control_command", None)):
+            self._jobs("", background=True)
+
+    def job_summary(self) -> str:
+        window = self._shell.state.active_window
+        if window is not None and window is self._jobs_window and window.running:
+            return self._jobs_text
+        return ""
+
+    def _jobs(self, args: str, *, background: bool = False) -> None:
+        client, control, _, current = self._target()
+        perform = getattr(client, "control_command", None)
+        if not callable(perform):
+            self._shell.notice = "Command observation unavailable"
+            return
+        instance = client.service_instance_id
+        invocation = SessionCommandInvocationV1("jobs", args)
+
+        async def run() -> None:
+            try:
+                if not current():
+                    return
+                result = await perform(control, instance, invocation)
+                if current():
+                    if background:
+                        self._jobs_text = format_jobs(result.data, active_only=True)
+                    else:
+                        self._shell.screen.show_command_details(
+                            "Workspace commands", format_jobs(result.data),
+                        )
+            except (AppServiceError, ExecutionServiceErrorV1):
+                if current():
+                    if background:
+                        self._jobs_text = ""
+                    else:
+                        self._shell.notice = "Command unavailable. Try /jobs"
+            finally:
+                if background:
+                    self._jobs_pending = False
+
+        self._shell._actions.submit(run, control=not background)
+        if background:
+            self._jobs_pending = True
 
     def refresh(self) -> None:
         shell = self._shell
@@ -363,6 +427,10 @@ class HostedSessionCommandUI:
             )
             if current():
                 self._present_result(record, result)
+
+        if name == "jobs":
+            self._jobs(args)
+            return
 
         if name == "commands" and not args:
 

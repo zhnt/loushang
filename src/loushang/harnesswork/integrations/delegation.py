@@ -397,6 +397,16 @@ class DelegatedSessionChoice:
             raise GoalError("empty-history fallback applies only to inherit")
 
 
+def require_delegated_execution_policy(
+    choice: object, limits: object, *, choice_type: type[DelegatedSessionChoice],
+) -> None:
+    """Admit an exact product choice and the existing child control limits."""
+    if choice is not None and not isinstance(choice, choice_type):
+        raise GoalError("invalid Goal execution policy")
+    if not isinstance(limits, ControlLimits):
+        raise GoalError("invalid child control limits")
+
+
 @dataclass(frozen=True)
 class DelegatedSessionView:
     ref: AgentRef

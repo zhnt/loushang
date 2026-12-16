@@ -6,6 +6,7 @@ does not expose the future public Plugin author SDK.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -153,15 +154,13 @@ class CodingArchAnalysisCapabilityConsumer(ExactCapabilityConsumerView):
         return self.facets.require(CODING_ARCH_DIAGNOSTICS_FACET)
 
 
-def coding_arch_capability_provider() -> CapabilityBundleProvider:
-    """Describe the fixed private Provider without constructing live state."""
-
-    return describe_plugin_capability_provider(
-        CODING_ARCH_CAPABILITY_DEFINITION,
-        plugin_id="coding.arch.default",
-        requirements=(CODING_ARCH_WORKSPACE_REQUIREMENT,),
-        required_authorities=frozenset({"filesystem"}),
-    )
+coding_arch_capability_provider: Callable[[], CapabilityBundleProvider] = partial(
+    describe_plugin_capability_provider,
+    CODING_ARCH_CAPABILITY_DEFINITION,
+    plugin_id="coding.arch.default",
+    requirements=(CODING_ARCH_WORKSPACE_REQUIREMENT,),
+    required_authorities=frozenset({"filesystem"}),
+)
 
 
 create_coding_arch_provider = partial(

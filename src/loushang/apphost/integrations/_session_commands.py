@@ -91,6 +91,14 @@ class HostedSessionCommands(Generic[SessionT]):
         command, separator, args = prefix.lstrip().partition(" ")
         match = catalog.lookup(command)
         commands = []
+        if (
+            prefix == "/jobs" and catalog.lookup("jobs") is None
+            and callable(getattr(self._session, "command_jobs", None))
+        ):
+            commands.append(SessionCommandChoiceV1(
+                "jobs", "Observe or stop a workspace command", "command-control-v1",
+                (), "[output ID | stop ID]", "requires_command_control_v1",
+            ))
         for item in catalog.commands():
             name = item.effective_invocation_name
             try:
@@ -148,6 +156,14 @@ class HostedSessionCommands(Generic[SessionT]):
             )[:256],
             len(commands) > 128 or len(completions) > 256,
         )
+
+    def control(self, invocation: SessionCommandInvocationV1) -> SessionCommandResultV1:
+        if invocation.name != "jobs" or self._catalog().lookup("jobs") is not None:
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        try:
+            return SessionCommandResultV1.from_data(self._session.command_jobs(invocation.args))
+        except (KeyError, ValueError, RuntimeError) as error:
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE) from error
 
     def require_ready(self, invocation: SessionCommandInvocationV1) -> str:
         descriptor = self._catalog().lookup(invocation.name)
