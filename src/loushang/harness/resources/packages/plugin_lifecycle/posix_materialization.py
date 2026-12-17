@@ -215,10 +215,14 @@ class _PosixRoleStore(PackageRoleStore["_PinnedPosixRoot", "_PosixVerifiedTreeSi
                         finally:
                             os.close(parent_fd)
                     os.fsync(tree_fd)
+                    root.validate_visible()
+                    _remove_empty_tree(
+                        root.descriptor,
+                        settlement.final_name,
+                        settlement.tree_identity.to_native(),
+                    )
                 finally:
                     os.close(tree_fd)
-                root.validate_visible()
-                os.rmdir(settlement.final_name, dir_fd=root.descriptor)
                 os.fsync(root.descriptor)
                 root.validate_visible()
                 return PackageStoreGcResultV1.create(settlement, disposition="deleted")
@@ -562,9 +566,9 @@ class _PosixVerifiedTreeSink(PackageVerifiedTreeSink["_PinnedPosixRoot"]):
                     os.rmdir(parts[-1], dir_fd=parent_fd)
                 finally:
                     os.close(parent_fd)
+            _remove_empty_tree(self._root.descriptor, name, expected)
         finally:
             os.close(tree_fd)
-        os.rmdir(name, dir_fd=self._root.descriptor)
 
 
 class _PosixFileWriter:
@@ -939,6 +943,15 @@ def _open_relative_directory(root_fd: int, parts: tuple[str, ...]) -> int:
     return open_relative_directory(
         root_fd, parts, open_child=lambda parent, name: _open_directory(name, dir_fd=parent)
     )
+
+
+def _remove_empty_tree(directory_fd: int, name: str, expected: _Identity) -> None:
+    # A pinned descriptor still names the old tree after a rename. Check the
+    # visible entry too while holding the owner lock and the old descriptor.
+    visible = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+    if not stat.S_ISDIR(visible.st_mode) or _identity(visible) != expected:
+        raise _collision()
+    os.rmdir(name, dir_fd=directory_fd)
 
 
 def _entry_exists(directory_fd: int, name: str) -> bool:

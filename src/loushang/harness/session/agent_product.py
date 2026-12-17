@@ -2204,6 +2204,9 @@ class AgentProductSession(AgentSessionAdapterMixin):
             self._turn_start_performance.model_call_prepare_started(preparation)
             try:
                 await self._request_evidence_runtime.prepare_model_input_async()
+                self._request_evidence_runtime.omit_obsolete_skill_bodies(
+                    preparation, self._effective_skill_summaries,
+                )
             except asyncio.CancelledError:
                 raise
             except BaseException:

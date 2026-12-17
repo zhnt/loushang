@@ -1254,7 +1254,7 @@ class _PackageEpochCutoverWorkflow:
             raise ValueError("Package epoch reopen authority is invalid")
         _require_safe_id(store_id, name="Package store identity")
         _require_component(epochs_root_name, name="Package epochs root name")
-        records = epoch_journal.records()
+        records = epoch_journal.recent()
         if not records or records[-1].receipt.store_id != store_id:
             raise error_type(
                 "Package epoch fence is unavailable",

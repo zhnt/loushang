@@ -28,9 +28,6 @@ from loushang.harness.package_product._coding_package_layout import (
     _workspace_scope_id,
     resolve_coding_package_epoch_layout,
 )
-from loushang.harness.package_product._coding_posix_private_archive import (
-    CodingArchPrivateDataBackupReadSource,
-)
 from loushang.harness.package_product._coding_posix_private_deletion_journal import (
     CodingArchPrivateDataDeletionJournal,
 )
@@ -57,6 +54,7 @@ if TYPE_CHECKING:
         _ProductSessionOwner,
     )
     from ._coding_legacy_snapshot_member import CodingPackagePreBCutover
+    from ._coding_posix_private_archive import CodingArchPrivateDataBackupReadSource
     from ._coding_posix_private_sdk import CodingArchPrivateDataBackupClientV1
     from ._coding_windows_private_sdk import CodingWindowsArchBackupCandidateClientV1
     from ._legacy_runtime import _FencedRuntime
@@ -118,7 +116,15 @@ class CodingFencedProductManagementApplication(
     _source_revision_prefix = f"{_PRODUCT_SOURCE_IDENTITY}-source:"
     _resolve_product_epoch = staticmethod(resolve_coding_package_epoch_layout)
     _open_product_state = staticmethod(open_coding_package_product_state)
-    _bind_backup_retention = staticmethod(CodingArchPrivateDataBackupReadSource)
+
+    @staticmethod
+    def _bind_backup_retention(
+        layout: CodingPluginLifecycleStateLayout,
+        runtime: PackageProductPosixFencedRuntimeOwner,
+    ) -> CodingArchPrivateDataBackupReadSource:
+        from ._coding_posix_private_archive import CodingArchPrivateDataBackupReadSource
+
+        return CodingArchPrivateDataBackupReadSource(layout, runtime)
 
 
 class CodingPackageRepairClientV1(
@@ -141,8 +147,6 @@ def _bind_coding_package_management_clients(
     Callable[..., CodingWindowsArchBackupCandidateClientV1],
 ]:
     """Open repair and both backup routes under the same installed Product fence."""
-    from ._coding_posix_private_sdk import CodingArchPrivateDataBackupClientV1
-    from ._coding_windows_private_sdk import CodingWindowsArchBackupCandidateClientV1
 
     def open_coding_package_repair_client(
         workspace: str | Path, *, runtime_version: str | None = None,
@@ -160,20 +164,40 @@ def _bind_coding_package_management_clients(
         # The standalone command reads the installed version before checking the workspace.
         return open_coding_package_repair_client(workspace, runtime_version=bootstrap.read_installed_version())
 
-    backup = partial(
-        CodingArchPrivateDataBackupClientV1.open_workspace,
-        open_application=bootstrap.open_installed_application,
-        resolve_layout=bootstrap.resolve_layout,
-    )
-    windows_backup = partial(
-        CodingWindowsArchBackupCandidateClientV1.open_workspace,
-        layout=None, runtime_version=None,
-        runtime_protocol_epoch=bootstrap.runtime_protocol_epoch,
-        installed_version=bootstrap.read_installed_version,
-        resolve_layout=bootstrap.resolve_layout,
-        source_catalogs=bootstrap.source_catalogs,
-        open_application=bootstrap.open_application,
-    )
+    # Session startup binds these routes on every platform. Load each
+    # offline operator only when its client is actually requested.
+    def backup(
+        workspace: str | Path, *,
+        open_application: Callable[..., FencedOrdinaryProductApplication] = bootstrap.open_installed_application,
+        resolve_layout: Callable[[Path], CodingPluginLifecycleStateLayout] = bootstrap.resolve_layout,
+    ) -> CodingArchPrivateDataBackupClientV1:
+        from ._coding_posix_private_sdk import CodingArchPrivateDataBackupClientV1
+
+        return CodingArchPrivateDataBackupClientV1.open_workspace(
+            workspace, open_application=open_application, resolve_layout=resolve_layout,
+        )
+
+    def windows_backup(
+        workspace: str | Path, *,
+        layout: CodingPluginLifecycleStateLayout | None = None,
+        runtime_version: str | None = None,
+        runtime_protocol_epoch: int = bootstrap.runtime_protocol_epoch,
+        installed_version: Callable[[], str] = bootstrap.read_installed_version,
+        resolve_layout: Callable[[Path], CodingPluginLifecycleStateLayout] = bootstrap.resolve_layout,
+        source_catalogs: FencedProductSourceCatalogs = bootstrap.source_catalogs,
+        open_application: Callable[..., FencedOrdinaryProductApplication] = bootstrap.open_application,
+    ) -> CodingWindowsArchBackupCandidateClientV1:
+        from ._coding_windows_private_sdk import (
+            CodingWindowsArchBackupCandidateClientV1,
+        )
+
+        return CodingWindowsArchBackupCandidateClientV1.open_workspace(
+            workspace, layout=layout, runtime_version=runtime_version,
+            runtime_protocol_epoch=runtime_protocol_epoch,
+            installed_version=installed_version, resolve_layout=resolve_layout,
+            source_catalogs=source_catalogs, open_application=open_application,
+        )
+
     return open_coding_package_repair_client, open_installed_repair_client, backup, windows_backup
 
 

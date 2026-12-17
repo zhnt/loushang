@@ -1,6 +1,10 @@
 from __future__ import annotations
 
 import json
+import sqlite3
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager, suppress
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from functools import partial
 from hashlib import sha256
@@ -19,10 +23,18 @@ from loushang.harness.journal import (
     JournalLoadPolicy,
     JsonlSnapshot,
     append_jsonl_record,
+    append_jsonl_records,
     decode_jsonl,
+    encode_jsonl_record,
     journal_file_lock,
     journal_file_read_lock,
     load_jsonl,
+)
+from loushang.harness.journal._lookup import (
+    _identity,
+    decode_index_record,
+    journal_index,
+    observe_append,
 )
 from loushang.harness.plugin_management.retirement import (
     PluginRetirementIntentSnapshotV1,
@@ -530,6 +542,85 @@ class _ReplayedRetirementSets:
     outcome_by_idempotency: dict[tuple[str, str, str], PluginOwnerRetirementOutcomeV1]
 
 
+@dataclass(frozen=True, slots=True)
+class _HandoffInventory:
+    ledger: PluginRetirementSetLedger
+    sets: tuple[int, ...]
+    intents: tuple[int, ...]
+    snapshot: PluginRetirementSetInventorySnapshotV1
+
+
+_handoff: ContextVar[_HandoffInventory | None] = ContextVar(
+    "retirement_handoff", default=None
+)
+
+
+@dataclass(frozen=True, slots=True)
+class _SealedPlan:
+    ledger: PluginRetirementSetLedger
+    retirement_id: str
+    sets: tuple[int, ...]
+    intents: tuple[int, ...]
+    replayed: _ReplayedRetirementSets
+
+
+class _OutcomePageFull(Exception):
+    """The exact plan remains open. Do not enter host settlement."""
+
+
+@dataclass(slots=True)
+class _OutcomeBudget:
+    max_outcomes: int
+    max_bytes: int
+    expired: Callable[[], bool]
+    written: int = 0
+    written_bytes: int = 0
+    required_bytes: int | None = None
+    resumed: int = 0
+    sealed: _SealedPlan | None = None
+    binding: tuple[tuple[int, ...], str] | None = None
+    owner_path: Path | None = None
+    dependencies: tuple[Path, ...] = ()
+    observed: tuple[tuple[int, ...], ...] = ()
+
+    def batches(
+        self, events: list[PluginRetirementSetEventV1],
+    ) -> Iterator[list[PluginRetirementSetEventV1]]:
+        # The indivisible legacy plan can take longer than the time slice.
+        # Permit one batch to make progress even then. Both size caps are hard.
+        offset = 0
+        while offset < len(events):
+            if self.written >= self.max_outcomes:
+                raise _OutcomePageFull("outcomes")
+            if self.written and self.expired():
+                raise _OutcomePageFull("deadline")
+            count = min(128, self.max_outcomes - self.written)
+            size = 0
+            batch: list[PluginRetirementSetEventV1] = []
+            for event in events[offset : offset + count]:
+                length = len(encode_jsonl_record(
+                    event, record_codec=PLUGIN_RETIREMENT_SET_EVENT_CODEC,
+                    format_profile=SORTED_UNICODE_JSONL_FORMAT,
+                ))
+                if self.written_bytes + size + length > self.max_bytes:
+                    if batch:
+                        break
+                    self.required_bytes = length
+                    raise _OutcomePageFull("bytes")
+                batch.append(event)
+                size += length
+            yield batch
+            # Only charge committed batches, never a failed lock acquisition.
+            offset += len(batch)
+            self.written += len(batch)
+            self.written_bytes += size
+        # Avoid a second inventory replay and the final host handoff if the
+        # last append consumed the slice. A retry with no pending writes can
+        # finish even when reconstructing the legacy plan takes a full slice.
+        if self.expired():
+            raise _OutcomePageFull("deadline")
+
+
 class PluginRetirementSetLedger:
     """Durable, inert exact-owner retirement result aggregate."""
 
@@ -577,7 +668,8 @@ class PluginRetirementSetLedger:
                 journal_revision=len(replayed.events) + 1,
                 intent=intent,
             )
-            self._append_unlocked(event)
+            with observe_append(self._path):
+                self._append_unlocked(event)
             return PluginRetirementSetSnapshotV1(
                 intent=intent,
                 plan=None,
@@ -588,9 +680,14 @@ class PluginRetirementSetLedger:
     def commit_plan(
         self,
         plan: PluginOwnerRetirementPlanV1,
+        *,
+        budget: _OutcomeBudget | None = None,
     ) -> PluginRetirementSetSnapshotV1:
+        if budget is not None:
+            budget.sealed = None
         if not isinstance(plan, PluginOwnerRetirementPlanV1):
             raise TypeError("Plugin owner retirement plan is required")
+        intents = _identity(self._retirement_intents.path) if budget else ()
         source = self._source_intents().get(plan.retirement_id)
         if source is None:
             raise _corrupt(
@@ -621,7 +718,16 @@ class PluginRetirementSetLedger:
                 journal_revision=len(replayed.events) + 1,
                 plan=plan,
             )
-            self._append_unlocked(event)
+            with observe_append(self._path):
+                self._append_unlocked(event)
+            if budget is not None and plan.targets:
+                # This exact event was just committed under the set lock.
+                # Reuse the validated replay once, including both retry maps.
+                current.plan = plan
+                replayed.events += (event,)
+                budget.sealed = _SealedPlan(
+                    self, plan.retirement_id, _identity(self._path), intents, replayed,
+                )
             return PluginRetirementSetSnapshotV1(
                 intent=current.intent,
                 plan=plan,
@@ -635,73 +741,283 @@ class PluginRetirementSetLedger:
     ) -> PluginRetirementSetSnapshotV1:
         if not isinstance(outcome, PluginOwnerRetirementOutcomeV1):
             raise TypeError("Plugin owner retirement outcome is required")
-        source = self._source_intents().get(outcome.retirement_id)
+        return self.record_outcomes((outcome,))
+
+    def record_outcomes(
+        self,
+        outcomes: tuple[PluginOwnerRetirementOutcomeV1, ...],
+        *,
+        batch_progress: Callable[[], AbstractContextManager[None]] | None = None,
+        budget: _OutcomeBudget | None = None,
+    ) -> PluginRetirementSetSnapshotV1:
+        """Validate a single plan's handoff once. Every durable prefix is retryable."""
+        if budget is not None and batch_progress is None:
+            raise ValueError("Outcome budgets require offline batch checkpoints")
+        if not outcomes or any(
+            not isinstance(item, PluginOwnerRetirementOutcomeV1) for item in outcomes
+        ):
+            raise TypeError("Plugin owner retirement outcomes are required")
+        retirement_id = outcomes[0].retirement_id
+        if any(item.retirement_id != retirement_id for item in outcomes):
+            raise ValueError("Retirement batch must belong to one plan")
+        sealed = budget.sealed if budget is not None else None
+        if budget is not None:
+            budget.sealed = None
+        intents = _identity(self._retirement_intents.path) if batch_progress else ()
+        source = self._source_intents().get(retirement_id)
         if source is None:
             raise _corrupt(
-                self._path,
-                "Retirement outcome is not present in the intent journal",
+                self._path, "Retirement outcome is not present in the intent journal"
             )
         with journal_file_lock(
             self._path,
             "exclusive",
             lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
         ):
-            replayed = self._load_and_replay_unlocked()
-            repeated = self._repeat_outcome(replayed, outcome)
-            if repeated is not None:
-                repeated_set = replayed.sets[repeated.retirement_id]
-                if repeated_set.intent != source:
-                    raise _corrupt(
-                        self._path,
-                        "Retirement set contradicts the retirement intent journal",
-                    )
-                return _snapshot_set(repeated_set)
-            current_set = replayed.sets.get(outcome.retirement_id)
-            if current_set is None or current_set.plan is None:
+            if sealed is None:
+                replayed = self._load_and_replay_unlocked()
+            elif (
+                sealed.ledger is self and sealed.retirement_id == retirement_id
+                and sealed.sets and sealed.sets == _identity(self._path)
+                and sealed.intents and sealed.intents == intents
+                and intents == _identity(self._retirement_intents.path)
+            ):
+                replayed = sealed.replayed
+            else:
+                raise _conflict(self._path, "Retirement sources changed after plan commit")
+            current = replayed.sets.get(retirement_id)
+            if current is None or current.plan is None:
                 raise _transition_error(
-                    self._path,
-                    "Owner retirement outcome requires a sealed plan",
+                    self._path, "Owner retirement outcome requires a sealed plan"
                 )
-            if current_set.intent != source:
+            if current.intent != source:
                 raise _corrupt(
                     self._path,
                     "Retirement set contradicts the retirement intent journal",
                 )
-            if outcome.target_id not in {
-                target.target_id for target in current_set.plan.targets
-            }:
-                raise _transition_error(
-                    self._path,
-                    "Owner retirement outcome target is not in the sealed plan",
+            targets = {target.target_id for target in current.plan.targets}
+            pending: list[PluginRetirementSetEventV1] = []
+            for item in outcomes:
+                if self._repeat_outcome(replayed, item) is not None:
+                    continue
+                if item.target_id not in targets:
+                    raise _transition_error(
+                        self._path,
+                        "Owner retirement outcome target is not in the sealed plan",
+                    )
+                previous = current.latest_by_target.get(item.target_id)
+                if item.attempt != (1 if previous is None else previous.attempt + 1):
+                    raise _transition_error(
+                        self._path, "Owner retirement outcome attempt is not contiguous"
+                    )
+                if previous is not None and previous.disposition != "retryable_failure":
+                    raise _transition_error(
+                        self._path,
+                        "Terminal owner retirement outcome cannot be retried",
+                    )
+                pending.append(
+                    PluginRetirementSetEventV1.outcome_recorded(
+                        journal_revision=len(replayed.events) + len(pending) + 1,
+                        outcome=item,
+                    )
                 )
-            previous = current_set.latest_by_target.get(outcome.target_id)
-            expected_attempt = 1 if previous is None else previous.attempt + 1
-            if outcome.attempt != expected_attempt:
-                raise _transition_error(
-                    self._path,
-                    "Owner retirement outcome attempt is not contiguous",
+                current.latest_by_target[item.target_id] = item
+                replayed.outcome_by_operation[
+                    retirement_id, item.target_id, item.operation_id
+                ] = item
+                replayed.outcome_by_idempotency[
+                    retirement_id, item.target_id, item.idempotency_key
+                ] = item
+            if batch_progress is None or not pending:
+                for offset in range(0, len(pending), 128):
+                    self._append_batch(pending[offset : offset + 128])
+                return _snapshot_set(current)
+            # The plan, attempts and journal revisions above were validated
+            # once. Never carry them across a change by another writer.
+            stamp = _identity(self._path)
+
+        before = budget.written if budget else 0
+        batches = (
+            budget.batches(pending)
+            if budget is not None
+            else (pending[i : i + 128] for i in range(0, len(pending), 128))
+        )
+        try:
+            for batch in batches:
+                stamp = self._append_checked(batch, batch_progress, stamp, intents)
+        except _OutcomePageFull:
+            assert budget is not None
+            start = budget.written - before
+            if start < len(pending) and budget.binding is not None:
+                self._save_pending(
+                    pending, start, budget, stamp, intents,
                 )
-            if previous is not None and previous.disposition != "retryable_failure":
-                raise _transition_error(
-                    self._path,
-                    "Terminal owner retirement outcome cannot be retried",
+            raise
+        return _snapshot_set(current)
+
+    def _append_checked(
+        self,
+        batch: list[PluginRetirementSetEventV1],
+        progress: Callable[[], AbstractContextManager[None]],
+        stamp: tuple[int, ...],
+        intents: tuple[int, ...],
+        budget: _OutcomeBudget | None = None,
+    ) -> tuple[int, ...]:
+        with (
+            progress(),
+            journal_file_lock(
+                self._path, "exclusive",
+                lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
+                blocking=False,
+            ),
+        ):
+            if (
+                not stamp or not intents
+                or _identity(self._path) != stamp
+                or _identity(self._retirement_intents.path) != intents
+                or (budget is not None and (
+                    budget.observed != tuple(_identity(path) for path in budget.dependencies)
+                    or budget.owner_path is None or budget.binding is None
+                    or budget.binding[0] != _identity(budget.owner_path)
+                ))
+            ):
+                raise _conflict(
+                    self._path, "Retirement sources changed between batches"
                 )
-            event = PluginRetirementSetEventV1.outcome_recorded(
-                journal_revision=len(replayed.events) + 1,
-                outcome=outcome,
+            self._append_batch(batch)
+            return _identity(self._path)
+
+    def _save_pending(
+        self,
+        pending: list[PluginRetirementSetEventV1],
+        start: int,
+        budget: _OutcomeBudget,
+        stamp: tuple[int, ...],
+        intents: tuple[int, ...],
+    ) -> None:
+        # Only after validating the entire plan, outside all foreground locks.
+        # One disposable queue per journal, never an authorization to settle.
+        with journal_index(
+            self._path, self._retirement_intents.path, *budget.dependencies,
+            schema=b"pending-outcomes-v1",
+        ) as index:
+            if index is None:
+                return
+            try:
+                if (
+                    budget.binding is None or budget.owner_path is None
+                    or budget.binding[0] != _identity(budget.owner_path)
+                ):
+                    return
+                index.db.execute("DELETE FROM entries")
+                index.put("binding", "", budget.binding[1])
+                for i in range(start, len(pending)):
+                    event = pending[i]
+                    index.put(
+                        "pending", event.retirement_id, json.dumps(event.to_dict()),
+                        event.journal_revision,
+                    )
+                index.checkpoint(
+                    pending[start].journal_revision - 1,
+                    expected_identities=(stamp, intents, *budget.observed),
+                )
+            except (sqlite3.Error, OSError):
+                # The exact journal remains usable without a continuation.
+                return
+
+    def resume_pending_outcomes(
+        self,
+        intent: PluginRetirementIntentV1,
+        budget: _OutcomeBudget,
+        progress: Callable[[], AbstractContextManager[None]],
+    ) -> None:
+        """Write inert proof only. Fall through to full validation before release."""
+        stamp = _identity(self._path)
+        intents = _identity(self._retirement_intents.path)
+        with journal_index(
+            self._path, self._retirement_intents.path, *budget.dependencies,
+            schema=b"pending-outcomes-v1", existing_only=True,
+        ) as index:
+            if index is None or not index.current:
+                return
+            revision = index.revision
+            try:
+                if budget.binding is None or index.get("binding", "") != [budget.binding[1]]:
+                    return
+            except (sqlite3.Error, OSError, ValueError):
+                return
+            try:
+                while True:
+                    try:
+                        rows = index.db.execute(
+                            "SELECT rev,payload FROM entries WHERE kind='pending' "
+                            "AND key=? AND rev>? ORDER BY rev LIMIT ?",
+                            (intent.retirement_id, revision,
+                             max(1, min(128, budget.max_outcomes - budget.written))),
+                        ).fetchall()
+                        if not rows:
+                            return
+                        events: list[PluginRetirementSetEventV1] = []
+                        for number, payload in rows:
+                            event = PluginRetirementSetEventV1.from_dict(
+                                decode_index_record(payload)
+                            )
+                            if (
+                                event.outcome is None
+                                or event.retirement_id != intent.retirement_id
+                                or event.journal_revision != number
+                                or number != revision + len(events) + 1
+                            ):
+                                return
+                            events.append(event)
+                    except (sqlite3.Error, ValueError, TypeError):
+                        return
+                    for batch in budget.batches(events):
+                        stamp = self._append_checked(
+                            batch, progress, stamp, intents, budget,
+                        )
+                        revision += len(batch)
+                        budget.resumed += len(batch)
+            finally:
+                if revision != index.revision:
+                    with suppress(sqlite3.Error, OSError):
+                        index.db.execute(
+                            "DELETE FROM entries WHERE kind='pending' AND key=? AND rev<=?",
+                            (intent.retirement_id, revision),
+                        )
+                        index.checkpoint(
+                            revision,
+                            expected_identities=(stamp, intents, *budget.observed),
+                        )
+
+    def _append_batch(self, events: list[PluginRetirementSetEventV1]) -> None:
+        with observe_append(self._path):
+            append_jsonl_records(
+                self._path,
+                events,
+                record_codec=PLUGIN_RETIREMENT_SET_EVENT_CODEC,
+                format_profile=SORTED_UNICODE_JSONL_FORMAT,
+                durability=self._unlocked_durability,
             )
-            self._append_unlocked(event)
-            latest = dict(current_set.latest_by_target)
-            latest[outcome.target_id] = outcome
-            latest_outcomes = tuple(
-                sorted(latest.values(), key=lambda item: item.target_id)
-            )
-            return PluginRetirementSetSnapshotV1(
-                intent=current_set.intent,
-                plan=current_set.plan,
-                latest_outcomes=latest_outcomes,
-                state=_derive_state(current_set.plan, latest_outcomes),
-            )
+
+    @contextmanager
+    def handoff_inventory(self) -> Iterator[PluginRetirementSetInventorySnapshotV1]:
+        """Validate immutable results before taking the foreground coordination lock."""
+        sets = _identity(self._path)
+        intents = _identity(self._retirement_intents.path)
+        snapshot = self.snapshot()
+        if (
+            not sets
+            or not intents
+            or sets != _identity(self._path)
+            or intents != _identity(self._retirement_intents.path)
+        ):
+            raise _conflict(self._path, "Retirement sources changed during handoff")
+        token = _handoff.set(_HandoffInventory(self, sets, intents, snapshot))
+        try:
+            yield snapshot
+        finally:
+            _handoff.reset(token)
 
     def snapshot(self) -> PluginRetirementSetInventorySnapshotV1:
         with journal_file_read_lock(
@@ -710,6 +1026,15 @@ class PluginRetirementSetLedger:
             lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
             create_lock=self._load_policy.create_lock,
         ):
+            captured = _handoff.get()
+            if captured is not None and captured.ledger is self:
+                if captured.sets != _identity(
+                    self._path
+                ) or captured.intents != _identity(self._retirement_intents.path):
+                    raise _conflict(
+                        self._path, "Retirement sources changed during handoff"
+                    )
+                return captured.snapshot
             replayed = self._load_and_replay_unlocked()
         self._validate_intent_sources(replayed)
         return PluginRetirementSetInventorySnapshotV1(
@@ -923,6 +1248,7 @@ def _replay(
     path: Path,
 ) -> _ReplayedRetirementSets:
     replayed = _empty_replay()
+    targets: dict[str, set[str]] = {}
     for expected_revision, event in enumerate(events, start=1):
         if event.journal_revision != expected_revision:
             raise _corrupt(path, "Retirement set journal revision is not contiguous")
@@ -947,14 +1273,13 @@ def _replay(
                 raise _corrupt(path, "Retirement set plan is missing")
             if current.plan is not None or current.outcomes:
                 raise _corrupt(path, "Retirement set plan is not contiguous")
+            targets[retirement_id] = {item.target_id for item in event.plan.targets}
             current.plan = event.plan
             continue
         outcome = event.outcome
         if outcome is None or current.plan is None:
             raise _corrupt(path, "Retirement outcome precedes its plan")
-        if outcome.target_id not in {
-            target.target_id for target in current.plan.targets
-        }:
+        if outcome.target_id not in targets[retirement_id]:
             raise _corrupt(path, "Retirement outcome target is outside its plan")
         operation_identity = (
             outcome.retirement_id,

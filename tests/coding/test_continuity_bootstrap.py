@@ -1142,7 +1142,7 @@ def test_continuity_bootstrap_rejects_unsupported_secure_staging_before_import(
     assert not marker.exists()
 
 
-def test_empty_selected_continuity_still_completes_common_startup_recovery(
+def test_empty_selected_continuity_leaves_common_recovery_to_maintenance(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1186,7 +1186,7 @@ def test_empty_selected_continuity_still_completes_common_startup_recovery(
     )
 
     assert result.plugin_publication is None
-    assert calls == [layout.root]
+    assert calls == []
     key = next(
         item.installation_key
         for item in PluginDesiredStateLedger(layout.desired_state)

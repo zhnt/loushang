@@ -30,3 +30,10 @@ early_screen_project_root = partial(
     parse=partial(parse_args, allow_unknown=True), launch_plan=_cli_launch_plan,
     removed_option=removed_legacy_resource_option,
 )
+
+
+async def run_session_maintenance(argv: list[str] | tuple[str, ...]) -> int:
+    """Run an explicit console operation without starting a screen or a Session."""
+    from loushang.coding.cli.session_maintenance import main
+
+    return main(argv)

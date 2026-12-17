@@ -255,7 +255,10 @@ def resolve_latest_session_file(
     """Return the newest resumable transcript, scoped to ``cwd`` when possible."""
 
     try:
-        finder = getattr(runtime, "find_discovered_session_summaries", None)
+        finder = getattr(runtime, "find_complete_session_summaries", None)
+        if not callable(finder):
+            finder = getattr(runtime, "find_discovered_session_summaries", None)
+        used_discovery = callable(finder) and (cwd is not None or discovered)
         if not callable(finder):
             finder = getattr(runtime, "find_session_summaries", None)
         sessions = (
@@ -272,6 +275,14 @@ def resolve_latest_session_file(
         )
     except Exception as error:
         raise RuntimeError(f"Failed to list sessions: {error}") from error
+    if used_discovery and any(
+        issue.code == "discovery_truncated"
+        for issue in getattr(runtime, "session_discovery_issues", ())
+    ):
+        raise RuntimeError(
+            "Session discovery was truncated. Cannot determine the latest session. "
+            "Use --resume with an exact file path."
+        )
     if not isinstance(sessions, list):
         raise RuntimeError("session listing returned an invalid response.")
     if not sessions:

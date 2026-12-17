@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import secrets
 from collections.abc import Callable, Collection, Sequence
-from contextlib import closing
+from contextlib import ExitStack, closing
 from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Generic, NamedTuple, Protocol, TypeVar
 
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.journal._lookup import interactive_session_start
+from loushang.harness.journal._terminal import terminal_check
 from loushang.harness.plugin_management.journal_codecs import (
     PluginDesiredStateJournalTransition,
 )
@@ -23,6 +25,10 @@ from loushang.harness.plugin_management.records import (
 )
 from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
     PackageEpochFenceJournal,
+)
+from loushang.harness.resources.packages.plugin_lifecycle.retention_handoff import (
+    PackageRetentionHandoffJournal,
+    PackageRetentionHandoffReceiptV1,
 )
 from loushang.harness.resources.packages.product_contract import (
     PackageProductEntrypoint,
@@ -138,6 +144,8 @@ def product_bootstrap_completed(
     """Recognize completed startup even after later operator choices."""
     product = application.runtime_owner.product_owner
     store_id = application.epoch_runtime.registry.store_id
+    if isinstance(product, PosixLocalWheelProductSessionOwner) and interactive_session_start():
+        return _session_bootstrap_completed(product, policy, store_id)
     transitions = product.desired_state.transitions()
     for plugin_id in policy.plugin_ids:
         key = policy.installation_key(product.policy.project_scope_id, plugin_id)
@@ -153,6 +161,59 @@ def product_bootstrap_completed(
         ):
             return False
     return True
+
+
+def _session_bootstrap_completed(
+    product: PosixLocalWheelProductSessionOwner, policy: _PluginBootstrapPolicy, store_id: str,
+    *, prepare: bool = False,
+) -> bool:
+    """Prove the original builtin installation, never select a current plugin."""
+    scope = product.policy.project_scope_id
+    handoff = product.state_root / "handoff.jsonl"
+
+    def verify() -> bool:
+        transitions = product.desired_state.transitions()
+        # One locked projection gives the latest receipt for each handoff.
+        # Repeated records for an operation must belong to the same handoff.
+        expected = {policy.operation_id(store_id, key): key for key in policy.plugin_ids}
+        latest: dict[str, PackageRetentionHandoffReceiptV1] = {}
+        for record in PackageRetentionHandoffJournal(handoff).records():
+            receipt = record.receipt
+            if receipt is None or receipt.request.operation_id not in expected:
+                continue
+            operation = receipt.request.operation_id
+            previous = latest.get(operation)
+            if previous is not None and previous.request.handoff_id != receipt.request.handoff_id:
+                raise ValueError("Package Product operation has multiple handoffs")
+            latest[operation] = receipt
+        for operation, plugin_id in expected.items():
+            settled = latest.get(operation)
+            if settled is None:
+                return False
+            desired = settled.request.desired_request
+            if (
+                settled.state != "settled" or settled.desired_receipt is None
+                or desired.product_id != product.policy.product_id
+                or desired.scope_id != scope or desired.plugin_id != plugin_id
+            ):
+                raise ValueError("Package Product install handoff is not settled")
+            key = policy.installation_key(scope, plugin_id)
+            history = tuple(item for item in transitions if item.mutation.installation_key == key)
+            if not _initial_install_was_enabled(
+                history, desired.command_id, product.actor_id, policy.enable_id_prefix
+            ):
+                return False
+        return True
+
+    product.assert_root_gc_authority_current()
+    completed = terminal_check(
+        "builtin-installation-v1", (handoff, product.desired_state.path),
+        (store_id, scope, product.actor_id, product.policy.product_id, policy.product_id,
+         policy.operation_id_prefix, policy.enable_id_prefix, *policy.plugin_ids),
+        verify, prepare=prepare,
+    )
+    product.assert_root_gc_authority_current()
+    return completed
 
 
 class _FreshCutover(Protocol):
@@ -209,6 +270,14 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
     read_installed_version: Callable[[], str]
     resolve_layout: _FreshWorkspaceLayoutResolver[_FreshLayoutT]
     open_settings: _OpenWorkspaceSettings
+
+    def prepare_installation_proof(self, application: FencedOrdinaryProductApplication) -> None:
+        """The first GC writer seal changes the source of the builtin installation proof."""
+        product = application.runtime_owner.product_owner
+        if isinstance(product, PosixLocalWheelProductSessionOwner):
+            _session_bootstrap_completed(
+                product, self.policy, application.epoch_runtime.registry.store_id, prepare=True,
+            )
 
     def open_installed_application(
         self,
@@ -268,13 +337,13 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
             if self.source_catalogs.matches_selected_product(owner, scope_id=layout.scope_id):
                 return owner
         else:
-            legacy = self.prepare_session_workspace(
+            prepared = self.prepare_session_workspace(
                 layout, workspace=workspace, settings_manager=settings_manager,
-                windows_candidate=windows_candidate,
+                windows_candidate=windows_candidate, worker_candidates=worker_candidates,
                 require_current_admission=require_current_admission,
             )
-            if legacy is not None:
-                return legacy
+            if prepared is not None:
+                return prepared
         return self.open_installed_application(
             layout, workspace=workspace,
             windows_candidate=windows_candidate, worker_candidates=worker_candidates,
@@ -298,7 +367,7 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
             runtime_protocol_epoch=runtime_protocol_epoch, windows_candidate=windows_candidate,
             require_current_admission=require_current_admission,
         )) as application:
-            return bootstrap_product_plugins(
+            changed = bootstrap_product_plugins(
                 application.runtime_owner.product_owner,
                 policy=self.policy,
                 require_current_admission=partial(
@@ -307,6 +376,13 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
                     label=f"{self.label} Product",
                 ),
             )
+
+            if changed and interactive_session_start() and not windows_candidate:
+                require_current_product_admission(
+                    require_current_admission, label=f"{self.label} Product"
+                )
+                product_bootstrap_completed(application, policy=self.policy)
+            return changed
 
     def first_cutover(
         self,
@@ -348,8 +424,9 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
         settings_manager: SettingsManager | None,
         windows_candidate: bool,
         require_current_admission: Callable[[], None] | None,
-    ) -> LegacyProductWorkspace | None:
-        """Select old storage or complete fresh startup under the selection lock."""
+        worker_candidates: bool,
+    ) -> LegacyProductWorkspace | FencedOrdinaryProductApplication[_SessionManagerT] | None:
+        """Return the selected owner or request a new open after bootstrap."""
         epoch = self.cutover.resolve_epoch(layout)
         legacy = LegacyProductWorkspace(epoch.control_root, layout.root, layout.package_root)
         native_blocked = native_product_session_blocked(windows_candidate=windows_candidate)
@@ -391,13 +468,23 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
                 verify_snapshot=partial(self.cutover.inputs.verify_snapshot, layout),
             ):
                 return None
-            with closing(self.open_installed_application(
-                layout, workspace=workspace,
-                windows_candidate=windows_candidate,
-                require_current_admission=require_current_admission,
-            )) as application:
+            with ExitStack() as pending:
+                application = self.open_installed_application(
+                    layout, workspace=workspace,
+                    windows_candidate=windows_candidate,
+                    require_current_admission=require_current_admission,
+                )
+                pending.callback(application.close)
                 if product_bootstrap_completed(application, policy=self.policy):
-                    return None
+                    # Bootstrap deliberately excludes worker candidates. Only transfer
+                    # this owner when its capability policy matches the requested one.
+                    if worker_candidates:
+                        return None
+                    require_current_product_admission(
+                        require_current_admission, label=f"{self.label} Product"
+                    )
+                    pending.pop_all()
+                    return application
 
         global_path, project_path = self.cutover.inputs.settings_paths(workspace)
         if settings_manager is not None:

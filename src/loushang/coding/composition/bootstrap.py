@@ -388,7 +388,7 @@ _CODING_AGENT_PRODUCT_CONSTRUCTION = AgentProductConstructionBinding[
     create_extension_runtime=lambda bundle: ExtensionRunner(bundle.extensions),
     source_identity_check=partial(
         observe_startup_runtime_identity, source_path=Path(__file__),
-        collect_identity=lambda cwd: coding_runtime_identity(cwd=cwd),
+        collect_identity=lambda cwd: coding_runtime_identity(cwd=cwd, include_worktree_status=False),
     ),
     list_tool_definitions=lambda runner: runner.list_tool_definitions(),
     get_tool_source_info=lambda runner, name: runner.get_tool_source_info(name),

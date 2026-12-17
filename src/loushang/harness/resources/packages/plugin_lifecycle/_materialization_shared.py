@@ -424,7 +424,7 @@ class PackageRoleStore(ABC, Generic[RootT, SinkT]):
                     events = (
                         self._settlement_journal.read_events()
                         if read_only
-                        else self._settlement_journal.capture_events()
+                        else self._settlement_journal.events_for_ref(settlement.receipt.stable_ref.ref_id)
                     )
                     tombstoned = any(
                         isinstance(event, PackageStoreGcTombstoneV1)

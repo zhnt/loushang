@@ -16,6 +16,10 @@ from time import time_ns
 from typing import Any, Generic, Protocol, TypeVar, cast
 
 from loushang.foundation.file_identity import (
+    file_status_fingerprint,
+    is_file_status_fingerprint,
+)
+from loushang.foundation.file_identity import (
     regular_file_status_no_follow as _regular_file_status_no_follow,
 )
 from loushang.foundation.file_identity import same_file_status as _same_file_status
@@ -31,11 +35,70 @@ from loushang.harness.conversation.store import (
     require_revision,
 )
 from loushang.harness.journal._rooted_io import RootedFile
-from loushang.harness.journal.jsonl import journal_file_lock, journal_file_lock_at
+from loushang.harness.journal.jsonl import (
+    _open_windows_regular_file,
+    journal_file_lock,
+    journal_file_lock_at,
+)
 
 P = TypeVar("P")
 Q = TypeVar("Q")
 _MAX_CONVERSATION_INDEX_BYTES = 64 * 1024 * 1024
+_UPDATE_MAGIC = b"projection-v1 "
+
+
+def _update_header(base: os.stat_result) -> bytes:
+    return _UPDATE_MAGIC + file_status_fingerprint(base).encode("ascii") + b"\n"
+
+
+def _is_update_header(prefix: bytes) -> bool:
+    return prefix.startswith(_UPDATE_MAGIC) and is_file_status_fingerprint(
+        prefix[len(_UPDATE_MAGIC) :].decode("ascii", errors="replace")
+    )
+
+
+def _safe_update_file(status: os.stat_result) -> bool:
+    return (
+        _regular_file_status_no_follow(status)
+        and status.st_nlink == 1
+        and (
+            os.name != "posix"
+            or (status.st_uid == os.geteuid() and not status.st_mode & 0o077)
+        )
+    )
+
+
+@contextmanager
+def _update_fd(path: Path, directory: int | None) -> Iterator[int]:
+    if os.name == "nt":
+        with _open_windows_regular_file(path, create=True) as handle:
+            yield handle.fileno()
+        return
+    if directory is None:
+        raise OSError("Projection updates require a pinned directory")
+    fd = os.open(
+        path.name,
+        os.O_RDWR
+        | os.O_CREAT
+        | os.O_APPEND
+        | os.O_NOFOLLOW
+        | os.O_NONBLOCK
+        | os.O_CLOEXEC,
+        0o600,
+        dir_fd=directory,
+    )
+    try:
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def _child_status(path: Path, directory: int | None) -> os.stat_result:
+    return (
+        path.lstat()
+        if directory is None
+        else os.stat(path.name, dir_fd=directory, follow_symlinks=False)
+    )
 
 
 class ProjectionCodec(Protocol, Generic[P]):
@@ -191,6 +254,8 @@ class JsonConversationIndex(Generic[P, Q]):
         codec: ProjectionCodec[P],
         query_items: IndexQuery[Q, P],
         writable: bool = True,
+        staged_updates: bool = False,
+        projection_source: Callable[[P], object] | None = None,
     ) -> None:
         if version < 1:
             raise ValueError("conversation index version must be positive")
@@ -198,11 +263,182 @@ class JsonConversationIndex(Generic[P, Q]):
         self.version = version
         self.codec = codec
         self._query_items = query_items
+        self._staged_updates = staged_updates
+        self._projection_source = projection_source
+        self.staged_items: tuple[IndexedProjection[P], ...] = ()
+        self._observed_updates: os.stat_result | None = None
         self._writable = writable
         self._lock = Lock()
 
     async def upsert(self, item: IndexedProjection[P]) -> bool:
         return await asyncio.to_thread(self._upsert_sync, item)
+
+    @property
+    def _updates_path(self) -> Path:
+        return self.path.with_name(self.path.name + ".updates")
+
+    def stage_rooted(self, item: IndexedProjection[P], target: RootedFile) -> bool:
+        """Queue one projection under the existing lock. Readers enforce revisions.
+
+        This is a best-effort hint, never a successful compare-and-set. A full
+        replacement supersedes the entire stream by changing the base identity.
+        """
+        if not self._staged_updates or not self._writable:
+            raise RuntimeError("Projection staging is not enabled")
+        require_revision(item.source_revision, name="source revision")
+        target.stat()
+        target.acquire_lock(exclusive=True, blocking=False, suffix=".lock")
+        base = target.stat()
+        if base.st_size > _MAX_CONVERSATION_INDEX_BYTES:
+            return False
+        header = _update_header(base)
+        update = self._encode_update(item)
+        if len(header) + len(update) > _MAX_CONVERSATION_INDEX_BYTES:
+            return False
+        stream = target.sibling(self._updates_path.name)
+        try:
+            status = stream.stat()
+        except FileNotFoundError:
+            stream.atomic_write(header + update, exclusive=True)
+            return True
+        if status.st_mode & 0o077:
+            return False
+        prefix = stream.read_bytes(prefix_bytes=256).partition(b"\n")[0]
+        if prefix != header[:-1]:
+            if not _is_update_header(prefix):
+                return False
+            stream.atomic_write(header + update)
+            return True
+        if status.st_size + len(update) > _MAX_CONVERSATION_INDEX_BYTES:
+            return False
+        stream.append_bytes(update)
+        return True
+
+    def _encode_update(self, item: IndexedProjection[P]) -> bytes:
+        return (
+            json.dumps(
+                {
+                    **_encode_locator(item.locator),
+                    "source_revision": item.source_revision,
+                    "projection": dict(self.codec.encode(item.projection)),
+                },
+                ensure_ascii=False,
+            )
+            + "\n"
+        ).encode("utf-8")
+
+    def stage_local(
+        self,
+        item: IndexedProjection[P],
+        *,
+        source: Path,
+        fingerprint: str,
+    ) -> bool:
+        """Append a verified compatibility writer's hint without loading the catalog."""
+        if not self._staged_updates or source.parent != self.path.parent:
+            raise ValueError("Expected an adjacent projection source")
+        require_revision(item.source_revision, name="source revision")
+        update = self._encode_update(item)
+        with self._mutation_scope(create_lock=False) as directory:
+            base = _child_status(self.path, directory)
+            observed = _child_status(source, directory)
+            if (
+                not _regular_file_status_no_follow(base)
+                or not _regular_file_status_no_follow(observed)
+                or base.st_nlink != 1
+                or observed.st_nlink != 1
+                or base.st_size > _MAX_CONVERSATION_INDEX_BYTES
+                or file_status_fingerprint(observed) != fingerprint
+            ):
+                return False
+            header = _update_header(base)
+            if len(header) + len(update) > _MAX_CONVERSATION_INDEX_BYTES:
+                return False
+            with _update_fd(self._updates_path, directory) as fd:
+                status = os.fstat(fd)
+                if not _safe_update_file(status) or not _same_file_status(
+                    status, _child_status(self._updates_path, directory)
+                ):
+                    return False
+                prefix = os.read(fd, 256).partition(b"\n")[0]
+                if prefix != header[:-1]:
+                    if status.st_size:
+                        if not _is_update_header(prefix):
+                            return False
+                        os.ftruncate(fd, 0)
+                    update = header + update
+                elif status.st_size + len(update) > _MAX_CONVERSATION_INDEX_BYTES:
+                    return False
+                os.lseek(fd, 0, os.SEEK_END)
+                remaining = memoryview(update)
+                while remaining:
+                    written = os.write(fd, remaining)
+                    if not written:
+                        raise OSError("Incomplete projection append")
+                    remaining = remaining[written:]
+                os.fsync(fd)
+                return True
+
+    def _merge_staged(
+        self,
+        state: _JsonConversationIndexState[P],
+        base: os.stat_result,
+        directory: int | None,
+    ) -> None:
+        self.staged_items = ()
+        self._observed_updates = None
+        try:
+            data, status = _read_stable_regular_snapshot(
+                self._updates_path,
+                max_bytes=_MAX_CONVERSATION_INDEX_BYTES,
+                directory=directory,
+            )
+            if not _safe_update_file(status):
+                raise ValueError("Unsafe projection updates")
+            header, _, body = data.partition(b"\n")
+            if header != _update_header(base)[:-1]:
+                return
+            self._observed_updates = status
+            if not body.endswith(b"\n"):
+                raise ValueError("Incomplete projection update")
+            applied: dict[ConversationLocator, IndexedProjection[P]] = {}
+            for line in body.splitlines():
+                [item] = self._decode_items([json.loads(line.decode("utf-8"))]).values()
+                if item.source_revision <= state.tombstones.get(item.locator, -1):
+                    continue
+                current = applied.get(item.locator, state.items.get(item.locator))
+                if current is not None:
+                    if self._projection_source is not None and (
+                        self._projection_source(current.projection)
+                        != self._projection_source(item.projection)
+                    ):
+                        raise ValueError("Conflicting physical projection sources")
+                    if item.source_revision < current.source_revision:
+                        continue
+                applied[item.locator] = item
+            state.items.update(applied)
+            # Every append changes the observation, even a retry or tombstoned row.
+            state.sequence += len(body)
+            self.staged_items = tuple(applied.values())
+        except FileNotFoundError:
+            return
+        except Exception:
+            # Never quarantine the base or discard tombstones for a bad hint.
+            state.index_state = "stale"
+
+    def _discard_folded_updates(self, directory: int | None) -> None:
+        """Under the original index lock discard only the stream just folded."""
+        previous = self._observed_updates
+        self._observed_updates = None
+        if previous is None:
+            return
+        with suppress(OSError):
+            current = _child_status(self._updates_path, directory)
+            if _same_file_status(previous, current):
+                if directory is None:
+                    self._updates_path.unlink()
+                else:
+                    os.unlink(self._updates_path.name, dir_fd=directory)
 
     def upsert_rooted(self, item: IndexedProjection[P], target: RootedFile) -> bool:
         """Update an existing cache using the caller's retained transaction.
@@ -291,6 +527,8 @@ class JsonConversationIndex(Generic[P, Q]):
             except FileNotFoundError:
                 return None
             state = self._decode_state(content, preserve_corrupt=False)
+            if self._staged_updates and state.index_state == "fresh":
+                self._merge_staged(state, opened, directory)
             if state.index_state != "fresh":
                 return None
             parent = os.fstat(directory) if directory is not None else None
@@ -338,6 +576,8 @@ class JsonConversationIndex(Generic[P, Q]):
                     chunks.append(chunk)
                     remaining -= len(chunk)
                 state = self._decode_state(b"".join(chunks), preserve_corrupt=False)
+                if self._staged_updates and state.index_state == "fresh":
+                    self._merge_staged(state, opened, directory)
                 if (state.index_state != "fresh" or state.generation != receipt.generation
                         or state.sequence != receipt.sequence
                         or not _same_file_status(opened, os.fstat(descriptor))):
@@ -348,8 +588,10 @@ class JsonConversationIndex(Generic[P, Q]):
                     return False
                 if parent >= 0:
                     os.unlink(self.path.name, dir_fd=parent)
+                    self._discard_folded_updates(parent)
                 else:
                     self.path.unlink()
+                    self._discard_folded_updates(None)
                 return True
             finally:
                 try:
@@ -487,8 +729,10 @@ class JsonConversationIndex(Generic[P, Q]):
         *, preserve_corrupt: bool = False,
         directory: int | None = None,
     ) -> _JsonConversationIndexState[P]:
+        self._observed_updates = None
+        self.staged_items = ()
         try:
-            content = _read_stable_regular_file(
+            content, opened = _read_stable_regular_snapshot(
                 self.path,
                 max_bytes=_MAX_CONVERSATION_INDEX_BYTES,
                 directory=directory,
@@ -511,7 +755,10 @@ class JsonConversationIndex(Generic[P, Q]):
             )
         # Read paths must not rename an index concurrently owned by a writer.
         # Quarantine is permitted only inside the mutation scope above.
-        return self._decode_state(content, preserve_corrupt=preserve_corrupt, directory=directory)
+        state = self._decode_state(content, preserve_corrupt=preserve_corrupt, directory=directory)
+        if self._staged_updates and state.index_state == "fresh":
+            self._merge_staged(state, opened, directory)
+        return state
 
     def _decode_state(
         self, content: bytes, *, preserve_corrupt: bool = True,
@@ -626,10 +873,12 @@ class JsonConversationIndex(Generic[P, Q]):
                 for locator, revision in sorted(tombstones.items())
             ],
         }
+        # A folded base must fit the same byte limit as its reader. Keep the
+        # last valid publication and staged updates intact on overflow.
+        encoded = (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+        if len(encoded) > _MAX_CONVERSATION_INDEX_BYTES:
+            raise ValueError("conversation index exceeds the bounded cache size")
         if target is not None:
-            encoded = (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
-            if len(encoded) > _MAX_CONVERSATION_INDEX_BYTES:
-                raise ValueError("conversation index exceeds the bounded cache size")
             target.atomic_write(encoded)
             return None
         if directory is not None:
@@ -639,8 +888,8 @@ class JsonConversationIndex(Generic[P, Q]):
                 0o600, dir_fd=directory,
             )
             try:
-                with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-                    stream.write(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+                with os.fdopen(descriptor, "wb") as stream:
+                    stream.write(encoded)
                     stream.flush()
                     opened, parent = os.fstat(stream.fileno()), os.fstat(directory)
                     receipt = JsonIndexPublication(
@@ -648,6 +897,7 @@ class JsonConversationIndex(Generic[P, Q]):
                         (parent.st_dev, parent.st_ino),
                     )
                 os.replace(name, self.path.name, src_dir_fd=directory, dst_dir_fd=directory)
+                self._discard_folded_updates(directory)
                 return receipt
             except BaseException:
                 with suppress(FileNotFoundError):
@@ -659,17 +909,18 @@ class JsonConversationIndex(Generic[P, Q]):
             # A private exclusive temporary file avoids following a pre-existing
             # predictable .tmp link and keeps the published cache owner-only.
             with NamedTemporaryFile(
-                mode="w", encoding="utf-8", dir=self.path.parent,
+                mode="wb", dir=self.path.parent,
                 prefix=f".{self.path.name}.", suffix=".tmp", delete=False,
             ) as stream:
                 temp_path = Path(stream.name)
-                stream.write(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+                stream.write(encoded)
                 stream.flush()
                 opened = os.fstat(stream.fileno())
                 receipt = JsonIndexPublication(
                     self.path, generation, sequence, (opened.st_dev, opened.st_ino),
                 )
             temp_path.replace(self.path)
+            self._discard_folded_updates(None)
             return receipt
         except BaseException:
             if temp_path is not None:
@@ -696,10 +947,6 @@ class _JsonConversationIndexState(Generic[P]):
     generation: str
     sequence: int
     index_state: ConversationIndexState
-
-
-def _read_stable_regular_file(path: Path, *, max_bytes: int, directory: int | None = None) -> bytes:
-    return _read_stable_regular_snapshot(path, max_bytes=max_bytes, directory=directory)[0]
 
 
 def _read_stable_regular_snapshot(

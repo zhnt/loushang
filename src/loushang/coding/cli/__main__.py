@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
@@ -59,7 +60,12 @@ _run_entry = partial(
 
 
 def main(argv: list[str] | tuple[str, ...] | None = None) -> int:
-    return run_product_console_main(argv, run_entry=_run_entry)
+    values = sys.argv[1:] if argv is None else argv
+    if values and values[0] == "--session-maintenance":
+        from loushang.coding.cli.startup_route import run_session_maintenance
+
+        return run_product_console_main(values[1:], run_entry=run_session_maintenance)
+    return run_product_console_main(values, run_entry=_run_entry)
 
 
 if __name__ == "__main__":

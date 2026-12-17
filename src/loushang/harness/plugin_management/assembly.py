@@ -171,7 +171,25 @@ def assemble_legacy_plugin_management(
         retirement_sets = PluginRetirementSetLedger(
             sets_path, retirement_intents=intents, load_policy=load_policy
         )
+        instance_path = layout.instance_runtime
+        package_path = layout.package_lifecycle
+        security = security_acceptances or (
+            PluginInstanceSecurityRetirementJournal.for_instance_runtime(
+                instance_path, load_policy=load_policy
+            )
+        )
+        instances = PluginInstanceRuntimeLedger(
+            instance_path,
+            management_operation_journal_path=operations_path,
+            desired_state=desired,
+            retirement_intents=intents,
+            retirement_sets=retirement_sets,
+            security_acceptances=security,
+            gc_gate=gate,
+            load_policy=load_policy,
+        )
         management = PluginManagementService(
+            advance_instances=None if read_only else instances._advance_management_append,
             desired_state=desired,
             operation_journal_path=operations_path,
             retirement_intents=intents,
@@ -182,11 +200,12 @@ def assemble_legacy_plugin_management(
             migration_path, load_policy=load_policy
         )
         migration_journal.assert_runtime_compatible(
+            session_start=build_lifecycle is not None and not read_only,
             supported_migration_epoch=PLUGIN_ENABLEMENT_MIGRATION_EPOCH,
             runtime_version=runtime_version(),
         )
         if not read_only:
-            management.recover()
+            management.recover(session_start=build_lifecycle is not None)
         migrations = None
         if build_lifecycle is not None:
             migration_runtime_version = runtime_version()
@@ -197,23 +216,6 @@ def assemble_legacy_plugin_management(
                 runtime_version=migration_runtime_version,
             )
 
-        instance_path = layout.instance_runtime
-        package_path = layout.package_lifecycle
-        security = security_acceptances or (
-            PluginInstanceSecurityRetirementJournal.for_instance_runtime(
-                instance_path, load_policy=load_policy
-            )
-        )
-        instances = PluginInstanceRuntimeLedger(
-            instance_path,
-            management_operation_journal_path=management.operation_journal_path,
-            desired_state=desired,
-            retirement_intents=intents,
-            retirement_sets=retirement_sets,
-            security_acceptances=security,
-            gc_gate=gate,
-            load_policy=load_policy,
-        )
         packages = PluginPackageLifecycleLedger(
             package_path,
             startup_id=startup_id,
@@ -282,8 +284,7 @@ def _complete_settled_host_retirement(
     retirement_set = retirement_sets.snapshot().retirement_set(intent.retirement_id)
     if retirement_set is None or retirement_set.state != "succeeded":
         return
-    runtime = instances.snapshot()
-    instance = runtime.instance(intent.instance_revision_ref)
+    instance = instances.instance_snapshot(intent.instance_revision_ref)
     if instance is None or instance.state == "RETIRED":
         return
     direct_family = instance.activation.direct_host_family
@@ -369,6 +370,7 @@ class _LegacyPluginManagementLifecycle(Generic[_LegacyLifecycleLayoutT, _LegacyO
     security: PluginInstanceSecurityRetirementJournal = field(repr=False)
     owner_evidence: _LegacyOwnerEvidenceT = field(repr=False)
     _owns_process_startup_lease: bool = field(repr=False)
+    _owns_retirement_coordination: bool = field(init=False, default=False, repr=False)
     _legacy_management_policy: ClassVar[_LegacyPluginManagementPolicy]
 
     @staticmethod
@@ -617,7 +619,6 @@ class _ManagedPluginLifecycle(Protocol[_ManagedLeaseT]):
         manifest_enabled_default: bool,
         legacy_input_fingerprint: str,
     ) -> object: ...
-    def reconcile_retirements(self) -> None: ...
     def acquire_session(
         self,
         key: PluginInstallationKeyV1,
@@ -715,15 +716,18 @@ def _prepare_managed_plugin_runtime(
     grouped = preserve_group_failure is not None
     error_plugin_id = plugin_id if grouped else ""
     key = lifecycle.installation_key(plugin_id)
-    snapshot = lifecycle.desired.snapshot()
+    snapshot = lifecycle.desired.session_selection((key,))
     state = snapshot.installation(key)
     seen = any((item.installation_key == key for item in snapshot.installations))
-    if seen and lifecycle.enablement_migrations.journal.snapshot(key) is None:
+    if seen and not lifecycle.enablement_migrations.journal.has_session_receipt(key):
         _migrate_managed_plugin_enablement(
-            lifecycle, key, state.selection.package_revision,
-            legacy_disabled=legacy_disabled, manifest_enabled_default=True,
+            lifecycle,
+            key,
+            state.selection.package_revision,
+            legacy_disabled=legacy_disabled,
+            manifest_enabled_default=True,
         )
-        state = lifecycle.desired.snapshot().installation(key)
+        state = lifecycle.desired.session_selection((key,)).installation(key)
     runtime: PluginRuntimeResolution | None = None
     lease: _ResolvedManagedLeaseT | None = None
     acquired_package: PublishedPluginPackage | None = None
@@ -745,10 +749,7 @@ def _prepare_managed_plugin_runtime(
                 legacy_disabled=legacy_disabled,
                 manifest_enabled_default=package.manifest.enabled,
             )
-            state = lifecycle.desired.snapshot().installation(key)
-        # The standalone Base skips reconciliation only for its initial publish.
-        if seen or grouped:
-            lifecycle.reconcile_retirements()
+            state = lifecycle.desired.session_selection((key,)).installation(key)
         if state.selection.desired_state != "installed_enabled":
             if grouped and acquired_package is not None:
                 acquired_package.revision_handle.close()

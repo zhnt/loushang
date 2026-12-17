@@ -1330,11 +1330,22 @@ async def _resolve_bound_agent_cli_session(
         message = session_resolution_error(context)
         if message is not None:
             raise RuntimeError(message)
-    return await resolve_agent_cli_session(
-        context.state.args,
-        cast(SessionResolutionRuntime, context.runtime),
-        context.bootstrap.project_root,
+    from loushang.harness.session.plugin_lifecycle._admission import (
+        admission_read_scope,
     )
+
+    argv = tuple(context.bootstrap.raw_argv)
+    resume = getattr(context.state.args, "resume", None)
+    direct_resume = (
+        isinstance(resume, str) and bool(resume)
+        and argv in (("--resume", resume), (f"--resume={resume}",))
+    )
+    with admission_read_scope(interactive=not argv or direct_resume):
+        return await resolve_agent_cli_session(
+            context.state.args,
+            cast(SessionResolutionRuntime, context.runtime),
+            context.bootstrap.project_root,
+        )
 
 
 class CliApplicationRuntime(Generic[ArgsT, StateT, RuntimeT, SessionT]):

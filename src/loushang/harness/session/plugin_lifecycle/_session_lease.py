@@ -25,7 +25,9 @@ from ._membership import (
     RootsT,
     _MembershipPolicy,
     _PluginSessionLifecycle,
+    normalize_owner_contributions,
 )
+from ._owner_evidence import _validate_receipts
 from ._owner_lease import _require_session_identifier, _SessionOwnerLease
 from ._publication import _ResourceEvidenceTarget
 
@@ -271,6 +273,35 @@ class _PluginManagementChangeFields:
 _ManagementChangeT = TypeVar("_ManagementChangeT", bound=_PluginManagementChangeFields)
 
 
+@dataclass(slots=True)
+class _LocalRegistrations:
+    """One graph's exact cleanup obligations, only alive with this process."""
+
+    contributions: frozenset[str]
+    receipts: tuple[OwnerGenerationRetirementReceipt, ...] = ()
+    retired: bool = False
+
+    def pending(self) -> bool:
+        return bool(self.receipts) and not self.retired
+
+    def prepare(self, receipts: tuple[OwnerGenerationRetirementReceipt, ...]) -> None:
+        _validate_receipts(receipts, label="Session")
+        if any(
+            item not in self.contributions
+            for receipt in receipts for item in receipt.contribution_ids
+        ):
+            raise RuntimeError("Unexpected local Session contribution")
+        if self.retired or (self.receipts and self.receipts != receipts):
+            raise RuntimeError("Conflicting local Session registration")
+        self.receipts = receipts
+
+    def require_prepared(
+        self, receipts: tuple[OwnerGenerationRetirementReceipt, ...]
+    ) -> None:
+        if not self.receipts or self.receipts != receipts:
+            raise RuntimeError("Local Session registration does not match preparation")
+
+
 @dataclass(slots=True, repr=False, eq=False)
 class _PluginSessionLease(Generic[RootsT, EventT, FamilyT, LeaseT]):
     lifecycle: _PluginSessionLifecycle[RootsT, EventT, FamilyT, LeaseT] = field(repr=False)
@@ -281,7 +312,23 @@ class _PluginSessionLease(Generic[RootsT, EventT, FamilyT, LeaseT]):
     owner_contributions: tuple[tuple[str, tuple[str, ...]], ...]
     _session_owner_lease: LeaseT = field(repr=False)
     _closed: bool = field(default=False, init=False, repr=False)
+    _local_registrations: _LocalRegistrations | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
     _membership_policy: ClassVar[_MembershipPolicy]
+
+    def _bind_local_registrations(
+        self, owners: tuple[tuple[str, tuple[str, ...]], ...],
+    ) -> None:
+        # Only the trusted base compiler opts in, before handing out the lease.
+        if self._closed or self.owner_contributions or self._local_registrations is not None:
+            raise RuntimeError("Session owner scope already bound")
+        self.owner_contributions = normalize_owner_contributions(
+            owners, product_label=self._membership_policy.product_label
+        )
+        self._local_registrations = _LocalRegistrations(
+            frozenset(item for _, ids in self.owner_contributions for item in ids)
+        )
 
     def evaluate_management_change(self) -> _PluginManagementChangeFields:
         return self._project_management_change(_PluginManagementChangeFields)
@@ -290,7 +337,7 @@ class _PluginSessionLease(Generic[RootsT, EventT, FamilyT, LeaseT]):
         self, result_type: type[_ManagementChangeT],
     ) -> _ManagementChangeT:
         """Compare the lease with one current Desired State and project its evidence."""
-        snapshot = self.lifecycle.desired.snapshot()
+        snapshot = self.lifecycle.desired.session_selection((self.installation_key,))
         selection = snapshot.installation(self.installation_key).selection
         unchanged = (
             selection.desired_state == "installed_enabled"
@@ -338,6 +385,10 @@ class _PluginSessionLease(Generic[RootsT, EventT, FamilyT, LeaseT]):
                 f"Closed {policy.product_label} Session cannot prepare owner generations",
                 f"{policy.error_code_prefix}_session_lease_closed",
             )
+        if self._local_registrations is not None:
+            with self.lifecycle.instances.session_publication(self.family):
+                self._local_registrations.prepare(receipts)
+            return
         self.lifecycle.prepare_session_owner_generations(self.family, receipts)
 
     def publish_owner_generations(
@@ -350,6 +401,12 @@ class _PluginSessionLease(Generic[RootsT, EventT, FamilyT, LeaseT]):
                 f"Closed {policy.product_label} Session cannot publish owner generations",
                 f"{policy.error_code_prefix}_session_lease_closed",
             )
+        if self._local_registrations is not None:
+            with self.lifecycle.instances.session_publication(self.family):
+                self._local_registrations.require_prepared(receipts)
+                if self._local_registrations.retired:
+                    raise RuntimeError("Local Session registration already retired")
+            return
         self.lifecycle.publish_session_owner_generations(self.family, receipts)
 
     def retire_owner_generations(
@@ -362,18 +419,21 @@ class _PluginSessionLease(Generic[RootsT, EventT, FamilyT, LeaseT]):
                 f"Closed {policy.product_label} Session cannot retire owner generations",
                 f"{policy.error_code_prefix}_session_lease_closed",
             )
+        if self._local_registrations is not None:
+            self._local_registrations.require_prepared(receipts)
+            self._local_registrations.retired = True
+            return
         self.lifecycle.retire_session_owner_generations(self.family, receipts)
 
     def close(self) -> None:
-        policy = self._membership_policy
         if self._closed:
             return
-        evidence = self.lifecycle.owner_evidence.family(self.family.family_id)
-        if evidence is not None and not evidence.retired:
-            raise policy.make_error(
-                f"{policy.product_label} Session owner generation cleanup remains pending",
-                f"{policy.error_code_prefix}_owner_generation_cleanup_pending",
-            )
-        self.lifecycle.release_session_family_and_reconcile(self.family)
+        local = self._local_registrations
+        self.lifecycle.release_session_family_and_reconcile(
+            self.family, local_cleanup_pending=local.pending if local is not None else None,
+            _fresh_owner_source=(
+                self._session_owner_lease._fresh_owner_source if local is not None else None
+            ),
+        )
         self._session_owner_lease.__exit__(None, None, None)
         self._closed = True

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from hashlib import sha256
@@ -19,9 +20,17 @@ from loushang.harness.journal import (
     JournalLoadPolicy,
     JsonlSnapshot,
     append_jsonl_record,
+    decode_jsonl,
+    encode_jsonl_record,
     journal_file_lock,
     load_jsonl,
 )
+from loushang.harness.journal._lookup import (
+    _file_identity,
+    interactive_session_start,
+    verified_session_records,
+)
+from loushang.harness.journal._terminal import remember_tail, verified_tail
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
     RecordSchema,
@@ -942,6 +951,16 @@ PACKAGE_EPOCH_FENCE_JOURNAL_CODEC = FunctionalJournalRecordCodec(
     encoder=_encode_epoch_record,
     decoder=_decode_epoch_record,
 )
+_EPOCH_TAIL = "package-epoch-tail-v1"
+
+
+def _epoch_line(record: PackageEpochFenceRecordV1) -> bytes:
+    return encode_jsonl_record(
+        record, record_codec=PACKAGE_EPOCH_FENCE_JOURNAL_CODEC,
+        format_profile=SORTED_UNICODE_JSONL_FORMAT,
+    )
+
+
 _COMPLETE_FENCE_LOAD = JournalLoadPolicy(collect_duplicate_keys=True)
 
 
@@ -981,38 +1000,80 @@ class PackageEpochFenceJournal:
                     code="package_epoch_fence_stale",
                 ) from exc
             receipt = PackageEpochFenceReceiptV1.create(request)
-            self._append_unlocked(
-                records,
-                PackageEpochFenceRecordV1(
-                    record_revision=len(records) + 1,
-                    receipt=receipt,
-                ),
-            )
+            record = PackageEpochFenceRecordV1(record_revision=len(records) + 1, receipt=receipt)
+            self._append_unlocked(records, record)
+            if sys.platform == "linux" and len(records) >= 2:
+                self._verify_publication(records, record)
             return receipt
+
+    def _verify_publication(
+        self,
+        prior: tuple[PackageEpochFenceRecordV1, ...],
+        current: PackageEpochFenceRecordV1,
+    ) -> None:
+        # Appending changes the file stamp. Only bind the new stamp to the
+        # validated prefix if the committed bytes match, even for in-place edits.
+        identity = self._source_identity()
+        if not identity:
+            return
+        remember_tail(
+            self._path, _EPOCH_TAIL, _epoch_line(prior[-1]) + _epoch_line(current), identity,
+            prefix=(_epoch_line(record) for record in prior[:-1]),
+        )
+
+    def _source_identity(self) -> tuple[int, ...]:
+        if sys.platform == "linux":
+            try:
+                return _file_identity(self._path.lstat())
+            except OSError:
+                pass
+        return ()
 
     def current(self, store_id: str) -> PackageEpochFenceReceiptV1 | None:
         _require_safe_id(store_id, name="Package store identity")
-        if self._read_only:
-            records = self._load_unlocked()
-            return (
-                records[-1].receipt
-                if records and records[-1].receipt.store_id == store_id
-                else None
-            )
-        with self._exclusive():
-            records = self._load_unlocked()
-            if not records:
-                return None
-            current = records[-1].receipt
-            if current.store_id != store_id:
-                return None
-            return current
+        records = self.recent()
+        if not records or records[-1].receipt.store_id != store_id:
+            return None
+        return records[-1].receipt
 
     def records(self) -> tuple[PackageEpochFenceRecordV1, ...]:
         if self._read_only:
             return self._load_unlocked()
         with self._exclusive():
             return self._load_unlocked()
+
+    def recent(self) -> tuple[PackageEpochFenceRecordV1, ...]:
+        """Return the adjacent pair required to reopen the current Product root."""
+        if self._read_only:
+            return self._observed_unlocked()
+        with self._exclusive():
+            return self._observed_unlocked()
+
+    def _observed_unlocked(self) -> tuple[PackageEpochFenceRecordV1, ...]:
+        return verified_session_records(
+            self._path, PackageEpochFenceRecordV1, self._read_only, self._recent_unlocked
+        )
+
+    def _recent_unlocked(self) -> tuple[PackageEpochFenceRecordV1, ...]:
+        if sys.platform != "linux" or not interactive_session_start():
+            return self._load_unlocked()[-2:]
+        before = self._source_identity()
+        tail = verified_tail(self._path, _EPOCH_TAIL) if before else None
+        if tail:
+            snapshot: JsonlSnapshot[None, PackageEpochFenceRecordV1] = decode_jsonl(
+                tail.decode("utf-8"), target=self._path,
+                record_codec=PACKAGE_EPOCH_FENCE_JOURNAL_CODEC,
+                load_policy=_COMPLETE_FENCE_LOAD,
+            )
+            prior, current = snapshot.records
+            _validate_epoch_successor(prior.receipt, current.receipt.request)
+            if snapshot.duplicate_key_line is None and before == self._source_identity():
+                return snapshot.records
+        records = self._load_unlocked()
+        if len(records) > 2 and before and not self._read_only:
+            expected = _epoch_line(records[-2]) + _epoch_line(records[-1])
+            remember_tail(self._path, _EPOCH_TAIL, expected, before)
+        return records[-2:]
 
     def _append_unlocked(
         self,

@@ -185,6 +185,16 @@ def _preflight_resource_input(
     )
 
 
+def skill_block_prefix(name: str, source_path: Path) -> str:
+    source_path_text = source_path.as_posix()
+    base_dir = source_path.parent.as_posix()
+    return (
+        f'<skill name="{escape(name, quote=True)}" '
+        f'location="{escape(source_path_text, quote=True)}">\n'
+        f"References are relative to {base_dir}.\n\n"
+    )
+
+
 async def _preflight_catalog_skill_input(
     original_text: str,
     skill_name: str,
@@ -224,15 +234,7 @@ async def _preflight_catalog_skill_input(
     }:
         raise ValueError("Loaded Skill summary does not match the requested Skill")
     body = strip_frontmatter(content).strip()
-    source_path_text = source_path.as_posix()
-    base_dir = source_path.parent.as_posix()
-    skill_block = (
-        f'<skill name="{escape(name, quote=True)}" '
-        f'location="{escape(source_path_text, quote=True)}">\n'
-        f"References are relative to {base_dir}.\n\n"
-        f"{body}\n"
-        "</skill>"
-    )
+    skill_block = skill_block_prefix(name, source_path) + f"{body}\n</skill>"
     return PromptPreflightResult(
         text=append_prompt_arguments(skill_block, args),
         loaded_skills=(loaded,),

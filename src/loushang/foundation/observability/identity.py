@@ -32,6 +32,7 @@ def collect_profiled_runtime_identity(
     cwd: str | Path | None = None,
     argv0: str | None = None,
     env: Mapping[str, str] | None = None,
+    include_worktree_status: bool = True,
 ) -> dict[str, object]:
     """Collect identity and project Product-specific display field aliases."""
 
@@ -43,6 +44,7 @@ def collect_profiled_runtime_identity(
         cwd=cwd,
         argv0=argv0,
         env=env,
+        include_worktree_status=include_worktree_status,
     )
     if profile.module_file_field is not None:
         identity[profile.module_file_field] = identity["module_file"]
@@ -72,6 +74,7 @@ def collect_runtime_identity(
     cwd: str | Path | None = None,
     argv0: str | None = None,
     env: Mapping[str, str] | None = None,
+    include_worktree_status: bool = True,
 ) -> dict[str, object]:
     """Collect transportable runtime identity without product imports."""
 
@@ -82,8 +85,15 @@ def collect_runtime_identity(
     resolved_argv0 = argv0 if argv0 is not None else _argv0()
     entrypoint = resolve_entrypoint(resolved_argv0, resolved_env)
     module_file = module_file_path(package_module)
-    git_info = git_identity(resolved_cwd)
-    source_git_info = _source_git_identity(module_file)
+    # A status probe can traverse both the project and the installation.
+    # Startup only needs provenance. Unknown dirtiness must stay distinct from clean.
+    read_git = git_identity if include_worktree_status else _git_revision
+    git_info = read_git(resolved_cwd)
+    source_git_info = (
+        read_git(Path(module_file).parent)
+        if module_file and not module_file_is_installed(module_file)
+        else _empty_git_identity()
+    )
     is_virtual_env = sys.prefix != sys.base_prefix
     related_files = {
         name: module_file_path(module)
@@ -340,32 +350,32 @@ def _executable_candidate_names(
 
 
 def git_identity(cwd: Path) -> dict[str, str | bool | None]:
+    identity = _git_revision(cwd)
+    if identity["project_root"] is not None:
+        identity["git_dirty"] = _git_worktree_dirty(cwd)
+    return identity
+
+
+def _empty_git_identity() -> dict[str, str | bool | None]:
+    return {
+        "project_root": None,
+        "git_branch": None,
+        "git_commit": None,
+        "git_dirty": None,
+    }
+
+
+def _git_revision(cwd: Path) -> dict[str, str | bool | None]:
     project_root = _run_git(cwd, "rev-parse", "--show-toplevel")
     if project_root is None:
-        return {
-            "project_root": None,
-            "git_branch": None,
-            "git_commit": None,
-            "git_dirty": None,
-        }
+        return _empty_git_identity()
     branch = _run_git(cwd, "rev-parse", "--abbrev-ref", "HEAD")
     return {
         "project_root": project_root,
         "git_branch": None if branch == "HEAD" else branch,
         "git_commit": _run_git(cwd, "rev-parse", "HEAD"),
-        "git_dirty": _git_worktree_dirty(cwd),
+        "git_dirty": None,
     }
-
-
-def _source_git_identity(module_file: str) -> dict[str, str | bool | None]:
-    if not module_file or module_file_is_installed(module_file):
-        return {
-            "project_root": None,
-            "git_branch": None,
-            "git_commit": None,
-            "git_dirty": None,
-        }
-    return git_identity(Path(module_file).parent)
 
 
 def detect_launch_mode(

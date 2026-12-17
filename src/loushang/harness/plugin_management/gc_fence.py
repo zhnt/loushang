@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Container
 from contextlib import AbstractContextManager, nullcontext
 from typing import Protocol
 
@@ -26,6 +27,17 @@ def gc_reference_guard(
     if isinstance(gate, PluginPackageGcReservationJournal):
         return gate.guard(require_write=True)
     return gate.guard()
+
+
+def gc_session_guard(
+    gate: PluginPackageGcReferenceGatePort | None,
+) -> AbstractContextManager[Container[PluginPackageRevisionRefV1]]:
+    """Keep the reference fence held while checking individual Session packages."""
+    from .package_gc_reservation import PluginPackageGcReservationJournal
+
+    if type(gate) is PluginPackageGcReservationJournal:
+        return gate._session_guard()
+    return gc_reference_guard(gate)
 
 
 __all__ = ["PluginPackageGcReferenceGatePort", "gc_reference_guard"]

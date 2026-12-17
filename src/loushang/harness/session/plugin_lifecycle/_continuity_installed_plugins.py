@@ -65,8 +65,6 @@ from loushang.harness.plugin_management.package_lifecycle import (
     PluginPackageLifecycleLedger,
 )
 from loushang.harness.plugin_management.records import (
-    PluginInstallationKeyV1,
-    PluginInstallationStateV1,
     PluginPackageRevisionRefV1,
 )
 from loushang.harness.resources.packages._private_directory import (
@@ -101,6 +99,8 @@ from loushang.harness.resources.plugins.selection import (
     build_product_plugin_selection_plan,
 )
 
+from ._membership import _drain_predecessor
+
 if TYPE_CHECKING:
     from loushang.foundation.platform_paths import PlatformPaths
     from loushang.harness.package_product._coding_package_layout import (
@@ -126,7 +126,6 @@ class _InstalledContinuityLifecycle(_ManagedPluginLifecycle[_ManagedPluginLease]
     def instances(self) -> PluginInstanceRuntimeLedger: ...
     @property
     def packages(self) -> PluginPackageLifecycleLedger: ...
-    def complete_startup_recovery(self) -> None: ...
 
 
 _CompositionT = TypeVar("_CompositionT", bound=_ContinuityCompositionLifetime)
@@ -250,7 +249,8 @@ class ConfiguredContinuityStartup:
         fenced_selection_type = self.read_fenced_selection_type()
         approval = self.approval
         status = CodingContinuityBootstrapStatus
-        fenced_workspace = isinstance(getattr(runtime, "_product_owner_selection", None), fenced_selection_type)
+        selection = getattr(runtime, "_product_owner_selection", None)
+        managed_workspace = isinstance(selection, fenced_selection_type)
         read_selection = partial(
             read_configured_plugin_selection,
             settings_manager,
@@ -259,7 +259,18 @@ class ConfiguredContinuityStartup:
         )
         try:
             sources, disabled = read_selection()
-            if fenced_workspace and (sources or disabled):
+            # A selector can retain either storage route. The compatibility
+            # settings view mirrors disabled IDs even when no Continuity
+            # plugin is configured. Never reopen a writer for that mirror.
+            compatibility_view = False
+            if selection is not None and managed_workspace and disabled and not sources:
+                state_layout = state_layout or resolve_coding_continuity_state_layout(cwd)
+                compatibility_view = selection.selected_legacy_workspace(
+                    Path(cwd).resolve(strict=False),
+                    state_root=state_layout.root,
+                    package_root=state_layout.package_root,
+                )
+            if managed_workspace and (sources or disabled) and not compatibility_view:
                 raise CodingContinuityBootstrapError(
                     code="coding_product_legacy_plugin_configuration_unsupported", retryable=False,
                 )
@@ -274,7 +285,7 @@ class ConfiguredContinuityStartup:
             common_layout = layout.plugin_layout(CodingPluginLifecycleStateLayout)
             existing = get_coding_continuity_composition(runtime)
             writer = None
-            if not fenced_workspace:
+            if not managed_workspace:
                 writer = _prepare_legacy_continuity_startup(
                     lease, common_layout, startup=_MANAGEMENT_STARTUP, existing=existing,
                     registration_required=bool(sources) or settings_manager is not None,
@@ -727,7 +738,6 @@ async def bind_installed_continuity(
     """Recover, authorize and publish while keeping the exact revisions alive."""
     writer = configured.compatibility
     reconcile_compatibility = writer.reconcile if writer is not None else None
-    lifecycle.common.reconcile_retirements()
     authority = PluginResolutionAuthority()
     replayed, inspections = resolve_installed_continuity_sources(
         configured.sources,
@@ -742,7 +752,6 @@ async def bind_installed_continuity(
         if reconcile_compatibility is not None:
             reconcile_compatibility()
         if not replayed.packages and not inspections:
-            lifecycle.common.complete_startup_recovery()
             return configured.bind_base()
         staging_supported = inputs.supports_secure_staging()
     except BaseException as error:
@@ -773,7 +782,6 @@ async def bind_installed_continuity(
         runtime = retain_enabled_continuity_runtime(
             runtime, enabled_plugin_ids=frozenset(item.plugin_id for item in refs)
         )
-        lifecycle.common.complete_startup_recovery()
         if not runtime.packages:
             return configured.bind_base()
         selection = inputs.finalize_selection(runtime, refs)
@@ -818,10 +826,11 @@ def resolve_installed_continuity_sources(
 ) -> tuple[PluginRuntimeResolution, tuple[PluginInspection, ...]]:
     """Resolve seen sources from desired exact revisions; inspect only unseen ones."""
 
-    desired_by_source = _desired_installations_by_source(
-        desired_state, product_id=product_id, scope_id=scope_id,
-        lifecycle_error=lifecycle_error,
+    desired_by_source = desired_state.session_sources(
+        product_id, scope_id, tuple(plugin_source_identity(source) for source in sources)
     )
+    if desired_by_source is None:
+        raise lifecycle_error("source_identity_ambiguous", retryable=False)
     replayed_packages: list[PublishedPluginPackage] = []
     replayed_bindings: list[PluginSourceBinding] = []
     replayed_plugins: list[InstalledPlugin] = []
@@ -943,52 +952,6 @@ def _has_continuity_contribution(
     )
 
 
-def _desired_installations_by_source(
-    desired_state: PluginDesiredStateLedger,
-    *,
-    product_id: str,
-    scope_id: str,
-    lifecycle_error: _ContinuitySelectionFailure,
-) -> dict[str, PluginInstallationStateV1]:
-    snapshot = desired_state.snapshot()
-    states = {
-        item.installation_key: item
-        for item in snapshot.installations
-        if item.installation_key.product_id == product_id
-        and item.installation_key.scope_id == scope_id
-    }
-    source_keys: dict[str, set[PluginInstallationKeyV1]] = {}
-    historical_states = [
-        state
-        for transition in desired_state.transitions()
-        for state in (transition.previous_state, transition.committed_state)
-    ]
-    for state in (*states.values(), *historical_states):
-        key = state.installation_key
-        package = state.selection.package_revision
-        if (
-            key.product_id != product_id
-            or key.scope_id != scope_id
-            or package is None
-        ):
-            continue
-        source_keys.setdefault(package.package_source_identity, set()).add(key)
-    ambiguous = tuple(
-        source_identity
-        for source_identity, keys in source_keys.items()
-        if len(keys) != 1
-    )
-    if ambiguous:
-        raise lifecycle_error(
-            "source_identity_ambiguous",
-            retryable=False,
-        )
-    return {
-        source_identity: states[next(iter(keys))]
-        for source_identity, keys in source_keys.items()
-    }
-
-
 def publish_continuity_runtime(
     replayed: PluginRuntimeResolution,
     *,
@@ -1048,7 +1011,7 @@ def reconcile_enabled_continuity_instances(
         package_revision = PluginPackageRevisionRefV1.from_published_package(
             package, source_identity=binding.source_identity
         )
-        snapshot = desired_state.snapshot()
+        snapshot = desired_state.session_selection((key,))
         state = snapshot.installation(key)
         unseen = not any(
             item.installation_key == key for item in snapshot.installations
@@ -1057,14 +1020,14 @@ def reconcile_enabled_continuity_instances(
         manifest_default = package.manifest.enabled
         if (
             unseen
-            or lifecycle.enablement_migrations.journal.snapshot(key) is None
+            or not lifecycle.enablement_migrations.journal.has_session_receipt(key)
         ):
             _migrate_managed_plugin_enablement(
                 lifecycle, key, package_revision,
                 legacy_disabled=legacy_disabled,
                 manifest_enabled_default=manifest_default,
             )
-            state = desired_state.snapshot().installation(key)
+            state = desired_state.session_selection((key,)).installation(key)
         if state.selection.desired_state == "absent":
             continue
         current_package = state.selection.package_revision
@@ -1080,18 +1043,22 @@ def reconcile_enabled_continuity_instances(
             raise lifecycle_error(
                 "plugin_not_enabled"
             )
-        instance = instances.snapshot().instance(ref)
-        if instance is None:
+        installation = instances.active_installation(ref)
+        if installation is None:
+            _drain_predecessor(instances, key)
             activation_id = (
                 f"{activation_id_prefix}:{ref.instance_id}:{ref.revision}"
             )
-            instance = instances.activate_current(
+            active = instances.ensure_session_activation(
                 key,
+                expected_ref=ref,
                 operation_id=activation_id,
                 idempotency_key=activation_id,
                 direct_host_reference=direct_host_reference,
             )
-        if instance.state != "ACTIVE" or instance.instance_revision_ref != ref:
+            if active:
+                installation = key
+        if installation != key:
             raise lifecycle_error(
                 "plugin_instance_not_active"
             )

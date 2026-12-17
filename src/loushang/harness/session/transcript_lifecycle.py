@@ -708,14 +708,17 @@ class AgentTranscriptSessionRuntime(
         """Resolve a source together with the identity selected by discovery."""
 
         candidate = Path(session_ref).expanduser()
-        summaries = (
-            []
-            if candidate.exists()
-            else self.list_discovered_session_summaries(
-                session_id_prefix=candidate.name
-            )
+        if candidate.exists():
+            path = candidate.absolute()
+            return ResolvedDiscoveredSessionFile(path, session_file_authority_fingerprint(path))
+
+        legacy: dict[Path, str] = {}
+        summaries = self.list_discovered_session_summaries(
+            session_id_prefix=candidate.name,
+            require_complete=True,
+            legacy_filenames=legacy,
         )
-        if not candidate.exists() and any(
+        if any(
             issue.code == "discovery_truncated"
             for issue in self.session_discovery_issues
         ):
@@ -723,11 +726,14 @@ class AgentTranscriptSessionRuntime(
                 "Session discovery was truncated; use an exact file path or "
                 "reduce configured compatibility roots"
             )
-        path = self._resolve_session_file_from_summaries(
-            session_ref,
-            summaries=summaries,
-            allow_external_path=True,
-        )
+        if not summaries and legacy and not self._identity_is_tombstoned(candidate.name):
+            if len(legacy) != 1:
+                raise ValueError(f"Ambiguous session reference: {candidate.name}")
+            [(path, fingerprint)] = legacy.items()
+            if session_file_authority_fingerprint(path) != fingerprint:
+                raise RuntimeError("Transcript changed during reference resolution")
+            return ResolvedDiscoveredSessionFile(path, fingerprint)
+        path = self._resolve_session_file_from_summaries(candidate, summaries=summaries)
         selected = next(
             (
                 summary
@@ -746,23 +752,11 @@ class AgentTranscriptSessionRuntime(
 
     def _resolve_session_file_from_summaries(
         self,
-        session_ref: str | Path,
+        candidate: Path,
         *,
         summaries: list[SessionSummary],
-        allow_external_path: bool,
     ) -> Path:
-        """Apply one identity and authority policy to exact and prefix lookup."""
-
-        candidate = Path(session_ref).expanduser()
-        if candidate.exists():
-            resolved = candidate.absolute()
-            if allow_external_path or self.is_authority_session_file(resolved):
-                return resolved
-            raise FileNotFoundError(
-                errno.ENOENT,
-                "No such session in the writable authority",
-                str(candidate),
-            )
+        """Select from validated, visible candidates without a second directory scan."""
 
         session_name = candidate.name
         conflicted_ids = {
@@ -780,16 +774,6 @@ class AgentTranscriptSessionRuntime(
                 "Ambiguous session reference across discovery sources: "
                 f"{session_name}"
             )
-        authority_named = self.session_dir / session_name
-        if authority_named.is_file():
-            return authority_named
-        authority_suffix_matches = sorted(
-            self.session_dir.glob(f"*_{session_name}.jsonl")
-        )
-        if len(authority_suffix_matches) == 1:
-            return authority_suffix_matches[0]
-        if len(authority_suffix_matches) > 1:
-            raise ValueError(f"Ambiguous session reference: {session_name}")
         exact_matches = [
             summary
             for summary in summaries

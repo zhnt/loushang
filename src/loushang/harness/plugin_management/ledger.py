@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import json
 import secrets
-from collections.abc import Callable
-from contextlib import ExitStack
+import sys
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -17,6 +19,15 @@ from loushang.harness.journal import (
     journal_file_lock,
     journal_file_read_lock,
     load_jsonl,
+)
+from loushang.harness.journal._lookup import (
+    JournalIndex,
+    advance_projection,
+    decode_index_record,
+    interactive_session_start,
+    journal_index,
+    observe_append,
+    update_index,
 )
 from loushang.harness.plugin_management.gc_fence import (
     PluginPackageGcReferenceGatePort,
@@ -192,6 +203,174 @@ class PluginDesiredStateLedger:
             replayed = self._load_and_replay_unlocked()
         return _snapshot(replayed)
 
+    def session_selection(
+        self,
+        keys: tuple[PluginInstallationKeyV1, ...],
+    ) -> PluginDesiredStateSnapshotV1:
+        """Read only requested installations at one inventory revision."""
+
+        with self._selection_view(require_sources=not keys) as (index, replayed):
+            if index is not None:
+                return _indexed_selection(index, keys)
+            assert replayed is not None
+            return PluginDesiredStateSnapshotV1(
+                len(replayed.transitions),
+                tuple(
+                    replayed.states[k]
+                    for k in sorted(set(keys))
+                    if k in replayed.states
+                ),
+            )
+
+    def session_sources(
+        self, product_id: str, scope_id: str, sources: tuple[str, ...]
+    ) -> dict[str, PluginInstallationStateV1] | None:
+        """Resolve historical aliases to current states, including remove tombstones.
+
+        None preserves the scope-wide ambiguity check, even when the conflicting
+        source is not among this request's configured sources.
+        """
+        scope = json.dumps((product_id, scope_id))
+        with self._selection_view(require_sources=True) as (index, replayed):
+            if index is None:
+                assert replayed is not None
+                aliases, conflicts = _source_aliases(replayed.transitions)
+                if scope in conflicts:
+                    return None
+                return {
+                    name: replayed.states[key]
+                    for name in sources
+                    if (key := aliases.get(json.dumps((product_id, scope_id, name))))
+                    is not None
+                }
+            if index.contains("source-conflict", scope):
+                return None
+            found = {}
+            for name in set(sources):
+                rows = index.get(
+                    "source-owner", json.dumps((product_id, scope_id, name))
+                )
+                if not rows:
+                    continue
+                [raw] = rows
+                key = PluginInstallationKeyV1.from_dict(decode_index_record(raw))
+                if (key.product_id, key.scope_id) != (product_id, scope_id):
+                    raise ValueError("Unexpected indexed source scope")
+                [state] = _indexed_selection(index, (key,)).installations
+                found[name] = state
+            return found
+
+    def prepare_session_selection(self) -> None:
+        """Revalidate selection and provenance after an offline writer seal."""
+        with self._selection_view(require_origin=True):
+            pass
+
+    def uses_session_projection(self) -> bool:
+        return (
+            sys.platform == "linux"
+            and self._load_policy.create_lock
+            and interactive_session_start()
+        )
+
+    def session_installation(
+        self, key: PluginInstallationKeyV1, *, strict: bool = False
+    ) -> tuple[PluginDesiredStateSnapshotV1, PluginDesiredStateJournalTransition | None]:
+        """Read one installation and its latest install/update under the same lock."""
+        with self._selection_view(require_origin=True, strict=strict) as (index, replayed):
+            if index is None:
+                assert replayed is not None
+                origin = next(
+                    (
+                        item for item in reversed(replayed.transitions)
+                        if item.committed_state.installation_key == key and _is_origin(item)
+                    ),
+                    None,
+                )
+                return PluginDesiredStateSnapshotV1(
+                    len(replayed.transitions),
+                    (replayed.states[key],) if key in replayed.states else (),
+                ), origin
+            snapshot = _indexed_selection(index, (key,))
+            rows = index.get("origin", json.dumps(key.to_dict(), sort_keys=True))
+            if not rows:
+                return snapshot, None
+            [raw] = rows
+            origin = PLUGIN_DESIRED_STATE_JOURNAL_CODEC.decode_record(decode_index_record(raw))
+            if (
+                origin.committed_state.installation_key != key
+                or not _is_origin(origin)
+                or origin.inventory_revision > snapshot.inventory_revision
+            ):
+                raise ValueError("Invalid indexed installation origin")
+            return snapshot, origin
+
+    @contextmanager
+    def _selection_view(
+        self, *, require_sources: bool = False, require_origin: bool = False, strict: bool = False
+    ) -> Iterator[tuple[JournalIndex | None, _ReplayedLedger | None]]:
+        with (
+            journal_file_read_lock(
+                self._path,
+                "shared" if strict else "exclusive",
+                lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
+                create_lock=not strict and self._load_policy.create_lock,
+            ),
+            (
+                journal_index(self._path.resolve(), gate=self._gc_gate, admission=True)
+                if self._load_policy.create_lock
+                else nullcontext(None)
+            ) as index,
+        ):
+            if (
+                index is not None
+                and index.current
+                and (not require_origin or _has_origins(index))
+                and (not require_sources or _has_aliases(index))
+            ):
+                yield index, None
+                return
+            if index is not None:
+                index.bind_replay_sources()
+            replayed = (
+                self._load_and_replay_unlocked(
+                    load_policy=JournalLoadPolicy(partial_tail="raise", create_lock=False)
+                )
+                if strict else self._load_and_replay_unlocked()
+            )
+
+            def rebuild(target: JournalIndex) -> None:
+                if target.current:
+                    # Upgrade an older selection-only checkpoint in one commit.
+                    target.db.execute("DELETE FROM entries")
+                for key, item in replayed.states.items():
+                    target.put(
+                        "selection",
+                        json.dumps(key.to_dict(), sort_keys=True),
+                        json.dumps(item.to_dict()),
+                    )
+                owners, conflicts = _source_aliases(replayed.transitions)
+                for identity, key in owners.items():
+                    target.put("source-owner", identity, json.dumps(key.to_dict()))
+                for scope in conflicts:
+                    target.put("source-conflict", scope, "")
+                revision = len(replayed.transitions)
+                target.put("source-revision", "", str(revision))
+                if require_origin:
+                    origins = {
+                        t.committed_state.installation_key: t
+                        for t in replayed.transitions if _is_origin(t)
+                    }
+                    for key, origin in origins.items():
+                        target.put(
+                            "origin", json.dumps(key.to_dict(), sort_keys=True),
+                            json.dumps(origin.to_dict()),
+                        )
+                    target.put("origin-revision", "", str(revision))
+                target.checkpoint(revision)
+
+            update_index(index, rebuild)
+            yield None, replayed
+
     def capture(
         self,
     ) -> tuple[
@@ -320,13 +499,7 @@ class PluginDesiredStateLedger:
                 previous_state=previous,
                 committed_state=committed,
             )
-            append_jsonl_record(
-                self._path,
-                transition,
-                record_codec=PLUGIN_DESIRED_STATE_JOURNAL_CODEC,
-                format_profile=SORTED_UNICODE_JSONL_FORMAT,
-                durability=self._unlocked_durability,
-            )
+            self._append_transition(transition)
             return transition
 
     def commit_update(
@@ -392,14 +565,53 @@ class PluginDesiredStateLedger:
                 previous_state=previous,
                 committed_state=committed,
             )
-            append_jsonl_record(
-                self._path,
-                transition,
-                record_codec=PLUGIN_DESIRED_STATE_JOURNAL_CODEC,
-                format_profile=SORTED_UNICODE_JSONL_FORMAT,
-                durability=self._unlocked_durability,
-            )
+            self._append_transition(transition)
             return transition
+
+    def _append_transition(
+        self, transition: PluginDesiredStateJournalTransition
+    ) -> None:
+        state = transition.committed_state
+
+        def select(target: JournalIndex) -> None:
+            key = json.dumps(state.installation_key.to_dict(), sort_keys=True)
+            target.remove("selection", key, 0)
+            target.put("selection", key, json.dumps(state.to_dict()))
+            if _has_origins(target):
+                if _is_origin(transition):
+                    target.remove("origin", key, 0)
+                    target.put("origin", key, json.dumps(transition.to_dict()))
+                target.remove("origin-revision", "", 0)
+                target.put("origin-revision", "", str(transition.inventory_revision))
+            if _has_aliases(target):
+                owners, conflicts = _source_aliases((transition,))
+                for identity, owner in owners.items():
+                    rows = target.get("source-owner", identity)
+                    if not rows:
+                        target.put("source-owner", identity, json.dumps(owner.to_dict()))
+                    elif PluginInstallationKeyV1.from_dict(decode_index_record(rows[0])) != owner:
+                        conflicts.add(json.dumps((owner.product_id, owner.scope_id)))
+                for scope in conflicts:
+                    if not target.contains("source-conflict", scope):
+                        target.put("source-conflict", scope, "")
+                target.remove("source-revision", "", 0)
+                target.put("source-revision", "", str(transition.inventory_revision))
+
+        with advance_projection(
+            self._path.resolve(),
+            transition.inventory_revision,
+            select,
+            gate=self._gc_gate,
+            admission=True,
+        ):
+            with observe_append(self._path):
+                append_jsonl_record(
+                    self._path,
+                    transition,
+                    record_codec=PLUGIN_DESIRED_STATE_JOURNAL_CODEC,
+                    format_profile=SORTED_UNICODE_JSONL_FORMAT,
+                    durability=self._unlocked_durability,
+                )
 
     def _load_and_replay_unlocked(
         self, *, load_policy: JournalLoadPolicy | None = None
@@ -775,6 +987,52 @@ def _requires_fresh_instance(
         previous.selection.desired_state == "absent"
         or previous.latest_instance_revision_ref is None
     )
+
+
+def _is_origin(item: PluginDesiredStateJournalTransition) -> bool:
+    return isinstance(item, PluginDesiredStateUpdateTransitionV2) or item.transition_kind == "install"
+
+
+def _has_origins(index: JournalIndex) -> bool:
+    # Old writers can advance selection alone. Never trust an older origin.
+    return index.get("origin-revision", "") == [str(index.revision)]
+
+
+def _has_aliases(index: JournalIndex) -> bool:
+    # An older writer may advance the selection but not the alias projection.
+    return index.get("source-revision", "") == [str(index.revision)]
+
+
+def _source_aliases(
+    transitions: tuple[PluginDesiredStateJournalTransition, ...],
+) -> tuple[dict[str, PluginInstallationKeyV1], set[str]]:
+    owners: dict[str, PluginInstallationKeyV1] = {}
+    conflicts: set[str] = set()
+    for transition in transitions:
+        for state in (transition.previous_state, transition.committed_state):
+            package = state.selection.package_revision
+            if package is None:
+                continue
+            key = state.installation_key
+            scope = key.product_id, key.scope_id
+            identity = json.dumps((*scope, package.package_source_identity))
+            if owners.setdefault(identity, key) != key:
+                conflicts.add(json.dumps(scope))
+    return owners, conflicts
+
+
+def _indexed_selection(
+    index: JournalIndex, keys: tuple[PluginInstallationKeyV1, ...]
+) -> PluginDesiredStateSnapshotV1:
+    """Project only the selected keys under the caller's Desired lock."""
+    selected = []
+    for key in sorted(set(keys)):
+        for raw in index.get("selection", json.dumps(key.to_dict(), sort_keys=True)):
+            state = PluginInstallationStateV1.from_dict(decode_index_record(raw))
+            if state.installation_key != key:
+                raise ValueError("Invalid indexed installation key")
+            selected.append(state)
+    return PluginDesiredStateSnapshotV1(index.revision, tuple(selected))
 
 
 def _snapshot(replayed: _ReplayedLedger) -> PluginDesiredStateSnapshotV1:

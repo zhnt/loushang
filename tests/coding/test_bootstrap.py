@@ -228,7 +228,7 @@ def test_create_agent_session_uses_manager_header_as_agent_session_id(tmp_path) 
     assert session.get_model_selection().model_id == "faux-model"
 
 
-def test_new_session_completes_plugin_recovery_without_a_preliminary_pass(
+def test_new_session_leaves_global_recovery_to_maintenance(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -277,7 +277,8 @@ def test_new_session_completes_plugin_recovery_without_a_preliminary_pass(
 
     session = create_agent_session(session_manager=manager, model=_model())
 
-    assert events[0] == "complete"
+    asyncio.run(session.dispose())
+    assert events == []
     assert session.agent.session_id == manager.get_header().conversation_id
 
 
