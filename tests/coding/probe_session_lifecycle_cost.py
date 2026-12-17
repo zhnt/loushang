@@ -9332,6 +9332,31 @@ def test_workspace_admission_without_ordinary_cache(tmp_path, monkeypatch):
         new.release_owned_process_startup_lease()
 
 
+def test_interactive_startup_recovers_unprepared_legacy_admission(tmp_path, monkeypatch):
+    from loushang.harness.journal import _lookup
+    from loushang.harness.session.plugin_lifecycle._admission import (
+        legacy_admission_pending,
+    )
+    from loushang.harness.session.plugin_lifecycle._coding_admission import (
+        recover_coding_admission,
+    )
+
+    home, _, layout = _workspace_admission_fixture(tmp_path, monkeypatch)
+    private = home / "state" / "session-admission-v1"
+    if private.exists():
+        private.rename(home / "former-state")
+    assert legacy_admission_pending(layout)
+
+    with _lookup.admission_read_scope(interactive=True):
+        assert legacy_admission_pending(layout)
+        with _lookup.admission_read_scope(interactive=False):
+            report = recover_coding_admission(layout)
+        assert report["complete"]
+        assert not legacy_admission_pending(layout)
+        # The outer interactive scope now protects the prepared journals.
+        assert _lookup.requires_prepared_journal(layout.instance_runtime)
+
+
 def test_workspace_admission_prepare_without_owner_import(tmp_path, monkeypatch):
     import subprocess
 
@@ -9549,9 +9574,10 @@ def test_admission_operator_respects_maintenance_lock_and_fence(tmp_path, monkey
     from loushang.harness.package_product._coding_package_layout import (
         resolve_coding_package_epoch_layout,
     )
+    from loushang.harness.session.plugin_lifecycle import _coding_admission
 
     _, workspace, layout = _workspace_admission_fixture(tmp_path, monkeypatch)
-    monkeypatch.setattr(operator, "build_coding_plugin_lifecycle", lambda *_: pytest.fail("opened writer"))
+    monkeypatch.setattr(_coding_admission, "build_coding_plugin_lifecycle", lambda *_: pytest.fail("opened writer"))
     with journal_file_lock(operator.maintenance_lock_path(layout.instance_runtime), "exclusive"):
         with pytest.raises(SystemExit) as busy:
             main(["prepare", "--workspace", str(workspace)])
@@ -9862,11 +9888,11 @@ def test_interactive_admission_distinguishes_dependency_change(tmp_path, monkeyp
 
 def test_admission_operator_console_is_separate_from_session(tmp_path, monkeypatch, capsys):
     from loushang.coding.cli import __main__ as console
-    from loushang.harness.cli import session_maintenance as operator
+    from loushang.harness.session.plugin_lifecycle import _coding_admission
 
     _, workspace, layout = _workspace_admission_fixture(tmp_path, monkeypatch)
     monkeypatch.setattr(console, "_run_entry", lambda *_: pytest.fail("started session"))
-    monkeypatch.setattr(operator, "build_coding_plugin_lifecycle", lambda *_: pytest.fail("opened writer"))
+    monkeypatch.setattr(_coding_admission, "build_coding_plugin_lifecycle", lambda *_: pytest.fail("opened writer"))
     before = layout.instance_runtime.stat().st_ctime_ns
     args = ["--session-maintenance", "status", "--workspace", str(workspace)]
     assert console.main(args) == 0
