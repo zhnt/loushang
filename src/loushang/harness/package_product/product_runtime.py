@@ -24,6 +24,7 @@ from loushang.harness.plugin_management.records import (
 )
 from loushang.harness.resources.packages.product_activation import (
     PackageProductExactHandoffRecoveryV1,
+    PackageProductLifecycleActivation,
 )
 from loushang.harness.resources.packages.product_contract import (
     PACKAGE_REPAIR_INSPECTIONS_V1,
@@ -1493,11 +1494,16 @@ class PackageProductRuntimeBindingV1:
             )
         return result
 
-    def activate(self) -> PackageProductRuntimeBindingV1:
+    def activate(self, *, session_only: bool = False) -> PackageProductRuntimeBindingV1:
         """Activate recovery/admission and re-attest the aggregate afterwards."""
 
         try:
-            self.lifecycle.activate()
+            if not (
+                session_only
+                and isinstance(self.lifecycle, PackageProductLifecycleActivation)
+                and self.lifecycle.try_activate_session()
+            ):
+                self.lifecycle.activate()
             active = self.lifecycle.active
             lifecycle_binding = self.lifecycle.binding_id
             inventory_binding = self.inventory.binding_id
@@ -1696,6 +1702,10 @@ def activate_package_product_runtime(
         _dispose_after_failure(binding, failure)
         raise failure
     try:
+        from loushang.harness.journal._lookup import interactive_session_start
+
+        if interactive_session_start():
+            return binding.activate(session_only=True)
         return binding.activate()
     except BaseException as failure:
         _dispose_after_failure(binding, failure)

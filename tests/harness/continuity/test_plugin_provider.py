@@ -1893,14 +1893,8 @@ async def _instance_ledger_adapter_resolves_exact_active_revision(
     releases: list[object] = []
     monkeypatch.setattr(
         ledger,
-        "snapshot",
-        lambda: SimpleNamespace(
-            instance=lambda ref: (
-                SimpleNamespace(state="ACTIVE", installation_key=key)
-                if ref == instance
-                else None
-            )
-        ),
+        "active_installation",
+        lambda ref: key if ref == instance else None,
     )
 
     def acquire(keys, **kwargs):  # type: ignore[no-untyped-def]

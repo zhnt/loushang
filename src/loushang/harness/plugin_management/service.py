@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import inspect
 import json
-from collections.abc import Callable
-from contextlib import ExitStack
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
@@ -22,9 +22,17 @@ from loushang.harness.journal import (
     journal_file_read_lock,
     load_jsonl,
 )
+from loushang.harness.journal._lookup import (
+    JournalAppends,
+    JournalIndex,
+    journal_index,
+    observe_append,
+    update_index,
+)
 from loushang.harness.plugin_management.gc_fence import (
     PluginPackageGcReferenceGatePort,
     gc_reference_guard,
+    gc_session_guard,
 )
 from loushang.harness.plugin_management.journal_codecs import (
     PLUGIN_MANAGEMENT_OPERATION_JOURNAL_CODEC,
@@ -151,6 +159,7 @@ class _ReplayedOperations:
     latest_by_operation: dict[str, PluginManagementOperationEvent]
     operation_by_idempotency: dict[str, str]
     accepted_journal_revision: dict[str, int]
+    verified_absent_operation: str | None = None
 
 
 class PluginManagementService:
@@ -164,7 +173,12 @@ class PluginManagementService:
         retirement_intents: PluginRetirementIntentLedgerPort | None = None,
         retirement_sets: PluginRetirementSetLedgerPort | None = None,
         load_policy: JournalLoadPolicy | None = None,
+        advance_instances: Callable[
+            [JournalAppends, PluginRetirementIntentV1 | None], None
+        ]
+        | None = None,
     ) -> None:
+        self._advance_instances = advance_instances
         self._desired_state = desired_state
         self._path = Path(operation_journal_path)
         self._retirement_intents = retirement_intents or PluginRetirementIntentLedger(
@@ -233,7 +247,7 @@ class PluginManagementService:
                     lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
                 )
             )
-            replayed = self._load_and_replay_unlocked()
+            replayed = self._load_and_replay_unlocked(submitting=command.operation_id)
             existing = self._existing_operation(replayed, command)
             if existing is not None:
                 if existing.status == "terminal":
@@ -257,17 +271,117 @@ class PluginManagementService:
                     journal_revision=len(replayed.events) + 1,
                     command=command,
                 )
-            self._append_unlocked(accepted)
-            return self._execute_unlocked(
-                command,
-                latest=accepted,
-                journal_revision=accepted.journal_revision,
+            # Only a new, fully committed command can extend the previous
+            # no-pending checkpoint. Retries still use the recovery protocol.
+            batch = JournalAppends() if self._advance_instances else None
+            with batch.observe() if batch is not None else nullcontext():
+                self._append_unlocked(accepted)
+                terminal = self._execute_unlocked(
+                    command,
+                    latest=accepted,
+                    journal_revision=accepted.journal_revision,
+                )
+            if batch is not None:
+                self._advance_session_views(batch, replayed, terminal)
+            return terminal
+
+    def _advance_session_views(
+        self,
+        batch: JournalAppends,
+        replayed: _ReplayedOperations,
+        terminal: PluginManagementOperationEvent,
+    ) -> None:
+        previous = len(replayed.events)
+        result = terminal.result
+        if self._advance_instances is None or result is None:
+            return
+        if result.transition is None:
+            # The original validation established that this new operation
+            # had no prior selection or retirement. Only its own operation
+            # records may have changed, never the instance or its dependencies.
+            if (
+                result.disposition == "failed"
+                and replayed.verified_absent_operation == terminal.command.operation_id
+                and batch.valid
+                and batch.counts == {self._path: terminal.operation_revision}
+            ):
+                self._checkpoint_operations(batch, previous, terminal.journal_revision)
+            return
+        intent = retirement_intent_for_transition(result.transition)
+        expected = {
+            self._path: terminal.operation_revision,
+            self._desired_state.path: 1,
+        }
+        if intent is not None:
+            expected[self._retirement_intents.path] = 1
+            expected[self._retirement_sets.path] = 1
+        if not batch.valid or batch.counts != expected:
+            return
+        # Appending a new selection cannot change prior selections or closed
+        # retirement proofs. The optional new intent must also have opened its set.
+        self._checkpoint_operations(batch, previous, terminal.journal_revision)
+        self._advance_instances(batch, intent)
+
+    @contextmanager
+    def retirement_progress(self, *, serialize: bool = False) -> Iterator[None]:
+        """Serialize only short, prevalidated result appends with their checkpoints."""
+
+        def operation_lock():
+            return journal_file_lock(
+                self._path,
+                "exclusive",
+                blocking=False,
+                lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
             )
+
+        with operation_lock() if serialize else nullcontext():
+            if self._advance_instances is None:
+                yield
+                return
+            batch = JournalAppends()
+            with batch.observe():
+                yield
+            if not batch.valid or batch.changes.keys() != {self._retirement_sets.path}:
+                return
+            # The set lock has been released. A checkpoint failure cannot
+            # revoke the durable result. A reader will revalidate its sources.
+            try:
+                with nullcontext() if serialize else operation_lock():
+                    self._checkpoint_operations(batch)
+                    self._advance_instances(batch, None)
+            except OSError:
+                return
+
+    def _checkpoint_operations(
+        self,
+        batch: JournalAppends,
+        previous: int | None = None,
+        revision: int | None = None,
+    ) -> None:
+        with journal_index(
+            self._path.resolve(),
+            self._desired_state.path,
+            self._retirement_intents.path,
+            self._retirement_sets.path,
+            gate=self.gc_gate,
+            admission=True,
+            existing_only=True,
+        ) as index:
+
+            def advance(target: JournalIndex) -> None:
+                if previous is None and not target.dependencies_changed:
+                    return
+                start = target.revision if previous is None else previous
+                if target.follows_appends(batch, start):
+                    target.checkpoint(start if revision is None else revision)
+
+            update_index(index, advance)
 
     def recover(
         self,
         *,
         before_replay: Callable[[], None] | None = None,
+        session_start: bool = False,
         require_current_admission: Callable[[], None] | None = None,
     ) -> tuple[PluginManagementOperationEvent, ...]:
         """Recover accepted/running operations in original acceptance order."""
@@ -297,6 +411,12 @@ class PluginManagementService:
                 gate, PluginPackageGcReservationJournal
             ):
                 locks.enter_context(gate.guard(before_load=before_replay))
+            elif (
+                session_start
+                and before_replay is None
+                and require_current_admission is None
+            ):
+                locks.enter_context(gc_session_guard(gate))
             else:
                 locks.enter_context(gc_reference_guard(gate))
             current()
@@ -311,6 +431,26 @@ class PluginManagementService:
             current()
             if before_replay is not None:
                 before_replay()
+            checkpoint = None
+            if (
+                session_start
+                and before_replay is None
+                and require_current_admission is None
+            ):
+                checkpoint = locks.enter_context(
+                    journal_index(
+                        self._path.resolve(),
+                        self._desired_state.path,
+                        self._retirement_intents.path,
+                        self._retirement_sets.path,
+                        gate=gate,
+                        admission=True,
+                    )
+                )
+                if checkpoint is not None:
+                    if checkpoint.current:
+                        return ()
+                    checkpoint.bind_replay_sources()
             replayed = self._load_and_replay_unlocked()
             pending = tuple(
                 sorted(
@@ -337,6 +477,10 @@ class PluginManagementService:
                 )
                 recovered.append(terminal)
                 journal_revision = terminal.journal_revision
+            if not pending:
+                update_index(
+                    checkpoint, lambda target: target.checkpoint(journal_revision)
+                )
             return tuple(recovered)
 
     def operations(self) -> tuple[PluginManagementOperationEvent, ...]:
@@ -618,7 +762,9 @@ class PluginManagementService:
                 path=self._path,
             )
 
-    def _load_and_replay_unlocked(self) -> _ReplayedOperations:
+    def _load_and_replay_unlocked(
+        self, *, submitting: str | None = None
+    ) -> _ReplayedOperations:
         if not self._path.exists():
             return _empty_replay()
         try:
@@ -645,19 +791,22 @@ class PluginManagementService:
                 path=self._path,
             ) from exc
         replayed = _replay(snapshot.records, path=self._path)
-        self._validate_terminal_results(replayed)
+        self._validate_terminal_results(replayed, submitting=submitting)
         return replayed
 
     def _append_unlocked(self, event: PluginManagementOperationEvent) -> None:
-        append_jsonl_record(
-            self._path,
-            event,
-            record_codec=PLUGIN_MANAGEMENT_OPERATION_JOURNAL_CODEC,
-            format_profile=SORTED_UNICODE_JSONL_FORMAT,
-            durability=self._unlocked_durability,
-        )
+        with observe_append(self._path):
+            append_jsonl_record(
+                self._path,
+                event,
+                record_codec=PLUGIN_MANAGEMENT_OPERATION_JOURNAL_CODEC,
+                format_profile=SORTED_UNICODE_JSONL_FORMAT,
+                durability=self._unlocked_durability,
+            )
 
-    def _validate_terminal_results(self, replayed: _ReplayedOperations) -> None:
+    def _validate_terminal_results(
+        self, replayed: _ReplayedOperations, *, submitting: str | None = None
+    ) -> None:
         desired_by_operation = {
             transition.mutation.operation_id: transition
             for transition in self._desired_state.transitions()
@@ -669,6 +818,12 @@ class PluginManagementService:
         retirement_by_id = {
             intent.retirement_id: intent for intent in retirement_snapshot.intents
         }
+        if (
+            submitting is not None
+            and submitting not in desired_by_operation
+            and submitting not in retirement_by_operation
+        ):
+            replayed.verified_absent_operation = submitting
         for operation_id, intent in retirement_by_operation.items():
             if desired_by_operation.get(operation_id) != intent.source_transition:
                 raise _retirement_corrupt(

@@ -200,13 +200,10 @@ class PluginInstanceLedgerContinuityFamilyAuthority:
         *,
         holder_reference: str,
     ) -> ContinuityPluginInstanceFamilyLease:
-        await asyncio.to_thread(
-            self.security_acceptance_journal.reconcile,
-            self.ledger,
+        installation = await asyncio.to_thread(
+            self.ledger.active_installation, instance_revision_ref
         )
-        snapshot = await asyncio.to_thread(self.ledger.snapshot)
-        instance = snapshot.instance(instance_revision_ref)
-        if instance is None or instance.state != "ACTIVE":
+        if installation is None:
             raise ContinuityPluginLifecycleError(
                 "Continuity Plugin Instance is not currently ACTIVE.",
                 code="continuity_provider_instance_not_active",
@@ -214,7 +211,8 @@ class PluginInstanceLedgerContinuityFamilyAuthority:
         identity = _lease_identity(holder_reference, instance_revision_ref)
         family = await asyncio.to_thread(
             self.ledger.acquire_current_family,
-            (instance.installation_key,),
+            (installation,),
+            expected_ref=instance_revision_ref,
             lease_kind="owner_generation",
             operation_id=f"continuity-acquire:{identity}",
             idempotency_key=f"continuity-acquire:{identity}",

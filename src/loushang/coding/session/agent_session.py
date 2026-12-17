@@ -137,6 +137,13 @@ class AgentSession(
         ] | None = None,
         **construction_options: Unpack[PreparedAgentSessionOptions],
     ) -> None:
+        self._plugin_startup_notice = (
+            "Chat only. Plugin state needs verification. In this workspace, run "
+            'loushang --session-maintenance prepare --workspace . '
+            "then reopen this session to use tools."
+            if _catalog_plugin_inputs is not None and _catalog_plugin_inputs.admission_pending
+            else None
+        )
         self._coding_composition_plan = coding_composition_plan
         self.delegated_execution_profile = delegated_execution_profile
         initialize_prepared_agent_session(

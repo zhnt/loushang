@@ -454,10 +454,15 @@ class ProductTranscriptSession(
         if not catalog.index_path.exists():
             return
         try:
-            await catalog.upsert_summary(
-                self._get_session_index_summary(),
-                source_revision=revision,
+            changed = await settled_io(
+                catalog.stage_local_summary,
+                source_path=self.session_file,
+                header=self.header,
+                records=tuple(self.entries),
+                leaf_id=self.leaf_id,
             )
+            if not changed:
+                return
         except Exception:
             # The index is an auxiliary cache; the durable transcript already won.
             return

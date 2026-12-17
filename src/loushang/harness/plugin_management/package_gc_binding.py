@@ -25,6 +25,7 @@ from loushang.harness.journal import (
     journal_file_read_lock,
     load_jsonl,
 )
+from loushang.harness.journal._lookup import session_records_for
 from loushang.harness.plugin_management.records import (
     PluginDesiredStateTransitionV1,
     PluginPackageRevisionRefV1,
@@ -497,6 +498,13 @@ class PluginPackageGcBindingJournal:
     def records(self) -> tuple[PluginPackageGcBindingV1, ...]:
         with journal_file_lock(self._path, "exclusive"):
             return self._load_unlocked()
+
+    def session_bindings(self, request_id: str) -> tuple[PluginPackageGcBindingV1, ...]:
+        with journal_file_lock(self._path, "exclusive"):
+            return session_records_for(
+                self._path, "gc-bindings", (request_id,), _CODEC, self._load_unlocked,
+                lambda binding: binding.request.desired_request_id == request_id,
+            )
 
     def read_records(self) -> tuple[PluginPackageGcBindingV1, ...]:
         """Observe committed crosswalks without creating or repairing state."""

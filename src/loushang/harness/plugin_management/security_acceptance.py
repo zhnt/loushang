@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, ClassVar, Self, cast
@@ -19,6 +20,11 @@ from loushang.harness.journal import (
     append_jsonl_record,
     journal_file_lock,
     load_jsonl,
+)
+from loushang.harness.journal._lookup import (
+    JournalIndex,
+    journal_index,
+    update_index,
 )
 from loushang.harness.plugin_management.instance_records import (
     PluginInstanceRevocationV1,
@@ -188,13 +194,26 @@ class PluginInstanceSecurityRetirementJournal:
                 acceptance_id=acceptance_id,
                 revocations=revocations,
             )
-            append_jsonl_record(
-                self._path,
-                record,
-                record_codec=self._record_codec,
-                format_profile=SORTED_UNICODE_JSONL_FORMAT,
-                durability=self._unlocked_durability,
-            )
+            with journal_index(self._path, admission=True) as index:
+                append_jsonl_record(
+                    self._path,
+                    record,
+                    record_codec=self._record_codec,
+                    format_profile=SORTED_UNICODE_JSONL_FORMAT,
+                    durability=self._unlocked_durability,
+                )
+
+                def advance(target: JournalIndex) -> None:
+                    # Only append to a verified predecessor. A previous failed
+                    # projection must not make an older revocation disappear.
+                    if target.current and target.revision == len(records):
+                        for ref in _revocation_refs(record.revocations):
+                            target.put("revoked", _revoked_key(ref), "")
+                    else:
+                        _replace_revocations(target, (*records, record))
+                    target.checkpoint(record.journal_revision)
+
+                update_index(index, advance)
             return record
 
     def records(
@@ -206,6 +225,50 @@ class PluginInstanceSecurityRetirementJournal:
             lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
         ):
             return self._load_unlocked()
+
+    def blocks_acquisition(self, refs: tuple[PluginInstanceRevisionRef, ...]) -> bool:
+        """Called under the same management operation gate as durable acceptance."""
+
+        return self._admission_state(refs, require_index=False)[0]
+
+    def prepare_acceptance_index(self) -> int:
+        """Prepare legacy security decisions during explicit offline import."""
+        return self._admission_state((), require_index=True)[1]
+
+    def _admission_state(
+        self, refs: tuple[PluginInstanceRevisionRef, ...], *, require_index: bool
+    ) -> tuple[bool, int]:
+        with journal_file_lock(
+            self._path,
+            "exclusive",
+            lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
+        ):
+            if not self._path.exists():
+                return False, 0
+            with journal_index(self._path, admission=True) as index:
+                if index is not None and index.current:
+                    return (
+                        any(
+                            index.contains("revoked", _revoked_key(ref)) for ref in refs
+                        ),
+                        index.revision,
+                    )
+                records = self._load_unlocked()
+
+                def rebuild(target: JournalIndex) -> None:
+                    _replace_revocations(target, records)
+                    target.checkpoint(len(records))
+
+                update_index(index, rebuild)
+                if require_index and (index is None or not index.current):
+                    raise OSError("Security acceptance checkpoint unavailable")
+                requested = set(refs)
+                blocked = any(
+                    item.instance_revision_ref in requested
+                    for row in records
+                    for item in row.revocations
+                )
+                return blocked, len(records)
 
     def accepted_instance_revision_refs(
         self,
@@ -297,6 +360,18 @@ def validate_plugin_instance_revocations(
         raise ValueError("Plugin security retirement repeats an Instance revision")
     if refs != tuple(sorted(refs, key=_instance_ref_sort_key)):
         raise ValueError("Plugin security retirement set must be canonical")
+
+
+def _revoked_key(ref: PluginInstanceRevisionRef) -> str:
+    return json.dumps(ref.to_dict(), sort_keys=True)
+
+
+def _replace_revocations(
+    index: JournalIndex, records: tuple[PluginInstanceSecurityRetirementAcceptanceV1, ...]
+) -> None:
+    index.db.execute("DELETE FROM entries WHERE kind='revoked'")
+    for ref in {item.instance_revision_ref for row in records for item in row.revocations}:
+        index.put("revoked", _revoked_key(ref), "")
 
 
 def _revocation_refs(

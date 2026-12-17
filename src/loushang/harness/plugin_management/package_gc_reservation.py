@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import json
 import stat
+import sys
 import threading
 import weakref
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Container, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from hashlib import sha256
@@ -28,6 +29,13 @@ from loushang.harness.journal import (
     append_jsonl_record,
     journal_file_lock,
     load_jsonl,
+)
+from loushang.harness.journal._lookup import (
+    JournalAppends,
+    JournalIndex,
+    journal_index,
+    observe_append,
+    update_index,
 )
 from loushang.harness.plugin_management.package_lifecycle import (
     PluginPackageGcCandidateV1,
@@ -247,6 +255,13 @@ GcJournalEvent: TypeAlias = (
 )
 
 
+_ReservationState: TypeAlias = tuple[
+    tuple[GcJournalEvent, ...],
+    dict[str, PluginPackageGcReservationEventV1],
+    dict[str, PluginPackageGcDeletionStartV2],
+]
+
+
 def _encode_event(event: GcJournalEvent) -> dict[str, object]:
     return event.to_dict()
 
@@ -272,6 +287,23 @@ _EVENT_CODEC = FunctionalJournalRecordCodec(
 class PluginPackageGcReservationSnapshotV1:
     journal_revision: int
     active: tuple[PluginPackageGcReservationEventV1, ...]
+
+
+_SESSION_SCHEMA = b"\0gc-session-reservations-v1"
+
+
+def _package_key(package: PluginPackageRevisionRefV1) -> str:
+    return json.dumps(package.to_dict(), sort_keys=True)
+
+
+@dataclass(frozen=True)
+class _ReservedPackages:
+    index: JournalIndex
+
+    def __contains__(self, package: object) -> bool:
+        if not isinstance(package, PluginPackageRevisionRefV1):
+            raise TypeError("Expected an exact Package revision")
+        return self.index.contains("reserved", _package_key(package))
 
 
 class PluginPackageGcReservationJournal:
@@ -307,6 +339,76 @@ class PluginPackageGcReservationJournal:
         before_load: Callable[[], None] | None = None,
         require_write: bool = False,
     ) -> Iterator[frozenset[PluginPackageRevisionRefV1]]:
+        with self._hold_gate(before_load=before_load, require_write=require_write):
+            yield self._active_packages_unlocked()
+
+    def prepare_session_index(self) -> None:
+        """Warm only the derived reference view after offline Product verification."""
+        if self._parent_identity is not None and self._supports_session_index():
+            with self._session_guard():
+                pass
+
+    def _session_schema(self) -> bytes:
+        # A replacement Product state directory must verify its own reservations.
+        if self._parent_identity is None:
+            return _SESSION_SCHEMA
+        return _SESSION_SCHEMA + json.dumps(self._parent_identity).encode("ascii")
+
+    def _supports_session_index(self) -> bool:
+        return self._load_policy.create_lock and (
+            self._parent_identity is None or sys.platform == "linux"
+        )
+
+    @contextmanager
+    def _session_guard(self) -> Iterator[Container[PluginPackageRevisionRefV1]]:
+        """An index may deny a Session reference, never authorize Package deletion."""
+        with self._hold_gate(before_load=None, require_write=True):
+            if not self._supports_session_index():
+                yield self._active_packages_unlocked()
+                return
+            if self._parent_identity is None and not self._path.exists():
+                yield frozenset()
+                return
+            with journal_index(self._path, schema=self._session_schema(), admission=True) as index:
+                if index is not None and index.current:
+                    yield _ReservedPackages(index)
+                    return
+                _, active, _ = self._verify_session_index(index)
+                yield self._reserved_packages(active)
+
+    def _verify_session_index(self, index: JournalIndex | None) -> _ReservationState:
+        """Use the journal as authority, including when a writer finds a current view."""
+        if index is None or index.current:
+            return self._replay_unlocked()
+        stamp = index.bind_replay_sources()
+        state = self._replay_unlocked()
+        events, active, _ = state
+
+        def populate(target: JournalIndex) -> None:
+            for package in self._reserved_packages(active):
+                target.put("reserved", _package_key(package), "")
+            target.checkpoint(len(events))
+
+        update_index(index, populate)
+        if stamp != index.source_stamp():
+            raise self._error(
+                "GC journal changed during replay", "plugin_package_gc_journal_corrupt"
+            )
+        return state
+
+    def _writer_state_unlocked(self) -> _ReservationState:
+        # Older writers and interrupted appends can invalidate the projection.
+        # Repair it from the writer's mandatory verification before applying
+        # the next delta. Release SQLite before any nested lifecycle checks.
+        if self._parent_identity is None or not self._supports_session_index():
+            return self._replay_unlocked()
+        with journal_index(self._path, schema=self._session_schema(), admission=True) as index:
+            return self._verify_session_index(index)
+
+    @contextmanager
+    def _hold_gate(
+        self, *, before_load: Callable[[], None] | None, require_write: bool
+    ) -> Iterator[None]:
         if type(require_write) is not bool:
             raise TypeError("GC guard write requirement must be explicit")
         self._assert_parent_current()
@@ -324,7 +426,7 @@ class PluginPackageGcReservationJournal:
                     if before_load is not None:
                         before_load()
                     self._assert_parent_current()
-                    yield self._active_packages_unlocked()
+                    yield
                     self._assert_parent_current()
                 finally:
                     state.depth -= 1
@@ -340,7 +442,7 @@ class PluginPackageGcReservationJournal:
                     if before_load is not None:
                         before_load()
                     self._assert_parent_current()
-                    yield self._active_packages_unlocked()
+                    yield
                     self._assert_parent_current()
                 finally:
                     state.depth = 0
@@ -453,8 +555,8 @@ class PluginPackageGcReservationJournal:
                 "GC journal overlaps an owner", "plugin_package_gc_graph_unbound"
             )
         _require_identity(operation_id, idempotency_key)
-        with self.guard(require_write=True):
-            events, active, _ = self._replay_unlocked()
+        with self._hold_gate(before_load=None, require_write=True):
+            events, active, _ = self._writer_state_unlocked()
             repeated = _repeated(events, operation_id, idempotency_key, path=self._path)
             if repeated is not None:
                 if not isinstance(repeated, PluginPackageGcReservationEventV1) or repeated.kind != "reserved" or repeated.candidate != candidate:
@@ -502,8 +604,8 @@ class PluginPackageGcReservationJournal:
             raise ValueError(
                 "Exact GC reservation and cancellation reason are required"
             )
-        with self.guard(require_write=True):
-            events, active, started = self._replay_unlocked()
+        with self._hold_gate(before_load=None, require_write=True):
+            events, active, started = self._writer_state_unlocked()
             repeated = _repeated(events, operation_id, idempotency_key, path=self._path)
             if repeated is not None:
                 if (
@@ -533,7 +635,9 @@ class PluginPackageGcReservationJournal:
                 idempotency_key=idempotency_key,
                 reason_code=reason_code,
             )
-            self._append_unlocked(event)
+            cancelled = active[reservation_id].candidate
+            assert cancelled is not None
+            self._append_unlocked(event, cancelled=cancelled.package_revision)
             return event
 
     def begin_delete(
@@ -552,8 +656,8 @@ class PluginPackageGcReservationJournal:
             raise ValueError("Exact GC reservation is required")
         if not lifecycle.gc_reservation_graph_bound_to(self):
             raise self._error("GC owner graph is not fully fenced", "plugin_package_gc_graph_unbound")
-        with self.guard(require_write=True):
-            events, active, started = self._replay_unlocked()
+        with self._hold_gate(before_load=None, require_write=True):
+            events, active, started = self._writer_state_unlocked()
             repeated = _repeated(events, operation_id, idempotency_key, path=self._path)
             if repeated is not None:
                 if (
@@ -592,6 +696,12 @@ class PluginPackageGcReservationJournal:
         self, *, load_policy: JournalLoadPolicy | None = None
     ) -> frozenset[PluginPackageRevisionRefV1]:
         _, active, _ = self._replay_unlocked(load_policy=load_policy)
+        return self._reserved_packages(active)
+
+    @staticmethod
+    def _reserved_packages(
+        active: dict[str, PluginPackageGcReservationEventV1],
+    ) -> frozenset[PluginPackageRevisionRefV1]:
         return frozenset(
             item.candidate.package_revision
             for item in active.values()
@@ -602,11 +712,7 @@ class PluginPackageGcReservationJournal:
         self,
         *,
         load_policy: JournalLoadPolicy | None = None,
-    ) -> tuple[
-        tuple[GcJournalEvent, ...],
-        dict[str, PluginPackageGcReservationEventV1],
-        dict[str, PluginPackageGcDeletionStartV2],
-    ]:
+    ) -> _ReservationState:
         if not self._path.exists():
             return (), {}, {}
         try:
@@ -678,7 +784,36 @@ class PluginPackageGcReservationJournal:
             idempotency.add(event.idempotency_key)
         return events, active, started
 
-    def _append_unlocked(self, event: GcJournalEvent) -> None:
+    def _append_unlocked(
+        self, event: GcJournalEvent, *, cancelled: PluginPackageRevisionRefV1 | None = None
+    ) -> None:
+        if not self._supports_session_index():
+            self._write_event(event)
+            return
+        with journal_index(self._path, schema=self._session_schema(), existing_only=True, admission=True) as index:
+            if index is None or not index.current or index.revision != event.journal_revision - 1:
+                self._write_event(event)
+                return
+            batch = JournalAppends()
+            with batch.observe(), observe_append(self._path):
+                self._write_event(event)
+
+            def advance(target: JournalIndex) -> None:
+                if not target.follows_appends(batch, event.journal_revision - 1):
+                    return
+                if isinstance(event, PluginPackageGcReservationEventV1):
+                    if event.candidate is not None:
+                        target.put("reserved", _package_key(event.candidate.package_revision), "")
+                    elif cancelled is not None:
+                        target.remove("reserved", _package_key(cancelled), 0)
+                    else:
+                        return
+                # A deletion start preserves the original reservation.
+                target.checkpoint(event.journal_revision)
+
+            update_index(index, advance)
+
+    def _write_event(self, event: GcJournalEvent) -> None:
         if self._lock_state.read_only:
             raise self._error(
                 "GC read guard cannot append",

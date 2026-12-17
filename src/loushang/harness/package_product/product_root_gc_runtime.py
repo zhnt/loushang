@@ -301,6 +301,12 @@ class LocalWheelProductRootGcOwner:
             self.product.desired_state.seal_gc_writer_epoch()
             self.instances.seal_gc_writer_epoch()
             self.packages.seal_gc_writer_epoch()
+            self.product.gc_gate.prepare_session_index()
+            if isinstance(self.product, PosixLocalWheelProductSessionOwner):
+                # The desired writer seal invalidates both dependent views.
+                # Validate them while we still hold the offline authority.
+                self.product.management.recover(session_start=True)
+                self.product.desired_state.prepare_session_selection()
 
     def candidates(self) -> tuple[PluginPackageGcCandidateV1, ...]:
         with self._offline():

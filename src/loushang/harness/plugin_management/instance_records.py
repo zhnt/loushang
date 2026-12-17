@@ -144,8 +144,13 @@ class PluginInstanceLeaseMemberV1:
 
     @classmethod
     def from_dict(cls, value: object) -> PluginInstanceLeaseMemberV1:
+        return cls._decode(value, owned=False)
+
+    @classmethod
+    def _decode(cls, value: object, *, owned: bool) -> PluginInstanceLeaseMemberV1:
         document = _decode_document(
             value,
+            owned=owned,
             name="Plugin Instance lease member",
             schema=_PLUGININSTANCELEASEMEMBER_SCHEMA,
             version=PLUGIN_INSTANCE_LEASE_MEMBER_VERSION,
@@ -308,8 +313,13 @@ class PluginInstanceLeaseFamilyV1:
 
     @classmethod
     def from_dict(cls, value: object) -> PluginInstanceLeaseFamilyV1:
+        return cls._decode(value, owned=False)
+
+    @classmethod
+    def _decode(cls, value: object, *, owned: bool) -> PluginInstanceLeaseFamilyV1:
         document = _decode_document(
             value,
+            owned=owned,
             name="Plugin Instance lease family",
             schema=_PLUGININSTANCELEASEFAMILY_SCHEMA,
             version=PLUGIN_INSTANCE_LEASE_FAMILY_VERSION,
@@ -491,8 +501,15 @@ class PluginInstanceLeaseFamilyReleaseV1:
 
     @classmethod
     def from_dict(cls, value: object) -> PluginInstanceLeaseFamilyReleaseV1:
+        return cls._decode(value, owned=False)
+
+    @classmethod
+    def _decode(
+        cls, value: object, *, owned: bool
+    ) -> PluginInstanceLeaseFamilyReleaseV1:
         document = _decode_document(
             value,
+            owned=owned,
             name="Plugin Instance lease family release",
             schema=_PLUGININSTANCELEASEFAMILYRELEASE_SCHEMA,
             version=PLUGIN_INSTANCE_FAMILY_RELEASE_VERSION,
@@ -1127,12 +1144,23 @@ __all__ = [
 ]
 
 
+# These private schema decoders run only after the outer record has
+# detached and validated the complete JSON tree.
+_owned_installation = partial(PluginInstallationKeyV1._decode, owned=True)
+_owned_package = partial(PluginPackageRevisionRefV1._decode, owned=True)
+_owned_family = partial(PluginInstanceLeaseFamilyV1._decode, owned=True)
+_owned_release = partial(PluginInstanceLeaseFamilyReleaseV1._decode, owned=True)
+
+
 _PLUGININSTANCELEASEMEMBER_SCHEMA = RecordSchema.for_dataclass(
     PluginInstanceLeaseMemberV1,
     _wire_string,
-    RecordField("installation_key", decoder=PluginInstallationKeyV1.from_dict),
+    RecordField("installation_key", decoder=_owned_installation),
     RecordField("instance_revision_ref", decoder=PluginInstanceRevisionRef.from_dict),
-    RecordField("package_revision", decoder=PluginPackageRevisionRefV1.from_dict),
+    RecordField(
+        "package_revision",
+        decoder=_owned_package,
+    ),
     RecordField("member_version", decoder=int),
     derive_labels=True,
 )
@@ -1149,7 +1177,7 @@ _PLUGININSTANCELEASEFAMILY_SCHEMA = RecordSchema.for_dataclass(
     RecordField(
         "members",
         decoder=lambda value: tuple(
-            (PluginInstanceLeaseMemberV1.from_dict(member) for member in value)
+            PluginInstanceLeaseMemberV1._decode(member, owned=True) for member in value
         ),
     ),
     RecordField("family_version", decoder=int),
@@ -1160,13 +1188,19 @@ _PLUGININSTANCELEASEFAMILY_SCHEMA = RecordSchema.for_dataclass(
 _PLUGININSTANCEACTIVATION_SCHEMA = RecordSchema.for_dataclass(
     PluginInstanceActivationV1,
     _wire_string,
-    RecordField("installation_key", decoder=PluginInstallationKeyV1.from_dict),
+    RecordField("installation_key", decoder=_owned_installation),
     RecordField("instance_revision_ref", decoder=PluginInstanceRevisionRef.from_dict),
-    RecordField("package_revision", decoder=PluginPackageRevisionRefV1.from_dict),
+    RecordField(
+        "package_revision",
+        decoder=_owned_package,
+    ),
     RecordField(
         "source_inventory_revision", "source inventory revision", _wire_integer
     ),
-    RecordField("direct_host_family", decoder=PluginInstanceLeaseFamilyV1.from_dict),
+    RecordField(
+        "direct_host_family",
+        decoder=_owned_family,
+    ),
     RecordField("activation_version", decoder=int),
     derive_labels=True,
 )
@@ -1183,7 +1217,7 @@ _PLUGININSTANCELEASEFAMILYRELEASE_SCHEMA = RecordSchema.for_dataclass(
 _PLUGININSTANCEREVOCATION_SCHEMA = RecordSchema.for_dataclass(
     PluginInstanceRevocationV1,
     _wire_string,
-    RecordField("installation_key", decoder=PluginInstallationKeyV1.from_dict),
+    RecordField("installation_key", decoder=_owned_installation),
     RecordField("instance_revision_ref", decoder=PluginInstanceRevisionRef.from_dict),
     RecordField("revocation_version", decoder=int),
     derive_labels=True,
@@ -1194,7 +1228,7 @@ _PLUGININSTANCERETIREMENTCOMPLETION_SCHEMA = RecordSchema.for_dataclass(
     PluginInstanceRetirementCompletionV1,
     _wire_string,
     RecordField("completion_kind", decoder=lambda value: value),
-    RecordField("installation_key", decoder=PluginInstallationKeyV1.from_dict),
+    RecordField("installation_key", decoder=_owned_installation),
     RecordField("instance_revision_ref", decoder=PluginInstanceRevisionRef.from_dict),
     RecordField("completion_version", decoder=int),
     derive_labels=True,
@@ -1214,9 +1248,7 @@ _PLUGININSTANCERUNTIMEEVENT_SCHEMA = RecordSchema.for_dataclass(
     ),
     RecordField(
         "family",
-        decoder=lambda value: decode_nullable(
-            value, decoder=PluginInstanceLeaseFamilyV1.from_dict
-        ),
+        decoder=partial(decode_nullable, decoder=_owned_family),
     ),
     RecordField(
         "retirement_intent",
@@ -1232,9 +1264,7 @@ _PLUGININSTANCERUNTIMEEVENT_SCHEMA = RecordSchema.for_dataclass(
     ),
     RecordField(
         "release",
-        decoder=lambda value: decode_nullable(
-            value, decoder=PluginInstanceLeaseFamilyReleaseV1.from_dict
-        ),
+        decoder=partial(decode_nullable, decoder=_owned_release),
     ),
     RecordField(
         "completion",

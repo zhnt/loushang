@@ -10,7 +10,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext, suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, BinaryIO, Generic, Literal, TypeVar, cast
+from typing import TYPE_CHECKING, Any, BinaryIO, Generic, Literal, TextIO, TypeVar, cast
 
 from loushang.foundation.json import (
     JsonValueError,
@@ -310,6 +310,21 @@ def _read_private_regular_text_at(
     platform admission. The only projection hook constructs the metadata error;
     open/read/Unicode/native failures propagate without a catch-all conversion.
     """
+    with _open_private_regular_text_at(
+        directory_fd, name, encoding=encoding, private_file_error=private_file_error
+    ) as handle:
+        return "" if handle is None else handle.read()
+
+
+@contextmanager
+def _open_private_regular_text_at(
+    directory_fd: int,
+    name: str,
+    *,
+    encoding: str,
+    private_file_error: Callable[[], BaseException],
+) -> Iterator[TextIO | None]:
+    """Keep a validated child pinned while comparing or reading its contents."""
     flags = (
         os.O_RDONLY
         | getattr(os, "O_CLOEXEC", 0)
@@ -319,7 +334,8 @@ def _read_private_regular_text_at(
     try:
         descriptor = os.open(name, flags, dir_fd=directory_fd)
     except FileNotFoundError:
-        return ""
+        yield None
+        return
     with os.fdopen(descriptor, "r", encoding=encoding) as handle:
         opened = os.fstat(handle.fileno())
         getuid = getattr(os, "getuid", None)
@@ -329,7 +345,7 @@ def _read_private_regular_text_at(
             or (callable(getuid) and opened.st_uid != getuid())
         ):
             raise private_file_error()
-        return handle.read()
+        yield handle
 
 
 def append_jsonl_record(
@@ -1110,7 +1126,7 @@ def _open_lock_file(path: Path, *, create: bool) -> Iterator[Any]:
         return
 
     if os.name == "nt":
-        with _open_windows_lock_file(path, create=create) as handle:
+        with _open_windows_regular_file(path, create=create) as handle:
             yield handle
         return
 
@@ -1267,10 +1283,10 @@ def _open_windows_file_at(
 
 
 @contextmanager
-def _open_windows_lock_file(path: Path, *, create: bool) -> Iterator[Any]:
-    """Open a regular Windows lock without following a reparse point.
+def _open_windows_regular_file(path: Path, *, create: bool) -> Iterator[Any]:
+    """Open a regular Windows file without following a reparse point.
 
-    The handle intentionally omits ``FILE_SHARE_DELETE`` so the opened lock
+    The handle intentionally omits ``FILE_SHARE_DELETE`` so the opened file
     entry cannot be replaced while held.  Parent/root anchoring requires the
     descriptor-relative APIs above; this path-based helper does not provide it.
     """
@@ -1337,7 +1353,7 @@ def _open_windows_lock_file(path: Path, *, create: bool) -> Iterator[Any]:
             or _is_link_or_reparse(opened)
             or not os.path.samestat(path_metadata, opened)
         ):
-            raise OSError("Journal lock is not a direct regular file")
+            raise OSError("Journal file is not a direct regular file")
         yield opened_handle
 
 

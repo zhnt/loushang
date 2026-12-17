@@ -546,7 +546,16 @@ def open_fenced_product_management_state(
     management = PluginManagementService(
         desired_state=desired, operation_journal_path=state_root / _MANAGEMENT_NAME
     )
+    from loushang.harness.journal._lookup import interactive_session_start
+
     management.recover(
+        session_start=(
+            sys.platform == "linux"
+            and isinstance(epoch, PackageProductPosixFencedRuntimeOwner)
+            and interactive_session_start()
+            and before_recovery is None
+            and require_current_admission is None
+        ),
         before_replay=before_recovery,
         require_current_admission=require_current_admission,
     )
@@ -1536,7 +1545,17 @@ class OrdinaryProductSessionOwner(Generic[_SessionManagerT]):
     def factory_for_session(self, manager: _SessionManagerT) -> _ProductSessionFactory:
         if not isinstance(manager, self._session_manager_type):
             raise TypeError(f"{self._label} Product Session manager is required")
+        from loushang.harness.journal._lookup import interactive_session_start
+
         session_id = manager.get_header().conversation_id
+        if interactive_session_start() and isinstance(
+            self.product_owner, PosixLocalWheelProductSessionOwner
+        ):
+            return self.product_owner.factory_for_session(
+                session_id=session_id, cwd=manager.package_product_workspace(),
+                runtime_id=self._runtime_id_prefix + sha256(session_id.encode()).hexdigest(),
+                session_only=True,
+            )
         return self.product_owner.factory_for_session(
             session_id=session_id,
             cwd=manager.package_product_workspace(),
@@ -2266,6 +2285,22 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT, _N
                     for owner in (*self._owners.values(), *self._retained_owners)
                 ),
                 owner_changed=f"{label} Worker Product Session owner changed",
+            )
+
+    def selected_legacy_workspace(
+        self, workspace: Path, *, state_root: Path, package_root: Path,
+    ) -> bool:
+        """Observe an existing compatibility selection without opening a writer."""
+        with self._lock:
+            selected = self._legacy_workspaces.get(workspace)
+            return (
+                not self._fenced
+                and not self._selection_in_progress
+                and workspace not in self._owners
+                and selected is not None
+                and selected.state_root == state_root
+                and selected.package_root == package_root
+                and not legacy_product_fence_exists(selected.control_root)
             )
 
     def resume_epoch_fingerprint(self, workspace: Path) -> str:

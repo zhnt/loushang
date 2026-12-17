@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Callable, Hashable, Iterator
 from contextlib import AbstractContextManager, ExitStack, contextmanager, nullcontext
@@ -10,7 +11,11 @@ from pathlib import Path
 from typing import ClassVar, Generic, Literal, Protocol, TypeVar, cast
 
 from loushang.harness.journal import journal_file_lock_at, read_journal_file_at
-from loushang.harness.journal.jsonl import _read_private_regular_text_at
+from loushang.harness.journal._lookup import decode_index_record, journal_index
+from loushang.harness.journal.jsonl import (
+    _open_private_regular_text_at,
+    _read_private_regular_text_at,
+)
 from loushang.harness.resources.packages._private_directory import (
     _assert_private_directory_chain_stable,
     _capture_existing_private_directory_chain,
@@ -24,10 +29,11 @@ from loushang.harness.resources.packages._private_directory import (
 from .enablement_migration import (
     PluginEnablementCompatibilityProjectionV1,
     PluginEnablementCompatibilityProjector,
+    _project_migrated_keys,
     assert_captured_legacy_mutation_allowed,
     decode_plugin_enablement_migration_snapshots,
 )
-from .ledger import decode_plugin_desired_state_snapshot
+from .ledger import _indexed_selection, decode_plugin_desired_state_snapshot
 from .package_gc_reservation import PluginPackageGcReservationJournal
 from .records import PluginInstallationKeyV1
 
@@ -214,6 +220,29 @@ def _capture_existing_plugin_enablement_state(
             return
         raise error_factory("handles_unavailable")
 
+    with _locked_posix_enablement_root(layout, error_factory) as descriptor:
+        if descriptor is None:
+            yield None
+            return
+        yield _EnablementCapture(
+            _read_private_state_file(
+                descriptor,
+                layout.desired_state.name,
+                error_factory=error_factory,
+            ),
+            _read_private_state_file(
+                descriptor,
+                layout.enablement_migration.name,
+                error_factory=error_factory,
+            ),
+        )
+
+
+@contextmanager
+def _locked_posix_enablement_root(
+    layout: _EnablementCaptureLayout,
+    error_factory: _PrivateStateErrorFactory,
+) -> Iterator[int | None]:
     descriptor = _open_existing_private_state_root(
         layout.root, layout.private_state_base, error_factory=error_factory
     )
@@ -231,20 +260,105 @@ def _capture_existing_plugin_enablement_state(
                         create=True,
                     )
                 )
-            yield _EnablementCapture(
-                _read_private_state_file(
-                    descriptor,
-                    layout.desired_state.name,
-                    error_factory=error_factory,
-                ),
-                _read_private_state_file(
-                    descriptor,
-                    layout.enablement_migration.name,
-                    error_factory=error_factory,
-                ),
-            )
+            yield descriptor
     finally:
         os.close(descriptor)
+
+
+_Projection = tuple[PluginEnablementCompatibilityProjectionV1, frozenset[str]]
+
+
+@contextmanager
+def _session_compatibility_projection(
+    layout: _EnablementCaptureLayout,
+    *,
+    product_id: str,
+    installation_scope: Literal["process", "tenant", "workspace"],
+    error_factory: _PrivateStateErrorFactory,
+) -> Iterator[_Projection | None]:
+    """Use the existing private root and owner locks even on an index hit."""
+
+    def project(capture: _EnablementCapture) -> _Projection:
+        return project_captured_plugin_enablement(
+            layout,
+            capture,
+            product_id=product_id,
+            installation_scope=installation_scope,
+        )
+
+    if not _supports_descriptor_relative_private_state_io():
+        with _capture_existing_plugin_enablement_state(
+            layout, error_factory=error_factory
+        ) as raw:
+            yield None if raw is None else project(raw)
+        return
+
+    with _locked_posix_enablement_root(layout, error_factory) as descriptor:
+        if descriptor is None:
+            yield None
+            return
+
+        def pin(path: Path):
+            return _open_private_regular_text_at(
+                descriptor,
+                path.name,
+                encoding="utf-8",
+                private_file_error=lambda: error_factory("journal_not_private"),
+            )
+
+        # Only the pinned children can supply raw data. A hit additionally
+        # requires each index stamp to match the exact handle we admitted.
+        with (
+            pin(layout.desired_state) as desired,
+            pin(layout.enablement_migration) as migration,
+        ):
+            result = _indexed_compatibility(
+                layout,
+                product_id,
+                installation_scope,
+                desired.fileno() if desired is not None else None,
+                migration.fileno() if migration is not None else None,
+            )
+            if result is None:
+                result = project(
+                    _EnablementCapture(
+                        desired.read() if desired is not None else "",
+                        migration.read() if migration is not None else "",
+                    )
+                )
+        yield result
+
+
+def _indexed_compatibility(
+    layout: _EnablementCaptureLayout,
+    product_id: str,
+    installation_scope: str,
+    desired_fd: int | None,
+    migration_fd: int | None,
+) -> _Projection | None:
+    scope = (product_id, installation_scope, layout.scope_id)
+    with journal_index(layout.enablement_migration.resolve(), admission=True) as migration:
+        if (
+            migration is None
+            or not migration.matches_open_source(migration_fd)
+            or not migration.contains("compatibility-view", "")
+        ):
+            return None
+        keys = []
+        for revision, raw in migration.db.execute(
+            "SELECT rev,payload FROM entries WHERE kind='migrated-key' AND key=?",
+            (json.dumps(scope),),
+        ):
+            key = PluginInstallationKeyV1.from_dict(decode_index_record(raw))
+            if (key.product_id, key.installation_scope, key.scope_id) != scope:
+                raise ValueError("Unexpected indexed migration scope")
+            keys.append((key, revision))
+    gate = PluginPackageGcReservationJournal(layout.package_gc_reservations)
+    with journal_index(layout.desired_state.resolve(), gate=gate, admission=True) as index:
+        if index is None or not index.matches_open_source(desired_fd):
+            return None
+        desired = _indexed_selection(index, tuple(key for key, _ in keys))
+    return _project_migrated_keys(desired, tuple(keys))
 
 
 @contextmanager

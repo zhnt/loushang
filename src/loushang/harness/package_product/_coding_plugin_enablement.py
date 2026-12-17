@@ -67,6 +67,19 @@ class CodingPluginEnablementCompatibilityWriter(
     layout: CodingPluginLifecycleStateLayout
     _registry: _CodingPluginEnablementCompatibilityRegistry = field(repr=False)
 
+    def _reconcile_session(self) -> None:
+        self._registry.reconcile(
+            self,
+            capture=lambda: _enablement_capture._session_compatibility_projection(
+                self.layout,
+                product_id=self._product_id,
+                installation_scope=self._installation_scope,
+                error_factory=_private_state_read_error,
+            ),
+            project=lambda view: view,
+            coordination_missing=self._coordination_missing,
+        )
+
     _product_id = CODING_PRODUCT_ID
     _installation_scope = "workspace"
     _capture_existing = staticmethod(lambda layout: _capture_existing_plugin_enablement_state(layout))

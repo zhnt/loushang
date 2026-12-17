@@ -82,6 +82,9 @@ _BASE_PLUGIN: ProductBasePluginPolicy = ProductBasePluginPolicy(
 
 class _BaseContributions(BasePluginContributionSelection):
     __slots__ = ()
+    # These are the host's in-memory command/tool registrations and catalog.
+    # The package pin still belongs to the managed Session family.
+    _session_local_registrations = True
     _command = ("commands.session", "coding.standard")
     _tool_claim = ("resources.prompt", "prompt-standard")
     _skill = ("resources.skill", "skill-standard")

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
@@ -112,8 +113,13 @@ class PluginPackageRevisionRefV1:
 
     @classmethod
     def from_dict(cls, value: object) -> PluginPackageRevisionRefV1:
+        return cls._decode(value, owned=False)
+
+    @classmethod
+    def _decode(cls, value: object, *, owned: bool) -> PluginPackageRevisionRefV1:
         document = _decode_document(
             value,
+            owned=owned,
             name="Plugin package revision ref",
             schema=_PLUGINPACKAGEREVISIONREF_SCHEMA,
             version=PLUGIN_PACKAGE_REVISION_REF_VERSION,
@@ -162,8 +168,13 @@ class PluginInstallationKeyV1:
 
     @classmethod
     def from_dict(cls, value: object) -> PluginInstallationKeyV1:
+        return cls._decode(value, owned=False)
+
+    @classmethod
+    def _decode(cls, value: object, *, owned: bool) -> PluginInstallationKeyV1:
         document = _decode_document(
             value,
+            owned=owned,
             name="Plugin installation key",
             schema=_PLUGININSTALLATIONKEY_SCHEMA,
             version=PLUGIN_INSTALLATION_KEY_VERSION,
@@ -524,13 +535,15 @@ def _require_nonempty(value: str, *, name: str) -> None:
 
 def _require_sha256(value: str, *, name: str) -> None:
     _require_nonempty(value, name=name)
-    if len(value) != 64 or any(
-        character not in "0123456789abcdef" for character in value
-    ):
-        raise ValueError(f"{name} must be a lowercase SHA-256 digest")
+    _require_digest(value, name=name)
+
+
+_LOWER_SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
 def _require_digest(value: object, *, name: str) -> None:
+    if type(value) is str and _LOWER_SHA256.fullmatch(value):
+        return
     if (
         not isinstance(value, str)
         or len(value) != 64
@@ -665,14 +678,20 @@ def _record_document(
     schema: RecordSchema,
     version: int,
     version_field: str = "schemaVersion",
+    owned: bool = False,
     invalid_record: Callable[[str], Exception],
     unsupported_version: Callable[[], Exception],
 ) -> dict[str, object]:
     """Admit one owned JSON document; each record owner keeps its diagnostics."""
-    try:
-        document = cast(dict[str, object], require_json_mapping(value, name=name))
-    except JsonValueError as exc:
-        raise invalid_record(str(exc)) from exc
+    # Internal child decoders receive a subtree of the parent's private,
+    # recursively validated copy. Preserve shape diagnostics for non-objects.
+    if owned and type(value) is dict:
+        document = cast(dict[str, object], value)
+    else:
+        try:
+            document = cast(dict[str, object], require_json_mapping(value, name=name))
+        except JsonValueError as exc:
+            raise invalid_record(str(exc)) from exc
     keys = schema.keys
     actual = set(document)
     if actual != keys:

@@ -28,8 +28,10 @@ from loushang.foundation.file_identity import (
     status_is_link_or_reparse as _status_is_link_or_reparse,
 )
 from loushang.harness.conversation import (
+    ConversationIndexSnapshot,
     ConversationIndexState,
     IndexedProjection,
+    ProjectionQuery,
     StoreDataError,
 )
 from loushang.harness.runtime import CoalescingScheduler
@@ -52,7 +54,9 @@ from loushang.harness.transcript.session_catalog import (
     SessionQuery,
     SessionRecord,
     SessionSummary,
+    _local_index_stamp,
     filter_agent_transcript_session_summaries,
+    session_summary_authority_is_current,
     session_summary_revision,
 )
 
@@ -86,6 +90,15 @@ class SessionIndexPage:
 
 
 @dataclass(frozen=True)
+class _LocalIndexObservation:
+    stamp: tuple[str, ...]
+    ignored_authority: Path | None
+    snapshot: ConversationIndexSnapshot[SessionSummary]
+    identities: tuple[tuple[Path, str], ...]
+    expires_at: float
+
+
+@dataclass(frozen=True)
 class _SessionIndexTraversal:
     items: tuple[IndexedProjection[SessionSummary], ...]
     index_generation: str
@@ -95,6 +108,7 @@ class _SessionIndexTraversal:
     bounded_fallback: bool = False
     ignored_authority: Path | None = None
     aggregate_snapshot: bool = False
+    local_stamp: tuple[str, ...] | None = None
     discovery_issues: tuple[SessionDiscoveryIssue, ...] = ()
 
 
@@ -133,6 +147,7 @@ class AgentTranscriptDirectoryRuntime:
         discovery_session_sources: Sequence[SessionDiscoverySource] = (),
     ) -> None:
         self.session_dir = Path(session_dir)
+        self._known_session_ids: dict[Path, tuple[str, str]] = {}
         self._authority_session_source = authority_session_source or (
             SessionDiscoverySource(
                 source_id="sessions.authority",
@@ -156,6 +171,7 @@ class AgentTranscriptDirectoryRuntime:
         self._session_discovery_runtime_issues: dict[str, SessionDiscoveryIssue] = {}
         self._index_traversals: OrderedDict[str, _SessionIndexTraversal] = OrderedDict()
         self._index_traversal_lock = Lock()
+        self._local_observation: _LocalIndexObservation | None = None
         self._session_index_flush = CoalescingScheduler[IndexMaintenance](
             self._flush_scheduled_session_index,
             merge=_merge_index_maintenance,
@@ -213,8 +229,11 @@ class AgentTranscriptDirectoryRuntime:
         )
         return (*root_issues, *self._session_discovery_runtime_issues.values())
 
-    def _identity_is_tombstoned(self, session_id: str) -> bool:
-        catalog = self.session_catalog
+    def _identity_is_tombstoned(
+        self, session_id: str, catalog: AgentTranscriptSessionCatalog | None = None
+    ) -> bool:
+        if catalog is None:
+            catalog = self.session_catalog
         try:
             retired = catalog.is_tombstoned(session_id)
         except (OSError, StoreDataError) as error:
@@ -296,18 +315,38 @@ class AgentTranscriptDirectoryRuntime:
         self,
         *,
         session_id_prefix: str | None = None,
+        require_complete: bool = False,
+        legacy_filenames: dict[Path, str] | None = None,
+    ) -> list[SessionSummary]:
+        return self._discover_summaries(
+            session_id_prefix=session_id_prefix,
+            require_complete=require_complete,
+            legacy_filenames=legacy_filenames,
+        )
+
+    def _discover_summaries(
+        self,
+        *,
+        require_complete: bool,
+        session_id_prefix: str | None = None,
+        legacy_filenames: dict[Path, str] | None = None,
+        conflicting_paths: list[SessionSummary] | None = None,
     ) -> list[SessionSummary]:
         self._session_discovery_runtime_issues.pop("discovery_budget", None)
         budget = SessionDiscoveryReadBudget()
+        if require_complete and session_id_prefix is not None:
+            budget.known_ids = self._known_session_ids
         authority_catalog = self.session_catalog
         authority_summaries = authority_catalog.list_path_summaries(
             session_id_prefix=session_id_prefix,
             read_budget=budget,
+            require_complete=require_complete,
+            legacy_filenames=legacy_filenames,
         )
         candidates = [
             (self._authority_session_source, summary)
             for summary in authority_summaries
-            if not self._identity_is_tombstoned(summary.session_id)
+            if not self._identity_is_tombstoned(summary.session_id, authority_catalog)
         ]
         if budget.truncated:
             self._record_discovery_truncation(self._authority_session_source)
@@ -325,8 +364,9 @@ class AgentTranscriptDirectoryRuntime:
                 for summary in catalog.list_path_summaries(
                     session_id_prefix=session_id_prefix,
                     read_budget=budget,
+                    require_complete=require_complete,
                 )
-                if not self._identity_is_tombstoned(summary.session_id)
+                if not self._identity_is_tombstoned(summary.session_id, authority_catalog)
             )
             if budget.truncated:
                 self._record_discovery_truncation(source)
@@ -339,6 +379,24 @@ class AgentTranscriptDirectoryRuntime:
             self._session_discovery_runtime_issues
         ):
             self._record_discovery_truncation(self._authority_session_source)
+        if conflicting_paths is not None:
+            # A display representative is selected by source priority and
+            # path, not activity. Keep all competing timestamps for selection.
+            conflicts = {
+                item.session_id: item.discovery
+                for item in merged
+                if item.discovery is not None and not item.discovery.resumable
+            }
+            if conflicts:
+                conflicting_paths.extend(
+                    replace(item, discovery=conflicts[item.session_id])
+                    for _, item in candidates
+                    if item.session_id in conflicts
+                )
+        if not budget.truncated and require_complete:
+            # Replace a complete bounded set. Concurrent readers keep their
+            # original map and recheck every exclusion against current stat.
+            self._known_session_ids = budget.observed_ids
         return merged
 
     def _record_discovery_truncation(
@@ -362,6 +420,51 @@ class AgentTranscriptDirectoryRuntime:
             self.list_discovered_session_summaries(),
             query or SessionQuery(),
         )
+
+    def find_complete_session_summaries(
+        self, query: SessionQuery
+    ) -> list[SessionSummary]:
+        """Require complete discovery before selecting a session automatically."""
+        conflicting_paths: list[SessionSummary] = []
+        summaries = self._discover_summaries(
+            require_complete=True, conflicting_paths=conflicting_paths
+        )
+        if any(
+            issue.code == "discovery_truncated" for issue in self.session_discovery_issues
+        ):
+            raise RuntimeError(
+                "Session discovery was truncated. Cannot determine the latest session. "
+                "Specify an exact file path."
+            )
+        if query.sort_by != "recent":
+            return _filter_discovered_session_summaries(summaries, query)
+        # Discovery already sorted the merged candidates by last activity.
+        # A header-only preview uses mtime, which cannot be ranked against
+        # actual conversation timestamps. Check before applying any limit.
+        limit = ProjectionQuery[SessionSummary](limit=query.limit)
+        unbounded = replace(query, limit=None)
+        matches = filter_agent_transcript_session_summaries(summaries, unbounded)
+        if len(matches) > 1 and any(item.bounded for item in matches):
+            raise RuntimeError(
+                "Cannot determine the latest session from incomplete activity "
+                "times. Use --resume with a specific Session ID or file path."
+            )
+        if conflicting_paths:
+            for item in filter_agent_transcript_session_summaries(
+                conflicting_paths, unbounded
+            ):
+                if (
+                    not matches
+                    or item.bounded
+                    or matches[0].bounded
+                    or (item.updated_at, item.session_id)
+                    >= (matches[0].updated_at, matches[0].session_id)
+                ):
+                    raise RuntimeError(
+                        "The latest session has conflicting files. "
+                        "Use --resume with an exact file path."
+                    )
+        return matches if query.limit is None else list(limit.apply(matches))
 
     def inspect_discovered_session_assets(
         self,
@@ -551,6 +654,67 @@ class AgentTranscriptDirectoryRuntime:
             ignore_authority=ignore_authority,
         )
 
+    def _read_current_index(
+        self,
+        catalog: AgentTranscriptSessionCatalog,
+        stamp: tuple[str, ...] | None,
+        ignored: Path | None,
+        budget: SessionDiscoveryReadBudget,
+    ) -> ConversationIndexSnapshot[SessionSummary]:
+        # Only the unfiltered projection is reusable. Tombstones, conflicts,
+        # query selection and cursor allocation run afresh for every request.
+        with self._index_traversal_lock:
+            prior = self._local_observation
+        reusable = stamp is not None and os.name == "posix"
+        if (
+            reusable
+            and prior is not None
+            and prior.stamp == stamp
+            and prior.ignored_authority == ignored
+            and prior.expires_at > monotonic()
+            and len(prior.snapshot.items) <= budget.remaining_candidates
+        ):
+            try:
+                rows = catalog._scan_local_authority(budget)
+            except OSError:
+                rows = None
+            if (
+                rows is not None
+                and tuple(
+                    (row.path, row.fingerprint) for row in rows if row.path != ignored
+                ) == prior.identities
+                and stamp == _local_index_stamp(catalog)
+            ):
+                return prior.snapshot
+            # Reuse the charged scan for the bounded preview. Never promote
+            # a changed transcript using an old projection.
+            return replace(prior.snapshot, index_state="stale")
+
+        snapshot = catalog.try_query_index_snapshot(
+            SessionQuery(),
+            ignore_modified_paths=(ignored,) if ignored is not None else (),
+            read_budget=budget,
+        )
+        preview = budget._preview
+        if (
+            reusable
+            and stamp is not None
+            and snapshot.index_state == "fresh"
+            and preview is not None
+            and preview[2]
+            and stamp == _local_index_stamp(catalog)
+        ):
+            observation = _LocalIndexObservation(
+                stamp, ignored, snapshot,
+                tuple(
+                    (row.path, row.fingerprint) for row in preview[1] if row.path != ignored
+                ),
+                monotonic() + _INDEX_TRAVERSAL_TTL,
+            )
+            with self._index_traversal_lock:
+                self._local_observation = observation
+        return snapshot
+
     def _start_discovered_session_index_page(
         self,
         *,
@@ -580,13 +744,10 @@ class AgentTranscriptDirectoryRuntime:
                 for source in self._safe_discovery_session_sources()
             ),
         )
+        stamp = _local_index_stamp(catalogs[0][1]) if len(catalogs) == 1 else None
         unfiltered = SessionQuery()
-        current_snapshot = catalogs[0][1].try_query_index_snapshot(
-            unfiltered,
-            ignore_modified_paths=(ignored_authority,)
-            if ignored_authority is not None
-            else (),
-            read_budget=discovery_budget,
+        current_snapshot = self._read_current_index(
+            catalogs[0][1], stamp, ignored_authority, discovery_budget
         )
         current_bounded = current_snapshot.index_state != "fresh"
         current_bounded_snapshot = (
@@ -610,7 +771,7 @@ class AgentTranscriptDirectoryRuntime:
         items = [
             (catalogs[0][0], item)
             for item in current_items
-            if not self._identity_is_tombstoned(item.projection.session_id)
+            if not self._identity_is_tombstoned(item.projection.session_id, catalogs[0][1])
         ]
         index_states = [current_snapshot.index_state]
         any_bounded = current_bounded
@@ -642,7 +803,7 @@ class AgentTranscriptDirectoryRuntime:
                 (source, item)
                 for item in source_items
                 if not self._identity_is_tombstoned(
-                    item.projection.session_id
+                    item.projection.session_id, catalogs[0][1]
                 )
             )
         merged_items = _merge_discovered_index_items(
@@ -679,6 +840,9 @@ class AgentTranscriptDirectoryRuntime:
             bounded_fallback=any_bounded,
             ignored_authority=ignored_authority,
             aggregate_snapshot=aggregate_snapshot,
+            local_stamp=stamp
+            if stamp is not None and stamp == _local_index_stamp(catalogs[0][1])
+            else None,
             discovery_issues=self.session_discovery_issues,
         )
         with self._index_traversal_lock:
@@ -792,7 +956,31 @@ class AgentTranscriptDirectoryRuntime:
                 start=start,
                 limit=limit,
             )
-        current = self.session_catalog.try_query_index_snapshot(
+        catalog = self.session_catalog
+        stamp = _local_index_stamp(catalog)
+        unchanged = stamp is not None and stamp == traversal.local_stamp
+        for item in traversal.items[start : start + limit]:
+            summary = item.projection
+            if self._identity_is_tombstoned(summary.session_id, catalog) or (
+                summary.session_file != traversal.ignored_authority
+                and not session_summary_authority_is_current(summary)
+            ):
+                with self._index_traversal_lock:
+                    self._index_traversals.pop(token, None)
+                return SessionIndexPage(
+                    items=(),
+                    has_more=False,
+                    index_state="stale",
+                    index_generation=traversal.index_generation,
+                    query_snapshot=token,
+                    restart_required=True,
+                    discovery_issues=self.session_discovery_issues,
+                )
+        if unchanged and stamp == _local_index_stamp(catalog):
+            return self._session_index_page(
+                traversal, token=token, start=start, limit=limit
+            )
+        current = catalog.try_query_index_snapshot(
             SessionQuery(limit=1),
             ignore_modified_paths=(traversal.ignored_authority,)
             if traversal.ignored_authority is not None
@@ -834,7 +1022,10 @@ class AgentTranscriptDirectoryRuntime:
         return SessionIndexPage(
             items=tuple(
                 SessionIndexPageItem(
-                    item=item,
+                    item=replace(
+                        item,
+                        projection=replace(item.projection, model=item.projection.model.copy()),
+                    ) if item.projection.model is not None else item,
                     after_cursor=_encode_index_cursor(token, index + 1),
                 )
                 for index, item in enumerate(

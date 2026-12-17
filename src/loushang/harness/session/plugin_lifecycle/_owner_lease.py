@@ -49,6 +49,10 @@ class _SessionOwnerLease(AbstractContextManager[None]):
     authority_id: str
     _runtime_claim_id: str | None = field(default=None, init=False, repr=False)
     _closed: bool = field(default=False, init=False, repr=False)
+    # Per handle, never shared with a retry on the same process lease.
+    _fresh_owner_source: tuple[str, tuple[int, ...]] | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
     _state_lock: threading.Lock = field(
         default_factory=threading.Lock,
         init=False,

@@ -5,6 +5,7 @@ from __future__ import annotations
 import errno
 import json
 import secrets
+import sqlite3
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, replace
@@ -23,11 +24,24 @@ from loushang.harness.journal import (
     append_jsonl_record,
     decode_jsonl,
 )
-from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
+from loushang.harness.journal._lookup import (
+    JournalIndex,
+    decode_index_record,
+    journal_index,
+    update_index,
+)
+from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO, _version
+from loushang.harness.journal._terminal import (
+    remember_idle_revision,
+    verified_idle_revision,
+)
+from loushang.harness.journal.jsonl import encode_jsonl_record
 from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
     PackageEpochFenceJournal,
     PackageEpochLeaseSnapshotV1,
+    PackageEpochRuntimeAdmissionRequestV1,
     PackageEpochRuntimeLeaseV1,
+    _request_matches_fence,
 )
 
 LeaseEventKind = Literal["registered", "released", "orphan_repaired"]
@@ -175,6 +189,7 @@ class PackageEpochRuntimeLeaseRegistry:
         file_io: RootedFileIO,
         fences: PackageEpochFenceJournal,
         store_id: str,
+        session_lookup: bool = False,
     ) -> None:
         if not isinstance(path, Path) or not path.is_absolute():
             raise ValueError("Package runtime lease journal must be absolute")
@@ -203,17 +218,37 @@ class PackageEpochRuntimeLeaseRegistry:
         self.fences = fences
         self.store_id = store_id
         self._io = file_io
+        self._session_lookup = session_lookup
+        # One exact registration can survive loss of the derived index. It
+        # never proves the complete set or authorizes another registration.
+        self._last_session: tuple[tuple[int, ...], PackageEpochRuntimeLeaseRecordV1] | None = None
+        self._idle_domain = "posix-epoch-idle-v1:" + store_id
+        self._schema = b"posix-epoch-active-v2:" + store_id.encode()
         self._durability = replace(DURABLE_LOCKED_JOURNAL, locking=False)
 
     def register(
         self, *, runtime_id: str, runtime_protocol_epoch: int
     ) -> PackageEpochRuntimeLeaseHandle:
+        return self._register(
+            runtime_id=runtime_id, runtime_protocol_epoch=runtime_protocol_epoch, session_only=False
+        )
+
+    def register_session(
+        self, *, runtime_id: str, runtime_protocol_epoch: int
+    ) -> PackageEpochRuntimeLeaseHandle:
+        """Reserve one runtime ID without granting any management admission."""
+        return self._register(
+            runtime_id=runtime_id, runtime_protocol_epoch=runtime_protocol_epoch, session_only=True
+        )
+
+    def _register(
+        self, *, runtime_id: str, runtime_protocol_epoch: int, session_only: bool
+    ) -> PackageEpochRuntimeLeaseHandle:
         if not isinstance(runtime_id, str) or not runtime_id:
             raise ValueError("Package runtime identity is required")
         if type(runtime_protocol_epoch) is not int or runtime_protocol_epoch < 1:
             raise ValueError("Package runtime protocol epoch is invalid")
-        with self._coordination("exclusive"):
-            records, active = self._load_unlocked()
+        with self._coordination("exclusive"), self._lookup() as index:
             fence = self.fences.current(self.store_id)
             if fence is None:
                 raise self._error(
@@ -224,7 +259,18 @@ class PackageEpochRuntimeLeaseRegistry:
                     "Package runtime protocol is too old",
                     "package_runtime_protocol_unsupported",
                 )
-            self._require_live(active)
+            revision, active, stamp = self._current_unlocked(
+                index, runtime_id=runtime_id if session_only else None,
+                epoch_key=f"{fence.epoch}:{fence.fenced_root_identity}",
+            )
+            # A compatibility replay may return every active lease. Only an
+            # existing holder of this runtime ID can conflict with a new Session.
+            # Keep the complete set for epoch validation and index rebuilding.
+            contenders = (
+                {key: lease for key, lease in active.items() if lease.runtime_id == runtime_id}
+                if session_only else active
+            )
+            self._require_live(contenders)
             if any(
                 lease.runtime_epoch != fence.epoch
                 or lease.store_root_identity != fence.fenced_root_identity
@@ -246,6 +292,17 @@ class PackageEpochRuntimeLeaseRegistry:
                 store_root_identity=fence.fenced_root_identity,
                 registration_receipt_id=receipt_id,
             )
+            if index is not None or session_only:
+                # Registration IDs are random. Never let a collision recycle a
+                # previously issued lock, even after its active row is removed.
+                try:
+                    self._io.stat(self._lease_lock_path(lease.lease_id))
+                except FileNotFoundError:
+                    pass
+                else:
+                    raise self._error(
+                        "Package runtime lease was reused", "package_epoch_lease_identity_conflict"
+                    )
             lock = self._io.bind(self._lease_lock_path(lease.lease_id))
             rooted = lock.__enter__()
             try:
@@ -255,18 +312,44 @@ class PackageEpochRuntimeLeaseRegistry:
                         "Package epoch advanced during registration",
                         "package_epoch_fence_stale",
                     )
-                self._append_unlocked(
+                self._append_current_unlocked(
+                    index, active, stamp,
                     PackageEpochRuntimeLeaseRecordV1(
-                        record_revision=len(records) + 1,
+                        record_revision=revision + 1,
                         store_id=self.store_id,
                         kind="registered",
                         lease=lease,
-                    )
+                    ),
+                    remember_session=session_only,
                 )
             except BaseException:
                 lock.__exit__(None, None, None)
                 raise
             return PackageEpochRuntimeLeaseHandle(registry=self, lease=lease, lock=lock)
+
+    def session_revision(self, request: PackageEpochRuntimeAdmissionRequestV1) -> int:
+        """Witness only this lease. Never issue a complete epoch snapshot here."""
+        with self._coordination("shared"), self._lookup(existing_only=True) as index:
+            fence = self.fences.current(self.store_id)
+            if fence is None or not _request_matches_fence(request, fence):
+                raise self._error("Package epoch changed", "package_epoch_fence_stale")
+            revision, active, _, _ = self._own_lease_unlocked(index, request.lease_id)
+            lease = active.get(request.lease_id)
+            if (
+                lease is None or lease.runtime_id != request.runtime_id
+                or lease.runtime_epoch != request.runtime_epoch
+                or lease.store_root_identity != request.store_root_identity
+                or any(
+                    item.runtime_epoch != fence.epoch
+                    or item.store_root_identity != fence.fenced_root_identity
+                    for item in active.values()
+                )
+            ):
+                raise self._error("Package lease changed", "package_epoch_lease_stale")
+            self._require_live({lease.lease_id: lease})
+            if self.fences.current(self.store_id) != fence:
+                raise self._error("Package epoch changed", "package_epoch_fence_stale")
+            return revision
 
     def snapshot(self, *, store_id: str) -> PackageEpochLeaseSnapshotV1:
         if store_id != self.store_id:
@@ -274,8 +357,8 @@ class PackageEpochRuntimeLeaseRegistry:
                 "Package runtime lease store changed",
                 "package_epoch_lease_store_changed",
             )
-        with self._coordination("shared"):
-            records, active = self._load_unlocked()
+        with self._coordination("shared"), self._lookup(existing_only=True) as index:
+            revision, active, _ = self._current_unlocked(index)
             self._require_live(active)
             if not active:
                 raise self._error(
@@ -283,7 +366,7 @@ class PackageEpochRuntimeLeaseRegistry:
                 )
             return PackageEpochLeaseSnapshotV1.create(
                 store_id=self.store_id,
-                owner_revision=len(records),
+                owner_revision=revision,
                 active_leases=tuple(active.values()),
             )
 
@@ -317,6 +400,7 @@ class PackageEpochRuntimeLeaseRegistry:
         if type(require_exclusive_active) is not bool:
             raise TypeError("Package orphan exclusivity must be explicit")
         with self._coordination("exclusive"):
+            stamp = self._rooted_stamp() if self._session_lookup else None
             records, active = self._load_unlocked()
             lease = active.get(lease_id)
             if lease is None:
@@ -344,14 +428,20 @@ class PackageEpochRuntimeLeaseRegistry:
                                 "package_epoch_lease_live",
                             ) from exc
                         raise
-                    self._append_unlocked(
-                        PackageEpochRuntimeLeaseRecordV1(
-                            record_revision=len(records) + 1,
-                            store_id=self.store_id,
-                            kind="orphan_repaired",
-                            lease=lease,
+                    with self._lookup() as index:
+                        # The rooted history and the re-acquired OS lock are
+                        # authoritative, even when a sealed index is available.
+                        if index is not None:
+                            index.current = False
+                        self._append_current_unlocked(
+                            index, active, stamp,
+                            PackageEpochRuntimeLeaseRecordV1(
+                                record_revision=len(records) + 1,
+                                store_id=self.store_id,
+                                kind="orphan_repaired",
+                                lease=lease,
+                            ),
                         )
-                    )
             except OSError as exc:
                 raise self._error(
                     "Package runtime lease liveness is unknown",
@@ -433,16 +523,30 @@ class PackageEpochRuntimeLeaseRegistry:
                 return None
             return len(records) + 1, matching[0].lease
 
+    def _own_lease_unlocked(
+        self, index: JournalIndex | None, lease_id: str
+    ) -> tuple[
+        int, dict[str, PackageEpochRuntimeLeaseV1], tuple[int, ...] | None, JournalIndex | None
+    ]:
+        last = self._last_session
+        if last is not None and (index is None or not index.current):
+            stamp, record = last
+            if record.lease.lease_id == lease_id and self._rooted_stamp() == stamp:
+                # Never rebuild a stale projection from this one-row witness.
+                return record.record_revision, {lease_id: record.lease}, stamp, None
+        return (*self._current_unlocked(index, lease_id), index)
+
     def _release(self, handle: PackageEpochRuntimeLeaseHandle) -> None:
-        with self._coordination("exclusive"):
-            records, active = self._load_unlocked()
+        with self._coordination("exclusive"), self._lookup() as index:
+            revision, active, stamp, index = self._own_lease_unlocked(index, handle.lease.lease_id)
             if active.get(handle.lease.lease_id) != handle.lease:
                 raise self._error(
                     "Package runtime lease changed", "package_epoch_lease_stale"
                 )
-            self._append_unlocked(
+            self._append_current_unlocked(
+                index, active, stamp,
                 PackageEpochRuntimeLeaseRecordV1(
-                    record_revision=len(records) + 1,
+                    record_revision=revision + 1,
                     store_id=self.store_id,
                     kind="released",
                     lease=handle.lease,
@@ -452,6 +556,133 @@ class PackageEpochRuntimeLeaseRegistry:
                 handle._lock.__exit__(None, None, None)
             finally:
                 handle._released = True
+
+    @contextmanager
+    def _lookup(self, *, existing_only: bool = False) -> Iterator[JournalIndex | None]:
+        # No projections in the control root. Quiescence, GC and orphan
+        # proofs continue to use the original rooted journal directly.
+        if not self._session_lookup:
+            yield None
+            return
+        with journal_index(
+            self.path, schema=self._schema, admission=True, existing_only=existing_only
+        ) as index:
+            yield index
+
+    def _rooted_stamp(self) -> tuple[int, ...]:
+        try:
+            return _version(self._io.stat(self.path))
+        except FileNotFoundError:
+            return ()
+        except OSError as exc:
+            raise self._error(
+                "Package runtime lease journal is unsafe",
+                "package_epoch_lease_journal_corrupt",
+            ) from exc
+
+    def _current_unlocked(
+        self, index: JournalIndex | None, lease_id: str | None = None,
+        *, runtime_id: str | None = None, epoch_key: str | None = None,
+    ) -> tuple[int, dict[str, PackageEpochRuntimeLeaseV1], tuple[int, ...] | None]:
+        """Use the full active set for V1, or resolve one exact Session identity."""
+        stamp = self._rooted_stamp() if self._session_lookup else None
+        if index is not None and index.current and stamp and stamp == index.source_identity:
+            try:
+                if runtime_id is not None:
+                    epochs = index.get("epoch", "")
+                    if epochs and epochs != [epoch_key]:
+                        raise self._error(
+                            "Package Store has mixed runtime epochs", "package_epoch_leases_mixed"
+                        )
+                    matches = index.get("runtime", runtime_id)
+                    if not matches:
+                        return index.revision, {}, stamp
+                    lease_id, = matches
+                query = "SELECT key,payload FROM entries WHERE kind='active'"
+                rows = (
+                    index.db.execute(query)
+                    if lease_id is None
+                    else index.db.execute(query + " AND key=?", (lease_id,))
+                )
+                leases = {
+                    key: PackageEpochRuntimeLeaseV1.from_dict(decode_index_record(payload))
+                    for key, payload in rows
+                }
+                if runtime_id is not None and (
+                    lease_id is None or not leases or leases[lease_id].runtime_id != runtime_id
+                ):
+                    raise ValueError("Lease lookup changed")
+                if all(key == item.lease_id for key, item in leases.items()):
+                    return index.revision, leases, stamp
+            except (TypeError, ValueError, sqlite3.Error):
+                pass
+        if index is not None:
+            # Never apply a delta to an unverified or differently rooted table.
+            index.current = False
+        if runtime_id is not None and stamp:
+            # Never use an idle proof for management, GC or orphan recovery.
+            revision = verified_idle_revision(self.path, self._idle_domain, stamp)
+            if revision is not None and stamp == self._rooted_stamp():
+                return revision, {}, stamp
+        records, active = self._load_unlocked()
+        return len(records), active, stamp
+
+    def _append_current_unlocked(
+        self,
+        index: JournalIndex | None,
+        active: dict[str, PackageEpochRuntimeLeaseV1],
+        stamp: tuple[int, ...] | None,
+        record: PackageEpochRuntimeLeaseRecordV1,
+        *,
+        remember_session: bool = False,
+    ) -> None:
+        if stamp is not None and stamp != self._rooted_stamp():
+            raise self._error("Package lease journal changed", "package_epoch_lease_stale")
+        self._append_unlocked(record)
+        self._last_session = None
+        if stamp is None or (index is None and not remember_session):
+            return
+        try:
+            after = self._rooted_stamp()
+        except PackageEpochRuntimeLeaseRegistryError:
+            return  # The append committed, but cannot be used as a checkpoint.
+        size = len(encode_jsonl_record(
+            record, record_codec=_RECORD_CODEC, format_profile=SORTED_UNICODE_JSONL_FORMAT
+        ))
+        if not after or (stamp and after[:2] != stamp[:2]) or (
+            after[2] != (stamp[2] if stamp else 0) + size
+        ):
+            return
+        if remember_session and record.kind == "registered":
+            self._last_session = after, record
+
+        def advance(target: JournalIndex) -> None:
+            def add(lease: PackageEpochRuntimeLeaseV1) -> None:
+                target.put("active", lease.lease_id, json.dumps(lease.to_dict()))
+                target.put("runtime", lease.runtime_id, lease.lease_id)
+
+            # Registration only extends a homogeneous epoch. On rebuild, never
+            # publish a mixed set or duplicate runtime aliases as a valid head.
+            if not target.current:
+                for lease in active.values():
+                    if (lease.runtime_epoch, lease.store_root_identity) != (
+                        record.lease.runtime_epoch, record.lease.store_root_identity
+                    ):
+                        raise OSError("Mixed Package epochs")
+                    add(lease)
+            if record.kind == "registered":
+                add(record.lease)
+            else:
+                target.remove("active", record.lease.lease_id, 0)
+                target.remove("runtime", record.lease.runtime_id, 0)
+            target.remove("epoch", "", 0)
+            if target.db.execute("SELECT 1 FROM entries WHERE kind='active' LIMIT 1").fetchone():
+                target.put("epoch", "", f"{record.lease.runtime_epoch}:{record.lease.store_root_identity}")
+            else:
+                remember_idle_revision(self.path, self._idle_domain, after, record.record_revision)
+            target.checkpoint(record.record_revision, expected_identities=(after,))
+
+        update_index(index, advance)
 
     def _load_unlocked(
         self,

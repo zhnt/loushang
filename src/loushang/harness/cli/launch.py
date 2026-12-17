@@ -7,12 +7,14 @@ from contextlib import redirect_stderr
 from dataclasses import dataclass
 from io import StringIO
 from pathlib import Path
-from typing import TextIO, TypeVar
+from typing import TYPE_CHECKING, TextIO, TypeVar
 
-from loushang.harness.cli.agent_args import AgentCliArgs, AgentCliOperationArgs
 from loushang.harness.host.product_host import stream_is_tty
 
-_ArgsT = TypeVar("_ArgsT", bound=AgentCliArgs)
+if TYPE_CHECKING:
+    from loushang.harness.cli.agent_args import AgentCliArgs, AgentCliOperationArgs
+
+_ArgsT = TypeVar("_ArgsT", bound="AgentCliArgs")
 
 
 @dataclass(frozen=True, slots=True)
