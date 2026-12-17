@@ -59,7 +59,7 @@ pub(crate) fn set_running(root: &Path, running: bool) -> bool {
                 .call(json!({"operation": "manage", "action": "status"}))
                 .ok()
                 .map(|status| format!(", current_state={}", status["state"]))
-                .unwrap_or_else(|_| String::new());
+                .unwrap_or_default();
             eprintln!(
                 "Unable to {action} the local AppHost: {error}{}. Root: {:?}",
                 status_info, root
