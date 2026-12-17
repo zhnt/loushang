@@ -15,7 +15,11 @@ from loushang.harness.tools.authoring import (
     authorized_tool,
     tool,
 )
-from loushang.harness.workspace.operations import GrepOperations, resolve_operation
+from loushang.harness.workspace.operations import (
+    GrepOperations,
+    resolve_operation,
+    resolve_operation_off_loop,
+)
 
 from .builtin_renderers import render_grep_call, render_grep_result
 from .external_tools import (
@@ -46,6 +50,8 @@ from .truncate import (
 from .types import PiTruncationDetails, ToolDefinition
 
 DEFAULT_GREP_LIMIT = 100
+_OFFLOAD_TEXT_WORK_MIN_CHARS = 32 * 1024
+_YIELD_EVERY_ITEMS = 16
 
 
 class GrepToolInput(TypedDict):
@@ -153,9 +159,7 @@ def create_grep_tool_definition(
         resolved_path = resolve_tool_path(path or ".", cwd=ctx.cwd)
         active_operations = (
             normalize_grep_operations(
-                ctx.operation_binding
-                if ctx.operation_binding is not None
-                else ops
+                ctx.operation_binding if ctx.operation_binding is not None else ops
             )
             if selected_operations is None
             else ops
@@ -187,6 +191,7 @@ def create_grep_tool_definition(
                 matches,
                 context=context_lines,
                 operations=active_operations,
+                signal=ctx.signal,
             )
             raise_if_operation_aborted(ctx.signal)
             raw_output = "\n".join(entry["rendered"] for entry in rendered_entries)
@@ -320,6 +325,7 @@ async def _search_contents(
         regex=regex,
         operations=operations,
         respect_ignore=use_external_tools,
+        signal=signal,
     )
 
     if len(all_matches) <= limit:
@@ -458,6 +464,7 @@ async def _search_contents_with_operations(
     regex: re.Pattern[str] | None,
     operations: GrepOperations,
     respect_ignore: bool,
+    signal: object | None = None,
 ) -> list[dict[str, Any]]:
     all_matches: list[dict[str, Any]] = []
     search_is_file = base_dir != search_path
@@ -475,14 +482,17 @@ async def _search_contents_with_operations(
             key=lambda item: str(item),
         )
     )
-    for candidate in candidates:
+    for index, candidate in enumerate(candidates):
+        raise_if_operation_aborted(signal)
+        if index and index % _YIELD_EVERY_ITEMS == 0:
+            await asyncio.sleep(0)
         if ignore_matcher is not None and ignore_matcher.is_ignored(candidate):
             continue
         relative = _relative_path(candidate, base_dir)
         if glob is not None and not fnmatch.fnmatch(relative, glob):
             continue
         try:
-            contents = await resolve_operation(operations.read_text(candidate))
+            contents = await resolve_operation_off_loop(operations.read_text, candidate)
         except UnicodeDecodeError:
             continue
         except OSError:
@@ -490,23 +500,64 @@ async def _search_contents_with_operations(
         if "\x00" in contents:
             continue
 
-        for line_no, line in enumerate(contents.splitlines(), start=1):
-            haystack = line.lower() if literal and ignore_case else line
-            if literal:
-                matched = pattern in haystack
-            else:
-                assert regex is not None
-                matched = bool(regex.search(line))
-            if not matched:
-                continue
-            all_matches.append(
-                {
-                    "path": relative,
-                    "line_number": line_no,
-                    "line": line,
-                }
+        if len(contents) > _OFFLOAD_TEXT_WORK_MIN_CHARS:
+            all_matches.extend(
+                await asyncio.to_thread(
+                    _match_file_lines,
+                    contents,
+                    relative=relative,
+                    pattern=pattern,
+                    regex=regex,
+                    literal=literal,
+                    ignore_case=ignore_case,
+                    signal=signal,
+                )
+            )
+        else:
+            all_matches.extend(
+                _match_file_lines(
+                    contents,
+                    relative=relative,
+                    pattern=pattern,
+                    regex=regex,
+                    literal=literal,
+                    ignore_case=ignore_case,
+                    signal=signal,
+                )
             )
     return all_matches
+
+
+def _match_file_lines(
+    contents: str,
+    *,
+    relative: str,
+    pattern: str,
+    regex: re.Pattern[str] | None,
+    literal: bool,
+    ignore_case: bool,
+    signal: object | None = None,
+) -> list[dict[str, Any]]:
+    file_matches: list[dict[str, Any]] = []
+    for line_no, line in enumerate(contents.splitlines(), start=1):
+        if line_no % 1024 == 0:
+            raise_if_operation_aborted(signal)
+        haystack = line.lower() if literal and ignore_case else line
+        if literal:
+            matched = pattern in haystack
+        else:
+            assert regex is not None
+            matched = bool(regex.search(line))
+        if not matched:
+            continue
+        file_matches.append(
+            {
+                "path": relative,
+                "line_number": line_no,
+                "line": line,
+            }
+        )
+    return file_matches
 
 
 async def _render_grep_entries(
@@ -515,9 +566,14 @@ async def _render_grep_entries(
     *,
     context: int,
     operations: GrepOperations,
+    signal: object | None = None,
 ) -> list[dict[str, Any]]:
     rendered_entries: list[dict[str, Any]] = []
-    for match in matches:
+    lines_by_path: dict[Path, list[str] | None] = {}
+    for index, match in enumerate(matches):
+        raise_if_operation_aborted(signal)
+        if index and index % _YIELD_EVERY_ITEMS == 0:
+            await asyncio.sleep(0)
         if context == 0:
             rendered_line, line_truncated = _truncate_grep_line(match["line"])
             rendered_entries.append(
@@ -532,12 +588,19 @@ async def _render_grep_entries(
             continue
 
         path = base_dir / match["path"]
-        try:
-            lines = (await resolve_operation(operations.read_text(path))).splitlines()
-        except UnicodeDecodeError:
-            lines = []
-        except OSError:
-            lines = []
+        if path not in lines_by_path:
+            try:
+                text = await resolve_operation_off_loop(operations.read_text, path)
+                if len(text) > _OFFLOAD_TEXT_WORK_MIN_CHARS:
+                    lines_by_path[path] = await asyncio.to_thread(text.splitlines)
+                else:
+                    lines_by_path[path] = text.splitlines()
+            except UnicodeDecodeError:
+                lines_by_path[path] = None
+            except OSError:
+                lines_by_path[path] = None
+            raise_if_operation_aborted(signal)
+        lines = lines_by_path[path]
 
         if not lines:
             rendered_line, line_truncated = _truncate_grep_line(match["line"])

@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import asyncio
 import inspect
-from collections.abc import Awaitable, Iterable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol, TypeAlias, TypeVar
+from typing import Any, Protocol, TypeAlias, TypeVar
 
 from loushang.harness.authorization.execution_profile import (
     EffectiveExecutionProfile,
@@ -23,6 +24,19 @@ async def resolve_operation(value: OperationResult[T]) -> T:
     return value
 
 
+async def resolve_operation_off_loop(
+    operation: Callable[..., OperationResult[T]], /, *args: Any, **kwargs: Any
+) -> T:
+    """Invoke a sync-or-async operation without running sync I/O on the loop.
+
+    Synchronous implementations run in a worker thread. If the call returns an
+    awaitable (such as an async capability adapter), it is awaited on the
+    caller's event loop to preserve loop affinity.
+    """
+    result = await asyncio.to_thread(operation, *args, **kwargs)
+    return await resolve_operation(result)
+
+
 class ReadOperations(Protocol):
     def exists(self, path: Path) -> OperationResult[bool]: ...
 
@@ -36,9 +50,13 @@ class WriteOperations(Protocol):
 
     def is_file(self, path: Path) -> OperationResult[bool]: ...
 
-    def mkdir(self, path: Path, *, parents: bool, exist_ok: bool) -> OperationResult[None]: ...
+    def mkdir(
+        self, path: Path, *, parents: bool, exist_ok: bool
+    ) -> OperationResult[None]: ...
 
-    def write_text(self, path: Path, content: str, *, newline: str | None = None) -> OperationResult[None]: ...
+    def write_text(
+        self, path: Path, content: str, *, newline: str | None = None
+    ) -> OperationResult[None]: ...
 
 
 class EditOperations(Protocol):
@@ -46,9 +64,13 @@ class EditOperations(Protocol):
 
     def is_file(self, path: Path) -> OperationResult[bool]: ...
 
-    def read_text(self, path: Path, *, newline: str | None = None) -> OperationResult[str]: ...
+    def read_text(
+        self, path: Path, *, newline: str | None = None
+    ) -> OperationResult[str]: ...
 
-    def write_text(self, path: Path, content: str, *, newline: str | None = None) -> OperationResult[None]: ...
+    def write_text(
+        self, path: Path, content: str, *, newline: str | None = None
+    ) -> OperationResult[None]: ...
 
 
 class LsOperations(Protocol):
@@ -74,7 +96,9 @@ class GrepOperations(Protocol):
 
     def is_dir(self, path: Path) -> OperationResult[bool]: ...
 
-    def read_text(self, path: Path, *, newline: str | None = None) -> OperationResult[str]: ...
+    def read_text(
+        self, path: Path, *, newline: str | None = None
+    ) -> OperationResult[str]: ...
 
     def walk_files(self, path: Path) -> OperationResult[Iterable[Path]]: ...
 
@@ -168,9 +192,8 @@ class WorkspaceOperationAdmission:
             self.execution_profile, self.execution_profile_provider
         )
         candidate = path.expanduser().resolve()
-        if (
-            self.execution_profile_provider is None
-            and not candidate.is_relative_to(self.root)
+        if self.execution_profile_provider is None and not candidate.is_relative_to(
+            self.root
         ):
             raise PermissionError(
                 f"workspace operation path is outside the admitted root: {path}"
@@ -223,7 +246,9 @@ class LocalToolOperations:
         with path.open("r", encoding="utf-8", newline=newline) as handle:
             return handle.read()
 
-    def write_text(self, path: Path, content: str, *, newline: str | None = None) -> None:
+    def write_text(
+        self, path: Path, content: str, *, newline: str | None = None
+    ) -> None:
         with path.open("w", encoding="utf-8", newline=newline) as handle:
             handle.write(content)
 
