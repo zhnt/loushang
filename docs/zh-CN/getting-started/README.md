@@ -72,6 +72,8 @@ $env:ANTHROPIC_API_KEY = "sk-ant-..."
 
 `.loushang/models/` 下的项目与示例 catalog 可以声明自己的 `apiKeyEnv` / `apiKeyEnvs`，这些名字会替换该 catalog 条目的内置变量名。
 
+模型目录按“内置 < 用户级 `~/.loushang/models/` < 项目级 `.loushang/models/`”的优先级加载。不同层级中相同的完整标识 `provider:endpoint:model` 由最高优先级的完整模型定义替换，包括能力、默认值、认证和 adapter 等参数，不与低优先级定义逐字段合并。用户目录与项目目录指向同一路径时只加载一次；同一目录内多个 JSON 文件重复定义相同完整标识仍会报错。
+
 ## 运行第一条 Prompt
 
 ```bash

@@ -773,7 +773,7 @@ def test_directory_registry_rejects_conflicting_endpoint_metadata(
     assert "providers.custom.endpoints.test-endpoint" in message
 
 
-def test_layered_registry_rejects_user_duplicate_of_builtin_model(
+def test_layered_registry_replaces_whole_builtin_model_with_user_definition(
     tmp_path: Path,
 ) -> None:
     user_dir = tmp_path / "user"
@@ -782,6 +782,18 @@ def test_layered_registry_rejects_user_duplicate_of_builtin_model(
         provider_id="openai",
         api="openai-responses",
         endpoint_adapter={"developerRole": True},
+        model_extra={
+            "displayName": "User replacement",
+            "capabilities": {
+                "contextWindow": 64000,
+                "reasoning": True,
+                "reasoningEfforts": ["low", "high"],
+            },
+            "defaults": {
+                "reasoningEffort": "high",
+                "maxOutputTokens": 2048,
+            },
+        },
     )
     providers = raw["providers"]
     assert isinstance(providers, dict)
@@ -795,18 +807,20 @@ def test_layered_registry_rejects_user_duplicate_of_builtin_model(
     models = endpoint["models"]
     assert isinstance(models, dict)
     models["gpt-6.2-sol"] = models.pop("test-model")
-    user_file = user_dir / "openai.json"
-    user_file.write_text(json.dumps(raw), encoding="utf-8")
+    (user_dir / "openai.json").write_text(json.dumps(raw), encoding="utf-8")
 
-    with pytest.raises(ValueError, match="duplicate model id") as exc_info:
-        _load_layered_model_registry(user_dir=user_dir)
+    registry = _load_layered_model_registry(user_dir=user_dir)
+    model = registry.get_model("openai", "openai-responses", "gpt-6.2-sol")
 
-    message = str(exc_info.value)
-    assert str(user_file) in message
-    assert "<builtin>" in message
+    assert model.name == "User replacement"
+    assert model.context_window == 64000
+    assert dict(model.defaults) == {
+        "reasoningEffort": "high",
+        "maxOutputTokens": 2048,
+    }
 
 
-def test_layered_registry_rejects_project_duplicate_instead_of_deep_merge(
+def test_layered_registry_replaces_whole_user_model_with_project_definition(
     tmp_path: Path,
 ) -> None:
     user_dir = tmp_path / "user"
@@ -817,7 +831,10 @@ def test_layered_registry_rejects_project_duplicate_instead_of_deep_merge(
         json.dumps(
             _registry_raw(
                 endpoint_adapter={"developerRole": False},
-                model_extra={"displayName": "User Model"},
+                model_extra={
+                    "displayName": "User Model",
+                    "defaults": {"temperature": 0.1},
+                },
             )
         ),
         encoding="utf-8",
@@ -832,14 +849,68 @@ def test_layered_registry_rejects_project_duplicate_instead_of_deep_merge(
         encoding="utf-8",
     )
 
-    with pytest.raises(ValueError) as exc_info:
-        _load_layered_model_registry(user_dir=user_dir, project_dir=project_dir)
+    registry = _load_layered_model_registry(user_dir=user_dir, project_dir=project_dir)
+    model = registry.get_model("custom", "test-endpoint", "test-model")
 
-    message = str(exc_info.value)
-    assert "duplicate model id custom:test-endpoint:test-model" in message
-    assert "providers.custom.endpoints.test-endpoint.models.test-model" in message
-    assert str(user_dir) in message
-    assert str(project_dir) in message
+    assert model.name == "Project Override"
+    assert model.defaults.get("temperature") is None
+
+
+def test_layered_registry_loads_same_user_and_project_directory_once(
+    tmp_path: Path,
+) -> None:
+    model_dir = tmp_path / "models"
+    model_dir.mkdir()
+    (model_dir / "custom.json").write_text(
+        json.dumps(_registry_raw(endpoint_adapter={"developerRole": False})),
+        encoding="utf-8",
+    )
+
+    registry = _load_layered_model_registry(
+        user_dir=model_dir,
+        project_dir=model_dir / ".." / "models",
+    )
+
+    assert registry.get_model("custom", "test-endpoint", "test-model").id == (
+        "test-model"
+    )
+
+
+def test_layered_registry_preserves_unmatched_model_endpoint_context(
+    tmp_path: Path,
+) -> None:
+    builtin_raw = load_builtin_model_registry().list_models()[0]
+    user_dir = tmp_path / "user"
+    user_dir.mkdir()
+    raw = _registry_raw(
+        provider_id=builtin_raw.provider_id,
+        api=builtin_raw.api,
+        endpoint_extra={"baseUrl": "https://replacement.example.test/v1"},
+        model_extra={"displayName": "User addition"},
+    )
+    providers = raw["providers"]
+    assert isinstance(providers, dict)
+    provider = providers[builtin_raw.provider_id]
+    assert isinstance(provider, dict)
+    endpoints = provider["endpoints"]
+    assert isinstance(endpoints, dict)
+    endpoints[builtin_raw.endpoint_id] = endpoints.pop("test-endpoint")
+    (user_dir / "addition.json").write_text(json.dumps(raw), encoding="utf-8")
+
+    registry = _load_layered_model_registry(user_dir=user_dir)
+
+    assert (
+        registry.get_model(
+            builtin_raw.provider_id, builtin_raw.endpoint_id, builtin_raw.id
+        ).base_url
+        == builtin_raw.base_url
+    )
+    assert (
+        registry.get_model(
+            builtin_raw.provider_id, builtin_raw.endpoint_id, "test-model"
+        ).base_url
+        == "https://replacement.example.test/v1"
+    )
 
 
 def test_directory_registry_error_includes_file_and_field_path(

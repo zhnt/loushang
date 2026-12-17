@@ -62,6 +62,8 @@ Endpoint 直接持有 Model。`region` 和 `lane` 只是 Endpoint 属性，不�
 这个 `Model` 是完整调用对象。公共 `complete()` / `stream()` 只接收 `Model`，不会再
 单独接收 Endpoint，也不会在调用阶段重新选择 Endpoint。
 
+产品工作区按内置、用户级、项目级的顺序加载目录，优先级逐级升高。相同完整标识命中时，最高优先级来源的整个 `Model` 替换低优先级对象，不合并两个来源的模型字段；获胜模型保留其来源 Endpoint 的完整生效上下文。用户目录与项目目录为同一路径时只加载一次。同一目录内不同 JSON 文件的重复完整标识仍是配置错误。
+
 ## ModelSelection
 
 `ModelSelection` 是已经确定的模型轻量引用，不是选择偏好：
