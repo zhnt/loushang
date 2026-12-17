@@ -142,7 +142,7 @@ class PackageGcOperator:
                 product_bootstrap.resolve_layout(workspace), workspace=workspace,
                 windows_candidate=args.windows_candidate, worker_candidates=args.worker_candidates,
             )
-            return self.execute_in_application(application, args)
+            return self.execute_in_application(application, args, bootstrap=product_bootstrap)
 
         return run_package_operator_command(
             args.workspace,
@@ -184,6 +184,8 @@ class PackageGcOperator:
         self,
         application: FencedOrdinaryProductApplication,
         args: argparse.Namespace,
+        *,
+        bootstrap: FreshProductBootstrap[_FreshLayoutT, Any, Any] | None = None,
     ) -> dict[str, object]:
         """Bind native GC and Worker evidence to the application held by the command."""
         with closing(application):
@@ -208,7 +210,10 @@ class PackageGcOperator:
                     repair_authority=self,
                     worker_history_authority=CodingPosixWorkerGcHistoryAuthority(product),
                 )
-            return self.execute(gc, args)
+            result = self.execute(gc, args)
+            if args.action == "prepare" and bootstrap is not None and sys.platform == "linux":
+                bootstrap.prepare_installation_proof(application)
+            return result
 
     def _dispatch(
         self, gc: LocalWheelProductRootGcOwner, args: argparse.Namespace, store_id: str

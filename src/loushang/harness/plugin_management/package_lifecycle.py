@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from contextlib import ExitStack
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
@@ -36,6 +37,8 @@ from loushang.harness.plugin_management.instance_records import (
 from loushang.harness.plugin_management.instance_runtime import (
     PluginInstanceRuntimeError,
     PluginInstanceRuntimeInventorySnapshotV1,
+    PluginInstanceRuntimeLedger,
+    _HostCleanupSources,
 )
 from loushang.harness.plugin_management.journal_codecs import (
     PluginDesiredStateJournalTransition,
@@ -570,10 +573,7 @@ class PluginPackageLifecycleLedger:
             raise TypeError("Plugin Instance family release is required")
         if family_release.family_id != source_family_id:
             raise ValueError("Cleanup handoff and family release must match")
-        sources = self._load_sources()
-        with self._exclusive_lock():
-            replayed = self._load_and_replay_unlocked()
-            self._validate_sources(replayed, sources)
+        with self._cleanup_write(source_family_id) as (replayed, sources):
             repeated = self._existing_operation_keys(
                 replayed,
                 operation_id=operation_id,
@@ -592,58 +592,76 @@ class PluginPackageLifecycleLedger:
                         self._path,
                         "Plugin cleanup handoff identity was reused",
                     )
-                self._instance_runtime.release_family(family_release)
-                return task
-        family = sources.runtime_snapshot.family(source_family_id)
-        if family is None or family.lease_kind not in {
-            "direct_host",
-            "owner_generation",
-        }:
+            else:
+                family, coordination_kind, coordination_id = self._cleanup_coordination(
+                    sources, source_family_id
+                )
+                try:
+                    task = PluginCleanupTaskV1.create(
+                        source_runtime_revision=sources.runtime_snapshot.journal_revision,
+                        source_family=family,
+                        coordination_kind=coordination_kind,
+                        coordination_id=coordination_id,
+                        retirement_target_id=retirement_target_id,
+                        cleanup_kind=cleanup_kind,
+                        operation_id=operation_id,
+                        idempotency_key=idempotency_key,
+                        cleanup_reference=cleanup_reference,
+                    )
+                except ValueError as exc:
+                    raise _transition_error(
+                        self._path,
+                        "Plugin cleanup handoff evidence is invalid",
+                    ) from exc
+                self._validate_cleanup_sources([task], sources=sources, replay=False)
+                if source_family_id in replayed.source_family_cleanups:
+                    raise _conflict(
+                        self._path, "Plugin cleanup source family already has a task"
+                    )
+                self._append_and_apply_unlocked(replayed, task)
+        # Release only after the task has committed. A retry observes the same
+        # task and reissues the exact release outside the Package lock.
+        self._instance_runtime.release_family(family_release)
+        return task
+
+    def _cleanup_coordination(
+        self, sources: _SourceEvidence | _HostCleanupSources, source_family_id: str
+    ) -> tuple[PluginInstanceLeaseFamilyV1, Literal["graceful", "security"], str]:
+        family = (
+            sources.runtime_snapshot.family
+            if isinstance(sources, _HostCleanupSources)
+            else sources.runtime_snapshot.family(source_family_id)
+        )
+        if (
+            family is None
+            or family.family_id != source_family_id
+            or family.lease_kind not in {"direct_host", "owner_generation"}
+        ):
             raise _transition_error(
                 self._path,
                 "Cleanup handoff requires an open host/owner family",
             )
         member = family.members[0]
-        instance = sources.runtime_snapshot.instance(member.instance_revision_ref)
-        if instance is None:
+        instance = (
+            sources.runtime_snapshot.instance
+            if isinstance(sources, _HostCleanupSources)
+            else sources.runtime_snapshot.instance(member.instance_revision_ref)
+        )
+        if instance is None or instance.instance_revision_ref != member.instance_revision_ref:
             raise _corrupt(self._path, "Cleanup source Instance is absent")
         if instance.state == "DRAINING":
             intent = instance.retirement_intent
             if intent is None:
                 raise _corrupt(self._path, "DRAINING Instance lacks retirement intent")
-            coordination_kind: Literal["graceful", "security"] = "graceful"
-            coordination_id = intent.retirement_id
-        elif instance.state == "REVOKING":
+            return family, "graceful", intent.retirement_id
+        if instance.state == "REVOKING":
             revocation = instance.revocation
             if revocation is None:
                 raise _corrupt(self._path, "REVOKING Instance lacks revocation")
-            coordination_kind = "security"
-            coordination_id = revocation.revocation_id
-        else:
-            raise _transition_error(
-                self._path,
-                "Cleanup handoff requires DRAINING or REVOKING Instance",
-            )
-        try:
-            task = PluginCleanupTaskV1.create(
-                source_runtime_revision=sources.runtime_snapshot.journal_revision,
-                source_family=family,
-                coordination_kind=coordination_kind,
-                coordination_id=coordination_id,
-                retirement_target_id=retirement_target_id,
-                cleanup_kind=cleanup_kind,
-                operation_id=operation_id,
-                idempotency_key=idempotency_key,
-                cleanup_reference=cleanup_reference,
-            )
-        except ValueError as exc:
-            raise _transition_error(
-                self._path,
-                "Plugin cleanup handoff evidence is invalid",
-            ) from exc
-        self._prepare_cleanup(task, sources=sources)
-        self._instance_runtime.release_family(family_release)
-        return task
+            return family, "security", revocation.revocation_id
+        raise _transition_error(
+            self._path, "Cleanup handoff requires DRAINING or REVOKING Instance"
+        )
 
     def record_cleanup_attempt(
         self,
@@ -651,10 +669,7 @@ class PluginPackageLifecycleLedger:
     ) -> PluginCleanupTaskSnapshotV1:
         if not isinstance(attempt, PluginCleanupAttemptV1):
             raise TypeError("Plugin cleanup attempt is required")
-        sources = self._load_sources()
-        with self._exclusive_lock():
-            replayed = self._load_and_replay_unlocked()
-            self._validate_sources(replayed, sources)
+        with self._cleanup_write(None) as (replayed, _):
             repeated = self._existing_operation(replayed, attempt)
             if repeated is not None:
                 if repeated.cleanup_attempt != attempt:
@@ -843,34 +858,52 @@ class PluginPackageLifecycleLedger:
             self._validate_sources(replayed, sources)
             return tuple(replayed.events)
 
-    def _prepare_cleanup(
-        self,
-        task: PluginCleanupTaskV1,
-        *,
-        sources: _SourceEvidence,
-    ) -> PluginCleanupTaskV1:
+    @contextmanager
+    def _cleanup_write(
+        self, family_id: str | None
+    ) -> Iterator[tuple[_ReplayedPackageLifecycle, _SourceEvidence | _HostCleanupSources]]:
+        # Discover owner IDs under the Package lock, then release it before
+        # reading the Instance journal. Recheck the exact set after relocking.
+        # One retry is enough. Concurrent additions fall back to full evidence.
+        owners: tuple[PluginInstanceLeaseFamilyV1, ...] = ()
+        for _ in range(2):
+            evidence = self._host_cleanup_sources(family_id, owners)
+            if evidence is None:
+                break
+            with self._exclusive_lock():
+                replayed = self._load_and_replay_unlocked()
+                required = tuple(
+                    row.task.source_family for row in replayed.cleanups.values()
+                    if row.task.source_family.lease_kind != "direct_host"
+                )
+                if required == owners:
+                    self._validate_sources(replayed, evidence)
+                    yield replayed, evidence
+                    return
+                owners = required
+        sources = self._load_sources()
         with self._exclusive_lock():
             replayed = self._load_and_replay_unlocked()
             self._validate_sources(replayed, sources)
-            self._validate_cleanup_source(task, sources=sources, replay=False)
-            repeated = self._existing_operation(replayed, task)
-            if repeated is not None:
-                if repeated.cleanup_task != task:
-                    raise _conflict(
-                        self._path,
-                        "Plugin cleanup task identity was reused",
-                    )
-                return task
-            existing_id = replayed.source_family_cleanups.get(
-                task.source_family.family_id
+            yield replayed, sources
+
+    def _host_cleanup_sources(
+        self, family_id: str | None, owners: tuple[PluginInstanceLeaseFamilyV1, ...] = ()
+    ) -> _HostCleanupSources | None:
+        if type(self._instance_runtime) is not PluginInstanceRuntimeLedger:
+            return None
+        try:
+            return self._instance_runtime.host_cleanup_sources(
+                family_id, desired_state=self._desired_state, retirement_sets=self._retirement_sets,
+                owners=owners,
             )
-            if existing_id is not None:
-                raise _conflict(
-                    self._path,
-                    "Plugin cleanup source family already has a task",
-                )
-            self._append_and_apply_unlocked(replayed, task)
-            return task
+        except (
+            PluginInstanceRuntimeError, PluginLifecycleError,
+            PluginRetirementError, PluginRetirementSetError,
+        ) as exc:
+            raise _corrupt(
+                self._path, "Plugin Package lifecycle source cannot be reconstructed"
+            ) from exc
 
     def _load_sources(self) -> _SourceEvidence:
         try:
@@ -910,14 +943,11 @@ class PluginPackageLifecycleLedger:
     def _validate_sources(
         self,
         replayed: _ReplayedPackageLifecycle,
-        sources: _SourceEvidence,
+        sources: _SourceEvidence | _HostCleanupSources,
     ) -> None:
-        for current in replayed.cleanups.values():
-            self._validate_cleanup_source(
-                current.task,
-                sources=sources,
-                replay=True,
-            )
+        self._validate_cleanup_sources(
+            [item.task for item in replayed.cleanups.values()], sources=sources, replay=True
+        )
         for barrier in replayed.barriers.values():
             if (
                 barrier.observed_desired_inventory_revision
@@ -930,70 +960,95 @@ class PluginPackageLifecycleLedger:
                     "Plugin Package recovery source history disappeared",
                 )
 
-    def _validate_cleanup_source(
+    def _validate_cleanup_sources(
         self,
-        task: PluginCleanupTaskV1,
+        tasks: list[PluginCleanupTaskV1],
         *,
-        sources: _SourceEvidence,
+        sources: _SourceEvidence | _HostCleanupSources,
         replay: bool,
     ) -> None:
+        """Check each cleanup at its original revision in a single forward pass."""
+        if not tasks:
+            return
         fail = _corrupt if replay else _transition_error
-        if task.source_runtime_revision > len(sources.runtime_events):
-            raise fail(self._path, "Cleanup runtime source revision disappeared")
-        source_events = sources.runtime_events[: task.source_runtime_revision]
-        family = _family_from_events(
-            source_events,
-            family_id=task.source_family.family_id,
+        sets = {item.intent.retirement_id: item for item in sources.retirement_sets.sets}
+        targets: dict[str, dict[str, str]] = {}
+        wanted = {task.source_family.family_id for task in tasks}
+        families: dict[str, PluginInstanceLeaseFamilyV1] = {}
+        states: dict[PluginInstanceRevisionRef, tuple[str, str | None]] = {}
+        sparse = isinstance(sources, _HostCleanupSources)
+        events = (
+            sources.runtime_snapshot.events
+            if isinstance(sources, _HostCleanupSources)
+            else sources.runtime_events
         )
-        if family != task.source_family or _family_released(
-            source_events,
-            family_id=task.source_family.family_id,
-        ):
-            raise fail(
-                self._path,
-                "Plugin cleanup source family contradicts runtime history",
-            )
-        state, coordination_id = _instance_coordination_at(
-            source_events,
-            instance_revision_ref=task.instance_revision_ref,
-        )
-        if task.coordination_kind == "graceful":
-            if state != "DRAINING" or coordination_id != task.coordination_id:
+        position = 0
+        for task in sorted(tasks, key=lambda item: item.source_runtime_revision):
+            if task.source_runtime_revision > sources.runtime_snapshot.journal_revision:
+                raise fail(self._path, "Cleanup runtime source revision disappeared")
+            while position < min(len(events), task.source_runtime_revision):
+                event = events[position]
+                if sparse and event.journal_revision > task.source_runtime_revision:
+                    break
+                position += 1
+                family = event.family
+                if event.activation is not None:
+                    family = event.activation.direct_host_family
+                    states[event.activation.instance_revision_ref] = "ACTIVE", None
+                elif event.retirement_intent is not None:
+                    intent = event.retirement_intent
+                    states[intent.instance_revision_ref] = "DRAINING", intent.retirement_id
+                elif event.revocation is not None:
+                    revoke = event.revocation
+                    states[revoke.instance_revision_ref] = "REVOKING", revoke.revocation_id
+                elif event.completion is not None:
+                    states[event.completion.instance_revision_ref] = "RETIRED", None
+                if family is not None and family.family_id in wanted:
+                    # The original source check used the first acquisition
+                    # and rejected any release in the prefix, even on a port
+                    # that repeats a family ID.
+                    families.setdefault(family.family_id, family)
+                if event.release is not None:
+                    wanted.discard(event.release.family_id)
+                    families.pop(event.release.family_id, None)
+            if families.get(task.source_family.family_id) != task.source_family:
                 raise fail(
                     self._path,
-                    "Graceful cleanup coordination contradicts runtime history",
+                    "Plugin cleanup source family contradicts runtime history",
                 )
-            retirement_set = sources.retirement_sets.retirement_set(
-                task.coordination_id
-            )
-            if retirement_set is None or retirement_set.plan is None:
-                raise fail(
-                    self._path,
-                    "Graceful cleanup lacks a sealed retirement plan",
-                )
-            if task.source_family.lease_kind == "owner_generation":
-                target = next(
-                    (
-                        target
-                        for target in retirement_set.plan.targets
-                        if target.target_id == task.retirement_target_id
-                    ),
-                    None,
-                )
-                if (
-                    target is None
-                    or target.owner_generation_reference
-                    != task.source_family.holder_reference
-                ):
+            state, coordination_id = states.get(task.instance_revision_ref, ("ABSENT", None))
+            if task.coordination_kind == "graceful":
+                if state != "DRAINING" or coordination_id != task.coordination_id:
                     raise fail(
                         self._path,
-                        "Cleanup target does not match its owner generation",
+                        "Graceful cleanup coordination contradicts runtime history",
                     )
-        elif state != "REVOKING" or coordination_id != task.coordination_id:
-            raise fail(
-                self._path,
-                "Security cleanup coordination contradicts runtime history",
-            )
+                retirement_set = sets.get(task.coordination_id)
+                if retirement_set is None or retirement_set.plan is None:
+                    raise fail(
+                        self._path,
+                        "Graceful cleanup lacks a sealed retirement plan",
+                    )
+                if task.source_family.lease_kind == "owner_generation":
+                    if task.coordination_id not in targets:
+                        targets[task.coordination_id] = {
+                            item.target_id: item.owner_generation_reference
+                            for item in retirement_set.plan.targets
+                        }
+                    if (
+                        task.retirement_target_id is None
+                        or targets[task.coordination_id].get(task.retirement_target_id)
+                        != task.source_family.holder_reference
+                    ):
+                        raise fail(
+                            self._path,
+                            "Cleanup target does not match its owner generation",
+                        )
+            elif state != "REVOKING" or coordination_id != task.coordination_id:
+                raise fail(
+                    self._path,
+                    "Security cleanup coordination contradicts runtime history",
+                )
 
     def _load_and_replay_unlocked(self) -> _ReplayedPackageLifecycle:
         return _replay(self._load_epoch_records_unlocked().records, path=self._path)
@@ -1457,66 +1512,6 @@ def _retention_snapshot(
         recovery_complete=startup_barrier is not None,
         gc_candidate=candidate,
     )
-
-
-def _family_from_events(
-    events: tuple[PluginInstanceRuntimeEventV1, ...],
-    *,
-    family_id: str,
-) -> PluginInstanceLeaseFamilyV1 | None:
-    for event in events:
-        if (
-            event.activation is not None
-            and event.activation.direct_host_family.family_id == family_id
-        ):
-            return event.activation.direct_host_family
-        if event.family is not None and event.family.family_id == family_id:
-            return event.family
-    return None
-
-
-def _family_released(
-    events: tuple[PluginInstanceRuntimeEventV1, ...],
-    *,
-    family_id: str,
-) -> bool:
-    return any(
-        event.release is not None and event.release.family_id == family_id
-        for event in events
-    )
-
-
-def _instance_coordination_at(
-    events: tuple[PluginInstanceRuntimeEventV1, ...],
-    *,
-    instance_revision_ref: PluginInstanceRevisionRef,
-) -> tuple[str, str | None]:
-    state = "ABSENT"
-    coordination_id: str | None = None
-    for event in events:
-        if (
-            event.activation is not None
-            and event.activation.instance_revision_ref == instance_revision_ref
-        ):
-            state = "ACTIVE"
-        elif (
-            event.retirement_intent is not None
-            and event.retirement_intent.instance_revision_ref == instance_revision_ref
-        ):
-            state = "DRAINING"
-            coordination_id = event.retirement_intent.retirement_id
-        elif (
-            event.revocation is not None
-            and event.revocation.instance_revision_ref == instance_revision_ref
-        ):
-            state = "REVOKING"
-            coordination_id = event.revocation.revocation_id
-        elif (
-            event.completion is not None
-            and event.completion.instance_revision_ref == instance_revision_ref
-        ):
-            state = "RETIRED"
-    return state, coordination_id
 
 
 def plugin_package_gc_candidate_id(

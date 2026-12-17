@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import sys
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from hashlib import sha256
@@ -21,6 +22,10 @@ from loushang.harness.journal import (
     journal_file_lock,
     journal_file_read_lock,
     load_jsonl,
+)
+from loushang.harness.journal._lookup import (
+    interactive_session_start,
+    session_records_for,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
@@ -477,6 +482,21 @@ class PackageStoreSettlementJournal:
         with self._exclusive():
             return self._load_events_unlocked()
 
+    def events_for_ref(self, ref_id: str) -> tuple[StoreJournalEvent, ...]:
+        """Read matching settlements and any tombstone at one journal revision."""
+        def matches(item: StoreJournalEvent) -> bool:
+            if isinstance(item, PackageStoreSettlementRecordV1):
+                return item.receipt.stable_ref.ref_id == ref_id
+            return item.stable_ref_id == ref_id
+
+        if sys.platform != "linux" or not interactive_session_start():
+            return tuple(item for item in self.capture_events() if matches(item))
+        with self._exclusive():
+            return session_records_for(
+                self._path, "settlements", (ref_id,), _STORE_EVENT_CODEC,
+                self._load_events_unlocked, matches,
+            )
+
     def validate_store_root(
         self,
         *,
@@ -488,8 +508,16 @@ class PackageStoreSettlementJournal:
             PackageStoreNativeIdentityV1.from_native(value) for value in root_identities
         )
         with self._exclusive():
+            # _validate_records proves all records for this Store have the
+            # same native root. One matching witness is sufficient thereafter.
+            records = session_records_for(
+                self._path, "settlements", (store_role, store_identity),
+                PACKAGE_STORE_SETTLEMENT_JOURNAL_CODEC, self._load_unlocked,
+                lambda item: item.store_role == store_role and item.store_identity == store_identity,
+                first_only=True,
+            )
             self._require_store_binding(
-                self._load_unlocked(),
+                records,
                 store_role=store_role,
                 store_identity=store_identity,
                 root_identities=expected,

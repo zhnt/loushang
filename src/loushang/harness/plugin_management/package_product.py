@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Container
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from hashlib import sha256
 from typing import Protocol
@@ -9,6 +11,7 @@ from typing import Protocol
 from loushang.harness.plugin_management.gc_fence import (
     PluginPackageGcReferenceGatePort,
     gc_reference_guard,
+    gc_session_guard,
 )
 from loushang.harness.plugin_management.ledger import PluginDesiredStateLedger
 from loushang.harness.plugin_management.operations import (
@@ -565,6 +568,11 @@ class PackageProductSelectedRootReader:
         ):
             raise ValueError("Product root reader requires the desired-state GC gate")
 
+    def _selection_guard(self) -> AbstractContextManager[Container[PluginPackageRevisionRefV1]]:
+        if self.desired_state.uses_session_projection():
+            return gc_session_guard(self.gc_gate)
+        return self.gc_gate.guard()
+
     def read_selected_file(
         self,
         installation_key: PluginInstallationKeyV1,
@@ -572,7 +580,7 @@ class PackageProductSelectedRootReader:
         *,
         max_bytes: int,
     ) -> bytes:
-        with self.gc_gate.guard() as reserved:
+        with self._selection_guard() as reserved:
             _, _, _, settlement = self._selected_settlement(installation_key, reserved)
             return self.root_store.read_root_file(
                 settlement, logical_path, max_bytes=max_bytes
@@ -601,7 +609,7 @@ class PackageProductSelectedRootReader:
             or max_total_bytes > 16 * 1024 * 1024
         ):
             raise ValueError("Product selected-root read budget is invalid")
-        with self.gc_gate.guard() as reserved:
+        with self._selection_guard() as reserved:
             _, _, _, settlement = self._selected_settlement(installation_key, reserved)
             members = {
                 entry.logical_path: entry for entry in settlement.manifest.entries
@@ -664,7 +672,7 @@ class PackageProductSelectedRootReader:
             or not 0 <= max_total_bytes <= 16 * 1024 * 1024
         ):
             raise ValueError("Product selected-root byte budget is invalid")
-        with self.gc_gate.guard() as reserved:
+        with self._selection_guard() as reserved:
             (
                 package_revision,
                 instance_revision_ref,
@@ -785,7 +793,7 @@ class PackageProductSelectedRootReader:
 
         if not isinstance(snapshot, PackageProductSelectedRootSnapshotV1):
             raise TypeError("Product selected-root snapshot is required")
-        with self.gc_gate.guard() as reserved:
+        with self._selection_guard() as reserved:
             self._require_selected_root_current(
                 snapshot, *self._selected_settlement(snapshot.installation_key, reserved)
             )
@@ -826,7 +834,7 @@ class PackageProductSelectedRootReader:
     def _selected_settlement(
         self,
         installation_key: PluginInstallationKeyV1,
-        reserved: frozenset[PluginPackageRevisionRefV1],
+        reserved: Container[PluginPackageRevisionRefV1],
         *,
         read_only: bool = False,
     ) -> tuple[
@@ -845,11 +853,14 @@ class PackageProductSelectedRootReader:
             raise self._error(
                 "Product Plugin scope changed", "package_product_root_scope_changed"
             )
-        snapshot, transitions = (
-            self.desired_state.capture_read_only()
-            if read_only
-            else self.desired_state.capture()
-        )
+        session = not read_only and self.desired_state.uses_session_projection()
+        if read_only:
+            snapshot, transitions = self.desired_state.capture_read_only()
+        elif session:
+            snapshot, origin = self.desired_state.session_installation(installation_key)
+            transitions = () if origin is None else (origin,)
+        else:
+            snapshot, transitions = self.desired_state.capture()
         selection = snapshot.installation(installation_key).selection
         package_revision = selection.package_revision
         if (
@@ -883,11 +894,15 @@ class PackageProductSelectedRootReader:
             if isinstance(selected_commit, PluginDesiredStateTransitionV1)
             else selected_commit.mutation.command
         )
+        if read_only:
+            bindings = self.bindings.read_records()
+        elif session:
+            bindings = self.bindings.session_bindings(selected_command.idempotency_key)
+        else:
+            bindings = self.bindings.records()
         matches = tuple(
             binding
-            for binding in (
-                self.bindings.read_records() if read_only else self.bindings.records()
-            )
+            for binding in bindings
             if binding.desired_transition_revision == selected_commit.inventory_revision
             and binding.package_revision == package_revision
             and binding.request.command_id == selected_command.operation_id
@@ -906,6 +921,7 @@ class PackageProductSelectedRootReader:
         request = binding.request
         committed_record, root_tombstoned = self.committed_sets.current_with_tombstone(
             request.operation_id, root_ref_id=request.root_ref.ref_id, read_only=read_only,
+            session=session,
         )
         try:
             projected = (
@@ -930,9 +946,12 @@ class PackageProductSelectedRootReader:
             raise self._error(
                 "Selected committed set changed", "package_product_root_stale"
             )
-        settlement_events = (
-            self.root_settlements.read_events() if read_only else None
-        )
+        if read_only:
+            settlement_events = self.root_settlements.read_events()
+        elif session:
+            settlement_events = self.root_settlements.events_for_ref(request.root_ref.ref_id)
+        else:
+            settlement_events = None
         settlements = tuple(
             settlement
             for settlement in (

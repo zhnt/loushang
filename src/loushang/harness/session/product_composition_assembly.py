@@ -1602,6 +1602,10 @@ _BaseChangeT = TypeVar("_BaseChangeT", covariant=True)
 
 
 class _BaseSessionLease(_RuntimeClaimingBaseLease, Protocol[_BaseChangeT]):
+    def _bind_local_registrations(
+        self, owners: tuple[tuple[str, tuple[str, ...]], ...],
+    ) -> None: ...
+
     @property
     def package_revision(self) -> PluginPackageRevisionRefV1: ...
 
@@ -1628,6 +1632,7 @@ class BasePluginContributionSelection:
     skills: bool
     commands: bool
 
+    _session_local_registrations: ClassVar[bool] = False
     _command: ClassVar[tuple[str, str]]
     _tool_claim: ClassVar[tuple[str, str]]
     _skill: ClassVar[tuple[str, str]]
@@ -1727,6 +1732,10 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
             policy_revision=lambda: policy.legacy_revision(composition),
             specialize_revision=selected.policy_revision,
         )
+        if selected._session_local_registrations:
+            management_lease._bind_local_registrations(
+                selected.owner_contributions(host_environment.os_family)
+            )
         return cls(
             runtime=runtime, package=seed.packages[0], binding=seed.bindings[0],
             plan_seed=seed, scope_id=scope_id, composition_set_fingerprint=composition.fingerprint,
@@ -1789,8 +1798,9 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
             session_owner_id=session_owner_id,
             legacy_disabled=legacy_disabled,
             source_root=policy.legacy_source_root,
-            owner_contributions=lambda: selected.owner_contributions(
-                environment.os_family if selected.tools else ""
+            owner_contributions=lambda: (
+                () if selected._session_local_registrations
+                else selected.owner_contributions(environment.os_family if selected.tools else "")
             ),
             finish=lambda runtime, revision, lease: cls.from_published(
                 runtime, policy=policy, session_id=normalized,

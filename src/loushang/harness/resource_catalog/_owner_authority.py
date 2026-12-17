@@ -246,8 +246,11 @@ def _freeze_resource_owner_resolution_fact(resolution: object) -> object:
     )
 
 
+_SCALAR_TYPES = frozenset((bool, int, float, str, bytes))
+
+
 def _freeze_resource_owner_value(value: object, *, active: set[int]) -> object:
-    if value is None or type(value) in {bool, int, float, str, bytes}:
+    if value is None or type(value) in _SCALAR_TYPES:
         return value
     if isinstance(value, PurePath):
         return ("path", type(value).__module__, type(value).__qualname__, str(value))
@@ -301,21 +304,17 @@ def _freeze_resource_owner_value(value: object, *, active: set[int]) -> object:
                 ),
             )
         if is_dataclass(value) and not isinstance(value, type):
-            return (
-                "dataclass",
-                type(value).__module__,
-                type(value).__qualname__,
-                tuple(
-                    (
-                        item.name,
-                        _freeze_resource_owner_value(
-                            getattr(value, item.name),
-                            active=active,
-                        ),
-                    )
-                    for item in fields(value)
-                ),
-            )
+            # Read every field again at each check, including frozen dataclasses.
+            # Exact scalar types need no recursive dispatch. Subclasses still do.
+            module = type(value).__module__
+            name = type(value).__qualname__
+            entries = []
+            for field in fields(value):
+                child = getattr(value, field.name)
+                if child is not None and type(child) not in _SCALAR_TYPES:
+                    child = _freeze_resource_owner_value(child, active=active)
+                entries.append((field.name, child))
+            return ("dataclass", module, name, tuple(entries))
     finally:
         active.remove(identity)
     raise TypeError(

@@ -526,7 +526,11 @@ class _LocalWheelSelectedManifestReader:
             scope_id=self.policy.project_scope_id,
             plugin_id=plugin_id,
         )
-        snapshot, _ = self.root_reader.desired_state.capture_read_only()
+        desired = self.root_reader.desired_state
+        if not self.read_only and desired.uses_session_projection():
+            snapshot, _ = desired.session_installation(key, strict=True)
+        else:
+            snapshot, _ = desired.capture_read_only()
         return PackageProductPluginDesiredSelectionV1(
             installation_key=key,
             inventory_revision=snapshot.inventory_revision,
@@ -537,11 +541,23 @@ class _LocalWheelSelectedManifestReader:
         )
 
     def selected_external_data_plugin_ids(self) -> tuple[str, ...]:
-        selected = (
-            self.root_reader.desired_state.capture_read_only()[0].installations
-            if self.read_only
-            else self.root_reader.desired_state.snapshot().installations
-        )
+        desired = self.root_reader.desired_state
+        if self.read_only:
+            selected = desired.capture_read_only()[0].installations
+        elif desired.uses_session_projection():
+            keys = tuple(
+                PluginInstallationKeyV1(
+                    product_id=self.policy.product_id,
+                    installation_scope=self.root_reader.installation_scope,
+                    scope_id=self.policy.project_scope_id,
+                    plugin_id=binding.plugin_id,
+                )
+                for binding in self.policy.bindings
+                if binding.source_trust_class in EXTERNAL_DATA_TRUST_CLASSES and binding.plugin_id
+            )
+            selected = desired.session_selection(keys).installations
+        else:
+            selected = desired.snapshot().installations
         return tuple(
             sorted(
                 item.installation_key.plugin_id
@@ -820,6 +836,15 @@ class _PosixStoreRootAdmission(PackageEpochRuntimeAdmissionOwner):
     ) -> None:
         super().__init__(fences=registry.fences, leases=registry)
         self._root = root
+        self._registry = registry
+
+    def session_revision(self, request: PackageEpochRuntimeAdmissionRequestV1) -> int:
+        if _directory_identity(self._root) != request.store_root_identity:
+            raise ValueError("Package Session root changed")
+        revision = self._registry.session_revision(request)
+        if _directory_identity(self._root) != request.store_root_identity:
+            raise ValueError("Package Session root changed")
+        return revision
 
     def admit(
         self, request: PackageEpochRuntimeAdmissionRequestV1
@@ -1589,7 +1614,7 @@ class PosixLocalWheelProductSessionOwner:
         self.epoch_runtime.assert_current()
 
     def factory_for_session(
-        self, *, session_id: str, cwd: Path, runtime_id: str
+        self, *, session_id: str, cwd: Path, runtime_id: str, session_only: bool = False
     ) -> PosixLocalWheelProductRuntimeFactory:
         """Register a live lease and transfer it to a one-shot Session factory."""
 
@@ -1601,6 +1626,7 @@ class PosixLocalWheelProductSessionOwner:
             raise ValueError("Package Product workspace identity changed")
         self.assert_root_gc_authority_current()
         lease = self.epoch_runtime.issue_runtime_lease(
+            session_only=session_only,
             runtime_id=runtime_id,
             runtime_version=self.runtime_version,
             runtime_protocol_epoch=self.runtime_protocol_epoch,

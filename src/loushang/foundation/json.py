@@ -236,6 +236,18 @@ def _project_mapping(
                 path=path,
                 value_type=type(key).__name__,
             )
+        # Immutable scalar fields that cannot fail validation need no
+        # diagnostic path. Keep large integers on the encoder-limit path.
+        if key.isascii():
+            if item is None or type(item) is bool:
+                result[key] = item
+                continue
+            if type(item) is str and item.isascii():
+                result[key] = item
+                continue
+            if type(item) is int and item.bit_length() <= 64:
+                result[key] = item
+                continue
         key = _require_json_string(cast(str, key), path=path)
         child_path = _mapping_child_path(path, key)
         result[key] = _require_json_value(item, path=child_path, seen=seen)

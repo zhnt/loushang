@@ -52,6 +52,7 @@ def coding_runtime_identity(
     argv0: str | None = None,
     env: Mapping[str, str] | None = None,
     provenance_scope: RuntimeProvenanceScope = "installation",
+    include_worktree_status: bool = True,
     contributors: Sequence[RuntimeProvenanceContributor] = (),
 ) -> dict[str, object]:
     return collect_profiled_runtime_provenance(
@@ -59,6 +60,7 @@ def coding_runtime_identity(
         related_module_names={"coding": "loushang.coding"},
         load_bundled_module=_load_bundled_renderer,
         cwd=cwd, argv0=argv0, env=env, scope=provenance_scope, contributors=contributors,
+        include_worktree_status=include_worktree_status,
     )
 
 

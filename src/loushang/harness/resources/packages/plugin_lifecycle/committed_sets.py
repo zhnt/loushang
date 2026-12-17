@@ -24,6 +24,7 @@ from loushang.harness.journal import (
     journal_file_read_lock,
     load_jsonl,
 )
+from loushang.harness.journal._lookup import session_records_for
 from loushang.harness.resources.packages.plugin_lifecycle.commit_records import (
     CommittedPackageSetRefV1,
     DependencyClosureLockV2,
@@ -410,11 +411,23 @@ class PackageCommittedSetJournal:
         *,
         root_ref_id: str | None = None,
         read_only: bool = False,
+        session: bool = False,
     ) -> tuple[PackageCommittedSetRecordV1 | None, bool]:
         """Observe one committed set and root GC status from the same journal history."""
         _require_safe_id(operation_id, name="Package operation identity")
         if read_only:
             events = self.read_events()
+        elif session and root_ref_id is not None:
+            with self._exclusive():
+                events = session_records_for(
+                    self._path, "committed-sets", (operation_id, root_ref_id),
+                    _EVENT_CODEC, self._load_events_unlocked,
+                    lambda item: (
+                        item.operation_id == operation_id
+                        if isinstance(item, PackageCommittedSetRecordV1)
+                        else item.root_ref_id == root_ref_id
+                    ),
+                )
         else:
             with self._exclusive():
                 events = self._load_events_unlocked()

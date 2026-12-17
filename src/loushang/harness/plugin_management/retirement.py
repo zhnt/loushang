@@ -26,6 +26,13 @@ from loushang.harness.journal import (
     journal_file_read_lock,
     load_jsonl,
 )
+from loushang.harness.journal._lookup import (
+    JournalIndex,
+    advance_projection,
+    decode_index_record,
+    journal_index,
+    observe_append,
+)
 from loushang.harness.journal.jsonl import _journal_io_path
 from loushang.harness.plugin_management.journal_codecs import (
     PLUGIN_DESIRED_STATE_JOURNAL_CODEC,
@@ -290,14 +297,100 @@ class PluginRetirementIntentLedger:
                 journal_revision=len(replayed.records) + 1,
                 intent=expected,
             )
-            append_jsonl_record(
-                self._path,
-                record,
-                record_codec=PLUGIN_RETIREMENT_INTENT_RECORD_CODEC,
-                format_profile=SORTED_UNICODE_JSONL_FORMAT,
-                durability=self._unlocked_durability,
-            )
+
+            def handoff(target: JournalIndex) -> None:
+                target.put(
+                    "intent", expected.retirement_id, json.dumps(expected.to_dict())
+                )
+
+            with advance_projection(
+                self._path.resolve(), record.journal_revision, handoff
+            ):
+                with observe_append(self._path):
+                    append_jsonl_record(
+                        self._path,
+                        record,
+                        record_codec=PLUGIN_RETIREMENT_INTENT_RECORD_CODEC,
+                        format_profile=SORTED_UNICODE_JSONL_FORMAT,
+                        durability=self._unlocked_durability,
+                    )
             return expected
+
+    def prepare_intent_index(self) -> int:
+        """Explicit offline import. Never trigger a rebuild from a proof page."""
+        with (
+            journal_file_lock(
+                self._path,
+                "exclusive",
+                lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
+            ),
+            journal_index(self._path.resolve()) as index,
+        ):
+            if index is None:
+                raise OSError("Retirement intent index unavailable")
+            if not index.current:
+                records = self._load_and_replay_unlocked().records
+                index.db.execute("DELETE FROM entries")
+                for record in records:
+                    index.put(
+                        "intent",
+                        record.intent.retirement_id,
+                        json.dumps(record.intent.to_dict()),
+                    )
+                index.checkpoint(len(records))
+            return index.revision
+
+    def intent_page(
+        self, *, after: str = "", limit: int = 64, blocking: bool = True
+    ) -> tuple[PluginRetirementIntentV1, ...]:
+        """Enumerate handoffs only. An intent alone cannot grant cleanup."""
+        if not 1 <= limit <= 1024:
+            raise ValueError("Invalid intent page size")
+        with (
+            journal_file_lock(
+                self._path,
+                "exclusive",
+                lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
+                blocking=blocking,
+            ),
+            journal_index(self._path.resolve()) as index,
+        ):
+            if index is None or not index.current:
+                raise OSError("Retirement intent index unavailable, run --index")
+            page = []
+            for key, raw in index.db.execute(
+                "SELECT key,payload FROM entries WHERE kind='intent' AND key>? ORDER BY key LIMIT ?",
+                (after, limit),
+            ):
+                intent = PluginRetirementIntentV1.from_dict(decode_index_record(raw))
+                if intent.retirement_id != key or key <= after:
+                    raise _corrupt(self._path, "Inconsistent retirement intent index")
+                page.append(intent)
+                after = key
+            return tuple(page)
+
+    def indexed_intent(
+        self, retirement_id: str, *, blocking: bool = True
+    ) -> PluginRetirementIntentV1:
+        _require_sha256(retirement_id, name="retirement id")
+        with (
+            journal_file_lock(
+                self._path,
+                "exclusive",
+                lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
+                blocking=blocking,
+            ),
+            journal_index(self._path.resolve()) as index,
+        ):
+            if index is None or not index.current:
+                raise OSError("Retirement intent index unavailable, run --index")
+            rows = index.get("intent", retirement_id)
+            if not rows:
+                raise ValueError("Unknown retirement intent")
+            intent = PluginRetirementIntentV1.from_dict(decode_index_record(rows[0]))
+            if intent.retirement_id != retirement_id:
+                raise _corrupt(self._path, "Inconsistent retirement intent index")
+            return intent
 
     def snapshot(self) -> PluginRetirementIntentSnapshotV1:
         with journal_file_read_lock(

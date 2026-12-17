@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from collections.abc import Callable, Iterable
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal, Protocol, cast
@@ -24,6 +25,12 @@ from loushang.harness.journal import (
     journal_file_lock,
     journal_file_read_lock,
     load_jsonl,
+)
+from loushang.harness.journal._lookup import (
+    JournalIndex,
+    advance_projection,
+    journal_index,
+    update_index,
 )
 from loushang.harness.plugin_management.application import (
     PluginManagementApplicationCommandV1,
@@ -482,6 +489,13 @@ class PluginEnablementFinalizationAuthorityPort(Protocol):
     ) -> None: ...
 
 
+def _index_migrated_key(
+    target: JournalIndex, key: PluginInstallationKeyV1, revision: int
+) -> None:
+    scope = json.dumps((key.product_id, key.installation_scope, key.scope_id))
+    target.put("migrated-key", scope, json.dumps(key.to_dict()), revision)
+
+
 class PluginEnablementMigrationJournal:
     """Append-only migration receipt owner, one immutable request per key."""
 
@@ -677,14 +691,66 @@ class PluginEnablementMigrationJournal:
             ),
         )
 
+    def has_session_receipt(self, key: PluginInstallationKeyV1) -> bool:
+        with self._read_lock(), journal_index(self._path.resolve(), admission=True) as index:
+            if index is not None and index.current:
+                return index.contains(
+                    "migration", json.dumps(key.to_dict(), sort_keys=True)
+                )
+            _, snapshots = self._load_unlocked()
+            return key in snapshots
+
     def assert_runtime_compatible(
         self,
         *,
         supported_migration_epoch: int,
         runtime_version: str | None = None,
+        session_start: bool = False,
     ) -> None:
         _require_positive(supported_migration_epoch, name="supported migration epoch")
-        for snapshot in self.snapshots():
+        if not session_start:
+            self._check_compatibility(
+                self.snapshots(), supported_migration_epoch, runtime_version
+            )
+            return
+        with self._read_lock(), journal_index(self._path.resolve(), admission=True) as index:
+            identity = json.dumps((supported_migration_epoch, runtime_version))
+            if (
+                index is not None
+                and index.current
+                and index.contains("compatible", identity)
+                and index.contains("compatibility-view", "")
+            ):
+                return
+            events, snapshots = self._load_unlocked()
+            self._check_compatibility(
+                tuple(snapshots.values()), supported_migration_epoch, runtime_version
+            )
+
+            def rebuild(target: JournalIndex) -> None:
+                if not target.current:
+                    for key in snapshots:
+                        target.put(
+                            "migration", json.dumps(key.to_dict(), sort_keys=True), ""
+                        )
+                if not target.contains("compatibility-view", ""):
+                    for key, item in snapshots.items():
+                        if item.phase in {"compatibility_window", "finalized"}:
+                            _index_migrated_key(target, key, item.journal_revision)
+                    target.put("compatibility-view", "", "")
+                if not target.contains("compatible", identity):
+                    target.put("compatible", identity, "")
+                target.checkpoint(len(events))
+
+            update_index(index, rebuild)
+
+    def _check_compatibility(
+        self,
+        snapshots: tuple[PluginEnablementMigrationSnapshotV1, ...],
+        supported_migration_epoch: int,
+        runtime_version: str | None,
+    ) -> None:
+        for snapshot in snapshots:
             required = snapshot.request.migration_epoch
             if snapshot.finalization_evidence is not None:
                 required = max(
@@ -736,13 +802,30 @@ class PluginEnablementMigrationJournal:
         )
 
     def _append_unlocked(self, event: PluginEnablementMigrationEventV1) -> None:
-        append_jsonl_record(
-            self._path,
-            event,
-            record_codec=PLUGIN_ENABLEMENT_MIGRATION_EVENT_CODEC,
-            format_profile=SORTED_UNICODE_JSONL_FORMAT,
-            durability=self._unlocked_durability,
-        )
+        def advance(target: JournalIndex) -> None:
+            key = event.request.installation_key
+            if event.phase == "accepted":
+                target.put("migration", json.dumps(key.to_dict(), sort_keys=True), "")
+            elif event.phase == "compatibility_window" and target.contains(
+                "compatibility-view", ""
+            ):
+                _index_migrated_key(target, key, event.journal_revision)
+
+        # All runtimes must support at least epoch 1. A later epoch or
+        # finalization can raise minimum requirements, so leave the old seal
+        # stale and revalidate before another runtime can use it.
+        with (
+            advance_projection(self._path, event.journal_revision, advance, admission=True)
+            if event.request.migration_epoch == 1 and event.phase != "finalized"
+            else nullcontext()
+        ):
+            append_jsonl_record(
+                self._path,
+                event,
+                record_codec=PLUGIN_ENABLEMENT_MIGRATION_EVENT_CODEC,
+                format_profile=SORTED_UNICODE_JSONL_FORMAT,
+                durability=self._unlocked_durability,
+            )
 
     def _load_unlocked(
         self,
@@ -807,6 +890,14 @@ class PluginEnablementMigrationCoordinator:
     @property
     def journal(self) -> PluginEnablementMigrationJournal:
         return self._journal
+
+    def _prepare_admission(self) -> None:
+        """Revalidate the caller's runtime even if its initial projection was lost."""
+        self._journal.assert_runtime_compatible(
+            supported_migration_epoch=PLUGIN_ENABLEMENT_MIGRATION_EPOCH,
+            runtime_version=self._runtime_version,
+            session_start=True,
+        )
 
     def migrate(
         self,
@@ -1078,26 +1169,40 @@ class PluginEnablementCompatibilityProjector:
             and item.request.installation_key.scope_id == scope_id
             and item.phase in {"compatibility_window", "finalized"}
         )
-        disabled = tuple(
-            sorted(
-                item.request.installation_key.plugin_id
+        return _project_migrated_keys(
+            desired,
+            tuple(
+                (item.request.installation_key, item.journal_revision)
                 for item in migrations
-                if desired.installation(
-                    item.request.installation_key
-                ).selection.desired_state
-                != "installed_enabled"
-            )
+            ),
         )
-        projection = PluginEnablementCompatibilityProjectionV1(
+
+
+def _project_migrated_keys(
+    desired: PluginDesiredStateSnapshotV1,
+    migrations: tuple[tuple[PluginInstallationKeyV1, int], ...],
+) -> tuple[PluginEnablementCompatibilityProjectionV1, frozenset[str]]:
+    states = {
+        item.installation_key: item.selection.desired_state
+        for item in desired.installations
+    }
+    disabled = tuple(
+        sorted(
+            key.plugin_id
+            for key, _ in migrations
+            if states.get(key) != "installed_enabled"
+        )
+    )
+    return (
+        PluginEnablementCompatibilityProjectionV1(
             desired_inventory_revision=desired.inventory_revision,
             migration_journal_revision=max(
-                (item.journal_revision for item in migrations),
-                default=0,
+                (revision for _, revision in migrations), default=0
             ),
             disabled_plugin_ids=disabled,
-        )
-        migrated = frozenset(item.request.installation_key.plugin_id for item in migrations)
-        return projection, migrated
+        ),
+        frozenset(key.plugin_id for key, _ in migrations),
+    )
 
 
 def plugin_enablement_legacy_input_fingerprint(

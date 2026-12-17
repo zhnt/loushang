@@ -81,8 +81,7 @@ class StrictPluginJsonCodec:
 
     @staticmethod
     def encode(value: object, *, max_depth: int = _DEFAULT_MAX_DEPTH) -> bytes:
-        normalized = _normalize_json_value(value)
-        _validate_json_tree(normalized, max_depth=max_depth)
+        normalized = _normalize_json_value(value, max_depth=max_depth)
         try:
             return json.dumps(
                 normalized,
@@ -155,6 +154,9 @@ def _raise_depth_exceeded(max_depth: int) -> None:
 
 
 def _require_unicode_scalars(value: str) -> None:
+    # Most ledger keys, ids and digests are ASCII, hence already scalar.
+    if str.isascii(value):
+        return
     if any(0xD800 <= ord(character) <= 0xDFFF for character in value):
         raise PluginJsonCodecError(
             "Plugin JSON strings must contain only Unicode scalar values",
@@ -162,32 +164,59 @@ def _require_unicode_scalars(value: str) -> None:
         )
 
 
-def _normalize_json_value(value: object) -> object:
-    if value is None or isinstance(value, str | bool | int):
-        return value
-    if isinstance(value, float):
-        if not math.isfinite(value):
-            raise PluginJsonCodecError(
-                "Plugin JSON numbers must be finite",
-                code="plugin_declaration_field_value_mismatch",
-            )
-        return value
-    if isinstance(value, Mapping):
-        normalized: dict[str, object] = {}
-        for key, item in value.items():
-            if not isinstance(key, str):
+def _normalize_json_value(value: object, *, max_depth: int) -> object:
+    # Check the common shallow ASCII case as we copy. For other inputs
+    # the original validator runs on the normalized tree, preserving the
+    # order of type, depth and Unicode errors even for custom mappings.
+    check_tree = type(max_depth) is not int or max_depth < 1
+
+    def normalize(item: object, depth: int) -> object:
+        nonlocal check_tree
+        if isinstance(item, str):
+            if not str.isascii(item):
+                check_tree = True
+            return item
+        if item is None or isinstance(item, (bool, int)):
+            return item
+        if isinstance(item, float):
+            if not math.isfinite(item):
                 raise PluginJsonCodecError(
-                    "Plugin JSON object keys must be strings",
-                    code="plugin_declaration_field_type_mismatch",
+                    "Plugin JSON numbers must be finite",
+                    code="plugin_declaration_field_value_mismatch",
                 )
-            normalized[key] = _normalize_json_value(item)
-        return normalized
-    if isinstance(value, list | tuple):
-        return [_normalize_json_value(item) for item in value]
-    raise PluginJsonCodecError(
-        "Plugin values must contain only JSON data",
-        code="plugin_declaration_field_type_mismatch",
-    )
+            return item
+        if not check_tree and depth > max_depth:
+            check_tree = True
+        if type(item) is dict or isinstance(item, Mapping):
+            result: dict[str, object] = {}
+            for key, child in item.items():
+                # Digest payloads consist mostly of string fields. Copy these
+                # leaves directly, keeping custom keys on the original path.
+                if type(key) is str and type(child) is str:
+                    if not key.isascii() or not child.isascii():
+                        check_tree = True
+                    result[key] = child
+                    continue
+                if not isinstance(key, str):
+                    raise PluginJsonCodecError(
+                        "Plugin JSON object keys must be strings",
+                        code="plugin_declaration_field_type_mismatch",
+                    )
+                if not str.isascii(key):
+                    check_tree = True
+                result[key] = normalize(child, depth + 1)
+            return result
+        if isinstance(item, (list, tuple)):
+            return [normalize(child, depth + 1) for child in item]
+        raise PluginJsonCodecError(
+            "Plugin values must contain only JSON data",
+            code="plugin_declaration_field_type_mismatch",
+        )
+
+    normalized = normalize(value, 1)
+    if check_tree:
+        _validate_json_tree(normalized, max_depth=max_depth)
+    return normalized
 
 
 __all__: list[str] = []

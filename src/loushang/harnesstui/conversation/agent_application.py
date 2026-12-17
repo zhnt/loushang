@@ -657,7 +657,10 @@ class AgentScreenConversationApplicationBinding(Generic[SurfaceT]):
             )
 
         def on_start() -> None:
-            recovery = get_resume_model_recovery(active_session())
+            session = active_session()
+            if notice := getattr(session, "_plugin_startup_notice", None):
+                self.app.add_status(notice)
+            recovery = get_resume_model_recovery(session)
             if recovery is not None:
                 self.app.add_status(recovery.message)
             _trace_start(self.trace, self.startup, interactive=True)
@@ -1312,6 +1315,8 @@ class AgentPlainConversationApplicationBinding:
             tool_definition_resolver=getattr(self.session, "get_tool_definition", None),
         )
         def on_start() -> None:
+            if notice := getattr(self.session, "_plugin_startup_notice", None):
+                self.renderer.render_status(notice)
             recovery = get_resume_model_recovery(self.session)
             if recovery is not None:
                 self.renderer.render_status(recovery.message)

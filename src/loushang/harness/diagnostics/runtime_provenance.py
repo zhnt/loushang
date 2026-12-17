@@ -122,6 +122,7 @@ def collect_profiled_runtime_provenance(
     env: Mapping[str, str] | None,
     scope: RuntimeProvenanceScope,
     contributors: Sequence[RuntimeProvenanceContributor],
+    include_worktree_status: bool = True,
 ) -> dict[str, object]:
     """Observe installed modules lazily under one report scope."""
     package_module = import_module(profile.package_name)
@@ -136,6 +137,7 @@ def collect_profiled_runtime_provenance(
         cwd=cwd,
         argv0=argv0,
         env=env,
+        include_worktree_status=include_worktree_status,
     )
     bundled = StaticRuntimeProvenanceContributor(
         component_id=bundled_module.component_id,

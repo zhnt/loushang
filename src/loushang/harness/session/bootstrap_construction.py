@@ -1775,7 +1775,6 @@ class _ManagedStartupLayout(Protocol):
 
 
 class _ManagedStartupLifecycle(Protocol):
-    def complete_startup_recovery(self) -> None: ...
     def release_owned_process_startup_lease(self) -> None: ...
 
 
@@ -2008,7 +2007,6 @@ def prepare_managed_plugin_startup(
                 eager=bool(capability_startup.eager),
                 deferred=bool(capability_startup.deferred),
             )
-        lifecycle.complete_startup_recovery()
         primary = (
             prepare_primary(
                 startup.composition,
@@ -2345,6 +2343,7 @@ class PackageStartupSelection(Generic[_CatalogPolicyT, _MaterializerT]):
     factory: PackageProductRuntimeFactoryPort | None
     supplied_materializer: _MaterializerT | None
     supplied_catalog: ProductCompositionAssemblyRequest | None
+    admission_pending: bool = False
 
     def resolve_materializer(
         self, session: _CatalogStartupSession, *, materializer_type: type[_MaterializerT],
@@ -2611,7 +2610,7 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
             append_system_prompt=append_system_prompt,
             session_start_event=session_start_event,
             output_capture_factory=output_capture_factory,
-            load_multiagent=load_root_multiagent if enable_multiagent else None,
+            load_multiagent=load_root_multiagent if enable_multiagent and not admission.packages.admission_pending else None,
             materializer_type=read_materializer_type(),
         )
 
@@ -2689,10 +2688,42 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
             legacy_disabled = frozenset(getattr(settings, "disabled_plugins", ()))
         elif settings.package_roots or settings.plugin_sources:
             raise self.legacy_conflict()
+        admission_pending = False
+        if (
+            requested_plugins and composition_choice_from_cli and not composition_explicit
+            and factory is None and resume is None and invocation is None
+            and custom_composition is None and legacy_materializer is None
+            and worker is None and transcript.persist
+        ):
+            from loushang.harness.session.plugin_lifecycle._admission import (
+                interactive_session_start,
+                legacy_admission_pending,
+            )
+
+            if interactive_session_start():
+                from loushang.harness.package_product._coding_package_layout import (
+                    coding_fenced_product_exists,
+                    resolve_coding_plugin_lifecycle_state_layout,
+                )
+
+                layout = resolve_session_plugin_lifecycle_layout(
+                    transcript, resolve=resolve_coding_plugin_lifecycle_state_layout,
+                )
+                if not coding_fenced_product_exists(layout) and legacy_admission_pending(layout):
+                    # Keep the original choice in the transcript. Only this
+                    # runtime lacks a verified package and Tool selection.
+                    admission_pending = True
+                    policy = self.empty_product_catalog
+                    requested_plugins = frozenset()
+                    tools_mode = "all"
+                    agent_inputs = agent_inputs.copy()
+                    agent_inputs["no_tools"] = "all"
+                    agent_inputs["allowed_tool_names"] = []
+                    agent_inputs["active_tool_names"] = []
         packages = PackageStartupSelection(
             policy, self.standard_catalog, self.empty_product_catalog,
             requested_plugins, self.base_plugin_id if with_base else None,
-            worker, legacy_disabled, factory, legacy_materializer, custom_composition,
+            worker, legacy_disabled, factory, legacy_materializer, custom_composition, admission_pending,
         )
         mounts = WorkspaceCapabilityMounts.read(
             self.capability_bindings, partial(self.read_mount, workspace_services.settings_manager),
@@ -2791,6 +2822,7 @@ class CatalogPreparedSessionPlugins(
 ):
     """Plugin ownership and Package evidence from one Catalog handoff."""
 
+    admission_pending: bool = False
     primary: _CatalogSeedSourceT | None = None
     capabilities: _CatalogPluginCapabilityT | None = None
     legacy: _LegacyBaseAssemblyT | None = None
@@ -3384,8 +3416,8 @@ class SessionStartupCustody(
             compatibility = bind_coding_plugin_enablement_compatibility(
                 self._plugin_lifecycle_layout(), self.services.settings_manager,
             )
-            if compatibility is not None:
-                compatibility.reconcile()
+            if compatibility is not None and not self.workspace_startup.packages.admission_pending:
+                compatibility._reconcile_session()
             if composition is not None:
                 evaluated_at = composition.authority_context.evaluated_at
             return self.prepare_initial_catalog(
@@ -3632,6 +3664,7 @@ class SessionStartupCustody(
                     tool_policy_evaluator=authority.policy_evaluator,
                     delegated_execution_profile=authority.delegated_execution_profile,
                     _catalog_plugin_inputs=CatalogPreparedSessionPlugins(
+                        admission_pending=startup.packages.admission_pending,
                         primary=self.base_assembly, capabilities=capability, legacy=legacy,
                         base=base, worker=worker, worker_tool=worker_tool, external=self.external,
                         runtime=product_runtime,

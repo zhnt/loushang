@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import re
 import stat
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
@@ -39,10 +40,12 @@ if TYPE_CHECKING:
         PrivatePosixTreeIO,
     )
 
+from loushang.harness.journal._lookup import interactive_session_start
 from loushang.harness.journal._rooted_io import RootedFileIO
 from loushang.harness.plugin_management._private_data_records import (
     private_data_identity_digest,
 )
+from loushang.harness.plugin_management.gc_fence import gc_session_guard
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
 )
@@ -276,7 +279,15 @@ class ProductBackupTopology:
             )
         label = f"{self.product_label} Product"
         require_current_product_admission(require_current_admission, label=label)
-        with gc_gate.guard(before_load=before_load, require_write=True):
+        guard = (
+            gc_session_guard(gc_gate)
+            if sys.platform == "linux"
+            and interactive_session_start()
+            and before_load is None
+            and require_current_admission is None
+            else gc_gate.guard(before_load=before_load, require_write=True)
+        )
+        with guard:
             require_current_product_admission(require_current_admission, label=label)
             self.read(
                 state_root=state_root,
