@@ -550,7 +550,17 @@ async def _control_managed_service_once(
             finally:
                 await stopper.close()
             if not stopped.cleanly_stopped:
-                raise error_factory("cleanup_incomplete")
+                # 增强诊断信息：明确指出哪些清理步骤未完成
+                evidence = stopped.evidence
+                error = error_factory("cleanup_incomplete")
+                if hasattr(error, 'add_note'):
+                    error.add_note(
+                        f"cleanup_incomplete_details: process_exited={evidence.process_exited}, "
+                        f"application_cleanup_completed={evidence.application_cleanup_completed}, "
+                        f"process_scope_settled={evidence.process_scope_settled}, "
+                        f"instance_id={instance.instance_id}"
+                    )
+                raise error
             if operation == "stop":
                 return {"state": "not_running", "cleanlyStopped": True}
 

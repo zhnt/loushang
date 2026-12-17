@@ -54,7 +54,16 @@ pub(crate) fn set_running(root: &Path, running: bool) -> bool {
         Ok(()) => true,
         Err(error) => {
             let action = if running { "start" } else { "stop" };
-            eprintln!("Unable to {action} the local AppHost: {error}");
+            // 增强错误诊断：包含 Host 当前状态和错误详情
+            let status_info = backend(root)
+                .call(json!({"operation": "manage", "action": "status"}))
+                .ok()
+                .map(|status| format!(", current_state={}", status["state"]))
+                .unwrap_or_else(|_| String::new());
+            eprintln!(
+                "Unable to {action} the local AppHost: {error}{}. Root: {:?}",
+                status_info, root
+            );
             false
         }
     }
