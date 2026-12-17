@@ -29,7 +29,7 @@ Source plan:
   `~/.loushang/models/*.json`.
 - [x] Explicit file and directory loaders are available.
 - [x] Built-in and user model JSON use the same parser and validation path.
-- [x] Duplicate full model IDs fail clearly.
+- [x] Duplicate full model IDs within one directory fail clearly; product workspace layers use complete-definition replacement in built-in < user < project priority order.
 - [x] Evidence markdown is not a registry gate.
 - [x] JSON-only model extension is proven by tests.
 

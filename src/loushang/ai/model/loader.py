@@ -679,6 +679,49 @@ def _endpoint_metadata(endpoint: Endpoint) -> Endpoint:
     return replace(endpoint, models={})
 
 
+def _combine_prioritized_model_sources(
+    sources: list[tuple[str, dict[str, Provider]]],
+) -> ModelRegistry:
+    """Replace whole lower-priority models without mixing definition fields."""
+
+    providers: dict[str, Provider] = {}
+    endpoints: dict[tuple[str, str], Endpoint] = {}
+    winning_models: dict[tuple[str, str, str], Model] = {}
+    for _source, layer in sources:
+        for provider in layer.values():
+            normalized_provider = ModelRegistry.from_providers(
+                {provider.id: provider}
+            ).get_provider(provider.id)
+            assert normalized_provider is not None
+            providers[provider.id] = replace(normalized_provider, endpoints={})
+            for endpoint in normalized_provider.list_endpoints():
+                endpoint_key = (provider.id, endpoint.id)
+                endpoints[endpoint_key] = replace(endpoint, models={})
+                for model in endpoint.list_models():
+                    winning_models[(provider.id, endpoint.id, model.id)] = model
+    for (provider_id, endpoint_id, model_id), model in winning_models.items():
+        endpoint_key = (provider_id, endpoint_id)
+        endpoint = endpoints[endpoint_key]
+        endpoints[endpoint_key] = replace(
+            endpoint,
+            models={**endpoint.models, model_id: model},
+        )
+    for (provider_id, endpoint_id), endpoint in endpoints.items():
+        provider = providers[provider_id]
+        providers[provider_id] = replace(
+            provider,
+            endpoints={**provider.endpoints, endpoint_id: endpoint},
+        )
+    return ModelRegistry._from_normalized_providers(providers)
+
+
+def _same_directory(first: Path, second: Path) -> bool:
+    try:
+        return first.samefile(second)
+    except OSError:
+        return first.resolve() == second.resolve()
+
+
 def _combine_model_registries(
     sources: list[tuple[str, dict[str, Provider]]],
 ) -> ModelRegistry:
@@ -753,8 +796,17 @@ def _load_layered_model_registry(
     user_dir: Path | None = None,
     project_dir: Path | None = None,
 ) -> ModelRegistry:
-    sources = [("<builtin>", _build_provider_tree(_load_builtin_raw()))]
+    """Load built-in, user and project definitions in ascending priority."""
+
+    sources = [("<builtin>", load_builtin_model_registry().providers)]
+    directories: list[Path] = []
     for directory in (user_dir, project_dir):
-        if directory is not None and directory.is_dir():
-            sources.extend(_model_registry_sources_from_directory(directory))
-    return _combine_model_registries(sources)
+        if directory is None or not directory.is_dir():
+            continue
+        if any(_same_directory(directory, existing) for existing in directories):
+            continue
+        directories.append(directory)
+        directory_sources = _model_registry_sources_from_directory(directory)
+        _combine_model_registries(directory_sources)
+        sources.extend(directory_sources)
+    return _combine_prioritized_model_sources(sources)

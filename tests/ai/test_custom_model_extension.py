@@ -156,7 +156,7 @@ def test_custom_model_file_rejects_invalid_adapter_field(tmp_path: Path) -> None
     assert str(path) in str(exc_info.value)
 
 
-def test_layered_registry_rejects_duplicate_builtin_full_model_id(
+def test_layered_registry_replaces_duplicate_builtin_full_model_id(
     tmp_path: Path,
 ) -> None:
     raw = _custom_model_raw()
@@ -174,20 +174,23 @@ def test_layered_registry_rejects_duplicate_builtin_full_model_id(
                 "baseUrl": builtin_model.base_url,
                 "models": {
                     builtin_model.id: {
+                        "displayName": "User replacement",
                         "capabilities": {
                             "input": ["text"],
                             "output": ["text"],
-                        }
+                        },
                     }
                 },
             }
         }
     }
-    path = _write_model_file(tmp_path, raw)
+    _write_model_file(tmp_path, raw)
 
-    with pytest.raises(ValueError, match="duplicate model id") as exc_info:
-        _load_layered_model_registry(user_dir=tmp_path)
+    registry = _load_layered_model_registry(user_dir=tmp_path)
 
-    message = str(exc_info.value)
-    assert str(path) in message
-    assert "<builtin>" in message
+    assert (
+        registry.get_model(
+            builtin_model.provider_id, builtin_model.endpoint_id, builtin_model.id
+        ).name
+        == "User replacement"
+    )
