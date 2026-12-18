@@ -4,29 +4,24 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 from collections.abc import Sequence
-from hashlib import sha256
 from pathlib import Path
 
-from loushang.foundation.platform_paths import resolve_platform_paths
-from loushang.harness.journal import JournalLockUnavailable, journal_file_lock
+from loushang.harness.journal import JournalLockUnavailable
 from loushang.harness.package_product._coding_package_layout import (
     coding_fenced_product_exists,
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.session.plugin_lifecycle._admission import (
     admission_status,
-    prepare_admission,
 )
-from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
-    build_coding_plugin_lifecycle,
+from loushang.harness.session.plugin_lifecycle._coding_admission import (
+    coding_maintenance_lock_path,
+    recover_coding_admission,
 )
 
-
-def maintenance_lock_path(instance: Path) -> Path:
-    key = sha256(os.fsencode(instance)).hexdigest()
-    return resolve_platform_paths().cache / "session-maintenance" / key
+# Historical name kept for existing scripts and probes.
+maintenance_lock_path = coding_maintenance_lock_path
 
 
 def run_coding_session_maintenance(argv: Sequence[str] | None) -> int:
@@ -57,16 +52,7 @@ def run_coding_session_maintenance(argv: Sequence[str] | None) -> int:
         if args.action == "status":
             report = admission_status(layout)
         else:
-            with journal_file_lock(
-                maintenance_lock_path(layout.instance_runtime),
-                "exclusive",
-                blocking=False,
-            ):
-                lifecycle = build_coding_plugin_lifecycle(layout)
-                try:
-                    report = prepare_admission(lifecycle, args.budget_bytes)
-                finally:
-                    lifecycle.release_owned_process_startup_lease()
+            report = recover_coding_admission(layout, budget_bytes=args.budget_bytes)
     except JournalLockUnavailable:
         parser.error("Maintenance lock busy, retry this page")
     except (OSError, RuntimeError, ValueError) as error:

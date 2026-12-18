@@ -472,11 +472,6 @@ def exercise(root, project, history, missing, previously_enabled):
             if admission_status(layout)["incomplete"] != [missing]:
                 raise RuntimeError("Unexpected admission fixture")
 
-    def projections():
-        if not admission.exists():
-            return None
-        return {file.name: file.stat().st_ctime_ns for file in admission.iterdir()}
-
     def journals():
         return {
             file.name: (
@@ -507,32 +502,28 @@ def exercise(root, project, history, missing, previously_enabled):
         return result
 
     before = journals()
-    prior = projections()
     if not previously_enabled:
         new = launch("new")
-        if not before or before != journals() or prior != projections():
-            raise RuntimeError("Unprepared launch changed lifecycle state")
+        if not before or before != journals():
+            raise RuntimeError("Unprepared launch changed lifecycle journals")
         if (
-            new["tools"]
-            or new["active"]
-            or not any(
+            not {"read", "write"}.issubset(new["active"])
+            or any(
                 "--session-maintenance prepare" in message
                 for message in new["messages"]
             )
         ):
-            raise RuntimeError(f"Expected a visible chat-only session {new}")
+            raise RuntimeError(f"Expected automatic recovery with current tools {new}")
     pending = launch("resume")
     if (
         pending["id"] != new["id"]
         or not pending["restored"]
-        or pending["tools"]
-        or pending["active"]
-        or not any("--session-maintenance prepare" in m for m in pending["messages"])
+        or not {"read", "write"}.issubset(pending["active"])
+        or any("--session-maintenance prepare" in m for m in pending["messages"])
         or not before
         or before != journals()
-        or prior != projections()
     ):
-        raise RuntimeError(f"Unexpected resume before preparation {pending}")
+        raise RuntimeError(f"Unexpected resume after recovery {pending}")
     report = json.loads(
         subprocess.check_output(
             [
