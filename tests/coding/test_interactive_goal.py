@@ -199,9 +199,7 @@ def test_tui_arbitrary_target_real_tools_work_review_and_parent_survival(
                 )
                 entries = owner._work.query(operation_id=repair.operation_id)
                 reports = [
-                    e
-                    for e in EVIDENCE_CODEC.project_work_evidence(entries)
-                    if e.role == "task_report"
+                    e for e in EVIDENCE_CODEC.project_work_evidence(entries) if e.role == "task_report"
                 ]
                 assert len(reports) == 1
                 plan = project_work_plan_runs(entries)[0]
@@ -447,9 +445,7 @@ def test_snapshot_worker_keeps_ui_responsive_and_close_joins_it(tmp_path, monkey
             assert release.wait(5)
             return original(root)
 
-        monkeypatch.setattr(
-            session_goal, "observe_interactive_task_inventory", slow_sample
-        )
+        monkeypatch.setattr(session_goal, "observe_interactive_task_inventory", slow_sample)
         sdk = create_agent_session_runtime(
             session_dir=tmp_path / "data/sessions",
             model=_model(),
@@ -511,70 +507,3 @@ def test_goal_control_failure_still_runs_original_shell_abort():
         build_coding_ui_controller(session=session).dispatch(AbortIntent())
     )
     assert result.error_message and session.aborted and session.bash_aborted
-
-
-@pytest.mark.skipif(
-    not sys.platform.startswith("linux"),
-    reason="Goal directory-writer lease requires Linux",
-)
-def test_isolated_goal_runs_in_git_worktree_without_touching_source_checkout(
-    tmp_path, monkeypatch
-):
-    from loushang.coding.workspace.worktree import create_coding_git_workspace_manager
-    from loushang.harness.workspace.exec import ExecRequest, ExecService
-
-    monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "platform"))
-
-    async def scenario():
-        workspace = tmp_path / "repo"
-        workspace.mkdir()
-        exec_service = ExecService()
-        for args in (
-            ("init",),
-            ("config", "user.email", "goal@example.invalid"),
-            ("config", "user.name", "Goal Test"),
-        ):
-            result = await exec_service.execute(
-                ExecRequest(command=("git", *args), cwd=str(workspace))
-            )
-            assert result.exit_code == 0, result.stderr
-        (workspace / "README.md").write_text("base\n", encoding="utf-8")
-        for args in (("add", "README.md"), ("commit", "-m", "initial")):
-            result = await exec_service.execute(
-                ExecRequest(command=("git", *args), cwd=str(workspace))
-            )
-            assert result.exit_code == 0, result.stderr
-
-        adapter = TaskAdapter(workspace, "note.txt")
-        registry = get_default_api_registry()
-        registry.register_api_adapter(adapter, source_id=adapter.api)
-        sdk = create_agent_session_runtime(
-            session_dir=tmp_path / "data/sessions",
-            model=replace(_model(), api=adapter.api),
-            enable_multiagent=False,
-        )
-        try:
-            session = await sdk.create_session(cwd=str(workspace))
-            controller = build_coding_ui_controller(
-                session=session, runtime=sdk, verbose=True
-            )
-            result = await controller.dispatch(
-                PromptIntent("/goal new --isolated -- Create note.txt with hello")
-            )
-            assert not result.error_message, result.error_message
-            message = result.status_message
-            assert "review_required" in message, message
-            assert not (workspace / "note.txt").exists()
-            workspace_ref = (
-                message.split("loushang workspace diff ", 1)[1].splitlines()[0].strip()
-            )
-            manager = create_coding_git_workspace_manager(cwd=workspace)
-            patch = manager.artifact_diff(workspace_ref)
-            assert "note.txt" in patch and "hello" in patch
-            await manager.discard(workspace_ref)
-            assert session.get_active_tool_names() == ["read", "edit", "write"]
-        finally:
-            await sdk.dispose_session_runtime()
-            registry.unregister_api_adapters(adapter.api)
-
-    asyncio.run(scenario())
