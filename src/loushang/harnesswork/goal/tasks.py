@@ -31,17 +31,24 @@ TASK_LIMITS = {
 }
 
 
-INTERACTIVE_TASK_ACTION_EVIDENCE = MappingProxyType({
-    "inspect": frozenset({"task_report"}),
-    "execute": frozenset({"task_report"}),
-    "verify": frozenset({"report", "validation"}),
-    "request_review": frozenset(),
-    "stop": frozenset(),
-})
+INTERACTIVE_TASK_ACTION_EVIDENCE = MappingProxyType(
+    {
+        "inspect": frozenset({"task_report"}),
+        "execute": frozenset({"task_report"}),
+        "verify": frozenset({"report", "validation"}),
+        "request_review": frozenset(),
+        "stop": frozenset(),
+    }
+)
 
 
 def decode_interactive_task_proposal(
-    raw, *, known_evidence, contract, decode, rejection: type[GoalError],
+    raw,
+    *,
+    known_evidence,
+    contract,
+    decode,
+    rejection: type[GoalError],
 ):
     """Admit only actions and check IDs in the original interactive task contract."""
     checks = contract.get("checks", [])
@@ -49,23 +56,37 @@ def decode_interactive_task_proposal(
     class TaskAction(PlanningAction):
         @classmethod
         def parse(cls, name, targets):
-            if name not in INTERACTIVE_TASK_ACTION_EVIDENCE or not isinstance(targets, list):
+            if name not in INTERACTIVE_TASK_ACTION_EVIDENCE or not isinstance(
+                targets, list
+            ):
                 raise rejection("unknown task action")
             if name == "verify":
-                allowed = tuple(f"check-{index + 1}" for index in range(len(checks))) if len(targets) == 1 else ()
+                allowed = (
+                    tuple(f"check-{index + 1}" for index in range(len(checks)))
+                    if len(targets) == 1
+                    else ()
+                )
                 message, count = "verify requires one configured check ID", 1
             else:
                 allowed = ()
                 message, count = "task action requires empty targets", 0
-            return cls(name, canonical_action_targets(targets, allowed, message, count, rejection=rejection))
+            return cls(
+                name,
+                canonical_action_targets(
+                    targets, allowed, message, count, rejection=rejection
+                ),
+            )
 
         @property
         def required_requirements(self):
             return frozenset({"R1"})
 
     return decode(
-        raw, known_evidence=known_evidence, action_type=TaskAction,
-        requirement_ids={"R1"}, expected_evidence=INTERACTIVE_TASK_ACTION_EVIDENCE,
+        raw,
+        known_evidence=known_evidence,
+        action_type=TaskAction,
+        requirement_ids={"R1"},
+        expected_evidence=INTERACTIVE_TASK_ACTION_EVIDENCE,
     )
 
 
@@ -74,7 +95,9 @@ def review_identity_digest(identity: str) -> str:
 
 
 def changed_review_paths(
-    paths: Iterable[str], snapshot: Mapping[str, object], initial: Mapping[str, object],
+    paths: Iterable[str],
+    snapshot: Mapping[str, object],
+    initial: Mapping[str, object],
 ) -> list[str]:
     return [path for path in sorted(paths) if snapshot.get(path) != initial.get(path)]
 
@@ -169,7 +192,8 @@ class TrustedReviewRecord:
             if not isinstance(identity[key], str) or not identity[key].strip():
                 raise GoalError("invalid review identity text")
         if any(
-            type(identity[k]) is not int or identity[k] < 1 for k in ("revision", "epoch")
+            type(identity[k]) is not int or identity[k] < 1
+            for k in ("revision", "epoch")
         ):
             raise GoalError("invalid review revision")
         if not isinstance(identity["inventory"], dict) or not identity["inventory"]:
@@ -189,7 +213,9 @@ class TrustedReviewRecord:
             if (
                 not isinstance(finding, dict)
                 or set(finding) != {"requirement_id", "evidence", "expected", "actual"}
-                or any(not isinstance(v, str) or not v.strip() for v in finding.values())
+                or any(
+                    not isinstance(v, str) or not v.strip() for v in finding.values()
+                )
                 or finding["requirement_id"] not in coverage
             ):
                 raise GoalError(
@@ -205,7 +231,6 @@ class TrustedReviewRecord:
         if len(canonical(value).encode()) > 32 * 1024:
             raise GoalError("review exceeds bounded content size")
 
-
     def value(self, **fields):
         # Freeze the caller's mutable collections before any suspension.
         value = json.loads(canonical({"version": 1, **fields}))
@@ -213,18 +238,28 @@ class TrustedReviewRecord:
         return value
 
     def value_from_response(
-        self, response: object, *, command_id: str, review_id: str,
-        identity: Mapping[str, Any], reviewer: str,
+        self,
+        response: object,
+        *,
+        command_id: str,
+        review_id: str,
+        identity: Mapping[str, Any],
+        reviewer: str,
     ) -> dict[str, Any]:
         """Bind a reviewer's response to the host-owned command and evidence identity."""
         fields = ("decision", "reason", "coverage", "findings")
-        if not isinstance(response, dict) or set(response) - {"reviewer"} != set(fields):
+        if not isinstance(response, dict) or set(response) - {"reviewer"} != set(
+            fields
+        ):
             raise ValueError("invalid reviewer response")
         if response.get("reviewer", reviewer) != reviewer:
             raise ValueError("reviewer identity mismatch")
         return self.value(
-            command_id=command_id, review_id=review_id, identity=identity,
-            reviewer=reviewer, **{key: response[key] for key in fields},
+            command_id=command_id,
+            review_id=review_id,
+            identity=identity,
+            reviewer=reviewer,
+            **{key: response[key] for key in fields},
         )
 
     @staticmethod
@@ -232,18 +267,24 @@ class TrustedReviewRecord:
         return sha256(canonical(value).encode()).hexdigest()
 
     def is_replay(
-        self, history: GoalHistory, goal_id: str, value: Mapping[str, Any],
+        self,
+        history: GoalHistory,
+        goal_id: str,
+        value: Mapping[str, Any],
     ) -> bool:
         """Return only a replay of the exact recorded review, or reject reuse."""
         command_id, review_id = value["command_id"], value["review_id"]
         fingerprint = self.fingerprint(value)
         matches = [
-            batch for batch in history.batches
-            if batch.command_id == command_id or batch.source.get("review_id") == review_id
+            batch
+            for batch in history.batches
+            if batch.command_id == command_id
+            or batch.source.get("review_id") == review_id
         ]
         if matches:
             if (
-                len(matches) != 1 or matches[0].goal_id != goal_id
+                len(matches) != 1
+                or matches[0].goal_id != goal_id
                 or matches[0].command_id != command_id
                 or matches[0].source.get("review_sha256") != fingerprint
             ):
@@ -255,7 +296,9 @@ class TrustedReviewRecord:
 
     @staticmethod
     def current_verification(
-        basis: GoalBasis, evidence: Iterable[Mapping[str, Any]], inventory: object,
+        basis: GoalBasis,
+        evidence: Iterable[Mapping[str, Any]],
+        inventory: object,
     ) -> dict[str, Any] | None:
         """Select the last full verification for this revision and snapshot."""
         latest = None
@@ -271,7 +314,11 @@ class TrustedReviewRecord:
 
     @staticmethod
     def verification_identity(
-        basis: GoalBasis, result: Mapping[str, Any], *, policy_id: str, task_digest: str,
+        basis: GoalBasis,
+        result: Mapping[str, Any],
+        *,
+        policy_id: str,
+        task_digest: str,
         batch: GoalBatch | None = None,
     ) -> dict[str, Any]:
         return {
@@ -288,8 +335,14 @@ class TrustedReviewRecord:
         }
 
     def require_work_report(
-        self, basis: GoalBasis, batch: GoalBatch, value: dict[str, Any],
-        evidence: Iterable[Mapping[str, Any]], *, policy_id: str, task_digest: str,
+        self,
+        basis: GoalBasis,
+        batch: GoalBatch,
+        value: dict[str, Any],
+        evidence: Iterable[Mapping[str, Any]],
+        *,
+        policy_id: str,
+        task_digest: str,
     ) -> None:
         """Rejoin the recorded review with its exact verification and intent."""
         self.validate(value)
@@ -318,7 +371,9 @@ class TrustedReviewRecord:
             raise GoalError("review identity or content mismatch")
 
     @staticmethod
-    def require_work_basis(basis: GoalBasis, value: Mapping[str, Any], inventory: object) -> None:
+    def require_work_basis(
+        basis: GoalBasis, value: Mapping[str, Any], inventory: object
+    ) -> None:
         """Require the fresh inventory and the current Goal revision and epoch."""
         identity = value["identity"]
         if (
@@ -330,7 +385,10 @@ class TrustedReviewRecord:
             raise GoalError("review basis changed")
 
     def work_source(
-        self, basis: GoalBasis, value: Mapping[str, Any], inventory: object,
+        self,
+        basis: GoalBasis,
+        value: Mapping[str, Any],
+        inventory: object,
     ) -> dict[str, object]:
         return {
             "phase": "review",
@@ -342,24 +400,34 @@ class TrustedReviewRecord:
 
     @staticmethod
     def require_unreviewed(
-        history: GoalHistory, goal_id: str, identity: Mapping[str, Any],
+        history: GoalHistory,
+        goal_id: str,
+        identity: Mapping[str, Any],
     ) -> None:
         """Reject a second review of the same verified candidate."""
         for batch in history.batches:
             if (
-                batch.goal_id == goal_id and batch.source.get("phase") == "review"
-                and batch.revision == identity["revision"] and batch.epoch == identity["epoch"]
+                batch.goal_id == goal_id
+                and batch.source.get("phase") == "review"
+                and batch.revision == identity["revision"]
+                and batch.epoch == identity["epoch"]
                 and plain(batch.source["inventory"]) == identity["inventory"]
             ):
                 raise GoalError("same candidate already reviewed; conflicting review")
 
     def assess_repository(
-        self, basis: GoalBasis, facts: GoalFacts, *,
+        self,
+        basis: GoalBasis,
+        facts: GoalFacts,
+        *,
         read_inventory: Callable[[], Mapping[str, Any]],
-        read_observations: Callable[[], tuple[list[dict[str, Any]], object, object, int, int, int]],
+        read_observations: Callable[
+            [], tuple[list[dict[str, Any]], object, object, int, int, int]
+        ],
         read_review_identity: Callable[[Mapping[str, Any]], Mapping[str, object]],
         read_coverage: Callable[[], tuple[str, ...]],
-        invalid_limit: int, stalled_limit: int,
+        invalid_limit: int,
+        stalled_limit: int,
     ) -> GoalAssessment:
         """Assess only current verification and its exact review evidence."""
         try:
@@ -439,6 +507,7 @@ class TrustedReviewRecord:
                 f"repository_evidence_unknown:{error}",
                 proof={"validity": "unknown"},
             )
+
 
 def host_verification_request(goal_id, command_id, revision, epoch, expected_inventory):
     """Freeze the host-selected verification request before any Work is prepared."""
@@ -528,14 +597,22 @@ def batches_before_pending_intent(
     batches = [batch for batch in history.batches if batch.goal_id == basis.goal.id]
     own = [batch for batch in batches if batch.operation_id == own_operation]
     if own:
-        if len(own) != 1 or not matches(own[0]) or own[0].intent_sequence != basis.sequence + 1:
+        if (
+            len(own) != 1
+            or not matches(own[0])
+            or own[0].intent_sequence != basis.sequence + 1
+        ):
             return None
         batches.remove(own[0])
     return batches
 
 
 def decode_closeout_budget_v1(
-    value: object, *, max_work_intents: int, max_planning_intents: int, invalid: str,
+    value: object,
+    *,
+    max_work_intents: int,
+    max_planning_intents: int,
+    invalid: str,
 ) -> dict[str, int]:
     """Read the two configured limits without changing the stored task document."""
     if (
@@ -549,7 +626,10 @@ def decode_closeout_budget_v1(
         or not 1 <= value["planning_intents"] <= max_planning_intents
     ):
         raise GoalError(invalid)
-    return {"work_intents": value["work_intents"], "planning_intents": value["planning_intents"]}
+    return {
+        "work_intents": value["work_intents"],
+        "planning_intents": value["planning_intents"],
+    }
 
 
 @dataclass(frozen=True, slots=True)
@@ -561,11 +641,15 @@ class GoalPhaseBudget:
     blocked_by: Mapping[str, tuple[str, ...]]
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "required_phases", MappingProxyType(dict(self.required_phases)))
+        object.__setattr__(
+            self, "required_phases", MappingProxyType(dict(self.required_phases))
+        )
         object.__setattr__(self, "blocked_by", MappingProxyType(dict(self.blocked_by)))
 
     def remaining(
-        self, batches: Iterable[GoalBatch], limits: Mapping[str, int],
+        self,
+        batches: Iterable[GoalBatch],
+        limits: Mapping[str, int],
     ) -> dict[str, int]:
         """Report the signed remainder, including overspent historical phases."""
         counts = dict.fromkeys(self.phases, 0)
@@ -573,37 +657,63 @@ class GoalPhaseBudget:
             phase = batch.source.get("phase")
             if isinstance(phase, str) and phase in counts:
                 counts[phase] += 1
-        return {f"{phase}_intents": limits[f"{phase}_intents"] - count for phase, count in counts.items()}
+        return {
+            f"{phase}_intents": limits[f"{phase}_intents"] - count
+            for phase, count in counts.items()
+        }
 
     def admits(
-        self, basis: GoalBasis, history: GoalHistory, limits: Mapping[str, int],
-        phase: str, own_operation: str | None = None,
+        self,
+        basis: GoalBasis,
+        history: GoalHistory,
+        limits: Mapping[str, int],
+        phase: str,
+        own_operation: str | None = None,
     ) -> bool:
         batches = batches_before_pending_intent(
-            basis, history, own_operation,
-            lambda batch: batch.source.get("phase") == phase
-            and canonical(batch.source.get("basis")) == canonical(basis.identity),
+            basis,
+            history,
+            own_operation,
+            lambda batch: (
+                batch.source.get("phase") == phase
+                and canonical(batch.source.get("basis")) == canonical(basis.identity)
+            ),
         )
         if batches is None:
             return False
         remaining = self.remaining(batches, limits)
-        if any(remaining[f"{p}_intents"] < limits[f"{p}_intents"] for p in self.blocked_by.get(phase, ())):
+        if any(
+            remaining[f"{p}_intents"] < limits[f"{p}_intents"]
+            for p in self.blocked_by.get(phase, ())
+        ):
             return False
         required = self.required_phases.get(phase, ())
         return (
             bool(required)
             and basis.goal.limit - len(batches) >= len(required)
-            and all(remaining[f"{p}_intents"] >= count for p, count in Counter(required).items())
+            and all(
+                remaining[f"{p}_intents"] >= count
+                for p, count in Counter(required).items()
+            )
         )
 
 
 def host_verification_has_capacity(
-    basis, history, request, *, own_operation=None, minimum_slots,
+    basis,
+    history,
+    request,
+    *,
+    own_operation=None,
+    minimum_slots,
 ):
     batches = batches_before_pending_intent(
-        basis, history, own_operation,
-        lambda batch: host_verification_intent(batch, history) == request
-        and batch.source.get("basis") == basis.identity,
+        basis,
+        history,
+        own_operation,
+        lambda batch: (
+            host_verification_intent(batch, history) == request
+            and batch.source.get("basis") == basis.identity
+        ),
     )
     return batches is not None and basis.goal.limit - len(batches) >= minimum_slots
 
@@ -693,7 +803,12 @@ class TaskPolicy(BatchPlanningPolicy):
         if self.action_identity(basis, snapshot) != expected:
             raise GoalError("review candidate changed")
         checks = self.review_dependencies(basis, snapshot) if approved else []
-        return {"approved": approved, "reason": reason, "inventory": snapshot, "checks": checks}
+        return {
+            "approved": approved,
+            "reason": reason,
+            "inventory": snapshot,
+            "checks": checks,
+        }
 
     def confirm_resume(self, basis, facts):
         return not facts.busy and not facts.unresolved
@@ -767,10 +882,11 @@ class TaskPolicy(BatchPlanningPolicy):
     def planning_material(self, snapshot):
         return {
             "task_contract": self.current_contract,
-            "actions": self.action_evidence,
+            "expected_evidence_by_action": self.action_evidence,
+            "targets_rule": "targets must be [] except verify, which requires exactly one configured check ID.",
             "remaining_model_calls": self.allowance.total_limit
             - self.allowance.total_calls,
-            "note": "Execute uses original file tools. Verify selects a check ID. Only user review completes.",
+            "note": "The host records task_report automatically after each execute turn; never create a file named task_report. Verify selects a check ID. Only user review completes.",
         }
 
     def action_identity(self, basis, snapshot):

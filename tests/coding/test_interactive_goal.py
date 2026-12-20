@@ -146,21 +146,25 @@ def test_tui_arbitrary_target_real_tools_work_review_and_parent_survival(
                 else f"/goal Create {filename} with hello"
             )
             text = await command(create)
-            assert "Created without running" in text and adapter.calls == 0
             service = session._embedded_goal_commands
             owner, gid = service.owner, service.goal_id
             original_id, original_tools = (
                 session.session_id,
                 session.get_active_tool_names(),
             )
-            await command("/goal review")
-            await command(
-                "/goal reject "
-                + service.review_token
-                + " Preserve existing user changes and provide the requested result."
-            )
-            assert adapter.calls == 0
-            text = await command("/goal run")
+            if checks:
+                assert "Created without running" in text and adapter.calls == 0
+                await command("/goal review")
+                await command(
+                    "/goal reject "
+                    + service.review_token
+                    + " Preserve existing user changes and provide the requested result."
+                )
+                assert adapter.calls == 0
+                text = await command("/goal run")
+            else:
+                assert "review_required" in text, text
+                assert adapter.calls > 0
             assert owner.controller.query(gid).status == "paused", text + repr(
                 owner.controller.last_error
             )
@@ -199,7 +203,9 @@ def test_tui_arbitrary_target_real_tools_work_review_and_parent_survival(
                 )
                 entries = owner._work.query(operation_id=repair.operation_id)
                 reports = [
-                    e for e in EVIDENCE_CODEC.project_work_evidence(entries) if e.role == "task_report"
+                    e
+                    for e in EVIDENCE_CODEC.project_work_evidence(entries)
+                    if e.role == "task_report"
                 ]
                 assert len(reports) == 1
                 plan = project_work_plan_runs(entries)[0]
@@ -214,11 +220,9 @@ def test_tui_arbitrary_target_real_tools_work_review_and_parent_survival(
             assert owner._scope is session.runtime.execution_scope
             previous_calls = owner._allowances[gid].total_calls
             await command("/goal A different development target")
-            assert (
-                service.goal_id != gid
-                and owner._allowances[service.goal_id].total_calls == 0
-            )
+            assert service.goal_id != gid
             assert owner._allowances[gid].total_calls == previous_calls
+            assert owner._allowances[service.goal_id].total_calls > 0
             await command("/goal abandon")
             await command("/goal close")
             assert "read-only" in await command("/goal status")
@@ -292,11 +296,8 @@ def test_running_goal_cancel_uses_original_work_and_retains_session(
         try:
             session = await sdk.create_session(cwd=str(workspace))
             controller = build_coding_ui_controller(session=session, runtime=sdk)
-            assert not (
-                await controller.dispatch(PromptIntent("/goal Write a greeting"))
-            ).error_message
             running = asyncio.create_task(
-                controller.dispatch(PromptIntent("/goal run"))
+                controller.dispatch(PromptIntent("/goal Write a greeting"))
             )
             await asyncio.wait_for(adapter.entered.wait(), 10)
             status = await controller.dispatch(PromptIntent("/goal status"))
@@ -445,7 +446,9 @@ def test_snapshot_worker_keeps_ui_responsive_and_close_joins_it(tmp_path, monkey
             assert release.wait(5)
             return original(root)
 
-        monkeypatch.setattr(session_goal, "observe_interactive_task_inventory", slow_sample)
+        monkeypatch.setattr(
+            session_goal, "observe_interactive_task_inventory", slow_sample
+        )
         sdk = create_agent_session_runtime(
             session_dir=tmp_path / "data/sessions",
             model=_model(),
@@ -507,3 +510,79 @@ def test_goal_control_failure_still_runs_original_shell_abort():
         build_coding_ui_controller(session=session).dispatch(AbortIntent())
     )
     assert result.error_message and session.aborted and session.bash_aborted
+
+
+def test_unstarted_goal_is_replaced_in_place_and_runs(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "platform"))
+
+    async def scenario():
+        workspace = tmp_path / "workspace"
+        workspace.mkdir()
+        adapter = TaskAdapter(workspace, "note.txt")
+        registry = get_default_api_registry()
+        registry.register_api_adapter(adapter, source_id=adapter.api)
+        sdk = create_agent_session_runtime(
+            session_dir=tmp_path / "data/sessions",
+            model=replace(_model(), api=adapter.api),
+            enable_multiagent=False,
+        )
+        try:
+            session = await sdk.create_session(cwd=str(workspace))
+            controller = build_coding_ui_controller(session=session, runtime=sdk)
+            first = await controller.dispatch(
+                PromptIntent("/goal new -- Create draft.txt")
+            )
+            assert not first.error_message
+            service = session._embedded_goal_commands
+            old_gid = service.goal_id
+            assert adapter.calls == 0
+            second = await controller.dispatch(
+                PromptIntent("/goal Create note.txt with hello instead")
+            )
+            assert not second.error_message, second.error_message
+            assert "review_required" in second.status_message
+            assert service.goal_id != old_gid
+            assert service.owner.controller.query(old_gid).status == "abandoned"
+            assert not (workspace / "draft.txt").exists()
+            assert (workspace / "note.txt").read_text() == "hello\n"
+        finally:
+            await sdk.dispose_session_runtime()
+            registry.unregister_api_adapters(adapter.api)
+
+    asyncio.run(scenario())
+
+
+def test_replace_command_replaces_active_goal_without_task_report_file(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "platform"))
+
+    async def scenario():
+        workspace = tmp_path / "workspace"
+        workspace.mkdir()
+        adapter = TaskAdapter(workspace, "sum.txt")
+        registry = get_default_api_registry()
+        registry.register_api_adapter(adapter, source_id=adapter.api)
+        sdk = create_agent_session_runtime(
+            session_dir=tmp_path / "data/sessions",
+            model=replace(_model(), api=adapter.api),
+            enable_multiagent=False,
+        )
+        try:
+            session = await sdk.create_session(cwd=str(workspace))
+            controller = build_coding_ui_controller(session=session, runtime=sdk)
+            first = await controller.dispatch(PromptIntent("/goal Write sum.txt"))
+            assert not first.error_message
+            old_gid = session._embedded_goal_commands.goal_id
+            replaced = await controller.dispatch(
+                PromptIntent("/goal replace Calculate 1 to 100 in your reply")
+            )
+            assert not replaced.error_message, replaced.error_message
+            assert "review_required" in replaced.status_message
+            assert session._embedded_goal_commands.goal_id != old_gid
+            assert not (workspace / "task_report").exists()
+        finally:
+            await sdk.dispose_session_runtime()
+            registry.unregister_api_adapters(adapter.api)
+
+    asyncio.run(scenario())

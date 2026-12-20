@@ -2709,6 +2709,7 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
         task: GoalTask,
         *,
         check_current: Callable[[], None] | None = None,
+        replace_existing: bool = False,
     ) -> str:
         """Publish the task contract and install its allowance under Session admission."""
 
@@ -2717,12 +2718,27 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
                 check_current()
             if self._closing or self._closed or self.controller.fenced:
                 raise GoalError("Goal binding closing or fenced")
-            if any(
-                goal.status in {"active", "paused"}
+            active = [
+                goal
                 for goal in self.controller.history.goals.values()
-            ):
+                if goal.status in {"active", "paused"}
+            ]
+            if active and replace_existing:
+                if len(active) > 1 or self.controller.facts().busy:
+                    raise GoalError("cannot replace a Goal with unresolved execution")
+                previous = active[0]
+                self.controller.control(
+                    previous.id,
+                    "abandon",
+                    command_id=f"{previous.id}:replace-{uuid4().hex[:8]}",
+                    revision=previous.revision,
+                    epoch=previous.epoch,
+                    reason="replaced_by_user",
+                )
+            elif active:
                 raise GoalError(
-                    "finish or abandon the current Goal before creating another"
+                    "A Goal is already active. Use /goal run to continue, "
+                    "/goal replace <target> to replace it, or /goal abandon to discard it."
                 )
             contract = task.data()
             method = self._select_task_method(
