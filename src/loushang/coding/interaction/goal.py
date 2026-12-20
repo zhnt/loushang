@@ -160,13 +160,22 @@ class _SessionCommands(_ForegroundGoalCommands):
             isolated_session = None
             await manager.release(workspace_ref)
             released = True
-        except BaseException:
+        except BaseException as original_error:
             if (
                 manager is not None
                 and workspace_ref is not None
                 and not locals().get("released")
             ):
-                await manager.discard(workspace_ref)
+                try:
+                    record = manager.get(workspace_ref)
+                    if record.runtime_owned:
+                        await manager.release(workspace_ref)
+                    if manager.get(workspace_ref).status != "discarded":
+                        await manager.discard(workspace_ref)
+                except BaseException as cleanup_error:
+                    original_error.add_note(
+                        f"isolated workspace cleanup also failed: {cleanup_error!r}"
+                    )
             raise
         finally:
             if isolated_session is not None and sdk is not None:
