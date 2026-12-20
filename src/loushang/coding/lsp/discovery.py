@@ -6,7 +6,6 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 from loushang.harness.environment import resolve_platform_home
-from loushang.harness.workspace.process._lsp_model import LspServerDefinition
 from loushang.harness.workspace.process.language_server_discovery import (
     ConfigPath as ConfigPath,
 )
@@ -29,6 +28,7 @@ from loushang.harness.workspace.process.language_server_discovery import (
 from loushang.harness.workspace.process.language_server_discovery import (
     default_language_server_environment as default_lsp_environment,
 )
+from loushang.harness.workspace.process.lsp_contracts import LspServerDefinition
 
 
 def default_global_lsp_config_path() -> Path:
