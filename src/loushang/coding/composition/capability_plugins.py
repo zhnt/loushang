@@ -78,12 +78,12 @@ from loushang.harness.session.product_composition_assembly import (
 from loushang.harness.session.product_composition_assembly import (
     ProductPluginCompositionPreparation as ProductPluginCompositionPreparation,
 )
-from loushang.harness.transcript._coding_resume_attempt import (
-    CodingResumeRecoveryRequired as CodingResumeRecoveryRequired,
-)
-from loushang.harness.transcript._coding_resume_attempt_v2 import (
+from loushang.harness.transcript.resume_contracts import (
     CodingActivationAttemptV2,
     CodingResumeEffectOwnerV1,
+)
+from loushang.harness.transcript.resume_contracts import (
+    CodingResumeRecoveryRequired as CodingResumeRecoveryRequired,
 )
 
 _BASE_PLUGIN_ID = "coding.base"

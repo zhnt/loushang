@@ -31,7 +31,7 @@ from loushang.harness.session.agent_product_runtime import (
 from loushang.harness.session.lifecycle import (
     PreparedSessionLifecycleOperation,
 )
-from loushang.harness.transcript._coding_resume_attempt import (
+from loushang.harness.transcript.resume_contracts import (
     CodingResumeRecoveryRequired,
 )
 
@@ -44,10 +44,8 @@ if TYPE_CHECKING:
     from loushang.harness.session._resume_continuation import (
         ResumePreparedContinuation,
     )
-    from loushang.harness.transcript._coding_resume_attempt_v2 import (
+    from loushang.harness.transcript.resume_contracts import (
         CodingResumeEffectOwnerV1,
-    )
-    from loushang.harness.transcript._coding_resume_input_lookup import (
         CodingResumeInputLookupQueryV1,
     )
 

@@ -42,7 +42,7 @@ from loushang.harness.resources.packages.product_epoch_guard import (
 from loushang.harness.resources.packages.product_windows_epoch_guard import (
     PackageProductWindowsFencedRuntimeOwner,
 )
-from loushang.harness.transcript._coding_resume_attempt_v2 import (
+from loushang.harness.transcript.resume_contracts import (
     CodingResumeEffectOwnerV1,
 )
 

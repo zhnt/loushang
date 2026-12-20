@@ -24,7 +24,7 @@ from loushang.coding.resume.activation_plan import (
 )
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
-from loushang.harness.transcript._coding_resume_attempt import (
+from loushang.harness.transcript.resume_contracts import (
     CodingResumeRecoveryRequired,
 )
 
