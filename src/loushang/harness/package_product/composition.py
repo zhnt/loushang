@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from loushang.harness.package_product._application_runtime import (
+    CodingPackageRepairResultV1,
     CodingWorkerCandidateReadEvidenceV1,
     FencedOrdinaryProductApplication,
     FencedProductApplicationSelection,
@@ -21,6 +22,7 @@ from loushang.harness.package_product._selected_plugin_revisions import (
 __all__ = [
     "CatalogBaseCompiler",
     "CatalogBaseDataExtender",
+    "CodingPackageRepairResultV1",
     "CodingWorkerCandidateReadEvidenceV1",
     "FencedOrdinaryProductApplication",
     "FencedProductApplicationSelection",
