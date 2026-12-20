@@ -16,6 +16,7 @@ from loushang.harnesswork.integrations.goal_run import (
     ForegroundGoalProgress,
     _ForegroundGoalCommands,
     execute_foreground_goal_command,
+    is_direct_goal_request,
     parse_foreground_goal_task,
 )
 from loushang.harnesswork.integrations.goal_run import (
@@ -110,10 +111,33 @@ class _SessionCommands(_ForegroundGoalCommands):
             and not stripped.startswith(("accept ", "reject "))
             and stripped.split()[0] not in {"run", "step", "resume", "new"}
         ):
+            if is_direct_goal_request(stripped):
+                return await self._run_direct_conversation(stripped)
             return await self._create_and_run_foreground_task(
                 stripped, replace_existing=self._current_goal_unstarted()
             )
         return await super().execute(args)
+
+    async def _run_direct_conversation(self, args: str) -> str:
+        target = args.strip()
+        if target.startswith("replace "):
+            target = target[len("replace") :].strip()
+            if self.owner is not None and self.goal_id is not None:
+                state = self.owner.controller.query(self.goal_id)
+                if state.status in {"active", "paused"}:
+                    await self.execute("abandon")
+        if not target or target.startswith("--"):
+            raise GoalError(self._help_text)
+        prompt = (
+            "Complete the following goal directly in this conversation. "
+            "If the goal asks you to run, execute, or compare programs, you must "
+            "actually invoke the command tool and use its exit code and output as evidence; "
+            "never infer execution results by reading code alone. For pure calculation "
+            "or Q&A, reply directly without creating unnecessary workspace files.\n\n"
+            f"Goal: {target}"
+        )
+        await self.session.prompt(prompt, source="goal-direct")
+        return ""
 
     def _current_goal_unstarted(self) -> bool:
         if self.owner is None or self.goal_id is None:
