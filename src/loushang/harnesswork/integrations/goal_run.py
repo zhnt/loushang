@@ -95,13 +95,21 @@ def is_goal_control(text):
     return len(words) == 1 or words[1] in FOREGROUND_GOAL_CONTROLS
 
 
-def parse_foreground_goal_task(args: str, *, help_text: str) -> GoalTask:
-    """Parse the explicit task contract before creating a Goal owner."""
+def parse_foreground_goal_task(
+    args: str, *, help_text: str, allow_isolated: bool = False
+) -> tuple[GoalTask, bool]:
+    """Parse the explicit task contract and optional execution-mode flag."""
     if not args.startswith("new "):
-        return GoalTask(args)
+        return GoalTask(args), False
     tokens = shlex.split(args)[1:]
     checks, method, calls = [], None, 8
+    isolated = False
     while tokens and tokens[0] != "--":
+        option = tokens[0]
+        if option == "--isolated" and allow_isolated:
+            isolated = True
+            tokens = tokens[1:]
+            continue
         if len(tokens) < 2:
             raise GoalError(help_text)
         option, value = tokens[:2]
@@ -116,7 +124,7 @@ def parse_foreground_goal_task(args: str, *, help_text: str) -> GoalTask:
             raise GoalError(help_text)
     if not tokens or tokens[0] != "--":
         raise GoalError(help_text)
-    return GoalTask(" ".join(tokens[1:]), tuple(checks), method, calls)
+    return GoalTask(" ".join(tokens[1:]), tuple(checks), method, calls), isolated
 
 
 @dataclass(frozen=True, slots=True)
@@ -218,12 +226,15 @@ class _ForegroundGoalCommands:
     def _open_goal_attachment(self) -> Awaitable[_ForegroundGoalOwner]:
         raise NotImplementedError
 
+    def _parse_task(self, args: str) -> GoalTask:
+        return parse_foreground_goal_task(args, help_text=self._help_text)
+
     async def _create_foreground_task(self, args: str) -> str:
         if self.opening or self.running:
             raise GoalError("Goal command already in progress")
         self.opening = True
         try:
-            task = parse_foreground_goal_task(args, help_text=self._help_text)
+            task = self._parse_task(args)
             owner = self.owner
             if owner is None:
                 owner = await attach_goal_owner(self._open_goal_attachment, self._retain_goal_owner)
