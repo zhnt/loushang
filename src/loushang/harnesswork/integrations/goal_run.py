@@ -51,16 +51,28 @@ async def attach_goal_owner(
 
 
 def control_observed_goal(
-    owner, goal_id: str, state: GoalState, action: str, *, command_id: str, reason: str,
+    owner,
+    goal_id: str,
+    state: GoalState,
+    action: str,
+    *,
+    command_id: str,
+    reason: str,
 ) -> None:
     """Apply the command to the revision and epoch seen by its caller."""
     owner.controller.control(
-        goal_id, action, command_id=command_id, revision=state.revision,
-        epoch=state.epoch, reason=reason,
+        goal_id,
+        action,
+        command_id=command_id,
+        revision=state.revision,
+        epoch=state.epoch,
+        reason=reason,
     )
 
 
-async def control_foreground_goal(owner, goal_id: str, action: str, *, command_id: Callable[[], str]):
+async def control_foreground_goal(
+    owner, goal_id: str, action: str, *, command_id: Callable[[], str]
+):
     """Pause, or attempt the control record and then cancel the original Work."""
     if action not in {"pause", "cancel", "abandon"}:
         raise GoalError("unknown Goal control")
@@ -69,8 +81,12 @@ async def control_foreground_goal(owner, goal_id: str, action: str, *, command_i
     try:
         if state.status in {"active", "paused"}:
             control_observed_goal(
-                owner, goal_id, state, "abandon" if action == "abandon" else "pause",
-                command_id=command_id(), reason="user_" + action,
+                owner,
+                goal_id,
+                state,
+                "abandon" if action == "abandon" else "pause",
+                command_id=command_id(),
+                reason="user_" + action,
             )
     except Exception as error:
         if action == "pause":
@@ -95,6 +111,30 @@ def is_goal_control(text):
     return len(words) == 1 or words[1] in FOREGROUND_GOAL_CONTROLS
 
 
+def is_direct_goal_request(args: str) -> bool:
+    """Return True when a Goal command should run as a plain conversation turn."""
+    stripped = args.strip()
+    if (
+        not stripped
+        or stripped.startswith("new ")
+        or stripped == "replace"
+        or stripped.startswith("replace ")
+    ):
+        return False
+    target = (
+        stripped[len("replace") :].strip()
+        if stripped.startswith("replace ")
+        else stripped
+    )
+    if not target or target.startswith("--"):
+        return False
+    tokens = shlex.split(target)
+    return not any(
+        token in {"-c", "--check", "-m", "--method"}
+        for token in tokens[: tokens.index("--") if "--" in tokens else len(tokens)]
+    )
+
+
 def parse_foreground_goal_task(args: str, *, help_text: str) -> GoalTask:
     """Parse the explicit task contract before creating a Goal owner."""
     if not args.startswith("new "):
@@ -106,9 +146,9 @@ def parse_foreground_goal_task(args: str, *, help_text: str) -> GoalTask:
             raise GoalError(help_text)
         option, value = tokens[:2]
         tokens = tokens[2:]
-        if option == "--check":
+        if option in {"-c", "--check"}:
             checks.append(value)
-        elif option == "--method":
+        elif option in {"-m", "--method"}:
             method = value
         elif option == "--calls":
             calls = int(value)
@@ -132,13 +172,20 @@ class ForegroundGoalProgress:
 class _ForegroundGoalOwner(Protocol):
     @property
     def controller(self) -> GoalController: ...
-    def observe_goal_status(self, goal_id: str) -> tuple[GoalState, ForegroundGoalProgress | None]: ...
+    def observe_goal_status(
+        self, goal_id: str
+    ) -> tuple[GoalState, ForegroundGoalProgress | None]: ...
     async def create_task(self, task: GoalTask) -> str: ...
     async def close(self) -> None: ...
     async def review_basis(self, goal_id: str) -> str: ...
     async def accept(self, goal_id: str, identity: str) -> object: ...
     async def review(
-        self, goal_id: str, identity: str, *, approved: bool, reason: str,
+        self,
+        goal_id: str,
+        identity: str,
+        *,
+        approved: bool,
+        reason: str,
     ) -> object: ...
 
 
@@ -179,7 +226,14 @@ class _ForegroundGoalCommands:
             return await self._decide_review(args)
         if args in {"run", "step", "resume"}:
             return await self._run_foreground(args, steps=1 if args == "step" else 24)
-        if args.split()[0] in {"accept", "reject", "run", "step", "resume", *FOREGROUND_GOAL_CONTROLS}:
+        if args.split()[0] in {
+            "accept",
+            "reject",
+            "run",
+            "step",
+            "resume",
+            *FOREGROUND_GOAL_CONTROLS,
+        }:
             raise GoalError(self._help_text)
         status = await self._create_foreground_task(args)
         return status + "\n" + self._created_message
@@ -193,21 +247,34 @@ class _ForegroundGoalCommands:
         state = owner.controller.query(goal_id)
         snapshot = json.loads(identity)["inventory"]
         baseline = cast(Mapping[str, object], state.metadata["initial_inventory"])
-        changed = changed_review_paths(set(snapshot) | set(baseline), snapshot, baseline)
+        changed = changed_review_paths(
+            set(snapshot) | set(baseline), snapshot, baseline
+        )
         return self._render_review(digest, changed[:100], state)
 
     async def _decide_review(self, args: str) -> str:
         owner, goal_id = self.require_owner()
         approved = args.startswith("accept ")
         if approved:
-            if args.split() != ["accept", self.review_token] or self.review_identity is None:
-                raise GoalError("use /goal review first; acceptance requires its current token")
+            if (
+                args.split() != ["accept", self.review_token]
+                or self.review_identity is None
+            ):
+                raise GoalError(
+                    "use /goal review first; acceptance requires its current token"
+                )
             await owner.accept(goal_id, self.review_identity)
         else:
             parts = args.split(maxsplit=2)
-            if len(parts) != 3 or parts[1] != self.review_token or self.review_identity is None:
+            if (
+                len(parts) != 3
+                or parts[1] != self.review_token
+                or self.review_identity is None
+            ):
                 raise GoalError("use /goal review, then /goal reject TOKEN REASON")
-            await owner.review(goal_id, self.review_identity, approved=False, reason=parts[2])
+            await owner.review(
+                goal_id, self.review_identity, approved=False, reason=parts[2]
+            )
         self.review_identity = self.review_token = None
         status = self.status()
         return status if approved else status + "\n" + self._rejected_message
@@ -226,7 +293,9 @@ class _ForegroundGoalCommands:
             task = parse_foreground_goal_task(args, help_text=self._help_text)
             owner = self.owner
             if owner is None:
-                owner = await attach_goal_owner(self._open_goal_attachment, self._retain_goal_owner)
+                owner = await attach_goal_owner(
+                    self._open_goal_attachment, self._retain_goal_owner
+                )
             self.goal_id = await owner.create_task(task)
             return self.status()
         finally:
@@ -243,7 +312,11 @@ class _ForegroundGoalCommands:
             from loushang.harnesswork.integrations.goal_store import read_task_history
 
             history = read_task_history(self.session, missing_ok=True)
-            return self._help_text if history is None else self._render_goal_history(history.goals.values())
+            return (
+                self._help_text
+                if history is None
+                else self._render_goal_history(history.goals.values())
+            )
         if goal_id is None:
             return self._help_text
         state, progress = owner.observe_goal_status(goal_id)
@@ -254,7 +327,9 @@ class _ForegroundGoalCommands:
     def _render_goal_history(self, goals: Iterable[GoalState]) -> str:
         raise NotImplementedError
 
-    def _render_goal_progress(self, state: GoalState, progress: ForegroundGoalProgress) -> str:
+    def _render_goal_progress(
+        self, state: GoalState, progress: ForegroundGoalProgress
+    ) -> str:
         raise NotImplementedError
 
     def _render_cancellation(self, outcomes: object, control_error: str | None) -> str:
@@ -272,8 +347,12 @@ class _ForegroundGoalCommands:
             if action == "resume":
                 state = owner.controller.query(goal_id)
                 control_observed_goal(
-                    owner, goal_id, state, "resume",
-                    command_id=f"resume-{uuid4().hex}", reason="user_resume",
+                    owner,
+                    goal_id,
+                    state,
+                    "resume",
+                    command_id=f"resume-{uuid4().hex}",
+                    reason="user_resume",
                 )
             await run_goal(owner, goal_id, steps=steps)
             return self.status()
@@ -281,18 +360,24 @@ class _ForegroundGoalCommands:
             self.running = False
 
 
-async def execute_foreground_goal_command(session, text, *, create_commands) -> HostActionResult:
+async def execute_foreground_goal_command(
+    session, text, *, create_commands
+) -> HostActionResult:
     """Route one embedded command through the same retained Goal binding."""
     provider = getattr(session, "list_commands", None)
     if callable(provider) and any(
         getattr(command, "name", None) == "goal" for command in provider()
     ):
-        return HostActionResult(error_message="/goal conflicts with a selected Session command.")
+        return HostActionResult(
+            error_message="/goal conflicts with a selected Session command."
+        )
     commands = getattr(session, "_embedded_goal_commands", None)
     if commands is None:
         commands = create_commands(session)
         session._embedded_goal_commands = commands
-    return HostActionResult(status_message=await commands.execute(text[len("/goal") :].strip()))
+    return HostActionResult(
+        status_message=await commands.execute(text[len("/goal") :].strip())
+    )
 
 
 async def cancel_foreground_goal_command(session: object) -> None:
@@ -330,8 +415,12 @@ async def run_goal(owner, goal_id: str, *, steps: int = 24, seconds: float = 600
         state = owner.controller.query(goal_id)
         if state.status == "active" and not owner.controller.fenced:
             control_observed_goal(
-                owner, goal_id, state, "pause",
-                command_id=f"stop-{uuid4().hex}", reason="run_interrupted",
+                owner,
+                goal_id,
+                state,
+                "pause",
+                command_id=f"stop-{uuid4().hex}",
+                reason="run_interrupted",
             )
         await owner.controller.request_cancel(goal_id)
         raise
@@ -362,11 +451,18 @@ async def submit_goal_review(owner, command: _GoalReviewDecision) -> None:
         if command.decision == "accept":
             receipt = await owner.accept(goal_id, identity)
         else:
-            receipt = await owner.review(goal_id, identity, approved=False, reason=command.reason)
+            receipt = await owner.review(
+                goal_id, identity, approved=False, reason=command.reason
+            )
     except asyncio.CancelledError:
         await owner.controller.request_cancel(goal_id)
         raise
     facts = owner.controller.facts()
-    operations = {batch.operation_id for batch in facts.batches if batch.command_id == receipt.id}
-    if not any(run.operation_id in operations and run.status == "completed" for run in facts.runs):
+    operations = {
+        batch.operation_id for batch in facts.batches if batch.command_id == receipt.id
+    }
+    if not any(
+        run.operation_id in operations and run.status == "completed"
+        for run in facts.runs
+    ):
         raise GoalError("review Work did not finish")
