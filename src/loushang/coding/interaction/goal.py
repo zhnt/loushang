@@ -39,10 +39,6 @@ HELP = (
 
 
 class _SessionCommands(_ForegroundGoalCommands):
-    def __init__(self, session) -> None:
-        super().__init__(session)
-        self._pending_isolated = False
-
     _help_text = HELP
     _closed_message = "Goal resources closed; parent Session remains available."
     _created_message = (
@@ -112,11 +108,13 @@ class _SessionCommands(_ForegroundGoalCommands):
             raise GoalError(
                 "--isolated Goal execution currently requires Linux directory-writer leases"
             )
-        self._pending_isolated = isolated
         return task
 
     async def _create_foreground_task(self, args: str) -> str:
-        if self._pending_isolated:
+        _, isolated = parse_foreground_goal_task(
+            args, help_text=self._help_text, allow_isolated=True
+        )
+        if isolated:
             return await self._create_isolated_foreground_task(args)
         return await super()._create_foreground_task(args)
 
@@ -134,12 +132,7 @@ class _SessionCommands(_ForegroundGoalCommands):
         manager = None
         workspace_ref = None
         try:
-            self._pending_isolated = False
-            task, isolated = parse_foreground_goal_task(
-                args, help_text=self._help_text, allow_isolated=True
-            )
-            if not isolated:
-                raise GoalError("missing --isolated")
+            task = self._parse_task(args)
             source_cwd = self.session.session_manager.get_cwd()
             manager = create_coding_git_workspace_manager(cwd=source_cwd)
             record = await manager.acquire(
@@ -176,7 +169,6 @@ class _SessionCommands(_ForegroundGoalCommands):
                 await manager.discard(workspace_ref)
             raise
         finally:
-            self._pending_isolated = False
             if isolated_session is not None and sdk is not None:
                 await sdk.dispose_bound_session(isolated_session)
             if sdk is not None:
