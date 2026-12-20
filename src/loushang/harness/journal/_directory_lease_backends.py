@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import sys
-from functools import lru_cache
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
@@ -91,7 +90,6 @@ class UnsupportedDirectoryLeaseBackend:
         raise error_type("unsupported")
 
 
-@lru_cache(maxsize=1)
 def default_directory_lease_backend() -> DirectoryLeaseBackend:
     if sys.platform.startswith(("linux", "darwin")):
         return PosixDirectoryLeaseBackend()

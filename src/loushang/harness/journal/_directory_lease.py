@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import stat
+import sys  # noqa: F401 - retained for platform monkeypatch compatibility
 from contextlib import suppress
 from pathlib import Path
 from threading import RLock, current_thread, main_thread
