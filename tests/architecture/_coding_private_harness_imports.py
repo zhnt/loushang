@@ -86,12 +86,6 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
         ("_PreparedBasePluginComposition",),
     ),
     (
-        "src/loushang/coding/composition/base_product.py",
-        "loushang.harness.package_product._selected_plugin_revisions",
-        True,
-        (),
-    ),
-    (
         "src/loushang/coding/composition/bootstrap.py",
         "loushang.harness.session.plugin_lifecycle._coding_lifecycle",
         True,
@@ -183,12 +177,6 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
     ),
     (
         "src/loushang/coding/composition/external_data.py",
-        "loushang.harness.package_product._selected_plugin_revisions",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/composition/external_data.py",
         "loushang.harness.resources.packages.plugin_lifecycle._record_schema",
         True,
         (),
@@ -196,12 +184,6 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
     (
         "src/loushang/coding/composition/product_capability_plugins.py",
         "loushang.harness.approval._plugin_resume_parents",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/composition/product_capability_plugins.py",
-        "loushang.harness.package_product._selected_plugin_revisions",
         True,
         (),
     ),
@@ -237,19 +219,7 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
     ),
     (
         "src/loushang/coding/package/__init__.py",
-        "loushang.harness.package_product._coding_package_layout",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/package/__init__.py",
         "loushang.harness.package_product._plugin_bootstrap",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/package/builtin_wheel.py",
-        "loushang.harness.package_product._coding_wheel_sources",
         True,
         (),
     ),
@@ -262,18 +232,6 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
     (
         "src/loushang/coding/package/builtin_wheel.py",
         "loushang.harness.resources.packages.plugin_lifecycle._record_schema",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/package/product_preview.py",
-        "loushang.harness.package_product._application_runtime",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/package/product_preview.py",
-        "loushang.harness.package_product._application_runtime",
         True,
         (),
     ),
@@ -292,36 +250,6 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
     (
         "src/loushang/coding/package/product_preview.py",
         "loushang.harness.worker.history._opt_in_store",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/package/product_runtime.py",
-        "loushang.harness.package_product._application_runtime",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/package/product_runtime.py",
-        "loushang.harness.package_product._coding_product_state",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/package/product_runtime.py",
-        "loushang.harness.package_product._coding_product_state",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/package/product_runtime.py",
-        "loushang.harness.package_product._coding_product_state",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/package/product_runtime.py",
-        "loushang.harness.package_product._coding_wheel_sources",
         True,
         (),
     ),
@@ -356,24 +284,6 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
         ("_FencedProductOperationExplanationQuery",),
     ),
     (
-        "src/loushang/coding/plugin_manager/explanation.py",
-        "loushang.harness.package_product._coding_package_layout",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/plugin_manager/explanation.py",
-        "loushang.harness.package_product._coding_product_state",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/plugin_manager/preview.py",
-        "loushang.harness.package_product._coding_package_layout",
-        True,
-        (),
-    ),
-    (
         "src/loushang/coding/plugin_manager/preview.py",
         "loushang.harness.plugin_management.current_preview",
         False,
@@ -382,12 +292,6 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
     (
         "src/loushang/coding/plugin_manager/read_sdk.py",
         "loushang.harness.cli._coding_plugin_management",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/plugin_manager/read_sdk.py",
-        "loushang.harness.package_product._coding_package_layout",
         True,
         (),
     ),
@@ -411,6 +315,12 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
     ),
     (
         "src/loushang/coding/resume/activation_plan.py",
+        "loushang.harness.session.agent_product_runtime",
+        False,
+        ("_SessionPlanningConfiguration", "_SessionPlanningSlot"),
+    ),
+    (
+        "src/loushang/coding/resume/activation_plan.py",
         "loushang.harness.session.resume",
         False,
         (
@@ -418,12 +328,6 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
             "_ActivationOwnerSelectionRecord",
             "_SessionActivationPlanRecord",
         ),
-    ),
-    (
-        "src/loushang/coding/resume/activation_plan.py",
-        "loushang.harness.session.agent_product_runtime",
-        False,
-        ("_SessionPlanningConfiguration", "_SessionPlanningSlot"),
     ),
     (
         "src/loushang/coding/resume/composition_comparison.py",
@@ -462,15 +366,15 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
     ),
     (
         "src/loushang/coding/session/agent_session.py",
-        "loushang.harness.session.resume",
-        False,
-        ("_ResumeContinuationSession",),
-    ),
-    (
-        "src/loushang/coding/session/agent_session.py",
         "loushang.harness.session.plugin_lifecycle._session_lease",
         True,
         (),
+    ),
+    (
+        "src/loushang/coding/session/agent_session.py",
+        "loushang.harness.session.resume",
+        False,
+        ("_ResumeContinuationSession",),
     ),
     (
         "src/loushang/coding/session/agent_session.py",
@@ -499,12 +403,6 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
     (
         "src/loushang/coding/ui/product_binding.py",
         "loushang.harness.cli._coding_plugin_management",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/ui/product_binding.py",
-        "loushang.harness.package_product._application_runtime",
         True,
         (),
     ),

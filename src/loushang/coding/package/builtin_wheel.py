@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from loushang.coding import _plugins as _installed_plugin_sources
-from loushang.harness.package_product._coding_wheel_sources import (
+from loushang.harness.package_product.layout import (
     bind_coding_fenced_source_catalogs,
     bind_coding_installed_wheels,
 )

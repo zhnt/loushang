@@ -8,23 +8,23 @@ from typing import TYPE_CHECKING
 
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
-from loushang.harness.package_product._application_runtime import (
+from loushang.harness.package_product.composition import (
     FencedOrdinaryProductApplication,
     FencedProductApplicationSelection,
     OrdinaryProductSessionOwner,
     ProductWorkspaceWitness,
 )
-from loushang.harness.package_product._coding_product_state import (
+from loushang.harness.package_product.layout import (
+    CODING_PACKAGE_PRODUCT_POLICY_REVISION as CODING_PACKAGE_PRODUCT_POLICY_REVISION,
+)
+from loushang.harness.package_product.layout import (
     CodingPackageProductStateOwners as CodingPackageProductStateOwners,
 )
-from loushang.harness.package_product._coding_product_state import (
+from loushang.harness.package_product.layout import (
     bind_coding_package_entrypoints,
 )
-from loushang.harness.package_product._coding_product_state import (
+from loushang.harness.package_product.layout import (
     open_coding_package_product_state as open_coding_package_product_state,
-)
-from loushang.harness.package_product._coding_wheel_sources import (
-    CODING_PACKAGE_PRODUCT_POLICY_REVISION as CODING_PACKAGE_PRODUCT_POLICY_REVISION,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     CodingApplicationWorkerProductRuntimeFactory as CodingApplicationWorkerProductRuntimeFactory,
