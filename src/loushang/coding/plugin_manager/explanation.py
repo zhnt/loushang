@@ -12,12 +12,10 @@ from loushang.coding.plugin_manager.operation_guidance import (
 from loushang.harness.package_product._application_runtime import (
     _FencedProductOperationExplanationQuery,
 )
-from loushang.harness.package_product._coding_package_layout import (
+from loushang.harness.package_product.layout import (
+    CodingFencedProductManagementApplication,
     CodingPluginLifecycleStateLayout,
     coding_fenced_product_exists,
-)
-from loushang.harness.package_product._coding_product_state import (
-    CodingFencedProductManagementApplication,
 )
 
 

@@ -9,10 +9,10 @@ if TYPE_CHECKING:
     from loushang.harness.package_product._coding_legacy_snapshot_member import (
         CodingPackagePreBCutover,
     )
-    from loushang.harness.package_product._coding_package_layout import (
+    from loushang.harness.package_product._plugin_bootstrap import FreshProductBootstrap
+    from loushang.harness.package_product.layout import (
         CodingPluginLifecycleStateLayout,
     )
-    from loushang.harness.package_product._plugin_bootstrap import FreshProductBootstrap
 
     from .product_worker_session_composition import (
         CodingProductWorkerOrdinarySessionBinding,

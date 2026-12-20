@@ -26,7 +26,7 @@ from loushang.harness.cli.plugin_management import (
 )
 from loushang.harness.conversation import CommandExecutionRecord
 from loushang.harness.host.types import HostActionResult
-from loushang.harness.package_product._application_runtime import (
+from loushang.harness.package_product.composition import (
     CodingPackageRepairResultV1,
 )
 from loushang.harnesstui.conversation.controller import (

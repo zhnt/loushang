@@ -11,7 +11,7 @@ from loushang.coding.composition.base_product import (
     compile_coding_base_product_selection,
     extend_coding_base_product_data_resources,
 )
-from loushang.harness.package_product._selected_plugin_revisions import (
+from loushang.harness.package_product.composition import (
     FencedResourceCompilers,
 )
 from loushang.harness.resource_catalog.product_snapshot_source import (

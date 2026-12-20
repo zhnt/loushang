@@ -11,7 +11,7 @@ from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.control.settings_store import coding_workspace_settings_paths
 from loushang.harness.config.agent.manager import PreviewSettingsReader
-from loushang.harness.package_product._coding_package_layout import (
+from loushang.harness.package_product.layout import (
     CodingPluginLifecycleStateLayout,
     coding_fenced_product_exists,
 )

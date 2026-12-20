@@ -28,14 +28,14 @@ from loushang.coding.resources.runtime import (
 from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionError as ProductCompositionError,
 )
-from loushang.harness.package_product._application_runtime import (
-    CodingWorkerCandidateReadEvidenceV1 as CodingWorkerCandidateReadEvidenceV1,
-)
-from loushang.harness.package_product._application_runtime import (
-    FencedProductManifestPreview,
-)
 from loushang.harness.package_product._coding_package_layout import (
     _workspace_scope_id as _workspace_scope_id,
+)
+from loushang.harness.package_product.composition import (
+    CodingWorkerCandidateReadEvidenceV1 as CodingWorkerCandidateReadEvidenceV1,
+)
+from loushang.harness.package_product.composition import (
+    FencedProductManifestPreview,
 )
 from loushang.harness.plugin_management.current_preview import (
     PluginCurrentCompositionPreviewV1,
