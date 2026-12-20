@@ -135,6 +135,17 @@ Loader: selecting the deepest current Host root containing the Session cwd for
 attached workspaces, suppressing project discovery inside private roots, and
 rejecting a cwd outside both root sets.
 
+### AgentProductSession as the composition root
+
+`harness.session.agent_product.AgentProductSession` is a **Product-neutral
+session composition root**, not a general-purpose runtime. It deliberately
+owns the high-fan-out assembly of Capability graph, Resource Catalog,
+Extension lifecycle, Worker preparation, compaction hooks, and disposal, and
+its wide constructor is the explicit admission point for those inputs. Its
+size reflects composition breadth, not a second runtime: capability
+construction sites are architecture-pinned to this class by CLA0/RCP0, and
+internal coordination stays delegated to the named collaborators above.
+
 ## Public API And Loading
 
 `loushang.harness` is the narrow base entrypoint. Optional, larger profiles such
