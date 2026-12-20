@@ -37,7 +37,7 @@ from loushang.harness.session.agent_product_runtime import (
     _SessionPlanningConfiguration,
     _SessionPlanningSlot,
 )
-from loushang.harness.transcript._coding_resume_projection import (
+from loushang.harness.transcript.resume_contracts import (
     project_coding_activation_attempt_path_v2 as project_coding_activation_attempt_path_v2,
 )
 

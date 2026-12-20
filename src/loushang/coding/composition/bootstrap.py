@@ -157,7 +157,7 @@ from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
 )
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
-from loushang.harness.transcript._coding_resume_attempt import CodingActivationAttemptV1
+from loushang.harness.transcript.resume_contracts import CodingActivationAttemptV1
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 from loushang.harness.workspace.process._lsp_model import LspServerDefinition

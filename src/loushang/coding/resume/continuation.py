@@ -41,7 +41,7 @@ from loushang.harness.session._resume_continuation import (
 from loushang.harness.session._resume_continuation import (
     ResumePreparedContinuation as CodingResumePreparedContinuation,
 )
-from loushang.harness.transcript._coding_resume_input_lookup import (
+from loushang.harness.transcript.resume_contracts import (
     CodingResumeInputLookupQueryV1,
 )
 

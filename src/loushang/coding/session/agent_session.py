@@ -61,7 +61,7 @@ from loushang.harness.session.plugin_lifecycle._session_lease import (
 )
 from loushang.harness.session.tool_owner_binding import _SessionLanguageServerAccess
 from loushang.harness.tools.workspace.language_server import DormantLanguageServerTools
-from loushang.harness.transcript._coding_resume_attempt import (
+from loushang.harness.transcript.resume_contracts import (
     CodingActivationAttemptV1,
     CodingResumeRecoveryRequired,
 )
