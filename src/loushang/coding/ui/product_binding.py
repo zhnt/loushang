@@ -17,7 +17,7 @@ from loushang.coding.plugin_manager.read_sdk import (
     open_coding_plugin_management_read_client,
 )
 from loushang.foundation.observability import get_log
-from loushang.harness.cli._coding_plugin_management import (
+from loushang.harness.cli.coding_plugin_management import (
     open_coding_plugin_management_tui_command_client,
 )
 from loushang.harness.cli.plugin_management import (

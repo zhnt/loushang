@@ -53,7 +53,7 @@ from loushang.harness.session.bootstrap_construction import (
 from loushang.harness.session.composition_evidence import (
     CODING_COMPOSITION_STARTUP_EVIDENCE as _COMPOSITION_STARTUP,
 )
-from loushang.harness.session.plugin_lifecycle._session_lease import (
+from loushang.harness.session.plugin_lifecycle.coding import (
     SessionPluginRestartPolicy,
 )
 from loushang.harness.session.resume import (

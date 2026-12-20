@@ -20,7 +20,7 @@ from loushang.coding.plugin_manager.operation_guidance import (
 from loushang.coding.plugin_manager.preview import (
     CodingCurrentPreviewQuery,
 )
-from loushang.harness.cli._coding_plugin_management import (
+from loushang.harness.cli.coding_plugin_management import (
     CODING_WORKSPACE_PLUGIN_MANAGEMENT,
     open_coding_plugin_rpc_scope,
 )
@@ -30,7 +30,7 @@ from loushang.harness.cli.plugin_management import (
 from loushang.harness.package_product.layout import (
     CodingPluginLifecycleStateLayout,
 )
-from loushang.harness.plugin_management.support_evidence import (
+from loushang.harness.plugin_management.operation_guidance import (
     project_plugin_support_evidence,
 )
 

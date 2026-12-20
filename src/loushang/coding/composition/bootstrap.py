@@ -148,7 +148,7 @@ from loushang.harness.session.composition_evidence import (
 from loushang.harness.session.extension_profiles import (
     prepare_session_resource_candidate,
 )
-from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+from loushang.harness.session.plugin_lifecycle.coding import (
     bind_coding_managed_plugin_startup,
     coding_capability_plugin_failure_custodian,
 )
