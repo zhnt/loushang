@@ -28,7 +28,7 @@ from loushang.harness.environment import (
 from loushang.harness.plugin_management.assembly import (
     _ManagedPluginErrors,
 )
-from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+from loushang.harness.session.plugin_lifecycle.coding import (
     CodingPluginLifecycle,
     CodingPluginManagementChange,
     CodingPluginSessionLease,

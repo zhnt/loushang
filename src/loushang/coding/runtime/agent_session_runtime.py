@@ -18,14 +18,14 @@ from loushang.coding.resume.activation_plan import (
 )
 from loushang.coding.session import AgentSession
 from loushang.coding.session.manager import SessionManager
-from loushang.harness.session._coding_continuity_lifetime import (
-    shutdown_coding_continuity,
-)
 from loushang.harness.session.agent_product_runtime import (
     _ApplicationAgentRuntime,
     _CodingRuntimeResumeHistory,
     _ConfiguredSessionResumePlanning,
     _PreparedAgentProductResume,
+)
+from loushang.harness.session.continuity_lifetime import (
+    shutdown_coding_continuity,
 )
 from loushang.harness.session.lifecycle import (
     PreparedSessionLifecycleOperation,
