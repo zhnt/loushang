@@ -6,17 +6,17 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 
-from loushang.harness.resource_catalog._loader_inputs import (
-    CatalogSourcePolicy,
-    ProductCatalogReceiptBinding,
-)
 from loushang.harness.resource_catalog.bootstrap_projection import (
     ResourceCatalogAdmissionError,
+)
+from loushang.harness.resource_catalog.catalog_inputs import (
+    CatalogSourcePolicy,
+    ProductCatalogReceiptBinding,
 )
 from loushang.harness.resource_catalog.product_inputs import (
     InitialResourceCatalogProductAdapter,
 )
-from loushang.harness.resources._catalog_input_receipt import (
+from loushang.harness.resources.catalog_receipt import (
     ResourceCatalogInputReceipt,
 )
 from loushang.harness.session.product_composition_assembly import (

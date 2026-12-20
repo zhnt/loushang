@@ -15,7 +15,7 @@ from loushang.coding.package.product_runtime import (
 from loushang.coding.session.manager import SessionManager
 from loushang.coding.ui.plugin_theme import prove_coding_plugin_theme
 from loushang.harness.config.agent import SettingsManager
-from loushang.harness.plugin_authoring._offline_smoke import (
+from loushang.harness.plugin_authoring.smoke import (
     OfflineAuthoringModel,
     run_authoring_wheel_smoke_cli,
     smoke_data_plugin_use,

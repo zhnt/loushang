@@ -26,18 +26,6 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
         ("_LocalImportGraphInspection",),
     ),
     (
-        "src/loushang/coding/authoring/extension.py",
-        "loushang.harness.plugin_authoring._offline_smoke",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/authoring/plugin_smoke.py",
-        "loushang.harness.plugin_authoring._offline_smoke",
-        True,
-        (),
-    ),
-    (
         "src/loushang/coding/cli/__init__.py",
         "loushang.harness.host.product_host",
         False,
@@ -176,12 +164,6 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
         (),
     ),
     (
-        "src/loushang/coding/composition/external_data.py",
-        "loushang.harness.resources.packages.plugin_lifecycle._record_schema",
-        True,
-        (),
-    ),
-    (
         "src/loushang/coding/composition/product_capability_plugins.py",
         "loushang.harness.approval._plugin_resume_parents",
         True,
@@ -212,46 +194,10 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
         ("_ReservedToolPackOwner",),
     ),
     (
-        "src/loushang/coding/package/__init__.py",
-        "loushang.harness.package_product._coding_legacy_snapshot_member",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/package/__init__.py",
-        "loushang.harness.package_product._plugin_bootstrap",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/package/builtin_wheel.py",
-        "loushang.harness.resources.packages.plugin_lifecycle._exact_product_source",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/package/builtin_wheel.py",
-        "loushang.harness.resources.packages.plugin_lifecycle._record_schema",
-        True,
-        (),
-    ),
-    (
         "src/loushang/coding/package/product_preview.py",
         "loushang.harness.package_product._coding_package_layout",
         True,
         ("_workspace_scope_id",),
-    ),
-    (
-        "src/loushang/coding/package/product_preview.py",
-        "loushang.harness.worker.history._opt_in",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/package/product_preview.py",
-        "loushang.harness.worker.history._opt_in_store",
-        True,
-        (),
     ),
     (
         "src/loushang/coding/package/product_worker_query_consumer.py",
@@ -296,24 +242,6 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
         (),
     ),
     (
-        "src/loushang/coding/resources/catalog.py",
-        "loushang.harness.resource_catalog._loader_inputs",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/resources/catalog.py",
-        "loushang.harness.resources._catalog_input_receipt",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/resume/activation_plan.py",
-        "loushang.harness.session._coding_resume_history",
-        True,
-        (),
-    ),
-    (
         "src/loushang/coding/resume/activation_plan.py",
         "loushang.harness.session.agent_product_runtime",
         False,
@@ -330,12 +258,6 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
         ),
     ),
     (
-        "src/loushang/coding/resume/composition_comparison.py",
-        "loushang.harness.session._coding_resume_history",
-        True,
-        (),
-    ),
-    (
         "src/loushang/coding/resume/continuation.py",
         "loushang.harness.approval._plugin_resume_parents",
         True,
@@ -344,12 +266,6 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
     (
         "src/loushang/coding/runtime/agent_session_runtime.py",
         "loushang.harness.session._coding_continuity_lifetime",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/runtime/agent_session_runtime.py",
-        "loushang.harness.session._coding_resume_history",
         True,
         (),
     ),
@@ -387,12 +303,6 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
         "loushang.harness.transcript._coding_resume_projection",
         True,
         ("_CodingResumeTranscript",),
-    ),
-    (
-        "src/loushang/coding/session/manager.py",
-        "loushang.harness.session._coding_resume_history",
-        True,
-        (),
     ),
     (
         "src/loushang/coding/session/manager.py",

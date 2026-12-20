@@ -18,7 +18,7 @@ from loushang.harness.cli.application import (
     run_authoring_extension_cli,
 )
 from loushang.harness.config.agent import SettingsManager
-from loushang.harness.plugin_authoring._offline_smoke import (
+from loushang.harness.plugin_authoring.smoke import (
     OfflineAuthoringModel,
     smoke_authoring_extension,
 )

@@ -21,7 +21,6 @@ from loushang.coding.session.manager import SessionManager
 from loushang.harness.session._coding_continuity_lifetime import (
     shutdown_coding_continuity,
 )
-from loushang.harness.session._coding_resume_history import CodingResumeHistoryPreview
 from loushang.harness.session.agent_product_runtime import (
     _ApplicationAgentRuntime,
     _CodingRuntimeResumeHistory,
@@ -31,6 +30,7 @@ from loushang.harness.session.agent_product_runtime import (
 from loushang.harness.session.lifecycle import (
     PreparedSessionLifecycleOperation,
 )
+from loushang.harness.session.resume_history import CodingResumeHistoryPreview
 from loushang.harness.transcript.resume_contracts import (
     CodingResumeRecoveryRequired,
 )

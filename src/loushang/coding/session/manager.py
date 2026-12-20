@@ -35,7 +35,7 @@ if TYPE_CHECKING:
         ActivationOwnerInputRefV1,
         SessionActivationPlanV1,
     )
-    from loushang.harness.session._coding_resume_history import (
+    from loushang.harness.session.resume_history import (
         CodingResumeHistoryPreview,
     )
     from loushang.harness.transcript._resume_continuation import _ResumeWriterPlanProof
