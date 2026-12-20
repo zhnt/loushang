@@ -44,9 +44,6 @@ from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOO
 from loushang.coding.resources.tool_pack import CODING_SESSION_TOOL_DEFAULTS
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.multiagent import DelegatedExecutionProfile
-from loushang.harness.session._resume_continuation import (
-    _ResumeContinuationSession,
-)
 from loushang.harness.session.bootstrap_construction import (
     CatalogPreparedSessionPlugins,
     PreparedAgentSessionOptions,
@@ -58,6 +55,9 @@ from loushang.harness.session.composition_evidence import (
 )
 from loushang.harness.session.plugin_lifecycle._session_lease import (
     SessionPluginRestartPolicy,
+)
+from loushang.harness.session.resume import (
+    _ResumeContinuationSession,
 )
 from loushang.harness.session.tool_owner_binding import _SessionLanguageServerAccess
 from loushang.harness.tools.workspace.language_server import DormantLanguageServerTools

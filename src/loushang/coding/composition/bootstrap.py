@@ -123,9 +123,6 @@ from loushang.harness.session import (
 from loushang.harness.session import (
     CwdBoundServicesAuditIssue as CwdBoundServicesAuditIssue,
 )
-from loushang.harness.session._resume_continuation import (
-    ResumeBootstrapAdmission,
-)
 from loushang.harness.session.bootstrap_configuration import (
     ExtensionFlagValues as ExtensionFlagValues,
 )
@@ -154,6 +151,9 @@ from loushang.harness.session.extension_profiles import (
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     bind_coding_managed_plugin_startup,
     coding_capability_plugin_failure_custodian,
+)
+from loushang.harness.session.resume import (
+    ResumeBootstrapAdmission,
 )
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
