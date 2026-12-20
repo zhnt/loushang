@@ -597,7 +597,7 @@ def test_direct_goal_runs_as_conversation_without_governed_task(tmp_path, monkey
             )
             assert not result.error_message, result.error_message
             assert adapter.calls == 1 and adapter.saw_goal_prompt
-            assert list(workspace.iterdir()) == []
+            assert [p.name for p in workspace.iterdir()] == [".loushang"]
             service = session._embedded_goal_commands
             assert service.owner is None or not service.owner.controller.history.goals
         finally:
