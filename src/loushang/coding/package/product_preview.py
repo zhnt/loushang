@@ -44,10 +44,10 @@ from loushang.harness.plugin_management.current_preview import (
 from loushang.harness.resource_catalog.bootstrap_projection import (
     preview_fenced_product_resources,
 )
-from loushang.harness.worker.history._opt_in import (
+from loushang.harness.worker.history.opt_in_contracts import (
     CodingWorkerOptInDecisionV1,
+    CodingWorkerOptInJournal,
 )
-from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
 
 from .builtin_wheel import _SOURCE_CATALOGS
 

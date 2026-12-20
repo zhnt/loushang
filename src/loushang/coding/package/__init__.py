@@ -6,12 +6,10 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from loushang.coding.session.manager import SessionManager
-    from loushang.harness.package_product._coding_legacy_snapshot_member import (
-        CodingPackagePreBCutover,
-    )
-    from loushang.harness.package_product._plugin_bootstrap import FreshProductBootstrap
     from loushang.harness.package_product.layout import (
+        CodingPackagePreBCutover,
         CodingPluginLifecycleStateLayout,
+        FreshProductBootstrap,
     )
 
     from .product_worker_session_composition import (

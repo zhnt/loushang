@@ -11,14 +11,12 @@ from loushang.coding.composition.base_product import (
     compile_coding_base_product_selection,
     extend_coding_base_product_data_resources,
 )
+from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.package_product.composition import (
     FencedResourceCompilers,
 )
 from loushang.harness.resource_catalog.product_snapshot_source import (
     SelectedResourceCompilation,
-)
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    compatibility_record,
 )
 
 
