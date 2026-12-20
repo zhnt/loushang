@@ -727,6 +727,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
                 return await execute(args)
         return await super().execute_command_async(invocation_name, args)
 
+# ── Construction & composition root ──
     def __init__(
         self,
         *,
@@ -1712,6 +1713,8 @@ class AgentProductSession(AgentSessionAdapterMixin):
         consumer = self._side_question_consumer
         return consumer.cancel() if consumer is not None else False
 
+
+# ── Disposal, shutdown & runtime release ──
     async def dispose(
         self,
         session_shutdown_event: SessionShutdownEvent | None = None,
@@ -2332,6 +2335,8 @@ class AgentProductSession(AgentSessionAdapterMixin):
                 result.close()
             raise TypeError("candidate preparation admission must return None")
 
+
+# ── Capability graph assembly ──
     async def _prepare_candidate_session_graph(
         self,
         *,
@@ -2877,6 +2882,8 @@ class AgentProductSession(AgentSessionAdapterMixin):
             raise SkillReferenceUnavailableError(consumer.unavailable_reason(name))
         return await consumer.load(consumer.load_handle(summary))
 
+
+# ── Resource catalog refresh & publication ──
     async def _refresh_resource_catalog(
         self,
         reason: str,
@@ -3283,6 +3290,8 @@ class AgentProductSession(AgentSessionAdapterMixin):
         self._extension_provider_controller.register_provider(name, config)
         self._sync_footer_available_provider_count()
 
+
+# ── Extension provider lifecycle ──
     def _bind_provider_from_extension(
         self,
         name: str,
@@ -3437,6 +3446,8 @@ class AgentProductSession(AgentSessionAdapterMixin):
             self._extension_replacement_controller.create_context(session),
         )
 
+
+# ── Compaction & branch summary hooks ──
     def _branch_summary_runner(
         self,
         *,
