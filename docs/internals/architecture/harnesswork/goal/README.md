@@ -4,6 +4,7 @@
 - Design status: accepted for reviewed local SDK scope；Implementation status: implemented and verified locally for the stated profile。
 - Owner: HarnessWork；Product 拥有领域策略、验收和物理装配。
 - 依据：[最小业务闭环架构](../../goal-method-work/minimum-loop-architecture.md)；需求 GM-01…08 不变。
+- 愿景参考：[Loushang Goal 目标架构愿景](../../goal-method-work/goal-architecture-vision.md)（draft，不改变本文已接受范围）。
 - 方法：本地干净 archmethod master `0f9bd3ff51afabeaaf76cc38dff1ceb279b7d37e`。
 - 设计父提交：`93c8b9e45671682fad1ccc72645520e1624faf92`；源码基线 `d1f418de53c58040a590683a0c499ff3de50e50d`。
 - 用户已同意 Codec 属于记录组件内部、按真实适配职责决定桥接；环境/白盒专项评审已完成，用户随后要求开始开发；实现及复核结果见[实施记录](implementation.md)。
