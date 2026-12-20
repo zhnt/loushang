@@ -46,6 +46,11 @@ def _prompt(operation_id, content):
         "which requires one configured check ID. expected_evidence must match actions in material. "
         "Do not change the requirement, checks, Method or budget. Request review when ready; "
         "a model cannot approve completion. Explain material route changes using evidence IDs. "
+        "Preserve the full requested end state: never narrow the goal to an easier subset "
+        "just to pass checks. Each repair step must change authoritative workspace state "
+        "or produce new evidence; restating status without progress is not acceptable. "
+        "If the same genuine blocker persists, explain the concrete missing input or "
+        "external condition in rationale rather than inventing busywork. "
         + trusted_planning_material(operation_id, content)
     )
 
@@ -63,7 +68,9 @@ class _Domain(InteractiveTaskWork):
     def _task_repair_prompt(basis, proposal):
         return (
             "Implement this development goal using the existing file tools. "
-            "Do not alter the accepted goal/checks/Method, do not claim completion.\n"
+            "Do not alter the accepted goal/checks/Method, do not claim completion. "
+            "Optimize for movement toward the requested end state, not the smallest "
+            "stable-looking subset.\n"
             + basis.goal.requirements[0].text
             + "\nNext action: "
             + proposal.rationale
