@@ -27,15 +27,15 @@ from loushang.harness.session._coding_resume_history import (
     CodingResumeHistoryPreview,
     read_coding_resume_snapshot,
 )
-from loushang.harness.session._resume_continuation import (
+from loushang.harness.session.agent_product_runtime import (
+    _SessionPlanningConfiguration,
+    _SessionPlanningSlot,
+)
+from loushang.harness.session.resume import (
     ResumeActivationPlanner,
     _ActivationOwnerInputRecord,
     _ActivationOwnerSelectionRecord,
     _SessionActivationPlanRecord,
-)
-from loushang.harness.session.agent_product_runtime import (
-    _SessionPlanningConfiguration,
-    _SessionPlanningSlot,
 )
 from loushang.harness.transcript.resume_contracts import (
     project_coding_activation_attempt_path_v2 as project_coding_activation_attempt_path_v2,

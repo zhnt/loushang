@@ -93,12 +93,6 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
     ),
     (
         "src/loushang/coding/composition/bootstrap.py",
-        "loushang.harness.session._resume_continuation",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/composition/bootstrap.py",
         "loushang.harness.session.plugin_lifecycle._coding_lifecycle",
         True,
         (),
@@ -410,12 +404,6 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
         (),
     ),
     (
-        "src/loushang/coding/resume/_cleanup.py",
-        "loushang.harness.session._resume_continuation",
-        True,
-        (),
-    ),
-    (
         "src/loushang/coding/resume/activation_plan.py",
         "loushang.harness.session._coding_resume_history",
         True,
@@ -423,8 +411,8 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
     ),
     (
         "src/loushang/coding/resume/activation_plan.py",
-        "loushang.harness.session._resume_continuation",
-        True,
+        "loushang.harness.session.resume",
+        False,
         (
             "_ActivationOwnerInputRecord",
             "_ActivationOwnerSelectionRecord",
@@ -444,32 +432,8 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
         (),
     ),
     (
-        "src/loushang/coding/resume/composition_comparison.py",
-        "loushang.harness.session._resume_continuation",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/resume/composition_comparison.py",
-        "loushang.harness.session._resume_continuation",
-        True,
-        (),
-    ),
-    (
         "src/loushang/coding/resume/continuation.py",
         "loushang.harness.approval._plugin_resume_parents",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/resume/continuation.py",
-        "loushang.harness.session._resume_continuation",
-        True,
-        (),
-    ),
-    (
-        "src/loushang/coding/resume/continuation.py",
-        "loushang.harness.session._resume_continuation",
         True,
         (),
     ),
@@ -497,15 +461,9 @@ CODING_PRIVATE_HARNESS_IMPORT_BASELINE: tuple[
         ),
     ),
     (
-        "src/loushang/coding/runtime/agent_session_runtime.py",
-        "loushang.harness.session._resume_continuation",
-        True,
-        (),
-    ),
-    (
         "src/loushang/coding/session/agent_session.py",
-        "loushang.harness.session._resume_continuation",
-        True,
+        "loushang.harness.session.resume",
+        False,
         ("_ResumeContinuationSession",),
     ),
     (

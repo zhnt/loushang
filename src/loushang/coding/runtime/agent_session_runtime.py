@@ -41,7 +41,7 @@ if TYPE_CHECKING:
         ActivationOwnerInputRefV1,  # noqa: F401 (runtime generic forward reference)
         SessionActivationPlanV1,  # noqa: F401 (runtime generic forward reference)
     )
-    from loushang.harness.session._resume_continuation import (
+    from loushang.harness.session.resume import (
         ResumePreparedContinuation,
     )
     from loushang.harness.transcript.resume_contracts import (

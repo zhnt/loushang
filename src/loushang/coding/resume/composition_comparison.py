@@ -10,10 +10,10 @@ from loushang.coding.composition.sets import (
     resolve_coding_composition_set,
 )
 from loushang.harness.session._coding_resume_history import CodingResumeHistoryPreview
-from loushang.harness.session._resume_continuation import (
+from loushang.harness.session.resume import (
     CodingResumeCompositionComparisonV1 as CodingResumeCompositionComparisonV1,
 )
-from loushang.harness.session._resume_continuation import (
+from loushang.harness.session.resume import (
     compare_resume_composition,
 )
 

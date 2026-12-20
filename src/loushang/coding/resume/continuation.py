@@ -33,12 +33,12 @@ from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval._plugin_resume_parents import (
     prepare_coding_session_plugin_state_root,
 )
-from loushang.harness.session._resume_continuation import (
+from loushang.harness.session.resume import (
     ResumeContinuationBinding,
     ResumeWriterAdmission,
     bind_coding_first_resume_input,
 )
-from loushang.harness.session._resume_continuation import (
+from loushang.harness.session.resume import (
     ResumePreparedContinuation as CodingResumePreparedContinuation,
 )
 from loushang.harness.transcript.resume_contracts import (

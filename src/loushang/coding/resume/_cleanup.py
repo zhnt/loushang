@@ -1,6 +1,6 @@
 """Coding's compatibility names for the shared Resume cleanup owner."""
 
-from loushang.harness.session._resume_continuation import (
+from loushang.harness.session.resume import (
     ResumeContinuationCleanupFailure,
 )
 
