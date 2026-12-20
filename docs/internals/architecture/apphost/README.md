@@ -30,12 +30,15 @@
   installed Product client/server route delivered on Linux/macOS/Windows;
   G17 implements A0.5 with an explicit foreground Product entry and accepted
   three-platform native/isolated-wheel evidence; delivery is tracked by
-  [G17 promotion PR #577](https://github.com/zhnt/loushang/pull/577)
+  [G17 promotion PR #577](https://github.com/zhnt/loushang/pull/577);
+  lmux M0--M4 completed formal acceptance within the limited Linux managed
+  profile on 2026-09-22 ([§97](lmux-contract-m0.md))
 - Activation status: default-dark; the exact installed G10 canary selects
   Hosting. G12/G13 have explicit library construction and the separate G14
   `loushang-hosted` command; G16 has the separate installed `loushang-mux`
-  local route, and G17 adds explicit `loushang-hosted-tui`. Ordinary CLI/TUI/SDK
-  defaults are unchanged
+  local route, G17 adds explicit `loushang-hosted-tui`, and the optional
+  installed `lmux` preview provides the Linux managed background route.
+  Ordinary CLI/TUI/SDK defaults are unchanged
 - Owner: Loushang AppHost architecture
 
 ## Accepted Resume Contract
@@ -62,13 +65,16 @@ and a later packaging decision.
 ## Current
 
 The accepted [lmux M0 contract](lmux-contract-m0.md) adds an optional Linux
-managed-deployment Target and shared-client/view boundaries. Pure identity,
-handoff-state, stop-evidence and layout values, a Linux private-file owner and
-SQLite name reservations and clean-instance lifecycle coordination are implemented
-in `apphost.managed`; native service
-control, managed discovery/connection coordination, Session writer
-admission and the installed `lmux` entry remain unactivated. This does not
-change the existing foreground or explicit G16 lifecycle.
+managed-deployment profile and shared-client/view boundaries. Pure identity,
+handoff-state, stop-evidence and layout values, a Linux private-file owner,
+SQLite name reservations, clean-instance lifecycle coordination, managed
+discovery/connection coordination, cross-process canonical Session writer
+admission and the installed `lmux` preview entry are delivered and accepted
+in the limited Linux local managed profile (M0--M4, see
+[§97](lmux-contract-m0.md)). Native service control (systemd/linger),
+cross-machine access, GUI integration and default-route activation remain
+outside this profile. This does not change the existing foreground or
+explicit G16 lifecycle.
 
 ### Hosted Session resource tools
 
