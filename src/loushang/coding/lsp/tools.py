@@ -9,10 +9,7 @@ from loushang.harness.tools.workspace.language_server import (
 from loushang.harness.tools.workspace.language_server import (
     create_inspect_symbol_tool_definition as _create_inspect_symbol_tool_definition,
 )
-from loushang.harness.workspace.process._lsp_ports import (
-    InspectSymbolRuntime as InspectSymbolRuntime,
-)
-from loushang.harness.workspace.process._lsp_queries import (
+from loushang.harness.workspace.process.lsp_contracts import (
     DOCUMENT_OUTLINE_TOOL_NAME,
     INSPECT_SYMBOL_TOOL_NAME,
     MAX_DOCUMENT_OUTLINE_DEPTH,
@@ -20,6 +17,9 @@ from loushang.harness.workspace.process._lsp_queries import (
     MAX_HOVER_CONTENT_CHARACTERS,
     MAX_INSPECT_SYMBOL_RESULTS,
     CodingLspTools,
+)
+from loushang.harness.workspace.process.lsp_contracts import (
+    InspectSymbolRuntime as InspectSymbolRuntime,
 )
 
 

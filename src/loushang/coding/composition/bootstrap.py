@@ -160,8 +160,10 @@ from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harness.transcript.resume_contracts import CodingActivationAttemptV1
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
-from loushang.harness.workspace.process._lsp_model import LspServerDefinition
-from loushang.harness.workspace.process._lsp_ports import WorkspaceTextReader
+from loushang.harness.workspace.process.lsp_contracts import (
+    LspServerDefinition,
+    WorkspaceTextReader,
+)
 
 AgentFactory = Callable[..., Agent]
 _CODING_AGENT = partial(Agent, deferred_tool_results=True, deferred_tool_timeout=1800.0)

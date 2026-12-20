@@ -19,7 +19,7 @@ from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
 from loushang.harness.session.tool_owner_binding import (
     _DeferredSessionCapabilityGeneration,
 )
-from loushang.harness.workspace.process._lsp_runtime import CodingLspSessionAccess
+from loushang.harness.workspace.process.lsp_contracts import CodingLspSessionAccess
 
 
 @dataclass(slots=True)

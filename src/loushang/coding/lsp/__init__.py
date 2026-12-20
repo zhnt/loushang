@@ -21,14 +21,14 @@ from loushang.coding.lsp.tools import (
     create_document_outline_tool_definition,
     create_inspect_symbol_tool_definition,
 )
-from loushang.harness.workspace.process._lsp_binding import CodingLspBinding
-from loushang.harness.workspace.process._lsp_catalog import LspCatalog
-from loushang.harness.workspace.process._lsp_client import LspClient
-from loushang.harness.workspace.process._lsp_documents import (
-    DocumentSnapshot,
-    LspDocumentManager,
+from loushang.harness.workspace.process import (
+    AuthorizedProcessLauncher,
+    ProcessExit,
+    ProcessHandle,
+    ProcessLaunchRequest,
+    ProcessStderrTail,
 )
-from loushang.harness.workspace.process._lsp_model import (
+from loushang.harness.workspace.process.lsp_contracts import (
     CodeDiagnostic,
     CodeHover,
     CodeLocation,
@@ -36,37 +36,29 @@ from loushang.harness.workspace.process._lsp_model import (
     CodeQueryResult,
     CodeRange,
     CodeSymbol,
+    CodingLspBinding,
+    CodingLspRuntime,
     DocumentOutlineResult,
+    DocumentSnapshot,
+    LspCatalog,
+    LspClient,
+    LspDocumentManager,
     LspError,
     LspInvalidInputError,
     LspProtocolError,
+    LspRuntimeHandle,
+    LspSelector,
     LspServerDefinition,
     LspServerKey,
-    LspServerSelection,
-    LspUnavailableError,
-)
-from loushang.harness.workspace.process._lsp_ports import (
-    AuthorizedProcessLauncher,
-    ProcessExit,
-    ProcessHandle,
-    ProcessLaunchRequest,
-    ProcessStderrTail,
-)
-from loushang.harness.workspace.process._lsp_runtime import (
-    CodingLspRuntime,
-    ProcessLauncherBinder,
-    bind_coding_lsp_runtime,
-)
-from loushang.harness.workspace.process._lsp_selector import LspSelector
-from loushang.harness.workspace.process._lsp_status import (
     LspServerRuntimeState,
     LspServerRuntimeStatus,
-    LspSessionStatus,
-    disabled_lsp_session_status,
-)
-from loushang.harness.workspace.process._lsp_supervisor import (
-    LspRuntimeHandle,
+    LspServerSelection,
     LspServerSupervisor,
+    LspSessionStatus,
+    LspUnavailableError,
+    ProcessLauncherBinder,
+    bind_coding_lsp_runtime,
+    disabled_lsp_session_status,
 )
 
 _SESSION_COMMAND_NAME = "lsp"

@@ -38,11 +38,11 @@ from loushang.harness.capabilities.workspace_contracts import (
 from loushang.harness.plugin_authoring.capability_provider import (
     describe_plugin_capability_provider,
 )
-from loushang.harness.workspace.process._lsp_model import (
-    LspServerDefinition,
-)
-from loushang.harness.workspace.process._lsp_ports import (
+from loushang.harness.workspace.process.lsp_contracts import (
     InspectSymbolRuntime as CodingLspToolRuntimePort,
+)
+from loushang.harness.workspace.process.lsp_contracts import (
+    LspServerDefinition,
 )
 
 CODING_LSP_PLUGIN_CONFIG_VERSION = 1
