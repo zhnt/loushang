@@ -20,6 +20,7 @@ from typing import Any, ClassVar, Literal, Protocol, TypedDict, TypeVar, cast
 
 from loushang.harness.journal import DURABLE_LOCKED_JOURNAL, journal_file_lock
 from loushang.harness.policy import PolicyDecision
+from loushang.harness.resources.packages.plugin_bindings import PluginBindingRegistry
 from loushang.harness.resources.packages.source import (
     PackageSourceIdentity,
     clone_source_and_ref,
@@ -30,16 +31,12 @@ from loushang.harness.resources.packages.source import (
 )
 from loushang.harness.resources.plugins.dependencies import (
     PluginDependencyClosureLock,
-    canonical_python_distribution_name,
-    lock_plugin_dependency_closure,
 )
 from loushang.harness.resources.plugins.dependency_grants import (
     PluginDependencyGrantError,
     PluginDependencyGrantResolver,
 )
 from loushang.harness.resources.plugins.distribution_evidence import (
-    InstalledPythonDistributionEvidence,
-    InstalledPythonDistributionEvidenceError,
     InstalledPythonDistributionEvidenceResolver,
 )
 from loushang.harness.resources.plugins.manifest import PluginManifestError
@@ -443,9 +440,7 @@ class PackageMaterializer:
         if installed_distribution_evidence_resolver is not None and not callable(
             getattr(installed_distribution_evidence_resolver, "resolve", None)
         ):
-            raise TypeError(
-                "Installed distribution evidence resolver must be callable"
-            )
+            raise TypeError("Installed distribution evidence resolver must be callable")
         self._co_distributed_dependency_grant_resolver = (
             co_distributed_dependency_grant_resolver
         )
@@ -473,9 +468,7 @@ class PackageMaterializer:
         self._lockfile_diagnostics: list[dict[str, object]] = []
         self._persisted_records: dict[str, PackageMaterializationRecord] = {}
         self._persisted_plugin_bindings: dict[str, PluginSourceBinding] = {}
-        self._persisted_plugin_binding_history: dict[
-            str, PluginSourceBinding
-        ] = {}
+        self._persisted_plugin_binding_history: dict[str, PluginSourceBinding] = {}
         self._load_lockfile()
 
     @contextmanager
@@ -511,12 +504,19 @@ class PackageMaterializer:
             == Path(plugin_revision_root).expanduser().resolve()
         )
 
+    @property
+    def _plugin_bindings_registry(self) -> PluginBindingRegistry:
+        hook = self.__dict__.get("_plugin_bindings_registry_hook")
+        if hook is None:
+            hook = PluginBindingRegistry(self)
+            self.__dict__["_plugin_bindings_registry_hook"] = hook
+        return hook
+
     def bind_plugin_packages(
         self,
         packages: Sequence[PublishedPluginPackage],
     ) -> tuple[PluginSourceBinding, ...]:
         """Atomically bind resolved descriptors without accepting Plugin renames."""
-
         return self._bind_plugin_packages(packages, allow_plugin_id_change=False)
 
     def publish_plugin_packages(
@@ -544,21 +544,11 @@ class PackageMaterializer:
         packages: Sequence[PublishedPluginPackage],
     ) -> tuple[PluginSourceBinding, ...]:
         """Explicitly replace source identities after management authorization."""
-
         return self._bind_plugin_packages(packages, allow_plugin_id_change=True)
 
     def validate_plugin_package(self, package: ResolvedPluginPackage) -> None:
         """Validate one descriptor against an existing binding without writing."""
-
-        self._assert_plugin_binding_lock_valid()
-        candidate = PluginSourceBinding(
-            source=_plugin_source_value(package.source),
-            source_identity=plugin_source_identity(package.source),
-            source_kind=package.source.kind,
-            plugin_id=package.manifest.name,
-            manifest_digest=package.manifest_digest,
-        )
-        self._assert_plugin_binding(candidate, package)
+        self._plugin_bindings_registry.validate_plugin_package(package)
 
     def get_plugin_binding(
         self,
@@ -571,11 +561,7 @@ class PackageMaterializer:
         source_identity: str,
     ) -> PluginSourceBinding | None:
         """Return durable binding evidence without reopening its mutable source."""
-
-        if not isinstance(source_identity, str) or not source_identity:
-            raise ValueError("Plugin source identity must be non-empty")
-        self._refresh_lockfile()
-        return self._plugin_bindings.get(source_identity)
+        return self._plugin_bindings_registry.get_by_identity(source_identity)
 
     def get_plugin_binding_by_revision(
         self,
@@ -585,30 +571,11 @@ class PackageMaterializer:
         dependency_lock_digest: str,
     ) -> PluginSourceBinding | None:
         """Return one exact immutable binding without following its current head."""
-
-        if not isinstance(source_identity, str) or not source_identity:
-            raise ValueError("Plugin source identity must be non-empty")
-        if not isinstance(content_digest, str) or not content_digest:
-            raise ValueError("Plugin content digest must be non-empty")
-        if not isinstance(dependency_lock_digest, str) or not dependency_lock_digest:
-            raise ValueError("Plugin dependency-lock digest must be non-empty")
-        self._refresh_lockfile()
-        self._assert_plugin_binding_lock_valid()
-        matches = tuple(
-            binding
-            for binding in self._plugin_binding_history.values()
-            if binding.source_identity == source_identity
-            and binding.content_digest == content_digest
-            and binding.dependency_lock is not None
-            and binding.dependency_lock.digest == dependency_lock_digest
+        return self._plugin_bindings_registry.get_by_revision(
+            source_identity,
+            content_digest=content_digest,
+            dependency_lock_digest=dependency_lock_digest,
         )
-        if len(matches) > 1:
-            raise PluginManifestError(
-                "Plugin binding history contains ambiguous immutable revisions",
-                code="invalid_plugin_source_binding",
-                path=self.lockfile_path,
-            )
-        return matches[0] if matches else None
 
     def reopen_plugin_package(
         self,
@@ -664,24 +631,7 @@ class PackageMaterializer:
             raise
 
     def forget_plugin_binding(self, source: str | Path | PluginSource) -> None:
-        key = plugin_source_identity(source)
-        if key not in self._plugin_bindings:
-            return
-        previous = self._plugin_bindings
-        previous_history = self._plugin_binding_history
-        self._plugin_bindings = dict(previous)
-        self._plugin_binding_history = {
-            history_key: binding
-            for history_key, binding in previous_history.items()
-            if binding.source_identity != key
-        }
-        self._plugin_bindings.pop(key, None)
-        try:
-            self._save_lockfile()
-        except Exception:
-            self._plugin_bindings = previous
-            self._plugin_binding_history = previous_history
-            raise
+        self._plugin_bindings_registry.forget(source)
 
     def _bind_plugin_packages(
         self,
@@ -689,83 +639,18 @@ class PackageMaterializer:
         *,
         allow_plugin_id_change: bool,
     ) -> tuple[PluginSourceBinding, ...]:
-        self._assert_bindable_plugin_packages(packages)
-        candidates = tuple(self._plugin_binding(package) for package in packages)
-        if not allow_plugin_id_change:
-            self._assert_plugin_binding_lock_valid()
-        next_bindings = dict(self._plugin_bindings)
-        next_history = dict(self._plugin_binding_history)
-        for package, candidate in zip(packages, candidates, strict=True):
-            if not allow_plugin_id_change:
-                self._assert_plugin_binding(candidate, package, bindings=next_bindings)
-            next_bindings[candidate.source_identity] = candidate
-            next_history[_plugin_binding_history_key(candidate)] = candidate
-        if (
-            next_bindings == self._plugin_bindings
-            and next_history == self._plugin_binding_history
-        ) and not (
-            allow_plugin_id_change and self._plugin_binding_lock_error is not None
-        ):
-            return candidates
-        previous = self._plugin_bindings
-        previous_history = self._plugin_binding_history
-        previous_lock_error = self._plugin_binding_lock_error
-        self._plugin_bindings = next_bindings
-        self._plugin_binding_history = next_history
-        if allow_plugin_id_change:
-            self._plugin_binding_lock_error = None
-        try:
-            self._save_lockfile(allow_invalid_repair=allow_plugin_id_change)
-        except Exception:
-            self._plugin_bindings = previous
-            self._plugin_binding_history = previous_history
-            self._plugin_binding_lock_error = previous_lock_error
-            raise
-        return candidates
+        return self._plugin_bindings_registry.bind(
+            packages, allow_plugin_id_change=allow_plugin_id_change
+        )
 
     def _assert_bindable_plugin_packages(
         self,
         packages: Sequence[PublishedPluginPackage],
     ) -> None:
-        for package in packages:
-            if not isinstance(package, PublishedPluginPackage):
-                raise PluginManifestError(
-                    "Plugin source binding requires a published package: "
-                    f"{package.root}",
-                    code="unpublished_plugin_package",
-                    path=package.root,
-                )
-            handle = package.revision_handle
-            content_digest = package.content_digest
-            dependency_lock = package.dependency_lock
-            if (
-                handle.root != package.root
-                or handle.content_digest != content_digest
-                or dependency_lock.package_content_digest != content_digest
-            ):
-                raise PluginManifestError(
-                    f"Plugin source binding revision evidence does not match: "
-                    f"{package.root}",
-                    code="invalid_plugin_revision_publication",
-                    path=package.root,
-                )
-            handle.verify()
-            if dependency_lock != self._plugin_dependency_lock(package):
-                raise PluginManifestError(
-                    "Plugin dependency closure does not match the published "
-                    f"revision: {package.root}",
-                    code="plugin_dependency_closure_changed",
-                    path=package.root,
-                )
+        self._plugin_bindings_registry._assert_bindable_plugin_packages(packages)
 
     def _assert_plugin_binding_lock_valid(self) -> None:
-        if self._plugin_binding_lock_error is None:
-            return
-        raise PluginManifestError(
-            self._plugin_binding_lock_error,
-            code="plugin_binding_lock_invalid",
-            path=self.lockfile_path,
-        )
+        self._plugin_bindings_registry._assert_plugin_binding_lock_valid()
 
     def _record_plugin_binding_lock_error(self, *, code: str, message: str) -> None:
         self._plugin_binding_lock_error = message
@@ -784,216 +669,28 @@ class PackageMaterializer:
         *,
         bindings: dict[str, PluginSourceBinding] | None = None,
     ) -> None:
-        current = self._plugin_bindings if bindings is None else bindings
-        bound = current.get(candidate.source_identity)
-        if bound is None or bound.plugin_id == candidate.plugin_id:
-            return
-        raise PluginManifestError(
-            f"Plugin source identity changed from {bound.plugin_id!r} to "
-            f"{candidate.plugin_id!r}: {candidate.source}",
-            code="plugin_identity_changed",
-            path=package.manifest_path or package.root,
+        self._plugin_bindings_registry._assert_plugin_binding(
+            candidate, package, bindings=bindings
         )
 
     def _plugin_binding(
         self,
         package: PublishedPluginPackage,
     ) -> PluginSourceBinding:
-        source = package.source
-        source_value = _plugin_source_value(source)
-        revision: str | None = None
-        revision_kind: PluginRevisionKind | None = None
-        if source.kind == "remote" and source.url is not None:
-            record = self.get_record(source.url)
-            if record is not None and record.installed_commit:
-                revision = record.installed_commit
-                revision_kind = "git_commit"
-            elif record is not None and record.resolved_version:
-                revision = record.resolved_version
-                revision_kind = "python_version"
-        if revision is None:
-            revision = package.content_digest
-            revision_kind = "content_sha256"
-        return PluginSourceBinding(
-            source=source_value,
-            source_identity=plugin_source_identity(source),
-            source_kind=source.kind,
-            plugin_id=package.manifest.name,
-            manifest_digest=package.manifest_digest,
-            content_digest=package.content_digest,
-            revision=revision,
-            revision_kind=revision_kind,
-            dependency_lock=package.dependency_lock,
-        )
+        return self._plugin_bindings_registry._plugin_binding(package)
 
     def _plugin_dependency_lock(
         self,
         package: VerifiedPluginRevision,
     ) -> PluginDependencyClosureLock:
-        content_digest = package.content_digest
-        record: PackageMaterializationRecord | None = None
-        source_url = package.source.url
-        if package.source.kind == "remote" and source_url is not None:
-            record = self.get_record(source_url)
-            if is_python_package_source(source_url) and (
-                record is None
-                or record.lifecycle != "installed"
-                or not record.installed_distributions
-            ):
-                raise PluginManifestError(
-                    "Python Plugin package has no complete installed distribution "
-                    f"closure: {source_url}",
-                    code="plugin_dependency_closure_incomplete",
-                    path=package.root,
-                )
-        try:
-            actual_distributions = _python_distribution_metadata(
-                package.root,
-                record.name if record is not None else package.manifest.name,
-            )["distributions"]
-        except Exception as exc:
-            raise PluginManifestError(
-                f"Plugin dependency closure could not be read: {package.root}: {exc}",
-                code="invalid_plugin_dependency_closure",
-                path=package.root,
-            ) from exc
-        handle = package.revision_handle
-        handle.verify()
-        if (
-            source_url is not None
-            and is_python_package_source(source_url)
-            and record is not None
-        ):
-            try:
-                recorded_lock = lock_plugin_dependency_closure(
-                    package_content_digest=content_digest,
-                    installed_distributions=record.installed_distributions,
-                )
-                actual_lock = lock_plugin_dependency_closure(
-                    package_content_digest=content_digest,
-                    installed_distributions=actual_distributions,
-                )
-            except (TypeError, ValueError) as exc:
-                raise PluginManifestError(
-                    f"Invalid Plugin dependency closure: {package.root}: {exc}",
-                    code="invalid_plugin_dependency_closure",
-                    path=package.root,
-                ) from exc
-            if recorded_lock != actual_lock:
-                raise PluginManifestError(
-                    "Python Plugin installed distribution closure changed before "
-                    f"publication: {source_url}",
-                    code="plugin_dependency_closure_changed",
-                    path=package.root,
-                )
-        granted_distributions = self._co_distributed_plugin_distributions(package)
-        try:
-            return lock_plugin_dependency_closure(
-                package_content_digest=content_digest,
-                installed_distributions=tuple(
-                    sorted({*actual_distributions, *granted_distributions})
-                ),
-            )
-        except (TypeError, ValueError) as exc:
-            raise PluginManifestError(
-                f"Invalid Plugin dependency closure: {package.root}: {exc}",
-                code="invalid_plugin_dependency_closure",
-                path=package.root,
-            ) from exc
+        return self._plugin_bindings_registry._plugin_dependency_lock(package)
 
     def _co_distributed_plugin_distributions(
         self,
         package: VerifiedPluginRevision,
     ) -> tuple[str, ...]:
-        resolver = self._co_distributed_dependency_grant_resolver
-        if resolver is None:
-            return ()
-        source_identity = plugin_source_identity(package.source)
-        try:
-            granted = resolver.resolve(
-                plugin_id=package.manifest.name,
-                source_identity=source_identity,
-            )
-        except PluginDependencyGrantError as exc:
-            raise PluginManifestError(
-                str(exc),
-                code=exc.code,
-                path=package.root,
-            ) from exc
-        except Exception as exc:
-            raise PluginManifestError(
-                "Product Plugin dependency grant resolution failed",
-                code="invalid_plugin_dependency_grant",
-                path=package.root,
-            ) from exc
-        if not isinstance(granted, tuple) or any(
-            not isinstance(item, str) for item in granted
-        ):
-            raise PluginManifestError(
-                "Product Plugin dependency grant is invalid",
-                code="invalid_plugin_dependency_grant",
-                path=package.root,
-            )
-        try:
-            normalized = tuple(
-                canonical_python_distribution_name(item) for item in granted
-            )
-        except (TypeError, ValueError) as exc:
-            raise PluginManifestError(
-                "Product Plugin dependency grant is invalid",
-                code="invalid_plugin_dependency_grant",
-                path=package.root,
-            ) from exc
-        if normalized != granted or len(set(normalized)) != len(normalized):
-            raise PluginManifestError(
-                "Product Plugin dependency grant is not canonical",
-                code="invalid_plugin_dependency_grant",
-                path=package.root,
-            )
-        if not normalized:
-            return ()
-        source_root = package.source.path
-        manifest_path = package.manifest_path
-        if source_root is None or manifest_path is None:
-            raise PluginManifestError(
-                "Product Plugin dependency grant has no source evidence",
-                code="plugin_dependency_distribution_source_mismatch",
-                path=package.root,
-            )
-        try:
-            relative_manifest = manifest_path.relative_to(package.root)
-        except ValueError as exc:
-            raise PluginManifestError(
-                "Product Plugin dependency grant has invalid source evidence",
-                code="plugin_dependency_distribution_source_mismatch",
-                path=package.root,
-            ) from exc
-        source_manifest = (source_root.resolve() / relative_manifest).resolve()
-        evidence: list[InstalledPythonDistributionEvidence] = []
-        try:
-            for name in normalized:
-                item = self._installed_distribution_evidence_resolver.resolve(
-                    name,
-                    required_paths=(source_manifest,),
-                )
-                if not isinstance(item, InstalledPythonDistributionEvidence):
-                    raise TypeError("Installed distribution evidence is invalid")
-                evidence.append(item)
-        except InstalledPythonDistributionEvidenceError as exc:
-            raise PluginManifestError(
-                str(exc),
-                code=exc.code,
-                path=source_manifest,
-            ) from exc
-        except Exception as exc:
-            raise PluginManifestError(
-                "Product Plugin dependency evidence resolution failed",
-                code="invalid_plugin_dependency_grant",
-                path=source_manifest,
-            ) from exc
-        return tuple(
-            f"{item.distribution.name}=={item.distribution.version}"
-            for item in evidence
+        return self._plugin_bindings_registry._co_distributed_plugin_distributions(
+            package
         )
 
     def prepare_remote_source(self, source: str) -> PackageMaterializationRecord:
@@ -1346,7 +1043,9 @@ class PackageMaterializer:
         denied = record.with_lifecycle(
             "failed", error_message=decision.reason, security="denied"
         )
-        return self._finish_backend(record.source, denied, action=action, persist=persist), None
+        return self._finish_backend(
+            record.source, denied, action=action, persist=persist
+        ), None
 
     def _finish_backend(
         self,
@@ -1446,9 +1145,7 @@ class PackageMaterializer:
             self._replace_lockfile_state_from_disk_unlocked()
         self._persisted_records = dict(self._records)
         self._persisted_plugin_bindings = dict(self._plugin_bindings)
-        self._persisted_plugin_binding_history = dict(
-            self._plugin_binding_history
-        )
+        self._persisted_plugin_binding_history = dict(self._plugin_binding_history)
 
     def _refresh_lockfile(self) -> None:
         self._load_lockfile()
@@ -1668,8 +1365,7 @@ class PackageMaterializer:
                 continue
             self._plugin_bindings[source_identity] = binding
         history_sources = {
-            binding.source_identity
-            for binding in self._plugin_binding_history.values()
+            binding.source_identity for binding in self._plugin_binding_history.values()
         }
         if history_sources != set(self._plugin_bindings):
             self._record_plugin_binding_lock_error(
@@ -1690,9 +1386,7 @@ class PackageMaterializer:
         local_diagnostics = list(self._lockfile_diagnostics)
         baseline_records = dict(self._persisted_records)
         baseline_bindings = dict(self._persisted_plugin_bindings)
-        baseline_binding_history = dict(
-            self._persisted_plugin_binding_history
-        )
+        baseline_binding_history = dict(self._persisted_plugin_binding_history)
         try:
             with (
                 self._legacy_write_guard(),
@@ -1751,9 +1445,7 @@ class PackageMaterializer:
             raise
         self._persisted_records = dict(self._records)
         self._persisted_plugin_bindings = dict(self._plugin_bindings)
-        self._persisted_plugin_binding_history = dict(
-            self._plugin_binding_history
-        )
+        self._persisted_plugin_binding_history = dict(self._plugin_binding_history)
 
     def _write_lockfile_unlocked(self) -> None:
         self.lockfile_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1823,9 +1515,7 @@ class PackageMaterializer:
                     "sourceIdentity": source_identity,
                     "historyKey": _plugin_binding_history_key(binding),
                 }
-                for source_identity, binding in sorted(
-                    self._plugin_bindings.items()
-                )
+                for source_identity, binding in sorted(self._plugin_bindings.items())
             ],
         }
         try:
@@ -1979,9 +1669,7 @@ class ExactSourceDependencyGrantResolver:
 
 def _plugin_binding_history_key(binding: PluginSourceBinding) -> str:
     dependency_lock_digest = (
-        binding.dependency_lock.digest
-        if binding.dependency_lock is not None
-        else None
+        binding.dependency_lock.digest if binding.dependency_lock is not None else None
     )
     exact_revision = (
         {
@@ -2003,9 +1691,7 @@ def _plugin_binding_history_key(binding: PluginSourceBinding) -> str:
         separators=(",", ":"),
         sort_keys=True,
     ).encode("utf-8")
-    return hashlib.sha256(
-        b"loushang.plugin-binding-history/v1\0" + payload
-    ).hexdigest()
+    return hashlib.sha256(b"loushang.plugin-binding-history/v1\0" + payload).hexdigest()
 
 
 def _plugin_binding_from_json(
