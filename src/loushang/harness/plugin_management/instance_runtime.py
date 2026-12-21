@@ -50,6 +50,7 @@ from loushang.harness.plugin_management.gc_writer_epoch import (
     gc_writer_epoch_codec,
     split_gc_writer_epoch_records,
 )
+from loushang.harness.plugin_management.instance_guards import PluginInstanceGuards
 from loushang.harness.plugin_management.instance_records import (
     PLUGIN_INSTANCE_RUNTIME_EVENT_CODEC,
     PluginInstanceActivationV1,
@@ -354,7 +355,9 @@ class _SourceEvidence:
     def revisions(self) -> dict[PluginInstallationKeyV1, list[int]]:
         positions: dict[PluginInstallationKeyV1, list[int]] = {}
         for position, transition in enumerate(self.desired_transitions, start=1):
-            positions.setdefault(transition.mutation.installation_key, []).append(position)
+            positions.setdefault(transition.mutation.installation_key, []).append(
+                position
+            )
         return positions
 
     @cached_property
@@ -379,7 +382,9 @@ class _InstanceImport(GrowthVerification):
 class _FamilyAdmission:
     """Distinguish a committed first acquisition from an idempotent retry."""
 
-    release_for: Callable[[PluginInstanceLeaseFamilyV1], PluginInstanceLeaseFamilyReleaseV1]
+    release_for: Callable[
+        [PluginInstanceLeaseFamilyV1], PluginInstanceLeaseFamilyReleaseV1
+    ]
     created: str | None = None
 
 
@@ -504,20 +509,19 @@ class PluginInstanceRuntimeLedger:
             return
         raise RuntimeError("Plugin Instance security acceptance source is sealed")
 
+    @property
+    def _guards(self) -> PluginInstanceGuards:
+        hook = self.__dict__.get("_guards_hook")
+        if hook is None:
+            hook = PluginInstanceGuards(self)
+            self.__dict__["_guards_hook"] = hook
+        return hook
+
     def _validate_security_acceptance_source(
         self,
         source: PluginInstanceSecurityAcceptanceSourcePort,
     ) -> None:
-        path = getattr(source, "path", None)
-        if not isinstance(path, Path) or not callable(
-            getattr(source, "accepted_revocations", None)
-        ):
-            raise TypeError("Plugin Instance security acceptance source is invalid")
-        expected = plugin_instance_security_acceptance_journal_path(self._path)
-        if path != path.resolve() or path != expected:
-            raise ValueError(
-                "Plugin Instance security acceptance source must use its canonical path"
-            )
+        self._guards.validate_security_acceptance_source(source)
 
     def activate_current(
         self,
@@ -802,7 +806,9 @@ class PluginInstanceRuntimeLedger:
         guarded = requires_prepared_journal(self._path)
         if guarded and (index is None or not index.dependencies_changed):
             raise AdmissionCheckpointChanged()
-        if not blocking or (defer_import and not guarded and index is not None and self._path.exists()):
+        if not blocking or (
+            defer_import and not guarded and index is not None and self._path.exists()
+        ):
             raise JournalIndexRequired(
                 "Instance checkpoint unavailable, run --index-page before continuing"
             )
@@ -922,13 +928,17 @@ class PluginInstanceRuntimeLedger:
         if event.release is not None:
             key = event.release.family_id
             if index.contains("child", key):
-                raise _corrupt(self._path, "Plugin Instance parent released before child")
+                raise _corrupt(
+                    self._path, "Plugin Instance parent released before child"
+                )
         elif event.family is not None:
             key = event.family.parent_family_id
         elif event.completion is not None and index.contains(
             "member", _ref_key(event.completion.instance_revision_ref)
         ):
-            raise _corrupt(self._path, "Plugin Instance completion transition is invalid")
+            raise _corrupt(
+                self._path, "Plugin Instance completion transition is invalid"
+            )
 
         if key is None or key in replayed.families:
             return
@@ -955,7 +965,8 @@ class PluginInstanceRuntimeLedger:
     ) -> None:
         spans: list[bytes] | None = None
         page = index.source_page(
-            budget, repair_tail=self._load_policy.partial_tail == "repair",
+            budget,
+            repair_tail=self._load_policy.partial_tail == "repair",
         )
         if page is None:
             # Use the original repair protocol for noncanonical or torn tails.
@@ -1011,7 +1022,9 @@ class PluginInstanceRuntimeLedger:
             closed_here = {
                 event.family.family_id for event in records if event.family is not None
             }.intersection(
-                event.release.family_id for event in records if event.release is not None
+                event.release.family_id
+                for event in records
+                if event.release is not None
             )
         for position, event in enumerate(records):
             revision += 1
@@ -1690,14 +1703,23 @@ class PluginInstanceRuntimeLedger:
                             and candidate.idempotency_key != idempotency_key
                             and _identity_rows(
                                 index, candidate.operation_id, candidate.idempotency_key
-                            ) == (None, None)
+                            )
+                            == (None, None)
                         ):
                             release = candidate
                     self._append_indexed_event(index, event)
-                    if release is not None and index.current and index.revision == event.journal_revision:
+                    if (
+                        release is not None
+                        and index.current
+                        and index.revision == event.journal_revision
+                    ):
                         self._local_root = _LocalRoot(
-                            family, release, index.revision,
-                            tuple(zip(index.paths, index.source_identities, strict=True)),
+                            family,
+                            release,
+                            index.revision,
+                            tuple(
+                                zip(index.paths, index.source_identities, strict=True)
+                            ),
                         )
                 else:
                     self._append_and_apply_unlocked(replayed, event)
@@ -2013,7 +2035,11 @@ class PluginInstanceRuntimeLedger:
             local = self._local_root
             if local is not None and (not blocking or local.release != release):
                 local = None
-            with self._session_access(blocking=blocking, local=local) as (index, replayed, _):
+            with self._session_access(blocking=blocking, local=local) as (
+                index,
+                replayed,
+                _,
+            ):
                 if index is None and replayed is None:
                     # No append since acquisition implies no child, release or
                     # operation-key reuse. Durable owners still live separately.
@@ -2023,7 +2049,8 @@ class PluginInstanceRuntimeLedger:
                     append_jsonl_record(
                         self._path,
                         PluginInstanceRuntimeEventV1.family_released(
-                            journal_revision=local.revision + 1, release=release,
+                            journal_revision=local.revision + 1,
+                            release=release,
                         ),
                         record_codec=PLUGIN_INSTANCE_RUNTIME_EVENT_CODEC,
                         format_profile=SORTED_UNICODE_JSONL_FORMAT,
@@ -2199,7 +2226,9 @@ class PluginInstanceRuntimeLedger:
                 return _snapshot_instance(current)
 
     @contextmanager
-    def _inventory_read(self) -> Iterator[tuple[_ReplayedInstanceRuntime, _SourceEvidence]]:
+    def _inventory_read(
+        self,
+    ) -> Iterator[tuple[_ReplayedInstanceRuntime, _SourceEvidence]]:
         with journal_file_read_lock(
             self._operation_path,
             "exclusive",
@@ -2219,7 +2248,11 @@ class PluginInstanceRuntimeLedger:
                 yield self._management_view(index, sources), sources
 
     def host_cleanup_sources(
-        self, family_id: str | None, *, desired_state: object, retirement_sets: object,
+        self,
+        family_id: str | None,
+        *,
+        desired_state: object,
+        retirement_sets: object,
         owners: tuple[PluginInstanceLeaseFamilyV1, ...] = (),
     ) -> _HostCleanupSources | None:
         """Only share control evidence when both consumers have identical sources."""
@@ -2232,7 +2265,8 @@ class PluginInstanceRuntimeLedger:
         with self._inventory_read() as (replayed, sources):
             if (
                 replayed.lookup is None
-                or sources.desired_snapshot.inventory_revision != len(sources.desired_transitions)
+                or sources.desired_snapshot.inventory_revision
+                != len(sources.desired_transitions)
             ):
                 return None
             index = replayed.lookup
@@ -2248,8 +2282,13 @@ class PluginInstanceRuntimeLedger:
                 else:
                     current = index.get("family", family_id)
                     if current:
-                        family = PluginInstanceLeaseFamilyV1.from_dict(decode_index_record(current[0]))
-                        if family.family_id != family_id or family.lease_kind != "owner_generation":
+                        family = PluginInstanceLeaseFamilyV1.from_dict(
+                            decode_index_record(current[0])
+                        )
+                        if (
+                            family.family_id != family_id
+                            or family.lease_kind != "owner_generation"
+                        ):
                             return None
                         requested[family_id] = family
                 if family is not None:
@@ -2268,29 +2307,49 @@ class PluginInstanceRuntimeLedger:
             )
 
     def _include_cleanup_owner(
-        self, index: JournalIndex, owner: PluginInstanceLeaseFamilyV1,
+        self,
+        index: JournalIndex,
+        owner: PluginInstanceLeaseFamilyV1,
         events: list[PluginInstanceRuntimeEventV1],
     ) -> bool:
         """Resolve one exact owner interval without scanning Session events."""
         if owner.lease_kind != "owner_generation":
             return False
-        acquired = _indexed_operation(index, owner.operation_id, owner.idempotency_key, self._path)
-        if acquired is None or acquired.family != owner or acquired.journal_revision > index.revision:
+        acquired = _indexed_operation(
+            index, owner.operation_id, owner.idempotency_key, self._path
+        )
+        if (
+            acquired is None
+            or acquired.family != owner
+            or acquired.journal_revision > index.revision
+        ):
             return False
         events.append(acquired)
         closed = index.get("released", owner.family_id)
         if not closed:
             active = index.get("family", owner.family_id)
-            return len(active) == 1 and PluginInstanceLeaseFamilyV1.from_dict(
-                decode_index_record(active[0])
-            ) == owner
-        if len(closed) != 1 or not closed[0] or index.contains("family", owner.family_id):
+            return (
+                len(active) == 1
+                and PluginInstanceLeaseFamilyV1.from_dict(
+                    decode_index_record(active[0])
+                )
+                == owner
+            )
+        if (
+            len(closed) != 1
+            or not closed[0]
+            or index.contains("family", owner.family_id)
+        ):
             return False
-        released = PluginInstanceRuntimeEventV1.from_dict(decode_index_record(closed[0]))
+        released = PluginInstanceRuntimeEventV1.from_dict(
+            decode_index_record(closed[0])
+        )
         if (
             released.release is None
             or released.release.family_id != owner.family_id
-            or not acquired.journal_revision < released.journal_revision <= index.revision
+            or not acquired.journal_revision
+            < released.journal_revision
+            <= index.revision
         ):
             return False
         events.append(released)
@@ -2351,12 +2410,7 @@ class PluginInstanceRuntimeLedger:
         expected: PluginInstanceRevisionRef,
     ) -> None:
         """Validate the caller's observed generation under the operation lock."""
-        selection = desired.installation(key).selection
-        if (
-            selection.desired_state != "installed_enabled"
-            or selection.instance_revision_ref != expected
-        ):
-            raise _unavailable(self._path, "Plugin Instance selection changed before admission")
+        self._guards.require_selection(desired, key, expected)
 
     def _current_active_subject(
         self,
@@ -2368,44 +2422,15 @@ class PluginInstanceRuntimeLedger:
         PluginInstanceRevisionRef,
         PluginPackageRevisionRefV1,
     ]:
-        selection = desired_snapshot.installation(installation_key).selection
-        instance_ref = selection.instance_revision_ref
-        package_revision = selection.package_revision
-        if (
-            selection.desired_state != "installed_enabled"
-            or instance_ref is None
-            or package_revision is None
-        ):
-            raise _unavailable(
-                self._path,
-                "Plugin Installation has no current enabled Instance",
-            )
-        current = replayed.instances.get(instance_ref)
-        self._require_not_security_accepted((instance_ref,))
-        if current is None or current.state != "ACTIVE":
-            raise _unavailable(
-                self._path,
-                "Current Plugin Instance cannot serve a new acquisition",
-            )
-        if current.activation.package_revision != package_revision:
-            raise _corrupt(
-                self._path,
-                "Current Plugin Instance Package Revision is inconsistent",
-            )
-        return installation_key, instance_ref, package_revision
+        return self._guards.current_active_subject(
+            replayed, desired_snapshot, installation_key
+        )
 
     def _security_accepted(
         self,
         instance_revision_refs: tuple[PluginInstanceRevisionRef, ...],
     ) -> bool:
-        source = self._security_acceptances
-        check = getattr(source, "blocks_acquisition", None)
-        if callable(check):
-            return bool(check(instance_revision_refs))
-        return any(
-            item.instance_revision_ref in instance_revision_refs
-            for item in source.accepted_revocations()
-        )
+        return self._guards.security_accepted(instance_revision_refs)
 
     def _require_usable_family(
         self,
@@ -2414,30 +2439,13 @@ class PluginInstanceRuntimeLedger:
         replayed: _ReplayedInstanceRuntime | None,
     ) -> None:
         """An open family survives graceful drain, never direct revocation."""
-        refs = tuple(member.instance_revision_ref for member in family.members)
-        self._require_not_security_accepted(refs)
-        for ref in refs:
-            if index is not None and index.current:
-                key = _ref_key(ref)
-                allowed = index.contains("active", key) or index.contains("draining", key)
-            else:
-                assert replayed is not None
-                allowed = replayed.instances[ref].state in {"ACTIVE", "DRAINING"}
-            if not allowed:
-                raise _transition_error(
-                    self._path,
-                    "Plugin Instance cannot serve an existing membership in its current state",
-                )
+        self._guards.require_usable_family(family, index, replayed)
 
     def _require_not_security_accepted(
         self,
         instance_revision_refs: tuple[PluginInstanceRevisionRef, ...],
     ) -> None:
-        if self._security_accepted(instance_revision_refs):
-            raise _unavailable(
-                self._path,
-                "Plugin Instance has a durable security acceptance",
-            )
+        self._guards.require_not_security_accepted(instance_revision_refs)
 
     def _existing_operation(
         self,
@@ -2446,25 +2454,9 @@ class PluginInstanceRuntimeLedger:
         operation_id: str,
         idempotency_key: str,
     ) -> PluginInstanceRuntimeEventV1 | None:
-        if replayed.lookup is not None:
-            return _indexed_operation(
-                replayed.lookup, operation_id, idempotency_key, self._path
-            )
-        by_operation = replayed.operation_events.get(operation_id)
-        by_idempotency = replayed.idempotency_events.get(idempotency_key)
-        if by_operation is None and by_idempotency is None:
-            return None
-        if by_operation is None or by_idempotency is None:
-            raise _conflict(
-                self._path,
-                "Plugin Instance operation identity was partially reused",
-            )
-        if by_operation is not by_idempotency:
-            raise _conflict(
-                self._path,
-                "Plugin Instance operation and idempotency identities diverge",
-            )
-        return by_operation
+        return self._guards.existing_operation(
+            replayed, operation_id=operation_id, idempotency_key=idempotency_key
+        )
 
     def _load_sources(self) -> _SourceEvidence:
         if type(self._desired_state) is PluginDesiredStateLedger:
@@ -3027,7 +3019,9 @@ def _index_operation(
         revision = event.journal_revision
         transient = closed_here is not None and family.family_id in closed_here
         if not transient:
-            index.put("family", family.family_id, json.dumps(family.to_dict()), revision)
+            index.put(
+                "family", family.family_id, json.dumps(family.to_dict()), revision
+            )
         if family.lease_kind == "direct_host":
             return
         for member in family.members:
