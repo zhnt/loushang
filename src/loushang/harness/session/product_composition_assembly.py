@@ -5,7 +5,7 @@ from __future__ import annotations
 import secrets
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import Field, dataclass, field, fields, replace
+from dataclasses import Field, dataclass, field, replace
 from functools import partial
 from itertools import chain
 from pathlib import Path
@@ -22,7 +22,6 @@ from typing import (
 )
 
 from loushang.harness.capabilities import (
-    MODEL_INPUT_CAPABILITY_DEFINITION,
     WORKSPACE_CAPABILITY_DEFINITION,
 )
 from loushang.harness.capabilities.component_host import (
@@ -38,7 +37,6 @@ from loushang.harness.capabilities.consumer_requirements import (
 )
 from loushang.harness.capabilities.contracts import (
     CapabilityDefinition,
-    CapabilityRequirement,
 )
 from loushang.harness.capabilities.contribution_admission import (
     CatalogConsumerContributionSpec,
@@ -57,7 +55,6 @@ from loushang.harness.capabilities.provider_admission import (
     CapabilityProviderOwnerAuthority,
     CapabilityProviderOwnerPolicy,
     CapabilityProviderOwnerSnapshot,
-    _admit_provider_for_duration,
 )
 from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleProviderBinding,
@@ -128,12 +125,19 @@ from loushang.harness.resources.plugins.types import (
     PublishedPluginPackage,
 )
 from loushang.harness.session._cleanup import run_cleanup_steps
+from loushang.harness.session._product_composition._constants import (
+    _AGENT_HOST_CAPABILITY_IDS,
+    _AGENT_HOST_DEFINITIONS,
+    _AGENT_HOST_REQUIRED_ROOTS,
+)
+from loushang.harness.session._product_composition.worker import (
+    _WorkerSessionComposition,
+)
 from loushang.harness.session.bootstrap_utils import _BasePluginStartupProfile
 from loushang.harness.session.capability_composition_inputs import (
     SessionCapabilityComponentRequest,
     SessionCapabilityCompositionInputs,
     SessionCapabilityOwnerAuthorityGate,
-    SessionCapabilityWorkerComponentRequest,
     validate_session_capability_composition_closure,
 )
 from loushang.harness.session.composition_evidence import (
@@ -163,9 +167,6 @@ if TYPE_CHECKING:
         ProductBaseSelectionEvidence,
         ProductSelectedRevisions,
         ProductSessionSelection,
-    )
-    from loushang.harness.package_product._worker_product_authority import (
-        _ProductWorkerBasePolicyGuard,
     )
     from loushang.harness.package_product.product_local_wheel_runtime import (
         PackageProductSelectedPluginManifestV1,
@@ -215,7 +216,6 @@ if TYPE_CHECKING:
     )
     from loushang.harness.transcript.product_session import ProductTranscriptSession
     from loushang.harness.worker._ordinary_prepare import _PendingLaunch
-    from loushang.harness.worker.facet_owner import WorkerSymbolQueryProfile
     from loushang.harness.worker.facet_proxy import _WorkerSymbolFacetConsumer
     from loushang.harness.worker.product_activation import (
         ProductWorkerActivationReceiptV1,
@@ -234,16 +234,6 @@ ProductCapabilityProviderSelector = Callable[
 _ToolPackOwnerT = TypeVar("_ToolPackOwnerT")
 _CommandPackOwnerT = TypeVar("_CommandPackOwnerT")
 _RegistrationOwnersT = TypeVar("_RegistrationOwnersT")
-
-
-_AGENT_HOST_DEFINITIONS = (
-    MODEL_INPUT_CAPABILITY_DEFINITION,
-    WORKSPACE_CAPABILITY_DEFINITION,
-)
-_AGENT_HOST_REQUIRED_ROOTS = (MODEL_INPUT_CAPABILITY_DEFINITION.capability_id,)
-_AGENT_HOST_CAPABILITY_IDS = tuple(
-    definition.capability_id for definition in _AGENT_HOST_DEFINITIONS
-)
 
 
 class _PreparedSessionInputs(Protocol):
@@ -274,7 +264,10 @@ class _SessionWorkspaceWitness(Protocol):
 
 
 _PreparedCapabilityT = TypeVar("_PreparedCapabilityT", bound=_PreparedCapabilitySession)
-_CatalogPluginsT = TypeVar("_CatalogPluginsT", bound="CatalogPreparedSessionPlugins[Any, Any, Any, Any, Any, Any, Any]")
+_CatalogPluginsT = TypeVar(
+    "_CatalogPluginsT",
+    bound="CatalogPreparedSessionPlugins[Any, Any, Any, Any, Any, Any, Any]",
+)
 
 
 def admit_prepared_product_session(
@@ -299,10 +292,16 @@ def admit_prepared_product_session(
     options = construction_options
     for name in options:
         if name not in PreparedAgentSessionOptions.__annotations__:
-            raise TypeError(f"{product_label} Session got an unexpected keyword argument {name!r}")
+            raise TypeError(
+                f"{product_label} Session got an unexpected keyword argument {name!r}"
+            )
     workspace_binding = options.get("workspace_capability_binding")
     base = cast(_PreparedBaseSession | None, plugins.base)
-    capabilities, legacy_base, legacy_session = plugins.capabilities, plugins.primary, plugins.legacy
+    capabilities, legacy_base, legacy_session = (
+        plugins.capabilities,
+        plugins.primary,
+        plugins.legacy,
+    )
     worker = cast("_WorkerOrdinarySessionBindingMethods | None", plugins.worker)
     runtime, selected_capabilities = plugins.runtime, plugins.selected_capabilities
     for value, expected, label in (
@@ -314,7 +313,9 @@ def admit_prepared_product_session(
         if value is not None and not isinstance(value, expected):
             raise TypeError(f"{product_label} {label} is invalid")
     if base is not None and any((legacy_base, legacy_session)):
-        raise ValueError(f"{product_label} base Product cannot mix Plugin session routes")
+        raise ValueError(
+            f"{product_label} base Product cannot mix Plugin session routes"
+        )
 
     from loushang.harness.package_product._selected_plugin_revisions import (
         ProductSessionSelection,
@@ -325,16 +326,24 @@ def admit_prepared_product_session(
 
     if worker is not None:
         if load_worker_preparation is None:
-            raise TypeError(f"{product_label} Worker Session preparation is unavailable")
+            raise TypeError(
+                f"{product_label} Worker Session preparation is unavailable"
+            )
         load_worker_preparation().binding_type._require_prepared(
             base=base,
             worker=worker,
             workspace_binding=workspace_binding,
         )
-    if plugins.worker_tool is not None and (worker is None or worker.activation_receipt is None):
-        raise ValueError(f"{product_label} Worker turn Tool requires a selected Worker receipt")
+    if plugins.worker_tool is not None and (
+        worker is None or worker.activation_receipt is None
+    ):
+        raise ValueError(
+            f"{product_label} Worker turn Tool requires a selected Worker receipt"
+        )
     selected_external = (
-        plugins.external.selected_manifests if base is None and plugins.external is not None else ()
+        plugins.external.selected_manifests
+        if base is None and plugins.external is not None
+        else ()
     )
     selected_worker = worker.selected_worker_manifest if worker is not None else None
     if (
@@ -397,12 +406,17 @@ def admit_prepared_product_session(
     if workspace_witness is not None:
         if (
             not isinstance(workspace_witness, workspace_witness_type)
-            or workspace_witness.session_id != session_manager.get_header().conversation_id
+            or workspace_witness.session_id
+            != session_manager.get_header().conversation_id
         ):
-            raise ValueError(f"{product_label} Product workspace witness changed Session")
+            raise ValueError(
+                f"{product_label} Product workspace witness changed Session"
+            )
         workspace_witness.assert_current()
     if legacy_base is not None and legacy_session is None and capabilities is None:
-        raise ValueError(f"{product_label} base Plugin requires one Session composition")
+        raise ValueError(
+            f"{product_label} base Plugin requires one Session composition"
+        )
     if plugins.clock is not None and not callable(plugins.clock):
         raise TypeError(f"{product_label} Plugin clock is invalid")
     return pinned
@@ -472,7 +486,9 @@ def bind_agent_host_session_inputs(
     )
 
 
-_WorkerBindingT = TypeVar("_WorkerBindingT", bound="_WorkerOrdinarySessionBindingMethods")
+_WorkerBindingT = TypeVar(
+    "_WorkerBindingT", bound="_WorkerOrdinarySessionBindingMethods"
+)
 
 
 class _StartupReceiptOwner(Protocol):
@@ -489,454 +505,6 @@ class _OrdinaryWorkerPlatform:
     receipt_owner_type: type[_StartupReceiptOwner]
     open_receipt_owner: Callable[..., _StartupReceiptOwner]
     prepare_pending: Callable[..., SessionCapabilityCompositionInputs]
-
-
-@dataclass(frozen=True, slots=True)
-class _WorkerSessionComposition:
-    """Join one admitted Worker without replacing ordinary Session facts.
-
-    Product policy supplies the Provider and Consumer contract and legacy
-    errors. Compilation, selection and closure retain their existing owners.
-    This object owns no activation, process or graph-publication lifetime.
-    """
-
-    product_id: str
-    worker_requirement: CapabilityRequirement
-    error_type: type[RuntimeError]
-    error_prefix: str
-    invalid_composition_inputs: str
-    invalid_session_inputs: str
-    worker_definition: CapabilityDefinition = field(repr=False, compare=False)
-    make_provider: Callable[[str], CapabilityBundleProvider] = field(
-        repr=False, compare=False
-    )
-    make_provider_owner: Callable[[], CapabilityProviderOwnerAuthority] = field(
-        repr=False, compare=False
-    )
-    read_candidate: Callable[..., CapabilityProviderCandidateEnvelope] = field(
-        repr=False, compare=False
-    )
-
-    @classmethod
-    def for_symbol_query(
-        cls,
-        profile: WorkerSymbolQueryProfile,
-        *,
-        product_id: str,
-        read_candidate: Callable[..., CapabilityProviderCandidateEnvelope],
-        error_type: type[RuntimeError],
-        error_prefix: str,
-        invalid_composition_inputs: str,
-        invalid_session_inputs: str,
-    ) -> Self:
-        """Assemble the Provider and Consumer from the same admitted query contract."""
-        return cls(
-            product_id=product_id, worker_requirement=profile.requirement,
-            worker_definition=profile.definition, make_provider=profile.provider,
-            make_provider_owner=profile.owner_authority, read_candidate=read_candidate,
-            error_type=error_type, error_prefix=error_prefix,
-            invalid_composition_inputs=invalid_composition_inputs,
-            invalid_session_inputs=invalid_session_inputs,
-        )
-
-    def __getstate__(self) -> list[object]:
-        # Saved compose/validate methods may have only the original slots.
-        return [getattr(self, item.name) for item in fields(self) if hasattr(self, item.name)]
-
-    def resolve_provider(
-        self,
-        *,
-        owner: CapabilityProviderOwnerAuthority,
-        receipt_owner: object,
-        receipt: ProductWorkerActivationReceiptV1,
-        plugin_id: str,
-        clock: Callable[[], int],
-        eligibility_duration: int,
-        admission_duration: int,
-        base_policy_binding: _ProductWorkerBasePolicyGuard | None = None,
-    ) -> tuple[ResolvedCapabilityProviderSet, int]:
-        """Prove the selected candidate before starting its admission clock."""
-        provider = self.make_provider(plugin_id)
-        candidate = self.read_candidate(
-            receipt_owner=receipt_owner,
-            receipt=receipt,
-            definition=self.worker_definition,
-            provider=provider,
-            base_policy_binding=base_policy_binding,
-        )
-        evaluated_at = clock()
-        admission = _admit_provider_for_duration(
-            owner,
-            candidate,
-            issued_at=evaluated_at,
-            eligibility_duration=eligibility_duration,
-            admission_duration=admission_duration,
-        )
-        resolved = ProductCapabilityProviderResolver().resolve(
-            ProductCapabilityProviderSelectionPlanV1(
-                product_id=self.product_id,
-                roots=(self.worker_requirement.capability,),
-                choices=(
-                    ProductCapabilityProviderChoice(
-                        capability_id=self.worker_requirement.capability,
-                        provider_id=provider.provider_id,
-                        candidate_fingerprint=admission.candidate_fingerprint,
-                    ),
-                ),
-                policy_revision=(
-                    receipt.policy.product_policy_revision
-                    if base_policy_binding is None
-                    else base_policy_binding.policy_revision
-                ),
-            ),
-            definitions=(self.worker_definition,),
-            admissions=(admission,),
-            owner_snapshots=(owner.snapshot(),),
-            evaluated_at=evaluated_at,
-        )
-        return resolved, evaluated_at
-
-    def compose_selected(
-        self,
-        *,
-        ordinary: SessionCapabilityCompositionInputs,
-        worker: SessionCapabilityCompositionInputs,
-        workspace_binding: CapabilityBundleProviderBinding,
-    ) -> SessionCapabilityCompositionInputs:
-        definitions = {
-            item.capability_id: item
-            for item in (
-                *_AGENT_HOST_DEFINITIONS,
-                self.worker_definition,
-                *(entry.definition for entry in ordinary.resolved_providers.entries),
-            )
-        }
-        return self.compose(
-            ordinary=ordinary, worker=worker, definitions=tuple(definitions.values()),
-            workspace_binding=workspace_binding,
-        )
-
-    def compose(
-        self,
-        *,
-        ordinary: SessionCapabilityCompositionInputs,
-        worker: SessionCapabilityCompositionInputs,
-        definitions: tuple[CapabilityDefinition, ...],
-        workspace_binding: CapabilityBundleProviderBinding,
-    ) -> SessionCapabilityCompositionInputs:
-        """Recompile one Product graph containing ordinary and selected Worker facts.
-
-        The Worker-only query graph cannot be spliced into an ordinary Session. This
-        function retains both sets of owner-issued admissions, resolves their
-        Providers together, and returns requests bound to that single resolution.
-        It does not activate a Worker or authorize an ordinary Session route.
-        """
-
-        if (
-            not isinstance(ordinary, SessionCapabilityCompositionInputs)
-            or not isinstance(worker, SessionCapabilityCompositionInputs)
-            or not isinstance(workspace_binding, CapabilityBundleProviderBinding)
-            or workspace_binding.provider.capability_id
-            != WORKSPACE_CAPABILITY_DEFINITION.capability_id
-            or any(not isinstance(item, CapabilityDefinition) for item in definitions)
-        ):
-            raise TypeError(self.invalid_composition_inputs)
-        base_context = ordinary.product_composition.authority_context
-        worker_context = worker.product_composition.authority_context
-        worker_request = (
-            worker.component_requests[0]
-            if len(worker.component_requests) == 1
-            else None
-        )
-        if (
-            base_context.product_id != self.product_id
-            or worker_context.product_id != self.product_id
-            or base_context.scope_id != worker_context.scope_id
-            or base_context.product_policy_revision
-            != worker_context.product_policy_revision
-            or base_context.evaluated_at != worker_context.evaluated_at
-            or ordinary.resolved_providers.evaluated_at
-            != worker.resolved_providers.evaluated_at
-            or ordinary.resolved_providers.evaluated_at != base_context.evaluated_at
-            or not isinstance(worker_request, SessionCapabilityWorkerComponentRequest)
-            or worker.resolved_providers.prebound_providers
-            or worker.product_composition.resource_admissions
-            or worker.product_composition.catalog_admissions
-            or worker.product_composition.consumer_requirements.optional_choices
-            or worker.product_composition.consumer_requirements.entries
-            or worker_context.owner_snapshots
-            or worker_context.trust_snapshots != (worker_request.trust_snapshot,)
-        ):
-            raise self._failure("ordinary_composition_authority_mismatch")
-        assert isinstance(worker_request, SessionCapabilityWorkerComponentRequest)
-        worker_id = worker_request.capability_id
-        worker_roots = worker.product_composition.consumer_requirements
-        if (
-            worker_roots.mandatory_roots
-            != tuple(
-                sorted((MODEL_INPUT_CAPABILITY_DEFINITION.capability_id, worker_id))
-            )
-            or worker_roots.roots != worker_roots.mandatory_roots
-            or worker_id in ordinary.product_composition.consumer_requirements.roots
-            or worker_id
-            in {item.capability_id for item in ordinary.resolved_providers.entries}
-            or worker.resolved_providers.roots != (worker_id,)
-        ):
-            raise self._failure("ordinary_composition_overlap")
-        self._validate_closure(
-            ordinary.product_composition, ordinary.resolved_providers, workspace_binding
-        )
-        base_requirements = ordinary.product_composition.consumer_requirements
-        if (
-            MODEL_INPUT_CAPABILITY_DEFINITION.capability_id
-            not in base_requirements.mandatory_roots
-            or WORKSPACE_CAPABILITY_DEFINITION.capability_id
-            not in base_requirements.roots
-        ):
-            raise self._failure("ordinary_composition_base_missing")
-        trust_by_key = {
-            (item.plugin_id, item.package_source_identity): item
-            for item in base_context.trust_snapshots
-        }
-        worker_trust = worker_request.trust_snapshot
-        trust_key = (worker_trust.plugin_id, worker_trust.package_source_identity)
-        if trust_key in trust_by_key and trust_by_key[trust_key] != worker_trust:
-            raise self._failure("ordinary_composition_trust_changed")
-        trust_by_key[trust_key] = worker_trust
-        combined_context = replace(
-            base_context, trust_snapshots=tuple(trust_by_key.values())
-        )
-        definition_by_id = {item.capability_id: item for item in definitions}
-        if (
-            len(definition_by_id) != len(definitions)
-            or definition_by_id.get(MODEL_INPUT_CAPABILITY_DEFINITION.capability_id)
-            != MODEL_INPUT_CAPABILITY_DEFINITION
-            or definition_by_id.get(WORKSPACE_CAPABILITY_DEFINITION.capability_id)
-            != WORKSPACE_CAPABILITY_DEFINITION
-            or any(
-                definition_by_id.get(item.capability_id) != item.definition
-                for item in (
-                    *ordinary.resolved_providers.entries,
-                    *worker.resolved_providers.entries,
-                )
-            )
-        ):
-            raise self._failure("ordinary_composition_definition_mismatch")
-        compilation = ProductCompositionCompiler().compile(
-            authority_context=combined_context,
-            mandatory_roots=tuple(
-                sorted((*base_requirements.mandatory_roots, worker_id))
-            ),
-            admissions=(
-                *ordinary.product_composition.resource_admissions,
-                *ordinary.product_composition.catalog_admissions,
-            ),
-            definitions=definitions,
-            optional_choices=base_requirements.optional_choices,
-        )
-        prior_entries = (
-            *ordinary.resolved_providers.entries,
-            *worker.resolved_providers.entries,
-        )
-        roots = tuple(sorted((*ordinary.resolved_providers.roots, worker_id)))
-        resolved = ProductCapabilityProviderResolver().resolve(
-            ProductCapabilityProviderSelectionPlanV1(
-                product_id=self.product_id,
-                roots=roots,
-                choices=tuple(
-                    sorted(
-                        (item.choice for item in prior_entries),
-                        key=lambda item: item.capability_id,
-                    )
-                ),
-                policy_revision=base_context.product_policy_revision,
-            ),
-            definitions=definitions,
-            admissions=tuple(item.admission for item in prior_entries),
-            owner_snapshots=tuple(
-                item.owner_snapshot
-                for item in (*ordinary.component_requests, *worker.component_requests)
-            ),
-            evaluated_at=base_context.evaluated_at,
-            prebound_providers=ordinary.resolved_providers.prebound_providers,
-        )
-        selected = {item.capability_id: item for item in resolved.entries}
-        if (
-            any(selected.get(item.capability_id) != item for item in prior_entries)
-            or resolved.prebound_providers
-            != ordinary.resolved_providers.prebound_providers
-            or not set(ordinary.resolved_providers.optional_decisions).issubset(
-                resolved.optional_decisions
-            )
-            or not set(worker.resolved_providers.optional_decisions).issubset(
-                resolved.optional_decisions
-            )
-            or compilation.resource_admissions
-            != ordinary.product_composition.resource_admissions
-            or compilation.catalog_admissions
-            != ordinary.product_composition.catalog_admissions
-            or compilation.consumer_requirements.entries != base_requirements.entries
-        ):
-            raise self._failure("ordinary_composition_selection_changed")
-        self._validate_closure(compilation, resolved, workspace_binding)
-        requests = tuple(
-            sorted(
-                (
-                    replace(item, resolved=selected[item.capability_id])
-                    for item in (
-                        *ordinary.component_requests,
-                        *worker.component_requests,
-                    )
-                ),
-                key=lambda item: item.capability_id,
-            )
-        )
-        return SessionCapabilityCompositionInputs(
-            product_composition=compilation,
-            resolved_providers=resolved,
-            component_requests=requests,
-            host_consumer_requirements=tuple(
-                sorted(
-                    (
-                        *ordinary.host_consumer_requirements,
-                        *worker.host_consumer_requirements,
-                    ),
-                    key=lambda item: item.capability,
-                )
-            ),
-        )
-
-    def validate(
-        self,
-        *,
-        ordinary: SessionCapabilityCompositionInputs,
-        combined: SessionCapabilityCompositionInputs,
-        workspace_binding: CapabilityBundleProviderBinding,
-    ) -> None:
-        """Require one Worker addition while retaining every ordinary Product fact."""
-
-        if (
-            not isinstance(ordinary, SessionCapabilityCompositionInputs)
-            or not isinstance(combined, SessionCapabilityCompositionInputs)
-            or not isinstance(workspace_binding, CapabilityBundleProviderBinding)
-        ):
-            raise TypeError(self.invalid_session_inputs)
-        base = ordinary.product_composition
-        merged = combined.product_composition
-        base_context = base.authority_context
-        merged_context = merged.authority_context
-        base_requirements = base.consumer_requirements
-        merged_requirements = merged.consumer_requirements
-        base_entries = ordinary.resolved_providers.entries
-        merged_entries = combined.resolved_providers.entries
-        worker_requests = tuple(
-            item
-            for item in combined.component_requests
-            if isinstance(item, SessionCapabilityWorkerComponentRequest)
-        )
-        base_requests = tuple(
-            item
-            for item in combined.component_requests
-            if not isinstance(item, SessionCapabilityWorkerComponentRequest)
-        )
-        worker_id = self.worker_requirement.capability
-        expected_roots = tuple(sorted((*base_requirements.roots, worker_id)))
-        expected_mandatory = tuple(
-            sorted((*base_requirements.mandatory_roots, worker_id))
-        )
-        expected_provider_roots = tuple(
-            sorted((*ordinary.resolved_providers.roots, worker_id))
-        )
-        merged_by_id = {item.capability_id: item for item in merged_entries}
-        base_trust = {
-            (item.plugin_id, item.package_source_identity): item
-            for item in base_context.trust_snapshots
-        }
-        merged_trust = {
-            (item.plugin_id, item.package_source_identity): item
-            for item in merged_context.trust_snapshots
-        }
-        if (
-            base_context.product_id != self.product_id
-            or base_context.scope_id != merged_context.scope_id
-            or base_context.product_policy_revision
-            != merged_context.product_policy_revision
-            or base_context.evaluated_at != merged_context.evaluated_at
-            or base_context.owner_snapshots != merged_context.owner_snapshots
-            or len(base_trust) != len(base_context.trust_snapshots)
-            or len(merged_trust) != len(merged_context.trust_snapshots)
-            or any(merged_trust.get(key) != value for key, value in base_trust.items())
-            or len(worker_requests) != 1
-            or worker_requests[0].capability_id != worker_id
-            or any(
-                isinstance(item, SessionCapabilityWorkerComponentRequest)
-                for item in ordinary.component_requests
-            )
-            or len(merged_trust) > len(base_trust) + 1
-            or merged_trust.get(
-                (
-                    worker_requests[0].trust_snapshot.plugin_id,
-                    worker_requests[0].trust_snapshot.package_source_identity,
-                )
-            )
-            != worker_requests[0].trust_snapshot
-            or merged.resource_admissions != base.resource_admissions
-            or merged.catalog_admissions != base.catalog_admissions
-            or merged_requirements.entries != base_requirements.entries
-            or merged_requirements.optional_choices
-            != base_requirements.optional_choices
-            or merged_requirements.roots != expected_roots
-            or merged_requirements.mandatory_roots != expected_mandatory
-            or combined.resolved_providers.product_id
-            != ordinary.resolved_providers.product_id
-            or combined.resolved_providers.product_policy_revision
-            != ordinary.resolved_providers.product_policy_revision
-            or combined.resolved_providers.evaluated_at
-            != ordinary.resolved_providers.evaluated_at
-            or combined.resolved_providers.roots != expected_provider_roots
-            or len(merged_entries) != len(base_entries) + 1
-            or any(
-                merged_by_id.get(item.capability_id) != item for item in base_entries
-            )
-            or merged_by_id.get(worker_id) is not worker_requests[0].resolved
-            or combined.resolved_providers.prebound_providers
-            != ordinary.resolved_providers.prebound_providers
-            or combined.resolved_providers.optional_decisions
-            != ordinary.resolved_providers.optional_decisions
-            or len(base_requests) != len(ordinary.component_requests)
-            or any(
-                request is not original
-                and (request != original or request.package is not original.package)
-                for request, original in zip(
-                    base_requests, ordinary.component_requests, strict=True
-                )
-            )
-            or combined.host_consumer_requirements
-            != tuple(
-                sorted(
-                    (*ordinary.host_consumer_requirements, self.worker_requirement),
-                    key=lambda item: item.capability,
-                )
-            )
-        ):
-            raise self._failure("ordinary_session_facts_changed")
-        self._validate_closure(merged, combined.resolved_providers, workspace_binding)
-
-    def _failure(self, suffix: str) -> RuntimeError:
-        return self.error_type(f"{self.error_prefix}_{suffix}")
-
-    @staticmethod
-    def _validate_closure(
-        compilation: ProductCompositionCompilation,
-        resolved: ResolvedCapabilityProviderSet,
-        workspace_binding: CapabilityBundleProviderBinding,
-    ) -> None:
-        validate_session_capability_composition_closure(
-            compilation,
-            resolved,
-            host_capability_ids=_AGENT_HOST_CAPABILITY_IDS,
-            host_providers=(workspace_binding.provider,),
-        )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -966,8 +534,10 @@ class OrdinaryWorkerSessionPreparation(Generic[_WorkerBindingT]):
 
         profile = self.session_inputs.query_profile
         return WorkerSymbolQueryToolExecution(
-            plugin_id, product_label=self.product_label,
-            name=self.turn_tool_name, description=self.turn_tool_description,
+            plugin_id,
+            product_label=self.product_label,
+            name=self.turn_tool_name,
+            description=self.turn_tool_description,
             query_profile=profile,
         )
 
@@ -984,7 +554,9 @@ class OrdinaryWorkerSessionPreparation(Generic[_WorkerBindingT]):
         receipt_owner = self.posix.receipt_owner_type
         return SelectedWorkerOperatorQuery(
             transcript_type=self.transcript_type,
-            open_receipt_owner=lambda **inputs: receipt_owner._open_product_selected(**inputs),
+            open_receipt_owner=lambda **inputs: receipt_owner._open_product_selected(
+                **inputs
+            ),
             session_inputs=self.session_inputs,
             consumer_type=self.query_consumer_type,
         )
@@ -992,7 +564,8 @@ class OrdinaryWorkerSessionPreparation(Generic[_WorkerBindingT]):
     def prepare(
         self,
         *,
-        product_owner: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner,
+        product_owner: PosixLocalWheelProductSessionOwner
+        | WindowsLocalWheelProductSessionOwner,
         runtime: PackageProductRuntimeBindingV1,
         session_manager: object,
         plugin_id: str,
@@ -1018,7 +591,11 @@ class OrdinaryWorkerSessionPreparation(Generic[_WorkerBindingT]):
 
         native_type = type(product_owner)
         if (
-            native_type not in (PosixLocalWheelProductSessionOwner, WindowsLocalWheelProductSessionOwner)
+            native_type
+            not in (
+                PosixLocalWheelProductSessionOwner,
+                WindowsLocalWheelProductSessionOwner,
+            )
             or not isinstance(runtime, PackageProductRuntimeBindingV1)
             or not isinstance(session_manager, self.transcript_type)
             or not isinstance(ordinary, self.ordinary_type)
@@ -1030,7 +607,11 @@ class OrdinaryWorkerSessionPreparation(Generic[_WorkerBindingT]):
             )
         ):
             raise TypeError(self.invalid_inputs)
-        platform = self.windows if native_type is WindowsLocalWheelProductSessionOwner else self.posix
+        platform = (
+            self.windows
+            if native_type is WindowsLocalWheelProductSessionOwner
+            else self.posix
+        )
         startup_failure = self.startup_failure
         if not session_manager.is_persisted():
             raise startup_failure("transcript_not_materialized")
@@ -1043,7 +624,9 @@ class OrdinaryWorkerSessionPreparation(Generic[_WorkerBindingT]):
         ):
             raise startup_failure("product_scope_changed")
         startup = read_composition_receipt(
-            session_manager.get_entries(), extension_type=self.startup_type, label=self.startup_label
+            session_manager.get_entries(),
+            extension_type=self.startup_type,
+            label=self.startup_label,
         )
         if startup is None and session_manager.get_entries():
             raise startup_failure("startup_provenance_missing")
@@ -1059,7 +642,9 @@ class OrdinaryWorkerSessionPreparation(Generic[_WorkerBindingT]):
         if receipt is None:
             raise startup_failure("candidate_not_allowed")
         settlement = (
-            platform.resume_settlement_type(receipt=receipt, context=resume_parent_context)
+            platform.resume_settlement_type(
+                receipt=receipt, context=resume_parent_context
+            )
             if resume_parent_context is not None
             else None
         )
@@ -1085,9 +670,7 @@ class OrdinaryWorkerSessionPreparation(Generic[_WorkerBindingT]):
             base_policy_binding=base_policy,
         )
         assert type(owner) is platform.receipt_owner_type
-        pending = owner._plan_worker_launch(
-            receipt, attempt_id=secrets.token_hex(16)
-        )
+        pending = owner._plan_worker_launch(receipt, attempt_id=secrets.token_hex(16))
         worker = platform.prepare(
             resolved_providers=resolved,
             provider_owner=provider_owner,
@@ -1131,7 +714,8 @@ class _WorkerOrdinarySessionBindingMethods:
     def __post_init__(self) -> None:
         """Check that the graph and its selected Worker evidence agree."""
         self._composition.validate(
-            ordinary=self.ordinary, combined=self.combined,
+            ordinary=self.ordinary,
+            combined=self.combined,
             workspace_binding=self.workspace_binding,
         )
         selected, receipt = self.selected_worker_manifest, self.activation_receipt
@@ -1140,9 +724,14 @@ class _WorkerOrdinarySessionBindingMethods:
             raise ValueError(f"{label} Worker selection evidence is incomplete")
         if self.resume_settlement is not None and receipt is None:
             raise ValueError(f"{label} Worker Resume settlement lacks a receipt")
-        if selected is not None and receipt is not None and (
-            selected.snapshot.installation_key.plugin_id != receipt.policy.plugin_id
-            or selected.snapshot.root_ref.artifact_digest != receipt.policy.plugin_revision_digest
+        if (
+            selected is not None
+            and receipt is not None
+            and (
+                selected.snapshot.installation_key.plugin_id != receipt.policy.plugin_id
+                or selected.snapshot.root_ref.artifact_digest
+                != receipt.policy.plugin_revision_digest
+            )
         ):
             raise ValueError(f"{label} Worker selection evidence changed")
 
@@ -1165,7 +754,8 @@ class _WorkerOrdinarySessionBindingMethods:
         ):
             raise ValueError(f"{label} Product Worker ordinary Session changed")
         cls._composition.validate(
-            ordinary=worker.ordinary, combined=worker.combined,
+            ordinary=worker.ordinary,
+            combined=worker.combined,
             workspace_binding=cast(CapabilityBundleProviderBinding, workspace_binding),
         )
 
@@ -1306,7 +896,8 @@ class ProductPluginPlanSeed:
 
     @staticmethod
     def _require_selected_source_trust(
-        manifest: PackageProductSelectedPluginManifestV1, message: str,
+        manifest: PackageProductSelectedPluginManifestV1,
+        message: str,
     ) -> PluginSourceTrustSnapshotV1:
         trust = manifest.source_trust_snapshot
         if not isinstance(trust, PluginSourceTrustSnapshotV1):
@@ -1325,9 +916,13 @@ class ProductPluginPlanSeed:
         trust = (
             (item.source_trust_snapshot for item in selected)
             if missing is None
-            else (cls._require_selected_source_trust(item, missing) for item in selected)
+            else (
+                cls._require_selected_source_trust(item, missing) for item in selected
+            )
         )
-        revisions = {item.source_trust_policy_revision for item in trust if item is not None}
+        revisions = {
+            item.source_trust_policy_revision for item in trust if item is not None
+        }
         if len(revisions) != 1:
             raise ValueError(changed)
         return next(iter(revisions))
@@ -1371,7 +966,8 @@ class ProductPluginPlanSeed:
             missing=None if base is None else missing_trust,
             changed=(
                 f"{product_label} Product Capability trust policy changed"
-                if base is None else f"{product_label} Product trust policy changed"
+                if base is None
+                else f"{product_label} Product trust policy changed"
             ),
         )
         configured_ids = frozenset(configured_plugin_ids)
@@ -1414,7 +1010,8 @@ class ProductPluginPlanSeed:
             policy_revision=policy_revision,
             plugin_ids=plugin_ids,
             instance_refs=tuple(
-                by_id[plugin_id].snapshot.instance_revision_ref for plugin_id in plugin_ids
+                by_id[plugin_id].snapshot.instance_revision_ref
+                for plugin_id in plugin_ids
             ),
             source_trust=(
                 cls._require_selected_source_trust(by_id[plugin_id], missing_trust)
@@ -1459,7 +1056,9 @@ class ProductPluginPlanSeed:
             package_bindings,
             product_id=product_id,
             scope_id=scope_id,
-            policy_revision=policy_revision if base is None else base.plan.context.policy_revision,
+            policy_revision=policy_revision
+            if base is None
+            else base.plan.context.policy_revision,
             plugin_ids=plugin_ids,
             instance_refs=tuple(
                 management_leases[plugin_id].instance_revision_ref
@@ -1469,7 +1068,8 @@ class ProductPluginPlanSeed:
             ),
             source_trust=(
                 PluginSourceTrustSnapshotV1.trusted_binding(
-                    package.manifest.name, binding,
+                    package.manifest.name,
+                    binding,
                     trust_class=source_trust_class,
                     policy_revision=source_trust_policy_revision,
                 )
@@ -1487,7 +1087,9 @@ class ProductPluginPlanSeed:
     @classmethod
     def compile_capability_plan(
         cls,
-        package_bindings: tuple[tuple[PublishedPluginPackage, PluginSourceBinding], ...],
+        package_bindings: tuple[
+            tuple[PublishedPluginPackage, PluginSourceBinding], ...
+        ],
         *,
         product_id: str,
         scope_id: str,
@@ -1531,7 +1133,10 @@ class ProductPluginPlanSeed:
         return cls.from_package_bindings(
             plan,
             package_bindings,
-            owner_bindings=(*owner_bindings, ProductContributionOwnerBinding(authority=tool_authority)),
+            owner_bindings=(
+                *owner_bindings,
+                ProductContributionOwnerBinding(authority=tool_authority),
+            ),
             extend_seed=extend_seed,
         )
 
@@ -1580,7 +1185,9 @@ class ProductPluginPlanSeed:
             packages=self.packages,
             bindings=self.bindings,
             owner_bindings=tuple(
-                item for item in self.owner_bindings if item.owner_key[1] == "resource_item"
+                item
+                for item in self.owner_bindings
+                if item.owner_key[1] == "resource_item"
             ),
         )
 
@@ -1603,7 +1210,8 @@ _BaseChangeT = TypeVar("_BaseChangeT", covariant=True)
 
 class _BaseSessionLease(_RuntimeClaimingBaseLease, Protocol[_BaseChangeT]):
     def _bind_local_registrations(
-        self, owners: tuple[tuple[str, tuple[str, ...]], ...],
+        self,
+        owners: tuple[tuple[str, tuple[str, ...]], ...],
     ) -> None: ...
 
     @property
@@ -1643,27 +1251,33 @@ class BasePluginContributionSelection:
 
     @staticmethod
     def startup_options(
-        *, allow_base_tools: bool, profile: _BasePluginStartupProfile | None,
+        *,
+        allow_base_tools: bool,
+        profile: _BasePluginStartupProfile | None,
     ) -> _BasePluginStartupOptions:
         """Use the same base contribution selection for managed and fenced startup."""
         return _BasePluginStartupOptions(
-            include_tool_contribution=allow_base_tools and (
-                profile is None or profile.include_base_tool_contribution
-            ),
-            include_tool_claim_prompt=allow_base_tools and (
-                profile is None or profile.include_base_tool_claim_prompt
-            ),
-            include_skill_contribution=profile is None or profile.include_base_skill_contribution,
-            include_command_contribution=profile is None or profile.include_base_command_contribution,
+            include_tool_contribution=allow_base_tools
+            and (profile is None or profile.include_base_tool_contribution),
+            include_tool_claim_prompt=allow_base_tools
+            and (profile is None or profile.include_base_tool_claim_prompt),
+            include_skill_contribution=profile is None
+            or profile.include_base_skill_contribution,
+            include_command_contribution=profile is None
+            or profile.include_base_command_contribution,
         )
 
-    def owner_contributions(self, os_family: str) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    def owner_contributions(
+        self, os_family: str
+    ) -> tuple[tuple[str, tuple[str, ...]], ...]:
         tool = self._windows_tool if os_family == "windows" else self._tool
         return tuple(
             (owner_id, (contribution_id,))
             for (owner_id, contribution_id), include in (
-                (self._command, self.commands), (self._tool_claim, self.tool_claim_prompt),
-                (self._skill, self.skills), (tool, self.tools),
+                (self._command, self.commands),
+                (self._tool_claim, self.tool_claim_prompt),
+                (self._skill, self.skills),
+                (tool, self.tools),
             )
             if include
         )
@@ -1671,7 +1285,13 @@ class BasePluginContributionSelection:
     def tool_names(self, environment: HostEnvironment) -> tuple[str, ...] | None:
         if not self.tools:
             return None
-        return tuple(sorted(platform_tool_profile(self._tool_profile, environment).builtin_tool_names))
+        return tuple(
+            sorted(
+                platform_tool_profile(
+                    self._tool_profile, environment
+                ).builtin_tool_names
+            )
+        )
 
     def policy_revision(self, base: str) -> str:
         if all((self.tools, self.tool_claim_prompt, self.skills, self.commands)):
@@ -1684,7 +1304,9 @@ class BasePluginContributionSelection:
 
 
 @dataclass
-class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseChangeT]):
+class _PreparedBasePluginComposition(
+    _PreparedCompositionCleanup, Generic[_BaseChangeT]
+):
     """Single-revision base held from selection through startup retirement."""
 
     # Concrete slotted Product records allocate these fields on their original type.
@@ -1716,18 +1338,27 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
 
     @classmethod
     def from_published(
-        cls, runtime: PluginRuntimeResolution, *, policy: ProductBasePluginPolicy,
-        session_id: str, host_environment: HostEnvironment,
+        cls,
+        runtime: PluginRuntimeResolution,
+        *,
+        policy: ProductBasePluginPolicy,
+        session_id: str,
+        host_environment: HostEnvironment,
         revision: PluginInstanceRevisionRef,
-        selected: BasePluginContributionSelection, composition: _CompositionSetPlanRecord,
+        selected: BasePluginContributionSelection,
+        composition: _CompositionSetPlanRecord,
         management_lease: _BaseSessionLease[_BaseChangeT],
         state_cleanup: Callable[[], None] | None,
     ) -> Self:
         """Pin the exact compiled package, binding and cleanup owners together."""
         scope_id = f"session:{session_id}"
         seed, tool_id, tools = policy.compile_published(
-            runtime, scope_id=scope_id, revision=revision,
-            select_owners=lambda: selected.owner_contributions(host_environment.os_family),
+            runtime,
+            scope_id=scope_id,
+            revision=revision,
+            select_owners=lambda: selected.owner_contributions(
+                host_environment.os_family
+            ),
             select_tools=lambda: selected.tool_names(host_environment),
             policy_revision=lambda: policy.legacy_revision(composition),
             specialize_revision=selected.policy_revision,
@@ -1737,10 +1368,17 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
                 selected.owner_contributions(host_environment.os_family)
             )
         return cls(
-            runtime=runtime, package=seed.packages[0], binding=seed.bindings[0],
-            plan_seed=seed, scope_id=scope_id, composition_set_fingerprint=composition.fingerprint,
-            host_environment=host_environment, tool_contribution_id=tool_id, tool_names=tools,
-            management_lease=management_lease, state_cleanup=state_cleanup,
+            runtime=runtime,
+            package=seed.packages[0],
+            binding=seed.bindings[0],
+            plan_seed=seed,
+            scope_id=scope_id,
+            composition_set_fingerprint=composition.fingerprint,
+            host_environment=host_environment,
+            tool_contribution_id=tool_id,
+            tool_names=tools,
+            management_lease=management_lease,
+            state_cleanup=state_cleanup,
         )
 
     @classmethod
@@ -1770,7 +1408,9 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
         )
 
         label = f"Managed {policy.product_label} base"
-        plan = policy.require_composition(composition_set, f"{label} assembly requires a composition set")
+        plan = policy.require_composition(
+            composition_set, f"{label} assembly requires a composition set"
+        )
         if not isinstance(package_materializer, policy.legacy_materializer_type):
             raise TypeError(f"{label} assembly requires a materializer")
         if not isinstance(lifecycle, lifecycle_type):
@@ -1780,11 +1420,14 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
         if not isinstance(legacy_disabled, bool):
             raise TypeError(f"{label} legacy selection must be boolean")
         selected = contribution_type(
-            include_tool_contribution, include_tool_claim_prompt,
-            include_skill_contribution, include_command_contribution,
+            include_tool_contribution,
+            include_tool_claim_prompt,
+            include_skill_contribution,
+            include_command_contribution,
         )
         policy.require_boolean_flags(
-            ("Skill selection", selected.skills), ("Command selection", selected.commands),
+            ("Skill selection", selected.skills),
+            ("Command selection", selected.commands),
         )
         policy.require_requested_base(plan)
         normalized = policy.require_session_id(session_id)
@@ -1799,14 +1442,22 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
             legacy_disabled=legacy_disabled,
             source_root=policy.legacy_source_root,
             owner_contributions=lambda: (
-                () if selected._session_local_registrations
-                else selected.owner_contributions(environment.os_family if selected.tools else "")
+                ()
+                if selected._session_local_registrations
+                else selected.owner_contributions(
+                    environment.os_family if selected.tools else ""
+                )
             ),
             finish=lambda runtime, revision, lease: cls.from_published(
-                runtime, policy=policy, session_id=normalized,
-                host_environment=environment, revision=revision, selected=selected,
+                runtime,
+                policy=policy,
+                session_id=normalized,
+                host_environment=environment,
+                revision=revision,
+                selected=selected,
                 composition=plan,
-                management_lease=lease, state_cleanup=state_cleanup,
+                management_lease=lease,
+                state_cleanup=state_cleanup,
             ),
             errors=errors,
             state_cleanup=state_cleanup,
@@ -1827,7 +1478,9 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
         if not isinstance(selection_seed, ProductPluginSelectionSeed):
             raise TypeError(f"{product_label} base Session selection seed is invalid")
         if plugin_id not in selection_seed.selection.plan.selected_plugin_ids:
-            raise ValueError(f"{product_label} base Session selection omits {plugin_id}")
+            raise ValueError(
+                f"{product_label} base Session selection omits {plugin_id}"
+            )
         return prepare_product_plugin_composition(
             ProductPluginCompositionAssemblyRequest.for_agent_session(selection_seed),
             evaluated_at=evaluated_at,
@@ -1835,7 +1488,9 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
 
     def resource_plan_seed(self) -> ProductPluginPlanSeed | None:
         """Use the pinned package again when refreshing its Resource Catalog."""
-        return self.plan_seed.select_resources(self.package, plugin_id=self.package.manifest.name)
+        return self.plan_seed.select_resources(
+            self.package, plugin_id=self.package.manifest.name
+        )
 
     def evaluate_management_change(self) -> _BaseChangeT | None:
         if self.management_lease is None:
@@ -1883,12 +1538,16 @@ class PreparedBasePluginSession(Generic[_PreparedBaseT, _BoundBaseSessionT]):
         """Compile the admitted base before creating its Session workspace binding."""
         policy = cls._base_policy
         if not isinstance(assembly, cls._base_type):
-            raise TypeError(f"{policy.product_label} base Session preparation requires base assembly")
+            raise TypeError(
+                f"{policy.product_label} base Session preparation requires base assembly"
+            )
         return cls(
             base=assembly,
             product=assembly.prepare_agent_session_composition(
-                selection_seed, evaluated_at=evaluated_at,
-                plugin_id=policy.plugin_id, product_label=policy.product_label,
+                selection_seed,
+                evaluated_at=evaluated_at,
+                plugin_id=policy.plugin_id,
+                product_label=policy.product_label,
             ),
         )
 
@@ -1897,12 +1556,16 @@ class PreparedBasePluginSession(Generic[_PreparedBaseT, _BoundBaseSessionT]):
         return self.product.product_composition
 
     def bind_workspace(
-        self, workspace_binding: CapabilityBundleProviderBinding,
+        self,
+        workspace_binding: CapabilityBundleProviderBinding,
     ) -> _BoundBaseSessionT:
         plugin_assembly, session_inputs = self.product.bind_workspace_session(
-            workspace_binding, label=self._workspace_label,
+            workspace_binding,
+            label=self._workspace_label,
         )
-        return self._bound_type(plugin_assembly=plugin_assembly, session_inputs=session_inputs)
+        return self._bound_type(
+            plugin_assembly=plugin_assembly, session_inputs=session_inputs
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -1930,7 +1593,9 @@ class ProductBasePluginPolicy:
     def legacy_revision(self, composition: _CompositionSetPlanRecord) -> str:
         return f"{self.legacy_revision_namespace}:{composition.set_id}:{composition.fingerprint}"
 
-    def require_composition(self, value: object, message: str) -> _CompositionSetPlanRecord:
+    def require_composition(
+        self, value: object, message: str
+    ) -> _CompositionSetPlanRecord:
         if not isinstance(value, self.composition_type):
             raise TypeError(message)
         return value
@@ -1960,7 +1625,9 @@ class ProductBasePluginPolicy:
     def require_boolean_flags(self, *flags: tuple[str, bool]) -> None:
         for name, value in flags:
             if not isinstance(value, bool):
-                raise TypeError(f"{self.product_label} base {name} flag must be a boolean")
+                raise TypeError(
+                    f"{self.product_label} base {name} flag must be a boolean"
+                )
 
     def compile_store_plan(
         self,
@@ -1991,7 +1658,9 @@ class ProductBasePluginPolicy:
         label = f"{self.product_label} base"
         if not isinstance(selected, PackageProductSelectedPluginManifestV1):
             raise TypeError(f"{label} requires Product-selected Plugin evidence")
-        plan = self.require_composition(composition_set, f"{label} requires a composition-set plan")
+        plan = self.require_composition(
+            composition_set, f"{label} requires a composition-set plan"
+        )
         if not isinstance(host_environment, HostEnvironment):
             raise TypeError(f"{label} requires a host environment")
         if not isinstance(installation_key, PluginInstallationKeyV1):
@@ -2012,38 +1681,57 @@ class ProductBasePluginPolicy:
             f"{selected.snapshot.committed_record.committed_set.set_id}"
         )
         contributions = contribution_type(
-            include_tool_contribution, include_tool_claim_prompt,
-            include_skill_contribution, include_command_contribution,
+            include_tool_contribution,
+            include_tool_claim_prompt,
+            include_skill_contribution,
+            include_command_contribution,
         )
         return self.compile_plan(
-            reservations, source_trust, selected.snapshot.instance_revision_ref,
+            reservations,
+            source_trust,
+            selected.snapshot.instance_revision_ref,
             scope_id=scope_id,
-            selected_owners=contributions.owner_contributions(host_environment.os_family),
+            selected_owners=contributions.owner_contributions(
+                host_environment.os_family
+            ),
             select_tools=lambda: contributions.tool_names(host_environment),
             policy_revision=lambda: contributions.policy_revision(base_revision),
             incomplete=incomplete,
         )
 
-    def bind_owners(self, owner_ids: Collection[str]) -> tuple[ProductContributionOwnerBinding, ...]:
+    def bind_owners(
+        self, owner_ids: Collection[str]
+    ) -> tuple[ProductContributionOwnerBinding, ...]:
         return tuple(
             ProductContributionOwnerBinding(
                 authority=OwnerContributionAuthority.for_direct_session(
-                    owner_id=owner, contribution_kind=kind, product_id=self.product_id,
-                    policy_revision=self.owner_revision(owner), trust_classes=(self.trust_class,),
+                    owner_id=owner,
+                    contribution_kind=kind,
+                    product_id=self.product_id,
+                    policy_revision=self.owner_revision(owner),
+                    trust_classes=(self.trust_class,),
                     collection_ids=(collection,),
                 ),
                 admission_ttl_seconds=self.admission_ttl_seconds,
             )
-            for owner, kind, collection in self.owner_specs if owner in owner_ids
+            for owner, kind, collection in self.owner_specs
+            if owner in owner_ids
         )
 
     def bind_registration_packs(
-        self, base: _PreparedBasePluginComposition[Any] | StoreBaseSessionCompilation[Any],
-        *, published: ProductPluginCompositionAssembly | None = None,
-        clock: Callable[[], int], tool_options: ToolsOptions,
-        command_key: tuple[str, OwnerContributionKind, str], label: str,
-        tool_factory: Callable[..., _ToolPackOwnerT], command_factory: Callable[..., _CommandPackOwnerT],
-        make_owners: Callable[[_ToolPackOwnerT | None, _CommandPackOwnerT | None], _RegistrationOwnersT],
+        self,
+        base: _PreparedBasePluginComposition[Any] | StoreBaseSessionCompilation[Any],
+        *,
+        published: ProductPluginCompositionAssembly | None = None,
+        clock: Callable[[], int],
+        tool_options: ToolsOptions,
+        command_key: tuple[str, OwnerContributionKind, str],
+        label: str,
+        tool_factory: Callable[..., _ToolPackOwnerT],
+        command_factory: Callable[..., _CommandPackOwnerT],
+        make_owners: Callable[
+            [_ToolPackOwnerT | None, _CommandPackOwnerT | None], _RegistrationOwnersT
+        ],
     ) -> _RegistrationOwnersT:
         """Build both registration owners against the same verified admission gate."""
         if isinstance(base, StoreBaseSessionCompilation):
@@ -2053,23 +1741,40 @@ class ProductBasePluginPolicy:
             scope_id = plan.context.scope_id
         else:
             if published is None:
-                raise TypeError("Prepared base registration requires a published Product composition")
+                raise TypeError(
+                    "Prepared base registration requires a published Product composition"
+                )
             plan = base.plan_seed.plan
             product_composition = published.product_composition
             owner_bindings = published.contribution_request.owner_bindings
             scope_id = base.scope_id
         tool_contribution_id = base.tool_contribution_id
         tool, command, gate = prepare_compiled_registration_packs(
-            plan, product_composition, owner_bindings=owner_bindings, scope_id=scope_id,
-            clock=clock, tool_options=tool_options, plugin_id=self.plugin_id, label=label,
-            tool_key=(self.tool_owner_id, "tool_pack", tool_contribution_id) if tool_contribution_id is not None else None,
+            plan,
+            product_composition,
+            owner_bindings=owner_bindings,
+            scope_id=scope_id,
+            clock=clock,
+            tool_options=tool_options,
+            plugin_id=self.plugin_id,
+            label=label,
+            tool_key=(self.tool_owner_id, "tool_pack", tool_contribution_id)
+            if tool_contribution_id is not None
+            else None,
             command_key=command_key,
         )
         return make_owners(
-            tool_factory(admission=tool, authority_gate=gate, options=tool_options, scope_id=scope_id)
-            if tool is not None else None,
+            tool_factory(
+                admission=tool,
+                authority_gate=gate,
+                options=tool_options,
+                scope_id=scope_id,
+            )
+            if tool is not None
+            else None,
             command_factory(admission=command, authority_gate=gate, scope_id=scope_id)
-            if command is not None else None,
+            if command is not None
+            else None,
         )
 
     def compile_plan(
@@ -2085,15 +1790,26 @@ class ProductBasePluginPolicy:
         incomplete: Callable[[], Exception] | None = None,
     ) -> tuple[PluginSelectionPlanV2, str | None, tuple[str, ...]]:
         owners = dict(selected_owners)
-        selected_ids = {(self.plugin_id, item) for ids in owners.values() for item in ids}
+        selected_ids = {
+            (self.plugin_id, item) for ids in owners.values() for item in ids
+        }
         tools = select_tools()
         plan = build_product_data_selection_plan(
             ((self.plugin_id, item) for item in contributions),
-            product_id=self.product_id, scope_id=scope_id, policy_revision=policy_revision(),
-            plugin_ids=(self.plugin_id,), instance_refs=(revision,), source_trust=(trust,),
-            selected_ids=selected_ids, incomplete=incomplete,
+            product_id=self.product_id,
+            scope_id=scope_id,
+            policy_revision=policy_revision(),
+            plugin_ids=(self.plugin_id,),
+            instance_refs=(revision,),
+            source_trust=(trust,),
+            selected_ids=selected_ids,
+            incomplete=incomplete,
         )
-        return plan, owners[self.tool_owner_id][0] if tools is not None else None, tools or ()
+        return (
+            plan,
+            owners[self.tool_owner_id][0] if tools is not None else None,
+            tools or (),
+        )
 
     def compile_store_resources(
         self,
@@ -2104,13 +1820,19 @@ class ProductBasePluginPolicy:
         prepare_candidate: SelectedProductDataCandidatePreparer,
         incomplete: Callable[[], Exception],
         capture_bodies: _CaptureResourceBodies[_BodyT],
-    ) -> tuple[ProductCompositionCompilation, tuple[ProductContributionOwnerBinding, ...], tuple[_BodyT, ...]]:
+    ) -> tuple[
+        ProductCompositionCompilation,
+        tuple[ProductContributionOwnerBinding, ...],
+        tuple[_BodyT, ...],
+    ]:
         """Recheck Store declarations, bind their owners and capture only admitted bodies."""
         compilation, owners = assemble_agent_data_composition(
             plan,
             selected_data_declarations(selected),
             prepare=prepare_candidate,
-            bind_owners=lambda candidates: self.bind_owners({item.owner_id for item in candidates}),
+            bind_owners=lambda candidates: self.bind_owners(
+                {item.owner_id for item in candidates}
+            ),
             evaluated_at=evaluated_at,
             incomplete=incomplete,
         )
@@ -2135,19 +1857,26 @@ class ProductBasePluginPolicy:
         plan, tool_id, tools = self.compile_plan(
             package.contribution_index.items,
             PluginSourceTrustSnapshotV1.trusted_binding(
-                self.plugin_id, binding, trust_class=self.trust_class, policy_revision=self.trust_revision,
+                self.plugin_id,
+                binding,
+                trust_class=self.trust_class,
+                policy_revision=self.trust_revision,
             ),
             revision,
-            scope_id=scope_id, selected_owners=owners,
+            scope_id=scope_id,
+            selected_owners=owners,
             select_tools=select_tools,
             # Capture the base revision after trust admission and before Tool discovery.
             policy_revision=(
                 partial(specialize_revision, policy_revision())
-                if specialize_revision is not None else policy_revision
+                if specialize_revision is not None
+                else policy_revision
             ),
         )
         seed = ProductPluginPlanSeed.from_package_bindings(
-            plan, ((package, binding),), owner_bindings=self.bind_owners({owner for owner, _ in owners}),
+            plan,
+            ((package, binding),),
+            owner_bindings=self.bind_owners({owner for owner, _ in owners}),
         )
         return seed, tool_id, tools
 
@@ -2195,45 +1924,69 @@ class CatalogPackageCompiler:
     reject: Callable[[Sequence[str]], Exception]
 
     def prepare(
-        self, receipt: ResourceCatalogInputReceipt, *, product_scope_id: str | None,
-        evaluated_at: int, product_selection: PluginSelection | None = None,
+        self,
+        receipt: ResourceCatalogInputReceipt,
+        *,
+        product_scope_id: str | None,
+        evaluated_at: int,
+        product_selection: PluginSelection | None = None,
         plan_seed: ProductPluginPlanSeed | None = None,
         include_configured_resource_plugins: bool = True,
     ) -> ProductPluginPlanSeed | None:
         return _prepare_catalog_plugin_plan_seed(
-            receipt, product_scope_id=product_scope_id, evaluated_at=evaluated_at,
-            product_selection=product_selection, plan_seed=plan_seed,
+            receipt,
+            product_scope_id=product_scope_id,
+            evaluated_at=evaluated_at,
+            product_selection=product_selection,
+            plan_seed=plan_seed,
             include_configured_resource_plugins=include_configured_resource_plugins,
             product_id=self.owners.product_id,
             product_policy_revision=self.product_policy_revision,
             configured_trust_class=self.owners.configured_trust_class,
             configured_trust_policy_revision=self.trust_policy_revision,
-            reject=self.reject, product_label=self.product_label,
+            reject=self.reject,
+            product_label=self.product_label,
         )
 
     def finalize(
-        self, seed: ProductPluginPlanSeed, *,
+        self,
+        seed: ProductPluginPlanSeed,
+        *,
         resolve: Callable[[ProductPluginPlanSeed], PluginSelection] | None = None,
     ) -> ProductPluginSelectionSeed:
         return _finalize_catalog_plugin_plan_seed(
-            seed, resolve=resolve, owner_policy=self.owners,
-            reject=self.reject, product_label=self.product_label,
+            seed,
+            resolve=resolve,
+            owner_policy=self.owners,
+            reject=self.reject,
+            product_label=self.product_label,
         )
 
     def complete(
-        self, seed: ProductPluginPlanSeed, *, selection: PluginSelection,
+        self,
+        seed: ProductPluginPlanSeed,
+        *,
+        selection: PluginSelection,
     ) -> ProductPluginSelectionSeed:
         return _complete_catalog_plugin_selection_seed(
-            seed, selection=selection, owner_policy=self.owners,
-            reject=self.reject, product_label=self.product_label,
+            seed,
+            selection=selection,
+            owner_policy=self.owners,
+            reject=self.reject,
+            product_label=self.product_label,
         )
 
     def compile(
-        self, receipt: ResourceCatalogInputReceipt, product_scope_id: str | None,
-        evaluated_at: int, product_selection: PluginSelection | None,
+        self,
+        receipt: ResourceCatalogInputReceipt,
+        product_scope_id: str | None,
+        evaluated_at: int,
+        product_selection: PluginSelection | None,
     ) -> ProductCompositionCompilation | None:
         plan = self.prepare(
-            receipt, product_scope_id=product_scope_id, evaluated_at=evaluated_at,
+            receipt,
+            product_scope_id=product_scope_id,
+            evaluated_at=evaluated_at,
             product_selection=product_selection,
         )
         if plan is None:
@@ -2314,7 +2067,9 @@ def _complete_catalog_plugin_selection_seed(
                     owner_id=owner_id,
                     contribution_kind=contribution_kind,
                     product_id=owner_policy.product_id,
-                    policy_revision=owner_policy.policy_revision(owner_id, contribution_kind),
+                    policy_revision=owner_policy.policy_revision(
+                        owner_id, contribution_kind
+                    ),
                     trust_classes=tuple(sorted(trust_classes)),
                     collection_ids=tuple(sorted(collection_ids)),
                 )
@@ -2645,16 +2400,14 @@ class ProductPluginCompositionAssembly:
         )
         decision_ids: dict[str, str] = {}
         for candidate in self.component_candidates:
-            decision_ids[candidate.capability_id] = (
-                host.approve_selected_activation(
-                    candidate.resolved,
-                    owner_snapshot=candidate.owner_snapshot,
-                    trust_snapshot=candidate.trust_snapshot,
-                    approval_owner=approval_owner,
-                    product_label=product_label,
-                    error_code_prefix=error_code_prefix,
-                    error_factory=error_factory,
-                )
+            decision_ids[candidate.capability_id] = host.approve_selected_activation(
+                candidate.resolved,
+                owner_snapshot=candidate.owner_snapshot,
+                trust_snapshot=candidate.trust_snapshot,
+                approval_owner=approval_owner,
+                product_label=product_label,
+                error_code_prefix=error_code_prefix,
+                error_factory=error_factory,
             )
         return host, self.bind_session_inputs(decision_ids)
 
@@ -2695,7 +2448,9 @@ class ProductPluginCompositionAssembly:
                 and admission.contribution_kind == "tool_pack"
             )
             if len(matches) != 1:
-                raise ValueError(f"{label} requires one exact admission for {plugin_id}")
+                raise ValueError(
+                    f"{label} requires one exact admission for {plugin_id}"
+                )
             owners[plugin_id] = build_owner(
                 admission=matches[0],
                 authority_gate=gate,
@@ -2824,7 +2579,9 @@ class ProductPluginCompositionPreparation:
 _WorkspaceBindingResultT = TypeVar("_WorkspaceBindingResultT")
 
 
-_CapabilityAssemblyT = TypeVar("_CapabilityAssemblyT", bound=_PublishedCapabilityComposition)
+_CapabilityAssemblyT = TypeVar(
+    "_CapabilityAssemblyT", bound=_PublishedCapabilityComposition
+)
 
 
 class _WorkspaceApprovalRequest(Protocol):
@@ -2833,7 +2590,10 @@ class _WorkspaceApprovalRequest(Protocol):
 
 
 if TYPE_CHECKING:
-    class _WorkspaceApprovalIssuer(PluginDefinitionApprovalIssuer, CapabilityActivationApprovalIssuer, Protocol):
+
+    class _WorkspaceApprovalIssuer(
+        PluginDefinitionApprovalIssuer, CapabilityActivationApprovalIssuer, Protocol
+    ):
         pass
 
     class _WorkspaceCapabilitySpec(_ManagedCapabilitySpec, Protocol):
@@ -2855,13 +2615,19 @@ if TYPE_CHECKING:
 
 _WorkspaceRequestT = TypeVar("_WorkspaceRequestT", bound=_WorkspaceApprovalRequest)
 _PlanParentsT = TypeVar("_PlanParentsT", bound="_PluginResumeParentMethods")
-_StoreApprovalRequestT = TypeVar("_StoreApprovalRequestT", bound=_WorkspaceApprovalRequest, covariant=True)
+_StoreApprovalRequestT = TypeVar(
+    "_StoreApprovalRequestT", bound=_WorkspaceApprovalRequest, covariant=True
+)
 
 
 class _StoreApprovalRequest(Protocol[_StoreApprovalRequestT]):
     def __call__(
-        self, *, clock: Callable[[], int], plugin_ids: frozenset[str],
-        product_policy_revision: str, source_trust_policy_revision: str,
+        self,
+        *,
+        clock: Callable[[], int],
+        plugin_ids: frozenset[str],
+        product_policy_revision: str,
+        source_trust_policy_revision: str,
     ) -> _StoreApprovalRequestT: ...
 
 
@@ -2884,54 +2650,93 @@ class CapabilityWorkspacePolicy(Generic[_CapabilityAssemblyT]):
 
     @property
     def capability_bindings(self) -> tuple[tuple[str, str], ...]:
-        return tuple((spec.plugin_id, spec.capability.capability_id) for spec in self.specs)
+        return tuple(
+            (spec.plugin_id, spec.capability.capability_id) for spec in self.specs
+        )
 
     @property
-    def session_tool_packs(self) -> Mapping[str, SessionCapabilityToolPack[_ReservedToolPackOwner]]:
+    def session_tool_packs(
+        self,
+    ) -> Mapping[str, SessionCapabilityToolPack[_ReservedToolPackOwner]]:
         return {spec.plugin_id: spec.tool_pack for spec in self.specs}
 
-    def tool_specs(self) -> Iterable[tuple[str, str, str, Callable[..., _ReservedToolPackOwner]]]:
+    def tool_specs(
+        self,
+    ) -> Iterable[tuple[str, str, str, Callable[..., _ReservedToolPackOwner]]]:
         return (
-            (spec.plugin_id, spec.tool_contribution_id, spec.capability.capability_id, spec.tool_pack.owner_type)
+            (
+                spec.plugin_id,
+                spec.tool_contribution_id,
+                spec.capability.capability_id,
+                spec.tool_pack.owner_type,
+            )
             for spec in self.specs
         )
 
     def resolve_definitions(
-        self, seed: ProductPluginPlanSeed, *, host: type[PluginDeclarationHost],
-        approval_owner: PluginDefinitionApprovalIssuer, scope_id: str, state_root: Path,
-        clock: Callable[[], int], resume_parents: _PluginResumeParentMethods | None,
+        self,
+        seed: ProductPluginPlanSeed,
+        *,
+        host: type[PluginDeclarationHost],
+        approval_owner: PluginDefinitionApprovalIssuer,
+        scope_id: str,
+        state_root: Path,
+        clock: Callable[[], int],
+        resume_parents: _PluginResumeParentMethods | None,
         initial_recovery: tuple[PluginApprovalAuthorizationV1, frozenset[str]] | None,
     ) -> PluginSelection:
         """Resolve the workspace declarations against the selected approval journal."""
         return host.resolve_for_product(
-            seed.packages, bindings=seed.bindings, plan=seed.plan,
-            journal_path=state_root / self.definition_journal, scope_kind="workspace",
-            scope_id=scope_id, clock=clock,
+            seed.packages,
+            bindings=seed.bindings,
+            plan=seed.plan,
+            journal_path=state_root / self.definition_journal,
+            scope_kind="workspace",
+            scope_id=scope_id,
+            clock=clock,
             required_writer_capabilities=(
                 frozenset({"harness.plugin-execution.resume-context/v1"})
-                if resume_parents is not None else frozenset()
+                if resume_parents is not None
+                else frozenset()
             ),
             approval_owner=lambda: approval_owner,
             distribution_evidence_resolver=self.distribution_evidence,
-            resume_parent_context=lambda: resume_parents.definition if resume_parents is not None else None,
-            approval_label=self.definition_label, error_code_prefix=self.error_prefix,
-            error_factory=self.error_factory, windows_initial_approval_recovery=initial_recovery,
+            resume_parent_context=lambda: (
+                resume_parents.definition if resume_parents is not None else None
+            ),
+            approval_label=self.definition_label,
+            error_code_prefix=self.error_prefix,
+            error_factory=self.error_factory,
+            windows_initial_approval_recovery=initial_recovery,
         )
 
     def approve_inputs(
-        self, selection: PluginSelection, plugin_assembly: ProductPluginCompositionAssembly, *,
+        self,
+        selection: PluginSelection,
+        plugin_assembly: ProductPluginCompositionAssembly,
+        *,
         request: _WorkspaceApprovalRequest,
         provider_authorities: Mapping[str, CapabilityProviderOwnerAuthority],
-        scope_id: str, state_root: Path, host_boot_id: str, clock: Callable[[], int],
+        scope_id: str,
+        state_root: Path,
+        host_boot_id: str,
+        clock: Callable[[], int],
         resume_parents: _PluginResumeParentMethods | None = None,
     ) -> tuple[CapabilityComponentHost, SessionCapabilityCompositionInputs]:
         return plugin_assembly.approve_and_bind_session_inputs(
-            selection, provider_authorities=provider_authorities,
-            journal_path=state_root / self.activation_journal, scope_id=scope_id,
-            host_boot_id=host_boot_id, clock=clock, expected_product_id=self.product_id,
-            product_label=self.product_label, approval_owner=lambda: request.approval_owner,
-            error_code_prefix=self.error_prefix, error_factory=self.error_factory,
-            distribution_evidence_resolver=self.distribution_evidence, resume_parents=resume_parents,
+            selection,
+            provider_authorities=provider_authorities,
+            journal_path=state_root / self.activation_journal,
+            scope_id=scope_id,
+            host_boot_id=host_boot_id,
+            clock=clock,
+            expected_product_id=self.product_id,
+            product_label=self.product_label,
+            approval_owner=lambda: request.approval_owner,
+            error_code_prefix=self.error_prefix,
+            error_factory=self.error_factory,
+            distribution_evidence_resolver=self.distribution_evidence,
+            resume_parents=resume_parents,
         )
 
 
@@ -2957,10 +2762,18 @@ class _PreparedCapabilityComposition(
         default_factory=dict,
         repr=False,
     )
-    management_state_cleanup: Callable[[], None] | None = field(default=None, repr=False, compare=False)
-    state_cleanup: Callable[[], None] | None = field(default=None, repr=False, compare=False)
-    private_state_cleanup: Callable[[], None] | None = field(default=None, repr=False, compare=False)
-    selection_recheck: Callable[[], None] | None = field(default=None, repr=False, compare=False)
+    management_state_cleanup: Callable[[], None] | None = field(
+        default=None, repr=False, compare=False
+    )
+    state_cleanup: Callable[[], None] | None = field(
+        default=None, repr=False, compare=False
+    )
+    private_state_cleanup: Callable[[], None] | None = field(
+        default=None, repr=False, compare=False
+    )
+    selection_recheck: Callable[[], None] | None = field(
+        default=None, repr=False, compare=False
+    )
     resume_parents: _PluginResumeParentMethods | None = field(default=None, repr=False)
     _runtime_closed: bool = field(default=False, init=False, repr=False)
     _management_released: bool = field(default=False, init=False, repr=False)
@@ -2994,29 +2807,51 @@ class _PreparedCapabilityComposition(
         raise NotImplementedError
 
     def _assemble_workspace(
-        self, plugin_assembly: ProductPluginCompositionAssembly, *,
-        host_boot_id: str, tool_modes: Mapping[str, CapabilityMountMode], clock: Callable[[], int],
+        self,
+        plugin_assembly: ProductPluginCompositionAssembly,
+        *,
+        host_boot_id: str,
+        tool_modes: Mapping[str, CapabilityMountMode],
+        clock: Callable[[], int],
     ) -> _CapabilityAssemblyT:
         """Approve Providers, bind Tool owners, and hand off this preparation's cleanup."""
         policy = self._workspace_policy
         component_host, session_inputs = policy.approve_inputs(
-            self.selection, plugin_assembly, request=self.request,
-            provider_authorities=self.provider_owner_authorities, scope_id=self.scope_id,
-            state_root=self.state_root, host_boot_id=host_boot_id, clock=clock,
+            self.selection,
+            plugin_assembly,
+            request=self.request,
+            provider_authorities=self.provider_owner_authorities,
+            scope_id=self.scope_id,
+            state_root=self.state_root,
+            host_boot_id=host_boot_id,
+            clock=clock,
             resume_parents=self.resume_parents,
         )
         tool_owners = plugin_assembly.bind_tool_pack_owners(
-            self.selection, policy.tool_specs(), authority=self.tool_owner_authority,
-            owner_id=policy.tool_owner_id, product_id=policy.product_id, scope_id=self.scope_id,
-            clock=clock, tool_modes=tool_modes, label=policy.tool_label,
+            self.selection,
+            policy.tool_specs(),
+            authority=self.tool_owner_authority,
+            owner_id=policy.tool_owner_id,
+            product_id=policy.product_id,
+            scope_id=self.scope_id,
+            clock=clock,
+            tool_modes=tool_modes,
+            label=policy.tool_label,
         )
         return policy.assembly_type(
-            runtime=self.runtime, selection=self.selection, plugin_assembly=plugin_assembly,
-            component_host=component_host, session_inputs=session_inputs, tool_owners=tool_owners,
+            runtime=self.runtime,
+            selection=self.selection,
+            plugin_assembly=plugin_assembly,
+            component_host=component_host,
+            session_inputs=session_inputs,
+            tool_owners=tool_owners,
             provider_owner_authorities=self.provider_owner_authorities,
-            tool_owner_authority=self.tool_owner_authority, scope_id=self.scope_id,
-            state_root=self.state_root, management_leases=self.management_leases,
-            management_state_cleanup=self.management_state_cleanup, state_cleanup=self.state_cleanup,
+            tool_owner_authority=self.tool_owner_authority,
+            scope_id=self.scope_id,
+            state_root=self.state_root,
+            management_leases=self.management_leases,
+            management_state_cleanup=self.management_state_cleanup,
+            state_cleanup=self.state_cleanup,
             private_state_cleanup=self.private_state_cleanup,
         )
 
@@ -3056,12 +2891,18 @@ class _PreparedCapabilityComposition(
             if self.selection_recheck is not None:
                 self.selection_recheck()
             assembly = self.product.bind_host_providers((provider,))
-            result = complete(self._assemble_workspace(
-                assembly, host_boot_id=host_boot_id, tool_modes=tool_modes, clock=clock,
-            ))
+            result = complete(
+                self._assemble_workspace(
+                    assembly,
+                    host_boot_id=host_boot_id,
+                    tool_modes=tool_modes,
+                    clock=clock,
+                )
+            )
         except BaseException as error:
             run_cleanup_steps(
-                error, ((f"{self._cleanup_label} Plugin preparation cleanup", self.close),)
+                error,
+                ((f"{self._cleanup_label} Plugin preparation cleanup", self.close),),
             )
             raise
         setattr(self, "_transferred", True)
@@ -3082,35 +2923,52 @@ class ProductWorkspaceBaseSession(Generic[_WorkspaceBaseT]):
 
     @classmethod
     def bind_base(
-        cls, compilation: _WorkspaceBaseT, workspace_binding: CapabilityBundleProviderBinding,
-        *, label: str,
+        cls,
+        compilation: _WorkspaceBaseT,
+        workspace_binding: CapabilityBundleProviderBinding,
+        *,
+        label: str,
     ) -> Self:
         provider = require_session_workspace_provider(
-            workspace_binding, invalid_binding=f"{label} requires a workspace binding",
+            workspace_binding,
+            invalid_binding=f"{label} requires a workspace binding",
             wrong_provider=f"{label} host Provider is not workspace",
         )
         return cls(
-            compilation=compilation, workspace_binding=workspace_binding,
-            session_inputs=bind_agent_host_session_inputs(compilation.product_composition, provider),
+            compilation=compilation,
+            workspace_binding=workspace_binding,
+            session_inputs=bind_agent_host_session_inputs(
+                compilation.product_composition, provider
+            ),
         )
 
     @classmethod
     def bind_with_capabilities(
-        cls, capability: _PreparedCapabilityComposition[_CapabilityAssemblyT],
-        workspace_binding: CapabilityBundleProviderBinding, *,
-        base: _WorkspaceBaseT, host_boot_id: str,
-        tool_modes: Mapping[str, CapabilityMountMode], clock: Callable[[], int],
+        cls,
+        capability: _PreparedCapabilityComposition[_CapabilityAssemblyT],
+        workspace_binding: CapabilityBundleProviderBinding,
+        *,
+        base: _WorkspaceBaseT,
+        host_boot_id: str,
+        tool_modes: Mapping[str, CapabilityMountMode],
+        clock: Callable[[], int],
     ) -> tuple[Self, _CapabilityAssemblyT]:
-        def complete(assembly: _CapabilityAssemblyT) -> tuple[Self, _CapabilityAssemblyT]:
+        def complete(
+            assembly: _CapabilityAssemblyT,
+        ) -> tuple[Self, _CapabilityAssemblyT]:
             base_session = cls(
-                compilation=base, workspace_binding=workspace_binding,
+                compilation=base,
+                workspace_binding=workspace_binding,
                 session_inputs=assembly.session_inputs,
             )
             return base_session, assembly
 
         return capability._bind_workspace_provider(
-            workspace_binding, host_boot_id=host_boot_id, tool_modes=tool_modes,
-            clock=clock, complete=complete,
+            workspace_binding,
+            host_boot_id=host_boot_id,
+            tool_modes=tool_modes,
+            clock=clock,
+            complete=complete,
         )
 
 
@@ -3355,13 +3213,17 @@ def prepare_compiled_registration_packs(
             raise ValueError(f"{label} owner received another Product scope")
         return context.product_policy_revision
 
-    return tool, command, _bind_authority(
-        context,
-        context,
-        authorities.get,
-        read_policy,
-        clock=clock,
-        label=f"{label} owner",
+    return (
+        tool,
+        command,
+        _bind_authority(
+            context,
+            context,
+            authorities.get,
+            read_policy,
+            clock=clock,
+            label=f"{label} owner",
+        ),
     )
 
 
@@ -3485,42 +3347,69 @@ class StoreBaseSessionCompilation(ABC, Generic[_BodyT]):
     def _data_base_selection(self) -> ProductDataBaseSelection:
         """Reuse the original Store plan and owner facts when adding resources."""
         return ProductDataBaseSelection(
-            self.plan, self.selected_manifest, self.owner_bindings, self._base_resource_trust_classes,
+            self.plan,
+            self.selected_manifest,
+            self.owner_bindings,
+            self._base_resource_trust_classes,
         )
 
     @classmethod
     def from_selected_store(
-        cls, selected: PackageProductSelectedPluginManifestV1, composition_set: object,
-        *, installation_key: PluginInstallationKeyV1, session_id: str,
-        host_environment: HostEnvironment, evaluated_at: int,
-        include_tool_contribution: bool = True, include_tool_claim_prompt: bool = True,
-        include_skill_contribution: bool = True, include_command_contribution: bool = True,
+        cls,
+        selected: PackageProductSelectedPluginManifestV1,
+        composition_set: object,
+        *,
+        installation_key: PluginInstallationKeyV1,
+        session_id: str,
+        host_environment: HostEnvironment,
+        evaluated_at: int,
+        include_tool_contribution: bool = True,
+        include_tool_claim_prompt: bool = True,
+        include_skill_contribution: bool = True,
+        include_command_contribution: bool = True,
         policy: ProductBasePluginPolicy,
-        prepare_plan: Callable[..., tuple[PluginSelectionPlanV2, str | None, tuple[str, ...]]],
+        prepare_plan: Callable[
+            ..., tuple[PluginSelectionPlanV2, str | None, tuple[str, ...]]
+        ],
         resources: ProductDataResourcePolicy[_BodyT],
         incomplete: Callable[[], Exception],
     ) -> Self:
         """Keep the admitted plan and its captured resources in one Store compilation."""
         plan, tool_contribution_id, tool_names = prepare_plan(
-            selected, composition_set, installation_key=installation_key, session_id=session_id,
-            host_environment=host_environment, include_tool_contribution=include_tool_contribution,
+            selected,
+            composition_set,
+            installation_key=installation_key,
+            session_id=session_id,
+            host_environment=host_environment,
+            include_tool_contribution=include_tool_contribution,
             include_tool_claim_prompt=include_tool_claim_prompt,
             include_skill_contribution=include_skill_contribution,
             include_command_contribution=include_command_contribution,
         )
         composition, owners, bodies = policy.compile_store_resources(
-            selected, plan, evaluated_at=evaluated_at, prepare_candidate=resources.prepare_candidate,
-            incomplete=incomplete, capture_bodies=resources.capture_bodies,
+            selected,
+            plan,
+            evaluated_at=evaluated_at,
+            prepare_candidate=resources.prepare_candidate,
+            incomplete=incomplete,
+            capture_bodies=resources.capture_bodies,
         )
         return cls(
-            plan=plan, product_composition=composition, owner_bindings=owners,
-            host_environment=host_environment, selected_manifest=selected,
-            tool_contribution_id=tool_contribution_id, tool_names=tool_names, resource_bodies=bodies,
+            plan=plan,
+            product_composition=composition,
+            owner_bindings=owners,
+            host_environment=host_environment,
+            selected_manifest=selected,
+            tool_contribution_id=tool_contribution_id,
+            tool_names=tool_names,
+            resource_bodies=bodies,
         )
 
     def __post_init__(self) -> None:
         validate_base_resource_selection(
-            self, (binding.authority for binding in self.owner_bindings), self.resource_bodies,
+            self,
+            (binding.authority for binding in self.owner_bindings),
+            self.resource_bodies,
             base_plugin_id=self._base_resource_plugin_id,
             changed_authority=self._base_resource_changed_authority,
         )
@@ -3530,10 +3419,14 @@ class StoreBaseSessionCompilation(ABC, Generic[_BodyT]):
     def _resource_body_unavailable() -> Exception:
         """Return the Product-specific error for an absent or oversized admission."""
 
-    def read_resource_body(self, admission_fingerprint: str, *, max_bytes: int) -> bytes:
+    def read_resource_body(
+        self, admission_fingerprint: str, *, max_bytes: int
+    ) -> bytes:
         """Read only one admitted body from the immutable Product root capture."""
         return read_captured_resource_body(
-            self.resource_bodies, admission_fingerprint, max_bytes=max_bytes,
+            self.resource_bodies,
+            admission_fingerprint,
+            max_bytes=max_bytes,
             maximum_bytes=self._maximum_resource_read_bytes,
             unavailable=self._resource_body_unavailable,
         )
@@ -3545,8 +3438,11 @@ class StoreBaseSessionCompilation(ABC, Generic[_BodyT]):
 
 class _CaptureResourceBodies(Protocol[_BodyCo]):
     def __call__(
-        self, selected: PackageProductSelectedPluginManifestV1 | None,
-        compilation: ProductCompositionCompilation, /, *,
+        self,
+        selected: PackageProductSelectedPluginManifestV1 | None,
+        compilation: ProductCompositionCompilation,
+        /,
+        *,
         external_selected: tuple[PackageProductSelectedPluginManifestV1, ...],
     ) -> tuple[_BodyCo, ...]: ...
 
@@ -3587,7 +3483,8 @@ class CapabilityWorkspacePlanPolicy(
     resume_parent_type: type[_PlanParentsT]
     invalid_resume_parents: str
     initial_approval_recovery: Callable[
-        [_WorkspaceApprovalIssuer], tuple[PluginApprovalAuthorizationV1, frozenset[str]] | None
+        [_WorkspaceApprovalIssuer],
+        tuple[PluginApprovalAuthorizationV1, frozenset[str]] | None,
     ]
     catalog_policy: CatalogContributionOwnerPolicy
     reject_catalog: Callable[[Sequence[str]], Exception]
@@ -3597,13 +3494,16 @@ class CapabilityWorkspacePlanPolicy(
     preparation: Callable[..., _PreparationT]
     allowed_authority_ceiling: tuple[str, ...]
 
-    def select_specs(self, plugin_ids: Iterable[str]) -> tuple[_WorkspaceCapabilitySpec, ...]:
+    def select_specs(
+        self, plugin_ids: Iterable[str]
+    ) -> tuple[_WorkspaceCapabilitySpec, ...]:
         """Select the same declared Plugin order for managed and Store startup."""
         selected = frozenset(plugin_ids)
         unknown = selected.difference(spec.plugin_id for spec in self.specs)
         if unknown:
             raise ValueError(
-                f"Unknown {self.product_label} Capability Plugin ids: " + ", ".join(sorted(unknown))
+                f"Unknown {self.product_label} Capability Plugin ids: "
+                + ", ".join(sorted(unknown))
             )
         return tuple(spec for spec in self.specs if spec.plugin_id in selected)
 
@@ -3619,7 +3519,10 @@ class CapabilityWorkspacePlanPolicy(
         return f"{self.error_prefix}s_management_disabled"
 
     def is_management_disabled(
-        self, error: Exception, *, error_type: type[RuntimeError],
+        self,
+        error: Exception,
+        *,
+        error_type: type[RuntimeError],
     ) -> bool:
         return (
             isinstance(error, error_type)
@@ -3627,7 +3530,8 @@ class CapabilityWorkspacePlanPolicy(
         )
 
     def provider_authorities(
-        self, plugin_ids: frozenset[str],
+        self,
+        plugin_ids: frozenset[str],
     ) -> dict[str, CapabilityProviderOwnerAuthority]:
         return {
             spec.capability.capability_id: CapabilityProviderOwnerAuthority(
@@ -3644,44 +3548,71 @@ class CapabilityWorkspacePlanPolicy(
             for spec in self.select_specs(plugin_ids)
         }
 
-    def provider_definitions(self, selected_ids: frozenset[str]) -> Iterable[CapabilityDefinition]:
+    def provider_definitions(
+        self, selected_ids: frozenset[str]
+    ) -> Iterable[CapabilityDefinition]:
         return (
             spec.capability
-            for spec in self.select_specs(selected_ids & self.configuration_types.keys())
+            for spec in self.select_specs(
+                selected_ids & self.configuration_types.keys()
+            )
         )
 
-    def make_tool_authority(self, plugin_ids: frozenset[str]) -> OwnerContributionAuthority:
+    def make_tool_authority(
+        self, plugin_ids: frozenset[str]
+    ) -> OwnerContributionAuthority:
         return OwnerContributionAuthority.for_direct_session(
             owner_id=self.tool_owner_id,
             contribution_kind="tool_pack",
             product_id=self.product_id,
             policy_revision=self.tool_owner_policy_revision,
             trust_classes=(self.authority_source_trust_class,),
-            collection_ids=tuple(sorted(spec.tool_catalog_id for spec in self.select_specs(plugin_ids))),
+            collection_ids=tuple(
+                sorted(spec.tool_catalog_id for spec in self.select_specs(plugin_ids))
+            ),
         )
 
     def finalize_selection(
-        self, seed: ProductPluginPlanSeed, *, request: _WorkspaceRequestT,
-        scope_id: str, state_root: Path, clock: Callable[[], int], resume_parents: _PlanParentsT | None = None,
+        self,
+        seed: ProductPluginPlanSeed,
+        *,
+        request: _WorkspaceRequestT,
+        scope_id: str,
+        state_root: Path,
+        clock: Callable[[], int],
+        resume_parents: _PlanParentsT | None = None,
     ) -> PluginSelection:
         if resume_parents is not None:
             if type(resume_parents) is not self.resume_parent_type:
                 raise TypeError(self.invalid_resume_parents)
             resume_parents.require_open(
                 session_id=seed.plan.context.scope_id.removeprefix("session:"),
-                state_root=state_root, clock=clock,
+                state_root=state_root,
+                clock=clock,
             )
         issuer = request.approval_owner
-        recovery = self.initial_approval_recovery(issuer) if resume_parents is None else None
+        recovery = (
+            self.initial_approval_recovery(issuer) if resume_parents is None else None
+        )
         return self.resolve_definitions(
-            seed, host=self.declaration_host(), approval_owner=issuer, scope_id=scope_id,
-            state_root=state_root, clock=clock, resume_parents=resume_parents, initial_recovery=recovery,
+            seed,
+            host=self.declaration_host(),
+            approval_owner=issuer,
+            scope_id=scope_id,
+            state_root=state_root,
+            clock=clock,
+            resume_parents=resume_parents,
+            initial_recovery=recovery,
         )
 
     def bind_approval_request(
-        self, request: _WorkspaceRequestT, seed: ProductPluginPlanSeed,
+        self,
+        request: _WorkspaceRequestT,
+        seed: ProductPluginPlanSeed,
     ) -> _WorkspaceRequestT:
-        bind_instances = getattr(request.approval_owner, "bind_selected_instances", None)
+        bind_instances = getattr(
+            request.approval_owner, "bind_selected_instances", None
+        )
         if callable(bind_instances):
             return cast(Callable[..., _WorkspaceRequestT], self.make_request)(
                 approval_owner=bind_instances(
@@ -3702,29 +3633,48 @@ class CapabilityWorkspacePlanPolicy(
         state_root: Path,
         clock: Callable[[], int],
         resume_parents: _PlanParentsT | None = None,
-        fenced_owner_manifests: tuple[PackageProductSelectedPluginManifestV1, ...] | None = None,
+        fenced_owner_manifests: tuple[PackageProductSelectedPluginManifestV1, ...]
+        | None = None,
     ) -> _PreparationT:
         """Deliver a prepared workspace from the approved plan and its exact owners."""
         request = self.bind_approval_request(request, seed)
         scope_id = seed.plan.context.scope_id
         selection = self.finalize_selection(
-            seed, request=request, scope_id=scope_id, state_root=state_root,
-            clock=clock, resume_parents=resume_parents,
+            seed,
+            request=request,
+            scope_id=scope_id,
+            state_root=state_root,
+            clock=clock,
+            resume_parents=resume_parents,
         )
         product, authorities = prepare_selected_agent_capabilities(
-            seed, selection, catalog_policy=self.catalog_policy, reject_catalog=self.reject_catalog,
-            product_label=self.product_label, provider_authorities=lambda: self.provider_authorities(plugin_ids),
-            provider_definitions=self.provider_definitions, evaluated_at=lambda: self.read_clock(clock),
+            seed,
+            selection,
+            catalog_policy=self.catalog_policy,
+            reject_catalog=self.reject_catalog,
+            product_label=self.product_label,
+            provider_authorities=lambda: self.provider_authorities(plugin_ids),
+            provider_definitions=self.provider_definitions,
+            evaluated_at=lambda: self.read_clock(clock),
             fenced_owner_manifests=fenced_owner_manifests,
         )
         return self.preparation(
-            request=request, runtime=runtime, selection=selection, product=product,
-            provider_owner_authorities=authorities, tool_owner_authority=tool_authority,
-            scope_id=scope_id, state_root=state_root, resume_parents=resume_parents,
+            request=request,
+            runtime=runtime,
+            selection=selection,
+            product=product,
+            provider_owner_authorities=authorities,
+            tool_owner_authority=tool_authority,
+            scope_id=scope_id,
+            state_root=state_root,
+            resume_parents=resume_parents,
         )
 
     def _configured_capability_ids(
-        self, configurations: Mapping[str, _SelectedPluginConfiguration], *, published: bool,
+        self,
+        configurations: Mapping[str, _SelectedPluginConfiguration],
+        *,
+        published: bool,
     ) -> tuple[str, ...]:
         if published:
             label = f"{self.product_label} Capability Plugin"
@@ -3791,14 +3741,25 @@ class CapabilityWorkspacePlanPolicy(
             if not isinstance(base, base_type):
                 raise TypeError(f"{label} base assembly is invalid")
             if base.scope_id != f"session:{session_id.strip()}":
-                raise ValueError(f"{self.product_label} base and Capability Plugin scopes do not match")
+                raise ValueError(
+                    f"{self.product_label} base and Capability Plugin scopes do not match"
+                )
             if base.package.revision_handle.closed:
-                raise RuntimeError(f"{self.product_label} base Plugin revision is unavailable")
+                raise RuntimeError(
+                    f"{self.product_label} base Plugin revision is unavailable"
+                )
         if plan_seed is not None:
             if not isinstance(plan_seed, ProductPluginPlanSeed):
-                raise TypeError(f"{self.product_label} Capability Product plan seed is invalid")
-            if base is not None and self.base_plugin_id not in plan_seed.plan.selected_plugin_ids:
-                raise ValueError(f"{self.product_label} Capability Product seed omits {self.base_plugin_id}")
+                raise TypeError(
+                    f"{self.product_label} Capability Product plan seed is invalid"
+                )
+            if (
+                base is not None
+                and self.base_plugin_id not in plan_seed.plan.selected_plugin_ids
+            ):
+                raise ValueError(
+                    f"{self.product_label} Capability Product seed omits {self.base_plugin_id}"
+                )
         if not callable(clock):
             raise TypeError(f"{label} clock is invalid")
 
@@ -3825,13 +3786,22 @@ class CapabilityWorkspacePlanPolicy(
             Mapping[str, _PluginSessionLease],
         ]:
             return _resolve_managed_plugin_runtimes(
-                configurations, self.select_specs(configurations),
-                session_id=session_id, package_materializer=materializer,
-                lifecycle=lifecycle, session_owner_id=session_owner_id,
+                configurations,
+                self.select_specs(configurations),
+                session_id=session_id,
+                package_materializer=materializer,
+                lifecycle=lifecycle,
+                session_owner_id=session_owner_id,
                 legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
                 owner_contributions=lambda spec: (
-                    (f"capability.{spec.capability.capability_id}", (spec.provider_contribution_id,)),
-                    (f"tools.{spec.capability.capability_id}", (spec.tool_contribution_id,)),
+                    (
+                        f"capability.{spec.capability.capability_id}",
+                        (spec.provider_contribution_id,),
+                    ),
+                    (
+                        f"tools.{spec.capability.capability_id}",
+                        (spec.tool_contribution_id,),
+                    ),
                 ),
                 errors=self.managed_errors,
                 attach_failure=cleanup_custodian.retain_acquired,
@@ -3841,11 +3811,17 @@ class CapabilityWorkspacePlanPolicy(
             root,
             resolve=resolve,
             compile_selected=partial(
-                self.prepare_published, request=request, scope_id=scope_id,
-                state_root=root, clock=clock, policy_revision=self.default_policy_revision,
+                self.prepare_published,
+                request=request,
+                scope_id=scope_id,
+                state_root=root,
+                clock=clock,
+                policy_revision=self.default_policy_revision,
                 source_trust_class=self.authority_source_trust_class,
                 source_trust_policy_revision=source_trust_policy_revision,
-                read_base=lambda: plan_seed or (base.plan_seed if base is not None else None),
+                read_base=lambda: (
+                    plan_seed or (base.plan_seed if base is not None else None)
+                ),
             ),
             no_selection=lambda: self.error_factory(
                 f"No requested {label} is management-enabled.",
@@ -3876,15 +3852,27 @@ class CapabilityWorkspacePlanPolicy(
         base = read_base()
         authority = self.make_tool_authority(frozenset(selected))
         seed = ProductPluginPlanSeed.compile_published_capability_plan(
-            runtime, product_id=self.product_id, scope_id=scope_id, policy_revision=policy_revision,
-            configured_plugin_ids=selected, management_leases=leases, source_trust_class=source_trust_class,
+            runtime,
+            product_id=self.product_id,
+            scope_id=scope_id,
+            policy_revision=policy_revision,
+            configured_plugin_ids=selected,
+            management_leases=leases,
+            source_trust_class=source_trust_class,
             source_trust_policy_revision=source_trust_policy_revision,
             configure_capability=lambda plugin_id: selected[plugin_id].to_dict(),
-            allowed_authority_ceiling=self.allowed_authority_ceiling, tool_authority=authority, base=base,
+            allowed_authority_ceiling=self.allowed_authority_ceiling,
+            tool_authority=authority,
+            base=base,
         )
         return self.prepare_plan(
-            request, seed, runtime=runtime, plugin_ids=frozenset(selected), tool_authority=authority,
-            state_root=state_root, clock=clock,
+            request,
+            seed,
+            runtime=runtime,
+            plugin_ids=frozenset(selected),
+            tool_authority=authority,
+            state_root=state_root,
+            clock=clock,
         )
 
     def prepare_store(
@@ -3932,36 +3920,61 @@ class CapabilityWorkspacePlanPolicy(
         with SelectedProductPreparationScope(
             product_runtime=product_runtime,
             open_runtime=partial(
-                revisions.open_composition, product_runtime, ordered_ids,
-                include_base=base_compilation is not None, external_ids=external_ids,
+                revisions.open_composition,
+                product_runtime,
+                ordered_ids,
+                include_base=base_compilation is not None,
+                external_ids=external_ids,
             ),
             plugin_ids=ordered_ids if base_compilation is None else None,
             label=f"{self.product_label} Product Capability",
         ) as (runtime, selected):
-            seed, trust_revision, by_id, authority, plugin_ids = ProductPluginPlanSeed.compile_selected_capability_plan(
-                runtime, selected, scope_id=f"session:{session_id.strip()}",
-                base=base_compilation._data_base_selection() if base_compilation is not None else None,
-                base_resource_admissions=(
-                    base_compilation.product_composition.resource_admissions
-                    if base_compilation is not None else ()
-                ),
-                product_id=self.product_id, product_label=self.product_label,
-                policy_revision=policy_revision, configured_plugin_ids=configurations,
-                configure_capability=lambda plugin_id: configurations[plugin_id].to_dict(),
-                allowed_authority_ceiling=self.allowed_authority_ceiling,
-                make_tool_authority=self.make_tool_authority, base_plugin_id=self.base_plugin_id,
-                resource_policy=resource_policy, missing_trust=missing_trust,
+            seed, trust_revision, by_id, authority, plugin_ids = (
+                ProductPluginPlanSeed.compile_selected_capability_plan(
+                    runtime,
+                    selected,
+                    scope_id=f"session:{session_id.strip()}",
+                    base=base_compilation._data_base_selection()
+                    if base_compilation is not None
+                    else None,
+                    base_resource_admissions=(
+                        base_compilation.product_composition.resource_admissions
+                        if base_compilation is not None
+                        else ()
+                    ),
+                    product_id=self.product_id,
+                    product_label=self.product_label,
+                    policy_revision=policy_revision,
+                    configured_plugin_ids=configurations,
+                    configure_capability=lambda plugin_id: configurations[
+                        plugin_id
+                    ].to_dict(),
+                    allowed_authority_ceiling=self.allowed_authority_ceiling,
+                    make_tool_authority=self.make_tool_authority,
+                    base_plugin_id=self.base_plugin_id,
+                    resource_policy=resource_policy,
+                    missing_trust=missing_trust,
+                )
             )
             request = approval_request(
-                clock=clock, plugin_ids=plugin_ids,
+                clock=clock,
+                plugin_ids=plugin_ids,
                 product_policy_revision=seed.plan.context.policy_revision,
                 source_trust_policy_revision=trust_revision,
             )
             base = by_id[self.base_plugin_id] if base_compilation is not None else None
-            external = tuple(by_id[item] for item in external_ids) if base is not None else ()
+            external = (
+                tuple(by_id[item] for item in external_ids) if base is not None else ()
+            )
             prepared = self.prepare_plan(
-                request, seed, runtime=runtime, plugin_ids=plugin_ids, tool_authority=authority,
-                state_root=prepared_state_root, clock=clock, resume_parents=resume_parents,
+                request,
+                seed,
+                runtime=runtime,
+                plugin_ids=plugin_ids,
+                tool_authority=authority,
+                state_root=prepared_state_root,
+                clock=clock,
+                resume_parents=resume_parents,
                 fenced_owner_manifests=() if base is None else (base, *external),
             )
             prepared.selection_recheck = selected_runtime_recheck(runtime)
@@ -3970,11 +3983,16 @@ class CapabilityWorkspacePlanPolicy(
             assert base is not None
             product = prepared.product
             combined_base = _complete_product_base_compilation(
-                base_compilation, base, external, plan=prepared.selection.plan,
+                base_compilation,
+                base,
+                external,
+                plan=prepared.selection.plan,
                 compilation=product.product_composition,
                 owners=product.request.contribution_request.owner_bindings,
                 capture_bodies=resource_policy.capture_bodies,
-                read_capabilities=lambda: tuple(by_id[plugin_id] for plugin_id in sorted(plugin_ids)),
+                read_capabilities=lambda: tuple(
+                    by_id[plugin_id] for plugin_id in sorted(plugin_ids)
+                ),
             )
             return combined_base, prepared
 
@@ -3989,7 +4007,8 @@ def prepare_selected_agent_capabilities(
     provider_authorities: Callable[[], Mapping[str, CapabilityProviderOwnerAuthority]],
     provider_definitions: Callable[[frozenset[str]], Iterable[CapabilityDefinition]],
     evaluated_at: Callable[[], int],
-    fenced_owner_manifests: tuple[PackageProductSelectedPluginManifestV1, ...] | None = None,
+    fenced_owner_manifests: tuple[PackageProductSelectedPluginManifestV1, ...]
+    | None = None,
 ) -> tuple[
     ProductPluginCompositionPreparation, Mapping[str, CapabilityProviderOwnerAuthority]
 ]:
@@ -3997,8 +4016,11 @@ def prepare_selected_agent_capabilities(
     # An empty tuple is a fenced selection without pinned base or data owners.
     authorities = provider_authorities() if fenced_owner_manifests is not None else None
     selected_seed = _complete_catalog_plugin_selection_seed(
-        seed, selection=selection, owner_policy=catalog_policy,
-        reject=reject_catalog, product_label=product_label,
+        seed,
+        selection=selection,
+        owner_policy=catalog_policy,
+        reject=reject_catalog,
+        product_label=product_label,
     )
     if authorities is None:
         authorities = provider_authorities()
@@ -4008,7 +4030,8 @@ def prepare_selected_agent_capabilities(
             selected_manifests=fenced_owner_manifests,
             selection_changed=f"{product_label} Product base owner changed Store selection",
         )
-        if fenced_owner_manifests else None
+        if fenced_owner_manifests
+        else None
     )
     selected_authorities = authorities
 
@@ -4043,7 +4066,9 @@ def prepare_selected_agent_capabilities(
         select_capability_providers=select_primary,
         owner_candidates=owner_candidates,
     )
-    return prepare_product_plugin_composition(request, evaluated_at=evaluated_at()), authorities
+    return prepare_product_plugin_composition(
+        request, evaluated_at=evaluated_at()
+    ), authorities
 
 
 def prepare_product_plugin_composition(
@@ -4307,7 +4332,9 @@ def _prepare_catalog_plugin_plan_seed(
     )
     instance_revision_refs = tuple(
         seed_instance_refs.get(item.package.manifest.name)
-        or PluginInstanceRevisionRef.initial_for_scope(item.package.manifest.name, scope_id)
+        or PluginInstanceRevisionRef.initial_for_scope(
+            item.package.manifest.name, scope_id
+        )
         for item in selected_inputs
     )
     context = (
@@ -4447,10 +4474,14 @@ def assemble_agent_data_composition(
         if PluginContributionRef(item.manifest.name, reservation.contribution_id)
         in selected_refs
     )
-    if incomplete is not None and {
-        PluginContributionRef(item.plugin_id, item.contribution_id)
-        for item in candidates
-    } != selected_refs:
+    if (
+        incomplete is not None
+        and {
+            PluginContributionRef(item.plugin_id, item.contribution_id)
+            for item in candidates
+        }
+        != selected_refs
+    ):
         raise incomplete()
     owners = bind_owners(candidates)
     compilation = _assemble_product_contribution_candidates(
@@ -4493,14 +4524,24 @@ def _complete_product_base_compilation(
     compilation: ProductCompositionCompilation,
     owners: tuple[ProductContributionOwnerBinding, ...],
     capture_bodies: _CaptureResourceBodies[CapturedProductResourceBody],
-    read_capabilities: Callable[[], tuple[PackageProductSelectedPluginManifestV1, ...]] | None = None,
+    read_capabilities: Callable[[], tuple[PackageProductSelectedPluginManifestV1, ...]]
+    | None = None,
 ) -> _FencedBaseT:
     """Capture admitted bytes before delivering the new immutable base selection."""
     bodies = capture_bodies(selected, compilation, external_selected=external)
-    changes = {"selected_capability_manifests": read_capabilities()} if read_capabilities is not None else {}
+    changes = (
+        {"selected_capability_manifests": read_capabilities()}
+        if read_capabilities is not None
+        else {}
+    )
     return replace(
-        base, plan=plan, product_composition=compilation, owner_bindings=owners,
-        resource_bodies=bodies, **changes, selected_external_data_manifests=external,
+        base,
+        plan=plan,
+        product_composition=compilation,
+        owner_bindings=owners,
+        resource_bodies=bodies,
+        **changes,
+        selected_external_data_manifests=external,
     )
 
 
@@ -4512,7 +4553,9 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
     resource_owners: frozenset[str]
     permits_owner: Callable[[str, str], bool]
     prepare_candidate: SelectedProductDataCandidatePreparer
-    make_resource_owners: Callable[[set[str]], tuple[ProductContributionOwnerBinding, ...]]
+    make_resource_owners: Callable[
+        [set[str]], tuple[ProductContributionOwnerBinding, ...]
+    ]
     capture_bodies: _CaptureResourceBodies[_BodyT]
 
     def bind_owners(
@@ -4522,7 +4565,10 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
     ) -> tuple[ProductContributionOwnerBinding, ...]:
         missing = trust_by_owner.keys() - {item.owner_key[0] for item in bindings}
         if missing:
-            bindings = (*bindings, *self.make_resource_owners(missing & self.resource_owners))
+            bindings = (
+                *bindings,
+                *self.make_resource_owners(missing & self.resource_owners),
+            )
         return tuple(
             _rebind_resource_owner_trust(binding, trust_by_owner[binding.owner_key[0]])
             if binding.owner_key[0] in trust_by_owner
@@ -4531,8 +4577,12 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
         )
 
     def extend_base(
-        self, base: _FencedBaseT, external: tuple[PackageProductSelectedPluginManifestV1, ...],
-        *, base_id: str, evaluated_at: int,
+        self,
+        base: _FencedBaseT,
+        external: tuple[PackageProductSelectedPluginManifestV1, ...],
+        *,
+        base_id: str,
+        evaluated_at: int,
     ) -> _FencedBaseT:
         if not external:
             return base
@@ -4542,14 +4592,22 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
             item.manifest.name for item in external
         ):
             raise ValueError("External data selections must be sorted and unique")
-        plan, compilation, owners = self.compile(external, base._data_base_selection, evaluated_at=evaluated_at)
+        plan, compilation, owners = self.compile(
+            external, base._data_base_selection, evaluated_at=evaluated_at
+        )
         return _complete_product_base_compilation(
-            base, base.selected_manifest, external, plan=plan, compilation=compilation,
-            owners=owners, capture_bodies=self.capture_bodies,
+            base,
+            base.selected_manifest,
+            external,
+            plan=plan,
+            compilation=compilation,
+            owners=owners,
+            capture_bodies=self.capture_bodies,
         )
 
     def compile_standalone(
-        self, selected: tuple[PackageProductSelectedPluginManifestV1, ...],
+        self,
+        selected: tuple[PackageProductSelectedPluginManifestV1, ...],
         *,
         composition_set: object,
         base_policy: ProductBasePluginPolicy,
@@ -4557,29 +4615,40 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
         session_id: str,
         evaluated_at: int,
         make_result: Callable[
-            [ProductCompositionCompilation, tuple[PackageProductSelectedPluginManifestV1, ...], tuple[_BodyT, ...]],
+            [
+                ProductCompositionCompilation,
+                tuple[PackageProductSelectedPluginManifestV1, ...],
+                tuple[_BodyT, ...],
+            ],
             _DataCompilationT,
         ],
     ) -> _DataCompilationT:
-        if not selected or tuple(sorted(item.manifest.name for item in selected)) != tuple(
-            item.manifest.name for item in selected
-        ):
-            raise ValueError("Product external data selections must be sorted and nonempty")
+        if not selected or tuple(
+            sorted(item.manifest.name for item in selected)
+        ) != tuple(item.manifest.name for item in selected):
+            raise ValueError(
+                "Product external data selections must be sorted and nonempty"
+            )
         if len({item.manifest.name for item in selected}) != len(selected):
             raise ValueError("Product external data Plugin identity is duplicated")
         label = base_policy.product_label
-        composition = base_policy.require_composition(composition_set, f"{label} composition set is required")
+        composition = base_policy.require_composition(
+            composition_set, f"{label} composition set is required"
+        )
         if not isinstance(session_id, str) or not session_id.strip():
             raise ValueError(f"{label} Product Session id is invalid")
         if type(evaluated_at) is not int or evaluated_at < 0:
             raise ValueError(f"{label} Product evaluation time is invalid")
         context = StandaloneProductDataSelection(
-            product_id=base_policy.product_id, scope_id=f"session:{session_id.strip()}",
+            product_id=base_policy.product_id,
+            scope_id=f"session:{session_id.strip()}",
             policy_revision_prefix=f"{policy_revision_prefix}:{composition.set_id}:{composition.fingerprint}",
         )
         _, compilation, _ = self.compile(
-            selected, lambda: context,
-            standalone=True, evaluated_at=evaluated_at,
+            selected,
+            lambda: context,
+            standalone=True,
+            evaluated_at=evaluated_at,
         )
         bodies = self.capture_bodies(None, compilation, external_selected=selected)
         return make_result(compilation, selected, bodies)
@@ -4587,7 +4656,9 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
     def compile(
         self,
         external: tuple[PackageProductSelectedPluginManifestV1, ...],
-        read_context: Callable[[], ProductDataBaseSelection | StandaloneProductDataSelection],
+        read_context: Callable[
+            [], ProductDataBaseSelection | StandaloneProductDataSelection
+        ],
         *,
         standalone: bool = False,
         evaluated_at: int,
@@ -4637,12 +4708,17 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
             product_id, scope_id = base_context.product_id, base_context.scope_id
             policy_revision = base_context.policy_revision
         plan = build_product_data_selection_plan(
-            ((item.manifest.name, reservation) for item, reservation, _ in declarations),
+            (
+                (item.manifest.name, reservation)
+                for item, reservation, _ in declarations
+            ),
             product_id=product_id,
             scope_id=scope_id,
             policy_revision=policy_revision,
             plugin_ids=tuple(item.manifest.name for item in external),
-            instance_refs=tuple(item.snapshot.instance_revision_ref for item in external),
+            instance_refs=tuple(
+                item.snapshot.instance_revision_ref for item in external
+            ),
             source_trust=(
                 item.source_trust_snapshot
                 for item in external
@@ -4658,7 +4734,8 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
             candidates: tuple[OwnerContributionCandidateEnvelope, ...],
         ) -> tuple[ProductContributionOwnerBinding, ...]:
             trust_by_owner = {
-                reservation.owner: self.trust_classes for _, reservation, _ in declarations
+                reservation.owner: self.trust_classes
+                for _, reservation, _ in declarations
             }
             if base is not None:
                 base_plugin_id = base.plan.selected_plugin_ids[0]
@@ -4671,10 +4748,17 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
             owners = self.bind_owners(
                 base.owner_bindings if base is not None else (), trust_by_owner
             )
-            return tuple(sorted(owners, key=lambda binding: binding.owner_key)) if base is not None else owners
+            return (
+                tuple(sorted(owners, key=lambda binding: binding.owner_key))
+                if base is not None
+                else owners
+            )
 
         compilation, owners = assemble_agent_data_composition(
-            plan, inputs, prepare=self.prepare_candidate, bind_owners=bind_owners,
+            plan,
+            inputs,
+            prepare=self.prepare_candidate,
+            bind_owners=bind_owners,
             evaluated_at=evaluated_at,
         )
         return plan, compilation, owners
@@ -4706,7 +4790,9 @@ def _rebind_resource_owner_trust(
             replace(
                 policy,
                 policy_revision=(
-                    policy.policy_revision if policy_revision is None else policy_revision
+                    policy.policy_revision
+                    if policy_revision is None
+                    else policy_revision
                 ),
                 allowed_source_trust_classes=trust_classes,
             )
