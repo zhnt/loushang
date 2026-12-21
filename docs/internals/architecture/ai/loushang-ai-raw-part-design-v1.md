@@ -24,11 +24,11 @@ raw part 是 `Provider Adapter Component` 与 `Raw Assembler` 之间的内部标
 
 ## Input Documents
 
-- [Loushang-AI Provider Adapter Strategy](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-provider-adapter-strategy.md)
-- [Loushang-AI Component Structure V1](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-structure-v1.md)
-- [Loushang-AI Component Interfaces V1](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-interfaces-v1.md)
-- [Loushang-AI Component Interactions V1](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-interactions-v1.md)
-- [Loushang AI Streaming and Cancellation](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-streaming-and-cancellation.md)
+- [Loushang-AI Provider Adapter Strategy](loushang-ai-provider-adapter-strategy.md)
+- [Loushang-AI Component Structure V1](loushang-ai-component-structure-v1.md)
+- [Loushang-AI Component Interfaces V1](loushang-ai-component-interfaces-v1.md)
+- [Loushang-AI Component Interactions V1](loushang-ai-component-interactions-v1.md)
+- [Loushang AI Streaming and Cancellation](loushang-ai-streaming-and-cancellation.md)
 
 ---
 

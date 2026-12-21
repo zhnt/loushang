@@ -8,10 +8,10 @@ The design target is:
 
 - align the built-in tool surface with `pi`'s core coding tool family
 - keep `ToolDefinition` as the only stable runtime tool protocol
-- keep tool failure semantics aligned with [ARD-002: Loushang Coding Tool Error Semantics](/home/dev/workspace/loushang/docs/architecture/coding/ARD-002-coding-tool-error-semantics.md)
+- keep tool failure semantics aligned with [ARD-002: Loushang Coding Tool Error Semantics](../architecture/coding/ARD-002-coding-tool-error-semantics.md)
 - stage delivery so read-only tools land before file-mutation tools
 
-This design covers the built-in tools themselves. It does not redesign the core authoring surface, which is covered by [Loushang Coding ToolDefinition-Centered Tool Authoring Design](/home/dev/workspace/loushang/docs/superpowers/specs/2026-05-18-loushang-coding-tool-definition-centered-tool-authoring-design.md).
+This design covers the built-in tools themselves. It does not redesign the core authoring surface, which is covered by [Loushang Coding ToolDefinition-Centered Tool Authoring Design](2026-05-18-loushang-coding-tool-definition-centered-tool-authoring-design.md).
 
 ## Why This Comes Next
 
@@ -154,7 +154,7 @@ That means:
 
 ### Error Semantics Stay Strict
 
-Built-in tools must follow [ARD-002](/home/dev/workspace/loushang/docs/architecture/coding/ARD-002-coding-tool-error-semantics.md):
+Built-in tools must follow [ARD-002](../architecture/coding/ARD-002-coding-tool-error-semantics.md):
 
 - success returns `AgentToolResult`
 - failure raises

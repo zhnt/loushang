@@ -48,7 +48,7 @@ This design should:
 - `ToolRegistry`
 - `@tool` authoring layer
 - `ToolContext`
-- strict error semantics via [ARD-002: Coding Tool Error Semantics](/home/dev/workspace/loushang/docs/architecture/coding/ARD-002-coding-tool-error-semantics.md)
+- strict error semantics via [ARD-002: Coding Tool Error Semantics](../architecture/coding/ARD-002-coding-tool-error-semantics.md)
 
 It also already has the core built-in tool names:
 
@@ -75,12 +75,12 @@ Without that layer, the current tool family works, but remains shallower, more d
 
 Relevant `pi` references:
 
-- [path-utils.ts](/home/dev/workspace/pi-mono/packages/coding-agent/src/core/tools/path-utils.ts:1)
-- [truncate.ts](/home/dev/workspace/pi-mono/packages/coding-agent/src/core/tools/truncate.ts:1)
-- [file-mutation-queue.ts](/home/dev/workspace/pi-mono/packages/coding-agent/src/core/tools/file-mutation-queue.ts:1)
-- [read.ts](/home/dev/workspace/pi-mono/packages/coding-agent/src/core/tools/read.ts:1)
-- [write.ts](/home/dev/workspace/pi-mono/packages/coding-agent/src/core/tools/write.ts:1)
-- [edit.ts](/home/dev/workspace/pi-mono/packages/coding-agent/src/core/tools/edit.ts:1)
+- path-utils.ts (`/home/dev/workspace/pi-mono/packages/coding-agent/src/core/tools/path-utils.ts:1`)
+- truncate.ts (`/home/dev/workspace/pi-mono/packages/coding-agent/src/core/tools/truncate.ts:1`)
+- file-mutation-queue.ts (`/home/dev/workspace/pi-mono/packages/coding-agent/src/core/tools/file-mutation-queue.ts:1`)
+- read.ts (`/home/dev/workspace/pi-mono/packages/coding-agent/src/core/tools/read.ts:1`)
+- write.ts (`/home/dev/workspace/pi-mono/packages/coding-agent/src/core/tools/write.ts:1`)
+- edit.ts (`/home/dev/workspace/pi-mono/packages/coding-agent/src/core/tools/edit.ts:1`)
 
 This design aligns with `pi` at the substrate and contract level, not as a line-by-line port.
 
@@ -345,7 +345,7 @@ It does require `edit` to become a mature structured file-edit tool whose semant
 
 ## Error Semantics
 
-This design continues to follow [ARD-002](/home/dev/workspace/loushang/docs/architecture/coding/ARD-002-coding-tool-error-semantics.md):
+This design continues to follow [ARD-002](../architecture/coding/ARD-002-coding-tool-error-semantics.md):
 
 - success returns `AgentToolResult`
 - failure raises

@@ -66,8 +66,8 @@ If a future `interactive` or `rpc` mode needs different control flow, that is th
 
 Relevant references:
 
-- [json.md](/home/dev/workspace/pi-mono/packages/coding-agent/docs/json.md)
-- [print-mode.ts](/home/dev/workspace/pi-mono/packages/coding-agent/src/modes/print-mode.ts:17)
+- json.md (`/home/dev/workspace/pi-mono/packages/coding-agent/docs/json.md`)
+- print-mode.ts (`/home/dev/workspace/pi-mono/packages/coding-agent/src/modes/print-mode.ts:17`)
 
 The important alignment points are:
 
@@ -202,7 +202,7 @@ P0 should not introduce a JSON error envelope or terminal summary object.
 
 `serialize_session_event(...)` already exists and should remain the event projection entrypoint.
 
-The missing piece is a public session-header serializer. Today, header projection exists only as store-internal logic in [file_codec.py](/home/dev/workspace/loushang/src/loushang/coding/store/file_codec.py).
+The missing piece is a public session-header serializer. Today, header projection exists only as store-internal logic in `/home/dev/workspace/loushang/src/loushang/coding/store/file_codec.py`.
 
 Recommended change:
 
@@ -212,7 +212,7 @@ Recommended change:
 
 For P0, the simplest acceptable location is:
 
-- [json_codec.py](/home/dev/workspace/loushang/src/loushang/coding/message/json_codec.py)
+- [json_codec.py](../../../src/loushang/agent/json_codec.py)
 
 even though it currently focuses on messages. The key requirement is that `PrintMode` must not depend on store-private `_serialize_header(...)`.
 

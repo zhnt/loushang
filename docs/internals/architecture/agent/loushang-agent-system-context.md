@@ -109,7 +109,7 @@ flowchart LR
 
 这是当前 `loushang-agent` 最重要的直接上游依赖关系。
 
-依据 [subsystem.md](/home/dev/workspace/loushang/docs/architecture/subsystem.md#L120) 与 [subsystem-diagram.md](/home/dev/workspace/loushang/docs/architecture/subsystem-diagram.md#L1)：
+依据 [subsystem.md](../subsystem.md#L120) 与 [subsystem-diagram.md](../subsystem-diagram.md#L1)：
 
 - `loushang-coding` 负责 coding 场景装配
 - `loushang-agent` 负责通用 agent runtime
@@ -120,7 +120,7 @@ flowchart LR
 
 这是 `loushang-agent` 最重要的直接下游依赖关系。
 
-依据 [subsystem.md](/home/dev/workspace/loushang/docs/architecture/subsystem.md#L42)：
+依据 [subsystem.md](../subsystem.md#L42)：
 
 - `loushang-agent` 不负责 provider 接入细节
 - `loushang-ai` 负责统一 AI 调用与 provider 适配

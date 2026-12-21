@@ -55,7 +55,7 @@
 
 如果需要理解当前代码，请优先阅读：
 
-- [`src/loushang/ai/README.md`](../../../src/loushang/ai/README.md)
+- `../../../src/loushang/ai/README.md`
 - [`docs/internals/architecture/ai/README.md`](./README.md)
 
 本文件不再作为旧方案细节的保留地。
