@@ -245,6 +245,7 @@ from loushang.harness.session.session_graph_lifecycle import SessionGraphLifecyc
 from loushang.harness.session.session_runtime_inspection import (
     SessionRuntimeInspection,
 )
+from loushang.harness.session.session_skill_queries import SessionSkillQueries
 from loushang.harness.session.session_transcript_capability_ports import (
     SessionTranscriptCapabilityPorts,
 )
@@ -2317,66 +2318,35 @@ class AgentProductSession(AgentSessionAdapterMixin):
             )
         )
 
+    @property
+    def _skill_queries(self) -> SessionSkillQueries:
+        hook = self.__dict__.get("_skill_queries_hook")
+        if hook is None:
+            hook = SessionSkillQueries(self)
+            self.__dict__["_skill_queries_hook"] = hook
+        return hook
+
     def list_skill_statuses(self) -> tuple[SkillCatalogStatusSummary, ...]:
         """Return exact-v4 all-Skill status records for Product presentation."""
-
-        consumer = self._skill_catalog_consumer
-        if consumer is None:
-            raise RuntimeError("Session Skill Catalog v4 capture is not available")
-        return consumer.list_skill_statuses()
+        return self._skill_queries.list_skill_statuses()
 
     def skill_discovery_report(self) -> dict[str, object]:
         """Versioned body-free Skills and coverage from one owner generation."""
-        from loushang.harness.resources.skills import project_skill_status_summary
-
-        consumer = self._skill_catalog_consumer
-        if consumer is None:
-            raise RuntimeError("Session Skill Catalog capture is not available")
-        report = consumer.discovery_report()
-        diagnostics = report.pop("diagnostics", [])
-        return {
-            "version": 1,
-            "skills": [
-                project_skill_status_summary(item)
-                for item in consumer.list_skill_statuses(include_suppressed=True)
-            ],
-            "discovery": report,
-            "diagnostics": diagnostics,
-        }
+        return self._skill_queries.skill_discovery_report()
 
     def _effective_skill_summaries(
         self,
     ) -> tuple[SkillCatalogSummary, ...] | None:
-        consumer = self._skill_catalog_consumer
-        if consumer is not None:
-            return consumer.list_effective_skills()
-        # A Catalog-intended Session must never enumerate the compatibility
-        # Bundle while exact-v4 is still being prepared.  An empty projection
-        # keeps construction body-free; publication rebuilds the view.
-        if self._initial_resource_catalog_bootstrap is not None:
-            return ()
-        return None
+        return self._skill_queries.effective_skill_summaries()
 
     def _skill_body_loader(self) -> SkillBodyLoader | None:
-        if self._initial_resource_catalog_bootstrap is None:
-            return None
-        return self._load_effective_skill_body
+        return self._skill_queries.skill_body_loader()
 
     async def _load_effective_skill_body(
         self,
         name: str,
     ) -> LoadedSkillBody | None:
-        consumer = self._skill_catalog_consumer
-        if consumer is None:
-            raise RuntimeError("Session Skill Catalog v4 capture is not available")
-        summary = consumer.get_effective_skill(name)
-        if summary is None:
-            from loushang.harness.capabilities.prompt_preflight import (
-                SkillReferenceUnavailableError,
-            )
-
-            raise SkillReferenceUnavailableError(consumer.unavailable_reason(name))
-        return await consumer.load(consumer.load_handle(summary))
+        return await self._skill_queries.load_effective_skill_body(name)
 
     # ── Resource catalog refresh & publication ──
     async def _refresh_resource_catalog(
