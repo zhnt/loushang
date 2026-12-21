@@ -31,6 +31,9 @@ from loushang.harness.resources.plugins.types import (
     PluginSourceBinding,
     PublishedPluginPackage,
 )
+from loushang.harness.session._product_composition._constants import (
+    _BasePluginStartupOptions,
+)
 from loushang.harness.session._product_composition.workspace import (
     _assembly,
 )
@@ -55,7 +58,6 @@ if TYPE_CHECKING:
     from loushang.harness.plugin_management.records import PluginInstallationKeyV1
     from loushang.harness.resources.packages.materializer import PackageMaterializer
     from loushang.harness.session._product_composition._constants import (
-        _BasePluginStartupOptions,
         _BaseSessionLease,
     )
     from loushang.harness.session.bootstrap_utils import _BasePluginStartupProfile
