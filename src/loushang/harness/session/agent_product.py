@@ -343,7 +343,14 @@ class _WorkerSymbolQuery(Protocol):
 class WorkerSymbolQueryToolExecution:
     """Execute a selected Worker Tool exclusively through its bound Session."""
 
-    __slots__ = ("plugin_id", "_session", "_product_label", "_name", "_description", "_query_profile")
+    __slots__ = (
+        "plugin_id",
+        "_session",
+        "_product_label",
+        "_name",
+        "_description",
+        "_query_profile",
+    )
 
     def __init__(
         self,
@@ -363,7 +370,9 @@ class WorkerSymbolQueryToolExecution:
 
     def bind_session(self, session: _WorkerQuerySession) -> None:
         if self._session is not None:
-            raise RuntimeError(f"{self._product_label} Worker turn Tool is already bound")
+            raise RuntimeError(
+                f"{self._product_label} Worker turn Tool is already bound"
+            )
         self._session = session
 
     def definition(self) -> ToolDefinition:
@@ -390,11 +399,15 @@ class WorkerSymbolQueryToolExecution:
         self, call: ToolCall, context: DirectToolContext
     ) -> AgentToolResult[Any]:
         if set(call.arguments) != {"symbol"}:
-            raise ValueError(f"{self._product_label} Worker query requires exactly one symbol")
+            raise ValueError(
+                f"{self._product_label} Worker query requires exactly one symbol"
+            )
         symbol = self._query_profile.validate_symbol(call.arguments["symbol"])
         session = self._session
         if session is None:
-            raise RuntimeError(f"{self._product_label} Worker turn Tool has no Session owner")
+            raise RuntimeError(
+                f"{self._product_label} Worker turn Tool has no Session owner"
+            )
         result = await session.query_worker_symbol(symbol)
         return AgentToolResult(
             content=[TextPart(type="text", text=result)],
@@ -403,12 +416,17 @@ class WorkerSymbolQueryToolExecution:
 
 
 _WorkerQueryToolT = TypeVar("_WorkerQueryToolT", bound=WorkerSymbolQueryToolExecution)
-_DeferredToolCandidateT = TypeVar("_DeferredToolCandidateT", bound="PreparedDeferredCapability")
-_WorkerSymbolConsumerT = TypeVar("_WorkerSymbolConsumerT", bound=_WorkerSymbolFacetConsumer)
+_DeferredToolCandidateT = TypeVar(
+    "_DeferredToolCandidateT", bound="PreparedDeferredCapability"
+)
+_WorkerSymbolConsumerT = TypeVar(
+    "_WorkerSymbolConsumerT", bound=_WorkerSymbolFacetConsumer
+)
 
 
 def capture_worker_symbol_consumer(
-    session: AgentProductSession, consumer_type: type[_WorkerSymbolConsumerT],
+    session: AgentProductSession,
+    consumer_type: type[_WorkerSymbolConsumerT],
 ) -> _WorkerSymbolConsumerT:
     """Capture the selected Worker facet from the exact prepared Session graph."""
     profile = consumer_type._query_profile
@@ -514,14 +532,24 @@ class AgentProductSession(AgentSessionAdapterMixin):
     _owner_publication_hooks: tuple[_OwnerPublicationHooks, ...] = ()
     _base_owner_publication: _OwnerPublication[OwnerReceipts] | None = None
     _capability_owner_publication: _OwnerPublication[OwnerReceiptGroups] | None = None
-    _read_profile_base: Callable[[], _SessionBasePluginEvidence | None] = staticmethod(lambda: None)
-    _read_profile_capabilities: Callable[[], _PublishedCapabilityComposition | None] = staticmethod(lambda: None)
-    _publish_profile_access: Callable[[_PublishedCapabilityComposition], None] | None = None
+    _read_profile_base: Callable[[], _SessionBasePluginEvidence | None] = staticmethod(
+        lambda: None
+    )
+    _read_profile_capabilities: Callable[[], _PublishedCapabilityComposition | None] = (
+        staticmethod(lambda: None)
+    )
+    _publish_profile_access: (
+        Callable[[_PublishedCapabilityComposition], None] | None
+    ) = None
     _sandbox_runtime: SandboxExecutionRuntime | None = None
-    _deferred_tool_slot: DeferredCapabilitySlot[PreparedDeferredCapability] | None = None
+    _deferred_tool_slot: DeferredCapabilitySlot[PreparedDeferredCapability] | None = (
+        None
+    )
     _deferred_tool_management_cleanup: Callable[[], None] | None = None
     _deferred_tool_names: ClassVar[tuple[str, ...]] = ()
-    _deferred_tool_denied: ClassVar[str] = "Deferred Tool is not allowed in this Session"
+    _deferred_tool_denied: ClassVar[str] = (
+        "Deferred Tool is not allowed in this Session"
+    )
 
     def get_sandbox_status(self) -> SandboxStatus:
         if self._sandbox_runtime is None:
@@ -536,10 +564,14 @@ class AgentProductSession(AgentSessionAdapterMixin):
         self._deferred_tool_management_cleanup = cleanup
 
     def _install_deferred_tool_slot(
-        self, slot: DeferredCapabilitySlot[_DeferredToolCandidateT], *,
-        capability_id: str, plugin_id: str,
+        self,
+        slot: DeferredCapabilitySlot[_DeferredToolCandidateT],
+        *,
+        capability_id: str,
+        plugin_id: str,
         management_cleanup: Callable[[], None] | None,
-        duplicate_owner: str, invalid_declaration: str,
+        duplicate_owner: str,
+        invalid_declaration: str,
     ) -> None:
         """Retain one deferred registration and its original management cleanup."""
         if self._deferred_tool_slot is not None:
@@ -549,7 +581,9 @@ class AgentProductSession(AgentSessionAdapterMixin):
             raise RuntimeError(duplicate_owner)
         if slot.declaration.capability_id != capability_id:
             raise ValueError(invalid_declaration)
-        self._deferred_tool_slot = cast("DeferredCapabilitySlot[PreparedDeferredCapability]", slot)
+        self._deferred_tool_slot = cast(
+            "DeferredCapabilitySlot[PreparedDeferredCapability]", slot
+        )
         self._retain_deferred_tool_cleanup(management_cleanup)
 
     async def set_active_tools(self, tool_names: list[str]) -> None:
@@ -562,7 +596,9 @@ class AgentProductSession(AgentSessionAdapterMixin):
                 self._deferred_tool_slot,
                 requested_tools=tool_names,
                 capability_tools=self._deferred_tool_names,
-                is_allowed=lambda name: self._composition.tool_controller.is_tool_allowed(name),
+                is_allowed=lambda name: (
+                    self._composition.tool_controller.is_tool_allowed(name)
+                ),
                 prepare_session=self.prepare_model_call_runtime,
                 denied=self._deferred_tool_denied,
             )
@@ -570,7 +606,9 @@ class AgentProductSession(AgentSessionAdapterMixin):
                 self._bind_deferred_tool_access(generation)
         await super().set_active_tools(tool_names)
 
-    def _bind_deferred_tool_access(self, generation: PreparedDeferredCapability) -> None:
+    def _bind_deferred_tool_access(
+        self, generation: PreparedDeferredCapability
+    ) -> None:
         raise NotImplementedError
 
     async def prompt(
@@ -702,8 +740,14 @@ class AgentProductSession(AgentSessionAdapterMixin):
         # has joined so the terminal source cursor includes those projections.
         await self._composition.session_runtime.settle_execution()
 
-    def _product_session_commands(self) -> Mapping[
-        str, tuple[Callable[[], SessionCommandDescriptor], Callable[[str], Awaitable[object | None]]]
+    def _product_session_commands(
+        self,
+    ) -> Mapping[
+        str,
+        tuple[
+            Callable[[], SessionCommandDescriptor],
+            Callable[[str], Awaitable[object | None]],
+        ],
     ]:
         """Describe Product commands that execute before registered commands of the same name."""
         return {}
@@ -729,7 +773,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
                 return await execute(args)
         return await super().execute_command_async(invocation_name, args)
 
-# ── Construction & composition root ──
+    # ── Construction & composition root ──
     def __init__(
         self,
         *,
@@ -1147,7 +1191,8 @@ class AgentProductSession(AgentSessionAdapterMixin):
                 tool_registry,
                 profile_id=f"{initial_profile.product_id}.tools.default",
                 policy_fingerprint=f"{initial_profile.product_id}.tools.legacy-auto.v1",
-                active=active_tool_names, activate_new=default_activate_new_tools,
+                active=active_tool_names,
+                activate_new=default_activate_new_tools,
             )
         self.diagnostics_service = diagnostics_service
         self._package_materializer = package_materializer
@@ -1657,7 +1702,8 @@ class AgentProductSession(AgentSessionAdapterMixin):
         )
 
     def _with_dormant_workspace_tools(
-        self, infos: list[dict[str, object]],
+        self,
+        infos: list[dict[str, object]],
     ) -> list[dict[str, object]]:
         if self._deferred_tool_slot is None:
             return infos
@@ -1666,8 +1712,12 @@ class AgentProductSession(AgentSessionAdapterMixin):
         )
 
         return include_dormant_tool_infos(
-            self._deferred_tool_slot, infos, describe=self._describe_deferred_tools,
-            is_allowed=lambda name: self._composition.tool_controller.is_tool_allowed(name),
+            self._deferred_tool_slot,
+            infos,
+            describe=self._describe_deferred_tools,
+            is_allowed=lambda name: self._composition.tool_controller.is_tool_allowed(
+                name
+            ),
         )
 
     def get_context_usage(self):
@@ -1717,8 +1767,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
         consumer = self._side_question_consumer
         return consumer.cancel() if consumer is not None else False
 
-
-# ── Disposal, shutdown & runtime release ──
+    # ── Disposal, shutdown & runtime release ──
     async def dispose(
         self,
         session_shutdown_event: SessionShutdownEvent | None = None,
@@ -1758,7 +1807,10 @@ class AgentProductSession(AgentSessionAdapterMixin):
             return super()._peer_runtime_tool_admission()
 
         def admit(tool: object) -> None:
-            if isinstance(tool, ToolDefinition) and tool.name == self._worker_query_tool_name:
+            if (
+                isinstance(tool, ToolDefinition)
+                and tool.name == self._worker_query_tool_name
+            ):
                 raise ValueError(denial)
 
         return admit
@@ -1794,14 +1846,18 @@ class AgentProductSession(AgentSessionAdapterMixin):
     def _bind_worker_symbol_consumer(self) -> _WorkerSymbolQuery:
         load = self._load_worker_preparation
         if load is None:
-            raise NotImplementedError("Session does not provide a Worker query consumer")
+            raise NotImplementedError(
+                "Session does not provide a Worker query consumer"
+            )
         return capture_worker_symbol_consumer(self, load().query_consumer_type)
 
     def _activate_prepared_runtime_tools(self) -> None:
         lease = self._worker_turn_tool_lease
         if lease is not None and lease.state == "staged":
             lease.activate()
-            self._composition.tool_controller.activate_tool_names([self._worker_query_tool_name])
+            self._composition.tool_controller.activate_tool_names(
+                [self._worker_query_tool_name]
+            )
 
     def _selected_capability_tool_names(self) -> tuple[str, ...]:
         """Read exact Tool identities in the Session's registration order."""
@@ -1829,13 +1885,17 @@ class AgentProductSession(AgentSessionAdapterMixin):
         self._read_profile_capabilities = read_capabilities
         self._publish_profile_access = publish_access
         self._base_owner_publication = _single_owner_publication(
-            read_base, plugin_id=base_plugin_id,
+            read_base,
+            plugin_id=base_plugin_id,
             missing_candidate_message=f"{product_label} base Resource owner generation is not mounted",
         )
         self._capability_owner_publication = _owner_set_publication(read_capabilities)
         return tuple(
             publication
-            for publication in (self._capability_owner_publication, self._base_owner_publication)
+            for publication in (
+                self._capability_owner_publication,
+                self._base_owner_publication,
+            )
             if publication is not None
         )
 
@@ -2188,7 +2248,9 @@ class AgentProductSession(AgentSessionAdapterMixin):
             selection = recovery.replacement
             assert selection is not None
             await self.session_manager.append_model_change(
-                selection.provider, selection.model_id, endpoint_id=selection.endpoint_id,
+                selection.provider,
+                selection.model_id,
+                endpoint_id=selection.endpoint_id,
             )
             if self.resume_model_recovery is recovery:
                 self.resume_model_recovery = None
@@ -2212,7 +2274,8 @@ class AgentProductSession(AgentSessionAdapterMixin):
             try:
                 await self._request_evidence_runtime.prepare_model_input_async()
                 self._request_evidence_runtime.omit_obsolete_skill_bodies(
-                    preparation, self._effective_skill_summaries,
+                    preparation,
+                    self._effective_skill_summaries,
                 )
             except asyncio.CancelledError:
                 raise
@@ -2275,7 +2338,8 @@ class AgentProductSession(AgentSessionAdapterMixin):
             assembly = self._read_profile_capabilities()
             if assembly is not None:
                 return await assembly.prepare_graph_with_evidence(
-                    prepare, lambda: publish_access(assembly),
+                    prepare,
+                    lambda: publish_access(assembly),
                 )
         return await prepare()
 
@@ -2339,8 +2403,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
                 result.close()
             raise TypeError("candidate preparation admission must return None")
 
-
-# ── Capability graph assembly ──
+    # ── Capability graph assembly ──
     async def _prepare_candidate_session_graph(
         self,
         *,
@@ -2886,8 +2949,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
             raise SkillReferenceUnavailableError(consumer.unavailable_reason(name))
         return await consumer.load(consumer.load_handle(summary))
 
-
-# ── Resource catalog refresh & publication ──
+    # ── Resource catalog refresh & publication ──
     async def _refresh_resource_catalog(
         self,
         reason: str,
@@ -3347,8 +3409,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
             self._extension_replacement_controller.create_context(session),
         )
 
-
-# ── Compaction & branch summary hooks ──
+    # ── Compaction & branch summary hooks ──
     def _branch_summary_runner(
         self,
         *,
@@ -3375,6 +3436,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
         from_hook: bool,
     ) -> None:
         await self._compaction_hook.after_compaction(result, record_id, from_hook)
+
 
 def _same_registration_identity(
     left: RegistrationInventoryEntry,
