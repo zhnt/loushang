@@ -3,7 +3,7 @@
 状态：本批有界接受；完整Coding重构仍partial。2026-11-14。
 方法参照本机archmethod clean master 0f9bd3ff51afabeaaf76cc38dff1ceb279b7d37e，不携入方法文本。
 
-原[CodingSdkWarmup](../../../../../src/loushang/coding/interaction/sdk_warmup.py)
+原`../../../../../src/loushang/coding/interaction/sdk_warmup.py`
 在实际[UI mode](../../../../../src/loushang/coding/ui/mode.py) attach、model-change、
 Session rebound及run_prepared链使用。原[screen Application Host](../../../../../src/loushang/harnesstui/conversation/application_host.py)
 以固定私有base承接六完整程序及app/7调度状态，在同一实例拥有timer、waiter Task、

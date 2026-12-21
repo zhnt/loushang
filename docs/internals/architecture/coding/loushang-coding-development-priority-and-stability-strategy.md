@@ -21,10 +21,10 @@
 
 本文档建立在以下文档之上：
 
-- [Loushang Coding Component Dependencies](/home/dev/workspace/loushang/docs/architecture/coding/loushang-coding-component-dependencies.md)
-- [Loushang Coding Core Service Objects](/home/dev/workspace/loushang/docs/architecture/coding/loushang-coding-core-service-objects.md)
-- [Loushang Coding Core Data Objects](/home/dev/workspace/loushang/docs/architecture/coding/loushang-coding-core-data-objects.md)
-- [Loushang Coding Key Mode Sequences](/home/dev/workspace/loushang/docs/architecture/coding/loushang-coding-key-mode-sequences.md)
+- [Loushang Coding Component Dependencies](loushang-coding-component-dependencies.md)
+- [Loushang Coding Core Service Objects](loushang-coding-core-service-objects.md)
+- [Loushang Coding Core Data Objects](loushang-coding-core-data-objects.md)
+- [Loushang Coding Key Mode Sequences](loushang-coding-key-mode-sequences.md)
 
 同时参考 `reference coding agent` 的复杂度分布与依赖中心判断：
 

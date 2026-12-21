@@ -50,8 +50,8 @@
 
 已建立文档：
 
-- [Loushang AI Glossary](../../glossary/loushang-ai.md)
-- [Loushang AI Types](../../glossary/loushang-ai-types.md)
+- Loushang AI Glossary (`../../glossary/loushang-ai.md`)
+- Loushang AI Types (`../../glossary/loushang-ai-types.md`)
 
 已冻结的核心方向：
 
@@ -120,8 +120,8 @@
 
 已建立：
 
-- [AI Streaming Spike README](../../spikes/ai-streaming/README.md)
-- [AI Streaming Spike Results](../../spikes/ai-streaming/RESULTS.md)
+- AI Streaming Spike README (`../../spikes/ai-streaming/README.md`)
+- AI Streaming Spike Results (`../../spikes/ai-streaming/RESULTS.md`)
 - [Loushang AI Streaming Validation](../validation/loushang-ai-streaming-validation.md)
 
 已通过验证：
@@ -146,11 +146,11 @@
 - [Architecture Overview](../../architecture-overview.md)
 - [Loushang Subsystems](../../subsystem.md)
 - [Loushang Subsystem Diagram](../../subsystem-diagram.md)
-- [Loushang Agent](../../glossary/loushang-agent.md)
-- [Loushang Agent Types](../../glossary/loushang-agent-types.md)
-- [Loushang Channel Boundary Protocol](../../loushang-channel-boundary-protocol.md)
-- [Loushang AI](../../glossary/loushang-ai.md)
-- [Loushang AI Types](../../glossary/loushang-ai-types.md)
+- Loushang Agent (`../../glossary/loushang-agent.md`)
+- Loushang Agent Types (`../../glossary/loushang-agent-types.md`)
+- Loushang Channel Boundary Protocol (`../../loushang-channel-boundary-protocol.md`)
+- Loushang AI (`../../glossary/loushang-ai.md`)
+- Loushang AI Types (`../../glossary/loushang-ai-types.md`)
 - [Loushang AI Streaming and Cancellation](../loushang-ai-streaming-and-cancellation.md)
 - [Loushang AI Streaming Validation](../validation/loushang-ai-streaming-validation.md)
 

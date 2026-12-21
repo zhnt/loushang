@@ -16,7 +16,7 @@ What is worth borrowing is a small set of local mechanisms and design habits.
 
 Reference:
 
-- [/home/dev/workspace/cc/src/utils/abortController.ts](/home/dev/workspace/cc/src/utils/abortController.ts)
+- /home/dev/workspace/cc/src/utils/abortController.ts (`/home/dev/workspace/cc/src/utils/abortController.ts`)
 
 Why it is useful:
 
@@ -35,7 +35,7 @@ How `loushang-ai` should borrow it:
 
 Reference:
 
-- [/home/dev/workspace/cc/src/remote/sdkMessageAdapter.ts](/home/dev/workspace/cc/src/remote/sdkMessageAdapter.ts)
+- /home/dev/workspace/cc/src/remote/sdkMessageAdapter.ts (`/home/dev/workspace/cc/src/remote/sdkMessageAdapter.ts`)
 
 Why it is useful:
 
@@ -56,10 +56,10 @@ How `loushang-ai` should borrow it:
 
 Reference:
 
-- [/home/dev/workspace/cc/src/utils/groupToolUses.ts](/home/dev/workspace/cc/src/utils/groupToolUses.ts)
-- [/home/dev/workspace/cc/src/services/compact/grouping.ts](/home/dev/workspace/cc/src/services/compact/grouping.ts)
-- [/home/dev/workspace/cc/src/bootstrap/state.ts#L73](/home/dev/workspace/cc/src/bootstrap/state.ts#L73)
-- [/home/dev/workspace/cc/src/utils/messages.ts](/home/dev/workspace/cc/src/utils/messages.ts)
+- /home/dev/workspace/cc/src/utils/groupToolUses.ts (`/home/dev/workspace/cc/src/utils/groupToolUses.ts`)
+- /home/dev/workspace/cc/src/services/compact/grouping.ts (`/home/dev/workspace/cc/src/services/compact/grouping.ts`)
+- /home/dev/workspace/cc/src/bootstrap/state.ts#L73 (`/home/dev/workspace/cc/src/bootstrap/state.ts#L73`)
+- /home/dev/workspace/cc/src/utils/messages.ts (`/home/dev/workspace/cc/src/utils/messages.ts`)
 
 Why it is useful:
 
@@ -82,7 +82,7 @@ How `loushang-ai` should borrow it:
 
 Reference:
 
-- [/home/dev/workspace/cc/src/utils/contentArray.ts](/home/dev/workspace/cc/src/utils/contentArray.ts)
+- /home/dev/workspace/cc/src/utils/contentArray.ts (`/home/dev/workspace/cc/src/utils/contentArray.ts`)
 
 Why it is useful:
 
@@ -101,7 +101,7 @@ How `loushang-ai` should borrow it:
 
 Reference:
 
-- [/home/dev/workspace/cc/src/services/compact/grouping.ts](/home/dev/workspace/cc/src/services/compact/grouping.ts)
+- /home/dev/workspace/cc/src/services/compact/grouping.ts (`/home/dev/workspace/cc/src/services/compact/grouping.ts`)
 
 Why it is useful:
 
@@ -120,7 +120,7 @@ How `loushang-ai` should borrow it:
 
 Reference:
 
-- [/home/dev/workspace/cc/src/bootstrap/state.ts](/home/dev/workspace/cc/src/bootstrap/state.ts)
+- /home/dev/workspace/cc/src/bootstrap/state.ts (`/home/dev/workspace/cc/src/bootstrap/state.ts`)
 
 Why not:
 

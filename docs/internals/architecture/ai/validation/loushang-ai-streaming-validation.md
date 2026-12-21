@@ -7,8 +7,8 @@
 
 实验记录请参见：
 
-- [AI Streaming Spike README](../../../spikes/ai-streaming/README.md)
-- [AI Streaming Spike Results](../../../spikes/ai-streaming/RESULTS.md)
+- AI Streaming Spike README (`../../../spikes/ai-streaming/README.md`)
+- AI Streaming Spike Results (`../../../spikes/ai-streaming/RESULTS.md`)
 
 ## Validation Goal
 

@@ -14,11 +14,11 @@
 
 ## Sources
 
-- [Reference AI SDK README](/home/dev/workspace/reference-repository/packages/ai/README.md)
-- [models.ts](/home/dev/workspace/reference-repository/packages/ai/src/models.ts)
-- [types.ts](/home/dev/workspace/reference-repository/packages/ai/src/types.ts)
-- [api-registry.ts](/home/dev/workspace/reference-repository/packages/ai/src/api-registry.ts)
-- [reference-ai-sdk-abstraction-variation-strategy.md](/home/dev/workspace/loushang/docs/architecture/ai/reference/reference-ai-sdk/reference-ai-sdk-abstraction-variation-strategy.md)
+- Reference AI SDK README (`/home/dev/workspace/reference-repository/packages/ai/README.md`)
+- models.ts (`/home/dev/workspace/reference-repository/packages/ai/src/models.ts`)
+- types.ts (`/home/dev/workspace/reference-repository/packages/ai/src/types.ts`)
+- api-registry.ts (`/home/dev/workspace/reference-repository/packages/ai/src/api-registry.ts`)
+- [reference-ai-sdk-abstraction-variation-strategy.md](reference-ai-sdk-abstraction-variation-strategy.md)
 
 ---
 
@@ -41,8 +41,8 @@
 
 对应源码：
 
-- [types.ts](/home/dev/workspace/reference-repository/packages/ai/src/types.ts)
-- [api-registry.ts](/home/dev/workspace/reference-repository/packages/ai/src/api-registry.ts)
+- types.ts (`/home/dev/workspace/reference-repository/packages/ai/src/types.ts`)
+- api-registry.ts (`/home/dev/workspace/reference-repository/packages/ai/src/api-registry.ts`)
 
 ---
 
@@ -65,8 +65,8 @@
 
 对应源码：
 
-- [models.ts](/home/dev/workspace/reference-repository/packages/ai/src/models.ts)
-- [types.ts](/home/dev/workspace/reference-repository/packages/ai/src/types.ts)
+- models.ts (`/home/dev/workspace/reference-repository/packages/ai/src/models.ts`)
+- types.ts (`/home/dev/workspace/reference-repository/packages/ai/src/types.ts`)
 
 ---
 
@@ -82,8 +82,8 @@
 
 对应源码：
 
-- [env-api-keys.ts](/home/dev/workspace/reference-repository/packages/ai/src/env-api-keys.ts)
-- [utils/oauth/](/home/dev/workspace/reference-repository/packages/ai/src/utils/oauth)
+- env-api-keys.ts (`/home/dev/workspace/reference-repository/packages/ai/src/env-api-keys.ts`)
+- utils/oauth/ (`/home/dev/workspace/reference-repository/packages/ai/src/utils/oauth`)
 
 ---
 
@@ -99,7 +99,7 @@
 
 对应源码：
 
-- [types.ts](/home/dev/workspace/reference-repository/packages/ai/src/types.ts)
+- types.ts (`/home/dev/workspace/reference-repository/packages/ai/src/types.ts`)
 - `openai-codex-responses` / related changelog entries
 
 ---
@@ -118,7 +118,7 @@
 
 对应源码：
 
-- [types.ts](/home/dev/workspace/reference-repository/packages/ai/src/types.ts)
+- types.ts (`/home/dev/workspace/reference-repository/packages/ai/src/types.ts`)
 
 ---
 
@@ -135,8 +135,8 @@
 
 对应来源：
 
-- [README.md](/home/dev/workspace/reference-repository/packages/ai/README.md)
-- [CHANGELOG.md](/home/dev/workspace/reference-repository/packages/ai/CHANGELOG.md)
+- README.md (`/home/dev/workspace/reference-repository/packages/ai/README.md`)
+- CHANGELOG.md (`/home/dev/workspace/reference-repository/packages/ai/CHANGELOG.md`)
 
 ---
 
@@ -171,7 +171,7 @@
 
 对应源码：
 
-- [api-registry.ts](/home/dev/workspace/reference-repository/packages/ai/src/api-registry.ts)
+- api-registry.ts (`/home/dev/workspace/reference-repository/packages/ai/src/api-registry.ts`)
 
 ---
 

@@ -12,11 +12,11 @@
 
 评审对象主要包括：
 
-- [Loushang-AI Component Structure V1](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-structure-v1.md)
-- [Loushang-AI Component Interfaces V1](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-interfaces-v1.md)
-- [Loushang-AI Component Interactions V1](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-interactions-v1.md)
-- [Loushang-AI Raw Part Design V1](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-raw-part-design-v1.md)
-- [Loushang AI Top-Level API Signatures](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-top-level-api-signatures.md)
+- [Loushang-AI Component Structure V1](../loushang-ai-component-structure-v1.md)
+- [Loushang-AI Component Interfaces V1](../loushang-ai-component-interfaces-v1.md)
+- [Loushang-AI Component Interactions V1](../loushang-ai-component-interactions-v1.md)
+- [Loushang-AI Raw Part Design V1](../loushang-ai-raw-part-design-v1.md)
+- [Loushang AI Top-Level API Signatures](../loushang-ai-top-level-api-signatures.md)
 
 ---
 
@@ -26,9 +26,9 @@
 
 1. `complete()` / `complete_simple()` 的交互时序把 `result()` 调用责任错误地放到了调用方，和顶层签名设计相冲突。
 
-- 在 [loushang-ai-component-interactions-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-interactions-v1.md#L101) 到 [loushang-ai-component-interactions-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-interactions-v1.md#L116) 中，`complete(...)` 时序画成了 `Top-Level AI API` 把 event stream handle 返回给调用方，然后由调用方再对 stream 调用 `result()`。
-- 在 [loushang-ai-component-interactions-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-interactions-v1.md#L170) 到 [loushang-ai-component-interactions-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-interactions-v1.md#L184) 中，`complete_simple(...)` 也有同样问题。
-- 但在 [loushang-ai-top-level-api-signatures.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-top-level-api-signatures.md#L103) 到 [loushang-ai-top-level-api-signatures.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-top-level-api-signatures.md#L121) 中，`complete()` / `complete_simple()` 已被冻结为直接返回 `AssistantMessage` 的 async API。
+- 在 [loushang-ai-component-interactions-v1.md](../loushang-ai-component-interactions-v1.md#L101) 到 [loushang-ai-component-interactions-v1.md](../loushang-ai-component-interactions-v1.md#L116) 中，`complete(...)` 时序画成了 `Top-Level AI API` 把 event stream handle 返回给调用方，然后由调用方再对 stream 调用 `result()`。
+- 在 [loushang-ai-component-interactions-v1.md](../loushang-ai-component-interactions-v1.md#L170) 到 [loushang-ai-component-interactions-v1.md](../loushang-ai-component-interactions-v1.md#L184) 中，`complete_simple(...)` 也有同样问题。
+- 但在 [loushang-ai-top-level-api-signatures.md](../loushang-ai-top-level-api-signatures.md#L103) 到 [loushang-ai-top-level-api-signatures.md](../loushang-ai-top-level-api-signatures.md#L121) 中，`complete()` / `complete_simple()` 已被冻结为直接返回 `AssistantMessage` 的 async API。
 
 影响：
 
@@ -42,10 +42,10 @@
 
 2. `Cancellation And Aborted Bridge` 的 ownership 当前不稳定，`Event Stream` 与 `Raw Assembler` 对终止语义的边界仍然重叠。
 
-- 在 [loushang-ai-component-structure-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-structure-v1.md#L235) 到 [loushang-ai-component-structure-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-structure-v1.md#L249) 中，这个 domain 的主归属被放在 `Assistant Message Event Stream`。
-- 在 [loushang-ai-component-interfaces-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-interfaces-v1.md#L364) 到 [loushang-ai-component-interfaces-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-interfaces-v1.md#L377) 中，同样继续把主拥有者写成 `Assistant Message Event Stream`。
-- 但在 [loushang-ai-raw-part-design-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-raw-part-design-v1.md#L223) 到 [loushang-ai-raw-part-design-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-raw-part-design-v1.md#L225) 以及 [loushang-ai-raw-part-design-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-raw-part-design-v1.md#L327) 到 [loushang-ai-raw-part-design-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-raw-part-design-v1.md#L337) 中，`aborted` 明确先进入 assembler 收敛路径，再由 assembler 统一产出对外终止语义。
-- 在 [loushang-ai-component-interactions-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-interactions-v1.md#L217) 到 [loushang-ai-component-interactions-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-interactions-v1.md#L219) 中，图上也是 `Provider -> Assembler -> Stream`。
+- 在 [loushang-ai-component-structure-v1.md](../loushang-ai-component-structure-v1.md#L235) 到 [loushang-ai-component-structure-v1.md](../loushang-ai-component-structure-v1.md#L249) 中，这个 domain 的主归属被放在 `Assistant Message Event Stream`。
+- 在 [loushang-ai-component-interfaces-v1.md](../loushang-ai-component-interfaces-v1.md#L364) 到 [loushang-ai-component-interfaces-v1.md](../loushang-ai-component-interfaces-v1.md#L377) 中，同样继续把主拥有者写成 `Assistant Message Event Stream`。
+- 但在 [loushang-ai-raw-part-design-v1.md](../loushang-ai-raw-part-design-v1.md#L223) 到 [loushang-ai-raw-part-design-v1.md](../loushang-ai-raw-part-design-v1.md#L225) 以及 [loushang-ai-raw-part-design-v1.md](../loushang-ai-raw-part-design-v1.md#L327) 到 [loushang-ai-raw-part-design-v1.md](../loushang-ai-raw-part-design-v1.md#L337) 中，`aborted` 明确先进入 assembler 收敛路径，再由 assembler 统一产出对外终止语义。
+- 在 [loushang-ai-component-interactions-v1.md](../loushang-ai-component-interactions-v1.md#L217) 到 [loushang-ai-component-interactions-v1.md](../loushang-ai-component-interactions-v1.md#L219) 中，图上也是 `Provider -> Assembler -> Stream`。
 
 影响：
 
@@ -61,9 +61,9 @@
 
 3. 接口依赖图与前文的抽象边界存在两处冲突，会误导后续实现依赖方向。
 
-- 在 [loushang-ai-component-interfaces-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-interfaces-v1.md#L133) 到 [loushang-ai-component-interfaces-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-interfaces-v1.md#L168) 中，`API Registry` 被定义为只依赖 `APIAdapter Protocol`，不直接依赖具体 adapter class。
-- 但在同一文档的依赖图 [loushang-ai-component-interfaces-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-interfaces-v1.md#L434) 到 [loushang-ai-component-interfaces-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-interfaces-v1.md#L435) 中，又画成了 `APIREG --> APIPROTO` 和 `APIREG --> ADAPTER`。
-- 同样，接口文档前文把 `Assistant Message Event Stream` 定义成由 assembler 产物对外承载的统一读侧边界 [loushang-ai-component-interfaces-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-interfaces-v1.md#L252) 到 [loushang-ai-component-interfaces-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-interfaces-v1.md#L285)，但依赖图中却画成 `STREAM --> ASM` [loushang-ai-component-interfaces-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-interfaces-v1.md#L441) 到 [loushang-ai-component-interfaces-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-interfaces-v1.md#L443)。
+- 在 [loushang-ai-component-interfaces-v1.md](../loushang-ai-component-interfaces-v1.md#L133) 到 [loushang-ai-component-interfaces-v1.md](../loushang-ai-component-interfaces-v1.md#L168) 中，`API Registry` 被定义为只依赖 `APIAdapter Protocol`，不直接依赖具体 adapter class。
+- 但在同一文档的依赖图 [loushang-ai-component-interfaces-v1.md](../loushang-ai-component-interfaces-v1.md#L434) 到 [loushang-ai-component-interfaces-v1.md](../loushang-ai-component-interfaces-v1.md#L435) 中，又画成了 `APIREG --> APIPROTO` 和 `APIREG --> ADAPTER`。
+- 同样，接口文档前文把 `Assistant Message Event Stream` 定义成由 assembler 产物对外承载的统一读侧边界 [loushang-ai-component-interfaces-v1.md](../loushang-ai-component-interfaces-v1.md#L252) 到 [loushang-ai-component-interfaces-v1.md](../loushang-ai-component-interfaces-v1.md#L285)，但依赖图中却画成 `STREAM --> ASM` [loushang-ai-component-interfaces-v1.md](../loushang-ai-component-interfaces-v1.md#L441) 到 [loushang-ai-component-interfaces-v1.md](../loushang-ai-component-interfaces-v1.md#L443)。
 
 影响：
 
@@ -79,7 +79,7 @@
 
 4. 组件交互文档的“主交互路径”计数与正文不一致，容易降低文档可信度。
 
-- 在 [loushang-ai-component-interactions-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-interactions-v1.md#L45) 到 [loushang-ai-component-interactions-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-interactions-v1.md#L51) 中，文档写“当前先冻结 5 条主交互路径”，但正文实际列了 6 条，并且列表里漏写了 `complete_simple(...)`。
+- 在 [loushang-ai-component-interactions-v1.md](../loushang-ai-component-interactions-v1.md#L45) 到 [loushang-ai-component-interactions-v1.md](../loushang-ai-component-interactions-v1.md#L51) 中，文档写“当前先冻结 5 条主交互路径”，但正文实际列了 6 条，并且列表里漏写了 `complete_simple(...)`。
 
 建议：
 
@@ -89,8 +89,8 @@
 
 ## Open Questions
 
-1. `Context Intake And Normalization` 目前在结构文档中被放进“Functional Domain Components”，但其定位又写成 `supporting component` [loushang-ai-component-structure-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-structure-v1.md#L157) 到 [loushang-ai-component-structure-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-structure-v1.md#L175)。这一点未必是问题，但建议后续统一分类口径。
-2. `Provider Bootstrap And Extensibility` 目前在 structure/interfaces 中被视为 supporting domain，而在交互文档里又以独立 participant 出现 [loushang-ai-component-interactions-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-interactions-v1.md#L232) 到 [loushang-ai-component-interactions-v1.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-component-interactions-v1.md#L257)。后续最好明确它是正式组件还是只保留为扩展点 domain。
+1. `Context Intake And Normalization` 目前在结构文档中被放进“Functional Domain Components”，但其定位又写成 `supporting component` [loushang-ai-component-structure-v1.md](../loushang-ai-component-structure-v1.md#L157) 到 [loushang-ai-component-structure-v1.md](../loushang-ai-component-structure-v1.md#L175)。这一点未必是问题，但建议后续统一分类口径。
+2. `Provider Bootstrap And Extensibility` 目前在 structure/interfaces 中被视为 supporting domain，而在交互文档里又以独立 participant 出现 [loushang-ai-component-interactions-v1.md](../loushang-ai-component-interactions-v1.md#L232) 到 [loushang-ai-component-interactions-v1.md](../loushang-ai-component-interactions-v1.md#L257)。后续最好明确它是正式组件还是只保留为扩展点 domain。
 
 ---
 
