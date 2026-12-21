@@ -48,7 +48,6 @@ from loushang.foundation.platform_paths import resolve_platform_paths
 from loushang.harness.approval import InteractiveApprovalResolver
 from loushang.harness.capabilities import (
     MODEL_INPUT_CAPABILITY_DEFINITION,
-    MODEL_INPUT_PREPARATION_REQUIREMENT,
     RESOURCES_CAPABILITY_DEFINITION,
     WORKSPACE_CAPABILITY_DEFINITION,
     CapabilityBundleProviderBinding,
@@ -69,7 +68,6 @@ from loushang.harness.capabilities import (
     standard_capability_composition_plan,
 )
 from loushang.harness.capabilities.component_host import (
-    CapabilityComponentAdmissionStart,
     CapabilityComponentHost,
 )
 from loushang.harness.capabilities.contracts import CapabilityRequirement
@@ -82,18 +80,9 @@ from loushang.harness.capabilities.resources_consumers import (
 )
 from loushang.harness.capabilities.resources_contracts import (
     RESOURCES_CAPABILITY_DEFINITION_V5,
-    RESOURCES_SKILL_DISCOVERY_CATALOG_LOAD_REQUIREMENT,
-)
-from loushang.harness.capabilities.resources_provider import (
-    resources_capability_provider_binding,
 )
 from loushang.harness.capabilities.session_contracts import (
     SESSION_CAPABILITY_DEFINITION,
-    SESSION_RESOURCE_COMPOSITION_REQUIREMENT,
-    SESSION_SIDE_QUESTION_REQUIREMENT,
-    SESSION_TRANSCRIPT_REQUIREMENT,
-    SESSION_WORKSPACE_PROCESS_REQUIREMENT,
-    SESSION_WORKSPACE_TOOL_REQUIREMENT,
 )
 from loushang.harness.capabilities.tool_intent import DefaultToolProfileSnapshot
 from loushang.harness.capabilities.tools import ToolSelection
@@ -179,14 +168,10 @@ from loushang.harness.session.capability_composition_inputs import (
     SessionCapabilityComponentRequest,
     SessionCapabilityCompositionInputs,
     SessionCapabilityConsumerCapture,
-    SessionCapabilityOwnerAdmissionStart,
     SessionCapabilityOwnerGenerationBinding,
-    SessionCapabilityOwnerGenerationStagingError,
-    SessionCapabilityWorkerComponentRequest,
     StagedSessionCapabilityOwnerGeneration,
     commit_session_capability_owner_generations,
     dispose_session_capability_owner_generations,
-    stage_session_capability_owner_generations,
     validate_session_capability_composition_closure,
     validate_session_capability_owner_generation_bindings,
 )
@@ -243,11 +228,8 @@ from loushang.harness.session.resource_refresh_gate import (
     ResourceCatalogRefreshGatePort,
 )
 from loushang.harness.session.session_capability_consumer import (
-    SessionResourceCompositionCapabilityConsumer,
     SessionSideQuestionCapabilityConsumer,
     SessionTranscriptCapabilityConsumer,
-    SessionWorkspaceProcessCapabilityConsumer,
-    SessionWorkspaceToolCapabilityConsumer,
 )
 from loushang.harness.session.session_capability_provider import (
     session_capability_provider_binding,
@@ -259,6 +241,7 @@ from loushang.harness.session.session_composition_binding import (
 from loushang.harness.session.session_extension_lifecycle import (
     SessionExtensionLifecycle,
 )
+from loushang.harness.session.session_graph_lifecycle import SessionGraphLifecycle
 from loushang.harness.session.session_runtime_inspection import (
     SessionRuntimeInspection,
 )
@@ -846,6 +829,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
         self._extension_lifecycle = SessionExtensionLifecycle(self)
         self._composition_binding = SessionCompositionBinding(self)
         self._runtime_inspection = SessionRuntimeInspection(self)
+        self._graph_lifecycle = SessionGraphLifecycle(self)
         self._settings_controller = SessionSettingsBinding(
             settings_manager=settings_manager,
             create_settings_manager=SettingsManager,
@@ -2253,404 +2237,9 @@ class AgentProductSession(AgentSessionAdapterMixin):
         The Product must retain its invocation gate until input/effect settlement
         and Runtime publication. Ordinary callers use the execution-ready check.
         """
-
-        self._require_candidate_preparation_admission(require_current_admission)
-        consumer = self._model_call_consumer
-        if consumer is not None:
-            return consumer
-        async with self._model_call_bind_lock:
-            self._require_candidate_preparation_admission(require_current_admission)
-            consumer = self._model_call_consumer
-            if consumer is not None:
-                return consumer
-            if (
-                self._capability_owner_generations
-                or self._pending_capability_components
-                or self._capability_graph_runtime.has_pending_retirements
-            ):
-                raise RuntimeError(
-                    "Session Capability composition cleanup is pending; "
-                    "the Session must retire before another prepare."
-                )
-            binding = self._model_call_capability_binding
-            prepared_components: list[PreparedSessionCapabilityComponent] = []
-            owner_generations: tuple[StagedSessionCapabilityOwnerGeneration, ...] = ()
-            owner_starts: list[SessionCapabilityOwnerAdmissionStart] = []
-            component_starts: dict[int, CapabilityComponentAdmissionStart] = {}
-            resource_consumer_installed = False
-            skill_catalog_consumer_installed = False
-            try:
-                composition_inputs = self._capability_composition_inputs
-                component_host = self._capability_component_host
-                if composition_inputs is not None:
-                    admissions, owner_bindings = (
-                        validate_session_capability_owner_generation_bindings(
-                            admissions=(
-                                composition_inputs.product_composition.catalog_admissions
-                            ),
-                            bindings=self._capability_owner_generation_bindings,
-                        )
-                    )
-                    for admission, owner_binding in zip(
-                        admissions, owner_bindings, strict=True
-                    ):
-                        owner_starts.append(
-                            owner_binding.authority_gate.begin(admission)
-                        )
-                    for request in composition_inputs.component_requests:
-                        if isinstance(request, SessionCapabilityWorkerComponentRequest):
-                            continue
-                        assert component_host is not None
-                        component_starts[id(request)] = request.begin_admission(
-                            component_host
-                        )
-                    for request in composition_inputs.component_requests:
-                        if isinstance(request, SessionCapabilityWorkerComponentRequest):
-                            continue
-                        assert component_host is not None
-                        prepared_components.append(
-                            request.prepare_component(
-                                component_host, component_starts[id(request)]
-                            )
-                        )
-                catalog_bootstrap = self._initial_resource_catalog_bootstrap
-                if catalog_bootstrap is not None:
-                    extension_host = self._extension_runner
-                    assert extension_host is not None
-                    await catalog_bootstrap.prepare(
-                        extension_host=cast(
-                            InitialExtensionGenerationHost,
-                            extension_host,
-                        ),
-                        staged_resource_candidate=(
-                            self._require_staged_resource_candidate()
-                        ),
-                        bindings=self._extension_runtime_binding_factory.build(),
-                        extension_declaration_preflight=(
-                            self._extension_declaration_preflight
-                        ),
-                    )
-                    self._replace_initial_resource_catalog_graph_inputs()
-                if composition_inputs is not None:
-                    worker_requests = tuple(
-                        request
-                        for request in composition_inputs.component_requests
-                        if isinstance(request, SessionCapabilityWorkerComponentRequest)
-                    )
-                    if worker_requests:
-                        prepared_catalog = (
-                            self._require_staged_resource_candidate().prepared_resource_catalog_snapshot
-                            if catalog_bootstrap is not None
-                            else None
-                        )
-                        await self._preflight_worker_preparation(prepared_catalog)
-                        for request in worker_requests:
-                            self._require_candidate_preparation_admission(
-                                require_current_admission
-                            )
-                            prepared_components.append(
-                                await request.prepare_component(
-                                    self._capability_graph_runtime.generation + 1
-                                )
-                            )
-                self._require_candidate_preparation_admission(require_current_admission)
-                await self._capability_graph_binder.bind(
-                    self._capability_graph_runtime,
-                    self._session_capability_plan,
-                    tuple(
-                        item
-                        for item in (
-                            binding.provider_binding,
-                            self._resource_capability_binding,
-                            self._session_capability_binding,
-                            self._workspace_capability_binding,
-                            *(item.binding for item in prepared_components),
-                        )
-                        if item is not None
-                    ),
-                )
-                self._require_candidate_preparation_admission(require_current_admission)
-                for prepared in prepared_components:
-                    prepared.commit_after_graph_publication()
-                consumer = SessionModelCallCapabilityConsumer(
-                    self._capability_graph_runtime.capture(
-                        MODEL_INPUT_PREPARATION_REQUIREMENT
-                    )
-                )
-                resource_consumer = SessionResourceCompositionCapabilityConsumer(
-                    self._capability_graph_runtime.capture(
-                        SESSION_RESOURCE_COMPOSITION_REQUIREMENT
-                    )
-                )
-                if catalog_bootstrap is not None:
-                    skill_facets = self._capability_graph_runtime.capture(
-                        RESOURCES_SKILL_DISCOVERY_CATALOG_LOAD_REQUIREMENT
-                    )
-                    skill_catalog = ResourceSkillDiscoveryCatalogCapabilityConsumer(
-                        skill_facets
-                    )
-                    self._resource_skill_catalog_facets = skill_facets
-                    self._skill_catalog_consumer = skill_catalog.skill_consumer
-                    skill_catalog_consumer_installed = True
-                side_question = SessionSideQuestionCapabilityConsumer(
-                    self._capability_graph_runtime.capture(
-                        SESSION_SIDE_QUESTION_REQUIREMENT
-                    )
-                )
-                transcript_consumer = SessionTranscriptCapabilityConsumer(
-                    self._capability_graph_runtime.capture(
-                        SESSION_TRANSCRIPT_REQUIREMENT
-                    )
-                )
-                workspace_tools = SessionWorkspaceToolCapabilityConsumer(
-                    self._capability_graph_runtime.capture(
-                        SESSION_WORKSPACE_TOOL_REQUIREMENT
-                    )
-                )
-                workspace_process = SessionWorkspaceProcessCapabilityConsumer(
-                    self._capability_graph_runtime.capture(
-                        SESSION_WORKSPACE_PROCESS_REQUIREMENT
-                    )
-                )
-                self._resource_capability_ports.install(
-                    consumer=resource_consumer,
-                )
-                resource_consumer_installed = True
-                external_captures: tuple[SessionCapabilityConsumerCapture, ...] = ()
-                if composition_inputs is not None:
-                    external_captures = tuple(
-                        SessionCapabilityConsumerCapture(
-                            entry=entry,
-                            facets=self._capability_graph_runtime.capture(
-                                entry.requirement
-                            ),
-                        )
-                        for entry in composition_inputs.product_composition.consumer_requirements.satisfied_entries
-                    )
-                    try:
-                        owner_generations = await stage_session_capability_owner_generations(
-                            admissions=(
-                                composition_inputs.product_composition.catalog_admissions
-                            ),
-                            bindings=self._capability_owner_generation_bindings,
-                            captures=external_captures,
-                            started_admissions=tuple(owner_starts),
-                        )
-                    except SessionCapabilityOwnerGenerationStagingError as exc:
-                        owner_generations = exc.pending_generations
-                        raise
-                self._prepare_session_owner_generation_evidence(owner_generations)
-                if catalog_bootstrap is not None:
-                    retirement = catalog_bootstrap.publish(
-                        InitialSessionResourcePublication(
-                            capture=self._capture_initial_resource_publication,
-                            commit=lambda catalog, projection, bundle: (
-                                self._commit_initial_resource_and_owner_publication(
-                                    catalog,
-                                    projection,
-                                    bundle,
-                                    owner_generations=owner_generations,
-                                )
-                            ),
-                            restore=self._restore_initial_resource_publication,
-                        )
-                    )
-                    self._pending_resource_catalog_retirements.append(retirement)
-                    retirement_reports = await retirement.retire()
-                    if any(report.has_failures for report in retirement_reports):
-                        raise ResourceCatalogRefreshRetirementError(
-                            "Initial Extension generation retirement remains pending"
-                        )
-                    self._pending_resource_catalog_retirements.remove(retirement)
-                else:
-                    commit_session_capability_owner_generations(owner_generations)
-                    self._commit_session_owner_generation_evidence()
-                self._require_candidate_preparation_admission(require_current_admission)
-            except BaseException as error:
-                if self._defer_output_capture_rollback():
-                    # Keep the original staged owners for disposal outside the
-                    # bind lock. The Graph retains its own failed retirement.
-                    self._capability_owner_generations = owner_generations
-                    self._pending_capability_components = (
-                        *self._pending_capability_components,
-                        *prepared_components,
-                    )
-                    error.add_note(
-                        "Session rollback retained for output capture cleanup"
-                    )
-                    raise
-                owner_cleanup_failed = False
-                if owner_generations:
-                    try:
-                        await dispose_session_capability_owner_generations(
-                            owner_generations
-                        )
-                    except BaseException as cleanup_error:
-                        owner_cleanup_failed = True
-                        self._capability_owner_generations = owner_generations
-                        error.add_note(
-                            "Session owner generation rollback also failed: "
-                            f"{cleanup_error!r}"
-                        )
-                if resource_consumer_installed:
-                    self._resource_capability_ports.invalidate()
-                if skill_catalog_consumer_installed:
-                    self._skill_catalog_consumer = None
-                    self._resource_skill_catalog_facets = None
-                for prepared in reversed(prepared_components):
-                    try:
-                        await prepared.abort_uncommitted()
-                    except BaseException as cleanup_error:
-                        self._pending_capability_components = (
-                            prepared,
-                            *self._pending_capability_components,
-                        )
-                        error.add_note(
-                            "Prepared component cancellation also failed: "
-                            f"{cleanup_error!r}"
-                        )
-                catalog_rollback_attempted = False
-                catalog_bootstrap = self._initial_resource_catalog_bootstrap
-                if (
-                    catalog_bootstrap is not None
-                    and catalog_bootstrap.state != "published"
-                ):
-                    catalog_rollback_attempted = True
-                    rollback_task = asyncio.create_task(
-                        catalog_bootstrap.abort(
-                            dispose_graph=lambda: self._capability_graph_binder.dispose(
-                                self._capability_graph_runtime
-                            )
-                        )
-                    )
-                    try:
-                        await _await_cancellation_atomic(rollback_task)
-                    except BaseException as cleanup_error:
-                        error.add_note(
-                            "Initial Resource Catalog rollback also failed: "
-                            f"{cleanup_error!r}"
-                        )
-                if (
-                    not owner_cleanup_failed
-                    and not catalog_rollback_attempted
-                    and self._capability_graph_runtime.snapshot is not None
-                    and not self._capability_graph_runtime.is_closed
-                ):
-                    cleanup_task = asyncio.create_task(
-                        self._capability_graph_binder.dispose(
-                            self._capability_graph_runtime
-                        )
-                    )
-                    try:
-                        cleanup_codes = await _await_cancellation_atomic(cleanup_task)
-                        if (
-                            cleanup_codes
-                            and self._capability_graph_runtime.has_pending_retirements
-                        ):
-                            error.add_note(
-                                "Session Capability graph cleanup remains pending: "
-                                + ", ".join(cleanup_codes)
-                            )
-                    except BaseException as cleanup_error:
-                        error.add_note(
-                            "Session Capability graph cleanup also failed: "
-                            f"{cleanup_error!r}"
-                        )
-                staged_candidate = self._staged_resource_candidate
-                if (
-                    staged_candidate is not None
-                    and staged_candidate.ownership_state == "root_owned"
-                ):
-                    try:
-                        staged_candidate.dispose()
-                    except BaseException as cleanup_error:
-                        error.add_note(
-                            "staged resource candidate cleanup also failed: "
-                            f"{cleanup_error!r}"
-                        )
-                    else:
-                        self._staged_resource_candidate = None
-                staged_side_question = self._staged_side_question_candidate
-                if (
-                    staged_side_question is not None
-                    and staged_side_question.ownership_state == "root_owned"
-                ):
-                    try:
-                        staged_side_question.dispose()
-                    except BaseException as cleanup_error:
-                        error.add_note(
-                            "staged side-question candidate cleanup also failed: "
-                            f"{cleanup_error!r}"
-                        )
-                    else:
-                        self._staged_side_question_candidate = None
-                staged_transcript = self._staged_transcript_candidate
-                if staged_transcript.ownership_state == "root_owned":
-                    try:
-                        await staged_transcript.dispose_root_owned()
-                    except BaseException as cleanup_error:
-                        error.add_note(
-                            "staged transcript candidate cleanup also failed: "
-                            f"{cleanup_error!r}"
-                        )
-                raise
-            finally:
-                for component_start in reversed(tuple(component_starts.values())):
-                    component_start.host.abort_admission_start(component_start)
-                for start in reversed(owner_starts):
-                    start.authority_gate.abort(start)
-            # Retain original owners before the remaining candidate cleanup
-            # awaits. A failed final admission check must remain disposable.
-            self._external_consumer_captures = external_captures
-            self._capability_owner_generations = owner_generations
-            staged_candidate = self._staged_resource_candidate
-            if catalog_bootstrap is not None:
-                if (
-                    staged_candidate is None
-                    or staged_candidate.ownership_state != "graph_owned"
-                ):
-                    raise RuntimeError(
-                        "Resource Catalog graph did not retain its mounted candidate"
-                    )
-                self._mounted_resource_candidate = staged_candidate
-            if (
-                staged_candidate is not None
-                and staged_candidate.ownership_state == "root_owned"
-            ):
-                # Graph-wide or node reuse intentionally skipped Provider.create().
-                staged_candidate.dispose()
-            self._staged_resource_candidate = None
-            staged_side_question = self._staged_side_question_candidate
-            if (
-                staged_side_question is not None
-                and staged_side_question.ownership_state == "root_owned"
-            ):
-                # Graph-wide or node reuse intentionally skipped Provider.create().
-                staged_side_question.dispose()
-            self._staged_side_question_candidate = None
-            if self._staged_transcript_candidate.ownership_state == "root_owned":
-                # Graph reuse rejected the freshly supplied transcript candidate.
-                await self._staged_transcript_candidate.dispose_root_owned()
-            try:
-                self._require_candidate_preparation_admission(require_current_admission)
-            except BaseException:
-                self._execution_preparation_failed = True
-                raise
-            self._workspace_capability_ports.install(
-                tools=workspace_tools,
-                process=workspace_process,
-            )
-            self._transcript_capability_ports.install(transcript_consumer)
-            self._transcript_consumer = transcript_consumer
-            self._side_question_consumer = side_question
-            # Retain the original prepared owners used by this exact graph.
-            # The graph still owns disposal; these references grant no replay.
-            self._published_capability_components = tuple(prepared_components)
-            self._published_capability_component_generation = (
-                self._capability_graph_runtime.generation
-            )
-            self._model_call_consumer = consumer
-            return consumer
+        return await self._graph_lifecycle.prepare_candidate_session_graph(
+            require_current_admission=require_current_admission
+        )
 
     def _require_staged_resource_candidate(
         self,
@@ -2666,13 +2255,8 @@ class AgentProductSession(AgentSessionAdapterMixin):
         enable_skill_catalog_v5: bool = False,
     ) -> CapabilityBundleProviderBinding:
         """Freeze the current Resource candidate through one mount-owner seam."""
-
-        candidate = self._require_staged_resource_candidate()
-        return resources_capability_provider_binding(
-            profile=candidate.profile,
-            scope_instance_id=self._capability_graph_runtime.runtime_id,
-            staged_candidate=candidate,
-            enable_skill_catalog_v5=enable_skill_catalog_v5,
+        return self._graph_lifecycle.build_resource_capability_provider_binding(
+            enable_skill_catalog_v5=enable_skill_catalog_v5
         )
 
     def _replace_initial_resource_catalog_graph_inputs(self) -> None:

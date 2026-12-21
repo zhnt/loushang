@@ -672,8 +672,8 @@ def test_cla4_resources_provider_has_one_production_mount_owner() -> None:
     assert _construction_sites("resources_capability_provider_binding") == Counter(
         {
             (
-                Path("src/loushang/harness/session/agent_product.py"),
-                "AgentProductSession._build_resource_capability_provider_binding",
+                Path("src/loushang/harness/session/session_graph_lifecycle.py"),
+                "SessionGraphLifecycle.build_resource_capability_provider_binding",
             ): 1
         }
     )
@@ -731,16 +731,16 @@ def test_cla7_session_has_one_combined_provider_and_typed_consumer_owner() -> No
     assert _construction_sites("SessionSideQuestionCapabilityConsumer") == Counter(
         {
             (
-                Path("src/loushang/harness/session/agent_product.py"),
-                "AgentProductSession._prepare_candidate_session_graph",
+                Path("src/loushang/harness/session/session_graph_lifecycle.py"),
+                "SessionGraphLifecycle.prepare_candidate_session_graph",
             ): 1
         }
     )
     assert _construction_sites("SessionTranscriptCapabilityConsumer") == Counter(
         {
             (
-                Path("src/loushang/harness/session/agent_product.py"),
-                "AgentProductSession._prepare_candidate_session_graph",
+                Path("src/loushang/harness/session/session_graph_lifecycle.py"),
+                "SessionGraphLifecycle.prepare_candidate_session_graph",
             ): 1
         }
     )
@@ -749,16 +749,16 @@ def test_cla7_session_has_one_combined_provider_and_typed_consumer_owner() -> No
     ) == Counter(
         {
             (
-                Path("src/loushang/harness/session/agent_product.py"),
-                "AgentProductSession._prepare_candidate_session_graph",
+                Path("src/loushang/harness/session/session_graph_lifecycle.py"),
+                "SessionGraphLifecycle.prepare_candidate_session_graph",
             ): 1
         }
     )
     expected_session_consumer_owner = Counter(
         {
             (
-                Path("src/loushang/harness/session/agent_product.py"),
-                "AgentProductSession._prepare_candidate_session_graph",
+                Path("src/loushang/harness/session/session_graph_lifecycle.py"),
+                "SessionGraphLifecycle.prepare_candidate_session_graph",
             ): 1
         }
     )
