@@ -495,20 +495,16 @@ class ProductBasePluginPolicy:
         from loushang.harness.package_product._selected_plugin_revisions import (
             capture_data_only_base_contributions,
         )
-        from loushang.harness.package_product.product_local_wheel_runtime import (
-            PackageProductSelectedPluginManifestV1,
-        )
-        from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
         label = f"{self.product_label} base"
-        if not isinstance(selected, PackageProductSelectedPluginManifestV1):
+        if not isinstance(selected, _assembly().PackageProductSelectedPluginManifestV1):
             raise TypeError(f"{label} requires Product-selected Plugin evidence")
         plan = self.require_composition(
             composition_set, f"{label} requires a composition-set plan"
         )
         if not isinstance(host_environment, HostEnvironment):
             raise TypeError(f"{label} requires a host environment")
-        if not isinstance(installation_key, PluginInstallationKeyV1):
+        if not isinstance(installation_key, _assembly().PluginInstallationKeyV1):
             raise TypeError(f"{label} requires an exact Product installation key")
         source_trust, reservations = capture_data_only_base_contributions(
             selected,
@@ -718,7 +714,7 @@ class ProductBasePluginPolicy:
                 else policy_revision
             ),
         )
-        seed = ProductPluginPlanSeed.from_package_bindings(
+        seed = _assembly().ProductPluginPlanSeed.from_package_bindings(
             plan,
             ((package, binding),),
             owner_bindings=self.bind_owners({owner for owner, _ in owners}),
