@@ -84,9 +84,9 @@ _StoreApprovalRequestT = TypeVar("_StoreApprovalRequestT")
 
 
 def _assembly() -> object:
-    from loushang.harness.session import product_composition_assembly
+    import loushang.harness.session.product_composition_assembly as assembly
 
-    return product_composition_assembly
+    return assembly
 
 
 class _StoreApprovalRequest(Protocol[_StoreApprovalRequestT]):
@@ -491,7 +491,7 @@ class CapabilityWorkspacePlanPolicy(
                     f"{self.product_label} base Plugin revision is unavailable"
                 )
         if plan_seed is not None:
-            if not isinstance(plan_seed, ProductPluginPlanSeed):
+            if not isinstance(plan_seed, _assembly().ProductPluginPlanSeed):
                 raise TypeError(
                     f"{self.product_label} Capability Product plan seed is invalid"
                 )
@@ -593,7 +593,7 @@ class CapabilityWorkspacePlanPolicy(
         """Prepare the published selection while its original lease custodian holds it."""
         base = read_base()
         authority = self.make_tool_authority(frozenset(selected))
-        seed = ProductPluginPlanSeed.compile_published_capability_plan(
+        seed = _assembly().ProductPluginPlanSeed.compile_published_capability_plan(
             runtime,
             product_id=self.product_id,
             scope_id=scope_id,
@@ -672,7 +672,7 @@ class CapabilityWorkspacePlanPolicy(
             label=f"{self.product_label} Product Capability",
         ) as (runtime, selected):
             seed, trust_revision, by_id, authority, plugin_ids = (
-                ProductPluginPlanSeed.compile_selected_capability_plan(
+                _assembly().ProductPluginPlanSeed.compile_selected_capability_plan(
                     runtime,
                     selected,
                     scope_id=f"session:{session_id.strip()}",
