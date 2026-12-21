@@ -229,6 +229,17 @@ def estimate_context_tokens(messages: Sequence[AgentMessage]) -> ContextUsageEst
 
     usage, usage_index = last_usage
     usage_tokens = calculate_context_tokens(usage)
+    if usage_tokens <= 0:
+        # Some OpenAI-compatible streams complete without a usage chunk (for
+        # example when ``include_usage`` was omitted or dropped). A zero total
+        # on a non-empty transcript is missing telemetry, not an empty prompt.
+        estimated = sum(estimate_message_tokens(message) for message in sequence)
+        return ContextUsageEstimate(
+            tokens=estimated,
+            usage_tokens=0,
+            trailing_tokens=estimated,
+            last_usage_index=None,
+        )
     trailing_tokens = sum(
         estimate_message_tokens(message) for message in sequence[usage_index + 1 :]
     )

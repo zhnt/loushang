@@ -681,7 +681,7 @@
                 "reasoningRequired": false
               },
               "adapter": {
-                "streamingUsage": false,
+                "streamingUsage": true,
                 "reasoningEffort": true,
                 "strictSchema": true,
                 "reasoningFormat": "openai",
