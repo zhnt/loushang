@@ -168,6 +168,7 @@ from loushang.harness.runtime.registration import (
 )
 from loushang.harness.sandbox.types import SandboxStatus
 from loushang.harness.session._cleanup import run_cleanup_steps
+from loushang.harness.session.session_compaction_hook import SessionCompactionHook
 from loushang.harness.session.agent_adapter import (
     AgentSessionAdapterMixin,
     initialize_composed_session,
@@ -798,6 +799,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
         self._use_default_model = use_default_model
         self._resume_model_lock = asyncio.Lock()
         self.session_manager = session_manager
+        self._compaction_hook = SessionCompactionHook(self)
         self._settings_controller = SessionSettingsBinding(
             settings_manager=settings_manager,
             create_settings_manager=SettingsManager,
@@ -3456,44 +3458,16 @@ class AgentProductSession(AgentSessionAdapterMixin):
     ) -> Callable[
         [Sequence[object], CancellationSignal], Awaitable[BranchSummaryOutput]
     ]:
-        async def run(
-            entries: Sequence[object], signal: CancellationSignal
-        ) -> BranchSummaryOutput:
-            self._require_resumed_model()
-            return await self._execute_product_branch_summary(
-                entries,
-                model=self.agent.model,
-                signal=signal,
-                custom_instructions=custom_instructions,
-                replace_instructions=replace_instructions,
-                prepare_model_call=self.agent.prepare_model_call,
-            )
-
-        return run
+        return self._compaction_hook.branch_summary_runner(
+            custom_instructions=custom_instructions,
+            replace_instructions=replace_instructions,
+        )
 
     async def _before_product_compaction(
         self,
         request: CompactionHookRequest,
     ) -> CompactionHookDecision | None:
-        extension_runner = self._extension_runner
-        if extension_runner is None:
-            return None
-        decision = await extension_runner.before_session_compact(
-            SessionBeforeCompactEvent(
-                reason=request.reason,
-                cwd=str(self.session_manager.get_cwd()),
-                custom_instructions=request.custom_instructions,
-            )
-        )
-        if decision is not None and decision.cancel:
-            self._sync_extension_diagnostics(phase="runtime")
-            return CompactionHookDecision(cancel=True)
-        result = decision.compaction if decision is not None else None
-        if result is not None and not isinstance(result, CompactionResult):
-            raise TypeError(
-                "Extension compaction hooks must return a CompactionResult."
-            )
-        return CompactionHookDecision(result=result) if result is not None else None
+        return await self._compaction_hook.before_compaction(request)
 
     async def _after_product_compaction(
         self,
@@ -3501,19 +3475,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
         record_id: str,
         from_hook: bool,
     ) -> None:
-        extension_runner = self._extension_runner
-        if extension_runner is None:
-            return
-        await extension_runner.emit_agent_event(
-            {
-                "type": "session_compact",
-                "compaction": result,
-                "compaction_entry": self.session_manager.get_entry(record_id),
-                "from_extension": from_hook,
-            },
-            cwd=self.session_manager.get_cwd(),
-        )
-
+        await self._compaction_hook.after_compaction(result, record_id, from_hook)
 
 def _same_registration_identity(
     left: RegistrationInventoryEntry,
