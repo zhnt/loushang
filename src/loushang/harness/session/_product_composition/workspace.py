@@ -15,6 +15,7 @@ from loushang.harness.capabilities.contribution_admission import (
 from loushang.harness.capabilities.provider_admission import (
     CapabilityProviderAdmissionRecord,
     CapabilityProviderOwnerAuthority,
+    CapabilityProviderOwnerPolicy,
 )
 from loushang.harness.capabilities.provider_selection import (
     ProductCapabilityProviderChoice,
@@ -280,7 +281,7 @@ class CapabilityWorkspacePlanPolicy(
     ) -> dict[str, CapabilityProviderOwnerAuthority]:
         return {
             spec.capability.capability_id: CapabilityProviderOwnerAuthority(
-                _assembly().CapabilityProviderOwnerPolicy(
+                CapabilityProviderOwnerPolicy(
                     capability_id=spec.capability.capability_id,
                     owner_id=spec.capability.owner_id,
                     policy_revision=spec.provider_owner_policy_revision,
@@ -527,7 +528,11 @@ class CapabilityWorkspacePlanPolicy(
             Mapping[str, _SelectedPluginConfiguration],
             Mapping[str, _PluginSessionLease],
         ]:
-            return _assembly()._resolve_managed_plugin_runtimes(
+            from loushang.harness.plugin_management.assembly import (
+                _resolve_managed_plugin_runtimes,
+            )
+
+            return _resolve_managed_plugin_runtimes(
                 configurations,
                 self.select_specs(configurations),
                 session_id=session_id,
@@ -676,7 +681,7 @@ class CapabilityWorkspacePlanPolicy(
                     runtime,
                     selected,
                     scope_id=f"session:{session_id.strip()}",
-                    base=base_compilation._assembly()._data_base_selection()
+                    base=base_compilation._data_base_selection()
                     if base_compilation is not None
                     else None,
                     base_resource_admissions=(
