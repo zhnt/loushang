@@ -109,7 +109,6 @@ from loushang.harness.extensions import ExtensionProviderRuntime
 from loushang.harness.extensions.agent.replacement import ExtensionReplacementRuntime
 from loushang.harness.extensions.context import (
     ReplacedSessionContext,
-    SessionBeforeCompactEvent,
     SessionShutdownEvent,
     SessionStartEvent,
 )
@@ -162,13 +161,11 @@ from loushang.harness.runtime import (
 )
 from loushang.harness.runtime._owned_tasks import _await_cancellation_atomic
 from loushang.harness.runtime.registration import (
-    RegistrationDisposalResult,
     RegistrationLease,
     RegistrationOwner,
 )
 from loushang.harness.sandbox.types import SandboxStatus
 from loushang.harness.session._cleanup import run_cleanup_steps
-from loushang.harness.session.session_compaction_hook import SessionCompactionHook
 from loushang.harness.session.agent_adapter import (
     AgentSessionAdapterMixin,
     initialize_composed_session,
@@ -262,6 +259,10 @@ from loushang.harness.session.session_capability_consumer import (
 )
 from loushang.harness.session.session_capability_provider import (
     session_capability_provider_binding,
+)
+from loushang.harness.session.session_compaction_hook import SessionCompactionHook
+from loushang.harness.session.session_extension_lifecycle import (
+    SessionExtensionLifecycle,
 )
 from loushang.harness.session.session_transcript_capability_ports import (
     SessionTranscriptCapabilityPorts,
@@ -800,6 +801,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
         self._resume_model_lock = asyncio.Lock()
         self.session_manager = session_manager
         self._compaction_hook = SessionCompactionHook(self)
+        self._extension_lifecycle = SessionExtensionLifecycle(self)
         self._settings_controller = SessionSettingsBinding(
             settings_manager=settings_manager,
             create_settings_manager=SettingsManager,
@@ -3286,39 +3288,18 @@ class AgentProductSession(AgentSessionAdapterMixin):
         self._capability_profile_provider = None
 
     def _abort_from_extension(self) -> None:
-        self.abort()
+        self._extension_lifecycle.abort()
 
     def _register_provider_from_extension(self, name: str, config: object) -> None:
-        self._extension_provider_controller.register_provider(name, config)
-        self._sync_footer_available_provider_count()
+        self._extension_lifecycle.register_provider(name, config)
 
-
-# ── Extension provider lifecycle ──
     def _bind_provider_from_extension(
         self,
         name: str,
         config: object,
         owner: RegistrationOwner,
     ) -> RegistrationLease:
-        lease = self._extension_provider_controller.bind_provider(name, config, owner)
-
-        async def dispose_provider() -> RegistrationDisposalResult:
-            result = await lease.dispose()
-            self._sync_footer_available_provider_count()
-            return result
-
-        def rollback_provider() -> RegistrationDisposalResult:
-            result = lease.rollback_registration()
-            self._sync_footer_available_provider_count()
-            return result
-
-        self._sync_footer_available_provider_count()
-        return RegistrationLease(
-            owner=lease.owner,
-            identity=lease.identity,
-            dispose=dispose_provider,
-            rollback=rollback_provider,
-        )
+        return self._extension_lifecycle.bind_provider(name, config, owner)
 
     def _stage_provider_from_extension(
         self,
@@ -3326,115 +3307,33 @@ class AgentProductSession(AgentSessionAdapterMixin):
         config: object,
         owner: RegistrationOwner,
     ) -> RegistrationLease:
-        lease = self._extension_provider_controller.stage_provider(
-            name,
-            config,
-            owner,
-        )
-
-        async def dispose_provider() -> RegistrationDisposalResult:
-            result = await lease.dispose()
-            self._sync_footer_available_provider_count()
-            return result
-
-        def activate_provider() -> None:
-            lease.activate()
-            self._sync_footer_available_provider_count()
-
-        def deactivate_provider() -> None:
-            lease.deactivate()
-            self._sync_footer_available_provider_count()
-
-        def rollback_provider() -> RegistrationDisposalResult:
-            result = lease.rollback_registration()
-            self._sync_footer_available_provider_count()
-            return result
-
-        return RegistrationLease(
-            owner=lease.owner,
-            identity=lease.identity,
-            dispose=dispose_provider,
-            activate=activate_provider,
-            deactivate=deactivate_provider,
-            rollback=rollback_provider,
-        )
+        return self._extension_lifecycle.stage_provider(name, config, owner)
 
     def _bind_provider_removal_from_extension(
         self,
         name: str,
         owner: RegistrationOwner,
     ) -> RegistrationLease:
-        lease = self._extension_provider_controller.bind_provider_removal(name, owner)
-
-        async def dispose_provider() -> RegistrationDisposalResult:
-            result = await lease.dispose()
-            self._sync_footer_available_provider_count()
-            return result
-
-        def rollback_provider() -> RegistrationDisposalResult:
-            result = lease.rollback_registration()
-            self._sync_footer_available_provider_count()
-            return result
-
-        self._sync_footer_available_provider_count()
-        return RegistrationLease(
-            owner=lease.owner,
-            identity=lease.identity,
-            dispose=dispose_provider,
-            rollback=rollback_provider,
-        )
+        return self._extension_lifecycle.bind_provider_removal(name, owner)
 
     def _stage_provider_removal_from_extension(
         self,
         name: str,
         owner: RegistrationOwner,
     ) -> RegistrationLease:
-        lease = self._extension_provider_controller.stage_provider_removal(name, owner)
-
-        async def dispose_provider() -> RegistrationDisposalResult:
-            result = await lease.dispose()
-            self._sync_footer_available_provider_count()
-            return result
-
-        def activate_provider() -> None:
-            lease.activate()
-            self._sync_footer_available_provider_count()
-
-        def deactivate_provider() -> None:
-            lease.deactivate()
-            self._sync_footer_available_provider_count()
-
-        def rollback_provider() -> RegistrationDisposalResult:
-            result = lease.rollback_registration()
-            self._sync_footer_available_provider_count()
-            return result
-
-        return RegistrationLease(
-            owner=lease.owner,
-            identity=lease.identity,
-            dispose=dispose_provider,
-            activate=activate_provider,
-            deactivate=deactivate_provider,
-            rollback=rollback_provider,
-        )
+        return self._extension_lifecycle.stage_provider_removal(name, owner)
 
     def _get_extension_model_selection(self) -> ModelSelection | None:
-        return cast(ModelSelection | None, self.get_model_selection())
+        return self._extension_lifecycle.get_model_selection()
 
     def _unregister_provider_from_extension(self, name: str) -> None:
-        self._extension_provider_controller.unregister_provider(name)
-        self._sync_footer_available_provider_count()
+        self._extension_lifecycle.unregister_provider(name)
 
     def _set_extension_status_from_extension(self, key: str, text: str | None) -> None:
-        self.footer_data_provider.set_extension_status(key, text)
+        self._extension_lifecycle.set_extension_status(key, text)
 
     def _sync_footer_available_provider_count(self) -> None:
-        providers = {
-            selection.provider
-            for selection in self._composition.selection_runtime.get_available_models()
-            if isinstance(selection.provider, str)
-        }
-        self.footer_data_provider.set_available_provider_count(len(providers))
+        self._extension_lifecycle.sync_footer_provider_count()
 
     def _create_replaced_session_context(
         self, session: object | None
