@@ -192,23 +192,15 @@ from loushang.harness.session.capability_composition_inputs import (
 )
 from loushang.harness.session.command_controller import (
     SessionCommandGenerationRegistry,
-    StandardSessionCommandController,
 )
-from loushang.harness.session.commands.execution import StandardSessionCommandPorts
 from loushang.harness.session.composition import (
     ProductCompactionExecutor,
     SessionCompositionPorts,
     SessionExtensionCompositionPort,
-    SessionFoundationInputs,
-    SessionMaintenanceInputs,
     SessionModelCatalogPort,
-    SessionProductInputs,
-    SessionResourceCompositionPorts,
-    SessionWorkspaceCompositionPorts,
     compose_session_runtime,
     supports_prepare_model_call,
 )
-from loushang.harness.session.diagnostics import SessionDiagnosticsRuntime
 from loushang.harness.session.extension_bridge import AgentSessionExtensionBridge
 from loushang.harness.session.extension_profiles import (
     prepare_session_resource_candidate,
@@ -261,8 +253,14 @@ from loushang.harness.session.session_capability_provider import (
     session_capability_provider_binding,
 )
 from loushang.harness.session.session_compaction_hook import SessionCompactionHook
+from loushang.harness.session.session_composition_binding import (
+    SessionCompositionBinding,
+)
 from loushang.harness.session.session_extension_lifecycle import (
     SessionExtensionLifecycle,
+)
+from loushang.harness.session.session_runtime_inspection import (
+    SessionRuntimeInspection,
 )
 from loushang.harness.session.session_transcript_capability_ports import (
     SessionTranscriptCapabilityPorts,
@@ -846,6 +844,8 @@ class AgentProductSession(AgentSessionAdapterMixin):
         self.session_manager = session_manager
         self._compaction_hook = SessionCompactionHook(self)
         self._extension_lifecycle = SessionExtensionLifecycle(self)
+        self._composition_binding = SessionCompositionBinding(self)
+        self._runtime_inspection = SessionRuntimeInspection(self)
         self._settings_controller = SessionSettingsBinding(
             settings_manager=settings_manager,
             create_settings_manager=SettingsManager,
@@ -1378,11 +1378,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
     @property
     def capability_profile(self) -> ResolvedRuntimeProfile:
         """Return the final resolved Session capability profile."""
-
-        provider = self._capability_profile_provider
-        if provider is None:
-            raise RuntimeError("Session capability profile has been disposed.")
-        return provider()
+        return self._runtime_inspection.capability_profile()
 
     def capture_host_product_consumer(
         self, requirement: CapabilityRequirement
@@ -1393,13 +1389,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
         have been pinned before graph preparation. A caller cannot invent a
         new root or gain additional facets after publication.
         """
-
-        if not isinstance(requirement, CapabilityRequirement):
-            raise TypeError("Product Consumer requirement is invalid")
-        inputs = self._capability_composition_inputs
-        if inputs is None or requirement not in inputs.host_consumer_requirements:
-            raise ValueError("Product Consumer requirement was not selected")
-        return self._capability_graph_runtime.capture(requirement)
+        return self._runtime_inspection.capture_host_product_consumer(requirement)
 
     def get_effective_runtime_view(
         self,
@@ -1407,10 +1397,8 @@ class AgentProductSession(AgentSessionAdapterMixin):
         model_input_snapshot_id: str | None = None,
     ) -> EffectiveRuntimeView:
         """Compose current runtime facts without claiming one atomic clock."""
-
-        return self._model_call_runtime.effective_view(
-            self.capability_profile.snapshot(),
-            model_input_snapshot_id=model_input_snapshot_id,
+        return self._runtime_inspection.get_effective_runtime_view(
+            model_input_snapshot_id=model_input_snapshot_id
         )
 
     def explain_runtime_capability(
@@ -1419,10 +1407,8 @@ class AgentProductSession(AgentSessionAdapterMixin):
         *,
         model_input_snapshot_id: str | None = None,
     ) -> CapabilityGraphExplanation:
-        return self._model_call_runtime.explain_capability(
-            self.capability_profile.snapshot(),
-            capability_id,
-            model_input_snapshot_id=model_input_snapshot_id,
+        return self._runtime_inspection.explain_runtime_capability(
+            capability_id, model_input_snapshot_id=model_input_snapshot_id
         )
 
     def explain_runtime_profile_slot(
@@ -1431,10 +1417,8 @@ class AgentProductSession(AgentSessionAdapterMixin):
         *,
         model_input_snapshot_id: str | None = None,
     ) -> RuntimeProfileSlotExplanation:
-        return self._model_call_runtime.explain_profile_slot(
-            self.capability_profile.snapshot(),
-            slot,
-            model_input_snapshot_id=model_input_snapshot_id,
+        return self._runtime_inspection.explain_runtime_profile_slot(
+            slot, model_input_snapshot_id=model_input_snapshot_id
         )
 
     def explain_runtime_registration(
@@ -1443,10 +1427,8 @@ class AgentProductSession(AgentSessionAdapterMixin):
         *,
         model_input_snapshot_id: str | None = None,
     ) -> RegistrationExplanation:
-        return self._model_call_runtime.explain_registration(
-            self.capability_profile.snapshot(),
-            registration_id,
-            model_input_snapshot_id=model_input_snapshot_id,
+        return self._runtime_inspection.explain_runtime_registration(
+            registration_id, model_input_snapshot_id=model_input_snapshot_id
         )
 
     def diff_effective_runtime(
@@ -1454,7 +1436,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
         before: EffectiveRuntimeView,
         after: EffectiveRuntimeView,
     ) -> EffectiveRuntimeDiff:
-        return self._model_call_runtime.diff(before, after)
+        return self._runtime_inspection.diff_effective_runtime(before, after)
 
     def effective_runtime_to_json(
         self,
@@ -1464,7 +1446,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
         | RuntimeProfileSlotExplanation
         | RegistrationExplanation,
     ) -> dict[str, JSONValue]:
-        return self._model_call_runtime.to_json(value)
+        return self._runtime_inspection.effective_runtime_to_json(value)
 
     def _effective_registration_entries(
         self,
@@ -1542,155 +1524,11 @@ class AgentProductSession(AgentSessionAdapterMixin):
         default_tool_profile: DefaultToolProfileSnapshot,
         show_empty_tool_prompt: bool,
     ) -> SessionCompositionPorts:
-        def build_command_controller(
-            diagnostics_runtime: SessionDiagnosticsRuntime,
-        ) -> StandardSessionCommandController:
-            return StandardSessionCommandController(
-                session_manager=self.session_manager,
-                get_extension_runner=lambda: self._extension_runner,
-                get_resource_bundle=lambda: self.resource_bundle,
-                get_effective_skills=self._effective_skill_summaries,
-                get_skill_body_loader=self._skill_body_loader,
-                skill_body_authority=(
-                    "catalog_required"
-                    if self._initial_resource_catalog_bootstrap is not None
-                    else "legacy_explicit"
-                ),
-                get_diagnostics_service=lambda: self.diagnostics_service,
-                diagnostics_runtime=diagnostics_runtime,
-                standard_ports=StandardSessionCommandPorts(
-                    get_session_info=self._get_builtin_session_info,
-                    set_session_name=self.set_session_name,
-                    export_html=self.export_to_html,
-                    export_jsonl=self.export_to_jsonl,
-                    export_bundle=self.export_to_bundle,
-                    compact=self.compact,
-                    reload=self.reload_extension_runtime,
-                    get_recent_assistant_texts=self.get_recent_assistant_texts,
-                    get_last_assistant_text=self.get_last_assistant_text,
-                    copy_text=self._copy_product_text,
-                    get_changelog=lambda args: self._get_product_changelog(
-                        self.session_manager.get_cwd(), args
-                    ),
-                    new_session=self._new_session_from_extension,
-                    resume_session=self._switch_session_from_extension,
-                    fork_session=self._fork_from_extension,
-                    clone_session=self._extension_replacement_controller.clone_session,
-                    navigate_tree=self._navigate_tree_from_extension,
-                    import_session=self._extension_replacement_controller.import_session,
-                    get_active_tool_names=self.get_active_tool_names,
-                    get_all_tools=self._get_command_tool_infos,
-                    is_tool_allowed=lambda name: (
-                        self._composition.tool_controller.is_tool_allowed(name)
-                    ),
-                    set_active_tools=self.set_active_tools,
-                    get_default_active_tool_names=self._default_active_tool_names,
-                    get_extensions=self.list_extensions,
-                ),
-                command_generations=self._command_generation_registry,
-                pack_composer=cast(
-                    Any,
-                    self._resource_capability_ports.commands,
-                ),
-            )
-
-        return SessionCompositionPorts(
-            agent=self.agent,
-            session_manager=self.session_manager,
-            settings=self._settings_controller,
-            product_id=self.capability_profile.product_id,
-            resources=SessionResourceCompositionPorts(
-                activation=self._resource_capability_ports.activation,
-                skill_activation=self._resource_capability_ports.skills,
-                prompt_sections=self._resource_capability_ports.prompt,
-                tool_packs=self._resource_capability_ports.tools,
-                command_packs=self._resource_capability_ports.commands,
-            ),
-            workspace=SessionWorkspaceCompositionPorts(
-                operation_bindings=(
-                    self._workspace_capability_ports.operation_bindings
-                    if self._workspace_capability_binding is not None
-                    else {}
-                ),
-            ),
-            foundation=SessionFoundationInputs(
-                resource_loader=self._resource_loader,
-                get_resource_bundle=lambda: self.resource_bundle,
-                get_effective_skills=self._effective_skill_summaries,
-                tool_registry=self._tool_registry,
-                allowed_tool_names=allowed_tool_names,
-                active_tool_names=active_tool_names,
-                default_tool_profile=default_tool_profile,
-                show_empty_tool_prompt=show_empty_tool_prompt,
-                base_prompt=self._base_prompt,
-                diagnostics_service=self.diagnostics_service,
-                tool_exec_service=self._tool_exec_service,
-                approval_resolver=self._approval_runtime.resolver,
-                tool_policy_evaluator=self._tool_policy_evaluator,
-                apply_context=self._apply_agent_transcript_context,
-                refresh_agent_messages=self._refresh_agent_messages,
-                dispatch_event=self._dispatch_event,
-                record_runtime_exception=self._record_runtime_exception,
-                before_bash=self._before_bash,
-                get_bash_definition=self._get_bash_definition,
-                create_bash_call_id=self._create_bash_call_id,
-                get_resource_watch_paths=self._resource_watch_paths,
-                prepare_resource_refresh=self._prepare_resource_refresh,
-                rebuild_prompt_and_tools_view=self._rebuild_prompt_and_tools_view,
-                set_resource_bundle=self._set_resource_bundle,
-                record_extension_runtime_diagnostic=(
-                    self._record_extension_runtime_diagnostic
-                ),
-                extension_declaration_preflight=(self._extension_declaration_preflight),
-                request_evidence=self._request_evidence_runtime,
-                refresh_catalog=(
-                    self._refresh_resource_catalog
-                    if self._resource_catalog_refresh_bootstrap_factory is not None
-                    else None
-                ),
-                resource_catalog_refresh_lock=self._resource_catalog_refresh_lock,
-            ),
-            maintenance=SessionMaintenanceInputs(
-                execute_compaction=self._execute_product_compaction,
-                before_compaction=self._before_product_compaction,
-                after_compaction=self._after_product_compaction,
-                sleep_for_retry=self._retry_sleep,
-                get_compaction_capability=(
-                    self._transcript_capability_ports.compaction_capability
-                ),
-                single_call_capacity_probe=self._single_call_capacity_probe,
-            ),
-            product=SessionProductInputs(
-                model_registry=self.model_registry,
-                api_registry=self.api_registry,
-                extension_runner=self._extension_runner,
-                session_start_event=self._session_start_event,
-                footer_data_provider=self.footer_data_provider,
-                command_controller=build_command_controller,
-                extension_provider_controller=self._extension_provider_controller,
-                extension_replacement_controller=(
-                    self._extension_replacement_controller
-                ),
-                extension_runtime_binding_factory=(
-                    self._extension_runtime_binding_factory
-                ),
-                extension_bridge=self._extension_bridge,
-                get_context_usage=lambda: self.get_context_usage(),
-                package_controller=self._package_controller,
-                execute_branch_summary=lambda entries, signal: (
-                    self._branch_summary_runner(
-                        custom_instructions=None,
-                        replace_instructions=False,
-                    )(entries, signal)
-                ),
-                before_agent_start_system_prompt_options=(
-                    self._before_agent_start_system_prompt_options
-                ),
-                turn_performance=self._turn_start_performance,
-                install_selected_model=self._install_selected_model,
-                prepare_turn_model=self._prepare_recovered_model,
-                require_turn_model=self._require_resumed_model,
-            ),
+        return self._composition_binding.composition_ports(
+            allowed_tool_names=allowed_tool_names,
+            active_tool_names=active_tool_names,
+            default_tool_profile=default_tool_profile,
+            show_empty_tool_prompt=show_empty_tool_prompt,
         )
 
     def get_all_tool_infos(self) -> list[dict[str, object]]:
@@ -3256,11 +3094,9 @@ class AgentProductSession(AgentSessionAdapterMixin):
         candidate: SessionCapabilityCompositionInputs | None,
     ) -> Literal["no_change", "restart_required"]:
         """A live sealed Session never hot-swaps its pinned plugin graph."""
-
-        current = self._capability_composition_inputs
-        if current is None or candidate is None:
-            return "no_change" if current is candidate else "restart_required"
-        return current.compare(candidate)
+        return self._runtime_inspection.evaluate_capability_composition_change(
+            candidate
+        )
 
     def _current_profile_fingerprint(self) -> str:
         return runtime_profile_fingerprint(self.capability_profile.snapshot())

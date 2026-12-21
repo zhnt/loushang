@@ -321,8 +321,8 @@ EXPECTED_SKILLS_ATTRIBUTE_LOAD_SITES = {
         "AgentSessionAdapterMixin._resource_watch_paths",
     ),
     (
-        Path("src/loushang/harness/session/agent_product.py"),
-        "AgentProductSession._composition_ports",
+        Path("src/loushang/harness/session/session_composition_binding.py"),
+        "SessionCompositionBinding.composition_ports",
     ),
     (Path("src/loushang/method/loader.py"), "MethodLoader.discover_methods"),
 }
@@ -824,8 +824,8 @@ def test_rcp0_refresh_mount_mutation_and_close_inventory_is_exact() -> None:
     }
     assert _keyword_sites(sources, "prepare_resource_refresh") == {
         (
-            Path("src/loushang/harness/session/agent_product.py"),
-            "AgentProductSession._composition_ports",
+            Path("src/loushang/harness/session/session_composition_binding.py"),
+            "SessionCompositionBinding.composition_ports",
         ),
         (
             Path("src/loushang/harness/session/composition.py"),
