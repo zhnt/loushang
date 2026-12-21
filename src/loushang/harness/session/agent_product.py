@@ -249,6 +249,7 @@ from loushang.harness.session.session_skill_queries import SessionSkillQueries
 from loushang.harness.session.session_transcript_capability_ports import (
     SessionTranscriptCapabilityPorts,
 )
+from loushang.harness.session.session_worker_query import SessionWorkerQuery
 from loushang.harness.session.settings import SessionSettingsBinding
 from loushang.harness.session.side_question import (
     SIDE_QUESTION_BOUNDARY_PROMPT,
@@ -1645,33 +1646,14 @@ class AgentProductSession(AgentSessionAdapterMixin):
         product_id: str,
     ) -> None:
         """Hold the selected generation until the Session publishes or retires it."""
-        if tool is None:
-            return
-        assert worker is not None
-        receipt = worker.activation_receipt
-        assert receipt is not None
-        self._worker_turn_tool_lease = self._composition.tool_controller.stage_runtime_tool(
-            tool.definition(),
-            owner=RegistrationOwner(
-                owner_kind="product",
-                owner_id=product_id,
-                runtime_id=f"{self.session_manager.get_header().conversation_id}:{tool.plugin_id}:query",
-                generation=receipt.policy.owner_selection_generation,
-            ),
-        )
+        self._worker_query.stage_worker_query_tool(tool, worker, product_id=product_id)
 
     async def query_worker_symbol(self, symbol: str) -> str:
         """Query the selected Worker through the prepared Session graph."""
-        await self.prepare_model_call_runtime()
-        return await self._bind_worker_symbol_consumer().query(symbol=symbol)
+        return await self._worker_query.query_worker_symbol(symbol)
 
     def _bind_worker_symbol_consumer(self) -> _WorkerSymbolQuery:
-        load = self._load_worker_preparation
-        if load is None:
-            raise NotImplementedError(
-                "Session does not provide a Worker query consumer"
-            )
-        return capture_worker_symbol_consumer(self, load().query_consumer_type)
+        return self._worker_query.bind_worker_symbol_consumer()
 
     def _activate_prepared_runtime_tools(self) -> None:
         lease = self._worker_turn_tool_lease
@@ -2317,6 +2299,14 @@ class AgentProductSession(AgentSessionAdapterMixin):
                 providers=providers,
             )
         )
+
+    @property
+    def _worker_query(self) -> SessionWorkerQuery:
+        hook = self.__dict__.get("_worker_query_hook")
+        if hook is None:
+            hook = SessionWorkerQuery(self)
+            self.__dict__["_worker_query_hook"] = hook
+        return hook
 
     @property
     def _skill_queries(self) -> SessionSkillQueries:
