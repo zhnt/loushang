@@ -328,7 +328,7 @@ class _PreparedBasePluginComposition(
         product_label: str,
     ) -> ProductPluginCompositionPreparation:
         """Compile the pinned base selection for one Agent Session."""
-        if not isinstance(selection_seed, ProductPluginSelectionSeed):
+        if not isinstance(selection_seed, _assembly().ProductPluginSelectionSeed):
             raise TypeError(f"{product_label} base Session selection seed is invalid")
         if plugin_id not in selection_seed.selection.plan.selected_plugin_ids:
             raise ValueError(
@@ -577,7 +577,7 @@ class ProductBasePluginPolicy:
         ],
     ) -> _RegistrationOwnersT:
         """Build both registration owners against the same verified admission gate."""
-        if isinstance(base, StoreBaseSessionCompilation):
+        if isinstance(base, _assembly().StoreBaseSessionCompilation):
             plan = base.plan
             product_composition = base.product_composition
             owner_bindings = base.owner_bindings
