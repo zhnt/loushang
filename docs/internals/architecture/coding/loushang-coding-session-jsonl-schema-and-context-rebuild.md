@@ -21,8 +21,8 @@
 
 本轮规则主要对齐：
 
-- [reference implementation session-manager.ts](/home/dev/workspace/reference-repository/packages/coding-agent/src/core/session-manager.ts:27)
-- [reference implementation messages.ts](/home/dev/workspace/reference-repository/packages/coding-agent/src/core/messages.ts:1)
+- reference implementation session-manager.ts (`/home/dev/workspace/reference-repository/packages/coding-agent/src/core/session-manager.ts:27`)
+- reference implementation messages.ts (`/home/dev/workspace/reference-repository/packages/coding-agent/src/core/messages.ts:1`)
 
 ## 1. File Model
 

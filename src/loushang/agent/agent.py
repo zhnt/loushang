@@ -5,7 +5,7 @@ import time
 from collections.abc import Awaitable, Callable, Mapping
 from contextlib import nullcontext
 from dataclasses import replace
-from typing import Any
+from typing import Any, cast
 
 from loushang.agent.agent_loop import run_agent_loop, run_agent_loop_continue
 from loushang.agent.model_transport import (
@@ -24,6 +24,7 @@ from loushang.agent.types import (
     AgentOptions,
     AgentRunOptions,
     AgentState,
+    AgentThinkingBudgetMap,
     AgentTool,
     BeforeToolCallContext,
     BeforeToolCallResult,
@@ -42,6 +43,7 @@ from loushang.ai.types import (
     ImagePart,
     Message,
     TextPart,
+    ToolResultMessage,
     Usage,
     UserMessage,
 )
@@ -117,13 +119,14 @@ def _default_model() -> Model:
 
 
 def _default_convert_to_llm(messages: list[AgentMessage]) -> list[Message]:
-    return [
-        message
-        for message in messages
-        if isinstance(message, UserMessage)
-        or isinstance(message, AssistantMessage)
-        or getattr(message, "role", None) == "toolResult"
-    ]
+    result: list[Message] = []
+    for message in messages:
+        if (
+            isinstance(message, UserMessage | AssistantMessage | ToolResultMessage)
+            or getattr(message, "role", None) == "toolResult"
+        ):
+            result.append(cast(Message, message))
+    return result
 
 
 class AbortSignal:
@@ -290,7 +293,7 @@ class Agent:
             reasoning=self.call_options.reasoning
             or _reasoning_options(
                 self._state.thinking_level,
-                self.thinking_budgets,
+                cast(Mapping[str, int] | None, self.thinking_budgets),
             ),
             retry=self.call_options.retry or _retry_options(self.max_retry_delay_ms),
         )
@@ -369,12 +372,12 @@ class Agent:
         self._session_id = value
 
     @property
-    def thinking_budgets(self) -> dict[str, int] | None:
+    def thinking_budgets(self) -> AgentThinkingBudgetMap | None:
         """Get custom token budgets for thinking levels (token-based providers only)."""
         return self._thinking_budgets
 
     @thinking_budgets.setter
-    def thinking_budgets(self, value: dict[str, int] | None) -> None:
+    def thinking_budgets(self, value: AgentThinkingBudgetMap | None) -> None:
         """Set custom thinking budgets for token-based providers."""
         self._thinking_budgets = value
 
@@ -437,14 +440,16 @@ class Agent:
         top-level copy semantics. Incremental updates should mutate the live
         list returned by `state.messages`.
         """
-        self._state.set_messages([canonicalize_user_message(m) for m in messages])
+        self._state.set_messages(
+            [cast(AgentMessage, canonicalize_user_message(m)) for m in messages]
+        )
 
     def append_message(self, message: AgentMessage) -> None:
         """Append a single message to the conversation.
 
         Equivalent to pi-agent's appendMessage().
         """
-        self._state.messages.append(canonicalize_user_message(message))
+        self._state.messages.append(cast(AgentMessage, canonicalize_user_message(message)))
 
     def clear_messages(self) -> None:
         """Clear all messages from the conversation.
@@ -488,20 +493,20 @@ class Agent:
             controller.signal.pending_work.wake()
 
     def steer(self, message: AgentMessage) -> AgentMessage:
-        queued_message = canonicalize_user_message(message)
+        queued_message = cast(AgentMessage, canonicalize_user_message(message))
         self.steering_queue.enqueue(queued_message)
         self._wake_pending_work()
         return queued_message
 
     def follow_up(self, message: AgentMessage) -> AgentMessage:
-        queued_message = canonicalize_user_message(message)
+        queued_message = cast(AgentMessage, canonicalize_user_message(message))
         self.follow_up_queue.enqueue(queued_message)
         return queued_message
 
     def enqueue_mailbox(self, message: AgentMessage) -> AgentMessage:
         """Queue system-owned input outside the editable user queues."""
 
-        queued_message = canonicalize_user_message(message)
+        queued_message = cast(AgentMessage, canonicalize_user_message(message))
         self.mailbox_queue.enqueue(queued_message)
         self._wake_pending_work()
         return queued_message
@@ -713,7 +718,8 @@ class Agent:
                 else self._state.system_prompt
             ),
             messages=[
-                canonicalize_user_message(message) for message in self._state.messages
+                cast(AgentMessage, canonicalize_user_message(message))
+                for message in self._state.messages
             ],
             tools=[tool for tool in self._state.tools if (
                 run_options is None or run_options.tool_names is None or tool.name in run_options.tool_names
@@ -772,9 +778,12 @@ class Agent:
         images: list[ImagePart] | None = None,
     ) -> list[AgentMessage]:
         if isinstance(input, list):
-            return [canonicalize_user_message(message) for message in input]
+            return [
+                cast(AgentMessage, canonicalize_user_message(message))
+                for message in input
+            ]
         if not isinstance(input, str):
-            return [canonicalize_user_message(input)]
+            return [cast(AgentMessage, canonicalize_user_message(input))]
         content: list[TextPart | ImagePart] = [TextPart(type="text", text=input)]
         if images:
             content.extend(images)
@@ -885,23 +894,22 @@ class Agent:
         self._active_run_task = None
 
     async def _process_event(self, event: AgentEvent) -> None:
-        event_type = event["type"]
-        if event_type in {"message_start", "message_update"}:
+        if event["type"] == "message_start" or event["type"] == "message_update":
             self._state.streaming_message = event["message"]
-        elif event_type == "message_end":
+        elif event["type"] == "message_end":
             self._state.streaming_message = None
             self._state.messages.append(event["message"])
-        elif event_type == "tool_execution_start":
+        elif event["type"] == "tool_execution_start":
             self._state.pending_tool_calls = set(self._state.pending_tool_calls)
             self._state.pending_tool_calls.add(event["tool_call_id"])
-        elif event_type == "tool_execution_end":
+        elif event["type"] == "tool_execution_end":
             self._state.pending_tool_calls = set(self._state.pending_tool_calls)
             self._state.pending_tool_calls.discard(event["tool_call_id"])
-        elif event_type == "turn_end":
+        elif event["type"] == "turn_end":
             message = event["message"]
             if isinstance(message, AssistantMessage) and message.error_message:
                 self._state.error_message = message.error_message
-        elif event_type == "agent_end":
+        elif event["type"] == "agent_end":
             self._state.streaming_message = None
 
         if self._active_abort_controller is None:

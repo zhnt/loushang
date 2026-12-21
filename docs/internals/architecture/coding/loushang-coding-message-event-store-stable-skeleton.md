@@ -35,10 +35,10 @@
 
 参考源码：
 
-- [reference implementation messages.ts](/home/dev/workspace/reference-repository/packages/coding-agent/src/core/messages.ts:1)
-- [reference implementation session-manager.ts](/home/dev/workspace/reference-repository/packages/coding-agent/src/core/session-manager.ts:1)
-- [reference implementation agent-session.ts](/home/dev/workspace/reference-repository/packages/coding-agent/src/core/agent-session.ts:111)
-- [reference implementation agent types.ts](/home/dev/workspace/reference-repository/packages/agent/src/types.ts:326)
+- reference implementation messages.ts (`/home/dev/workspace/reference-repository/packages/coding-agent/src/core/messages.ts:1`)
+- reference implementation session-manager.ts (`/home/dev/workspace/reference-repository/packages/coding-agent/src/core/session-manager.ts:1`)
+- reference implementation agent-session.ts (`/home/dev/workspace/reference-repository/packages/coding-agent/src/core/agent-session.ts:111`)
+- reference implementation agent types.ts (`/home/dev/workspace/reference-repository/packages/agent/src/types.ts:326`)
 
 ## Core Conclusion
 

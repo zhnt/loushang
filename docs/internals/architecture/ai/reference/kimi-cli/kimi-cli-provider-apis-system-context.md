@@ -66,12 +66,12 @@ flowchart LR
 
 代码证据：
 
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L125) `match provider.type`
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L127) `Kimi`
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L149) `OpenAILegacy`
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L157) `OpenAIResponses`
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L165) `Anthropic`
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L175) `GoogleGenAI`
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L125`) `match provider.type`
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L127`) `Kimi`
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L149`) `OpenAILegacy`
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L157`) `OpenAIResponses`
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L165`) `Anthropic`
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L175`) `GoogleGenAI`
 
 ## Information Flow Relations
 
@@ -157,8 +157,8 @@ flowchart LR
 
 代码证据：
 
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L18) `ProviderType`
-- [providers.md](/home/dev/workspace/kimi-cli/docs/en/configuration/providers.md)
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L18`) `ProviderType`
+- providers.md (`/home/dev/workspace/kimi-cli/docs/en/configuration/providers.md`)
 
 ## Boundary Notes
 

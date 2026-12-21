@@ -25,8 +25,8 @@
 
 本文档建立在以下文档之上：
 
-- [Loushang Monorepo Conventions](/home/dev/workspace/loushang/docs/architecture/loushang-monorepo-conventions.md)
-- [Loushang Development Workflow And Tooling](/home/dev/workspace/loushang/docs/architecture/loushang-dev-workflow-and-tooling.md)
+- [Loushang Monorepo Conventions](loushang-monorepo-conventions.md)
+- [Loushang Development Workflow And Tooling](loushang-dev-workflow-and-tooling.md)
 
 三者关系是：
 

@@ -6,7 +6,7 @@
 
 这里的 `llm` 黑盒主要对应：
 
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py)
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py`)
 
 在当前分层中，`llm` 更准确的角色不是“直接访问模型 API 的执行层”，而是：
 
@@ -84,9 +84,9 @@ flowchart LR
 
 代码证据：
 
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L16)
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L106) `create_llm(...)`
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L240) `clone_llm_with_model_alias(...)`
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L16`)
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L106`) `create_llm(...)`
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L240`) `clone_llm_with_model_alias(...)`
 
 ### OAuthManager -> llm
 
@@ -94,8 +94,8 @@ flowchart LR
 
 代码证据：
 
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L97) `_kimi_default_headers(...)`
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L119) `oauth.resolve_api_key(...)`
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L97`) `_kimi_default_headers(...)`
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L119`) `oauth.resolve_api_key(...)`
 
 ### Kosong Chat Provider Layer <- llm
 
@@ -103,12 +103,12 @@ flowchart LR
 
 代码证据：
 
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L9) `ChatProvider`
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L127) `Kimi`
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L149) `OpenAILegacy`
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L157) `OpenAIResponses`
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L165) `Anthropic`
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L175) `GoogleGenAI`
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L9`) `ChatProvider`
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L127`) `Kimi`
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L149`) `OpenAILegacy`
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L157`) `OpenAIResponses`
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L165`) `Anthropic`
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L175`) `GoogleGenAI`
 
 ### App / ACP / Web / Subagent / Plugin -> llm
 
@@ -116,12 +116,12 @@ flowchart LR
 
 代码证据包括：
 
-- [app.py](/home/dev/workspace/kimi-cli/src/kimi_cli/app.py#L166)
-- [app.py](/home/dev/workspace/kimi-cli/src/kimi_cli/app.py#L174)
-- [acp/server.py](/home/dev/workspace/kimi-cli/src/kimi_cli/acp/server.py#L346)
-- [web/api/sessions.py](/home/dev/workspace/kimi-cli/src/kimi_cli/web/api/sessions.py#L999)
-- [subagents/builder.py](/home/dev/workspace/kimi-cli/src/kimi_cli/subagents/builder.py#L20)
-- [cli/plugin.py](/home/dev/workspace/kimi-cli/src/kimi_cli/cli/plugin.py#L210)
+- app.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/app.py#L166`)
+- app.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/app.py#L174`)
+- acp/server.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/acp/server.py#L346`)
+- web/api/sessions.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/web/api/sessions.py#L999`)
+- subagents/builder.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/subagents/builder.py#L20`)
+- cli/plugin.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/cli/plugin.py#L210`)
 
 ## Information Flow Relations
 
@@ -213,8 +213,8 @@ flowchart LR
 
 代码证据：
 
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L56) `augment_provider_with_env_vars(...)`
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L136) `gen_kwargs`
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L56`) `augment_provider_with_env_vars(...)`
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L136`) `gen_kwargs`
 
 ### Session Context -> llm
 
@@ -231,8 +231,8 @@ flowchart LR
 
 代码证据：
 
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L137)
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L172)
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L137`)
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L172`)
 
 ### App Runtime <-> llm
 
@@ -253,9 +253,9 @@ flowchart LR
 
 代码证据：
 
-- [app.py](/home/dev/workspace/kimi-cli/src/kimi_cli/app.py#L166)
-- [app.py](/home/dev/workspace/kimi-cli/src/kimi_cli/app.py#L174)
-- [app.py](/home/dev/workspace/kimi-cli/src/kimi_cli/app.py#L474)
+- app.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/app.py#L166`)
+- app.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/app.py#L174`)
+- app.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/app.py#L474`)
 
 ### ACP Runtime <-> llm
 
@@ -304,7 +304,7 @@ Web 会话建立流程也会直接请求新的 `LLM` 绑定。
 
 代码证据：
 
-- [llm.py](/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L240) `clone_llm_with_model_alias(...)`
+- llm.py (`/home/dev/workspace/kimi-cli/src/kimi_cli/llm.py#L240`) `clone_llm_with_model_alias(...)`
 
 ### Plugin / Setup Consumers <- llm
 

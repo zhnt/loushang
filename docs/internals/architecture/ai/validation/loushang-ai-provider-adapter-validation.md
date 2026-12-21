@@ -7,8 +7,8 @@
 
 实验记录请参见：
 
-- [AI Provider Adapters Spike README](../../../spikes/ai-provider-adapters/README.md)
-- [AI Provider Adapters Spike Results](../../../spikes/ai-provider-adapters/RESULTS.md)
+- AI Provider Adapters Spike README (`../../../spikes/ai-provider-adapters/README.md`)
+- AI Provider Adapters Spike Results (`../../../spikes/ai-provider-adapters/RESULTS.md`)
 
 ## Validation Goal
 

@@ -1443,7 +1443,10 @@ class SuiteSelectionTests(unittest.TestCase):
 
     def test_offline_suites_keep_provider_and_native_tests_out(self):
         for scope in ("agent", "coding", "foundation", "tui_unit"):
-            (command,) = runner.commands(scope)
+            command = next(
+                cmd for cmd in runner.commands(scope)
+                if "scripts/dev/run_pytest.py" in cmd
+            )
             self.assertIn("scripts/dev/run_pytest.py", command)
             self.assertIn("--skip-host-runtime", command)
             self.assertIn("not live", command[command.index("-m") + 1])
@@ -1641,12 +1644,62 @@ class DocumentationTests(unittest.TestCase):
 
     def test_directory_and_encoded_space_links_are_valid(self):
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
+            root = Path(temporary).resolve()
             (root / "folder").mkdir()
             (root / "file name.md").write_text("content")
             path = root / "README.md"
             path.write_text("[folder](folder/)\n[file](file%20name.md)\n")
             self.assertEqual(docs.check_links(path, root=root), [])
+
+    def test_source_line_suffix_links_validate_the_underlying_file(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            source = root / "src/module.py"
+            source.parent.mkdir()
+            source.write_text("pass\n")
+            path = root / "docs/guide.md"
+            path.parent.mkdir()
+            path.write_text(
+                "[valid](../src/module.py:12)\n"
+                "[missing](../src/missing.py:12)\n"
+            )
+            errors = docs.check_links(path, root=root)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("../src/missing.py:12", errors[0])
+
+    def test_full_tree_link_check_covers_unchanged_docs_and_skips_history(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            (root / "docs/history").mkdir(parents=True)
+            (root / "docs/nested/history").mkdir(parents=True)
+            (root / "docs/drafts").mkdir(parents=True)
+            (root / "docs/guide.md").write_text("[ok](drafts/plan.md)\n")
+            (root / "docs/drafts/plan.md").write_text("[missing](absent.md)\n")
+            (root / "docs/history/old.md").write_text("[gone](absent.md)\n")
+            (root / "docs/nested/history/old.md").write_text("[gone](absent.md)\n")
+            errors = docs.check_tree_links(root=root)
+            self.assertEqual(len(errors), 1)
+            self.assertTrue(errors[0].startswith("docs/drafts/plan.md:"))
+
+    def test_default_main_checks_full_tree_without_a_plan(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            (root / "docs").mkdir()
+            (root / "docs/broken.md").write_text("[missing](missing.md)\n")
+            invariant = root / "invariants.py"
+            invariant.write_text("def test_ok():\n    pass\n")
+            with (
+                patch.object(docs, "ROOT", root),
+                patch.object(docs.runpy, "run_path", return_value={"test_ok": lambda: None}),
+                patch.object(sys, "argv", ["check_docs.py"]),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                with self.assertRaises(SystemExit) as caught:
+                    docs.main()
+            self.assertIn("docs/broken.md: invalid repository link missing.md", str(caught.exception))
+
+    def test_repository_governed_docs_have_valid_local_links(self):
+        self.assertEqual(docs.check_tree_links(root=ROOT), [])
 
 
 if __name__ == "__main__":

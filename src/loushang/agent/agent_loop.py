@@ -6,7 +6,7 @@ import time
 from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from contextlib import AbstractContextManager, suppress
 from dataclasses import dataclass, replace
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
 
 from loushang.agent.model_transport import (
     is_prepared_request_conformant,
@@ -29,6 +29,7 @@ from loushang.agent.types import (
     BeforeToolCallContext,
     ModelCallPreparation,
     StreamFn,
+    ToolExecutionEndEvent,
 )
 from loushang.ai.api import stream
 from loushang.ai.event_stream import EventStream
@@ -67,22 +68,17 @@ def agent_loop(
     stream = _create_agent_stream()
 
     async def _runner() -> None:
-        try:
-            await run_agent_loop(
-                prompts,
-                context,
-                config,
-                stream.push,
-                signal=signal,
-                stream_fn=stream_fn,
-                model_call_purpose=model_call_purpose,
-            )
-        except Exception as error:
-            stream.fail(
-                error if isinstance(error, Exception) else RuntimeError(str(error))
-            )
+        await run_agent_loop(
+            prompts,
+            context,
+            config,
+            stream.push,
+            signal=signal,
+            stream_fn=stream_fn,
+            model_call_purpose=model_call_purpose,
+        )
 
-    asyncio.create_task(_runner())
+    stream.attach_task(asyncio.create_task(_runner()))
     return stream
 
 
@@ -102,21 +98,16 @@ def agent_loop_continue(
     stream = _create_agent_stream()
 
     async def _runner() -> None:
-        try:
-            await run_agent_loop_continue(
-                context,
-                config,
-                stream.push,
-                signal=signal,
-                stream_fn=stream_fn,
-                model_call_purpose=model_call_purpose,
-            )
-        except Exception as error:
-            stream.fail(
-                error if isinstance(error, Exception) else RuntimeError(str(error))
-            )
+        await run_agent_loop_continue(
+            context,
+            config,
+            stream.push,
+            signal=signal,
+            stream_fn=stream_fn,
+            model_call_purpose=model_call_purpose,
+        )
 
-    asyncio.create_task(_runner())
+    stream.attach_task(asyncio.create_task(_runner()))
     return stream
 
 
@@ -1159,7 +1150,7 @@ def _is_user_abort_error(error: BaseException, signal: object | None) -> bool:
 
 @dataclass
 class _PreparedToolCall:
-    kind: str
+    kind: Literal["prepared"]
     tool_call: AgentToolCall
     tool: AgentTool[Any]
     args: Any
@@ -1167,7 +1158,7 @@ class _PreparedToolCall:
 
 @dataclass
 class _ImmediateToolCallOutcome:
-    kind: str
+    kind: Literal["immediate"]
     tool_call: AgentToolCall
     result: AgentToolResult[Any]
     is_error: bool
@@ -1218,9 +1209,10 @@ async def _prepare_tool_call(
         problem_reported = True
 
     try:
+        prepare_arguments = tool.prepare_arguments
         prepared_arguments = (
-            tool.prepare_arguments(tool_call.arguments)
-            if getattr(tool, "prepare_arguments", None)
+            prepare_arguments(tool_call.arguments)
+            if prepare_arguments is not None
             else tool_call.arguments
         )
         validation_tool_call = (
@@ -1287,9 +1279,10 @@ async def _prepare_tool_call(
                             ),
                             is_error=True,
                         )
+                    rewritten_prepare_arguments = rewritten_tool.prepare_arguments
                     rewritten_prepared_arguments = (
-                        rewritten_tool.prepare_arguments(rewritten_arguments)
-                        if getattr(rewritten_tool, "prepare_arguments", None)
+                        rewritten_prepare_arguments(rewritten_arguments)
+                        if rewritten_prepare_arguments is not None
                         else rewritten_arguments
                     )
                     validation_tool_call = ToolCall(
@@ -1717,7 +1710,7 @@ async def _emit_tool_call_outcome(
             is_error,
         )
     )
-    event: dict[str, Any] = {
+    event: ToolExecutionEndEvent = {
         "type": "tool_execution_end",
         "tool_call_id": tool_call.id,
         "tool_name": tool_call.name,

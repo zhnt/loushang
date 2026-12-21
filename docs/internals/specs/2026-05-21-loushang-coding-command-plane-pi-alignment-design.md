@@ -69,20 +69,20 @@ The remaining gap with `pi` is no longer primarily in `session` or `runtime`. Th
 
 Current `loushang` references:
 
-- [ExtensionAPI](/home/dev/workspace/loushang/src/loushang/coding/extensions/api.py)
-- [Extension types](/home/dev/workspace/loushang/src/loushang/coding/extensions/types.py)
-- [Extension runner](/home/dev/workspace/loushang/src/loushang/coding/extensions/runner.py)
-- [RPC get_commands](/home/dev/workspace/loushang/src/loushang/coding/mode/rpc_mode.py)
-- [CLI parse/run](/home/dev/workspace/loushang/src/loushang/coding/cli/args.py)
+- [ExtensionAPI](../../../src/loushang/harness/extensions/api.py)
+- [Extension types](../../../src/loushang/harness/extensions/types.py)
+- [Extension runner](../../../src/loushang/harness/extensions/runner.py)
+- `/home/dev/workspace/loushang/src/loushang/coding/mode/rpc_mode.py`
+- [CLI parse/run](../../../src/loushang/coding/cli/args.py)
 
 Relevant `pi` references:
 
-- [extensions/types.ts](/home/dev/workspace/pi-mono/packages/coding-agent/src/core/extensions/types.ts)
-- [extensions/loader.ts](/home/dev/workspace/pi-mono/packages/coding-agent/src/core/extensions/loader.ts)
-- [extensions/runner.ts](/home/dev/workspace/pi-mono/packages/coding-agent/src/core/extensions/runner.ts)
-- [agent-session.ts](/home/dev/workspace/pi-mono/packages/coding-agent/src/core/agent-session.ts)
-- [rpc-mode.ts](/home/dev/workspace/pi-mono/packages/coding-agent/src/modes/rpc/rpc-mode.ts)
-- [cli/args.ts](/home/dev/workspace/pi-mono/packages/coding-agent/src/cli/args.ts)
+- extensions/types.ts (`/home/dev/workspace/pi-mono/packages/coding-agent/src/core/extensions/types.ts`)
+- extensions/loader.ts (`/home/dev/workspace/pi-mono/packages/coding-agent/src/core/extensions/loader.ts`)
+- extensions/runner.ts (`/home/dev/workspace/pi-mono/packages/coding-agent/src/core/extensions/runner.ts`)
+- agent-session.ts (`/home/dev/workspace/pi-mono/packages/coding-agent/src/core/agent-session.ts`)
+- rpc-mode.ts (`/home/dev/workspace/pi-mono/packages/coding-agent/src/modes/rpc/rpc-mode.ts`)
+- cli/args.ts (`/home/dev/workspace/pi-mono/packages/coding-agent/src/cli/args.ts`)
 
 ## Approaches Considered
 
@@ -260,7 +260,7 @@ alongside existing:
 
 ## ExtensionAPI Additions
 
-Extend [ExtensionAPI](/home/dev/workspace/loushang/src/loushang/coding/extensions/api.py) with:
+Extend [ExtensionAPI](../../../src/loushang/harness/extensions/api.py) with:
 
 - `register_command(name, *, description=None, handler, get_argument_completions=None, hidden=False)`
 - `register_flag(name, *, type, description=None, default=None)`

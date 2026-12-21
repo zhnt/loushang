@@ -200,7 +200,7 @@ flowchart LR
 
 这是 `loushang-ai` 在 `loushang` 内部最重要的依赖关系。
 
-依据 [subsystem.md](/home/dev/workspace/loushang/docs/architecture/subsystem.md#L21)：
+依据 [subsystem.md](../subsystem.md#L21)：
 
 - `loushang-ai` 负责模型与 provider 接入
 - `loushang-agent` 不负责 provider 接入细节
@@ -227,7 +227,7 @@ flowchart LR
 
 ### loushang-coding -> loushang-ai
 
-依据 [subsystem.md](/home/dev/workspace/loushang/docs/architecture/subsystem.md#L117) 与 [subsystem-diagram.md](/home/dev/workspace/loushang/docs/architecture/subsystem-diagram.md#L1) 的关系，`coding` 层可以直接依赖 `ai` 层。
+依据 [subsystem.md](../subsystem.md#L117) 与 [subsystem-diagram.md](../subsystem-diagram.md#L1) 的关系，`coding` 层可以直接依赖 `ai` 层。
 
 这类依赖更偏产品装配与场景能力依赖。
 
@@ -313,8 +313,8 @@ flowchart LR
 
 理由是：
 
-- [subsystem.md](/home/dev/workspace/loushang/docs/architecture/subsystem.md#L76) 将 `loushang-coding` 定义为产品装配层
-- [subsystem.md](/home/dev/workspace/loushang/docs/architecture/subsystem.md#L96) 给出的建议层次中，`coding` 位于 `agent`、`channel`、`tui`、`methods` 之上
+- [subsystem.md](../subsystem.md#L76) 将 `loushang-coding` 定义为产品装配层
+- [subsystem.md](../subsystem.md#L96) 给出的建议层次中，`coding` 位于 `agent`、`channel`、`tui`、`methods` 之上
 - 因此，在 `loushang` 当前正式架构里，更稳定的主信息流仍应表达为 `loushang-agent <-> loushang-ai`
 
 如果后续实现证明 `loushang-coding` 在特定场景下会直接向 `loushang-ai` 发送 `context`、`messages` 或直接消费 `AssistantMessageEventStream`，应在专门文档中补充为受限场景下的直接信息流，而不是在当前系统环境图中先默认成立。
