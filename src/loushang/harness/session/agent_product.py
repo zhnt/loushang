@@ -829,7 +829,6 @@ class AgentProductSession(AgentSessionAdapterMixin):
         self._extension_lifecycle = SessionExtensionLifecycle(self)
         self._composition_binding = SessionCompositionBinding(self)
         self._runtime_inspection = SessionRuntimeInspection(self)
-        self._graph_lifecycle = SessionGraphLifecycle(self)
         self._settings_controller = SessionSettingsBinding(
             settings_manager=settings_manager,
             create_settings_manager=SettingsManager,
@@ -2226,6 +2225,14 @@ class AgentProductSession(AgentSessionAdapterMixin):
             raise TypeError("candidate preparation admission must return None")
 
     # ── Capability graph assembly ──
+    @property
+    def _graph_lifecycle(self) -> SessionGraphLifecycle:
+        hook = self.__dict__.get("_graph_lifecycle_hook")
+        if hook is None:
+            hook = SessionGraphLifecycle(self)
+            self.__dict__["_graph_lifecycle_hook"] = hook
+        return hook
+
     async def _prepare_candidate_session_graph(
         self,
         *,
