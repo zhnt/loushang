@@ -78,9 +78,6 @@ from loushang.harness.capabilities.prompt_preflight import SkillBodyLoader
 from loushang.harness.capabilities.resources_consumers import (
     ResourceSkillDiscoveryCatalogCapabilityConsumer,
 )
-from loushang.harness.capabilities.resources_contracts import (
-    RESOURCES_CAPABILITY_DEFINITION_V5,
-)
 from loushang.harness.capabilities.session_contracts import (
     SESSION_CAPABILITY_DEFINITION,
 )
@@ -2250,55 +2247,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
         )
 
     def _replace_initial_resource_catalog_graph_inputs(self) -> None:
-        resource_binding = self._build_resource_capability_provider_binding(
-            enable_skill_catalog_v5=True
-        )
-        if resource_binding.provider.implementation_version != 5:
-            raise RuntimeError(
-                "initial Resource Catalog did not select the v5 Resources Provider"
-            )
-        composition_inputs = self._capability_composition_inputs
-        external_definitions = (
-            tuple(
-                item.definition
-                for item in composition_inputs.resolved_providers.entries
-            )
-            if composition_inputs is not None
-            else ()
-        )
-        external_providers = (
-            composition_inputs.resolved_providers.providers
-            if composition_inputs is not None
-            else ()
-        )
-        workspace_binding = self._workspace_capability_binding
-        definitions = (
-            MODEL_INPUT_CAPABILITY_DEFINITION,
-            RESOURCES_CAPABILITY_DEFINITION_V5,
-            SESSION_CAPABILITY_DEFINITION,
-            *((WORKSPACE_CAPABILITY_DEFINITION,) if workspace_binding else ()),
-            *external_definitions,
-        )
-        providers = (
-            self._model_call_capability_binding.provider_binding.provider,
-            resource_binding.provider,
-            self._session_capability_binding.provider,
-            *((workspace_binding.provider,) if workspace_binding else ()),
-            *external_providers,
-        )
-        if composition_inputs is not None:
-            composition_inputs.product_composition.consumer_requirements.validate_provider_metadata(
-                providers
-            )
-        self._resource_capability_binding = resource_binding
-        self._session_capability_plan = RuntimeCapabilityGraphPlanner().plan(
-            CapabilityGraphPlanRequest(
-                product_id=self._capability_graph_runtime.product_id,
-                roots=self._session_capability_plan.roots,
-                definitions=definitions,
-                providers=providers,
-            )
-        )
+        self._graph_lifecycle.replace_initial_resource_catalog_graph_inputs()
 
     @property
     def _worker_query(self) -> SessionWorkerQuery:
@@ -2549,11 +2498,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
             )
 
     def _capture_initial_resource_publication(self) -> object:
-        return (
-            self._resource_catalog_snapshot,
-            self._resource_catalog_projection,
-            self.resource_bundle,
-        )
+        return self._graph_lifecycle.capture_initial_resource_publication()
 
     def _commit_initial_resource_publication(
         self,
@@ -2610,16 +2555,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
             )
 
     def _restore_initial_resource_publication(self, previous: object) -> None:
-        if not isinstance(previous, tuple) or len(previous) != 3:
-            raise TypeError("initial Resource publication snapshot is invalid")
-        catalog, projection, bundle = previous
-        if bundle is not None and not isinstance(bundle, ResourceBundle):
-            raise TypeError("initial Resource publication Bundle is invalid")
-        self._resource_catalog_snapshot = catalog
-        self._resource_catalog_projection = projection
-        self._restore_resource_loader_catalog_projection(projection)
-        self._set_resource_bundle(bundle)
-        self._rebuild_prompt_and_tools_view()
+        self._graph_lifecycle.restore_initial_resource_publication(previous)
 
     def _adopt_resource_loader_catalog_projection(self, projection: object) -> None:
         loader = self._resource_loader

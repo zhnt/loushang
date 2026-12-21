@@ -7,8 +7,12 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, cast
 
 from loushang.harness.capabilities import (
+    MODEL_INPUT_CAPABILITY_DEFINITION,
     MODEL_INPUT_PREPARATION_REQUIREMENT,
+    WORKSPACE_CAPABILITY_DEFINITION,
     CapabilityBundleProviderBinding,
+    CapabilityGraphPlanRequest,
+    RuntimeCapabilityGraphPlanner,
 )
 from loushang.harness.capabilities.component_host import (
     CapabilityComponentAdmissionStart,
@@ -17,12 +21,14 @@ from loushang.harness.capabilities.resources_consumers import (
     ResourceSkillDiscoveryCatalogCapabilityConsumer,
 )
 from loushang.harness.capabilities.resources_contracts import (
+    RESOURCES_CAPABILITY_DEFINITION_V5,
     RESOURCES_SKILL_DISCOVERY_CATALOG_LOAD_REQUIREMENT,
 )
 from loushang.harness.capabilities.resources_provider import (
     resources_capability_provider_binding,
 )
 from loushang.harness.capabilities.session_contracts import (
+    SESSION_CAPABILITY_DEFINITION,
     SESSION_RESOURCE_COMPOSITION_REQUIREMENT,
     SESSION_SIDE_QUESTION_REQUIREMENT,
     SESSION_TRANSCRIPT_REQUIREMENT,
@@ -33,6 +39,7 @@ from loushang.harness.resource_catalog.session_bootstrap import (
     InitialExtensionGenerationHost,
     InitialSessionResourcePublication,
 )
+from loushang.harness.resources.types import ResourceBundle
 from loushang.harness.runtime._owned_tasks import _await_cancellation_atomic
 from loushang.harness.session.capability_composition_inputs import (
     PreparedSessionCapabilityComponent,
@@ -80,6 +87,80 @@ class SessionGraphLifecycle:
             staged_candidate=candidate,
             enable_skill_catalog_v5=enable_skill_catalog_v5,
         )
+
+    def replace_initial_resource_catalog_graph_inputs(self) -> None:
+        session = self._session
+        resource_binding = self.build_resource_capability_provider_binding(
+            enable_skill_catalog_v5=True
+        )
+        if resource_binding.provider.implementation_version != 5:
+            raise RuntimeError(
+                "initial Resource Catalog did not select the v5 Resources Provider"
+            )
+        composition_inputs = session._capability_composition_inputs
+        external_definitions = (
+            tuple(
+                item.definition
+                for item in composition_inputs.resolved_providers.entries
+            )
+            if composition_inputs is not None
+            else ()
+        )
+        external_providers = (
+            composition_inputs.resolved_providers.providers
+            if composition_inputs is not None
+            else ()
+        )
+        workspace_binding = session._workspace_capability_binding
+        definitions = (
+            MODEL_INPUT_CAPABILITY_DEFINITION,
+            RESOURCES_CAPABILITY_DEFINITION_V5,
+            SESSION_CAPABILITY_DEFINITION,
+            *((WORKSPACE_CAPABILITY_DEFINITION,) if workspace_binding else ()),
+            *external_definitions,
+        )
+        providers = (
+            session._model_call_capability_binding.provider_binding.provider,
+            resource_binding.provider,
+            session._session_capability_binding.provider,
+            *((workspace_binding.provider,) if workspace_binding else ()),
+            *external_providers,
+        )
+        if composition_inputs is not None:
+            composition_inputs.product_composition.consumer_requirements.validate_provider_metadata(
+                providers
+            )
+        session._resource_capability_binding = resource_binding
+        session._session_capability_plan = RuntimeCapabilityGraphPlanner().plan(
+            CapabilityGraphPlanRequest(
+                product_id=session._capability_graph_runtime.product_id,
+                roots=session._session_capability_plan.roots,
+                definitions=definitions,
+                providers=providers,
+            )
+        )
+
+    def capture_initial_resource_publication(self) -> object:
+        session = self._session
+        return (
+            session._resource_catalog_snapshot,
+            session._resource_catalog_projection,
+            session.resource_bundle,
+        )
+
+    def restore_initial_resource_publication(self, previous: object) -> None:
+
+        session = self._session
+        if not isinstance(previous, tuple) or len(previous) != 3:
+            raise TypeError("initial Resource publication snapshot is invalid")
+        catalog, projection, bundle = previous
+        if bundle is not None and not isinstance(bundle, ResourceBundle):
+            raise TypeError("initial Resource publication Bundle is invalid")
+        session._resource_catalog_snapshot = catalog
+        session._resource_catalog_projection = projection
+        session._restore_resource_loader_catalog_projection(projection)
+        session._set_resource_bundle(bundle)
+        session._rebuild_prompt_and_tools_view()
 
     async def prepare_candidate_session_graph(
         self,
