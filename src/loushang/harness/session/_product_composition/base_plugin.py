@@ -16,6 +16,10 @@ from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleProviderBinding,
 )
 from loushang.harness.environment import HostEnvironment
+from loushang.harness.package_product.product_local_wheel_runtime import (
+    PackageProductSelectedPluginManifestV1,
+)
+from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages.roots import SelectedPluginPackageInput
 from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
 from loushang.harness.resources.plugins.declarations import (
@@ -497,14 +501,14 @@ class ProductBasePluginPolicy:
         )
 
         label = f"{self.product_label} base"
-        if not isinstance(selected, _assembly().PackageProductSelectedPluginManifestV1):
+        if not isinstance(selected, PackageProductSelectedPluginManifestV1):
             raise TypeError(f"{label} requires Product-selected Plugin evidence")
         plan = self.require_composition(
             composition_set, f"{label} requires a composition-set plan"
         )
         if not isinstance(host_environment, HostEnvironment):
             raise TypeError(f"{label} requires a host environment")
-        if not isinstance(installation_key, _assembly().PluginInstallationKeyV1):
+        if not isinstance(installation_key, PluginInstallationKeyV1):
             raise TypeError(f"{label} requires an exact Product installation key")
         source_trust, reservations = capture_data_only_base_contributions(
             selected,
