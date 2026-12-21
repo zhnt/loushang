@@ -1729,9 +1729,9 @@ def test_session_diagnostics_runtime_is_neutral_and_adopted() -> None:
     runtime_source = Path("src/loushang/harness/session/diagnostics.py").read_text(
         encoding="utf-8"
     )
-    product_source = Path("src/loushang/harness/session/agent_product.py").read_text(
-        encoding="utf-8"
-    )
+    product_source = Path(
+        "src/loushang/harness/session/session_composition_binding.py"
+    ).read_text(encoding="utf-8")
     boundary = Path(
         "docs/internals/architecture/harness/session-diagnostics-boundary.md"
     ).read_text(encoding="utf-8")
