@@ -4369,13 +4369,13 @@ def test_pap5_session_root_is_the_only_graph_planning_site() -> None:
     model_call = Path("src/loushang/harness/session/model_call.py").read_text(
         encoding="utf-8"
     )
-    agent_product = Path("src/loushang/harness/session/agent_product.py").read_text(
-        encoding="utf-8"
-    )
 
     assert "RuntimeCapabilityGraphPlanner" not in model_call
     # Initial v1 planning and the opt-in pre-publication v2 Resource replan both
     # remain inside the one Product Session composition root.
+    agent_product = Path("src/loushang/harness/session/agent_product.py").read_text(
+        encoding="utf-8"
+    )
     assert agent_product.count("RuntimeCapabilityGraphPlanner().plan(") == 2
 
 
@@ -4542,9 +4542,6 @@ def test_plc6e_catalog_session_has_no_peer_exact_tool_or_command_publisher() -> 
         encoding="utf-8"
     )
     tool_pack = Path('src/loushang/coding/resources/tool_pack.py').read_text(encoding="utf-8")
-    agent_product = Path("src/loushang/harness/session/agent_product.py").read_text(
-        encoding="utf-8"
-    )
 
     assert not Path("src/loushang/coding/resource_authority.py").exists()
     assert all(
@@ -4573,4 +4570,7 @@ def test_plc6e_catalog_session_has_no_peer_exact_tool_or_command_publisher() -> 
         encoding="utf-8"
     )
     assert "SessionCommandGenerationRegistry()" in session_bindings
-    assert "command_generations=self._command_generation_registry" in agent_product
+    composition_binding = Path(
+        "src/loushang/harness/session/session_composition_binding.py"
+    ).read_text(encoding="utf-8")
+    assert "command_generations=session._command_generation_registry" in composition_binding
