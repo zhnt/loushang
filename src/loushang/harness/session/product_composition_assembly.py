@@ -133,6 +133,7 @@ from loushang.harness.session._product_composition.worker import (
     _WorkerSessionComposition,
 )
 from loushang.harness.session._product_composition.workspace import (
+    CapabilityWorkspacePlanPolicy as CapabilityWorkspacePlanPolicy,
     CapabilityWorkspacePolicy,
 )
 from loushang.harness.session.bootstrap_utils import _BasePluginStartupProfile
