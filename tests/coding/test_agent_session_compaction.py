@@ -914,7 +914,7 @@ def test_agent_session_compact_respects_extension_before_compact_result_override
             "turnPrefixEntryIds": [manager.get_entries()[0].record_id],
             "keptEntryIds": [manager.get_entries()[1].record_id],
             "isSplitTurn": True,
-            "tokensBefore": 0,
+            "tokensBefore": 13,
             "keepRecentTokens": 1,
         },
     }

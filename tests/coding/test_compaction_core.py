@@ -207,6 +207,43 @@ def test_estimate_context_tokens_adds_trailing_message_estimate() -> None:
     assert estimate.tokens == estimate.usage_tokens + estimate.trailing_tokens
 
 
+def test_estimate_context_tokens_falls_back_when_latest_assistant_usage_is_zero() -> None:
+    messages = [
+        UserMessage(
+            role="user",
+            content=[TextPart(type="text", text="a" * 400)],
+            timestamp=1.0,
+        ),
+        AssistantMessage(
+            endpoint="test-endpoint",
+            role="assistant",
+            content=[TextPart(type="text", text="b" * 80)],
+            api="responses",
+            provider="faux",
+            model="alpha",
+            response_id="r1",
+            usage=Usage(
+                input=0,
+                output=0,
+                cache_read=0,
+                cache_write=0,
+                total_tokens=0,
+                cost={},
+            ),
+            stop_reason="stop",
+            error_message=None,
+            timestamp=2.0,
+        ),
+    ]
+
+    estimate = estimate_context_tokens(messages)
+
+    assert estimate.usage_tokens == 0
+    assert estimate.last_usage_index is None
+    assert estimate.tokens > 0
+    assert estimate.tokens == estimate.trailing_tokens
+
+
 def test_compaction_budget_keeps_reserve_threshold_behavior() -> None:
     budget = calculate_compaction_budget(
         context_window=100_000,
