@@ -865,28 +865,12 @@ class AgentProductSession(AgentSessionAdapterMixin):
         ] = []
         self._extension_declaration_preflight = extension_declaration_preflight
         self._extension_bridge = AgentSessionExtensionBridge()
-        if (
-            session_manager.persist
-            and not agent.model_transport_is_prepared_request_conformant
-            and not agent.model_transport_is_explicitly_synthetic
-        ):
-            raise ValueError(
-                "durable Product sessions require the standard AI stream or a "
-                "prepared_request_conformant custom stream"
-            )
-        if self.agent.prepare_model_call is not None:
-            raise ValueError(
-                "Agent Product session owns the model-call preparation boundary"
-            )
-        if session_manager.persist:
-            _require_durable_summary_executor(
-                execute_compaction,
-                name="compaction executor",
-            )
-            _require_durable_summary_executor(
-                execute_branch_summary,
-                name="branch-summary executor",
-            )
+        _validate_durable_session_executors(
+            session_manager=session_manager,
+            agent=agent,
+            execute_compaction=execute_compaction,
+            execute_branch_summary=execute_branch_summary,
+        )
         self._capability_profile_provider: (
             Callable[[], ResolvedRuntimeProfile] | None
         ) = lambda: capability_runtime.profile
@@ -900,34 +884,13 @@ class AgentProductSession(AgentSessionAdapterMixin):
             self.session_manager.get_session_record().session_id
         )
         initial_profile = capability_runtime.profile.snapshot()
-        if initial_resource_catalog_bootstrap is not None:
-            if not isinstance(
-                initial_resource_catalog_bootstrap,
-                InitialSessionResourceCatalogBootstrap,
-            ):
-                raise TypeError("initial Resource Catalog bootstrap is invalid")
-            if extension_runner is None:
-                raise ValueError(
-                    "initial Resource Catalog bootstrap requires an Extension runtime"
-                )
-            if (
-                initial_resource_catalog_bootstrap.product_id
-                != initial_profile.product_id
-            ):
-                raise ValueError(
-                    "initial Resource Catalog bootstrap belongs to another Product"
-                )
-            if initial_resource_catalog_bootstrap.scope_id != runtime_id:
-                raise ValueError(
-                    "initial Resource Catalog bootstrap belongs to another Session"
-                )
-        if resource_catalog_refresh_bootstrap_factory is not None:
-            if initial_resource_catalog_bootstrap is None:
-                raise ValueError(
-                    "Resource Catalog refresh requires initial Catalog authority"
-                )
-            if not callable(resource_catalog_refresh_bootstrap_factory):
-                raise TypeError("Resource Catalog refresh factory is invalid")
+        _validate_resource_catalog_bootstrap(
+            bootstrap=initial_resource_catalog_bootstrap,
+            refresh_factory=resource_catalog_refresh_bootstrap_factory,
+            extension_runner=extension_runner,
+            product_id=initial_profile.product_id,
+            runtime_id=runtime_id,
+        )
         self._turn_start_performance = TurnStartPerformanceRuntime(
             session_id=str(self.session_manager.get_session_record().session_id)
         )
@@ -941,26 +904,15 @@ class AgentProductSession(AgentSessionAdapterMixin):
             ),
             rebuild_model_input=self.session_manager.rebuild_model_input,
         )
-        if (
-            capability_composition_inputs is not None
-            and capability_composition_inputs.product_id != initial_profile.product_id
-        ):
-            raise ValueError("Session plugin composition belongs to another Product")
-        if (
-            capability_composition_inputs is not None
-            and any(
-                isinstance(request, SessionCapabilityComponentRequest)
-                for request in capability_composition_inputs.component_requests
-            )
-            and capability_component_host is None
-        ):
-            raise ValueError("Session plugin composition requires a Component Host")
-        if capability_composition_inputs is None and (
-            capability_component_host is not None
-            or capability_owner_generation_bindings
-        ):
-            raise ValueError("Session Component Host/owners require composition inputs")
+        _validate_capability_composition_host(
+            composition_inputs=capability_composition_inputs,
+            component_host=capability_component_host,
+            owner_generation_bindings=capability_owner_generation_bindings,
+            product_id=initial_profile.product_id,
+            command_generation_registry=command_generation_registry,
+        )
         self._capability_composition_inputs = capability_composition_inputs
+        self._command_generation_registry = command_generation_registry
         self._capability_component_host = capability_component_host
         if command_generation_registry is not None and not isinstance(
             command_generation_registry,
@@ -984,19 +936,11 @@ class AgentProductSession(AgentSessionAdapterMixin):
             PreparedSessionCapabilityComponent, ...
         ] = ()
         self._published_capability_component_generation: int | None = None
-        if capability_composition_inputs is not None:
-            validate_session_capability_owner_generation_bindings(
-                admissions=(
-                    capability_composition_inputs.product_composition.catalog_admissions
-                ),
-                bindings=self._capability_owner_generation_bindings,
-            )
-        if (
-            workspace_capability_binding is not None
-            and workspace_capability_binding.provider.capability_id
-            != WORKSPACE_CAPABILITY_DEFINITION.capability_id
-        ):
-            raise ValueError("Session workspace binding must provide harness.workspace")
+        _validate_capability_owner_and_workspace_bindings(
+            composition_inputs=capability_composition_inputs,
+            owner_generation_bindings=self._capability_owner_generation_bindings,
+            workspace_capability_binding=workspace_capability_binding,
+        )
         self._capability_graph_runtime = RuntimeCapabilityGraphRuntime(
             product_id=initial_profile.product_id,
             runtime_id=runtime_id,
@@ -1094,24 +1038,12 @@ class AgentProductSession(AgentSessionAdapterMixin):
             if capability_composition_inputs is not None
             else ()
         )
+        _validate_external_capability_composition(
+            composition_inputs=capability_composition_inputs,
+            built_in_definitions=built_in_definitions,
+            built_in_providers=built_in_providers,
+        )
         built_in_ids = {item.capability_id for item in built_in_definitions}
-        if built_in_ids.intersection(
-            item.capability_id for item in external_definitions
-        ):
-            raise ValueError("External composition duplicates a built-in Capability")
-        if capability_composition_inputs is not None:
-            built_in_provider_by_id = {
-                item.capability_id: item for item in built_in_providers
-            }
-            if any(
-                built_in_provider_by_id.get(item.capability_id) != item
-                for item in (
-                    capability_composition_inputs.resolved_providers.prebound_providers
-                )
-            ):
-                raise ValueError(
-                    "External composition prebound Providers do not match Session built-ins"
-                )
         graph_roots: tuple[str, ...] = (
             MODEL_INPUT_CAPABILITY_DEFINITION.capability_id,
         )
@@ -1154,19 +1086,15 @@ class AgentProductSession(AgentSessionAdapterMixin):
         self._installed_transport_requirement: bool | None = None
         self._extension_tool_registration_leases = []
         self._tool_registry = tool_registry
+        self.diagnostics_service = diagnostics_service
+        self._package_materializer = package_materializer
+        self._selected_plugin_packages = tuple(selected_plugin_packages)
+        _validate_tool_profile_and_plugin_inputs(
+            default_tool_profile=default_tool_profile,
+            default_activate_new_tools=default_activate_new_tools,
+            selected_plugin_packages=self._selected_plugin_packages,
+        )
         if default_tool_profile is not None:
-            if not isinstance(default_tool_profile, DefaultToolProfileSnapshot):
-                raise TypeError(
-                    "default_tool_profile must be a DefaultToolProfileSnapshot"
-                )
-            if (
-                default_activate_new_tools is not None
-                and default_tool_profile.automatic_selection_enabled
-                != default_activate_new_tools
-            ):
-                raise ValueError(
-                    "default Tool profile conflicts with legacy auto-selection input"
-                )
             self._default_tool_profile = default_tool_profile
         else:
             self._default_tool_profile = registry_default_tool_profile(
@@ -1176,14 +1104,6 @@ class AgentProductSession(AgentSessionAdapterMixin):
                 active=active_tool_names,
                 activate_new=default_activate_new_tools,
             )
-        self.diagnostics_service = diagnostics_service
-        self._package_materializer = package_materializer
-        self._selected_plugin_packages = tuple(selected_plugin_packages)
-        if any(
-            not isinstance(item, SelectedPluginPackageInput)
-            for item in self._selected_plugin_packages
-        ):
-            raise TypeError("Selected Plugin package inputs are invalid")
         base_exec_service = exec_service or ExecService()
         session_temporary_root = resolve_platform_paths().temporary
         self._exec_service = persist_session_command_outputs(
@@ -2782,6 +2702,171 @@ def _same_registration_identity(
         right.runtime_id,
         right.owner_generation,
     )
+
+
+def _validate_durable_session_executors(
+    *,
+    session_manager: ProductTranscriptSession[Any, Any],
+    agent: Agent,
+    execute_compaction: BranchSummaryExecutor,
+    execute_branch_summary: BranchSummaryExecutor,
+) -> None:
+    if (
+        session_manager.persist
+        and not agent.model_transport_is_prepared_request_conformant
+        and not agent.model_transport_is_explicitly_synthetic
+    ):
+        raise ValueError(
+            "durable Product sessions require the standard AI stream or a "
+            "prepared_request_conformant custom stream"
+        )
+    if agent.prepare_model_call is not None:
+        raise ValueError(
+            "Agent Product session owns the model-call preparation boundary"
+        )
+    if session_manager.persist:
+        _require_durable_summary_executor(
+            execute_compaction,
+            name="compaction executor",
+        )
+        _require_durable_summary_executor(
+            execute_branch_summary,
+            name="branch-summary executor",
+        )
+
+
+def _validate_resource_catalog_bootstrap(
+    *,
+    bootstrap: InitialSessionResourceCatalogBootstrap | None,
+    refresh_factory: ResourceCatalogRefreshBootstrapFactory | None,
+    extension_runner: SessionExtensionCompositionPort | None,
+    product_id: str,
+    runtime_id: str,
+) -> None:
+    if bootstrap is not None:
+        if not isinstance(bootstrap, InitialSessionResourceCatalogBootstrap):
+            raise TypeError("initial Resource Catalog bootstrap is invalid")
+        if extension_runner is None:
+            raise ValueError(
+                "initial Resource Catalog bootstrap requires an Extension runtime"
+            )
+        if bootstrap.product_id != product_id:
+            raise ValueError(
+                "initial Resource Catalog bootstrap belongs to another Product"
+            )
+        if bootstrap.scope_id != runtime_id:
+            raise ValueError(
+                "initial Resource Catalog bootstrap belongs to another Session"
+            )
+    if refresh_factory is not None:
+        if bootstrap is None:
+            raise ValueError(
+                "Resource Catalog refresh requires initial Catalog authority"
+            )
+        if not callable(refresh_factory):
+            raise TypeError("Resource Catalog refresh factory is invalid")
+
+
+def _validate_capability_composition_host(
+    *,
+    composition_inputs: SessionCapabilityCompositionInputs | None,
+    component_host: CapabilityComponentHost | None,
+    owner_generation_bindings: tuple[SessionCapabilityOwnerGenerationBinding, ...],
+    product_id: str,
+    command_generation_registry: SessionCommandGenerationRegistry | None,
+) -> None:
+    if composition_inputs is not None and composition_inputs.product_id != product_id:
+        raise ValueError("Session plugin composition belongs to another Product")
+    if (
+        composition_inputs is not None
+        and any(
+            isinstance(request, SessionCapabilityComponentRequest)
+            for request in composition_inputs.component_requests
+        )
+        and component_host is None
+    ):
+        raise ValueError("Session plugin composition requires a Component Host")
+    if composition_inputs is None and (
+        component_host is not None or owner_generation_bindings
+    ):
+        raise ValueError("Session Component Host/owners require composition inputs")
+    if command_generation_registry is not None and not isinstance(
+        command_generation_registry,
+        SessionCommandGenerationRegistry,
+    ):
+        raise TypeError("Session Command generation registry is invalid")
+
+
+def _validate_capability_owner_and_workspace_bindings(
+    *,
+    composition_inputs: SessionCapabilityCompositionInputs | None,
+    owner_generation_bindings: tuple[SessionCapabilityOwnerGenerationBinding, ...],
+    workspace_capability_binding: CapabilityBundleProviderBinding | None,
+) -> None:
+    if composition_inputs is not None:
+        validate_session_capability_owner_generation_bindings(
+            admissions=(composition_inputs.product_composition.catalog_admissions),
+            bindings=owner_generation_bindings,
+        )
+    if (
+        workspace_capability_binding is not None
+        and workspace_capability_binding.provider.capability_id
+        != WORKSPACE_CAPABILITY_DEFINITION.capability_id
+    ):
+        raise ValueError("Session workspace binding must provide harness.workspace")
+
+
+def _validate_external_capability_composition(
+    *,
+    composition_inputs: SessionCapabilityCompositionInputs | None,
+    built_in_definitions: tuple[CapabilityRequirement, ...],
+    built_in_providers: tuple[object, ...],
+) -> None:
+    built_in_ids = {item.capability_id for item in built_in_definitions}
+    if built_in_ids.intersection(
+        item.capability_id
+        for item in (
+            composition_inputs.resolved_providers.entries
+            if composition_inputs is not None
+            else ()
+        )
+    ):
+        raise ValueError("External composition duplicates a built-in Capability")
+    if composition_inputs is not None:
+        built_in_provider_by_id = {
+            item.capability_id: item for item in built_in_providers
+        }
+        if any(
+            built_in_provider_by_id.get(item.capability_id) != item
+            for item in (composition_inputs.resolved_providers.prebound_providers)
+        ):
+            raise ValueError(
+                "External composition prebound Providers do not match Session built-ins"
+            )
+
+
+def _validate_tool_profile_and_plugin_inputs(
+    *,
+    default_tool_profile: DefaultToolProfileSnapshot | None,
+    default_activate_new_tools: bool | None,
+    selected_plugin_packages: tuple[SelectedPluginPackageInput, ...],
+) -> None:
+    if default_tool_profile is not None:
+        if not isinstance(default_tool_profile, DefaultToolProfileSnapshot):
+            raise TypeError("default_tool_profile must be a DefaultToolProfileSnapshot")
+        if (
+            default_activate_new_tools is not None
+            and default_tool_profile.automatic_selection_enabled
+            != default_activate_new_tools
+        ):
+            raise ValueError(
+                "default Tool profile conflicts with legacy auto-selection input"
+            )
+    if any(
+        not isinstance(item, SelectedPluginPackageInput)
+        for item in selected_plugin_packages
+    ):
+        raise TypeError("Selected Plugin package inputs are invalid")
 
 
 __all__ = ["AgentProductSession"]
