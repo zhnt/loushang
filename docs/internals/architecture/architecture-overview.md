@@ -93,9 +93,9 @@ presentation, domain language, and composition.
 | `loushang.appserver` | A0.4 structural Product ports, the G11 strict protocol and transport-neutral client contract, and explicitly composed G14 foreground stdio and G16 authenticated loopback connections |
 | `loushang.appservice` | G11 Product-neutral named-mux, hosted Session, attachment and in-process AppClient semantics; G12 composes it only from the optional AppHost application edge |
 
-`loushang.resource` remains a small compatibility surface over Harness resource
-ownership and appears in the generated physical graph while Python source
-exists there. Empty retired directories are not architecture scopes.
+`loushang.resource` has been retired; its compatibility surface over Harness
+resource ownership is removed. Empty retired directories are not architecture
+scopes.
 
 ### Current semantic scope map
 

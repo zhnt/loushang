@@ -162,7 +162,7 @@ Avoid new top-level packages such as:
 `loushang.tui` are separate subsystem packages with their own boundaries. They
 should not be absorbed into harness.
 
-`loushang.resource` currently exists as a small shared frontmatter location. If
+`loushang.harness.resources.frontmatter` serves as the shared frontmatter location. If
 resource substrate becomes harness-owned, prefer a planned migration into
 `loushang.harness.resources.frontmatter` instead of expanding the top-level
 `loushang.resource` package.
