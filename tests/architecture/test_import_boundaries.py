@@ -1917,9 +1917,6 @@ def test_workspace_git_and_clipboards_have_canonical_owners() -> None:
         Path("src/loushang/harnesstui/conversation/session_view.py"): {
             "loushang.harness.workspace.git.get_git_branch",
         },
-        Path("src/loushang/coding/session/agent_session.py"): {
-            "loushang.tui.clipboard.copy_to_clipboard",
-        },
     }
 
     missing = [

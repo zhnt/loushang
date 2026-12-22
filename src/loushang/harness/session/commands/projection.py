@@ -131,31 +131,6 @@ def project_standard_session_command_result(
                 f"{_extension_name(selected)}",
                 display=_extension_detail_display(selected),
             )
-        case StandardSessionCommandId.COPY:
-            value = result.value
-            if not isinstance(value, Mapping):
-                raise TypeError("standard copy command returned an invalid result")
-            index = value.get("index", 1)
-            if not isinstance(index, int):
-                index = 1
-            if not value.get("available", False):
-                return _unsupported_command_result(command)
-            if not value.get("copied", False):
-                return _ok_command_result(
-                    command,
-                    copied=False,
-                    characters=0,
-                    message=f"No assistant text is available for /copy {index}.",
-                    index=index,
-                )
-            return _ok_command_result(
-                command,
-                copied=True,
-                characters=value.get("characters", 0),
-                command_backend=value.get("command"),
-                message=value.get("message"),
-                index=index,
-            )
         case StandardSessionCommandId.CHANGELOG:
             return _ok_command_result(command, changelog=_to_plain_data(result.value))
     raise ValueError(f"Unsupported standard session command: {result.command_id}")
@@ -173,8 +148,6 @@ def _to_plain_data(value: object) -> object:
 
 def _standard_argument_error(result: StandardSessionCommandResult) -> str:
     match result.command_id, result.error_code:
-        case StandardSessionCommandId.COPY, "invalid_copy_index":
-            return "Usage: /copy [N], where N is a positive integer."
         case StandardSessionCommandId.TOOLS, "tool_not_allowed":
             if isinstance(result.value, Mapping) and isinstance(denied := result.value.get("denied"), list):
                 return f"Tools not allowed in this Session: {', '.join(map(str, denied))}"

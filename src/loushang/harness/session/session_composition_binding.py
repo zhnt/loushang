@@ -64,7 +64,6 @@ class SessionCompositionBinding:
                     reload=session.reload_extension_runtime,
                     get_recent_assistant_texts=session.get_recent_assistant_texts,
                     get_last_assistant_text=session.get_last_assistant_text,
-                    copy_text=session._copy_product_text,
                     get_changelog=lambda args: session._get_product_changelog(
                         session.session_manager.get_cwd(), args
                     ),

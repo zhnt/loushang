@@ -345,7 +345,6 @@ class _ContractProductSession(AgentProductSession):
             execute_compaction=execute_compaction,
             execute_branch_summary=execute_branch_summary,
             get_changelog=lambda cwd, args: (cwd, args),
-            copy_to_clipboard=lambda text: text,
             retry_sleep=retry_sleep,
             footer_data_provider=self.footer,
             settings_manager=SettingsManager(

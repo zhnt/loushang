@@ -284,7 +284,6 @@ class ResourceCatalogRefreshRetirementError(RuntimeError):
 
 BranchSummaryExecutor = Callable[..., Awaitable[BranchSummaryOutput]]
 ChangelogProvider = Callable[[str, str], object]
-ClipboardWriter = Callable[[str], object]
 RetrySleeper = Callable[[int, CancellationSignal], Awaitable[None]]
 
 
@@ -486,7 +485,6 @@ def _create_query_only_session(
         execute_compaction=refuse_model_execution,
         execute_branch_summary=refuse_model_execution,
         get_changelog=lambda cwd, args: (cwd, args),
-        copy_to_clipboard=lambda text: text,
         retry_sleep=refuse_model_execution,
         footer_data_provider=_QueryOnlyFooter(),
         allowed_tool_names=[],
@@ -771,7 +769,6 @@ class AgentProductSession(AgentSessionAdapterMixin):
         ) = None,
         execute_branch_summary: BranchSummaryExecutor,
         get_changelog: ChangelogProvider,
-        copy_to_clipboard: ClipboardWriter,
         retry_sleep: RetrySleeper,
         footer_data_provider: FooterDataPort,
         side_question_binding: LegacySideQuestionBinding | None = None,
@@ -1141,7 +1138,6 @@ class AgentProductSession(AgentSessionAdapterMixin):
         self._single_call_capacity_probe = single_call_capacity_probe
         self._execute_product_branch_summary = execute_branch_summary
         self._get_product_changelog = get_changelog
-        self._copy_product_text = copy_to_clipboard
         self._retry_sleep = retry_sleep
         self._bind_package_progress_events()
         self._session_start_event = session_start_event or SessionStartEvent(

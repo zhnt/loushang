@@ -3116,7 +3116,6 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                             execute_compaction=unsupported_runtime,
                                             execute_branch_summary=unsupported_runtime,
                                             get_changelog=lambda cwd, args: (cwd, args),
-                                            copy_to_clipboard=lambda text: text,
                                             retry_sleep=unsupported_runtime,
                                             capability_composition_inputs=session_inputs,
                                         )
@@ -3528,7 +3527,6 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                             execute_compaction=unsupported_runtime,
                             execute_branch_summary=unsupported_runtime,
                             get_changelog=lambda cwd, args: (cwd, args),
-                            copy_to_clipboard=lambda text: text,
                             retry_sleep=unsupported_runtime,
                             footer_data_provider=SimpleNamespace(
                                 set_extension_status=lambda *_: None,

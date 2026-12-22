@@ -112,7 +112,6 @@ class StandardSessionCommandPorts:
     get_extensions: Callable[[], Sequence[object]] | None = None
     get_recent_assistant_texts: Callable[[], tuple[str, ...]] | None = None
     get_last_assistant_text: Callable[[], str | None] | None = None
-    copy_text: Callable[[str], object] | None = None
     get_changelog: CommandPort | None = None
 
 
@@ -266,8 +265,6 @@ async def execute_standard_session_command_async(
             return await _execute_tools_command(args, ports)
         case StandardSessionCommandId.EXTENSIONS:
             return await _execute_extensions_command(args, ports)
-        case StandardSessionCommandId.COPY:
-            return _execute_copy_command(args, ports)
         case StandardSessionCommandId.CHANGELOG:
             if ports.get_changelog is None:
                 return StandardSessionCommandResult.unavailable(command_id)
@@ -477,66 +474,6 @@ async def _execute_extensions_command(
         command_id,
         {"extensions": extensions, "query": query, "selected": selected},
     )
-
-
-def _execute_copy_command(
-    args: str, ports: StandardSessionCommandPorts
-) -> StandardSessionCommandResult:
-    command_id = StandardSessionCommandId.COPY
-    index = _parse_copy_index(args)
-    if index is None:
-        return StandardSessionCommandResult.invalid_arguments(
-            command_id, "invalid_copy_index"
-        )
-    if (
-        ports.get_recent_assistant_texts is None
-        and ports.get_last_assistant_text is None
-    ):
-        return StandardSessionCommandResult.unavailable(command_id)
-    texts = (
-        tuple(ports.get_recent_assistant_texts())
-        if ports.get_recent_assistant_texts is not None
-        else (
-            (text,)
-            if ports.get_last_assistant_text is not None
-            and (text := ports.get_last_assistant_text())
-            else ()
-        )
-    )
-    if index > len(texts):
-        return StandardSessionCommandResult.completed(
-            command_id,
-            {"copied": False, "characters": 0, "index": index, "available": True},
-        )
-    if ports.copy_text is None:
-        return StandardSessionCommandResult.unavailable(command_id)
-    text = texts[index - 1]
-    result = ports.copy_text(text)
-    return StandardSessionCommandResult.completed(
-        command_id,
-        {
-            "copied": bool(getattr(result, "ok", False)),
-            "characters": len(text),
-            "index": index,
-            "available": True,
-            "command": getattr(result, "command", None),
-            "message": getattr(result, "message", None),
-        },
-    )
-
-
-def _parse_copy_index(args: str) -> int | None:
-    stripped = args.strip()
-    if not stripped:
-        return 1
-    tokens = _split_args(stripped)
-    if len(tokens) != 1:
-        return None
-    try:
-        value = int(tokens[0])
-    except ValueError:
-        return None
-    return value if value > 0 else None
 
 
 def _extension_entry(extension: object) -> dict[str, object]:

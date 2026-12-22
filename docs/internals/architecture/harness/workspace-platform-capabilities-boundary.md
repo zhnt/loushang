@@ -9,6 +9,22 @@ capabilities, not Coding product behavior. Their canonical owners are:
 - `loushang.tui.clipboard` for copying text through host clipboard commands;
 - `loushang.tui.clipboard_image` for reading and normalizing clipboard images.
 
+## Clipboard Command Architecture
+
+Following the reference CLI architecture (Codex), `/copy` is implemented as a
+frontend TUI local command action, not a core session standard command. The
+session core (Harness and Coding) has zero clipboard awareness. Clipboard
+functionality is owned entirely by the frontend layers:
+
+- `harnesstui.conversation.copy_coordinator.CopyCoordinator` for interactive
+  transcript copy and OSC52/terminal-based clipboard writes;
+- `loushang.tui.clipboard` for the underlying host clipboard command
+  implementation (pbcopy, xclip, clip.exe).
+
+The core session command catalog (`StandardSessionCommandId`) does not include
+`COPY`. Hosts that support clipboard operations (TUI, GUI) handle copy at the
+presentation layer without involving the session core.
+
 `loushang.coding.platform` no longer owns or re-exports these capabilities.
 The retired modules `loushang.coding.platform.git`,
 `loushang.coding.platform.clipboard`, and
@@ -38,8 +54,7 @@ Coding still owns product-specific platform policy and projections, including:
 
 - changelog and Loushang version behavior;
 - stdout takeover and restoration;
-- footer snapshot composition and caching;
-- the decision to expose `/copy` and the command's user-facing result.
+- footer snapshot composition and caching.
 
 Those adapters consume the canonical shared capabilities. They do not acquire
 ownership by wrapping or re-exporting them.
