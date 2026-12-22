@@ -46,7 +46,7 @@ loushang.coding.resource_runtime -> loushang.harness.resources.loader -> loushan
 loushang.method        -> loushang.harness.resources.frontmatter
 ```
 
-`loushang.resource` remains only as an accepted compatibility package. New
+`loushang.harness.resources.frontmatter` is the canonical owner. New
 shared resource behavior must not be added there.
 
 ## Non-Goals

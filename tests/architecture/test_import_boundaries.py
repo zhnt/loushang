@@ -59,7 +59,6 @@ def test_core_runtime_packages_do_not_import_product_layers() -> None:
                 "loushang.method",
                 "loushang.observability",
                 "loushang.ontology",
-                "loushang.resource",
                 "loushang.tui",
                 "loushang.work",
             ),
@@ -126,7 +125,6 @@ def test_core_runtime_packages_do_not_import_product_layers() -> None:
                 "loushang.method",
                 "loushang.observability",
                 "loushang.ontology",
-                "loushang.resource",
                 "loushang.runtime",
                 "loushang.tui",
                 "loushang.work",
@@ -5777,16 +5775,10 @@ def test_harness_platform_resource_layout_boundary_is_documented() -> None:
 
 
 def test_frontmatter_consumers_use_harness_owner() -> None:
-    compatibility_paths = {
-        "src/loushang/resource/__init__.py",
-        "src/loushang/resource/frontmatter.py",
-    }
     legacy_prefixes = ("loushang.resource.frontmatter",)
     offenders: list[str] = []
     for root in (Path("src/loushang/coding"), Path("src/loushang/method")):
         for path in sorted(root.rglob("*.py")):
-            if path.as_posix() in compatibility_paths:
-                continue
             for imported in _absolute_imports(path):
                 if imported.startswith(legacy_prefixes):
                     offenders.append(f"{path.as_posix()} imports {imported}")

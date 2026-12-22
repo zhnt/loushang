@@ -318,7 +318,7 @@ Product adapters own:
 
 If `loushang.resource.frontmatter` becomes part of the shared substrate, migrate
 it intentionally into `loushang.harness.resources.frontmatter` rather than
-expanding `loushang.resource` into a broad top-level subsystem.
+expanding `loushang.harness.resources` into a broad top-level subsystem.
 
 ## Prompt
 

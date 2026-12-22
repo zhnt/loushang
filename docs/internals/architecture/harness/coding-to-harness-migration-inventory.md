@@ -433,7 +433,7 @@ for integration into `lane/harness`; see
 [Resource Frontmatter Boundary](resource-frontmatter-boundary.md) and
 [Resource Provenance Boundary](resource-provenance-boundary.md).
 
-Purpose: avoid expanding `loushang.resource` as a broad top-level package.
+Purpose: avoid expanding `loushang.harness.resources` as a broad top-level package.
 
 Frontmatter parsing lives in `loushang.harness.resources.frontmatter`.
 `loushang.resource.frontmatter` remains a legacy top-level path, while

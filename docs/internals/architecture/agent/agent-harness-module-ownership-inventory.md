@@ -176,7 +176,7 @@ execution and must not become a mandatory harness dependency.
 
 Known method cleanup candidates:
 
-- completed: move reusable frontmatter parsing to `loushang.resource`
+- completed: move reusable frontmatter parsing to `loushang.harness.resources`
 - completed: introduce method-owned skill-like resource protocols so method
   discovery does not depend on `coding.loader`
 - keep method expected artifacts as method metadata; do not record actual
