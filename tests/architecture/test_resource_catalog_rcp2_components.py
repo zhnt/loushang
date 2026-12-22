@@ -358,6 +358,7 @@ def test_rcp4_plc5_product_composition_assembly_is_one_private_product_root() ->
         Path("src/loushang/harness/session/_product_composition/base_plugin.py"),
         Path("src/loushang/harness/session/_product_composition/plan_seed.py"),
         Path("src/loushang/harness/session/_product_composition/catalog.py"),
+        Path("src/loushang/harness/session/_product_composition/data.py"),
     }
     tool_owner_binding = Path("src/loushang/harness/session/tool_owner_binding.py")
     assert importers == common_importers | {tool_owner_binding}
