@@ -30,7 +30,9 @@ from loushang.coding.session.multiagent import (
     coding_read_only_agent_types,
     install_coding_multiagent_session,
 )
-from loushang.harness.environment import HostEnvironment
+from loushang.foundation.host_environment import (
+    HostEnvironment,
+)
 from loushang.harness.multiagent import (
     AgentCaller,
     AgentInputMessage,

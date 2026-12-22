@@ -742,7 +742,7 @@ runtime, or transport was duplicated.
 | resource-loader flags, session path, image policy, and offline activation | `harness.cli.agent_args` | Coding service factory and resource package content | Complete |
 | tool settings to policy/approval projection | `harness.tools.workspace.factory` | Coding rule-id policy factory and interactive approval presentation | Complete |
 | post-resolution extension/name/model/thinking configuration | `harness.cli.session_configuration` | model persistence policy and warning wording | Complete |
-| fake workflow pre-runtime exit | `harness.scenario.cli` | Coding workflow runner and CLI flag | Complete |
+| fake workflow pre-runtime exit | `harness.cli.e2etesting` | Coding workflow runner and CLI flag | Complete |
 
 Production accounting: `coding/cli` changed from 2,441 to 1,602 physical
 Python LOC (-839 net). The cumulative patch deletes 1,525 Coding
@@ -904,7 +904,7 @@ scenario engine, footer model, or transport.
 | screen/plain Agent application binding | `harnesstui.conversation.AgentScreenConversationApplicationBinding` and `AgentPlainConversationApplicationBinding` | screen app, surfaces, Product controller/action host, renderer, completion, copy, theme, and policy | Complete |
 | session footer state and Git watcher | `harness.session.footer` | no Coding facade | Complete |
 | version-check engine | `harness.cli.version_check` | Loushang endpoint, user agent, offline variables, and named Product entrypoint | Complete |
-| scenario discovery/report/CLI lifecycle | existing `harness.scenario` | model readiness and injected `ExecService` shell policy | Complete |
+| scenario discovery/report/CLI lifecycle | existing `harness.e2etesting` | model readiness and injected `ExecService` shell policy | Complete |
 
 Production accounting: `src/loushang/coding` changed from 7,420 to 5,986
 physical Python LOC (-1,434, 19.3%). Notable reductions are:

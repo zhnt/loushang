@@ -5,12 +5,14 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Literal, TypedDict
 
 from loushang.agent.types import AgentTool
+from loushang.foundation.host_environment import (
+    HostEnvironment,
+)
 from loushang.harness.approval import (
     ApprovalResolver,
     HeadlessApprovalResolver,
 )
 from loushang.harness.diagnostics.service import DiagnosticsService
-from loushang.harness.environment import HostEnvironment
 from loushang.harness.permissions import (
     PermissionProfileCeiling,
     PermissionProfilePolicyEvaluator,

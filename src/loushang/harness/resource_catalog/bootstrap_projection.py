@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, TypeVar, cast
 
-from loushang.harness.environment.probe import LocalHostEnvironmentProbe
+from loushang.foundation.host_environment import LocalHostEnvironmentProbe
 from loushang.harness.plugin_management.current_preview import (
     PluginCurrentCompositionPreviewV1,
     PluginCurrentResourceSelectionV1,

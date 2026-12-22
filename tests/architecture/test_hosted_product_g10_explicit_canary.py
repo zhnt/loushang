@@ -14,7 +14,7 @@ INVENTORY = Path(
 CANARY = Path('src/loushang/apphost/integrations/_coding_explicit_canary.py')
 CLI_ADAPTER = Path("src/loushang/coding/cli/apphost.py")
 CLI_ROOT = Path("src/loushang/coding/cli/application.py")
-MACHINE_RESOURCES = Path("src/loushang/harness/machine_resources/control_plane.py")
+MACHINE_RESOURCES = Path("src/loushang/harness/maintenance/layout.py")
 
 
 def _read(path: Path) -> str:

@@ -22,11 +22,13 @@ from loushang.coding.session.multiagent import (
 )
 from loushang.coding.ui.screen_surfaces import ScreenSurfaceManager
 from loushang.coding.workspace.worktree import CodingGitWorktreeLeasePort
+from loushang.foundation.host_environment import (
+    LocalHostEnvironmentProbe,
+)
 from loushang.harness.approval import (
     HeadlessApprovalResolver,
     InteractiveApprovalResolver,
 )
-from loushang.harness.environment import LocalHostEnvironmentProbe
 from loushang.harness.multiagent import (
     AgentCaller,
     AgentCompletionNotice,

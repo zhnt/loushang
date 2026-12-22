@@ -378,14 +378,14 @@ def test_machine_resource_composition_dependency_is_one_way() -> None:
     graph = _harness_internal_dependency_graph(Path("src/loushang/harness"))
 
     assert graph.get("runtime", set()).isdisjoint(
-        {"cli", "machine_resources", "transcript"}
+        {"cli", "maintenance", "transcript"}
     )
-    assert "machine_resources" not in graph.get("transcript", set())
+    assert "maintenance" not in graph.get("transcript", set())
     assert {
         "artifacts",
         "conversation",
         "transcript",
-    }.issubset(graph.get("machine_resources", set()))
+    }.issubset(graph.get("maintenance", set()))
 
 
 def test_session_modules_do_not_import_their_public_barrel() -> None:
@@ -677,10 +677,10 @@ def test_neutral_conversation_and_event_cores_do_not_import_runtime_or_products(
     ] == []
 
 
-def test_scenario_runtime_is_product_neutral_and_never_executes_shell() -> None:
+def test_e2etesting_runtime_is_product_neutral_and_never_executes_shell() -> None:
     boundary = ImportBoundary(
-        name="scenario",
-        root=Path("src/loushang/harness/scenario"),
+        name="e2etesting",
+        root=Path("src/loushang/harness/e2etesting"),
         forbidden_prefixes=(
             "loushang.agent",
             "loushang.ai",
@@ -1634,7 +1634,7 @@ def test_cli_product_host_operations_are_shared_and_product_neutral() -> None:
     session_configuration_source = Path(
         "src/loushang/harness/cli/session_configuration.py"
     ).read_text(encoding="utf-8")
-    scenario_cli_source = Path("src/loushang/harness/scenario/cli.py").read_text(
+    scenario_cli_source = Path("src/loushang/harness/cli/e2etesting.py").read_text(
         encoding="utf-8"
     )
     coding_source = Path("src/loushang/coding/cli/application.py").read_text(

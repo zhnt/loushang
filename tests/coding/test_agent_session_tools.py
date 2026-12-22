@@ -1765,7 +1765,9 @@ def test_agent_session_execute_bash_compatibility_uses_windows_shell_tool(
     from loushang.agent import Agent
     from loushang.coding import SessionManager
     from loushang.coding.session import AgentSession
-    from loushang.harness.environment import HostEnvironment
+    from loushang.foundation.host_environment import (
+    HostEnvironment,
+)
     from loushang.harness.policy import PolicyDecision
     from loushang.harness.tools.workspace import create_shell_tool_definition
     from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry

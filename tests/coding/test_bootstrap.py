@@ -1616,7 +1616,10 @@ def test_windows_catalog_session_prompt_matches_selected_shell_tool(
     )
     from loushang.coding.control import ControlConfig, SettingsManager
     from loushang.coding.session.manager import SessionManager
-    from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentProbe
+    from loushang.foundation.host_environment import (
+    HostEnvironment,
+    LocalHostEnvironmentProbe,
+)
 
     monkeypatch.setattr(
         LocalHostEnvironmentProbe,
@@ -2771,7 +2774,9 @@ def test_multiagent_tools_preserve_deferred_base_tools_for_first_model_call(
     from loushang.coding.control import ControlConfig, SettingsManager
     from loushang.coding.resources.tool_pack import coding_default_active_tool_names
     from loushang.coding.session.manager import SessionManager
-    from loushang.harness.environment import LocalHostEnvironmentProbe
+    from loushang.foundation.host_environment import (
+    LocalHostEnvironmentProbe,
+)
     from loushang.harness.tools.multiagent import MULTIAGENT_TOOL_NAMES
 
     model_tool_sets: list[tuple[str, ...]] = []
@@ -3019,11 +3024,13 @@ def test_catalog_owned_child_bash_uses_actor_bound_approval(
         create_services,
     )
     from loushang.coding.control import ControlConfig, SettingsManager
+    from loushang.foundation.host_environment import (
+        LocalHostEnvironmentProbe,
+    )
     from loushang.harness.approval import (
         HeadlessApprovalResolver,
         InteractiveApprovalResolver,
     )
-    from loushang.harness.environment import LocalHostEnvironmentProbe
     from loushang.harness.multiagent import AgentPath
     from loushang.harness.policy_engine import PolicyEngine
 

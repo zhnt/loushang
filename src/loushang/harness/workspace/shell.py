@@ -12,7 +12,10 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-from loushang.harness.environment import HostEnvironment, OperatingSystemFamily
+from loushang.foundation.host_environment import (
+    HostEnvironment,
+    OperatingSystemFamily,
+)
 
 ShellKind = Literal["powershell", "bash", "sh", "zsh", "cmd"]
 ShellSelectionKind = Literal["auto", "powershell", "bash", "sh", "zsh", "cmd"]

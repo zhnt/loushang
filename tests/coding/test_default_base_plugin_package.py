@@ -21,6 +21,9 @@ from loushang.coding.composition.sets import (
 )
 from loushang.coding.prompt import CODING_STANDARD_SYSTEM_PROMPT_FRAGMENT
 from loushang.coding.resources.runtime import CodingPackageMaterializer
+from loushang.foundation.host_environment import (
+    HostEnvironment,
+)
 from loushang.harness.capabilities import (
     MODEL_INPUT_CAPABILITY_DEFINITION,
     WORKSPACE_CAPABILITY_DEFINITION,
@@ -39,7 +42,6 @@ from loushang.harness.capabilities.workspace_contracts import (
 from loushang.harness.capabilities.workspace_provider import (
     workspace_capability_provider_binding,
 )
-from loushang.harness.environment import HostEnvironment
 from loushang.harness.plugin_authoring.consumer_pack import (
     CommandPackDeclarationPayload,
     ToolPackDeclarationPayload,

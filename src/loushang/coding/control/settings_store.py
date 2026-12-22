@@ -3,8 +3,10 @@ from __future__ import annotations
 from functools import partial
 from pathlib import Path
 
+from loushang.foundation.platform_paths import (
+    resolve_platform_home,
+)
 from loushang.harness.config.agent import SettingsManager
-from loushang.harness.environment import resolve_platform_home
 
 
 def default_global_settings_path() -> Path:

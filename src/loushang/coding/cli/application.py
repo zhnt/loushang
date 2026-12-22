@@ -121,7 +121,7 @@ from loushang.harness.cli.parser import CliCommandUsageError
 from loushang.harness.host.rpc import run_rpc_host
 from loushang.harness.host.rpc.runtime import run_product_rpc_host
 from loushang.harness.plugin_management.current_preview import discover_local_plugins
-from loushang.harness.scenario.cli import run_workflow_cli
+from loushang.harness.cli.e2etesting import run_workflow_cli
 from loushang.harness.session.continuity_lifetime import (
     shutdown_coding_continuity,
 )

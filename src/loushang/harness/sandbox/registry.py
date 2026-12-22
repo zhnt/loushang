@@ -6,7 +6,10 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import cast
 
-from loushang.harness.environment import HostEnvironment, OperatingSystemFamily
+from loushang.foundation.host_environment import (
+    HostEnvironment,
+    OperatingSystemFamily,
+)
 
 from .protocols import SandboxBackend
 from .types import SandboxBackendStatus

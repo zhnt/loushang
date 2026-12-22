@@ -17,10 +17,13 @@ from loushang.ai.model import Model, ModelSelection, parse_model_selection_refer
 from loushang.foundation._owned_tasks import (
     _observe_task_result,
 )
+from loushang.foundation.host_environment import (
+    HostEnvironment,
+    LocalHostEnvironmentProbe,
+)
 from loushang.harness.approval import ActorBoundApprovalResolver, DenyApprovalResolver
 from loushang.harness.approval.ports import ApprovalResolver
 from loushang.harness.authorization import EffectiveExecutionProfile
-from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentProbe
 from loushang.harness.multiagent import (
     AgentInputMessage,
     AgentTypeRegistry,

@@ -12,7 +12,7 @@ def test_prompt_steps_commands_use_the_live_session_exec_service(
     from loushang.coding.cli.application import (
         _run_prompt_steps_workflow as run_prompt_steps_workflow,
     )
-    from loushang.harness.scenario import cli as workflow_cli
+    from loushang.harness.cli import e2etesting as workflow_cli
     from loushang.harness.workspace.exec import ExecResult
 
     calls: list[object] = []
