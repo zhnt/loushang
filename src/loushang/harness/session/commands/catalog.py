@@ -29,7 +29,6 @@ class StandardSessionCommandId(str, Enum):
     TREE = "tree"
     TOOLS = "tools"
     EXTENSIONS = "extensions"
-    COPY = "copy"
     CHANGELOG = "changelog"
 
 
@@ -55,10 +54,6 @@ STANDARD_SESSION_COMMANDS: tuple[StandardSessionCommandDefinition, ...] = (
     StandardSessionCommandDefinition(
         StandardSessionCommandId.IMPORT,
         "Import and resume a session from a JSONL file",
-    ),
-    StandardSessionCommandDefinition(
-        StandardSessionCommandId.COPY,
-        "Copy an assistant message to clipboard",
     ),
     StandardSessionCommandDefinition(
         StandardSessionCommandId.RENAME,

@@ -89,12 +89,6 @@ _PLUGIN_TYPES = PreparedSessionPluginTypes(
 )
 
 
-def _copy_to_clipboard(text: str) -> object:
-    from loushang.tui.clipboard import copy_to_clipboard
-
-    return copy_to_clipboard(text)
-
-
 class AgentSession(
     _SessionLanguageServerAccess, _ResumeContinuationSession[CodingActivationAttemptV1]
 ):
@@ -148,10 +142,7 @@ class AgentSession(
         self.delegated_execution_profile = delegated_execution_profile
         initialize_prepared_agent_session(
             self,
-            partial(
-                super().__init__,
-                copy_to_clipboard=_copy_to_clipboard,
-            ),
+            super().__init__,
             agent=agent,
             session_manager=session_manager,
             construction_options=construction_options,
