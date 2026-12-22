@@ -69,12 +69,17 @@ class PendingWork:
     async def wait_for_input_or_exit(
         self, task: asyncio.Task[object], seconds: float,
     ) -> bool:
+        # Clear any stale signal before installing a fresh waiter so a prior
+        # unconsumed wake cannot short-circuit this wait.
+        self._input.clear()
         wake = asyncio.create_task(self._input.wait())
         try:
             await asyncio.wait((task, wake), timeout=seconds, return_when=asyncio.FIRST_COMPLETED)
         finally:
             wake.cancel()
             await asyncio.gather(wake, return_exceptions=True)
+            # Consume the wake signal so it cannot leak into the next wait.
+            self._input.clear()
         return task.done()
 
     def retain(
