@@ -65,7 +65,7 @@ EXPECTED_CURRENT_SOURCE_PATHS = {
     "src/loushang/harness/capabilities/component_host.py",
     "src/loushang/harness/capabilities/component_runtime.py",
     "src/loushang/harness/capabilities/owner_component_host.py",
-    "src/loushang/harness/machine_resources/control_plane.py",
+    "src/loushang/harness/maintenance/layout.py",
     "src/loushang/harness/resources/packages/product_activation.py",
     "src/loushang/harness/resources/packages/product_composition.py",
     "src/loushang/harness/resources/packages/product_contract.py",

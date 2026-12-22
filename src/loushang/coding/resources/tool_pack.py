@@ -10,8 +10,10 @@ from __future__ import annotations
 from typing import Any
 
 from loushang.agent.types import AgentTool
+from loushang.foundation.host_environment import (
+    HostEnvironment,
+)
 from loushang.harness.capabilities.tool_profiles import DefaultToolProfileSnapshot
-from loushang.harness.environment import HostEnvironment
 from loushang.harness.tools.authoring import ToolContextProvider
 from loushang.harness.tools.contribution import ToolPackDefinition
 from loushang.harness.tools.core import ToolDefinition

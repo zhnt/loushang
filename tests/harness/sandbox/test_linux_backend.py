@@ -7,7 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentProbe
+from loushang.foundation.host_environment import (
+    HostEnvironment,
+    LocalHostEnvironmentProbe,
+)
 from loushang.harness.sandbox import (
     LinuxBubblewrapBackend,
     SandboxScopeRequest,

@@ -11,6 +11,9 @@ from typing import TYPE_CHECKING, Literal, TextIO, TypeVar
 
 from loushang.ai.model import ModelSelection, parse_model_selection_reference
 from loushang.ai.model.registry import ModelRegistry
+from loushang.foundation.platform_paths import (
+    resolve_platform_paths,
+)
 from loushang.harness.cli.extension_flags import (
     extract_unknown_long_options,
     project_extension_flag_values,
@@ -25,7 +28,6 @@ from loushang.harness.cli.parser import (
 )
 from loushang.harness.cli.profile import PLUGIN_MANAGEMENT_ROOT_OPTIONS
 from loushang.harness.config.agent import CapabilityMountMode
-from loushang.harness.environment import resolve_platform_paths
 from loushang.harness.host.prompt_input import PromptInputPlan, resolve_prompt_input
 
 if TYPE_CHECKING:

@@ -7,7 +7,9 @@ from dataclasses import dataclass, replace
 from typing import Any, Literal, TypeVar
 
 from loushang.agent.types import AgentTool
-from loushang.harness.environment import HostEnvironment
+from loushang.foundation.host_environment import (
+    HostEnvironment,
+)
 from loushang.harness.tools.authoring import ToolContextProvider
 from loushang.harness.tools.contribution import ToolPackDefinition
 from loushang.harness.tools.core import ToolDefinition

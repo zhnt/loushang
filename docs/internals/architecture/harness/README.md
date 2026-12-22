@@ -453,7 +453,7 @@ description.
   defines common direct and queued ApplicationMessage delivery, one durable
   commit owner, direct projection retry semantics, and Product Extension/API
   adapter ownership.
-- [Scenario Runtime Boundary](scenario-runtime-boundary.md) defines reusable
+- [Scenario Runtime Boundary](e2etesting-runtime-boundary.md) defines reusable
   scripted interaction scenarios, parser and runner ownership, injected command
   assertions, RuntimeEvent observation, and Coding's local execution adapter.
 - [Product Runtime Core Boundary](product-runtime-core-boundary.md) defines

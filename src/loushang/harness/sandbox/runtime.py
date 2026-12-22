@@ -7,13 +7,15 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
+from loushang.foundation.host_environment import (
+    HostEnvironmentProbe,
+)
 from loushang.harness.authorization import (
     EffectiveExecutionProfile,
     ExecutionProfileProvider,
     constrain_execution_profile,
 )
 from loushang.harness.diagnostics.types import DiagnosticDraft
-from loushang.harness.environment import HostEnvironmentProbe
 from loushang.harness.tools.process_hosting import (
     ProcessExecutionScope,
     ScopeBoundProcessLauncher,

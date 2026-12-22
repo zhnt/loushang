@@ -27,7 +27,7 @@ from loushang.appservice.continuity import ApplicationContinuityRecordV1
 from loushang.appservice.continuity_file import JsonFileApplicationContinuityStoreV1
 from loushang.appservice.managed_mux import CommitMux, ManagedMuxServiceBindingV1
 from loushang.foundation.platform_paths import resolve_platform_home
-from loushang.harness.machine_resources import prepare_private_directory_chain
+from loushang.harness.maintenance import prepare_private_directory_chain
 from loushang.hosting.foreground_service import foreground_stop_signals
 from loushang.hosting.service_launchd import (
     LaunchdUserJob,

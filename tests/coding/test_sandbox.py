@@ -13,9 +13,11 @@ from loushang.coding.control.sandbox import (
     coding_host_execution_profile,
     coding_workspace_execution_profile,
 )
+from loushang.foundation.host_environment import (
+    LocalHostEnvironmentProbe,
+)
 from loushang.harness.authorization import EffectiveExecutionProfile
 from loushang.harness.diagnostics import DiagnosticsService
-from loushang.harness.environment import LocalHostEnvironmentProbe
 from loushang.harness.permissions import (
     PermissionProfileCeiling,
     permission_profile_snapshot,

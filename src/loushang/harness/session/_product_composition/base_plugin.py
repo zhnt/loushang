@@ -8,6 +8,9 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, Self, TypeVar
 
+from loushang.foundation.host_environment import (
+    HostEnvironment,
+)
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionAuthority,
     OwnerContributionKind,
@@ -15,7 +18,6 @@ from loushang.harness.capabilities.contribution_admission import (
 from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleProviderBinding,
 )
-from loushang.harness.environment import HostEnvironment
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PackageProductSelectedPluginManifestV1,
 )

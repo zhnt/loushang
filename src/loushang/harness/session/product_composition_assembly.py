@@ -18,6 +18,9 @@ from typing import (
     cast,
 )
 
+from loushang.foundation.host_environment import (
+    HostEnvironment,
+)
 from loushang.harness.capabilities import (
     WORKSPACE_CAPABILITY_DEFINITION,
 )
@@ -63,7 +66,6 @@ from loushang.harness.capabilities.provider_selection import (
     ResolvedCapabilityProviderSet,
 )
 from loushang.harness.capabilities.providers import CapabilityBundleProvider
-from loushang.harness.environment import HostEnvironment
 from loushang.harness.plugin_authoring.consumer_pack import (
     CommandPackDeclarationPayload,
     ToolPackDeclarationPayload,

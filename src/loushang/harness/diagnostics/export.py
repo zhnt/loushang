@@ -23,6 +23,10 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Literal, cast
 from uuid import uuid4
 
+from loushang.foundation.platform_paths import (
+    PlatformPaths,
+    resolve_platform_paths,
+)
 from loushang.harness.artifacts import (
     DEFAULT_ARTIFACT_RETENTION_POLICY,
     ArtifactRef,
@@ -33,7 +37,6 @@ from loushang.harness.artifacts import (
     sweep_managed_artifacts,
 )
 from loushang.harness.diagnostics.types import DiagnosticRecord
-from loushang.harness.environment import PlatformPaths, resolve_platform_paths
 
 _FileIdentity = tuple[int, int, int, int, int]
 

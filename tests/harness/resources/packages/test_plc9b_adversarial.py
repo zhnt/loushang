@@ -6375,7 +6375,9 @@ def _exercise_posix_local_wheel_product_composition(
                     "prompt-standard",
                     "skill-standard",
                 )
-                from loushang.harness.environment import LocalHostEnvironmentProbe
+                from loushang.foundation.host_environment import (
+    LocalHostEnvironmentProbe,
+)
                 from loushang.harness.resources.plugins.selection import (
                     PluginContributionRef,
                 )

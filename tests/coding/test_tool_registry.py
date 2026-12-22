@@ -107,7 +107,9 @@ def test_tool_registry_exposes_builtin_tool_family() -> None:
 
 
 def test_tool_registry_selects_powershell_tool_for_windows_target() -> None:
-    from loushang.harness.environment import HostEnvironment
+    from loushang.foundation.host_environment import (
+    HostEnvironment,
+)
     from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
     from tests.coding.workspace_tool_support import register_coding_fixture_tools
 

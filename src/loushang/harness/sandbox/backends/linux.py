@@ -8,7 +8,9 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
-from loushang.harness.environment import HostEnvironment
+from loushang.foundation.host_environment import (
+    HostEnvironment,
+)
 from loushang.harness.workspace.exec import (
     CapturedExecExecutor,
     ExecBackend,

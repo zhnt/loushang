@@ -13,7 +13,7 @@ from loushang.harness.cli.parser import (
     RaisingArgumentParser,
     extract_root_command,
 )
-from loushang.harness.machine_resources import (
+from loushang.harness.maintenance import (
     MACHINE_RESOURCE_SCHEMA_VERSION,
     MachineResourceCleanRequest,
     clean_machine_resources,

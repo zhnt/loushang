@@ -26,7 +26,7 @@ _COMPATIBILITY_SESSION_PRIORITIES = {
 
 def prepare_platform_session_directory(path: Path) -> None:
     """Prepare the selected platform directory before opening a Session writer."""
-    from loushang.harness.machine_resources import prepare_private_directory_chain
+    from loushang.harness.maintenance import prepare_private_directory_chain
 
     prepare_private_directory_chain(path)
     path.chmod(0o700)
@@ -36,7 +36,7 @@ def configure_agent_cli_session_discovery(
     runtime: object, *, cwd: Path, session_dir: Path
 ) -> None:
     """Bind the platform Session writer and its read-only compatibility sources."""
-    from loushang.harness.machine_resources import resolve_machine_resource_layout
+    from loushang.harness.maintenance import resolve_machine_resource_layout
     from loushang.harness.transcript import (
         SessionDiscoverySource,
         session_origin_from_resource_id,

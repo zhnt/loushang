@@ -8,11 +8,14 @@ from pathlib import Path
 
 import pytest
 
+from loushang.foundation.host_environment import (
+    HostEnvironment,
+    LocalHostEnvironmentProbe,
+)
 from loushang.harness.authorization import (
     EffectiveExecutionProfile,
     ExecutionAuthorizationError,
 )
-from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentProbe
 from loushang.harness.sandbox import (
     SandboxBackendRegistration,
     SandboxBackendRegistry,

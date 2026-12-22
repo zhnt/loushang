@@ -16,6 +16,10 @@ import loushang.harness.resource_catalog.generation as generation_runtime
 import loushang.harness.resources._skill_action_authority as action_authority
 import loushang.harness.tools.skill_actions as skill_action_runtime
 import loushang.harness.workspace.process._sealed_executable as sealed_executable_runtime
+from loushang.foundation.host_environment import (
+    HostEnvironment,
+    LocalHostEnvironmentProbe,
+)
 from loushang.harness.approval import ApprovalDecision
 from loushang.harness.authorization import (
     EffectiveExecutionProfile,
@@ -48,7 +52,6 @@ from loushang.harness.capabilities.resources_contracts import (
 from loushang.harness.capabilities.resources_provider import (
     resources_capability_provider_binding,
 )
-from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentProbe
 from loushang.harness.plugin_authoring.contribution_admission import (
     prepare_owner_contribution_candidate,
 )

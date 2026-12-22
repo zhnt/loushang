@@ -11,7 +11,9 @@ from loushang.harness.capabilities.tools import ToolSelection
 from loushang.harness.session.model_resolution import split_model_thinking_pattern
 
 if TYPE_CHECKING:
-    from loushang.harness.environment import HostEnvironment
+    from loushang.foundation.host_environment import (
+    HostEnvironment,
+)
     from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 
 
@@ -137,7 +139,9 @@ def workspace_default_tool_profile(
     activate_new: bool | None,
 ) -> DefaultToolProfileSnapshot:
     """Bind the Product defaults to the selected workspace and the Session's initial intent."""
-    from loushang.harness.environment import LocalHostEnvironmentProbe
+    from loushang.foundation.host_environment import (
+    LocalHostEnvironmentProbe,
+)
     from loushang.harness.tools.workspace.selection import (
         default_tool_names,
         platform_tool_names,

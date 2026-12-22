@@ -104,7 +104,7 @@ if TYPE_CHECKING:
     from loushang.harness.continuity._binding_lifetime import (
         _ContinuityCompositionLifetime,
     )
-    from loushang.harness.scenario.cli import WorkflowCliRunner
+    from loushang.harness.cli.e2etesting import WorkflowCliRunner
     from loushang.harness.session.agent_product_runtime import (
         _ConfiguredSessionResumePlanning,
     )

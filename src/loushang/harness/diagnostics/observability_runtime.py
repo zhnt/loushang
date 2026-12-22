@@ -31,6 +31,9 @@ from loushang.foundation.observability.runtime import (
     session_log_label,
     value_from_args_or_env,
 )
+from loushang.foundation.platform_paths import (
+    resolve_platform_paths,
+)
 from loushang.foundation.runtime_scope import RuntimeScope, RuntimeSweepReport
 from loushang.harness.diagnostics.observability_bridge import (
     DiagnosticsProblemStore,
@@ -40,7 +43,6 @@ from loushang.harness.diagnostics.runtime_provenance import (
     format_runtime_provenance_text,
 )
 from loushang.harness.diagnostics.types import DiagnosticSource
-from loushang.harness.environment import resolve_platform_paths
 
 ProblemSourceResolver = Callable[[ProblemRecord], DiagnosticSource]
 

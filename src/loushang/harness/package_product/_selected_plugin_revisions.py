@@ -70,10 +70,12 @@ from loushang.harness.resources.plugins.types import (
 )
 
 if TYPE_CHECKING:
+    from loushang.foundation.host_environment import (
+        HostEnvironment,
+    )
     from loushang.harness.capabilities.consumer_requirements import (
         ProductCompositionCompilation,
     )
-    from loushang.harness.environment import HostEnvironment
     from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
         InstalledProductWheelInventory,
     )

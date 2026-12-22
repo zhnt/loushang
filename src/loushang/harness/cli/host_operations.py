@@ -113,7 +113,7 @@ if TYPE_CHECKING:
         AgentCliStatePreparationContext,
         CliSessionContext,
     )
-    from loushang.harness.scenario.cli import WorkflowCliRunner
+    from loushang.harness.cli.e2etesting import WorkflowCliRunner
 
 
 _OperationArgsT = TypeVar("_OperationArgsT", bound=AgentCliOperationArgs)
@@ -228,7 +228,7 @@ async def run_agent_cli_pre_runtime_operations(
     if result is not None or args.prompt_steps is None:
         return result
 
-    from loushang.harness.scenario import run_fake_workflow_cli
+    from loushang.harness.cli.e2etesting import run_fake_workflow_cli
 
     return await run_fake_workflow_cli(
         args.prompt_steps,

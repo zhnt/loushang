@@ -5,7 +5,9 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
-from loushang.harness.environment import resolve_platform_home
+from loushang.foundation.platform_paths import (
+    resolve_platform_home,
+)
 from loushang.harness.workspace.process.language_server_discovery import (
     ConfigPath as ConfigPath,
 )

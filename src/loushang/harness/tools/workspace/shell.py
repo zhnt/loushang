@@ -13,12 +13,12 @@ from dataclasses import dataclass, replace
 from typing import Any, Literal, NotRequired, Protocol, TypedDict
 
 from loushang.ai.types import ToolCall
-from loushang.harness.diagnostics.service import DiagnosticsService
-from loushang.harness.effects import ProcessEffect
-from loushang.harness.environment import (
+from loushang.foundation.host_environment import (
     HostEnvironment,
     LocalHostEnvironmentProbe,
 )
+from loushang.harness.diagnostics.service import DiagnosticsService
+from loushang.harness.effects import ProcessEffect
 from loushang.harness.policy import (
     build_tool_policy_subject,
     shell_command_policy_subject,

@@ -6,9 +6,7 @@ from functools import cache
 from pathlib import Path
 
 from loushang.foundation.platform_paths import PlatformPaths
-from loushang.harness.machine_resources.control_plane import (
-    resolve_machine_resource_layout,
-)
+from loushang.harness.maintenance import resolve_machine_resource_layout
 from tests.architecture._source_imports import resolved_imports
 
 HOSTING_ROOT = Path("docs/internals/architecture/hosting")
@@ -130,7 +128,7 @@ CURRENT_SOURCE_SEAMS = (
     APPSERVICE_SOURCE / "continuity_runtime.py",
     APPSERVICE_SOURCE / "runtime.py",
     APPSERVICE_SOURCE / "client_scope.py",
-    HARNESS_SOURCE / "machine_resources/control_plane.py",
+    HARNESS_SOURCE / "maintenance/layout.py",
     Path("src/loushang/coding/cli/__main__.py"),
     Path('src/loushang/harness/worker/_product_attempt_lifecycle.py'),
     Path('src/loushang/apphost/integrations/_coding_explicit_canary.py'),
