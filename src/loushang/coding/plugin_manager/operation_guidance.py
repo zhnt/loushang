@@ -5,7 +5,7 @@ from __future__ import annotations
 import shlex
 from functools import partial
 
-from loushang.harness.plugin_management.operation_explanation import (
+from loushang.harness.plugin_management.operation_guidance import (
     render_desired_operation_repair,
     resolve_plugin_operation_repair_command,
 )

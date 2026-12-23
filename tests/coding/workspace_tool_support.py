@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 from loushang.coding.resources.tool_pack import coding_workspace_tool_profile
+from loushang.foundation.host_environment import (
+    HostEnvironment,
+    LocalHostEnvironmentProbe,
+)
 from loushang.harness.diagnostics.service import DiagnosticsService
-from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentProbe
 from loushang.harness.tools.workspace.external_tools import (
     ExternalToolDownloader,
     ExternalToolPolicy,

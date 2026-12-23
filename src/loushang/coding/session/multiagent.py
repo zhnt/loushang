@@ -10,8 +10,10 @@ from loushang.coding.prompt.defaults import CODING_KERNEL_SYSTEM_PROMPT
 from loushang.coding.resources.tool_authority import CODING_EXACT_OWNER_TOOL_NAMES
 from loushang.coding.session import AgentSession
 from loushang.coding.workspace.worktree import CodingGitWorktreeLeasePort
+from loushang.foundation.host_environment import (
+    HostEnvironment,
+)
 from loushang.harness.approval import InteractiveApprovalResolver
-from loushang.harness.environment import HostEnvironment
 from loushang.harness.multiagent import (
     AgentTypeRegistry,
     AgentTypeSpec,

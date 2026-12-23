@@ -123,9 +123,6 @@ from loushang.harness.session import (
 from loushang.harness.session import (
     CwdBoundServicesAuditIssue as CwdBoundServicesAuditIssue,
 )
-from loushang.harness.session._resume_continuation import (
-    ResumeBootstrapAdmission,
-)
 from loushang.harness.session.bootstrap_configuration import (
     ExtensionFlagValues as ExtensionFlagValues,
 )
@@ -151,17 +148,22 @@ from loushang.harness.session.composition_evidence import (
 from loushang.harness.session.extension_profiles import (
     prepare_session_resource_candidate,
 )
-from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+from loushang.harness.session.plugin_lifecycle.coding import (
     bind_coding_managed_plugin_startup,
     coding_capability_plugin_failure_custodian,
 )
+from loushang.harness.session.resume import (
+    ResumeBootstrapAdmission,
+)
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
-from loushang.harness.transcript._coding_resume_attempt import CodingActivationAttemptV1
+from loushang.harness.transcript.resume_contracts import CodingActivationAttemptV1
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
-from loushang.harness.workspace.process._lsp_model import LspServerDefinition
-from loushang.harness.workspace.process._lsp_ports import WorkspaceTextReader
+from loushang.harness.workspace.process.lsp_contracts import (
+    LspServerDefinition,
+    WorkspaceTextReader,
+)
 
 AgentFactory = Callable[..., Agent]
 _CODING_AGENT = partial(Agent, deferred_tool_results=True, deferred_tool_timeout=1800.0)

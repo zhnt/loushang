@@ -43,9 +43,14 @@ def _prompt(operation_id, content):
         "change_reason, evidence_refs. requirement_ids must be [R1]. rationale is the specific "
         "instruction for this action (<=2048 UTF-8 bytes). remaining_route is 1-6 objects with "
         "action and targets, beginning with next_action/targets. Use [] targets except verify, "
-        "which requires one configured check ID. expected_evidence must match actions in material. "
+        "which requires one configured check ID. expected_evidence must match expected_evidence_by_action in material. "
         "Do not change the requirement, checks, Method or budget. Request review when ready; "
         "a model cannot approve completion. Explain material route changes using evidence IDs. "
+        "Preserve the full requested end state: never narrow the goal to an easier subset "
+        "just to pass checks. Each repair step must change authoritative workspace state "
+        "or produce new evidence; restating status without progress is not acceptable. "
+        "If the same genuine blocker persists, explain the concrete missing input or "
+        "external condition in rationale rather than inventing busywork. "
         + trusted_planning_material(operation_id, content)
     )
 
@@ -62,8 +67,12 @@ class _Domain(InteractiveTaskWork):
     @staticmethod
     def _task_repair_prompt(basis, proposal):
         return (
-            "Implement this development goal using the existing file tools. "
-            "Do not alter the accepted goal/checks/Method, do not claim completion.\n"
+            "Pursue this development goal. For coding or file tasks, use the existing file tools; "
+            "for pure calculation, analysis, or Q&A, answer directly in your final response "
+            "without creating unnecessary workspace files (the host records task_report automatically). "
+            "Do not alter the accepted goal/checks/Method, do not claim completion. "
+            "Optimize for movement toward the requested end state, not the smallest "
+            "stable-looking subset.\n"
             + basis.goal.requirements[0].text
             + "\nNext action: "
             + proposal.rationale
@@ -86,8 +95,12 @@ class InteractiveGoal(_InteractiveGoalLifetime, CodingGoal):
     _task_profile = _PROFILE
 
     @staticmethod
-    def _select_task_method(explicit: str | None, settings_manager: object) -> str | None:
+    def _select_task_method(
+        explicit: str | None, settings_manager: object
+    ) -> str | None:
         policy = resolve_method_policy(
-            explicit_method=explicit, disabled=False, settings_manager=settings_manager,
+            explicit_method=explicit,
+            disabled=False,
+            settings_manager=settings_manager,
         )
         return policy.selected_method if policy.mode != "off" else None

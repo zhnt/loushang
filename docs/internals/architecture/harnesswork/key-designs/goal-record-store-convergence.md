@@ -19,7 +19,7 @@ GoalController已经注入原`GoalRecordStore.load/append`，本轮不开发第�
 | --- | --- |
 | [Journal owned](../../../../../src/loushang/harness/journal/owned.py) | 按需导出原DirectoryWriterLease、DirectoryWriterError、RootedFileIO同一对象；borrow_root_io只转调用原借用方法，无新状态、FD、锁或IO程序 |
 | [可选Goal store](../../../../../src/loushang/harnesswork/integrations/goal_store.py) | 用原Journal、Goal codec和固定Goal writer namespace完成原open/load/append/close，无Harness私有import |
-| [Code薄绑定](../../../../../src/loushang/coding/adapters/_goal_store.py) | 保GoalJournal真实类/FQN/显式构造签名、原SHA文件路径和coding-goal标签；六个中性操作体及writer定义退出，不保fallback |
+| [Code薄绑定](../../../../../src/loushang/harnesswork/integrations/goal_store.py) | 保GoalJournal真实类/FQN/显式构造签名、原SHA文件路径和coding-goal标签；六个中性操作体及writer定义退出，不保fallback |
 
 Goal core及两个包根不自动导入该backend；基础Harness不依赖Goal/Work。Product仍可注入其它符合原端口的store，不把JSONL变成唯一必选后端。新接口不包含Coding/Method/AppService类型。
 

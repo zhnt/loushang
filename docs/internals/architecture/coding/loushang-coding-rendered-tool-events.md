@@ -205,8 +205,8 @@ HTML payload 通常带：
 
 ## Related Code
 
-- [projection.py](/home/dev/workspace/loushang/src/loushang/coding/event/projection.py)
-- [print_mode.py](/home/dev/workspace/loushang/src/loushang/coding/mode/print_mode.py)
-- [rpc_mode.py](/home/dev/workspace/loushang/src/loushang/coding/mode/rpc_mode.py)
-- [rendering.py](/home/dev/workspace/loushang/src/loushang/coding/tools/rendering.py)
-- [builtin_renderers.py](/home/dev/workspace/loushang/src/loushang/coding/tools/builtin_renderers.py)
+- [projection.py](../../../../src/loushang/harness/events/projection.py)
+- `/home/dev/workspace/loushang/src/loushang/coding/mode/print_mode.py`
+- `/home/dev/workspace/loushang/src/loushang/coding/mode/rpc_mode.py`
+- `/home/dev/workspace/loushang/src/loushang/coding/tools/rendering.py`
+- [builtin_renderers.py](../../../../src/loushang/harness/tools/workspace/builtin_renderers.py)

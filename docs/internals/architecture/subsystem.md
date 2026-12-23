@@ -45,8 +45,7 @@ MuxSpace 与逻辑 attachment 协调，不负责 AppServer transport、AppHost �
 - `loushang.hosting`（H0--H6.4 本地 process/endpoint/child-session 机制；
   Harness consumer 保持 default-dark）
 
-`loushang.resource` 是指向 Harness resource ownership 的小型兼容 package，
-不是新的顶层 Architecture Scope。`loushang.runtime`、`loushang.protocol` 和
+`loushang.resource`、`loushang.runtime`、`loushang.protocol` 和
 `loushang.observability` 已退出源码所有权；空目录不构成 Architecture Scope。
 跨产品 host / adapter / command substrate 归属 `loushang.harness`，见
 [ARD-002: Harness Product Adapter Substrate](./agent/ARD-002-harness-product-adapter-substrate.md)。

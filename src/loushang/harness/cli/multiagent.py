@@ -10,6 +10,9 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, TextIO, TypeVar, cast
 
+from loushang.foundation.platform_paths import (
+    resolve_platform_paths,
+)
 from loushang.foundation.reasoning import THINKING_LEVELS
 from loushang.harness.cli.agent_args import (
     resolve_agent_cli_model_selection,
@@ -22,7 +25,6 @@ from loushang.harness.cli.parser import (
     write_usage_error,
 )
 from loushang.harness.cli.session_resolution import prepare_platform_session_directory
-from loushang.harness.environment import resolve_platform_paths
 from loushang.harness.model_catalog import (
     AiModelRegistry,
     ModelSelection,

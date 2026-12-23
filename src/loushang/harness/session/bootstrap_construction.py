@@ -36,6 +36,9 @@ from loushang.ai.model import (
     validate_reasoning_request,
 )
 from loushang.ai.model.selection import ModelSelection
+from loushang.foundation.host_environment import (
+    LocalHostEnvironmentProbe,
+)
 from loushang.harness.approval.ports import approval_actor_id
 from loushang.harness.authorization import (
     EffectiveExecutionProfile,
@@ -64,7 +67,6 @@ from loushang.harness.capabilities.workspace_provider import (
 )
 from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.diagnostics.types import DiagnosticDraft
-from loushang.harness.environment import LocalHostEnvironmentProbe
 from loushang.harness.package_product._application_runtime import (
     ProductWorkspaceWitness,
     bind_product_workspace_witness,
@@ -201,6 +203,9 @@ if TYPE_CHECKING:
     from loushang.ai.api_registry import APIRegistry
     from loushang.ai.model.registry import ModelRegistry
     from loushang.ai.prepared_request import PreparedRequestLimits
+    from loushang.foundation.host_environment import (
+        HostEnvironment,
+    )
     from loushang.harness.approval import InteractiveApprovalResolver
     from loushang.harness.authorization import ExecutionProfileProvider
     from loushang.harness.capabilities.component_host import CapabilityComponentHost
@@ -210,7 +215,6 @@ if TYPE_CHECKING:
     from loushang.harness.capabilities.tool_profiles import DefaultToolProfileSnapshot
     from loushang.harness.config.agent import CapabilityMountMode, SettingsManager
     from loushang.harness.conversation import ConversationHeader
-    from loushang.harness.environment import HostEnvironment
     from loushang.harness.extensions.context import SessionStartEvent
     from loushang.harness.model_catalog import ModelCatalog
     from loushang.harness.multiagent import (

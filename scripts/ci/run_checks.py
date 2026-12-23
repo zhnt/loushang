@@ -23,6 +23,9 @@ OFFLINE_MARKERS = (
     "and not tui_terminal_backend and not tui_terminal_contract and not tui_tmux_integration"
 )
 _ALREADY_CHECKED_HARNESS = "--deselect=tests/harness/"
+# Modules whose complete source tree passes strict import-following mypy.
+# Keep this ratchet in sync as additional packages establish a clean baseline.
+MYPY_CLEAN_MODULES = frozenset({"agent", "foundation"})
 HOST_RUNTIME_PR_CASES = {
     "coding": (
         "tests/coding/test_plugin_author_smoke.py::"
@@ -117,6 +120,8 @@ def commands(
         ]
         if classified is not None and module_is_fully_classified(package, root=root):
             result.insert(0, [python, "-m", "ruff", "check", f"src/loushang/{package}", *paths])
+            if package in MYPY_CLEAN_MODULES:
+                result.insert(1, [python, "-m", "mypy", "--follow-imports=silent", f"src/loushang/{package}"])
         return result
     if scope == "e2e_smoke":
         cases = [
@@ -165,17 +170,20 @@ def commands(
             paths += coding_ignores
         return [pytest + paths + ["-m", "requires_host_runtime and not live", "-q"]]
     if scope in {"agent", "foundation"}:
-        # Existing packages do not all have established package-wide mypy/lint
-        # baselines. Start with their offline regression suites, without inventing
-        # new lint thresholds as part of CI routing.
+        # These packages have package-wide ruff/mypy baselines; keep them green
+        # alongside their offline regression suites.
         shard_args = (
             ["-p", "pytest_shard", "--ci-shard-index", str(shard),
              "--ci-shard-count", str(shards)]
             if shards > 1 else []
         )
-        return [pytest + (coding_ignores if scope == "coding" else [])
-                + [f"tests/{scope}", "-m", OFFLINE_MARKERS,
-                   "--skip-host-runtime", "-q", *shard_args]]
+        return [
+            [python, "-m", "ruff", "check", f"src/loushang/{scope}", f"tests/{scope}"],
+            [python, "-m", "mypy", "--follow-imports=silent", f"src/loushang/{scope}"],
+            pytest + (coding_ignores if scope == "coding" else [])
+            + [f"tests/{scope}", "-m", OFFLINE_MARKERS,
+               "--skip-host-runtime", "-q", *shard_args],
+        ]
     if scope == "tui_unit":
         return [
             pytest + ["tests/tui", "-m", OFFLINE_MARKERS, "--skip-host-runtime", "-q"]

@@ -517,7 +517,7 @@ def prepare_scoped_foreground_session_roots(
 
 def prepare_foreground_session_roots(roots: Iterable[Path]) -> None:
     """Prepare the admitted Session directories in launch order."""
-    from loushang.harness.machine_resources import prepare_private_directory_chain
+    from loushang.harness.maintenance import prepare_private_directory_chain
 
     for root in roots:
         prepare_private_directory_chain(root)

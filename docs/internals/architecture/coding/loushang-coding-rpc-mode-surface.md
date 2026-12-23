@@ -36,7 +36,7 @@ package-level `loushang.channel` protocol layer。长期 channel 设计见
 
 当前代码入口：
 
-- [rpc_mode.py](/home/dev/workspace/loushang/src/loushang/coding/mode/rpc_mode.py)
+- `/home/dev/workspace/loushang/src/loushang/coding/mode/rpc_mode.py`
 
 ## Transport Shape
 
@@ -301,4 +301,4 @@ package provenance 不在 RPC 层兜底推断：prompt / skill 来自 loader des
 
 ## Related Tests
 
-- [test_rpc_mode.py](/home/dev/workspace/loushang/tests/coding/test_rpc_mode.py)
+- [test_rpc_mode.py](../../../../tests/coding/test_rpc_mode.py)

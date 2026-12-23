@@ -28,14 +28,14 @@ from loushang.coding.resources.runtime import (
 from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionError as ProductCompositionError,
 )
-from loushang.harness.package_product._application_runtime import (
-    CodingWorkerCandidateReadEvidenceV1 as CodingWorkerCandidateReadEvidenceV1,
-)
-from loushang.harness.package_product._application_runtime import (
-    FencedProductManifestPreview,
-)
 from loushang.harness.package_product._coding_package_layout import (
     _workspace_scope_id as _workspace_scope_id,
+)
+from loushang.harness.package_product.composition import (
+    CodingWorkerCandidateReadEvidenceV1 as CodingWorkerCandidateReadEvidenceV1,
+)
+from loushang.harness.package_product.composition import (
+    FencedProductManifestPreview,
 )
 from loushang.harness.plugin_management.current_preview import (
     PluginCurrentCompositionPreviewV1,
@@ -44,10 +44,10 @@ from loushang.harness.plugin_management.current_preview import (
 from loushang.harness.resource_catalog.bootstrap_projection import (
     preview_fenced_product_resources,
 )
-from loushang.harness.worker.history._opt_in import (
+from loushang.harness.worker.history.opt_in_contracts import (
     CodingWorkerOptInDecisionV1,
+    CodingWorkerOptInJournal,
 )
-from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
 
 from .builtin_wheel import _SOURCE_CATALOGS
 

@@ -1764,6 +1764,29 @@ def test_agent_loop_continue_returns_event_stream_with_result() -> None:
     asyncio.run(scenario())
 
 
+def test_agent_loop_propagates_unhandled_runner_errors_via_stream_result() -> None:
+    from unittest.mock import patch
+
+    from loushang.agent.agent_loop import agent_loop
+
+    boom = ValueError("unexpected runner failure")
+
+    async def broken_loop(*args: object, **kwargs: object) -> None:
+        raise boom
+
+    prompts = [UserMessage(role="user", content="hi", timestamp=0.0)]
+    context = AgentContext(system_prompt="system", messages=[])
+
+    async def scenario() -> None:
+        with patch("loushang.agent.agent_loop.run_agent_loop", broken_loop):
+            stream = agent_loop(prompts, context, _config(None), stream_fn=None)
+            with pytest.raises(RuntimeError, match="Event stream producer failed") as exc:
+                await stream.result()
+            assert exc.value.__cause__ is boom
+
+    asyncio.run(scenario())
+
+
 def test_before_tool_call_block_emits_error_tool_result_without_executing_tool() -> (
     None
 ):

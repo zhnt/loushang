@@ -141,6 +141,7 @@ def test_rcp2_shadow_runner_is_private_and_has_no_production_importer() -> None:
         if path in {
             AGENT_PRODUCT_SESSION_PATH,
             SESSION_BOOTSTRAP_CONSTRUCTION_PATH,
+            Path("src/loushang/harness/session/session_graph_lifecycle.py"),
         }:
             allowed.add("loushang.harness.resource_catalog.session_bootstrap")
         if path in {
@@ -251,6 +252,7 @@ def test_rcp4_joint_generation_has_one_private_session_bootstrap_adapter() -> No
         AGENT_PRODUCT_SESSION_PATH,
         PRODUCT_INPUTS_PATH,
         SESSION_BOOTSTRAP_CONSTRUCTION_PATH,
+        Path("src/loushang/harness/session/session_graph_lifecycle.py"),
     }
     imports = _imported_modules(JOINT_GENERATION_PATH)
     assert "loushang.harness.extensions.runner" not in imports
@@ -352,6 +354,11 @@ def test_rcp4_plc5_product_composition_assembly_is_one_private_product_root() ->
         Path("src/loushang/harness/session/agent_product.py"),
         Path("src/loushang/harness/session/bootstrap_construction.py"),
         Path("src/loushang/harness/session/plugin_lifecycle/_composition_cleanup.py"),
+        Path("src/loushang/harness/session/_product_composition/workspace.py"),
+        Path("src/loushang/harness/session/_product_composition/base_plugin.py"),
+        Path("src/loushang/harness/session/_product_composition/plan_seed.py"),
+        Path("src/loushang/harness/session/_product_composition/catalog.py"),
+        Path("src/loushang/harness/session/_product_composition/data.py"),
     }
     tool_owner_binding = Path("src/loushang/harness/session/tool_owner_binding.py")
     assert importers == common_importers | {tool_owner_binding}

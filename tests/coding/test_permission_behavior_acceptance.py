@@ -6,13 +6,15 @@ from pathlib import Path
 import pytest
 
 from loushang.coding.control.sandbox import bind_coding_sandbox_runtime
+from loushang.foundation.host_environment import (
+    LocalHostEnvironmentProbe,
+)
 from loushang.harness.authorization import EffectiveExecutionProfile
 from loushang.harness.config.agent import (
     ControlConfig,
     PermissionSettings,
     SettingsManager,
 )
-from loushang.harness.environment import LocalHostEnvironmentProbe
 from loushang.harness.permissions import PermissionProfileCeiling
 from loushang.harness.sandbox import (
     SandboxBackendRegistry,

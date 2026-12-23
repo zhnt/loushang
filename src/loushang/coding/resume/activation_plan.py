@@ -22,22 +22,22 @@ from loushang.coding.resume.composition_comparison import (
 from loushang.coding.resume.composition_comparison import (
     compare_coding_resume_composition as compare_coding_resume_composition,
 )
-from loushang.harness.session._coding_resume_history import (
-    MAX_CODING_RESUME_HISTORY_BYTES,
-    CodingResumeHistoryPreview,
-    read_coding_resume_snapshot,
+from loushang.harness.session.agent_product_runtime import (
+    _SessionPlanningConfiguration,
+    _SessionPlanningSlot,
 )
-from loushang.harness.session._resume_continuation import (
+from loushang.harness.session.resume import (
     ResumeActivationPlanner,
     _ActivationOwnerInputRecord,
     _ActivationOwnerSelectionRecord,
     _SessionActivationPlanRecord,
 )
-from loushang.harness.session.agent_product_runtime import (
-    _SessionPlanningConfiguration,
-    _SessionPlanningSlot,
+from loushang.harness.session.resume_history import (
+    MAX_CODING_RESUME_HISTORY_BYTES,
+    CodingResumeHistoryPreview,
+    read_coding_resume_snapshot,
 )
-from loushang.harness.transcript._coding_resume_projection import (
+from loushang.harness.transcript.resume_contracts import (
     project_coding_activation_attempt_path_v2 as project_coding_activation_attempt_path_v2,
 )
 

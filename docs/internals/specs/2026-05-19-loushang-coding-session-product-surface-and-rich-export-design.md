@@ -63,9 +63,9 @@ This design closes that gap without turning `AgentSession` into a dump of render
 
 Relevant `pi` references:
 
-- [agent-session.ts](/home/dev/workspace/pi-mono/packages/coding-agent/src/core/agent-session.ts:1)
-- [export-html/index.ts](/home/dev/workspace/pi-mono/packages/coding-agent/src/core/export-html/index.ts:1)
-- [export-html/tool-renderer.ts](/home/dev/workspace/pi-mono/packages/coding-agent/src/core/export-html/tool-renderer.ts:1)
+- agent-session.ts (`/home/dev/workspace/pi-mono/packages/coding-agent/src/core/agent-session.ts:1`)
+- export-html/index.ts (`/home/dev/workspace/pi-mono/packages/coding-agent/src/core/export-html/index.ts:1`)
+- export-html/tool-renderer.ts (`/home/dev/workspace/pi-mono/packages/coding-agent/src/core/export-html/tool-renderer.ts:1`)
 
 The alignment target is:
 

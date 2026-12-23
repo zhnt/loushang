@@ -29,7 +29,7 @@ from loushang.coding import (
     create_agent_session_runtime,
     create_services,
 )
-from loushang.harness.environment import LocalHostEnvironmentProbe
+from loushang.foundation.host_environment import LocalHostEnvironmentProbe
 from loushang.harness.tools.workspace.selection import platform_tool_names
 
 

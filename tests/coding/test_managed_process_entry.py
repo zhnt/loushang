@@ -41,7 +41,9 @@ from loushang.coding.hosted.managed.process import (
     ENDPOINT,
     coding_managed_process_request,
 )
-from loushang.harness.environment import LocalHostEnvironmentProbe
+from loushang.foundation.host_environment import (
+    LocalHostEnvironmentProbe,
+)
 from loushang.harness.sandbox import LinuxBubblewrapBackend
 from loushang.harnesstui.mux import open_hosted_mux_profile
 from loushang.hosting.service import LinuxServiceObserverV1

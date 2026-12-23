@@ -57,18 +57,18 @@ from loushang.harness.resources.plugins.authority import (
     PluginRuntimeResolution as PluginRuntimeResolution,
 )
 from loushang.harness.resume_effects import ResumeEffectParentContextV1
-from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
+    _PublishedCapabilityComposition,
+)
+from loushang.harness.session.plugin_lifecycle.coding import (
     CodingCapabilityPluginCleanupCustodian as CodingCapabilityPluginCleanupCustodian,
 )
-from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+from loushang.harness.session.plugin_lifecycle.coding import (
     CodingPluginLifecycle,
     CodingPluginSessionLease,
 )
-from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+from loushang.harness.session.plugin_lifecycle.coding import (
     coding_capability_plugin_failure_custodian as coding_capability_plugin_failure_custodian,
-)
-from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
-    _PublishedCapabilityComposition,
 )
 from loushang.harness.session.product_composition_assembly import (
     CapabilityWorkspacePlanPolicy,
@@ -78,12 +78,12 @@ from loushang.harness.session.product_composition_assembly import (
 from loushang.harness.session.product_composition_assembly import (
     ProductPluginCompositionPreparation as ProductPluginCompositionPreparation,
 )
-from loushang.harness.transcript._coding_resume_attempt import (
-    CodingResumeRecoveryRequired as CodingResumeRecoveryRequired,
-)
-from loushang.harness.transcript._coding_resume_attempt_v2 import (
+from loushang.harness.transcript.resume_contracts import (
     CodingActivationAttemptV2,
     CodingResumeEffectOwnerV1,
+)
+from loushang.harness.transcript.resume_contracts import (
+    CodingResumeRecoveryRequired as CodingResumeRecoveryRequired,
 )
 
 _BASE_PLUGIN_ID = "coding.base"

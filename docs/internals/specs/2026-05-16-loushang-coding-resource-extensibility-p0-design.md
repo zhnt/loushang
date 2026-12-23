@@ -68,10 +68,10 @@ This design aims to align with these `pi` subsystems:
 
 Relevant references:
 
-- [resource-loader.ts](/home/dev/workspace/pi-mono/packages/coding-agent/src/core/resource-loader.ts)
-- [extensions/runner.ts](/home/dev/workspace/pi-mono/packages/coding-agent/src/core/extensions/runner.ts)
-- [extensions/types.ts](/home/dev/workspace/pi-mono/packages/coding-agent/src/core/extensions/types.ts)
-- [settings-manager.ts](/home/dev/workspace/pi-mono/packages/coding-agent/src/core/settings-manager.ts)
+- resource-loader.ts (`/home/dev/workspace/pi-mono/packages/coding-agent/src/core/resource-loader.ts`)
+- extensions/runner.ts (`/home/dev/workspace/pi-mono/packages/coding-agent/src/core/extensions/runner.ts`)
+- extensions/types.ts (`/home/dev/workspace/pi-mono/packages/coding-agent/src/core/extensions/types.ts`)
+- settings-manager.ts (`/home/dev/workspace/pi-mono/packages/coding-agent/src/core/settings-manager.ts`)
 
 The target is not a literal port. The target is semantic alignment:
 
@@ -186,7 +186,7 @@ Turn `ResourceBundle` into a stable carrier for resource-plane information.
 
 ### Current Problem
 
-Today [ResourceBundle](/home/dev/workspace/loushang/src/loushang/coding/loader/types.py:7) and [DefaultResourceLoader](/home/dev/workspace/loushang/src/loushang/coding/loader/default_resource_loader.py:8) effectively only cover:
+Today [ResourceBundle](../../../src/loushang/harness/resources/types.py:7) and `/home/dev/workspace/loushang/src/loushang/coding/loader/default_resource_loader.py:8` effectively only cover:
 
 - `cwd`
 - `AGENTS.md`
@@ -335,7 +335,7 @@ Stabilize configuration slices before the corresponding heavy behaviors land.
 
 ### Current Problem
 
-Today [ControlConfig](/home/dev/workspace/loushang/src/loushang/coding/control/types.py:88) only carries:
+Today [ControlConfig](../../../src/loushang/harness/config/agent/types.py:88) only carries:
 
 - `default_model`
 - `thinking_level`
@@ -394,12 +394,12 @@ P0 should move the concrete settings types under a control-owned module such as:
 
 ### Expand Existing
 
-- [src/loushang/coding/loader/types.py](/home/dev/workspace/loushang/src/loushang/coding/loader/types.py)
-- [src/loushang/coding/loader/default_resource_loader.py](/home/dev/workspace/loushang/src/loushang/coding/loader/default_resource_loader.py)
-- [src/loushang/coding/control/types.py](/home/dev/workspace/loushang/src/loushang/coding/control/types.py)
-- [src/loushang/coding/control/settings_manager.py](/home/dev/workspace/loushang/src/loushang/coding/control/settings_manager.py)
-- [src/loushang/coding/bootstrap.py](/home/dev/workspace/loushang/src/loushang/coding/bootstrap.py)
-- [src/loushang/coding/session/agent_session.py](/home/dev/workspace/loushang/src/loushang/coding/session/agent_session.py)
+- [src/loushang/coding/loader/types.py](../../../src/loushang/harness/resources/types.py)
+- `/home/dev/workspace/loushang/src/loushang/coding/loader/default_resource_loader.py`
+- [src/loushang/coding/control/types.py](../../../src/loushang/harness/config/agent/types.py)
+- [src/loushang/coding/control/settings_manager.py](../../../src/loushang/coding/control/settings_store.py)
+- `/home/dev/workspace/loushang/src/loushang/coding/bootstrap.py`
+- [src/loushang/coding/session/agent_session.py](../../../src/loushang/coding/session/agent_session.py)
 
 ### Add New Subsystem
 
@@ -409,8 +409,8 @@ P0 should move the concrete settings types under a control-owned module such as:
 
 ### Tests
 
-- extend [tests/coding/test_resource_loader.py](/home/dev/workspace/loushang/tests/coding/test_resource_loader.py)
-- extend [tests/coding/test_control_services.py](/home/dev/workspace/loushang/tests/coding/test_control_services.py)
+- extend [tests/coding/test_resource_loader.py](../../../tests/coding/test_resource_loader.py)
+- extend [tests/coding/test_control_services.py](../../../tests/coding/test_control_services.py)
 - add `tests/coding/test_extension_runner.py`
 
 ## Execution Order

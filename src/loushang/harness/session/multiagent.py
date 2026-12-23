@@ -17,7 +17,10 @@ from loushang.ai.types import (
     ToolResultMessage,
     UserMessage,
 )
-from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentProbe
+from loushang.foundation.host_environment import (
+    HostEnvironment,
+    LocalHostEnvironmentProbe,
+)
 from loushang.harness.multiagent.context import (
     MappedHistoryMessage,
     SubagentContextFactory,

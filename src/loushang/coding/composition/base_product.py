@@ -19,7 +19,7 @@ from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleProviderBinding,
 )
-from loushang.harness.package_product._selected_plugin_revisions import (
+from loushang.harness.package_product.composition import (
     CatalogBaseCompiler,
     CatalogBaseDataExtender,
 )

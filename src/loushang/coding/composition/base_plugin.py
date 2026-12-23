@@ -18,17 +18,17 @@ from loushang.coding.resources.tool_pack import (
     CODING_BUILTIN_TOOL_PACK,
     CODING_WORKSPACE_TOOL_PROFILE,
 )
-from loushang.harness.capabilities.contribution_admission import (
-    OwnerContributionKind,
-)
-from loushang.harness.environment import (
+from loushang.foundation.host_environment import (
     HostEnvironment,  # noqa: F401 (retained assembly field annotation)
     LocalHostEnvironmentProbe,
+)
+from loushang.harness.capabilities.contribution_admission import (
+    OwnerContributionKind,
 )
 from loushang.harness.plugin_management.assembly import (
     _ManagedPluginErrors,
 )
-from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+from loushang.harness.session.plugin_lifecycle.coding import (
     CodingPluginLifecycle,
     CodingPluginManagementChange,
     CodingPluginSessionLease,

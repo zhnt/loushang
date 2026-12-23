@@ -7,8 +7,11 @@ from pathlib import Path
 
 import pytest
 
+from loushang.foundation.host_environment import (
+    HostEnvironment,
+    LocalHostEnvironmentProbe,
+)
 from loushang.harness.approval import ApprovalDecision
-from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentProbe
 from loushang.harness.policy_engine import PolicyEngine
 from loushang.harness.tools.workspace import ToolContext
 from loushang.harness.tools.workspace.shell import create_shell_tool_definition

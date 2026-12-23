@@ -529,8 +529,8 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [ui/screen_surfaces.py](../../../../src/loushang/coding/ui/screen_surfaces.py) | C16 | 171 | R/K | C16 Native UI Product 绑定 | 00fa345e5484 | 171 | 00fa345e5484 |
 | [ui/settings_page.py](../../../../src/loushang/harnesstui/settings/workflow.py) | C16 | 51 | R/K | C16 Native UI Product 绑定 | 1e5bf8a887f5 | 51 | 1e5bf8a887f5 |
 | [ui/startup.py](../../../../src/loushang/harnesstui/conversation/agent_application.py) | C16 | 24 | R/K | C16 Native UI Product 绑定 | 91c19c05f30a | 24 | 91c19c05f30a |
-| `workflow/__init__.py` | C24 | 5 | R/K | 旧包已退出，入口由 [Harness Scenario](../../../../src/loushang/harness/scenario/__init__.py) 提供 | 125af56daff8 | 5 | 125af56daff8 |
-| `workflow/command.py` | C24 | 77 | R/K | 原适配已退出，由 [Harness Scenario CLI](../../../../src/loushang/harness/scenario/cli.py) 执行 | 8e61d7632580 | 77 | 8e61d7632580 |
+| `workflow/__init__.py` | C24 | 5 | R/K | 旧包已退出，入口由 [Harness Scenario](../../../../src/loushang/harness/e2etesting/__init__.py) 提供 | 125af56daff8 | 5 | 125af56daff8 |
+| `workflow/command.py` | C24 | 77 | R/K | 原适配已退出，由 [Harness Scenario CLI](../../../../src/loushang/harness/cli/e2etesting.py) 执行 | 8e61d7632580 | 77 | 8e61d7632580 |
 | [workspace_operations.py](../../../../src/loushang/coding/workspace/operations.py) | C06 | 118 | R/M | C06 其余根目录入口与策略 | 496522f74bb7 | 118 | 496522f74bb7 |
 | [worktree.py](../../../../src/loushang/coding/workspace/worktree.py) | C06 | 158 | R/M | C06 其余根目录入口与策略 | 52d96c306803 | 158 | 52d96c306803 |
 | `_worker_history_access.py` | C07 | — | M | Worker原存储访问绑定；共享机制已部分归位。现行源码接缝 [_worker_history_access](../../../../src/loushang/harness/package_product/_worker_history_access.py)。原 Product 保留边界见 [C07 专项表](c07-worker-current-dispositions.md#逐文件清单)。 | — | 54 | fd4112bace44 |

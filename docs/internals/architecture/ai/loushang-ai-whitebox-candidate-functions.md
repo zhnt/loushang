@@ -61,7 +61,7 @@
 
 **来源：**
 
-- [loushang-ai-top-level-api-signatures.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-top-level-api-signatures.md)
+- [loushang-ai-top-level-api-signatures.md](loushang-ai-top-level-api-signatures.md)
 - `reference AI SDK` 顶层 public contract
 
 **作用：**
@@ -94,7 +94,7 @@
 
 - glossary 中 `Model`
 - `reference AI SDK` 的 model registry 经验
-- [loushang-ai-system-context.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-system-context.md)
+- [loushang-ai-system-context.md](loushang-ai-system-context.md)
 
 **作用：**
 
@@ -122,7 +122,7 @@
 
 **来源：**
 
-- [loushang-ai-api-adapter-registry.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-api-adapter-registry.md)
+- [loushang-ai-api-adapter-registry.md](loushang-ai-api-adapter-registry.md)
 - `reference AI SDK` api registry 经验
 
 **作用：**
@@ -153,8 +153,8 @@
 **来源：**
 
 - `reference AI SDK` 的 `streamSimple` / `completeSimple`
-- [loushang-ai-top-level-api-signatures.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-top-level-api-signatures.md)
-- [loushang-ai-provider-adapter-strategy.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-provider-adapter-strategy.md)
+- [loushang-ai-top-level-api-signatures.md](loushang-ai-top-level-api-signatures.md)
+- [loushang-ai-provider-adapter-strategy.md](loushang-ai-provider-adapter-strategy.md)
 
 **作用：**
 
@@ -182,7 +182,7 @@
 **来源：**
 
 - glossary 中 `Context`
-- [loushang-ai-system-context.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-system-context.md)
+- [loushang-ai-system-context.md](loushang-ai-system-context.md)
 - `reference AI SDK` / `kimi-cli` 都以消息上下文为主输入
 
 **作用：**
@@ -211,7 +211,7 @@
 
 **来源：**
 
-- [loushang-ai-provider-adapter-strategy.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-provider-adapter-strategy.md)
+- [loushang-ai-provider-adapter-strategy.md](loushang-ai-provider-adapter-strategy.md)
 - `kimi-cli` provider adapter 经验
 
 **作用：**
@@ -241,8 +241,8 @@
 
 **来源：**
 
-- [loushang-ai-physical-system-context.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-physical-system-context.md)
-- [loushang-ai-provider-adapter-strategy.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-provider-adapter-strategy.md)
+- [loushang-ai-physical-system-context.md](loushang-ai-physical-system-context.md)
+- [loushang-ai-provider-adapter-strategy.md](loushang-ai-provider-adapter-strategy.md)
 - spike 验证结果
 
 **作用：**
@@ -272,7 +272,7 @@
 
 **来源：**
 
-- [loushang-ai-streaming-and-cancellation.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-streaming-and-cancellation.md)
+- [loushang-ai-streaming-and-cancellation.md](loushang-ai-streaming-and-cancellation.md)
 - `reference AI SDK` event stream 经验
 - `kimi-cli` stream merge / event conversion 经验
 
@@ -302,7 +302,7 @@
 
 **来源：**
 
-- [loushang-ai-streaming-and-cancellation.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-streaming-and-cancellation.md)
+- [loushang-ai-streaming-and-cancellation.md](loushang-ai-streaming-and-cancellation.md)
 - `kimi-cli` 的 generate orchestration / merge 经验
 
 **作用：**
@@ -334,7 +334,7 @@
 
 **来源：**
 
-- [loushang-ai-provider-adapter-strategy.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-provider-adapter-strategy.md)
+- [loushang-ai-provider-adapter-strategy.md](loushang-ai-provider-adapter-strategy.md)
 - streaming/cancellation 文档里的三层结构
 
 **作用：**
@@ -363,7 +363,7 @@
 
 **来源：**
 
-- [loushang-ai-system-context.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-system-context.md)
+- [loushang-ai-system-context.md](loushang-ai-system-context.md)
 - `reference AI SDK` / `kimi-cli` tool support 经验
 
 **作用：**
@@ -393,7 +393,7 @@
 
 **来源：**
 
-- [loushang-ai-system-context.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-system-context.md)
+- [loushang-ai-system-context.md](loushang-ai-system-context.md)
 - `kimi-cli` tool validation 经验
 
 **作用：**
@@ -512,7 +512,7 @@
 
 **来源：**
 
-- [loushang-ai-streaming-and-cancellation.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-streaming-and-cancellation.md)
+- [loushang-ai-streaming-and-cancellation.md](loushang-ai-streaming-and-cancellation.md)
 - spike 验证文档
 
 **作用：**
@@ -574,7 +574,7 @@
 
 **来源：**
 
-- [loushang-ai-system-context.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-system-context.md)
+- [loushang-ai-system-context.md](loushang-ai-system-context.md)
 - physical system context
 
 **作用：**
@@ -603,7 +603,7 @@
 
 **来源：**
 
-- [loushang-ai-system-context.md](/home/dev/workspace/loushang/docs/architecture/ai/loushang-ai-system-context.md)
+- [loushang-ai-system-context.md](loushang-ai-system-context.md)
 
 **作用：**
 

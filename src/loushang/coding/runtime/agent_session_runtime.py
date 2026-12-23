@@ -18,20 +18,20 @@ from loushang.coding.resume.activation_plan import (
 )
 from loushang.coding.session import AgentSession
 from loushang.coding.session.manager import SessionManager
-from loushang.harness.session._coding_continuity_lifetime import (
-    shutdown_coding_continuity,
-)
-from loushang.harness.session._coding_resume_history import CodingResumeHistoryPreview
 from loushang.harness.session.agent_product_runtime import (
     _ApplicationAgentRuntime,
     _CodingRuntimeResumeHistory,
     _ConfiguredSessionResumePlanning,
     _PreparedAgentProductResume,
 )
+from loushang.harness.session.continuity_lifetime import (
+    shutdown_coding_continuity,
+)
 from loushang.harness.session.lifecycle import (
     PreparedSessionLifecycleOperation,
 )
-from loushang.harness.transcript._coding_resume_attempt import (
+from loushang.harness.session.resume_history import CodingResumeHistoryPreview
+from loushang.harness.transcript.resume_contracts import (
     CodingResumeRecoveryRequired,
 )
 
@@ -41,13 +41,11 @@ if TYPE_CHECKING:
         ActivationOwnerInputRefV1,  # noqa: F401 (runtime generic forward reference)
         SessionActivationPlanV1,  # noqa: F401 (runtime generic forward reference)
     )
-    from loushang.harness.session._resume_continuation import (
+    from loushang.harness.session.resume import (
         ResumePreparedContinuation,
     )
-    from loushang.harness.transcript._coding_resume_attempt_v2 import (
+    from loushang.harness.transcript.resume_contracts import (
         CodingResumeEffectOwnerV1,
-    )
-    from loushang.harness.transcript._coding_resume_input_lookup import (
         CodingResumeInputLookupQueryV1,
     )
 

@@ -6,15 +6,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from loushang.coding import _plugins as _installed_plugin_sources
-from loushang.harness.package_product._coding_wheel_sources import (
+from loushang.foundation.dataclass_records import compatibility_record
+from loushang.harness.package_product.layout import (
     bind_coding_fenced_source_catalogs,
     bind_coding_installed_wheels,
 )
-from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
+from loushang.harness.resources.packages.plugin_lifecycle.wheel_spec import (
     InstalledProductWheelSpec,
-)
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    compatibility_record,
 )
 
 _PACKAGE_NAME = "coding_base"

@@ -9,13 +9,13 @@ from loushang.coding.composition.sets import (
     CodingCompositionSetPlan,
     resolve_coding_composition_set,
 )
-from loushang.harness.session._coding_resume_history import CodingResumeHistoryPreview
-from loushang.harness.session._resume_continuation import (
+from loushang.harness.session.resume import (
     CodingResumeCompositionComparisonV1 as CodingResumeCompositionComparisonV1,
 )
-from loushang.harness.session._resume_continuation import (
+from loushang.harness.session.resume import (
     compare_resume_composition,
 )
+from loushang.harness.session.resume_history import CodingResumeHistoryPreview
 
 _compare_composition = partial(
     compare_resume_composition,

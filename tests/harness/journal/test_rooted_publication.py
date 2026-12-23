@@ -11,7 +11,9 @@ from loushang.harness.journal import _rooted_io as native
 
 from .test_rooted_io import borrowed
 
-pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux pinned publication")
+pytestmark = pytest.mark.skipif(
+    not sys.platform.startswith(("linux", "darwin")), reason="POSIX pinned publication"
+)
 
 
 def test_publication_pin_survives_unlink_and_is_not_a_per_write_fd_leak(tmp_path):
@@ -22,7 +24,7 @@ def test_publication_pin_survives_unlink_and_is_not_a_per_write_fd_leak(tmp_path
         with pytest.raises(OSError, match="already registered"):
             io.retain_next_publication(path)
         io.atomic_write(path, b"original")
-        fd, = witness.operation.descriptors
+        (fd,) = witness.operation.descriptors
         identity = witness.identity
         assert (os.fstat(fd).st_dev, os.fstat(fd).st_ino) == identity
         path.unlink()
@@ -60,18 +62,20 @@ def test_failed_publication_cannot_mint_completed_identity(tmp_path, monkeypatch
             with pytest.raises(OSError, match="refused publication"):
                 io.atomic_write(io.root / "data", b"not published")
         assert not (io.root / "data").exists()
-        fd, = witness.operation.descriptors
+        (fd,) = witness.operation.descriptors
         assert os.fstat(fd).st_nlink == 0 and not witness.published
         with pytest.raises(OSError, match="no retained completion"):
             _ = witness.identity
         io.cleanup()
 
 
-def test_publication_unknown_close_keeps_original_debt_without_reclosing_fd(tmp_path, monkeypatch):
+def test_publication_unknown_close_keeps_original_debt_without_reclosing_fd(
+    tmp_path, monkeypatch
+):
     with borrowed(tmp_path / "root") as io:
         witness = io.retain_next_publication(io.root / "data")
         io.atomic_write(io.root / "data", b"original")
-        fd, = witness.operation.descriptors
+        (fd,) = witness.operation.descriptors
         close = native.os.close
         calls = []
 

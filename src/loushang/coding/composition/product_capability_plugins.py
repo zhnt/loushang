@@ -24,7 +24,7 @@ from loushang.coding.composition.dependency_grants import (
 from loushang.harness.approval._plugin_resume_parents import (
     prepare_coding_product_approval_state_root as prepare_coding_product_approval_state_root,
 )
-from loushang.harness.package_product._selected_plugin_revisions import (
+from loushang.harness.package_product.composition import (
     ProductSelectedRevisionPolicy,
     ProductSelectedRevisions,
 )

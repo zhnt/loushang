@@ -198,6 +198,15 @@ def test_kimi_code_catalog_uses_its_own_api_key_not_moonshot_platform_key() -> N
     assert anthropic_model.name == openai_model.name == "Kimi Code K2.8 Preview"
 
 
+def test_kimi_code_openai_requests_usage_in_streaming_chunks() -> None:
+    registry = _load_curated_registry()
+
+    for model_id in ("kimi-for-coding", "k3.1-pro", "k3.1-pro-highspeed"):
+        model = registry.get_model("kimi-code", "kimi-code-openai", model_id)
+        assert isinstance(model.adapter, OpenAICompletionsConfig)
+        assert model.adapter.streaming_usage is True
+
+
 def test_kimi_k31_catalog_uses_distinct_api_ids_and_effort_defaults() -> None:
     registry = _load_curated_registry()
 

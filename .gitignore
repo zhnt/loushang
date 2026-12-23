@@ -244,3 +244,6 @@ __marimo__/
 
 # loushang config
 .loushang-sessions
+
+# macOS Finder metadata
+.DS_Store

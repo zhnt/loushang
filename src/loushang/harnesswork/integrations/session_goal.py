@@ -5,6 +5,7 @@ The Session scope owns invocation and outer retirement Tasks/stages. The
 coordinator owns Goal reservation/Work association; the fixed lifetime base
 owns concrete Goal dependency progress and unpublished-close retry.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -148,8 +149,13 @@ if TYPE_CHECKING:
 
 
 def publish_goal_report(
-    blobs: SessionBlobStore, context: WorkExecutionContext, value: object, *,
-    role: str, session_id: str, evidence: WorkEvidenceCodec,
+    blobs: SessionBlobStore,
+    context: WorkExecutionContext,
+    value: object,
+    *,
+    role: str,
+    session_id: str,
+    evidence: WorkEvidenceCodec,
     write_blob: Callable[[SessionBlobStore, bytes, str], Mapping[str, object]],
 ) -> None:
     """Publish evidence for the same manifest verified by the Goal artifact writer."""
@@ -160,15 +166,25 @@ def publish_goal_report(
 
 
 def publish_goal_operation_report(
-    blobs: SessionBlobStore, operation: WorkOperation, context: WorkExecutionContext,
-    value: Mapping[str, object], *, role: str, evidence: WorkEvidenceCodec,
+    blobs: SessionBlobStore,
+    operation: WorkOperation,
+    context: WorkExecutionContext,
+    value: Mapping[str, object],
+    *,
+    role: str,
+    evidence: WorkEvidenceCodec,
     write_blob: Callable[[SessionBlobStore, bytes, str], Mapping[str, object]],
 ) -> None:
     """Bind the report envelope to the Work that produced it."""
     publish_goal_report(
-        blobs, context, {**value, **goal_work_report_fields(operation.operation_id, context.run_id)},
+        blobs,
+        context,
+        {**value, **goal_work_report_fields(operation.operation_id, context.run_id)},
         # The evidence codec validates the actual Session authority.
-        role=role, session_id=cast(str, operation.session_id), evidence=evidence, write_blob=write_blob,
+        role=role,
+        session_id=cast(str, operation.session_id),
+        evidence=evidence,
+        write_blob=write_blob,
     )
 
 
@@ -184,28 +200,48 @@ async def settle_goal_report_work(
 
 
 def build_goal_report_candidate(
-    basis: GoalBasis, *, operation_id: str, operation_kind: str, domain: str,
-    plan_id: str, step_id: str, source: Mapping[str, object],
+    basis: GoalBasis,
+    *,
+    operation_id: str,
+    operation_kind: str,
+    domain: str,
+    plan_id: str,
+    step_id: str,
+    source: Mapping[str, object],
 ) -> WorkCandidate:
     """Project a single admitted report step without starting execution."""
     return WorkCandidate(
         basis,
-        WorkOperation(operation_id, operation_kind, basis.header.session_id, domain, {}),
+        WorkOperation(
+            operation_id, operation_kind, basis.header.session_id, domain, {}
+        ),
         WorkRunSpec(plan_id=plan_id, steps=(WorkStepSpec(step_id),)),
         source,
     )
 
 
 def prepare_goal_report_work(
-    basis: GoalBasis, *, prepared: dict[str, WorkExecutionBinding],
-    operation_id: str, operation_kind: str, domain: str, plan_id: str,
-    step_id: str, binding: WorkExecutionBinding, source: Mapping[str, object],
+    basis: GoalBasis,
+    *,
+    prepared: dict[str, WorkExecutionBinding],
+    operation_id: str,
+    operation_kind: str,
+    domain: str,
+    plan_id: str,
+    step_id: str,
+    binding: WorkExecutionBinding,
+    source: Mapping[str, object],
 ) -> WorkCandidate:
     """Retain the original report executor and its cancellation authority."""
     prepared[operation_id] = binding
     return build_goal_report_candidate(
-        basis, operation_id=operation_id, operation_kind=operation_kind, domain=domain,
-        plan_id=plan_id, step_id=step_id, source=source,
+        basis,
+        operation_id=operation_id,
+        operation_kind=operation_kind,
+        domain=domain,
+        plan_id=plan_id,
+        step_id=step_id,
+        source=source,
     )
 
 
@@ -218,14 +254,21 @@ class CheckedGoalReportWork:
     publish: Callable[[WorkOperation, WorkExecutionContext, Mapping[str, object]], None]
     stale_message: str
 
-    async def execute(self, operation: WorkOperation, context: WorkExecutionContext) -> None:
+    async def execute(
+        self, operation: WorkOperation, context: WorkExecutionContext
+    ) -> None:
         if not self.confirm():
             raise GoalError(self.stale_message)
         self.publish(operation, context, self.read_report())
 
 
 async def publish_final_inventory_report(
-    work, operation: WorkOperation, context: WorkExecutionContext, *, observe, publish,
+    work,
+    operation: WorkOperation,
+    context: WorkExecutionContext,
+    *,
+    observe,
+    publish,
 ) -> None:
     """Capture the final inventory or a failed step before propagating its error."""
     failure = None
@@ -234,7 +277,11 @@ async def publish_final_inventory_report(
             await work.delegate.execute(operation, context)
         except Exception as error:
             failure = error
-    if failure is None and work.final_step is not None and context.step_id != work.final_step:
+    if (
+        failure is None
+        and work.final_step is not None
+        and context.step_id != work.final_step
+    ):
         return
     value = dict(work.value or {})
     if failure is not None:
@@ -249,7 +296,13 @@ async def publish_final_inventory_report(
 
 
 async def publish_workspace_change_report(
-    work, operation: WorkOperation, context: WorkExecutionContext, *, observe, read_targets, publish,
+    work,
+    operation: WorkOperation,
+    context: WorkExecutionContext,
+    *,
+    observe,
+    read_targets,
+    publish,
 ) -> None:
     """Recheck the admitted workspace before Work and capture evidence after success."""
     if observe() != work.before:
@@ -269,9 +322,15 @@ class _InteractiveTaskReportWork:
 
     async def execute(self, operation, context):
         await publish_final_inventory_report(
-            self, operation, context, observe=self.policy._observe_inventory,
+            self,
+            operation,
+            context,
+            observe=self.policy._observe_inventory,
             publish=lambda value: self.policy._publish_operation_report(
-                operation, context, value, role="task_report",
+                operation,
+                context,
+                value,
+                role="task_report",
             ),
         )
 
@@ -283,6 +342,7 @@ class InteractiveSessionTaskPolicy(TaskPolicy):
     """Refresh authoritative Session inventory before selecting or assessing Work."""
 
     if TYPE_CHECKING:
+
         async def refresh(self) -> None: ...
 
     async def prepare(self, basis, facts):
@@ -321,7 +381,8 @@ class InteractiveTaskWork:
         [str, Path, str | None], Sequence[PreparedSessionWorkTurn]
     ]
     action_evidence = {
-        name: sorted(values) for name, values in INTERACTIVE_TASK_ACTION_EVIDENCE.items()
+        name: sorted(values)
+        for name, values in INTERACTIVE_TASK_ACTION_EVIDENCE.items()
     }
 
     def __init__(
@@ -364,8 +425,11 @@ class InteractiveTaskWork:
 
     def task_proposal(self, raw, *, known_evidence, contract):
         return decode_interactive_task_proposal(
-            raw, known_evidence=known_evidence, contract=contract,
-            decode=self._decode_task_proposal, rejection=self._task_proposal_rejection,
+            raw,
+            known_evidence=known_evidence,
+            contract=contract,
+            decode=self._decode_task_proposal,
+            rejection=self._task_proposal_rejection,
         )
 
     def method_identity(self, name: str | None) -> str | None:
@@ -433,11 +497,18 @@ class InteractiveTaskWork:
             )
         if name == "inspect":
             return self._bind_report(
-                basis, opid, "inspect", "InspectGoalTask", snapshot, {"files": list(snapshot)}
+                basis,
+                opid,
+                "inspect",
+                "InspectGoalTask",
+                snapshot,
+                {"files": list(snapshot)},
             )
         prompt = self._task_repair_prompt(basis, proposal)
         turns = self._prepare_task_method(
-            prompt, self.root, self.contract(basis)["method"],
+            prompt,
+            self.root,
+            self.contract(basis)["method"],
         )
         prepared = tuple(
             replace(
@@ -450,7 +521,9 @@ class InteractiveTaskWork:
             )
         )
         original = _create_agent_session_turn_executor(
-            self.execution_session, profile=self._repair_work_profile, turns=prepared,
+            self.execution_session,
+            profile=self._repair_work_profile,
+            turns=prepared,
         )
         scoped = self._scope_session_work(
             original,
@@ -464,8 +537,10 @@ class InteractiveTaskWork:
             self, delegate=scoped, final_step=prepared[-1].step_id
         )
         operation, spec, _ = original.prepare_submission(
-            session_id=basis.header.session_id, operation_id=opid,
-            planned=True, include_initial_scope=False,
+            session_id=basis.header.session_id,
+            operation_id=opid,
+            planned=True,
+            include_initial_scope=False,
         )
         self.prepared[opid] = WorkExecutionBinding(executor, executor)
         return WorkCandidate(
@@ -481,9 +556,14 @@ class InteractiveTaskWork:
     def _bind_report(self, basis, opid, phase, kind, snapshot, value):
         executor = _InteractiveTaskReportWork(self, value=value)
         return prepare_goal_report_work(
-            basis, prepared=self.prepared, operation_id=opid,
-            operation_kind=kind, domain=self._task_domain, plan_id=f"task:{opid}",
-            step_id=phase, binding=WorkExecutionBinding(executor, cancellation=executor),
+            basis,
+            prepared=self.prepared,
+            operation_id=opid,
+            operation_kind=kind,
+            domain=self._task_domain,
+            plan_id=f"task:{opid}",
+            step_id=phase,
+            binding=WorkExecutionBinding(executor, cancellation=executor),
             source={"phase": phase, "inventory": snapshot},
         )
 
@@ -499,19 +579,26 @@ class _ReviewWorkspaceInputs(Protocol):
     def config(self) -> Mapping[str, object]: ...
 
     def read_files(
-        self, names: Iterable[str], snapshot: Mapping[str, str],
+        self,
+        names: Iterable[str],
+        snapshot: Mapping[str, str],
     ) -> dict[str, str]: ...
 
 
 def capture_workspace_review_material(
-    identity: Mapping[str, object], verification: Mapping[str, object], *,
-    read_task: Callable[[], _ReviewWorkspaceInputs], maximum_bytes: int,
+    identity: Mapping[str, object],
+    verification: Mapping[str, object],
+    *,
+    read_task: Callable[[], _ReviewWorkspaceInputs],
+    maximum_bytes: int,
 ) -> tuple[dict[str, object], object]:
     """Freeze the reviewed files and the verification that authorized their capture."""
     if not verification["passed"]:
         raise ValueError("current full verification required")
     task = read_task()
-    candidate = task.read_files(task.allowed, cast(Mapping[str, str], identity["inventory"]))
+    candidate = task.read_files(
+        task.allowed, cast(Mapping[str, str], identity["inventory"])
+    )
     initial = dict(task.initial)
     for name, value in initial.items():
         baseline = cast(Mapping[str, str], task.config["workspace_start"])
@@ -539,7 +626,9 @@ class SnapshotReviewWork:
 
     def __init__(self, policy, value):
         self.policy = policy
-        self.value = self._record.value(**{k: v for k, v in value.items() if k != "version"})
+        self.value = self._record.value(
+            **{k: v for k, v in value.items() if k != "version"}
+        )
 
     def _snapshot(self):
         raise NotImplementedError
@@ -551,7 +640,10 @@ class SnapshotReviewWork:
         if self._snapshot() != plain(self.value["identity"]["inventory"]):
             raise GoalError(f"{self._scope_label} changed before review publication")
         self._publish_report(
-            operation, context, {"review": self.value}, role=self._report_role,
+            operation,
+            context,
+            {"review": self.value},
+            role=self._report_role,
         )
         if self._snapshot() != self.value["identity"]["inventory"]:
             raise GoalError(f"{self._scope_label} changed during review publication")
@@ -598,15 +690,22 @@ class _AdmittedExecutor:
             if task is not None:
                 task.cancel()
                 await self._done.wait()
-            if self._error is not None and not isinstance(self._error, asyncio.CancelledError):
+            if self._error is not None and not isinstance(
+                self._error, asyncio.CancelledError
+            ):
                 raise self._error
         return outcome
 
 
 class SessionGoalCoordinator:
     def __init__(
-        self, *, admission: SessionExecutionAdmission, scope: SessionExecutionScope,
-        work: SessionWorkRuntime, next_work: NextWorkPolicy, acceptance: GoalAcceptancePolicy,
+        self,
+        *,
+        admission: SessionExecutionAdmission,
+        scope: SessionExecutionScope,
+        work: SessionWorkRuntime,
+        next_work: NextWorkPolicy,
+        acceptance: GoalAcceptancePolicy,
         binding: Callable[[WorkCandidate, ExecutionReservation], WorkExecutionBinding],
         release_configuration: Callable[[ExecutionReservation], None],
         allow_queued_input: Callable[[WorkCandidate], bool],
@@ -621,8 +720,12 @@ class SessionGoalCoordinator:
         self._assessment: tuple[GoalAssessment, tuple[int, int]] | None = None
 
     async def advance(
-        self, controller: GoalController, goal_id: str, *,
-        advance: Callable[..., Awaitable], **command,
+        self,
+        controller: GoalController,
+        goal_id: str,
+        *,
+        advance: Callable[..., Awaitable],
+        **command,
     ):
         # Original idempotent command reads remain available while other Session
         # input is active; they never acquire new execution authority.
@@ -648,7 +751,9 @@ class SessionGoalCoordinator:
         self.admission.check_execution(reservation)
         return reservation
 
-    async def prepare(self, basis: GoalBasis, facts: GoalFacts) -> WorkCandidate | PolicyStop:
+    async def prepare(
+        self, basis: GoalBasis, facts: GoalFacts
+    ) -> WorkCandidate | PolicyStop:
         reservation = self.reservation
         if reservation is None:
             raise GoalError("Goal preparation has no Session reservation")
@@ -656,7 +761,10 @@ class SessionGoalCoordinator:
         if isinstance(candidate, PolicyStop):
             return candidate
         if self._recording_policy is not None:
-            candidate = replace(candidate, spec=replace(candidate.spec, recording_policy=self._recording_policy))
+            candidate = replace(
+                candidate,
+                spec=replace(candidate.spec, recording_policy=self._recording_policy),
+            )
         try:
             reservation.bind_operation(candidate.operation.operation_id)
         except SessionExecutionUnavailable:
@@ -664,17 +772,25 @@ class SessionGoalCoordinator:
         if self._allow_queued_input(candidate):
             reservation.allow_queued_input()
         binding = self._binding(candidate, reservation)
-        executor = _AdmittedExecutor(binding.executor, reservation, binding.cancellation)
+        executor = _AdmittedExecutor(
+            binding.executor, reservation, binding.cancellation
+        )
         self.work.prepare_binding(
             candidate.operation.operation_id,
-            replace(binding, executor=executor,
-                    cancellation=executor if binding.cancellation is not None else None),
+            replace(
+                binding,
+                executor=executor,
+                cancellation=executor if binding.cancellation is not None else None,
+            ),
             commit=reservation.commit,
         )
         return candidate
 
     def confirm_candidate(self, candidate: WorkCandidate) -> bool:
-        if self.reservation is None or self.reservation.operation_id != candidate.operation.operation_id:
+        if (
+            self.reservation is None
+            or self.reservation.operation_id != candidate.operation.operation_id
+        ):
             return False
         try:
             self.admission.validate_reservation(self.reservation)
@@ -709,16 +825,26 @@ class SessionGoalCoordinator:
             if self.admission.observe_execution(reservation) != before:
                 raise SessionExecutionUnavailable("Session changed during assessment")
         except SessionExecutionUnavailable:
-            return GoalAssessment(basis, "needs_user", "session_input_or_identity_changed")
+            return GoalAssessment(
+                basis, "needs_user", "session_input_or_identity_changed"
+            )
         self._assessment = assessment, before
         return assessment
 
     def confirm_current(self, assessment: GoalAssessment) -> bool:
-        if self.reservation is None or self._assessment is None or self._assessment[0] is not assessment:
+        if (
+            self.reservation is None
+            or self._assessment is None
+            or self._assessment[0] is not assessment
+        ):
             return False
         try:
             valid = self.acceptance.confirm_current(assessment)
-            return valid and self.admission.observe_execution(self.reservation) == self._assessment[1]
+            return (
+                valid
+                and self.admission.observe_execution(self.reservation)
+                == self._assessment[1]
+            )
         except SessionExecutionUnavailable:
             return False
 
@@ -734,7 +860,10 @@ class SessionGoalCoordinator:
             if run is None or run.status not in {"completed", "failed", "cancelled"}:
                 raise GoalError("Session execution admission remains unresolved")
             cancellation = self.work.work_runtime.get_cancellation(run.run_id)
-            if cancellation.basis != "journal" or cancellation.status not in {"not_requested", "settled"}:
+            if cancellation.basis != "journal" or cancellation.status not in {
+                "not_requested",
+                "settled",
+            }:
                 raise GoalError("Session execution settlement remains unresolved")
             self._release_configuration(reservation)
             reservation.begin_settling()
@@ -773,10 +902,16 @@ class SessionGoalController(GoalController):
             raise
         await super().quiesce()
 
-    async def advance(self, goal_id: str, *, command_id: str, revision: int, epoch: int):
+    async def advance(
+        self, goal_id: str, *, command_id: str, revision: int, epoch: int
+    ):
         return await self._session_coordinator.advance(
-            self, goal_id, advance=super().advance, command_id=command_id,
-            revision=revision, epoch=epoch,
+            self,
+            goal_id,
+            advance=super().advance,
+            command_id=command_id,
+            revision=revision,
+            epoch=epoch,
         )
 
 
@@ -789,21 +924,30 @@ class SessionGoalExecutionProfile:
     command_tool: str
 
     def require_session(
-        self, session: AgentProductSession, workspace: Path, model_planning: bool, *,
+        self,
+        session: AgentProductSession,
+        workspace: Path,
+        model_planning: bool,
+        *,
         ordinary: bool = False,
     ) -> None:
         if Path(session.session_manager.get_cwd()).resolve() != workspace:
             raise GoalError("restored Session workspace mismatch")
         runner = cast("ExtensionRunner | None", session.extension_runner)
         hooks = (
-            "user_bash", *(("input", "context") if model_planning else ()),
-            "tool_call", "tool_result", "before_agent_start",
+            "user_bash",
+            *(("input", "context") if model_planning else ()),
+            "tool_call",
+            "tool_result",
+            "before_agent_start",
         )
         if runner is not None and any(runner.has_handlers(name) for name in hooks):
             raise GoalError(f"{self.label} does not support execution-replacing hooks")
         selected = set(session.get_active_tool_names())
         required = set(self.file_tools)
-        if (ordinary and not required <= selected) or (not ordinary and selected != required):
+        if (ordinary and not required <= selected) or (
+            not ordinary and selected != required
+        ):
             raise GoalError(f"{self.label} requires original file tools")
         if runner is not None and any(
             runner.get_tool_extension_name(name) is not None
@@ -811,32 +955,49 @@ class SessionGoalExecutionProfile:
         ):
             raise GoalError(f"{self.label} does not support replacement tool providers")
         if ordinary and agent_provider_window_is_open(session.runtime.agent):
-            raise GoalError("current Session Goal requires an available invocation tool prompt")
+            raise GoalError(
+                "current Session Goal requires an available invocation tool prompt"
+            )
         if model_planning and not ordinary:
             session.set_auto_retry_enabled(False)
             session.set_auto_compaction_enabled(False)
             if session.auto_retry_enabled or session.auto_compaction_enabled:
-                raise GoalError("model planning requires Session retry and compaction disabled")
+                raise GoalError(
+                    "model planning requires Session retry and compaction disabled"
+                )
 
     @staticmethod
     def ordinary_transport(
-        session: AgentProductSession, *, standard_stream: StreamFn,
+        session: AgentProductSession,
+        *,
+        standard_stream: StreamFn,
     ) -> StreamFn:
         delegate = read_agent_stream(session.runtime.agent)
-        if delegate is not standard_stream and not agent_stream_supports_prepared_requests(delegate):
-            raise GoalError("current Session planning requires a prepared-request transport")
+        if (
+            delegate is not standard_stream
+            and not agent_stream_supports_prepared_requests(delegate)
+        ):
+            raise GoalError(
+                "current Session planning requires a prepared-request transport"
+            )
         return delegate
 
     def configure_prompt(
-        self, session: AgentProductSession, execution: ExecutionReservation, *,
-        model_planning: bool, planning_tool_policy: PolicyEvaluator | None,
+        self,
+        session: AgentProductSession,
+        execution: ExecutionReservation,
+        *,
+        model_planning: bool,
+        planning_tool_policy: PolicyEvaluator | None,
     ) -> Callable[[], None] | None:
         configuration = session.runtime.execution_configuration
         if configuration.is_configured(execution):
             configuration.require(execution)
             return None
         handle = session.configure_execution(
-            execution, tool_names=self.file_tools, suppress_recovery=model_planning,
+            execution,
+            tool_names=self.file_tools,
+            suppress_recovery=model_planning,
             additional_policy=planning_tool_policy,
         )
         return handle.release
@@ -851,9 +1012,14 @@ class SessionGoalExecutionProfile:
 class SessionGoalPrompt:
     """Narrow prompt port: pass the accepted reservation explicitly."""
 
-    def __init__(self, session, execution: Callable[[], ExecutionReservation], *,
-                 before_prompt: Callable[[ExecutionReservation], Callable[[], None] | None],
-                 stop: Callable[[], None]):
+    def __init__(
+        self,
+        session,
+        execution: Callable[[], ExecutionReservation],
+        *,
+        before_prompt: Callable[[ExecutionReservation], Callable[[], None] | None],
+        stop: Callable[[], None],
+    ):
         self._session, self._execution = session, execution
         self._before_prompt, self._stop = before_prompt, stop
         self._interrupted = False
@@ -868,7 +1034,12 @@ class SessionGoalPrompt:
         cleanup = self._before_prompt(execution)
         try:
             try:
-                await self._session.prompt_in_execution(execution, text, images=list(images) if images else None, source=source)
+                await self._session.prompt_in_execution(
+                    execution,
+                    text,
+                    images=list(images) if images else None,
+                    source=source,
+                )
             except BaseException:
                 await self._session.settle_execution(interrupted=True)
                 raise
@@ -896,16 +1067,23 @@ class _RepositoryWorkReport:
     async def execute(self, operation, context):
         def read_targets(after):
             names = {
-                name for target in self.targets
+                name
+                for target in self.targets
                 for name in self.policy.task.config["inspect_files"][target]
             }
             return self.policy.task.read_files(sorted(names), after)
 
         await publish_workspace_change_report(
-            self, operation, context, observe=lambda: self.policy.task.snapshot(),
+            self,
+            operation,
+            context,
+            observe=lambda: self.policy.task.snapshot(),
             read_targets=read_targets,
             publish=lambda report: self.policy._publish_operation_report(
-                operation, context, report, role="repository_report",
+                operation,
+                context,
+                report,
+                role="repository_report",
             ),
         )
 
@@ -926,7 +1104,10 @@ class _RepositoryReviewWork(SnapshotReviewWork):
 
     def _publish_report(self, operation, context, value, *, role):
         self.policy._publish_operation_report(
-            operation, context, value, role=role,
+            operation,
+            context,
+            value,
+            role=role,
         )
 
 
@@ -969,7 +1150,8 @@ class RepositoryCloseoutPolicy:
         tool_policy,
         history,
         transcript_source=None,
-        execution_session=None, execution=None,
+        execution_session=None,
+        execution=None,
     ):
         self.task, self.root, self.session, self.blobs = task, workspace, session, blobs
         self.limits = self._repository_limits_for_task(task)
@@ -987,7 +1169,8 @@ class RepositoryCloseoutPolicy:
         key = self._read_repository_delegation().payload_key
         return key not in candidate.source or (
             self.delegation is not None
-            and plain(candidate.source[key]) == plain(candidate.operation.payload.get(key))
+            and plain(candidate.source[key])
+            == plain(candidate.operation.payload.get(key))
             and self.delegation.confirm(plain(candidate.source[key]))
         )
 
@@ -996,7 +1179,11 @@ class RepositoryCloseoutPolicy:
             self.log.query(), run_id=run.run_id, blobs=self.blobs
         )
         return read_repository_check_result(
-            evidence, self.blobs, batch, package_digest=self.task.digest, run_id=run.run_id,
+            evidence,
+            self.blobs,
+            batch,
+            package_digest=self.task.digest,
+            run_id=run.run_id,
         )
 
     async def assess(self, basis, facts):
@@ -1004,7 +1191,8 @@ class RepositoryCloseoutPolicy:
 
     def assess_now(self, basis, facts):
         return self._repository_review.assess_repository(
-            basis, facts,
+            basis,
+            facts,
             read_inventory=partial(self._current_inventory, basis),
             read_observations=lambda: self._observations(basis, facts),
             read_review_identity=partial(self._review_identity, basis),
@@ -1023,13 +1211,20 @@ class RepositoryCloseoutPolicy:
 
     def _verification_candidate(self, basis, snapshot, check, op_id):
         return self._prepare_repository_verification(
-            basis, snapshot, operation_id=op_id, check=check,
-            package=self.task.path, package_digest=self.task.digest, workspace=self.root,
+            basis,
+            snapshot,
+            operation_id=op_id,
+            check=check,
+            package=self.task.path,
+            package_digest=self.task.digest,
+            workspace=self.root,
             read_python=lambda: self.task.config["python"],
         )
 
     @staticmethod
-    def project_repair_turn(turns: Sequence[PreparedSessionWorkTurn]) -> SessionWorkTurn | None:
+    def project_repair_turn(
+        turns: Sequence[PreparedSessionWorkTurn],
+    ) -> SessionWorkTurn | None:
         """Project the one supported repair turn for admission and execution."""
         prepared = project_prepared_session_work_turns(
             turns,
@@ -1045,11 +1240,16 @@ class RepositoryCloseoutPolicy:
 
     @classmethod
     def prepare_repair_turn(
-        cls, task_path: Path, workspace: Path, make_prompt: Callable[[], str],
+        cls,
+        task_path: Path,
+        workspace: Path,
+        make_prompt: Callable[[], str],
     ) -> SessionWorkTurn | None:
         """Use the one protected repair plan for both admission and execution."""
         turns = cls._prepare_recorded_repository_method(
-            task_path.parent / "method.json", workspace, make_prompt,
+            task_path.parent / "method.json",
+            workspace,
+            make_prompt,
         )
         return cls.project_repair_turn(turns)
 
@@ -1085,21 +1285,30 @@ class RepositoryCloseoutPolicy:
         if action.name == "inspect":
             executor = _RepositoryWorkReport(self, snapshot, targets=action.targets)
             return prepare_goal_report_work(
-                basis, prepared=self.prepared, operation_id=op_id,
-                operation_kind="InspectRepository", domain=self._repository_domain,
+                basis,
+                prepared=self.prepared,
+                operation_id=op_id,
+                operation_kind="InspectRepository",
+                domain=self._repository_domain,
                 plan_id="inspect:" + op_id,
-                step_id="inspect", binding=WorkExecutionBinding(executor, cancellation=executor),
+                step_id="inspect",
+                binding=WorkExecutionBinding(executor, cancellation=executor),
                 source={**common, "phase": "inspect"},
             )
         repair_turn = self.prepare_repair_turn(
-            self.task.path, self.root, partial(self._repository_repair_prompt, proposal, evidence),
+            self.task.path,
+            self.root,
+            partial(self._repository_repair_prompt, proposal, evidence),
         )
         if repair_turn is None:
             raise GoalError("protected repository Method changed")
         operation, spec, original = _create_agent_session_turn_executor(
-            self.execution_session, profile=self._repair_work_profile, turns=(repair_turn,),
+            self.execution_session,
+            profile=self._repair_work_profile,
+            turns=(repair_turn,),
         ).prepare_submission(
-            session_id=basis.header.session_id, operation_id=op_id,
+            session_id=basis.header.session_id,
+            operation_id=op_id,
             source=self.transcript_source if self.delegation is None else None,
         )
         if self.delegation is not None:
@@ -1132,7 +1341,9 @@ class RepositoryCloseoutPolicy:
     def _observation_runs(self, basis, facts):
         history = self.history()
         if "inspect_intents" in self.limits:
-            remaining = self._repository_phase_budget.remaining(self._goal_batches(basis, history), self.limits)
+            remaining = self._repository_phase_budget.remaining(
+                self._goal_batches(basis, history), self.limits
+            )
             if any(slots < 0 for slots in remaining.values()):
                 raise GoalError("repository closeout history exceeds budget")
 
@@ -1141,7 +1352,9 @@ class RepositoryCloseoutPolicy:
             host_verification_intent(batch, history)
             run = self._run(batch, facts)
             delegated = (
-                self._read_repository_delegation().observe(self, batch, run, delegated_reports)
+                self._read_repository_delegation().observe(
+                    self, batch, run, delegated_reports
+                )
                 if run is not None
                 else None
             )
@@ -1149,11 +1362,18 @@ class RepositoryCloseoutPolicy:
 
     def _observed_work(self, basis, batch, run, evidence, knowledge, context):
         return self._project_repository_work(
-            batch, run, knowledge, context,
+            batch,
+            run,
+            knowledge,
+            context,
             read_verification=self._verification,
             require_review=lambda value: self._repository_review.require_work_report(
-                basis, batch, value, evidence,
-                policy_id=self.task.policy_id, task_digest=self.task.digest,
+                basis,
+                batch,
+                value,
+                evidence,
+                policy_id=self.task.policy_id,
+                task_digest=self.task.digest,
             ),
         )
 
@@ -1163,10 +1383,14 @@ class RepositoryCloseoutPolicy:
         op_id = "goal-review-" + uuid4().hex
         executor = _RepositoryReviewWork(self, value)
         return prepare_goal_report_work(
-            basis, prepared=self.prepared, operation_id=op_id,
-            operation_kind="ReportRepositoryReview", domain=self._repository_domain,
+            basis,
+            prepared=self.prepared,
+            operation_id=op_id,
+            operation_kind="ReportRepositoryReview",
+            domain=self._repository_domain,
             plan_id="review:" + op_id,
-            step_id="review", binding=WorkExecutionBinding(executor, cancellation=executor),
+            step_id="review",
+            binding=WorkExecutionBinding(executor, cancellation=executor),
             source=self._repository_review.work_source(basis, value, inventory),
         )
 
@@ -1174,7 +1398,8 @@ class RepositoryCloseoutPolicy:
         if (
             self.allowance is not None
             and self.allowance.hosted_limits is not None
-            and canonical(plain(basis.goal.metadata.get("hosted_execution_limits"))) != canonical(dict(self.allowance.hosted_limits))
+            and canonical(plain(basis.goal.metadata.get("hosted_execution_limits")))
+            != canonical(dict(self.allowance.hosted_limits))
         ):
             raise GoalError("hosted execution limits changed")
         if self.delegation is not None:
@@ -1229,8 +1454,11 @@ class RepositoryCloseoutPolicy:
 
     def _host_capacity(self, basis, own_operation=None):
         return host_verification_has_capacity(
-            basis, self.history(), self.pending_verification,
-            own_operation=own_operation, minimum_slots=2,
+            basis,
+            self.history(),
+            self.pending_verification,
+            own_operation=own_operation,
+            minimum_slots=2,
         )
 
     def confirm_resume(self, basis, work_facts):
@@ -1253,7 +1481,11 @@ class RepositoryCloseoutPolicy:
         if "inspect_intents" not in self.limits:
             return True
         return self._repository_phase_budget.admits(
-            basis, self.history(), self.limits, phase, own_operation,
+            basis,
+            self.history(),
+            self.limits,
+            phase,
+            own_operation,
         )
 
     def _review_identity(self, basis, result):
@@ -1261,7 +1493,9 @@ class RepositoryCloseoutPolicy:
             basis, result, policy_id=self.task.policy_id, task_digest=self.task.digest
         )
 
-    def _stage_verification(self, basis: GoalBasis, facts: GoalFacts, value: dict[str, object]) -> None:
+    def _stage_verification(
+        self, basis: GoalBasis, facts: GoalFacts, value: dict[str, object]
+    ) -> None:
         if self._current_inventory(basis) != value["expected_inventory"]:
             raise GoalError("host verification inventory changed")
         if not self._host_capacity(basis):
@@ -1333,10 +1567,16 @@ class _InteractiveTaskPolicy(Protocol):
     def method_identity(self, name: str | None) -> str | None: ...
 
     async def refresh(self) -> None: ...
-    def planning_context(self, basis: GoalBasis) -> tuple[Mapping[str, object], object]: ...
-    def action_identity(self, basis: GoalBasis, snapshot: Mapping[str, object]) -> str: ...
+    def planning_context(
+        self, basis: GoalBasis
+    ) -> tuple[Mapping[str, object], object]: ...
+    def action_identity(
+        self, basis: GoalBasis, snapshot: Mapping[str, object]
+    ) -> str: ...
     def review_check_status(
-        self, basis: GoalBasis, snapshot: Mapping[str, object],
+        self,
+        basis: GoalBasis,
+        snapshot: Mapping[str, object],
     ) -> tuple[int, bool]: ...
 
 
@@ -1352,7 +1592,9 @@ def project_goal_view(
     busy: bool = False,
 ) -> _GoalResultT:
     """Use the same validity rules for live and detached Goal observations."""
-    validity = goal_assessment_validity(state, assessment, unresolved=unresolved, busy=busy)
+    validity = goal_assessment_validity(
+        state, assessment, unresolved=unresolved, busy=busy
+    )
     return make_view(state, validity, assessment.reason, unresolved)
 
 
@@ -1369,9 +1611,14 @@ class _GoalSessionRuntime(Protocol):
 
 class _GoalSessionRuntimeFactory(Protocol):
     def __call__(
-        self, *, session_dir: Path, stream_fn: StreamFn | None,
-        active_tool_names: list[str], allowed_tool_names: list[str],
-        enable_multiagent: bool, tool_policy_evaluator: PolicyEvaluator | None,
+        self,
+        *,
+        session_dir: Path,
+        stream_fn: StreamFn | None,
+        active_tool_names: list[str],
+        allowed_tool_names: list[str],
+        enable_multiagent: bool,
+        tool_policy_evaluator: PolicyEvaluator | None,
         system_prompt: str | None,
     ) -> _GoalSessionRuntime: ...
 
@@ -1401,20 +1648,34 @@ class _GoalSessionAssembly:
     load_delegation: Callable[[], Callable[..., SessionGoalDelegation]]
 
     def inspect(
-        self, *, workspace: Path, data_root: Path, session_id: str, goal_id: str,
+        self,
+        *,
+        workspace: Path,
+        data_root: Path,
+        session_id: str,
+        goal_id: str,
         make_view: Callable[[GoalState, str, str, bool], _GoalResultT],
         apply_trace: Callable[[_GoalResultT, dict[str, object]], _GoalResultT],
-        profile: RepositoryGoalProfile | None = None, session_directory: Path | None = None,
+        profile: RepositoryGoalProfile | None = None,
+        session_directory: Path | None = None,
     ) -> _GoalResultT:
         """Reopen history using the same store and policy as the writable Goal."""
         from loushang.harnesswork.integrations.planning import inspect_profile_goal
 
         return inspect_profile_goal(
-            workspace=workspace, data_root=data_root, session_id=session_id, goal_id=goal_id,
-            session_directory=session_directory, profile=profile, fixed_policy=self.fixed_policy,
-            read_planning_contract=self.planning_contract, read_planning_policy=self.planning_policy,
-            new_read_only_store=partial(self.store_type, read_only=True), make_view=make_view,
-            project_assessment=partial(project_goal_view, make_view), apply_trace=apply_trace,
+            workspace=workspace,
+            data_root=data_root,
+            session_id=session_id,
+            goal_id=goal_id,
+            session_directory=session_directory,
+            profile=profile,
+            fixed_policy=self.fixed_policy,
+            read_planning_contract=self.planning_contract,
+            read_planning_policy=self.planning_policy,
+            new_read_only_store=partial(self.store_type, read_only=True),
+            make_view=make_view,
+            project_assessment=partial(project_goal_view, make_view),
+            apply_trace=apply_trace,
         )
 
 
@@ -1480,7 +1741,11 @@ class _SessionGoalLifetime:
 
     @classmethod
     def _stage_goal(
-        cls, workspace: Path, data_root: Path, *, profile: RepositoryGoalProfile | None,
+        cls,
+        workspace: Path,
+        data_root: Path,
+        *,
+        profile: RepositoryGoalProfile | None,
     ) -> Self:
         """Choose the Goal policy before attaching a runtime or opening its journal."""
         owner = cls(workspace, data_root)
@@ -1502,16 +1767,24 @@ class _SessionGoalLifetime:
 
     def _new_planning_tool_policy(self) -> PolicyEvaluator:
         default_factory = self._goal_assembly.planning_tool_policy()
-        factory = self._profile.tool_policy if self._profile is not None else default_factory
+        factory = (
+            self._profile.tool_policy if self._profile is not None else default_factory
+        )
         return factory(self.workspace)
 
     @classmethod
     async def _open(
-        cls, *, workspace: Path, data_root: Path,
-        model: Any = None, session_id: str | None = None,
-        stream_fn: StreamFn | None = None, approval_resolver: object = None,
+        cls,
+        *,
+        workspace: Path,
+        data_root: Path,
+        model: Any = None,
+        session_id: str | None = None,
+        stream_fn: StreamFn | None = None,
+        approval_resolver: object = None,
         tool_policy_evaluator: PolicyEvaluator | None = None,
-        model_planning: bool = False, profile: Any = None,
+        model_planning: bool = False,
+        profile: Any = None,
         transcript_retained_until: datetime | None = None,
     ) -> Self:
         assembly = cls._goal_assembly
@@ -1528,9 +1801,13 @@ class _SessionGoalLifetime:
         ):
             raise GoalError("Transcript retention requires a timezone-aware datetime")
         if model_planning and (stream_fn is not None or session_id is not None):
-            raise GoalError("model planning requires a fresh Session and the standard AI stream")
+            raise GoalError(
+                "model planning requires a fresh Session and the standard AI stream"
+            )
 
-        owner = cls._stage_goal(workspace.resolve(), data_root.resolve(), profile=profile)
+        owner = cls._stage_goal(
+            workspace.resolve(), data_root.resolve(), profile=profile
+        )
         owner._model_planning = model_planning
         additional_tool_policy = tool_policy
         async with owner._guard_goal_construction(assembly.construction_error):
@@ -1542,7 +1819,9 @@ class _SessionGoalLifetime:
                 policies: tuple[PolicyEvaluator, ...] = (planning_tool_policy,)
                 if tool_policy is not None:
                     policies += (tool_policy,)
-                tool_policy = PolicyEvaluatorChain(policies, strategy="most_restrictive")
+                tool_policy = PolicyEvaluatorChain(
+                    policies, strategy="most_restrictive"
+                )
                 stream_fn = allowance.stream
                 policy_id = owner._planning_policy_id()
 
@@ -1550,10 +1829,15 @@ class _SessionGoalLifetime:
                 session_dir=owner.data_root / "sessions",
                 stream_fn=stream_fn,
                 active_tool_names=list(execution_profile.file_tools),
-                allowed_tool_names=[*execution_profile.file_tools, execution_profile.command_tool],
+                allowed_tool_names=[
+                    *execution_profile.file_tools,
+                    execution_profile.command_tool,
+                ],
                 enable_multiagent=False,
                 tool_policy_evaluator=tool_policy,
-                system_prompt=profile.system_prompt if profile is not None else assembly.system_prompt(model_planning),
+                system_prompt=profile.system_prompt
+                if profile is not None
+                else assembly.system_prompt(model_planning),
             )
             owner._sdk = sdk
             owner._session = (
@@ -1564,13 +1848,18 @@ class _SessionGoalLifetime:
             await owner._initialize_goal_session(
                 validate=partial(
                     owner._goal_execution_profile.require_session,
-                    owner._session, owner.workspace, model_planning,
+                    owner._session,
+                    owner.workspace,
+                    model_planning,
                 ),
                 assemble=partial(
-                    owner._assemble_session, policy_id=policy_id, create=session_id is None,
+                    owner._assemble_session,
+                    policy_id=policy_id,
+                    create=session_id is None,
                     planning_tool_policy=planning_tool_policy,
                     transcript_retained_until=transcript_retained_until,
-                    approval_resolver=approval_resolver, additional_tool_policy=additional_tool_policy,
+                    approval_resolver=approval_resolver,
+                    additional_tool_policy=additional_tool_policy,
                 ),
             )
             return owner
@@ -1578,13 +1867,17 @@ class _SessionGoalLifetime:
     @classmethod
     def _read_ordinary_goal_transport(cls, session: AgentProductSession) -> StreamFn:
         return cls._goal_execution_profile.ordinary_transport(
-            session, standard_stream=read_standard_stream(),
+            session,
+            standard_stream=read_standard_stream(),
         )
 
     @classmethod
     async def _attach(
-        cls, *, session: AgentProductSession,
-        max_model_calls: int | None = None, max_output_tokens: int | None = None,
+        cls,
+        *,
+        session: AgentProductSession,
+        max_model_calls: int | None = None,
+        max_output_tokens: int | None = None,
         profile: Any = None,
     ) -> Self:
         assembly = cls._goal_assembly
@@ -1595,7 +1888,8 @@ class _SessionGoalLifetime:
         directory = Path(manager.get_session_dir()).resolve()
         delegate = cls._read_ordinary_goal_transport(session)
         owner = cls._stage_goal(
-            Path(manager.get_cwd()).resolve(), resolve_session_blob_data_root(directory),
+            Path(manager.get_cwd()).resolve(),
+            resolve_session_blob_data_root(directory),
             profile=profile,
         )
         owner._journal_directory = directory
@@ -1604,17 +1898,24 @@ class _SessionGoalLifetime:
         owner._model_planning = True
         owner._ordinary_transport = delegate
         owner._allowance = allowance_type.from_stream(
-            delegate, total_limit=max_model_calls, max_output_tokens=max_output_tokens,
+            delegate,
+            total_limit=max_model_calls,
+            max_output_tokens=max_output_tokens,
             checkpoint=owner._check_current_transport,
         )
         policy = owner._new_planning_tool_policy()
         async with owner._guard_goal_construction(assembly.construction_error):
             await owner._initialize_goal_session(
                 validate=lambda: owner._goal_execution_profile.require_session(
-                    session, owner.workspace, True, ordinary=True,
+                    session,
+                    owner.workspace,
+                    True,
+                    ordinary=True,
                 ),
                 assemble=lambda: owner._assemble_session(
-                    policy_id=owner._planning_policy_id(), create=True, planning_tool_policy=policy,
+                    policy_id=owner._planning_policy_id(),
+                    create=True,
+                    planning_tool_policy=policy,
                 ),
             )
             owner._finalize_attached_goal()
@@ -1624,7 +1925,9 @@ class _SessionGoalLifetime:
         """Complete attachment-specific state before releasing construction custody."""
 
     async def _initialize_borrowed(
-        self, session: AgentProductSession, allowance: PlanningModelAllowance,
+        self,
+        session: AgentProductSession,
+        allowance: PlanningModelAllowance,
         tool_policy: PolicyEvaluator,
     ) -> None:
         """Stage a Goal on the supplied Session while the caller owns cleanup."""
@@ -1634,9 +1937,16 @@ class _SessionGoalLifetime:
         self._model_planning = True
         self._allowance = allowance
         await self._initialize_goal_session(
-            validate=partial(self._goal_execution_profile.require_session, session, self.workspace, True),
+            validate=partial(
+                self._goal_execution_profile.require_session,
+                session,
+                self.workspace,
+                True,
+            ),
             assemble=lambda: self._assemble_session(
-                policy_id=self._planning_policy_id(), create=True, planning_tool_policy=tool_policy,
+                policy_id=self._planning_policy_id(),
+                create=True,
+                planning_tool_policy=tool_policy,
             ),
             staged=True,
         )
@@ -1644,9 +1954,12 @@ class _SessionGoalLifetime:
     def _check_current_transport(self) -> None:
         if (
             self._ordinary_session
-            and read_agent_stream(self._session.runtime.agent) is not self._ordinary_transport
+            and read_agent_stream(self._session.runtime.agent)
+            is not self._ordinary_transport
         ):
-            raise GoalError("Session transport changed; current Goal requires its original execution transport")
+            raise GoalError(
+                "Session transport changed; current Goal requires its original execution transport"
+            )
 
     @asynccontextmanager
     async def _guard_goal_construction(
@@ -1718,7 +2031,7 @@ class _SessionGoalLifetime:
         async def prepare() -> None:
             if staged:
                 await self._session.prepare_execution(start_extensions=True)
-                self._journal_directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+            self._journal_directory.mkdir(mode=0o700, parents=True, exist_ok=True)
             validate()
             await assemble()
 
@@ -1728,7 +2041,10 @@ class _SessionGoalLifetime:
             await self._scope.invoke(prepare if staged else assemble)
 
     async def _assemble_session(
-        self, *, policy_id: str, create: bool,
+        self,
+        *,
+        policy_id: str,
+        create: bool,
         planning_tool_policy: PolicyEvaluator | None = None,
         transcript_retained_until: datetime | None = None,
         approval_resolver: object = None,
@@ -1739,8 +2055,11 @@ class _SessionGoalLifetime:
         profile = self._profile
         use_delegation = getattr(profile, "execution_policy", None) is not None
         header, log = self._open_goal_work_history(
-            policy_id, create=create, profile=assembly.work_profile,
-            new_store=assembly.store_type, planning_tool_policy=planning_tool_policy,
+            policy_id,
+            create=create,
+            profile=assembly.work_profile,
+            new_store=assembly.store_type,
+            planning_tool_policy=planning_tool_policy,
         )
         transcript_source = None
         if transcript_retained_until is not None or use_delegation:
@@ -1755,17 +2074,28 @@ class _SessionGoalLifetime:
             assert self._source_reader is not None
             identity = await self._source_reader.inspect_identity()
             self._delegation = assembly.load_delegation()(
-                self, profile, blobs, self._source_reader, identity.store_identity,
-                approval_resolver, additional_tool_policy,
+                self,
+                profile,
+                blobs,
+                self._source_reader,
+                identity.store_identity,
+                approval_resolver,
+                additional_tool_policy,
             )
         executor = assembly.verification_type(
-            session=cast("_VerificationSession", self._session), blobs=blobs, event_log=log,
-            cancel_command=lambda: self._session.settle_command_execution(interrupted=True),
+            session=cast("_VerificationSession", self._session),
+            blobs=blobs,
+            event_log=log,
+            cancel_command=lambda: self._session.settle_command_execution(
+                interrupted=True
+            ),
         )
         self._verification_executor = executor
         if self._model_planning and planning_tool_policy is not None:
             self._verification_executor = ScopedVerificationWork(
-                executor, policy=planning_tool_policy, session=self._session,
+                executor,
+                policy=planning_tool_policy,
+                session=self._session,
                 execution=self._current_execution,
             )
         policy_factory: Callable[..., _SessionGoalPolicy] = assembly.fixed_policy
@@ -1774,10 +2104,12 @@ class _SessionGoalLifetime:
             policy_factory = profile.policy if profile is not None else default_policy
         planning_inputs = (
             dict(
-                allowance=self._allowance, tool_policy=planning_tool_policy,
+                allowance=self._allowance,
+                tool_policy=planning_tool_policy,
                 history=lambda: self.controller.history,
             )
-            if self._model_planning else {}
+            if self._model_planning
+            else {}
         )
         self._policy = policy_factory(
             workspace=self.workspace,
@@ -1795,28 +2127,41 @@ class _SessionGoalLifetime:
             delegated_policy.delegation = self._delegation
             delegated_policy.source_reader = self._source_reader
         self._bind_goal_controller(
-            header, next_work=self._policy, acceptance=self._policy, binding=self._goal_binding,
+            header,
+            next_work=self._policy,
+            acceptance=self._policy,
+            binding=self._goal_binding,
         )
 
     def _goal_binding(
-        self, candidate: WorkCandidate, reservation: ExecutionReservation,
+        self,
+        candidate: WorkCandidate,
+        reservation: ExecutionReservation,
     ) -> WorkExecutionBinding:
         if candidate.operation.kind == self._goal_verification_operation:
-            return WorkExecutionBinding(self._verification_executor, self._verification_executor)
+            return WorkExecutionBinding(
+                self._verification_executor, self._verification_executor
+            )
         try:
             return self._prepared.pop(candidate.operation.operation_id)
         except KeyError as error:
             raise GoalError(self._goal_unprepared_error) from error
 
     def _open_goal_work_history(
-        self, policy_id: str, *, create: bool, profile: SessionWorkProfile,
+        self,
+        policy_id: str,
+        *,
+        create: bool,
+        profile: SessionWorkProfile,
         new_store: Callable[[Path, GoalHeader], JsonlGoalRecordStore],
         planning_tool_policy: PolicyEvaluator | None,
     ) -> tuple[GoalHeader, JsonlEventLogBackend]:
         """Bind the original Work log before admitting the matching Goal writer."""
         from .goal_store import goal_journal_path, goal_work_log_path
 
-        path = goal_work_log_path(goal_journal_path(self._journal_directory, self.session_id))
+        path = goal_work_log_path(
+            goal_journal_path(self._journal_directory, self.session_id)
+        )
         existing = self._session.work_execution_backend
         if existing is None:
             log = JsonlEventLogBackend(path)
@@ -1836,20 +2181,28 @@ class _SessionGoalLifetime:
                 or not isinstance(existing.event_log, JsonlEventLogBackend)
                 or existing.event_log.storage_path.resolve() != path.resolve()
             ):
-                raise GoalError("existing Session Work backend is incompatible with this Goal history")
-            existing.require_goal_compatibility(require_unbounded_cancellation=not self._ordinary_session)
+                raise GoalError(
+                    "existing Session Work backend is incompatible with this Goal history"
+                )
+            existing.require_goal_compatibility(
+                require_unbounded_cancellation=not self._ordinary_session
+            )
             self._session_work, log = existing, existing.event_log
         self._work = self._session_work.work_runtime
 
         def before_prompt(execution: ExecutionReservation) -> Callable[[], None] | None:
             self._check_current_transport()
             return self._goal_execution_profile.configure_prompt(
-                self._session, execution, model_planning=self._model_planning,
+                self._session,
+                execution,
+                model_planning=self._model_planning,
                 planning_tool_policy=planning_tool_policy,
             )
 
         self._execution_session = SessionGoalPrompt(
-            self._session, self._current_execution, before_prompt=before_prompt,
+            self._session,
+            self._current_execution,
+            before_prompt=before_prompt,
             stop=lambda: self._goal_execution_profile.stop(self._session),
         )
         header = GoalHeader(self.session_id, self.session_id, policy_id)
@@ -1858,12 +2211,18 @@ class _SessionGoalLifetime:
         self._store = store
         store.open(create=create)
         if self._ordinary_session and store.load()[1]:
-            raise GoalError("current Session already has Goal history; retain its original execution owner")
+            raise GoalError(
+                "current Session already has Goal history; retain its original execution owner"
+            )
         return header, log
 
     async def _open_goal_transcript(
-        self, session_file: Path | None, *, open_reader: Callable[[Path, str], TranscriptSourceReader],
-        binding_namespace: str, retained_until: datetime | None,
+        self,
+        session_file: Path | None,
+        *,
+        open_reader: Callable[[Path, str], TranscriptSourceReader],
+        binding_namespace: str,
+        retained_until: datetime | None,
     ) -> WorkTranscriptSource | None:
         if session_file is None:
             raise GoalError("Goal Transcript source requires a persistent Session")
@@ -1873,20 +2232,31 @@ class _SessionGoalLifetime:
         from .transcript import WorkTranscriptSource
 
         return await WorkTranscriptSource.bind(
-            self._source_reader, binding_id=f"{binding_namespace}:{self.session_id}",
+            self._source_reader,
+            binding_id=f"{binding_namespace}:{self.session_id}",
             retained_until=retained_until,
         )
 
     def _bind_goal_controller(
-        self, header: GoalHeader, *, next_work: NextWorkPolicy,
+        self,
+        header: GoalHeader,
+        *,
+        next_work: NextWorkPolicy,
         acceptance: GoalAcceptancePolicy,
         binding: Callable[[WorkCandidate, ExecutionReservation], WorkExecutionBinding],
     ) -> None:
-        assert self._scope is not None and self._session_work is not None and self._store is not None
+        assert (
+            self._scope is not None
+            and self._session_work is not None
+            and self._store is not None
+        )
         runtime = self._session.runtime
         coordinator = SessionGoalCoordinator(
-            admission=runtime.execution_admission, scope=self._scope,
-            work=self._session_work, next_work=next_work, acceptance=acceptance,
+            admission=runtime.execution_admission,
+            scope=self._scope,
+            work=self._session_work,
+            next_work=next_work,
+            acceptance=acceptance,
             binding=binding,
             release_configuration=runtime.execution_configuration.release_execution,
             allow_queued_input=lambda candidate: (
@@ -1896,8 +2266,12 @@ class _SessionGoalLifetime:
         )
         self._coordinator = coordinator
         self._core = SessionGoalController(
-            coordinator=coordinator, header=header, store=self._store, work=self._work,
-            next_work=coordinator, acceptance=coordinator,
+            coordinator=coordinator,
+            header=header,
+            store=self._store,
+            work=self._work,
+            next_work=coordinator,
+            acceptance=coordinator,
         )
 
     @property
@@ -1920,7 +2294,8 @@ class _SessionGoalLifetime:
         core = self.controller
         state, facts = core.query(goal_id), core.facts()
         return cast(_TracedSessionGoalPolicy, self._policy).trace(
-            GoalBasis(core.header, state, core.history.sequence), facts,
+            GoalBasis(core.header, state, core.history.sequence),
+            facts,
         )
 
     def create(self, goal_id: str, *, command_id: str, limit: int | None = None):
@@ -1939,14 +2314,18 @@ class _SessionGoalLifetime:
                 f"model-planning profile fixes the total Work limit at {planning_limit}"
             )
         core = self.controller
-        if self._delegation is not None and any(old != goal_id for old in core.history.goals):
+        if self._delegation is not None and any(
+            old != goal_id for old in core.history.goals
+        ):
             raise GoalError("delegated profile requires a fresh owner for a new Goal")
         prior = core.history.commands.get(command_id)
         if prior is not None:
             metadata = json.loads(prior.request)["data"]["metadata"]
         else:
             make_metadata = (
-                profile.initial_metadata if profile is not None else assembly.initial_metadata
+                profile.initial_metadata
+                if profile is not None
+                else assembly.initial_metadata
             )
             metadata = make_metadata(self.workspace, self._policy.blobs)
             if self._model_planning:
@@ -1954,14 +2333,28 @@ class _SessionGoalLifetime:
                     **metadata,
                     "profile": core.header.policy_id,
                     "planning_limits": (
-                        profile.limits if profile is not None else assembly.planning_contract()[1]
+                        profile.limits
+                        if profile is not None
+                        else assembly.planning_contract()[1]
                     ),
                 }
-            if self._allowance is not None and self._allowance.hosted_limits is not None:
-                metadata = {**metadata, "hosted_execution_limits": dict(self._allowance.hosted_limits)}
-        requirements = profile.requirements if profile is not None else assembly.requirements()
+            if (
+                self._allowance is not None
+                and self._allowance.hosted_limits is not None
+            ):
+                metadata = {
+                    **metadata,
+                    "hosted_execution_limits": dict(self._allowance.hosted_limits),
+                }
+        requirements = (
+            profile.requirements if profile is not None else assembly.requirements()
+        )
         return core.create(
-            goal_id, requirements, command_id=command_id, limit=limit, metadata=metadata,
+            goal_id,
+            requirements,
+            command_id=command_id,
+            limit=limit,
+            metadata=metadata,
         )
 
     def _current_execution(self):
@@ -1969,7 +2362,9 @@ class _SessionGoalLifetime:
             raise GoalError("Goal Session binding is not initialized")
         return self._coordinator.current_execution()
 
-    async def advance(self, goal_id: str, *, command_id: str, revision: int, epoch: int):
+    async def advance(
+        self, goal_id: str, *, command_id: str, revision: int, epoch: int
+    ):
         self._open_for_commands()
         assert self._coordinator is not None
         try:
@@ -1999,13 +2394,21 @@ class _SessionGoalLifetime:
                 GoalBasis(core.header, state, core.history.sequence), facts
             )
             return project_goal_view(
-                make_view, state, assessment, unresolved=facts.unresolved, busy=facts.busy,
+                make_view,
+                state,
+                assessment,
+                unresolved=facts.unresolved,
+                busy=facts.busy,
             )
 
         return await self._observations.invoke(assess)
 
     def _admit_host_verification(
-        self, goal_id: str, command_id: str, revision: int, epoch: int,
+        self,
+        goal_id: str,
+        command_id: str,
+        revision: int,
+        epoch: int,
         request: Mapping[str, object],
     ) -> tuple[GoalBasis, GoalFacts] | None:
         """Reuse a durable command or admit only a current, idle Session basis."""
@@ -2013,7 +2416,10 @@ class _SessionGoalLifetime:
         if is_host_verification_replay(core.history, command_id, request):
             return None
         state = core.query(goal_id)
-        if state.status != "active" or (state.revision, state.epoch) != (revision, epoch):
+        if state.status != "active" or (state.revision, state.epoch) != (
+            revision,
+            epoch,
+        ):
             raise GoalError("host verification requires current active Goal")
         facts = core.facts()
         if facts.busy or facts.unresolved or self._session.pending_message_count:
@@ -2022,7 +2428,10 @@ class _SessionGoalLifetime:
 
     @contextmanager
     def _hold_goal_command(
-        self, *, busy_error: str, clear_pending: Callable[[], None] | None = None,
+        self,
+        *,
+        busy_error: str,
+        clear_pending: Callable[[], None] | None = None,
     ) -> Iterator[None]:
         """Hold command admission across preflight, Work, and pending input cleanup."""
         self._open_for_commands()
@@ -2041,29 +2450,53 @@ class _SessionGoalLifetime:
     def _new_ordinary_command(self, command_id: object) -> bool:
         """Keep typed verification and review replays on their original entry points."""
         history = self.controller.history
-        if any(b.command_id == command_id and "host_verification" in b.source for b in history.batches):
+        if any(
+            b.command_id == command_id and "host_verification" in b.source
+            for b in history.batches
+        ):
             raise GoalError("command belongs to host verification")
-        if any(b.command_id == command_id and b.source.get("phase") == "review" for b in history.batches):
+        if any(
+            b.command_id == command_id and b.source.get("phase") == "review"
+            for b in history.batches
+        ):
             raise GoalError("command belongs to review")
         return command_id not in history.commands
 
     async def _advance_host_verification(
-        self, goal_id: str, *, command_id: str, revision: int, epoch: int,
+        self,
+        goal_id: str,
+        *,
+        command_id: str,
+        revision: int,
+        epoch: int,
         expected_inventory: object,
         stage: Callable[[GoalBasis, GoalFacts, dict[str, object]], None],
     ) -> object:
-        request = host_verification_request(goal_id, command_id, revision, epoch, expected_inventory)
-        admitted = self._admit_host_verification(goal_id, command_id, revision, epoch, request)
+        request = host_verification_request(
+            goal_id, command_id, revision, epoch, expected_inventory
+        )
+        admitted = self._admit_host_verification(
+            goal_id, command_id, revision, epoch, request
+        )
         if admitted is not None:
             basis, facts = admitted
             stage(basis, facts, request)
         return await _SessionGoalLifetime.advance(
-            self, goal_id, command_id=command_id, revision=revision, epoch=epoch,
+            self,
+            goal_id,
+            command_id=command_id,
+            revision=revision,
+            epoch=epoch,
         )
 
     async def _advance_trusted_review(
-        self, goal_id: str, *, command_id: str, decision: object,
-        record: TrustedReviewRecord, value: Mapping[str, object],
+        self,
+        goal_id: str,
+        *,
+        command_id: str,
+        decision: object,
+        record: TrustedReviewRecord,
+        value: Mapping[str, object],
         read_basis: Callable[[str], tuple[Mapping[str, object], bool]],
         stage: Callable[[GoalBasis, Mapping[str, object]], None],
     ) -> object:
@@ -2077,13 +2510,19 @@ class _SessionGoalLifetime:
             stage(core._basis(goal_id), value)
             identity = current
         return await _SessionGoalLifetime.advance(
-            self, goal_id, command_id=command_id,
-            revision=cast(int, identity["revision"]), epoch=cast(int, identity["epoch"]),
+            self,
+            goal_id,
+            command_id=command_id,
+            revision=cast(int, identity["revision"]),
+            epoch=cast(int, identity["epoch"]),
         )
 
     @staticmethod
     def _read_review_basis(
-        core: GoalController, goal_id: str, *, busy_error: str,
+        core: GoalController,
+        goal_id: str,
+        *,
+        busy_error: str,
     ) -> tuple[GoalBasis, GoalFacts]:
         basis = core._basis(goal_id)
         facts = core.facts()
@@ -2112,7 +2551,8 @@ class _SessionGoalLifetime:
         state = core.query(goal_id)
         batch = next(
             (
-                item for item in reversed(core.history.batches)
+                item
+                for item in reversed(core.history.batches)
                 if item.goal_id == goal_id and not item.not_submitted
             ),
             None,
@@ -2210,14 +2650,18 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
     @classmethod
     def require_session_tools(cls, session, workspace: Path) -> None:
         cls._read_ordinary_goal_transport(session)
-        cls._goal_execution_profile.require_session(session, workspace, True, ordinary=True)
+        cls._goal_execution_profile.require_session(
+            session, workspace, True, ordinary=True
+        )
 
     @classmethod
     async def attach(cls, *, session, **limits):
         return await cls._attach(session=session, profile=cls._task_profile, **limits)
 
     @staticmethod
-    def _select_task_method(explicit: str | None, settings_manager: object) -> str | None:
+    def _select_task_method(
+        explicit: str | None, settings_manager: object
+    ) -> str | None:
         raise NotImplementedError
 
     @property
@@ -2244,7 +2688,8 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
         return await super().advance(goal_id, **command)
 
     def observe_goal_status(
-        self, goal_id: str,
+        self,
+        goal_id: str,
     ) -> tuple[GoalState, ForegroundGoalProgress | None]:
         """Read one Goal without resuming it or evaluating acceptance."""
         state = self.controller.query(goal_id)
@@ -2253,12 +2698,18 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
         facts = self.controller.facts()
         allowance = self._allowances[goal_id]
         return state, ForegroundGoalProgress(
-            allowance.total_calls, allowance.total_limit,
-            sum(batch.goal_id == state.id for batch in facts.batches), facts.unresolved,
+            allowance.total_calls,
+            allowance.total_limit,
+            sum(batch.goal_id == state.id for batch in facts.batches),
+            facts.unresolved,
         )
 
     async def create_task(
-        self, task: GoalTask, *, check_current: Callable[[], None] | None = None,
+        self,
+        task: GoalTask,
+        *,
+        check_current: Callable[[], None] | None = None,
+        replace_existing: bool = False,
     ) -> str:
         """Publish the task contract and install its allowance under Session admission."""
 
@@ -2267,13 +2718,32 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
                 check_current()
             if self._closing or self._closed or self.controller.fenced:
                 raise GoalError("Goal binding closing or fenced")
-            if any(
-                goal.status in {"active", "paused"}
+            active = [
+                goal
                 for goal in self.controller.history.goals.values()
-            ):
-                raise GoalError("finish or abandon the current Goal before creating another")
+                if goal.status in {"active", "paused"}
+            ]
+            if active and replace_existing:
+                if len(active) > 1 or self.controller.facts().busy:
+                    raise GoalError("cannot replace a Goal with unresolved execution")
+                previous = active[0]
+                self.controller.control(
+                    previous.id,
+                    "abandon",
+                    command_id=f"{previous.id}:replace-{uuid4().hex[:8]}",
+                    revision=previous.revision,
+                    epoch=previous.epoch,
+                    reason="replaced_by_user",
+                )
+            elif active:
+                raise GoalError(
+                    "A Goal is already active. Use /goal run to continue, "
+                    "/goal replace <target> to replace it, or /goal abandon to discard it."
+                )
             contract = task.data()
-            method = self._select_task_method(task.method, self._session.settings_manager)
+            method = self._select_task_method(
+                task.method, self._session.settings_manager
+            )
             contract["method"] = method
             policy = self._task_policy
             contract["method_identity"] = policy.method_identity(method)
@@ -2286,8 +2756,10 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
             )
             goal_id = f"goal-{uuid4().hex[:12]}"
             self.controller.create(
-                goal_id, (Requirement("R1", task.text),),
-                command_id=f"{goal_id}:create", limit=TASK_LIMITS["work_intents"],
+                goal_id,
+                (Requirement("R1", task.text),),
+                command_id=f"{goal_id}:create",
+                limit=TASK_LIMITS["work_intents"],
                 metadata={"task_contract": contract, "initial_inventory": snapshot},
             )
             self._allowances[goal_id] = allowance
@@ -2301,16 +2773,22 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
 
     async def review_basis(self, goal_id):
         """Observe a review only while its Session and Goal evidence are current."""
+
         async def inspect() -> str:
             admission = self._session.runtime.execution_admission
             admission.require_current()
             core = self.controller
             basis, _ = self._read_review_basis(
-                core, goal_id, busy_error="cannot review while execution is busy or unresolved",
+                core,
+                goal_id,
+                busy_error="cannot review while execution is busy or unresolved",
             )
             await self._task_policy.refresh()
             self._session.runtime.execution_admission.require_current()
-            if core.query(goal_id) != basis.goal or core.history.sequence != basis.sequence:
+            if (
+                core.query(goal_id) != basis.goal
+                or core.history.sequence != basis.sequence
+            ):
                 raise GoalError("review basis changed")
             snapshot, _ = self._task_policy.planning_context(basis)
             return self._task_policy.action_identity(basis, snapshot)
@@ -2340,8 +2818,12 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
         state = self.controller.query(goal_id)
         if state.status == "paused":
             control_observed_goal(
-                self, goal_id, state, "resume",
-                command_id=f"review-resume-{uuid4().hex}", reason="user_review",
+                self,
+                goal_id,
+                state,
+                "resume",
+                command_id=f"review-resume-{uuid4().hex}",
+                reason="user_review",
             )
         # Resume may change the epoch. All other reviewed facts must still match.
         state = self.controller.query(goal_id)
@@ -2361,6 +2843,7 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
         finally:
             self._task_policy.pending_review = None
 
+
 class _RepositoryGoalLifetime(_SessionGoalLifetime):
     """Use the original Session command scope for Repository verification and review."""
 
@@ -2375,7 +2858,9 @@ class _RepositoryGoalLifetime(_SessionGoalLifetime):
         self._delegation.select(choice)
 
     async def release_execution_context(self, ref):
-        with self._hold_goal_command(busy_error="delegated context release unavailable"):
+        with self._hold_goal_command(
+            busy_error="delegated context release unavailable"
+        ):
             if self._delegation is None:
                 raise GoalError("delegated context release unavailable")
             await self._delegation.release(ref)
@@ -2385,24 +2870,31 @@ class _RepositoryGoalLifetime(_SessionGoalLifetime):
         return identity, verification["passed"]
 
     def capture_review_request(
-        self, goal_id: str,
+        self,
+        goal_id: str,
     ) -> tuple[dict[str, object], object]:
         """Capture the original repository task under its current verified identity."""
         identity, verification = self._review_evidence(goal_id)
         return capture_workspace_review_material(
-            identity, verification, read_task=lambda: self._profile.task,
+            identity,
+            verification,
+            read_task=lambda: self._profile.task,
             maximum_bytes=4 * 1024 * 1024,
         )
 
     def _review_evidence(self, goal_id):
         self._open_for_commands()
         basis, facts = self._read_review_basis(
-            self.controller, goal_id, busy_error="review execution unresolved",
+            self.controller,
+            goal_id,
+            busy_error="review execution unresolved",
         )
         policy = cast(RepositoryCloseoutPolicy, self._policy)
         snapshot = policy._current_inventory(basis)
         evidence, *_ = policy._observations(basis, facts)
-        result = policy._repository_review.current_verification(basis, evidence, snapshot)
+        result = policy._repository_review.current_verification(
+            basis, evidence, snapshot
+        )
         if result is None:
             raise GoalError("no current full verification")
         return policy._review_identity(basis, result), result
@@ -2430,7 +2922,10 @@ class _RepositoryGoalLifetime(_SessionGoalLifetime):
             clear_pending=lambda: setattr(self._policy, "pending_verification", None),
         ):
             return await self._advance_host_verification(
-                goal_id, command_id=command_id, revision=revision, epoch=epoch,
+                goal_id,
+                command_id=command_id,
+                revision=revision,
+                epoch=epoch,
                 expected_inventory=expected_inventory,
                 stage=cast(RepositoryCloseoutPolicy, self._policy)._stage_verification,
             )
@@ -2466,7 +2961,11 @@ class _RepositoryGoalLifetime(_SessionGoalLifetime):
                 findings=findings,
             )
             return await self._advance_trusted_review(
-                goal_id, command_id=command_id, decision=decision,
-                record=record, value=value, read_basis=self.review_basis,
+                goal_id,
+                command_id=command_id,
+                decision=decision,
+                record=record,
+                value=value,
+                read_basis=self.review_basis,
                 stage=policy._stage_review,
             )

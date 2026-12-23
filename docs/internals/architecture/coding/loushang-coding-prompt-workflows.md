@@ -11,7 +11,7 @@ prompt workflow commands such as:
 - `loushang -ps workflow.yaml`: run a prompt script or workflow against a
   coding session or deterministic fake backend.
 
-`loushang.harness.scenario` loads workflow files, executes steps, records
+`loushang.harness.e2etesting` loads workflow files, executes steps, records
 normalized events, and checks assertions. The Coding CLI supplies model
 readiness and the command prefix. Real workflows use the existing Session and
 its execution service. Fake workflows use a deterministic adapter.

@@ -11,7 +11,6 @@ import _thread
 import os
 import secrets
 import stat
-import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -327,8 +326,12 @@ class RootedFileIO:
         directory_bindings: tuple[DirectoryBinding, ...] = (),
     ) -> None:
         root = Path(root)
-        if sys.platform != "linux":
-            raise OSError("rooted IO requires Linux")
+        from loushang.harness.journal._directory_lease_backends import (
+            default_directory_lease_backend,
+        )
+
+        if not default_directory_lease_backend().supports_rooted_io:
+            raise OSError("rooted IO requires a supported POSIX platform")
         if not root.is_absolute() or ".." in root.parts:
             raise ValueError("rooted IO requires an absolute lexical root")
         opened = os.fstat(directory_fd)
@@ -1141,7 +1144,10 @@ def _write_all(fd: int, data: bytes) -> None:
 
 
 def read_optional_bytes(
-    target: RootedFile, name: str | None = None, *, max_bytes: int,
+    target: RootedFile,
+    name: str | None = None,
+    *,
+    max_bytes: int,
 ) -> bytes | None:
     """Read a possibly absent file or a direct sibling through the pinned parent."""
     try:
