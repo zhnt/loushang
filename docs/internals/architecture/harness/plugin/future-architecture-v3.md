@@ -19,21 +19,142 @@ V2 remains the authoritative current architecture. V3 becomes authoritative
 only after independent review and owner acceptance under the project
 architecture method.
 
-## V2 To V3 Delta
+## V2 Environment vs V3 Environment
 
-| Area | V2 Current | V3 Target |
+V2 principles were formulated under these constraints:
+
+| Dimension | V2 Environment (2025) | V3 Environment (Current) |
 | --- | --- | --- |
-| SDK Independence | `loushang.plugin` imports `harness.*` (36 references) | Zero `harness.*` imports in `loushang.plugin` |
-| Runtime ABI | `harness.capabilities.provider_binding` (406 lines) | `loushang.plugin.runtime` (pure Protocol, ~100 lines) |
-| Loading | Scattered across `harness.resources.loader`, `harness.resources.packages`, `harness.plugin_management`, `harness.plugin_authoring` | Unified `loushang.plugin.loader` with declarative manifest |
-| IoC / DI | Direct construction, harness creates `CapabilityProviderContext` | `PluginContainer` Protocol, harness injects implementation |
-| Hook System | Implicit in `harness.extensions` | Explicit declarative hooks with priority ordering |
-| Extension Points | Ad-hoc, discovered by convention | Typed extension points with registration contracts |
-| Capability Definition | Hard-coded in `harness.capabilities` | Plugins can define new capabilities |
-| Plugin Relations | Not supported | `extends` / `replaces` / `conflicts` / `optional` |
-| Session Access | Full `harness.session` surface | Restricted `PluginSessionView` |
-| Compaction | Not extensible | `session.on_compact` hook |
-| Log Handling | Fixed JSONL sinks | `log.on_record` hook with filtering |
+| Plugin count | 3 first-party plugins | 3 first-party, growth expected |
+| Plugin types | Single capability provider | Sandbox backend, diagnostics sink, e2etesting adapter needed |
+| Product count | 1 (coding) | 5+ planned (coding/ppt/research/design/cowork) |
+| Harness scale | Moderate | session 62k LOC, resources 89k LOC |
+| Third-party plugins | Theoretical, none actual | Marketplace demand emerging |
+| Extension needs | Simple tool/resource contribution | Hooks for compaction/audit/log, extensions for renderer/exporter |
+| Execution topology | In-process only | `local_worker` for untrusted, in-process for trusted |
+
+V3 principles are formulated because the environment has changed: multi-product
+deployment, diverse plugin types, and enterprise integration requirements demand
+more flexibility than V2's strict fixed-control-plane model allows.
+
+## Explicit Revisions to V2
+
+The following V2 principles are **revised**, not merely extended. Each revision
+is justified by the environment change above.
+
+### Revision 1: Restricted IoC Container (was: no ambient context)
+
+| | V2 Principle | V3 Revision |
+| --- | --- | --- |
+| **V2** | "It must not add an ambient `PluginContext`, mutable service bag, direct registry access, or a special built-in bypass." | Absolute prohibition on plugin-accessible context. |
+| **V3** | `PluginContainer` provides **restricted, declared-only** dependency access. | Plugins may access only capabilities declared in `plugin.json`. No arbitrary resolution. No runtime mutation. |
+
+**Justification**: V2's absolute prohibition assumed simple, statically-declared
+dependencies. V3's multi-product environment requires dynamic capability
+binding (e.g., a sandbox backend plugin needs `workspace.exec` at runtime, not
+just at declaration time). The container is **not** a service locator — it is
+a **construction-time injection point** with a whitelist.
+
+```python
+class PluginContainer(Protocol):
+    """Restricted IoC container. Not a service locator."""
+    
+    # Only capabilities declared in plugin.json are accessible
+    def dependency(self, capability_id: str) -> PluginBundle: ...
+    
+    # Configuration is read-only, provided at construction
+    def config(self) -> Mapping[str, object]: ...
+    
+    # Session view is restricted, no mutation
+    def session_view(self) -> PluginSessionView: ...
+    
+    # Registration is limited to declared contribution types
+    def register(self, contribution: PluginContribution) -> RegistrationLease: ...
+```
+
+**Boundary**: `PluginContainer` is passed to `PluginFactory` at construction
+time. It is **not** stored or accessible after construction. It does **not**
+provide access to: agent loop, tool registry, approval system, or mutable
+session state.
+
+---
+
+### Revision 2: Observation Hooks (was: no lifecycle interception)
+
+| | V2 Principle | V3 Revision |
+| --- | --- | --- |
+| **V2** | "Plugins may contribute typed Tools, Resources, Capability Providers, and presentation or protocol adapters **around the loop**; they do not replace its state machine." | Absolute prohibition on plugin intervention in agent/tool/session lifecycle. |
+| **V3** | Plugins may **observe** lifecycle events and provide **advisory** input. They may **not** veto, replace, or mutate the canonical state machine. | Observation is allowed; control is not. |
+
+**Justification**: V2's prohibition assumed plugins were purely functional
+extensions. V3's enterprise environment requires audit, compliance, and
+integration hooks. The key distinction is **observation vs. control**.
+
+| Hook Point | V3 Semantics | V2 Compatibility |
+| --- | --- | --- |
+| `tool.on_observe` | Observe tool execution, provide advisory | ✅ New, no conflict |
+| `tool.on_before` | ~~Veto tool execution~~ ❌ Removed | V2: Approval owns decisions |
+| `agent.on_turn_start` | Observe turn start, declare context contribution | ✅ Around the loop |
+| `agent.on_response` | Observe response, provide annotation | ✅ Around the loop |
+| `session.on_compact` | Advise compaction strategy, preserve critical info | ✅ Continuity owner delegates |
+| `log.on_record` | Receive read-only copy of log record | ✅ Canonical log unaffected |
+
+**Key rule**: Hooks **never** block, veto, or mutate the canonical path.
+They observe and advise. The exact owner retains all decision authority.
+
+---
+
+### Revision 3: Read-Only Log Sink (was: fixed audit path)
+
+| | V2 Principle | V3 Revision |
+| --- | --- | --- |
+| **V2** | "Canonical audit ... remain fixed." | Absolute prohibition on external audit integration. |
+| **V3** | Canonical audit log is **immutable and fixed**. External sinks receive a **read-only, filtered copy**. | Canonical path unchanged; integration via copy. |
+
+**Justification**: V2's prohibition assumed no external integration. V3's
+enterprise environment requires SIEM/SOC integration. The solution is a
+**copy, not a tap**.
+
+```
+Canonical log (local, immutable, append-only)
+  ↓
+Read-only copy (filtered by domain, level)
+  ↓
+Plugin sink (external SIEM, may fail without affecting canonical)
+```
+
+---
+
+### Revision 4: Capability Provider for Existing Domains (was: capability definition is fixed)
+
+| | V2 Principle | V3 Revision |
+| --- | --- | --- |
+| **V2** | "Capability Graph planning, binding, and projection" is not replaceable by plugins. | Capability definitions are harness-owned. |
+| **V3** | Plugins may provide implementations for **harness-defined** capabilities. Plugins may **not** define new capabilities in the fixed control plane. | Unchanged for fixed plane; extended for domain plane. |
+
+**Justification**: V2 correctly reserved the capability graph authority.
+V3 extends this by allowing plugins to provide implementations for
+domain-owned capabilities (e.g., `sandbox.backend`, `diagnostics.sink`).
+The capability **definition** remains harness-owned; only the
+**implementation** is pluggable.
+
+---
+
+## V2 To V3 Delta (Revised)
+
+| Area | V2 Current | V3 Target | V2 Relationship |
+| --- | --- | --- | --- |
+| SDK Independence | `loushang.plugin` imports `harness.*` | Zero `harness.*` imports | Evolution |
+| Runtime ABI | `harness.capabilities.provider_binding` (406 lines) | `loushang.plugin.runtime` (pure Protocol) | Evolution |
+| Loading | Scattered across 4 subpackages | Unified `loushang.plugin.loader` | Evolution |
+| IoC / DI | Direct construction | Restricted `PluginContainer` (declared-only) | **Revision 1** |
+| Hook System | Implicit in `harness.extensions` | Explicit observation hooks | **Revision 2** |
+| Extension Points | Ad-hoc, discovered by convention | Typed extension points | Evolution |
+| Capability Definition | Hard-coded in `harness.capabilities` | Domain capabilities pluggable | **Revision 4** |
+| Plugin Relations | Not supported | `extends` / `replaces` / `conflicts` / `optional` | New |
+| Session Access | Full `harness.session` surface | Restricted `PluginSessionView` | Evolution |
+| Compaction | Not extensible | `session.on_compact` advisory hook | **Revision 2** |
+| Log Handling | Fixed JSONL sinks | Read-only external sink | **Revision 3** |
 
 ## Core Principles
 
@@ -46,6 +167,7 @@ architecture method.
 | Explicit Lifecycle | Plugins declare requirements; harness manages lifecycle by contract |
 | Zero Penetration | `loushang.plugin` does not import `harness.*` |
 | Least Authority | `PluginSessionView` exposes only read-only transcript, workspace, and config |
+| Observation Not Control | Hooks observe and advise; they never veto or mutate canonical state |
 
 ## Phase 0: Defensive Baseline
 
@@ -54,22 +176,30 @@ architecture method.
 ### Deliverables
 
 - `tests/architecture/test_harness_internal_boundaries.py`
-  - Enumerate all 31 harness subpackages and 174 current dependency edges
-  - Assert no new edges are added without explicit whitelist update
+  - Generate baseline from `scripts/arch/analyze_import_graph.py`
+  - Assert no new dependency edges without explicit whitelist update
   - Assert no cycles are introduced
 
 - `tests/architecture/test_plugin_sdk_purity.py`
   - Assert `loushang.plugin` and its submodules import zero `harness.*` modules
   - Assert `loushang.plugin.runtime` imports only stdlib and `loushang.foundation`
 
+- **Update existing `test_unified_plugin_architecture.py`**
+  - Current `ALLOWED`/`PRE_SDK_PRIVATE_PLUGIN_SYMBOLS` lists accept
+    `loushang.plugin → harness.*` imports. Phase 0 must add these to a
+    deprecation list, not silently break them.
+
 ### Acceptance Criteria
 
-- Both test files pass on current `main`
+- Baseline test passes on current `main`
 - CI blocks any PR that introduces a new `harness.*` import in `loushang.plugin`
+- Existing V2 compatibility ledger is updated to record the deprecation
+
+---
 
 ## Phase 1: SDK Independence
 
-**Goal**: `loushang.plugin` becomes self-contained; plugins no longer transitively load harness internals.
+**Goal**: `loushang.plugin` becomes self-contained.
 
 ### Step 1: Create `loushang/plugin/runtime/`
 
@@ -77,37 +207,12 @@ Pure ABI Protocol definitions, zero harness imports:
 
 ```
 loushang/plugin/runtime/
-├── __init__.py           # Public exports
+├── __init__.py           # Public exports, PLUGIN_RUNTIME_ABI_VERSION
 ├── context.py            # PluginContext, PluginBundle, PluginFacet
-├── container.py          # PluginContainer Protocol (IoC)
+├── container.py          # PluginContainer Protocol (restricted IoC)
 ├── lifecycle.py          # PluginLifecycle Protocol
 ├── session_view.py       # PluginSessionView Protocol
 └── factory.py            # PluginFactory, PluginDisposer TypeAliases
-```
-
-Key types:
-
-```python
-@dataclass(frozen=True)
-class PluginContext:
-    product_id: str
-    runtime_id: str
-    generation: int
-    registrations: PluginRegistrationCollector  # Protocol
-    dependencies: tuple[PluginDependency, ...] = ()
-    binding_inputs: Mapping[str, object] = field(default_factory=dict)
-
-class PluginContainer(Protocol):
-    def resolve(self, dependency: PluginDependency) -> PluginBundle: ...
-    def register(self, facet: PluginFacet) -> RegistrationLease: ...
-    def session_view(self) -> PluginSessionView: ...
-    def config(self) -> Mapping[str, object]: ...
-
-class PluginSessionView(Protocol):
-    def transcript(self) -> TranscriptReader: ...
-    def workspace(self) -> WorkspaceReader: ...
-    def emit_event(self, event: PluginEvent) -> None: ...
-    # agent, tools, mutation: explicitly absent
 ```
 
 ### Step 2: Create `loushang/plugin/sdk/`
@@ -117,8 +222,8 @@ Declaration and authoring layer, pure data:
 ```
 loushang/plugin/sdk/
 ├── __init__.py
-├── builder.py            # PluginDefinitionBuilder (moved from harness.plugin_authoring)
-├── ir.py                 # PluginDeclaration IR (moved from harness.resources.plugins)
+├── builder.py            # PluginDefinitionBuilder
+├── ir.py                 # PluginDeclaration IR
 ├── validation.py         # Pure data validation
 └── contribution.py       # Contribution type definitions
 ```
@@ -130,155 +235,170 @@ Communication and manifest layer:
 ```
 loushang/plugin/protocol/
 ├── __init__.py
-├── manifest.py           # plugin.json parsing and validation
-├── jsonl.py              # JSONL frame codec for out-of-process plugins
+├── manifest.py           # plugin.json parsing
+├── jsonl.py              # JSONL frame codec
 └── declarations.py       # Declaration document IR
 ```
 
 ### Step 4: Create Harness Adapter
-
-Harness implements the ABI; plugins remain unaware:
 
 ```
 harness/capabilities/
 └── _abi_adapter.py       # CapabilityProviderContext ↔ PluginContext mapping
 ```
 
+**Note**: The adapter implementation will import harness runtime types
+(`RegistrationScope`, etc.). This is expected and correct — the adapter is
+harness-internal, not plugin-visible.
+
 ### Step 5: Migrate Existing Plugins
 
-- `coding_arch_default` / `coding_lsp_default`: switch to `loushang.plugin.runtime`
-- `coding_base`: pure data plugin, no change needed
+All plugins currently import through `loushang.plugin` which is a thin facade
+over harness. Every plugin requires migration:
+
+| Plugin | Migration Cost | Notes |
+| --- | --- | --- |
+| `coding_base` | Low | Data-only, no executable code |
+| `coding_lsp_default` | Medium | Capability provider, imports `harness.capabilities` |
+| `coding_arch_default` | Medium | Capability provider, imports `harness.capabilities` |
 
 ### Acceptance Criteria
 
-- `python -c "import loushang.plugin.runtime"` loads zero `harness.*` modules (verified by `sys.modules` inspection)
-- Existing plugins continue to work through the adapter layer
+- `python -c "import loushang.plugin.runtime"` loads zero `harness.*` modules
+- All three existing plugins work through the adapter
+- Multi-dependency resolution tested with at least 2 capabilities
 - `test_plugin_sdk_purity.py` passes
+- Static check: no harness concrete class in `loushang.plugin.runtime` public API return types
+
+---
 
 ## Phase 2: High-Value Capabilities
 
-**Goal**: Extract platform-specific and scenario-specific implementations into plugins.
+**Goal**: Extract platform-specific implementations into plugins.
 
 ### 2.1 Sandbox Backend Capability
 
-Current: `harness.sandbox.backends` hard-codes Linux bubblewrap.
+**Definition owner**: `harness.sandbox` (existing)
 
-Target: `sandbox.backend` capability with plugin-provided backends.
+| Backend | Platform | Containment | Status |
+| --- | --- | --- | --- |
+| `sandbox.linux.bubblewrap` | Linux | bubblewrap | Existing |
+| `sandbox.macos.seatbelt` | macOS | Seatbelt | New, requires security evidence |
+| `sandbox.windows.lpac` | Windows | LPAC | New, requires security evidence |
 
-```json
-{
-  "contributions": [{
-    "id": "sandbox-macos-seatbelt",
-    "kind": "capability_provider",
-    "capability": "sandbox.backend",
-    "configuration": { "os_families": ["macos"] }
-  }]
-}
-```
-
-Candidate backends:
-- `sandbox.linux.bubblewrap` (existing)
-- `sandbox.macos.seatbelt` (new)
-- `sandbox.windows.lpac` (new)
-- `sandbox.container.docker` (new)
+**Security gate**: Each OS backend requires independent containment proof
+before admission. This is **not** a simple plugin extraction.
 
 ### 2.2 E2E Testing Adapter Capability
 
-Current: `harness.e2etesting` has `FakeWorkflowAdapter` and `AgentSessionWorkflowAdapter` hard-coded.
+**Definition owner**: `harness.e2etesting`
 
-Target: `e2etesting.adapter` capability.
-
-Candidate adapters:
-- `e2etesting.fake` (existing)
-- `e2etesting.session` (existing)
-- `e2etesting.recording` (new: record and replay)
-- `e2etesting.remote` (new: execute on remote runner)
+| Adapter | Purpose | Containment |
+| --- | --- | --- |
+| `e2etesting.fake` | Deterministic test responses | In-process |
+| `e2etesting.session` | Real agent session | In-process |
+| `e2etesting.recording` | Record/replay | In-process |
+| `e2etesting.remote` | Remote runner | Worker |
 
 ### 2.3 Diagnostics Sink Capability
 
-Current: `harness.diagnostics.export` has fixed export targets.
+**Definition owner**: `harness.diagnostics`
 
-Target: `diagnostics.sink` capability for pluggable export.
-
-Candidate sinks:
-- `diagnostics.sink.local` (existing)
-- `diagnostics.sink.s3` (new)
-- `diagnostics.sink.webhook` (new)
+| Sink | Target | Failure Impact |
+| --- | --- | --- |
+| `diagnostics.sink.local` | Local file | None |
+| `diagnostics.sink.s3` | AWS S3 | Retry, alert |
+| `diagnostics.sink.webhook` | HTTP endpoint | Retry, alert |
 
 ### Acceptance Criteria
 
-- Each capability has at least two independent implementations
-- Switching implementations requires only plugin selection, not code change
-- Architecture tests verify capability contract stability
+- Each capability has at least two implementations
+- Switching implementations requires only plugin selection
+- Security evidence gate for sandbox backends
+- No code change in harness to add a new backend/sink/adapter
 
-## Phase 3: Hook System
+---
 
-**Goal**: Declarative, prioritized hooks for cross-cutting concerns.
+## Phase 3: Observation Hook System
 
-### Hook Declaration
+**Goal**: Declarative, non-blocking hooks for cross-cutting concerns.
 
-```json
-{
-  "contributions": [{
-    "id": "audit-hook",
-    "kind": "hook",
-    "event": "tool.on_before",
-    "handler": "hooks.py:audit",
-    "priority": 100,
-    "filter": { "tools": ["bash", "write"] }
-  }]
-}
-```
+### Design Principles
 
-### Hook Points (V3 Initial Set)
+1. **Observation only**: Hooks never veto, block, or mutate canonical state
+2. **Owner delegation**: Each hook point has an exact owner who may delegate
+3. **Async non-blocking**: Hooks are async, may not block the canonical path
+4. **Failure isolation**: Hook failure is logged, does not propagate
 
-| Hook Point | Trigger | Use Case |
+### Hook Points
+
+| Hook Point | Owner | Semantics | V2 Compatibility |
+| --- | --- | --- | --- |
+| `plugin.on_load` | `harness.plugin` | Initialize plugin state | ✅ New |
+| `plugin.on_activate` | `harness.plugin` | Register contributions | ✅ New |
+| `plugin.on_deactivate` | `harness.plugin` | Cleanup resources | ✅ New |
+| `session.on_create` | `harness.session` | Observe session creation | ✅ New |
+| `session.on_compact` | `harness.continuity` | Advise compaction strategy | ✅ Around the loop |
+| `tool.on_observe` | `harness.tools` | Observe tool execution | ✅ Around the loop |
+| `agent.on_turn_start` | `loushang.agent` | Observe turn start, contribute context | ✅ Around the loop |
+| `agent.on_response` | `loushang.agent` | Observe response, annotate | ✅ Around the loop |
+| `log.on_record` | `harness.journal` | Receive read-only log copy | ✅ Copy, not tap |
+
+### Removed Hook Points
+
+| V3 Draft Hook | Status | Reason |
 | --- | --- | --- |
-| `plugin.on_load` | Plugin loaded | Initialize state |
-| `plugin.on_activate` | Plugin activated | Register capabilities |
-| `plugin.on_deactivate` | Plugin deactivated | Cleanup |
-| `session.on_create` | Session created | Inject context |
-| `session.on_compact` | Context compaction | Preserve critical info |
-| `tool.on_before` | Before tool execution | Permission check, audit |
-| `tool.on_after` | After tool execution | Result processing |
-| `agent.on_turn` | Agent turn start | Inject system prompt |
-| `agent.on_response` | After model response | Post-process |
-| `log.on_record` | Log record written | External SIEM |
+| `tool.on_before` (veto) | ❌ Removed | V2: Approval owns decisions |
+| `plugin.on_unload` | ❌ Removed | Redundant with `on_deactivate` |
 
 ### Execution Model
 
-- Hooks of the same event are called in priority order (lower number = earlier)
-- Hooks may be async; harness awaits sequentially
-- A hook may veto an action (e.g., `tool.on_before` returning deny)
-- Hook failures are logged and optionally propagated
+- Hooks of the same event are called in parallel (asyncio.gather)
+- Hooks must complete within a timeout (default 5s, configurable)
+- Hook failure is logged, does not affect canonical path
+- Hook results are advisory only; exact owner retains decision authority
 
 ### Acceptance Criteria
 
-- All listed hook points are implemented and tested
-- Hook priority ordering is deterministic
-- Hook veto mechanism works for `tool.on_before`
+- All listed hook points implemented and tested
+- Hook timeout enforced
+- Hook failure does not affect canonical path
+- Architecture test: no hook in fixed control plane
+
+---
 
 ## Phase 4: Harness Subpackage Reorganization
 
-**Goal**: Reduce the two largest harness subpackages and clarify boundaries.
+**Goal**: Reduce coupling, clarify boundaries.
+
+### Relationship to Existing Plans
+
+Phase 4 coordinates with, not replaces, these existing documents:
+
+| Existing Document | Relationship |
+| --- | --- |
+| `plugin-lifecycle-plc9*.md` | PLC9 is the delivery sequence; Phase 4 follows it |
+| `resource-catalog-rcp*.md` | RCP5 defines catalog ownership; Phase 4 aligns with it |
+| `continuity-*-contract.md` | Continuity contracts define session behavior; Phase 4 respects them |
+| `materialization-*.md` | Materialization contracts define package handling; Phase 4 follows them |
 
 ### 4.1 `resources` Three-Way Split
 
-Current: `harness/resources/` (88,704 LOC, fan-in 17).
+| New Package | Content | Source | Owner |
+| --- | --- | --- | --- |
+| `harness/resource_loader/` | Discovery, loading, catalog | `resources/` root | Harness |
+| `harness/plugin_declarations/` | Plugin declaration protocol | `resources/plugins/` | Harness |
+| `harness/package_runtime/` | Materialization, installation | `resources/packages/` | Harness |
 
-Target:
+**Metrics** (not LOC):
 
-| New Package | Content | Source |
+| Metric | Current | Target |
 | --- | --- | --- |
-| `harness/resource_loader/` | Discovery, loading, catalog | `resources/` root modules |
-| `harness/plugin_declarations/` | Plugin declaration protocol | `resources/plugins/` |
-| `harness/package_runtime/` | Materialization, installation | `resources/packages/` |
+| Max fan-out | 34 (session) | < 20 |
+| Max fan-in | 17 (resources) | < 15 |
+| Cycles | 0 | 0 |
 
 ### 4.2 `session` Facade Split
-
-Current: `harness/session/` (62,204 LOC, fan-out 34).
-
-Target:
 
 | New Package | Content |
 | --- | --- |
@@ -286,20 +406,27 @@ Target:
 | `harness/session_assembly/` | Plugin/capability composition |
 | `harness/session_presenter/` | Presentation, UI adapter |
 
+**Note**: This split follows the existing `session_owner_retirement_handoff.md`
+plan, not replaces it.
+
 ### 4.3 `resource_catalog` Dissolution
 
-Current: `harness/resource_catalog/` (6,021 LOC, responsibility unclear).
-
-Target:
-- `components.py` + `bootstrap_projection.py` → `harness/capabilities/`
-- `session_bootstrap.py` → `harness/session/`
-- `generation.py` + `joint_generation.py` + `shadow.py` → `harness/resources/`
+| Module | Destination | Rationale |
+| --- | --- | --- |
+| `components.py` | `harness/capabilities/` | Capability component orchestration |
+| `bootstrap_projection.py` | `harness/capabilities/` | Catalog projection |
+| `session_bootstrap.py` | `harness/session/` | Session bootstrap bridge |
+| `generation.py` + `joint_generation.py` + `shadow.py` | `harness/resources/` | Resource generation |
+| `_loader_inputs.py` + `product_inputs.py` + `inputs.py` | `harness/resources/` | Resource inputs |
 
 ### Acceptance Criteria
 
-- No subpackage exceeds 50,000 LOC
-- No subpackage has fan-out greater than 20
-- `tests/architecture/test_harness_internal_boundaries.py` is updated and passes
+- Dependency graph metrics improved (fan-out < 20, fan-in < 15)
+- No cycles introduced
+- All existing architecture tests pass with updated whitelist
+- Public API preserved for external consumers
+
+---
 
 ## Cross-Phase Concerns
 
@@ -311,11 +438,26 @@ Target:
 
 ### Migration Path
 
-- Phase 0: No behavior change, only tests
-- Phase 1: Adapter layer preserves V2 behavior; plugins migrate incrementally
-- Phase 2: New capabilities are additive; existing code unchanged
-- Phase 3: Hooks are additive; existing extensions unchanged
-- Phase 4: Internal reorganization; public API preserved
+| Phase | Behavior Change | V2 Compatibility |
+| --- | --- | --- |
+| Phase 0 | No behavior change, only tests | ✅ Full |
+| Phase 1 | Adapter layer preserves V2 behavior | ✅ Full |
+| Phase 2 | New capabilities are additive | ✅ Full |
+| Phase 3 | Hooks are additive, observation-only | ✅ Full |
+| Phase 4 | Internal reorganization, public API preserved | ✅ Full |
+
+### Worker Topology Relationship
+
+`loushang/plugin/protocol/jsonl.py` provides JSONL framing for out-of-process
+plugins. This is **complementary** to the existing Worker envelope:
+
+| Mechanism | Purpose | Scope |
+| --- | --- | --- |
+| Worker envelope (`harness.worker`) | Process supervision, containment | Full process lifecycle |
+| Plugin JSONL (`loushang.plugin.protocol`) | Message framing for plugin IPC | Communication only |
+
+A plugin running in a Worker uses the Worker envelope for process management
+and Plugin JSONL for message framing. They are not alternatives; they compose.
 
 ### Risk Register
 
@@ -323,8 +465,11 @@ Target:
 | --- | --- | --- | --- |
 | Phase 1 breaks existing plugins | Medium | High | Adapter layer + staged migration + CI purity test |
 | Capability extraction introduces cycles | Medium | Medium | Phase 0 boundary tests block new edges |
-| Hook performance degradation | Low | Medium | Async parallel hooks where safe; benchmark in CI |
-| Session split breaks composition | Medium | High | Split behind existing facade; integration tests |
+| Hook performance degradation | Low | Medium | Async parallel hooks + timeout + benchmark in CI |
+| Session split breaks composition | Medium | High | Split behind existing facade + integration tests |
+| V2 test whitelist conflicts | High | Medium | Phase 0 explicitly updates whitelist |
+
+---
 
 ## Acceptance And Change Rules
 
@@ -332,6 +477,7 @@ Target:
 - Each Phase must be implementable and verifiable without completing later Phases
 - Public API breakage requires a major version bump and migration guide
 - The V2 architecture remains in force until V3 Phase 1 is accepted
+- V3 revisions to V2 principles are **explicit** and must be independently justified
 
 ## Reference Conclusions
 
@@ -339,3 +485,4 @@ Target:
 - Terminology: [loushang-product.md](../../../glossary/loushang-product.md)
 - Current gap ledger: [current-target-gap-ledger.md](../../current-target-gap-ledger.md)
 - Import graph tool: `scripts/arch/analyze_import_graph.py`
+- Plugin lifecycle plan: [plugin-lifecycle-coding-pluginization-plan.md](./plugin-lifecycle-coding-pluginization-plan.md)
