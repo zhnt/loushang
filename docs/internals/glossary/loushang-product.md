@@ -690,6 +690,57 @@ before that entrypoint is imported or launched. Final contribution admission
 still belongs to the exact Capability, Extension, Resource, Agent, event, or
 other owner.
 
+### Contribution Types
+
+A Plugin declares typed contributions. Each contribution kind has a distinct
+runtime contract and admission path:
+
+| Contribution | kind | Description |
+|--------------|------|-------------|
+| CapabilityProvider | `capability_provider` | Implements a named Capability |
+| CapabilityDefinition | `capability_definition` | Defines a new Capability contract |
+| Skill | `skill` | Reusable operation instruction |
+| Method | `method` | Structured work contract with phases and acceptance |
+| Prompt | `prompt` | Prompt template for model context |
+| ToolPack | `tool_pack` | Collection of related Tools |
+| Command | `command` | CLI subcommand |
+| Hook | `hook` | Intervention point at a specific lifecycle event |
+| Extension | `extension` | Extends an existing Extension Point |
+| ResourceItem | `resource_item` | Theme, configuration template, or other resource |
+
+### Hook Points
+
+Hooks are intervention points where Plugins can observe or influence runtime
+behavior. Hooks are registered declaratively and called in priority order.
+
+| Hook Point | Trigger | Purpose |
+|------------|---------|---------|
+| `plugin.on_load` | Plugin loaded | Initialize plugin state |
+| `plugin.on_activate` | Plugin activated | Register capabilities |
+| `plugin.on_deactivate` | Plugin deactivated | Cleanup resources |
+| `plugin.on_unload` | Plugin unloaded | Release final resources |
+| `session.on_create` | Session created | Inject initial context |
+| `session.on_load` | Session loaded | Restore plugin state |
+| `session.on_compact` | Context compaction | Preserve critical information |
+| `tool.on_before` | Before tool execution | Permission check, audit |
+| `tool.on_after` | After tool execution | Result processing, logging |
+| `agent.on_turn` | Agent turn start | Inject system prompt |
+| `agent.on_response` | After model response | Post-process, filter |
+| `log.on_record` | Log record written | External SIEM forwarding |
+
+### Extension Points
+
+Extension Points are existing behaviors that Plugins can extend or replace.
+
+| Extension Point | Target | Example |
+|-----------------|--------|---------|
+| `tool.renderer` | Tool result rendering | JSON renderer |
+| `transcript.projection` | Transcript projection | Custom summary view |
+| `diagnostics.exporter` | Diagnostics export | S3, webhook exporter |
+| `cli.command` | CLI subcommand | Custom command group |
+| `tui.surface` | TUI panel | Custom sidebar panel |
+| `session.view` | Session view | Read-only observer view |
+
 ### Plugin Management Service
 
 The sole Product-scoped coordinator for Plugin installation, enablement,

@@ -179,6 +179,55 @@ Product。
 | Product Asset | Product 素材／产品素材 | 由 Product 解释的领域文件，如模板、布局、品牌包、图片或设计素材。 |
 | Deck Asset | Deck 素材／演示文稿素材 | PPT 领域的 Product Asset，如演示模板、Slide Layout、Master、Theme、Brand Kit 或媒体。 |
 
+### 贡献类型
+
+插件声明各类贡献（Contribution），每种贡献有独立的运行时契约和准入路径：
+
+| 英文术语 | kind | 说明 |
+| --- | --- | --- |
+| CapabilityProvider | `capability_provider` | 实现具名能力 |
+| CapabilityDefinition | `capability_definition` | 定义新能力契约 |
+| Skill | `skill` | 可复用操作指令 |
+| Method | `method` | 带阶段与验收的结构化工作契约 |
+| Prompt | `prompt` | 模型上下文提示词模板 |
+| ToolPack | `tool_pack` | 相关工具集合 |
+| Command | `command` | CLI 子命令 |
+| Hook | `hook` | 在特定生命周期事件介入 |
+| Extension | `extension` | 扩展现有扩展点 |
+| ResourceItem | `resource_item` | 主题、配置模板等资源 |
+
+### Hook 点
+
+Hook 是插件可介入的运行时点，按优先级顺序调用：
+
+| Hook 点 | 触发时机 | 用途 |
+| --- | --- | --- |
+| `plugin.on_load` | 插件加载 | 初始化插件状态 |
+| `plugin.on_activate` | 插件激活 | 注册能力 |
+| `plugin.on_deactivate` | 插件停用 | 清理资源 |
+| `plugin.on_unload` | 插件卸载 | 释放最终资源 |
+| `session.on_create` | Session 创建 | 注入初始上下文 |
+| `session.on_load` | Session 加载 | 恢复插件状态 |
+| `session.on_compact` | 上下文压缩 | 保留关键信息 |
+| `tool.on_before` | 工具执行前 | 权限检查、审计 |
+| `tool.on_after` | 工具执行后 | 结果处理、日志 |
+| `agent.on_turn` | Agent 轮次开始 | 注入系统提示 |
+| `agent.on_response` | 模型响应后 | 后处理、过滤 |
+| `log.on_record` | 日志写入 | 外发 SIEM |
+
+### 扩展点
+
+扩展点是插件可扩展或替换的现有行为：
+
+| 扩展点 | 目标 | 示例 |
+| --- | --- | --- |
+| `tool.renderer` | 工具结果渲染 | JSON 渲染器 |
+| `transcript.projection` | 会话记录投影 | 自定义摘要视图 |
+| `diagnostics.exporter` | 诊断导出 | S3、Webhook 导出器 |
+| `cli.command` | CLI 子命令 | 自定义命令组 |
+| `tui.surface` | TUI 面板 | 自定义侧边栏 |
+| `session.view` | Session 视图 | 只读观察者视图 |
+
 三者关系应写成：
 
 ```text
