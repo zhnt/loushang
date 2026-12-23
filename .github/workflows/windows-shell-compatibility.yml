@@ -470,7 +470,7 @@ jobs:
           uv run python scripts/dev/run_pytest.py
           tests/foundation/test_runtime_scope.py
           tests/harness/runtime/test_resources.py
-          tests/harness/machine_resources/test_control_plane.py
+          tests/harness/maintenance/test_control_plane.py
           tests/harness/artifacts/test_store.py
           tests/harness/artifacts/test_session_blobs.py
           tests/harness/session/test_output_artifacts.py

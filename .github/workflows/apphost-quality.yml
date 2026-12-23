@@ -42,7 +42,7 @@ jobs:
           src/loushang/coding/cli/mux.py
           src/loushang/coding/cli/__main__.py
           src/loushang/coding/cli/apphost.py
-          src/loushang/harness/machine_resources/control_plane.py
+          src/loushang/harness/maintenance/control_plane.py
           src/loushang/harnesstui/mux
           scripts/dev/run_g10_installed_canary.py
           scripts/dev/run_g16_installed_evidence.py
