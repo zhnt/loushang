@@ -249,7 +249,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
     setFirstMessages((current) => ({
       ...current, [session.id]: { continuityId: session.context.continuityId, text, executionId: receipt.executionId },
     }));
-    if (select) dispatch({ type: "session.selected", sessionId: session.id });
+    if (select) dispatch({ type: "session.created", sessionId: session.id });
     if (receipt.executionId) setPublications((current) => ({
       ...current,
       [session.id]: { source: snapshot.source, cursor: session.cursor, executionId: receipt.executionId, draftText: text },

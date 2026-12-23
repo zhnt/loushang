@@ -544,7 +544,9 @@ instead of being inferred from transcript text.
 Dock tab, open/closed state, Task selection, AgentRun selection and transcript
 scroll offset are retained
 per Session context during navigation and same-context snapshot replacement.
-Changing application identity resets these view preferences. Incoming Task
+Selecting a Session created from a draft keeps the Work Dock closed so the new
+conversation is not narrowed by the panel the user did not open. Changing
+application identity resets these view preferences. Incoming Task
 progress no longer replaces the Task the user is inspecting. Workspace, Task,
 AgentRun and ChangeSet views downgrade when their fixture capability is missing,
 unavailable or uses an unsupported version, including after snapshot replacement.

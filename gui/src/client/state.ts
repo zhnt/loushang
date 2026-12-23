@@ -88,6 +88,7 @@ export type GuiAction =
   | { readonly type: "transcript.scrolled"; readonly sessionId: string; readonly scrollTop: number | null }
   | { readonly type: "snapshot.installed"; readonly snapshot: ClientSnapshot }
   | { readonly type: "session.selected"; readonly sessionId: string }
+  | { readonly type: "session.created"; readonly sessionId: string }
   | { readonly type: "workspace.toggled"; readonly workspaceId: string }
   | { readonly type: "activity.toggled"; readonly activityGroupId: string }
   | { readonly type: "task-list.toggled" }
@@ -170,18 +171,25 @@ export function guiReducer(state: GuiState, action: GuiAction): GuiState {
       return { ...state, local: { ...state.local, transcriptScrollTop: action.scrollTop === null ? null : Math.max(0, action.scrollTop) } };
     case "snapshot.installed":
       return installSnapshot(state, action.snapshot);
-    case "session.selected": {
+    case "session.selected":
+    case "session.created": {
       const session = state.remote.sessions[action.sessionId];
       if (!session) return state;
-      if (state.local.selectedSessionId === action.sessionId) return state;
+      const dockOpen = action.type === "session.created" ? false : undefined;
+      if (state.local.selectedSessionId === action.sessionId) {
+        return dockOpen === undefined || state.local.dockOpen === dockOpen ? state
+          : { ...state, local: { ...state.local, dockOpen } };
+      }
       const previous = state.local.selectedSessionId ? state.remote.sessions[state.local.selectedSessionId] : undefined;
       const views = { ...state.local.sessionViews };
       if (previous) views[viewKey(previous)] = sessionView(previous, state.local);
+      const view = sessionView(session, views[viewKey(session)]);
       return {
         ...state,
         local: {
           ...state.local,
-          ...sessionView(session, views[viewKey(session)]),
+          ...view,
+          dockOpen: dockOpen ?? view.dockOpen,
           sessionViews: views,
           selectedSessionId: action.sessionId,
           quickLookDocumentId: null,

@@ -72,6 +72,37 @@ describe("GUI client state", () => {
     expect(state.local.dockOpen).toBe(true);
   });
 
+  it("keeps the Work Dock closed when a newly created Session becomes selected", async () => {
+    const client = createMockAppClient();
+    const snapshot = await client.snapshot();
+    let state = guiReducer(emptyGuiState(), { type: "snapshot.installed", snapshot });
+    expect(state.local.dockOpen).toBe(true);
+    const created = {
+      ...snapshot.sessions[0], id: "session-created", title: "New Session", messages: [],
+      context: { ...snapshot.sessions[0].context, sessionId: "session-created", continuityId: "created-continuity" },
+    };
+    const withCreated = { ...snapshot, sessions: [...snapshot.sessions, created] };
+    state = guiReducer(state, { type: "snapshot.installed", snapshot: withCreated });
+    state = guiReducer(state, { type: "session.selected", sessionId: created.id });
+    expect(state.local.dockOpen).toBe(true);
+    state = guiReducer(state, { type: "dock.closed" });
+    state = guiReducer(state, { type: "session.selected", sessionId: "session-gui" });
+    state = guiReducer(state, { type: "session.created", sessionId: created.id });
+    expect(state.local.selectedSessionId).toBe(created.id);
+    expect(state.local.dockOpen).toBe(false);
+    expect(state.local.dockTab).toBe("environment");
+    state = guiReducer(state, { type: "session.selected", sessionId: "session-gui" });
+    expect(state.local.dockOpen).toBe(true);
+    state = guiReducer(state, { type: "session.selected", sessionId: created.id });
+    expect(state.local.dockOpen).toBe(false);
+    state = guiReducer(state, { type: "snapshot.installed", snapshot: {
+      ...withCreated, selectedSessionId: created.id,
+      sessions: withCreated.sessions.map((session) => session.id === created.id
+        ? { ...session, cursor: (BigInt(session.cursor) + 1n).toString() } : session),
+    } });
+    expect(state.local.dockOpen).toBe(false);
+  });
+
   it("keeps local Workspace, draft, activity and review choices outside remote facts", async () => {
     const snapshot = await createMockAppClient().snapshot();
     let state = guiReducer(emptyGuiState(), { type: "snapshot.installed", snapshot });

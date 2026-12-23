@@ -752,6 +752,46 @@ describe("GUI-B1 Workspace / Task / Review fixture", () => {
     expect(screen.getByRole("textbox")).toHaveValue("Keep this draft");
   });
 
+  it("keeps the Work Dock closed after creating a Session from a draft", async () => {
+    const seed = await createMockAppClient().snapshot();
+    let snapshot: ClientSnapshot = {
+      ...seed, connection: "connected",
+      source: { kind: "live", serviceInstanceId: "create-host", muxSpaceId: "create-mux", connectionEpoch: "1" },
+      sessions: [], selectedSessionId: "", recentSessionIds: [],
+    };
+    let feed: ((value: ClientSnapshot) => void) | undefined;
+    const createSession = vi.fn(async (input: { continuityId?: string }): Promise<CreateSessionReceipt> => {
+      const created = {
+        ...seed.sessions[0], id: "session-created", title: "New Session", messages: [],
+        context: { ...seed.sessions[0].context, sessionId: "session-created", continuityId: input.continuityId ?? "created" },
+      };
+      snapshot = { ...snapshot, sessions: [created], selectedSessionId: created.id };
+      feed?.(snapshot);
+      return { sessionId: created.id };
+    });
+    render(<HarnessGui client={{
+      snapshot: async () => snapshot,
+      subscribe: () => () => {},
+      subscribeSnapshots: (listener) => { feed = listener; return () => {}; },
+      submitText: async ({ submissionId }) => ({ accepted: true, submissionId, executionId: "execution-created" }),
+      createSession, interrupt: async () => ({ accepted: false }),
+    }} />);
+    const start = await screen.findByRole("button", { name: "New Session" });
+    await waitFor(() => expect(start).toBeEnabled());
+    fireEvent.click(start);
+    fireEvent.change(await screen.findByRole("textbox"), { target: { value: "First message" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(createSession).toHaveBeenCalledOnce());
+    await screen.findByRole("heading", { name: "First message" });
+    expect(screen.getByRole("button", { name: "Open Work Dock" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("complementary", { name: /Work Dock|Environment summary/ })).not.toBeInTheDocument();
+    const created = snapshot.sessions[0];
+    const message = { id: "created-user", role: "user", phase: "sent", content: "First message" } as const;
+    act(() => feed?.({ ...snapshot, sessions: [{ ...created, cursor: "created-user", messages: [message] }] }));
+    expect(screen.getByRole("button", { name: "Open Work Dock" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("complementary", { name: /Work Dock|Environment summary/ })).not.toBeInTheDocument();
+  });
+
   it("stages a remote desktop directory before the first Session is created", async () => {
     const createChat = vi.fn(async () => null);
     const pickClientDirectory = vi.fn(async () => ({ grantId: "a".repeat(32), name: "shared-source" }));
