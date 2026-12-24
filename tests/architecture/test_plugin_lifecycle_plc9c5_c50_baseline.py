@@ -1420,6 +1420,7 @@ def test_c50_deletion_fences_retain_exact_owners_and_oracles() -> None:
     } == {
         AUTHOR_ROOT / "protocol/declarations.py",
         AUTHOR_ROOT / "protocol/contribution_types.py",
+        AUTHOR_ROOT / "protocol/engine.py",
         AUTHOR_ROOT / "_coding_local_worker_wheel.py",
         AUTHOR_ROOT / "__init__.py",
         AUTHOR_ROOT / "__main__.py",

@@ -20,12 +20,12 @@ if TYPE_CHECKING:
         build_coding_local_worker_candidate_wheel,
         write_coding_local_worker_candidate_wheel,
     )
-    from loushang.plugin._package import (
+    from loushang.plugin.offline.package import (
         PluginPackageArtifact,
         PluginPackageSpec,
         package,
     )
-    from loushang.plugin._validation import (
+    from loushang.plugin.offline.validation import (
         PLUGIN_ENGINE_API_VERSION,
         PLUGIN_ENGINE_FEATURES,
         PLUGIN_MANIFEST_VERSION,
@@ -33,7 +33,7 @@ if TYPE_CHECKING:
         PluginValidationResult,
         validate_package,
     )
-    from loushang.plugin._writer import write_package_tree
+    from loushang.plugin.offline.writer import write_package_tree
     from loushang.plugin.protocol.skill_actions import (
         ManagedSkillActionDeclaration,
         SkillActionEffect,
@@ -118,16 +118,16 @@ _EXPORTS = {
     "write_coding_data_theme_wheel": "loushang.plugin._coding_data_skill_wheel",
     "build_coding_local_worker_candidate_wheel": "loushang.plugin._coding_local_worker_wheel",
     "write_coding_local_worker_candidate_wheel": "loushang.plugin._coding_local_worker_wheel",
-    "PluginPackageArtifact": "loushang.plugin._package",
-    "PluginPackageSpec": "loushang.plugin._package",
-    "package": "loushang.plugin._package",
-    "PLUGIN_ENGINE_API_VERSION": "loushang.plugin._validation",
-    "PLUGIN_ENGINE_FEATURES": "loushang.plugin._validation",
-    "PLUGIN_MANIFEST_VERSION": "loushang.plugin._validation",
-    "PluginValidationDiagnostic": "loushang.plugin._validation",
-    "PluginValidationResult": "loushang.plugin._validation",
-    "validate_package": "loushang.plugin._validation",
-    "write_package_tree": "loushang.plugin._writer",
+    "PluginPackageArtifact": "loushang.plugin.offline.package",
+    "PluginPackageSpec": "loushang.plugin.offline.package",
+    "package": "loushang.plugin.offline.package",
+    "PLUGIN_ENGINE_API_VERSION": "loushang.plugin.offline.validation",
+    "PLUGIN_ENGINE_FEATURES": "loushang.plugin.offline.validation",
+    "PLUGIN_MANIFEST_VERSION": "loushang.plugin.offline.validation",
+    "PluginValidationDiagnostic": "loushang.plugin.offline.validation",
+    "PluginValidationResult": "loushang.plugin.offline.validation",
+    "validate_package": "loushang.plugin.offline.validation",
+    "write_package_tree": "loushang.plugin.offline.writer",
 }
 
 

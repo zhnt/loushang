@@ -26,11 +26,11 @@ from loushang.plugin._coding_local_worker_wheel import (
     _DEFAULT_WORKER_TAGS,
     _prepare_coding_local_worker_candidate_wheel,
 )
-from loushang.plugin._conformance import (
+from loushang.plugin.offline.conformance import (
     PluginExecutionConformanceError,
     run_execution_conformance,
 )
-from loushang.plugin._validation import validate_package
+from loushang.plugin.offline.validation import validate_package
 
 _DATA_AUTHOR_CLI = DataWheelAuthorCli(
     product_id="coding",

@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
+from loushang.plugin.protocol.resource_item import ResourceItemLocatorKind
 from loushang.plugin.protocol.skill_actions import (
     ManagedSkillActionDeclaration,
     SkillActionCwdPolicy,
@@ -13,8 +14,6 @@ from loushang.plugin.protocol.skill_actions import (
     SkillActionEffectKind,
     SkillActionRuntime,
 )
-
-ResourceItemLocatorKind = Literal["directory", "file"]
 
 
 @dataclass(frozen=True, slots=True)

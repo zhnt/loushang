@@ -6,11 +6,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.harness.resources import _safe_files
 from loushang.harness.resources._safe_files import (
     ContainedFileCaptureError,
     capture_contained_regular_file,
 )
+from loushang.plugin.offline import capture as _safe_files
 
 
 def test_contained_capture_is_bounded_and_returns_exact_regular_bytes(

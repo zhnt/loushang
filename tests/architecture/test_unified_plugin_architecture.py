@@ -81,9 +81,9 @@ EXPECTED_PLUGIN_JSON_STATIC_SITES = {
     Path("src/loushang/harness/package_product/product_worker_candidate.py"),
     Path("src/loushang/harness/resources/packages/product_local_wheel_policy.py"),
     Path("src/loushang/harness/resources/packages/manifest.py"),
-    Path("src/loushang/harness/resources/plugins/manifest.py"),
-    Path("src/loushang/plugin/_package.py"),
-    Path("src/loushang/plugin/_validation.py"),
+    Path("src/loushang/plugin/offline/manifest.py"),
+    Path("src/loushang/plugin/offline/package.py"),
+    Path("src/loushang/plugin/offline/validation.py"),
 }
 PLUGIN_PACKAGE_BOUNDARY_ROOTS = (
     Path("src/loushang/plugin/protocol/strict_json.py"),
@@ -3480,10 +3480,10 @@ def test_plugin_manifest_has_one_parser_and_one_resolved_descriptor_authority() 
     sources = _source_texts()
 
     assert _class_sites(sources, "PluginManifestParser") == (
-        Path("src/loushang/harness/resources/plugins/manifest.py"),
+        Path("src/loushang/plugin/offline/manifest.py"),
     )
     assert _class_sites(sources, "ResolvedPluginPackage") == (
-        Path("src/loushang/harness/resources/plugins/types.py"),
+        Path("src/loushang/plugin/protocol/manifest.py"),
     )
 
 
