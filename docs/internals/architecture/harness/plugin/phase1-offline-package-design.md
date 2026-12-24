@@ -19,10 +19,10 @@ callers identical schema decisions without transferring trust.
 | --- | --- | --- |
 | Produce artifacts | plugin.offline.package | Keep reservation generation, canonical bytes and managed actions together. No live registration. |
 | Write a tree | plugin.offline.writer | Validate all relative names and collisions before creating a fresh tree. Preserve existing failure and no-overwrite behavior. |
-| Check a package | plugin.offline.validation | Own offline diagnostics and feature checks. Success makes no admission, selection or use claim. |
+| Check a package | plugin.offline.validation | Present engine diagnostics and verify actual file contents. Success makes no admission, selection or use claim. |
 | Open a bounded file | plugin.offline.capture | Move the existing contained capture primitives unchanged. Preserve root identity, limits, binary mode, portable metadata and link checks. Harness callers retain aliases. |
 | Inspect a manifest | plugin.offline.manifest | One PluginManifestParser with parse, parse_file_set and revalidate. Return inert descriptors, never a verified revision. |
-| Describe metadata | plugin.protocol.manifest and plugin.protocol.engine | Own PluginSource, PluginManifest, ResolvedPluginPackage and engine negotiation. These are inert descriptions. Harness retains verified and published subclasses, trusted root choice and every verification handle. |
+| Describe metadata | plugin.protocol.manifest and plugin.protocol.engine | Own PluginSource, PluginManifest, ResolvedPluginPackage, pure manifest rules and engine negotiation. These are inert descriptions. Harness retains verified and published subclasses, trusted root choice and every verification handle. |
 | Encode a resource | plugin.protocol.resource_item | Own the immutable payload fields, canonical locator, supported kinds, version, strict decoding, wheel body check and fingerprint. |
 | Verify a resource | harness.plugin_authoring.resource_item | Keep reservation, candidate and published locator checks in the host. Do not inject a host resolver into the codec. |
 | Execute a sample | plugin.offline.conformance | Preserve explicit approval, exact entrypoint checks and developer-only execution. No import of this operation by the inert path. |
@@ -55,14 +55,24 @@ only for compatibility. Keep the root export order. Shared code never
 imports Harness, Coding or a private host helper. The manifest parser
 belongs with contained filesystem operations because its directory identity
 and revalidation contract is inseparable from its path semantics. The
-protocol leaves contain no ambient file access. Host and author use the
+protocol leaves contain no ambient file access. protocol.manifest owns
+PluginManifestError, package root alias conflicts, enabled flag, manifest
+string checks, metadata freezing, contribution index decoding and the engine
+diagnostic adapter. Both directory and file-set paths call the same named
+rules in their existing order. offline.manifest retains capture, root and
+member resolution, identity, link checks and fallback behavior.
+protocol.engine alone computes required features from the index. The
+compiler sorts required_plugin_engine_features(index) before serialization.
+Verify mixed provider/resource and action-bearing Skill bytes against V2. Host and author use the
 same parser class. Harness independently captures, verifies and binds
 the actual source. No author-supplied path, captured bytes or descriptor
 can stand in for a host trust decision.
 
 1. Compile and write with the existing version profile. Preserve content,
    deterministic order, hashes and action enablement. Reject unsafe names
-   and existing destinations before overwriting any file.
+   and existing destinations before overwriting any file. Validation failures
+   leave the generated tree available for inspection. I/O failures may
+   leave a partial tree and never trigger deletion of user content.
 2. Validation captures the manifest once under the current byte ceiling,
    reports malformed or unsupported input before processing contributions,
    and passes the original capture to the parser. Preserve diagnostic
@@ -71,7 +81,11 @@ can stand in for a host trust decision.
    reservations and read referenced action files with existing bounds.
    Never import a Definition on this path.
 3. Explicit conformance validates first, rejects missing approval and only
-   then executes allowed sample entrypoints. Preserve the existing
+   then executes the exact approved Definition source files at module level.
+   Look up each symbol and require it to be callable. Never invoke the
+   Definition function, factory or disposer. Use separate top-level and
+   function-body markers to verify denial runs neither and approval sets
+   only the first. Preserve the existing
    developer command's trust assumptions, including its separate parse.
    It provides no execution isolation or Product approval.
 4. The host independently resolves a fresh source or a verified file set.
