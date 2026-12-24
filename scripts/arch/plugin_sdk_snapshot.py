@@ -17,6 +17,7 @@ from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import ModuleType
+from typing import cast
 
 import loushang.plugin as sdk
 
@@ -29,7 +30,7 @@ def imports(root: Path) -> dict[str, list[str]]:
     edges = {}
     for file in sorted(root.rglob("*.py")):
         tree = ast.parse(file.read_text(encoding="utf-8"))
-        names = []
+        names: list[str] = []
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom):
                 if node.level:
@@ -141,7 +142,12 @@ def invalid_inputs() -> dict[str, str]:
     result = {}
     for name, operation in (
         ("empty_facet", lambda: abi.CapabilityFacetBinding("", None)),
-        ("foreign_bundle_member", lambda: abi.CapabilityBundleValue((object(),))),
+        (
+            "foreign_bundle_member",
+            lambda: abi.CapabilityBundleValue(
+                (cast(abi.CapabilityFacetBinding, object()),)
+            ),
+        ),
         ("missing_facet", lambda: abi.CapabilityBundleValue(()).require("read")),
     ):
         try:
