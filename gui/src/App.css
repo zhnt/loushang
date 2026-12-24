@@ -540,8 +540,8 @@ details[open] > summary::after { transform: translateY(1px) rotate(225deg); }
 
 .tool-approval { max-width: 760px; margin: 0 auto 16px; padding: 12px; border: 1px solid var(--warning-line); border-radius: 9px; background: var(--paper); }
 .tool-approval > strong { font-size: 13px; }
-.tool-approval > pre { max-height: 12rem; overflow: auto; margin: 8px 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
-.approval-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tool-approval pre { max-height: 12rem; overflow: auto; margin: 8px 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.approval-actions { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; }
 .approval-actions button { padding: 5px 9px; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--ink); background: var(--panel); }
 .approval-actions button:first-child { border-color: var(--warning-line); background: var(--warning-soft); }
 .approval-actions span { color: var(--muted); font-size: 12px; }
@@ -915,3 +915,20 @@ summary.inspection-file-row:focus-visible,
 }
 .settings-preference input[type="checkbox"] { justify-self: end; }
 .web-settings-hint { color: var(--ink-secondary); font-size: 12px; line-height: 1.5; }
+
+/* Approval scope and retained grants use the existing panel controls. */
+.approval-count { margin-inline-start: 10px; color: var(--muted); font-size: 12px; }
+.tool-approval .approval-scope { margin: 6px 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.tool-approval summary { color: var(--muted); font-size: 12px; margin-block: 6px; }
+.approval-actions > span { align-self: center; }
+.approval-actions button:has(+ .approval-more) { border-start-end-radius: 0; border-end-end-radius: 0; }
+.approval-actions .approval-more { display: grid; place-items: center; margin-inline-start: -7px; padding-inline: 4px; border-radius: 0 6px 6px 0; background: var(--warning-soft); border-color: var(--warning-line); }
+.approval-options { display: grid; gap: 2px; margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
+.approval-options button { display: grid; gap: 3px; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); text-align: start; overflow-wrap: anywhere; }
+.approval-options span, .permission-section p { font-size: 12px; color: var(--muted); }
+.permission-section > details > summary { font-size: 13px; font-weight: 600; color: var(--ink-secondary); }
+.permission-section details details { margin-top: 10px; }
+.permission-fields { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 12px; margin-top: 10px; }
+.permission-section p { margin: 8px 0; overflow-wrap: anywhere; }
+.permission-rule { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; overflow-wrap: anywhere; }
+.permission-rule button { flex: none; margin-inline-start: auto; }

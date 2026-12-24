@@ -23,7 +23,8 @@ export function SettingsSelect<Value extends string>({ id, label, description, v
   const [active, setActive] = useState<number | null>(null);
   const selected = options.findIndex((option) => option.value === value);
   const open = active !== null;
-  const dialog = open ? trigger.current?.closest("dialog") : null;
+  // Dock controls use the document. Settings menus stay inside the modal top layer.
+  const dialog = open ? trigger.current?.closest("dialog") ?? document.body : null;
   const optionId = (index: number) => `${listId}-${index}`;
 
   useLayoutEffect(() => {
@@ -31,7 +32,7 @@ export function SettingsSelect<Value extends string>({ id, label, description, v
     const menu = list.current;
     if (!open || !button || !menu || !dialog) return;
     const anchor = button.getBoundingClientRect();
-    const bounds = dialog.getBoundingClientRect();
+    const bounds = dialog === document.body ? { top: 0, bottom: window.innerHeight } : dialog.getBoundingClientRect();
     const gap = 5;
     const inset = 6;
     const above = anchor.top - bounds.top - gap - inset;

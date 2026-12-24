@@ -91,6 +91,9 @@ pub enum InteractiveGoalReviewDecision {
     deny_unknown_fields
 )]
 pub enum SessionOperation {
+    Permissions {
+        command: String,
+    },
     Info,
     Tools,
     Rename {

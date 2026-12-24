@@ -41,7 +41,14 @@
     "approve": "允许一次",
     "deny": "拒绝并继续",
     "submitting": "正在提交审批结果…",
-    "unavailable": "此审批已不可操作。"
+    "unavailable": "此审批已不可操作。",
+    "remaining": "共 {{total}} 项待处理",
+    "directory": "工作目录 · {{path}}",
+    "details": "操作详情",
+    "more": "更多授权范围",
+    "allow_session": "本次会话内允许",
+    "allow_project": "此项目始终允许",
+    "allow_user": "当前用户始终允许"
   },
   "notice": {
     "loading": "正在加载快照…",
@@ -189,5 +196,31 @@
     "cancel": "取消",
     "stopSharing": "停止共享",
     "sharingStopped": "已停止共享"
+  },
+  "permissions": {
+    "title": "权限",
+    "mode": "权限模式",
+    "scope": "应用范围",
+    "session": "本次会话",
+    "project": "项目默认",
+    "user": "用户默认",
+    "standard": "标准",
+    "cautious": "谨慎",
+    "full_access": "完全访问",
+    "standardHint": "发布、涉及秘密或可能丢失内容时询问。",
+    "cautiousHint": "写入或编辑项目文件前也需要批准。",
+    "full_accessHint": "跳过可选审批，仍受强制策略和沙箱限制。",
+    "confirm": "将「{{mode}}」应用到「{{scope}}」并在当前会话生效？",
+    "accept": "确认应用",
+    "apply": "应用",
+    "cancel": "取消",
+    "sessionGrants": "会话授权",
+    "projectGrants": "项目授权",
+    "userGrants": "用户授权",
+    "revoke": "撤销",
+    "empty": "暂无保留的授权。",
+    "busy": "正在更新权限…",
+    "failed": "无法确认权限状态，请重新读取。",
+    "retry": "重新读取"
   }
 }

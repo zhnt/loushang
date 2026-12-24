@@ -41,7 +41,14 @@
     "approve": "Allow once",
     "deny": "Deny and continue",
     "submitting": "Sending decision…",
-    "unavailable": "This request is unavailable."
+    "unavailable": "This request is unavailable.",
+    "remaining": "{{total}} pending",
+    "directory": "Working directory · {{path}}",
+    "details": "Action details",
+    "more": "More approval options",
+    "allow_session": "Allow for this session",
+    "allow_project": "Always allow for this project",
+    "allow_user": "Always allow for this user"
   },
   "notice": {
     "loading": "Loading snapshot…",
@@ -191,5 +198,31 @@
     "cancel": "Cancel",
     "stopSharing": "Stop sharing",
     "sharingStopped": "Sharing stopped"
+  },
+  "permissions": {
+    "title": "Permissions",
+    "mode": "Permission mode",
+    "scope": "Apply to",
+    "session": "This session",
+    "project": "Project default",
+    "user": "User default",
+    "standard": "Standard",
+    "cautious": "Cautious",
+    "full_access": "Full access",
+    "standardHint": "Ask about publishing, secrets and potential data loss.",
+    "cautiousHint": "Also ask before writing or editing workspace files.",
+    "full_accessHint": "Skip discretionary approvals. Enforced policies and sandbox limits still apply.",
+    "confirm": "Apply “{{mode}}” to “{{scope}}” and use it in this session?",
+    "accept": "Confirm change",
+    "apply": "Apply",
+    "cancel": "Cancel",
+    "sessionGrants": "Session grants",
+    "projectGrants": "Project grants",
+    "userGrants": "User grants",
+    "revoke": "Revoke",
+    "empty": "No retained grants.",
+    "busy": "Updating permissions…",
+    "failed": "Permission state could not be confirmed. Reload to check.",
+    "retry": "Reload"
   }
 }

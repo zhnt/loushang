@@ -1220,7 +1220,10 @@ it("keeps approvals in their own session and removes them on dismissal or discon
   const session = {
     ...a,
     status: "idle" as const,
-    pendingApprovals: [{ sessionId: a.id, interactionId: "test-approval", text: "Preview operation", status: "pending" as const }],
+    pendingApprovals: [
+      { sessionId: a.id, interactionId: "test-approval", text: "Preview operation", status: "pending" as const },
+      { sessionId: a.id, interactionId: "another", text: "Second operation", status: "pending" as const },
+    ],
   };
   const snapshot: ClientSnapshot = {
     ...fixture, connection: "connected", selectedSessionId: a.id,
@@ -1238,12 +1241,16 @@ it("keeps approvals in their own session and removes them on dismissal or discon
     submitText: async ({ submissionId }) => ({ submissionId, accepted: false }),
     interrupt: async () => ({ accepted: false }),
     respondInteraction,
+    sessionOperation: async (_, operation) => operation.action === "permissions" && operation.command === "inspect:another"
+      ? { data: { approval: { choices: { allow_session: "Push to origin" } } } } : null,
   };
   render(<HarnessGui client={client} />);
   const approval = await screen.findByRole("region", { name: "Tool approval" });
   fireEvent.click(screen.getByRole("button", { name: "Execution" }));
   fireEvent.click(screen.getByRole("button", { name: "Go to tool approval" }));
   expect(approval).toHaveFocus();
+  expect(screen.queryByText("Second operation")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "More approval options" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: `${b.title} · Idle` }));
   expect(screen.queryByRole("button", { name: "Go to tool approval" })).not.toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "Tool approval" })).not.toBeInTheDocument();
@@ -1251,6 +1258,11 @@ it("keeps approvals in their own session and removes them on dismissal or discon
   expect(screen.queryByRole("button", { name: "Cancel operation" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Deny and continue" }));
   expect(respondInteraction).toHaveBeenCalledExactlyOnceWith(a.id, "test-approval", "deny");
+  act(() => feed({ ...snapshot, sessions: [{ ...session, pendingApprovals: session.pendingApprovals.slice(1) }, snapshot.sessions[1]] }));
+  fireEvent.click(await screen.findByRole("button", { name: "More approval options" }));
+  expect(screen.queryByText("Always allow for this project")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Allow for this session/ }));
+  expect(respondInteraction).toHaveBeenLastCalledWith(a.id, "another", "allow_session");
   act(() => feed({ ...snapshot, sessions: [{ ...session, pendingApprovals: [] }, snapshot.sessions[1]] }));
   expect(screen.queryByRole("region", { name: "Tool approval" })).not.toBeInTheDocument();
   act(() => feed(snapshot));

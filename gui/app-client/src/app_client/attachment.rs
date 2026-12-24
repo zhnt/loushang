@@ -279,6 +279,9 @@ struct SessionTemplate {
 #[serde(rename_all = "snake_case")]
 pub enum InteractionOutcome {
     Approve,
+    AllowSession,
+    AllowProject,
+    AllowUser,
     Deny,
     Cancel,
 }
@@ -662,7 +665,8 @@ impl ReadSession {
     pub(crate) fn has_approval(&self, session_id: &str, interaction_id: &str) -> bool {
         self.readers.as_ref().is_some_and(|readers| {
             readers.iter().any(|reader| {
-                reader.session_id == session_id && reader.approvals.contains_key(interaction_id)
+                reader.session_id == session_id
+                    && reader.approvals.iter().any(|(id, _)| id == interaction_id)
             })
         })
     }
@@ -965,6 +969,19 @@ impl ControlAuthority {
         next_request_id: impl FnOnce() -> Result<String, ()>,
     ) -> Result<Value, ()> {
         let (name, args, submission_id) = match operation {
+            SessionOperation::Permissions { command } => {
+                if command.len() > 8192 || command.chars().any(char::is_control) {
+                    return Ok(json!({"error": "invalid_request"}));
+                }
+                let mut payload = self.payload(session_id)?;
+                payload["command"] = json!({"name": "permissions", "args": command});
+                let result =
+                    execution_request(channel, "session/command_control", request_id, payload)?;
+                if let Some(code) = rejected_result(&result)? {
+                    return Ok(json!({"error": code}));
+                }
+                return Ok(json!({"data": session_command_data(&result)?}));
+            }
             SessionOperation::Info => ("session", String::new(), None),
             SessionOperation::Tools => ("tools", String::new(), None),
             SessionOperation::Rename {
@@ -1645,7 +1662,8 @@ struct EventReader {
     session_id: Value,
     cursor: String,
     revision: u64,
-    approvals: BTreeMap<String, String>,
+    // Interaction IDs are random. Keep arrival order just like the TUI queue.
+    approvals: Vec<(String, String)>,
     valid: bool,
 }
 impl EventReader {
@@ -1657,7 +1675,7 @@ impl EventReader {
             revision: snapshot["result"]["executions"]["revision"]
                 .as_u64()
                 .ok_or(())?,
-            approvals: BTreeMap::new(),
+            approvals: Vec::new(),
             valid: true,
         })
     }
@@ -1749,16 +1767,16 @@ impl EventReader {
                 let text = text
                     .filter(|text| !text.trim().is_empty() && text.chars().count() <= 262_144)
                     .ok_or(())?;
-                self.approvals
-                    .entry(id.to_owned())
-                    .or_insert_with(|| text.to_owned());
-                if self.approvals.len() > 16 {
-                    return Err(());
+                if !self.approvals.iter().any(|(key, _)| key == id) {
+                    if self.approvals.len() >= 16 {
+                        return Err(());
+                    }
+                    self.approvals.push((id.to_owned(), text.to_owned()));
                 }
             }
             "interaction_dismissed" => {
                 let id = interaction_id.filter(|id| identifier(id, 512)).ok_or(())?;
-                self.approvals.remove(id);
+                self.approvals.retain(|(key, _)| key != id);
             }
             _ => {}
         }
@@ -2028,14 +2046,16 @@ mod tests {
             .apply(&json!({"result":{"events":[
                 event("1", "interaction_requested", "one", Some("Preview")),
                 event("2", "interaction_requested", "one", Some("Preview")),
-                event("3", "interaction_requested", "two", Some("Second")),
-                event("4", "interaction_dismissed", "two", None),
+                event("3", "interaction_requested", "aaa", Some("Second")),
             ]}}))
             .unwrap();
-        assert_eq!(
-            reader.approvals,
-            BTreeMap::from([("one".into(), "Preview".into())])
-        );
+        assert_eq!(reader.approvals[0].0, "one");
+        reader
+            .apply(&json!({"result":{"events":[
+                event("4", "interaction_dismissed", "aaa", None),
+            ]}}))
+            .unwrap();
+        assert_eq!(reader.approvals, vec![("one".into(), "Preview".into())]);
         reader
             .apply(&json!({"result":{"events":[event("5", "interaction_dismissed", "one", None)]}}))
             .unwrap();

@@ -1,3 +1,22 @@
+import type { ApprovalScopeChoice } from "./model";
+
+export type PermissionScope = "session" | "project" | "user";
+export type PermissionMode = "standard" | "cautious" | "full_access";
+
+export interface PermissionState {
+  readonly current: PermissionMode;
+  readonly scopes: readonly PermissionScope[];
+  readonly profiles: readonly { id: PermissionMode; enabled: boolean; reason?: string }[];
+  readonly grants: readonly { scope: PermissionScope; id: string; summary: string }[];
+}
+
+export interface ApprovalDetail {
+  readonly action?: string;
+  readonly risk?: string;
+  readonly cwd?: string;
+  readonly choices: Partial<Record<ApprovalScopeChoice, string>>;
+}
+
 export interface SessionOperationScope {
   readonly sessionId: string;
   readonly serviceInstanceId: string;
@@ -11,6 +30,7 @@ export type SessionMutation =
   | { readonly action: "compact" };
 
 export type SessionOperation =
+  | { readonly action: "permissions"; readonly command: string }
   | { readonly action: "info" | "tools" }
   | (SessionMutation & { readonly submissionId: string })
   | { readonly action: "lookup"; readonly submissionId: string }
@@ -24,6 +44,8 @@ interface Tool {
 }
 
 export interface SessionCommandData {
+  readonly permissions?: PermissionState;
+  readonly approval?: ApprovalDetail;
   readonly status?: string;
   readonly message?: string;
   readonly truncated?: boolean;

@@ -13,6 +13,7 @@ import type { OfflineAccount } from "./client/offlineAccount";
 import { MessageComposer } from "./MessageComposer";
 import { SessionResources, StoredResource, useSessionResources } from "./SessionResources";
 import { uploadAttachments, type AttachmentDraft } from "./client/sessionResources";
+import { SessionPermissions } from "./SessionPermissions";
 import { ExecutionPanel } from "./ExecutionPanel";
 import { GoalProgress } from "./GoalProgress";
 import { InteractiveGoalRecovery } from "./InteractiveGoalRecovery";
@@ -651,7 +652,13 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
     && (selected.execution.status === "failed" || selected.execution.status === "interrupted");
 
   const interactionId = useId();
-  const pendingApproval = selected?.pendingApprovals?.find((approval) => approval.status === "pending");
+  // Keep the head visible until the Host dismisses it, including during submission.
+  const pendingApproval = selected?.pendingApprovals?.[0];
+  const permissionPort = selected && modelScope && state.remote.source.kind === "live" && client.sessionOperation ? {
+    request: client.sessionOperation, sessionId: selected.id,
+    serviceInstanceId: state.remote.source.serviceInstanceId,
+    connectionEpoch: state.remote.source.connectionEpoch,
+  } : undefined;
   const questionNeedsAnswer = question && (rejectedBeforeInput || !choiceAnswer?.status || choiceAnswer.status === "rejected");
   function showTranscriptTarget(targetId?: string) {
     const transcript = transcriptRef.current;
@@ -1136,16 +1143,18 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
                           : null}
                       </article>
                     ); })}
-                    {selected.pendingApprovals?.map((approval) => (
-                      <ToolApproval key={approval.interactionId} approval={approval} anchorId={`${interactionId}-${approval.interactionId}`}
+                    {pendingApproval && (
+                      <ToolApproval key={JSON.stringify([modelScope, pendingApproval.interactionId])}
+                        approval={pendingApproval} remaining={selected.pendingApprovals?.length ?? 1} port={permissionPort}
+                        anchorId={`${interactionId}-${pendingApproval.interactionId}`}
                         scope={projectContext ?? (workspaceContext === TEMPORARY_WORKSPACE ? t("workspace:sidebar.chats") : undefined)}
                         enabled={connected && selectionReady && !syncing && Boolean(client.respondInteraction)}
                         onRespond={(outcome) => {
-                          if (approval.sessionId === selected.id) {
-                            void client.respondInteraction?.(selected.id, approval.interactionId, outcome);
+                          if (pendingApproval.sessionId === selected.id) {
+                            void client.respondInteraction?.(selected.id, pendingApproval.interactionId, outcome);
                           }
                         }} />
-                    ))}
+                    )}
                     {question && choiceKey ? <UserChoiceCard key={question.questionId} question={question} anchorId={interactionId}
                       answer={rejectedBeforeInput && choiceAnswer ? { ...choiceAnswer, status: "rejected" } : choiceAnswer}
                       enabled={Boolean(submitAllowed && selected.status !== "running")}
@@ -1277,6 +1286,9 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
             inspectWorkspace={inspectWorkspace} openWorkspacePath={openWorkspacePath}
             resourceClient={connected && selectionReady && client.sessionResource ? client : undefined}
             executionPanel={{
+              permissions: permissionPort && <SessionPermissions key={modelScope} port={permissionPort}
+                revision={JSON.stringify([selected.execution?.id, selected.execution?.status, pendingApproval?.interactionId])}
+                canEdit={mutationsAllowed && !modelRunning && !pendingApproval && !goalBusy} />,
               stale: !fixture && !goalEpoch,
               hasInteractiveGoal: Boolean(canControlGoal),
               goalControls: <>

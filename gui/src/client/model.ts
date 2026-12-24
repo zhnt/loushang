@@ -141,7 +141,8 @@ export interface ChangeSetProjection {
   readonly files: readonly FileChangeProjection[];
 }
 
-export type InteractionOutcome = "approve" | "deny" | "cancel";
+export type ApprovalScopeChoice = "allow_session" | "allow_project" | "allow_user";
+export type InteractionOutcome = "approve" | "deny" | "cancel" | ApprovalScopeChoice;
 
 export interface PendingApproval {
   readonly sessionId: string;
