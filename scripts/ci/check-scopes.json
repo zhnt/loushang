@@ -565,12 +565,12 @@
         "src/loushang/harness/worker/**",
         "src/loushang/harness/resources/packages/**",
         "src/loushang/harness/sandbox/**",
-        "src/loushang/harness/machine_resources/**",
+        "src/loushang/harness/maintenance/**",
         "tests/harness/workspace/**",
         "tests/harness/worker/**",
         "tests/harness/resources/packages/**",
         "tests/harness/sandbox/**",
-        "tests/harness/machine_resources/**",
+        "tests/harness/maintenance/**",
         "src/loushang/coding/_product_worker_canary.py"
       ],
       "checks": [

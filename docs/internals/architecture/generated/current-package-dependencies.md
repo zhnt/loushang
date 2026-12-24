@@ -41,7 +41,6 @@ graph TD
     PKG_METHOD["loushang.method"]
     PKG_ONTOLOGY["loushang.ontology"]
     PKG_PLUGIN["loushang.plugin"]
-    PKG_RESOURCE["loushang.resource"]
     PKG_TUI["loushang.tui"]
     PKG_WORK["loushang.work"]
 
@@ -92,7 +91,6 @@ graph TD
     PKG_METHOD --> PKG_HARNESS
     PKG_ONTOLOGY --> PKG_FOUNDATION
     PKG_PLUGIN --> PKG_HARNESS
-    PKG_RESOURCE --> PKG_HARNESS
     PKG_TUI --> PKG_FOUNDATION
     PKG_WORK --> PKG_HARNESSWORK
 ```
@@ -116,7 +114,6 @@ graph TD
 | `loushang.method` | `loushang.harness` |
 | `loushang.ontology` | `loushang.foundation` |
 | `loushang.plugin` | `loushang.harness` |
-| `loushang.resource` | `loushang.harness` |
 | `loushang.tui` | `loushang.foundation` |
 | `loushang.work` | `loushang.harnesswork` |
 

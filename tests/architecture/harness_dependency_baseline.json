@@ -1,0 +1,1554 @@
+{
+  "critical_edges": [
+    [
+      "approval",
+      "diagnostics"
+    ],
+    [
+      "approval",
+      "journal"
+    ],
+    [
+      "approval",
+      "policy"
+    ],
+    [
+      "approval",
+      "resources"
+    ],
+    [
+      "approval",
+      "resume_effects"
+    ],
+    [
+      "approval",
+      "sdk_surface"
+    ],
+    [
+      "artifacts",
+      "journal"
+    ],
+    [
+      "authorization",
+      "approval"
+    ],
+    [
+      "authorization",
+      "policy"
+    ],
+    [
+      "bootstrap",
+      "capabilities"
+    ],
+    [
+      "bootstrap",
+      "diagnostics"
+    ],
+    [
+      "bootstrap",
+      "resources"
+    ],
+    [
+      "bootstrap",
+      "tools"
+    ],
+    [
+      "capabilities",
+      "approval"
+    ],
+    [
+      "capabilities",
+      "authorization"
+    ],
+    [
+      "capabilities",
+      "commands"
+    ],
+    [
+      "capabilities",
+      "diagnostics"
+    ],
+    [
+      "capabilities",
+      "resources"
+    ],
+    [
+      "capabilities",
+      "resume_effects"
+    ],
+    [
+      "capabilities",
+      "runtime"
+    ],
+    [
+      "capabilities",
+      "tools"
+    ],
+    [
+      "capabilities",
+      "workspace"
+    ],
+    [
+      "cli",
+      "commands"
+    ],
+    [
+      "cli",
+      "diagnostics"
+    ],
+    [
+      "cli",
+      "journal"
+    ],
+    [
+      "cli",
+      "plugin_management"
+    ],
+    [
+      "cli",
+      "resources"
+    ],
+    [
+      "cli",
+      "runtime"
+    ],
+    [
+      "cli",
+      "sdk_surface"
+    ],
+    [
+      "cli",
+      "tools"
+    ],
+    [
+      "cli",
+      "transcript"
+    ],
+    [
+      "cli",
+      "worker"
+    ],
+    [
+      "cli",
+      "workspace"
+    ],
+    [
+      "commands",
+      "resources"
+    ],
+    [
+      "config",
+      "journal"
+    ],
+    [
+      "config",
+      "resources"
+    ],
+    [
+      "continuity",
+      "approval"
+    ],
+    [
+      "continuity",
+      "capabilities"
+    ],
+    [
+      "continuity",
+      "diagnostics"
+    ],
+    [
+      "continuity",
+      "journal"
+    ],
+    [
+      "continuity",
+      "resources"
+    ],
+    [
+      "continuity",
+      "runtime"
+    ],
+    [
+      "contributions",
+      "diagnostics"
+    ],
+    [
+      "conversation",
+      "artifacts"
+    ],
+    [
+      "conversation",
+      "journal"
+    ],
+    [
+      "diagnostics",
+      "artifacts"
+    ],
+    [
+      "e2etesting",
+      "events"
+    ],
+    [
+      "extensions",
+      "approval"
+    ],
+    [
+      "extensions",
+      "commands"
+    ],
+    [
+      "extensions",
+      "diagnostics"
+    ],
+    [
+      "extensions",
+      "policy"
+    ],
+    [
+      "extensions",
+      "resources"
+    ],
+    [
+      "extensions",
+      "runtime"
+    ],
+    [
+      "extensions",
+      "tools"
+    ],
+    [
+      "extensions",
+      "transcript"
+    ],
+    [
+      "extensions",
+      "workspace"
+    ],
+    [
+      "host",
+      "commands"
+    ],
+    [
+      "host",
+      "diagnostics"
+    ],
+    [
+      "host",
+      "events"
+    ],
+    [
+      "host",
+      "plugin_management"
+    ],
+    [
+      "host",
+      "resources"
+    ],
+    [
+      "host",
+      "runtime"
+    ],
+    [
+      "host",
+      "tools"
+    ],
+    [
+      "host",
+      "transcript"
+    ],
+    [
+      "host",
+      "workspace"
+    ],
+    [
+      "maintenance",
+      "artifacts"
+    ],
+    [
+      "maintenance",
+      "transcript"
+    ],
+    [
+      "model_catalog",
+      "runtime"
+    ],
+    [
+      "multiagent",
+      "approval"
+    ],
+    [
+      "multiagent",
+      "authorization"
+    ],
+    [
+      "multiagent",
+      "workspace"
+    ],
+    [
+      "package_product",
+      "capabilities"
+    ],
+    [
+      "package_product",
+      "journal"
+    ],
+    [
+      "package_product",
+      "plugin_management"
+    ],
+    [
+      "package_product",
+      "resources"
+    ],
+    [
+      "package_product",
+      "resume_effects"
+    ],
+    [
+      "package_product",
+      "sdk_surface"
+    ],
+    [
+      "package_product",
+      "transcript"
+    ],
+    [
+      "package_product",
+      "worker"
+    ],
+    [
+      "package_product",
+      "worker"
+    ],
+    [
+      "package_product",
+      "workspace"
+    ],
+    [
+      "permissions",
+      "policy"
+    ],
+    [
+      "plugin_authoring",
+      "approval"
+    ],
+    [
+      "plugin_authoring",
+      "capabilities"
+    ],
+    [
+      "plugin_authoring",
+      "resources"
+    ],
+    [
+      "plugin_authoring",
+      "resume_effects"
+    ],
+    [
+      "plugin_authoring",
+      "worker"
+    ],
+    [
+      "plugin_management",
+      "journal"
+    ],
+    [
+      "plugin_management",
+      "resources"
+    ],
+    [
+      "plugin_management",
+      "runtime"
+    ],
+    [
+      "plugin_management",
+      "sdk_surface"
+    ],
+    [
+      "plugin_management",
+      "workspace"
+    ],
+    [
+      "policy_engine",
+      "policy"
+    ],
+    [
+      "resource_catalog",
+      "capabilities"
+    ],
+    [
+      "resource_catalog",
+      "plugin_management"
+    ],
+    [
+      "resource_catalog",
+      "resources"
+    ],
+    [
+      "resource_catalog",
+      "runtime"
+    ],
+    [
+      "resources",
+      "diagnostics"
+    ],
+    [
+      "resources",
+      "journal"
+    ],
+    [
+      "resources",
+      "policy"
+    ],
+    [
+      "resources",
+      "sdk_surface"
+    ],
+    [
+      "runtime",
+      "artifacts"
+    ],
+    [
+      "runtime",
+      "diagnostics"
+    ],
+    [
+      "runtime",
+      "events"
+    ],
+    [
+      "runtime",
+      "resources"
+    ],
+    [
+      "sandbox",
+      "authorization"
+    ],
+    [
+      "sandbox",
+      "diagnostics"
+    ],
+    [
+      "sandbox",
+      "tools"
+    ],
+    [
+      "sandbox",
+      "worker"
+    ],
+    [
+      "sandbox",
+      "workspace"
+    ],
+    [
+      "session",
+      "approval"
+    ],
+    [
+      "session",
+      "artifacts"
+    ],
+    [
+      "session",
+      "authorization"
+    ],
+    [
+      "session",
+      "capabilities"
+    ],
+    [
+      "session",
+      "commands"
+    ],
+    [
+      "session",
+      "diagnostics"
+    ],
+    [
+      "session",
+      "events"
+    ],
+    [
+      "session",
+      "journal"
+    ],
+    [
+      "session",
+      "plugin_management"
+    ],
+    [
+      "session",
+      "policy"
+    ],
+    [
+      "session",
+      "resources"
+    ],
+    [
+      "session",
+      "resume_effects"
+    ],
+    [
+      "session",
+      "runtime"
+    ],
+    [
+      "session",
+      "sdk_surface"
+    ],
+    [
+      "session",
+      "tools"
+    ],
+    [
+      "session",
+      "transcript"
+    ],
+    [
+      "session",
+      "worker"
+    ],
+    [
+      "session",
+      "workspace"
+    ],
+    [
+      "tools",
+      "approval"
+    ],
+    [
+      "tools",
+      "artifacts"
+    ],
+    [
+      "tools",
+      "authorization"
+    ],
+    [
+      "tools",
+      "diagnostics"
+    ],
+    [
+      "tools",
+      "journal"
+    ],
+    [
+      "tools",
+      "policy"
+    ],
+    [
+      "tools",
+      "resources"
+    ],
+    [
+      "tools",
+      "runtime"
+    ],
+    [
+      "tools",
+      "workspace"
+    ],
+    [
+      "transcript",
+      "artifacts"
+    ],
+    [
+      "transcript",
+      "capabilities"
+    ],
+    [
+      "transcript",
+      "events"
+    ],
+    [
+      "transcript",
+      "journal"
+    ],
+    [
+      "transcript",
+      "resume_effects"
+    ],
+    [
+      "transcript",
+      "runtime"
+    ],
+    [
+      "transcript",
+      "sdk_surface"
+    ],
+    [
+      "transcript",
+      "tools"
+    ],
+    [
+      "transcript",
+      "workspace"
+    ],
+    [
+      "worker",
+      "capabilities"
+    ],
+    [
+      "worker",
+      "journal"
+    ],
+    [
+      "worker",
+      "plugin_management"
+    ],
+    [
+      "worker",
+      "resources"
+    ],
+    [
+      "worker",
+      "resume_effects"
+    ],
+    [
+      "worker",
+      "runtime"
+    ],
+    [
+      "worker",
+      "sdk_surface"
+    ],
+    [
+      "worker",
+      "tools"
+    ],
+    [
+      "worker",
+      "transcript"
+    ],
+    [
+      "worker",
+      "workspace"
+    ],
+    [
+      "workspace",
+      "approval"
+    ],
+    [
+      "workspace",
+      "artifacts"
+    ],
+    [
+      "workspace",
+      "authorization"
+    ],
+    [
+      "workspace",
+      "diagnostics"
+    ],
+    [
+      "workspace",
+      "journal"
+    ],
+    [
+      "workspace",
+      "policy"
+    ],
+    [
+      "workspace",
+      "runtime"
+    ],
+    [
+      "workspace",
+      "sdk_surface"
+    ]
+  ],
+  "edges": [
+    {
+      "source": "approval",
+      "target": "diagnostics"
+    },
+    {
+      "source": "approval",
+      "target": "journal"
+    },
+    {
+      "source": "approval",
+      "target": "policy"
+    },
+    {
+      "source": "approval",
+      "target": "resources"
+    },
+    {
+      "source": "approval",
+      "target": "resume_effects"
+    },
+    {
+      "source": "approval",
+      "target": "sdk_surface"
+    },
+    {
+      "source": "artifacts",
+      "target": "journal"
+    },
+    {
+      "source": "authorization",
+      "target": "approval"
+    },
+    {
+      "source": "authorization",
+      "target": "policy"
+    },
+    {
+      "source": "bootstrap",
+      "target": "capabilities"
+    },
+    {
+      "source": "bootstrap",
+      "target": "config"
+    },
+    {
+      "source": "bootstrap",
+      "target": "diagnostics"
+    },
+    {
+      "source": "bootstrap",
+      "target": "resources"
+    },
+    {
+      "source": "bootstrap",
+      "target": "tools"
+    },
+    {
+      "source": "capabilities",
+      "target": "_owner_generation_authority"
+    },
+    {
+      "source": "capabilities",
+      "target": "approval"
+    },
+    {
+      "source": "capabilities",
+      "target": "authorization"
+    },
+    {
+      "source": "capabilities",
+      "target": "commands"
+    },
+    {
+      "source": "capabilities",
+      "target": "diagnostics"
+    },
+    {
+      "source": "capabilities",
+      "target": "resources"
+    },
+    {
+      "source": "capabilities",
+      "target": "resume_effects"
+    },
+    {
+      "source": "capabilities",
+      "target": "runtime"
+    },
+    {
+      "source": "capabilities",
+      "target": "tools"
+    },
+    {
+      "source": "capabilities",
+      "target": "workspace"
+    },
+    {
+      "source": "cli",
+      "target": "commands"
+    },
+    {
+      "source": "cli",
+      "target": "config"
+    },
+    {
+      "source": "cli",
+      "target": "diagnostics"
+    },
+    {
+      "source": "cli",
+      "target": "e2etesting"
+    },
+    {
+      "source": "cli",
+      "target": "host"
+    },
+    {
+      "source": "cli",
+      "target": "journal"
+    },
+    {
+      "source": "cli",
+      "target": "maintenance"
+    },
+    {
+      "source": "cli",
+      "target": "model_catalog"
+    },
+    {
+      "source": "cli",
+      "target": "multiagent"
+    },
+    {
+      "source": "cli",
+      "target": "package_product"
+    },
+    {
+      "source": "cli",
+      "target": "plugin_management"
+    },
+    {
+      "source": "cli",
+      "target": "resources"
+    },
+    {
+      "source": "cli",
+      "target": "runtime"
+    },
+    {
+      "source": "cli",
+      "target": "sdk_surface"
+    },
+    {
+      "source": "cli",
+      "target": "session"
+    },
+    {
+      "source": "cli",
+      "target": "tools"
+    },
+    {
+      "source": "cli",
+      "target": "transcript"
+    },
+    {
+      "source": "cli",
+      "target": "worker"
+    },
+    {
+      "source": "cli",
+      "target": "workspace"
+    },
+    {
+      "source": "commands",
+      "target": "resources"
+    },
+    {
+      "source": "config",
+      "target": "journal"
+    },
+    {
+      "source": "config",
+      "target": "permissions"
+    },
+    {
+      "source": "config",
+      "target": "resources"
+    },
+    {
+      "source": "config",
+      "target": "sandbox"
+    },
+    {
+      "source": "continuity",
+      "target": "approval"
+    },
+    {
+      "source": "continuity",
+      "target": "capabilities"
+    },
+    {
+      "source": "continuity",
+      "target": "diagnostics"
+    },
+    {
+      "source": "continuity",
+      "target": "journal"
+    },
+    {
+      "source": "continuity",
+      "target": "resources"
+    },
+    {
+      "source": "continuity",
+      "target": "runtime"
+    },
+    {
+      "source": "contributions",
+      "target": "diagnostics"
+    },
+    {
+      "source": "conversation",
+      "target": "artifacts"
+    },
+    {
+      "source": "conversation",
+      "target": "journal"
+    },
+    {
+      "source": "diagnostics",
+      "target": "artifacts"
+    },
+    {
+      "source": "e2etesting",
+      "target": "events"
+    },
+    {
+      "source": "events",
+      "target": "permissions"
+    },
+    {
+      "source": "extensions",
+      "target": "approval"
+    },
+    {
+      "source": "extensions",
+      "target": "commands"
+    },
+    {
+      "source": "extensions",
+      "target": "context"
+    },
+    {
+      "source": "extensions",
+      "target": "contributions"
+    },
+    {
+      "source": "extensions",
+      "target": "diagnostics"
+    },
+    {
+      "source": "extensions",
+      "target": "policy"
+    },
+    {
+      "source": "extensions",
+      "target": "resources"
+    },
+    {
+      "source": "extensions",
+      "target": "runtime"
+    },
+    {
+      "source": "extensions",
+      "target": "tools"
+    },
+    {
+      "source": "extensions",
+      "target": "transcript"
+    },
+    {
+      "source": "extensions",
+      "target": "workspace"
+    },
+    {
+      "source": "host",
+      "target": "commands"
+    },
+    {
+      "source": "host",
+      "target": "diagnostics"
+    },
+    {
+      "source": "host",
+      "target": "events"
+    },
+    {
+      "source": "host",
+      "target": "plugin_management"
+    },
+    {
+      "source": "host",
+      "target": "presentation"
+    },
+    {
+      "source": "host",
+      "target": "resources"
+    },
+    {
+      "source": "host",
+      "target": "runtime"
+    },
+    {
+      "source": "host",
+      "target": "session"
+    },
+    {
+      "source": "host",
+      "target": "tools"
+    },
+    {
+      "source": "host",
+      "target": "transcript"
+    },
+    {
+      "source": "host",
+      "target": "workspace"
+    },
+    {
+      "source": "journal",
+      "target": "private_directory"
+    },
+    {
+      "source": "maintenance",
+      "target": "artifacts"
+    },
+    {
+      "source": "maintenance",
+      "target": "conversation"
+    },
+    {
+      "source": "maintenance",
+      "target": "private_directory"
+    },
+    {
+      "source": "maintenance",
+      "target": "transcript"
+    },
+    {
+      "source": "model_catalog",
+      "target": "runtime"
+    },
+    {
+      "source": "multiagent",
+      "target": "approval"
+    },
+    {
+      "source": "multiagent",
+      "target": "authorization"
+    },
+    {
+      "source": "multiagent",
+      "target": "workspace"
+    },
+    {
+      "source": "package_product",
+      "target": "capabilities"
+    },
+    {
+      "source": "package_product",
+      "target": "config"
+    },
+    {
+      "source": "package_product",
+      "target": "conversation"
+    },
+    {
+      "source": "package_product",
+      "target": "journal"
+    },
+    {
+      "source": "package_product",
+      "target": "plugin_authoring"
+    },
+    {
+      "source": "package_product",
+      "target": "plugin_management"
+    },
+    {
+      "source": "package_product",
+      "target": "resources"
+    },
+    {
+      "source": "package_product",
+      "target": "resume_effects"
+    },
+    {
+      "source": "package_product",
+      "target": "sdk_surface"
+    },
+    {
+      "source": "package_product",
+      "target": "transcript"
+    },
+    {
+      "source": "package_product",
+      "target": "worker"
+    },
+    {
+      "source": "package_product",
+      "target": "worker"
+    },
+    {
+      "source": "package_product",
+      "target": "workspace"
+    },
+    {
+      "source": "permissions",
+      "target": "policy"
+    },
+    {
+      "source": "plugin_authoring",
+      "target": "approval"
+    },
+    {
+      "source": "plugin_authoring",
+      "target": "capabilities"
+    },
+    {
+      "source": "plugin_authoring",
+      "target": "resources"
+    },
+    {
+      "source": "plugin_authoring",
+      "target": "resume_effects"
+    },
+    {
+      "source": "plugin_authoring",
+      "target": "worker"
+    },
+    {
+      "source": "plugin_management",
+      "target": "continuity"
+    },
+    {
+      "source": "plugin_management",
+      "target": "journal"
+    },
+    {
+      "source": "plugin_management",
+      "target": "resources"
+    },
+    {
+      "source": "plugin_management",
+      "target": "runtime"
+    },
+    {
+      "source": "plugin_management",
+      "target": "sdk_surface"
+    },
+    {
+      "source": "plugin_management",
+      "target": "workspace"
+    },
+    {
+      "source": "policy",
+      "target": "effects"
+    },
+    {
+      "source": "policy_engine",
+      "target": "policy"
+    },
+    {
+      "source": "resource_catalog",
+      "target": "_owner_generation_authority"
+    },
+    {
+      "source": "resource_catalog",
+      "target": "capabilities"
+    },
+    {
+      "source": "resource_catalog",
+      "target": "extensions"
+    },
+    {
+      "source": "resource_catalog",
+      "target": "package_product"
+    },
+    {
+      "source": "resource_catalog",
+      "target": "plugin_management"
+    },
+    {
+      "source": "resource_catalog",
+      "target": "resources"
+    },
+    {
+      "source": "resource_catalog",
+      "target": "runtime"
+    },
+    {
+      "source": "resources",
+      "target": "_owner_generation_authority"
+    },
+    {
+      "source": "resources",
+      "target": "diagnostics"
+    },
+    {
+      "source": "resources",
+      "target": "journal"
+    },
+    {
+      "source": "resources",
+      "target": "policy"
+    },
+    {
+      "source": "resources",
+      "target": "private_directory"
+    },
+    {
+      "source": "resources",
+      "target": "sdk_surface"
+    },
+    {
+      "source": "runner",
+      "target": "types"
+    },
+    {
+      "source": "runtime",
+      "target": "artifacts"
+    },
+    {
+      "source": "runtime",
+      "target": "diagnostics"
+    },
+    {
+      "source": "runtime",
+      "target": "events"
+    },
+    {
+      "source": "runtime",
+      "target": "resources"
+    },
+    {
+      "source": "sandbox",
+      "target": "authorization"
+    },
+    {
+      "source": "sandbox",
+      "target": "diagnostics"
+    },
+    {
+      "source": "sandbox",
+      "target": "tools"
+    },
+    {
+      "source": "sandbox",
+      "target": "worker"
+    },
+    {
+      "source": "sandbox",
+      "target": "workspace"
+    },
+    {
+      "source": "session",
+      "target": "approval"
+    },
+    {
+      "source": "session",
+      "target": "artifacts"
+    },
+    {
+      "source": "session",
+      "target": "authorization"
+    },
+    {
+      "source": "session",
+      "target": "bootstrap"
+    },
+    {
+      "source": "session",
+      "target": "capabilities"
+    },
+    {
+      "source": "session",
+      "target": "commands"
+    },
+    {
+      "source": "session",
+      "target": "config"
+    },
+    {
+      "source": "session",
+      "target": "context"
+    },
+    {
+      "source": "session",
+      "target": "continuity"
+    },
+    {
+      "source": "session",
+      "target": "conversation"
+    },
+    {
+      "source": "session",
+      "target": "diagnostics"
+    },
+    {
+      "source": "session",
+      "target": "effects"
+    },
+    {
+      "source": "session",
+      "target": "events"
+    },
+    {
+      "source": "session",
+      "target": "extensions"
+    },
+    {
+      "source": "session",
+      "target": "journal"
+    },
+    {
+      "source": "session",
+      "target": "model_catalog"
+    },
+    {
+      "source": "session",
+      "target": "multiagent"
+    },
+    {
+      "source": "session",
+      "target": "package_product"
+    },
+    {
+      "source": "session",
+      "target": "permissions"
+    },
+    {
+      "source": "session",
+      "target": "plugin_authoring"
+    },
+    {
+      "source": "session",
+      "target": "plugin_management"
+    },
+    {
+      "source": "session",
+      "target": "policy"
+    },
+    {
+      "source": "session",
+      "target": "presentation"
+    },
+    {
+      "source": "session",
+      "target": "resource_catalog"
+    },
+    {
+      "source": "session",
+      "target": "resources"
+    },
+    {
+      "source": "session",
+      "target": "resume_effects"
+    },
+    {
+      "source": "session",
+      "target": "runtime"
+    },
+    {
+      "source": "session",
+      "target": "sandbox"
+    },
+    {
+      "source": "session",
+      "target": "sdk_surface"
+    },
+    {
+      "source": "session",
+      "target": "tools"
+    },
+    {
+      "source": "session",
+      "target": "transcript"
+    },
+    {
+      "source": "session",
+      "target": "worker"
+    },
+    {
+      "source": "session",
+      "target": "workspace"
+    },
+    {
+      "source": "tools",
+      "target": "approval"
+    },
+    {
+      "source": "tools",
+      "target": "artifacts"
+    },
+    {
+      "source": "tools",
+      "target": "authorization"
+    },
+    {
+      "source": "tools",
+      "target": "diagnostics"
+    },
+    {
+      "source": "tools",
+      "target": "effects"
+    },
+    {
+      "source": "tools",
+      "target": "journal"
+    },
+    {
+      "source": "tools",
+      "target": "model_catalog"
+    },
+    {
+      "source": "tools",
+      "target": "multiagent"
+    },
+    {
+      "source": "tools",
+      "target": "permissions"
+    },
+    {
+      "source": "tools",
+      "target": "policy"
+    },
+    {
+      "source": "tools",
+      "target": "policy_engine"
+    },
+    {
+      "source": "tools",
+      "target": "presentation"
+    },
+    {
+      "source": "tools",
+      "target": "resources"
+    },
+    {
+      "source": "tools",
+      "target": "runtime"
+    },
+    {
+      "source": "tools",
+      "target": "workspace"
+    },
+    {
+      "source": "transcript",
+      "target": "artifacts"
+    },
+    {
+      "source": "transcript",
+      "target": "capabilities"
+    },
+    {
+      "source": "transcript",
+      "target": "context"
+    },
+    {
+      "source": "transcript",
+      "target": "conversation"
+    },
+    {
+      "source": "transcript",
+      "target": "events"
+    },
+    {
+      "source": "transcript",
+      "target": "journal"
+    },
+    {
+      "source": "transcript",
+      "target": "presentation"
+    },
+    {
+      "source": "transcript",
+      "target": "private_directory"
+    },
+    {
+      "source": "transcript",
+      "target": "resume_effects"
+    },
+    {
+      "source": "transcript",
+      "target": "runtime"
+    },
+    {
+      "source": "transcript",
+      "target": "sdk_surface"
+    },
+    {
+      "source": "transcript",
+      "target": "tools"
+    },
+    {
+      "source": "transcript",
+      "target": "workspace"
+    },
+    {
+      "source": "worker",
+      "target": "_worker_probe_child"
+    },
+    {
+      "source": "worker",
+      "target": "capabilities"
+    },
+    {
+      "source": "worker",
+      "target": "journal"
+    },
+    {
+      "source": "worker",
+      "target": "plugin_management"
+    },
+    {
+      "source": "worker",
+      "target": "resources"
+    },
+    {
+      "source": "worker",
+      "target": "resume_effects"
+    },
+    {
+      "source": "worker",
+      "target": "runtime"
+    },
+    {
+      "source": "worker",
+      "target": "sdk_surface"
+    },
+    {
+      "source": "worker",
+      "target": "tools"
+    },
+    {
+      "source": "worker",
+      "target": "transcript"
+    },
+    {
+      "source": "worker",
+      "target": "workspace"
+    },
+    {
+      "source": "workspace",
+      "target": "approval"
+    },
+    {
+      "source": "workspace",
+      "target": "artifacts"
+    },
+    {
+      "source": "workspace",
+      "target": "authorization"
+    },
+    {
+      "source": "workspace",
+      "target": "diagnostics"
+    },
+    {
+      "source": "workspace",
+      "target": "journal"
+    },
+    {
+      "source": "workspace",
+      "target": "policy"
+    },
+    {
+      "source": "workspace",
+      "target": "runtime"
+    },
+    {
+      "source": "workspace",
+      "target": "sdk_surface"
+    }
+  ],
+  "metadata": {
+    "generated": "2026-12-23",
+    "granularity": "subsystem",
+    "package_prefix": "loushang.harness",
+    "tool": "scripts/arch/analyze_import_graph.py",
+    "total_edges": 221,
+    "total_subpackages": 45
+  }
+}
