@@ -39,6 +39,7 @@ from loushang.coding.hosted.execution import (
     create_coding_execution_service_binding,
 )
 from loushang.coding.session.manager import SessionManager
+from loushang.harness.approval import ApprovalGrantProposal, ApprovalRequest
 from loushang.harness.model_catalog import ModelCatalog
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.execution import direct_execution
@@ -171,6 +172,30 @@ def test_permission_control_uses_current_session_without_submitting_a_turn(tmp_p
                 for invalid in ("inspect:stale", "set-profile:session:unknown", "reopen:unknown"):
                     with pytest.raises(AppServiceError):
                         await permissions(invalid)
+                context = binding.permission_context()
+                task = asyncio.create_task(context.resolver.resolve(ApprovalRequest(
+                    tool_name="bash", arguments={"command": "git push origin main"},
+                    action_id="private-action", actor_id="worker",
+                    session_grant=ApprovalGrantProposal("git.push", (), "Push to origin"),
+                )))
+                async with asyncio.timeout(2):
+                    while not context.pending:
+                        await asyncio.sleep(0.01)
+                alias, = context.pending
+                state = await permissions("")
+                assert "private-action" not in state.data_json
+                assert state.data["permissions"]["pending"] == [
+                    {"id": alias, "actor": "worker", "capability": "git.push"}
+                ]
+                detail = (await permissions("inspect:" + alias)).data["approval"]
+                assert detail["actor"] == "worker" and detail["environment"] == "local"
+                assert detail["tool"] == "bash"
+                assert await binding.respond_interaction(alias, "allow_session")
+                await task
+                updated = (await permissions("")).data["permissions"]
+                assert not updated["pending"]
+                grant, = updated["grants"]
+                assert grant["actor"] == "worker" and grant["capability"] == "git.push"
                 assert not session.messages
 
     asyncio.run(scenario())

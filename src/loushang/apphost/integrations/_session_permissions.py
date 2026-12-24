@@ -30,9 +30,11 @@ class PendingApproval:
             and option.get("outcome") in {"allow_session", "allow_project", "allow_user"}
         }
         details: dict[str, object] = {
-            key: redact_text(value) for key in ("action", "risk", "cwd")
+            key: redact_text(value) for key in ("action", "risk", "cwd", "environment")
             if isinstance(value := request.get(key), str) and value
         }
+        details["actor"] = redact_text(str(request.get("actor_id", "root")))
+        details["tool"] = redact_text(str(request.get("tool_name", "")))
         # The grant summary describes the effect, without the TUI's menu label.
         amendments = request.get("policy_amendments")
         if isinstance(amendments, (tuple, list)):
@@ -77,6 +79,9 @@ async def permission_control(owner: PermissionContext, action: str) -> SessionCo
 
     profile_state = owner.profile()
     permissions = owner.resolver.permissions_snapshot()
+    # Only expose aliases from this presentation that the broker still awaits.
+    # The private action ID must never be accepted as a GUI decision target.
+    aliases = {item.action_id: alias for alias, item in owner.pending.items()}
     grants = (*permissions.grants, *permissions.project_rules, *permissions.user_rules)
     return SessionCommandResultV1.from_data({
         "permissions": {
@@ -87,8 +92,14 @@ async def permission_control(owner: PermissionContext, action: str) -> SessionCo
                  "reason": item.disabled_reason}
                 for item in profile_state.options
             ],
+            "pending": [
+                {"id": aliases[item.permission_id], "actor": redact_text(item.actor_id),
+                 "capability": redact_text(item.capability)}
+                for item in permissions.pending if item.permission_id in aliases
+            ],
             "grants": [
-                {"scope": grant.kind, "id": grant.permission_id, "summary": redact_text(grant.summary)}
+                {"scope": grant.kind, "id": grant.permission_id, "summary": redact_text(grant.summary),
+                 "actor": redact_text(grant.actor_id), "capability": redact_text(grant.capability)}
                 for grant in grants
             ],
         }
