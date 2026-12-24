@@ -12,6 +12,7 @@ main (loushang 主分支)
 
 以 [SDK Independence 提案](docs/internals/architecture/harness/plugin/future-architecture-v3.md#phase-1-sdk-independence)
 为准。以下是拟议的实施顺序，分支按实际任务创建。独立评审、架构接受和实现验收分别记录。
+独立复审结果见[评审记录](docs/internals/architecture/harness/plugin/phase1-sdk-independence-review.md)。
 
 | 阶段 | 范围 |
 | --- | --- |
