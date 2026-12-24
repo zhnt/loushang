@@ -2,14 +2,31 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from loushang.method import (
     MethodApplicability,
     MethodCompiler,
     MethodDescriptor,
     MethodPlan,
+    MethodProjection,
     MethodProjector,
     MethodStep,
 )
+
+_COMPOSITION_HINTS = {
+    "allowed_skills": "review",
+    "suggested_tools": ["search", 7, "", "read"],
+    "expected_artifacts": ("report",),
+    "approval_gates": ["publish"],
+}
+
+
+def _assert_composition_hints(projection: MethodProjection) -> None:
+    assert projection.allowed_skills == ("review",)
+    assert projection.suggested_tools == ("search", "read")
+    assert projection.expected_artifacts == ("report",)
+    assert projection.approval_gates == ("publish",)
 
 
 def test_method_projector_builds_stable_system_guidance() -> None:
@@ -20,7 +37,7 @@ def test_method_projector_builds_stable_system_guidance() -> None:
         content="Review the diff carefully.",
         kind="method_resource",
         meta_role="VALIDATOR",
-        metadata={"frontmatter": {"temperature": "0.2"}},
+        metadata={"frontmatter": {"temperature": "0.2", **_COMPOSITION_HINTS}},
     )
     plan = MethodCompiler().compile(descriptor)
     step = plan.steps[0]
@@ -35,6 +52,45 @@ def test_method_projector_builds_stable_system_guidance() -> None:
     )
     assert projection.meta_role == "VALIDATOR"
     assert projection.temperature == 0.2
+    _assert_composition_hints(projection)
+
+
+@pytest.mark.parametrize(
+    "frontmatter",
+    [
+        {},
+        {
+            "allowed_skills": "   ",
+            "suggested_tools": True,
+            "expected_artifacts": {"report": True},
+            "approval_gates": [False, 7, " ", None],
+        },
+    ],
+)
+def test_method_projector_defaults_missing_or_invalid_hints_to_empty_tuples(
+    frontmatter: dict[str, object],
+) -> None:
+    descriptor = MethodDescriptor(
+        id="method:task:review",
+        name="review",
+        description="",
+        content="Review changes.",
+        kind="method_resource",
+        metadata={"frontmatter": frontmatter},
+    )
+    plan = MethodCompiler().compile(descriptor)
+
+    projection = MethodProjector().project(plan, plan.steps[0])
+
+    assert projection.allowed_skills == ()
+    assert projection.suggested_tools == ()
+    assert projection.expected_artifacts == ()
+    assert projection.approval_gates == ()
+    assert projection.metadata["source_projection"] == {
+        "content": "Review changes.",
+        "meta_role": None,
+        "temperature": None,
+    }
 
 
 def test_method_projector_preserves_step_policy_metadata() -> None:
@@ -91,6 +147,7 @@ def test_method_projector_exposes_structured_plan_and_step_facts() -> None:
             "frontmatter": {
                 "plan_mode": "fixed",
                 "steps": ["inspect", "verify"],
+                **_COMPOSITION_HINTS,
                 "step_titles": {
                     "inspect": "Inspect current changes",
                     "verify": "Run focused checks",
@@ -101,8 +158,11 @@ def test_method_projector_exposes_structured_plan_and_step_facts() -> None:
     )
     plan = MethodCompiler().compile(descriptor)
 
-    projection = MethodProjector().project(plan, plan.steps[1])
+    projector = MethodProjector()
+    _assert_composition_hints(projector.project(plan, plan.steps[0]))
+    projection = projector.project(plan, plan.steps[1])
 
+    _assert_composition_hints(projection)
     assert projection.metadata["plan_facts"] == {
         "plan_id": "plan:method:task:review",
         "method_id": "method:task:review",

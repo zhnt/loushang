@@ -155,10 +155,33 @@ The work-contract definition maps to current method data objects as follows:
 | task | `MethodDescriptor.element_type="task"`, `MethodApplicability.task_types`, `MethodContext.task`, `MethodPlan.task` |
 | phase | `MethodDescriptor.phase`, `MethodPlan.phase`, `MethodApplicability.lifecycle` |
 | constraints | `MethodStep.constraint`, projected policy metadata |
-| gates | `MethodProjection.approval_gates`, currently mostly reserved |
-| skills | `MethodProjection.allowed_skills`, currently reserved for future step-local skill binding |
-| tools | `MethodProjection.suggested_tools`, currently reserved |
-| artifacts | `MethodProjection.expected_artifacts`, currently reserved |
+| gates | `approval_gates` (string, list, or tuple) maps to `MethodProjection.approval_gates` |
+| skills | `allowed_skills` (string, list, or tuple) maps to `MethodProjection.allowed_skills` |
+| tools | `suggested_tools` (string, list, or tuple) maps to `MethodProjection.suggested_tools` |
+| artifacts | `expected_artifacts` (string, list, or tuple) maps to `MethodProjection.expected_artifacts` |
+
+### Composition hints
+
+Method frontmatter can suggest how a product should compose a turn.
+
+```yaml
+---
+allowed_skills: review
+suggested_tools:
+  - search
+  - read
+expected_artifacts: report
+approval_gates: publish
+---
+```
+
+The compiler applies these hints to the single turn or to every fixed step.
+It trims strings, skips blanks and non-strings, and preserves order and
+duplicates. A single string becomes a one-item tuple. Missing or unusable hints
+stay out of the step projection and default to `()` on `MethodProjection`.
+
+Hints grant no permissions, trigger no execution, and guarantee no artifacts
+or approvals. Hosted fixed methods still reject approval gates.
 
 ## Method, Skill, Tool, Policy, Work
 
