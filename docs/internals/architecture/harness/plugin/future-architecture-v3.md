@@ -39,45 +39,14 @@ more flexibility than V2's strict fixed-control-plane model allows.
 
 ## Explicit Revisions to V2
 
-The following V2 principles are **revised**, not merely extended. Each revision
-is justified by the environment change above.
+These proposals require separate decisions. Phase 1 adopts none of them.
 
-### Revision 1: Restricted IoC Container (was: no ambient context)
+### Revision 1: Restricted IoC Container (deferred)
 
-| | V2 Principle | V3 Revision |
-| --- | --- | --- |
-| **V2** | "It must not add an ambient `PluginContext`, mutable service bag, direct registry access, or a special built-in bypass." | Absolute prohibition on plugin-accessible context. |
-| **V3** | `PluginContainer` provides **restricted, declared-only** dependency access. | Plugins may access only capabilities declared in `plugin.json`. No arbitrary resolution. No runtime mutation. |
-
-**Justification**: V2's absolute prohibition assumed simple, statically-declared
-dependencies. V3's multi-product environment requires dynamic capability
-binding (e.g., a sandbox backend plugin needs `workspace.exec` at runtime, not
-just at declaration time). The container is **not** a service locator — it is
-a **construction-time injection point** with a whitelist.
-
-```python
-class PluginContainer(Protocol):
-    """Restricted IoC container. Not a service locator."""
-    
-    # Only capabilities declared in plugin.json are accessible
-    def dependency(self, capability_id: str) -> PluginBundle: ...
-    
-    # Configuration is read-only, provided at construction
-    def config(self) -> Mapping[str, object]: ...
-    
-    # Session view is restricted, no mutation
-    def session_view(self) -> PluginSessionView: ...
-    
-    # Registration is limited to declared contribution types
-    def register(self, contribution: PluginContribution) -> RegistrationLease: ...
-```
-
-**Boundary**: `PluginContainer` is passed to `PluginFactory` at construction
-time. It is **not** stored or accessible after construction. It does **not**
-provide access to: agent loop, tool registry, approval system, or mutable
-session state.
-
----
+Phase 1 retains the V2 explicit dependency view. A future proposal must
+justify any broader access, identify the exact granting owner and establish
+enforceable expiry, filtering and failure semantics before adding a container,
+session access or registration operations.
 
 ### Revision 2: Observation Hooks (was: no lifecycle interception)
 
@@ -145,7 +114,7 @@ The capability **definition** remains harness-owned; only the
 | Area | V2 Current | V3 Target | V2 Relationship | Reference |
 | --- | --- | --- | --- | --- |
 | SDK Independence | `loushang.plugin` imports `harness.*` | Zero `harness.*` imports | Evolution | — |
-| Runtime ABI | `harness.capabilities.provider_binding` (406 lines) | `loushang.plugin.runtime` (pure Protocol) | Evolution | K8s Handle |
+| Runtime ABI | `harness.capabilities.provider_binding` (406 lines) | `loushang.plugin.runtime` (shared nominal ABI) | Evolution | K8s Handle |
 | Loading | Scattered across 4 subpackages | Unified `loushang.plugin.loader` | Evolution | — |
 | IoC / DI | Direct construction | Restricted `PluginContainer` (declared-only) | **Revision 1** | K8s Handle |
 | Hook System | Implicit in `harness.extensions` | 4-level hooks (guard/pre/wrap/observe) | **Revision 2** | dsh waterfall, CC |
@@ -154,7 +123,7 @@ The capability **definition** remains harness-owned; only the
 | Capability Summary | No standard projection | `PluginCapabilitySummary` in system prompt | New | Codex |
 | Capability Definition | Hard-coded in `harness.capabilities` | Domain capabilities pluggable | **Revision 4** | — |
 | Plugin Relations | Not supported | `extends` / `replaces` / `conflicts` / `optional` | New | — |
-| Session Access | Full `harness.session` surface | Restricted `PluginSessionView` | Evolution | — |
+| Session Access | No ambient session access | Restricted `PluginSessionView` | Evolution | — |
 | Compaction | Not extensible | `session.on_compact` advisory hook | **Revision 2** | — |
 | Log Handling | Fixed JSONL sinks | Read-only external sink | **Revision 3** | CC pattern |
 | Static ≠ Activation | Not explicit | data_only → no code loading | New | VS Code |
@@ -171,7 +140,7 @@ The capability **definition** remains harness-owned; only the
 | --- | --- | --- |
 | Dependency Inversion | Plugins depend on `loushang.plugin.*` abstractions; harness implements and injects | K8s Handle, dsh seam |
 | Stable ABI | `loushang.plugin.runtime` is frozen and versioned | Terraform major.minor |
-| Pure Data SDK | `loushang.plugin.sdk` contains only dataclasses and Protocols, no business logic | VS Code contributes, IntelliJ beanClass |
+| Pure Data SDK | `loushang.plugin.sdk` owns author intents and the builder facade | VS Code contributes, IntelliJ beanClass |
 | Declarative Assembly | `plugin.json` declares contributions, not loading mechanics | Codex manifest, CC plugin.json |
 | Explicit Lifecycle | Plugins declare requirements; harness manages lifecycle by contract | go-plugin handshake |
 | Zero Penetration | `loushang.plugin` does not import `harness.*` | — |
@@ -231,8 +200,8 @@ Detailed analysis: external reference research (not in product tree)
 ├─────────────────────────────────────────────────────────────────────────────────┐
 │  Layer 2: Plugin SDK Layer                     │
 │  loushang.plugin                               │
-│  ├─ runtime/  → (zero deps)                   │
-│  ├─ sdk/      → foundation                  │
+│  ├─ runtime/  → stdlib                        │
+│  ├─ sdk/      → runtime, protocol, foundation                  │
 │  └─ protocol/ → foundation                  │
 ├────────────────────────────────────────────────────────────────────────────────────────┐
 │  Layer 1: Infrastructure Layer                 │
@@ -246,7 +215,7 @@ Detailed analysis: external reference research (not in product tree)
 | Rule | Description |
 | --- | --- |
 | **No reverse dependency** | `plugin.*` must NOT import `harness.*` |
-| **Host may depend on SDK** | `harness.*` MAY import `plugin.runtime` |
+| **Host may depend on SDK** | `harness.*` may use shared runtime, SDK and protocol leaves |
 | **Product depends on host + SDK** | `coding` MAY import `harness` and `plugin.sdk` |
 | **No same-layer dependency** | `harnesstui` does NOT depend on `harness` (peer) |
 
@@ -254,26 +223,10 @@ Detailed analysis: external reference research (not in product tree)
 
 | | V2 Current | V3 Target |
 | --- | --- | --- |
-| `plugin → harness` | ✅ 36 imports | ❌ Forbidden |
+| `plugin → harness` | ✅ 36 import statements | ❌ Forbidden |
 | `harness → plugin` | ❌ None | ✅ Allowed |
-| `plugin` location | `harness/resources/plugins/` subpackage | Independent top-level package |
+| `plugin` location | Top-level facade over Harness | Independent top-level package |
 | Plugin author learning cost | High (must understand harness) | Low (learn SDK only) |
-
-### Verification
-
-Phase 0 tests enforce these rules:
-
-```python
-# test_plugin_sdk_purity.py
-def test_plugin_has_no_harness_imports():
-    for f in plugin_src.rglob("*.py"):
-        assert "harness" not in extract_imports(f)
-
-# test_harness_internal_boundaries.py
-def test_harness_can_depend_on_plugin():
-    # Whitelist: harness.capabilities, harness.resources, etc.
-    assert "plugin.runtime" in harness_capabilities_imports
-```
 
 ## Extension Point Taxonomy
 
@@ -319,118 +272,176 @@ Extension points are organized in three layers:
 | command_pack | `command_pack` | `data_only` | `commands.session` |
 | capability_provider | `capability_provider` | `in_process` / `local_worker` | Domain-specific |
 
-**Sharing mechanism**:
-```python
-# Domain capability — any host can provide
-class SandboxBackend(Protocol):
-    async def spawn(self, cmd: list[str]) -> Process: ...
-
-# Host implements PluginContainer
-def dependency(self, capability_id: str) -> PluginBundle:
-    if capability_id == "sandbox.backend":
-        return self._sandbox_backend  # harness, apphost, or other
-```
-
 ## Phase 0: Defensive Baseline
 
-**Goal**: Lock current state to prevent regression during V3 migration.
+Record the exact import edges at the reviewed source revision (module, imported
+symbol and target), including relative imports and re-exports. At
+`d908ba786` there are 36 direct Harness import statements in 12 Plugin files.
+Review new edges and cycles separately from removals. A count alone can hide
+a substitution. Shrink the inventory as each owner moves. Preserve existing
+architecture checks, including PLC8 and the unified Plugin boundary.
+`PRE_SDK_PRIVATE_PLUGIN_SYMBOLS` concerns public exports and cannot authorize
+an import. Record all skips as missing evidence. The current
+`test_plugin_sdk_purity.py` skips existing violations and absent runtime files.
 
-### Deliverables
-
-- `tests/architecture/test_harness_internal_boundaries.py`
-  - Generate baseline from `scripts/arch/analyze_import_graph.py`
-  - Assert no new dependency edges without explicit whitelist update
-  - Assert no cycles are introduced
-
-- `tests/architecture/test_plugin_sdk_purity.py`
-  - Assert `loushang.plugin` and its submodules import zero `harness.*` modules
-  - Assert `loushang.plugin.runtime` imports only stdlib and `loushang.foundation`
-
-- **Update existing `test_unified_plugin_architecture.py`**
-  - Current `ALLOWED`/`PRE_SDK_PRIVATE_PLUGIN_SYMBOLS` lists accept
-    `loushang.plugin → harness.*` imports. Phase 0 must add these to a
-    deprecation list, not silently break them.
-
-### Acceptance Criteria
-
-- Baseline test passes on current `main`
-- CI blocks any PR that introduces a new `harness.*` import in `loushang.plugin`
-- Existing V2 compatibility ledger is updated to record the deprecation
-
----
+Use local characterization and comparison for this proposal. No new required
+check, expanded PR gate or change to CI is authorized by this design.
 
 ## Phase 1: SDK Independence
 
-**Goal**: `loushang.plugin` becomes self-contained.
+**Decision proposed for review.** Reverse the source dependency while retaining
+the V2 public API, trusted execution boundaries and on-disk formats. The single
+distribution can still contain both packages. Independence means the whole
+`loushang.plugin` tree loads and its offline tools work without Harness.
+It does not grant a plugin permission to import arbitrary SDK modules in a
+restricted realm. [V2](architecture.md), [PLC8](plugin-lifecycle-plc8-contract.md)
+and [workspace upgrade compatibility](../../decisions/accepted/ARD-008-workspace-upgrade-compatibility.md)
+govern all unchanged contracts. This section takes precedence over future
+illustrations elsewhere in V3 for Phase 1.
 
-### Step 1: Create `loushang/plugin/runtime/`
+Defer Revision 1, session access, new registration operations, new loader and
+wire protocols, hooks and dynamic retirement. No new authority follows from
+a manifest declaration. No new runtime ABI major is introduced.
 
-Pure ABI Protocol definitions, zero harness imports:
+### 1A. Capture the compatibility baseline
 
-```
-loushang/plugin/runtime/
-├── __init__.py           # Public exports, PLUGIN_RUNTIME_ABI_VERSION
-├── context.py            # PluginContext, PluginBundle, PluginFacet
-├── container.py          # PluginContainer Protocol (restricted IoC)
-├── lifecycle.py          # PluginLifecycle Protocol
-├── session_view.py       # PluginSessionView Protocol
-└── factory.py            # PluginFactory, PluginDisposer TypeAliases
-```
+Before moving symbols, record root exports, signatures, exceptions, CLI options,
+exit codes, diagnostics, package bytes and fingerprints for supported fixtures.
+Include existing installed packages, plugin choices and session restore.
+Freeze the six PLC8 names and the exact host import policy. Use the same
+fixtures for both revisions. A change to an observable contract requires
+resolution before cutover.
 
-### Step 2: Create `loushang/plugin/sdk/`
+### 1B. Share the existing nominal ABI
 
-Declaration and authoring layer, pure data:
+Move the definitions behind the six exports of `loushang.plugin.provider_runtime`
+to a standard-library-only `plugin.runtime` leaf. Keep the existing public
+module, names, constructors and signatures. Harness re-exports the **same**
+objects from its old paths. The leaf owns the immutable requirement values
+and structural interfaces for host operations. Keep concrete scope management,
+binding and Product selection in Harness. Move transitive pure value types
+with their validators once, with compatibility aliases at prior paths.
+Express the existing collector surface (owner and add) via a narrow interface
+using host-neutral owner and lease contracts. Keep the concrete collector,
+lease checks and scope state in Harness. Preserve rejection of invalid context
+inputs through a shared nominal collector base and host issuance checks.
+A user-constructed context confers no host authority.
 
-```
-loushang/plugin/sdk/
-├── __init__.py
-├── builder.py            # PluginDefinitionBuilder
-├── ir.py                 # PluginDeclaration IR
-├── validation.py         # Pure data validation
-└── contribution.py       # Contribution type definitions
-```
+The Component Host continues to expose exactly `CapabilityBundleValue`,
+`CapabilityDependencyBinding`, `CapabilityFacetBinding`,
+`CapabilityProviderContext`, `CapabilityProviderDisposer` and
+`CapabilityProviderFactory` through **only** the PLC8 module. Both old and
+newly authored providers use that path. No package prefix, direct runtime
+import grant, version guessing or fallback. Keep one module identity across
+host and realm. A lookalike class must still fail the host type check.
 
-### Step 3: Create `loushang/plugin/protocol/`
+### 1C. Adapt declarations before activation
 
-Communication and manifest layer:
+Keep `loushang.plugin` as the author entry point. `plugin.sdk` owns immutable
+author intents and the public builder facade. The host evaluator retains
+execution approval and creates one reservation-bound builder per evaluation.
+Implement a narrow SDK-defined builder interface on that host builder,
+including effective configuration lookup, submission of typed intents and
+one final build. Preserve the decorator's nominal builder check via a shared
+base. Only the evaluator's own instance can supply an accepted result.
 
-```
-loushang/plugin/protocol/
-├── __init__.py
-├── manifest.py           # plugin.json parsing
-├── jsonl.py              # JSONL frame codec
-└── declarations.py       # Declaration document IR
-```
+1. The decorated function receives the facade. It must return None. The
+   facade submits intents against the exact reserved contribution IDs.
+   Preserve the private reserved-provider bridge for LSP and Arch, including
+   configuration validation before description. Translate their existing
+   provider metadata at the host boundary. Never expose a registry to authors.
+2. Harness Authoring validates source, kind, configuration, authority and
+   completeness against the reservation, then compiles through its existing
+   builder. Only that builder seals the canonical declaration tuple. The
+   decorator returns it unchanged. The evaluator checks object identity.
+   Reject duplicates, omissions, forged origins, foreign equal tuples and
+   post-freeze writes. Discard failed evaluations before publication.
+3. Document contributions enter through the inert decoder and the same
+   owner checks. No Definition or factory runs for data-only contributions.
+   A valid declaration grants no activation permission.
 
-### Step 4: Create Harness Adapter
+### 1D. Assign every offline dependency
 
-```
-harness/capabilities/
-└── _abi_adapter.py       # CapabilityProviderContext ↔ PluginContext mapping
-```
+Move each shared implementation once and route the prior host entry point
+to it in the same change. Keep imports acyclic. Runtime uses only itself
+and the standard library. Protocol uses standard library and pure Foundation
+utilities. SDK can depend on both. The root facade and offline tools sit
+above these leaves. Importing a submodule executes the root first, so the
+root must avoid pulling in host code or recursively importing an unfinished
+facade. Use direct leaf imports internally.
 
-**Note**: The adapter implementation will import harness runtime types
-(`RegistrationScope`, etc.). This is expected and correct — the adapter is
-harness-internal, not plugin-visible.
+| Existing Plugin files | Target and responsibility |
+| --- | --- |
+| `__init__`, `_authoring`, `provider_runtime` | Root compatibility exports, SDK intent and skill-action values, shared runtime types and host bridges in 1B–1C |
+| `_package`, `_validation`, `_writer`, `_conformance` | Protocol owns strict JSON, locators, symbol references, manifest and engine checks, canonical declaration values and document codecs. SDK owns offline packaging and diagnostics. Share bounded file capture and safe writes below both callers. |
+| `_coding_data_scaffold`, `_coding_data_skill_wheel`, `_coding_data_wheel_validation` | Offline tools share resource and theme validation, archive limits, wheel layout and deterministic packaging with the host through pure helpers. |
+| `_coding_local_worker_wheel`, `__main__` | Move native format checks, candidate construction and author CLI helpers to offline tools. No Worker launch or installation authority. |
 
-### Step 5: Migrate Existing Plugins
+The resource owner keeps the sole descriptor resolution path. Use the same
+parser over captured bytes for offline diagnostics and host resolution.
+Only the host establishes trusted roots, source identity, admission and live
+descriptors. An offline success cannot replace host capture or validation.
+Preserve bounded reads, path confinement, duplicate-key rejection and existing
+diagnostic precedence. Validation and inspection never execute author code.
+Keep explicit developer conformance behind its existing approval and exact
+entrypoint checks. Author code invoked there is outside the SDK import promise.
 
-All plugins currently import through `loushang.plugin` which is a thin facade
-over harness. Every plugin requires migration:
+Keep manifest and engine versions unchanged. Preserve index/IR/document
+profiles 2/2/1 and local Worker 3/3/2 with their current eligibility rules.
+Reject unknown combinations before execution. SDK intents are transient
+inputs. There is one canonical declaration IR and no parallel schema.
 
-| Plugin | Migration Cost | Notes |
-| --- | --- | --- |
-| `coding_base` | Low | Data-only, no executable code |
-| `coding_lsp_default` | Medium | Capability provider, imports `harness.capabilities` |
-| `coding_arch_default` | Medium | Capability provider, imports `harness.capabilities` |
+### 1E. Bind and release through Harness
 
-### Acceptance Criteria
+The runtime adapter is the Binder and Component Host construction boundary.
+Build the shared context from the selected provider, effective inputs and
+current owner generation. Pass only admitted dependencies sliced to the
+requested facets. Keep `dependency(id).require(facet)` checks. Missing optional
+dependencies remain absent. Reject missing required facets before calling
+the factory. Supply no container, session, raw scope or generic registration.
+Retain existing binding inputs and the scoped collector. The Binder alone
+commits or rolls back registrations. A retained reference cannot publish
+after the scope closes. Generation checks apply at host operations. Arbitrary
+Python objects already handed out cannot be forcibly revoked.
 
-- `python -c "import loushang.plugin.runtime"` loads zero `harness.*` modules
-- All three existing plugins work through the adapter
-- Multi-dependency resolution tested with at least 2 capabilities
-- `test_plugin_sdk_purity.py` passes
-- Static check: no harness concrete class in `loushang.plugin.runtime` public API return types
+Await factory results when necessary. Require the shared nominal bundle and
+exact effective facet set before publication. Keep the original bundle for
+the paired sync or async disposer, including a valid bundle with wrong
+facets. Never pass a foreign value to a typed disposer. On error or
+cancellation unwind pending registrations and import leases through their
+owners. Preserve cleanup ownership until successful disposal, retry failed
+cleanup without repeating successful releases, and retire dependents before
+dependencies. Do not publish partially constructed graphs.
+
+### 1F. Exercise both production paths
+
+Keep `coding.base` on its document path. Trace `coding.lsp.default` and
+`coding.arch.default` through approved Definition, reservation, factory,
+use and disposal. Preserve their existing Product dependency grants without
+extending them. Separately load a frozen V2 provider and a newly authored
+provider through the exact public module without same-distribution grants.
+A built-in success alone cannot establish public compatibility.
+
+### 1G. Exit evidence and rollback
+
+Each row requires an executed local result with revision and fixture IDs.
+Skipped checks, missing modules and a green aggregate alone are insufficient.
+These are proposed implementation checks, separate from design review.
+
+| Owner | Required observations |
+| --- | --- |
+| SDK | Fresh processes deny every Harness import and check loaded modules for root, PLC8, runtime, SDK, protocol, offline CLI and wheel paths. Scan the full tree for absolute, relative, aliased and dynamic dependencies. Resolve public parameters, fields, returns, nested generics and type aliases. Include injected violations and valid stdlib imports. Zero remaining exemptions. |
+| Authoring | Compare sealed results for the three built-ins. Exercise the 1C rejection cases, denied execution and independent activation denial. Verify inert validation with a code execution sentinel. |
+| Capabilities | Both unprivileged fixtures load and release. Exercise sync/async, two dependencies, missing optional and required inputs, undeclared access, read without write, stale generation, late registration, wrong types/facets, cancellation, rollback and disposer retry with object identity and release counts. |
+| Resources and packages | Cross-read old and new artifacts with both versions. Compare bytes, fingerprints and diagnostics. Reject malformed JSON, unsupported versions, path escape and oversized inputs. Exercise CLI validation, explicit conformance approval and denial, wheel and scaffold outputs. |
+| Worker and Product | Replay existing length-prefixed frames, malformed frames and cancellation. Reopen an existing workspace with settings, plugin selections and session history intact. Verify tools remain usable. |
+
+Sequence each extraction with its compatibility aliases and characterization
+checks. Until 1G, record remaining imports explicitly. If parity fails, halt
+the rollout and revert the affected extraction and its host wiring together
+in reverse dependency order. Restore the prior distribution using unchanged
+artifacts and workspace state. No cache purge, state reset or new format is
+part of this migration.
 
 ---
 
@@ -629,33 +640,26 @@ plan, not replaces it.
 | Phase | Behavior Change | V2 Compatibility |
 | --- | --- | --- |
 | Phase 0 | No behavior change, only tests | ✅ Full |
-| Phase 1 | Adapter layer preserves V2 behavior | ✅ Full |
+| Phase 1 | Dependency reversal only | Required, pending 1G evidence |
 | Phase 2 | New capabilities are additive | ✅ Full |
 | Phase 3 | Hooks are additive, observation-only | ✅ Full |
 | Phase 4 | Internal reorganization, public API preserved | ✅ Full |
 
 ### Worker Topology Relationship
 
-`loushang/plugin/protocol/jsonl.py` provides JSONL framing for out-of-process
-plugins. This is **complementary** to the existing Worker envelope:
-
-| Mechanism | Purpose | Scope |
-| --- | --- | --- |
-| Worker envelope (`harness.worker`) | Process supervision, containment | Full process lifecycle |
-| Plugin JSONL (`loushang.plugin.protocol`) | Message framing for plugin IPC | Communication only |
-
-A plugin running in a Worker uses the Worker envelope for process management
-and Plugin JSONL for message framing. They are not alternatives; they compose.
+Harness Worker owns supervision and framing. Keep the four-byte big-endian
+length prefix and strict JSON body. Any future JSONL proposal requires a
+separate transport decision, negotiation, limits and compatibility fixtures.
 
 ### Risk Register
 
 | Risk | Likelihood | Impact | Mitigation |
 | --- | --- | --- | --- |
-| Phase 1 breaks existing plugins | Medium | High | Adapter layer + staged migration + CI purity test |
-| Capability extraction introduces cycles | Medium | Medium | Phase 0 boundary tests block new edges |
+| Phase 1 breaks existing plugins | Medium | High | Staged migration and 1G evidence |
+| Capability extraction introduces cycles | Medium | Medium | Phase 0 import comparison |
 | Hook performance degradation | Low | Medium | Async parallel hooks + timeout + benchmark in CI |
 | Session split breaks composition | Medium | High | Split behind existing facade + integration tests |
-| V2 test whitelist conflicts | High | Medium | Phase 0 explicitly updates whitelist |
+| V2 test whitelist conflicts | High | Medium | Review each affected boundary before moving it |
 
 ---
 
@@ -664,7 +668,7 @@ and Plugin JSONL for message framing. They are not alternatives; they compose.
 - Each Phase requires independent architecture review before implementation
 - Each Phase must be implementable and verifiable without completing later Phases
 - Public API breakage requires a major version bump and migration guide
-- The V2 architecture remains in force until V3 Phase 1 is accepted
+- V2 remains authoritative except for individually accepted replacements
 - V3 revisions to V2 principles are **explicit** and must be independently justified
 
 ## Dynamic Retirement Constraints
