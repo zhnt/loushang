@@ -4,7 +4,7 @@
 
 - Authority: candidate target architecture
 - Design status: proposed overall. [ARD-023](../../decisions/accepted/ARD-023-plugin-sdk-independence.md) accepts Phase 1 only.
-- Implementation status: not-implemented
+- Implementation status: partial, [Phase 1 delivery](phase1-progress.md)
 - Parent: [architecture.md](./architecture.md) (V2 accepted baseline)
 - Owner: Loushang architecture
 
@@ -649,7 +649,7 @@ plan, not replaces it.
 | Phase | Behavior Change | V2 Compatibility |
 | --- | --- | --- |
 | Phase 0 | No behavior change, only tests | ✅ Full |
-| Phase 1 | Dependency reversal only | Required, pending 1G evidence |
+| Phase 1 | Dependency reversal only | Required, [local 1G evidence](phase1-progress.md) |
 | Phase 2 | New capabilities are additive | ✅ Full |
 | Phase 3 | Hooks are additive, observation-only | ✅ Full |
 | Phase 4 | Internal reorganization, public API preserved | ✅ Full |

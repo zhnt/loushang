@@ -1,8 +1,8 @@
 # Plugin Phase 1 交付目标
 
 - Authority: delivery plan under [ARD-023](../../decisions/accepted/ARD-023-plugin-sdk-independence.md)
-- Design status: draft
-- Implementation status: not-implemented
+- Design status: accepted for execution
+- Implementation status: implemented locally, [verification record](phase1-progress.md)
 - Owner: Plugin SDK、Harness 与 Coding
 
 ## 完成定义

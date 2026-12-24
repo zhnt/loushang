@@ -2,7 +2,7 @@
 
 - Authority: component design under [ARD-023](../../decisions/accepted/ARD-023-plugin-sdk-independence.md)
 - Design status: accepted ([review record](phase1-progress.md#1d1-review-and-acceptance))
-- Implementation status: not-implemented
+- Implementation status: implemented locally
 - Scope: package, write, validate and explicit developer conformance.
   Wheel tools and CLI assembly have separate 1D.2 work. This builds on
   the [1C boundary](phase1-declaration-design.md).

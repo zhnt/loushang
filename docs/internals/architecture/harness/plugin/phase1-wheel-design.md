@@ -1,5 +1,8 @@
 # 1D.2 Wheel inspection and offline commands
 
+- Design status: accepted ([review record](phase1-progress.md#1d2-review-and-acceptance))
+- Implementation status: implemented locally
+
 Under ARD-023 and the [Phase 1 goal](phase1-goal.md), complete the offline
 surface for authors and retain the existing Product verifier for installers.
 The input is author text, files or bounded bytes, the output a scaffold,

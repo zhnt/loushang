@@ -1,5 +1,8 @@
 # 1E–1G Integration and reversal
 
+- Design status: accepted ([review record](phase1-progress.md#1e1g-review-and-acceptance))
+- Implementation status: implemented locally
+
 This component design applies [runtime ownership](phase1-runtime-design.md)
 and [declaration ownership](phase1-declaration-design.md) at the real Product
 boundary. The external tasks are to activate approved providers, consume the

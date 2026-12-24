@@ -2,7 +2,7 @@
 
 - Authority: normative target decision
 - Design status: accepted
-- Implementation status: not-implemented
+- Implementation status: implemented locally, [evidence](../../harness/plugin/phase1-progress.md)
 - Owner: Loushang architecture, Plugin SDK and Harness, with Coding integration
 
 ## Decision and scope
@@ -15,7 +15,7 @@ dependencies and publish or retire registrations. Coding owns Product
 policy and composition. [V2](../../harness/plugin/architecture.md) remains
 the Current baseline and governs every unchanged contract.
 
-The existing facade imports host implementation even for offline use.
+The original facade imported host implementation even for offline use.
 Duplicating the parser would allow host and author tools to disagree.
 Share one deterministic implementation of each value and codec, then let
 the host consume it. Keep the declaration and activation paths separate.

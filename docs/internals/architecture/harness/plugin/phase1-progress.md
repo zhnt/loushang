@@ -2,7 +2,7 @@
 
 - Authority: descriptive evidence for the [Phase 1 goal](phase1-goal.md)
 - Source baseline: `5d249b08a` (Product source identical to `d908ba786`)
-- Status: in progress, 2026-12-24
+- Status: Phase 1 implemented and verified locally on Linux, 2026-12-24
 
 ## 1A observations before moving symbols
 
@@ -179,3 +179,121 @@ ec29898d4c5f1aa4c17d7b8691b850d42a794847 after checking graph_binding.py
 sdk/declaration.py. Both blockers closed. The [integration design](phase1-integration-design.md)
 supersedes the 1B and 1C spelling change for frozen callers. Codex accepts
 the integration and replay plan under the same method and delegation.
+
+## Local implementation checks
+
+Product source at 31ccf0520, existing source inventory and generated package
+graph at 3076462dd. Linux, Python 3.11, baseline 5d249b08a. These manual
+checks are separate from CI. Use the project interpreter, the managed test
+wrapper and non-live selection. For the replay files put the checkout's
+absolute src followed by the checkout root on PYTHONPATH. Set
+PLUGIN_BASELINE_SRC to the baseline checkout's absolute src for distribution
+replay. Each child verifies its import location.
+
+### 1D and SDK isolation
+
+- [Isolation probe](../../../../../scripts/arch/plugin_sdk_isolation.py)
+  at 5d737e2a3 passed 55 fresh interpreters with Harness denied. It exercised
+  the root map, CLI help and validation, PLC8, every leaf and compatibility
+  module, recursively resolved public annotations and type aliases and
+  rejected injected absolute, relative, aliased and dynamic dependencies,
+  a bad facade map and a nested host type. Stdlib control accepted.
+  The generated graph has no outgoing Plugin package edge. Only the host
+  imports these contracts from outside the SDK. No direct Harness imports remain.
+- Repeated the [snapshot](../../../../../scripts/arch/plugin_sdk_snapshot.py).
+  Ordered exports, signatures, CLI options for ten commands, invalid inputs,
+  diagnostics, exit status and artifact hashes match the 1A fixture. Root
+  Harness load count 218 → 0. Repr changed for the defining modules of
+  resource, PluginDefinitionFunction and the PLC8 factory and disposer
+  aliases. Host aliases retain identity in either import order.
+- Existing managed regression on the 1C set plus safe files, manifests,
+  strict JSON, skill actions, Wheel verification, worker native format and
+  SDK purity yielded 475 passes and one source-location mismatch. The same
+  archive read still occurs once in _verify_archive_content. Moved its
+  expected path to offline/wheels/inspection.py. Reran the failed assertion
+  successfully in a 44-pass selection. No skips in the 476 core cases.
+  Coverage includes duplicate JSON, invalid engine/version combinations,
+  confined writes, size limits, conformance permission, RECORD mutations,
+  tag mismatch, expansion and clock budgets, receipt and tree custody.
+  Separate injections confirmed the legacy bytes entry rejects SDK-only
+  limits and quarantine cleanup debt retains the original code and stage.
+- Worker protocol cases passed canonical round-trip, bounded length before
+  body read, duplicate and noncanonical frame refusal, and cancelled-write
+  transport closure. No framing or launch policy change.
+
+### 1E and public providers
+
+- [Manual host replay](../../../../../scripts/arch/plugin_sdk_replay.py)
+  at 5d737e2a3 passed all seven cases. Both SHA-pinned V2 guide sources
+  and the fresh Definition and async provider ran with empty distribution
+  locks through real authorization, bind, echo use and release. The fresh
+  disposer received the original object once. Two dependency views gave
+  distinct read values, denied write and undeclared access and omitted a
+  missing optional dependency. Missing required facets failed planning.
+  Retained registration failed after commit.
+- Foreign factory results and factory exceptions left no published graph,
+  retained committed package locks and never called typed disposal. A
+  synthetic COMMITTED transition failure left release with graph cleanup
+  after abort, with a single dispose marker. The public reserved operation
+  refused an unknown reservation before callbacks and validated inputs
+  before description, then sealed the exact expected wire payload.
+- Core and focused graph, registration, Python symbol and grant suites
+  exercised wrong facets, pending disposal and STARTED failure, stale
+  generation, reverse disposal, pre-publication rollback, post-publication
+  cancellation, terminal and retryable cleanup, polluted imports, separate
+  activation checks and exact-source grants. Authoring cases included
+  foreign equal tuples, incomplete or duplicate reservations, forged
+  provenance and post-freeze writes.
+
+### 1F and 1G distribution replay
+
+The [workspace fixtures](../../../../../scripts/arch/plugin_sdk_workspace.py)
+ran in separate interpreters with verified import roots. The old and restored
+distribution was 5d249b08a and the new Product source was 31ccf0520.
+
+- test_round_trip passed. On one persisted workspace the old version wrote
+  disabled Arch settings and a user message. The new and restored versions
+  loaded that file, preserved the transcript prefix and user message,
+  settings bytes, parsed v4 lock and available tools including read. Each
+  version produced an identical Skill Wheel and checked the other version's
+  artifact. This fixture exercised ordinary workspace compatibility.
+- test_sealed_builtins at 838ef16bd passed. Creating independent installations
+  initially produced different fingerprints. Matching only the workspace
+  path left one discrepancy across nine declarations. Arch includes a
+  per-installation, per-Session private directory in the effective inputs.
+  The final fixture reopens the original installed workspace **and** persisted
+  Session in both subsequent interpreters. All nine full declaration values
+  and fingerprints matched across old → new → restored. The original batch
+  validator ran before observation. Coding base compiled through documents
+  and LSP and Arch supplied live tool owners. Each Session was disposed.
+  The checked-in builtin directories are byte-identical to the baseline.
+- Linux x86-64 reproducible Worker recipe with no replacement, inert Windows
+  AMD64 recipe and the three SDK purity cases passed (5/5). Windows native
+  execution was outside this Linux verification. No new PR checks or broader
+  triggers. Ruff passed the changed Product modules and manual scripts.
+  Mypy with silent followed imports passed the 66-module final extraction
+  selection and four manual scripts.
+
+### Local implementation acceptance
+
+The 60 baseline workspace, composition, LSP and convergence cases plus
+five Product lifecycle cases passed (65/65). The five cover interrupted
+first-party installation, selection across Session save directories,
+one shared base/LSP/Arch lease, Arch resume with private cache and
+on-demand LSP startup. The architecture documentation suite passed
+10/10, including generated dependencies. Author smoke passed seven
+cases, including real data selection and model input. One Windows-only
+Worker admission smoke skipped on Linux. It provides no native Windows
+evidence. An additional broad Product run was interrupted after 66 passes
+and one deselection. Its unrelated management, native and GC cases were
+not run to completion. Counts across selections overlap.
+
+The local Phase 1 criteria are satisfied for SDK independence, V2 and PLC8
+compatibility, Linux Product use and reversal. There was no change to
+native Worker execution, distribution format, workspace format or PR gates.
+No deployment or merge is implied. If rollout later finds a discrepancy,
+restore the previous distribution as one unit or revert 31ccf0520,
+a33916b1b, b85838b57 and 8fc07f0e2 in that order with their paired source
+inventories and generated facts. Keep settings, installed selections,
+private data and transcripts. The same-state distribution replay above
+verified the restoration route without deleting user data.
