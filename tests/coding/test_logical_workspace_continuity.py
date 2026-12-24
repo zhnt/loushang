@@ -256,7 +256,8 @@ def test_workspace_continuity_survives_directory_loss_and_rebinding(standalone_w
             active_script = "exercise"
             await talk(client, mux, original, "exercise")
             assert all(not item.is_error for item in results["exercise"]), results["exercise"]
-            assert approvals["exercise"] >= len(calls["exercise"])
+            # Secondary directory reads/writes and both multi-root commands still ask.
+            assert approvals["exercise"] == 4
             assert (replacement / "notes.txt").read_text(encoding="utf-8") == "frontend"
             assert (backend / "notes.txt").read_text(encoding="utf-8") == "backend"
             assert (replacement / "command.txt").read_text(encoding="utf-8") == "frontend"

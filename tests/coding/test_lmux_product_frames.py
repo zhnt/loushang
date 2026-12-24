@@ -22,7 +22,7 @@ def test_completed_reply_accepts_exact_bare_idle_not_unknown_or_stale(kind):
     text, predicate = {
         "reply": (EXPECTED, lambda output, after: reply_completed(output, EXPECTED, after=after)),
         "tool": ("LMUX_TOOL_COMPLETED", lambda output, after: tool_reply_completed(output, after=after)),
-        "denial": ("Tool lmux_evidence requires approval", lambda output, after: denied_tool_reply_completed(output, after=after)),
+        "denial": ("Approval denied. The operation was not executed. No tool output is available.", lambda output, after: denied_tool_reply_completed(output, after=after)),
     }[kind]
     status = "Hosted | FirstUse | idle"
     output = frame("* " + text, ">", status, FOOTER)
@@ -45,7 +45,7 @@ def test_reply_acknowledgement_accepts_both_exact_help_variants(hint):
 
 
 def test_denied_tool_reply_is_not_approval_pending_or_success():
-    text = "* Tool lmux_evidence requires approval"
+    text = "* Approval denied. The operation was not executed. No tool output is available."
     assert denied_tool_reply_completed(frame(text, ">", STATUS, FOOTER), after=0)
     for status in (STATUS.replace("idle", "running"), STATUS.replace("FirstUse", "Other"),
                    STATUS.replace("cwd /", "submit: request_pending; cwd /")):

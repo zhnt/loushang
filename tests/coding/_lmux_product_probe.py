@@ -470,7 +470,7 @@ def first_reply(root, report, *, admission_diagnostic=False, delayed_final=False
         if delayed_final:
             assert_no_completed_reply(driver.raw_output, expected, before_send=before_send)
         confirmation = (managed_history_observation(environment, target) if history else
-                        managed_reply_observation(environment, target, "Tool lmux_evidence requires approval", tool_denial=True)
+                        managed_reply_observation(environment, target, "Approval denied. The operation was not executed. No tool output is available.", tool_denial=True)
                         if tool_denial else managed_reply_observation(environment, target, "LMUX_TOOL_COMPLETED", tool_approval=True)
                         if tool_approval else managed_reply_observation(environment, target, expected, pending=True,
                             **({"natural_nonce": nonce} if natural_completion else {}))

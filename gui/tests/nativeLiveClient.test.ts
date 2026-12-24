@@ -70,6 +70,19 @@ describe("native live initial snapshot", () => {
     expect(messages[2].systemNotice).toBe("resumesRuntime");
     expect(messages[2].content).toBe("Sending a message resumes the session runtime.");
   });
+  it("restores terminal notices separately from ordinary replies", () => {
+    const snapshot = nativeSnapshot();
+    snapshot.sessions[0].source.source.records.push(
+      { kind: "assistant", text: "Turn interrupted." },
+      { kind: "status", text: "Turn interrupted." },
+      { kind: "error", text: "Assistant response failed." },
+    );
+    expect(projectNativeInitialSnapshot(snapshot).sessions[0].messages.slice(-3)).toMatchObject([
+      { role: "assistant", phase: "complete" },
+      { role: "status", phase: "interrupted", systemNotice: "interrupted" },
+      { role: "status", phase: "failed", systemNotice: "responseFailed" },
+    ]);
+  });
   it("projects the latest terminal execution separately from a newer active execution", () => {
     const snapshot = nativeSnapshot();
     const { executions, source } = snapshot.sessions[0];

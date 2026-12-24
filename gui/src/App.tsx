@@ -1111,7 +1111,10 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
                       const choice = message.role === "user" ? submittedChoiceLabel(message.content) : undefined;
                       if (choice) return <ChoiceReceipt key={message.id} label={choice} text={message.content} />;
                       return message.role === "status" ? (
-                      <p className="message transcript-status" role="status" key={message.id}>{message.content}</p>
+                      <p className="message transcript-status" role="status" key={message.id}>
+                        {message.systemNotice === "interrupted" ? valueLabel("interrupted")
+                          : message.systemNotice === "responseFailed" ? t("session:transcript.responseFailed") : message.content}
+                      </p>
                     ) : (
                       <article className={`message ${message.role}`} key={message.id} aria-label={t("session:transcript.message", { role: valueLabel(message.role) })}>
                         <div className="message-meta">

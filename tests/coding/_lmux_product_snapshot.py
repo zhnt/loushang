@@ -52,7 +52,7 @@ async def confirm_denied_tool_reply(client, *, mux_id, member_id, identity, expe
     before denial and after exact service settlement. A model echo alone
     cannot establish that authorization prevented execution.
     """
-    if expected != "Tool lmux_evidence requires approval":
+    if expected != "Approval denied. The operation was not executed. No tool output is available.":
         raise ValueError("invalid fixed denied tool reply witness")
     return await _confirm(client, mux_id=mux_id, member_id=member_id, identity=identity,
                           expected=expected, deadline=deadline, pending=False, tool_approval=True)
@@ -60,7 +60,7 @@ async def confirm_denied_tool_reply(client, *, mux_id, member_id, identity, expe
 
 async def confirm_interrupted_reply(client, *, mux_id, member_id, identity, expected,
                                     interrupted_nonce, deadline):
-    """Verify B after interrupted A; the empty record itself proves no cause."""
+    """Verify B after interrupted A without inferring who stopped the turn."""
     if re.fullmatch(r"[0-9a-f]{32}", interrupted_nonce) is None:
         raise ValueError("invalid interrupted request witness")
     if expected == "LMUX_REPLY_" + interrupted_nonce:
@@ -140,17 +140,14 @@ async def _confirm(client, *, mux_id, member_id, identity, expected, deadline, p
         elif tool_approval:
             assert tuple((record.kind, record.text) for record in snapshot.records) == (
                 (TranscriptRecordKindV1.USER, "approval"),
-                (TranscriptRecordKindV1.ASSISTANT, ""),
                 (TranscriptRecordKindV1.ASSISTANT, expected),
-            ), "fresh tool turn must have one final reply after its tool-call message"
+            ), "tool-only calls stay out of the snapshot, leaving exactly one final reply"
         elif interrupted_nonce is not None:
-            # The fixed Agent abort path retains one empty assistant record.
-            # Do not ignore arbitrary empty/error records or infer an abort
-            # reason from a projection that carries no stop_reason field.
+            # The interrupted turn is projected from the canonical stop reason.
             records = tuple((record.kind, record.text) for record in snapshot.records)
             assert records == (
                 (TranscriptRecordKindV1.USER, "delayed " + interrupted_nonce),
-                (TranscriptRecordKindV1.ASSISTANT, ""),
+                (TranscriptRecordKindV1.STATUS, "Turn interrupted."),
                 (TranscriptRecordKindV1.USER, "reply " + expected.removeprefix("LMUX_REPLY_")),
                 (TranscriptRecordKindV1.ASSISTANT, expected),
             ), "same Session must retain A then exactly one successful B reply"

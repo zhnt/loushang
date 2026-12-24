@@ -288,8 +288,7 @@ export default interface Resources {
   "session": {
     "approval": {
       "approve": "Allow once",
-      "cancel": "Cancel operation",
-      "deny": "Deny",
+      "deny": "Deny and continue",
       "processed": "Decision processed",
       "scope": "Scope · {{scope}}",
       "submitting": "Sending decision…",
@@ -475,6 +474,7 @@ export default interface Resources {
       "message": "{{role}} message",
       "noText": "No text output was recorded.",
       "plainTextCode": "Plain text",
+      "responseFailed": "The model response failed. Check execution details.",
       "waiting": "Waiting for output…",
       "you": "You"
     },

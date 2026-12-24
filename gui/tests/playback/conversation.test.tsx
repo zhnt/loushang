@@ -1248,8 +1248,9 @@ it("keeps approvals in their own session and removes them on dismissal or discon
   expect(screen.queryByRole("button", { name: "Go to tool approval" })).not.toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "Tool approval" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: `${a.title} · Idle` }));
-  fireEvent.click(screen.getByRole("button", { name: "Cancel operation" }));
-  expect(respondInteraction).toHaveBeenCalledExactlyOnceWith(a.id, "test-approval", "cancel");
+  expect(screen.queryByRole("button", { name: "Cancel operation" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Deny and continue" }));
+  expect(respondInteraction).toHaveBeenCalledExactlyOnceWith(a.id, "test-approval", "deny");
   act(() => feed({ ...snapshot, sessions: [{ ...session, pendingApprovals: [] }, snapshot.sessions[1]] }));
   expect(screen.queryByRole("region", { name: "Tool approval" })).not.toBeInTheDocument();
   act(() => feed(snapshot));

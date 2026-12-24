@@ -834,7 +834,7 @@ async def prepare_hosted_workspace_opening(
     resource_tools = attached is not None and hosted_tool_selected(
         SESSION_FILES, active_tools, allowed_tools,
     )
-    policy = AttachedWorkspacePolicy(tool_policy) if attached is not None else tool_policy
+    policy = AttachedWorkspacePolicy(tool_policy, attached) if attached is not None else tool_policy
     settings_cwd = attached.project_cwd if attached is not None else cwd
     return _HostedWorkspaceOpening(
         attached, cwd, settings_cwd, resource_tools,

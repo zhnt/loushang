@@ -98,6 +98,8 @@ _TEXT_LIMIT = 16_384
 _MAX_INTERACTIONS = 16
 _MAX_TRANSCRIPT_ROWS = 128
 _APPROVAL_RESPONSES = frozenset({"allow_once", "deny", "abort"})
+# Denial can also come from a detached controller. Do not attribute it to a user.
+_DENIED_REASON = "Approval denied. The operation was not executed. No tool output is available."
 EventT = TypeVar("EventT", covariant=True)
 
 
@@ -231,11 +233,13 @@ class _HostedConversationProjection(Generic[EventT]):
             projected = _transcript_record(message)
             if projected is not None:
                 record, _ = projected
-                return self._event(
-                    SessionEventKindV1.USER_MESSAGE if record.kind is TranscriptRecordKindV1.USER
-                    else SessionEventKindV1.ASSISTANT_MESSAGE,
-                    record.text,
-                )
+                kind = {
+                    TranscriptRecordKindV1.USER: SessionEventKindV1.USER_MESSAGE,
+                    TranscriptRecordKindV1.ASSISTANT: SessionEventKindV1.ASSISTANT_MESSAGE,
+                    TranscriptRecordKindV1.STATUS: SessionEventKindV1.STATUS,
+                    TranscriptRecordKindV1.ERROR: SessionEventKindV1.ERROR,
+                }[record.kind]
+                return self._event(kind, record.text)
         if kind == "message_update":
             update = payload.get("assistant_message_event")
             if isinstance(update, Mapping) and update.get("type") == "text_delta":
@@ -428,7 +432,7 @@ def _hosted_transcript_window(
     newest_first: Iterable[object], *, flag_clipped_rows: bool = True,
 ) -> tuple[tuple[TranscriptRecordV1, ...], bool]:
     return _project_transcript_window(
-        (_transcript_record(message) for message in newest_first),
+        (row for message in newest_first for row in _snapshot_rows(message)),
         flag_clipped_rows=flag_clipped_rows,
     )
 
@@ -437,7 +441,7 @@ def _hosted_committed_transcript_window(
     newest_first: Iterable[AgentTranscriptRecord], *, flag_clipped_rows: bool = True,
 ) -> tuple[tuple[TranscriptRecordV1, ...], bool]:
     return _project_transcript_window(
-        (_committed_transcript_record(entry) for entry in newest_first),
+        (row for entry in newest_first for row in _snapshot_rows(entry.payload, entry)),
         flag_clipped_rows=flag_clipped_rows,
     )
 
@@ -601,16 +605,33 @@ class _HostedSessionTitle:
             await session.set_session_name(title)
 
 
-def _committed_transcript_record(
-    entry: AgentTranscriptRecord,
-) -> tuple[TranscriptRecordV1, bool] | None:
-    submission = entry.metadata.get(SUBMISSION_ID)
-    return _transcript_record(
-        entry.payload,
-        record_id=entry.record_id,
-        resource_ids=record_resource_ids(entry)[:16],
+def _terminal_notice(message: AssistantMessage, record_id: str | None) -> TranscriptRecordV1 | None:
+    """Expose the canonical stop reason without forwarding private provider diagnostics."""
+    if message.stop_reason == "aborted":
+        return TranscriptRecordV1(TranscriptRecordKindV1.STATUS, "Turn interrupted.", record_id)
+    if message.stop_reason == "error":
+        return TranscriptRecordV1(TranscriptRecordKindV1.ERROR, "Assistant response failed.", record_id)
+    return None
+
+
+def _snapshot_rows(
+    message: object, entry: AgentTranscriptRecord | None = None,
+) -> Iterable[tuple[TranscriptRecordV1, bool]]:
+    """Emit newest first. Keep the original ID on partial text and its notice separate."""
+    submission = entry.metadata.get(SUBMISSION_ID) if entry else None
+    projected = _transcript_record(
+        message,
+        record_id=entry.record_id if entry else None,
+        resource_ids=record_resource_ids(entry)[:16] if entry else (),
         submission_id=submission if isinstance(submission, str) else None,
     )
+    if projected is None:
+        return
+    if isinstance(message, AssistantMessage) and projected[0].kind is TranscriptRecordKindV1.ASSISTANT:
+        notice = _terminal_notice(message, None)
+        if notice is not None:
+            yield notice, False
+    yield projected
 
 
 def _transcript_record(
@@ -623,13 +644,12 @@ def _transcript_record(
     if not isinstance(message, UserMessage | AssistantMessage):
         return None
     text = _message_text(message)
-    if (
-        isinstance(message, AssistantMessage)
-        and message.stop_reason not in {"error", "aborted"}
-        and not text
-        and any(isinstance(part, ToolCall) for part in message.content)
-    ):
-        return None
+    if isinstance(message, AssistantMessage) and not text:
+        notice = _terminal_notice(message, record_id)
+        if notice is not None:
+            return notice, False
+        if any(isinstance(part, ToolCall) for part in message.content):
+            return None
     kind = (
         TranscriptRecordKindV1.USER if isinstance(message, UserMessage)
         else TranscriptRecordKindV1.ASSISTANT
@@ -896,7 +916,8 @@ class _HostedLivePresentation(
         if action_id is None or outcome not in _APPROVAL_RESPONSES:
             return False
         return await self._session.handle_screen_approval(
-            {"action_id": action_id, "outcome": outcome}
+            {"action_id": action_id, "outcome": outcome,
+             "reason": _DENIED_REASON if outcome == "deny" else None}
         )
 
     async def close(self) -> None:
@@ -1057,7 +1078,8 @@ class _HostedDeferredPresentation(
         if action_id is None or not allowed:
             return False
         return await self._approval.handle_result(
-            action_id, outcome=cast(ApprovalOutcome, outcome)
+            action_id, outcome=cast(ApprovalOutcome, outcome),
+            reason=_DENIED_REASON if outcome == "deny" else None,
         )
 
 

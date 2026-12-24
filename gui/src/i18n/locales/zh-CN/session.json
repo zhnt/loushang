@@ -39,8 +39,7 @@
     "scope": "作用范围 · {{scope}}",
     "title": "工具执行审批",
     "approve": "允许一次",
-    "deny": "拒绝",
-    "cancel": "取消操作",
+    "deny": "拒绝并继续",
     "submitting": "正在提交审批结果…",
     "unavailable": "此审批已不可操作。"
   },
@@ -137,6 +136,7 @@
     "you": "你",
     "harness": "Harness",
     "waiting": "正在等待输出…",
+    "responseFailed": "模型回复失败，请查看执行详情。",
     "noText": "未记录文本输出。",
     "plainTextCode": "纯文本",
     "message": "{{role}}消息"

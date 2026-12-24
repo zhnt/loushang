@@ -57,7 +57,7 @@ export interface ConversationMessage {
   readonly role: "user" | "assistant" | "status";
   readonly content: string;
   readonly phase: MessagePhase;
-  readonly systemNotice?: "resumesRuntime";
+  readonly systemNotice?: "resumesRuntime" | "interrupted" | "responseFailed";
   readonly resourceIds?: readonly string[];
   readonly submissionId?: string;
 }

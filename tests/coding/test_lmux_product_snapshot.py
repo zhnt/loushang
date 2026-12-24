@@ -58,17 +58,17 @@ def test_natural_snapshot_requires_exact_original_and_next_turn(pending, fault):
 
 
 @pytest.mark.parametrize("denied", [False, True])
-@pytest.mark.parametrize("fault", [None, "duplicate", "wrong-user", "missing-call", "wrong-reply", "running", "error"])
+@pytest.mark.parametrize("fault", [None, "duplicate", "wrong-user", "empty-call", "wrong-reply", "running", "error"])
 def test_tool_snapshot_is_fresh_exact_formal_result(fault, denied):
     identity, detached = object(), []
-    expected = "Tool lmux_evidence requires approval" if denied else "LMUX_TOOL_COMPLETED"
-    unexpected = "LMUX_TOOL_COMPLETED" if denied else "Tool lmux_evidence requires approval"
+    expected = "Approval denied. The operation was not executed. No tool output is available." if denied else "LMUX_TOOL_COMPLETED"
+    unexpected = "LMUX_TOOL_COMPLETED" if denied else "Approval denied. The operation was not executed. No tool output is available."
     records = [(Kind.USER, "wrong" if fault == "wrong-user" else "approval"),
-               (Kind.ASSISTANT, ""), (Kind.ASSISTANT, unexpected if fault == "wrong-reply" else expected)]
+               (Kind.ASSISTANT, unexpected if fault == "wrong-reply" else expected)]
     if fault == "duplicate":
         records.append(records[-1])
-    elif fault == "missing-call":
-        records.pop(1)
+    elif fault == "empty-call":
+        records.insert(1, (Kind.ASSISTANT, ""))
     elif fault == "error":
         records.append((Kind.ERROR, "failure"))
 
@@ -104,14 +104,14 @@ def test_denial_snapshot_rejects_wrong_witness_before_attaching(expected):
                     identity=object(), expected=expected, deadline=time.monotonic() + 5))
 
 
-@pytest.mark.parametrize("fault", [None, "missing-empty", "extra-empty", "old-success", "duplicate-b", "reordered", "running", "identity", "error"])
+@pytest.mark.parametrize("fault", [None, "missing-interruption", "extra-empty", "old-success", "duplicate-b", "reordered", "running", "identity", "error"])
 def test_reply_after_interrupt_requires_exact_order_and_one_new_reply(fault):
     identity = object()
     prior, next_nonce = "a" * 32, "b" * 32
     expected = "LMUX_REPLY_" + next_nonce
-    records = [(Kind.USER, "delayed " + prior), (Kind.ASSISTANT, ""),
+    records = [(Kind.USER, "delayed " + prior), (Kind.STATUS, "Turn interrupted."),
                (Kind.USER, "reply " + next_nonce), (Kind.ASSISTANT, expected)]
-    if fault == "missing-empty":
+    if fault == "missing-interruption":
         records.pop(1)
     elif fault == "extra-empty":
         records.insert(2, (Kind.ASSISTANT, ""))

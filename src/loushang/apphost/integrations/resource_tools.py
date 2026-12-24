@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from loushang.agent.types import AgentToolResult
@@ -55,6 +56,7 @@ if TYPE_CHECKING:
         _AttachedWorkspaceExecutionRoots,
     )
     from loushang.harness.session.bootstrap_utils import NoToolsMode
+    from loushang.harness.workspace.hosted import HostedWorkspace
 
 SESSION_FILES = "session_files"
 
@@ -119,11 +121,39 @@ def original_workspace_tool(name: str) -> str:
 
 @dataclass(frozen=True)
 class AttachedWorkspacePolicy:
+    """Keep extra approval for attachments outside the ordinary project scope."""
+
     policy: PolicyEvaluator | None
+    workspace: HostedWorkspace
+
+    def _project_action(self, subject: ToolPolicySubject) -> bool:
+        """Defer standard project actions to the same policy and sandbox as the TUI."""
+        root = self.workspace.current_default()
+        if root is None or not subject.effects:
+            return False
+        if subject.tool_name in {"bash", "shell"}:
+            # A process can reach every sandbox root, regardless of its initial cwd.
+            return (
+                self.workspace.roots == (root,) and subject.cwd is not None
+                and Path(subject.cwd).resolve().is_relative_to(root)
+                and subject.command is not None
+                and all(isinstance(effect, ProcessEffect) for effect in subject.effects)
+            )
+        return (
+            subject.tool_name in HOST_RESOURCE_TOOLS and subject.command is None
+            and all(
+                isinstance(effect, FilesystemEffect)
+                and effect.operation in {"read", "write"}
+                and all(Path(path).resolve().is_relative_to(root) for path in effect.paths)
+                for effect in subject.effects
+            )
+        )
 
     async def evaluate(self, subject: PolicySubject, /) -> PolicyDecision | None:
         previous = await evaluate_policy(self.policy, subject) if self.policy is not None else None
         if previous is not None and previous.disposition != "allow":
+            return previous
+        if isinstance(subject, ToolPolicySubject) and self._project_action(subject):
             return previous
         if isinstance(subject, (PathPolicySubject, CommandPolicySubject)) or (
             isinstance(subject, ToolPolicySubject) and (

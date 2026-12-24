@@ -593,16 +593,22 @@ function projectSession(
   memberIndex: number,
 ): SessionSnapshot {
   const source = snapshot.source.source;
-  const messages: ConversationMessage[] = source.records.map((record, index) => ({
-    id: record.recordId ?? `live-${source.identity.sessionId}-${index}`,
-    resourceIds: record.resourceIds,
-    submissionId: record.submissionId,
-    role: record.kind === "user" || record.kind === "status" ? record.kind : "assistant",
-    content: record.text,
-    systemNotice: record.kind === "status" && record.text === "Sending a message resumes the session runtime."
-      ? "resumesRuntime" : undefined,
-    phase: record.kind === "error" ? "failed" as const : "complete" as const,
-  }));
+  const messages = source.records.map((record, index): ConversationMessage => {
+    // Interpret only Host notices. Identical text in a normal reply is still a reply.
+    const systemNotice = record.kind === "status" && record.text === "Sending a message resumes the session runtime."
+      ? "resumesRuntime"
+      : record.kind === "status" && record.text === "Turn interrupted." ? "interrupted"
+      : record.kind === "error" && record.text === "Assistant response failed." ? "responseFailed" : undefined;
+    return {
+      id: record.recordId ?? `live-${source.identity.sessionId}-${index}`,
+      resourceIds: record.resourceIds,
+      submissionId: record.submissionId,
+      role: record.kind === "error" ? "status" : record.kind,
+      content: record.text,
+      systemNotice,
+      phase: record.kind === "error" ? "failed" : systemNotice === "interrupted" ? "interrupted" : "complete",
+    };
+  });
   if (snapshot.source.draft) {
     messages.push({
       id: `live-${source.identity.sessionId}-draft`,

@@ -39,8 +39,7 @@
     "scope": "Scope · {{scope}}",
     "title": "Tool approval",
     "approve": "Allow once",
-    "deny": "Deny",
-    "cancel": "Cancel operation",
+    "deny": "Deny and continue",
     "submitting": "Sending decision…",
     "unavailable": "This request is unavailable."
   },
@@ -137,6 +136,7 @@
     "you": "You",
     "harness": "Harness",
     "waiting": "Waiting for output…",
+    "responseFailed": "The model response failed. Check execution details.",
     "noText": "No text output was recorded.",
     "plainTextCode": "Plain text",
     "message": "{{role}} message"

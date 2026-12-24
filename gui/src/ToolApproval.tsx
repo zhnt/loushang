@@ -1,7 +1,8 @@
 import { useTranslation } from "react-i18next";
 import type { InteractionOutcome, PendingApproval } from "./client/model";
 
-const outcomes = ["approve", "deny", "cancel"] as const;
+// Stopping the entire turn belongs to the composer, even while approval is pending.
+const outcomes = ["approve", "deny"] as const;
 
 export function ToolApproval({ approval, enabled, scope, onRespond, anchorId }: {
   anchorId?: string;
