@@ -4377,7 +4377,10 @@ def test_pap5_session_root_is_the_only_graph_planning_site() -> None:
     agent_product = Path("src/loushang/harness/session/agent_product.py").read_text(
         encoding="utf-8"
     )
-    assert agent_product.count("RuntimeCapabilityGraphPlanner().plan(") == 2
+    lifecycle = Path("src/loushang/harness/session/session_graph_lifecycle.py").read_text(
+        encoding="utf-8"
+    )
+    assert (agent_product + lifecycle).count("RuntimeCapabilityGraphPlanner().plan(") == 2
 
 
 def test_pap55_resource_catalog_plan_preserves_one_owner_and_native_skills() -> None:

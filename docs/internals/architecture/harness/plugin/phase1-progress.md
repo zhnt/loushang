@@ -124,3 +124,28 @@ the offline type and sealed identity checks. No open design blockers.
 Codex accepts the [1C design](phase1-declaration-design.md) for SDK and
 Harness implementation on 2026-12-24 under the same delegated scope and
 method revision as 1B. Other stages remain separate.
+
+### Declaration verification
+
+At `b85838b57` the remaining direct Harness import count was 16. The
+offline decorator annotation resolved to the shared declaration and
+specialized port under a Harness import blocker. A mypy assert_type probe
+confirmed the host result tuple. Mypy passed 34 implementation files.
+Only internal type repr and dependency observations changed in the 1A
+comparison. Initial combined regression had 386 passes, one skip and six
+failures. Three reflected moved declaration sources. The unchanged baseline
+independently reproduced the other three (91 passes): the type-only Worker
+consumer in session/_product_composition/worker.py and Session planning in
+session_graph_lifecycle.py had not followed the earlier Session extraction.
+Update the existing location inventories and retain the same planning count.
+
+## 1D.1 review and acceptance
+
+Independent review of `b85838b57` by ownership1, coupling1 and compat1
+confirmed host trust ownership and blocked on pure manifest rule placement
+and ambiguous execution of sample entrypoints. All three rechecked
+`0dc66bede9005eba3befa3c2a8ccd33182370829` independently and closed the
+findings. Protocol owns engine and metadata rules. The approved conformance
+path executes module top level only and never calls the resolved symbol.
+Codex accepts the [offline package design](phase1-offline-package-design.md)
+for 1D.1 under the same delegated scope and method on 2026-12-24.

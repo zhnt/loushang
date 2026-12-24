@@ -1,7 +1,7 @@
 # Phase 1D.1 — Offline package authoring and validation
 
-- Authority: proposed component design under [ARD-023](../../decisions/accepted/ARD-023-plugin-sdk-independence.md)
-- Design status: proposed
+- Authority: component design under [ARD-023](../../decisions/accepted/ARD-023-plugin-sdk-independence.md)
+- Design status: accepted ([review record](phase1-progress.md#1d1-review-and-acceptance))
 - Implementation status: not-implemented
 - Scope: package, write, validate and explicit developer conformance.
   Wheel tools and CLI assembly have separate 1D.2 work. This builds on

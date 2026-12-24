@@ -2,7 +2,7 @@
 
 - Authority: detailed design under [ARD-023](../../decisions/accepted/ARD-023-plugin-sdk-independence.md)
 - Design status: accepted ([review record](phase1-progress.md#1c-review-and-acceptance))
-- Implementation status: not-implemented
+- Implementation status: implemented locally, verification in progress
 - Baseline: `8fc07f0e2`, [runtime integration](phase1-runtime-design.md)
 
 ## Tasks and boundaries

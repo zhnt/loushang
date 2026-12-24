@@ -404,6 +404,7 @@ def test_plc9c1_through_c4_runtime_is_present_but_default_dark() -> None:
         HARNESS_ROOT / "session/_worker_provider.py",
         HARNESS_ROOT / "session/composition_evidence.py",
         HARNESS_ROOT / "session/product_composition_assembly.py",
+        HARNESS_ROOT / "session/_product_composition/worker.py",
     }
 
 

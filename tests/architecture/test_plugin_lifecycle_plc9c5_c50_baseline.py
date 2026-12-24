@@ -1047,6 +1047,7 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
         Path("src/loushang/harness/session/_worker_provider.py"),
         Path("src/loushang/harness/session/composition_evidence.py"),
         HARNESS_ROOT / "session/product_composition_assembly.py",
+        HARNESS_ROOT / "session/_product_composition/worker.py",
     }
     assert _literal_string_collection(WORKER_PUBLIC, "__all__") == (
         CURRENT_WORKER_PUBLIC_EXPORTS
