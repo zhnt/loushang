@@ -1384,6 +1384,7 @@ def test_persistent_policy_amendment_survives_restart_and_matches_typed_scope(
         ),
     )
     path = tmp_path / "project-policy.json"
+    other = JsonApprovalPolicyRuleStore("project", path)
 
     async def approve() -> None:
         presented = asyncio.Event()
@@ -1437,6 +1438,12 @@ def test_persistent_policy_amendment_survives_restart_and_matches_typed_scope(
             ),
         )
     ) is None
+
+    # The already-open controller sees both a new rule and a later revocation.
+    assert other.find(request) is not None
+    assert reused.policy_rule_id and other.revoke(reused.policy_rule_id)
+    assert restarted.preauthorize(request) is None
+    assert not restarted.permissions_snapshot().project_rules
 
 
 def test_abort_approval_is_distinct_from_deny_and_aborts_active_session() -> None:
