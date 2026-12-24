@@ -337,6 +337,12 @@ newly authored providers use that path. No package prefix, direct runtime
 import grant, version guessing or fallback. Keep one module identity across
 host and realm. A lookalike class must still fail the host type check.
 
+This exact allowlist governs Provider Host API imports. Definition evaluation
+retains its separate prefix policy, which can expose new Plugin leaves.
+Keep these leaves free of host authority. Preserve independent distribution
+origin checks for granted dependencies. Verify all three paths separately
+in 1G, including denial of an ungranted Provider runtime import.
+
 ### 1C. Adapt declarations before activation
 
 Keep `loushang.plugin` as the author entry point. `plugin.sdk` owns immutable
