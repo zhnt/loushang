@@ -57,6 +57,8 @@ CapabilityProviderSpec or ResourceItemSpec, and build once, returning the
 host tuple unchanged. The port is generic in the sealed element type.
 The Harness builder adapter converts each intent to its existing checked
 payload and alone calls add_capability_provider or add_resource_item.
+> Superseded for the two built-in callers by [1F](phase1-integration-design.md).
+
 Move the two Coding callers to a public reserved-provider operation with
 configuration validation followed by description via a read-only metadata
 Protocol. Keep the private spelling only as a forwarding compatibility

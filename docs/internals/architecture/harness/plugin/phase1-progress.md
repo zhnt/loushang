@@ -167,3 +167,15 @@ and cleanup ownership. No blockers. Apply their suggestions in implementation
 and verification by keeping the host bytes entry guard, returning metadata
 paths with content, and checking rejection retention on cleanup failure.
 Codex accepts 1D.2 under the delegated scope.
+
+## 1E–1G review and acceptance
+
+On 2026-12-24 ownership1 blocked 9d5b83492 on configuration injection and
+post-publication rollback. coupling1 and compat1 accepted with the same
+configuration clarification. All three independently accepted
+ec29898d4c5f1aa4c17d7b8691b850d42a794847 after checking graph_binding.py
+139–165,273–298, component_host.py 644–648, session_graph_lifecycle.py
+431–488 and the original Coding definitions against the alias in
+sdk/declaration.py. Both blockers closed. The [integration design](phase1-integration-design.md)
+supersedes the 1B and 1C spelling change for frozen callers. Codex accepts
+the integration and replay plan under the same method and delegation.
