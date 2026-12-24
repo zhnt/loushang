@@ -156,3 +156,14 @@ provider exchange including denial and separate module/symbol markers.
 439 tests passed, the purity test still skipped pending Wheel removal.
 Two inventory failures traced to the same moved PluginManifestParser
 definition. Track its new source and rerun with 1D.2.
+
+## 1D.2 review and acceptance
+
+On 2026-12-24 all three independently accepted the [Wheel design](phase1-wheel-design.md)
+at 88742989dcc0c82e93fa927f341c06035faef469 under the same method.
+Against wheel.py:442–510,519–628 ownership1 confirmed custody stays with
+Harness, coupling1 confirmed shared format checks, compat1 confirmed failure
+and cleanup ownership. No blockers. Apply their suggestions in implementation
+and verification by keeping the host bytes entry guard, returning metadata
+paths with content, and checking rejection retention on cleanup failure.
+Codex accepts 1D.2 under the delegated scope.
