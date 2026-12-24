@@ -35,6 +35,11 @@
     "refresh": "Reload"
   },
   "approval": {
+    "root": "Root agent",
+    "host": "Host",
+    "longAction": "Summary may be shortened. Review arguments",
+    "unconfirmed": "Decision not confirmed. Check the request status before trying again.",
+    "recheck": "Check status",
     "processed": "Decision processed",
     "scope": "Scope · {{scope}}",
     "title": "Tool approval",
@@ -200,6 +205,11 @@
     "sharingStopped": "Sharing stopped"
   },
   "permissions": {
+    "pending": "Pending approvals",
+    "review": "Review request",
+    "policy": "Policy",
+    "applied": "{{scope}} set to {{mode}}. Active in this session.",
+    "revoked": "Grant revoked.",
     "title": "Permissions",
     "mode": "Permission mode",
     "scope": "Apply to",

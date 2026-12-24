@@ -3,14 +3,24 @@ import type { ApprovalScopeChoice } from "./model";
 export type PermissionScope = "session" | "project" | "user";
 export type PermissionMode = "standard" | "cautious" | "full_access";
 
+interface PermissionEntry {
+  readonly id: string;
+  readonly actor: string;
+  readonly capability: string;
+}
+
 export interface PermissionState {
   readonly current: PermissionMode;
   readonly scopes: readonly PermissionScope[];
   readonly profiles: readonly { id: PermissionMode; enabled: boolean; reason?: string }[];
-  readonly grants: readonly { scope: PermissionScope; id: string; summary: string }[];
+  readonly pending: readonly PermissionEntry[];
+  readonly grants: readonly (PermissionEntry & { scope: PermissionScope; summary: string })[];
 }
 
 export interface ApprovalDetail {
+  readonly actor?: string;
+  readonly environment?: string;
+  readonly tool?: string;
   readonly action?: string;
   readonly risk?: string;
   readonly cwd?: string;

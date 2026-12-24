@@ -652,8 +652,18 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
     && (selected.execution.status === "failed" || selected.execution.status === "interrupted");
 
   const interactionId = useId();
-  // Keep the head visible until the Host dismisses it, including during submission.
-  const pendingApproval = selected?.pendingApprovals?.[0];
+  // Reopen an existing card by its public alias. Never re-present the broker request.
+  const [review, setReview] = useState<{ scope: string; id: string }>();
+  const approvals = selected?.pendingApprovals;
+  const reviewed = review && review.scope === modelScope
+    ? approvals?.find((item) => item.interactionId === review.id) : undefined;
+  // Keep a submitting card in place until dismissal so a second click cannot approve the next tool.
+  const pendingApproval = reviewed ?? approvals?.find((item) => item.status !== "unavailable") ?? approvals?.[0];
+  useLayoutEffect(() => {
+    if (!review) return;
+    if (!reviewed) setReview(undefined);
+    else showTranscriptTarget(`${interactionId}-${review.id}`);
+  }, [review, reviewed?.interactionId]);
   const permissionPort = selected && modelScope && state.remote.source.kind === "live" && client.sessionOperation ? {
     request: client.sessionOperation, sessionId: selected.id,
     serviceInstanceId: state.remote.source.serviceInstanceId,
@@ -1149,6 +1159,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
                         anchorId={`${interactionId}-${pendingApproval.interactionId}`}
                         scope={projectContext ?? (workspaceContext === TEMPORARY_WORKSPACE ? t("workspace:sidebar.chats") : undefined)}
                         enabled={connected && selectionReady && !syncing && Boolean(client.respondInteraction)}
+                        onRecheck={client.recheckApproval}
                         onRespond={(outcome) => {
                           if (pendingApproval.sessionId === selected.id) {
                             void client.respondInteraction?.(selected.id, pendingApproval.interactionId, outcome);
@@ -1286,8 +1297,9 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
             inspectWorkspace={inspectWorkspace} openWorkspacePath={openWorkspacePath}
             resourceClient={connected && selectionReady && client.sessionResource ? client : undefined}
             executionPanel={{
-              permissions: permissionPort && <SessionPermissions key={modelScope} port={permissionPort}
-                revision={JSON.stringify([selected.execution?.id, selected.execution?.status, pendingApproval?.interactionId])}
+              permissions: rightVisible && dockTab === "tasks" && permissionPort && <SessionPermissions key={modelScope} port={permissionPort}
+                revision={JSON.stringify([selected.execution?.id, selected.execution?.status, approvals?.map((item) => item.interactionId)])}
+                approvals={approvals} onReview={(id) => { if (modelScope) setReview({ scope: modelScope, id }); }}
                 canEdit={mutationsAllowed && !modelRunning && !pendingApproval && !goalBusy} />,
               stale: !fixture && !goalEpoch,
               hasInteractiveGoal: Boolean(canControlGoal),

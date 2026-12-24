@@ -35,6 +35,11 @@
     "refresh": "重新读取"
   },
   "approval": {
+    "root": "主智能体",
+    "host": "主机",
+    "longAction": "操作摘要可能不完整，请核对参数",
+    "unconfirmed": "暂时无法确认审批结果，请重新核对。",
+    "recheck": "重新核对",
     "processed": "审批已处理",
     "scope": "作用范围 · {{scope}}",
     "title": "工具执行审批",
@@ -198,6 +203,11 @@
     "sharingStopped": "已停止共享"
   },
   "permissions": {
+    "pending": "待审批",
+    "review": "查看请求",
+    "policy": "策略",
+    "applied": "已将「{{scope}}」设为「{{mode}}」，当前会话已生效。",
+    "revoked": "已撤销授权。",
     "title": "权限",
     "mode": "权限模式",
     "scope": "应用范围",

@@ -2,6 +2,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { validateGoalProgress } from "../../contracts/goalProgress";
 import { validateUserChoice } from "../../contracts/userChoice";
 import { resourceResult } from "./sessionResources";
+import type { SessionOperationPort } from "./sessionOperations";
 import { ApprovalResponses } from "./approvalResponses";
 import { validateInteractiveGoalRecovery } from "../../contracts/interactiveGoalRecovery";
 import { validateInteractiveGoal, validateInteractiveGoalReview } from "../../contracts/interactiveGoal";
@@ -90,7 +91,9 @@ export function createNativeLiveClient(): HarnessClientUiPort {
   const publish = (value: ClientSnapshot) => {
     for (const listener of snapshotListeners) listener(value);
   };
-  const approvals = new ApprovalResponses(publish);
+  const sessionOperation: SessionOperationPort = (scope, operation) =>
+    invoke("live_session_operation", { input: { ...scope, operation } });
+  const approvals = new ApprovalResponses(publish, sessionOperation);
 
   const notifyConnection = (state: "disconnected" | "resync-required") => {
     approvals.disconnected();
@@ -276,9 +279,8 @@ export function createNativeLiveClient(): HarnessClientUiPort {
         return unknown;
       }
     },
-    sessionOperation(scope, operation) {
-      return invoke("live_session_operation", { input: { ...scope, operation } });
-    },
+    sessionOperation,
+    recheckApproval: approvals.recheck,
     async sessionResource(sessionId, query) {
       return resourceResult(await invoke("live_session_resource", { sessionId, query }));
     },

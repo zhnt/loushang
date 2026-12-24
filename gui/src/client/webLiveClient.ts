@@ -4,6 +4,7 @@ import { platform } from "@tauri-apps/plugin-os";
 import { validateGoalProgress } from "../../contracts/goalProgress";
 import type { ClientSnapshot, ControlReceipt, HarnessClientUiPort, SubmitReceipt } from "./model";
 import { projectNativeInitialSnapshot, validateSessionModels } from "./nativeLiveClient";
+import type { SessionOperationPort } from "./sessionOperations";
 import { ApprovalResponses } from "./approvalResponses";
 import { validateInteractiveGoalRecovery } from "../../contracts/interactiveGoalRecovery";
 import { validateInteractiveGoal, validateInteractiveGoalReview } from "../../contracts/interactiveGoal";
@@ -51,7 +52,9 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
   const publish = (snapshot: ClientSnapshot) => {
     for (const listener of listeners) listener(snapshot);
   };
-  const approvals = new ApprovalResponses(publish);
+  const sessionOperation: SessionOperationPort = (scope, operation) =>
+    call("session-operation", { ...scope, operation });
+  const approvals = new ApprovalResponses(publish, sessionOperation);
 
   function close(notify = true) {
     const released = viewId;
@@ -231,9 +234,8 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
         return resourceResult(await call("client-directory-reference", { sessionId, grantId }));
       },
     } : {}),
-    sessionOperation(scope, operation) {
-      return call("session-operation", { ...scope, operation });
-    },
+    sessionOperation,
+    recheckApproval: approvals.recheck,
     async sessionResource(sessionId, query) {
       return resourceResult(await call("resource", { sessionId, query }));
     },
