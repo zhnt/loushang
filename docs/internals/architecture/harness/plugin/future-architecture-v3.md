@@ -187,7 +187,7 @@ Detailed analysis: external reference research (not in product tree)
 │  │   ├─ extensions → plugin.runtime          │    │
 │  │   ├─ resources → plugin.protocol          │    │
 │  │   ├─ capabilities → plugin.runtime       │    │
-│  │   └─ _abi_adapter (implements Protocol)    │    │
+│  │   └─ Binder and Component Host adapters    │    │
 │  │                                             │    │
 │  │   Internal: session → extensions →        │    │
 │  │             resources → capabilities        │    │
@@ -201,7 +201,7 @@ Detailed analysis: external reference research (not in product tree)
 │  Layer 2: Plugin SDK Layer                     │
 │  loushang.plugin                               │
 │  ├─ runtime/  → stdlib                        │
-│  ├─ sdk/      → runtime, protocol, foundation                  │
+│  ├─ sdk/      → runtime, protocol, foundation   │
 │  └─ protocol/ → foundation                  │
 ├────────────────────────────────────────────────────────────────────────────────────────┐
 │  Layer 1: Infrastructure Layer                 │
@@ -330,7 +330,9 @@ A user-constructed context confers no host authority.
 The Component Host continues to expose exactly `CapabilityBundleValue`,
 `CapabilityDependencyBinding`, `CapabilityFacetBinding`,
 `CapabilityProviderContext`, `CapabilityProviderDisposer` and
-`CapabilityProviderFactory` through **only** the PLC8 module. Both old and
+`CapabilityProviderFactory` through **only** the PLC8 module. Keep the explicit named
+`from` import rule. Reject wildcard and plain dotted imports. This limits
+the supported API for trusted in-process code and provides no isolation. Both old and
 newly authored providers use that path. No package prefix, direct runtime
 import grant, version guessing or fallback. Keep one module identity across
 host and realm. A lookalike class must still fail the host type check.
@@ -408,10 +410,11 @@ Await factory results when necessary. Require the shared nominal bundle and
 exact effective facet set before publication. Keep the original bundle for
 the paired sync or async disposer, including a valid bundle with wrong
 facets. Never pass a foreign value to a typed disposer. On error or
-cancellation unwind pending registrations and import leases through their
-owners. Preserve cleanup ownership until successful disposal, retry failed
-cleanup without repeating successful releases, and retire dependents before
-dependencies. Do not publish partially constructed graphs.
+cancellation roll back pending registrations. Cancel only unstarted import
+leases. Loader failure marks the realm polluted. Locks committed before
+factory invocation survive factory failure. Retire dependents first, retain
+cleanup ownership for retryable failures and preserve terminal diagnostics.
+Never repeat a successful or terminal release. Do not publish partial graphs.
 
 ### 1F. Exercise both production paths
 
@@ -432,9 +435,9 @@ These are proposed implementation checks, separate from design review.
 | --- | --- |
 | SDK | Fresh processes deny every Harness import and check loaded modules for root, PLC8, runtime, SDK, protocol, offline CLI and wheel paths. Scan the full tree for absolute, relative, aliased and dynamic dependencies. Resolve public parameters, fields, returns, nested generics and type aliases. Include injected violations and valid stdlib imports. Zero remaining exemptions. |
 | Authoring | Compare sealed results for the three built-ins. Exercise the 1C rejection cases, denied execution and independent activation denial. Verify inert validation with a code execution sentinel. |
-| Capabilities | Both unprivileged fixtures load and release. Exercise sync/async, two dependencies, missing optional and required inputs, undeclared access, read without write, stale generation, late registration, wrong types/facets, cancellation, rollback and disposer retry with object identity and release counts. |
+| Capabilities | Both unprivileged fixtures load and release. Exercise sync/async, two dependencies, missing optional and required inputs, undeclared access, read without write, stale generation, late registration, wrong types/facets, cancellation, rollback, import pollution, committed lock retention and retryable versus terminal cleanup with object identity and release counts. |
 | Resources and packages | Cross-read old and new artifacts with both versions. Compare bytes, fingerprints and diagnostics. Reject malformed JSON, unsupported versions, path escape and oversized inputs. Exercise CLI validation, explicit conformance approval and denial, wheel and scaffold outputs. |
-| Worker and Product | Replay existing length-prefixed frames, malformed frames and cancellation. Reopen an existing workspace with settings, plugin selections and session history intact. Verify tools remain usable. |
+| Worker and Product | Replay existing length-prefixed frames, malformed and noncanonical frames and cancellation. Reopen an existing workspace with settings, plugin selections and session history intact. Verify tools remain usable. |
 
 Sequence each extraction with its compatibility aliases and characterization
 checks. Until 1G, record remaining imports explicitly. If parity fails, halt
@@ -648,7 +651,7 @@ plan, not replaces it.
 ### Worker Topology Relationship
 
 Harness Worker owns supervision and framing. Keep the four-byte big-endian
-length prefix and strict JSON body. Any future JSONL proposal requires a
+length prefix and bounded canonical UTF-8 JSON body. Any future JSONL proposal requires a
 separate transport decision, negotiation, limits and compatibility fixtures.
 
 ### Risk Register
