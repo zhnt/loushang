@@ -1,0 +1,189 @@
+{
+  "artifacts": {
+    "collision": "FileExistsError",
+    "duplicate": {
+      "result": {
+        "diagnostics": [
+          {
+            "code": "plugin_declaration_duplicate_json_key",
+            "contributionId": null,
+            "message": "Plugin JSON repeats object key 'name'",
+            "owner": null,
+            "path": "$ROOT/plugin.json"
+          }
+        ],
+        "manifestPath": "$ROOT/plugin.json",
+        "pluginId": null,
+        "productAdmission": "not_checked",
+        "productSelection": "not_checked",
+        "productUse": "not_checked",
+        "valid": false
+      },
+      "status": 1
+    },
+    "files": {
+      "declarations/resources.json": "4fefbd2d6dd07a2160cd6100d6eac17045333adaa863622662bb7529e2b54ed3",
+      "plugin.json": "af857d240c701d4aa48a77a94119aaf0c74b24cae4bfeaa5316bc49ca7aa8fa8",
+      "skills/review/SKILL.md": "4de57a57f9a86d852ca954deb8e2136112dbe11fed583c3ccb12bdfc779bb738"
+    },
+    "valid": {
+      "result": {
+        "diagnostics": [],
+        "manifestPath": "$ROOT/plugin.json",
+        "pluginId": "org.example.review",
+        "productAdmission": "not_checked",
+        "productSelection": "not_checked",
+        "productUse": "not_checked",
+        "valid": true
+      },
+      "status": 0
+    },
+    "wheel": "5a27c450cf68413989498156ab2a183482a5f38b267ae79d871991110f69c0e1"
+  },
+  "exports": {
+    "CapabilityProviderSpec": "(contribution_id: 'str', capability: 'str', provider_id: 'str', implementation_version: 'int', compatible_contract: 'CapabilityContractRange', facets: 'tuple[str, ...]', requirements: 'tuple[CapabilityRequirement, ...]', authorities: 'frozenset[str]', factory: 'str', disposer: 'str | None') -> None",
+    "CodingDataScaffold": "(kind: 'CodingDataKind', plugin_id: 'str', version: 'str', resource_name: 'str', source_path: 'Path', build_command: 'tuple[str, ...]', smoke_command: 'tuple[str, ...]') -> None",
+    "Contract": "int | tuple[int, int]",
+    "ManagedSkillActionDeclaration": "(action_id: 'str', script: 'str', script_digest: 'str', runtime: 'SkillActionRuntime', argv: 'tuple[str, ...]' = (), cwd_policy: 'SkillActionCwdPolicy' = 'skill', environment: 'tuple[tuple[str, str], ...]' = (), effects: 'tuple[SkillActionEffect, ...]' = (), containment: \"Literal['required']\" = 'required', declaration_version: 'int' = 1) -> None",
+    "PLUGIN_ENGINE_API_VERSION": "1",
+    "PLUGIN_ENGINE_FEATURES": "['capability-provider-v2', 'catalog-consumer-v1', 'declaration-document-v1', 'in-process-definition-v1', 'local-worker-v1', 'managed-skill-action-v1', 'resource-item-v1', 'symbol-reference-v2']",
+    "PLUGIN_MANIFEST_VERSION": "1",
+    "PluginDefinitionBuilder": "(builder: 'PluginDeclarationBuilder') -> 'None'",
+    "PluginDefinitionFunction": "collections.abc.Callable[[loushang.plugin._authoring.PluginDefinitionBuilder], object | None]",
+    "PluginPackageArtifact": "(path: 'str', content: 'bytes') -> None",
+    "PluginPackageSpec": "(plugin_id: 'str', version: 'str', artifacts: 'tuple[PluginPackageArtifact, ...]') -> None",
+    "PluginValidationDiagnostic": "(code: 'str', message: 'str', path: 'str', contribution_id: 'str | None' = None, owner: 'str | None' = None) -> None",
+    "PluginValidationResult": "(package_root: 'str', manifest_path: 'str', plugin_id: 'str | None', plugin_version: 'str | None', engine_api_version: 'int | None', declaration_ir_version: 'int | None', required_features: 'tuple[str, ...]', diagnostics: 'tuple[PluginValidationDiagnostic, ...]') -> None",
+    "ResourceItemSpec": "(contribution_id: 'str', locator: 'str', locator_kind: 'ResourceItemLocatorKind', media_type: 'str', owner_namespace: 'str', resource_kind: \"Literal['asset', 'method', 'prompt', 'skill', 'source', 'theme']\", schema_id: 'str', schema_version: 'int', actions: 'tuple[ManagedSkillActionDeclaration, ...]' = ()) -> None",
+    "SkillActionEffect": "(kind: 'SkillActionEffectKind', target: 'str') -> None",
+    "build_coding_data_prompt_wheel": "(*, plugin_id: 'str', version: 'str', contribution_id: 'str', prompt_name: 'str', prompt_document: 'bytes') -> 'bytes'",
+    "build_coding_data_skill_wheel": "(*, plugin_id: 'str', version: 'str', contribution_id: 'str', skill_name: 'str', skill_document: 'bytes') -> 'bytes'",
+    "build_coding_data_theme_wheel": "(*, plugin_id: 'str', version: 'str', contribution_id: 'str', theme_name: 'str', theme_document: 'bytes') -> 'bytes'",
+    "build_coding_local_worker_candidate_wheel": "(*, plugin_id: 'str', version: 'str', contribution_id: 'str', owner_id: 'str', native_platform: 'WorkerNativeExecutablePlatform', wheel_tag: 'str', executable: 'bytes', dependency: 'str | None' = None, dependencies: 'tuple[str, ...]' = ()) -> 'bytes'",
+    "capability_provider": "(*, contribution_id: 'str', capability: 'str', provider_id: 'str', implementation_version: 'int', contract: 'Contract', facets: 'Sequence[str]', requirements: 'Sequence[CapabilityRequirement]' = (), authorities: 'Sequence[str]' = (), factory: 'str', disposer: 'str | None') -> 'CapabilityProviderSpec'",
+    "capability_requirement": "(*, capability: 'str', facets: 'Sequence[str]', contract: 'Contract', optional: 'bool' = False, binding: 'CapabilityRequirementBinding' = 'direct') -> 'CapabilityRequirement'",
+    "create_coding_data_scaffold": "(destination: 'str | Path', *, kind: 'CodingDataKind', plugin_id: 'str | None' = None, resource_name: 'str | None' = None, version: 'str' = '1') -> 'CodingDataScaffold'",
+    "package": "(*, id: 'str', version: 'str', contributions: 'Sequence[CapabilityProviderSpec | ResourceItemSpec]', definition: 'str' = 'definition.py:declare') -> 'PluginPackageSpec'",
+    "plugin_definition": "(definition: 'PluginDefinitionFunction') -> 'Callable[[PluginDeclarationBuilder], tuple[PluginDeclaration, ...]]'",
+    "resource": "<loushang.plugin._authoring._ResourceAuthoring object>",
+    "skill_action": "(*, id: 'str', script: 'str', script_digest: 'str', runtime: 'SkillActionRuntime', argv: 'Sequence[str]' = (), cwd: 'SkillActionCwdPolicy' = 'skill', environment: 'Sequence[tuple[str, str]]' = (), effects: 'Sequence[SkillActionEffect]' = ()) -> 'ManagedSkillActionDeclaration'",
+    "skill_action_effect": "(*, kind: 'SkillActionEffectKind', target: 'str') -> 'SkillActionEffect'",
+    "validate_package": "(path: 'str | Path') -> 'PluginValidationResult'",
+    "write_coding_data_prompt_wheel": "(directory: 'str | Path', *, plugin_id: 'str', version: 'str', contribution_id: 'str', prompt_name: 'str', prompt_document: 'bytes') -> 'Path'",
+    "write_coding_data_skill_wheel": "(directory: 'str | Path', *, plugin_id: 'str', version: 'str', contribution_id: 'str', skill_name: 'str', skill_document: 'bytes') -> 'Path'",
+    "write_coding_data_theme_wheel": "(directory: 'str | Path', *, plugin_id: 'str', version: 'str', contribution_id: 'str', theme_name: 'str', theme_document: 'bytes') -> 'Path'",
+    "write_coding_local_worker_candidate_wheel": "(directory: 'str | Path', *, plugin_id: 'str', version: 'str', contribution_id: 'str', owner_id: 'str', native_platform: 'WorkerNativeExecutablePlatform', wheel_tag: 'str', executable: 'bytes', dependency: 'str | None' = None, dependencies: 'tuple[str, ...]' = ()) -> 'Path'",
+    "write_package_tree": "(directory: 'str | Path', spec: 'PluginPackageSpec', *, content_files: 'Mapping[str, bytes] | None' = None) -> 'PluginValidationResult'"
+  },
+  "imports": {
+    "__init__.py": [
+      "loushang.harness.resources.skill_actions.ManagedSkillActionDeclaration",
+      "loushang.harness.resources.skill_actions.SkillActionEffect"
+    ],
+    "__main__.py": [
+      "loushang.harness.plugin_authoring.cli.DataWheelAuthorCli",
+      "loushang.harness.plugin_authoring.cli.DataWheelCommand",
+      "loushang.harness.plugin_authoring.cli.register_worker_wheel_command",
+      "loushang.harness.plugin_authoring.cli.run_worker_wheel_command"
+    ],
+    "_authoring.py": [
+      "loushang.harness.capabilities.contracts.CapabilityContractRange",
+      "loushang.harness.capabilities.contracts.CapabilityRequirement",
+      "loushang.harness.capabilities.contracts.CapabilityRequirementBinding",
+      "loushang.harness.capabilities.providers.CapabilityBundleProvider",
+      "loushang.harness.plugin_authoring.builder.PluginDeclarationBuilder",
+      "loushang.harness.plugin_authoring.capability_provider.CapabilityProviderDeclarationPayload",
+      "loushang.harness.plugin_authoring.capability_provider.PLUGIN_PROVIDER_SELECTION_RULE",
+      "loushang.harness.plugin_authoring.resource_item.ResourceItemDeclarationPayload",
+      "loushang.harness.plugin_authoring.resource_item.ResourceItemLocatorKind",
+      "loushang.harness.resources.plugins.declarations.PluginDeclaration",
+      "loushang.harness.resources.plugins.locators.parse_plugin_entrypoint",
+      "loushang.harness.resources.plugins.symbol_reference.PluginSymbolReference",
+      "loushang.harness.resources.skill_actions.ManagedSkillActionDeclaration",
+      "loushang.harness.resources.skill_actions.SkillActionCwdPolicy",
+      "loushang.harness.resources.skill_actions.SkillActionEffect",
+      "loushang.harness.resources.skill_actions.SkillActionEffectKind",
+      "loushang.harness.resources.skill_actions.SkillActionRuntime"
+    ],
+    "_coding_data_scaffold.py": [
+      "loushang.harness.plugin_authoring.resource_item.AuthoredResourceScaffold"
+    ],
+    "_coding_data_skill_wheel.py": [
+      "loushang.harness.plugin_authoring.resource_item.AuthoredResourceWheelProfile",
+      "loushang.harness.resources.theme_document.parse_theme_document_v1"
+    ],
+    "_coding_data_wheel_validation.py": [
+      "loushang.harness.plugin_authoring.data_wheel_validation.validate_author_data_wheel",
+      "loushang.harness.resources.packages._wheel_archive.AUTHORED_DATA_WHEEL_FILENAME_LIMIT",
+      "loushang.harness.resources.packages._wheel_archive.AUTHORED_DATA_WHEEL_FILENAME_PATTERN",
+      "loushang.harness.resources.packages._wheel_archive.AUTHORED_DATA_WHEEL_MAX_BYTES",
+      "loushang.harness.resources.packages.plugin_lifecycle.wheel.PackageInspectionBudgetV1"
+    ],
+    "_coding_local_worker_wheel.py": [
+      "loushang.harness.plugin_authoring.worker_wheel.build_local_worker_candidate_wheel",
+      "loushang.harness.plugin_authoring.worker_wheel.prepare_worker_candidate_wheel",
+      "loushang.harness.worker.native_executable_format.WorkerNativeExecutablePlatform"
+    ],
+    "_conformance.py": [
+      "loushang.harness.resources.plugins.locators.parse_plugin_entrypoint",
+      "loushang.harness.resources.plugins.manifest.PluginManifestParser"
+    ],
+    "_package.py": [
+      "loushang.harness.plugin_authoring.resource_item.ResourceItemDeclarationPayload",
+      "loushang.harness.resources.plugins._strict_json.StrictPluginJsonCodec",
+      "loushang.harness.resources.plugins.declarations.PLUGIN_DECLARATION_IR_VERSION",
+      "loushang.harness.resources.plugins.declarations.PluginContributionIndex",
+      "loushang.harness.resources.plugins.declarations.PluginContributionReservation",
+      "loushang.harness.resources.plugins.declarations.PluginDeclaration",
+      "loushang.harness.resources.plugins.declarations.PluginDeclarationDocument",
+      "loushang.harness.resources.plugins.declarations.PluginDeclarationDocumentCodec",
+      "loushang.harness.resources.plugins.declarations.PluginDeclarationSource",
+      "loushang.harness.resources.plugins.engine.MANAGED_SKILL_ACTION_CONFIGURATION_KEY",
+      "loushang.harness.resources.plugins.engine.PLUGIN_ENGINE_API_VERSION",
+      "loushang.harness.resources.plugins.engine.PLUGIN_MANIFEST_VERSION",
+      "loushang.harness.resources.plugins.locators.parse_plugin_entrypoint",
+      "loushang.harness.resources.skill_actions.SkillActionDocument",
+      "loushang.harness.resources.skill_actions.SkillActionDocumentCodec"
+    ],
+    "_validation.py": [
+      "loushang.harness.plugin_authoring.resource_item.ResourceItemDeclarationPayload",
+      "loushang.harness.resources._safe_files.ContainedFileCaptureError",
+      "loushang.harness.resources._safe_files.capture_contained_regular_file",
+      "loushang.harness.resources.plugins._strict_json.PluginJsonCodecError",
+      "loushang.harness.resources.plugins._strict_json.StrictPluginJsonCodec",
+      "loushang.harness.resources.plugins.declarations.MAX_PLUGIN_DECLARATION_DOCUMENT_BYTES",
+      "loushang.harness.resources.plugins.declarations.PluginDeclarationCodecError",
+      "loushang.harness.resources.plugins.declarations.PluginDeclarationDocumentCodec",
+      "loushang.harness.resources.plugins.engine.PLUGIN_ENGINE_API_VERSION",
+      "loushang.harness.resources.plugins.engine.PLUGIN_ENGINE_FEATURES",
+      "loushang.harness.resources.plugins.engine.PLUGIN_MANIFEST_VERSION",
+      "loushang.harness.resources.plugins.engine.inspect_plugin_engine_contract",
+      "loushang.harness.resources.plugins.manifest.PluginManifestError",
+      "loushang.harness.resources.plugins.manifest.PluginManifestParser",
+      "loushang.harness.resources.skill_actions.MAX_SKILL_ACTION_DOCUMENT_BYTES",
+      "loushang.harness.resources.skill_actions.MAX_SKILL_ACTION_SCRIPT_BYTES",
+      "loushang.harness.resources.skill_actions.SkillActionCodecError",
+      "loushang.harness.resources.skill_actions.SkillActionDocumentCodec"
+    ],
+    "_writer.py": [
+      "loushang.harness.resources.plugins.locators.canonical_plugin_relative_path"
+    ],
+    "provider_runtime.py": [
+      "loushang.harness.capabilities.provider_binding.CapabilityBundleValue",
+      "loushang.harness.capabilities.provider_binding.CapabilityDependencyBinding",
+      "loushang.harness.capabilities.provider_binding.CapabilityFacetBinding",
+      "loushang.harness.capabilities.provider_binding.CapabilityProviderContext",
+      "loushang.harness.capabilities.provider_binding.CapabilityProviderDisposer",
+      "loushang.harness.capabilities.provider_binding.CapabilityProviderFactory"
+    ]
+  },
+  "provider": {
+    "CapabilityBundleValue": "(facets: 'tuple[CapabilityFacetBinding, ...]') -> None",
+    "CapabilityDependencyBinding": "(requirement: 'CapabilityRequirement', _value: 'CapabilityBundleValue') -> None",
+    "CapabilityFacetBinding": "(facet_id: 'str', value: 'object') -> None",
+    "CapabilityProviderContext": "(product_id: 'str', runtime_id: 'str', generation: 'int', registrations: 'CapabilityRegistrationCollector', dependencies: 'tuple[CapabilityDependencyBinding, ...]' = (), binding_inputs: 'Mapping[str, object]' = <factory>) -> None",
+    "CapabilityProviderDisposer": "collections.abc.Callable[[loushang.harness.capabilities.provider_binding.CapabilityBundleValue], None | collections.abc.Awaitable[None]]",
+    "CapabilityProviderFactory": "collections.abc.Callable[[loushang.harness.capabilities.provider_binding.CapabilityProviderContext], loushang.harness.capabilities.provider_binding.CapabilityBundleValue | collections.abc.Awaitable[loushang.harness.capabilities.provider_binding.CapabilityBundleValue]]"
+  },
+  "root_harness_count": 218
+}
