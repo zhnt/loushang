@@ -28,3 +28,38 @@ in agent_product.py. One now resides in session_graph_lifecycle.py. Keep this
 visible separately from ABI checks. The three purity skips provide no evidence
 of independence. Selection record tests cover stored format only. Full
 workspace replay, rollback, and CLI coverage remain pending.
+
+### Supplemental 1A fixtures before extraction
+
+Freeze the unchanged V2 source at `5d249b08a`. The updated snapshot
+records the ordered root and PLC8 lists, command long options for all ten
+subcommands and exception examples for absent facets, empty IDs and
+foreign members. Two fresh executions matched byte for byte.
+
+- `tests/coding/test_plugin_lifecycle.py` cases
+  `test_first_party_default_resumes_its_own_crash_interrupted_install`
+  and `test_product_package_selection_crosses_session_save_directories`
+  passed (2/2). Preserve the exact installed coding.base revision on
+  recovery, two transitions through installed_disabled to installed_enabled,
+  and consistent selection across session save directories.
+- Freeze `tests/coding/test_workspace_storage_compatibility.py` with
+  legacy settings and v4 package inputs. Expect read tool availability,
+  identical tools on two reopens, preserved transcript prefix, disabled
+  Arch selection and no epoch conversion. Preserve composition choice
+  and legacy resume results in `tests/coding/test_plugin_p3_composition_choice.py`
+  and LSP activation and retirement in
+  `tests/coding/lsp/test_plugin_bootstrap_vertical_slice.py`.
+- Reuse the same fixtures for 1G. A V2 baseline alone cannot establish
+  cross-version compatibility or rollback.
+
+## Runtime design review R1
+
+Three independent GPT-6.3 Astra high reviewers inspected `c2083eb5a`.
+Each used a separate context and read the Product contracts and source.
+The first revision was blocked.
+
+| Reviewer | Finding | R2 disposition for recheck |
+| --- | --- | --- |
+| ownership1 | Product approval and selection were conflated with planning. Cleanup lacked handoff. | Separate issuers, Resolver and Planner. Specify ownership before and after create returns. |
+| coupling1 | Generic collector erased usable owner identity. Declaration dependencies were implicit. | Preserve a single owner type and method-level lease type. Map temporary and target imports and the host port. |
+| compat1 | Incomplete pre-move fixtures and cancellation boundaries. | Supplement 1A, specify publication and activation separately and retain original release diagnostics. |

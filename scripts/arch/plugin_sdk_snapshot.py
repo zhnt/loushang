@@ -113,11 +113,55 @@ def artifacts(root: Path) -> dict[str, object]:
     }
 
 
+def cli_options() -> dict[str, list[str]]:
+    from loushang.plugin.__main__ import main
+
+    def help_text(args: list[str]) -> str:
+        output = StringIO()
+        with redirect_stdout(output):
+            try:
+                main([*args, "--help"])
+            except SystemExit as exc:
+                if exc.code != 0:
+                    raise
+            else:
+                raise RuntimeError("help did not exit")
+        return output.getvalue()
+
+    commands = help_text([]).split("{", 1)[1].split("}", 1)[0].split(",")
+    return {
+        command: sorted(set(re.findall(r"--[a-z][a-z0-9-]*", help_text([command]))))
+        for command in commands
+    }
+
+
+def invalid_inputs() -> dict[str, str]:
+    from loushang.plugin import provider_runtime as abi
+
+    result = {}
+    for name, operation in (
+        ("empty_facet", lambda: abi.CapabilityFacetBinding("", None)),
+        ("foreign_bundle_member", lambda: abi.CapabilityBundleValue((object(),))),
+        ("missing_facet", lambda: abi.CapabilityBundleValue(()).require("read")),
+    ):
+        try:
+            operation()
+        except (ValueError, TypeError, KeyError) as error:
+            result[name] = repr(error)
+        else:
+            raise RuntimeError(f"accepted invalid input: {name}")
+    return result
+
+
 def main() -> None:
     from loushang.plugin import provider_runtime
 
     with TemporaryDirectory() as tmp:
         snapshot = {
+            "root_order": list(sdk.__all__),
+            "provider_order": list(provider_runtime.__all__),
+            "cli_options": cli_options(),
+            "invalid_inputs": invalid_inputs(),
             "exports": surface(sdk),
             "provider": surface(provider_runtime),
             "artifacts": artifacts(Path(tmp) / "plugin"),

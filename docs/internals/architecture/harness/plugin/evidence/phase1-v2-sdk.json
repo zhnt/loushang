@@ -40,6 +40,71 @@
     },
     "wheel": "5a27c450cf68413989498156ab2a183482a5f38b267ae79d871991110f69c0e1"
   },
+  "cli_options": {
+    "build-coding-prompt": [
+      "--contribution-id",
+      "--help",
+      "--output-dir",
+      "--plugin-id",
+      "--prompt-name",
+      "--version"
+    ],
+    "build-coding-skill": [
+      "--contribution-id",
+      "--help",
+      "--output-dir",
+      "--plugin-id",
+      "--skill-name",
+      "--version"
+    ],
+    "build-coding-theme": [
+      "--contribution-id",
+      "--help",
+      "--output-dir",
+      "--plugin-id",
+      "--theme-name",
+      "--version"
+    ],
+    "build-coding-worker-candidate": [
+      "--contribution-id",
+      "--dependency",
+      "--help",
+      "--native-platform",
+      "--output-dir",
+      "--owner-id",
+      "--plugin-id",
+      "--version",
+      "--wheel-tag"
+    ],
+    "conformance": [
+      "--approve-execution",
+      "--help"
+    ],
+    "init-coding-prompt": [
+      "--help",
+      "--plugin-id",
+      "--resource-name",
+      "--version"
+    ],
+    "init-coding-skill": [
+      "--help",
+      "--plugin-id",
+      "--resource-name",
+      "--version"
+    ],
+    "init-coding-theme": [
+      "--help",
+      "--plugin-id",
+      "--resource-name",
+      "--version"
+    ],
+    "validate": [
+      "--help"
+    ],
+    "validate-coding-wheel": [
+      "--help"
+    ]
+  },
   "exports": {
     "CapabilityProviderSpec": "(contribution_id: 'str', capability: 'str', provider_id: 'str', implementation_version: 'int', compatible_contract: 'CapabilityContractRange', facets: 'tuple[str, ...]', requirements: 'tuple[CapabilityRequirement, ...]', authorities: 'frozenset[str]', factory: 'str', disposer: 'str | None') -> None",
     "CodingDataScaffold": "(kind: 'CodingDataKind', plugin_id: 'str', version: 'str', resource_name: 'str', source_path: 'Path', build_command: 'tuple[str, ...]', smoke_command: 'tuple[str, ...]') -> None",
@@ -177,6 +242,11 @@
       "loushang.harness.capabilities.provider_binding.CapabilityProviderFactory"
     ]
   },
+  "invalid_inputs": {
+    "empty_facet": "ValueError('Capability facet id must not be empty')",
+    "foreign_bundle_member": "TypeError('Bundle value facets must be CapabilityFacetBinding values')",
+    "missing_facet": "KeyError('Capability Bundle does not provide facet: read')"
+  },
   "provider": {
     "CapabilityBundleValue": "(facets: 'tuple[CapabilityFacetBinding, ...]') -> None",
     "CapabilityDependencyBinding": "(requirement: 'CapabilityRequirement', _value: 'CapabilityBundleValue') -> None",
@@ -185,5 +255,48 @@
     "CapabilityProviderDisposer": "collections.abc.Callable[[loushang.harness.capabilities.provider_binding.CapabilityBundleValue], None | collections.abc.Awaitable[None]]",
     "CapabilityProviderFactory": "collections.abc.Callable[[loushang.harness.capabilities.provider_binding.CapabilityProviderContext], loushang.harness.capabilities.provider_binding.CapabilityBundleValue | collections.abc.Awaitable[loushang.harness.capabilities.provider_binding.CapabilityBundleValue]]"
   },
-  "root_harness_count": 218
+  "provider_order": [
+    "CapabilityBundleValue",
+    "CapabilityDependencyBinding",
+    "CapabilityFacetBinding",
+    "CapabilityProviderContext",
+    "CapabilityProviderDisposer",
+    "CapabilityProviderFactory"
+  ],
+  "root_harness_count": 218,
+  "root_order": [
+    "PLUGIN_ENGINE_API_VERSION",
+    "PLUGIN_ENGINE_FEATURES",
+    "PLUGIN_MANIFEST_VERSION",
+    "CapabilityProviderSpec",
+    "CodingDataScaffold",
+    "Contract",
+    "PluginDefinitionBuilder",
+    "PluginDefinitionFunction",
+    "PluginPackageArtifact",
+    "PluginPackageSpec",
+    "PluginValidationDiagnostic",
+    "PluginValidationResult",
+    "ResourceItemSpec",
+    "ManagedSkillActionDeclaration",
+    "SkillActionEffect",
+    "capability_provider",
+    "capability_requirement",
+    "create_coding_data_scaffold",
+    "build_coding_data_prompt_wheel",
+    "build_coding_data_skill_wheel",
+    "build_coding_data_theme_wheel",
+    "build_coding_local_worker_candidate_wheel",
+    "plugin_definition",
+    "package",
+    "resource",
+    "skill_action",
+    "skill_action_effect",
+    "validate_package",
+    "write_coding_data_prompt_wheel",
+    "write_coding_data_skill_wheel",
+    "write_coding_data_theme_wheel",
+    "write_coding_local_worker_candidate_wheel",
+    "write_package_tree"
+  ]
 }

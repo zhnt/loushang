@@ -10,8 +10,8 @@
 ## External tasks and ownership
 
 An author names dependencies and constructs a typed bundle. A host verifies
-a declaration, selects providers and controls whether their results become
-visible. A Product supplies approved configuration. The author needs value
+a declaration and controls publication. Product supplies the selection plan,
+configuration and distinct Definition and Activation approval issuers. The author needs value
 constructors and exact dependency views even when the host is absent. No
 author needs graph planning, a registry, approval or process control to
 construct a value. Code admitted in process remains trusted. Python privacy
@@ -23,8 +23,8 @@ is no containment boundary.
 | Planner and author specify a dependency | runtime.requirements owns CapabilityContractRange, CapabilityRequirement and binding mode with their existing normalization | Scope, refresh policy, definition, plan and metadata codecs stay in Harness |
 | Provider constructs live facets | runtime.bundle owns named facet and bundle values and duplicate rejection | Visibility and publication stay in graph runtime |
 | Factory receives inputs | runtime.provider owns dependency binding, context, factory and disposer aliases, and the narrow collector contract | Harness owns concrete leases, registration scope and lifecycle |
-| Definition describes intent | SDK facade submits typed intents to the same host-issued builder | Harness Authoring owns reservation checks, execution approval and final sealing |
-| Host instantiates a provider | Binder selects typed inputs and owns registration commits. Component Host verifies imports and activation and retains failed cleanup | No new Plugin container or service lookup |
+| Definition describes intent | SDK facade submits typed intents to the same host-issued builder | Harness Authoring verifies Product approval and owns reservation checks and final sealing |
+| Host instantiates a provider | Binder selects typed inputs and owns registration commits. Component Host verifies imports and activation and owns pending values until handoff | No new Plugin container or service lookup |
 
 Keep requirement and bundle values distinct because one describes selection
 and the other carries live objects. Keep context and callable aliases
@@ -32,6 +32,37 @@ together because they change together. Share one set of nominal classes.
 A second set of structurally equivalent DTOs would fail host checks and
 require translating ownership on disposal. Keep planning and lease management
 in the host, even though those modules currently share files with values.
+
+## Dependencies and declaration bridge
+
+Arrows describe imports. Calls through an injected contract do not reverse
+the source dependency.
+
+```
+1B  Harness contracts, registration, provider_binding → plugin.runtime leaves
+    provider_runtime → runtime.provider → runtime.bundle, runtime.requirements, runtime.registration
+    legacy authoring → Harness Builder, metadata, declarations (temporary)
+    legacy tools → Harness parsers and wheel helpers (temporary)
+1C  Harness Builder → sdk.declaration port, sdk intent values
+    public author facade → sdk.declaration port, sdk intents → runtime.requirements
+    Coding Definition → public facade
+1D  Harness resources, SDK intents and offline tools → protocol codecs
+1E  Session → Binder and prepared Component Host binding → runtime.provider
+```
+
+Keep existing private bridge calls during 1B. For 1C the facade calls a
+host-issued nominal builder implementing a narrow SDK port. Read
+effective_configuration(contribution_id) as a mapping, submit immutable
+CapabilityProviderSpec or ResourceItemSpec, and build once, returning the
+host tuple unchanged. The port is generic in the sealed element type.
+The Harness builder adapter converts each intent to its existing checked
+payload and alone calls add_capability_provider or add_resource_item.
+Move the two Coding callers to a public reserved-provider operation with
+configuration validation followed by description via a read-only metadata
+Protocol. Keep the private spelling only as a forwarding compatibility
+alias inside SDK. The adapter obtains reservation facts from Harness.
+No admission or authority claims come from metadata. The standalone 1C
+review must verify this mapping before any change to declarations.
 
 ## Packages and call contracts
 
@@ -57,16 +88,25 @@ in the host, even though those modules currently share files with values.
   IDs. Carry the selected generation, product and runtime IDs, validated
   dependency tuple and binding inputs unchanged. Keep dataclass equality,
   repr suppression, field order and exceptions.
-- Use a nominal abstract collector contract with read-only owner and
-  add(lease) returning the accepted lease. Use narrow Protocols for
-  ownership facts and lease behavior, preserving the host adapter's
-  concrete owner and lease types via generic specialization. Keep the
-  concrete CapabilityRegistrationCollector(scope) under its old Harness
-  path. Retain nominal constructor validation, reject structural impostors.
-  The Binder constructs the real collector from a RegistrationScope.
-  Constructing a subclass or a context outside the Binder cannot insert
-  it into a host-created graph. The scope still checks lease class,
-  owner, state and duplicate identity. The factory receives no raw scope.
+- `runtime.registration` owns only the frozen RegistrationOwner identity
+  (owner_kind, owner_id, runtime_id, generation and unchanged checks), its
+  kind alias, the lease view and the nominal abstract collector. Harness
+  registration imports that same owner type under the existing names.
+  Keep RegistrationLease, its state machine and RegistrationScope in Harness.
+  The owner is a diagnostic value with no powers. LeaseView is a Protocol
+  requiring a read-only owner of that exact type. The nominal abstract
+  CapabilityRegistrationCollector exposes owner: RegistrationOwner and
+  add(lease: L) -> L with method type variable L bounded by LeaseView.
+  The concrete Harness subclass checks isinstance(lease, RegistrationLease)
+  and delegates to scope.add for owner, state and uniqueness checks, then
+  returns the original lease. Structural similarity never suffices for
+  admission. Keep context.registrations annotated CapabilityRegistrationCollector
+  and check the nominal base at construction. The existing expression
+  ctx.registrations.add(RegistrationLease(owner=ctx.registrations.owner,
+  identity=identity, dispose=unregister)) retains the concrete return and
+  owner types without a cast. The Binder alone creates the real collector
+  for its scope. A user-constructed context or subclass has no injection
+  path. No scope or registration operations join the six-name allowlist.
 - `CapabilityProviderFactory(context)` returns the original bundle or an
   awaitable of it. The disposer consumes that same instance and returns
   None or an awaitable of None. No registry lookup, wrapping or conversion.
@@ -83,23 +123,36 @@ in the host, even though those modules currently share files with values.
    reservation and seals once. The evaluator accepts only the original
    sealed tuple. Rejection or missing approval prevents activation.
    No builder or IR change is needed to move requirement classes.
-2. The planner selects compatible providers. Missing optional targets stay
-   absent. Reject unsatisfied mandatory requirements before construction.
-   The Binder creates one scope for this owner and generation, binds only
-   selected requirements and calls the current host path. The Component
-   Host checks current authority and exact imports. Cancel an unstarted
-   import lease, quarantine a failed load and keep committed dependency
-   locks even when the subsequent factory fails.
-3. The factory requests individual facets and returns its bundle. Host
-   checks nominal identity and the effective facet set. A foreign result
-   fails without typed disposal. A typed result with wrong facets stays
-   owned for disposal. Commit registrations and publish only via the
-   existing Binder transaction. On rejection or cancellation leave no
-   partially published graph and unwind owned resources.
-4. On retirement fence further use, release dependents before dependencies
-   and keep the same bundle through pending cleanup. Retry only retryable
-   failures. Do not repeat successful or terminal releases. Existing
-   failures retain their diagnostics. No new IPC or internal wire format.
+2. Product supplies the selection plan. The Resolver resolves the admitted
+   closure. The graph planner validates selected inputs, rejects ambiguity
+   and orders them. Missing optional targets stay absent. Product may deny
+   activation after approving a Definition. Component Host verifies evidence
+   and consumes activation through lifecycle admission. Binder creates a
+   generation-specific scope and binds only planned requirements. Cancel
+   only unstarted import leases. Quarantine failed imports and retain
+   committed locks after factory failure.
+3. Before create returns, Component Host holds the original typed result
+   pending facet validation and STARTED transition. Foreign values receive
+   no typed disposal. Wrong facets trigger pending disposal. Failed disposal
+   or STARTED failure leaves the pending value with the prepared component.
+   On successful return ownership transfers to Binder's staged node.
+   The prepared component then has no pending bundle to dispose.
+4. Before publication, failure or cancellation rolls back staged scopes,
+   retires visibility and releases staged nodes in reverse order. Keep the
+   previous generation. Graph runtime retains incomplete cleanup. During
+   publication Binder commits scopes and visibility and swaps the snapshot
+   and generation without awaiting. Cancellation during old graph retirement
+   joins cleanup, records committed with diagnostics and propagates. The
+   Binder does not undo the published generation.
+5. Session separately commits prepared activation after successful bind.
+   On failure Session calls abort_uncommitted in reverse order and retains
+   failed prepared items for retry. Abort handles pending values and
+   activation state only. A handed-off value is released by graph cleanup,
+   including during Session graph teardown. Graph cleanup disposes scope
+   before provider release. It retries provider exceptions or cancellation
+   until success, then never releases twice. RegistrationLease alone uses
+   retryable and terminal failure states. Preserve terminal diagnostics
+   without repeating terminal callbacks.
 
 ## Verification and reversal
 
@@ -110,6 +163,10 @@ at legacy paths and reject invalid dependencies, collectors, bundles and
 out-of-view reads. Exercise existing graph, registration, component-host,
 authoring and import-boundary suites. Update exact dependency inventories
 only for edges replaced by this extraction, preserving their scope.
-No new PR routes. The entire SDK purity goal remains open during migration.
+Verify owner and lease type preservation, object identity, release counts,
+graph generation and diagnostics across both cancellation windows, failed
+STARTED and activation commit. Exercise the original PLC8 sample and a fresh
+named-import provider with no extra distribution grant. Deny direct runtime
+leaf imports without a grant. No new PR routes. The entire SDK purity goal remains open during migration.
 Revert facade and host imports with runtime definitions as one unit if
 parity fails. No user state is written by this extraction.
