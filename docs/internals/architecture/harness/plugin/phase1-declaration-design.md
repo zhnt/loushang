@@ -22,6 +22,7 @@ compiler and CLI for 1D and preserves checked-in Definition bytes through
 | Describe a resource and managed action | plugin.sdk.resources | Separate the resource factory, ResourceItemSpec and author helpers from provider rules. Retain resource locator kind values. |
 | Check path and symbol syntax | plugin.protocol.locators | Move the one pure implementation. Keep old imports as aliases. No filesystem reads. |
 | Validate action values | plugin.protocol.skill_actions | Move immutable effect, declaration, error and document types and canonical codec together. Move the existing strict JSON primitive to plugin.protocol.strict_json and re-export it from Harness. Preserve exact keys, versions, size limits and diagnostics. |
+| Type sealed results | plugin.protocol.contribution_types and plugin.protocol.declarations | Advance the inert schema tables, canonical IR, value validation, fingerprints and document codec from 1D so type annotations resolve offline. Harness keeps selection and admission. |
 | Author a Definition | plugin.sdk.declaration | Narrow public facade and decorator. Keep the nominal host port distinct from author-visible operations. |
 | Translate intent into payload | Harness Authoring builder and its adapter | Reuse the existing payload constructors, reservation validation and canonical IR. |
 | Approve, capture, activate | Product issuers, resource owners and Component Host | No catalog selection, seals, captured files, execution, trust or approval in the new leaves. |
@@ -46,6 +47,17 @@ Harness resource compatibility paths → protocol leaves
 Offline package compiler → SDK intents (remaining host imports until 1D)
 ```
 
+The declaration module imports the concrete PluginDeclaration from
+plugin.protocol.declarations at runtime. That module imports only the
+standard library, protocol.contribution_types, protocol.strict_json and
+protocol.locators. Move the entire pure value dependency closure together.
+Keep admits_single_data_resource with host selection policy. Preserve old
+import paths with explicit aliases, including existing internal helper
+consumers. Give shared value helpers named protocol exports and alias them
+under the prior private names on the host. Relocate source checks with
+the same implementation. No host admission or activation decision moves.
+The 1D compiler will consume these exact same values.
+
 SDK and protocol leaves import neither the root facade nor Harness.
 Keep root names, signatures, ordered exports, exception precedence and
 decorator wrapping. The private _authoring path forwards existing names
@@ -61,10 +73,16 @@ obtained by constructing or subclassing any SDK value.
   the effective configuration before calling describe. Keep the original
   private spelling as an alias for frozen Definitions. Switch both built-in
   callers in 1F with their explicit upgrade and rollback checks.
-- A nominal abstract PluginDeclarationBuilder[T] in the SDK defines
+- A nominal abstract DeclarationPort[T] in the SDK defines
   effective_configuration(*, contribution_id) returning a mapping,
   submit(intent) returning None and build() returning tuple[T, ...].
-  The host builder specializes T to the canonical PluginDeclaration.
+  Define PluginDeclarationBuilder as a type alias for
+  DeclarationPort[PluginDeclaration] in sdk.declaration. The host concrete
+  PluginDeclarationBuilder inherits DeclarationPort[PluginDeclaration].
+  The decorator checks isinstance(builder, DeclarationPort) on the
+  unsubscripted base. Its return annotation remains
+  Callable[[PluginDeclarationBuilder], tuple[PluginDeclaration, ...]].
+  The facade stores the specialized alias and returns the exact tuple.
   Use covariance for the read-only result. Structural matching alone cannot
   pass the decorator. Keep the PluginDefinitionBuilder constructor parameter
   and public decorator signature spelling. The typed port does not establish
@@ -74,8 +92,9 @@ obtained by constructing or subclassing any SDK value.
   provider construct the existing bundle metadata with the builder plugin ID,
   fixed selection rule, typed requirements, validated factory and optional
   disposer references, and effective binding inputs. For a resource copy
-  only the current locator, kind, owner, media and schema fields. Actions
-  remain in the package configuration under existing engine rules. Call
+  only the current locator, kind, owner, media and schema fields. The package
+  configuration carries only the action marker. The offline compiler
+  writes the actions.json document. Call
   the corresponding add method. The SDK cannot supply the reservation
   fingerprint or create an authoritative declaration.
 
@@ -98,7 +117,11 @@ obtained by constructing or subclassing any SDK value.
 
 Verify fresh imports with Harness blocked, host-first imports, old path
 identity and the V2 snapshot (including signatures, artifacts and errors).
-Exercise builder, evaluator, reserved built-ins, skill action and strict
+Resolve typing.get_type_hints(plugin_definition) under the same import
+blocker and verify its input alias and result element. Statically assert
+that calling a decorated Definition with the concrete host builder infers
+tuple[PluginDeclaration, ...]. Verify host and SDK canonical class identity,
+original tuple acceptance and rejection of equal copies. Exercise builder, evaluator, reserved built-ins, skill action and strict
 JSON fixtures, malformed and oversized inputs, and declaration versus
 activation rejection. Keep existing checks in scope. The aggregate pure
 SDK check remains incomplete until the offline tools migrate.
