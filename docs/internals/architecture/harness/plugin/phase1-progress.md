@@ -149,3 +149,10 @@ findings. Protocol owns engine and metadata rules. The approved conformance
 path executes module top level only and never calls the resolved symbol.
 Codex accepts the [offline package design](phase1-offline-package-design.md)
 for 1D.1 under the same delegated scope and method on 2026-12-24.
+
+1D.1 implementation a33916b1b passed mypy (44 files), unchanged 1C
+snapshot observations except imports, and old/new/old mixed Skill and
+provider exchange including denial and separate module/symbol markers.
+439 tests passed, the purity test still skipped pending Wheel removal.
+Two inventory failures traced to the same moved PluginManifestParser
+definition. Track its new source and rerun with 1D.2.
