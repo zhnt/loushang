@@ -2,6 +2,8 @@
 
 ## Status
 
+[Phase 1 acceptance](../../decisions/accepted/ARD-023-plugin-sdk-independence.md) · [Delivery goal](phase1-goal.md) · [Independent review](phase1-sdk-independence-review.md)
+
 - Authority: normative catalog for active Harness Plugin documents; it does
   not make a proposed child design accepted.
 - Design status: mixed and explicitly labeled per document. Architecture V2 is

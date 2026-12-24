@@ -239,6 +239,7 @@ acceptance evidence and owners; candidate extensions are kept separately.
 
 | Target | Current delta |
 | --- | --- |
+| [Plugin SDK independence](decisions/accepted/ARD-023-plugin-sdk-independence.md) | Offline authoring still imports Harness. Phase 1 preserves V2 compatibility while reversing this dependency. |
 | accepted owner-scoped Capability bundle rollout | Planner, Binder, Runtime, Projector and selected production bundles are implemented; the Capability boundary records remaining Process-scoped continuity rollout; broader refresh is a candidate extension |
 | accepted observable WorkHandle and persisted typed-result boundaries | HarnessWork has an implemented kernel; these accepted boundaries remain partial, while crash-resume design requires a separate decision |
 | Ontology ARD-012 source-backed write-back and reconciliation | ontology-owned Action planning and Fact commits are implemented; Product-hosted source mutation remains unimplemented |

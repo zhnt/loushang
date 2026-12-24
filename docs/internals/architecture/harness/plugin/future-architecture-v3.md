@@ -3,7 +3,7 @@
 ## Status And Authority
 
 - Authority: candidate target architecture
-- Design status: proposed, not accepted
+- Design status: proposed overall. [ARD-023](../../decisions/accepted/ARD-023-plugin-sdk-independence.md) accepts Phase 1 only.
 - Implementation status: not-implemented
 - Parent: [architecture.md](./architecture.md) (V2 accepted baseline)
 - Owner: Loushang architecture
@@ -289,7 +289,7 @@ check, expanded PR gate or change to CI is authorized by this design.
 
 ## Phase 1: SDK Independence
 
-**Decision proposed for review.** Reverse the source dependency while retaining
+**Accepted target under ARD-023.** Reverse the source dependency while retaining
 the V2 public API, trusted execution boundaries and on-disk formats. The single
 distribution can still contain both packages. Independence means the whole
 `loushang.plugin` tree loads and its offline tools work without Harness.
