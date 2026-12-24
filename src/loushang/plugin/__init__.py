@@ -4,23 +4,6 @@ from importlib import import_module
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from loushang.harness.resources.skill_actions import (
-        ManagedSkillActionDeclaration,
-        SkillActionEffect,
-    )
-    from loushang.plugin._authoring import (
-        CapabilityProviderSpec,
-        Contract,
-        PluginDefinitionBuilder,
-        PluginDefinitionFunction,
-        ResourceItemSpec,
-        capability_provider,
-        capability_requirement,
-        plugin_definition,
-        resource,
-        skill_action,
-        skill_action_effect,
-    )
     from loushang.plugin._coding_data_scaffold import (
         CodingDataScaffold,
         create_coding_data_scaffold,
@@ -51,6 +34,27 @@ if TYPE_CHECKING:
         validate_package,
     )
     from loushang.plugin._writer import write_package_tree
+    from loushang.plugin.protocol.skill_actions import (
+        ManagedSkillActionDeclaration,
+        SkillActionEffect,
+    )
+    from loushang.plugin.sdk.declaration import (
+        PluginDefinitionBuilder,
+        PluginDefinitionFunction,
+        plugin_definition,
+    )
+    from loushang.plugin.sdk.providers import (
+        CapabilityProviderSpec,
+        Contract,
+        capability_provider,
+        capability_requirement,
+    )
+    from loushang.plugin.sdk.resources import (
+        ResourceItemSpec,
+        resource,
+        skill_action,
+        skill_action_effect,
+    )
 
 __all__ = [
     "PLUGIN_ENGINE_API_VERSION",
@@ -91,19 +95,19 @@ __all__ = [
 # Resolve one authoring module at a time so importing a runtime leaf does
 # not initialize the package compiler, CLI or host.
 _EXPORTS = {
-    "ManagedSkillActionDeclaration": "loushang.harness.resources.skill_actions",
-    "SkillActionEffect": "loushang.harness.resources.skill_actions",
-    "CapabilityProviderSpec": "loushang.plugin._authoring",
-    "Contract": "loushang.plugin._authoring",
-    "PluginDefinitionBuilder": "loushang.plugin._authoring",
-    "PluginDefinitionFunction": "loushang.plugin._authoring",
-    "ResourceItemSpec": "loushang.plugin._authoring",
-    "capability_provider": "loushang.plugin._authoring",
-    "capability_requirement": "loushang.plugin._authoring",
-    "plugin_definition": "loushang.plugin._authoring",
-    "resource": "loushang.plugin._authoring",
-    "skill_action": "loushang.plugin._authoring",
-    "skill_action_effect": "loushang.plugin._authoring",
+    "ManagedSkillActionDeclaration": "loushang.plugin.protocol.skill_actions",
+    "SkillActionEffect": "loushang.plugin.protocol.skill_actions",
+    "CapabilityProviderSpec": "loushang.plugin.sdk.providers",
+    "Contract": "loushang.plugin.sdk.providers",
+    "PluginDefinitionBuilder": "loushang.plugin.sdk.declaration",
+    "PluginDefinitionFunction": "loushang.plugin.sdk.declaration",
+    "ResourceItemSpec": "loushang.plugin.sdk.resources",
+    "capability_provider": "loushang.plugin.sdk.providers",
+    "capability_requirement": "loushang.plugin.sdk.providers",
+    "plugin_definition": "loushang.plugin.sdk.declaration",
+    "resource": "loushang.plugin.sdk.resources",
+    "skill_action": "loushang.plugin.sdk.resources",
+    "skill_action_effect": "loushang.plugin.sdk.resources",
     "CodingDataScaffold": "loushang.plugin._coding_data_scaffold",
     "create_coding_data_scaffold": "loushang.plugin._coding_data_scaffold",
     "build_coding_data_prompt_wheel": "loushang.plugin._coding_data_skill_wheel",

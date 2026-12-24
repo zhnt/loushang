@@ -8,10 +8,10 @@ CONTRACT_PATH = Path(
 )
 PLUGIN_README_PATH = Path("docs/internals/architecture/harness/plugin/README.md")
 DECLARATIONS_PATH = Path(
-    "src/loushang/harness/resources/plugins/declarations.py"
+    "src/loushang/plugin/protocol/declarations.py"
 )
 CONTRIBUTION_TYPES_PATH = Path(
-    "src/loushang/harness/resources/plugins/contribution_types.py"
+    "src/loushang/plugin/protocol/contribution_types.py"
 )
 PROFILE_PATH = Path("src/loushang/harness/runtime/_profile_standard.py")
 CONTINUITY_ROOT_PATH = Path("src/loushang/harness/continuity/__init__.py")

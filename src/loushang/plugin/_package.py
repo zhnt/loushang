@@ -10,8 +10,12 @@ from typing import Protocol
 from loushang.harness.plugin_authoring.resource_item import (
     ResourceItemDeclarationPayload,
 )
-from loushang.harness.resources.plugins._strict_json import StrictPluginJsonCodec
-from loushang.harness.resources.plugins.declarations import (
+from loushang.harness.resources.plugins.engine import (
+    MANAGED_SKILL_ACTION_CONFIGURATION_KEY,
+    PLUGIN_ENGINE_API_VERSION,
+    PLUGIN_MANIFEST_VERSION,
+)
+from loushang.plugin.protocol.declarations import (
     PLUGIN_DECLARATION_IR_VERSION,
     PluginContributionIndex,
     PluginContributionReservation,
@@ -20,17 +24,14 @@ from loushang.harness.resources.plugins.declarations import (
     PluginDeclarationDocumentCodec,
     PluginDeclarationSource,
 )
-from loushang.harness.resources.plugins.engine import (
-    MANAGED_SKILL_ACTION_CONFIGURATION_KEY,
-    PLUGIN_ENGINE_API_VERSION,
-    PLUGIN_MANIFEST_VERSION,
-)
-from loushang.harness.resources.plugins.locators import parse_plugin_entrypoint
-from loushang.harness.resources.skill_actions import (
+from loushang.plugin.protocol.locators import parse_plugin_entrypoint
+from loushang.plugin.protocol.skill_actions import (
     SkillActionDocument,
     SkillActionDocumentCodec,
 )
-from loushang.plugin._authoring import CapabilityProviderSpec, ResourceItemSpec
+from loushang.plugin.protocol.strict_json import StrictPluginJsonCodec
+from loushang.plugin.sdk.providers import CapabilityProviderSpec
+from loushang.plugin.sdk.resources import ResourceItemSpec
 
 _RESOURCE_DOCUMENT = "declarations/resources.json"
 

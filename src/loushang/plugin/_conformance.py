@@ -6,9 +6,9 @@ import runpy
 from dataclasses import dataclass
 from pathlib import Path
 
-from loushang.harness.resources.plugins.locators import parse_plugin_entrypoint
 from loushang.harness.resources.plugins.manifest import PluginManifestParser
 from loushang.plugin._validation import PluginValidationResult, validate_package
+from loushang.plugin.protocol.locators import parse_plugin_entrypoint
 
 
 class PluginExecutionConformanceError(RuntimeError):

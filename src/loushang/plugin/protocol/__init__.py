@@ -1,0 +1,1 @@
+"""Canonical inert metadata contracts."""

@@ -40,9 +40,9 @@ PLUGIN_AUTHORITY = Path("src/loushang/harness/resources/plugins/authority.py")
 PLUGIN_RESOLVER = Path("src/loushang/harness/resources/plugins/resolver.py")
 PLUGIN_SELECTION = Path("src/loushang/harness/resources/plugins/selection.py")
 CONTRIBUTION_TYPES = Path(
-    "src/loushang/harness/resources/plugins/contribution_types.py"
+    "src/loushang/plugin/protocol/contribution_types.py"
 )
-DECLARATIONS = Path("src/loushang/harness/resources/plugins/declarations.py")
+DECLARATIONS = Path("src/loushang/plugin/protocol/declarations.py")
 PACKAGE_MATERIALIZER = Path("src/loushang/harness/resources/packages/materializer.py")
 PLUGIN_REVISIONS = Path("src/loushang/harness/resources/plugins/revisions.py")
 PLUGIN_DEPENDENCIES = Path("src/loushang/harness/resources/plugins/dependencies.py")
@@ -1485,6 +1485,8 @@ def test_plc9_tracks_implemented_local_worker_without_claiming_remote_topology()
     } == {
         AUTHOR_SDK_ROOT / "__init__.py",
         AUTHOR_SDK_ROOT / "__main__.py",
+        AUTHOR_SDK_ROOT / "protocol/declarations.py",
+        AUTHOR_SDK_ROOT / "protocol/contribution_types.py",
         AUTHOR_SDK_ROOT / "_coding_local_worker_wheel.py",
     }
     assert "class ProcessHost:" in process_host

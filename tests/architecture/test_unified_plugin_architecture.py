@@ -86,6 +86,7 @@ EXPECTED_PLUGIN_JSON_STATIC_SITES = {
     Path("src/loushang/plugin/_validation.py"),
 }
 PLUGIN_PACKAGE_BOUNDARY_ROOTS = (
+    Path("src/loushang/plugin/protocol/strict_json.py"),
     Path("src/loushang/harness/plugin_management"),
     Path("src/loushang/harness/resources/plugins"),
     Path("src/loushang/harness/resources/packages"),
@@ -119,7 +120,7 @@ EXPECTED_PLUGIN_PACKAGE_BOUNDARY_SINK_OWNERS = {
         "capture_authoring_input",
     ): "plugin-authoring-smoke-input",
     (
-        Path("src/loushang/harness/resources/plugins/_strict_json.py"),
+        Path("src/loushang/plugin/protocol/strict_json.py"),
         "StrictPluginJsonCodec.decode_bytes",
     ): "plugin-strict-json-codec",
     (
@@ -294,7 +295,7 @@ EXPECTED_PLUGIN_PACKAGE_BOUNDARY_SINK_CALL_COUNTS = {
         "verified_open_file:handle",
     ): 1,
     (
-        Path("src/loushang/harness/resources/plugins/_strict_json.py"),
+        Path("src/loushang/plugin/protocol/strict_json.py"),
         "StrictPluginJsonCodec.decode_bytes",
         "json_decode",
     ): 1,

@@ -5,11 +5,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-from loushang.harness.resources.plugins.locators import (
-    canonical_plugin_relative_path,
-)
 from loushang.plugin._package import PluginPackageSpec
 from loushang.plugin._validation import PluginValidationResult, validate_package
+from loushang.plugin.protocol.locators import (
+    canonical_plugin_relative_path,
+)
 
 
 def write_package_tree(

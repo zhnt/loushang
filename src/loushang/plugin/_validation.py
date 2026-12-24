@@ -13,15 +13,6 @@ from loushang.harness.resources._safe_files import (
     ContainedFileCaptureError,
     capture_contained_regular_file,
 )
-from loushang.harness.resources.plugins._strict_json import (
-    PluginJsonCodecError,
-    StrictPluginJsonCodec,
-)
-from loushang.harness.resources.plugins.declarations import (
-    MAX_PLUGIN_DECLARATION_DOCUMENT_BYTES,
-    PluginDeclarationCodecError,
-    PluginDeclarationDocumentCodec,
-)
 from loushang.harness.resources.plugins.engine import (
     PLUGIN_ENGINE_API_VERSION,
     PLUGIN_ENGINE_FEATURES,
@@ -32,11 +23,20 @@ from loushang.harness.resources.plugins.manifest import (
     PluginManifestError,
     PluginManifestParser,
 )
-from loushang.harness.resources.skill_actions import (
+from loushang.plugin.protocol.declarations import (
+    MAX_PLUGIN_DECLARATION_DOCUMENT_BYTES,
+    PluginDeclarationCodecError,
+    PluginDeclarationDocumentCodec,
+)
+from loushang.plugin.protocol.skill_actions import (
     MAX_SKILL_ACTION_DOCUMENT_BYTES,
     MAX_SKILL_ACTION_SCRIPT_BYTES,
     SkillActionCodecError,
     SkillActionDocumentCodec,
+)
+from loushang.plugin.protocol.strict_json import (
+    PluginJsonCodecError,
+    StrictPluginJsonCodec,
 )
 
 _MAX_PUBLIC_MANIFEST_BYTES = 1_048_576

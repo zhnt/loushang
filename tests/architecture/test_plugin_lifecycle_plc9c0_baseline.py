@@ -27,7 +27,7 @@ INVENTORY = Path(
 )
 INDEX = Path("docs/internals/architecture/harness/plugin/README.md")
 
-DECLARATIONS = Path("src/loushang/harness/resources/plugins/declarations.py")
+DECLARATIONS = Path("src/loushang/plugin/protocol/declarations.py")
 PROCESS_HOST = Path("src/loushang/harness/workspace/process/host.py")
 PROCESS_HOSTING = Path("src/loushang/harness/tools/process_hosting.py")
 SANDBOX_RUNTIME = Path("src/loushang/harness/sandbox/runtime.py")
@@ -429,6 +429,8 @@ def test_plc9c0_preserves_the_author_sdk_authority_firewall() -> None:
         for path in AUTHOR_SDK_ROOT.rglob("*.py")
         if "local_worker" in _source(path)
     } == {
+        AUTHOR_SDK_ROOT / "protocol/declarations.py",
+        AUTHOR_SDK_ROOT / "protocol/contribution_types.py",
         AUTHOR_SDK_ROOT / "_coding_local_worker_wheel.py",
         # The public command and exports expose only the inert wheel builder.
         AUTHOR_SDK_ROOT / "__init__.py",

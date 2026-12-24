@@ -13,8 +13,8 @@ from loushang.harness.plugin_authoring.resource_item import (
     AuthoredResourceWheelProfile,
 )
 from loushang.harness.resources.theme_document import parse_theme_document_v1
-from loushang.plugin._authoring import resource
 from loushang.plugin._package import compile_resource_artifacts
+from loushang.plugin.sdk.resources import resource
 
 _SKILL = AuthoredResourceWheelProfile(
     "Coding data Skill",

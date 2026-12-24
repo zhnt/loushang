@@ -1410,13 +1410,15 @@ def test_c50_deletion_fences_retain_exact_owners_and_oracles() -> None:
         == 2
     )
 
-    declarations = _read(HARNESS_ROOT / "resources/plugins/declarations.py")
+    declarations = _read(AUTHOR_ROOT / "protocol/declarations.py")
     author = "\n".join(_read(path) for path in AUTHOR_ROOT.rglob("*.py"))
     assert "remote_service" not in declarations
     assert "remote_service" not in author
     assert {
         path for path in AUTHOR_ROOT.rglob("*.py") if "local_worker" in _read(path)
     } == {
+        AUTHOR_ROOT / "protocol/declarations.py",
+        AUTHOR_ROOT / "protocol/contribution_types.py",
         AUTHOR_ROOT / "_coding_local_worker_wheel.py",
         AUTHOR_ROOT / "__init__.py",
         AUTHOR_ROOT / "__main__.py",
