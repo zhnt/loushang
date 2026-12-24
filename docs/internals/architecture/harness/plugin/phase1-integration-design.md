@@ -16,8 +16,10 @@ apply. This is a local verification plan. No new CI check or Product service.
 
 The 1B aliases already connect these components. Retain the existing binding
 and factory/disposer contracts, with no additional adapter object or second
-registration owner. The Binder constructs the shared nominal context from
-effective inputs, owner generation, scoped collector and facet slices. Resolve
+registration owner. The Binder constructs the initial shared context from
+owner generation, scoped collector and facet slices. Component Host replaces
+binding_inputs from the selected binding_spec before invoking the factory.
+DependencyBinding.require enforces the declared facet view. Resolve
 two declared dependencies separately. Skip missing optional ones. Reject
 missing required facets before invoking the factory. Binding inputs grant
 no new API. A stale runtime capture or committed scope cannot authorize a
@@ -29,8 +31,12 @@ abort and teardown in the order specified in the runtime design. Check
 wrong-type and wrong-facet outcomes separately, original bundle identity,
 staged and pending release counts, committed import locks, polluted realm,
 and retryable versus terminal registration failures. No graph publication
-on failed construction. Retain already published generations and the
-original cleanup owners across later failures.
+on failed construction. Binder cancellation during old graph retirement
+joins cleanup and records the committed generation. Separately, Session
+activation commit failure aborts uncommitted preparations in reverse order,
+retains pending cleanup and may tear down the newly published graph via
+catalog rollback or graph disposal. Verify these paths separately with the
+original cleanup owners.
 
 ## 1F Production and compatibility fixtures
 

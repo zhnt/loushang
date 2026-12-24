@@ -71,8 +71,8 @@ obtained by constructing or subclassing any SDK value.
   required_authorities. Copy only these values. The builder supplies the
   actual source and selection rule. Public add_reserved_provider validates
   the effective configuration before calling describe. Keep the original
-  private spelling as an alias for frozen Definitions. Switch both built-in
-  callers in 1F with their explicit upgrade and rollback checks.
+  private spelling as an alias for frozen Definitions. Keep both built-in
+  callers byte-identical per [1F](phase1-integration-design.md) for rollback.
 - A nominal abstract DeclarationPort[T] in the SDK defines
   effective_configuration(*, contribution_id) returning a mapping,
   submit(intent) returning None and build() returning tuple[T, ...].
