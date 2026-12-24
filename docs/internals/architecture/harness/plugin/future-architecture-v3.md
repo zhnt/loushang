@@ -197,7 +197,7 @@ Eight production plugin systems were analyzed for V3 design. Key findings:
 | **Kubernetes** | Narrow interfaces + MultiPoint | Compile-time assertion, MultiPoint expansion, Handle injection | — |
 | **IntelliJ** | EP declaration + dynamic unload | Dynamic retirement constraints, unload diagnostics | ClassLoader complexity |
 
-Detailed analysis: `/Users/zhnt/lsspace/ontology/research/plugin-systems/`
+Detailed analysis: external reference research (not in product tree)
 
 ## Dependency Architecture
 
@@ -695,7 +695,7 @@ that checks these constraints at package validation time.
 
 ### External Reference Systems
 
-Detailed analysis: `/Users/zhnt/lsspace/ontology/research/plugin-systems/`
+Detailed analysis: external reference research (not in product tree)
 
 | System | Key Document |
 | --- | --- |
