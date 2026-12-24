@@ -370,7 +370,6 @@ def test_plc9c1_through_c4_runtime_is_present_but_default_dark() -> None:
         HARNESS_ROOT / "package_product/_posix_worker_snapshots.py",
         HARNESS_ROOT / "package_product/_worker_history_access.py",
         HARNESS_ROOT / "package_product/_worker_payload_records.py",
-        HARNESS_ROOT / "plugin_authoring/worker_wheel.py",
         HARNESS_ROOT / "session/agent_product.py",
     }
     candidate_cli = HARNESS_ROOT / "cli/worker_candidate.py"
@@ -436,7 +435,9 @@ def test_plc9c0_preserves_the_author_sdk_authority_firewall() -> None:
         AUTHOR_SDK_ROOT / "_coding_local_worker_wheel.py",
         # The public command and exports expose only the inert wheel builder.
         AUTHOR_SDK_ROOT / "__init__.py",
-        AUTHOR_SDK_ROOT / "__main__.py",
+        AUTHOR_SDK_ROOT / "offline/commands.py",
+        AUTHOR_SDK_ROOT / "offline/coding/local_worker.py",
+        AUTHOR_SDK_ROOT / "offline/wheels/worker.py",
     }
     assert not any(
         imported.startswith(

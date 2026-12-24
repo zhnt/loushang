@@ -948,11 +948,6 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
             f"{worker}.facet_proxy",
             f"{worker}.facet_proxy._WorkerSymbolFacetConsumer",
         },
-        HARNESS_ROOT / "plugin_authoring/worker_wheel.py": {
-            f"{worker}.native_executable_format",
-            f"{worker}.native_executable_format.WorkerNativeExecutablePlatform",
-            f"{worker}.native_executable_format.verify_worker_native_executable_format",
-        },
     }
     native_approval = f"{worker}.history._native_approval"
     native_release_approval = {
@@ -1423,5 +1418,7 @@ def test_c50_deletion_fences_retain_exact_owners_and_oracles() -> None:
         AUTHOR_ROOT / "protocol/engine.py",
         AUTHOR_ROOT / "_coding_local_worker_wheel.py",
         AUTHOR_ROOT / "__init__.py",
-        AUTHOR_ROOT / "__main__.py",
+        AUTHOR_ROOT / "offline/commands.py",
+        AUTHOR_ROOT / "offline/coding/local_worker.py",
+        AUTHOR_ROOT / "offline/wheels/worker.py",
     }

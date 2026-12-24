@@ -86,6 +86,14 @@ EXPECTED_PLUGIN_JSON_STATIC_SITES = {
     Path("src/loushang/plugin/offline/validation.py"),
 }
 PLUGIN_PACKAGE_BOUNDARY_ROOTS = (
+    Path("src/loushang/plugin/offline/cli.py"),
+    Path("src/loushang/plugin/offline/input_capture.py"),
+    Path("src/loushang/plugin/offline/streams.py"),
+    Path("src/loushang/plugin/offline/wheels/archive.py"),
+    Path("src/loushang/plugin/offline/wheels/inspection.py"),
+    Path("src/loushang/plugin/offline/wheels/resources.py"),
+    Path("src/loushang/plugin/offline/wheels/validation.py"),
+    Path("src/loushang/plugin/offline/wheels/worker.py"),
     Path("src/loushang/plugin/protocol/strict_json.py"),
     Path("src/loushang/harness/plugin_management"),
     Path("src/loushang/harness/resources/plugins"),
@@ -116,7 +124,7 @@ EXPECTED_PLUGIN_PACKAGE_BOUNDARY_SINK_OWNERS = {
         "PluginDeclarationCoordinator._read_and_decode_document",
     ): "plugin-declaration-coordinator",
     (
-        Path("src/loushang/harness/plugin_authoring/input_capture.py"),
+        Path("src/loushang/plugin/offline/input_capture.py"),
         "capture_authoring_input",
     ): "plugin-authoring-smoke-input",
     (
@@ -194,7 +202,7 @@ EXPECTED_PLUGIN_PACKAGE_BOUNDARY_SINK_OWNERS = {
 }
 EXPECTED_PLUGIN_PACKAGE_BOUNDARY_SINK_CALL_COUNTS = {
     (
-        Path("src/loushang/harness/plugin_authoring/input_capture.py"),
+        Path("src/loushang/plugin/offline/input_capture.py"),
         "capture_authoring_input",
         "path_read",
     ): 1,
@@ -3494,7 +3502,7 @@ def test_current_plugin_package_boundary_sinks_have_qualified_owners() -> None:
     owners = EXPECTED_PLUGIN_PACKAGE_BOUNDARY_SINK_OWNERS
     counts = EXPECTED_PLUGIN_PACKAGE_BOUNDARY_SINK_CALL_COUNTS
     publication_owners = set()
-    writer = (Path("src/loushang/harness/resources/packages/_wheel_archive.py"), "write_new_wheel")
+    writer = (Path("src/loushang/plugin/offline/wheels/archive.py"), "write_new_wheel")
     if writer in sites:
         # An exclusive-create open is output publication. A read in its place
         # still falls under the original package read restrictions.

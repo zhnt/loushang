@@ -4,11 +4,7 @@ from importlib import import_module
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from loushang.plugin._coding_data_scaffold import (
-        CodingDataScaffold,
-        create_coding_data_scaffold,
-    )
-    from loushang.plugin._coding_data_skill_wheel import (
+    from loushang.plugin.offline.coding.data import (
         build_coding_data_prompt_wheel,
         build_coding_data_skill_wheel,
         build_coding_data_theme_wheel,
@@ -16,9 +12,13 @@ if TYPE_CHECKING:
         write_coding_data_skill_wheel,
         write_coding_data_theme_wheel,
     )
-    from loushang.plugin._coding_local_worker_wheel import (
+    from loushang.plugin.offline.coding.local_worker import (
         build_coding_local_worker_candidate_wheel,
         write_coding_local_worker_candidate_wheel,
+    )
+    from loushang.plugin.offline.coding.scaffold import (
+        CodingDataScaffold,
+        create_coding_data_scaffold,
     )
     from loushang.plugin.offline.package import (
         PluginPackageArtifact,
@@ -108,16 +108,16 @@ _EXPORTS = {
     "resource": "loushang.plugin.sdk.resources",
     "skill_action": "loushang.plugin.sdk.resources",
     "skill_action_effect": "loushang.plugin.sdk.resources",
-    "CodingDataScaffold": "loushang.plugin._coding_data_scaffold",
-    "create_coding_data_scaffold": "loushang.plugin._coding_data_scaffold",
-    "build_coding_data_prompt_wheel": "loushang.plugin._coding_data_skill_wheel",
-    "build_coding_data_skill_wheel": "loushang.plugin._coding_data_skill_wheel",
-    "build_coding_data_theme_wheel": "loushang.plugin._coding_data_skill_wheel",
-    "write_coding_data_prompt_wheel": "loushang.plugin._coding_data_skill_wheel",
-    "write_coding_data_skill_wheel": "loushang.plugin._coding_data_skill_wheel",
-    "write_coding_data_theme_wheel": "loushang.plugin._coding_data_skill_wheel",
-    "build_coding_local_worker_candidate_wheel": "loushang.plugin._coding_local_worker_wheel",
-    "write_coding_local_worker_candidate_wheel": "loushang.plugin._coding_local_worker_wheel",
+    "CodingDataScaffold": "loushang.plugin.offline.coding.scaffold",
+    "create_coding_data_scaffold": "loushang.plugin.offline.coding.scaffold",
+    "build_coding_data_prompt_wheel": "loushang.plugin.offline.coding.data",
+    "build_coding_data_skill_wheel": "loushang.plugin.offline.coding.data",
+    "build_coding_data_theme_wheel": "loushang.plugin.offline.coding.data",
+    "write_coding_data_prompt_wheel": "loushang.plugin.offline.coding.data",
+    "write_coding_data_skill_wheel": "loushang.plugin.offline.coding.data",
+    "write_coding_data_theme_wheel": "loushang.plugin.offline.coding.data",
+    "build_coding_local_worker_candidate_wheel": "loushang.plugin.offline.coding.local_worker",
+    "write_coding_local_worker_candidate_wheel": "loushang.plugin.offline.coding.local_worker",
     "PluginPackageArtifact": "loushang.plugin.offline.package",
     "PluginPackageSpec": "loushang.plugin.offline.package",
     "package": "loushang.plugin.offline.package",
