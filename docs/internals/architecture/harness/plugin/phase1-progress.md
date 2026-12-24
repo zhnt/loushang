@@ -110,3 +110,17 @@ Before extraction, the combined non-live workspace storage, composition choice, 
   modules. Import inventories reflect shared leaves and future annotations.
   No new PR route. Ruff passed and mypy reported no issues for 11 affected
   source files. Cross-version rollback remains a 1G obligation.
+
+## 1C review and acceptance
+
+The same three independent reviewers used separate contexts. At `85d707504`
+ownership1 confirmed the responsibilities and clarified the actions.json
+marker. coupling1 and compat1 blocked on the unresolved return annotation
+and the missing link between the host builder and its sealed element type.
+All three independently rechecked `7c043386164786f98d9204fe2f4a45e2b33463c5`.
+Ownership confirmed that policy stays with the host. Coupling confirmed the
+specialized port and single canonical declaration. Compatibility confirmed
+the offline type and sealed identity checks. No open design blockers.
+Codex accepts the [1C design](phase1-declaration-design.md) for SDK and
+Harness implementation on 2026-12-24 under the same delegated scope and
+method revision as 1B. Other stages remain separate.
