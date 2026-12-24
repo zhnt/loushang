@@ -154,6 +154,16 @@ class ScopedExecutionClientV1(_ScopedInteractiveGoal):
         command: SessionCommandInvocationV1,
     ) -> SessionCommandResultV1:
         session, binding = await self._resolve(control, expected_instance_id)
+        if type(command) is SessionCommandInvocationV1 and command.name == "permissions":
+            permissions = getattr(binding.port, "control_permissions", None)
+            if permissions is None:
+                raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+            self._check(control, session)
+            result = await permissions(command.args)
+            self._check(control, session)
+            if type(result) is not SessionCommandResultV1:
+                raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+            return result
         perform = getattr(binding.port, "control_command", None)
         if type(command) is not SessionCommandInvocationV1 or command.name != "jobs" or perform is None:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)

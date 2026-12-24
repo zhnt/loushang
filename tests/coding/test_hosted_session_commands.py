@@ -148,6 +148,34 @@ def _tool(name):
     )
 
 
+def test_permission_control_uses_current_session_without_submitting_a_turn(tmp_path):
+    async def scenario():
+        settings = SettingsManager(ControlConfig())
+        binding, session = await _binding(tmp_path, settings_manager=settings)
+        async with _service(binding) as (_, scope, selector, member):
+            async with _remote(scope) as remote:
+                attached = await remote.attach_mux(MuxAttachV1(selector))
+                control = SessionSnapshotRequestV1(
+                    attached.attachment_id, attached.controller_generation, member
+                )
+
+                async def permissions(action):
+                    return await remote.execution_client.control_command(
+                        control, "instance", SessionCommandInvocationV1("permissions", action)
+                    )
+
+                assert (await permissions("")).data["permissions"]["current"] == "standard"
+                changed = await permissions("set-profile:session:cautious")
+                assert changed.data["permissions"]["current"] == "cautious"
+                assert session.get_permission_profile_snapshot().effective_profile.profile_id == "cautious"
+                for invalid in ("inspect:stale", "set-profile:session:unknown", "reopen:unknown"):
+                    with pytest.raises(AppServiceError):
+                        await permissions(invalid)
+                assert not session.messages
+
+    asyncio.run(scenario())
+
+
 def test_model_free_session_and_governed_tool_selection_in_hosted_tui(tmp_path):
     async def scenario():
         binding, session = await _binding(

@@ -66,6 +66,7 @@ from loushang.apphost.integrations._canonical_transcript_identity import (
     canonical_discovery_scope,
     session_identity_matches_open,
 )
+from loushang.apphost.integrations._session_permissions import PermissionContext
 from loushang.apphost.integrations._session_projection import (
     CodingHostedEventProjectionV1,
     CodingHostedHistoryBindingV1,
@@ -111,6 +112,7 @@ from loushang.appserver.execution.resources import (
 )
 from loushang.appserver.execution.session_commands import (
     SessionCommandCatalogV1,
+    SessionCommandChoiceV1,
     SessionCommandInvocationV1,
     SessionCommandResultV1,
 )
@@ -446,6 +448,9 @@ class _SessionServiceAdapter(Generic[SnapshotT, EventT]):
             return False
         mapped = {
             InteractionOutcomeV1.APPROVE: "allow_once",
+            InteractionOutcomeV1.ALLOW_SESSION: "allow_session",
+            InteractionOutcomeV1.ALLOW_PROJECT: "allow_project",
+            InteractionOutcomeV1.ALLOW_USER: "allow_user",
             InteractionOutcomeV1.DENY: "deny",
             InteractionOutcomeV1.CANCEL: "abort",
         }[outcome]
@@ -687,6 +692,8 @@ class _HostedExecutionBinding(Protocol):
     async def wait_for_title(self) -> None: ...
 
     def _command_session(self) -> AgentProductSession | None: ...
+
+    def permission_context(self) -> PermissionContext: ...
 
     def create_resource_access(self) -> HostedResourceAccess: ...
 
@@ -1062,7 +1069,32 @@ class _ExecutionSessionServiceAdapter(
         return make_commands(session)
 
     async def session_command_catalog(self, prefix: str) -> SessionCommandCatalogV1:
+        if prefix == "/permissions" and type(self)._session_commands_factory is not None:
+            self._require_open()
+            return SessionCommandCatalogV1((SessionCommandChoiceV1(
+                "permissions", "Manage Session permissions", "command-control-v1",
+                (), "", "requires_command_control_v1",
+            ),))
         return await self._require_session_commands().catalog(prefix)
+
+    async def control_permissions(self, action: str) -> SessionCommandResultV1:
+        """Use the attached Session's resolver without creating an Execution."""
+        from ._session_permissions import permission_control
+
+        self._require_open()
+        binding = self._product_binding
+        if type(self)._session_commands_factory is None:
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        if action and not action.startswith("inspect:"):
+            state = self._guard.state
+            if (state is not None and not state.status.terminal) or self._model_lock.locked():
+                raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+            if self._live_binding is not None and self._live_binding.goal_command_running:
+                raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        try:
+            return await permission_control(binding.permission_context(), action)
+        except (OSError, ValueError, RuntimeError, KeyError) as error:
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE) from error
 
     def control_command(self, invocation: SessionCommandInvocationV1) -> SessionCommandResultV1:
         result = self._require_session_commands().control(invocation)
@@ -3626,6 +3658,9 @@ class _HostedDeferredSession(
             self.identity, source.record.scope.session_dir, workspace=hosted_workspace,
             read_history=self._resource_history_records, tools=tools, resource_tools=resource_tools,
         )
+        from loushang.harness.approval import configure_persistent_approval_policy
+
+        configure_persistent_approval_policy(self._approval, services.settings_manager)
         self._control = _DeferredSessionControl(
             source=source, hosted_workspace=hosted_workspace,
             settings_manager=services.settings_manager, model_catalog=services.model_registry,
@@ -3676,6 +3711,20 @@ class _HostedDeferredSession(
     @property
     def _active(self) -> _HostedLiveBindingT | None:
         return self._control.resume_binding
+
+    def permission_context(self) -> PermissionContext:
+        """Keep restored Sessions manageable before the first new prompt."""
+        if self._active is not None:
+            return self._active.permission_context()
+        from loushang.harness.session.approval_interaction import (
+            _RootResumeApprovalPresentation,
+        )
+
+        owner = _RootResumeApprovalPresentation(self._approval, self._services.settings_manager)
+        return PermissionContext(
+            self._approval, self._interactions, owner.permission_profile_snapshot,
+            owner.apply_permission_action,
+        )
 
     def _history_presentation(self) -> _HostedHistoryDisplay[Any, SnapshotT]:
         return self._source.history_binding

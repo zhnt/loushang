@@ -20,6 +20,10 @@ from loushang.ai.types import AssistantMessage, ImagePart, ToolCall, UserMessage
 from loushang.apphost.integrations._coding_hosted_identity import (
     CodingHostedCatalogError,
 )
+from loushang.apphost.integrations._session_permissions import (
+    PendingApproval,
+    PermissionContext,
+)
 from loushang.apphost.integrations.resource_access import (
     SUBMISSION_ID,
     HostedResourceAccess,
@@ -53,6 +57,7 @@ from loushang.harness.approval import (
     DenyApprovalResolver,
     InteractiveApprovalResolver,
 )
+from loushang.harness.diagnostics.export import redact_json_value, redact_text
 from loushang.harness.events import RuntimeEvent
 from loushang.harness.events.runtime_projection import project_session_runtime_event
 from loushang.harness.runtime._owned_tasks import _get_close_task
@@ -97,7 +102,6 @@ if TYPE_CHECKING:
 _TEXT_LIMIT = 16_384
 _MAX_INTERACTIONS = 16
 _MAX_TRANSCRIPT_ROWS = 128
-_APPROVAL_RESPONSES = frozenset({"allow_once", "deny", "abort"})
 # Denial can also come from a detached controller. Do not attribute it to a user.
 _DENIED_REASON = "Approval denied. The operation was not executed. No tool output is available."
 EventT = TypeVar("EventT", covariant=True)
@@ -676,7 +680,7 @@ def _bounded(text: str, *, limit: int = _TEXT_LIMIT) -> str:
 class _HostedApprovalPresentation:
     """Present broker requests without exposing their underlying action IDs."""
 
-    _interactions: dict[str, str]
+    _interactions: dict[str, PendingApproval]
     _approval_action: str
     _approval_publish_rollback: bool
 
@@ -709,16 +713,16 @@ class _HostedApprovalPresentation:
         text = "\n".join(
             (
                 str(request.get("action", self._approval_action)),
-                str(request.get("risk", "")),
+                redact_text(str(request.get("risk", ""))),
                 json.dumps(
-                    request.get("arguments", {}), ensure_ascii=False, sort_keys=True
+                    redact_json_value(request.get("arguments", {})), ensure_ascii=False, sort_keys=True
                 ),
             )
         )
         if len(text) > _TEXT_LIMIT:
             raise RuntimeError("hosted_approval_too_large")
         interaction_id = token_hex(16)
-        self._interactions[interaction_id] = action_id
+        self._interactions[interaction_id] = PendingApproval.from_request(action_id, request)
         rollback_on_failure = self._approval_publish_rollback
         try:
             await self._publish_approval_event(interaction_id, text=text)
@@ -742,7 +746,7 @@ class _HostedApprovalPresentation:
 
     async def _dismiss_approval(self, action_id: str) -> None:
         for interaction_id, pending in tuple(self._interactions.items()):
-            if pending == action_id:
+            if pending.action_id == action_id:
                 self._interactions.pop(interaction_id, None)
                 await self._publish_approval_event(interaction_id)
 
@@ -836,6 +840,13 @@ class _HostedLivePresentation(
     def control(self) -> SessionControlPort:
         return self._session
 
+    def permission_context(self) -> PermissionContext:
+        """Bind permission operations to this Session, including during tool approval."""
+        return PermissionContext(
+            self._approval, self._interactions, self._session.get_permission_profile_snapshot,
+            self._session.apply_approval_permission_action,
+        )
+
     def _command_session(self) -> _LiveSessionT:
         return self._session
 
@@ -912,11 +923,11 @@ class _HostedLivePresentation(
         )
 
     async def respond_interaction(self, interaction_id: str, outcome: str) -> bool:
-        action_id = self._interactions.get(interaction_id)
-        if action_id is None or outcome not in _APPROVAL_RESPONSES:
+        pending = self._interactions.get(interaction_id)
+        if pending is None or outcome not in pending.outcomes:
             return False
         return await self._session.handle_screen_approval(
-            {"action_id": action_id, "outcome": outcome,
+            {"action_id": pending.action_id, "outcome": outcome,
              "reason": _DENIED_REASON if outcome == "deny" else None}
         )
 
@@ -985,6 +996,7 @@ class _HostedDeferredPresentation(
             self.create_resource_access() if resource_tools else self._resource_access,
             tools, workspace=workspace, resource_tools=resource_tools,
         )
+        self._interactions = {}
         self._approval = InteractiveApprovalResolver(fallback=DenyApprovalResolver())
         self._approval.open_session()
         self._approval.set_request_presenter(
@@ -1073,12 +1085,11 @@ class _HostedDeferredPresentation(
         active = self._active
         if active is not None:
             return await active.respond_interaction(interaction_id, outcome)
-        action_id = self._interactions.get(interaction_id)
-        allowed = outcome in _APPROVAL_RESPONSES
-        if action_id is None or not allowed:
+        pending = self._interactions.get(interaction_id)
+        if pending is None or outcome not in pending.outcomes:
             return False
         return await self._approval.handle_result(
-            action_id, outcome=cast(ApprovalOutcome, outcome),
+            pending.action_id, outcome=cast(ApprovalOutcome, outcome),
             reason=_DENIED_REASON if outcome == "deny" else None,
         )
 

@@ -92,6 +92,9 @@ class SessionSubmissionModeV1(str, Enum):
 
 class InteractionOutcomeV1(str, Enum):
     APPROVE = "approve"
+    ALLOW_SESSION = "allow_session"
+    ALLOW_PROJECT = "allow_project"
+    ALLOW_USER = "allow_user"
     DENY = "deny"
     CANCEL = "cancel"
 

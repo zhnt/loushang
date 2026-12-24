@@ -459,6 +459,7 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
         from loushang.harness.approval import (
             DenyApprovalResolver,
             InteractiveApprovalResolver,
+            configure_persistent_approval_policy,
         )
         from loushang.harness.session.bootstrap_services import (
             construct_ordinary_agent_session,
@@ -476,6 +477,7 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
                 resource_tools=workspace.resource_tools, allowed=allowed,
             )
             services = open_services()
+            configure_persistent_approval_policy(approval, services.settings_manager)
             policy = workspace_tool_runtime_settings(services.settings_manager).policy_engine
             if runtime_factory is None:
                 selected_factory = runtime_selection.factory_for_session(
