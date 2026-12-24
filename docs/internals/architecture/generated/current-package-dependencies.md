@@ -91,7 +91,6 @@ graph TD
     PKG_HOSTING --> PKG_FOUNDATION
     PKG_METHOD --> PKG_HARNESS
     PKG_ONTOLOGY --> PKG_FOUNDATION
-    PKG_PLUGIN --> PKG_HARNESS
     PKG_TUI --> PKG_FOUNDATION
     PKG_WORK --> PKG_HARNESSWORK
 ```
@@ -114,7 +113,7 @@ graph TD
 | `loushang.hosting` | `loushang.foundation` |
 | `loushang.method` | `loushang.harness` |
 | `loushang.ontology` | `loushang.foundation` |
-| `loushang.plugin` | `loushang.harness` |
+| `loushang.plugin` | None |
 | `loushang.tui` | `loushang.foundation` |
 | `loushang.work` | `loushang.harnesswork` |
 

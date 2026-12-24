@@ -116,6 +116,10 @@ RAW_JSON_DECODER_MODULES = {
 RAW_JSON_DECODER_FUNCTIONS = {"decode", "from_json", "load", "loads"}
 EXPECTED_PLUGIN_PACKAGE_BOUNDARY_SINK_OWNERS = {
     (
+        Path("src/loushang/plugin/offline/wheels/inspection.py"),
+        "_verify_archive_content",
+    ): "package-safe-wheel-verifier",
+    (
         Path("src/loushang/harness/resources/plugins/python_symbols.py"),
         "load_verified_plugin_python_module",
     ): "verified-plugin-python-loader",
@@ -201,6 +205,11 @@ EXPECTED_PLUGIN_PACKAGE_BOUNDARY_SINK_OWNERS = {
     ): "package-resource-mount",
 }
 EXPECTED_PLUGIN_PACKAGE_BOUNDARY_SINK_CALL_COUNTS = {
+    (
+        Path("src/loushang/plugin/offline/wheels/inspection.py"),
+        "_verify_archive_content",
+        "path_read",
+    ): 1,
     (
         Path("src/loushang/plugin/offline/input_capture.py"),
         "capture_authoring_input",
@@ -533,12 +542,6 @@ PLC9B_BOUNDARY_SINKS = (
     (
         "wheel.py",
         "_extract_verified_tree",
-        "package-safe-wheel-verifier",
-        {"path_read": 1},
-    ),
-    (
-        "wheel.py",
-        "_verify_archive_content",
         "package-safe-wheel-verifier",
         {"path_read": 1},
     ),
