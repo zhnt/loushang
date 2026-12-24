@@ -63,3 +63,25 @@ The first revision was blocked.
 | ownership1 | Product approval and selection were conflated with planning. Cleanup lacked handoff. | Separate issuers, Resolver and Planner. Specify ownership before and after create returns. |
 | coupling1 | Generic collector erased usable owner identity. Declaration dependencies were implicit. | Preserve a single owner type and method-level lease type. Map temporary and target imports and the host port. |
 | compat1 | Incomplete pre-move fixtures and cancellation boundaries. | Supplement 1A, specify publication and activation separately and retain original release diagnostics. |
+
+## 1B design acceptance
+
+Three independent rechecks of `87051b415139b118a14696ad496c83c25b3734c5`
+on 2026-12-24 closed all R1 findings. Method revision was clean local
+master `0f9bd3ff51afabeaaf76cc38dff1ceb279b7d37e`.
+
+- ownership1 confirmed Product issuance, Resolver selection and Planner
+  validation, and the transfer of release responsibility at create return.
+- coupling1 confirmed the shared owner value and lease-preserving method
+  contract, dependency directions and author bridge. Corrected the table
+  wording to match the registration contract already specified in R2.
+- compat1 confirmed the split cancellation windows, prepared activation
+  retry, supplemental fixtures and validation criteria. Preserve the
+  closed-scope error before type validation during implementation.
+
+Codex accepts the [runtime design](phase1-runtime-design.md) for 1B under
+the delegated Plugin SDK and Harness implementation task. This decision
+covers the runtime extraction only. The other stages retain separate
+design and delivery obligations.
+
+Before extraction, the combined non-live workspace storage, composition choice, LSP bootstrap vertical slice and capability runtime convergence PR0 run passed all 60 cases in 327.94 seconds.

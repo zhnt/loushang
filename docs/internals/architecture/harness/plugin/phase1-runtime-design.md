@@ -1,7 +1,7 @@
 # Phase 1 runtime and host boundary design
 
-- Authority: proposed component design under [ARD-023](../../decisions/accepted/ARD-023-plugin-sdk-independence.md)
-- Design status: proposed
+- Authority: component design under [ARD-023](../../decisions/accepted/ARD-023-plugin-sdk-independence.md)
+- Design status: accepted for 1B ([review record](phase1-progress.md#1b-design-acceptance))
 - Implementation status: not-implemented
 - Scope: 1B and its integration with 1C and 1E. Only 1B is scheduled for
   extraction in this revision. The remaining author and offline modules
@@ -22,7 +22,7 @@ is no containment boundary.
 | Author imports a stable symbol | Root facade keeps explicit exports, provider_runtime keeps the PLC8 six | No activation or permission checks |
 | Planner and author specify a dependency | runtime.requirements owns CapabilityContractRange, CapabilityRequirement and binding mode with their existing normalization | Scope, refresh policy, definition, plan and metadata codecs stay in Harness |
 | Provider constructs live facets | runtime.bundle owns named facet and bundle values and duplicate rejection | Visibility and publication stay in graph runtime |
-| Factory receives inputs | runtime.provider owns dependency binding, context, factory and disposer aliases, and the narrow collector contract | Harness owns concrete leases, registration scope and lifecycle |
+| Factory receives inputs | runtime.provider owns dependency binding, context, factory and disposer aliases. It uses the runtime.registration collector contract | Harness owns concrete leases, registration scope and lifecycle |
 | Definition describes intent | SDK facade submits typed intents to the same host-issued builder | Harness Authoring verifies Product approval and owns reservation checks and final sealing |
 | Host instantiates a provider | Binder selects typed inputs and owns registration commits. Component Host verifies imports and activation and owns pending values until handoff | No new Plugin container or service lookup |
 
