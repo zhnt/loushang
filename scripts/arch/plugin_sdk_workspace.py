@@ -106,13 +106,12 @@ async def replay(stage: str, root: Path) -> None:
         assert report["valid"], report
 
 
-def observe_builtins(root: Path) -> None:
+async def observe_builtins(root: Path, stage: str) -> None:
     import pytest
 
+    from loushang.coding.control import ControlConfig
     from loushang.harness.resources.plugins.selection import PluginDeclarationBatch
-    from tests.coding.test_plugin_lifecycle import (
-        test_product_base_lsp_and_arch_share_one_session_runtime_lease,
-    )
+    from tests.coding import test_workspace_storage_compatibility as fixture
 
     assert (
         Path(sys.modules["loushang"].__file__ or "")
@@ -120,60 +119,100 @@ def observe_builtins(root: Path) -> None:
         .is_relative_to(Path.cwd() / "src")
     )
     original = PluginDeclarationBatch.__post_init__
-    observed: dict[str, dict[str, str]] = {}
-    details: dict[str, object] = {}
+    observed: dict[str, dict[str, object]] = {}
 
     def after_validation(batch: PluginDeclarationBatch) -> None:
         original(batch)
-        for declaration in batch.declarations:
-            entries = observed.setdefault(declaration.plugin_id, {})
-            key = declaration.contribution_id
-            details[key] = declaration.to_dict()
-            assert (
-                entries.setdefault(key, declaration.fingerprint)
-                == declaration.fingerprint
-            )
+        for item in batch.declarations:
+            entries = observed.setdefault(item.plugin_id, {})
+            value = [item.fingerprint, item.to_dict()]
+            assert entries.setdefault(item.contribution_id, value) == value
 
+    workspace = root / "workspace"
+    saved = root / "transcript"
+    if stage == "old":
+        workspace.mkdir()
+        manager = await fixture.SessionManager.new_with_composition(
+            session_dir=root / "sessions",
+            cwd=str(workspace),
+            composition_set="coding-architecture",
+            persist=True,
+        )
+    else:
+        manager = await fixture.SessionManager.load(Path(saved.read_text()))
+    services = fixture.create_services(
+        settings_manager=fixture.SettingsManager(
+            ControlConfig(
+                capabilities={"coding.arch": "always", "coding.lsp": "always"}
+            )
+        )
+    )
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(PluginDeclarationBatch, "__post_init__", after_validation)
-        test_product_base_lsp_and_arch_share_one_session_runtime_lease(root, patch)
+        session = fixture.create_agent_session(
+            session_manager=manager,
+            services=services,
+            model=fixture._model(),
+            composition_set="coding-architecture",
+        )
+        try:
+            await session.prepare_model_call_runtime()
+            assembly = session._coding_capability_plugin_assembly
+            assert assembly and session._coding_base_product_compilation
+            for name in ("coding.arch.default", "coding.lsp.default"):
+                assert assembly.tool_owner_for(name) is not None
+            if stage == "old":
+                await manager.append_message(
+                    fixture.UserMessage(
+                        role="user",
+                        content=[
+                            fixture.TextPart(
+                                type="text", text="keep installed selection"
+                            )
+                        ],
+                        timestamp=0.0,
+                    )
+                )
+                saved.write_text(str(manager.get_session_file()))
+        finally:
+            await session.dispose()
     assert {
         "coding.base",
         "coding.lsp.default",
         "coding.arch.default",
     } <= observed.keys(), observed
-    (root / "declarations.json").write_text(json.dumps(details, sort_keys=True))
-    (root / "fingerprints.json").write_text(json.dumps(observed, sort_keys=True))
+    (root / stage).write_text(json.dumps(observed, sort_keys=True))
 
 
 def test_sealed_builtins(tmp_path: Path) -> None:
+    """Private Arch inputs are scoped to one installation and one persisted Session."""
     old = Path(os.environ["PLUGIN_BASELINE_SRC"]).resolve(strict=True)
     new = Path(__file__).resolve().parents[2] / "src"
     assert old != new
-    for stage, src in (("old", old), ("new", new)):
-        root = tmp_path / "fixture"
-        root.mkdir()
+    for stage, src in (("old", old), ("new", new), ("restored", old)):
         subprocess.run(
-            [sys.executable, str(Path(__file__).resolve()), "builtins", str(root)],
+            [sys.executable, str(Path(__file__).resolve()), stage, str(tmp_path)],
             cwd=src.parent,
             env={
                 **os.environ,
                 "PYTHONPATH": os.pathsep.join((str(src), str(src.parent))),
+                "LOUSHANG_HOME": str(tmp_path / "home"),
             },
             check=True,
         )
-        # Both providers include the absolute workspace in their effective inputs.
-        root.rename(tmp_path / stage)
-    assert json.loads((tmp_path / "old/declarations.json").read_text()) == json.loads(
-        (tmp_path / "new/declarations.json").read_text()
-    )
-    assert (tmp_path / "old/fingerprints.json").read_text() == (
-        tmp_path / "new/fingerprints.json"
-    ).read_text()
+        before = json.loads((tmp_path / "old").read_text())
+        after = json.loads((tmp_path / stage).read_text())
+        assert after.keys() == before.keys()
+        for name in before:
+            assert before[name].keys() == after[name].keys()
+            for key in before[name]:
+                assert before[name][key] == after[name][key], (name, key)
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "builtins":
-        observe_builtins(Path(sys.argv[2]))
-    else:
-        asyncio.run(replay(sys.argv[1], Path(sys.argv[2])))
+    operation = (
+        observe_builtins(Path(sys.argv[2]), sys.argv[1])
+        if sys.argv[1] in {"old", "new", "restored"}
+        else replay(sys.argv[1], Path(sys.argv[2]))
+    )
+    asyncio.run(operation)
