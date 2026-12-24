@@ -44,7 +44,10 @@ SOURCE_ROOT = Path("src/loushang")
 HARNESS_ROOT = Path("src/loushang/harness")
 CAPABILITIES_ROOT = HARNESS_ROOT / "capabilities"
 PURE_GRAPH_MODULE_IMPORTS = {
-    CAPABILITIES_ROOT / "contracts.py": {"loushang.harness.runtime"},
+    CAPABILITIES_ROOT / "contracts.py": {
+        "loushang.harness.runtime",
+        "loushang.plugin.runtime.requirements",
+    },
     CAPABILITIES_ROOT / "providers.py": {"loushang.harness.capabilities.contracts"},
     CAPABILITIES_ROOT / "graph_planning.py": {
         "loushang.harness.capabilities.contracts",
@@ -53,6 +56,9 @@ PURE_GRAPH_MODULE_IMPORTS = {
 }
 GRAPH_RUNTIME_MODULE_IMPORTS = {
     CAPABILITIES_ROOT / "provider_binding.py": {
+        "loushang.plugin.runtime.bundle",
+        "loushang.plugin.runtime.provider",
+        "loushang.plugin.runtime.registration",
         "loushang.harness.capabilities.contracts",
         "loushang.harness.capabilities.providers",
         "loushang.harness.runtime.registration",

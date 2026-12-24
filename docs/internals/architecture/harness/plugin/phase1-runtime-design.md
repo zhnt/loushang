@@ -2,7 +2,7 @@
 
 - Authority: component design under [ARD-023](../../decisions/accepted/ARD-023-plugin-sdk-independence.md)
 - Design status: accepted for 1B ([review record](phase1-progress.md#1b-design-acceptance))
-- Implementation status: not-implemented
+- Implementation status: implemented locally for 1B
 - Scope: 1B and its integration with 1C and 1E. Only 1B is scheduled for
   extraction in this revision. The remaining author and offline modules
   retain their [baseline](phase1-progress.md) behavior until their own cuts.

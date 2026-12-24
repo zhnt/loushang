@@ -3,21 +3,33 @@
 from __future__ import annotations
 
 import inspect
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from threading import Lock
-from typing import Literal, Protocol, TypeAlias, TypeVar, cast
+from typing import Literal, Protocol, TypeVar, cast
 
 from loushang.harness.capabilities.contracts import CapabilityRequirement
 from loushang.harness.capabilities.providers import CapabilityBundleProvider
 from loushang.harness.runtime.registration import (
-    RegistrationLease,
     RegistrationOwner,
     RegistrationScope,
 )
+from loushang.plugin.runtime.bundle import CapabilityBundleValue, CapabilityFacetBinding
+from loushang.plugin.runtime.provider import (
+    CapabilityDependencyBinding,
+    CapabilityProviderContext,
+    CapabilityProviderDisposer,
+    CapabilityProviderFactory,
+)
+from loushang.plugin.runtime.registration import (
+    CapabilityRegistrationCollector as CollectorPort,
+)
+from loushang.plugin.runtime.registration import (
+    LeaseT,
+)
 
 
-class CapabilityRegistrationCollector:
+class CapabilityRegistrationCollector(CollectorPort):
     """Least-authority Provider view of one Binder-owned registration scope."""
 
     def __init__(self, scope: RegistrationScope) -> None:
@@ -29,49 +41,8 @@ class CapabilityRegistrationCollector:
     def owner(self) -> RegistrationOwner:
         return self._scope.owner
 
-    def add(self, lease: RegistrationLease) -> RegistrationLease:
+    def add(self, lease: LeaseT) -> LeaseT:
         return self._scope.add(lease)
-
-
-@dataclass(frozen=True)
-class CapabilityFacetBinding:
-    """One named live facet; its value is intentionally absent from repr/equality."""
-
-    facet_id: str
-    value: object = field(repr=False, compare=False)
-
-    def __post_init__(self) -> None:
-        object.__setattr__(
-            self,
-            "facet_id",
-            _require_nonempty(self.facet_id, name="Capability facet id"),
-        )
-
-
-@dataclass(frozen=True)
-class CapabilityBundleValue:
-    """The exact live facets constructed by one selected Provider."""
-
-    facets: tuple[CapabilityFacetBinding, ...]
-
-    def __post_init__(self) -> None:
-        facets = tuple(self.facets)
-        if any(not isinstance(item, CapabilityFacetBinding) for item in facets):
-            raise TypeError("Bundle value facets must be CapabilityFacetBinding values")
-        facet_ids = tuple(item.facet_id for item in facets)
-        if len(set(facet_ids)) != len(facet_ids):
-            raise ValueError("Bundle value facets must not repeat a facet identity")
-        object.__setattr__(self, "facets", facets)
-
-    @property
-    def facet_ids(self) -> tuple[str, ...]:
-        return tuple(item.facet_id for item in self.facets)
-
-    def require(self, facet_id: str) -> object:
-        for facet in self.facets:
-            if facet.facet_id == facet_id:
-                return facet.value
-        raise KeyError(f"Capability Bundle does not provide facet: {facet_id}")
 
 
 _OwnerT = TypeVar("_OwnerT")
@@ -198,89 +169,6 @@ class CapabilityBundleVisibilityGate:
             self._state = "retired"
 
 
-@dataclass(frozen=True)
-class CapabilityDependencyBinding:
-    """Provider-visible view containing only one declared dependency requirement."""
-
-    requirement: CapabilityRequirement
-    _value: CapabilityBundleValue = field(repr=False, compare=False)
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.requirement, CapabilityRequirement):
-            raise TypeError("dependency binding requires a CapabilityRequirement")
-        if not isinstance(self._value, CapabilityBundleValue):
-            raise TypeError("dependency binding requires a CapabilityBundleValue")
-        if set(self.requirement.facets) - set(self._value.facet_ids):
-            raise ValueError("dependency binding is missing a required facet")
-
-    @property
-    def capability_id(self) -> str:
-        return self.requirement.capability
-
-    def require(self, facet_id: str) -> object:
-        if facet_id not in self.requirement.facets:
-            raise KeyError(f"facet is outside the declared dependency view: {facet_id}")
-        return self._value.require(facet_id)
-
-
-@dataclass(frozen=True)
-class CapabilityProviderContext:
-    """Explicit construction inputs; this is not a broad runtime/service locator."""
-
-    product_id: str
-    runtime_id: str
-    generation: int
-    registrations: CapabilityRegistrationCollector = field(
-        repr=False,
-        compare=False,
-    )
-    dependencies: tuple[CapabilityDependencyBinding, ...] = ()
-    binding_inputs: Mapping[str, object] = field(
-        default_factory=dict,
-        repr=False,
-        compare=False,
-    )
-
-    def __post_init__(self) -> None:
-        object.__setattr__(
-            self,
-            "product_id",
-            _require_nonempty(self.product_id, name="Provider Product id"),
-        )
-        object.__setattr__(
-            self,
-            "runtime_id",
-            _require_nonempty(self.runtime_id, name="Provider runtime id"),
-        )
-        if isinstance(self.generation, bool) or not isinstance(self.generation, int):
-            raise TypeError("Provider generation must be an integer")
-        if self.generation < 1:
-            raise ValueError("Provider generation must be at least 1")
-        if not isinstance(self.registrations, CapabilityRegistrationCollector):
-            raise TypeError(
-                "Provider registrations must be a CapabilityRegistrationCollector"
-            )
-        dependencies = tuple(self.dependencies)
-        if any(
-            not isinstance(item, CapabilityDependencyBinding) for item in dependencies
-        ):
-            raise TypeError(
-                "Provider dependencies must be CapabilityDependencyBinding values"
-            )
-        capability_ids = tuple(item.capability_id for item in dependencies)
-        if len(set(capability_ids)) != len(capability_ids):
-            raise ValueError("Provider dependencies must not repeat a Capability")
-        object.__setattr__(self, "dependencies", dependencies)
-        if not isinstance(self.binding_inputs, Mapping):
-            raise TypeError("Provider binding inputs must be a mapping")
-
-    def dependency(self, capability_id: str) -> CapabilityDependencyBinding:
-        for dependency in self.dependencies:
-            if dependency.capability_id == capability_id:
-                return dependency
-        raise KeyError(f"Provider has no declared dependency: {capability_id}")
-
-
 def require_provider_dependency_facets(
     context: CapabilityProviderContext,
     requirement: CapabilityRequirement,
@@ -293,16 +181,6 @@ def require_provider_dependency_facets(
     for value, (_, name, members) in zip(values, facets, strict=True):
         require_provider_facet_members(value, members, label=f"{label} {name} facet")
     return values
-
-
-CapabilityProviderFactory: TypeAlias = Callable[
-    [CapabilityProviderContext],
-    CapabilityBundleValue | Awaitable[CapabilityBundleValue],
-]
-CapabilityProviderDisposer: TypeAlias = Callable[
-    [CapabilityBundleValue],
-    None | Awaitable[None],
-]
 
 
 @dataclass(frozen=True)

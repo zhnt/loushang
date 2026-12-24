@@ -85,3 +85,28 @@ covers the runtime extraction only. The other stages retain separate
 design and delivery obligations.
 
 Before extraction, the combined non-live workspace storage, composition choice, LSP bootstrap vertical slice and capability runtime convergence PR0 run passed all 60 cases in 327.94 seconds.
+
+## 1B extraction observations
+
+- Fresh Python 3.11 processes in PLC8-first, runtime-first, host-first
+  and author-first order preserved all six symbol identities, owner and
+  requirement identities. A meta path import blocker denied Harness on
+  both runtime-first paths. Root Harness load count fell from 218 to 0.
+  The host direct-import policy accepted a named PLC8 import and rejected
+  the runtime leaf, star and plain module imports without distribution
+  grants. A foreign lease was rejected with TypeError on an open scope
+  and RuntimeError after commit. RegistrationScope.add retains all checks
+  and now preserves the input type, avoiding duplicate validation.
+- Snapshot differences were limited to one removed import statement (six
+  names), root count and defining modules in factory and disposer alias
+  representations. CLI options, export order, errors, package and wheel
+  hashes matched. Full SDK independence still requires removing legacy
+  authoring and tool dependencies. The generated subsystem graph therefore
+  shows edges in both directions during extraction.
+- Non-live Linux regression using the 1A core set plus registration,
+  capability runtime PR0 and architecture documentation tests passed
+  260 cases with one known whole-SDK purity skip. The PLC8 source check
+  now counts the original two consumer assignments across their actual
+  modules. Import inventories reflect shared leaves and future annotations.
+  No new PR route. Ruff passed and mypy reported no issues for 11 affected
+  source files. Cross-version rollback remains a 1G obligation.
