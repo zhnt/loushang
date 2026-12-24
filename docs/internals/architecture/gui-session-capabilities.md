@@ -7,6 +7,7 @@
 | 删除 | `/delete` | `/close --yes` 关闭 Mux 成员 | 侧栏会话菜单「删除会话」 | GUI 走工作区会话删除，包含记录清理。Hosted 的关闭成员具有独立语义 |
 | 重命名 | `/rename` 或直接给名称 | `/rename [name]`，写入会话元数据 | 「＋ → 工具 → 会话信息 → 重命名」，保存后回读 Host 确认的名称 | 通过 `session/command_submit` 提交 `rename`，由 Coding Session 写入元数据 |
 | 工具管理 | `/tools` 及其子操作 | `/tools` 读取，变更走受控提交 | 「＋ → 工具 → 管理工具」 | 标准工具命令、Session ToolController 和 ToolActivation。GUI 展示已注册、允许与活动状态，并支持开关和恢复默认 |
+| 审批与权限 | 审批卡片与 `/permissions` | F2 查看，`/approve`、`/deny`、`/interrupt` 处理 | 对话内审批，工作面板「执行 → 权限」查看待审批项、设置模式和撤销授权 | Harness 决定审批选项与保留范围，AppHost 公开当前会话的审批编号 |
 | 手动压缩 | `/compact [instructions]` | `/compact [instructions]` | 「＋ → 工具 → 会话信息 → 压缩上下文」 | 同一 Session Compaction。GUI 提交默认压缩，复用 Hosted 的 Execution Guard、Registry、中断及对账 |
 | 会话信息 | `/session` | `/session` | 「＋ → 工具 → 会话信息」 | Session 检查能力提供名称、身份、上下文 Token 和活动工具数。模型仍在 ModelPicker 显示 |
 | Goal | Coding `/goal` | 当前 Hosted Slash 清单无 `/goal` | 输入框「模式 → 目标」与工作面板 | GUI 使用现有 Coding Interactive Goal 接口 |
@@ -15,6 +16,18 @@
 | LSP | `/lsp` | `/lsp`、`/lsp status`、受控 `/lsp stop` | 本轮无图形入口 | Coding Session LSP supervisor |
 
 Hosted 命令清单与特殊路由详见 [Hosted Session Commands](hosted-session-commands.md)。
+
+## 审批与权限的控制边界
+
+在「执行 → 权限」中选择待审批项会定位到原卡片。卡片获得焦点后，Y 允许一次，N 拒绝并继续，Esc 中断。展开更多授权范围后，S、P、U 只对实际提供的会话、项目、用户选项生效。模式标题显示后端已生效的值。保存项目或用户默认值和开启完全访问仍需确认。
+
+审批决定沿用当前连接的交互响应。回执不确定时，「重新核对」通过 `session/command_control` 只读查询当前会话。只有原编号仍在等待时才能再次选择。查询失败保持禁用，查询成功且原编号已失效时移除旧卡片。切换控制代际后丢弃旧响应。
+
+### 实现审查记录
+
+Codex 以 GUI 与 Hosted 集成实现者身份审查了 `64e40fa51`、`f1bf06cf0` 和 `d0f3e2d2a`，接受以下边界。AppHost 的 `integrations/_session_permissions.py` 只从 AppServer 引入 `SessionCommandResultV1`。Harness 的内部动作编号留在 Host。AppService 在异步调用前后检查控制权，执行期间只开放读取。权限操作复用已有命令通道，无需创建执行。
+
+按 `64e40fa51` 的差异核对代码规模。协议枚举增加 3 行，分别表示会话、项目、用户授权。远端命令探测增加 2 行，在查询前限定命令名。AppService 增加 10 行异步权限分派和控制权复查。验证覆盖 Hosted 命令、审批结果映射、原生 GUI 并行审批、策略写入失败后核对及中断后继续对话。
 
 ## GUI 调用链与执行状态
 
