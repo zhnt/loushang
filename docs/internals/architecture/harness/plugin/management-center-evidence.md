@@ -47,3 +47,11 @@ Existing one-shot CLI install and invalid Wheel tests, HarnessTUI
 conversation tests, Coding controller, management, completion and
 resume-history tests cover compatibility. No live model or registry
 was used. In-place version switching is outside this decision.
+
+The existing `test_resume_current_skill_after_upgrade` in the
+[Session probe](../../../../../tests/coding/probe_session_lifecycle_cost.py)
+also passed. Reopening a compatible stored conversation kept its ID and
+arguments. Ordinary continuation after upgrade included neither Skill
+body. Explicit invocation used only v2, while the stored history retained
+v1. This verifies Session loading and prepared input with a test adapter.
+The terminal hint refers to this existing resume behavior.

@@ -791,9 +791,15 @@ commands individually, checking each result before continuing.
 ```
 
 The Wheel identifies the Plugin. Update requires the file and never
-searches a registry. Open a new Session to use the changes. If a command
-is interrupted or fails, inspect `/plugins list` and use `/plugins explain
-OPERATION_ID` when available before retrying. Source capture or a Desired
+searches a registry. The running Session stays pinned. To keep the
+conversation, exit and use `loushang --resume <session-id-or-path>`
+on a compatible saved conversation. This opens a new runtime under
+current policy. Call the Skill again to use its newly selected content.
+You can also start a fresh conversation.
+
+If a command is interrupted or fails, inspect `/plugins list` and use
+`/plugins explain OPERATION_ID` when available before retrying.
+Source capture or a Desired
 change may have persisted. These commands never migrate an old workspace.
 
 ## Local Management SDK

@@ -91,7 +91,7 @@ def _detail(document: dict[str, object], plugin_id: str, *, versions: bool) -> s
             )
         if len(instances) > _LIMIT:
             lines.append(f"{len(instances) - _LIMIT} more instances omitted")
-        lines.append("Existing Sessions keep their versions. See /plugins status.")
+        lines.append("Running Sessions keep their versions. See /plugins status.")
     else:
         lines.append(f"See /plugins versions {plugin_id} or /plugins status.")
     return "\n".join(lines)
@@ -189,7 +189,8 @@ class TerminalPackageOutput:
         verb = "Installed" if action == "install" else "Updated"
         enable = f"/plugins enable {name}\n" if action == "install" else ""
         self.result = HostActionResult(status_message=(
-            f"{verb} {name} {_token(wheel.version)}. Open a new Session to use changes.\n{enable}"
+            f"{verb} {name} {_token(wheel.version)}.\n{enable}"
+            "Reopen a saved conversation with --resume or start a new Session to use changes.\n"
             f"/plugins explain {self.operation_id}"
         ))
 

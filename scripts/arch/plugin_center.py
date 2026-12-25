@@ -41,7 +41,8 @@ def test_terminal_changes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         controller = build_coding_ui_controller(session=old, plugin_workspace=workspace)
         assert "# Review v1" in _p2_preflight(old, "review").loaded_skills[0].content
         new = _p2_wheel_source(dist, plugin_id="reviewpack", skill_name="review", version_id="2")
-        assert "Updated reviewpack 2" in _ok(controller, f'/plugins update "{new}"')
+        updated = _ok(controller, f'/plugins update "{new}"')
+        assert "Updated reviewpack 2" in updated and "--resume" in updated
         versions = _ok(controller, "/plugins versions reviewpack")
         assert "Selected version: 2" in versions and "Observed instances: unknown" in versions, versions
         assert "# Review v1" in _p2_preflight(old, "review").loaded_skills[0].content
