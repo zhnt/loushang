@@ -1,5 +1,6 @@
 // The controller supplies approval options. Shortcuts are confined to the focused card.
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { InteractionOutcome, PendingApproval } from "./client/model";
 import type { ApprovalDetail } from "./client/sessionOperations";
@@ -21,24 +22,75 @@ export function ToolApproval({ approval, enabled, scope, onRespond, anchorId, re
   const { t } = useTranslation("session");
   const [expanded, setExpanded] = useState(false);
   const [check, setCheck] = useState<"idle" | "busy" | "failed">("idle");
-  const [detail, setDetail] = useState<ApprovalDetail>();
+  const [detail, setDetail] = useState<ApprovalDetail | null>();
+  const [attempt, setAttempt] = useState(0);
+  const card = useRef<HTMLElement>(null);
+  const [presented, setPresented] = useState(false);
   const unavailable = !enabled || approval.status === "unavailable";
   const disabled = unavailable || approval.status !== "pending";
-  const showOptions = expanded && !disabled;
+  const canAllow = !disabled && Boolean(detail) && presented;
+  const showOptions = expanded && canAllow;
   const canRecheck = enabled && approval.status === "unavailable" && onRecheck;
   const status = check === "failed" ? "permissions.failed"
     : canRecheck ? "approval.unconfirmed" : "approval.unavailable";
   const { request, sessionId, serviceInstanceId, connectionEpoch } = port ?? {};
+  // Keep the details in place while submitting, but require fresh inspection
+  // before re-enabling a request after an uncertain decision.
+  useLayoutEffect(() => {
+    if (!disabled) {
+      setDetail(undefined);
+      setExpanded(false);
+    }
+  }, [disabled]);
   useEffect(() => {
-    if (!request || !sessionId || !serviceInstanceId || !connectionEpoch) return;
+    if (disabled || !request || !sessionId || !serviceInstanceId || !connectionEpoch) return;
     let active = true;
     void request({ sessionId, serviceInstanceId, connectionEpoch }, {
       action: "permissions", command: "inspect:" + approval.interactionId,
-    }).then((reply) => { if (active) setDetail(reply?.data?.approval); }).catch(() => {
-      // The original event still supports one-shot approval and denial.
-    });
+    }).then((reply) => {
+      if (!active) return;
+      const approvalDetail = reply?.data?.approval;
+      setDetail(approvalDetail ?? null);
+      // An event can arrive after its dismissal. Refresh the authoritative
+      // list before offering to retry a missing presentation.
+      if (!approvalDetail) void request({ sessionId, serviceInstanceId, connectionEpoch },
+        { action: "permissions", command: "" }).catch(() => {});
+    }).catch(() => { if (active) setDetail(null); });
     return () => { active = false; };
-  }, [request, sessionId, serviceInstanceId, connectionEpoch, approval.interactionId]);
+  }, [request, sessionId, serviceInstanceId, connectionEpoch, approval.interactionId, attempt, disabled]);
+
+  // Like the TUI pager, count only contiguous portions of this presentation.
+  // The parent remounts the card on controller, request or content changes.
+  useLayoutEffect(() => {
+    setPresented(false);
+    if (!detail || disabled || !card.current) return;
+    const blocks = Array.from(card.current.querySelectorAll("pre"));
+    const viewport = card.current.closest(".transcript");
+    const seen = blocks.map(() => 0);
+    function measure() {
+      const clip = viewport?.getBoundingClientRect();
+      blocks.forEach((block, index) => {
+        if (block.closest("details:not([open])")) return;
+        const rect = block.getBoundingClientRect();
+        const top = block.scrollTop + Math.max(0, (clip?.top ?? rect.top) - rect.top);
+        const bottom = block.scrollTop + block.clientHeight - Math.max(0, rect.bottom - (clip?.bottom ?? rect.bottom));
+        if (top <= seen[index] + 1) seen[index] = Math.max(seen[index], bottom);
+      });
+      if (blocks.every((block, index) => !block.closest("details:not([open])")
+        && seen[index] + 1 >= block.scrollHeight)) setPresented(true);
+    }
+    measure();
+    const targets = viewport ? [...blocks, viewport] : blocks;
+    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    for (const target of targets) {
+      target.addEventListener("scroll", measure);
+      resize?.observe(target);
+    }
+    return () => {
+      resize?.disconnect();
+      for (const target of targets) target.removeEventListener("scroll", measure);
+    };
+  }, [detail, disabled]);
   const choices = scopes.filter((key) => detail?.choices[key]);
   const requester = detail?.actor === "root" ? t("approval.root") : detail?.actor;
   const environment = detail?.environment === "local" ? t("approval.host") : detail?.environment;
@@ -57,45 +109,62 @@ export function ToolApproval({ approval, enabled, scope, onRespond, anchorId, re
       y: "approve", s: "allow_session", p: "allow_project", u: "allow_user", n: "deny", escape: "cancel",
     };
     const outcome = shortcuts[key] ?? (detail ? order[Number(key) - 1] : undefined);
-    if (outcome && (outcome === "approve" || outcome === "deny" || outcome === "cancel"
-      || (showOptions && choices.includes(outcome)))) {
+    if (outcome && (outcome === "deny" || outcome === "cancel" || (canAllow && outcome === "approve")
+      || (showOptions && outcome !== "approve" && choices.includes(outcome)))) {
       event.preventDefault();
       onRespond(outcome);
       return;
     }
-    if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
-    const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
-    const index = buttons.indexOf(event.target as HTMLButtonElement);
+    if (event.key === "Enter" && event.target === event.currentTarget && canAllow) {
+      event.preventDefault();
+      onRespond("approve");
+      return;
+    }
+    if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)
+      || (event.target as HTMLElement).tagName === "PRE") return;
+    if (canAllow && choices.length && !expanded) flushSync(() => setExpanded(true));
+    const buttons = order.flatMap((id) => {
+      const button = event.currentTarget.querySelector<HTMLButtonElement>(`[data-outcome="${id}"]:not(:disabled)`);
+      return button ? [button] : [];
+    });
+    const index = Math.max(0, buttons.indexOf(event.target as HTMLButtonElement));
     const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1
       : event.key === "ArrowUp" ? (index <= 0 ? buttons.length - 1 : index - 1) : (index + 1) % buttons.length;
     event.preventDefault();
     buttons[next]?.focus();
   }
   return (
-    <section className="tool-approval" onKeyDown={handleKey} id={anchorId} tabIndex={anchorId ? -1 : undefined} aria-label={t("approval.title")} aria-busy={approval.status === "submitting"}>
+    <section ref={card} className="tool-approval" onKeyDown={handleKey} id={anchorId} tabIndex={anchorId ? -1 : undefined} aria-label={t("approval.title")} aria-busy={approval.status === "submitting"}>
       <strong>{t("approval.title")}</strong>
       {remaining > 1 && <span className="approval-count">{t("approval.remaining", { total: remaining })}</span>}
       {scope ? <p className="approval-scope">{t("approval.scope", { scope })}</p> : null}
       {context && <p className="approval-scope">{context}</p>}
       {detail?.action ? <>
-        <pre>{detail.action}</pre>
+        <pre tabIndex={0}>{detail.action}</pre>
         {detail.risk && <p className="approval-scope">{detail.risk}</p>}
-        <details open={detail.tool !== "read" || detail.action.length >= 2048}>
+        <details open>
           <summary>{t(detail.action.length >= 2048 ? "approval.longAction" : "approval.details")}</summary>
-          <pre>{args}</pre>
+          <pre tabIndex={0}>{args}</pre>
         </details>
       </> : <pre>{approval.text}</pre>}
       {detail?.cwd && <p className="approval-scope">{t("approval.directory", { path: detail.cwd })}</p>}
       <div className="approval-actions">
-        <button type="button" disabled={disabled} onClick={() => onRespond("approve")}>{t("approval.approve")}</button>
-        {choices.length > 0 && <button type="button" className="approval-more" disabled={disabled}
+        <button type="button" data-outcome="approve" aria-keyshortcuts="Y" disabled={!canAllow} onClick={() => onRespond("approve")}>{t("approval.approve")}</button>
+        {choices.length > 0 && <button type="button" className="approval-more" disabled={!canAllow}
           aria-label={t("approval.more")} aria-expanded={showOptions} onClick={() => setExpanded(!expanded)}>
           <UiIcon name={showOptions ? "chevron-up" : "chevron-down"} />
         </button>}
-        <button type="button" disabled={disabled} onClick={() => onRespond("deny")}>{t("approval.deny")}</button>
+        <button type="button" data-outcome="deny" aria-keyshortcuts="N" disabled={disabled} onClick={() => onRespond("deny")}>{t("approval.deny")}</button>
         {approval.status === "processed" ? <span role="status">{t("approval.processed")}</span>
           : approval.status === "submitting" ? <span role="status">{t("approval.submitting")}</span>
           : unavailable ? <span role="status">{t(status)}</span> : null}
+        {!disabled && detail && !presented && <span role="status">{t("approval.reviewAll")}</span>}
+        {!disabled && detail === null && <>
+          <span role="status">{t("approval.inspectFailed")}</span>
+          <button type="button" onClick={() => { setDetail(undefined); setAttempt(attempt + 1); }}>
+            {t("permissions.retry")}
+          </button>
+        </>}
         {canRecheck && (
           <button type="button" disabled={check === "busy"} onClick={async () => {
             setExpanded(false);
@@ -106,7 +175,7 @@ export function ToolApproval({ approval, enabled, scope, onRespond, anchorId, re
         )}
       </div>
       {showOptions && <div className="approval-options">
-        {choices.map((key) => <button key={key} type="button" onClick={() => onRespond(key)}>
+        {choices.map((key) => <button key={key} type="button" data-outcome={key} onClick={() => onRespond(key)}>
           {t(`approval.${key}`)}<span>{detail?.choices[key]}</span>
         </button>)}
       </div>}

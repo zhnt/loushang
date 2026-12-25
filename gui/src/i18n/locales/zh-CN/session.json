@@ -35,6 +35,12 @@
     "refresh": "重新读取"
   },
   "approval": {
+    "reviewAll": "请滚动查看完整操作和参数后再允许。",
+    "inspectFailed": "暂时无法核实此请求。",
+    "expired": "此请求已不再等待审批。",
+    "denied": "已拒绝，继续执行。",
+    "aborted": "已取消本次请求。",
+    "allowed": "已允许本次操作。",
     "root": "主智能体",
     "host": "主机",
     "longAction": "操作摘要可能不完整，请核对参数",

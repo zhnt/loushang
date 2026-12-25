@@ -12,6 +12,7 @@ function connectionKey(snapshot: ClientSnapshot | null): string {
 
 export class ApprovalResponses {
   private readonly decisions = new Map<string, Decision>();
+  private attachment = "";
   private current: ClientSnapshot | null = null;
 
   constructor(
@@ -20,7 +21,9 @@ export class ApprovalResponses {
   ) {}
 
   project(value: ClientSnapshot): ClientSnapshot {
-    if (connectionKey(this.current) !== connectionKey(value)) this.decisions.clear();
+    const next = connectionKey(value);
+    if (this.attachment !== next) this.decisions.clear();
+    this.attachment = next;
     this.current = value;
     const active = new Set<string>();
     const sessions = value.sessions.map((session) => {
@@ -43,7 +46,11 @@ export class ApprovalResponses {
 
   disconnected() {
     this.current = null;
-    this.decisions.clear();
+    // A lost receipt must not turn into a fresh prompt on the next poll.
+    // Replace each token so late responses cannot settle a recovered card.
+    for (const [id, decision] of this.decisions) {
+      this.decisions.set(id, { status: decision.status === "submitting" ? "unavailable" : decision.status });
+    }
   }
 
   /** A failed receipt is ambiguous. Only a fresh controller read can unlock it, never replay it. */
@@ -82,6 +89,10 @@ export class ApprovalResponses {
     this.publish(this.project(snapshot));
     const receipt = await send(snapshot.source.connectionEpoch)
       .catch(() => ({ accepted: false, reason: "connection_failed" }));
+    if (!this.current || this.attachment !== connectionKey(snapshot)
+      || (this.decisions.has(id) && this.decisions.get(id) !== decision)) {
+      return { accepted: false, reason: "connection_changed" };
+    }
     this.markSettled(id, decision, receipt.accepted);
     return receipt;
   }

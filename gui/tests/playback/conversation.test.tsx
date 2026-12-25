@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { HarnessGui } from "../../src/App";
+import { ToolApproval } from "../../src/ToolApproval";
 import { MessageMarkdown } from "../../src/markdown/MessageMarkdown";
 import { projectNativeInitialSnapshot } from "../../src/client/nativeLiveClient";
 import { createMockAppClient } from "../support/mockAppClient";
@@ -1214,6 +1215,31 @@ describe("GUI-B1 Workspace / Task / Review fixture", () => {
   });
 });
 
+it("requires contiguous review of long approval arguments before allowing", async () => {
+  const respond = vi.fn();
+  const height = vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+    return this.textContent === "long arguments" ? 300 : 0;
+  });
+  try {
+    render(<ToolApproval enabled remaining={1} onRespond={respond}
+      approval={{ sessionId: "s", interactionId: "one", status: "pending", text: "long arguments" }}
+      port={{ sessionId: "s", serviceInstanceId: "host", connectionEpoch: "1",
+        request: async () => ({ data: { approval: { action: "Read file", choices: {} } } }) }} />);
+    await screen.findByText("Read file");
+    const args = screen.getByText("long arguments");
+    Object.defineProperty(args, "clientHeight", { value: 100 });
+    const allow = screen.getByRole("button", { name: "Allow once" });
+    fireEvent.scroll(args, { target: { scrollTop: 200 } });
+    fireEvent.keyDown(args, { key: "y" });
+    expect(respond).not.toHaveBeenCalled();
+    expect(allow).toBeDisabled();
+    for (const scrollTop of [0, 100, 200]) fireEvent.scroll(args, { target: { scrollTop } });
+    expect(allow).toBeEnabled();
+  } finally {
+    height.mockRestore();
+  }
+});
+
 it("keeps approvals in their own session and removes them on dismissal or disconnect", async () => {
   const fixture = await createMockAppClient().snapshot();
   const [a, b] = fixture.sessions;
@@ -1258,6 +1284,8 @@ it("keeps approvals in their own session and removes them on dismissal or discon
   fireEvent.click(screen.getByRole("button", { name: "Execution" }));
   fireEvent.click(screen.getByRole("button", { name: "Go to tool approval" }));
   expect(approval).toHaveFocus();
+  fireEvent.keyDown(approval, { key: "y" });
+  expect(respondInteraction).not.toHaveBeenCalled();
   expect(screen.queryByText("Second operation")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "More approval options" })).not.toBeInTheDocument();
   fireEvent.click(await screen.findByText("Permissions · Standard"));
@@ -1266,6 +1294,13 @@ it("keeps approvals in their own session and removes them on dismissal or discon
   const second = screen.getByRole("region", { name: "Tool approval" });
   expect(second).toHaveFocus();
   expect(second).toHaveTextContent("Second operation");
+  await screen.findByRole("button", { name: "More approval options" });
+  fireEvent.keyDown(second, { key: "ArrowDown" });
+  expect(document.activeElement).toHaveTextContent("Push to origin");
+  fireEvent.keyDown(document.activeElement!, { key: "End" });
+  expect(document.activeElement).toHaveTextContent("Deny and continue");
+  fireEvent.keyDown(document.activeElement!, { key: "Home" });
+  expect(document.activeElement).toHaveTextContent("Allow once");
   fireEvent.keyDown(document.body, { key: "y" });
   fireEvent.keyDown(second, { key: "p" });
   expect(respondInteraction).not.toHaveBeenCalled();

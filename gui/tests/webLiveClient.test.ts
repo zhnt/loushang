@@ -109,6 +109,65 @@ it("recovers a lost submission receipt from the same AppHost without resubmittin
   ]);
 });
 
+it("invalidates decisions on a lost poll and recovers the leased view without replay", async () => {
+  vi.useFakeTimers();
+  const requests: Array<Record<string, unknown>> = [];
+  const snapshot = liveSnapshot();
+  snapshot.sessions[0].pendingApprovals = [{ interactionId: "approval-1", text: "Preview" }];
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, options: RequestInit) => {
+    requests.push(JSON.parse(String(options.body)));
+    if (requests.length === 2) throw new Error("offline");
+    return { ok: true, json: async () => ({ result: snapshot }) };
+  }));
+  const client = createWebLiveClient("/workspace");
+  const changed = vi.fn();
+  const release = client.subscribeSnapshots!(changed);
+  await client.snapshot();
+  await vi.advanceTimersByTimeAsync(500);
+  expect(await client.respondInteraction!("session-1", "approval-1", "approve")).toMatchObject({ accepted: false });
+  await vi.advanceTimersByTimeAsync(500);
+  expect(changed.mock.lastCall?.[0].sessions[0].pendingApprovals[0].status).toBe("pending");
+  expect(requests).toEqual([requests[0], requests[0], requests[0]]);
+  release();
+});
+
+it("requires an explicit recheck after a disconnect during a decision", async () => {
+  vi.useFakeTimers();
+  const snapshot = liveSnapshot();
+  snapshot.sessions[0].pendingApprovals = [{ interactionId: "approval-1", text: "Preview" }];
+  let finish!: () => void;
+  let offline = false;
+  let sends = 0;
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, options: RequestInit) => {
+    const { action } = JSON.parse(String(options.body));
+    if (offline) throw new Error("offline");
+    if (action === "respond-interaction") {
+      sends++;
+      await new Promise<void>((resolve) => { finish = resolve; });
+      return { ok: true, json: async () => ({ result: { accepted: true } }) };
+    }
+    const result = action === "snapshot" ? snapshot : { data: { permissions: { pending: [] } } };
+    return { ok: true, json: async () => ({ result }) };
+  }));
+  const client = createWebLiveClient("/workspace");
+  const changed = vi.fn();
+  const release = client.subscribeSnapshots!(changed);
+  await client.snapshot();
+  const decision = client.respondInteraction!("session-1", "approval-1", "approve");
+  offline = true;
+  await vi.advanceTimersByTimeAsync(500);
+  offline = false;
+  await vi.advanceTimersByTimeAsync(500);
+  finish();
+  expect((await decision).accepted).toBe(false);
+  expect(changed.mock.lastCall?.[0].sessions[0].pendingApprovals[0].status).toBe("unavailable");
+  expect((await client.respondInteraction!("session-1", "approval-1", "approve")).accepted).toBe(false);
+  expect(await client.recheckApproval!("session-1", "approval-1")).toBe(true);
+  expect(changed.mock.lastCall?.[0].sessions[0].pendingApprovals).toEqual([]);
+  expect(sends).toBe(1);
+  release();
+});
+
 it("submits a decision through the polling attachment and removes it after dismissal", async () => {
   vi.useFakeTimers();
   const requests: Array<Record<string, any>> = [];

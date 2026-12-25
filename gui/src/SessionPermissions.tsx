@@ -56,7 +56,8 @@ export function SessionPermissions({ port, revision, canEdit, approvals, onRevie
   const locked = busy || !canEdit || failed;
   const pending = state?.pending.flatMap((item) => {
     const card = approvals?.find((entry) => entry.interactionId === item.id);
-    if (!card) return [];
+    if (card?.status === "processed") return [];
+    if (!card) return [{ ...item, action: "" }];
     const action = card.text.split("\n", 1)[0];
     return [{ ...item, action: action.length > 120 ? action.slice(0, 120) + "…" : action }];
   }) ?? [];
@@ -73,8 +74,8 @@ export function SessionPermissions({ port, revision, canEdit, approvals, onRevie
           <summary>{t("permissions.pending")} · {pending.length}</summary>
           {pending.map((item) => <div key={item.id} className="permission-rule">
             <span>{item.capability} · {actor(item.actor)}<br />{item.action}</span>
-            <button type="button" className="secondary-button" onClick={() => onReview(item.id)}>
-              {t("permissions.review")}
+            <button type="button" className="secondary-button" onClick={() => item.action ? onReview(item.id) : void perform("")}>
+              {t(item.action ? "permissions.review" : "permissions.retry")}
             </button>
           </div>)}
         </details>}

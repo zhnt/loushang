@@ -669,6 +669,32 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
     serviceInstanceId: state.remote.source.serviceInstanceId,
     connectionEpoch: state.remote.source.connectionEpoch,
   } : undefined;
+  // A restored snapshot may start after the request event. The live controller
+  // reconciles its queue when permissions are read, even with the dock closed.
+  const needsRecovery = selected?.status === "running" && !(rightVisible && dockTab === "tasks");
+  useEffect(() => {
+    if (!needsRecovery || !permissionPort) return;
+    const { request, ...scope } = permissionPort;
+    void request(scope, { action: "permissions", command: "" }).catch(() => {});
+  }, [modelScope, selected?.execution?.id, needsRecovery, permissionPort?.request]);
+
+  const approvalTurn = JSON.stringify([modelScope, selected?.execution?.id]);
+  const [feedback, setFeedback] = useState<{ turn: string; text: string }>();
+  const previousRequest = useRef<{ session: string; id: string } | null>(null);
+  useEffect(() => {
+    if (!connected) return;
+    const previous = previousRequest.current;
+    if (previous && previous.session === selectedId && !approvals?.some((item) => item.interactionId === previous.id)) {
+      setFeedback({ turn: approvalTurn, text: t("session:approval.expired") });
+    }
+    previousRequest.current = pendingApproval && (pendingApproval.status === "pending" || pendingApproval.status === "unavailable")
+      ? { session: pendingApproval.sessionId, id: pendingApproval.interactionId } : null;
+  }, [connected, selectedId, approvalTurn, pendingApproval, approvals, t]);
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = setTimeout(() => setFeedback(undefined), 4500);
+    return () => clearTimeout(timer);
+  }, [feedback]);
   const questionNeedsAnswer = question && (rejectedBeforeInput || !choiceAnswer?.status || choiceAnswer.status === "rejected");
   function showTranscriptTarget(targetId?: string) {
     const transcript = transcriptRef.current;
@@ -1153,8 +1179,10 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
                           : null}
                       </article>
                     ); })}
+                    {feedback?.turn === approvalTurn && pendingApproval?.status !== "processed"
+                      && <p className="message transcript-status" role="status">{feedback.text}</p>}
                     {pendingApproval && (
-                      <ToolApproval key={JSON.stringify([modelScope, pendingApproval.interactionId])}
+                      <ToolApproval key={JSON.stringify([approvalTurn, pendingApproval.interactionId, pendingApproval.text])}
                         approval={pendingApproval} remaining={selected.pendingApprovals?.length ?? 1} port={permissionPort}
                         anchorId={`${interactionId}-${pendingApproval.interactionId}`}
                         scope={projectContext ?? (workspaceContext === TEMPORARY_WORKSPACE ? t("workspace:sidebar.chats") : undefined)}
@@ -1162,7 +1190,12 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
                         onRecheck={client.recheckApproval}
                         onRespond={(outcome) => {
                           if (pendingApproval.sessionId === selected.id) {
-                            void client.respondInteraction?.(selected.id, pendingApproval.interactionId, outcome);
+                            previousRequest.current = null;
+                            setFeedback(undefined);
+                            void client.respondInteraction?.(selected.id, pendingApproval.interactionId, outcome).then((receipt) => {
+                              if (receipt.accepted) setFeedback({ turn: approvalTurn, text: t(outcome === "deny"
+                                ? "session:approval.denied" : outcome === "cancel" ? "session:approval.aborted" : "session:approval.allowed") });
+                            });
                           }
                         }} />
                     )}

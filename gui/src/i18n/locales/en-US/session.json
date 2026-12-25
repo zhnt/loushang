@@ -35,6 +35,12 @@
     "refresh": "Reload"
   },
   "approval": {
+    "reviewAll": "Scroll through the full request before allowing it.",
+    "inspectFailed": "Could not verify this request.",
+    "expired": "This request is no longer pending.",
+    "denied": "Request denied.",
+    "aborted": "Request cancelled.",
+    "allowed": "Request approved.",
     "root": "Root agent",
     "host": "Host",
     "longAction": "Summary may be shortened. Review arguments",

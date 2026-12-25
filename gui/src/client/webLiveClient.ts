@@ -45,6 +45,7 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
   let running: Promise<ClientSnapshot> | null = null;
   let viewId: string | undefined;
   let suspended = false;
+  let hasActiveTurn = false;
   let closing: Promise<unknown> | undefined;
   const call = <T,>(action: string, input = {}): Promise<T> =>
     viewId ? webRequest<T>({ operation: "live", workspace, viewId, action, input }, connectionId)
@@ -56,12 +57,17 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
     call("session-operation", { ...scope, operation });
   const approvals = new ApprovalResponses(publish, sessionOperation);
 
-  function close(notify = true) {
-    const released = viewId;
-    viewId = undefined;
+  function invalidate(notify = true) {
     current = null;
     approvals.disconnected();
     if (notify) for (const listener of connections) listener("disconnected");
+  }
+
+  function close(notify = true) {
+    const released = viewId;
+    viewId = undefined;
+    hasActiveTurn = false;
+    invalidate(notify);
     if (!released) return closing;
     // Close after an in-flight snapshot so it cannot open an orphaned view.
     closing = Promise.allSettled([closing, running]).then(() =>
@@ -79,6 +85,8 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
     }).then((value) => {
       const projected = projectNativeInitialSnapshot(value);
       if (serial !== generation || viewId !== id || suspended) throw new Error("connection_changed");
+      hasActiveTurn = projected.sessions.some((session) =>
+        session.status === "running" || Boolean(session.pendingApprovals?.length));
       current = projected.source.kind === "live"
         ? { ...projected, source: { ...projected.source, connectionId } } : projected;
       return approvals.project(current);
@@ -93,9 +101,10 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
       }
     } catch {
       if (serial === generation && !suspended) {
-        // A lost HTTP link invalidates this view even if the worker still
-        // has time remaining on its lease.
-        void close();
+        // A failed poll invalidates the presentation, not the controller.
+        // Only a fresh snapshot on the leased view can restore interaction.
+        if (hasActiveTurn) invalidate();
+        else void close();
       }
     } finally {
       if (listeners.size && serial === generation) timer = setTimeout(() => void poll(serial), 500);
@@ -122,7 +131,14 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
   }
 
   const clientDirectories = clientDirectoryControls(connectionId);
-  const pageHidden = () => { void close(); };
+  const pageHidden = () => {
+    // A native WebView reload can rejoin the same Rust worker within its
+    // existing lease. Never retain the old renderer’s decision capability.
+    if (isTauri() && hasActiveTurn) {
+      viewId = undefined;
+      invalidate();
+    } else void close();
+  };
   return {
     snapshot: refresh,
     previewWorkspace,
@@ -161,7 +177,8 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
       return () => { suspended = false; };
     },
     async requestResync() {
-      await close(false);
+      if (hasActiveTurn) invalidate(false);
+      else await close(false);
       publish(await refresh());
     },
     respondInteraction(sessionId, interactionId, outcome) {
