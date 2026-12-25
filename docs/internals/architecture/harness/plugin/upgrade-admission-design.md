@@ -2,7 +2,7 @@
 
 - Authority: component design under [ARD-025](../../decisions/accepted/ARD-025-plugin-upgrade-admission.md)
 - Design status: accepted, revision 3
-- Implementation status: pending
+- Implementation status: implemented for [pre-fence recovery](lifecycle-upgrade.md#g3-and-g4)
 - Owner: Harness Session and Plugin management with Coding
 
 ## Responsibilities and direction

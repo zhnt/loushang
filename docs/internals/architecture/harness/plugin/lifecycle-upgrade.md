@@ -2,7 +2,7 @@
 
 - Authority: delivery evidence for Coding, Harness and Plugin
 - Design status: not-applicable
-- Implementation status: in progress
+- Implementation status: implemented for ARD-025
 - Method: e3eee9793c5eb572191bbf88a777b464b7eeb649
 
 ## G0 observations
@@ -87,3 +87,96 @@ Journal guard. Compatibility verified that single-source migration has no
 dependency-only bypass. All closed the blocker, requiring deletion, late
 loss, empty binding and scope expiry checks. Codex as delegated Harness and
 Coding maintainer accepts revision 3 within unchanged ARD-025.
+
+## G3 and G4
+
+The implementation changes five existing modules. Plugin management
+owns the locked read scope and projection in ledger.py (b619fc1b7).
+Session owns routing, reobservation and lease release. Journal lookup
+handles the generic seal and conditional guard (84014dbc0 and 5f8f8d77c).
+There is no new root module, extension surface or dependency on Coding.
+The existing CLI entry, Product selection and continuation eligibility
+are unchanged. No persisted format, workflow, test route or gate changed.
+
+### Linux owner replay
+
+The [manual owner probe](../../../../../scripts/arch/plugin_admission_replay.py)
+counts successful checkpoint calls separately from preparation requests.
+The eight-cycle fixture gives these results through lease close.
+
+| First request | Desired replays | Desired commits | Instance pages |
+| --- | ---: | ---: | ---: |
+| All private admission indexes absent | 1 | 1 | 1 |
+| Missing management seal, touched management journal, or replaced journal with restored mtime | 1 | 0 | 0 |
+| Incomplete instance import | 1 | 0 | 1 |
+| Changed Desired source | 1 | 1 | 0 |
+| Changed migration, security or reservation control | 0 | 0 | 0 |
+| Current source missing alias, origin or both markers on demand | 1 | 1 | 0 |
+| Fully prepared | 0 | 0 | 0 |
+
+Two subsequent opens did no tracked work in each case. Healthy automatic
+observation with older controls and no migration opened one read-only
+database. Tied or newer controls can require additional exact observations.
+A completed competing repair skipped construction. A held lock, missing
+instance during recheck, corrupt Desired or intervening fence withheld
+selection. After deletion of a prior migration primary, isolated, combined
+and late faults preserved database bytes and did not regenerate a lost seal.
+Nested scopes, inherited contexts, a separate thread, strict capture, source
+changes, writes and partial-tail repair exercised the reuse boundary.
+
+### CLI and rollback
+
+The [offline CLI replay](../../../../../scripts/arch/plugin_upgrade_cli.py)
+uses separate processes and the Coding CLI application with terminal streams.
+Only the TUI runner and legacy route choice are injected. The runner inspects
+the actual agent tool list and executes a local read. The old build at
+9061c2706 creates the workspace and persists a message. With disposable
+projections removed before each cold operation, both direct file restore
+and a new conversation expose the same 14 tools. Each performs one management
+replay, one Desired replay and commit and one instance page before the
+runner. Tool preparation, read and close add none. Warm equals-form restore,
+warm new conversation and return to the old build perform zero tracked
+work. Restore checks the original conversation ID and message. No live model,
+network, visual rendering or platform timing claim is involved.
+
+A separate empty workspace under each build initializes revisions 0, 1
+and 2 once each. Both perform 11 Desired read calls and three management
+reads across bootstrap mutations. These are not the unchanged pre-fence
+recovery workload. Keep this separate when comparing future changes.
+
+### Reproduction and remaining limits
+
+Use the managed non-live pytest wrapper with the worktree source, repository
+and tests/coding on PYTHONPATH. Pass the two manual probe files explicitly.
+Set PLUGIN_BASELINE_SRC to the previous checkout's src for the CLI replay.
+Keep each invocation's existing private runtime namespace. The owner probe
+exercises Linux private indexes. Reverting code needs no data deletion.
+
+The full primary prefix can still require validation when no independent
+proof survives. A clock rollback or a change after observation may cause
+the authoritative reader to refuse startup. The work does not independently
+authorize a subset of plugins after loss of shared proof or establish a
+latency bound on other platforms. Keep those broader questions in #1051
+and #1049 open. There is no remaining implementation delta for ARD-025.
+
+### Validation record
+
+Local Linux checks used the managed non-live wrapper and disk-backed
+runtime. Counts below are per selection and overlap.
+
+- 225 Plugin management, lifecycle and workspace compatibility cases.
+- 62 admission and current-restore cases during implementation, then
+  55 final admission cases including the 26 manual owner cases.
+- 41 security, lease close, retirement, GC and projection cases.
+- 55 import and journal cost cases, including a million unrelated receipt
+  rows, management append and replacement between pages.
+- One CLI replay covering the seven separate processes above.
+- Ruff on changed Python, mypy on the five source modules, nine document
+  invariants and the current package dependency graph check.
+
+The first expanded paging run had nine failures also reproduced on
+9061c2706. After extraction in 93be98f79 the existing manual probes
+intercepted wrappers that the import loop no longer called. Redirecting
+the probes to PluginInstanceIndexProjection restored interleaving,
+revocation, replacement and per-page read measurements. The existing
+expectations and PR routes are unchanged.

@@ -2,7 +2,7 @@
 
 - Authority: normative target decision
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: implemented for [pre-fence recovery](../../harness/plugin/lifecycle-upgrade.md#g3-and-g4)
 - Owner: Harness Plugin management and Session, Coding Product
 - Basis: [G0 evidence](../../harness/plugin/lifecycle-upgrade.md), [ARD-008](../accepted/ARD-008-workspace-upgrade-compatibility.md)
 
