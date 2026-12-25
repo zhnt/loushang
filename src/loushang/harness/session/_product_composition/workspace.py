@@ -45,6 +45,7 @@ if TYPE_CHECKING:
     from loushang.harness.plugin_management.assembly import (
         _ManagedPluginErrors,
         _ManagedPluginLifecycle,
+        _OptionalRevisions,
     )
     from loushang.harness.resources.packages.materializer import PackageMaterializer
     from loushang.harness.resources.plugins.distribution_evidence import (
@@ -269,10 +270,12 @@ class CapabilityWorkspacePlanPolicy(
         error: Exception,
         *,
         error_type: type[RuntimeError],
+        cleanup_custodian: type[_PreparationFailureCleanup],
     ) -> bool:
         return (
             isinstance(error, error_type)
             and getattr(error, "code", None) == self._management_disabled_code
+            and cleanup_custodian.retained_on(error) is None
         )
 
     def provider_authorities(
@@ -466,6 +469,7 @@ class CapabilityWorkspacePlanPolicy(
         source_trust_policy_revision: str,
         legacy_disabled_plugin_ids: frozenset[str],
         cleanup_custodian: type[_PreparationFailureCleanup],
+        optional_revisions: _OptionalRevisions | None = None,
         management_state_cleanup: Callable[[], None] | None,
         state_cleanup: Callable[[], None] | None,
         private_state_cleanup: Callable[[], None] | None,
@@ -551,6 +555,7 @@ class CapabilityWorkspacePlanPolicy(
                     ),
                 ),
                 errors=self.managed_errors,
+                optional_revisions=optional_revisions if base is not None else None,
                 attach_failure=cleanup_custodian.retain_acquired,
             )
 
