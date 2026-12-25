@@ -37,6 +37,8 @@ parser or an SDK-owned copy of the sealed IR would permit drift.
 
 ## Imports and API
 
+The diagram records the extraction stage. See the [component model](component-model.md) for effective placement.
+
 ```
 Root author exports → sdk.declaration → sdk.providers → runtime.requirements
                                     → sdk.resources → protocol.skill_actions

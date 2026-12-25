@@ -35,7 +35,7 @@ in the host, even though those modules currently share files with values.
 
 ## Dependencies and declaration bridge
 
-Arrows describe imports. Calls through an injected contract do not reverse
+The following extraction sequence is historical. See the [component model](component-model.md) for effective contracts. Calls through an injected contract do not reverse
 the source dependency.
 
 ```
