@@ -155,7 +155,7 @@ decision at their nearest common parent. Owner and common-parent terminology
 identifies responsibility and the location of the record. It does not itself
 require a separate human approver or another user confirmation. Review depth
 follows the change's risk; material findings must be resolved before acceptance.
-Separate reviewers are required only when an applicable policy says so.
+The [design review policy](#design-review-and-evolution) below applies to new designs and semantic revisions.
 
 Wait for user confirmation only when:
 
@@ -192,6 +192,53 @@ documentation checks validate governed documents and catalog links; full
 state-directory adoption and its consistency gates remain an explicit part of
 the architecture-documentation delta. A governance change does not
 silently relocate existing records or accept their candidate content.
+
+## Design Review And Evolution
+
+Loushang adopts the component evolution practices reviewed at method commit
+`e3eee9793c5eb572191bbf88a777b464b7eeb649` (untagged). This records the
+adoption baseline. Later method changes require a local impact review.
+The policy applies prospectively to every architecture scope, including
+governance itself. Plugin is the first scope to reconcile its existing index.
+Other indexes can migrate when their contracts change. Existing decisions
+retain their acceptance evidence. No CI or PR gate changes follow from adoption.
+
+For each architecture design, component or detailed design, and every revision
+that changes meaning, the author identifies an immutable candidate and the
+affected scopes, contracts, diagrams, callers and tests. Three reviewers other
+than the author work in separate contexts on that same version. Collect their
+findings independently before synthesis.
+
+1. **Responsibility** — trace user and host tasks to the owner of each decision,
+   invariant and lifetime. Check parent and sibling obligations.
+2. **Cohesion and dependencies** — check package placement, allowed edges,
+   minimal caller-facing Protocols and versioned data contracts. Identify
+   where concrete identity is essential.
+3. **Compatibility and recovery** — walk success, refusal, cleanup, upgrade
+   and rollback. Identify evidence and limitations for affected consumers.
+
+Record revision, reviewers, viewpoints, evidence, findings, disposition and
+rechecks. Repeat all three reviews after semantic changes. Resolve blockers
+before the authorized role records acceptance and before dependent work starts.
+Pure link, formatting or evidence repairs need local verification. Changes
+to effective ownership, constraints or failure semantics require design review
+even when only documentation changes. Existing scope and approval obligations
+still apply.
+
+Maintain one authoritative definition per scope, responsibility and supported
+version. Scope indexes route readers to effective sections and their acceptance
+records. Keep proposals separate until accepted. In the acceptance change,
+link predecessors and successors both ways. Identify surviving sections of
+partially replaced designs and retire obsolete diagrams. Only fully displaced
+records become superseded. Preserve historical rationale and reviewed versions.
+For competing claims, reconcile the overlap through the owning decision process
+before relying on the disputed clause.
+
+Verify changed links and affected behavior. Link Current to source, generated
+facts or tests, and record outstanding differences with owner and follow-up
+in the relevant ledger. Code rollback updates Current and gaps. Reinstating
+an earlier Target requires acceptance. For design-only work, name pending
+verification and avoid claiming implementation.
 
 ## Governance Evidence
 
