@@ -2718,49 +2718,31 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
             and worker is None and transcript.persist
         ):
             from loushang.harness.session.plugin_lifecycle._admission import (
-                admission_read_scope,
                 interactive_session_start,
-                legacy_admission_pending,
             )
 
             if interactive_session_start():
                 from loushang.harness.package_product._coding_package_layout import (
-                    coding_fenced_product_exists,
                     resolve_coding_plugin_lifecycle_state_layout,
+                )
+                from loushang.harness.session.plugin_lifecycle._coding_admission import (
+                    coding_admission_pending,
                 )
 
                 layout = resolve_session_plugin_lifecycle_layout(
                     transcript, resolve=resolve_coding_plugin_lifecycle_state_layout,
                 )
-                if not coding_fenced_product_exists(layout) and legacy_admission_pending(layout):
-                    # Upgrade recovery, not a permanent Chat-only downgrade.
-                    # Rebuild the derived admission projection under the shared
-                    # maintenance lock and a non-interactive observation scope.
-                    # Only an unrecoverable or busy source falls back below.
-                    from loushang.harness.session.plugin_lifecycle._coding_admission import (
-                        recover_coding_admission,
-                    )
-
-                    recovered = False
-                    try:
-                        with admission_read_scope(interactive=False):
-                            report = recover_coding_admission(layout)
-                        recovered = bool(report.get("complete")) and not legacy_admission_pending(
-                            layout
-                        )
-                    except (OSError, RuntimeError, ValueError):
-                        recovered = False
-                    if not recovered:
-                        # Keep the original choice in the transcript. Only this
-                        # runtime lacks a verified package and Tool selection.
-                        admission_pending = True
-                        policy = self.empty_product_catalog
-                        requested_plugins = frozenset()
-                        tools_mode = "all"
-                        agent_inputs = agent_inputs.copy()
-                        agent_inputs["no_tools"] = "all"
-                        agent_inputs["allowed_tool_names"] = []
-                        agent_inputs["active_tool_names"] = []
+                if coding_admission_pending(layout):
+                    # Keep the original choice in the transcript. Only this
+                    # runtime lacks a verified package and Tool selection.
+                    admission_pending = True
+                    policy = self.empty_product_catalog
+                    requested_plugins = frozenset()
+                    tools_mode = "all"
+                    agent_inputs = agent_inputs.copy()
+                    agent_inputs["no_tools"] = "all"
+                    agent_inputs["allowed_tool_names"] = []
+                    agent_inputs["active_tool_names"] = []
         packages = PackageStartupSelection(
             policy, self.standard_catalog, self.empty_product_catalog,
             requested_plugins, self.base_plugin_id if with_base else None,

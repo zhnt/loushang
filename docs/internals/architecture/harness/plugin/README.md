@@ -1,5 +1,7 @@
 # Loushang Plugin Architecture
 
+[Legacy upgrade decision](../../decisions/accepted/ARD-025-plugin-upgrade-admission.md) · [Review and delivery](lifecycle-upgrade.md) · [Admission design](upgrade-admission-design.md)
+
 ## Status
 
 [Workflow pilot decision](../../decisions/accepted/ARD-024-workflow-provider-boundary.md) · [Workflow provider design](workflow-provider-design.md) · [Phase 2 scope and evidence](phase2-goal.md)

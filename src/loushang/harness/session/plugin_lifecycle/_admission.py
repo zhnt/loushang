@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from functools import partial
 from pathlib import Path
+from typing import Protocol
 
 from loushang.harness.journal import (
     DURABLE_LOCKED_JOURNAL,
@@ -29,7 +30,32 @@ from loushang.harness.plugin_management.instance_runtime import (
 from loushang.harness.plugin_management.package_gc_reservation import _SESSION_SCHEMA
 
 
-def legacy_admission_pending(layout) -> bool:
+class AdmissionLayout(Protocol):
+    """Only journal paths participate in observation."""
+
+    @property
+    def instance_runtime(self) -> Path: ...
+
+    @property
+    def desired_state(self) -> Path: ...
+
+    @property
+    def management_operations(self) -> Path: ...
+
+    @property
+    def retirement_intents(self) -> Path: ...
+
+    @property
+    def retirement_sets(self) -> Path: ...
+
+    @property
+    def package_gc_reservations(self) -> Path: ...
+
+    @property
+    def enablement_migration(self) -> Path: ...
+
+
+def legacy_admission_pending(layout: AdmissionLayout) -> bool:
     """Only a reason to withhold plugins. This observation never grants access."""
     if not layout.instance_runtime.is_file():
         return False
@@ -60,6 +86,7 @@ def _observe(
     optional: bool = False,
     blocking: bool = False,
     seal_only: bool = False,
+    seal_on_absence: bool = False,
 ) -> dict[str, str | int]:
     try:
         if optional and not path.exists() and not path.is_symlink():
@@ -74,7 +101,8 @@ def _observe(
             lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
         ):
             return inspect_admission_index(
-                path, *dependencies, gate=gate, schema=schema, seal_only=seal_only
+                path, *dependencies, gate=gate, schema=schema,
+                seal_only=seal_only, seal_on_absence=seal_on_absence,
             )
     except JournalLockUnavailable:
         return {"state": "busy"}
@@ -83,7 +111,7 @@ def _observe(
 
 
 def _observations(
-    layout, *, foreground: bool
+    layout: AdmissionLayout, *, foreground: bool
 ) -> Iterator[tuple[str, dict[str, str | int]]]:
     gate = layout.package_gc_reservations
     dependencies = (
@@ -106,7 +134,9 @@ def _observations(
     observe = partial(_observe, blocking=foreground, seal_only=foreground)
     yield "management", observe(layout.management_operations, *dependencies, gate=gate)
     yield "desired", observe(layout.desired_state, gate=gate)
-    yield "migration", observe(layout.enablement_migration)
+    # No migration journal is normal. Its guarded compatibility reader
+    # distinguishes a verified empty binding from a deleted source.
+    yield "migration", observe(layout.enablement_migration, seal_on_absence=True)
     yield (
         "security",
         observe(
@@ -117,7 +147,7 @@ def _observations(
     yield "reservation", observe(gate, schema=_SESSION_SCHEMA, optional=True)
 
 
-def admission_status(layout) -> dict:
+def admission_status(layout: AdmissionLayout) -> dict:
     """One observation per journal. An acquisition must still verify its own selection."""
     journals = dict(_observations(layout, foreground=False))
     incomplete = [
@@ -133,7 +163,7 @@ def prepare_admission(lifecycle, budget_bytes: int | None = None) -> dict:
     layout = lifecycle.layout
     gate = lifecycle._gc_reservations
     lifecycle.enablement_migrations._prepare_admission()
-    lifecycle.desired.session_selection(())
+    lifecycle.desired.prepare_session_selection()
     if budget_bytes is None:
         revision = lifecycle.instances.prepare_session_index()
         done = True
