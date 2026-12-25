@@ -190,7 +190,7 @@ class TerminalPackageOutput:
         enable = f"/plugins enable {name}\n" if action == "install" else ""
         self.result = HostActionResult(status_message=(
             f"{verb} {name} {_token(wheel.version)}.\n{enable}"
-            "Reopen a saved conversation with --resume or start a new Session to use changes.\n"
+            "For a saved conversation use /reload session when idle or reopen with --resume.\n"
             f"/plugins explain {self.operation_id}"
         ))
 

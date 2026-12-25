@@ -60,6 +60,7 @@ def build_coding_ui_controller(
     session: Any,
     runtime: Any | None = None,
     verbose: bool = False,
+    restart_plain: Callable[[object], None] | None = None,
     plugin_workspace: str | Path | None = None,
     plugin_preview: Callable[[], dict[str, object]] | None = None,
     plugin_management_snapshot: Callable[[], dict[str, object]] | None = None,
@@ -108,6 +109,8 @@ def build_coding_ui_controller(
         verbose=verbose,
         problem_code_prefix="coding_ui",
         problem_logger=_LOG,
+        allow_session_reload=True,
+        restart_plain=restart_plain,
     )
 
 

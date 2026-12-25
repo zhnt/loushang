@@ -31,6 +31,10 @@ from loushang.harnesstui.conversation.intents import (
     QuitIntent,
     matches_workspace_command,
 )
+from loushang.harnesstui.conversation.session_reload import (
+    SessionReload,
+    matches_session_reload,
+)
 
 ImageParts = tuple[object, ...] | list[object] | None
 SessionCommandDispatcher = Callable[
@@ -230,6 +234,7 @@ class ConversationUiController:
     problem_code_prefix: str = "conversation_ui"
     problem_logger: Any | None = None
     workspace_command: str | None = None
+    session_reload: SessionReload | None = None
 
     async def dispatch(self, intent: object | None) -> HostActionResult:
         if intent is None:
@@ -239,6 +244,10 @@ class ConversationUiController:
                 intent, self.prompt_intent_type
             ):
                 prompt_intent = cast(_TextIntent, intent)
+                if self.session_reload is not None and matches_session_reload(prompt_intent.text):
+                    return await self.session_reload.submit(
+                        prompt_intent.text, attached=bool(getattr(intent, "images", None)),
+                    )
                 command_result = (
                     await self.dispatch_session_command(intent)
                     if self.dispatch_session_command is not None
@@ -343,7 +352,9 @@ class ConversationUiController:
         unavailable: str,
         failure_code: str,
     ) -> HostActionResult:
-        if matches_workspace_command(text, self.workspace_command):
+        if matches_workspace_command(text, self.workspace_command) or (
+            self.session_reload is not None and matches_session_reload(text)
+        ):
             return HostActionResult(error_message="Submit local commands when the Session is idle.")
         try:
             operations = self.get_operations()
@@ -407,6 +418,7 @@ def build_standard_conversation_ui_controller(
     problem_code_prefix: str = "conversation_ui",
     problem_logger: Any | None = None,
     workspace_command: str | None = None,
+    session_reload: SessionReload | None = None,
 ) -> ConversationUiController:
     """Bind the standard conversation intents to the shared controller."""
 
@@ -424,6 +436,7 @@ def build_standard_conversation_ui_controller(
         problem_code_prefix=problem_code_prefix,
         problem_logger=problem_logger,
         workspace_command=workspace_command,
+        session_reload=session_reload,
     )
 
 
@@ -441,6 +454,8 @@ def _build_session_conversation_ui_controller(
     verbose: bool,
     problem_code_prefix: str,
     problem_logger: Any,
+    allow_session_reload: bool = False,
+    restart_plain: Callable[[object], None] | None = None,
 ) -> ConversationUiController:
     """Attach Session command, shell and cancellation actions together."""
     current, operations = _bind_session_operations(session=session, runtime=runtime)
@@ -464,6 +479,9 @@ def _build_session_conversation_ui_controller(
         problem_code_prefix=problem_code_prefix,
         problem_logger=problem_logger,
         workspace_command=workspace_command,
+        session_reload=SessionReload(
+            current, getattr(runtime, "reload_current_session", None), restart_plain,
+        ) if allow_session_reload else None,
     )
 
 
