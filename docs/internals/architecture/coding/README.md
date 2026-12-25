@@ -1,5 +1,7 @@
 # Loushang Coding Architecture
 
+[Local Plugin management](../decisions/accepted/ARD-027-plugin-management-center.md)
+
 ## Status
 
 - Scope: `coding`

@@ -29,6 +29,7 @@ from loushang.harnesstui.conversation.intents import (
     FollowUpIntent,
     PromptIntent,
     QuitIntent,
+    matches_workspace_command,
 )
 
 ImageParts = tuple[object, ...] | list[object] | None
@@ -89,8 +90,16 @@ def bind_local_session_command_dispatch(
                 get_session, command, text, has_attachments=has_attachments,
                 attachment_error=attachment_error, stale_result_error=stale_result_error,
             )
-        if text == workspace_command or text.startswith(workspace_command + " "):
-            return await dispatch_workspace(text, has_attachments)
+        if matches_workspace_command(text, workspace_command):
+            if not text.isprintable() or text.split(maxsplit=1)[0] != workspace_command:
+                return HostActionResult(error_message="Invalid local command separators.")
+            try:
+                result = await dispatch_workspace(text.strip(), has_attachments)
+                if result is not None:
+                    return result
+            except Exception:
+                pass
+            return HostActionResult(error_message="Local workspace command unavailable.")
         return None
 
     return dispatch
@@ -220,6 +229,7 @@ class ConversationUiController:
     quit_intent_type: type[object] | None = None
     problem_code_prefix: str = "conversation_ui"
     problem_logger: Any | None = None
+    workspace_command: str | None = None
 
     async def dispatch(self, intent: object | None) -> HostActionResult:
         if intent is None:
@@ -333,6 +343,8 @@ class ConversationUiController:
         unavailable: str,
         failure_code: str,
     ) -> HostActionResult:
+        if matches_workspace_command(text, self.workspace_command):
+            return HostActionResult(error_message="Submit local commands when the Session is idle.")
         try:
             operations = self.get_operations()
             normalized_images = cast(tuple, tuple(images or ()))
@@ -394,6 +406,7 @@ def build_standard_conversation_ui_controller(
     verbose: bool = False,
     problem_code_prefix: str = "conversation_ui",
     problem_logger: Any | None = None,
+    workspace_command: str | None = None,
 ) -> ConversationUiController:
     """Bind the standard conversation intents to the shared controller."""
 
@@ -410,6 +423,7 @@ def build_standard_conversation_ui_controller(
         quit_intent_type=QuitIntent,
         problem_code_prefix=problem_code_prefix,
         problem_logger=problem_logger,
+        workspace_command=workspace_command,
     )
 
 
@@ -449,6 +463,7 @@ def _build_session_conversation_ui_controller(
         verbose=verbose,
         problem_code_prefix=problem_code_prefix,
         problem_logger=problem_logger,
+        workspace_command=workspace_command,
     )
 
 

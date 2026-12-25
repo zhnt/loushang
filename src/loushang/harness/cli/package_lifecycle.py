@@ -1153,6 +1153,22 @@ class _AdmittedPackageWheel(Protocol):
     @property
     def artifact_digest(self) -> str: ...
 
+    @property
+    def version(self) -> str: ...
+
+
+class _PackageChangeOutput(Protocol):
+    def unstarted(self, error: BaseException) -> None: ...
+
+    def package_success(
+        self, action: Literal["install", "update"], wheel: _AdmittedPackageWheel,
+        record: PackageProductLifecycleRecordV1,
+    ) -> None: ...
+
+    def package_failure(
+        self, operation_id: str, error_code: str, evidence: PackageChangeFailureEvidence,
+    ) -> None: ...
+
 
 def run_fenced_package_changes(
     sources: Sequence[str],
@@ -1164,7 +1180,10 @@ def run_fenced_package_changes(
     product_id: str,
     operation_prefix: str,
     runtime_prefix: str,
-    output: FencedPackageOperatorOutput,
+    output: _PackageChangeOutput,
+    check: Callable[[], None] | None = None,
+    started: Callable[[str], None] | None = None,
+    entrypoint: Literal["cli", "session"] = "cli",
 ) -> int:
     """Admit the batch, then settle each routed operation within its own runtime."""
     from loushang.harness.package_product._plugin_bootstrap import route_project_package
@@ -1174,16 +1193,24 @@ def run_fenced_package_changes(
 
     operation_id: str | None = None
     try:
+        if check is not None:
+            check()
         admitted = tuple(admit_source(Path(raw)) for raw in sources)
+        if check is not None:
+            check()
         with closing(open_application()) as owner:
             product = owner.runtime_owner.product_owner
             for wheel in admitted:
                 operation_id = f"{operation_prefix}{action}:{secrets.token_hex(16)}"
+                if started is not None:
+                    started(operation_id)
                 with hold_local_wheel_product_runtime(
                     product,
                     product_id=product_id,
                     session_id=f"{runtime_prefix}{secrets.token_hex(16)}",
                 ) as runtime:
+                    if check is not None:
+                        check()
                     outcome = route_project_package(
                         runtime,
                         operation_id=operation_id,
@@ -1193,7 +1220,7 @@ def run_fenced_package_changes(
                             / "product-sources"
                             / wheel.wheel_filename
                         ),
-                        entrypoint="cli",
+                        entrypoint=entrypoint,
                     )
                 record = outcome.record
                 if not outcome.handled or record is None:
@@ -1486,17 +1513,56 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
     ) -> int:
         if not accepts_fenced_package_cli_scope(action, scope, stderr):
             return 1
+        return self._change(
+            layout, action=action, sources=sources, workspace=workspace,
+            output=self.output(workspace, stdout, stderr),
+        )
+
+    def change_terminal(
+        self, workspace: Path, action: Literal["install", "update"],
+        source: Path, check: Callable[[], None],
+    ) -> HostActionResult:
+        """Use only an existing fenced owner and return evidence after it closes."""
+        from loushang.harness.cli._plugin_center import TerminalPackageOutput
+
+        output = TerminalPackageOutput()
+        try:
+            check()
+            layout = self.resolve_layout(workspace)
+            if (
+                os.name != "posix"
+                or not self.management.matches_layout(workspace, layout)
+                or not self.management.fenced_product_exists(layout)
+            ):
+                return HostActionResult(
+                    error_message="Local Wheel changes require a fenced POSIX workspace."
+                )
+            self._change(
+                layout, action=action, sources=(str(source),), workspace=workspace,
+                output=output, check=check, started=output.started, entrypoint="session",
+            )
+        except Exception:
+            return output.incomplete()
+        return output.result or output.incomplete()
+
+    def _change(
+        self, layout: _FencedCliLayoutT, *,
+        action: Literal["install", "update"], workspace: Path, sources: Sequence[str],
+        output: _PackageChangeOutput, check: Callable[[], None] | None = None,
+        started: Callable[[str], None] | None = None,
+        entrypoint: Literal["cli", "session"] = "cli",
+    ) -> int:
         catalogs = self.product_bootstrap.source_catalogs
         return run_fenced_package_changes(
             sources,
             action=action,
             admit_source=partial(catalogs.capture_inert_posix, lifecycle=layout, catalog=catalogs.data.for_roots),
             open_application=partial(self.product_bootstrap.open_installed_application, layout, workspace=workspace),
-            management=self.management.bind_fenced_owner(layout, None),
+            management=self.management.bind_fenced_owner(layout, check),
             product_id=self.product_id,
-            operation_prefix=self.operation_prefix,
-            runtime_prefix=self.runtime_prefix,
-            output=self.output(workspace, stdout, stderr),
+            operation_prefix=self.operation_prefix if entrypoint == "cli" else self.operation_prefix + "tui-",
+            runtime_prefix=self.runtime_prefix if entrypoint == "cli" else self.operation_prefix + "tui:",
+            output=output, check=check, started=started, entrypoint=entrypoint,
         )
 
     def remove(

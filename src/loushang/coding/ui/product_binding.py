@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from loushang.coding import _CODING_PRODUCT_ID
 from loushang.coding.diagnostics.debug_status import debug_status_text
@@ -43,6 +43,18 @@ execute_coding_plugin_management_ui_command = partial(
 )
 
 
+def _change_package(
+    workspace: Path, action: Literal["install", "update"], source: Path, check: Callable[[], None],
+) -> HostActionResult:
+    from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
+    from loushang.harness.cli.coding_plugin_management import (
+        bind_coding_fenced_package_cli_routes,
+    )
+
+    routes = bind_coding_fenced_package_cli_routes(product_bootstrap=_FRESH_BOOTSTRAP)
+    return routes.change_terminal(workspace, action, source, check)
+
+
 def build_coding_ui_controller(
     *,
     session: Any,
@@ -73,6 +85,12 @@ def build_coding_ui_controller(
         explain=plugin_operation_explanation,
         command=plugin_command,
         repair_package=plugin_package_repair_command,
+        change_package=_change_package if plugin_workspace is not None and all(
+            handler is None for handler in (
+                plugin_preview, plugin_management_snapshot, plugin_support_status,
+                plugin_operation_explanation, plugin_command, plugin_package_repair_command,
+            )
+        ) else None,
         execute_command=execute_coding_plugin_management_ui_command,
         open_package_repair_client=open_coding_package_repair_client,
         package_repair_result=CodingPackageRepairResultV1,

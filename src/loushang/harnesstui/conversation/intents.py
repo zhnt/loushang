@@ -91,9 +91,21 @@ ConversationIntent: TypeAlias = (
 )
 
 
-def parse_conversation_intent(text: str) -> ConversationIntent | None:
+def matches_workspace_command(text: str, name: str | None) -> bool:
+    if not name:
+        return False
+    words = text.split(maxsplit=2)
+    return words[:1] == [name] or words[:2] == ["/follow", name]
+
+
+def parse_conversation_intent(
+    text: str, *, workspace_command: str | None = None,
+) -> ConversationIntent | None:
     """Parse the standard local commands understood by Agent Product UIs."""
 
+    if matches_workspace_command(text, workspace_command) and not text.strip().startswith("/follow "):
+        # Retain control separators until the local dispatcher validates them.
+        return PromptIntent(text=text)
     stripped = text.strip()
     if not stripped:
         return None
