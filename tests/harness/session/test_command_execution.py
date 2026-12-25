@@ -1,3 +1,5 @@
+"""Session command admission, tool ordering and completion delivery."""
+
 from __future__ import annotations
 
 import asyncio
@@ -105,6 +107,67 @@ def test_yielded_command_only_delays_its_batch_sibling():
         assert not commands.pending_batch
         assert launches == ["first", "second"]
         assert [entry.status for entry in commands.book.snapshots()] == ["succeeded"] * 2
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("mutation", ["edit", "write"])
+def test_yielded_command_delays_batch_mutation_but_allows_read(tmp_path, mutation):
+    """File tools can read during a yielded command but must wait to mutate."""
+    from loushang.harness.tools.execution import ToolExecutionHost
+    from loushang.harness.tools.workspace import (
+        ToolContext,
+        create_edit_tool_definition,
+        create_read_tool_definition,
+        create_write_tool_definition,
+    )
+    from loushang.harness.tools.workspace.authorization import (
+        WorkspaceToolAuthorizationGateway,
+    )
+    from loushang.harness.tools.workspace.wrapper import wrap_tool_definition
+
+    async def scenario():
+        commands = SessionCommands(first_wait_seconds=0)
+        host = ToolExecutionHost(WorkspaceToolAuthorizationGateway(None, commands=commands))
+        signal = AbortSignal()
+        work = signal.pending_work = PendingWork()
+        work.start_batch(3)
+        release = asyncio.Event()
+        target = tmp_path / "notes.txt"
+        target.write_text("before", encoding="utf-8")
+
+        async def run(context):
+            await release.wait()
+            return AgentToolResult(content=[], details={})
+
+        def tool(create):
+            return wrap_tool_definition(
+                create(), execution_host=host,
+                context_provider=lambda *, tool_call_id: ToolContext(
+                    tool_call_id=tool_call_id, cwd=str(tmp_path),
+                ),
+            )
+
+        first = await commands.execute(
+            action(), AuthorizedToolContext(tool_call_id="first", signal=signal), run,
+        )
+        assert first.details["status"] == "running"
+        read = tool(create_read_tool_definition)
+        result = await asyncio.wait_for(read.execute("read", {"path": target.name}, signal), 1)
+        assert result.content[0].text == "before"
+        if mutation == "edit":
+            writer = tool(create_edit_tool_definition)
+            args = {"edits": [{"oldText": "before", "newText": "after"}]}
+        else:
+            writer = tool(create_write_tool_definition)
+            args = {"content": "after"}
+        pending = asyncio.create_task(writer.execute(mutation, {"path": target.name, **args}, signal))
+        await asyncio.sleep(0)
+        assert not pending.done() and target.read_text(encoding="utf-8") == "before"
+        release.set()
+        await asyncio.wait_for(pending, 1)
+        work.end_batch()
+        assert target.read_text(encoding="utf-8") == "after"
 
     asyncio.run(scenario())
 

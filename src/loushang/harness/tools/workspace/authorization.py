@@ -1,3 +1,5 @@
+"""Route prepared workspace actions through session admission, policy and audit."""
+
 from __future__ import annotations
 
 import hashlib
@@ -49,8 +51,11 @@ WorkspaceActionObservation = Callable[
     object | Awaitable[object],
 ]
 
+
 class CommandScope(Protocol):
-    async def wait_for_batch_command(self, context: AuthorizedToolContext) -> None: ...
+    async def wait_for_batch_command(
+        self, action: PreparedToolAction, context: AuthorizedToolContext,
+    ) -> None: ...
 
     async def execute(
         self, action: AuthorizedToolAction, context: AuthorizedToolContext,
@@ -76,8 +81,8 @@ class WorkspaceToolAuthorizationGateway:
         ],
         context: AuthorizedToolContext,
     ) -> T:
-        if self.commands is not None and prepared.tool_name in {"bash", "shell"}:
-            await self.commands.wait_for_batch_command(context)
+        if self.commands is not None:
+            await self.commands.wait_for_batch_command(prepared, context)
         action = await _authorize_workspace_tool_action(
             self.policy_evaluator,
             tool_name=prepared.tool_name,

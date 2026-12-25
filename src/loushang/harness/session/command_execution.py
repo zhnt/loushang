@@ -12,14 +12,35 @@ from uuid import uuid4
 
 from loushang.agent.pending_work import PendingWork
 from loushang.agent.types import AgentToolResult, TextPart
-from loushang.harness.effects import FilesystemEffect, ProcessEffect
-from loushang.harness.tools.execution import AuthorizedToolAction, AuthorizedToolContext
+from loushang.harness.effects import FilesystemEffect, ProcessEffect, ToolEffect
+from loushang.harness.tools.execution import (
+    AuthorizedToolAction,
+    AuthorizedToolContext,
+    PreparedToolAction,
+)
 from loushang.harness.tools.workspace.command_updates import CommandUpdates
 from loushang.harness.transcript.types import ApplicationMessage
 from loushang.harness.workspace.exec import ExecRequest
 from loushang.harness.workspace.exec.commands import Command, CommandBook
 
 _T = TypeVar("_T")
+
+
+def _command_request(action: PreparedToolAction | AuthorizedToolAction) -> ExecRequest | None:
+    """Identify requests tracked by the session command book."""
+    request = action.execution_arguments.get("request")
+    if action.tool_name in {"bash", "shell"} and isinstance(request, ExecRequest):
+        return request
+    return None
+
+
+def _conflicts_with_command(effects: tuple[ToolEffect, ...]) -> bool:
+    """Use the same exclusion rule before approval and at execution."""
+    return any(
+        isinstance(effect, ProcessEffect)
+        or (isinstance(effect, FilesystemEffect) and effect.operation != "read")
+        for effect in effects
+    )
 
 
 @dataclass
@@ -44,8 +65,12 @@ class SessionCommands:
         self._writers = 0
         self.pending_batch: dict[str, tuple[PendingWork, str]] = {}
 
-    async def wait_for_batch_command(self, context: AuthorizedToolContext) -> None:
-        """Wait before approval only for a different command in this Agent batch."""
+    async def wait_for_batch_command(
+        self, action: PreparedToolAction, context: AuthorizedToolContext,
+    ) -> None:
+        """Delay conflicting actions before approval only within the originating batch."""
+        if _command_request(action) is None and not _conflicts_with_command(action.effects):
+            return
         work = getattr(context.signal, "pending_work", None)
         if not isinstance(work, PendingWork) or (
             isinstance(context.on_update, CommandUpdates) and context.on_update.user
@@ -67,14 +92,9 @@ class SessionCommands:
         context: AuthorizedToolContext,
         invoke: Callable[[AuthorizedToolContext], Awaitable[_T]],
     ) -> _T:
-        request = action.execution_arguments.get("request")
-        if action.tool_name not in {"bash", "shell"} or not isinstance(request, ExecRequest):
-            exclusive = any(
-                isinstance(effect, ProcessEffect)
-                or (isinstance(effect, FilesystemEffect) and effect.operation != "read")
-                for effect in action.effects
-            )
-            if not exclusive:
+        request = _command_request(action)
+        if request is None:
+            if not _conflicts_with_command(action.effects):
                 return await invoke(context)
             if self._active:
                 raise RuntimeError("A workspace command is still running")
