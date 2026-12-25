@@ -25,8 +25,8 @@ acceptance does not establish writable release or performance readiness.
 
 ## Start Here
 
-- [Workflow provider target](e2etesting-runtime-boundary.md#workflow-provider-target)
-  locates the future Coding consumer of Harness scenarios.
+- [Workflow pilot](e2etesting-runtime-boundary.md#workflow-provider-target)
+  describes the opt-in Coding consumer of Harness scenarios.
 
 - [Coding Convergence Progress](coding-convergence-progress.md) records the user-expanded whole-Coding scope, separate source counts and locally implemented slices.
 - [Coding Responsibility Convergence Goal](coding-responsibility-convergence-goal.md)

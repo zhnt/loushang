@@ -66,10 +66,13 @@ loader, event, assertion, runner, report, and fake-runtime contracts from Harnes
 ## Workflow provider target
 
 [ARD-024](../decisions/accepted/ARD-024-workflow-provider-boundary.md)
-adds a future Product-selected consumer of these mechanics. The Runner
+governs the [Product-selected workflow pilot](plugin/workflow-provider-design.md). The Runner
 retains its minimal adapter contract and existing direct callers. The new
 plugin path has separate input restrictions and cleanup requirements.
-Implementation is pending.
+The CLI captures the complete matrix once before admission. It borrows a
+fresh adapter per plugin file, settles held Session prompts and disconnects
+Session listeners before moving to the next file. The CLI keeps the existing
+all-fake bypass outside the pilot. See [usage](../coding/README.md#workflow-pilot).
 
 ## Non-Goals
 

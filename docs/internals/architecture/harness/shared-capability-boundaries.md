@@ -152,7 +152,7 @@ into Coding.
 The following inventory governs ordinary Coding composition, including
 built-in workflows. [ARD-024](../decisions/accepted/ARD-024-workflow-provider-boundary.md)
 defines the sole exception to its scope for a separately
-authorized pilot. The [mount list](capability-dependency-and-mount-lifecycle.md#node-granularity)
+authorized [two-package pilot](plugin/phase2-goal.md#2e-and-2f-pilot). The [mount list](capability-dependency-and-mount-lifecycle.md#node-granularity)
 separates the two cases.
 
 The accepted target Coding Capability inventory contains only the mountable

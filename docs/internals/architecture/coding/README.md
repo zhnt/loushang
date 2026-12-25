@@ -93,11 +93,30 @@ Linux/macOS/Windows behavior and integration status. Existing
 Coding CLI/TUI defaults are unchanged; these optional edges do not become
 mandatory UI dependencies.
 
-## Target
+## Workflow pilot
 
-[ARD-024](../decisions/accepted/ARD-024-workflow-provider-boundary.md)
-assigns the workflow pilot definition, exact choice and approval policy to
-Coding. No runtime or CLI support for the plugin backend ships with this decision.
+Coding implements [ARD-024](../decisions/accepted/ARD-024-workflow-provider-boundary.md)
+for two shipped examples. Save this as `case.json` in the workspace.
+
+```json
+{"backend":"plugin","steps":[{"prompt":"hello","expect":{"assistant_contains_any":["hello","HELLO"]}}]}
+```
+
+```sh
+loushang --workflow-provider=echo --prompt-steps case.json --mode json
+loushang --workflow-provider=upper --prompt-steps case.json --mode json
+```
+
+The first command returns `hello` and the second returns `HELLO`. The leading
+option authorizes the named trusted package for one run, including its
+declaration and activation. Both execute in process with host privileges.
+Only the path and optional trailing `--mode json` are accepted after the
+selector and `--prompt-steps`. The path may be an ordered workflow directory.
+Use only ordinary prompts and [text expectations](../harness/plugin/workflow-provider-design.md#invocation-and-input)
+in plugin files. Only omitted-backend files need a usable Session model.
+The selector is never saved. Omit it to return to built-in workflows.
+
+## Target
 
 Accepted #824 first slice: [hosted Method execution and Work queries](key-designs/hosted-method-work.md).
 Accepted #824 second slice: [hosted Goal minimum loop](key-designs/hosted-goal-loop.md),

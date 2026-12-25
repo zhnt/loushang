@@ -2,7 +2,7 @@
 
 - Authority: accepted detailed design under [ARD-024](../../decisions/accepted/ARD-024-workflow-provider-boundary.md)
 - Owner: Coding composition and CLI with Harness Session and E2E
-- Implementation status: pending. Basis 0a97fb87d and method e3eee9793c5eb572191bbf88a777b464b7eeb649.
+- Implementation status: [pilot implemented](phase2-goal.md#2e-and-2f-pilot). Basis 0a97fb87d and method e3eee9793c5eb572191bbf88a777b464b7eeb649.
 
 ## Invocation and input
 

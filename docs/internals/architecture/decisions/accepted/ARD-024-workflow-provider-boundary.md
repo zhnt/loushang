@@ -2,7 +2,7 @@
 
 - Authority: normative target decision
 - Design status: accepted
-- Implementation status: not-started
+- Implementation status: implemented for the [two-package pilot](../../harness/plugin/phase2-goal.md#2e-and-2f-pilot)
 - Owner: Loushang architecture with Harness, Plugin SDK and Coding
 - Basis: [Phase 2 scenarios](../../harness/plugin/phase2-goal.md), method e3eee9793c5eb572191bbf88a777b464b7eeb649
 

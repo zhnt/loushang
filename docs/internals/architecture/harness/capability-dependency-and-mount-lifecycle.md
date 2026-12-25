@@ -100,12 +100,12 @@ represented by current Coding constants, are:
 | `coding.lsp` | Language-server declaration admission, selection, document synchronization, lifecycle, semantic queries, diagnostics, and typed tool-runtime support |
 | `coding.arch` | Repository architecture analyzers, import-graph facts, architecture queries, diagnostics, and typed tool-runtime support |
 
-The workflow pilot has a separate incremental target. It adds no currently
-mounted node and does not change ordinary startup or the Harness ID budget.
+The [workflow pilot](plugin/workflow-provider-design.md) adds one mount only
+for the authorized invocation. Ordinary startup and the Harness ID budget stay unchanged.
 
 | Additional ID in a pilot invocation | Scope |
 | --- | --- |
-| `coding.workflow` | [ARD-024](../decisions/accepted/ARD-024-workflow-provider-boundary.md) limits this Session-scoped factory to explicit Product opt-in and an authorized plugin workflow plan. Implementation pending. |
+| `coding.workflow` | [ARD-024](../decisions/accepted/ARD-024-workflow-provider-boundary.md) limits this Session-scoped factory to explicit Product opt-in and an authorized plugin workflow plan. |
 
 LSP supervisors, documents, diagnostic inboxes, individual analyzers,
 `interaction.side_question`, and `prompt.sections` do not become top-level

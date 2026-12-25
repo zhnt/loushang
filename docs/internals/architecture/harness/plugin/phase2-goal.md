@@ -2,7 +2,7 @@
 
 - Authority: delivery plan for architectural work
 - Design status: not-applicable
-- Implementation status: architecture accepted, implementation pending
+- Implementation status: [workflow pilot implemented](#2e-and-2f-pilot)
 - Owner: Plugin, Harness and Coding
 
 ## Purpose and limits
@@ -20,9 +20,9 @@ and [V2 control plane](architecture.md#fixed-control-plane).
 | 2C | Compare viable options and decide the cross-scope boundary. Record the exact accepted scope, exclusions, implementation gaps, reversal and independent reviews. |
 
 Use [project governance](../../governance-profile.md#design-review-and-evolution)
-for every design and semantic revision. Detailed design, implementation,
-new package permissions and CI changes are outside this delivery. A later
-implementation goal must begin with the component design and its own review.
+for every design and semantic revision. Steps 2A through 2C covered architecture. The separate implementation goal
+starts at [2D](#2d-component-review). It excludes new package permissions
+and CI changes.
 
 ## 2A and 2B evidence
 
@@ -147,3 +147,55 @@ implementation, using method e3eee9793c5eb572191bbf88a777b464b7eeb649.
 No blocking findings or semantic revision. Codex accepts this revision on
 2026-12-25 for delegated Coding, Harness and Plugin architecture scope.
 Implementation evidence follows separately. This excludes any wider rollout.
+
+## 2E and 2F pilot
+
+The [Coding CLI](../../coding/README.md#workflow-pilot) now packages two
+trusted, independent implementations. [Policy](../../../../../src/loushang/coding/workflow/policy.py)
+pins the normalized published content digests. Approval windows are one hour
+from the ordinary composition evaluation, with separate invocation-local
+declaration and activation journals. [Composition](../../../../../src/loushang/coding/workflow/composition.py)
+preserves the ordinary roots, tools and bindings. The
+[consumer](../../../../../src/loushang/coding/workflow/consumer.py) checks
+activation and its generation before use and after prompt completion.
+
+The [manual replay](../../../../../scripts/arch/plugin_workflow_replay.py)
+ran on Linux through the managed non-live wrapper with
+`PLUGIN_BASELINE_SRC` set to the source directory of 6526701ad. All 26
+cases passed. It verifies distinct package digests, activation uses and
+responses for the same matrix. Two plugin files surround a fake file.
+Rewriting the last file after capture leaves its input intact. Each adapter
+opens and closes once. A transient disposal failure retries with the same
+owner and the lease becomes unusable. The existing Component Host tests
+also cover retained values before publication.
+
+The replay checks rejection of duplicate and unsupported fields, missing
+or conflicting choices, changed pins, incompatible facets and versions,
+expired evidence, malformed returns and stale use. It exercises timeout,
+caller cancellation, simultaneous failure and close errors, held prompt
+settlement and unsubscribe failure. The old checkout rejects plugin files
+and runs fake files before and after the pilot on the same workspace.
+A new ordinary startup omits the additional root and preserves settings.
+
+### Architecture follow-up
+
+The two selections require no runner change. They demonstrate independent
+activation and retirement with a single graph. Direct adapter injection
+remains sufficient for OEM tests that do not need package approval. The
+extra Product path is justified here by explicit consent and generation
+ownership. This closes the scoped ARD-024 gap. Approval covers only the
+two shipped packages. Prompts use cooperative cancellation. A blocking
+in-process provider can still block the invocation. No live service,
+external diagnostic transport, sandbox extension, remote Worker or new
+PR check was exercised or added.
+
+Local verification for implementation `aed0ee433` also included 334
+workflow, Session, host, graph, diagnostics, sandbox and import-boundary
+checks and five Coding CLI checks. The SDK and architecture run initially
+passed 294 cases and reported two documentation failures. The closed gap
+was removed from the active ledger and the existing source-backed catalog
+was refreshed with the invocation-only mount. Both cases and both ordinary
+inventory checks passed on recheck. The check logic and routes are unchanged.
+All 62 SDK modules passed isolation with negative controls. Ruff, targeted
+mypy, the documentation checks and the package dependency check passed.
+The wheel contained the manifest and both source files for each example.
