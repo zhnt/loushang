@@ -13,14 +13,24 @@ activation, launch, new schema, extra command or additional trust follows.
 
 Within loushang.plugin the allowed arrows are
 
-    __main__ -> offline.commands -> offline.cli, offline.coding.*
+    __main__ -> offline.cli.commands
+    offline.cli.commands -> offline.cli.wheel_commands, offline.coding.*
+    offline.cli.commands -> offline.conformance, offline.validation
+    offline.cli -> offline.cli.wheel_commands
+    offline.cli.wheel_commands -> offline.input_capture, offline.wheels.archive, offline.wheels.resources
     offline.coding.* -> offline.wheels.*, offline.package, sdk, protocol
-    offline.cli -> offline.input_capture, offline.wheels.resources
     offline.wheels.validation -> offline.input_capture, wheels.resources, wheels.inspection
     offline.wheels.resources -> wheels.archive, offline.manifest, protocol
     offline.wheels.worker -> wheels.archive, protocol
     Harness -> concrete public functions and values in those leaves
 
+- [CLI package refinement](phase1-progress.md#offline-cli-package-review).
+  Keep command assembly above Coding profiles and Wheel handling. The
+  offline.cli package exports DataWheelAuthorCli, DataWheelCommand,
+  register_worker_wheel_command and run_worker_wheel_command from
+  wheel_commands without loading commands. The installed entry point
+  stays loushang.plugin.__main__:main. The branch-local offline.commands
+  module moves without a forwarding module in the parent package.
 - Preserve argparse spelling, output, error mapping and exit status in
   commands. Keep the generic CLI callback Protocols and existing signatures.
   Coding data, scaffold, validation and local_worker adapters group only the

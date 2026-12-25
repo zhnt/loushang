@@ -297,3 +297,22 @@ a33916b1b, b85838b57 and 8fc07f0e2 in that order with their paired source
 inventories and generated facts. Keep settings, installed selections,
 private data and transcripts. The same-state distribution replay above
 verified the restoration route without deleting user data.
+
+## Offline CLI package review
+
+On 2026-12-25 the user accepted option A on source f5048b645. Three
+independent reviews covered the same proposal, SHA-256
+`4cf1d85fc2b9dc9deae676b6a587b35140f4a5143c6c70bc230cb1578262ade8`,
+under the same component method as Phase 1. All passed without blockers.
+
+- ownership1 traced CLI composition and Wheel callbacks to commands.py
+  and cli.py. Move both into [offline.cli](phase1-wheel-design.md).
+- coupling1 verified the reverse imports to package, manifest and input
+  capture. Keep them and move the composition layer. Import wheel_commands
+  directly from commands and follow the four existing source inventories.
+- compat1 confirmed the console entry point and the four Harness imports.
+  Only __main__ uses the branch-local offline.commands module in the
+  repository. External use of that internal path is unknown.
+
+The pre-implementation model removed both package cycles while preserving
+the SDK snapshot. No callback or wire protocol change is required.
