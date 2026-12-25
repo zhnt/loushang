@@ -26,9 +26,9 @@ cleanup, then ease of adding another implementation.
 | --- | --- | --- |
 | Keep direct injection only | Existing fake and Session behavior stays intact. A Product provides an adapter directly. | Cheapest for OEM code. Cannot demonstrate selection of an admitted package through the CLI. |
 | Add a component to the Session bundle | Reuses a generation but forces the Session owner to understand external scenario drivers. A workflow runner is a client of the Session, including a path with no Session. | Couples the Session contract and its consumers to test tooling. Separate package activation still needs approval and cleanup. |
-| Optional Coding provider consumed outside the graph | Uses one existing Session graph only for opted-in workflows. Built-ins keep their startup paths. | Independent selection, activation, diagnostics and disposal at the cost of one Product definition and a tool-free composition path. |
+| Optional Coding provider mounted in the graph for a CLI consumer | Uses one existing Session graph only for opted-in workflows. Built-ins keep their startup paths. | Independent selection, activation, diagnostics and disposal at the cost of one Product definition and a tool-free composition path. |
 
-## Recommended boundary
+## Workflow provider boundary
 
 Select the third option. Apply the [node criteria](../../harness/capability-dependency-and-mount-lifecycle.md#node-granularity)
 to the provider generation. Its package approval, version, failed activation
@@ -36,7 +36,10 @@ and retirement are independent of the Session implementation. Changing it
 must leave the Session, Workspace and Resources providers intact. No owner of
 those bundles should decide which test driver is trusted. Add one optional
 Product capability `coding.workflow` alongside LSP and Arch. Keep the Harness
-node budget unchanged. An individual adapter or scenario has no graph node.
+node budget unchanged. The [scenario engine](../../harness/e2etesting-runtime-boundary.md)
+retains its Product-neutral adapter Protocol. Coding owns the pilot
+Definition. The domain-level Definition suggested in V3 section 2.2 remains
+an unaccepted alternative. An individual adapter or scenario has no graph node.
 
 The common rule across domains is to locate the consumer, the authority and
 the lifetime before selecting an extension mechanism. Preserve a single
@@ -76,16 +79,32 @@ existing consumer boundary. Reject stale use, including during teardown.
    for dispatch. A changed file or directory cannot switch a pre-runtime
    probe into provider execution. Pure built-in requests preserve current
    behavior, including rejection if a later read requests a plugin without
-   the captured and authorized plan.
+   the captured and authorized plan. For plugin files reject duplicate
+   fields, unknown keys, mixed actions and unsupported expectations at the
+   input boundary before permissive parsing can drop them. Apply the same
+   rule to JSON and YAML. Keep the built-in grammar compatible. Carry the
+   invocation-owned plan from pre-runtime dispatch through Product startup
+   to the CLI consumer, without persistence. Missing or stale plans fail
+   closed. Preserve existing recovery checks before workflow dispatch.
 4. Only the new backend requires a new consumer binding. Coding assembles
    it through the existing admission, planner and graph path when needed.
    The closed LSP/Arch recipe requires a Tool pack. Keep that requirement
    intact for those providers and factor the common preparation separately
    from tool registration. The workflow provider has no Tool pack, declared
-   dependencies or requested authorities. It receives the standard provider
+   dependencies or requested authorities. Require an in-process provider,
+   exact facet set, a disposer and an empty authority ceiling. It receives the standard provider
    context with bounded configuration and no Session object. The factory
    serves one fresh adapter per requested workflow. No model preparation
    for plugin prompts. Built-in fake files in a mixed matrix remain local.
+   Keep the [Session closure](../../../../src/loushang/harness/session/capability_composition_inputs.py)
+   consistent by adding the requested root to both mandatory consumer roots
+   and external provider roots. Pin the exact host consumer requirement
+   in Session inputs before graph preparation. Preserve existing selections,
+   requirements and prebound providers. After commit, use
+   [host consumer capture](../../../../src/loushang/harness/session/session_runtime_inspection.py)
+   and recheck the lease before use. Never derive authority from a cached
+   Python object. Coding validates the factory and returned adapter before
+   their respective uses. Facet name checks alone cannot validate callability.
 5. Initially admit ordinary, non-held prompt steps with text expectations
    only on the plugin path. Reject unsupported actions, event or queue checks,
    command and filesystem assertions before invoking the adapter. Use a
@@ -102,9 +121,13 @@ existing consumer boundary. Reject stale use, including during teardown.
    Stop further files if cleanup is unresolved. Close subscriptions and
    settle held tasks belonging to the prior file before reuse of a Session.
    Release borrowed generation access before graph disposal. The provider
-   disposer releases the bundle once, independently of per-file cleanup.
-   An uncommitted or invalid value follows the existing host and graph
-   failure path. Never publish a failed construction.
+   bundle has one retirement owner at a time and one successful release.
+   Before handoff the host retains pending typed values. After handoff
+   the Binder and graph runtime retain cleanup responsibility. Fence use
+   before disposal and retain failed retirement for retry by that owner.
+   A disposer may therefore run more than once. Successful release is
+   terminal. Preserve the [existing failure path](../../harness/plugin/phase1-runtime-design.md#interaction-and-failure-paths)
+   for uncommitted and invalid values. Never publish a failed construction.
 
 In-process providers are trusted Python. An empty authority request and a
 narrow interface do not isolate code. Do not send raw prompts, responses or
@@ -133,13 +156,19 @@ its own three reviews before implementation.
 - Run a fixed plugin workflow twice against two separate trusted fixture
   packages producing distinguishable text. Switch only Product selection
   between invocations. Prove exact package and generation, one open and close
-  per file, one bundle disposal per generation, and no host edits for the
+  per file, one successful bundle retirement per generation, and no host edits for the
   second provider. An injected fake or an unmounted class is insufficient.
 - Reject mismatched versions, extra facets, stale approvals, drift between
   probe and use, unsupported steps and inactive choices. Instrument import,
   factory, prompt, release and publication so refusal is checked at the
   relevant stage. Check cleanup on malformed factory returns, timeout,
-  cancellation, unsubscribe failure and graph retirement.
+  cancellation, unsubscribe failure and graph retirement. Inject transient
+  disposal failure, check immediate denial of use, retained pending work
+  and successful retry as in the [Component Host tests](../../../../tests/harness/capabilities/test_component_host.py).
+  Reject a prompt combined with abort or hidden event checks before plugin
+  import, provider construction or prompt submission. Verify the same
+  refusal for a missing plan or an invalid workflow definition. A changed
+  file after capture has no effect on the authorized in-memory plan.
 - Re-run built-in and mixed cases, OEM adapter, CLI JSON/text, V2/PLC8
   identities, import isolation and same-workspace reversal. Disable the
   opt-in, quiesce active invocations and restore the previous distribution.
