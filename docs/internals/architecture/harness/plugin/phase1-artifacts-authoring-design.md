@@ -27,7 +27,9 @@ nominal provider ABI. No additional service or schema.
 | Resolve and recheck directory or in-memory file set | manifest | artifacts.packages.manifest |
 | Represent generated files | package data classes | artifacts.packages.spec |
 | Inspect or materialize a directory | validation, writer | artifacts.packages, same module names |
-| Archive, inspect, validate, build resource and Worker Wheels | wheels.* | artifacts.wheels, same module names |
+| Archive, inspect, validate, build resource and Worker Wheels | wheels.* except author reports and scaffolds | artifacts.wheels, same module names |
+| Create editable source and suggest build and smoke commands | wheels.resources scaffold functions and class | authoring.scaffold |
+| Format diagnostics, profile and install command | wheels.validation report functions | authoring.wheel_report |
 | Convert typed intent to canonical files | package functions and resource factory Protocol | authoring.compiler |
 | Apply Coding defaults, labels, tags, limits and scaffolds | coding.* | authoring.coding, same module names |
 | Explicit execution check | conformance | authoring.conformance |
@@ -37,7 +39,10 @@ nominal provider ABI. No additional service or schema.
 
     __main__ -> authoring.cli.commands -> authoring.cli.wheel_commands
     authoring.cli.commands -> authoring.coding, authoring.conformance, artifacts
-    authoring.cli.wheel_commands -> artifacts.files, artifacts.wheels
+    authoring.cli.wheel_commands -> authoring.scaffold, artifacts.files, artifacts.wheels
+    authoring.coding -> authoring.scaffold, authoring.wheel_report
+    authoring.scaffold -> artifacts.wheels.resources, protocol.locators
+    authoring.wheel_report -> artifacts.wheels.validation, artifacts.wheels.inspection
     authoring.coding -> authoring.compiler, sdk, protocol, artifacts
     authoring.compiler -> sdk, protocol, artifacts.packages.spec
     authoring.conformance -> artifacts.packages, protocol
@@ -54,6 +59,32 @@ the existing compile_artifacts callable accepting four strings and returning
 path/bytes pairs. Coding supplies this strategy only during creation.
 Keep Worker construction over existing protocol values and concrete byte
 checks. No product launch or permission follows from building an artifact.
+
+### Separate static facts from author workflows
+
+- artifacts.wheels.validation checks the absolute input path against the
+  filename and byte budgets, captures one visible revision, computes SHA-256,
+  checks archive evidence and validates the Markdown profile. Return immutable
+  success facts (plugin id, version, digest, resource kind, contribution id)
+  or a refusal (code and optional captured identity with id, version, digest).
+  Filename or capture rejection lacks identity. Later failures retain it.
+  Keep the input error prefix, archive error codes, rejection order and exact
+  exception scopes. No CLI or product report callbacks during inspection.
+  authoring.wheel_report preserves validate_author_data_wheel's public call
+  shape. It expands the path once, maps results to unchanged report fields
+  and diagnostics, and calls profile_name then install_command only on
+  success. Preserve the not_checked markers and callback errors.
+- authoring.scaffold owns create_author_resource_source, AuthoredResourceScaffold
+  and author_resource_build_entry. Use named public helpers in
+  artifacts.wheels.resources for the existing ordered id/name/version checks
+  and filename derivation without exposing regex internals. Keep rendering,
+  canonical relative path, exclusive directory creation and suggested command
+  tuples in authoring. Preserve the Harness authoring aliases for both
+  workflows. The host resource_item compatibility surface may import the
+  lightweight scaffold module. That module never imports CLI or compiler.
+  Neither workflow is imported by artifacts.
+
+### Values and compatibility
 
 The spec module owns the same frozen slotted PluginPackageArtifact(path,
 content) and PluginPackageSpec(plugin_id, version, artifacts), including
