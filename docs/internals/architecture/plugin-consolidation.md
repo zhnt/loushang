@@ -2,7 +2,7 @@
 
 - Authority: descriptive delivery and review evidence
 - Design status: not-applicable
-- Implementation status: partial
+- Implementation status: implemented and verified locally on Linux. Integration tracked by the delivery PR.
 - Owner: Loushang architecture and Plugin
 - Baselines: main d908ba786, lane/plugin 2d1367282, Phase 1 657cc5b66
 
@@ -72,3 +72,29 @@ against the corrected index.
 
 No source correction was required. The documentation defect was closed in
 G2. Dynamic evidence follows separately.
+
+## G4 delivery checks
+
+The managed non-live runs on Linux used the reviewed source above, the
+project Python environment and an isolated runtime namespace for each run.
+Only documentation changed during verification.
+
+| Selection | Result |
+| --- | --- |
+| Authoring, bounded files, manifest and Wheel verification, PLC8, selected architecture inventories, SDK purity, architecture documentation, Worker recipes and manual SDK replay | 280 passed |
+| Component Host, graph binding and architecture documentation | 46 passed, including the same ten documentation checks |
+| [Workspace and sealed builtin replay](../../../scripts/arch/plugin_sdk_workspace.py) against 5d249b08a | 2 passed |
+
+All 62 isolated module probes and negative controls passed. The SDK snapshot
+matched the post-refinement baseline byte for byte. The generated package
+facts check passed. No workflow or PR gate was added or expanded.
+These results cover focused Linux checks. Native Windows execution and the
+entire Product suite are outside this rerun.
+
+For a distribution regression restore the previous distribution as one unit
+and retain installed data, settings, locks and transcripts. The same-state
+old → new → old replay verified this route. For a code rollback reconcile
+observed facts and remaining gaps. The accepted design remains in force
+until separately replaced. See [Phase 1 evidence](harness/plugin/phase1-progress.md)
+for the individual probes. Remote integration and its exact merge commit
+are recorded by the PR targeting lane/plugin.
