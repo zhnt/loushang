@@ -180,7 +180,13 @@ def _build_exec_request(
         ),
         field_name="timeout_seconds",
     )
-    cwd = params.get("cwd", default_cwd)
+    # Anchor relative paths before approval and execution. The host process
+    # can run outside the session's workspace, especially in desktop mode.
+    cwd = params.get("cwd")
+    if cwd is None:
+        cwd = default_cwd
+    elif cwd and default_cwd and not os.path.isabs(cwd):
+        cwd = os.path.join(default_cwd, cwd)
     env = _normalize_env(params.get("env", ()))
     capture_full_output = _optional_bool(
         resolve_tool_argument_alias(
