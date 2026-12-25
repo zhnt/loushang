@@ -1,7 +1,7 @@
 # Pre-fence admission on open and direct restore
 
 - Authority: component design under [ARD-025](../../decisions/accepted/ARD-025-plugin-upgrade-admission.md)
-- Design status: accepted
+- Design status: proposed revision 2, initial acceptance retained in the [record](lifecycle-upgrade.md)
 - Implementation status: pending
 - Owner: Harness Session and Plugin management with Coding
 
@@ -34,10 +34,23 @@ Code stays within existing owner modules or private siblings.
    journal lock. On Linux a primary ctime at or after the seal ctime
    (including ties and replacement with restored mtime), or uncertain
    metadata, requires exact read-only checkpoint observation instead of
-   the seal shortcut. No change to index location, stamp bytes or schema.
+   the seal shortcut. One exception matters for ordinary workspaces.
+   An absent enablement migration journal is normal before the first
+   migration. For that path alone, on FileNotFoundError while inspecting
+   its primary under lock, retain the original seal-only observation.
+   Still require a valid sealed database, arm the path, and rely on
+   assert_runtime_compatible in assembly to check exact identities under
+   lock before publication. A deleted prior migration journal must still
+   trigger locked refusal, never automatic reconstruction of missing
+   compatibility evidence on that observation. Other errors, invalid
+   seals, explicit status and present primary handling stay unchanged.
+   Session selects this exception via a narrow lookup option. Journal
+   lookup knows no Product path. No change to location, stamp bytes or schema.
    Clock reversal and races after observation can still reach the original
    locked refusal. Never infer authority from ordering. A current instance
-   still costs one read-only observation with older healthy controls.
+   still costs one read-only observation with older healthy controls
+   including the usual no-migration workspace. Measure that automatic
+   path separately and exercise removal of an existing migration primary.
 3. On pending, enter a separate noninteractive admission scope and take
    the existing exclusive nonblocking maintenance lock. Refuse a Product
    fence inside the lock before constructing any writer. Reobserve for
