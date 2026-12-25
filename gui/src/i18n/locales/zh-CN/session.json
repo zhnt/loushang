@@ -213,7 +213,7 @@
     "review": "查看请求",
     "policy": "策略",
     "applied": "已将「{{scope}}」设为「{{mode}}」，当前会话已生效。",
-    "revoked": "已撤销授权。",
+    "revoked": "已撤销「{{scope}}」中的授权。",
     "title": "权限",
     "mode": "权限模式",
     "scope": "应用范围",
@@ -223,7 +223,7 @@
     "standard": "标准",
     "cautious": "谨慎",
     "full_access": "完全访问",
-    "standardHint": "发布、涉及秘密或可能丢失内容时询问。",
+    "standardHint": "项目内常规操作可直接执行。发布、提权、访问敏感信息或可能丢失内容时询问。",
     "cautiousHint": "写入或编辑项目文件前也需要批准。",
     "full_accessHint": "跳过可选审批，仍受强制策略和沙箱限制。",
     "confirm": "将「{{mode}}」应用到「{{scope}}」并在当前会话生效？",
@@ -234,9 +234,17 @@
     "projectGrants": "项目授权",
     "userGrants": "用户授权",
     "revoke": "撤销",
-    "empty": "暂无保留的授权。",
+    "empty": "暂无保留的授权。当前权限模式仍然有效。",
     "busy": "正在更新权限…",
     "failed": "无法确认权限状态，请重新读取。",
-    "retry": "重新读取"
+    "retry": "重新读取",
+    "inactive": "这项授权已失效。",
+    "counts": "待审批 {{pending}} 项 · 已保留 {{retained}} 项",
+    "sessionHint": "只对本次会话生效，不改变默认模式。",
+    "projectHint": "立即应用到本次会话，并保存为项目默认模式。",
+    "userHint": "立即应用到本次会话，并保存为用户默认模式。",
+    "readOnly": "当前只可查看权限和处理待审批请求。",
+    "shortcuts": "选中权限标题后，1–3 选模式，S/P/U 选范围，Enter 应用，Tab 查看授权。",
+    "noSession": "请先打开已连接的会话，再管理权限。"
   }
 }

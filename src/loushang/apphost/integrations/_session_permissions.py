@@ -83,6 +83,7 @@ async def permission_control(owner: PermissionContext, action: str) -> SessionCo
         return SessionCommandResultV1.from_data({"approval": pending.details})
 
     scopes = ["session", *owner.resolver.policy_stores]
+    revoked: bool | None = None
     if action:
         kind, _, value = action.partition(":")
         if kind == "set-profile":
@@ -93,8 +94,14 @@ async def permission_control(owner: PermissionContext, action: str) -> SessionCo
                 raise ValueError("unsupported permission profile")
         elif kind not in {"revoke", "revoke-policy"} or not value:
             raise ValueError("unsupported permission action")
-        if not await owner.apply(action):
-            raise ValueError("permission is no longer available")
+        accepted = await owner.apply(action)
+        if kind == "set-profile":
+            if not accepted:
+                raise ValueError("permission profile is no longer available")
+        else:
+            # Another session can revoke a persistent rule while this view is
+            # open. Return the current list without claiming a second removal.
+            revoked = accepted
 
     profile_state = owner.profile()
     permissions = owner.resolver.permissions_snapshot()
@@ -105,6 +112,7 @@ async def permission_control(owner: PermissionContext, action: str) -> SessionCo
     return SessionCommandResultV1.from_data({
         "permissions": {
             "current": profile_state.effective_profile.profile_id,
+            **({"revoked": revoked} if revoked is not None else {}),
             "scopes": scopes,
             "profiles": [
                 {"id": item.profile.profile_id, "enabled": item.enabled,

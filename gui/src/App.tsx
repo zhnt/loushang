@@ -13,7 +13,7 @@ import type { OfflineAccount } from "./client/offlineAccount";
 import { MessageComposer } from "./MessageComposer";
 import { SessionResources, StoredResource, useSessionResources } from "./SessionResources";
 import { uploadAttachments, type AttachmentDraft } from "./client/sessionResources";
-import { SessionPermissions } from "./SessionPermissions";
+import { SessionPermissions, useSessionPermissions } from "./SessionPermissions";
 import { ExecutionPanel } from "./ExecutionPanel";
 import { GoalProgress } from "./GoalProgress";
 import { InteractiveGoalRecovery } from "./InteractiveGoalRecovery";
@@ -669,14 +669,30 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
     serviceInstanceId: state.remote.source.serviceInstanceId,
     connectionEpoch: state.remote.source.connectionEpoch,
   } : undefined;
-  // A restored snapshot may start after the request event. The live controller
-  // reconciles its queue when permissions are read, even with the dock closed.
-  const needsRecovery = selected?.status === "running" && !(rightVisible && dockTab === "tasks");
-  useEffect(() => {
-    if (!needsRecovery || !permissionPort) return;
-    const { request, ...scope } = permissionPort;
-    void request(scope, { action: "permissions", command: "" }).catch(() => {});
-  }, [modelScope, selected?.execution?.id, needsRecovery, permissionPort?.request]);
+  const permissionsVisible = rightVisible && dockTab === "tasks";
+  const permissionsPanel = useRef<HTMLDetailsElement>(null);
+  const [openPermissionsFor, setOpenPermissionsFor] = useState<string | null>(null);
+  // A live approval client also needs the current mode in the action menu.
+  // The same read reconciles pending requests after an event gap.
+  const permissionControl = useSessionPermissions(
+    permissionsVisible || client.respondInteraction || selected?.status === "running" ? permissionPort : undefined,
+    JSON.stringify([selected?.execution?.id, selected?.execution?.status, approvals?.map((item) => item.interactionId)]),
+  );
+  useLayoutEffect(() => {
+    if (!openPermissionsFor) return;
+    const panel = permissionsPanel.current;
+    if (panel && openPermissionsFor === modelScope) {
+      panel.open = true;
+      panel.querySelector("summary")?.focus();
+      panel.scrollIntoView?.({ block: "nearest" });
+    }
+    setOpenPermissionsFor(null);
+  }, [openPermissionsFor, modelScope]);
+  const permissionAction = permissionPort && modelScope ? {
+    label: t("session:permissions.title") + (permissionControl.state
+      ? " · " + t(`session:permissions.${permissionControl.state.current}`) : ""),
+    run: () => { openTasks(); setOpenPermissionsFor(modelScope); },
+  } : undefined;
 
   const approvalTurn = JSON.stringify([modelScope, selected?.execution?.id]);
   const [feedback, setFeedback] = useState<{ turn: string; text: string }>();
@@ -1279,7 +1295,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
                   {!failure.pending ? <button type="button" className="secondary-button"
                     onClick={clearFailure}>{t("session:composer.dismissNotice")}</button> : null}
                 </div> : null}
-                <MessageComposer {...composer} title={conversationTitle} fixture={Boolean(fixture)}
+                <MessageComposer {...composer} title={conversationTitle} fixture={Boolean(fixture)} permissionAction={permissionAction}
                   toolActions={sessionControlKey && modelScope && client.sessionOperation ? {
                     tools: () => setSessionControls({ scope: modelScope, page: "tools" }),
                     info: () => setSessionControls({ scope: modelScope, page: "info" }),
@@ -1330,8 +1346,8 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
             inspectWorkspace={inspectWorkspace} openWorkspacePath={openWorkspacePath}
             resourceClient={connected && selectionReady && client.sessionResource ? client : undefined}
             executionPanel={{
-              permissions: rightVisible && dockTab === "tasks" && permissionPort && <SessionPermissions key={modelScope} port={permissionPort}
-                revision={JSON.stringify([selected.execution?.id, selected.execution?.status, approvals?.map((item) => item.interactionId)])}
+              permissions: permissionsVisible && permissionPort && <SessionPermissions key={modelScope}
+                control={permissionControl} panelRef={permissionsPanel}
                 approvals={approvals} onReview={(id) => { if (modelScope) setReview({ scope: modelScope, id }); }}
                 canEdit={mutationsAllowed && !modelRunning && !pendingApproval && !goalBusy} />,
               stale: !fixture && !goalEpoch,

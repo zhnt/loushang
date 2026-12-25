@@ -65,6 +65,66 @@ test("projects allowed and active tools and waits for authoritative readback", a
   expect(request.mock.calls.map(([, action]) => action.action)).toEqual(["tools", "setTool", "lookup", "tools"]);
 });
 
+test("opens live permissions locally and keeps scope, confirmation and stale revocation authoritative", async () => {
+  const sample = await createMockAppClient().snapshot();
+  const a = sample.sessions[0];
+  let full = false;
+  let revoked = false;
+  const request = vi.fn<SessionOperationPort>(async (_, action) => {
+    if (action.action !== "permissions") return null;
+    if (action.command === "set-profile:project:full_access") full = true;
+    if (action.command === "revoke-policy:old") revoked = true;
+    return { data: { permissions: {
+      current: full ? "full_access" : "standard", profiles: [
+        { id: "standard", enabled: true }, { id: "cautious", enabled: true }, { id: "full_access", enabled: true },
+      ], scopes: ["session", "project", "user"], pending: [], revoked: revoked ? false : undefined,
+      grants: revoked ? [] : [{ scope: "project", id: "old", capability: "git.push", actor: "policy", summary: "Push to origin" }],
+    } } };
+  });
+  const submitText = vi.fn();
+  const client: HarnessClientUiPort = {
+    snapshot: async () => ({ ...sample, connection: "connected", selectedSessionId: a.id,
+      sessions: [{ ...a, status: "idle", execution: null }],
+      source: { kind: "live", serviceInstanceId: "host", connectionEpoch: "1", muxSpaceId: "mux" } }),
+    subscribe: () => () => {}, submitText, interrupt: vi.fn(), respondInteraction: vi.fn(), sessionOperation: request,
+  };
+  render(<HarnessGui client={client} />);
+  const input = await screen.findByRole("textbox");
+  fireEvent.change(input, { target: { value: "/permissions" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  const summary = await screen.findByText("Permissions · Standard");
+  await waitFor(() => {
+    expect(summary.closest("details")).toHaveAttribute("open");
+    expect(screen.getByRole("combobox", { name: "Permission mode" })).toBeEnabled();
+  });
+  expect(submitText).not.toHaveBeenCalled();
+  expect(input).toHaveValue("");
+  fireEvent.keyDown(summary, { key: "p" });
+  fireEvent.keyDown(summary, { key: "3" });
+  fireEvent.keyDown(summary, { key: "Enter" });
+  expect(screen.getByRole("alert")).toHaveTextContent("Full access");
+  expect(full).toBe(false);
+  fireEvent.keyDown(summary, { key: "n" });
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  fireEvent.keyDown(summary, { key: "Enter" });
+  fireEvent.keyDown(summary, { key: "y" });
+  expect(full).toBe(true);
+  await waitFor(() => expect(summary).toHaveTextContent("Permissions · Full access"));
+  const beforeExpansion = request.mock.calls.length;
+  fireEvent.keyDown(summary, { key: "Tab" });
+  const revoke = screen.getByRole("button", { name: "Revoke" });
+  expect(revoke).toHaveFocus();
+  fireEvent(revoke.closest("details")!, new Event("toggle"));
+  expect(request).toHaveBeenCalledTimes(beforeExpansion);
+  fireEvent.click(revoke);
+  await screen.findByText("This grant is no longer active.");
+  expect(screen.queryByText("Push to origin")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Session actions" }));
+  expect(screen.getByRole("menuitem", { name: "Permissions · Full access" })).toBeVisible();
+  expect(request.mock.calls.flatMap(([, op]) => op.action === "permissions" && op.command ? [op.command] : []))
+    .toEqual(["set-profile:project:full_access", "revoke-policy:old"]);
+});
+
 test("recovers compaction by the original ID after switching attachment and session", async () => {
   const pending = new Map();
   const request = vi.fn<SessionOperationPort>(async (address, operation) => {

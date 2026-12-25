@@ -202,6 +202,11 @@ def test_permission_control_uses_current_session_without_submitting_a_turn(tmp_p
                     await permissions(f"inspect:{alias}:0")
                 grant, = updated["grants"]
                 assert grant["actor"] == "worker" and grant["capability"] == "git.push"
+                revoke = "revoke:" + grant["id"]
+                removed = (await permissions(revoke)).data["permissions"]
+                assert removed["revoked"] and not removed["grants"]
+                stale = (await permissions(revoke)).data["permissions"]
+                assert stale["revoked"] is False and not stale["grants"]
                 assert not session.messages
 
     asyncio.run(scenario())

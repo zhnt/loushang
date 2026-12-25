@@ -21,6 +21,7 @@ interface ComposerProps {
   readonly submitLabel?: string;
   readonly buttonDisabled: boolean;
   readonly fixture?: boolean;
+  readonly permissionAction?: { label: string; run: () => void };
   readonly goalAction?: { label: string; run: () => void };
   readonly toolActions?: { tools: () => void; info: () => void };
   readonly model?: ReactNode;
@@ -33,7 +34,7 @@ function resizeEditor(input: HTMLTextAreaElement) {
 }
 
 export function MessageComposer({ title, text, onChange, onSubmit, onInterrupt, disabled,
-  buttonDisabled, fixture, goalAction, toolActions, model, notice, submitLabel, images = [], onImagesChange, attachmentScope, pickClientDirectory, revokeClientDirectory }: ComposerProps) {
+  buttonDisabled, fixture, goalAction, permissionAction, toolActions, model, notice, submitLabel, images = [], onImagesChange, attachmentScope, pickClientDirectory, revokeClientDirectory }: ComposerProps) {
   const { t } = useTranslation("session");
   const editor = useRef<HTMLTextAreaElement>(null);
   const composing = useRef(false);
@@ -41,7 +42,16 @@ export function MessageComposer({ title, text, onChange, onSubmit, onInterrupt, 
   const chooser = useRef<HTMLInputElement>(null);
   const [attachmentError, setAttachmentError] = useState(false);
   const canAttach = Boolean(onImagesChange && !disabled);
-  const hasActions = canAttach || Boolean(goalAction || toolActions);
+  const hasActions = canAttach || Boolean(goalAction || permissionAction || toolActions);
+  const permissionsCommand = text.trim() === "/permissions" && !fixture;
+  // Keep this command local. It must never create a session, upload a draft
+  // attachment, interrupt a running tool or send command text to the model.
+  function send() {
+    if (!permissionsCommand) return onSubmit();
+    if (!permissionAction) return;
+    onChange("");
+    permissionAction.run();
+  }
   const [clientDirectoryError, setClientDirectoryError] = useState(false);
   const picking = useRef(false);
   const attachmentTarget = useRef({ scope: attachmentScope, images, change: onImagesChange, enabled: canAttach });
@@ -113,7 +123,7 @@ export function MessageComposer({ title, text, onChange, onSubmit, onInterrupt, 
       if (frame !== undefined) cancelAnimationFrame(frame);
     };
   }, []);
-  return <form className="composer" onSubmit={(event) => { event.preventDefault(); onSubmit(); }}
+  return <form className="composer" onSubmit={(event) => { event.preventDefault(); send(); }}
       onDragOver={(event) => {
         if (canAttach && event.dataTransfer.types.includes("Files")) event.preventDefault();
       }}
@@ -167,10 +177,11 @@ export function MessageComposer({ title, text, onChange, onSubmit, onInterrupt, 
             onChange(input.value);
           } else if (!event.shiftKey && !event.altKey && !event.metaKey) {
             event.preventDefault();
-            if (!event.repeat && !buttonDisabled && !onInterrupt) onSubmit();
+            if (!event.repeat && (permissionsCommand || (!buttonDisabled && !onInterrupt))) send();
           }
         }} />
       <span id="message-keyboard-hint" className="visually-hidden">{t("composer.keyboardHint")}</span>
+      {permissionsCommand && !permissionAction && <p className="composer-goal-hint" role="status">{t("permissions.noSession")}</p>}
       <div className="composer-actions">
         <div className="composer-permissions">
           {onImagesChange ? <input hidden ref={chooser} type="file" accept={attachmentTypes.join(",")} multiple
@@ -189,7 +200,10 @@ export function MessageComposer({ title, text, onChange, onSubmit, onInterrupt, 
                 { label: t("sessionControls.tools"), icon: "plugins" as const, run: toolActions.tools },
                 { label: t("sessionControls.info"), icon: "conversation" as const, run: toolActions.info },
               ] }] : []),
-              ...(goalAction ? [{ label: t("attachments.modeGroup"), items: [{ ...goalAction, icon: "goal" as const }] }] : []),
+              ...(goalAction || permissionAction ? [{ label: t("attachments.modeGroup"), items: [
+                ...(goalAction ? [{ ...goalAction, icon: "goal" as const }] : []),
+                ...(permissionAction ? [{ ...permissionAction, icon: "settings" as const }] : []),
+              ] }] : []),
             ], true)}><UiIcon name="plus" /></button>
           {fixture ? <span className="permission-label">◉ {t("composer.fixtureAccess")}</span> : null}
         </div>
@@ -198,7 +212,7 @@ export function MessageComposer({ title, text, onChange, onSubmit, onInterrupt, 
         <button className="composer-submit" type={onInterrupt ? "button" : "submit"}
           aria-label={submitLabel ?? t(onInterrupt ? "composer.interrupt" : "composer.send")}
           data-tooltip={submitLabel ?? t(onInterrupt ? "composer.stopHint" : "composer.sendHint")}
-          disabled={buttonDisabled} onClick={onInterrupt}>
+          disabled={permissionsCommand && !onInterrupt ? !permissionAction : buttonDisabled} onClick={onInterrupt}>
           {onInterrupt ? <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1" fill="currentColor" /></svg>
             : <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 18V6m-5 5 5-5 5 5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>}
         </button>

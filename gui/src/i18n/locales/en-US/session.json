@@ -215,7 +215,7 @@
     "review": "Review request",
     "policy": "Policy",
     "applied": "{{scope}} set to {{mode}}. Active in this session.",
-    "revoked": "Grant revoked.",
+    "revoked": "Revoked a grant from {{scope}}.",
     "title": "Permissions",
     "mode": "Permission mode",
     "scope": "Apply to",
@@ -225,7 +225,7 @@
     "standard": "Standard",
     "cautious": "Cautious",
     "full_access": "Full access",
-    "standardHint": "Ask about publishing, secrets and potential data loss.",
+    "standardHint": "Allow routine workspace actions. Ask about publishing, privilege changes, secrets and potential data loss.",
     "cautiousHint": "Also ask before writing or editing workspace files.",
     "full_accessHint": "Skip discretionary approvals. Enforced policies and sandbox limits still apply.",
     "confirm": "Apply “{{mode}}” to “{{scope}}” and use it in this session?",
@@ -236,9 +236,17 @@
     "projectGrants": "Project grants",
     "userGrants": "User grants",
     "revoke": "Revoke",
-    "empty": "No retained grants.",
+    "empty": "No retained grants. The current mode still applies.",
     "busy": "Updating permissions…",
     "failed": "Permission state could not be confirmed. Reload to check.",
-    "retry": "Reload"
+    "retry": "Reload",
+    "inactive": "This grant is no longer active.",
+    "counts": "{{pending}} pending · {{retained}} retained",
+    "sessionHint": "Apply to this session only. Defaults stay unchanged.",
+    "projectHint": "Apply now and save as the project default.",
+    "userHint": "Apply now and save as the user default.",
+    "readOnly": "You can only view permissions and review pending requests right now.",
+    "shortcuts": "On the heading, use 1–3 for mode, S/P/U for scope, Enter to apply and Tab for grants.",
+    "noSession": "Open a connected session to manage permissions."
   }
 }

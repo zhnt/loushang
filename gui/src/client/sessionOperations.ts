@@ -11,6 +11,7 @@ interface PermissionEntry {
 
 export interface PermissionState {
   readonly current: PermissionMode;
+  readonly revoked?: boolean;
   readonly scopes: readonly PermissionScope[];
   readonly profiles: readonly { id: PermissionMode; enabled: boolean; reason?: string }[];
   readonly pending: readonly PermissionEntry[];
