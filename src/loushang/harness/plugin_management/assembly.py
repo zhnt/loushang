@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import secrets
 from collections.abc import Callable, Mapping, Sequence
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -44,7 +44,10 @@ from loushang.harness.plugin_management.instance_records import (
 from loushang.harness.plugin_management.instance_runtime import (
     PluginInstanceRuntimeLedger,
 )
-from loushang.harness.plugin_management.ledger import PluginDesiredStateLedger
+from loushang.harness.plugin_management.ledger import (
+    PluginDesiredStateLedger,
+    desired_recovery_reads,
+)
 from loushang.harness.plugin_management.operations import PluginManagementCommandV1
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
@@ -715,17 +718,23 @@ def _migrate_managed_plugin_enablement(
     legacy_disabled: bool,
     manifest_enabled_default: bool,
 ) -> None:
-    lifecycle.migrate_legacy_enablement(
-        key,
-        revision,
-        legacy_disabled=legacy_disabled,
-        manifest_enabled_default=manifest_enabled_default,
-        legacy_input_fingerprint=plugin_enablement_legacy_input_fingerprint(
+    desired = lifecycle.desired
+    with (
+        desired_recovery_reads(desired.path)
+        if desired.uses_session_projection()
+        else nullcontext()
+    ):
+        lifecycle.migrate_legacy_enablement(
             key,
+            revision,
             legacy_disabled=legacy_disabled,
             manifest_enabled_default=manifest_enabled_default,
-        ),
-    )
+            legacy_input_fingerprint=plugin_enablement_legacy_input_fingerprint(
+                key,
+                legacy_disabled=legacy_disabled,
+                manifest_enabled_default=manifest_enabled_default,
+            ),
+        )
 
 
 _ResolvedManagedLeaseT = TypeVar("_ResolvedManagedLeaseT", bound=_ManagedPluginLease)

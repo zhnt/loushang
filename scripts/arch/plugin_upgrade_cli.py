@@ -16,7 +16,7 @@ from unittest.mock import patch
 import pytest
 
 
-@pytest.mark.parametrize("optional", [False, True])
+@pytest.mark.parametrize("optional", [None, "lsp", "peers"])
 def test_upgrade_and_rollback(optional):
     old = Path(os.environ["PLUGIN_BASELINE_SRC"]).resolve(strict=True)
     new = Path(__file__).resolve().parents[2] / "src"
@@ -41,9 +41,12 @@ def test_upgrade_and_rollback(optional):
             ("fresh", new),
         )
         if optional:
+            capabilities = {"coding.lsp": "always"}
+            if optional == "peers":
+                capabilities["coding.arch"] = "always"
             (workspace / ".loushang").mkdir()
             (workspace / ".loushang/settings.json").write_text(
-                json.dumps({"capabilities": {"coding.lsp": "always"}})
+                json.dumps({"capabilities": capabilities})
             )
             stages = (
                 ("install", old),
@@ -53,7 +56,31 @@ def test_upgrade_and_rollback(optional):
                 ("base_missing", new),
                 ("restore_old", old),
             )
+            if optional == "peers":
+                stages = (
+                    ("install", old),
+                    ("missing", new),
+                    ("restore", new),
+                    ("changed_peer", new),
+                    ("restore_peer", new),
+                )
+            else:
+                stages += (("fresh", new),)
         for stage, src in stages:
+            if stage == "changed_peer":
+                [peer] = [
+                    path
+                    for path in home.rglob("plugin-revisions/sha256/*/plugin.json")
+                    if "coding.arch.default" in path.read_text()
+                ]
+                content, mode = peer.read_bytes(), peer.stat().st_mode
+                peer.chmod(0o600)
+                peer.write_bytes(content + b" ")
+                peer.chmod(mode)
+            if stage == "restore_peer":
+                peer.chmod(0o600)
+                peer.write_bytes(content)
+                peer.chmod(mode)
             if stage in {"missing", "base_missing"}:
                 wanted = (
                     "coding.base" if stage == "base_missing" else "coding.lsp.default"
@@ -74,6 +101,11 @@ def test_upgrade_and_rollback(optional):
             if stage == "fresh":
                 workspace = root / "fresh"
                 workspace.mkdir()
+                if optional:
+                    (workspace / ".loushang").mkdir()
+                    (workspace / ".loushang/settings.json").write_text(
+                        json.dumps({"capabilities": capabilities})
+                    )
                 (workspace / "notes.txt").write_text("offline evidence")
             subprocess.run(
                 [sys.executable, __file__, stage],
@@ -145,6 +177,7 @@ async def run(stage):
         setattr(cls, name, record)
 
     track(PluginDesiredStateLedger, "_load_and_replay_unlocked", "desired")
+    track(PluginDesiredStateLedger, "commit", "commit")
     track(
         _lookup.JournalIndex,
         "checkpoint",
@@ -200,7 +233,9 @@ async def run(stage):
                 "document_outline",
                 "inspect_symbol",
             }
-            assert len(baseline["tools"]) == 16
+            assert {"document_outline", "inspect_symbol"} <= set(baseline["tools"])
+            if "coding.arch" in (Path(".loushang/settings.json").read_text()):
+                assert len(seen[0]) > 14
         else:
             assert seen[0] == baseline["tools"]
         print(stage, "read", seen[0], "notices", 0, dict(counts), flush=True)
@@ -221,7 +256,7 @@ async def run(stage):
             tui_runner=use_tools,
         )
     print(stage, "close", dict(counts), revisions, flush=True)
-    if stage == "base_missing":
+    if stage in {"base_missing", "changed_peer"}:
         assert code != 0 and not seen and not warnings
         assert "revision" in stderr.getvalue().lower(), stderr.getvalue()
         return
@@ -235,7 +270,10 @@ async def run(stage):
     if stage in {"resume", "by_id", "new"}:
         assert counts == Counter(desired=1, management=1, write=1, page=1)
     elif stage == "fresh":
-        assert len(revisions) == len(set(revisions))
+        providers = 2 if "document_outline" in baseline["tools"] else 1
+        assert counts["commit"] == 2 * providers
+        assert counts["desired"] < (21 if providers == 2 else 11)
+        assert revisions == list(range(2 * providers + 1))
     elif stage == "continue_old":
         assert counts == Counter(desired=1, page=1)
     elif stage != "install":

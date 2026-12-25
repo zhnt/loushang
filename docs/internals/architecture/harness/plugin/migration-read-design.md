@@ -2,7 +2,7 @@
 
 - Authority: component design under [migration cost](migration-cost.md)
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: implemented
 - Owner: Harness Plugin management
 
 Use the original managed assembly helper for legacy enablement. Under

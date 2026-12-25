@@ -322,3 +322,74 @@ def test_no_survivors_does_not_hide_cleanup_failure(tmp_path):
     assert not disabled()
     Custody.retained_on(error).close()
     assert len(attempts) == 2
+
+
+@pytest.mark.parametrize("interactive", [True, False])
+def test_migration_retry_after_install(tmp_path, monkeypatch, interactive):
+    from loushang.harness.plugin_management.assembly import (
+        _migrate_managed_plugin_enablement,
+    )
+    from loushang.harness.plugin_management.ledger import _recovery
+    from tests.coding.probe_session_lifecycle_cost import package_revision_ref
+
+    _, _, layout = _workspace_admission_fixture(tmp_path, monkeypatch)
+    host = build_coding_plugin_lifecycle(layout)
+    key = host.installation_key("coding.lsp.default")
+    package = package_revision_ref(
+        plugin_id=key.plugin_id,
+        plugin_version="1.0.0",
+        package_content_digest="c" * 64,
+        dependency_lock_digest="d" * 64,
+        package_source_identity="embedded:coding.lsp.default",
+    )
+    scopes = []
+    submit = host.enablement_migrations._submit
+
+    def interrupt(*args, **kwargs):
+        scopes.append(_recovery.get())
+        if kwargs["action"] == "enable":
+            raise RuntimeError("interrupted before enable")
+        return submit(*args, **kwargs)
+
+    def migrate():
+        _migrate_managed_plugin_enablement(
+            host, key, package, legacy_disabled=False, manifest_enabled_default=True
+        )
+
+    def history():
+        return tuple(
+            row
+            for row in host.desired.transitions()
+            if row.committed_state.installation_key == key
+        )
+
+    try:
+        with _lookup.admission_read_scope(interactive=interactive):
+            assert not history()
+            with monkeypatch.context() as patch:
+                patch.setattr(host.enablement_migrations, "_submit", interrupt)
+                with pytest.raises(RuntimeError, match="interrupted before enable"):
+                    migrate()
+            assert _recovery.get() is None
+            assert len(scopes) == 2 and scopes[0] is scopes[1]
+            if interactive:
+                assert (
+                    not scopes[0].active and scopes[0].owner is scopes[0].view is None
+                )
+            else:
+                assert scopes == [None, None]
+            [installed] = history()
+            assert (
+                installed.committed_state.selection.desired_state
+                == "installed_disabled"
+            )
+            migrate()
+            assert _recovery.get() is None
+            before, enabled = history()
+            assert before == installed
+            assert (
+                enabled.committed_state.selection.desired_state == "installed_enabled"
+            )
+            assert host.enablement_migrations.journal.has_session_receipt(key)
+    finally:
+        host.release_owned_process_startup_lease()

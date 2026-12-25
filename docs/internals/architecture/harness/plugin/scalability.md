@@ -2,7 +2,7 @@
 
 - Authority: delivery and verification record for Harness Plugin and Coding
 - Design status: not-applicable
-- Implementation status: in progress
+- Implementation status: implemented
 - Method: e3eee9793c5eb572191bbf88a777b464b7eeb649
 
 ## Phase 3A baseline
@@ -137,3 +137,21 @@ of 63eca8639816a4f56cdeed2d9627fafb8404d7bc. All passed.
 
 No outstanding blockers. Codex accepts each as delegated Harness Plugin
 maintainer. No change to the shared authority or delivery gates.
+
+## Phase 3C implementation and reproduction
+
+Managed assembly now scopes the existing Desired reader to one migration
+on the interactive projection route. The interruption probe passed on
+both interactive and ordinary paths. After install, a refused enable
+left the disabled selection intact, cleared inherited read state, and
+retried with exactly one install and one enable transition.
+
+Local non-live verification uses the existing managed test entry point.
+Run the scalability and admission replay modules under scripts/arch with
+tests/coding on the import path. Run plugin_upgrade_cli.py with
+PLUGIN_BASELINE_SRC pointing to the previous checkout's src at 663e71894.
+It counts calls through close and checks checkpoint order and the number
+of independently committed mutations. For retirement and GC use the
+existing tests/coding/probe_session_lifecycle_cost.py cases for offline
+retirement, retry, large unrelated histories, Session GC and reservation
+races. See the delivery PR for final run results. No CI route additions.

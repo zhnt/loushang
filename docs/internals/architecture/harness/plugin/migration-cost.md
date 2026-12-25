@@ -2,7 +2,7 @@
 
 - Authority: Harness Plugin refinement under [ARD-025](../../decisions/accepted/ARD-025-plugin-upgrade-admission.md)
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: implemented
 - Evidence: [manual operation counts](scalability.md)
 
 ## Decision and boundary
