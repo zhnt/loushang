@@ -283,7 +283,7 @@ APPHOST_LINT_SUPPORT := \
 	tests/coding/_hosted_product_child.py \
 	src/loushang/coding/cli/__main__.py \
 	src/loushang/coding/cli/application.py \
-	src/loushang/harness/machine_resources/control_plane.py \
+	src/loushang/harness/maintenance \
 	scripts/dev/run_g10_installed_canary.py \
 	scripts/dev/verify_evidence_manifest.py \
 	tests/harness/worker/test_coding_product_worker_canary.py

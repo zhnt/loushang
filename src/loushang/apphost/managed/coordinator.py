@@ -532,8 +532,8 @@ async def _control_managed_service_once(
                 journal = ManagedServiceJournalV1(registry, namespace, service, Path(paths.lifecycle), defer_open=True)
                 owners.push_async_callback(_settled_native, journal.close)
                 await _settled_native(lambda: journal.open(deadline=deadline, wait_for_lock=True))
-        except ManagedStorageError as error:
-            if error.code == "not_found" and operation != "start":
+        except ManagedStorageError as storage_error:
+            if storage_error.code == "not_found" and operation != "start":
                 return _absent(operation, expected)
             raise
 

@@ -114,6 +114,7 @@ from loushang.harness.cli.coding_plugin_management import (
     CODING_WORKSPACE_PLUGIN_MANAGEMENT,
     bind_coding_fenced_package_cli_routes,
 )
+from loushang.harness.cli.e2etesting import run_workflow_cli
 from loushang.harness.cli.git_workspaces import run_git_workspace_command
 from loushang.harness.cli.language_server import run_language_server_report
 from loushang.harness.cli.multiagent import run_multiagent_command
@@ -121,7 +122,6 @@ from loushang.harness.cli.parser import CliCommandUsageError
 from loushang.harness.host.rpc import run_rpc_host
 from loushang.harness.host.rpc.runtime import run_product_rpc_host
 from loushang.harness.plugin_management.current_preview import discover_local_plugins
-from loushang.harness.cli.e2etesting import run_workflow_cli
 from loushang.harness.session.continuity_lifetime import (
     shutdown_coding_continuity,
 )

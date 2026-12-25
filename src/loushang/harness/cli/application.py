@@ -100,11 +100,11 @@ from loushang.harness.workspace.paths import resolve_workspace_directory_identit
 
 if TYPE_CHECKING:
     from loushang.harness.approval import ApprovalResolver, InteractiveApprovalResolver
+    from loushang.harness.cli.e2etesting import WorkflowCliRunner
     from loushang.harness.cli.session_resolution import _ContinuitySelection
     from loushang.harness.continuity._binding_lifetime import (
         _ContinuityCompositionLifetime,
     )
-    from loushang.harness.cli.e2etesting import WorkflowCliRunner
     from loushang.harness.session.agent_product_runtime import (
         _ConfiguredSessionResumePlanning,
     )
