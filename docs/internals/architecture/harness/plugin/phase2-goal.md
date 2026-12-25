@@ -2,7 +2,7 @@
 
 - Authority: delivery plan for architectural work
 - Design status: not-applicable
-- Implementation status: planning only
+- Implementation status: architecture accepted, implementation pending
 - Owner: Plugin, Harness and Coding
 
 ## Purpose and limits
@@ -82,3 +82,21 @@ sandbox [registry](../../../../../tests/harness/sandbox/test_registry.py)
 and [binding](../../../../../tests/harness/sandbox/test_binding.py).
 This establishes existing behavior only. There is no new provider, remote
 delivery, native backend or platform proof in these runs.
+
+## 2C independent review
+
+Three reviewers independently assessed ba2a1a4ae and then the complete
+revision a1cd1e0fb00a0867b2bc889f498e7d344484a606 against 6526701ad.
+
+| Reviewer | Initial finding | Recheck |
+| --- | --- | --- |
+| p2ownership | Passed the separate Product lifetime and Harness scenario boundary. Distinguish the original V3 option from the pilot. | Passed. Coding owns the definition, Harness retains workflow execution, and the invocation carries its plan through startup. |
+| p2contracts | The consumer and provider roots must agree. Pin the consumer before Session publication and preserve cleanup retry. | Passed. The revision covers both roots, the exact facet lease, and the tool-free path with LSP and Arch unchanged. |
+| p2compat | Blocked a possible one-attempt limit on retirement. The permissive loader can drop incompatible fields. | Closed. Failed retirement is fenced and retryable. Strict plugin input validation precedes lossy conversion. Built-ins retain their grammar. |
+
+The [accepted decision](../../decisions/accepted/ARD-024-workflow-provider-boundary.md#review-and-acceptance)
+records the delegated acceptance separately. An additional 62 non-live
+baseline tests passed for Session composition inputs, inspection, Component
+Host and graph binding, including transient disposer failure. These are
+existing mechanisms. New provider switching, strict parsing and per-file
+cleanup remain proof obligations for the next goal.

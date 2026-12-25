@@ -88,10 +88,7 @@ draft/proposed and superseded groups only when they contain records.
 | [ARD-021: Bounded Skill Discovery And Safe Selection](accepted/ARD-021-bounded-skill-discovery.md) | Accepted | Harness Resource owner and Coding | Six-level bounded discovery, explicit roots, partial-safe first startup and complete refresh through versioned readers. |
 | [ARD-023: Plugin SDK independence](accepted/ARD-023-plugin-sdk-independence.md) | Accepted | Plugin SDK, Harness and Coding | Phase 1 only. Preserve V2 behavior during dependency reversal. |
 | [ARD-022: Command execution lifetime](accepted/ARD-022-command-execution-lifetime.md) | Accepted | Harness, Agent, Coding, HarnessTUI, AppService, AppServer, AppHost and Hosting | Session commands can outlive a wait. Execution ownership, input isolation and bounded observation apply to both bindings. |
-
-### Proposed
-
-- [ARD-024 — Workflow provider boundary](proposed/ARD-024-workflow-provider-boundary.md) covers the Coding and Harness pilot.
+| [ARD-024: Workflow provider boundary](accepted/ARD-024-workflow-provider-boundary.md) | Accepted | Coding, Harness and Plugin | Opt-in, sealed workflow provider for prompt-only scenarios. Implementation pending. |
 
 ### Draft
 

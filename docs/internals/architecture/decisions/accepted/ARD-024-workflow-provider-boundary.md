@@ -1,7 +1,7 @@
 # ARD-024 — Selection and lifetime of a workflow provider
 
-- Authority: normative when accepted
-- Design status: proposed
+- Authority: normative target decision
+- Design status: accepted
 - Implementation status: not-started
 - Owner: Loushang architecture with Harness, Plugin SDK and Coding
 - Basis: [Phase 2 scenarios](../../harness/plugin/phase2-goal.md), method e3eee9793c5eb572191bbf88a777b464b7eeb649
@@ -179,3 +179,12 @@ Reconsider if provider choice requires changing ordinary Session semantics,
 if an adapter must receive general execution authority, or if independent
 binding adds no benefit over direct injection. Stop before widening privileges
 or changing the compatibility contract.
+
+## Review and acceptance
+
+Codex accepts the workflow pilot in revision
+`a1cd1e0fb00a0867b2bc889f498e7d344484a606` on 2026-12-25 under delegated
+Loushang architecture responsibility for Coding, Harness and Plugin. The
+[review record](../../harness/plugin/phase2-goal.md#2c-independent-review)
+closes the retirement ambiguity. This accepts the architecture only.
+Runtime support, package approval and rollout are separate decisions.

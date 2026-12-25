@@ -95,6 +95,10 @@ mandatory UI dependencies.
 
 ## Target
 
+[ARD-024](../decisions/accepted/ARD-024-workflow-provider-boundary.md)
+assigns the workflow pilot definition, exact choice and approval policy to
+Coding. No runtime or CLI support for the plugin backend ships with this decision.
+
 Accepted #824 first slice: [hosted Method execution and Work queries](key-designs/hosted-method-work.md).
 Accepted #824 second slice: [hosted Goal minimum loop](key-designs/hosted-goal-loop.md),
 with [three-view review](key-designs/hosted-goal-loop-review.md); the user accepted

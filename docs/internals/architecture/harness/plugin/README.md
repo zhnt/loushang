@@ -2,6 +2,8 @@
 
 ## Status
 
+[Workflow pilot decision](../../decisions/accepted/ARD-024-workflow-provider-boundary.md) · [Phase 2 scope and evidence](phase2-goal.md)
+
 [SDK component contracts](component-model.md) · [Current ownership and imports](current-owner-map.md) · [Consolidation record](../../plugin-consolidation.md)
 
 [Phase 1 acceptance](../../decisions/accepted/ARD-023-plugin-sdk-independence.md) · [Delivery goal](phase1-goal.md) · [Implementation evidence](phase1-progress.md) · [Independent review](phase1-sdk-independence-review.md) · [Artifact and authoring components](phase1-artifacts-authoring-design.md)

@@ -63,6 +63,14 @@ The Coding CLI binds model readiness and its command prefix directly to
 Session's `ExecService` to execute scenario commands. Consumers import schema,
 loader, event, assertion, runner, report, and fake-runtime contracts from Harness.
 
+## Workflow provider target
+
+[ARD-024](../decisions/accepted/ARD-024-workflow-provider-boundary.md)
+adds a future Product-selected consumer of these mechanics. The Runner
+retains its minimal adapter contract and existing direct callers. The new
+plugin path has separate input restrictions and cleanup requirements.
+Implementation is pending.
+
 ## Non-Goals
 
 This migration does not add:
