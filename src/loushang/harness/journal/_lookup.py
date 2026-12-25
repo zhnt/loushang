@@ -153,6 +153,7 @@ class AdmissionCheckpointChanged(RuntimeError):
 class _AdmissionScope:
     interactive: bool
     paths: set[Path]
+    guard_missing: set[Path] = field(default_factory=set)
     verified: dict[tuple[Path, type, bool], tuple[tuple[int, ...], tuple[object, ...]]] = field(
         default_factory=dict
     )
@@ -178,6 +179,7 @@ def admission_read_scope(*, interactive: bool = False) -> Iterator[None]:
         # Also expire references inherited by tasks created during bootstrap.
         scope.interactive = False
         scope.paths.clear()
+        scope.guard_missing.clear()
         scope.verified.clear()
         _scope.reset(token)
 
@@ -186,6 +188,25 @@ def require_prepared_journals(*paths: Path) -> None:
     scope = _scope.get()
     if scope is not None:
         scope.paths.update(paths)
+
+
+def require_prepared_if_missing(path: Path) -> None:
+    """Protect an observed checkpoint while allowing repair of present sources."""
+    scope = _scope.get()
+    if scope is None:
+        raise RuntimeError("Missing admission read scope")
+    scope.guard_missing.add(path.resolve())
+
+
+def _guard_missing_source(path: Path) -> bool:
+    scope = _scope.get()
+    if scope is None or path not in scope.guard_missing:
+        return False
+    try:
+        path.stat()
+    except FileNotFoundError:
+        return True
+    return False
 
 
 def requires_prepared_journal(path: Path) -> bool:
@@ -718,6 +739,7 @@ def inspect_admission_index(
     gate: Path | None = None,
     schema: bytes = b"",
     seal_only: bool = False,
+    seal_on_absence: bool = False,
 ) -> dict[str, str | int]:
     """Observe a checkpoint under its existing journal lock, never recover or grant."""
     try:
@@ -746,7 +768,8 @@ def inspect_admission_index(
             try:
                 primary = path.lstat()
             except FileNotFoundError:
-                pass
+                if seal_on_absence:
+                    return {"state": "sealed"}
             else:
                 if primary.st_ctime_ns < stamp.st_ctime_ns:
                     return {"state": "sealed"}
@@ -815,7 +838,9 @@ def journal_index(
     db = None
     # Existing-only callers advance best-effort projections after a commit.
     # Their source may already have changed and they never import it here.
-    guarded = admission and not existing_only and requires_prepared_journal(path)
+    guarded = admission and not existing_only and (
+        requires_prepared_journal(path) or _guard_missing_source(path)
+    )
     try:
         try:
             target, original = _index_location(path, schema, admission, existing_only or guarded)

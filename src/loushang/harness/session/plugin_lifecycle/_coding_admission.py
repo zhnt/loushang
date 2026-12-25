@@ -15,6 +15,7 @@ from pathlib import Path
 
 from loushang.foundation.platform_paths import resolve_platform_paths
 from loushang.harness.journal import journal_file_lock
+from loushang.harness.journal._lookup import require_prepared_if_missing
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
     coding_fenced_product_exists,
@@ -78,6 +79,13 @@ def recover_coding_admission(
             status = admission_status(layout)
             if status["complete"]:
                 return status
+            # A missing earlier projection may have stopped preflight before
+            # migration. Do not replace sealed history with an empty binding.
+            migration = status["journals"]["migration"]["state"]
+            if migration in {"busy", "unavailable", "unsettled", "invalid"}:
+                raise RuntimeError("Cannot verify legacy migration checkpoint")
+            if migration in {"current", "stale"}:
+                require_prepared_if_missing(layout.enablement_migration)
         with desired_recovery_reads(layout.desired_state):
             lifecycle = build_coding_plugin_lifecycle(layout)
             try:

@@ -86,6 +86,7 @@ def _observe(
     optional: bool = False,
     blocking: bool = False,
     seal_only: bool = False,
+    seal_on_absence: bool = False,
 ) -> dict[str, str | int]:
     try:
         if optional and not path.exists() and not path.is_symlink():
@@ -100,7 +101,8 @@ def _observe(
             lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
         ):
             return inspect_admission_index(
-                path, *dependencies, gate=gate, schema=schema, seal_only=seal_only
+                path, *dependencies, gate=gate, schema=schema,
+                seal_only=seal_only, seal_on_absence=seal_on_absence,
             )
     except JournalLockUnavailable:
         return {"state": "busy"}
@@ -132,7 +134,9 @@ def _observations(
     observe = partial(_observe, blocking=foreground, seal_only=foreground)
     yield "management", observe(layout.management_operations, *dependencies, gate=gate)
     yield "desired", observe(layout.desired_state, gate=gate)
-    yield "migration", observe(layout.enablement_migration)
+    # No migration journal is normal. Its guarded compatibility reader
+    # distinguishes a verified empty binding from a deleted source.
+    yield "migration", observe(layout.enablement_migration, seal_on_absence=True)
     yield (
         "security",
         observe(
