@@ -316,3 +316,29 @@ under the same component method as Phase 1. All passed without blockers.
 
 The pre-implementation model removed both package cycles while preserving
 the SDK snapshot. No callback or wire protocol change is required.
+
+## Offline CLI implementation verification
+
+Source `bded80528`, compared with `f5048b645` on Linux and Python 3.11.
+
+The offline import graph has 23 modules, 33 explicit internal edges and a
+valid topological order. Both the offline and full Plugin package graphs
+also sort without cycles. The workspace package metrics script reported
+these direct-file counts and degrees within offline only.
+
+| Package | Python lines | Incoming | Outgoing |
+| --- | ---: | ---: | ---: |
+| offline | 2068 | 3 | 0 |
+| offline.cli | 472 | 0 | 3 |
+| offline.coding | 381 | 1 | 2 |
+| offline.wheels | 1719 | 2 | 1 |
+
+The SDK snapshot matched byte for byte. The root CLI and all ten command
+help outputs and exit statuses matched. Importing the four shared objects
+through Harness preserved identity without importing command assembly.
+Resolving their public annotations exposed a Python 3.11 argparse stub-only
+generic. A type-checking alias preserves the generic and resolves to the
+concrete argparse class at runtime. All 56 isolated modules and negative
+controls passed, as did Ruff and mypy (57 files). The 38 non-live tests
+covered SDK authoring, explicit conformance, purity, four existing source
+inventories and both offline Worker recipes. No PR gate changed.
