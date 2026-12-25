@@ -2,11 +2,15 @@ from __future__ import annotations
 
 import json
 import secrets
+import stat
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import ExitStack, contextmanager, nullcontext
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from pathlib import Path
+from threading import get_ident
+from types import MappingProxyType
 
 from loushang.harness.journal import (
     DURABLE_LOCKED_JOURNAL,
@@ -116,6 +120,51 @@ class _ReplayedLedger:
     instance_owners: dict[str, PluginInstallationKeyV1]
 
 
+@dataclass(frozen=True, slots=True)
+class _DesiredView:
+    transitions: tuple[PluginDesiredStateJournalTransition, ...]
+    states: Mapping[PluginInstallationKeyV1, PluginInstallationStateV1]
+
+
+def _source_identity(path: Path) -> tuple[int, ...] | None:
+    try:
+        info = path.lstat()
+    except OSError:
+        return None
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        return None
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+@dataclass(slots=True)
+class _RecoveryReads:
+    path: Path
+    thread: int
+    active: bool = True
+    owner: PluginDesiredStateLedger | None = None
+    gate: PluginPackageGcReferenceGatePort | None = None
+    policy: JournalLoadPolicy | None = None
+    identity: tuple[int, ...] | None = None
+    view: _DesiredView | None = None
+
+
+_recovery: ContextVar[_RecoveryReads | None] = ContextVar("desired_recovery", default=None)
+
+
+@contextmanager
+def desired_recovery_reads(path: Path) -> Iterator[None]:
+    """Share only locked, validated reads within one synchronous preparation."""
+    reads = _RecoveryReads(path.absolute(), get_ident())
+    token = _recovery.set(reads)
+    try:
+        yield
+    finally:
+        # A copied context must neither retain the ledger nor re-arm the scope.
+        reads.active = False
+        reads.view = reads.owner = reads.gate = reads.policy = None
+        _recovery.reset(token)
+
+
 class PluginDesiredStateLedger:
     """Durable, inert desired-selection and staged-cutover authority for PLC2.
 
@@ -193,6 +242,32 @@ class PluginDesiredStateLedger:
         ):
             return self._load_epoch_records_unlocked().sealed
 
+    def _read_unlocked(self) -> _ReplayedLedger | _DesiredView:
+        """Only ordinary readers under the original Desired journal lock."""
+        reads = _recovery.get()
+        if (
+            reads is None or not reads.active or reads.thread != get_ident()
+            or type(self) is not PluginDesiredStateLedger
+            or not self._load_policy.create_lock or reads.path != self._path.absolute()
+        ):
+            return self._load_and_replay_unlocked()
+        if reads.owner is None:
+            reads.owner, reads.gate, reads.policy = self, self._gc_gate, self._load_policy
+        if (
+            reads.owner is not self or reads.gate is not self._gc_gate
+            or reads.policy is not self._load_policy
+        ):
+            return self._load_and_replay_unlocked()
+        before = _source_identity(self._path)
+        if before is not None and before == reads.identity and reads.view is not None:
+            return reads.view
+        reads.view = None
+        replayed = self._load_and_replay_unlocked()
+        if before is not None and before == _source_identity(self._path):
+            reads.identity = before
+            reads.view = _DesiredView(replayed.transitions, MappingProxyType(replayed.states))
+        return replayed
+
     def snapshot(self) -> PluginDesiredStateSnapshotV1:
         with journal_file_read_lock(
             self._path,
@@ -200,7 +275,7 @@ class PluginDesiredStateLedger:
             lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
             create_lock=self._load_policy.create_lock,
         ):
-            replayed = self._load_and_replay_unlocked()
+            replayed = self._read_unlocked()
         return _snapshot(replayed)
 
     def session_selection(
@@ -262,7 +337,7 @@ class PluginDesiredStateLedger:
 
     def prepare_session_selection(self) -> None:
         """Revalidate selection and provenance after an offline writer seal."""
-        with self._selection_view(require_origin=True):
+        with self._selection_view(require_sources=True, require_origin=True):
             pass
 
     def uses_session_projection(self) -> bool:
@@ -307,7 +382,7 @@ class PluginDesiredStateLedger:
     @contextmanager
     def _selection_view(
         self, *, require_sources: bool = False, require_origin: bool = False, strict: bool = False
-    ) -> Iterator[tuple[JournalIndex | None, _ReplayedLedger | None]]:
+    ) -> Iterator[tuple[JournalIndex | None, _ReplayedLedger | _DesiredView | None]]:
         with (
             journal_file_read_lock(
                 self._path,
@@ -335,7 +410,7 @@ class PluginDesiredStateLedger:
                 self._load_and_replay_unlocked(
                     load_policy=JournalLoadPolicy(partial_tail="raise", create_lock=False)
                 )
-                if strict else self._load_and_replay_unlocked()
+                if strict else self._read_unlocked()
             )
 
             def rebuild(target: JournalIndex) -> None:
@@ -355,17 +430,16 @@ class PluginDesiredStateLedger:
                     target.put("source-conflict", scope, "")
                 revision = len(replayed.transitions)
                 target.put("source-revision", "", str(revision))
-                if require_origin:
-                    origins = {
-                        t.committed_state.installation_key: t
-                        for t in replayed.transitions if _is_origin(t)
-                    }
-                    for key, origin in origins.items():
-                        target.put(
-                            "origin", json.dumps(key.to_dict(), sort_keys=True),
-                            json.dumps(origin.to_dict()),
-                        )
-                    target.put("origin-revision", "", str(revision))
+                origins = {
+                    t.committed_state.installation_key: t
+                    for t in replayed.transitions if _is_origin(t)
+                }
+                for key, origin in origins.items():
+                    target.put(
+                        "origin", json.dumps(key.to_dict(), sort_keys=True),
+                        json.dumps(origin.to_dict()),
+                    )
+                target.put("origin-revision", "", str(revision))
                 target.checkpoint(revision)
 
             update_index(index, rebuild)
@@ -385,7 +459,7 @@ class PluginDesiredStateLedger:
             lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
             create_lock=self._load_policy.create_lock,
         ):
-            replayed = self._load_and_replay_unlocked()
+            replayed = self._read_unlocked()
         return _snapshot(replayed), replayed.transitions
 
     def capture_read_only(
@@ -414,7 +488,7 @@ class PluginDesiredStateLedger:
             lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
             create_lock=self._load_policy.create_lock,
         ):
-            return self._load_and_replay_unlocked().transitions
+            return self._read_unlocked().transitions
 
     def commit(
         self,
@@ -1035,7 +1109,7 @@ def _indexed_selection(
     return PluginDesiredStateSnapshotV1(index.revision, tuple(selected))
 
 
-def _snapshot(replayed: _ReplayedLedger) -> PluginDesiredStateSnapshotV1:
+def _snapshot(replayed: _ReplayedLedger | _DesiredView) -> PluginDesiredStateSnapshotV1:
     return PluginDesiredStateSnapshotV1(
         inventory_revision=len(replayed.transitions),
         installations=tuple(

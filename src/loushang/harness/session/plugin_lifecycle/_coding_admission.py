@@ -15,6 +15,7 @@ from pathlib import Path
 
 from loushang.foundation.platform_paths import resolve_platform_paths
 from loushang.harness.journal import journal_file_lock
+from loushang.harness.plugin_management.ledger import desired_recovery_reads
 
 from ._admission import prepare_admission
 from ._coding_lifecycle import build_coding_plugin_lifecycle
@@ -32,10 +33,13 @@ def recover_coding_admission(layout, *, budget_bytes: int | None = None) -> dict
     Returns the ``prepare_admission`` report. A busy maintenance lock or an
     unverifiable source raises instead of silently granting access.
     """
-    with journal_file_lock(
-        coding_maintenance_lock_path(layout.instance_runtime),
-        "exclusive",
-        blocking=False,
+    with (
+        journal_file_lock(
+            coding_maintenance_lock_path(layout.instance_runtime),
+            "exclusive",
+            blocking=False,
+        ),
+        desired_recovery_reads(layout.desired_state),
     ):
         lifecycle = build_coding_plugin_lifecycle(layout)
         try:

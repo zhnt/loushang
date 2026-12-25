@@ -133,7 +133,7 @@ def prepare_admission(lifecycle, budget_bytes: int | None = None) -> dict:
     layout = lifecycle.layout
     gate = lifecycle._gc_reservations
     lifecycle.enablement_migrations._prepare_admission()
-    lifecycle.desired.session_selection(())
+    lifecycle.desired.prepare_session_selection()
     if budget_bytes is None:
         revision = lifecycle.instances.prepare_session_index()
         done = True
