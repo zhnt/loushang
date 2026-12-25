@@ -1,0 +1,84 @@
+# Plugin Phase 2 — Capability Extension Architecture
+
+- Authority: delivery plan for architectural work
+- Design status: not-applicable
+- Implementation status: planning only
+- Owner: Plugin, Harness and Coding
+
+## Purpose and limits
+
+Determine whether an independently supplied workflow implementation can be
+selected through Product policy without editing the runner, starting a Session
+for a fake scenario, or expanding execution authority. Compare this problem
+with diagnostic delivery and process isolation. Preserve the [SDK contract](../../decisions/accepted/ARD-023-plugin-sdk-independence.md)
+and [V2 control plane](architecture.md#fixed-control-plane).
+
+| Step | Exit evidence |
+| --- | --- |
+| 2A | Promote only reviewed Phase 1 through [PR 1102](https://github.com/zhnt/loushang/pull/1102), check the resulting tree, synchronize main and record the baseline. |
+| 2B | Trace each use case to its consumer, variation point, failure owner and existing regression. Distinguish direct injection from plugin admission. |
+| 2C | Compare viable options and decide the cross-scope boundary. Record the exact accepted scope, exclusions, implementation gaps, reversal and independent reviews. |
+
+Use [project governance](../../governance-profile.md#design-review-and-evolution)
+for every design and semantic revision. Detailed design, implementation,
+new package permissions and CI changes are outside this delivery. A later
+implementation goal must begin with the component design and its own review.
+
+## 2A and 2B evidence
+
+The reviewed lane commit is 6526701ad. Against main d908ba786, the local
+merge simulation produced the exact lane tree 89e406fbce5b232d54dee0b7aa694106c938184b.
+All observations below refer to this tree. The [Phase 1 checks](../../plugin-consolidation.md#g4-delivery-checks)
+cover SDK compatibility and reversal.
+
+### Workflow execution
+
+- [CLI dispatch](../../../../../src/loushang/harness/cli/e2etesting.py) probes
+  the files before startup. An all-fake matrix bypasses runtime creation.
+  The runner resolves files again and constructs one adapter per file. Mixed
+  runs can share one Session. Missing backend uses the prepared Session.
+  Unknown values fail. A name in a file carries no code approval.
+- [WorkflowAdapter](../../../../../src/loushang/harness/e2etesting/protocols.py)
+  requires only asynchronous prompt submission. The [OEM test](../../../../../tests/harness/e2etesting/test_adapter_contract.py)
+  already proves structural substitution. [The runner](../../../../../src/loushang/harness/e2etesting/runner.py)
+  also probes for held prompts, wait, steering, abort and observations.
+  Missing optional operations behave differently. A prompt-only adapter
+  can receive an ordinary prompt when a requested hold has no handler.
+- AgentSessionWorkflowAdapter stores an unsubscribe callback and can start
+  a held task. The CLI disposes the runtime or Session after the matrix.
+  There is no explicit per-file unsubscribe in this path. Test isolation
+  between files before claiming that adapter teardown is complete.
+- [Coding composition](../../../../../src/loushang/coding/composition/capability_specs.py)
+  lists LSP and Arch with tool packs. [Coding CLI](../../../../../src/loushang/coding/cli/application.py)
+  supplies model preparation and command policy. Neither existing adapter
+  demonstrates plugin admission or independent provider selection.
+
+### Diagnostics
+
+[DiagnosticsService](../../../../../src/loushang/harness/diagnostics/service.py)
+owns local deduplication and bounded records. [Export](../diagnostics-export-boundary.md)
+has a separate redacted archive and publication contract. An additional
+destination introduces questions about allowed data, destination approval,
+bounded buffering and failure isolation. A successful local archive test
+cannot demonstrate permission to transmit data.
+
+### Sandbox
+
+[Sandbox binding](../../../../../src/loushang/harness/sandbox/binding.py)
+binds the execution backend. The [registry](../../../../../src/loushang/harness/sandbox/registry.py)
+checks managed provenance beyond structural conformance. The [sandbox owner](../sandbox-runtime-boundary.md)
+keeps containment and process policy. A second implementation needs
+platform-specific containment evidence and independent authorization review.
+
+### Focused evidence
+
+On Linux, 107 non-live cases passed using the managed wrapper over
+[Harness E2E](../../../../../tests/harness/e2etesting/),
+[Coding commands](../../../../../tests/coding/test_workflow_command.py),
+[scenario fixtures](../../../../../tests/coding/test_workflow_scenarios.py),
+diagnostic [export](../../../../../tests/harness/diagnostics/test_export.py)
+and [service](../../../../../tests/harness/diagnostics/test_service.py),
+sandbox [registry](../../../../../tests/harness/sandbox/test_registry.py)
+and [binding](../../../../../tests/harness/sandbox/test_binding.py).
+This establishes existing behavior only. There is no new provider, remote
+delivery, native backend or platform proof in these runs.
