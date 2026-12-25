@@ -180,7 +180,7 @@ if an adapter must receive general execution authority, or if independent
 binding adds no benefit over direct injection. Stop before widening privileges
 or changing the compatibility contract.
 
-## Inventory scope clarification under review
+## Inventory scope
 
 The [shared Coding inventory](../../harness/shared-capability-boundaries.md#code-enabled-products-and-the-coding-product)
 and [mount list](../../harness/capability-dependency-and-mount-lifecycle.md#node-granularity)
@@ -205,3 +205,8 @@ Loushang architecture responsibility for Coding, Harness and Plugin. The
 [review record](../../harness/plugin/phase2-goal.md#2c-independent-review)
 closes the retirement ambiguity. This accepts the architecture only.
 Runtime support, package approval and rollout are separate decisions.
+
+On 2026-12-25 Codex also accepts the inventory clarification at
+`32d023ea9de55f061b7a1c05ad0ad430a183bcba` in the same delegated scope.
+The [inventory review](../../harness/plugin/phase2-goal.md#inventory-scope-review)
+preserves the ordinary budget and records the pilot verification obligation.

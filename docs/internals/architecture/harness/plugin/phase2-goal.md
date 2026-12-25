@@ -100,3 +100,18 @@ baseline tests passed for Session composition inputs, inspection, Component
 Host and graph binding, including transient disposer failure. These are
 existing mechanisms. New provider switching, strict parsing and per-file
 cleanup remain proof obligations for the next goal.
+
+## Inventory scope review
+
+A follow-up inventory check found an existing two-ID Coding target in the
+shared boundary. All three reviewers independently rechecked the full
+revision 32d023ea9de55f061b7a1c05ad0ad430a183bcba against 6526701ad.
+
+- p2ownership confirmed the ordinary and built-in cases keep their owners.
+- p2contracts confirmed that the ordinary Coding list and the Harness budget
+  remain unchanged. Only the opted-in invocation adds a provider root.
+- p2compat checked the existing [inventory tests](../../../../../tests/architecture/test_import_boundaries.py)
+  and confirmed they cannot prove runtime isolation. The implementation
+  must exercise the [same-workspace check](../../decisions/accepted/ARD-024-workflow-provider-boundary.md#inventory-scope).
+
+All passed with no open blockers. No test or gate changed.

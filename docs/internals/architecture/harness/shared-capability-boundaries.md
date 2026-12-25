@@ -151,7 +151,7 @@ into Coding.
 
 The following inventory governs ordinary Coding composition, including
 built-in workflows. [ARD-024](../decisions/accepted/ARD-024-workflow-provider-boundary.md)
-defines the sole proposed clarification to its scope for a separately
+defines the sole exception to its scope for a separately
 authorized pilot. The [mount list](capability-dependency-and-mount-lifecycle.md#node-granularity)
 separates the two cases.
 
