@@ -131,13 +131,21 @@ uses separate processes and the Coding CLI application with terminal streams.
 Only the TUI runner and legacy route choice are injected. The runner inspects
 the actual agent tool list and executes a local read. The old build at
 9061c2706 creates the workspace and persists a message. With disposable
-projections removed before each cold operation, both direct file restore
-and a new conversation expose the same 14 tools. Each performs one management
+projections removed before each cold operation, direct ID restore, file
+restore and a new conversation expose the same 14 tools. Each performs one management
 replay, one Desired replay and commit and one instance page before the
 runner. Tool preparation, read and close add none. Warm equals-form restore,
 warm new conversation and return to the old build perform zero tracked
 work. Restore checks the original conversation ID and message. No live model,
 network, visual rendering or platform timing claim is involved.
+
+The agent received `bash`, `close_agent`, `edit`, `find`, `get_agent_result`,
+`grep`, `interrupt_agent`, `list_agents`, `ls`, `read`, `send_message`,
+`spawn_agent`, `wait_agent` and `write`. The plugin startup notice field
+was empty on all eight launches. Only `read` was executed. The isolated
+test deliberately selects the retained legacy factory path. This does
+not establish global notice deduplication on failure or safe independent
+operation when shared authority cannot be verified.
 
 A separate empty workspace under each build initializes revisions 0, 1
 and 2 once each. Both perform 11 Desired read calls and three management
@@ -170,7 +178,7 @@ runtime. Counts below are per selection and overlap.
 - 41 security, lease close, retirement, GC and projection cases.
 - 55 import and journal cost cases, including a million unrelated receipt
   rows, management append and replacement between pages.
-- One CLI replay covering the seven separate processes above.
+- One CLI replay covering the eight separate processes above.
 - Ruff on changed Python, mypy on the five source modules, nine document
   invariants and the current package dependency graph check.
 

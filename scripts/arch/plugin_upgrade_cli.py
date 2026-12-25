@@ -27,6 +27,7 @@ def test_upgrade_and_rollback():
         (workspace / "notes.txt").write_text("offline evidence")
         for stage, src in (
             ("install", old),
+            ("by_id", new),
             ("resume", new),
             ("equals", new),
             ("new", new),
@@ -34,7 +35,7 @@ def test_upgrade_and_rollback():
             ("rollback", old),
             ("fresh", new),
         ):
-            if stage in {"resume", "new"}:
+            if stage in {"resume", "by_id", "new"}:
                 (home / ".loushang/state/session-admission-v1").rename(root / stage)
             if stage == "fresh":
                 workspace = root / "fresh"
@@ -109,7 +110,9 @@ async def run(stage):
     track(PluginInstanceRuntimeLedger, "_load_epoch_records_unlocked", "full")
     track(PluginManagementService, "_load_and_replay_unlocked", "management")
     argv = []
-    if stage in {"resume", "rollback", "equals"}:
+    if stage == "by_id":
+        argv = ["--resume", baseline["id"]]
+    elif stage in {"resume", "rollback", "equals"}:
         argv = (
             ["--resume", baseline["file"]]
             if stage != "equals"
@@ -125,6 +128,7 @@ async def run(stage):
                 getattr(row.payload, "content", None) == "offline fixture"
                 for row in manager.get_entries()
             )
+        assert session._plugin_startup_notice is None
         ready.append(counts.copy())
         print(stage, "visible", dict(counts), flush=True)
         await session.prepare_model_call_runtime()
@@ -148,7 +152,7 @@ async def run(stage):
             )
         else:
             assert seen[0] == baseline["tools"]
-        print(stage, "read", len(tools), dict(counts), flush=True)
+        print(stage, "read", seen[0], "notices", 0, dict(counts), flush=True)
         return 0
 
     stderr = StringIO()
@@ -168,7 +172,7 @@ async def run(stage):
     print(stage, "close", dict(counts), revisions, flush=True)
     assert code == 0 and len(seen) == 1, stderr.getvalue()
     assert counts == ready[0], "deferred work at first use or close"
-    if stage in {"resume", "new"}:
+    if stage in {"resume", "by_id", "new"}:
         assert counts == Counter(desired=1, management=1, write=1, page=1)
     elif stage == "fresh":
         assert len(revisions) == len(set(revisions))
