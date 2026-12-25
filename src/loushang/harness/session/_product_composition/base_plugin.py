@@ -40,9 +40,6 @@ from loushang.harness.resources.plugins.types import (
 from loushang.harness.session._product_composition._constants import (
     _BasePluginStartupOptions,
 )
-from loushang.harness.session._product_composition.workspace import (
-    _assembly,
-)
 from loushang.harness.session.composition_evidence import _CompositionSetPlanRecord
 from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
     _PreparedCompositionCleanup,
@@ -72,6 +69,7 @@ if TYPE_CHECKING:
         _PreparedCompositionCleanup,
     )
     from loushang.harness.session.product_composition_assembly import (
+        BoundBasePluginSession,
         ProductContributionOwnerBinding,
         ProductPluginCompositionAssembly,
         ProductPluginCompositionPreparation,
@@ -85,8 +83,8 @@ if TYPE_CHECKING:
 _BaseChangeT = TypeVar("_BaseChangeT")
 _BodyT = TypeVar("_BodyT")
 _BodyCo = TypeVar("_BodyCo", covariant=True)
-_PreparedBaseT = TypeVar("_PreparedBaseT")
-_BoundBaseSessionT = TypeVar("_BoundBaseSessionT")
+_PreparedBaseT = TypeVar("_PreparedBaseT", bound="_PreparedBasePluginComposition[Any]")
+_BoundBaseSessionT = TypeVar("_BoundBaseSessionT", bound="BoundBasePluginSession")
 _ToolPackOwnerT = TypeVar("_ToolPackOwnerT")
 _CommandPackOwnerT = TypeVar("_CommandPackOwnerT")
 _RegistrationOwnersT = TypeVar("_RegistrationOwnersT")
@@ -336,14 +334,16 @@ class _PreparedBasePluginComposition(
         product_label: str,
     ) -> ProductPluginCompositionPreparation:
         """Compile the pinned base selection for one Agent Session."""
-        if not isinstance(selection_seed, _assembly().ProductPluginSelectionSeed):
+        from loushang.harness.session import product_composition_assembly as assembly
+
+        if not isinstance(selection_seed, assembly.ProductPluginSelectionSeed):
             raise TypeError(f"{product_label} base Session selection seed is invalid")
         if plugin_id not in selection_seed.selection.plan.selected_plugin_ids:
             raise ValueError(
                 f"{product_label} base Session selection omits {plugin_id}"
             )
-        return _assembly().prepare_product_plugin_composition(
-            _assembly().ProductPluginCompositionAssemblyRequest.for_agent_session(
+        return assembly.prepare_product_plugin_composition(
+            assembly.ProductPluginCompositionAssemblyRequest.for_agent_session(
                 selection_seed
             ),
             evaluated_at=evaluated_at,
@@ -549,8 +549,10 @@ class ProductBasePluginPolicy:
     def bind_owners(
         self, owner_ids: Collection[str]
     ) -> tuple[ProductContributionOwnerBinding, ...]:
+        from loushang.harness.session import product_composition_assembly as assembly
+
         return tuple(
-            _assembly().ProductContributionOwnerBinding(
+            assembly.ProductContributionOwnerBinding(
                 authority=OwnerContributionAuthority.for_direct_session(
                     owner_id=owner,
                     contribution_kind=kind,
@@ -581,7 +583,9 @@ class ProductBasePluginPolicy:
         ],
     ) -> _RegistrationOwnersT:
         """Build both registration owners against the same verified admission gate."""
-        if isinstance(base, _assembly().StoreBaseSessionCompilation):
+        from loushang.harness.session import product_composition_assembly as assembly
+
+        if isinstance(base, assembly.StoreBaseSessionCompilation):
             plan = base.plan
             product_composition = base.product_composition
             owner_bindings = base.owner_bindings
@@ -596,7 +600,7 @@ class ProductBasePluginPolicy:
             owner_bindings = published.contribution_request.owner_bindings
             scope_id = base.scope_id
         tool_contribution_id = base.tool_contribution_id
-        tool, command, gate = _assembly().prepare_compiled_registration_packs(
+        tool, command, gate = assembly.prepare_compiled_registration_packs(
             plan,
             product_composition,
             owner_bindings=owner_bindings,
@@ -673,9 +677,11 @@ class ProductBasePluginPolicy:
         tuple[_BodyT, ...],
     ]:
         """Recheck Store declarations, bind their owners and capture only admitted bodies."""
-        compilation, owners = _assembly().assemble_agent_data_composition(
+        from loushang.harness.session import product_composition_assembly as assembly
+
+        compilation, owners = assembly.assemble_agent_data_composition(
             plan,
-            _assembly().selected_data_declarations(selected),
+            assembly.selected_data_declarations(selected),
             prepare=prepare_candidate,
             bind_owners=lambda candidates: self.bind_owners(
                 {item.owner_id for item in candidates}
@@ -698,6 +704,8 @@ class ProductBasePluginPolicy:
         specialize_revision: Callable[[str], str] | None = None,
     ) -> tuple[ProductPluginPlanSeed, str | None, tuple[str, ...]]:
         """Use the exact published pair and managed revision."""
+        from loushang.harness.session import product_composition_assembly as assembly
+
         [package] = runtime.packages
         [binding] = runtime.bindings
         owners = select_owners()
@@ -720,7 +728,7 @@ class ProductBasePluginPolicy:
                 else policy_revision
             ),
         )
-        seed = _assembly().ProductPluginPlanSeed.from_package_bindings(
+        seed = assembly.ProductPluginPlanSeed.from_package_bindings(
             plan,
             ((package, binding),),
             owner_bindings=self.bind_owners({owner for owner, _ in owners}),

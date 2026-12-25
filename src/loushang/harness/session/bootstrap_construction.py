@@ -243,6 +243,9 @@ if TYPE_CHECKING:
         InitialSessionResourceCatalogBootstrap,
     )
     from loushang.harness.sandbox.runtime import SandboxExecutionRuntime
+    from loushang.harness.session._product_composition._constants import (
+        _BasePluginStartupOptions,
+    )
     from loushang.harness.session._resume_continuation import ResumeBootstrapAdmission
     from loushang.harness.session.agent_product import (
         AgentProductSession,
@@ -272,7 +275,6 @@ if TYPE_CHECKING:
         ProductPluginPlanSeed,
         ProductPluginSelectionSeed,
         ProductWorkspaceBaseSession,
-        _BasePluginStartupOptions,
         _PreparedCapabilityComposition,
         _PreparedSessionInputs,
         _WorkerOrdinarySessionBindingMethods,

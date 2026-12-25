@@ -67,6 +67,7 @@ if TYPE_CHECKING:
         ProductPluginPlanSeed,
         _FencedBaseT,
         _PreparedBasePluginComposition,
+        _PreparedCapabilityComposition,
         _WorkspaceApprovalIssuer,
         _WorkspaceApprovalRequest,
         _WorkspaceCapabilitySpec,
@@ -78,16 +79,12 @@ if TYPE_CHECKING:
 
 
 _CapabilityAssemblyT = TypeVar("_CapabilityAssemblyT")
-_WorkspaceRequestT = TypeVar("_WorkspaceRequestT")
-_PlanParentsT = TypeVar("_PlanParentsT")
-_PreparationT = TypeVar("_PreparationT")
-_StoreApprovalRequestT = TypeVar("_StoreApprovalRequestT")
-
-
-def _assembly() -> object:
-    import loushang.harness.session.product_composition_assembly as assembly
-
-    return assembly
+_WorkspaceRequestT = TypeVar("_WorkspaceRequestT", bound="_WorkspaceApprovalRequest")
+_PlanParentsT = TypeVar("_PlanParentsT", bound="_PluginResumeParentMethods")
+_PreparationT = TypeVar("_PreparationT", bound="_PreparedCapabilityComposition[Any]")
+_StoreApprovalRequestT = TypeVar(
+    "_StoreApprovalRequestT", bound="_WorkspaceApprovalRequest", covariant=True
+)
 
 
 class _StoreApprovalRequest(Protocol[_StoreApprovalRequestT]):
@@ -472,6 +469,8 @@ class CapabilityWorkspacePlanPolicy(
     ) -> _PreparationT:
         """Admit the published group before taking its lease and cleanup custody."""
 
+        from loushang.harness.session import product_composition_assembly as assembly
+
         label = f"{self.product_label} Capability Plugin"
         if not isinstance(request, self.make_request):
             raise TypeError(f"{label} composition request is invalid")
@@ -492,7 +491,7 @@ class CapabilityWorkspacePlanPolicy(
                     f"{self.product_label} base Plugin revision is unavailable"
                 )
         if plan_seed is not None:
-            if not isinstance(plan_seed, _assembly().ProductPluginPlanSeed):
+            if not isinstance(plan_seed, assembly.ProductPluginPlanSeed):
                 raise TypeError(
                     f"{self.product_label} Capability Product plan seed is invalid"
                 )
@@ -596,9 +595,11 @@ class CapabilityWorkspacePlanPolicy(
         source_trust_policy_revision: str,
     ) -> _PreparationT:
         """Prepare the published selection while its original lease custodian holds it."""
+        from loushang.harness.session import product_composition_assembly as assembly
+
         base = read_base()
         authority = self.make_tool_authority(frozenset(selected))
-        seed = _assembly().ProductPluginPlanSeed.compile_published_capability_plan(
+        seed = assembly.ProductPluginPlanSeed.compile_published_capability_plan(
             runtime,
             product_id=self.product_id,
             scope_id=scope_id,
@@ -647,6 +648,7 @@ class CapabilityWorkspacePlanPolicy(
             SelectedProductPreparationScope,
             selected_runtime_recheck,
         )
+        from loushang.harness.session import product_composition_assembly as assembly
 
         label = f"{self.product_label} Product"
         if base_compilation is not None and not isinstance(base_compilation, base_type):
@@ -677,7 +679,7 @@ class CapabilityWorkspacePlanPolicy(
             label=f"{self.product_label} Product Capability",
         ) as (runtime, selected):
             seed, trust_revision, by_id, authority, plugin_ids = (
-                _assembly().ProductPluginPlanSeed.compile_selected_capability_plan(
+                assembly.ProductPluginPlanSeed.compile_selected_capability_plan(
                     runtime,
                     selected,
                     scope_id=f"session:{session_id.strip()}",
@@ -729,7 +731,7 @@ class CapabilityWorkspacePlanPolicy(
                 return None, prepared
             assert base is not None
             product = prepared.product
-            combined_base = _assembly()._complete_product_base_compilation(
+            combined_base = assembly._complete_product_base_compilation(
                 base_compilation,
                 base,
                 external,
@@ -761,8 +763,10 @@ def prepare_selected_agent_capabilities(
 ]:
     """Join an approved selection to Catalog owners and declared primary Providers."""
     # An empty tuple is a fenced selection without pinned base or data owners.
+    from loushang.harness.session import product_composition_assembly as assembly
+
     authorities = provider_authorities() if fenced_owner_manifests is not None else None
-    selected_seed = _assembly()._complete_catalog_plugin_selection_seed(
+    selected_seed = assembly._complete_catalog_plugin_selection_seed(
         seed,
         selection=selection,
         owner_policy=catalog_policy,
@@ -772,7 +776,7 @@ def prepare_selected_agent_capabilities(
     if authorities is None:
         authorities = provider_authorities()
     owner_candidates = (
-        _assembly().project_product_owner_candidates(
+        assembly.project_product_owner_candidates(
             selection,
             selected_manifests=fenced_owner_manifests,
             selection_changed=f"{product_label} Product base owner changed Store selection",
@@ -797,7 +801,7 @@ def prepare_selected_agent_capabilities(
             == selected_authorities[item.capability_id].policy.allowed_provider_ids[0]
         )
 
-    request = _assembly().ProductPluginCompositionAssemblyRequest.for_agent_session(
+    request = assembly.ProductPluginCompositionAssemblyRequest.for_agent_session(
         selected_seed,
         provider_definitions=tuple(
             definition
@@ -807,12 +811,12 @@ def prepare_selected_agent_capabilities(
             if definition.capability_id in selected_authorities
         ),
         provider_owner_bindings=tuple(
-            _assembly().ProductCapabilityProviderOwnerBinding(authority=authority)
+            assembly.ProductCapabilityProviderOwnerBinding(authority=authority)
             for _, authority in sorted(selected_authorities.items())
         ),
         select_capability_providers=select_primary,
         owner_candidates=owner_candidates,
     )
-    return _assembly().prepare_product_plugin_composition(
+    return assembly.prepare_product_plugin_composition(
         request, evaluated_at=evaluated_at()
     ), authorities

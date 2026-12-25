@@ -50,7 +50,9 @@ from loushang.harness.capabilities import (
     MODEL_INPUT_CAPABILITY_DEFINITION,
     RESOURCES_CAPABILITY_DEFINITION,
     WORKSPACE_CAPABILITY_DEFINITION,
+    CapabilityBundleProvider,
     CapabilityBundleProviderBinding,
+    CapabilityDefinition,
     CapabilityFacetSet,
     CapabilityGraphExplanation,
     CapabilityGraphPlanRequest,
@@ -2708,7 +2710,7 @@ def _validate_durable_session_executors(
     *,
     session_manager: ProductTranscriptSession[Any, Any],
     agent: Agent,
-    execute_compaction: BranchSummaryExecutor,
+    execute_compaction: ProductCompactionExecutor,
     execute_branch_summary: BranchSummaryExecutor,
 ) -> None:
     if (
@@ -2819,8 +2821,8 @@ def _validate_capability_owner_and_workspace_bindings(
 def _validate_external_capability_composition(
     *,
     composition_inputs: SessionCapabilityCompositionInputs | None,
-    built_in_definitions: tuple[CapabilityRequirement, ...],
-    built_in_providers: tuple[object, ...],
+    built_in_definitions: tuple[CapabilityDefinition, ...],
+    built_in_providers: tuple[CapabilityBundleProvider, ...],
 ) -> None:
     built_in_ids = {item.capability_id for item in built_in_definitions}
     if built_in_ids.intersection(

@@ -30,9 +30,6 @@ from loushang.harness.resources.plugins.selection import (
     PluginSelectionPlanV2,
     PluginSourceTrustSnapshotV1,
 )
-from loushang.harness.session._product_composition.workspace import (
-    _assembly,
-)
 
 if TYPE_CHECKING:
     from loushang.harness.capabilities.consumer_requirements import (
@@ -74,10 +71,12 @@ class CatalogPackageCompiler:
         product_scope_id: str | None,
         evaluated_at: int,
         product_selection: PluginSelection | None = None,
-        plan_seed: _assembly().ProductPluginPlanSeed | None = None,
+        plan_seed: ProductPluginPlanSeed | None = None,
         include_configured_resource_plugins: bool = True,
     ) -> ProductPluginPlanSeed | None:
-        return _assembly()._prepare_catalog_plugin_plan_seed(
+        from loushang.harness.session import product_composition_assembly as assembly
+
+        return assembly._prepare_catalog_plugin_plan_seed(
             receipt,
             product_scope_id=product_scope_id,
             evaluated_at=evaluated_at,
@@ -94,11 +93,13 @@ class CatalogPackageCompiler:
 
     def finalize(
         self,
-        seed: _assembly().ProductPluginPlanSeed,
+        seed: ProductPluginPlanSeed,
         *,
         resolve: Callable[[ProductPluginPlanSeed], PluginSelection] | None = None,
     ) -> ProductPluginSelectionSeed:
-        return _assembly()._finalize_catalog_plugin_plan_seed(
+        from loushang.harness.session import product_composition_assembly as assembly
+
+        return assembly._finalize_catalog_plugin_plan_seed(
             seed,
             resolve=resolve,
             owner_policy=self.owners,
@@ -108,7 +109,7 @@ class CatalogPackageCompiler:
 
     def complete(
         self,
-        seed: _assembly().ProductPluginPlanSeed,
+        seed: ProductPluginPlanSeed,
         *,
         selection: PluginSelection,
     ) -> ProductPluginSelectionSeed:
@@ -127,6 +128,8 @@ class CatalogPackageCompiler:
         evaluated_at: int,
         product_selection: PluginSelection | None,
     ) -> ProductCompositionCompilation | None:
+        from loushang.harness.session import product_composition_assembly as assembly
+
         plan = self.prepare(
             receipt,
             product_scope_id=product_scope_id,
@@ -135,8 +138,8 @@ class CatalogPackageCompiler:
         )
         if plan is None:
             return None
-        return _assembly().assemble_product_composition(
-            _assembly().ProductCompositionAssemblyRequest.for_agent_session(
+        return assembly.assemble_product_composition(
+            assembly.ProductCompositionAssemblyRequest.for_agent_session(
                 self.finalize(plan)
             ),
             evaluated_at=evaluated_at,
@@ -144,7 +147,7 @@ class CatalogPackageCompiler:
 
 
 def _complete_catalog_plugin_selection_seed(
-    seed: _assembly().ProductPluginPlanSeed,
+    seed: ProductPluginPlanSeed,
     *,
     selection: PluginSelection,
     owner_policy: CatalogContributionOwnerPolicy,
@@ -152,7 +155,9 @@ def _complete_catalog_plugin_selection_seed(
     product_label: str,
 ) -> ProductPluginSelectionSeed:
     """Attach exact contribution owners to one already-finalized Catalog selection."""
-    if not isinstance(seed, _assembly().ProductPluginPlanSeed):
+    from loushang.harness.session import product_composition_assembly as assembly
+
+    if not isinstance(seed, assembly.ProductPluginPlanSeed):
         raise TypeError(f"{product_label} package Product plan seed is invalid")
     if not isinstance(selection, PluginSelection) or selection.plan != seed.plan:
         raise ValueError(
@@ -161,7 +166,7 @@ def _complete_catalog_plugin_selection_seed(
 
     owner_collections: dict[tuple[str, OwnerContributionKind], set[str]] = {}
     owner_trust_classes: dict[tuple[str, OwnerContributionKind], set[str]] = {}
-    for candidate in _assembly().project_product_owner_candidates(selection):
+    for candidate in assembly.project_product_owner_candidates(selection):
         contribution = candidate.contribution
         if not isinstance(
             contribution,
@@ -208,7 +213,7 @@ def _complete_catalog_plugin_selection_seed(
                 owner_policy.configured_trust_class
             }:
                 raise reject(("product_owner_binding_missing",))
-            binding = _assembly().ProductContributionOwnerBinding(
+            binding = assembly.ProductContributionOwnerBinding(
                 authority=OwnerContributionAuthority.for_direct_session(
                     owner_id=owner_id,
                     contribution_kind=contribution_kind,
@@ -221,7 +226,7 @@ def _complete_catalog_plugin_selection_seed(
                 )
             )
         owner_bindings.append(binding)
-    return _assembly().ProductPluginSelectionSeed(
+    return assembly.ProductPluginSelectionSeed(
         selection=selection,
         packages=seed.packages,
         bindings=seed.bindings,
@@ -235,7 +240,7 @@ def _prepare_catalog_plugin_plan_seed(
     product_scope_id: str | None,
     evaluated_at: int,
     product_selection: PluginSelection | None = None,
-    plan_seed: _assembly().ProductPluginPlanSeed | None = None,
+    plan_seed: ProductPluginPlanSeed | None = None,
     include_configured_resource_plugins: bool = True,
     product_id: str,
     product_policy_revision: str,
@@ -245,9 +250,11 @@ def _prepare_catalog_plugin_plan_seed(
     product_label: str,
 ) -> ProductPluginPlanSeed | None:
     """Merge package facts into an inert plan without finalizing selection."""
+    from loushang.harness.session import product_composition_assembly as assembly
+
     seed_plan: PluginSelectionPlanV2 | None
     if plan_seed is not None:
-        if not isinstance(plan_seed, _assembly().ProductPluginPlanSeed):
+        if not isinstance(plan_seed, assembly.ProductPluginPlanSeed):
             raise TypeError(f"{product_label} package Product plan seed is invalid")
         if product_selection is not None:
             raise ValueError(
@@ -446,7 +453,7 @@ def _prepare_catalog_plugin_plan_seed(
     }
     owner_bindings = tuple(
         (
-            _assembly()._extend_configured_resource_owner_binding(
+            assembly._extend_configured_resource_owner_binding(
                 item, configured_trust_class=configured_trust_class
             )
             if item.owner_key[0] in configured_resource_owners
@@ -455,7 +462,7 @@ def _prepare_catalog_plugin_plan_seed(
             for item in (plan_seed.owner_bindings if plan_seed is not None else ())
         )
     )
-    return _assembly().ProductPluginPlanSeed(
+    return assembly.ProductPluginPlanSeed(
         plan=plan,
         packages=tuple((item.package for item in selected_inputs)),
         bindings=tuple((item.binding for item in selected_inputs)),
@@ -464,7 +471,7 @@ def _prepare_catalog_plugin_plan_seed(
 
 
 def _finalize_catalog_plugin_plan_seed(
-    seed: _assembly().ProductPluginPlanSeed,
+    seed: ProductPluginPlanSeed,
     *,
     resolve: Callable[[ProductPluginPlanSeed], PluginSelection] | None = None,
     owner_policy: CatalogContributionOwnerPolicy,
@@ -472,7 +479,9 @@ def _finalize_catalog_plugin_plan_seed(
     product_label: str,
 ) -> ProductPluginSelectionSeed:
     """Finalize a complete package plan exactly once, then bind its owners."""
-    if not isinstance(seed, _assembly().ProductPluginPlanSeed):
+    from loushang.harness.session import product_composition_assembly as assembly
+
+    if not isinstance(seed, assembly.ProductPluginPlanSeed):
         raise TypeError(f"{product_label} package Product plan seed is invalid")
     if resolve is None:
         outcome = PluginDeclarationHost().resolve(
@@ -492,7 +501,7 @@ def _finalize_catalog_plugin_plan_seed(
         selection = resolve(seed)
         if not isinstance(selection, PluginSelection) or selection.plan != seed.plan:
             raise reject(("package_declaration_selection_mismatch",))
-    return _assembly()._complete_catalog_plugin_selection_seed(
+    return assembly._complete_catalog_plugin_selection_seed(
         seed,
         selection=selection,
         owner_policy=owner_policy,
