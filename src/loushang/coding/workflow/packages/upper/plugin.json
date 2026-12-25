@@ -1,0 +1,23 @@
+{
+  "name": "workflow-upper",
+  "version": "1",
+  "contributionIndex": {
+    "version": 2,
+    "items": [
+      {
+        "id": "workflow-provider",
+        "kind": "capability_provider",
+        "owner": "coding.workflow",
+        "contributionExecutionModel": "in_process",
+        "declarationSource": {
+          "entrypoint": "definition.py:declare",
+          "kind": "in_process",
+          "sourceVersion": 1
+        },
+        "requestedAuthorities": [],
+        "configuration": {},
+        "required": true
+      }
+    ]
+  }
+}

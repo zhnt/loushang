@@ -6,6 +6,10 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from loushang.harness.e2etesting.events import EventPattern
+from loushang.harness.e2etesting.plugin_input import (
+    unique_fields,
+    validate_plugin_input,
+)
 from loushang.harness.e2etesting.schema import (
     AbortStep,
     CommandExpectation,
@@ -22,18 +26,22 @@ from loushang.harness.e2etesting.schema import (
 )
 
 
-def load_workflow(path: str | Path) -> Workflow:
+def load_workflow(path: str | Path, *, strict: bool = False) -> Workflow:
     workflow_path = Path(path).expanduser()
     raw = workflow_path.read_text(encoding="utf-8")
     if workflow_path.suffix.lower() == ".json":
-        payload = json.loads(raw)
+        payload = json.loads(raw, object_pairs_hook=unique_fields if strict else None)
     elif workflow_path.suffix.lower() in {".yaml", ".yml"}:
-        payload = _load_simple_yaml(raw)
+        payload = _load_simple_yaml(raw, strict)
     else:
         try:
-            payload = json.loads(raw)
+            payload = json.loads(
+                raw, object_pairs_hook=unique_fields if strict else None
+            )
         except json.JSONDecodeError:
-            payload = _load_simple_yaml(raw)
+            payload = _load_simple_yaml(raw, strict)
+    if strict:
+        validate_plugin_input(payload)
     return _workflow_from_payload(payload, default_name=workflow_path.stem)
 
 
@@ -327,11 +335,11 @@ def _float_value(value: object) -> float | None:
     raise ValueError("timeout_s must be a number")
 
 
-def _load_simple_yaml(raw: str) -> object:
+def _load_simple_yaml(raw: str, strict: bool) -> object:
     lines = _yaml_lines(raw)
     if not lines:
         return {}
-    payload, index = _parse_yaml_block(lines, 0, lines[0][0])
+    payload, index = _parse_yaml_block(lines, 0, lines[0][0], strict)
     if index != len(lines):
         raise ValueError(f"unexpected YAML content: {lines[index][1]}")
     return payload
@@ -348,17 +356,17 @@ def _yaml_lines(raw: str) -> list[tuple[int, str]]:
 
 
 def _parse_yaml_block(
-    lines: list[tuple[int, str]], index: int, indent: int
+    lines: list[tuple[int, str]], index: int, indent: int, strict: bool
 ) -> tuple[object, int]:
     if lines[index][0] < indent:
         return {}, index
     if lines[index][1].startswith("- "):
-        return _parse_yaml_list(lines, index, indent)
-    return _parse_yaml_mapping(lines, index, indent)
+        return _parse_yaml_list(lines, index, indent, strict)
+    return _parse_yaml_mapping(lines, index, indent, strict)
 
 
 def _parse_yaml_mapping(
-    lines: list[tuple[int, str]], index: int, indent: int
+    lines: list[tuple[int, str]], index: int, indent: int, strict: bool
 ) -> tuple[dict[str, object], int]:
     mapping: dict[str, object] = {}
     while index < len(lines):
@@ -370,19 +378,23 @@ def _parse_yaml_mapping(
         if text.startswith("- "):
             break
         key, value_text = _split_yaml_key_value(text)
+        if strict and key in mapping:
+            raise ValueError("Duplicate YAML field")
         index += 1
         if value_text:
-            mapping[key] = _parse_yaml_scalar(value_text)
+            mapping[key] = _parse_yaml_scalar(value_text, strict)
             continue
         if index < len(lines) and lines[index][0] > indent:
-            mapping[key], index = _parse_yaml_block(lines, index, lines[index][0])
+            mapping[key], index = _parse_yaml_block(
+                lines, index, lines[index][0], strict
+            )
         else:
             mapping[key] = None
     return mapping, index
 
 
 def _parse_yaml_list(
-    lines: list[tuple[int, str]], index: int, indent: int
+    lines: list[tuple[int, str]], index: int, indent: int, strict: bool
 ) -> tuple[list[object], int]:
     items: list[object] = []
     while index < len(lines):
@@ -395,17 +407,19 @@ def _parse_yaml_list(
         index += 1
         if not item_text:
             if index < len(lines) and lines[index][0] > indent:
-                item, index = _parse_yaml_block(lines, index, lines[index][0])
+                item, index = _parse_yaml_block(lines, index, lines[index][0], strict)
             else:
                 item = None
         elif ":" in item_text and not _looks_like_quoted_scalar(item_text):
             key, value_text = _split_yaml_key_value(item_text)
             item_mapping: dict[str, object] = {
-                key: _parse_yaml_scalar(value_text) if value_text else None
+                key: _parse_yaml_scalar(value_text, strict) if value_text else None
             }
             if index < len(lines) and lines[index][0] > indent:
-                nested, index = _parse_yaml_block(lines, index, lines[index][0])
+                nested, index = _parse_yaml_block(lines, index, lines[index][0], strict)
                 if isinstance(nested, Mapping):
+                    if strict and key in nested:
+                        raise ValueError("Duplicate YAML step field")
                     item_mapping.update(nested)
                 else:
                     raise ValueError(
@@ -413,7 +427,7 @@ def _parse_yaml_list(
                     )
             item = item_mapping
         else:
-            item = _parse_yaml_scalar(item_text)
+            item = _parse_yaml_scalar(item_text, strict)
             if index < len(lines) and lines[index][0] > indent:
                 raise ValueError(
                     f"scalar list item cannot contain nested content: {item_text}"
@@ -432,7 +446,7 @@ def _split_yaml_key_value(text: str) -> tuple[str, str]:
     return key, value.strip()
 
 
-def _parse_yaml_scalar(value: str) -> object:
+def _parse_yaml_scalar(value: str, strict: bool) -> object:
     if value == "":
         return ""
     if value in {"null", "Null", "NULL", "~"}:
@@ -443,9 +457,19 @@ def _parse_yaml_scalar(value: str) -> object:
         return False
     if value.startswith(("[", "{", "'", '"')):
         try:
-            return ast.literal_eval(value)
+            tree = ast.parse(value, mode="eval")
+            result = ast.literal_eval(tree)
         except (SyntaxError, ValueError):
             return value
+        if strict:
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Dict):
+                    unique_fields(
+                        (ast.literal_eval(key), None)
+                        for key in node.keys
+                        if key is not None
+                    )
+        return result
     try:
         return int(value)
     except ValueError:

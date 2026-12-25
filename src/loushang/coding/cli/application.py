@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import os
+import sys
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
-from typing import Any, TextIO
+from typing import TYPE_CHECKING, Any, TextIO
 
 from loushang.coding import _CODING_LSP_CAPABILITY as CODING_LSP_CAPABILITY
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
@@ -114,6 +116,7 @@ from loushang.harness.cli.coding_plugin_management import (
     CODING_WORKSPACE_PLUGIN_MANAGEMENT,
     bind_coding_fenced_package_cli_routes,
 )
+from loushang.harness.cli.e2etesting import PlannedWorkflowRunner, run_workflow_cli
 from loushang.harness.cli.git_workspaces import run_git_workspace_command
 from loushang.harness.cli.language_server import run_language_server_report
 from loushang.harness.cli.multiagent import run_multiagent_command
@@ -121,7 +124,6 @@ from loushang.harness.cli.parser import CliCommandUsageError
 from loushang.harness.host.rpc import run_rpc_host
 from loushang.harness.host.rpc.runtime import run_product_rpc_host
 from loushang.harness.plugin_management.current_preview import discover_local_plugins
-from loushang.harness.cli.e2etesting import run_workflow_cli
 from loushang.harness.session.continuity_lifetime import (
     shutdown_coding_continuity,
 )
@@ -148,6 +150,10 @@ from loushang.plugin._coding_data_wheel_validation import (
 )
 
 _METHOD_DOMAIN = MethodDomainRuntime(profile=CODING_METHOD_DOMAIN_PROFILE)
+if TYPE_CHECKING:
+    from loushang.coding.workflow.invocation import WorkflowInvocation
+
+
 _run_prompt_steps_workflow = partial(
     run_workflow_cli,
     prepare_agent_session=ensure_usable_session_model,
@@ -178,6 +184,7 @@ def default_runtime_builder(
     tool_registry: WorkspaceToolRegistry,
     approval_resolver: InteractiveApprovalResolver | None = None,
     tool_policy_evaluator: object | None = None,
+    workflow: WorkflowInvocation | None = None,
 ):
     return build_agent_cli_runtime(
         args=args, cwd=cwd, session_dir=session_dir, services=services,
@@ -186,7 +193,7 @@ def default_runtime_builder(
         delegate_name=AGENT_DELEGATE_TOOL_NAME, load_delegate=_load_cli_delegate_registrar,
         resolve_invocation=resolve_coding_agent_invocation_product_profile,
         create_services=_create_agent_session_services,
-        build_runtime=_create_agent_session_runtime,
+        build_runtime=_create_agent_session_runtime if workflow is None else workflow.builder(cwd, args.prompt_steps),
         select_composition=select_cli_composition_plan,
         worker_composition="coding-standard",
         worker_tool_name=CODING_WORKER_QUERY_TOOL_NAME,
@@ -273,6 +280,22 @@ async def run_cli(
     apphost_runner=run_coding_apphost_command,
     _prepared_screen_runner: Any = None,
 ) -> int:
+    values = tuple(argv or ())
+    invocation = None
+    if values and values[0].startswith("--workflow-provider="):
+        from loushang.coding.workflow.invocation import WorkflowInvocation
+
+        try:
+            if runtime_builder is not default_runtime_builder or workflow_runner is not _run_prompt_steps_workflow:
+                raise ValueError("Workflow providers require the standard Coding runtime and runner")
+            invocation = WorkflowInvocation(values)
+        except ValueError as error:
+            (stderr or sys.stderr).write(f"Error: {error}\n")
+            return 1
+        argv = values[1:]
+        runtime_builder = partial(default_runtime_builder, workflow=invocation)
+        workflow_runner = PlannedWorkflowRunner(invocation, workflow_runner)
+
     root_commands = bind_agent_cli_root_commands(
         apphost=apphost_runner, storage=machine_resource_runner,
         workspace=workspace_runner, language_servers=lsp_runner, multiagent=multiagent_runner,
@@ -330,7 +353,16 @@ async def run_cli(
         ),
     )
 
-    return await run_agent_cli_entry(
+    if invocation is not None:
+        ordinary_application = build_application
+        retire = invocation.retire
+
+        def workflow_application(**options: Any) -> AgentCliApplicationBinding[CliArgs]:
+            return replace(ordinary_application(**options), dispose_runtime=retire)
+
+        build_application = workflow_application
+
+    entry = run_agent_cli_entry(
         argv, stdin=stdin, stdout=stdout, stderr=stderr, cwd=cwd,
         reject_usage=_reject_removed_legacy_resource_input, parse_args=_parse_application_args,
         package_routes=_CODING_FENCED_CLI_ROUTES, services=services,
@@ -361,6 +393,7 @@ async def run_cli(
         screen_workspace=early_screen_project_root if tui_runner is run_coding_tui else None,
         load_screen_runner=_load_screen_first_runner,
     )
+    return await entry if invocation is None else await invocation.run(entry)
 
 
 _reject_removed_legacy_resource_input, _parse_application_args = bind_cli_argument_preflight(

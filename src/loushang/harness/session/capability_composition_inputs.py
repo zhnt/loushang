@@ -90,6 +90,9 @@ class SessionCapabilityComponentRequest:
     owner_snapshot: CapabilityProviderOwnerSnapshot
     trust_snapshot: PluginSourceTrustSnapshotV1
     activation_decision_id: str
+    component_host: CapabilityComponentHost | None = field(
+        default=None, repr=False, compare=False, kw_only=True
+    )
 
     def __post_init__(self) -> None:
         if not isinstance(self.resolved, ResolvedCapabilityProvider):
@@ -124,7 +127,7 @@ class SessionCapabilityComponentRequest:
     def begin_admission(
         self, host: CapabilityComponentHost
     ) -> CapabilityComponentAdmissionStart:
-        return host.begin_admission(
+        return (self.component_host or host).begin_admission(
             self.resolved,
             owner_snapshot=self.owner_snapshot,
             trust_snapshot=self.trust_snapshot,
@@ -136,7 +139,7 @@ class SessionCapabilityComponentRequest:
         host: CapabilityComponentHost,
         admission_start: CapabilityComponentAdmissionStart,
     ) -> PreparedSessionCapabilityComponent:
-        return host.prepare_component(
+        return (self.component_host or host).prepare_component(
             self.resolved,
             package=self.package,
             owner_snapshot=self.owner_snapshot,
