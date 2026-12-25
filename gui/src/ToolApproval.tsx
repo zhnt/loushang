@@ -6,6 +6,12 @@ import type { InteractionOutcome, PendingApproval } from "./client/model";
 import { inspectPermission, type ApprovalDetail } from "./client/sessionOperations";
 import type { PermissionPort } from "./SessionPermissions";
 import { UiIcon } from "./UiIcon";
+import english from "./i18n/locales/en-US/session.json";
+
+// Match complete built-in reasons only. Custom warnings and tool arguments
+// must retain their original text, even if they contain a known phrase.
+type Risk = keyof typeof english.approval.risk;
+const riskKeys = new Map(Object.entries(english.approval.risk).map(([key, reason]) => [reason, key as Risk]));
 
 const scopes = ["allow_session", "allow_project", "allow_user"] as const;
 
@@ -95,6 +101,7 @@ export function ToolApproval({ approval, enabled, scope, onRespond, anchorId, re
   const environment = detail?.environment === "local" ? t("approval.host") : detail?.environment;
   const context = [requester, environment, detail?.tool].filter(Boolean).join(" · ");
   // Only strip the repeated summary when the complete prefix matches the hosted event.
+  const riskKey = detail?.risk && riskKeys.get(detail.risk);
   const prefix = `${detail?.action}\n${detail?.risk}\n`;
   const args = approval.text.startsWith(prefix) ? approval.text.slice(prefix.length) : approval.text;
 
@@ -142,7 +149,7 @@ export function ToolApproval({ approval, enabled, scope, onRespond, anchorId, re
         <pre tabIndex={0}>{detail.action}</pre>
         {detail.risk && (detail.risk.length > 2048
           ? <pre tabIndex={0}>{detail.risk}</pre>
-          : <p className="approval-scope">{detail.risk}</p>)}
+          : <p className="approval-scope">{riskKey ? t(`approval.risk.${riskKey}`) : detail.risk}</p>)}
         <details open>
           <summary>{t(detail.action.length >= 2048 ? "approval.longAction" : "approval.details")}</summary>
           <pre tabIndex={0}>{args}</pre>

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { HarnessGui } from "../../src/App";
+import { i18n } from "../../src/i18n";
 import { ToolApproval } from "../../src/ToolApproval";
 import { MessageMarkdown } from "../../src/markdown/MessageMarkdown";
 import { projectNativeInitialSnapshot } from "../../src/client/nativeLiveClient";
@@ -1213,6 +1214,21 @@ describe("GUI-B1 Workspace / Task / Review fixture", () => {
     await user.click(within(agentPanel).getByRole("button", { name: /Open Inspect GUI workspace/ }));
     expect(within(dock).getByLabelText("Task details")).toBeVisible();
   });
+});
+
+it("localizes built-in approval risks without translating arguments", async () => {
+  const risk = "Filesystem content would be deleted or truncated";
+  await act(() => i18n.changeLanguage("zh-CN"));
+  try {
+    render(<ToolApproval enabled remaining={1} onRespond={vi.fn()}
+      approval={{ sessionId: "s", interactionId: "one", status: "pending", text: ["rm file", risk, "args: " + risk].join("\n") }}
+      port={{ sessionId: "s", serviceInstanceId: "host", connectionEpoch: "1",
+        request: async () => ({ data: { approval: { action: "rm file", risk, choices: {} } } }) }} />);
+    await screen.findByText("将删除文件或目录，或截断文件内容");
+    expect(screen.getByText("args: " + risk)).toBeInTheDocument();
+  } finally {
+    await act(() => i18n.changeLanguage("en-US"));
+  }
 });
 
 it("requires contiguous review of long approval arguments before allowing", async () => {
