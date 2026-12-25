@@ -106,3 +106,15 @@ manual scalability and replay probes plus Resource revision tests passed
 changed selection, binding mismatch, child loss and failed empty-group
 cleanup with retry. The ordinary pre-fence Linux CLI route was selected
 explicitly in a disposable home. No live provider or Product rollout.
+
+## Phase 3C baseline
+
+The manual CLI fixture attributed Desired replay calls to the migration
+coordinator's captures, management validation, command preconditions,
+commit and instance admission. A fresh base at 68d704bb9 made 11 calls to
+the Desired loader. Base plus eager LSP made 21, including five at revision
+zero (empty source), four committing commands, and two ordinary reads
+between each pair of install and enable validation and commit that could
+reuse an existing capture. Desired checkpoint revisions were 0 through 4
+exactly once. Repeated loader calls and duplicate checkpoint writes are
+separate measurements.
