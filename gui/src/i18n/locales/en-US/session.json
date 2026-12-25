@@ -63,7 +63,31 @@
     "interrupted": "Operation stopped.",
     "succeeded": "Session operation completed.",
     "readFailed": "Could not load session data ({{reason}}).",
-    "refresh": "Reload"
+    "refresh": "Reload",
+    "commands": "Session commands",
+    "noCommands": "No matching session commands",
+    "commandUnavailable": "Session commands are unavailable",
+    "noSession": "Send a message first to use session commands",
+    "tooShort": "All messages are within the recent context retained by the session",
+    "compactHint": "Compaction instructions (optional)",
+    "extensions": "Extensions and diagnostics",
+    "noExtensions": "No extensions loaded in this session.",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "diagnostics": "Diagnostics",
+    "level": "Permission",
+    "lsp": "Language servers",
+    "noServers": "No language servers started in this session.",
+    "lspDisabled": "Language servers are disabled in this session.",
+    "stopServer": "Stop server",
+    "serverStats": "Documents {{docs}} · Requests {{requests}} · Timeouts {{timeouts}} · Replacements {{replacements}} · Discarded diagnostics {{discarded}}",
+    "states": {
+      "starting": "Starting",
+      "ready": "Ready",
+      "failed": "Failed",
+      "stopped": "Stopped"
+    },
+    "apply": "Confirm command"
   },
   "approval": {
     "risk": {

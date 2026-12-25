@@ -1068,6 +1068,49 @@ impl ControlAuthority {
                 }
                 return control("permissions", &command);
             }
+            SessionOperation::Catalog { prefix } => {
+                if prefix.len() > 8450 || !prefix.starts_with('/') || prefix.contains('\0') {
+                    return Ok(json!({"error":"invalid_request"}));
+                }
+                let mut payload = self.payload(session_id)?;
+                payload["commandPrefix"] = json!(prefix);
+                let result =
+                    execution_request(channel, "session/command_catalog", request_id, payload)?;
+                if let Some(code) = rejected_result(&result)? {
+                    return Ok(json!({"error":code}));
+                }
+                let data = &result["result"];
+                if result["protocolVersion"] != "loushang.execution/v1"
+                    || result["resultType"] != "session_command_catalog"
+                    || !data["commands"]
+                        .as_array()
+                        .is_some_and(|items| items.len() <= 128)
+                    || !data["completions"]
+                        .as_array()
+                        .is_some_and(|items| items.len() <= 256)
+                {
+                    return Err(());
+                }
+                return Ok(
+                    json!({"data":{"catalog":data["commands"],"completions":data["completions"]}}),
+                );
+            }
+            SessionOperation::Extensions { query } => ("extensions", query, None),
+            SessionOperation::Lsp => ("lsp", "status".into(), None),
+            // Use the same guarded submission path as Hosted TUI for mutations.
+            SessionOperation::StopLsp {
+                submission_id,
+                args,
+            } => {
+                if !args.starts_with("stop ") {
+                    return Ok(json!({"error":"invalid_request"}));
+                }
+                ("lsp", args, Some(submission_id))
+            }
+            SessionOperation::ConfigureTools {
+                submission_id,
+                args,
+            } => ("tools", args, Some(submission_id)),
             SessionOperation::Info => ("session", String::new(), None),
             SessionOperation::Tools => ("tools", String::new(), None),
             SessionOperation::Rename {
@@ -1106,9 +1149,10 @@ impl ControlAuthority {
             SessionOperation::ResetTools { submission_id } => {
                 ("tools", "reset".into(), Some(submission_id))
             }
-            SessionOperation::Compact { submission_id } => {
-                ("compact", String::new(), Some(submission_id))
-            }
+            SessionOperation::Compact {
+                submission_id,
+                instructions,
+            } => ("compact", instructions, Some(submission_id)),
             SessionOperation::Lookup { submission_id } => {
                 return self.session_operation_result(
                     channel,
@@ -1126,6 +1170,9 @@ impl ControlAuthority {
                 };
             }
         };
+        if args.len() > 8192 || args.contains('\0') {
+            return Ok(json!({"error": "invalid_request"}));
+        }
         let invocation = json!({"name": name, "args": args});
         if let Some(submission_id) = submission_id {
             let mut payload = self.submission_payload(session_id, &submission_id)?;

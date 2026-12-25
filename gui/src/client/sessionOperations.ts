@@ -51,7 +51,8 @@ export type SessionMutation =
   | { readonly action: "rename"; readonly name: string }
   | { readonly action: "setTool"; readonly name: string; readonly active: boolean }
   | { readonly action: "resetTools" }
-  | { readonly action: "compact" };
+  | { readonly action: "compact"; readonly instructions?: string }
+  | { readonly action: "stopLsp" | "configureTools"; readonly args: string };
 
 export type SessionOperation =
   | { readonly action: "steer" | "followUp"; readonly text: string }
@@ -60,7 +61,9 @@ export type SessionOperation =
   | { readonly action: "jobs" }
   | { readonly action: "jobOutput" | "stopJob"; readonly id: string }
   | { readonly action: "permissions"; readonly command: string }
-  | { readonly action: "info" | "tools" }
+  | { readonly action: "catalog"; readonly prefix: string }
+  | { readonly action: "extensions"; readonly query: string }
+  | { readonly action: "info" | "tools" | "lsp" }
   | (SessionMutation & { readonly submissionId: string })
   | { readonly action: "lookup"; readonly submissionId: string }
   | { readonly action: "interrupt"; readonly executionId: string };
@@ -83,7 +86,41 @@ export interface SessionJob {
   readonly batch_pending: boolean;
 }
 
+interface SessionExtension {
+  readonly id: string;
+  readonly name?: string;
+  readonly runtimeName?: string;
+  readonly version?: string;
+  readonly enabled?: boolean;
+  readonly permissionLevel?: string;
+  readonly diagnostics?: readonly { code: string }[];
+}
+
+interface LanguageServer {
+  readonly definition_id: string;
+  readonly workspace_root: string;
+  readonly state: "starting" | "ready" | "failed" | "stopped";
+  readonly open_document_count: number;
+  readonly request_count: number;
+  readonly timeout_count: number;
+  readonly replacement_count: number;
+  readonly discarded_diagnostic_publications: number;
+}
+
+export interface SessionCommandChoice {
+  readonly name: string;
+  readonly aliases: readonly string[];
+  readonly unavailableReason: string | null;
+  readonly source: string;
+}
+
 export interface SessionCommandData {
+  readonly catalog?: readonly SessionCommandChoice[];
+  readonly completions?: readonly string[];
+  readonly extensions?: readonly SessionExtension[];
+  readonly extension?: SessionExtension;
+  readonly servers?: readonly LanguageServer[];
+  readonly enabled?: boolean;
   readonly steering?: readonly string[];
   readonly followUp?: readonly string[];
   readonly taken?: boolean;

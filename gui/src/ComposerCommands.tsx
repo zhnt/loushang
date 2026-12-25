@@ -1,0 +1,148 @@
+/** Composer-local navigation. Session commands are discovered and admitted by the current Host. */
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useTranslation } from "react-i18next";
+import type { ConversationMessage } from "./client/model";
+import type { SessionCommandData, SessionOperationPort, SessionOperationScope } from "./client/sessionOperations";
+import type { SessionPanel } from "./SessionControls";
+
+export interface CommandActions {
+  port: SessionOperationScope & { request: SessionOperationPort };
+  open: (panel: SessionPanel) => void;
+}
+
+type Shortcut = { label: string; run: () => void };
+type Choice = { value: string; label: string; run?: () => void };
+
+/** Only expose commands with a GUI surface. Never dispatch slash input as arbitrary Host calls. */
+export function useComposerCommands(text: string, change: (value: string) => void,
+  actions?: CommandActions, permissions?: Shortcut, goal?: Shortcut, fixture?: boolean) {
+  const { t } = useTranslation("session");
+  const port = actions?.port;
+  const [index, select] = useState(0);
+  const [closed, close] = useState(false);
+  const [result, setResult] = useState<{ port: typeof port; prefix: string; data?: SessionCommandData }>();
+  const match = !fixture && /^\/([\w:-]*)(?:\s+([\s\S]*))?$/.exec(text.trimStart());
+  const name = match ? match[1] : "";
+  const args = match ? match[2]?.trim() ?? "" : "";
+  // Do not send free-form rename or compaction drafts for completion.
+  const prefix = !match ? "" : text.trimStart().startsWith("/tools ") ? text.trimStart() : "/";
+  const data = result?.port === port && result?.prefix === prefix ? result.data : undefined;
+  useEffect(() => { select(0); close(false); }, [port, text]);
+  useEffect(() => {
+    if (!prefix || !port) {
+      setResult(undefined);
+      return;
+    }
+    const { request, ...scope } = port;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void request(scope, { action: "catalog", prefix }).catch(() => null).then((reply) => {
+        if (active) setResult({ port, prefix, data: reply?.data });
+      });
+    }, prefix === "/" ? 0 : 100);
+    return () => { active = false; clearTimeout(timer); };
+  }, [port, prefix]);
+
+  const choices: Choice[] = [];
+  const panels: Record<string, SessionPanel> = {
+    session: { page: "info" }, tools: { page: "tools", args },
+    compact: { page: "info", command: "compact", args },
+    rename: { page: "info", command: "rename", args },
+    extensions: { page: "extensions", args }, lsp: { page: "lsp", args },
+  };
+  for (const item of data?.catalog ?? []) {
+    if (!actions || item.source !== "builtin" || item.unavailableReason != null
+      || !Object.prototype.hasOwnProperty.call(panels, item.name)) continue;
+    const panel = panels[item.name];
+    const label = t(`sessionControls.${panel.command ?? panel.page}`);
+    for (const key of [item.name, ...item.aliases]) {
+      if (key === "permissions" || key === "goal") continue;
+      choices.push({ value: "/" + key, label, run: () => actions.open(panel) });
+    }
+  }
+  if (permissions) choices.push({ value: "/permissions", ...permissions });
+  if (goal) choices.push({ value: "/goal", ...goal });
+  const exact = choices.find((item) => item.value === "/" + name);
+  const hasArgs = !!match && match[2] !== undefined;
+  const valid = !args || (name === "lsp" ? args === "status" || args.startsWith("stop ")
+    : !["permissions", "goal", "session"].includes(name));
+  // The root catalog returns command names. Only a matching argument query
+  // may populate the argument list, otherwise Tab could turn /lsp into /lsp /rename.
+  const matches: Choice[] = hasArgs ? (prefix !== "/" && exact ? data?.completions ?? [] : [])
+    .filter((value) => value !== args).map((value) => ({ value: "/" + name + " " + value, label: "" }))
+    : choices.filter((item) => item.value.startsWith(text.trimStart()));
+  const selected = matches[index] ?? matches[0];
+  const listOpen = !!match && !closed && !!selected;
+  // A missing or late catalog must never turn a slash command into a model prompt.
+  const reserved = !!match;
+  function run(item = exact) {
+    if (!item?.run || !valid) return;
+    change("");
+    item.run();
+  }
+  function complete(item: Choice) {
+    change(item.value + " ");
+    select(0);
+  }
+  function keyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (!listOpen || event.altKey || event.shiftKey || event.ctrlKey || event.metaKey) return false;
+    switch (event.key) {
+      case "Escape": close(true); break;
+      case "ArrowUp": case "ArrowDown":
+        select((index + (event.key === "ArrowDown" ? 1 : -1) + matches.length) % matches.length);
+        break;
+      case "Tab": complete(selected); break;
+      case "Enter":
+        if (event.repeat) break;
+        if (hasArgs || !exact) complete(selected);
+        else run(selected);
+        break;
+      default: return false;
+    }
+    return true;
+  }
+  const active = useRef<HTMLButtonElement>(null);
+  useEffect(() => { active.current?.scrollIntoView?.({ block: "nearest" }); }, [index, text]);
+  const hint = name === "permissions" && !permissions ? t("permissions.noSession") : !port ? t("sessionControls.noSession")
+    : result?.port !== port || result.prefix !== prefix ? t("sessionControls.loading")
+    : !data ? t("sessionControls.commandUnavailable") : t("sessionControls.noCommands");
+  return { reserved, run, canRun: !!exact && valid, keyDown, dismiss: () => close(true), focus: () => close(false),
+    menu: listOpen ? <div className="app-context-menu composer-commands" role="listbox" aria-label={t("sessionControls.commands")}
+      onMouseDown={(event) => event.preventDefault()}>
+      {matches.map((item) => <button type="button" role="option" tabIndex={-1} key={item.value}
+        ref={item === selected ? active : undefined} aria-selected={item === selected}
+        onClick={() => item.run ? run(item) : complete(item)}>
+        {item.value} <span>{item.label}</span>
+      </button>)}
+    </div> : reserved && !closed && (!exact || !valid) && <p role="status" className="composer-goal-hint">{hint}</p>,
+  };
+}
+
+/** Freeze the visible user messages while browsing so incoming events cannot move the cursor. */
+export function useInputHistory(scope: string | undefined, messages: readonly ConversationMessage[] | undefined,
+  change: (value: string) => void) {
+  const history = useRef<{ entries: string[]; index: number; draft: string } | null>(null);
+  const reset = () => { history.current = null; };
+  useEffect(() => reset(), [scope]);
+  function keyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (!messages || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
+      || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return false;
+    const editor = event.currentTarget;
+    const up = event.key === "ArrowUp";
+    if (editor.selectionStart !== editor.selectionEnd) return false;
+    if (!history.current) {
+      if (!up || editor.value.slice(0, editor.selectionStart).includes("\n")
+        || (editor.value && editor.scrollHeight > editor.clientHeight && editor.selectionStart > 0)) return false;
+      const entries = messages.filter((m) => m.role === "user" && m.content.trim()).map((m) => m.content.trim())
+        .reverse().filter((value, i, all) => value !== all[i - 1]).slice(0, 100);
+      if (!entries.length) return false;
+      history.current = { entries, index: -1, draft: editor.value };
+    }
+    const current = history.current;
+    current.index = Math.min(current.index + (up ? 1 : -1), current.entries.length - 1);
+    change(current.entries[current.index] ?? current.draft);
+    if (current.index < 0) reset();
+    return true;
+  }
+  return { keyDown, reset };
+}

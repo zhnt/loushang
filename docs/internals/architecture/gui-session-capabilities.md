@@ -2,18 +2,20 @@
 
 | 能力 | Embedded TUI | Hosted TUI | GUI | 后端拥有者与本轮处理 |
 | --- | --- | --- | --- | --- |
+| 命令发现 | 斜杠命令补全 | 会话命令目录与补全 | 输入 `/` 显示已有界面的命令，方向键选择，Tab 补全 | GUI 读取 Hosted 命令目录，未识别的命令不发送给模型 |
+| 输入历史 | ↑、↓ | 终端输入 | ↑ 回看当前会话的用户消息，↓ 返回原草稿 | GUI 从当前可见记录提取最近 100 条文本，不重发附件 |
 | 模型与推理档位 | `/model`、`/models` | `/model`、`/models`，包括 `--thinking` | 输入框的 ModelPicker | Hosted 与 GUI 均走 `session/models`、`session/model/select`，由当前 Session 的模型选择能力生效 |
 | 新建 | `/new` | `/new <scope>` 打开 Mux 成员 | 侧栏新会话，草稿首次发送时提交 | AppService 和 Coding 生命周期管理当前实例。GUI 还处理已注册工作区和临时会话 |
 | 删除 | `/delete` | `/close --yes` 关闭 Mux 成员 | 侧栏会话菜单「删除会话」 | GUI 走工作区会话删除，包含记录清理。Hosted 的关闭成员具有独立语义 |
 | 重命名 | `/rename` 或直接给名称 | `/rename [name]`，写入会话元数据 | 「＋ → 工具 → 会话信息 → 重命名」，保存后回读 Host 确认的名称 | 通过 `session/command_submit` 提交 `rename`，由 Coding Session 写入元数据 |
 | 工具管理 | `/tools` 及其子操作 | `/tools` 读取，变更走受控提交 | 「＋ → 工具 → 管理工具」 | 标准工具命令、Session ToolController 和 ToolActivation。GUI 展示已注册、允许与活动状态，并支持开关和恢复默认 |
 | 审批与权限 | 审批卡片与 `/permissions` | F2 查看，`/approve`、`/deny`、`/interrupt` 处理 | 对话内审批，工作面板「执行 → 权限」查看待审批项、设置模式和撤销授权 | Harness 决定审批选项与保留范围，AppHost 公开当前会话的审批编号 |
-| 手动压缩 | `/compact [instructions]` | `/compact [instructions]` | 「＋ → 工具 → 会话信息 → 压缩上下文」 | 同一 Session Compaction。GUI 提交默认压缩，复用 Hosted 的 Execution Guard、Registry、中断及对账 |
+| 手动压缩 | `/compact [instructions]` | `/compact [instructions]` | 「＋ → 工具 → 会话信息 → 压缩上下文」 | 同一 Session Compaction。GUI 可从 `/compact [instructions]` 或会话信息填写压缩要求，复用 Hosted 的 Execution Guard、Registry、中断及对账 |
 | 会话信息 | `/session` | `/session` | 「＋ → 工具 → 会话信息」 | Session 检查能力提供名称、身份、上下文 Token 和活动工具数。模型仍在 ModelPicker 显示 |
 | Goal | Coding `/goal` | 当前 Hosted Slash 清单无 `/goal` | 输入框「模式 → 目标」与工作面板 | GUI 使用现有 Coding Interactive Goal 接口 |
 | Prompt、Skill | 资源命令及 Prompt preflight | 可发现当前描述，专用命令执行入口暂不可用 | 规划中的动态入口 | 保持 ResourceBundle、Skill 目录和正文授权归属 |
-| Extension | 已注册命令及 Extension Runtime | `/extensions` 查询已加载扩展。动态命令可发现 | 规划中的动态入口 | 命令执行需 Host 侧 Extension Runtime 上下文及准入 |
-| LSP | `/lsp` | `/lsp`、`/lsp status`、受控 `/lsp stop` | 本轮无图形入口 | Coding Session LSP supervisor |
+| Extension | 已注册命令及 Extension Runtime | `/extensions` 查询已加载扩展。动态命令可发现 | 「＋ → 工具」或 `/extensions [id]` 查看扩展与诊断 | 共用 Hosted 只读查询，动态命令的执行仍需 Host 侧准入 |
+| LSP | `/lsp` | `/lsp`、`/lsp status`、受控 `/lsp stop` | 「＋ → 工具」或 `/lsp` 查看状态、按工作目录停止指定服务 | Coding Session LSP supervisor，变更走 Hosted 受控提交 |
 
 Hosted 命令清单与特殊路由详见 [Hosted Session Commands](hosted-session-commands.md)。
 

@@ -113,8 +113,23 @@ pub enum SessionOperation {
     Permissions {
         command: String,
     },
+    Catalog {
+        prefix: String,
+    },
     Info,
     Tools,
+    Extensions {
+        query: String,
+    },
+    Lsp,
+    StopLsp {
+        submission_id: String,
+        args: String,
+    },
+    ConfigureTools {
+        submission_id: String,
+        args: String,
+    },
     Rename {
         submission_id: String,
         name: String,
@@ -129,6 +144,8 @@ pub enum SessionOperation {
     },
     Compact {
         submission_id: String,
+        #[serde(default)]
+        instructions: String,
     },
     Lookup {
         submission_id: String,

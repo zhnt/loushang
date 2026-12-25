@@ -63,7 +63,31 @@
     "interrupted": "操作已停止。",
     "succeeded": "会话操作已完成。",
     "readFailed": "无法读取会话数据（{{reason}}）。",
-    "refresh": "重新读取"
+    "refresh": "重新读取",
+    "commands": "会话命令",
+    "noCommands": "当前会话没有匹配的命令",
+    "commandUnavailable": "暂时无法读取会话命令",
+    "noSession": "发送首条消息后可使用会话命令",
+    "tooShort": "当前会话较短，暂无可压缩的历史内容",
+    "compactHint": "压缩要求（可选）",
+    "extensions": "扩展与诊断",
+    "noExtensions": "当前会话未加载扩展。",
+    "enabled": "已启用",
+    "disabled": "已停用",
+    "diagnostics": "诊断",
+    "level": "权限",
+    "lsp": "语言服务",
+    "noServers": "当前会话尚未启动语言服务。",
+    "lspDisabled": "当前会话未启用语言服务。",
+    "stopServer": "停止服务",
+    "serverStats": "文档 {{docs}} · 请求 {{requests}} · 超时 {{timeouts}} · 替换 {{replacements}} · 丢弃诊断 {{discarded}}",
+    "states": {
+      "starting": "启动中",
+      "ready": "就绪",
+      "failed": "失败",
+      "stopped": "已停止"
+    },
+    "apply": "确认执行"
   },
   "approval": {
     "risk": {

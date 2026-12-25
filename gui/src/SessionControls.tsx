@@ -8,12 +8,17 @@ import type {
   SessionOperationReply, SessionOperationScope,
 } from "./client/sessionOperations";
 
-export type SessionControlsPage = "info" | "tools";
+export type SessionControlsPage = "info" | "tools" | "extensions" | "lsp";
+export type SessionPanel = { page: SessionControlsPage; command?: "compact" | "rename"; args?: string };
+
+/** The Host parses arguments with shlex. Preserve quotes, spaces and Windows separators. */
+function quoteArgument(value: string) {
+  return "'" + value.replace(/'/g, "'\"'\"'") + "'";
+}
 type ExecutionState = NonNullable<NonNullable<SessionOperationReply>["state"]>;
 type Feedback = { kind: "succeeded" | "interrupted" | "failed"; reason?: string };
 
-interface Props {
-  page: SessionControlsPage;
+interface Props extends SessionPanel {
   scope: SessionOperationScope;
   request: SessionOperationPort;
   pending: Map<string, PendingSessionMutation>;
@@ -24,7 +29,7 @@ interface Props {
 }
 
 export function SessionControls({
-  page, scope, request, pending, pendingKey, executionKey, canMutate, onClose,
+  page, command, args = "", scope, request, pending, pendingKey, executionKey, canMutate, onClose,
 }: Props) {
   const { t, i18n } = useTranslation("session");
   const dialog = useRef<HTMLDialogElement>(null);
@@ -32,7 +37,10 @@ export function SessionControls({
   const { sessionId, serviceInstanceId, connectionEpoch } = scope;
   const [revision, setRevision] = useState(0);
   const [read, setRead] = useState<{ revision: number; executionKey?: string; data?: SessionCommandData; error?: string }>();
-  const [draftName, setDraftName] = useState<string>();
+  const [draftName, setDraftName] = useState<string | undefined>(command === "rename" ? args : undefined);
+  const [instructions, setInstructions] = useState(command === "compact" ? args : "");
+  const [confirmation, setConfirmation] = useState((page === "lsp" && args.startsWith("stop ")) || (page === "tools" && !!args));
+  const query = page === "extensions" ? args : "";
   const [checking, setChecking] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [interrupting, setInterrupting] = useState(false);
@@ -50,7 +58,7 @@ export function SessionControls({
 
   useEffect(() => {
     let active = true;
-    void request({ sessionId, serviceInstanceId, connectionEpoch }, { action: page }).then((result) => {
+    void request({ sessionId, serviceInstanceId, connectionEpoch }, page === "extensions" ? { action: page, query } : { action: page }).then((result) => {
       if (!active) return;
       const data = result?.data;
       const session = data?.session;
@@ -59,6 +67,11 @@ export function SessionControls({
         ? session?.session_id === sessionId
           && (session.session_name == null || typeof session.session_name === "string")
           && Number.isSafeInteger(session.active_tool_count)
+        : page === "extensions" ? (query ? typeof data.extension?.id === "string"
+          : Array.isArray(data.extensions) && data.extensions.every((item) => typeof item?.id === "string"))
+        : page === "lsp" ? typeof data.enabled === "boolean" && Array.isArray(data.servers)
+          && data.servers.every((item) => typeof item?.definition_id === "string" && typeof item.workspace_root === "string"
+            && ["starting", "ready", "stopped", "failed"].includes(item.state))
         : Array.isArray(tools) && tools.every((tool) => tool && typeof tool.name === "string"
           && typeof tool.active === "boolean"
           && (tool.description == null || typeof tool.description === "string")));
@@ -69,7 +82,7 @@ export function SessionControls({
       if (active) setRead({ revision, executionKey, error: "connection_failed" });
     });
     return () => { active = false; };
-  }, [request, page, sessionId, serviceInstanceId, connectionEpoch, revision, executionKey]);
+  }, [request, page, query, sessionId, serviceInstanceId, connectionEpoch, revision, executionKey]);
 
   useEffect(() => {
     if (!operation || submitting) return;
@@ -94,6 +107,7 @@ export function SessionControls({
           ? reply?.data?.message ?? state.outcome?.errorCode ?? "operation_unavailable"
           : undefined;
         if (operation.action === "rename" && state.status === "succeeded") setDraftName(undefined);
+        if (operation.action === "compact" && state.status === "succeeded") setInstructions("");
         setFeedback({ kind: state.status, reason });
         setRevision((value) => value + 1);
       } catch {
@@ -111,6 +125,7 @@ export function SessionControls({
     const id = randomId();
     const receipt = { action: mutation.action, id };
     pending.set(pendingKey, receipt);
+    setConfirmation(false);
     setSubmitting(true);
     setExecution(undefined);
     setFeedback(undefined);
@@ -155,9 +170,9 @@ export function SessionControls({
   const estimate = context?.accuracy === "estimated" || context?.accuracy === "projected"
     || ["logical_mismatch", "unavailable"].includes(context?.structural_envelope_status ?? "");
   const canApply = canMutate && !operation && Boolean(data);
-  const title = t(page === "tools" ? "sessionControls.tools" : "sessionControls.info");
+  const title = t(`sessionControls.${page}`);
   const pendingLabel = operation?.action === "compact"
-    ? t("sessionControls.compact") : operation?.action === "rename" ? t("sessionControls.rename") : t("sessionControls.tools");
+    ? t("sessionControls.compact") : operation?.action === "stopLsp" ? t("sessionControls.stopServer") : operation?.action === "rename" ? t("sessionControls.rename") : t("sessionControls.tools");
   const name = draftName?.trim() ?? "";
   const canRename = canApply && name !== "" && name !== info?.session_name && [...name].length <= 256;
 
@@ -171,6 +186,41 @@ export function SessionControls({
     </header>
     {error ? <p role="alert">{t("sessionControls.readFailed", { reason: error })}</p> : null}
     {!data && !error ? <p role="status">{t("sessionControls.loading")}</p> : null}
+    {confirmation && data && <div className="session-name">
+      <code>/{page} {args}</code>
+      <button className="secondary-button" type="button" disabled={!canApply}
+        onClick={() => void mutate({ action: page === "lsp" ? "stopLsp" : "configureTools", args })}>
+        {t("sessionControls.apply")}
+      </button>
+    </div>}
+    {page === "extensions" && data && <ul className="session-tool-list">
+      {(data.extension ? [data.extension] : data.extensions)?.map((item) => <li key={item.id}>
+        <strong>{item.name || item.id}</strong>
+        <small>{item.version} {item.enabled == null ? null : t(item.enabled ? "sessionControls.enabled" : "sessionControls.disabled")}</small>
+        <div className="session-tool-description">{[...new Set([item.id, item.runtimeName])].filter(Boolean).join(" · ")}
+          {item.permissionLevel && <> · {t("sessionControls.level")} · {item.permissionLevel}</>}</div>
+        {!!item.diagnostics?.length && <div>{t("sessionControls.diagnostics")} · {item.diagnostics.map((d) => d.code).join(", ")}</div>}
+      </li>)}
+      {!data.extension && !data.extensions?.length && <li>{t("sessionControls.noExtensions")}</li>}
+    </ul>}
+    {page === "lsp" && data && <ul className="session-tool-list">
+      {data.servers?.map((server) => <li key={JSON.stringify([server.definition_id, server.workspace_root])}>
+        <strong>{server.definition_id}</strong><small>{t(`sessionControls.states.${server.state}`)}</small>
+        <div>{server.workspace_root}</div>
+        <p className="session-tool-description">{t("sessionControls.serverStats", {
+          docs: server.open_document_count, requests: server.request_count, timeouts: server.timeout_count,
+          replacements: server.replacement_count, discarded: server.discarded_diagnostic_publications,
+        })}</p>
+        {(server.state === "ready" || server.state === "starting") && !confirmation && <button type="button" className="secondary-button" disabled={!canApply}
+          onClick={() => void mutate({ action: "stopLsp",
+            args: `stop ${quoteArgument(server.definition_id)} ${quoteArgument(server.workspace_root)}` })}>
+          {t("sessionControls.stopServer")}
+        </button>}
+      </li>)}
+      {!data.servers?.length && <li>{t(data.enabled ? "sessionControls.noServers" : "sessionControls.lspDisabled")}</li>}
+    </ul>}
+    {(page === "lsp" || page === "extensions") && data &&
+      <button type="button" className="secondary-button" disabled={!!operation} onClick={refresh}>{t("sessionControls.refresh")}</button>}
     {page === "tools" && data ? <>
       <p className="session-controls-hint">{t("sessionControls.toolsHint")}</p>
       <ul className="session-tool-list">
@@ -218,8 +268,14 @@ export function SessionControls({
           ? <><dt>{t("sessionControls.lastCompaction")}</dt>
             <dd>{formattedTokens(compaction.last_tokens_before)} → {formattedTokens(compaction.last_tokens_after)}</dd></> : null}
       </dl>
-      <button className="secondary-button" type="button" disabled={!canApply}
-        onClick={() => void mutate({ action: "compact" })}>{t("sessionControls.compact")}</button>
+      <form className="session-name" onSubmit={(event) => {
+        event.preventDefault();
+        if (canApply) void mutate({ action: "compact", instructions: instructions.trim() });
+      }}>
+        <input aria-label={t("sessionControls.compactHint")} placeholder={t("sessionControls.compactHint")}
+          value={instructions} disabled={!canApply} onChange={(event) => setInstructions(event.target.value)} />
+        <button className="secondary-button" type="submit" disabled={!canApply}>{t("sessionControls.compact")}</button>
+      </form>
     </> : null}
     {operation ? <div className="session-controls-progress">
       <p role="status">{t(submitting ? "sessionControls.submitting" : execution
@@ -233,7 +289,7 @@ export function SessionControls({
     </div> : null}
     {feedback ? <p role={feedback.kind === "failed" ? "alert" : "status"}>{t(feedback.kind === "failed"
       ? "sessionControls.failed" : feedback.kind === "interrupted" ? "sessionControls.interrupted" : "sessionControls.succeeded",
-    { reason: feedback.reason ?? "operation_unavailable" })}</p> : null}
+    { reason: feedback.reason === "nothing_to_compact" ? t("sessionControls.tooShort") : feedback.reason ?? "operation_unavailable" })}</p> : null}
     {error && !operation ? <button className="secondary-button" type="button" onClick={refresh}>{t("sessionControls.refresh")}</button> : null}
   </dialog>;
 }

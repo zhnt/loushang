@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useComposerCommands, useInputHistory, type CommandActions } from "./ComposerCommands";
+import type { ConversationMessage } from "./client/model";
 import { useContextMenu } from "./ContextMenu";
 import { AttachmentImage, AttachmentLabel, AttachmentText } from "./SessionResources";
 import { UiIcon } from "./UiIcon";
@@ -26,7 +28,8 @@ interface ComposerProps {
   readonly fixture?: boolean;
   readonly permissionAction?: { label: string; run: () => void };
   readonly goalAction?: { label: string; run: () => void };
-  readonly toolActions?: { tools: () => void; info: () => void };
+  readonly commands?: CommandActions;
+  readonly messages?: readonly ConversationMessage[];
   readonly model?: ReactNode;
   readonly notice?: ReactNode;
 }
@@ -37,7 +40,7 @@ function resizeEditor(input: HTMLTextAreaElement) {
 }
 
 export function MessageComposer({ title, text, onChange, onSubmit, onInterrupt, disabled, onRunningInput, onTakeQueue, queue,
-  buttonDisabled, fixture, goalAction, permissionAction, toolActions, model, notice, submitLabel, images = [], onImagesChange, attachmentScope, pickClientDirectory, revokeClientDirectory }: ComposerProps) {
+  buttonDisabled, fixture, goalAction, permissionAction, commands, messages, model, notice, submitLabel, images = [], onImagesChange, attachmentScope, pickClientDirectory, revokeClientDirectory }: ComposerProps) {
   const { t } = useTranslation("session");
   const editor = useRef<HTMLTextAreaElement>(null);
   const composing = useRef(false);
@@ -45,15 +48,14 @@ export function MessageComposer({ title, text, onChange, onSubmit, onInterrupt, 
   const chooser = useRef<HTMLInputElement>(null);
   const [attachmentError, setAttachmentError] = useState(false);
   const canAttach = Boolean(onImagesChange && !disabled);
-  const hasActions = canAttach || Boolean(goalAction || permissionAction || toolActions);
-  const permissionsCommand = text.trim() === "/permissions" && !fixture;
-  // Keep this command local. It must never create a session, upload a draft
-  // attachment, interrupt a running tool or send command text to the model.
+  const hasActions = canAttach || Boolean(goalAction || permissionAction || commands);
+  const slash = useComposerCommands(text, onChange, commands, permissionAction, goalAction, fixture);
+  const history = useInputHistory(attachmentScope, messages, onChange);
+  // Commands must never create a session, upload attachments or enter the running input queue.
   function send() {
-    if (!permissionsCommand) return onSubmit();
-    if (!permissionAction) return;
-    onChange("");
-    permissionAction.run();
+    history.reset();
+    if (slash.reserved) return slash.run();
+    onSubmit();
   }
   const [clientDirectoryError, setClientDirectoryError] = useState(false);
   const picking = useRef(false);
@@ -135,6 +137,7 @@ export function MessageComposer({ title, text, onChange, onSubmit, onInterrupt, 
         event.preventDefault();
         addImages([...event.dataTransfer.files]);
       }}>
+      {slash.menu}
       {queue}
       {images.length ? <div className="attachment-list">
         {images.map((file, index) => {
@@ -162,7 +165,7 @@ export function MessageComposer({ title, text, onChange, onSubmit, onInterrupt, 
       <label className="visually-hidden" htmlFor="message-input">{t("composer.messageFor", { title })}</label>
       <textarea ref={editor} id="message-input" disabled={disabled} aria-describedby="message-keyboard-hint" rows={2}
         value={text} placeholder={t(fixture ? "composer.fixturePlaceholder" : "composer.livePlaceholder")}
-        onChange={(event) => onChange(event.currentTarget.value)}
+        onChange={(event) => { history.reset(); onChange(event.currentTarget.value); }}
         onPaste={(event) => {
           const files = [...event.clipboardData.files];
           if (!canAttach || !files.length) return;
@@ -171,31 +174,36 @@ export function MessageComposer({ title, text, onChange, onSubmit, onInterrupt, 
         }}
         onCompositionStart={() => { composing.current = true; }}
         onCompositionEnd={() => { composing.current = false; }}
-        onBlur={() => { composing.current = false; }}
+        onFocus={slash.focus}
+        onBlur={() => { composing.current = false; slash.dismiss(); }}
         onKeyDown={(event) => {
           if (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (slash.keyDown(event) || history.keyDown(event)) {
+            event.preventDefault();
+            return;
+          }
           if (event.altKey && event.key === "ArrowUp" && onTakeQueue && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
             event.preventDefault();
             if (!event.repeat) onTakeQueue();
             return;
           }
           if (event.key !== "Enter") return;
+          history.reset();
           if (event.ctrlKey && !event.altKey && !event.metaKey) {
             event.preventDefault();
             const input = event.currentTarget;
             input.setRangeText("\n", input.selectionStart, input.selectionEnd, "end");
             onChange(input.value);
-          } else if (onInterrupt && !permissionsCommand && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
+          } else if (onInterrupt && !slash.reserved && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
             event.preventDefault();
             if (!event.repeat && text.trim() && !images.length) onRunningInput?.(event.altKey ? "followUp" : "steer");
           } else if (!event.shiftKey && !event.altKey && !event.metaKey) {
             event.preventDefault();
-            if (!event.repeat && (permissionsCommand || (!buttonDisabled && !onInterrupt))) send();
+            if (!event.repeat && (slash.reserved || (!buttonDisabled && !onInterrupt))) send();
           }
         }} />
       <span id="message-keyboard-hint" className="visually-hidden">{t("composer.keyboardHint")}</span>
-      {permissionsCommand && !permissionAction && <p className="composer-goal-hint" role="status">{t("permissions.noSession")}</p>}
-      {onRunningInput && !permissionsCommand && (images.length
+      {onRunningInput && !slash.reserved && (images.length
         ? <p className="composer-goal-hint">{t("turn.textOnly")}</p>
         : text.trim() && <div className="execution-actions composer-goal-hint">
           <button type="button" className="secondary-button" onClick={() => onRunningInput("steer")}>{t("turn.steer")}</button>
@@ -215,9 +223,11 @@ export function MessageComposer({ title, text, onChange, onSubmit, onInterrupt, 
                 { label: t("attachments.addFile"), icon: "paperclip" as const, run: () => chooser.current?.click() },
                 ...(pickClientDirectory ? [{ label: t("attachments.addFolder"), icon: "folder-closed" as const, run: attachClientDirectory }] : []),
               ] }] : []),
-              ...(toolActions ? [{ label: t("sessionControls.group"), items: [
-                { label: t("sessionControls.tools"), icon: "plugins" as const, run: toolActions.tools },
-                { label: t("sessionControls.info"), icon: "conversation" as const, run: toolActions.info },
+              ...(commands ? [{ label: t("sessionControls.group"), items: [
+                { label: t("sessionControls.tools"), icon: "plugins" as const, run: () => commands.open({ page: "tools" }) },
+                { label: t("sessionControls.info"), icon: "conversation" as const, run: () => commands.open({ page: "info" }) },
+                { label: t("sessionControls.extensions"), icon: "plugins" as const, run: () => commands.open({ page: "extensions" }) },
+                { label: t("sessionControls.lsp"), icon: "settings" as const, run: () => commands.open({ page: "lsp" }) },
               ] }] : []),
               ...(goalAction || permissionAction ? [{ label: t("attachments.modeGroup"), items: [
                 ...(goalAction ? [{ ...goalAction, icon: "goal" as const }] : []),
@@ -231,7 +241,7 @@ export function MessageComposer({ title, text, onChange, onSubmit, onInterrupt, 
         <button className="composer-submit" type={onInterrupt ? "button" : "submit"}
           aria-label={submitLabel ?? t(onInterrupt ? "composer.interrupt" : "composer.send")}
           data-tooltip={submitLabel ?? t(onInterrupt ? "composer.stopHint" : "composer.sendHint")}
-          disabled={permissionsCommand && !onInterrupt ? !permissionAction : buttonDisabled} onClick={onInterrupt}>
+          disabled={slash.reserved && !onInterrupt ? !slash.canRun : buttonDisabled} onClick={onInterrupt}>
           {onInterrupt ? <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1" fill="currentColor" /></svg>
             : <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 18V6m-5 5 5-5 5 5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>}
         </button>

@@ -933,3 +933,13 @@ summary.inspection-file-row:focus-visible,
 .permission-section p { margin: 8px 0; overflow-wrap: anywhere; }
 .permission-rule { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; overflow-wrap: anywhere; }
 .permission-rule button { flex: none; margin-inline-start: auto; }
+
+.app-context-menu.composer-commands {
+  position: absolute;
+  inset: auto auto calc(100% + 6px) 0;
+  max-height: min(32vh, 280px);
+  max-width: 100%;
+  overflow: auto;
+}
+.composer-commands button:is([aria-selected="true"], :hover) { background: var(--control-hover); }
+.composer-commands button span { margin-inline-start: 12px; color: var(--ink-secondary); }

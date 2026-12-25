@@ -259,3 +259,38 @@ test("renames a session once and displays the name returned by the host", async 
   expect(request).toHaveBeenCalledWith(scope, { action: "rename", name: "New title", submissionId: expect.any(String) });
   expect(request.mock.calls.map(([, op]) => op.action)).toEqual(["info", "rename", "lookup", "info"]);
 });
+
+test("keeps compaction instructions and LSP stop targets on guarded command submissions", async () => {
+  const request = vi.fn<SessionOperationPort>(async (_, op) => {
+    if (op.action === "info") return { data: info };
+    if (op.action === "lsp") return { data: { status: "ok", enabled: true, servers: [
+      { definition_id: "python", workspace_root: "C:\\My project's files", state: "ready",
+        open_document_count: 1, request_count: 2, timeout_count: 0, replacement_count: 0, discarded_diagnostic_publications: 0 },
+    ] } };
+    if (op.action === "lookup") return { state: {
+      status: "succeeded", executionId: "execution", interruptRequested: false, outcome: null,
+    } };
+    return { executionId: "execution" };
+  });
+  const props = { scope, request, canMutate: true, pending: new Map(), pendingKey: "host-a", onClose: vi.fn() };
+  const view = render(<SessionControls key="info" page="info" {...props} />);
+  fireEvent.change(await screen.findByLabelText("Compaction instructions (optional)"), { target: { value: "Keep decisions" } });
+  fireEvent.click(screen.getByText("Compact context"));
+  expect(request).toHaveBeenCalledWith(scope, { action: "compact", instructions: "Keep decisions", submissionId: expect.any(String) });
+  await screen.findByText("Session operation completed.");
+  view.rerender(<SessionControls key="lsp" page="lsp" {...props} />);
+  fireEvent.click(await screen.findByText("Stop server"));
+  expect(request).toHaveBeenCalledWith(scope, { action: "stopLsp", args: `stop 'python' 'C:\\My project'"'"'s files'`, submissionId: expect.any(String) });
+});
+
+test("shows the selected extension and diagnostics through a read-only command", async () => {
+  const request = vi.fn<SessionOperationPort>(async () => ({ data: {
+    status: "ok", extension: { id: "lint", name: "Lint", enabled: true,
+      permissionLevel: "safe", diagnostics: [{ code: "missing_tool" }] },
+  } }));
+  render(<SessionControls page="extensions" args="lint" scope={scope} request={request} pending={new Map()}
+    pendingKey="host-a" canMutate onClose={vi.fn()} />);
+  expect(await screen.findByText("Lint")).toBeVisible();
+  expect(screen.getByText(/missing_tool/)).toBeVisible();
+  expect(request).toHaveBeenCalledWith(scope, { action: "extensions", query: "lint" });
+});

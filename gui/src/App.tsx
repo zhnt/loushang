@@ -32,7 +32,7 @@ import { readMarkdownPreferences } from "./markdown/preferences";
 import { ProjectNavigation } from "./ProjectNavigation";
 import { projectKey, TEMPORARY_WORKSPACE, workspaceName, type ManagedProjectNavigation, type ProjectChat, type ProjectNavigationProps } from "./client/projectDirectory";
 import { UiIcon } from "./UiIcon";
-import { SessionControls, type SessionControlsPage } from "./SessionControls";
+import { SessionControls, type SessionPanel } from "./SessionControls";
 import type { PendingSessionMutation } from "./client/sessionOperations";
 import { DesktopFrame, PanelIcon } from "./DesktopFrame";
 import { readLayoutPreferences, saveLayoutPreferences } from "./layoutPreferences";
@@ -181,7 +181,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
   const [markdown, setMarkdown] = useState(readMarkdownPreferences);
   const settingsDialog = useRef<HTMLDialogElement>(null);
   const sessionMutations = useRef(new Map<string, PendingSessionMutation>());
-  const [sessionControls, setSessionControls] = useState<{ scope: string; page: SessionControlsPage } | null>(null);
+  const [sessionControls, setSessionControls] = useState<SessionPanel & { scope: string } | null>(null);
   function openSettings() {
     const dialog = settingsDialog.current;
     if (dialog && !dialog.open) dialog.showModal();
@@ -1304,9 +1304,10 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
                     onClick={clearFailure}>{t("session:composer.dismissNotice")}</button> : null}
                 </div> : null}
                 <MessageComposer {...composer} title={conversationTitle} fixture={Boolean(fixture)} permissionAction={permissionAction}
-                  toolActions={sessionControlKey && modelScope && client.sessionOperation ? {
-                    tools: () => setSessionControls({ scope: modelScope, page: "tools" }),
-                    info: () => setSessionControls({ scope: modelScope, page: "info" }),
+                  messages={draft ? undefined : selected?.messages}
+                  commands={!draft && sessionControlKey && modelScope && permissionPort ? {
+                    port: permissionPort,
+                    open: (panel) => setSessionControls({ scope: modelScope, ...panel }),
                   } : undefined}
                   goalAction={goalPanelScope || draftGoalScope ? {
                     label: t("panels:interactiveGoal.shortcut"),
@@ -1338,6 +1339,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
         </section>
         {openSessionControls && sessionControlSource && sessionControlKey && selected && client.sessionOperation
           ? <SessionControls key={openSessionControls.scope} page={openSessionControls.page}
+            command={openSessionControls.command} args={openSessionControls.args}
             onClose={() => setSessionControls(null)}
             request={client.sessionOperation}
             scope={{ sessionId: selected.id, serviceInstanceId: sessionControlSource.serviceInstanceId,
