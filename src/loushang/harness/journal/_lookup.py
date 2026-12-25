@@ -738,9 +738,18 @@ def inspect_admission_index(
         ):
             return {"state": "unsealed"}
         if seal_only:
-            # A sealed file can still be stale. Its normal consumer must
-            # verify source identities under the actual acquisition locks.
-            return {"state": "sealed"}
+            # On interactive entry, even a replacement with restored mtime
+            # can need recovery. A tie or missing primary merits an exact
+            # observation. Time never substitutes for the locked reader.
+            if not interactive_session_start():
+                return {"state": "sealed"}
+            try:
+                primary = path.lstat()
+            except FileNotFoundError:
+                pass
+            else:
+                if primary.st_ctime_ns < stamp.st_ctime_ns:
+                    return {"state": "sealed"}
         sources = [(str(item), _identity(item)) for item in (path, *dependencies)]
         binding = json.dumps(
             [str(gate.resolve()) if gate is not None else None, sources]
