@@ -290,6 +290,9 @@ def create_shell_tool_definition(
     is_windows = resolved_environment.os_family == "windows"
     return ToolDefinition(
         name="shell",
+        # The Session admits one workspace command at a time. Schedule the
+        # batch in order so sibling calls cannot race for that slot.
+        execution_mode="sequential",
         label="PowerShell" if is_windows else "Shell",
         description=(
             "Execute a PowerShell script through the workspace exec service. "

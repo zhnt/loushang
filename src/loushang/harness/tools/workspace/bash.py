@@ -587,6 +587,9 @@ def create_bash_tool_definition(
     )
     return ToolDefinition(
         name="bash",
+        # The Session admits one workspace command at a time. Schedule the
+        # batch in order so sibling calls cannot race for that slot.
+        execution_mode="sequential",
         label="Bash",
         description="Execute a shell command through the workspace exec service.",
         parameters=_bash_parameters(),

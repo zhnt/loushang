@@ -61,6 +61,54 @@ def test_yield_then_single_completion(wake):
     asyncio.run(scenario())
 
 
+def test_yielded_command_only_delays_its_batch_sibling():
+    """Returning running must not let a sibling race the unfinished process."""
+    from loushang.harness.tools.execution import PreparedToolAction
+    from loushang.harness.tools.workspace.authorization import (
+        WorkspaceToolAuthorizationGateway,
+    )
+
+    async def scenario():
+        commands = SessionCommands(first_wait_seconds=0)
+        gateway = WorkspaceToolAuthorizationGateway(policy_evaluator=None, commands=commands)
+        signal = AbortSignal()
+        work = signal.pending_work = PendingWork()
+        work.start_batch(2)
+        release = asyncio.Event()
+        launches = []
+
+        async def run(admitted, context):
+            launches.append(context.tool_call_id)
+            await release.wait()
+            return AgentToolResult(content=[], details={})
+
+        def execute(call_id, owner=signal):
+            return gateway.execute(
+                PreparedToolAction("bash", {}, action().execution_arguments, None),
+                run, AuthorizedToolContext(tool_call_id=call_id, signal=owner),
+            )
+
+        first = await execute("first")
+        assert first.details["status"] == "running"
+        retry = await asyncio.wait_for(execute("first"), 1)
+        assert retry.details == first.details
+        foreign = AbortSignal()
+        foreign.pending_work = PendingWork()
+        with pytest.raises(RuntimeError, match="still running"):
+            await asyncio.wait_for(execute("foreign", foreign), 1)
+        second = asyncio.create_task(execute("second"))
+        await asyncio.sleep(0)
+        assert not second.done() and launches == ["first"]
+        release.set()
+        await asyncio.wait_for(second, 1)
+        work.end_batch()
+        assert not commands.pending_batch
+        assert launches == ["first", "second"]
+        assert [entry.status for entry in commands.book.snapshots()] == ["succeeded"] * 2
+
+    asyncio.run(scenario())
+
+
 def test_user_shell_stays_foreground_and_targeted_stop_does_not_abort_turn():
     async def scenario():
         signal = AbortSignal()

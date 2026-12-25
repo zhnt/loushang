@@ -50,6 +50,8 @@ WorkspaceActionObservation = Callable[
 ]
 
 class CommandScope(Protocol):
+    async def wait_for_batch_command(self, context: AuthorizedToolContext) -> None: ...
+
     async def execute(
         self, action: AuthorizedToolAction, context: AuthorizedToolContext,
         invoke: Callable[[AuthorizedToolContext], Awaitable[T]],
@@ -74,6 +76,8 @@ class WorkspaceToolAuthorizationGateway:
         ],
         context: AuthorizedToolContext,
     ) -> T:
+        if self.commands is not None and prepared.tool_name in {"bash", "shell"}:
+            await self.commands.wait_for_batch_command(context)
         action = await _authorize_workspace_tool_action(
             self.policy_evaluator,
             tool_name=prepared.tool_name,
