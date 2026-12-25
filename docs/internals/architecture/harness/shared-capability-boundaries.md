@@ -149,13 +149,20 @@ add Coding-owned Git workflow, session compatibility, prompts, diagnostics,
 and other Product Kernel semantics without pulling the neutral mechanisms back
 into Coding.
 
+The following inventory governs ordinary Coding composition, including
+built-in workflows. [ARD-024](../decisions/accepted/ARD-024-workflow-provider-boundary.md)
+defines the sole proposed clarification to its scope for a separately
+authorized pilot. The [mount list](capability-dependency-and-mount-lifecycle.md#node-granularity)
+separates the two cases.
+
 The accepted target Coding Capability inventory contains only the mountable
 IDs `coding.arch` and `coding.lsp`. Architecture import-graph
 analysis and language-server selection, synchronization, and tool semantics
 remain Coding capabilities while they have a Coding-specific contract. They
 may declare dependencies on `harness.workspace` and other accepted target
 Harness Capabilities while consuming only admitted facets. The matching Coding
-constants already exist, but the top-level planner and live Mount graph do not.
+constants, planner and live graph are implemented. The
+[Capability catalog](capability-catalog.md) records current coverage.
 This inventory statement does not imply that Coding has only two Product-
 specific semantics; it distinguishes mountable Capability IDs from the rest of
 the Coding Product Kernel.

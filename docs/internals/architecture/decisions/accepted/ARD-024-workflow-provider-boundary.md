@@ -180,6 +180,23 @@ if an adapter must receive general execution authority, or if independent
 binding adds no benefit over direct injection. Stop before widening privileges
 or changing the compatibility contract.
 
+## Inventory scope clarification under review
+
+The [shared Coding inventory](../../harness/shared-capability-boundaries.md#code-enabled-products-and-the-coding-product)
+and [mount list](../../harness/capability-dependency-and-mount-lifecycle.md#node-granularity)
+continue to govern ordinary Coding composition, including built-in-only
+workflows. The pilot makes one bounded exception to their previous
+exhaustiveness. Only an explicitly authorized plugin workflow invocation
+can add `coding.workflow` to that invocation's target closure. Neither
+installation, configuration alone, a workflow file nor a resumed Session
+can add it to ordinary startup. It cannot become a general Capability
+constant or a default production mount through this decision. Broader
+rollout requires another reviewed inventory decision.
+
+Verify the ordinary two-ID budget independently of the pilot. Exercise
+both selection paths from the same workspace and prove the pilot root
+is absent on the next ordinary start. Do not add a PR condition.
+
 ## Review and acceptance
 
 Codex accepts the workflow pilot in revision

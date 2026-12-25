@@ -91,14 +91,21 @@ top-level Harness Capability requires an independently owned lifecycle and a
 demonstrated need that cannot be expressed as a facet or contribution of an
 existing Capability.
 
-Coding currently mounts LSP and Arch when selected. The third row is an
-accepted target for workflow invocations only. It has no implementation yet.
+The accepted target Coding-specific mountable Capability IDs for
+[ordinary Product composition](shared-capability-boundaries.md#code-enabled-products-and-the-coding-product),
+represented by current Coding constants, are:
 
 | Capability ID | Bundle boundary |
 | --- | --- |
 | `coding.lsp` | Language-server declaration admission, selection, document synchronization, lifecycle, semantic queries, diagnostics, and typed tool-runtime support |
 | `coding.arch` | Repository architecture analyzers, import-graph facts, architecture queries, diagnostics, and typed tool-runtime support |
-| `coding.workflow` | [ARD-024](../decisions/accepted/ARD-024-workflow-provider-boundary.md) defines an opt-in Session-scoped workflow factory for the Coding CLI. |
+
+The workflow pilot has a separate incremental target. It adds no currently
+mounted node and does not change ordinary startup or the Harness ID budget.
+
+| Additional ID in a pilot invocation | Scope |
+| --- | --- |
+| `coding.workflow` | [ARD-024](../decisions/accepted/ARD-024-workflow-provider-boundary.md) limits this Session-scoped factory to explicit Product opt-in and an authorized plugin workflow plan. Implementation pending. |
 
 LSP supervisors, documents, diagnostic inboxes, individual analyzers,
 `interaction.side_question`, and `prompt.sections` do not become top-level
