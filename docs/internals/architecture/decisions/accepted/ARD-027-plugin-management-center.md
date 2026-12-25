@@ -2,7 +2,7 @@
 
 - Authority: cross-scope decision for Phase 4A
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: implemented
 - Owners: Coding UI, HarnessTUI and Harness CLI, Plugin management and Package Product
 
 ## Decision

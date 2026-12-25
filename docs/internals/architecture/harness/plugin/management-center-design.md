@@ -2,7 +2,7 @@
 
 - Authority: component design for ARD-027
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: implemented
 - Owners: Harness CLI, HarnessTUI and Coding UI
 
 ## Dispatch and read path

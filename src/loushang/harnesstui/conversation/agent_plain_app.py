@@ -424,6 +424,7 @@ def build_agent_plain_conversation_app(
         )
         return PlainConversationProductBinding(
             host_profile=build_standard_conversation_host_profile(
+                workspace_command=getattr(ports.controller, "workspace_command", None),
                 lifecycle=assembly.lifecycle,
                 local_actions=local_actions,
                 command_effect=ports.command_effect,

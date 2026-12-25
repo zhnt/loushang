@@ -104,6 +104,7 @@ from loushang.harnesstui.conversation.input_policy import (
 from loushang.harnesstui.conversation.intents import (
     PromptIntent,
     QuitIntent,
+    matches_workspace_command,
     parse_conversation_intent,
 )
 from loushang.harnesstui.conversation.plain_app import (
@@ -1493,6 +1494,7 @@ class ResumeHistoryActions(Generic[_PreparedT, _HistoryT, _QueryT]):
         stderr: TextIO,
         events: RebindableEventSource,
         build_live: Callable[[], ConversationActionHost],
+        workspace_command: str | None = None,
     ) -> None:
         self._runtime = runtime
         self._target = target
@@ -1517,6 +1519,7 @@ class ResumeHistoryActions(Generic[_PreparedT, _HistoryT, _QueryT]):
             stderr=stderr,
             traceback_policy=ConversationTracebackPolicy(False),
         )
+        self._workspace_command = workspace_command
         self._live = build_live()
 
     def _can_prepare_input(self) -> bool:
@@ -1607,7 +1610,7 @@ class ResumeHistoryActions(Generic[_PreparedT, _HistoryT, _QueryT]):
             return None
         if intent is None:
             return None
-        if not isinstance(intent, PromptIntent):
+        if not isinstance(intent, PromptIntent) or matches_workspace_command(action.text, self._workspace_command):
             self._error("This command needs an active session.")
             return None
         if not self._can_prepare_input():
@@ -1741,7 +1744,12 @@ def prepare_resume_history_screen(
         raise ValueError(selected_session_error)
     target = runtime.resolve_discovered_session_source(session_ref).path
     events = RebindableEventSource(None)
+    controller = bind_agent_screen_controller(
+        app, build_controller=build_controller, session=None,
+        runtime=runtime, cwd=app.state.cwd, verbose=False,
+    )
     actions = ResumeHistoryActions(
+        workspace_command=getattr(controller, "workspace_command", None),
         runtime=runtime,
         target=target,
         history=history if isinstance(history, history_type) else None,
@@ -1754,10 +1762,7 @@ def prepare_resume_history_screen(
         events=events,
         build_live=lambda: build_agent_screen_action_host(
             presenter=app,
-            controller=bind_agent_screen_controller(
-                app, build_controller=build_controller, session=None,
-                runtime=runtime, cwd=app.state.cwd, verbose=False,
-            ),
+            controller=controller,
             stderr=stderr,
             verbose=False,
         ),
