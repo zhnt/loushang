@@ -1,7 +1,7 @@
 # Optional published revision loss at eager preparation
 
 - Authority: component design under [ARD-026](../../decisions/accepted/ARD-026-optional-revision-isolation.md)
-- Design status: proposed
+- Design status: accepted
 - Implementation status: pending
 - Owner: Coding, Harness Session, Resources and Plugin management
 

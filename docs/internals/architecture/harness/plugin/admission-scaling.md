@@ -2,7 +2,7 @@
 
 - Authority: normative Harness Plugin architecture refinement under [ARD-025](../../decisions/accepted/ARD-025-plugin-upgrade-admission.md)
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: implemented
 - Owner: Harness Plugin management
 - Evidence: [scaling baseline](scalability.md)
 

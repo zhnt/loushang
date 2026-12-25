@@ -72,3 +72,23 @@ rechecking selection, activation and both revocation channels, retaining
 cleanup and refusing uncertain evidence. Carry these checks into detail.
 Codex accepts [ARD-026](../../decisions/accepted/ARD-026-optional-revision-isolation.md)
 as delegated Coding and Harness maintainer including Resources.
+
+## Phase 3A implementation
+
+At a221fb8f9 the three fixtures imported the same 11, 67 and 83 pages.
+Historical selection lookups fell from 32, 200 and 824 to 12, 68 and 88
+respectively. Continued pages performed no full family sweeps. Warm opens
+imported zero pages. Six manual cases passed, including retries after SQL
+commit and seal failures. The [process upgrade probe](../../../../../scripts/arch/plugin_upgrade_cli.py)
+also passed with the prior reader finishing a partial current page sequence,
+restoring the same transcript and executing read. No store migration.
+
+## 3B component acceptance
+
+Independent reviews of 38347a56a69b70971e4739821d22eed4bef025a1 passed.
+Responsibility (scale_resp) required retaining failed cleanup custody.
+Dependencies (scale_edges) confirmed the narrow verification Protocol.
+Compatibility (scale_compat) required rejecting stale indexed evidence
+without opportunistic replay and distinguishing descendant failures.
+No outstanding blockers. Codex accepts [the design](optional-revision-design.md)
+as delegated Coding and Harness maintainer.

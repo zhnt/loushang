@@ -2,7 +2,7 @@
 
 - Authority: component design under [admission scaling](admission-scaling.md)
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: implemented
 - Owner: Harness Plugin management
 
 ## One import, two lifetimes

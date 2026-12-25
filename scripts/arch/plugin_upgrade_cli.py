@@ -33,6 +33,8 @@ def test_upgrade_and_rollback():
             ("new", new),
             ("warm", new),
             ("rollback", old),
+            ("partial", new),
+            ("continue_old", old),
             ("fresh", new),
         ):
             if stage in {"resume", "by_id", "new"}:
@@ -112,7 +114,7 @@ async def run(stage):
     argv = []
     if stage == "by_id":
         argv = ["--resume", baseline["id"]]
-    elif stage in {"resume", "rollback", "equals"}:
+    elif stage in {"resume", "rollback", "equals", "continue_old"}:
         argv = (
             ["--resume", baseline["file"]]
             if stage != "equals"
@@ -176,8 +178,23 @@ async def run(stage):
         assert counts == Counter(desired=1, management=1, write=1, page=1)
     elif stage == "fresh":
         assert len(revisions) == len(set(revisions))
+    elif stage == "continue_old":
+        assert counts == Counter(desired=1, page=1)
     elif stage != "install":
         assert not counts
+
+    if stage == "partial":
+        from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+            build_coding_plugin_lifecycle,
+        )
+
+        lifecycle = build_coding_plugin_lifecycle(layout)
+        try:
+            with lifecycle.instances._session_index() as index:
+                index.seal.unlink()
+            assert lifecycle.instances.prepare_index_page(budget_bytes=1) == (False, 1)
+        finally:
+            lifecycle.release_owned_process_startup_lease()
 
 
 if __name__ == "__main__":
