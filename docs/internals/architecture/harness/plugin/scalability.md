@@ -118,3 +118,22 @@ between each pair of install and enable validation and commit that could
 reuse an existing capture. Desired checkpoint revisions were 0 through 4
 exactly once. Repeated loader calls and duplicate checkpoint writes are
 separate measurements.
+
+## Phase 3C acceptance
+
+The architecture and component design each received independent reviews
+of 63eca8639816a4f56cdeed2d9627fafb8404d7bc. All passed.
+
+- [Architecture](migration-cost.md). Responsibility (scale_resp) verified
+  the assembly boundary. Dependencies (scale_edges) verified unchanged
+  interfaces and maintenance isolation. Compatibility (scale_compat)
+  confirmed the cost estimate describes Desired events scanned, excluding
+  sorting, concurrent growth and the independent management and runtime work.
+- [Component](migration-read-design.md). Responsibility checked the
+  installed continuity caller, dependencies checked all three migration
+  sites and the existing Protocol, compatibility checked independent writes,
+  scope teardown and repair invalidation. Exercise retry, current receipts,
+  cold and warm starts, rollback and exact maintenance probes.
+
+No outstanding blockers. Codex accepts each as delegated Harness Plugin
+maintainer. No change to the shared authority or delivery gates.

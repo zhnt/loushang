@@ -1,7 +1,7 @@
 # Operation-scoped Desired reads for managed migration
 
 - Authority: component design under [migration cost](migration-cost.md)
-- Design status: proposed
+- Design status: accepted
 - Implementation status: pending
 - Owner: Harness Plugin management
 

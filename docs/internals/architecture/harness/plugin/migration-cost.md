@@ -1,7 +1,7 @@
 # Phase 3C — Lifecycle cost during legacy enablement
 
 - Authority: Harness Plugin refinement under [ARD-025](../../decisions/accepted/ARD-025-plugin-upgrade-admission.md)
-- Design status: proposed
+- Design status: accepted
 - Implementation status: pending
 - Evidence: [manual operation counts](scalability.md)
 
