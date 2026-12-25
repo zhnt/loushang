@@ -68,3 +68,22 @@ and required tests for missing instance during repair, fence races, strict
 reads, old revision markers and previous reader rollback. These are execution
 checks. Codex as delegated Harness and Coding maintainer accepts the
 [component design](upgrade-admission-design.md) within ARD-025.
+
+## G2 observation revisions
+
+The initial implementation opened two SQLite databases during automatic
+observation on a healthy workspace with no migration journal. The standalone
+probe still opened one. Independent review of 06802d4aaef6c6f24c3ff712b7e1ecc23afdc3eb
+accepted the narrow seal shortcut for that absence. Responsibility
+(upgrade_owner) raised a combined-fault check. Dependencies (upgrade_edges)
+and compatibility (upgrade_compat) blocked acceptance because earlier
+projection loss could cause unguarded automatic repair to replace deleted
+migration evidence with an empty history. No implementation of that draft.
+
+All three independently reviewed 47269bf6c4a3e09c97b06dbf72713368a2a8e536.
+Responsibility confirmed the exact maintenance report covers early exits.
+Dependencies confirmed Session selects a canonical path with a generic
+Journal guard. Compatibility verified that single-source migration has no
+dependency-only bypass. All closed the blocker, requiring deletion, late
+loss, empty binding and scope expiry checks. Codex as delegated Harness and
+Coding maintainer accepts revision 3 within unchanged ARD-025.
