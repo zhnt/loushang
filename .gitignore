@@ -21,6 +21,7 @@ parts/
 sdist/
 var/
 wheels/
+!/src/loushang/plugin/artifacts/wheels/
 share/python-wheels/
 *.egg-info/
 .installed.cfg

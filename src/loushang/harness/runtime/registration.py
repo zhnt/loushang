@@ -11,15 +11,14 @@ from typing import Literal, Protocol
 from uuid import uuid4
 
 from loushang.harness.runtime._owned_tasks import _await_cancellation_atomic
+from loushang.plugin.runtime.registration import (
+    LeaseT,
+    RegistrationOwner,
+)
+from loushang.plugin.runtime.registration import (
+    RegistrationOwnerKind as RegistrationOwnerKind,
+)
 
-RegistrationOwnerKind = Literal[
-    "product",
-    "oem",
-    "extension",
-    "capability",
-    "session",
-    "runtime",
-]
 RegistrationDisposalState = Literal[
     "removed",
     "already_removed",
@@ -43,32 +42,9 @@ RegistrationScopeState = Literal[
     "failed_terminal",
 ]
 
-_OWNER_KINDS = frozenset(
-    {"product", "oem", "extension", "capability", "session", "runtime"}
-)
 _DISPOSAL_STATES = frozenset(
     {"removed", "already_removed", "failed_retryable", "failed_terminal"}
 )
-
-
-@dataclass(frozen=True)
-class RegistrationOwner:
-    """Stable, pre-redacted diagnostic owner identity for one runtime generation."""
-
-    owner_kind: RegistrationOwnerKind
-    owner_id: str
-    runtime_id: str
-    generation: int
-
-    def __post_init__(self) -> None:
-        if self.owner_kind not in _OWNER_KINDS:
-            raise ValueError(f"unsupported registration owner kind: {self.owner_kind}")
-        _require_nonempty(self.owner_id, name="registration owner id")
-        _require_nonempty(self.runtime_id, name="registration runtime id")
-        if isinstance(self.generation, bool) or not isinstance(self.generation, int):
-            raise TypeError("registration owner generation must be an integer")
-        if self.generation < 0:
-            raise ValueError("registration owner generation must not be negative")
 
 
 @dataclass(frozen=True, slots=True)
@@ -460,7 +436,7 @@ class RegistrationScope:
             (lease.owner, lease.identity, lease.state) for lease in self._leases
         )
 
-    def add(self, lease: RegistrationLease) -> RegistrationLease:
+    def add(self, lease: LeaseT) -> LeaseT:
         if self._state != "open":
             raise RuntimeError("registration scope no longer accepts leases")
         if not isinstance(lease, RegistrationLease):

@@ -6,38 +6,17 @@ from dataclasses import dataclass
 from typing import Literal, cast
 
 from loushang.harness.runtime import RuntimeCapabilityScope, RuntimeRefreshBoundary
+from loushang.plugin.runtime.requirements import (
+    CapabilityContractRange,
+    CapabilityRequirement,
+    CapabilityRequirementBinding,
+)
 
 CapabilityPhase = Literal["bootstrap", "final"]
-CapabilityRequirementBinding = Literal["direct", "stable_reference"]
 
 _CAPABILITY_PHASES = frozenset({"bootstrap", "final"})
-_REQUIREMENT_BINDINGS = frozenset({"direct", "stable_reference"})
 _SCOPES = frozenset({"process", "tenant", "workspace", "session", "turn", "channel"})
 _REFRESH_BOUNDARIES = frozenset({"sealed", "turn"})
-
-
-@dataclass(frozen=True)
-class CapabilityContractRange:
-    """Inclusive compatible contract-version range."""
-
-    minimum: int
-    maximum: int
-
-    def __post_init__(self) -> None:
-        _require_positive_integer(self.minimum, name="minimum contract version")
-        _require_positive_integer(self.maximum, name="maximum contract version")
-        if self.maximum < self.minimum:
-            raise ValueError(
-                "maximum contract version must not be less than the minimum"
-            )
-
-    @classmethod
-    def exact(cls, version: int) -> CapabilityContractRange:
-        return cls(minimum=version, maximum=version)
-
-    def accepts(self, version: int) -> bool:
-        _require_positive_integer(version, name="contract version")
-        return self.minimum <= version <= self.maximum
 
 
 @dataclass(frozen=True)
@@ -91,45 +70,6 @@ class CapabilityDefinition:
         )
         object.__setattr__(self, "phase", cast(CapabilityPhase, phase))
         object.__setattr__(self, "authority_ceiling", authority_ceiling)
-
-
-@dataclass(frozen=True)
-class CapabilityRequirement:
-    """Narrow facet view declared by a Provider or external Consumer."""
-
-    capability: str
-    facets: tuple[str, ...]
-    compatible_contract: CapabilityContractRange
-    optional: bool = False
-    binding: CapabilityRequirementBinding = "direct"
-
-    def __post_init__(self) -> None:
-        capability = _require_nonempty(
-            self.capability,
-            name="required capability id",
-        )
-        facets = _normalized_names(self.facets, name="required capability facets")
-        if not facets:
-            raise ValueError("required capability facets must not be empty")
-        if not isinstance(self.compatible_contract, CapabilityContractRange):
-            raise TypeError(
-                "required capability compatible_contract must be a "
-                "CapabilityContractRange"
-            )
-        if type(self.optional) is not bool:
-            raise TypeError("required capability optional must be a bool")
-        binding = _require_choice(
-            self.binding,
-            name="required capability binding",
-            choices=_REQUIREMENT_BINDINGS,
-        )
-        object.__setattr__(self, "capability", capability)
-        object.__setattr__(self, "facets", facets)
-        object.__setattr__(
-            self,
-            "binding",
-            cast(CapabilityRequirementBinding, binding),
-        )
 
 
 def _require_nonempty(value: object, *, name: str) -> str:

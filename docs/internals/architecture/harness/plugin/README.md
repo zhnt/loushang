@@ -2,6 +2,10 @@
 
 ## Status
 
+[SDK component contracts](component-model.md) · [Current ownership and imports](current-owner-map.md) · [Consolidation record](../../plugin-consolidation.md)
+
+[Phase 1 acceptance](../../decisions/accepted/ARD-023-plugin-sdk-independence.md) · [Delivery goal](phase1-goal.md) · [Implementation evidence](phase1-progress.md) · [Independent review](phase1-sdk-independence-review.md) · [Artifact and authoring components](phase1-artifacts-authoring-design.md)
+
 - Authority: normative catalog for active Harness Plugin documents; it does
   not make a proposed child design accepted.
 - Design status: mixed and explicitly labeled per document. Architecture V2 is

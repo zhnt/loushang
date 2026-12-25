@@ -1,11 +1,18 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from loushang.harness.resources.plugins.declarations import PluginContributionIndex
+from loushang.plugin.protocol.manifest import (
+    PluginManifest as PluginManifest,
+)
+from loushang.plugin.protocol.manifest import (
+    PluginSource as PluginSource,
+)
+from loushang.plugin.protocol.manifest import (
+    ResolvedPluginPackage as ResolvedPluginPackage,
+)
 
 if TYPE_CHECKING:
     from loushang.harness.resources.plugins.dependencies import (
@@ -19,42 +26,6 @@ PluginRevisionKind = Literal[
     "manifest_sha256",
     "content_sha256",
 ]
-
-
-@dataclass(frozen=True)
-class PluginManifest:
-    name: str
-    root: Path
-    version: str | None = None
-    enabled: bool = True
-    package_root: Path | None = None
-    metadata: Mapping[str, object] | None = None
-
-
-@dataclass(frozen=True)
-class PluginSource:
-    path: Path | None = None
-    url: str | None = None
-    kind: Literal["local", "remote"] = "local"
-    enabled: bool = True
-
-
-@dataclass(frozen=True)
-class ResolvedPluginPackage:
-    """Canonical inert descriptor produced by the manifest parser."""
-
-    root: Path
-    package_root: Path
-    manifest: PluginManifest
-    source: PluginSource
-    manifest_path: Path | None = None
-    manifest_digest: str | None = None
-    package_root_relative: Path = Path(".")
-    root_identity: tuple[int, int] | None = None
-    package_root_identity: tuple[int, int] | None = None
-    contribution_index: PluginContributionIndex = field(
-        default_factory=PluginContributionIndex
-    )
 
 
 @dataclass(frozen=True, kw_only=True)

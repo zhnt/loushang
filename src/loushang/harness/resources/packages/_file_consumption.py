@@ -2,34 +2,25 @@
 
 import os
 import stat
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
 from io import BytesIO
-from typing import BinaryIO, Literal, Protocol, cast
+from typing import Protocol
 
-
-@contextmanager
-def borrowed_binary_stream(
-    descriptor: int, mode: Literal["rb", "r+b", "wb"]
-) -> Iterator[BinaryIO]:
-    """Close the wrapper; its caller retains raw FD custody even on construction failure."""
-    with os.fdopen(descriptor, mode, closefd=False) as stream:
-        yield cast(BinaryIO, stream)
-
-
-@contextmanager
-def closing_descriptor(descriptor: int) -> Iterator[int]:
-    """Close one caller-owned descriptor at the end of its original scope."""
-    try:
-        yield descriptor
-    finally:
-        os.close(descriptor)
+from loushang.plugin.artifacts.files.streams import (
+    borrowed_binary_stream as borrowed_binary_stream,
+)
+from loushang.plugin.artifacts.files.streams import (
+    closing_descriptor as closing_descriptor,
+)
 
 
 def open_relative_directory(
-    root_fd: int, parts: tuple[str, ...], *, open_child: Callable[[int, str], int],
+    root_fd: int,
+    parts: tuple[str, ...],
+    *,
+    open_child: Callable[[int, str], int],
 ) -> int:
     """Walk one admitted directory chain without consuming its root descriptor."""
     current = os.dup(root_fd)

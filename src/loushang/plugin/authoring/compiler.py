@@ -1,0 +1,214 @@
+"""Canonical, side-effect-free package compiler for the public Plugin SDK."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
+from pathlib import PurePosixPath
+from typing import Protocol
+
+from loushang.plugin.artifacts.packages.spec import (
+    PluginPackageArtifact,
+    PluginPackageSpec,
+)
+from loushang.plugin.protocol.declarations import (
+    PLUGIN_DECLARATION_IR_VERSION,
+    PluginContributionIndex,
+    PluginContributionReservation,
+    PluginDeclaration,
+    PluginDeclarationDocument,
+    PluginDeclarationDocumentCodec,
+    PluginDeclarationSource,
+)
+from loushang.plugin.protocol.engine import (
+    MANAGED_SKILL_ACTION_CONFIGURATION_KEY,
+    PLUGIN_ENGINE_API_VERSION,
+    PLUGIN_MANIFEST_VERSION,
+    required_plugin_engine_features,
+)
+from loushang.plugin.protocol.locators import parse_plugin_entrypoint
+from loushang.plugin.protocol.resource_item import (
+    ResourceItemPayload,
+)
+from loushang.plugin.protocol.skill_actions import (
+    SkillActionDocument,
+    SkillActionDocumentCodec,
+)
+from loushang.plugin.protocol.strict_json import StrictPluginJsonCodec
+from loushang.plugin.sdk.providers import CapabilityProviderSpec
+from loushang.plugin.sdk.resources import ResourceItemSpec
+
+_RESOURCE_DOCUMENT = "declarations/resources.json"
+
+
+def package(
+    *,
+    id: str,
+    version: str,
+    contributions: Sequence[CapabilityProviderSpec | ResourceItemSpec],
+    definition: str = "definition.py:declare",
+) -> PluginPackageSpec:
+    """Compile author intent to the sole canonical manifest and declaration IR."""
+
+    if not isinstance(id, str) or not id.strip():
+        raise ValueError("Plugin package id must be a non-empty string")
+    if not isinstance(version, str) or not version.strip():
+        raise ValueError("Plugin package version must be a non-empty string")
+    if isinstance(contributions, CapabilityProviderSpec | ResourceItemSpec):
+        raise TypeError("Plugin package contributions must be a sequence")
+    contribution_specs = tuple(contributions)
+    if not contribution_specs:
+        raise ValueError("Plugin package must declare at least one contribution")
+    if any(
+        not isinstance(item, CapabilityProviderSpec | ResourceItemSpec)
+        for item in contribution_specs
+    ):
+        raise TypeError("Plugin package contains an unsupported contribution spec")
+    contribution_specs = tuple(
+        sorted(contribution_specs, key=lambda item: item.contribution_id)
+    )
+    identities = tuple(item.contribution_id for item in contribution_specs)
+    if len(identities) != len(set(identities)):
+        raise ValueError("Plugin package contribution identities must be unique")
+    definition_path, definition_symbol = parse_plugin_entrypoint(definition)
+    definition_entrypoint = f"{definition_path.as_posix()}:{definition_symbol}"
+
+    reservations = tuple(
+        _reservation(spec, definition=definition_entrypoint)
+        for spec in contribution_specs
+    )
+    index = PluginContributionIndex(items=reservations)
+    features = sorted(required_plugin_engine_features(index))
+    manifest = {
+        "contributionIndex": index.to_dict(),
+        "engine": {
+            "apiVersion": PLUGIN_ENGINE_API_VERSION,
+            "declarationIrVersion": PLUGIN_DECLARATION_IR_VERSION,
+            "requiredFeatures": features,
+        },
+        "manifestVersion": PLUGIN_MANIFEST_VERSION,
+        "name": id,
+        "packageRoot": ".",
+        "version": version,
+    }
+    artifacts = [
+        PluginPackageArtifact(
+            path="plugin.json",
+            content=StrictPluginJsonCodec.encode(manifest),
+        )
+    ]
+    resource_declarations = tuple(
+        _resource_declaration(id, spec, reservation)
+        for spec, reservation in zip(
+            contribution_specs,
+            reservations,
+            strict=True,
+        )
+        if isinstance(spec, ResourceItemSpec)
+    )
+    if resource_declarations:
+        artifacts.append(
+            PluginPackageArtifact(
+                path=_RESOURCE_DOCUMENT,
+                content=PluginDeclarationDocumentCodec.encode_bytes(
+                    PluginDeclarationDocument(declarations=resource_declarations)
+                ),
+            )
+        )
+    for spec in contribution_specs:
+        if not isinstance(spec, ResourceItemSpec) or not spec.actions:
+            continue
+        locator = PurePosixPath(spec.locator)
+        skill_root = locator if spec.locator_kind == "directory" else locator.parent
+        artifacts.append(
+            PluginPackageArtifact(
+                path=(skill_root / "actions.json").as_posix(),
+                content=SkillActionDocumentCodec.encode_bytes(
+                    SkillActionDocument(actions=spec.actions)
+                ),
+            )
+        )
+    artifact_paths = tuple(item.path for item in artifacts)
+    if len(artifact_paths) != len(set(artifact_paths)):
+        raise ValueError("Plugin package generated duplicate artifact paths")
+    return PluginPackageSpec(
+        plugin_id=id,
+        version=version,
+        artifacts=tuple(artifacts),
+    )
+
+
+class _ResourceFactory(Protocol):
+    def __call__(self, *, contribution_id: str, locator: str) -> ResourceItemSpec: ...
+
+
+def compile_resource_artifacts(
+    make_resource: _ResourceFactory,
+    plugin_id: str,
+    version: str,
+    contribution_id: str,
+    locator: str,
+) -> Iterable[tuple[str, bytes]]:
+    """Compile one Resource with the SDK's canonical package compiler."""
+    item = make_resource(contribution_id=contribution_id, locator=locator)
+    compiled = package(id=plugin_id, version=version, contributions=(item,))
+    return ((artifact.path, artifact.content) for artifact in compiled.artifacts)
+
+
+def _reservation(
+    spec: CapabilityProviderSpec | ResourceItemSpec,
+    *,
+    definition: str,
+) -> PluginContributionReservation:
+    if isinstance(spec, CapabilityProviderSpec):
+        return PluginContributionReservation(
+            contribution_id=spec.contribution_id,
+            kind="capability_provider",
+            owner=spec.capability,
+            declaration_source=PluginDeclarationSource.in_process(definition),
+            contribution_execution_model="in_process",
+            requested_authorities=tuple(sorted(spec.authorities)),
+            configuration={},
+            required=True,
+        )
+    return PluginContributionReservation(
+        contribution_id=spec.contribution_id,
+        kind="resource_item",
+        owner=spec.owner_namespace,
+        declaration_source=PluginDeclarationSource.document(_RESOURCE_DOCUMENT),
+        contribution_execution_model="data_only",
+        requested_authorities=(),
+        configuration=(
+            {MANAGED_SKILL_ACTION_CONFIGURATION_KEY: True} if spec.actions else {}
+        ),
+        required=False,
+    )
+
+
+def _resource_declaration(
+    plugin_id: str,
+    spec: CapabilityProviderSpec | ResourceItemSpec,
+    reservation: PluginContributionReservation,
+) -> PluginDeclaration:
+    assert isinstance(spec, ResourceItemSpec)
+    payload = ResourceItemPayload(
+        locator=spec.locator,
+        locator_kind=spec.locator_kind,
+        media_type=spec.media_type,
+        owner_namespace=spec.owner_namespace,
+        resource_kind=spec.resource_kind,
+        schema_id=spec.schema_id,
+        schema_version=spec.schema_version,
+    )
+    return PluginDeclaration(
+        plugin_id=plugin_id,
+        contribution_id=spec.contribution_id,
+        kind="resource_item",
+        owner=spec.owner_namespace,
+        reservation_fingerprint=reservation.fingerprint,
+        source_descriptor_fingerprint=reservation.source_descriptor_fingerprint,
+        source_kind="document",
+        payload=payload.to_dict(),
+    )
+
+
+__all__ = ["compile_resource_artifacts", "package"]

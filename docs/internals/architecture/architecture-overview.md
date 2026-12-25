@@ -190,6 +190,8 @@ or default activation. Those extensions require their own accepted contracts.
 
 Accepted Target directions include:
 
+- [ARD-023](decisions/accepted/ARD-023-plugin-sdk-independence.md) separates offline Plugin authoring from Harness. The [Phase 1 delivery record](harness/plugin/phase1-progress.md) covers V2 contracts, host-owned activation and workspace rollback.
+
 - Resume separates readable historical facts from current execution authority;
   [ARD-004](decisions/accepted/ARD-004-resume-history-and-current-authority.md),
   [ARD-005](decisions/accepted/ARD-005-resume-continuation-commit.md), and
