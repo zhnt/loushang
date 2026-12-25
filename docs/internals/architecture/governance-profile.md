@@ -242,6 +242,8 @@ verification and avoid claiming implementation.
 
 ## Governance Evidence
 
+- [Governance adoption and Plugin consolidation](plugin-consolidation.md#g1-adoption)
+
 - [Current Package Dependency Facts](generated/current-package-dependencies.md)
 - [Current-To-Target Gap Ledger](current-target-gap-ledger.md)
 - `tests/architecture/`
