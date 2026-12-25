@@ -78,7 +78,12 @@ class WorkspaceExecutionSelection:
     current_workspace_roots: Callable[[], tuple[Path, ...]] | None = None
 
     def __call__(self) -> EffectiveExecutionProfile:
-        return self._select(self.workspace_profile)
+        return self._select(self.workspace_profile, process=True)
+
+    @staticmethod
+    def _process_read_roots(roots: tuple[Path, ...]) -> tuple[Path, ...]:
+        """Return live process read roots, still bounded by the frozen ceiling."""
+        return roots
 
     def for_workspace_operation(self) -> EffectiveExecutionProfile:
         if self.current_workspace_roots is not None:
@@ -94,7 +99,9 @@ class WorkspaceExecutionSelection:
         )
         return self._select(workspace_only)
 
-    def _select(self, workspace_profile: EffectiveExecutionProfile) -> EffectiveExecutionProfile:
+    def _select(
+        self, workspace_profile: EffectiveExecutionProfile, *, process: bool = False,
+    ) -> EffectiveExecutionProfile:
         profile = self.permission_snapshot().effective_profile
         selected = (
             self.ceiling
@@ -105,7 +112,10 @@ class WorkspaceExecutionSelection:
             roots = self.current_workspace_roots()
             selected = constrain_execution_profile(
                 selected,
-                EffectiveExecutionProfile(readable_roots=roots, writable_roots=roots),
+                EffectiveExecutionProfile(
+                    readable_roots=self._process_read_roots(roots) if process else roots,
+                    writable_roots=roots,
+                ),
             )
         return constrain_execution_profile(self.ceiling, selected)
 

@@ -120,6 +120,35 @@ def _paths_from_git_path(repo_dir: Path, git_path: Path) -> GitPaths | None:
     return None
 
 
+def attached_process_read_roots(roots: tuple[Path, ...]) -> tuple[Path, ...]:
+    """Include only reciprocal linked-worktree metadata for attached process reads."""
+    readable = list(roots)
+    for root in roots:
+        pointer = root / ".git"
+        try:
+            marker = read_workspace_preview_text(pointer).strip()
+            if not marker.startswith("gitdir: "):
+                continue
+            admin = (root / marker[8:]).resolve(strict=True)
+            common = admin.parent.parent
+            # A checkout can supply its own .git file. Never grant the target
+            # unless the repository also registered this exact checkout.
+            if common.name != ".git" or admin.parent.name != "worktrees":
+                continue
+            shared = read_workspace_preview_text(admin / "commondir").strip()
+            backlink = read_workspace_preview_text(admin / "gitdir").strip()
+            if not shared or (admin / shared).resolve(strict=True) != common:
+                continue
+            if not backlink or (admin / backlink).resolve(strict=True) != pointer:
+                continue
+            if (admin / "HEAD").is_file() and common not in readable:
+                readable.append(common)
+        except (OSError, ValueError, RuntimeError):
+            # A missing or malformed registration never disables the workspace.
+            continue
+    return tuple(readable)
+
+
 def git_workspace_access_roots(
     workspace_root: Path, writable: bool
 ) -> tuple[tuple[Path, ...], tuple[Path, ...]]:
@@ -465,6 +494,7 @@ __all__ = [
     "GitPaths",
     "find_git_paths",
     "get_git_branch",
+    "attached_process_read_roots",
     "git_workspace_access_roots",
     "inspect_git_workspace",
     "list_git_worktree_paths",
