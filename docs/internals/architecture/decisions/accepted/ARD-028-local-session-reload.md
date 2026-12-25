@@ -2,7 +2,7 @@
 
 - Authority: cross-scope decision for Phase 4B
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: implemented
 - Owners: Coding, Harness Session and HarnessTUI
 
 ## Decision

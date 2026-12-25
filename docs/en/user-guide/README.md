@@ -110,6 +110,18 @@ and upgrade forward before continuing it.
 
 Inside the interactive surface, built-in slash commands include `/session`, `/resume`, `/fork`, `/clone`, `/branch`, `/tree`, `/tools`, `/extensions`, `/export`, `/compact`, `/reload`, and `/quit`. `/fork` duplicates the current chat into a new session, `/clone` is a compatibility alias, and `/branch` opens a prompt picker for branching from an earlier user message.
 
+In the local Coding terminal, `/reload` refreshes the current extensions
+and resources. After updating a Plugin, wait for work and queued inputs
+to finish, then enter `/reload session`. This closes the current runtime
+and reopens the saved conversation in the same workspace. It keeps the
+conversation ID, history and current branch. The new runtime selects
+enabled Plugins under current policy. Invoke the Skill again to use its
+updated content. In-memory preferences may reset.
+
+Reload requires a saved local conversation with an application-owned
+writer. If reopening fails after shutdown starts, the terminal exits.
+Use `loushang --resume <session-id-or-path>` to recover that conversation.
+
 While a command runs, use `/jobs` to inspect command IDs, origin, state, elapsed time, deadline and output activity in this session. Use `/jobs output ID [cursor]` to read bounded recent output or `/jobs stop ID` to stop one command. The state `stopping` acknowledges the request. Check `/jobs` again to verify the outcome. Quiet commands may still be computing. Hosted sessions require a server with command control support. After reconnecting, check the original command before running it again.
 
 ## Tools

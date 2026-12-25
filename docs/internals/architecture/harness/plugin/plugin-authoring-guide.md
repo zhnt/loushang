@@ -791,8 +791,9 @@ commands individually, checking each result before continuing.
 ```
 
 The Wheel identifies the Plugin. Update requires the file and never
-searches a registry. The running Session stays pinned. To keep the
-conversation, exit and use `loushang --resume <session-id-or-path>`
+searches a registry. The running Session stays pinned. In a saved local conversation,
+use `/reload session` when idle to reopen the same history. Alternatively,
+exit and use `loushang --resume <session-id-or-path>`
 on a compatible saved conversation. This opens a new runtime under
 current policy. Call the Skill again to use its newly selected content.
 You can also start a fresh conversation.

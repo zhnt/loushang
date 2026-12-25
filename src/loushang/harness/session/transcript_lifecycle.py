@@ -395,6 +395,7 @@ class ProductTranscriptSessionLifecycleStore(Generic[TranscriptSessionT, Session
         session_ref: str | Path,
         *,
         cwd_override: str | None = None,
+        validate_opened: Callable[[TranscriptSessionT], None] | None = None,
     ) -> SessionT:
         with self._admission():
             transcript = await _maybe_await(
@@ -402,6 +403,8 @@ class ProductTranscriptSessionLifecycleStore(Generic[TranscriptSessionT, Session
             )
             self._retain_transcript(transcript)
             try:
+                if validate_opened is not None:
+                    validate_opened(transcript)
                 if self._validate_restored_transcript is not None:
                     await _maybe_await(self._validate_restored_transcript(transcript))
             except BaseException as error:

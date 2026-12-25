@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TypeAlias
 
+from loushang.harnesstui.conversation.session_reload import matches_session_reload
+
 
 @dataclass(frozen=True)
 class PromptIntent:
@@ -99,11 +101,14 @@ def matches_workspace_command(text: str, name: str | None) -> bool:
 
 
 def parse_conversation_intent(
-    text: str, *, workspace_command: str | None = None,
+    text: str, *, workspace_command: str | None = None, allow_session_reload: bool = False,
 ) -> ConversationIntent | None:
     """Parse the standard local commands understood by Agent Product UIs."""
 
-    if matches_workspace_command(text, workspace_command) and not text.strip().startswith("/follow "):
+    reserved = matches_workspace_command(text, workspace_command) or (
+        allow_session_reload and matches_session_reload(text)
+    )
+    if reserved and not text.strip().startswith("/follow "):
         # Retain control separators until the local dispatcher validates them.
         return PromptIntent(text=text)
     stripped = text.strip()

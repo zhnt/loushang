@@ -91,6 +91,14 @@ Transcript，并升级回新版本后再继续。
 
 在交互界面中，内置 slash commands 包括 `/session`、`/resume`、`/fork`、`/clone`、`/branch`、`/tree`、`/tools`、`/extensions`、`/export`、`/compact`、`/reload` 和 `/quit`。`/fork` 把当前 chat 复制为一个新会话，`/clone` 是兼容别名，`/branch` 则打开 prompt 选择器，从较早的用户消息创建分支。
 
+在本地 Coding 终端里，`/reload` 刷新当前会话的扩展和资源。
+更新插件后，等当前任务结束并清空待处理输入，再输入 `/reload session`。
+它会关闭当前运行时，在同一工作区重新打开已保存的对话，保留对话 ID、历史和当前分支，
+按现有策略重新选择已启用的插件。再次调用技能即可使用新版本。只存在于内存中的偏好可能会重置。
+
+该操作要求运行时持有本地对话的写入权。未保存的对话不支持重载。若关闭后重载失败，
+终端会结束，使用 `loushang --resume <session-id-or-path>` 恢复原对话。
+
 长命令运行时，可以用 `/jobs` 查看当前会话的命令 ID、来源、状态、耗时、期限和最近输出。用 `/jobs output ID [cursor]` 查看有限的输出尾部，`/jobs stop ID` 只停止指定命令。显示 `stopping` 表示已收到请求，请再用 `/jobs` 确认最终状态。安静的命令可能仍在计算。托管模式需要服务端支持命令控制，重连后请先查看原命令，避免重复执行。
 
 ## 工具

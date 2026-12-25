@@ -2,7 +2,7 @@
 
 - Authority: component design for ARD-028
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: implemented
 - Owners: Coding local UI, HarnessTUI conversation, Harness Session and runtime
 
 ## Request and result
