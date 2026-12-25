@@ -28,3 +28,15 @@ cleanup. This compounds cost as both histories grow. These are in-memory
 validation calls, distinct from journal reads or index rebuilds.
 The [earlier CLI replay](lifecycle-upgrade.md#cli-and-rollback) separates
 first tool and close and remains a regression obligation.
+
+## 3A architecture acceptance
+
+Independent reviews at dec4b1ac52fd7366db32c32a3486a999766822f2 passed.
+Responsibility (scale_resp) required separate cleanup cost evidence and
+detaching speculative state before mutation. Cohesion and dependencies
+(scale_edges) required the locked loop as well as import across locks and
+retention of concrete writer checks. Compatibility (scale_compat) required
+separate failure injections for commit and seal, old reader and revocation
+checks. Codex accepts [the refinement](admission-scaling.md) as delegated
+Harness Plugin maintainer. The pending delta is repeated activation,
+direct host and cleanup work on continuous import.

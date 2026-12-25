@@ -1,5 +1,7 @@
 # Loushang Plugin Architecture
 
+[Admission scaling](admission-scaling.md) · [Phase 3 evidence](scalability.md)
+
 [Legacy upgrade decision](../../decisions/accepted/ARD-025-plugin-upgrade-admission.md) · [Review and delivery](lifecycle-upgrade.md) · [Admission design](upgrade-admission-design.md)
 
 ## Status
