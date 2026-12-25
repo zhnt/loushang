@@ -1953,6 +1953,7 @@ def prepare_managed_plugin_startup(
     read_materializer_type: Callable[[], type[_MaterializerT]],
     ephemeral_prefix: str,
     primary_plugin_id: str,
+    independent_providers: frozenset[str] = frozenset(),
     prepare_primary: ManagedPrimaryPreparation[_StartupCompositionT, _LifecycleT, _MaterializerT, _PrimaryT],
     session_owner_attribute: str,
     invalid_session_owner: str,
@@ -2064,6 +2065,24 @@ def prepare_managed_plugin_startup(
         if eager_cleanup is None and primary_cleanup is None and ephemeral is not None:
             ephemeral.cleanup()
         raise
+    eligible = (
+        package_startup.optional_providers & independent_providers
+        & frozenset(capability_startup.eager) - frozenset(capability_startup.deferred)
+    )
+    if primary is not None and eligible:
+        from loushang.harness.plugin_management.assembly import _OptionalRevisions
+
+        def warn_missing(plugin_id: str) -> None:
+            diagnostics_service.capture_failure(
+                code="plugin_optional_revision_missing",
+                error="Optional plugin revision directory missing",
+                phase="startup", source="bootstrap", level="warning",
+                session_id=session_id, details={"plugin_id": plugin_id},
+            )
+
+        compile_capability = partial(
+            compile_capability, optional_revisions=_OptionalRevisions(eligible, warn_missing)
+        )
     return ManagedPluginStartup(
         lifecycle, materializer, primary, eager_cleanup, deferred_cleanup,
         partial(
@@ -2366,6 +2385,7 @@ class PackageStartupSelection(Generic[_CatalogPolicyT, _MaterializerT]):
     supplied_materializer: _MaterializerT | None
     supplied_catalog: ProductCompositionAssemblyRequest | None
     admission_pending: bool = False
+    optional_providers: frozenset[str] = frozenset()
 
     def resolve_materializer(
         self, session: _CatalogStartupSession, *, materializer_type: type[_MaterializerT],
@@ -2711,6 +2731,7 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
         elif settings.package_roots or settings.plugin_sources:
             raise self.legacy_conflict()
         admission_pending = False
+        optional_providers: frozenset[str] = frozenset()
         if (
             requested_plugins and composition_choice_from_cli and not composition_explicit
             and factory is None and resume is None and invocation is None
@@ -2723,6 +2744,7 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
 
             if interactive_session_start():
                 from loushang.harness.package_product._coding_package_layout import (
+                    coding_fenced_product_exists,
                     resolve_coding_plugin_lifecycle_state_layout,
                 )
                 from loushang.harness.session.plugin_lifecycle._coding_admission import (
@@ -2743,10 +2765,16 @@ class PackageStartupProfile(Generic[_CatalogPolicyT, _StartupCompositionT]):
                     agent_inputs["no_tools"] = "all"
                     agent_inputs["allowed_tool_names"] = []
                     agent_inputs["active_tool_names"] = []
+                elif layout.instance_runtime.is_file() and not coding_fenced_product_exists(layout):
+                    optional_providers = frozenset(
+                        item.plugin_id for item in composition.plugin_requests
+                        if item.plugin_kind == "capability_provider" and not item.required
+                    )
         packages = PackageStartupSelection(
             policy, self.standard_catalog, self.empty_product_catalog,
             requested_plugins, self.base_plugin_id if with_base else None,
             worker, legacy_disabled, factory, legacy_materializer, custom_composition, admission_pending,
+            optional_providers,
         )
         mounts = WorkspaceCapabilityMounts.read(
             self.capability_bindings, partial(self.read_mount, workspace_services.settings_manager),

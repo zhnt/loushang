@@ -44,6 +44,34 @@ class PluginRevisionError(RuntimeError):
         self.path = path
 
 
+class _MissingPublishedRevision(PluginRevisionError):
+    """Only the digest directory itself was missing under a stable parent."""
+
+
+def _open_published_root(path: Path) -> int:
+    parent = path.parent.lstat()
+    try:
+        return _open_directory(path)
+    except FileNotFoundError as error:
+        if not stat.S_ISDIR(parent.st_mode) or error.filename != os.fspath(path):
+            raise
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            current = path.parent.lstat()
+            if (
+                stat.S_ISDIR(current.st_mode)
+                and os.path.samestat(parent, current)
+                and parent.st_ctime_ns == current.st_ctime_ns
+            ):
+                raise _MissingPublishedRevision(
+                    f"Plugin revision could not be reopened: {path}: {error}",
+                    code="plugin_revision_unavailable",
+                    path=path,
+                ) from error
+        raise
+
+
 @contextmanager
 def _legacy_revision_publication_guard(root: Path) -> Iterator[None]:
     if root.name != "plugin-revisions":
@@ -476,13 +504,15 @@ class PluginRevisionStore:
         published_root = self.revision_root / content_digest
         try:
             if _supports_descriptor_relative_revision_io():
-                root_fd = _open_directory(published_root)
+                root_fd = _open_published_root(published_root)
                 try:
                     entries = _capture_tree(root_fd)
                 finally:
                     os.close(root_fd)
             else:
                 entries = _capture_tree_portable(published_root)
+        except _MissingPublishedRevision:
+            raise
         except Exception as exc:
             raise PluginRevisionError(
                 f"Plugin revision could not be reopened: {published_root}: {exc}",

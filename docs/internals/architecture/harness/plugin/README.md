@@ -1,5 +1,11 @@
 # Loushang Plugin Architecture
 
+[Migration cost](migration-cost.md) · [Migration read design](migration-read-design.md)
+
+[Optional revision isolation](../../decisions/accepted/ARD-026-optional-revision-isolation.md) · [Optional revision design](optional-revision-design.md)
+
+[Admission scaling](admission-scaling.md) · [Phase 3 evidence](scalability.md) · [Instance page design](instance-page-design.md)
+
 [Legacy upgrade decision](../../decisions/accepted/ARD-025-plugin-upgrade-admission.md) · [Review and delivery](lifecycle-upgrade.md) · [Admission design](upgrade-admission-design.md)
 
 ## Status

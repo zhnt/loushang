@@ -13,8 +13,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+import pytest
 
-def test_upgrade_and_rollback():
+
+@pytest.mark.parametrize("optional", [None, "lsp", "peers"])
+def test_upgrade_and_rollback(optional):
     old = Path(os.environ["PLUGIN_BASELINE_SRC"]).resolve(strict=True)
     new = Path(__file__).resolve().parents[2] / "src"
     assert old != new
@@ -25,7 +28,7 @@ def test_upgrade_and_rollback():
         workspace = root / "workspace"
         workspace.mkdir()
         (workspace / "notes.txt").write_text("offline evidence")
-        for stage, src in (
+        stages = (
             ("install", old),
             ("by_id", new),
             ("resume", new),
@@ -33,13 +36,76 @@ def test_upgrade_and_rollback():
             ("new", new),
             ("warm", new),
             ("rollback", old),
+            ("partial", new),
+            ("continue_old", old),
             ("fresh", new),
-        ):
+        )
+        if optional:
+            capabilities = {"coding.lsp": "always"}
+            if optional == "peers":
+                capabilities["coding.arch"] = "always"
+            (workspace / ".loushang").mkdir()
+            (workspace / ".loushang/settings.json").write_text(
+                json.dumps({"capabilities": capabilities})
+            )
+            stages = (
+                ("install", old),
+                ("missing", new),
+                ("missing_id", new),
+                ("restore", new),
+                ("base_missing", new),
+                ("restore_old", old),
+            )
+            if optional == "peers":
+                stages = (
+                    ("install", old),
+                    ("missing", new),
+                    ("restore", new),
+                    ("changed_peer", new),
+                    ("restore_peer", new),
+                )
+            else:
+                stages += (("fresh", new),)
+        for stage, src in stages:
+            if stage == "changed_peer":
+                [peer] = [
+                    path
+                    for path in home.rglob("plugin-revisions/sha256/*/plugin.json")
+                    if "coding.arch.default" in path.read_text()
+                ]
+                content, mode = peer.read_bytes(), peer.stat().st_mode
+                peer.chmod(0o600)
+                peer.write_bytes(content + b" ")
+                peer.chmod(mode)
+            if stage == "restore_peer":
+                peer.chmod(0o600)
+                peer.write_bytes(content)
+                peer.chmod(mode)
+            if stage in {"missing", "base_missing"}:
+                wanted = (
+                    "coding.base" if stage == "base_missing" else "coding.lsp.default"
+                )
+                [hidden] = [
+                    manifest.parent
+                    for manifest in home.rglob("plugin-revisions/sha256/*/plugin.json")
+                    if wanted in manifest.read_text()
+                ]
+                previous = hidden.stat().st_mode
+                hidden.chmod(0o700)
+                hidden.rename(root / "hidden")
+            if stage in {"restore", "restore_old"}:
+                (root / "hidden").rename(hidden)
+                hidden.chmod(previous)
             if stage in {"resume", "by_id", "new"}:
                 (home / ".loushang/state/session-admission-v1").rename(root / stage)
             if stage == "fresh":
                 workspace = root / "fresh"
                 workspace.mkdir()
+                if optional:
+                    (workspace / ".loushang").mkdir()
+                    (workspace / ".loushang/settings.json").write_text(
+                        json.dumps({"capabilities": capabilities})
+                    )
                 (workspace / "notes.txt").write_text("offline evidence")
             subprocess.run(
                 [sys.executable, __file__, stage],
@@ -66,6 +132,7 @@ async def run(stage):
     from loushang.coding.package.product_runtime import (
         CodingFencedProductApplicationSelection,
     )
+    from loushang.harness.diagnostics.service import DiagnosticsService
     from loushang.harness.journal import _lookup
     from loushang.harness.package_product._coding_package_layout import (
         resolve_coding_plugin_lifecycle_state_layout,
@@ -85,6 +152,16 @@ async def run(stage):
     counts = Counter()
     revisions = []
     ready = []
+    warnings = []
+    capture = DiagnosticsService.capture_failure
+
+    def collect(self, **kwargs):
+        if kwargs["code"] == "plugin_optional_revision_missing":
+            assert kwargs["level"] == "warning"
+            warnings.append(kwargs["details"])
+        return capture(self, **kwargs)
+
+    DiagnosticsService.capture_failure = collect
 
     def track(cls, name, label, predicate=lambda _: True):
         method = getattr(cls, name)
@@ -100,6 +177,7 @@ async def run(stage):
         setattr(cls, name, record)
 
     track(PluginDesiredStateLedger, "_load_and_replay_unlocked", "desired")
+    track(PluginDesiredStateLedger, "commit", "commit")
     track(
         _lookup.JournalIndex,
         "checkpoint",
@@ -110,9 +188,9 @@ async def run(stage):
     track(PluginInstanceRuntimeLedger, "_load_epoch_records_unlocked", "full")
     track(PluginManagementService, "_load_and_replay_unlocked", "management")
     argv = []
-    if stage == "by_id":
+    if stage in {"by_id", "missing_id", "restore", "restore_old"}:
         argv = ["--resume", baseline["id"]]
-    elif stage in {"resume", "rollback", "equals"}:
+    elif stage in {"resume", "rollback", "equals", "continue_old"}:
         argv = (
             ["--resume", baseline["file"]]
             if stage != "equals"
@@ -150,6 +228,14 @@ async def run(stage):
                     )
                 )
             )
+        elif stage in {"missing", "missing_id"}:
+            assert set(seen[0]) == set(baseline["tools"]) - {
+                "document_outline",
+                "inspect_symbol",
+            }
+            assert {"document_outline", "inspect_symbol"} <= set(baseline["tools"])
+            if "coding.arch" in (Path(".loushang/settings.json").read_text()):
+                assert len(seen[0]) > 14
         else:
             assert seen[0] == baseline["tools"]
         print(stage, "read", seen[0], "notices", 0, dict(counts), flush=True)
@@ -170,14 +256,41 @@ async def run(stage):
             tui_runner=use_tools,
         )
     print(stage, "close", dict(counts), revisions, flush=True)
+    if stage in {"base_missing", "changed_peer"}:
+        assert code != 0 and not seen and not warnings
+        assert "revision" in stderr.getvalue().lower(), stderr.getvalue()
+        return
     assert code == 0 and len(seen) == 1, stderr.getvalue()
+    assert warnings == (
+        [{"plugin_id": "coding.lsp.default"}]
+        if stage in {"missing", "missing_id"}
+        else []
+    )
     assert counts == ready[0], "deferred work at first use or close"
     if stage in {"resume", "by_id", "new"}:
         assert counts == Counter(desired=1, management=1, write=1, page=1)
     elif stage == "fresh":
-        assert len(revisions) == len(set(revisions))
+        providers = 2 if "document_outline" in baseline["tools"] else 1
+        assert counts["commit"] == 2 * providers
+        assert counts["desired"] < (21 if providers == 2 else 11)
+        assert revisions == list(range(2 * providers + 1))
+    elif stage == "continue_old":
+        assert counts == Counter(desired=1, page=1)
     elif stage != "install":
         assert not counts
+
+    if stage == "partial":
+        from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+            build_coding_plugin_lifecycle,
+        )
+
+        lifecycle = build_coding_plugin_lifecycle(layout)
+        try:
+            with lifecycle.instances._session_index() as index:
+                index.seal.unlink()
+            assert lifecycle.instances.prepare_index_page(budget_bytes=1) == (False, 1)
+        finally:
+            lifecycle.release_owned_process_startup_lease()
 
 
 if __name__ == "__main__":
