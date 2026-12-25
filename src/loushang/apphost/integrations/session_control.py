@@ -3186,6 +3186,7 @@ class _DeferredSessionControl(Generic[_HostedLiveBindingT, _HostedWriterT]):
         self.transition_lock = asyncio.Lock()
         self._session_close_task: asyncio.Task[None] | None = None
         self.resume_binding: _HostedLiveBindingT | None = None
+        self._first_input_subject: Callable[[], None] | None = None
         self._retained_resume_input: _ResumeInputQuery | None = None
 
     def current_model(self) -> Model | None:
@@ -3286,6 +3287,14 @@ class _DeferredSessionControl(Generic[_HostedLiveBindingT, _HostedWriterT]):
         if self.closing:
             raise self._invalid_activation()
 
+    def finish_resume_input(self) -> None:
+        """Release the activating controller only after successful first-turn settlement.
+
+        Later submissions are admitted by AppService on the live binding. The
+        publication guard must still fence Session close after a client reconnects.
+        """
+        self._first_input_subject = None
+
     @asynccontextmanager
     async def hold_resume_activation(self) -> AsyncIterator[None]:
         """Serialize the first input with detached settings and Session closing."""
@@ -3334,9 +3343,11 @@ class _DeferredSessionControl(Generic[_HostedLiveBindingT, _HostedWriterT]):
                 expected_session_id=plan.session_id,
             )
             require_subject()
+            self._first_input_subject = require_subject
 
             def require_current_admission() -> None:
-                require_subject()
+                if self._first_input_subject is not None:
+                    self._first_input_subject()
                 self.require_resume_not_closing()
 
             def identify_attempt() -> tuple[str, str, str]:
@@ -3843,11 +3854,16 @@ class _HostedDeferredSession(
             return active.create_execution_work(
                 text, cancel_requested, images, input_metadata,
             )
+
+        def finish_activation() -> None:
+            self._control.finish_resume_input()
+            self.start_title_if_unnamed()
+
         return _HostedResumeInputExecutionWork.from_current_subject(
             text,
             cancel_requested,
             activate=self.activate,
-            on_success=self.start_title_if_unnamed,
+            on_success=finish_activation,
             images=images,
             input_metadata=input_metadata,
         )
