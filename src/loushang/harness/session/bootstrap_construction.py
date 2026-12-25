@@ -243,6 +243,9 @@ if TYPE_CHECKING:
         InitialSessionResourceCatalogBootstrap,
     )
     from loushang.harness.sandbox.runtime import SandboxExecutionRuntime
+    from loushang.harness.session._product_composition._constants import (
+        _BasePluginStartupOptions,
+    )
     from loushang.harness.session._resume_continuation import ResumeBootstrapAdmission
     from loushang.harness.session.agent_product import (
         AgentProductSession,
@@ -272,7 +275,6 @@ if TYPE_CHECKING:
         ProductPluginPlanSeed,
         ProductPluginSelectionSeed,
         ProductWorkspaceBaseSession,
-        _BasePluginStartupOptions,
         _PreparedCapabilityComposition,
         _PreparedSessionInputs,
         _WorkerOrdinarySessionBindingMethods,
@@ -1389,6 +1391,14 @@ class _PreparedSessionManager(Protocol):
     def get_header(self) -> ConversationHeader: ...
 
 
+class SessionCompositionExtension(Protocol):
+    """Extend the prepared Product inputs inside startup custody."""
+
+    def __call__(
+        self, inputs: SessionCapabilityCompositionInputs, /
+    ) -> tuple[SessionCapabilityCompositionInputs, CapabilityComponentHost]: ...
+
+
 class PreparedAgentSessionOptions(TypedDict, total=False):
     """Optional shared inputs for a Session prepared under startup custody."""
 
@@ -1576,6 +1586,16 @@ def initialize_prepared_agent_session(
             summarize=lambda **options: summary_runtime.compact(**options),
             probe=summary_runtime.single_call_capacity,
         )
+        inputs = select_prepared_session_inputs(
+            worker=worker, capabilities=capabilities, legacy_base=legacy_base, product_base=product_base,
+        )
+        host = capabilities.component_host if capabilities is not None else None
+        if plugins.extend_inputs is not None:
+            if inputs is None:
+                raise ValueError("Additional Provider requires a Product composition")
+            inputs, extra_host = plugins.extend_inputs(inputs)
+            if host is None:
+                host = extra_host
         initialize(
             capability_runtime=runtime,
             side_question_binding=bound_side_question,
@@ -1597,10 +1617,8 @@ def initialize_prepared_agent_session(
                 has_bound_base_session=legacy_base is not None or product_base is not None,
                 sandbox_active=lambda: sandbox is not None and sandbox.status().state != "disabled",
             ),
-            capability_composition_inputs=select_prepared_session_inputs(
-                worker=worker, capabilities=capabilities, legacy_base=legacy_base, product_base=product_base,
-            ),
-            capability_component_host=capabilities.component_host if capabilities is not None else None,
+            capability_composition_inputs=inputs,
+            capability_component_host=host,
             extension_declaration_preflight=(
                 prepare_extensions(runtime.profile) if extension_runner is not None else None
             ),
@@ -2845,6 +2863,7 @@ class CatalogPreparedSessionPlugins(
 ):
     """Plugin ownership and Package evidence from one Catalog handoff."""
 
+    extend_inputs: SessionCompositionExtension | None = None
     admission_pending: bool = False
     primary: _CatalogSeedSourceT | None = None
     capabilities: _CatalogPluginCapabilityT | None = None
@@ -2915,6 +2934,7 @@ class CatalogWorkspaceSessionProfile(Generic[_StartupSessionT]):
     bind_workspace: _CatalogWorkspaceBinder
     session_type: type[_StartupSessionT]
     composition_argument: str
+    extend_inputs: SessionCompositionExtension | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -3687,6 +3707,7 @@ class SessionStartupCustody(
                     tool_policy_evaluator=authority.policy_evaluator,
                     delegated_execution_profile=authority.delegated_execution_profile,
                     _catalog_plugin_inputs=CatalogPreparedSessionPlugins(
+                        extend_inputs=workspace_profile.extend_inputs,
                         admission_pending=startup.packages.admission_pending,
                         primary=self.base_assembly, capabilities=capability, legacy=legacy,
                         base=base, worker=worker, worker_tool=worker_tool, external=self.external,

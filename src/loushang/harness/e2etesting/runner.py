@@ -36,6 +36,7 @@ class AgentSessionWorkflowAdapter:
         self._events: list[WorkflowEvent] = []
         self._condition = asyncio.Condition()
         self._active_prompt_task: asyncio.Task[str] | None = None
+        self._owned_prompts: list[asyncio.Task[str]] = []
         self._abort_requested = False
         subscribe_runtime_events = getattr(session, "subscribe_runtime_events", None)
         if callable(subscribe_runtime_events):
@@ -55,6 +56,7 @@ class AgentSessionWorkflowAdapter:
             self._active_prompt_task = asyncio.create_task(
                 self._run_held_prompt(prompt)
             )
+            self._owned_prompts.append(self._active_prompt_task)
             return ""
         return await self.run_prompt(prompt)
 
@@ -100,6 +102,37 @@ class AgentSessionWorkflowAdapter:
                 await result
         if self._active_prompt_task is not None:
             await self._active_prompt_task
+
+    async def close(self) -> None:
+        """Settle only this file's held work and disconnect its event sink."""
+        errors: list[BaseException] = []
+        try:
+            if self._active_prompt_task is not None:
+                try:
+                    await self.abort()
+                except BaseException as error:
+                    errors.append(error)
+            for task in self._owned_prompts:
+                if not task.done():
+                    task.cancel()
+                try:
+                    await task
+                except BaseException as error:
+                    if error not in errors:
+                        errors.append(error)
+        finally:
+            unsubscribe, self._unsubscribe = self._unsubscribe, None
+            if callable(unsubscribe):
+                try:
+                    result = unsubscribe()
+                    if inspect.isawaitable(result):
+                        await result
+                except BaseException as error:
+                    errors.append(error)
+        if errors:
+            raise RuntimeError(
+                "Workflow Session cleanup failed: " + ", ".join(map(str, errors))
+            ) from errors[0]
 
     async def wait_for(self, pattern: EventPattern, timeout_s: float) -> WorkflowEvent:
         existing = find_event(self.events(), pattern)
