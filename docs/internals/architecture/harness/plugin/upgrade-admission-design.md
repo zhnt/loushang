@@ -1,7 +1,7 @@
 # Pre-fence admission on open and direct restore
 
 - Authority: component design under [ARD-025](../../decisions/accepted/ARD-025-plugin-upgrade-admission.md)
-- Design status: proposed
+- Design status: accepted
 - Implementation status: pending
 - Owner: Harness Session and Plugin management with Coding
 

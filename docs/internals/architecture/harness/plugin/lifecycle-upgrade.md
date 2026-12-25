@@ -55,3 +55,16 @@ checks into detailed design and execution. Codex as delegated Harness and
 Coding maintainer accepts [ARD-025](../../decisions/accepted/ARD-025-plugin-upgrade-admission.md)
 for this pre-fence path. This adds a reuse constraint within ARD-008 and
 does not displace continuation, Product migration or GC contracts.
+
+## G2 acceptance
+
+Independent reviews of 730a783701d52b80b1eb52cc89ec42a661228e41
+found no design blocker. Responsibility (upgrade_owner) traced management
+recovery inside assembly and required rearming guards after the inner scope.
+Dependencies (upgrade_edges) verified the seven-property Protocol and
+ledger ownership, requiring isolation of nested, inherited and threaded
+reads. Compatibility (upgrade_compat) confirmed the direct restore route
+and required tests for missing instance during repair, fence races, strict
+reads, old revision markers and previous reader rollback. These are execution
+checks. Codex as delegated Harness and Coding maintainer accepts the
+[component design](upgrade-admission-design.md) within ARD-025.
