@@ -142,32 +142,194 @@ The capability **definition** remains harness-owned; only the
 
 ## V2 To V3 Delta (Revised)
 
-| Area | V2 Current | V3 Target | V2 Relationship |
-| --- | --- | --- | --- |
-| SDK Independence | `loushang.plugin` imports `harness.*` | Zero `harness.*` imports | Evolution |
-| Runtime ABI | `harness.capabilities.provider_binding` (406 lines) | `loushang.plugin.runtime` (pure Protocol) | Evolution |
-| Loading | Scattered across 4 subpackages | Unified `loushang.plugin.loader` | Evolution |
-| IoC / DI | Direct construction | Restricted `PluginContainer` (declared-only) | **Revision 1** |
-| Hook System | Implicit in `harness.extensions` | Explicit observation hooks | **Revision 2** |
-| Extension Points | Ad-hoc, discovered by convention | Typed extension points | Evolution |
-| Capability Definition | Hard-coded in `harness.capabilities` | Domain capabilities pluggable | **Revision 4** |
-| Plugin Relations | Not supported | `extends` / `replaces` / `conflicts` / `optional` | New |
-| Session Access | Full `harness.session` surface | Restricted `PluginSessionView` | Evolution |
-| Compaction | Not extensible | `session.on_compact` advisory hook | **Revision 2** |
-| Log Handling | Fixed JSONL sinks | Read-only external sink | **Revision 3** |
+| Area | V2 Current | V3 Target | V2 Relationship | Reference |
+| --- | --- | --- | --- | --- |
+| SDK Independence | `loushang.plugin` imports `harness.*` | Zero `harness.*` imports | Evolution | — |
+| Runtime ABI | `harness.capabilities.provider_binding` (406 lines) | `loushang.plugin.runtime` (pure Protocol) | Evolution | K8s Handle |
+| Loading | Scattered across 4 subpackages | Unified `loushang.plugin.loader` | Evolution | — |
+| IoC / DI | Direct construction | Restricted `PluginContainer` (declared-only) | **Revision 1** | K8s Handle |
+| Hook System | Implicit in `harness.extensions` | 4-level hooks (guard/pre/wrap/observe) | **Revision 2** | dsh waterfall, CC |
+| Extension Points | Ad-hoc, discovered by convention | 3-layer taxonomy (product/domain/sdk) | Evolution | dsh seams |
+| Tool Exposure | All tools DIRECT | `ToolExposure` 3-level (direct/deferred/code_mode) | New | Codex |
+| Capability Summary | No standard projection | `PluginCapabilitySummary` in system prompt | New | Codex |
+| Capability Definition | Hard-coded in `harness.capabilities` | Domain capabilities pluggable | **Revision 4** | — |
+| Plugin Relations | Not supported | `extends` / `replaces` / `conflicts` / `optional` | New | — |
+| Session Access | Full `harness.session` surface | Restricted `PluginSessionView` | Evolution | — |
+| Compaction | Not extensible | `session.on_compact` advisory hook | **Revision 2** | — |
+| Log Handling | Fixed JSONL sinks | Read-only external sink | **Revision 3** | CC pattern |
+| Static ≠ Activation | Not explicit | data_only → no code loading | New | VS Code |
+| Reversible Registration | Not explicit | Unwind on deactivate | New | dsh effects |
+| MultiPoint Expansion | Not supported | One declaration → multiple owners | New | K8s |
+| Compile-Time Assertion | Not supported | SDK static capability assertion | New | K8s |
+| Protocol Versioning | Single version | Multi-major coexistence | New | Terraform |
+| Dynamic Retirement | Not supported | Static constraint checklist | New | IntelliJ |
+| Worker Reattach | Not supported | Recover live Worker on host restart | New | go-plugin |
 
 ## Core Principles
 
-| Principle | Application |
+| Principle | Application | Reference |
+| --- | --- | --- |
+| Dependency Inversion | Plugins depend on `loushang.plugin.*` abstractions; harness implements and injects | K8s Handle, dsh seam |
+| Stable ABI | `loushang.plugin.runtime` is frozen and versioned | Terraform major.minor |
+| Pure Data SDK | `loushang.plugin.sdk` contains only dataclasses and Protocols, no business logic | VS Code contributes, IntelliJ beanClass |
+| Declarative Assembly | `plugin.json` declares contributions, not loading mechanics | Codex manifest, CC plugin.json |
+| Explicit Lifecycle | Plugins declare requirements; harness manages lifecycle by contract | go-plugin handshake |
+| Zero Penetration | `loushang.plugin` does not import `harness.*` | — |
+| Least Authority | `PluginSessionView` exposes only read-only transcript, workspace, and config | K8s Handle, dsh guard() |
+| Observation Not Control | Hooks observe and advise; they never veto or mutate canonical state | dsh waterfall vs guard |
+| Static Contribution ≠ Activation | data_only contributions do not trigger code loading | VS Code activationEvents |
+| Reversible Registration | Plugin unload unwinds all registrations cleanly | dsh effects, IntelliJ dynamic unload |
+| MultiPoint Expansion | One contribution declaration auto-expands to multiple owners | K8s MultiPoint |
+| Compile-Time Assertion | SDK provides static assertion for capability implementation | K8s `var _ Plugin = (*T)(nil)` |
+
+## Reference Plugin Systems
+
+Eight production plugin systems were analyzed for V3 design. Key findings:
+
+| System | Core Pattern | What We Adopt | What We Avoid |
+| --- | --- | --- | --- |
+| **Codex** | Manifest-first resource declaration | `ToolExposure` 3-level, `PluginCapabilitySummary`, authority-bound locators | No runtime callback, V8 sandbox complexity |
+| **Claude Code** | In-process callback hooks + Marketplace | Hook JSON protocol (`hookSpecificOutput`), scoped install | AppState reachability, 5000-line hook file |
+| **DeepSeek Harness** | Cordis "everything is a plugin" | 4-level hook semantics (guard/pre/wrap/observe), capability seam 3-role | Concept density, complex failure recovery |
+| **go-plugin** | Process isolation + RPC handshake | Reattach for Worker recovery, dual-layer versioning | Magic-cookie security, stdout discovery |
+| **Terraform** | Schema-first Provider | Multi-major coexistence, 3-party readable errors | Handshake-as-authorization |
+| **VS Code** | Declarative contributes + activationEvents | Static ≠ Activation, Disposable pattern | Extension Host ≠ security |
+| **Kubernetes** | Narrow interfaces + MultiPoint | Compile-time assertion, MultiPoint expansion, Handle injection | — |
+| **IntelliJ** | EP declaration + dynamic unload | Dynamic retirement constraints, unload diagnostics | ClassLoader complexity |
+
+Detailed analysis: external reference research (not in product tree)
+
+## Dependency Architecture
+
+### Layer Hierarchy
+
+```
+┌───────────────────────────────────────────────────────────────────────────┐
+│  Layer 4: Product Layer                        │
+│  coding, ppt, research, design, cowork           │
+│  Deps: foundation, plugin.sdk, plugin.runtime,   │
+│        harness                                   │
+├─────────────────────────────────────────────────────────────────────────────────┐
+│  Layer 3: Host Layer                            │
+│                                                 │
+│  ┌─────────────────────────────────────────────────────────┐    │
+│  │ harness                                     │    │
+│  │   ├─ session → plugin.runtime             │    │
+│  │   ├─ extensions → plugin.runtime          │    │
+│  │   ├─ resources → plugin.protocol          │    │
+│  │   ├─ capabilities → plugin.runtime       │    │
+│  │   └─ _abi_adapter (implements Protocol)    │    │
+│  │                                             │    │
+│  │   Internal: session → extensions →        │    │
+│  │             resources → capabilities        │    │
+│  │             (no cycles)                      │    │
+│  └───────────────────────────────────────────────────────────────────────────┘    │
+│                                                 │
+│  harnesstui, apphost, tui                      │
+│  Deps: foundation, plugin.runtime               │
+│  (optional PluginContainer implementation)       │
+├─────────────────────────────────────────────────────────────────────────────────┐
+│  Layer 2: Plugin SDK Layer                     │
+│  loushang.plugin                               │
+│  ├─ runtime/  → (zero deps)                   │
+│  ├─ sdk/      → foundation                  │
+│  └─ protocol/ → foundation                  │
+├────────────────────────────────────────────────────────────────────────────────────────┐
+│  Layer 1: Infrastructure Layer                 │
+│  loushang.foundation                           │
+│  (zero deps: types, errors, logging)           │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Dependency Rules
+
+| Rule | Description |
 | --- | --- |
-| Dependency Inversion | Plugins depend on `loushang.plugin.*` abstractions; harness implements and injects |
-| Stable ABI | `loushang.plugin.runtime` is frozen and versioned |
-| Pure Data SDK | `loushang.plugin.sdk` contains only dataclasses and Protocols, no business logic |
-| Declarative Assembly | `plugin.json` declares contributions, not loading mechanics |
-| Explicit Lifecycle | Plugins declare requirements; harness manages lifecycle by contract |
-| Zero Penetration | `loushang.plugin` does not import `harness.*` |
-| Least Authority | `PluginSessionView` exposes only read-only transcript, workspace, and config |
-| Observation Not Control | Hooks observe and advise; they never veto or mutate canonical state |
+| **No reverse dependency** | `plugin.*` must NOT import `harness.*` |
+| **Host may depend on SDK** | `harness.*` MAY import `plugin.runtime` |
+| **Product depends on host + SDK** | `coding` MAY import `harness` and `plugin.sdk` |
+| **No same-layer dependency** | `harnesstui` does NOT depend on `harness` (peer) |
+
+### V2 to V3 Dependency Reversal
+
+| | V2 Current | V3 Target |
+| --- | --- | --- |
+| `plugin → harness` | ✅ 36 imports | ❌ Forbidden |
+| `harness → plugin` | ❌ None | ✅ Allowed |
+| `plugin` location | `harness/resources/plugins/` subpackage | Independent top-level package |
+| Plugin author learning cost | High (must understand harness) | Low (learn SDK only) |
+
+### Verification
+
+Phase 0 tests enforce these rules:
+
+```python
+# test_plugin_sdk_purity.py
+def test_plugin_has_no_harness_imports():
+    for f in plugin_src.rglob("*.py"):
+        assert "harness" not in extract_imports(f)
+
+# test_harness_internal_boundaries.py
+def test_harness_can_depend_on_plugin():
+    # Whitelist: harness.capabilities, harness.resources, etc.
+    assert "plugin.runtime" in harness_capabilities_imports
+```
+
+## Extension Point Taxonomy
+
+Extension points are organized in three layers:
+
+| Layer | Definition Owner | Implementation | Examples |
+| --- | --- | --- | --- |
+| **Product** | Product owner | Product plugins | `coding.lsp`, `coding.arch`, `tui.surface`, `apphost.host` |
+| **Domain** | Harness owner | Any plugin | `sandbox.backend`, `diagnostics.sink`, `e2etesting.adapter`, `workspace.exec`, `model.adapter` |
+| **SDK** | Loushang core | — | Protocol definitions in `loushang.plugin.runtime` |
+
+**Separation rules**:
+- Product extension points are host-specific; plugins check `context.host_id` before use
+- Domain extension points are host-agnostic; any host implementing the capability can serve them
+- SDK extension points are host-independent; they define the Protocol surface
+
+**Extension Point Addition Process**:
+
+| Step | Action | Criteria |
+| --- | --- | --- |
+| 1 | Harness owner proposes need | Clear use case, not product-specific |
+| 2 | Architecture review | ≥2 implementation candidates expected |
+| 3 | Define `CapabilityContract` | Versioned, typed facets |
+| 4 | Ship in minor V3.x release | Backward compatible |
+
+**Existing mechanisms that are NOT extension points**:
+
+| Mechanism | Purpose | When to Use |
+| --- | --- | --- |
+| `models.json` | Declarative model/endpoint registration | Standard APIs (OpenAI, Anthropic, etc.) |
+| `model.adapter` extension point | Custom adapter logic | Non-standard APIs, custom auth, request/response transformation |
+
+**Rule**: Use `models.json` for standard integrations; use `model.adapter` only when runtime logic is required.
+
+**Resource Contribution Model**:
+
+| Resource Type | Contribution Kind | Execution Model | Owner |
+| --- | --- | --- | --- |
+| skill | `resource_item` | `data_only` | `resources.skill` |
+| prompt | `resource_item` | `data_only` | `resources.prompt` |
+| method | `resource_item` | `data_only` | `resources.method` (new in V3) |
+| tool_pack | `tool_pack` | `data_only` | `tools.workspace` |
+| command_pack | `command_pack` | `data_only` | `commands.session` |
+| capability_provider | `capability_provider` | `in_process` / `local_worker` | Domain-specific |
+
+**Sharing mechanism**:
+```python
+# Domain capability — any host can provide
+class SandboxBackend(Protocol):
+    async def spawn(self, cmd: list[str]) -> Process: ...
+
+# Host implements PluginContainer
+def dependency(self, capability_id: str) -> PluginBundle:
+    if capability_id == "sandbox.backend":
+        return self._sandbox_backend  # harness, apphost, or other
+```
 
 ## Phase 0: Defensive Baseline
 
@@ -319,51 +481,77 @@ before admission. This is **not** a simple plugin extraction.
 
 ---
 
-## Phase 3: Observation Hook System
+## Phase 3: Two-Level Hook System
 
-**Goal**: Declarative, non-blocking hooks for cross-cutting concerns.
+**Goal**: Simple, non-blocking hooks with clear semantics.
 
-### Design Principles
+### Design Decision
 
-1. **Observation only**: Hooks never veto, block, or mutate canonical state
-2. **Owner delegation**: Each hook point has an exact owner who may delegate
-3. **Async non-blocking**: Hooks are async, may not block the canonical path
-4. **Failure isolation**: Hook failure is logged, does not propagate
+**We evaluated and rejected** DeepSeek Harness's four-level hook model (guard/
+pre-execute/execute-wrap/result-observe) in favor of a simpler two-level system.
+
+**Rationale**:
+- loushang's Approval system already covers pre-execute modification scenarios
+- Execute-wrap telemetry can be achieved with observe hooks
+- Fewer levels = simpler mental model for plugin authors
+- 80% of use cases need only observe; guard is rare
+
+### Two Levels
+
+1. **Guard** (`*.on_guard`) — Monotonic veto. Rare, security-critical. Sequential execution.
+2. **Observe** (`*.on_observe`) — Advisory observation, no mutation. Parallel execution.
+
+**Key rule**: Guard is the only veto point. Observe never blocks or mutates.
 
 ### Hook Points
 
-| Hook Point | Owner | Semantics | V2 Compatibility |
+| Hook Point | Level | Owner | Semantics |
 | --- | --- | --- | --- |
-| `plugin.on_load` | `harness.plugin` | Initialize plugin state | ✅ New |
-| `plugin.on_activate` | `harness.plugin` | Register contributions | ✅ New |
-| `plugin.on_deactivate` | `harness.plugin` | Cleanup resources | ✅ New |
-| `session.on_create` | `harness.session` | Observe session creation | ✅ New |
-| `session.on_compact` | `harness.continuity` | Advise compaction strategy | ✅ Around the loop |
-| `tool.on_observe` | `harness.tools` | Observe tool execution | ✅ Around the loop |
-| `agent.on_turn_start` | `loushang.agent` | Observe turn start, contribute context | ✅ Around the loop |
-| `agent.on_response` | `loushang.agent` | Observe response, annotate | ✅ Around the loop |
-| `log.on_record` | `harness.journal` | Receive read-only log copy | ✅ Copy, not tap |
+| `plugin.on_load` | — | `harness.plugin` | Initialize plugin state |
+| `plugin.on_activate` | — | `harness.plugin` | Register contributions |
+| `plugin.on_deactivate` | — | `harness.plugin` | Cleanup, unwind registrations |
+| `session.on_create` | Observe | `harness.session` | Observe session creation |
+| `session.on_compact` | Observe | `harness.continuity` | Advise compaction strategy |
+| `tool.on_guard` | Guard | `harness.policy` | Monotonic veto (rare) |
+| `tool.on_observe` | Observe | `harness.tools` | Observe tool execution |
+| `agent.on_turn_start` | Observe | `loushang.agent` | Contribute context |
+| `agent.on_response` | Observe | `loushang.agent` | Annotate response |
+| `log.on_record` | Observe | `harness.journal` | Receive read-only copy |
 
-### Removed Hook Points
+### Hook Output Protocol
 
-| V3 Draft Hook | Status | Reason |
-| --- | --- | --- |
-| `tool.on_before` (veto) | ❌ Removed | V2: Approval owns decisions |
-| `plugin.on_unload` | ❌ Removed | Redundant with `on_deactivate` |
+Simplified from Claude Code's `hookSpecificOutput`:
+
+```json
+{
+  "decision": "continue | skip",
+  "reason": "human-readable explanation",
+  "output": {
+    "event": "tool.on_observe",
+    "systemMessage": "optional context for model"
+  }
+}
+```
+
+- `decision: "skip"` is advisory only; the exact owner may ignore it
+- No `abort` decision (that is Guard's role)
+- No `updatedInput` (use Approval for input modification)
 
 ### Execution Model
 
-- Hooks of the same event are called in parallel (asyncio.gather)
-- Hooks must complete within a timeout (default 5s, configurable)
+- Observe hooks run in parallel (asyncio.gather)
+- Guard hooks run sequentially, first veto wins
+- All hooks must complete within timeout (default 5s)
 - Hook failure is logged, does not affect canonical path
-- Hook results are advisory only; exact owner retains decision authority
+- Hook results are advisory; exact owner retains decision authority
 
 ### Acceptance Criteria
 
 - All listed hook points implemented and tested
+- Guard tested for monotonic veto semantics
 - Hook timeout enforced
 - Hook failure does not affect canonical path
-- Architecture test: no hook in fixed control plane
+- Architecture test: no hook in fixed control plane except `tool.on_guard`
 
 ---
 
@@ -479,10 +667,52 @@ and Plugin JSONL for message framing. They are not alternatives; they compose.
 - The V2 architecture remains in force until V3 Phase 1 is accepted
 - V3 revisions to V2 principles are **explicit** and must be independently justified
 
+## Dynamic Retirement Constraints
+
+Inspired by IntelliJ's dynamic unload, V3 defines a static constraint checklist
+for plugins that may be enabled/disabled at runtime:
+
+**Must satisfy all**:
+- [ ] No owner-generation leaks (all registrations use idempotent handles)
+- [ ] No cross-plugin direct references (only via capability contracts)
+- [ ] No background threads without lifecycle hooks
+- [ ] No file watchers without `watchPaths` declaration
+- [ ] All EPs used are marked `dynamic="true"` in their declaration
+- [ ] No mutable global state outside `PluginContext`
+
+**Verification**: `loushang.plugin.sdk` provides `verify_dynamic_retirement()`
+that checks these constraints at package validation time.
+
 ## Reference Conclusions
+
+### Internal Documents
 
 - V2 accepted baseline: [architecture.md](./architecture.md)
 - Terminology: [loushang-product.md](../../../glossary/loushang-product.md)
 - Current gap ledger: [current-target-gap-ledger.md](../../current-target-gap-ledger.md)
 - Import graph tool: `scripts/arch/analyze_import_graph.py`
 - Plugin lifecycle plan: [plugin-lifecycle-coding-pluginization-plan.md](./plugin-lifecycle-coding-pluginization-plan.md)
+
+### External Reference Systems
+
+Detailed analysis: external reference research (not in product tree)
+
+| System | Key Document |
+| --- | --- |
+| Codex | `codex-analysis.md` |
+| Claude Code | `claude-code-analysis.md` |
+| DeepSeek Harness | `deepseek-harness-analysis.md` |
+| HashiCorp/Terraform | `hashicorp-terraform-analysis.md` |
+| Kubernetes/IntelliJ | `kubernetes-intellij-analysis.md` |
+
+### Anti-Patterns to Avoid
+
+| Anti-Pattern | Source | Why Avoided |
+| --- | --- | --- |
+| Handshake = Authorization | Terraform | loushang requires separate admission |
+| Extension Host = Security | VS Code | loushang separates process from security |
+| AppState reachability | Claude Code | loushang hooks have no host state access |
+| 5000-line hook file | Claude Code | loushang uses per-owner hook modules |
+| Magic-cookie security | go-plugin | loushang uses capability admission |
+| Stdout discovery | go-plugin | loushang uses explicit registry |
+| Concept density | DeepSeek Harness | loushang targets simpler mental model |
