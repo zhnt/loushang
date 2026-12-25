@@ -17,6 +17,11 @@ from loushang.harness.workspace.process._lsp_queries import (
 )
 
 
+def _json_fields(fields: list[tuple[str, object]]) -> dict[str, object]:
+    """Project tuple fields, including nested symbol children, as hook JSON arrays."""
+    return {key: list(value) if isinstance(value, tuple) else value for key, value in fields}
+
+
 class DormantLanguageServerTools:
     """Allow the original tool factories to describe a dormant language server."""
 
@@ -88,7 +93,7 @@ def create_inspect_symbol_tool_definition(
             correlation_id=ctx.tool_call_id,
             signal=ctx.signal,
         )
-        return asdict(result)
+        return asdict(result, dict_factory=_json_fields)
 
     return direct_tool(inspect_symbol)
 
@@ -141,6 +146,6 @@ def create_document_outline_tool_definition(
             correlation_id=ctx.tool_call_id,
             signal=ctx.signal,
         )
-        return asdict(result)
+        return asdict(result, dict_factory=_json_fields)
 
     return direct_tool(document_outline)
