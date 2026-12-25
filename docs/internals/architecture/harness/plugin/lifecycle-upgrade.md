@@ -1,0 +1,43 @@
+# Plugin lifecycle and upgrade compatibility
+
+- Authority: delivery evidence for Coding, Harness and Plugin
+- Design status: not-applicable
+- Implementation status: in progress
+- Method: e3eee9793c5eb572191bbf88a777b464b7eeb649
+
+## G0 observations
+
+[Issue 1051](https://github.com/zhnt/loushang/issues/1051) and
+[issue 1049](https://github.com/zhnt/loushang/issues/1049) overlap on first
+use of a pre-fence workspace. Commit 599656b74 separated maintenance and
+indexed interactive paths. Commit cc2efe3ce introduced automatic recovery.
+Preserve existing private checkpoints, verified growth, per-page controls,
+indexed activation, local ownership and release checks. The package store
+after the Product fence has a different authority and recovery path.
+
+The [manual replay](../../../../../scripts/arch/plugin_admission_replay.py)
+exercises the Linux pre-fence owner path on the a581cc512 Product tree with
+eight acquisition and release cycles. The measurement covers preflight,
+conditional recovery, lifecycle construction, installation origin lookup,
+local acquisition and close. It does not measure UI latency.
+
+| First request | Desired history replays | Desired checkpoint writes | Instance pages staged |
+| --- | ---: | ---: | ---: |
+| No private admission directory | 4 | 2 | 1 |
+| Only management seal missing | 2 | 1 | 0 |
+| One partial instance page | 2 | 1 | 1 |
+| Prepared without installation origins | 1 | 1 | 0 |
+
+The next two requests did none of these operations. A separate control
+kept the sealed management database but changed its journal timestamp.
+The initial seal-only probe passed and locked acquisition then raised
+AdmissionCheckpointChanged. This reproduces a concrete stale-input path.
+It does not establish the original reporter's exact cause.
+
+The Desired ledger builds selection and aliases on one request, then
+replays the same source to add origins. Management validation and instance
+source capture each need exact Desired transitions too. A call to prepare
+is not itself a rebuild. Count history reads, staged pages and committed
+projection writes separately. The instance journal is shared by plugins.
+Missing all proof for that journal cannot certify absence of a revocation
+by inspecting selected rows alone.
