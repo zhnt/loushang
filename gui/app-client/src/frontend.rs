@@ -575,7 +575,16 @@ impl Backend {
 
     fn database(&self) -> Result<Connection> {
         let directory = self.root.join("data");
-        std::fs::create_dir_all(&directory).map_err(|_| "settings_unavailable")?;
+        // Preferences may create the parent of the transcript store first.
+        // A group-writable ancestor would prevent the Host admitting new sessions.
+        let mut builder = std::fs::DirBuilder::new();
+        builder.recursive(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        builder.create(&directory).map_err(|_| "settings_unavailable")?;
         let db = Connection::open(directory.join("client-preferences.sqlite3"))
             .map_err(|_| "settings_unavailable")?;
         db.execute_batch(
