@@ -139,3 +139,17 @@ or task instruction reserves the decision for the user, or the decision needs
 authorization beyond the existing task. Cite that requirement when asking.
 Resolve material technical findings and record the actual accepting role and
 reviewed scope; never manufacture a user acceptance statement.
+
+## Architecture Work
+
+For architecture work, start with the [architecture catalog](docs/internals/architecture/README.md),
+the [review and evolution rules](docs/internals/architecture/governance-profile.md#design-review-and-evolution)
+and the affected scope index. Check source and tests separately from accepted
+design. Identify the owner, callers and any rules or diagrams the change displaces.
+
+For each architecture or detailed design and each semantic revision, obtain
+three independent reviews of the same immutable version as specified in the
+profile. Close blockers and record acceptance before dependent implementation.
+Update the effective reading path at acceptance. After implementation, verify
+the affected contracts, reconcile Current and gaps, and report remaining
+uncertainty. Preserve prior review evidence and keep delivery notes separate.

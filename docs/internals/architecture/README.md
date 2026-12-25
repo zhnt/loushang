@@ -16,6 +16,11 @@ history. Their authority is intentionally different.
 Loushang's architecture governance rules are recorded in the
 [Architecture Governance Profile](governance-profile.md).
 
+For a design change, follow [Design Review And Evolution](governance-profile.md#design-review-and-evolution).
+Use the scope index to find the effective component contract, surviving clauses
+and acceptance evidence. Read delivery records for migration history and
+verification. Check observed behavior against source and tests.
+
 ## Command execution across local and hosted sessions
 
 [ARD-022](decisions/accepted/ARD-022-command-execution-lifetime.md) · [Delivery goal](harness/command-execution-goal.md) · [Design review](command-execution-review.md) · [Implementation review and validation](harness/command-execution-progress.md)

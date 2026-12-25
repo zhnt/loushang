@@ -25,7 +25,7 @@ from loushang.harness.resources.plugins.declarations import (
 from loushang.plugin import CapabilityProviderSpec, ResourceItemSpec
 
 CONTRIBUTION_TYPES = Path(
-    "src/loushang/harness/resources/plugins/contribution_types.py"
+    "src/loushang/plugin/protocol/contribution_types.py"
 )
 
 

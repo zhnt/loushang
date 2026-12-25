@@ -27,7 +27,7 @@ INVENTORY = Path(
 )
 INDEX = Path("docs/internals/architecture/harness/plugin/README.md")
 
-DECLARATIONS = Path("src/loushang/harness/resources/plugins/declarations.py")
+DECLARATIONS = Path("src/loushang/plugin/protocol/declarations.py")
 PROCESS_HOST = Path("src/loushang/harness/workspace/process/host.py")
 PROCESS_HOSTING = Path("src/loushang/harness/tools/process_hosting.py")
 SANDBOX_RUNTIME = Path("src/loushang/harness/sandbox/runtime.py")
@@ -370,7 +370,6 @@ def test_plc9c1_through_c4_runtime_is_present_but_default_dark() -> None:
         HARNESS_ROOT / "package_product/_posix_worker_snapshots.py",
         HARNESS_ROOT / "package_product/_worker_history_access.py",
         HARNESS_ROOT / "package_product/_worker_payload_records.py",
-        HARNESS_ROOT / "plugin_authoring/worker_wheel.py",
         HARNESS_ROOT / "session/agent_product.py",
     }
     candidate_cli = HARNESS_ROOT / "cli/worker_candidate.py"
@@ -404,6 +403,7 @@ def test_plc9c1_through_c4_runtime_is_present_but_default_dark() -> None:
         HARNESS_ROOT / "session/_worker_provider.py",
         HARNESS_ROOT / "session/composition_evidence.py",
         HARNESS_ROOT / "session/product_composition_assembly.py",
+        HARNESS_ROOT / "session/_product_composition/worker.py",
     }
 
 
@@ -429,10 +429,15 @@ def test_plc9c0_preserves_the_author_sdk_authority_firewall() -> None:
         for path in AUTHOR_SDK_ROOT.rglob("*.py")
         if "local_worker" in _source(path)
     } == {
+        AUTHOR_SDK_ROOT / "protocol/declarations.py",
+        AUTHOR_SDK_ROOT / "protocol/contribution_types.py",
+        AUTHOR_SDK_ROOT / "protocol/engine.py",
         AUTHOR_SDK_ROOT / "_coding_local_worker_wheel.py",
         # The public command and exports expose only the inert wheel builder.
         AUTHOR_SDK_ROOT / "__init__.py",
-        AUTHOR_SDK_ROOT / "__main__.py",
+        AUTHOR_SDK_ROOT / "authoring/cli/commands.py",
+        AUTHOR_SDK_ROOT / "authoring/coding/local_worker.py",
+        AUTHOR_SDK_ROOT / "artifacts/wheels/worker.py",
     }
     assert not any(
         imported.startswith(

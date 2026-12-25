@@ -73,6 +73,8 @@ class TestPluginSDKPurity:
             pytest.skip("loushang.plugin.runtime does not exist yet (V3 Phase 1)")
 
         allowed_prefixes = (
+            "__future__",
+            "loushang.plugin.runtime.",
             "loushang.foundation",
             "typing",
             "dataclasses",

@@ -1,9 +1,8 @@
 """Stable least-authority ABI for in-process Plugin provider symbols."""
 
-from loushang.harness.capabilities.provider_binding import (
-    CapabilityBundleValue,
+from loushang.plugin.runtime.bundle import CapabilityBundleValue, CapabilityFacetBinding
+from loushang.plugin.runtime.provider import (
     CapabilityDependencyBinding,
-    CapabilityFacetBinding,
     CapabilityProviderContext,
     CapabilityProviderDisposer,
     CapabilityProviderFactory,

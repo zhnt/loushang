@@ -948,11 +948,6 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
             f"{worker}.facet_proxy",
             f"{worker}.facet_proxy._WorkerSymbolFacetConsumer",
         },
-        HARNESS_ROOT / "plugin_authoring/worker_wheel.py": {
-            f"{worker}.native_executable_format",
-            f"{worker}.native_executable_format.WorkerNativeExecutablePlatform",
-            f"{worker}.native_executable_format.verify_worker_native_executable_format",
-        },
     }
     native_approval = f"{worker}.history._native_approval"
     native_release_approval = {
@@ -1047,6 +1042,7 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
         Path("src/loushang/harness/session/_worker_provider.py"),
         Path("src/loushang/harness/session/composition_evidence.py"),
         HARNESS_ROOT / "session/product_composition_assembly.py",
+        HARNESS_ROOT / "session/_product_composition/worker.py",
     }
     assert _literal_string_collection(WORKER_PUBLIC, "__all__") == (
         CURRENT_WORKER_PUBLIC_EXPORTS
@@ -1410,14 +1406,19 @@ def test_c50_deletion_fences_retain_exact_owners_and_oracles() -> None:
         == 2
     )
 
-    declarations = _read(HARNESS_ROOT / "resources/plugins/declarations.py")
+    declarations = _read(AUTHOR_ROOT / "protocol/declarations.py")
     author = "\n".join(_read(path) for path in AUTHOR_ROOT.rglob("*.py"))
     assert "remote_service" not in declarations
     assert "remote_service" not in author
     assert {
         path for path in AUTHOR_ROOT.rglob("*.py") if "local_worker" in _read(path)
     } == {
+        AUTHOR_ROOT / "protocol/declarations.py",
+        AUTHOR_ROOT / "protocol/contribution_types.py",
+        AUTHOR_ROOT / "protocol/engine.py",
         AUTHOR_ROOT / "_coding_local_worker_wheel.py",
         AUTHOR_ROOT / "__init__.py",
-        AUTHOR_ROOT / "__main__.py",
+        AUTHOR_ROOT / "authoring/cli/commands.py",
+        AUTHOR_ROOT / "authoring/coding/local_worker.py",
+        AUTHOR_ROOT / "artifacts/wheels/worker.py",
     }

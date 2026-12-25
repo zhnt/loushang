@@ -40,9 +40,9 @@ PLUGIN_AUTHORITY = Path("src/loushang/harness/resources/plugins/authority.py")
 PLUGIN_RESOLVER = Path("src/loushang/harness/resources/plugins/resolver.py")
 PLUGIN_SELECTION = Path("src/loushang/harness/resources/plugins/selection.py")
 CONTRIBUTION_TYPES = Path(
-    "src/loushang/harness/resources/plugins/contribution_types.py"
+    "src/loushang/plugin/protocol/contribution_types.py"
 )
-DECLARATIONS = Path("src/loushang/harness/resources/plugins/declarations.py")
+DECLARATIONS = Path("src/loushang/plugin/protocol/declarations.py")
 PACKAGE_MATERIALIZER = Path("src/loushang/harness/resources/packages/materializer.py")
 PLUGIN_REVISIONS = Path("src/loushang/harness/resources/plugins/revisions.py")
 PLUGIN_DEPENDENCIES = Path("src/loushang/harness/resources/plugins/dependencies.py")
@@ -96,7 +96,7 @@ SOURCE_ENABLED_FILES = {
     Path("src/loushang/coding/composition/product_capability_plugins.py"),
     Path("src/loushang/harness/resources/plugins/authority.py"),
     Path("src/loushang/harness/resources/plugins/resolver.py"),
-    Path("src/loushang/harness/resources/plugins/manifest.py"),
+    Path("src/loushang/plugin/artifacts/packages/manifest.py"),
 }
 LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS = Counter(
     {
@@ -368,7 +368,7 @@ SOURCE_ENABLED_SCOPE_COUNTS = Counter(
         ): 1,
         (PLUGIN_RESOLVER, "PluginResolver.project_package"): 1,
         (
-            Path("src/loushang/harness/resources/plugins/manifest.py"),
+            Path("src/loushang/plugin/artifacts/packages/manifest.py"),
             "_resolved_source",
         ): 2,
         (PLUGIN_AUTHORITY, "PluginResolutionAuthority.project_package"): 1,
@@ -883,8 +883,8 @@ def test_plc9_inventory_names_existing_owner_and_peer_source_sites() -> None:
         "src/loushang/harness/resources/packages/materializer.py",
         "src/loushang/harness/resources/plugins/revisions.py",
         "src/loushang/harness/resources/plugins/dependencies.py",
-        "src/loushang/harness/resources/plugins/contribution_types.py",
-        "src/loushang/harness/resources/plugins/declarations.py",
+        "src/loushang/plugin/protocol/contribution_types.py",
+        "src/loushang/plugin/protocol/declarations.py",
         "src/loushang/harness/workspace/process/host.py",
         "src/loushang/harness/tools/process_hosting.py",
         "src/loushang/harness/tools/skill_actions.py",
@@ -1484,7 +1484,12 @@ def test_plc9_tracks_implemented_local_worker_without_claiming_remote_topology()
         if "local_worker" in _source(path)
     } == {
         AUTHOR_SDK_ROOT / "__init__.py",
-        AUTHOR_SDK_ROOT / "__main__.py",
+        AUTHOR_SDK_ROOT / "authoring/cli/commands.py",
+        AUTHOR_SDK_ROOT / "authoring/coding/local_worker.py",
+        AUTHOR_SDK_ROOT / "artifacts/wheels/worker.py",
+        AUTHOR_SDK_ROOT / "protocol/declarations.py",
+        AUTHOR_SDK_ROOT / "protocol/contribution_types.py",
+        AUTHOR_SDK_ROOT / "protocol/engine.py",
         AUTHOR_SDK_ROOT / "_coding_local_worker_wheel.py",
     }
     assert "class ProcessHost:" in process_host
