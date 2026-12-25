@@ -456,6 +456,8 @@ part of this migration.
 
 ## Phase 2: High-Value Capabilities
 
+See the [scenario baseline](phase2-goal.md) and [proposed workflow boundary](../../decisions/proposed/ARD-024-workflow-provider-boundary.md) for the first pilot.
+
 **Goal**: Extract platform-specific implementations into plugins.
 
 ### 2.1 Sandbox Backend Capability
