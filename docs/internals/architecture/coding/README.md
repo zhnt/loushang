@@ -11,6 +11,10 @@
 
 ## Accepted Resume Contract
 
+For legacy Plugin recovery on ordinary open and direct restore, see
+[ARD-025](../decisions/accepted/ARD-025-plugin-upgrade-admission.md) and
+[review and delivery](../harness/plugin/lifecycle-upgrade.md).
+
 Coding owns historical intent, Product compatibility, current execution admission, and same-ID continuation. Binding and resource evidence use the original Transcript commit owner.
 
 The project owner accepted the cross-scope #696 boundaries on 2026-10-12:
