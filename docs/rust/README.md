@@ -9,4 +9,4 @@
 - [Python 上游 zhnt/loushang](https://github.com/zhnt/loushang)：产品、设计和行为参考，不是运行时依赖。
 - [现有 Rust 实现 rust/first-loop](https://github.com/chesterlincoln/loushang/tree/rust/first-loop)：参考及验证原型，保留已有成果，不在此分支修改。
 
-设计工作遵守 [AGENTS.md](AGENTS.md)。正式文档逐步建立于 [docs/](docs/)，仅将已经确认的决策作为设计基线。
+设计工作遵守 [AGENTS.md](AGENTS.md)。正式文档见[设计文档索引](design-docs-index.md)，仅将已经确认的决策作为设计基线。
