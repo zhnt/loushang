@@ -458,6 +458,7 @@ def create_agent_session_runtime(
 
 
 prepare_managed_plugins = bind_coding_managed_plugin_startup(
+    independent_providers=frozenset({"coding.lsp.default", "coding.arch.default"}),
     read_materializer_type=lambda: PackageMaterializer,
     prepare_primary=lambda *args, **kwargs: prepare_managed_coding_base_plugin_assembly(*args, **kwargs),
     primary_error=CodingBasePluginAssemblyError,
@@ -484,6 +485,7 @@ _construct_admitted = partial(
         make_request=create_coding_capability_plugin_composition_request,
         management_disabled=partial(
             capability_plugins._CAPABILITY_WORKSPACE.is_management_disabled,
+            cleanup_custodian=capability_plugins.CodingCapabilityPluginCleanupCustodian,
             error_type=CodingCapabilityPluginCompositionError,
         ),
     ),

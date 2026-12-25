@@ -802,13 +802,12 @@ class PluginInstanceRuntimeLedger:
             index.resume_growth()
             replayed = self._controls(index) if index.offset else _empty_replay()
             continued = False
+
+            def stage(target: JournalIndex) -> None:
+                self._stage_page(target, sources, replayed, 262144, continued=continued)
+
             while not index.current:
-                update_index(
-                    index,
-                    lambda target, continued=continued: self._stage_page(
-                        target, sources, replayed, 262144, continued=continued
-                    ),
-                )
+                update_index(index, stage)
                 if not index.offset:
                     break
                 continued = True
@@ -1232,6 +1231,36 @@ class PluginInstanceRuntimeLedger:
                 None,
             )
 
+    def confirms_missing_revision(
+        self,
+        key: PluginInstallationKeyV1,
+        ref: PluginInstanceRevisionRef,
+        package: PluginPackageRevisionRefV1,
+    ) -> bool:
+        """Recheck a non-executing omission under the acquisition fences."""
+        if not requires_prepared_journal(self._path):
+            return False
+        with (
+            gc_session_guard(self._gc_gate) as reserved,
+            journal_file_lock(
+                self._operation_path,
+                "exclusive",
+                lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
+            ),
+            self._session_access((key,), blocking=False) as (index, full, desired),
+        ):
+            if index is None or not index.current or desired is None or package in reserved:
+                return False
+            self._require_selection(desired, key, ref)
+            self._require_not_security_accepted((ref,))
+            active = self._active_activation(ref, index, full)
+            return (
+                desired.installation(key).selection.package_revision == package
+                and active is not None
+                and active.installation_key == key
+                and active.package_revision == package
+            )
+
     def active_installation(
         self, ref: PluginInstanceRevisionRef
     ) -> PluginInstallationKeyV1 | None:
@@ -1344,8 +1373,7 @@ class PluginInstanceRuntimeLedger:
         """Import one durable prefix, leaving incomplete lookup rows unpublished."""
         return self._prepare_index_page(budget_bytes, None)
 
-    @contextmanager
-    def _locked_import_index(self) -> Iterator[JournalIndex]:
+    def _locked_import_index(self) -> AbstractContextManager[JournalIndex]:
         return self._index_projection.locked_import_index()
 
     def _prepare_index_page(

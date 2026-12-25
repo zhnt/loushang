@@ -13,8 +13,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+import pytest
 
-def test_upgrade_and_rollback():
+
+@pytest.mark.parametrize("optional", [False, True])
+def test_upgrade_and_rollback(optional):
     old = Path(os.environ["PLUGIN_BASELINE_SRC"]).resolve(strict=True)
     new = Path(__file__).resolve().parents[2] / "src"
     assert old != new
@@ -25,7 +28,7 @@ def test_upgrade_and_rollback():
         workspace = root / "workspace"
         workspace.mkdir()
         (workspace / "notes.txt").write_text("offline evidence")
-        for stage, src in (
+        stages = (
             ("install", old),
             ("by_id", new),
             ("resume", new),
@@ -36,7 +39,36 @@ def test_upgrade_and_rollback():
             ("partial", new),
             ("continue_old", old),
             ("fresh", new),
-        ):
+        )
+        if optional:
+            (workspace / ".loushang").mkdir()
+            (workspace / ".loushang/settings.json").write_text(
+                json.dumps({"capabilities": {"coding.lsp": "always"}})
+            )
+            stages = (
+                ("install", old),
+                ("missing", new),
+                ("missing_id", new),
+                ("restore", new),
+                ("base_missing", new),
+                ("restore_old", old),
+            )
+        for stage, src in stages:
+            if stage in {"missing", "base_missing"}:
+                wanted = (
+                    "coding.base" if stage == "base_missing" else "coding.lsp.default"
+                )
+                [hidden] = [
+                    manifest.parent
+                    for manifest in home.rglob("plugin-revisions/sha256/*/plugin.json")
+                    if wanted in manifest.read_text()
+                ]
+                previous = hidden.stat().st_mode
+                hidden.chmod(0o700)
+                hidden.rename(root / "hidden")
+            if stage in {"restore", "restore_old"}:
+                (root / "hidden").rename(hidden)
+                hidden.chmod(previous)
             if stage in {"resume", "by_id", "new"}:
                 (home / ".loushang/state/session-admission-v1").rename(root / stage)
             if stage == "fresh":
@@ -68,6 +100,7 @@ async def run(stage):
     from loushang.coding.package.product_runtime import (
         CodingFencedProductApplicationSelection,
     )
+    from loushang.harness.diagnostics.service import DiagnosticsService
     from loushang.harness.journal import _lookup
     from loushang.harness.package_product._coding_package_layout import (
         resolve_coding_plugin_lifecycle_state_layout,
@@ -87,6 +120,16 @@ async def run(stage):
     counts = Counter()
     revisions = []
     ready = []
+    warnings = []
+    capture = DiagnosticsService.capture_failure
+
+    def collect(self, **kwargs):
+        if kwargs["code"] == "plugin_optional_revision_missing":
+            assert kwargs["level"] == "warning"
+            warnings.append(kwargs["details"])
+        return capture(self, **kwargs)
+
+    DiagnosticsService.capture_failure = collect
 
     def track(cls, name, label, predicate=lambda _: True):
         method = getattr(cls, name)
@@ -112,7 +155,7 @@ async def run(stage):
     track(PluginInstanceRuntimeLedger, "_load_epoch_records_unlocked", "full")
     track(PluginManagementService, "_load_and_replay_unlocked", "management")
     argv = []
-    if stage == "by_id":
+    if stage in {"by_id", "missing_id", "restore", "restore_old"}:
         argv = ["--resume", baseline["id"]]
     elif stage in {"resume", "rollback", "equals", "continue_old"}:
         argv = (
@@ -152,6 +195,12 @@ async def run(stage):
                     )
                 )
             )
+        elif stage in {"missing", "missing_id"}:
+            assert set(seen[0]) == set(baseline["tools"]) - {
+                "document_outline",
+                "inspect_symbol",
+            }
+            assert len(baseline["tools"]) == 16
         else:
             assert seen[0] == baseline["tools"]
         print(stage, "read", seen[0], "notices", 0, dict(counts), flush=True)
@@ -172,7 +221,16 @@ async def run(stage):
             tui_runner=use_tools,
         )
     print(stage, "close", dict(counts), revisions, flush=True)
+    if stage == "base_missing":
+        assert code != 0 and not seen and not warnings
+        assert "revision" in stderr.getvalue().lower(), stderr.getvalue()
+        return
     assert code == 0 and len(seen) == 1, stderr.getvalue()
+    assert warnings == (
+        [{"plugin_id": "coding.lsp.default"}]
+        if stage in {"missing", "missing_id"}
+        else []
+    )
     assert counts == ready[0], "deferred work at first use or close"
     if stage in {"resume", "by_id", "new"}:
         assert counts == Counter(desired=1, management=1, write=1, page=1)

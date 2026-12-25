@@ -127,3 +127,198 @@ def test_failed_page_detaches_mutable_controls(tmp_path, monkeypatch, failure):
         _local_base_lease(host, "after-retry").close()
     finally:
         host.release_owned_process_startup_lease()
+
+
+@pytest.mark.parametrize(
+    "fault", ["healthy", "direct", "accepted", "changed", "reserved", "stale"]
+)
+def test_omission_rechecks_admission(tmp_path, monkeypatch, fault):
+    from loushang.harness.plugin_management.instance_records import (
+        PluginInstanceRevocationV1,
+    )
+    from tests.coding.probe_session_lifecycle_cost import _gc_history
+
+    _, _, layout = _workspace_admission_fixture(tmp_path, monkeypatch)
+    host = build_coding_plugin_lifecycle(layout)
+    try:
+        key = host.installation_key("coding.base")
+        selection = host.desired.snapshot().installation(key).selection
+        ref, package = selection.instance_revision_ref, selection.package_revision
+        if fault in {"direct", "accepted"}:
+            revocation = PluginInstanceRevocationV1.create(
+                installation_key=key,
+                instance_revision_ref=ref,
+                operation_id="old-writer",
+                idempotency_key="old-retry",
+                authority_reference="security:admin",
+                reason_code="source_revoked",
+            )
+            if fault == "direct":
+                host.instances.begin_revoke(revocation)
+            else:
+                host.security._accept((revocation,))
+        elif fault == "reserved":
+            _gc_history(host, 3, blocked=True)
+        elif fault == "changed":
+            _toggle(host, key, "disable")
+        assert _admission.prepare_admission(host)["complete"]
+        with _lookup.admission_read_scope(interactive=True):
+            assert not _coding_admission.coding_admission_pending(layout)
+            if fault == "stale":
+                layout.instance_runtime.touch()
+
+            def forbidden(*a, **kw):
+                pytest.fail("omission triggered historical replay")
+
+            monkeypatch.setattr(host.instances, "_load_sources", forbidden)
+            monkeypatch.setattr(host.desired, "_load_and_replay_unlocked", forbidden)
+            monkeypatch.setattr(host.security, "_load_unlocked", forbidden)
+            monkeypatch.setattr(host._gc_reservations, "_replay_unlocked", forbidden)
+            before = layout.instance_runtime.read_bytes()
+            try:
+                allowed = host.instances.confirms_missing_revision(key, ref, package)
+            except (
+                instance_runtime.PluginInstanceRuntimeError,
+                _lookup.AdmissionCheckpointChanged,
+            ):
+                assert fault in {"changed", "accepted", "direct", "stale"}
+                allowed = False
+            assert allowed == (fault == "healthy")
+            assert layout.instance_runtime.read_bytes() == before
+    finally:
+        host.release_owned_process_startup_lease()
+
+
+@pytest.mark.parametrize(
+    "fault", ["leaf", "parent", "link", "permission", "child", "replaced", "portable"]
+)
+def test_only_confirmed_missing_root_is_distinct(tmp_path, monkeypatch, fault):
+    from loushang.harness.resources.plugins import revisions
+    from loushang.harness.resources.plugins.types import PluginSource
+
+    store = revisions.PluginRevisionStore(tmp_path)
+    root = store.revision_root / ("a" * 64)
+    if fault != "parent":
+        store.revision_root.mkdir()
+    if fault == "link":
+        root.symlink_to(tmp_path / "absent")
+    elif fault == "permission":
+
+        def fail(path):
+            raise PermissionError(path)
+
+        monkeypatch.setattr(revisions, "_open_directory", fail)
+    elif fault == "child":
+        root.mkdir()
+
+        def fail_child(fd):
+            raise FileNotFoundError(2, "missing", str(root / "file"))
+
+        monkeypatch.setattr(revisions, "_capture_tree", fail_child)
+    elif fault == "replaced":
+        original = revisions._open_directory
+
+        def replace(path):
+            path.parent.rename(tmp_path / "old")
+            path.parent.mkdir()
+            return original(path)
+
+        monkeypatch.setattr(revisions, "_open_directory", replace)
+    elif fault == "portable":
+        monkeypatch.setattr(
+            revisions, "_supports_descriptor_relative_revision_io", lambda: False
+        )
+    with pytest.raises(revisions.PluginRevisionError) as raised:
+        store.reopen(root.name, source=PluginSource(path=tmp_path))
+    error = raised.value
+    assert error.code == "plugin_revision_unavailable"
+    assert isinstance(error, revisions._MissingPublishedRevision) == (fault == "leaf")
+    if fault == "leaf":
+        assert isinstance(error.__cause__, FileNotFoundError)
+
+
+def test_omission_checks_binding_and_eligibility(tmp_path):
+    from types import SimpleNamespace as NS
+
+    from loushang.harness.plugin_management.assembly import _OptionalRevisions
+    from loushang.harness.resources.plugins.revisions import _MissingPublishedRevision
+
+    calls = []
+    eligible = "optional"
+    policy = _OptionalRevisions(frozenset({eligible}), calls.append)
+    key = NS(plugin_id=eligible)
+    package = NS(
+        plugin_id=eligible,
+        package_source_identity="source",
+        package_content_digest="content",
+        dependency_lock_digest="lock",
+    )
+    error = _MissingPublishedRevision(
+        "missing", code="plugin_revision_unavailable", path=tmp_path / "content"
+    )
+
+    def check(*args):
+        calls.append("verified")
+        return True
+
+    host = NS(instances=NS(confirms_missing_revision=check))
+    fields = dict(
+        plugin_id=eligible,
+        source_identity="source",
+        content_digest="content",
+        dependency_lock=NS(digest="lock"),
+    )
+    for field in fields:
+        other = NS(digest="other") if field == "dependency_lock" else "other"
+        assert not policy.omit(
+            host, key, None, package, NS(**(fields | {field: other})), error
+        )
+    assert not _OptionalRevisions(frozenset(), calls.append).omit(
+        host, key, None, package, NS(**fields), error
+    )
+    assert not calls
+    assert policy.omit(host, key, None, package, NS(**fields), error)
+    assert calls == ["verified", eligible]
+
+
+def test_no_survivors_does_not_hide_cleanup_failure(tmp_path):
+    from loushang.coding.composition.capability_plugins import (
+        _CAPABILITY_WORKSPACE as policy,
+    )
+    from loushang.coding.composition.capability_plugins import (
+        CodingCapabilityPluginCleanupCustodian as Custody,
+    )
+    from loushang.coding.composition.capability_plugins import (
+        CodingCapabilityPluginCompositionError as Error,
+    )
+    from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
+
+    error = Error("none", code=policy._management_disabled_code)
+
+    def disabled():
+        return policy.is_management_disabled(
+            error, error_type=Error, cleanup_custodian=Custody
+        )
+
+    assert disabled()
+    attempts = []
+
+    def cleanup():
+        attempts.append(True)
+        if len(attempts) == 1:
+            raise OSError("busy")
+
+    with pytest.raises(Error):
+        Custody.prepare_managed_group(
+            tmp_path,
+            resolve=lambda: (PluginRuntimeResolution((), (), ()), {}, {}),
+            compile_selected=lambda *a: pytest.fail("empty group published"),
+            no_selection=lambda: error,
+            cleanup_note_prefix="cleanup",
+            management_state_cleanup=None,
+            state_cleanup=cleanup,
+            private_state_cleanup=None,
+        )
+    assert not disabled()
+    Custody.retained_on(error).close()
+    assert len(attempts) == 2

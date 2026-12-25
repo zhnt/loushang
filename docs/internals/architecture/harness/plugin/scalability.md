@@ -92,3 +92,17 @@ Compatibility (scale_compat) required rejecting stale indexed evidence
 without opportunistic replay and distinguishing descendant failures.
 No outstanding blockers. Codex accepts [the design](optional-revision-design.md)
 as delegated Coding and Harness maintainer.
+
+## Phase 3B implementation
+
+The two-process-version CLI fixture with LSP mounted passed installation,
+new and direct ID launches without its digest directory, restoration and
+rollback. The new and restored sessions ran read with 14 and 16 tools
+respectively. Exactly one ID-only diagnostic per omission, no startup
+notice, no historical import or Desired checkpoint at warm start, first
+use or close. Removing the base revision still rejected startup. The
+manual scalability and replay probes plus Resource revision tests passed
+66 cases including stale evidence, both revocation routes, reservation,
+changed selection, binding mismatch, child loss and failed empty-group
+cleanup with retry. The ordinary pre-fence Linux CLI route was selected
+explicitly in a disposable home. No live provider or Product rollout.

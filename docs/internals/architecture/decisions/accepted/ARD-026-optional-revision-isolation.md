@@ -2,7 +2,7 @@
 
 - Authority: normative cross-scope decision
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: implemented
 - Owner: Coding and Harness Plugin management and Session
 - Basis: [3B evidence](../../harness/plugin/scalability.md#phase-3b-baseline), [ARD-025](../accepted/ARD-025-plugin-upgrade-admission.md)
 

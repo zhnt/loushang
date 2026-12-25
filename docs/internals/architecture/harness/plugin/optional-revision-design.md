@@ -2,7 +2,7 @@
 
 - Authority: component design under [ARD-026](../../decisions/accepted/ARD-026-optional-revision-isolation.md)
 - Design status: accepted
-- Implementation status: pending
+- Implementation status: implemented
 - Owner: Coding, Harness Session, Resources and Plugin management
 
 ## Selection and effects
