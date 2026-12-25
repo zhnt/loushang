@@ -2,7 +2,10 @@
 
 - Authority: descriptive evidence for the [Phase 1 goal](phase1-goal.md)
 - Source baseline: `5d249b08a` (Product source identical to `d908ba786`)
-- Status: Phase 1 implemented and verified locally on Linux, 2026-12-24
+- Initial Phase 1 implementation verified locally on Linux on 2026-12-24.
+- For the current package layout see the [component design](phase1-artifacts-authoring-design.md)
+  and [2026-12-25 verification](#artifact-and-authoring-implementation-verification).
+  Earlier measurements and import paths describe the revisions tested at each step.
 
 ## 1A observations before moving symbols
 

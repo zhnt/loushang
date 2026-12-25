@@ -2,6 +2,8 @@
 
 - Accepted on 2026-12-25 after [three independent reviews](phase1-progress.md#artifact-and-authoring-component-acceptance).
 - Authority: component refinement under [ARD-023](../../decisions/accepted/ARD-023-plugin-sdk-independence.md)
+- Implemented locally in `eab3a566e` with [verification and rollback evidence](phase1-progress.md#artifact-and-authoring-implementation-verification).
+- This document supersedes the ownership tables and dependency diagrams in 1D.1 and 1D.2.
 - Baseline: f32ee14ff. Applies option C directly to [1D.1](phase1-offline-package-design.md)
   and [1D.2](phase1-wheel-design.md). The existing constraints on V2, PLC8,
   diagnostics, custody and execution remain in force.
@@ -22,7 +24,7 @@ workflows, CLI and product recipes under authoring. Retain sdk for declaration
 intent and the builder port, protocol for versioned codecs, runtime for the
 nominal provider ABI. No additional service or schema.
 
-| Task | Existing offline module | Owner under loushang.plugin |
+| Task | Former offline module | Owner under loushang.plugin |
 | --- | --- | --- |
 | Bounded reads and descriptor lifetime | capture, input_capture, streams | artifacts.files, same module names |
 | Resolve and recheck directory or in-memory file set | manifest | artifacts.packages.manifest |

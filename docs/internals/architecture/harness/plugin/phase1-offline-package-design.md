@@ -2,8 +2,11 @@
 
 - Authority: component design under [ARD-023](../../decisions/accepted/ARD-023-plugin-sdk-independence.md)
 - Design status: accepted ([review record](phase1-progress.md#1d1-review-and-acceptance))
-- Implementation status: implemented locally
-- See the [artifact and authoring refinement](phase1-artifacts-authoring-design.md) for current module locations. Names below describe the original extraction.
+
+> **Partially superseded on 2026-12-25.** The [current component design](phase1-artifacts-authoring-design.md#allowed-dependencies-and-interfaces) replaces the module ownership and import graph below.
+> The compiler and writer share `artifacts.packages.spec`. The writer has no compiler dependency.
+> The original behavior and compatibility constraints remain in force.
+
 - Scope: package, write, validate and explicit developer conformance.
   Wheel tools and CLI assembly have separate 1D.2 work. This builds on
   the [1C boundary](phase1-declaration-design.md).
@@ -40,6 +43,8 @@ parity and rejection of foreign payloads. Consolidate the locator kind
 alias with the protocol. Keep schema constants and diagnostic codes fixed.
 
 ## Imports and interaction
+
+Original extraction graph (historical)
 
 ```
 public facade → offline.writer → offline.package → protocol resource and IR

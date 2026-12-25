@@ -1,8 +1,10 @@
 # 1D.2 Wheel inspection and offline commands
 
 - Design status: accepted ([review record](phase1-progress.md#1d2-review-and-acceptance))
-- Implementation status: implemented locally
-- See the [artifact and authoring refinement](phase1-artifacts-authoring-design.md) for current module locations. Names below describe the original extraction.
+
+> **Partially superseded on 2026-12-25.** The [current component design](phase1-artifacts-authoring-design.md#allowed-dependencies-and-interfaces) replaces the module ownership and import graph below.
+> Static Wheel checks belong to `artifacts.wheels`. Reports, scaffolds and CLI commands belong to `authoring`.
+> The original behavior and compatibility constraints remain in force.
 
 Under ARD-023 and the [Phase 1 goal](phase1-goal.md), complete the offline
 surface for authors and retain the existing Product verifier for installers.
@@ -12,7 +14,7 @@ activation, launch, new schema, extra command or additional trust follows.
 
 ## Responsibility and interfaces
 
-Within loushang.plugin the allowed arrows are
+Original extraction graph (historical)
 
     __main__ -> offline.cli.commands
     offline.cli.commands -> offline.cli.wheel_commands, offline.coding.*
