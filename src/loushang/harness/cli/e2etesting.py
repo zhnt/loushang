@@ -6,9 +6,12 @@ import asyncio
 import json
 import traceback
 from collections.abc import Awaitable, Callable
+from contextlib import AbstractContextManager, nullcontext
+from dataclasses import dataclass
 from pathlib import Path
-from typing import TextIO, cast
+from typing import Any, Protocol, TextIO, cast
 
+from loushang.foundation._owned_tasks import _join_failure_first
 from loushang.harness.e2etesting.fake_runtime import FakeWorkflowAdapter
 from loushang.harness.e2etesting.loader import load_workflow, resolve_workflow_files
 from loushang.harness.e2etesting.protocols import (
@@ -20,12 +23,32 @@ from loushang.harness.e2etesting.runner import (
     AgentSessionWorkflowAdapter,
     run_workflow,
 )
-from loushang.harness.e2etesting.schema import WorkflowResult
+from loushang.harness.e2etesting.schema import Workflow, WorkflowResult
 from loushang.harness.host.product_host import dispose_runtime_or_session
 from loushang.harness.workspace.exec import ExecRequest, ExecService
 
 WorkflowCliRunner = Callable[..., Awaitable[int]]
 AgentSessionPreparer = Callable[[object], Awaitable[object]]
+
+
+class WorkflowPlan(Protocol):
+    def capture(
+        self, root: Path, path: Path, workflows: tuple[Workflow, ...]
+    ) -> None: ...
+    async def dispatch(
+        self, root: Path, path: Path, session: object
+    ) -> tuple[Workflow, ...]: ...
+    def release(self) -> None: ...
+    def borrow(self) -> AbstractContextManager[WorkflowAdapter]: ...
+
+
+@dataclass(frozen=True)
+class PlannedWorkflowRunner:
+    plan: WorkflowPlan
+    run: WorkflowCliRunner
+
+    async def __call__(self, **options: Any) -> int:
+        return await self.run(plan=self.plan, **options)
 
 
 def bind_workflow_command_runner(
@@ -56,7 +79,9 @@ def bind_workflow_command_runner(
             exit_code=result.exit_code,
             stdout=result.stdout,
             stderr=result.stderr,
-            error=f"timed out after {timeout_s}s: {command}" if result.timed_out else None,
+            error=f"timed out after {timeout_s}s: {command}"
+            if result.timed_out
+            else None,
         )
 
     return run_command
@@ -78,6 +103,16 @@ async def run_fake_workflow_cli(
     root = Path(project_root)
     try:
         workflow_files = resolve_workflow_files(root, workflow_path)
+        if isinstance(runner, PlannedWorkflowRunner):
+            captured = tuple(
+                load_workflow(path, strict=True) for path in workflow_files
+            )
+            if not any(item.backend == "plugin" for item in captured) or any(
+                item.backend not in (None, "fake", "plugin") for item in captured
+            ):
+                raise ValueError("Expected a plugin workflow and known backends")
+            runner.plan.capture(root.resolve(), Path(workflow_path), captured)
+            return None
         workflows = [load_workflow(path) for path in workflow_files]
     except Exception as error:
         stderr.write(f"Error: {format_error(error)}\n")
@@ -110,59 +145,83 @@ async def run_workflow_cli(
     prepare_agent_session: AgentSessionPreparer | None = None,
     command_runner: CommandRunner | None = None,
     command_prefix: tuple[str, ...] | None = None,
+    plan: WorkflowPlan | None = None,
 ) -> int:
     """Run a workflow matrix through the existing scenario runner."""
 
-    if command_runner is None and command_prefix is not None:
-        command_runner = bind_workflow_command_runner(session, command_prefix=command_prefix)
-
+    results: list[WorkflowResult] = []
     exit_code = 0
     try:
         root = Path(cwd).resolve()
-        workflow_files = resolve_workflow_files(root, workflow_path)
-        results: list[WorkflowResult] = []
+        if plan is not None:
+            captured = await plan.dispatch(root, Path(workflow_path), session)
+            workflows = iter(captured)
+        else:
+            files = resolve_workflow_files(root, workflow_path)
+            workflows = (load_workflow(path) for path in files)
+        if command_runner is None and command_prefix is not None:
+            command_runner = bind_workflow_command_runner(
+                session, command_prefix=command_prefix
+            )
         passed = 0
         failed = 0
-        for workflow_file in workflow_files:
-            workflow = load_workflow(workflow_file)
+        for workflow in workflows:
             if output_mode != "json":
                 stdout.write(f"workflow: {workflow.name}\n")
                 stdout.flush()
-            adapter = await resolve_standard_workflow_adapter(
-                workflow.backend,
-                session,
-                prepare_agent_session=prepare_agent_session,
-            )
-            result = await run_workflow(
-                workflow,
-                adapter=adapter,
-                cwd=root,
-                default_step_timeout_s=default_step_timeout_s,
-                on_step_start=(
-                    None
-                    if output_mode == "json"
-                    else lambda index, total, step: _write_step_progress(
-                        stdout, index, total, _step_progress_label(step)
+            if workflow.backend == "plugin" and plan is not None:
+                scope = plan.borrow()
+            else:
+                scope = nullcontext(
+                    await resolve_standard_workflow_adapter(
+                        workflow.backend,
+                        session,
+                        prepare_agent_session=prepare_agent_session,
                     )
-                ),
-                command_runner=command_runner,
-            )
-            results.append(result)
-            if output_mode != "json":
-                stdout.write(format_workflow_report(result, include_header=False))
+                )
+            with scope as adapter:
+                try:
+                    result = await run_workflow(
+                        workflow,
+                        adapter=adapter,
+                        cwd=root,
+                        default_step_timeout_s=default_step_timeout_s,
+                        on_step_start=(
+                            None
+                            if output_mode == "json"
+                            else lambda index, total, step: _write_step_progress(
+                                stdout, index, total, _step_progress_label(step)
+                            )
+                        ),
+                        command_runner=command_runner,
+                    )
+                    results.append(result)
+                    if output_mode != "json":
+                        stdout.write(
+                            format_workflow_report(result, include_header=False)
+                        )
+                finally:
+                    if isinstance(adapter, AgentSessionWorkflowAdapter):
+                        await _join_failure_first(asyncio.create_task(adapter.close()))
             if result.ok:
                 passed += 1
             else:
                 failed += 1
         if output_mode == "json":
             stdout.write(format_workflow_json_report(tuple(results)))
-        elif len(workflow_files) > 1:
+        elif len(results) > 1:
             stdout.write(f"workflow summary: {passed} passed, {failed} failed\n")
         exit_code = 0 if failed == 0 else 1
     except asyncio.CancelledError:
         stderr.write("Interrupted.\n")
         exit_code = 130
     except Exception as error:
+        if output_mode == "json" and results:
+            stdout.write(format_workflow_json_report(tuple(results)))
+        if isinstance(error.__context__, asyncio.CancelledError):
+            stderr.write("Interrupted.\n")
+        elif error.__context__ is not None:
+            stderr.write(f"Error: {error.__context__}\n")
         stderr.write(f"Error: {error}\n")
         if verbose:
             traceback.print_exception(
@@ -170,8 +229,15 @@ async def run_workflow_cli(
             )
         exit_code = 1
     finally:
+        if plan is not None:
+            plan.release()
         try:
-            await dispose_runtime_or_session(runtime, session)
+            await _join_failure_first(
+                asyncio.create_task(dispose_runtime_or_session(runtime, session))
+            )
+        except asyncio.CancelledError:
+            stderr.write("Interrupted.\n")
+            exit_code = 130
         except Exception as error:
             stderr.write(f"Error: {error}\n")
             if verbose:

@@ -456,6 +456,11 @@ part of this migration.
 
 ## Phase 2: High-Value Capabilities
 
+See the [scenario baseline](phase2-goal.md) and [ARD-024](../../decisions/accepted/ARD-024-workflow-provider-boundary.md).
+Only the Coding workflow pilot is accepted. Its Product definition governs
+the pilot. The Harness definition in section 2.2 and broader criteria below
+remain proposals.
+
 **Goal**: Extract platform-specific implementations into plugins.
 
 ### 2.1 Sandbox Backend Capability
