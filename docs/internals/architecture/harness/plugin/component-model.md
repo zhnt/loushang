@@ -1,7 +1,7 @@
 # Plugin SDK component model
 
 - Authority: normative index of effective contracts under [ARD-023](../../decisions/accepted/ARD-023-plugin-sdk-independence.md)
-- Design status: proposed index of previously accepted contracts
+- Design status: accepted ([review and acceptance](../../plugin-consolidation.md#g2-component-index-acceptance))
 - Implementation status: see the [Current owner map](current-owner-map.md)
 - Owner: Plugin SDK and its Harness boundary
 

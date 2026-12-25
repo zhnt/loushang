@@ -32,3 +32,43 @@ for new designs and semantic revisions. The remaining approval boundaries
 survive. No blockers or gate changes. The nine lightweight documentation
 checks passed. Other scope indexes remain subject to incremental reconciliation
 by their owners when contracts next change. This record does not certify them.
+
+## G2 component index acceptance
+
+All three reviewers independently checked 318b4851c against bfd472a0f and
+then reviewed the complete revision b85a7d99a against the same baseline.
+
+| Reviewer | First review | Recheck |
+| --- | --- | --- |
+| g1owner | Blocked the assignment of approval to Component Host and Binder. Retained clauses and replacement links passed. | Closed. Product supplies the issuers. The host consumes the activation approval and hands off pending values. Binder commits registrations and publishes the graph. |
+| g1edges | Verified internal imports, ownership routing and retired diagrams. | Confirmed the revised interaction against graph binding and host code. Session retains activation commit and rollback. |
+| g1compat | Verified prior diagnostic, consent, custody and compatibility clauses and link targets. | Confirmed distinct approval decisions can share an implementing object. No changed behavior. |
+
+All three passed the revision. On 2026-12-25 Codex accepts the
+[component index](harness/plugin/component-model.md) for Plugin under
+delegated authority. The original accepted sections retain their contracts.
+The index replaces phase order as the entry point for SDK design. Prior
+delivery and review links remain stable.
+
+## G3 implementation review
+
+The same reviewers checked implementation independently from the index.
+The source tree f44e3214e2b24a0d1906a1f0ce353c09d7472595 is identical at
+657cc5b66, 318b4851c and b85a7d99a. All reaffirmed the following findings
+against the corrected index.
+
+- g1owner traced root exports, SDK intents, the Harness builder's tuple
+  identity check, host approval consumption and graph handoff. Static
+  inspection cannot grant execution. Conformance requires explicit approval.
+- g1edges verified the [owner map](harness/plugin/current-owner-map.md)
+  and acyclic imports at module, package and first-level granularity.
+  Protocol modules change by format. Worker structural checks carry no
+  platform policy or launch authority. No new subpackage is justified by
+  line count alone. ProviderMetadata and LeaseView keep read surfaces
+  narrow while nominal requirements, bundles and builder retain identity.
+- g1compat verified V2 aliases, the PLC8 allowlist, versioned declarations,
+  binding input replacement, pending cleanup, exclusive writes and refusal
+  reports. The workspace replay checks state across separate interpreters.
+
+No source correction was required. The documentation defect was closed in
+G2. Dynamic evidence follows separately.
