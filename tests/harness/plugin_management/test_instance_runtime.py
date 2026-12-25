@@ -706,6 +706,20 @@ def test_security_revoke_rejects_every_new_family_and_retires_at_zero(
     assert context.runtime.complete_retirement(completion).state == "RETIRED"
 
 
+def test_import_index_reopens_after_failed_import(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An interrupted import must release both the journal lock and its index."""
+    monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "home"))
+    runtime = _context(tmp_path).runtime
+    with pytest.raises(RuntimeError, match="import interrupted"):
+        with runtime._locked_import_index() as index:
+            assert index.paths[0] == runtime.path
+            raise RuntimeError("import interrupted")
+    with runtime._locked_import_index() as reopened:
+        assert reopened.paths[0] == runtime.path
+
+
 def test_runtime_journal_repairs_tail_and_rejects_complete_corruption(
     tmp_path: Path,
 ) -> None:

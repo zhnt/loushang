@@ -6,7 +6,10 @@ import sys
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from ._directory_lease import DirectoryWriterLease
+    from ._rooted_io import RootedFileIO
 
 
 class DirectoryLeaseBackend(Protocol):
@@ -19,12 +22,12 @@ class DirectoryLeaseBackend(Protocol):
         self,
         lease: DirectoryWriterLease,
         *,
-        root: object,
+        root: Path,
         owner_id: str,
         authority_id: str,
         directory_bindings: tuple[tuple[tuple[int, int], str, tuple[int, int]], ...],
         error_type: type[Exception],
-    ) -> object: ...
+    ) -> RootedFileIO: ...
 
 
 class PosixDirectoryLeaseBackend:
@@ -40,12 +43,12 @@ class PosixDirectoryLeaseBackend:
         self,
         lease: DirectoryWriterLease,
         *,
-        root: object,
+        root: Path,
         owner_id: str,
         authority_id: str,
         directory_bindings: tuple[tuple[tuple[int, int], str, tuple[int, int]], ...],
         error_type: type[Exception],
-    ) -> object:
+    ) -> RootedFileIO:
         if not self.supports_rooted_io:
             raise error_type("unsupported")
         from loushang.harness.journal._rooted_io import RootedFileIO
@@ -81,12 +84,12 @@ class UnsupportedDirectoryLeaseBackend:
         self,
         lease: DirectoryWriterLease,
         *,
-        root: object,
+        root: Path,
         owner_id: str,
         authority_id: str,
         directory_bindings: tuple[tuple[tuple[int, int], str, tuple[int, int]], ...],
         error_type: type[Exception],
-    ) -> object:
+    ) -> RootedFileIO:
         raise error_type("unsupported")
 
 

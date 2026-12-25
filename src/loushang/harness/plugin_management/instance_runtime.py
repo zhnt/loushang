@@ -1345,8 +1345,8 @@ class PluginInstanceRuntimeLedger:
         """Import one durable prefix, leaving incomplete lookup rows unpublished."""
         return self._prepare_index_page(budget_bytes, None)
 
-    @contextmanager
-    def _locked_import_index(self) -> Iterator[JournalIndex]:
+    def _locked_import_index(self) -> AbstractContextManager[JournalIndex]:
+        """Delegate the import lock lifetime to the index projection."""
         return self._index_projection.locked_import_index()
 
     def _prepare_index_page(
