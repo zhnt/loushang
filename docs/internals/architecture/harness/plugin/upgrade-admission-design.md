@@ -1,7 +1,7 @@
 # Pre-fence admission on open and direct restore
 
 - Authority: component design under [ARD-025](../../decisions/accepted/ARD-025-plugin-upgrade-admission.md)
-- Design status: proposed revision 2, initial acceptance retained in the [record](lifecycle-upgrade.md)
+- Design status: proposed revision 3, initial acceptance retained in the [record](lifecycle-upgrade.md)
 - Implementation status: pending
 - Owner: Harness Session and Plugin management with Coding
 
@@ -50,13 +50,28 @@ Code stays within existing owner modules or private siblings.
    locked refusal. Never infer authority from ordering. A current instance
    still costs one read-only observation with older healthy controls
    including the usual no-migration workspace. Measure that automatic
-   path separately and exercise removal of an existing migration primary.
+   path separately. Exercise deletion alone, alongside other projection
+   loss and between maintenance recheck and construction. Assert that the
+   sealed migration checkpoint survives each refusal unchanged.
 3. On pending, enter a separate noninteractive admission scope and take
    the existing exclusive nonblocking maintenance lock. Refuse a Product
    fence inside the lock before constructing any writer. Reobserve for
    automatic recovery under that lock, using exact checkpoint observations.
-   If the earlier owner completed, skip construction. Explicit maintenance
-   still performs the requested work, including partial pages. Preserve
+   If the earlier owner completed, skip construction. Otherwise, even
+   when a missing instance index or another control stopped initial
+   observation early, check migration separately in this exact report.
+   Busy, unavailable or unsettled migration proof stops automatic repair.
+   For a sealed current or stale migration checkpoint arm a conditional
+   prepared-path guard in the inner scope before construction. In journal
+   lookup under the actual migration lock, if this primary is absent,
+   require the existing guarded open and exact current binding. This
+   refuses deleted evidence or a lost seal before rebuilding, including
+   deletion after recheck. A verified empty binding remains usable.
+   A present primary retains normal repair. Do not infer prior evidence
+   when the entire projection is cold. Expire the conditional guard with
+   the scope, including copied contexts. Session chooses the path, lookup
+   supplies only a path-based condition. No persistent flag or new lock.
+   Explicit maintenance still performs requested work including pages. Preserve
    startup registration and its epoch exclusion. Always release only the
    acquired startup lease in finally.
 4. Enclose lifecycle construction through preparation in one synchronous
