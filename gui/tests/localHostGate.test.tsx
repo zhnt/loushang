@@ -12,7 +12,7 @@ import type { ClientSnapshot, HarnessClientUiPort } from "../src/client/model";
 import { createMockAppClient } from "./support/mockAppClient";
 
 const native = vi.hoisted(() => ({
-  invoke: vi.fn(), create: vi.fn(() => ({ suspend: async () => () => {} })), listeners: new Map<string, (value: any) => void>(),
+  invoke: vi.fn(), create: vi.fn(() => ({ dispose: () => {}, suspend: async () => () => {} })), listeners: new Map<string, (value: any) => void>(),
   available: vi.fn(async () => false), realShell: false,
 }));
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ label: "main" }) }));
@@ -630,12 +630,13 @@ describe("local managed Host presentation", () => {
       source: { kind: "live", serviceInstanceId: instance, muxSpaceId: "mux", connectionEpoch: "1" },
     });
     let publish!: (snapshot: ClientSnapshot) => void;
-    const client: HarnessClientUiPort & { suspend(): Promise<() => void> } = {
+    const client: HarnessClientUiPort & { dispose(): void; suspend(): Promise<() => void> } = {
       snapshot: async () => snapshot("service-1"),
       subscribe: () => () => {},
       subscribeSnapshots: (listener) => { publish = listener; return () => {}; },
       submitText: async ({ submissionId }) => ({ submissionId, accepted: false }),
       interrupt: async () => ({ accepted: false }),
+      dispose: () => {},
       suspend: async () => () => {},
     };
     native.create.mockReturnValueOnce(client);

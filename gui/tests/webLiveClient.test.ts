@@ -252,3 +252,30 @@ it("locates and previews the selected temporary Workspace using its confirmed sc
     { ...requestScope, action: "preview", path: "@temporary", reference: "index.html", base: "" },
   ]);
 });
+
+it("keeps the pending controller across workspace switches and releases it once idle", async () => {
+  vi.useFakeTimers();
+  const requests: Array<Record<string, unknown>> = [];
+  const snapshot = liveSnapshot();
+  snapshot.sessions[0].pendingApprovals = [{ interactionId: "approval-1", text: "Preview" }];
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, options: RequestInit) => {
+    requests.push(JSON.parse(String(options.body)));
+    return { ok: true, json: async () => ({ result: snapshot }) };
+  }));
+  const client = createWebLiveClient("/workspace");
+  const changed = vi.fn();
+  const release = client.subscribeSnapshots!(changed);
+  await client.snapshot();
+  release();
+  await vi.advanceTimersByTimeAsync(9000);
+  expect(changed).not.toHaveBeenCalled();
+  const leave = client.subscribeSnapshots!(changed);
+  expect((await client.snapshot()).sessions[0].pendingApprovals?.[0].status).toBe("pending");
+  expect(requests.length).toBeGreaterThan(2);
+  expect(requests.every((r) => r.action === "snapshot" && r.viewId === requests[0].viewId)).toBe(true);
+  leave();
+  snapshot.sessions[0].pendingApprovals = [];
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(requests[requests.length - 1]?.action).toBe("close");
+  expect(vi.getTimerCount()).toBe(0);
+});

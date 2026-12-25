@@ -15,6 +15,7 @@ import type { WorkspacePreview, WorkspacePreviewRequest, WorkspacePreviewScope }
 
 /** Same projection/contracts as desktop; authoritative snapshots arrive from AppHost. */
 export interface WebLiveClient extends HarnessClientUiPort {
+  dispose(): void;
   suspend(): Promise<() => void>;
 }
 
@@ -46,6 +47,8 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
   let viewId: string | undefined;
   let suspended = false;
   let hasActiveTurn = false;
+  let submissions = 0;
+  let missedPolls = 0;
   let closing: Promise<unknown> | undefined;
   const call = <T,>(action: string, input = {}): Promise<T> =>
     viewId ? webRequest<T>({ operation: "live", workspace, viewId, action, input }, connectionId)
@@ -93,21 +96,41 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
     }).finally(() => { running = null; });
     return running;
   };
+  function stopPolling() {
+    generation++;
+    clearTimeout(timer);
+    timer = undefined;
+    window.removeEventListener("pagehide", pageHidden);
+  }
+
+  // Leaving a workspace is navigation, not a controller detach. The Host
+  // denies outstanding approvals on detach, so renew the view until idle.
+  function releaseIfIdle() {
+    if (listeners.size || submissions || (hasActiveTurn && missedPolls < 3)) return;
+    stopPolling();
+    void close();
+  }
+
   const poll = async (serial: number) => {
     try {
       if (!suspended) {
         const snapshot = await refresh();
-        if (serial === generation) publish(snapshot);
+        if (serial === generation) {
+          missedPolls = 0;
+          publish(snapshot);
+        }
       }
     } catch {
       if (serial === generation && !suspended) {
         // A failed poll invalidates the presentation, not the controller.
         // Only a fresh snapshot on the leased view can restore interaction.
+        missedPolls++;
         if (hasActiveTurn) invalidate();
         else void close();
       }
     } finally {
-      if (listeners.size && serial === generation) timer = setTimeout(() => void poll(serial), 500);
+      if (serial === generation) releaseIfIdle();
+      if (serial === generation) timer = setTimeout(() => void poll(serial), listeners.size ? 500 : 1500);
     }
   };
   function previewScope(input: WorkspacePreviewScope) {
@@ -132,6 +155,7 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
 
   const clientDirectories = clientDirectoryControls(connectionId);
   const pageHidden = () => {
+    stopPolling();
     // A native WebView reload can rejoin the same Rust worker within its
     // existing lease. Never retain the old renderer’s decision capability.
     if (isTauri() && hasActiveTurn) {
@@ -140,6 +164,10 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
     } else void close();
   };
   return {
+    dispose() {
+      stopPolling();
+      void close(false);
+    },
     snapshot: refresh,
     previewWorkspace,
     async locateWorkspace(input) {
@@ -154,19 +182,15 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
     subscribe: () => () => {},
     subscribeSnapshots(listener) {
       listeners.add(listener);
-      if (listeners.size === 1) {
+      if (timer === undefined) {
+        missedPolls = 0;
         const serial = ++generation;
         timer = setTimeout(() => void poll(serial), 500);
         window.addEventListener("pagehide", pageHidden);
       }
       return () => {
         listeners.delete(listener);
-        if (!listeners.size) {
-          generation++;
-          clearTimeout(timer);
-          window.removeEventListener("pagehide", pageHidden);
-          void close();
-        }
+        releaseIfIdle();
       };
     },
     subscribeConnection(listener) { connections.add(listener); return () => { connections.delete(listener); }; },
@@ -264,6 +288,8 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
     },
     async submitText(input) {
       const serviceInstanceId = current?.source.kind === "live" ? current.source.serviceInstanceId : undefined;
+      const id = viewId;
+      submissions++;
       try {
         return await call("submit", { ...input, serviceInstanceId });
       } catch {
@@ -277,6 +303,10 @@ export function createWebLiveClient(workspace: string, connectionId?: string): W
           }
         }
         return { submissionId: input.submissionId, accepted: false, reason: "submission_outcome_unknown" };
+      } finally {
+        submissions--;
+        // A submission can finish before the first running snapshot.
+        if (serviceInstanceId && id === viewId) hasActiveTurn = true;
       }
     },
     interrupt(sessionId) {

@@ -348,6 +348,7 @@ export default function LocalHostGate() {
     }
     if (serial !== generation.current) return;
     if (id !== previous.id) {
+      for (const client of workspaceClients.current.values()) client.dispose();
       workspaceClients.current.clear();
       setDirectory(emptyDirectory);
       setSelection(null);
@@ -393,6 +394,7 @@ export default function LocalHostGate() {
     })().catch(() => { if (active && initialGeneration === generation.current) setHost({ state: "unknown", errorCode: "management_unavailable" }); });
     return () => {
       active = false;
+      for (const client of workspaceClients.current.values()) client.dispose();
       ++generation.current;
       ++workspaceEpoch.current;
       pending.current = false;
