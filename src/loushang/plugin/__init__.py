@@ -4,28 +4,11 @@ from importlib import import_module
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from loushang.plugin.offline.coding.data import (
-        build_coding_data_prompt_wheel,
-        build_coding_data_skill_wheel,
-        build_coding_data_theme_wheel,
-        write_coding_data_prompt_wheel,
-        write_coding_data_skill_wheel,
-        write_coding_data_theme_wheel,
-    )
-    from loushang.plugin.offline.coding.local_worker import (
-        build_coding_local_worker_candidate_wheel,
-        write_coding_local_worker_candidate_wheel,
-    )
-    from loushang.plugin.offline.coding.scaffold import (
-        CodingDataScaffold,
-        create_coding_data_scaffold,
-    )
-    from loushang.plugin.offline.package import (
+    from loushang.plugin.artifacts.packages.spec import (
         PluginPackageArtifact,
         PluginPackageSpec,
-        package,
     )
-    from loushang.plugin.offline.validation import (
+    from loushang.plugin.artifacts.packages.validation import (
         PLUGIN_ENGINE_API_VERSION,
         PLUGIN_ENGINE_FEATURES,
         PLUGIN_MANIFEST_VERSION,
@@ -33,7 +16,24 @@ if TYPE_CHECKING:
         PluginValidationResult,
         validate_package,
     )
-    from loushang.plugin.offline.writer import write_package_tree
+    from loushang.plugin.artifacts.packages.writer import write_package_tree
+    from loushang.plugin.authoring.coding.data import (
+        build_coding_data_prompt_wheel,
+        build_coding_data_skill_wheel,
+        build_coding_data_theme_wheel,
+        write_coding_data_prompt_wheel,
+        write_coding_data_skill_wheel,
+        write_coding_data_theme_wheel,
+    )
+    from loushang.plugin.authoring.coding.local_worker import (
+        build_coding_local_worker_candidate_wheel,
+        write_coding_local_worker_candidate_wheel,
+    )
+    from loushang.plugin.authoring.coding.scaffold import (
+        CodingDataScaffold,
+        create_coding_data_scaffold,
+    )
+    from loushang.plugin.authoring.compiler import package
     from loushang.plugin.protocol.skill_actions import (
         ManagedSkillActionDeclaration,
         SkillActionEffect,
@@ -108,26 +108,26 @@ _EXPORTS = {
     "resource": "loushang.plugin.sdk.resources",
     "skill_action": "loushang.plugin.sdk.resources",
     "skill_action_effect": "loushang.plugin.sdk.resources",
-    "CodingDataScaffold": "loushang.plugin.offline.coding.scaffold",
-    "create_coding_data_scaffold": "loushang.plugin.offline.coding.scaffold",
-    "build_coding_data_prompt_wheel": "loushang.plugin.offline.coding.data",
-    "build_coding_data_skill_wheel": "loushang.plugin.offline.coding.data",
-    "build_coding_data_theme_wheel": "loushang.plugin.offline.coding.data",
-    "write_coding_data_prompt_wheel": "loushang.plugin.offline.coding.data",
-    "write_coding_data_skill_wheel": "loushang.plugin.offline.coding.data",
-    "write_coding_data_theme_wheel": "loushang.plugin.offline.coding.data",
-    "build_coding_local_worker_candidate_wheel": "loushang.plugin.offline.coding.local_worker",
-    "write_coding_local_worker_candidate_wheel": "loushang.plugin.offline.coding.local_worker",
-    "PluginPackageArtifact": "loushang.plugin.offline.package",
-    "PluginPackageSpec": "loushang.plugin.offline.package",
-    "package": "loushang.plugin.offline.package",
-    "PLUGIN_ENGINE_API_VERSION": "loushang.plugin.offline.validation",
-    "PLUGIN_ENGINE_FEATURES": "loushang.plugin.offline.validation",
-    "PLUGIN_MANIFEST_VERSION": "loushang.plugin.offline.validation",
-    "PluginValidationDiagnostic": "loushang.plugin.offline.validation",
-    "PluginValidationResult": "loushang.plugin.offline.validation",
-    "validate_package": "loushang.plugin.offline.validation",
-    "write_package_tree": "loushang.plugin.offline.writer",
+    "CodingDataScaffold": "loushang.plugin.authoring.coding.scaffold",
+    "create_coding_data_scaffold": "loushang.plugin.authoring.coding.scaffold",
+    "build_coding_data_prompt_wheel": "loushang.plugin.authoring.coding.data",
+    "build_coding_data_skill_wheel": "loushang.plugin.authoring.coding.data",
+    "build_coding_data_theme_wheel": "loushang.plugin.authoring.coding.data",
+    "write_coding_data_prompt_wheel": "loushang.plugin.authoring.coding.data",
+    "write_coding_data_skill_wheel": "loushang.plugin.authoring.coding.data",
+    "write_coding_data_theme_wheel": "loushang.plugin.authoring.coding.data",
+    "build_coding_local_worker_candidate_wheel": "loushang.plugin.authoring.coding.local_worker",
+    "write_coding_local_worker_candidate_wheel": "loushang.plugin.authoring.coding.local_worker",
+    "PluginPackageArtifact": "loushang.plugin.artifacts.packages.spec",
+    "PluginPackageSpec": "loushang.plugin.artifacts.packages.spec",
+    "package": "loushang.plugin.authoring.compiler",
+    "PLUGIN_ENGINE_API_VERSION": "loushang.plugin.artifacts.packages.validation",
+    "PLUGIN_ENGINE_FEATURES": "loushang.plugin.artifacts.packages.validation",
+    "PLUGIN_MANIFEST_VERSION": "loushang.plugin.artifacts.packages.validation",
+    "PluginValidationDiagnostic": "loushang.plugin.artifacts.packages.validation",
+    "PluginValidationResult": "loushang.plugin.artifacts.packages.validation",
+    "validate_package": "loushang.plugin.artifacts.packages.validation",
+    "write_package_tree": "loushang.plugin.artifacts.packages.writer",
 }
 
 

@@ -8,10 +8,10 @@ from hashlib import sha256
 from io import BytesIO
 from typing import Protocol
 
-from loushang.plugin.offline.streams import (
+from loushang.plugin.artifacts.files.streams import (
     borrowed_binary_stream as borrowed_binary_stream,
 )
-from loushang.plugin.offline.streams import (
+from loushang.plugin.artifacts.files.streams import (
     closing_descriptor as closing_descriptor,
 )
 

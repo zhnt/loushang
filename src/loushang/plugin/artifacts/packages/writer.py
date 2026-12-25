@@ -5,8 +5,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-from loushang.plugin.offline.package import PluginPackageSpec
-from loushang.plugin.offline.validation import PluginValidationResult, validate_package
+from loushang.plugin.artifacts.packages.spec import PluginPackageSpec
+from loushang.plugin.artifacts.packages.validation import (
+    PluginValidationResult,
+    validate_package,
+)
 from loushang.plugin.protocol.locators import (
     canonical_plugin_relative_path,
 )

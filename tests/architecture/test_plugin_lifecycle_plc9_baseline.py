@@ -96,7 +96,7 @@ SOURCE_ENABLED_FILES = {
     Path("src/loushang/coding/composition/product_capability_plugins.py"),
     Path("src/loushang/harness/resources/plugins/authority.py"),
     Path("src/loushang/harness/resources/plugins/resolver.py"),
-    Path("src/loushang/plugin/offline/manifest.py"),
+    Path("src/loushang/plugin/artifacts/packages/manifest.py"),
 }
 LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS = Counter(
     {
@@ -368,7 +368,7 @@ SOURCE_ENABLED_SCOPE_COUNTS = Counter(
         ): 1,
         (PLUGIN_RESOLVER, "PluginResolver.project_package"): 1,
         (
-            Path("src/loushang/plugin/offline/manifest.py"),
+            Path("src/loushang/plugin/artifacts/packages/manifest.py"),
             "_resolved_source",
         ): 2,
         (PLUGIN_AUTHORITY, "PluginResolutionAuthority.project_package"): 1,
@@ -1484,9 +1484,9 @@ def test_plc9_tracks_implemented_local_worker_without_claiming_remote_topology()
         if "local_worker" in _source(path)
     } == {
         AUTHOR_SDK_ROOT / "__init__.py",
-        AUTHOR_SDK_ROOT / "offline/cli/commands.py",
-        AUTHOR_SDK_ROOT / "offline/coding/local_worker.py",
-        AUTHOR_SDK_ROOT / "offline/wheels/worker.py",
+        AUTHOR_SDK_ROOT / "authoring/cli/commands.py",
+        AUTHOR_SDK_ROOT / "authoring/coding/local_worker.py",
+        AUTHOR_SDK_ROOT / "artifacts/wheels/worker.py",
         AUTHOR_SDK_ROOT / "protocol/declarations.py",
         AUTHOR_SDK_ROOT / "protocol/contribution_types.py",
         AUTHOR_SDK_ROOT / "protocol/engine.py",

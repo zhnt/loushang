@@ -9,10 +9,10 @@ from __future__ import annotations
 from functools import partial
 from pathlib import Path
 
-from loushang.plugin.offline.package import compile_resource_artifacts
-from loushang.plugin.offline.wheels.resources import (
+from loushang.plugin.artifacts.wheels.resources import (
     AuthoredResourceWheelProfile,
 )
+from loushang.plugin.authoring.compiler import compile_resource_artifacts
 from loushang.plugin.protocol.theme_document import parse_theme_document_v1
 from loushang.plugin.sdk.resources import resource
 

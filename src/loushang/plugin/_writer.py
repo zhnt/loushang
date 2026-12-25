@@ -1,6 +1,6 @@
 """Compatibility exports for existing callers."""
 
-from loushang.plugin.offline.writer import (
+from loushang.plugin.artifacts.packages.writer import (
     write_package_tree,
 )
 

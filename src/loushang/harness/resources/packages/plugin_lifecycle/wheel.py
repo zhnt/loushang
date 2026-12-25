@@ -38,10 +38,10 @@ from loushang.harness.resources.packages.plugin_lifecycle.tree_transfer import (
     PackageVerifiedTreeManifestV1,
     verified_tree_digest,
 )
-from loushang.plugin.offline.wheels.inspection import (
+from loushang.plugin.artifacts.wheels.inspection import (
     PACKAGE_INSPECTION_BUDGET_VERSION as PACKAGE_INSPECTION_BUDGET_VERSION,
 )
-from loushang.plugin.offline.wheels.inspection import (
+from loushang.plugin.artifacts.wheels.inspection import (
     ArchiveEntry,
     ContentEvidence,
     InspectionLimits,
@@ -51,16 +51,16 @@ from loushang.plugin.offline.wheels.inspection import (
     reject_limit,
     require_positive,
 )
-from loushang.plugin.offline.wheels.inspection import (
+from loushang.plugin.artifacts.wheels.inspection import (
     InspectedWheelSourceV1 as InspectedWheelSourceV1,
 )
-from loushang.plugin.offline.wheels.inspection import (
+from loushang.plugin.artifacts.wheels.inspection import (
     InspectionStage as InspectionStage,
 )
-from loushang.plugin.offline.wheels.inspection import (
+from loushang.plugin.artifacts.wheels.inspection import (
     PackageWheelVerificationError as PackageWheelVerificationError,
 )
-from loushang.plugin.offline.wheels.inspection import (
+from loushang.plugin.artifacts.wheels.inspection import (
     inspect_package_wheel_bytes as inspect_bytes,
 )
 

@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Protocol
 
+from loushang.plugin.artifacts.packages.spec import (
+    PluginPackageArtifact,
+    PluginPackageSpec,
+)
 from loushang.plugin.protocol.declarations import (
     PLUGIN_DECLARATION_IR_VERSION,
     PluginContributionIndex,
@@ -35,29 +38,6 @@ from loushang.plugin.sdk.providers import CapabilityProviderSpec
 from loushang.plugin.sdk.resources import ResourceItemSpec
 
 _RESOURCE_DOCUMENT = "declarations/resources.json"
-
-
-@dataclass(frozen=True, slots=True)
-class PluginPackageArtifact:
-    """One canonical package-relative file generated from author intent."""
-
-    path: str
-    content: bytes
-
-
-@dataclass(frozen=True, slots=True)
-class PluginPackageSpec:
-    """Immutable generated files for one independently selectable Plugin."""
-
-    plugin_id: str
-    version: str
-    artifacts: tuple[PluginPackageArtifact, ...]
-
-    def read(self, path: str) -> bytes:
-        matches = tuple(item.content for item in self.artifacts if item.path == path)
-        if len(matches) != 1:
-            raise KeyError(path)
-        return matches[0]
 
 
 def package(
@@ -231,4 +211,4 @@ def _resource_declaration(
     )
 
 
-__all__ = ["PluginPackageArtifact", "PluginPackageSpec", "package"]
+__all__ = ["compile_resource_artifacts", "package"]

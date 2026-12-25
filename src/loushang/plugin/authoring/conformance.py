@@ -6,8 +6,11 @@ import runpy
 from dataclasses import dataclass
 from pathlib import Path
 
-from loushang.plugin.offline.manifest import PluginManifestParser
-from loushang.plugin.offline.validation import PluginValidationResult, validate_package
+from loushang.plugin.artifacts.packages.manifest import PluginManifestParser
+from loushang.plugin.artifacts.packages.validation import (
+    PluginValidationResult,
+    validate_package,
+)
 from loushang.plugin.protocol.locators import parse_plugin_entrypoint
 
 

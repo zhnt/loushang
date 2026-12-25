@@ -1,6 +1,6 @@
 """Compatibility exports for existing callers."""
 
-from loushang.plugin.offline.conformance import (
+from loushang.plugin.authoring.conformance import (
     PluginExecutionConformanceError,
     PluginExecutionConformanceResult,
     run_execution_conformance,

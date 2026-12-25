@@ -81,19 +81,21 @@ EXPECTED_PLUGIN_JSON_STATIC_SITES = {
     Path("src/loushang/harness/package_product/product_worker_candidate.py"),
     Path("src/loushang/harness/resources/packages/product_local_wheel_policy.py"),
     Path("src/loushang/harness/resources/packages/manifest.py"),
-    Path("src/loushang/plugin/offline/manifest.py"),
-    Path("src/loushang/plugin/offline/package.py"),
-    Path("src/loushang/plugin/offline/validation.py"),
+    Path("src/loushang/plugin/artifacts/packages/manifest.py"),
+    Path("src/loushang/plugin/authoring/compiler.py"),
+    Path("src/loushang/plugin/artifacts/packages/validation.py"),
 }
 PLUGIN_PACKAGE_BOUNDARY_ROOTS = (
-    Path("src/loushang/plugin/offline/cli/wheel_commands.py"),
-    Path("src/loushang/plugin/offline/input_capture.py"),
-    Path("src/loushang/plugin/offline/streams.py"),
-    Path("src/loushang/plugin/offline/wheels/archive.py"),
-    Path("src/loushang/plugin/offline/wheels/inspection.py"),
-    Path("src/loushang/plugin/offline/wheels/resources.py"),
-    Path("src/loushang/plugin/offline/wheels/validation.py"),
-    Path("src/loushang/plugin/offline/wheels/worker.py"),
+    Path("src/loushang/plugin/authoring/cli/wheel_commands.py"),
+    Path("src/loushang/plugin/artifacts/files/input_capture.py"),
+    Path("src/loushang/plugin/artifacts/files/streams.py"),
+    Path("src/loushang/plugin/artifacts/wheels/archive.py"),
+    Path("src/loushang/plugin/artifacts/wheels/inspection.py"),
+    Path("src/loushang/plugin/artifacts/wheels/resources.py"),
+    Path("src/loushang/plugin/authoring/scaffold.py"),
+    Path("src/loushang/plugin/artifacts/wheels/validation.py"),
+    Path("src/loushang/plugin/authoring/wheel_report.py"),
+    Path("src/loushang/plugin/artifacts/wheels/worker.py"),
     Path("src/loushang/plugin/protocol/strict_json.py"),
     Path("src/loushang/harness/plugin_management"),
     Path("src/loushang/harness/resources/plugins"),
@@ -116,7 +118,7 @@ RAW_JSON_DECODER_MODULES = {
 RAW_JSON_DECODER_FUNCTIONS = {"decode", "from_json", "load", "loads"}
 EXPECTED_PLUGIN_PACKAGE_BOUNDARY_SINK_OWNERS = {
     (
-        Path("src/loushang/plugin/offline/wheels/inspection.py"),
+        Path("src/loushang/plugin/artifacts/wheels/inspection.py"),
         "_verify_archive_content",
     ): "package-safe-wheel-verifier",
     (
@@ -128,7 +130,7 @@ EXPECTED_PLUGIN_PACKAGE_BOUNDARY_SINK_OWNERS = {
         "PluginDeclarationCoordinator._read_and_decode_document",
     ): "plugin-declaration-coordinator",
     (
-        Path("src/loushang/plugin/offline/input_capture.py"),
+        Path("src/loushang/plugin/artifacts/files/input_capture.py"),
         "capture_authoring_input",
     ): "plugin-authoring-smoke-input",
     (
@@ -206,12 +208,12 @@ EXPECTED_PLUGIN_PACKAGE_BOUNDARY_SINK_OWNERS = {
 }
 EXPECTED_PLUGIN_PACKAGE_BOUNDARY_SINK_CALL_COUNTS = {
     (
-        Path("src/loushang/plugin/offline/wheels/inspection.py"),
+        Path("src/loushang/plugin/artifacts/wheels/inspection.py"),
         "_verify_archive_content",
         "path_read",
     ): 1,
     (
-        Path("src/loushang/plugin/offline/input_capture.py"),
+        Path("src/loushang/plugin/artifacts/files/input_capture.py"),
         "capture_authoring_input",
         "path_read",
     ): 1,
@@ -3491,7 +3493,7 @@ def test_plugin_manifest_has_one_parser_and_one_resolved_descriptor_authority() 
     sources = _source_texts()
 
     assert _class_sites(sources, "PluginManifestParser") == (
-        Path("src/loushang/plugin/offline/manifest.py"),
+        Path("src/loushang/plugin/artifacts/packages/manifest.py"),
     )
     assert _class_sites(sources, "ResolvedPluginPackage") == (
         Path("src/loushang/plugin/protocol/manifest.py"),
@@ -3505,7 +3507,7 @@ def test_current_plugin_package_boundary_sinks_have_qualified_owners() -> None:
     owners = EXPECTED_PLUGIN_PACKAGE_BOUNDARY_SINK_OWNERS
     counts = EXPECTED_PLUGIN_PACKAGE_BOUNDARY_SINK_CALL_COUNTS
     publication_owners = set()
-    writer = (Path("src/loushang/plugin/offline/wheels/archive.py"), "write_new_wheel")
+    writer = (Path("src/loushang/plugin/artifacts/wheels/archive.py"), "write_new_wheel")
     if writer in sites:
         # An exclusive-create open is output publication. A read in its place
         # still falls under the original package read restrictions.

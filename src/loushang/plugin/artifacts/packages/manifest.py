@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from hashlib import sha256
 from pathlib import Path, PurePosixPath
 
-from loushang.plugin.offline.capture import (
+from loushang.plugin.artifacts.files.capture import (
     CapturedRegularFile,
     ContainedFileCaptureError,
     capture_contained_regular_file,

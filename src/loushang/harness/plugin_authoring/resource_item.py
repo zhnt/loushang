@@ -27,35 +27,35 @@ from loushang.harness.resources.plugins.selection import (
     PluginContributionCandidate,
     PluginDeclarationSourceGroup,
 )
-from loushang.plugin.offline.wheels.resources import (
-    AuthoredResourceScaffold as AuthoredResourceScaffold,
-)
-from loushang.plugin.offline.wheels.resources import (
+from loushang.plugin.artifacts.wheels.resources import (
     AuthoredResourceWheelProfile as AuthoredResourceWheelProfile,
 )
-from loushang.plugin.offline.wheels.resources import (
-    author_resource_build_entry as author_resource_build_entry,
-)
-from loushang.plugin.offline.wheels.resources import (
-    create_author_resource_source as create_author_resource_source,
-)
-from loushang.plugin.offline.wheels.resources import (
+from loushang.plugin.artifacts.wheels.resources import (
     data_wheel_required_files as data_wheel_required_files,
 )
-from loushang.plugin.offline.wheels.resources import (
+from loushang.plugin.artifacts.wheels.resources import (
     is_data_wheel_resource_reservation as is_data_wheel_resource_reservation,
 )
-from loushang.plugin.offline.wheels.resources import (
+from loushang.plugin.artifacts.wheels.resources import (
     pack_authored_resource_wheel as pack_authored_resource_wheel,
 )
-from loushang.plugin.offline.wheels.resources import (
+from loushang.plugin.artifacts.wheels.resources import (
     read_data_wheel_resource_declaration as read_data_wheel_resource_declaration,
 )
-from loushang.plugin.offline.wheels.resources import (
+from loushang.plugin.artifacts.wheels.resources import (
     require_author_markdown_document as require_author_markdown_document,
 )
-from loushang.plugin.offline.wheels.resources import (
+from loushang.plugin.artifacts.wheels.resources import (
     require_authored_resource_wheel as require_authored_resource_wheel,
+)
+from loushang.plugin.authoring.scaffold import (
+    AuthoredResourceScaffold as AuthoredResourceScaffold,
+)
+from loushang.plugin.authoring.scaffold import (
+    author_resource_build_entry as author_resource_build_entry,
+)
+from loushang.plugin.authoring.scaffold import (
+    create_author_resource_source as create_author_resource_source,
 )
 from loushang.plugin.protocol.resource_item import (
     RESOURCE_ITEM_DECLARATION_PAYLOAD_VERSION,

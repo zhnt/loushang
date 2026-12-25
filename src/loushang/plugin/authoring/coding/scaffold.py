@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from loushang.plugin.offline.coding.data import PROMPT, SKILL, THEME
-from loushang.plugin.offline.wheels.resources import (
+from loushang.plugin.authoring.coding.data import PROMPT, SKILL, THEME
+from loushang.plugin.authoring.scaffold import (
     AuthoredResourceScaffold,
 )
 

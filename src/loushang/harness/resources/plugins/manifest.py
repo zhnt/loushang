@@ -1,6 +1,6 @@
 """Compatibility exports for existing callers."""
 
-from loushang.plugin.offline.manifest import (
+from loushang.plugin.artifacts.packages.manifest import (
     InertPluginFileManifest,
     PluginManifestError,
     PluginManifestParser,

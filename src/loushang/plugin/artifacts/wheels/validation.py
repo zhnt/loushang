@@ -1,25 +1,25 @@
-"""Bounded author validation for inert data-resource Wheels."""
+"""Bounded checks for inert data-resource Wheels."""
 
 from __future__ import annotations
 
 import zipfile
-from collections.abc import Callable
+from dataclasses import dataclass
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from re import Pattern
 from typing import NoReturn
 
-from loushang.plugin.offline.input_capture import (
+from loushang.plugin.artifacts.files.input_capture import (
     VISIBLE_REVISION,
     capture_authoring_input,
 )
-from loushang.plugin.offline.wheels.inspection import (
+from loushang.plugin.artifacts.wheels.inspection import (
     InspectionLimits,
     PackageWheelVerificationError,
     inspect_package_wheel_bytes,
 )
-from loushang.plugin.offline.wheels.resources import (
+from loushang.plugin.artifacts.wheels.resources import (
     data_wheel_required_files,
     read_data_wheel_resource_declaration,
 )
@@ -32,30 +32,40 @@ class _ProfileRefusal(ValueError):
         self.code = code
 
 
-def validate_author_data_wheel(
-    path: str | Path,
+@dataclass(frozen=True, slots=True)
+class DataWheelIdentity:
+    plugin_id: str
+    version: str
+    digest: str
+
+
+@dataclass(frozen=True, slots=True)
+class DataWheelRefusal:
+    code: str
+    identity: DataWheelIdentity | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class DataWheelFacts:
+    identity: DataWheelIdentity
+    kind: str
+    contribution_id: str
+
+
+def check_data_wheel(
+    source: Path,
     *,
     wheel_name: Pattern[str],
     filename_limit: int,
     maximum_bytes: int,
     supported_kinds: frozenset[str],
     error_prefix: str,
-    profile_name: Callable[[str], str],
-    install_command: Callable[[Path], list[str]],
     inspection_budget: InspectionLimits,
-) -> dict[str, object]:
-    """Check captured Wheel bytes against an authoring profile for Markdown Resources."""
-
-    source = Path(path).expanduser().absolute()
-    base: dict[str, object] = {
-        "artifactPath": str(source),
-        "productAdmission": "not_checked",
-        "productSelection": "not_checked",
-        "productUse": "not_checked",
-    }
+) -> DataWheelFacts | DataWheelRefusal:
+    """Capture once and preserve identity for every refusal after capture."""
     match = wheel_name.fullmatch(source.name)
     if match is None or len(source.name) > filename_limit:
-        return _failure(base, f"{error_prefix}_filename_unsupported")
+        return DataWheelRefusal(f"{error_prefix}_filename_unsupported")
     try:
         code = f"{error_prefix}_source_unsafe"
         body = capture_authoring_input(
@@ -68,9 +78,9 @@ def validate_author_data_wheel(
             refusal=_ProfileRefusal,
         )
     except (OSError, _ProfileRefusal):
-        return _failure(base, f"{error_prefix}_source_unsafe")
+        return DataWheelRefusal(f"{error_prefix}_source_unsafe")
     digest = sha256(body).hexdigest()
-    base.update(pluginId=match["plugin"], version=match["version"], sha256=digest)
+    identity = DataWheelIdentity(match["plugin"], match["version"], digest)
     try:
         inspected = inspect_package_wheel_bytes(
             body,
@@ -79,14 +89,14 @@ def validate_author_data_wheel(
             max_artifact_bytes=maximum_bytes,
         )
     except PackageWheelVerificationError as error:
-        return _failure(base, error.code)
+        return DataWheelRefusal(error.code, identity)
     if (
         inspected.distribution != match["plugin"]
         or inspected.version != match["version"]
         or inspected.requires_dist
         or inspected.provides_extra
     ):
-        return _failure(base, f"{error_prefix}_profile_unsupported")
+        return DataWheelRefusal(f"{error_prefix}_profile_unsupported", identity)
     try:
         with zipfile.ZipFile(BytesIO(body)) as archive:
             files = {item.filename: archive.read(item) for item in archive.infolist()}
@@ -98,17 +108,8 @@ def validate_author_data_wheel(
             error=f"{error_prefix}_profile_unsupported",
         )
     except (ValueError, KeyError, TypeError, zipfile.BadZipFile, UnicodeError):
-        return _failure(base, f"{error_prefix}_profile_unsupported")
-    return {
-        **base,
-        "contributionId": contribution_id,
-        "diagnostics": [],
-        "profile": profile_name(kind),
-        "resourceKind": kind,
-        "targetInstallCommand": install_command(source),
-        "valid": True,
-        "validationResult": "passed",
-    }
+        return DataWheelRefusal(f"{error_prefix}_profile_unsupported", identity)
+    return DataWheelFacts(identity, kind, contribution_id)
 
 
 def _check_data_profile(
@@ -151,12 +152,3 @@ def _check_data_profile(
     )
     files[expected_body].decode("utf-8")
     return kind, reservation.contribution_id
-
-
-def _failure(base: dict[str, object], code: str) -> dict[str, object]:
-    return {
-        **base,
-        "diagnostics": [{"code": code}],
-        "valid": False,
-        "validationResult": "failed",
-    }

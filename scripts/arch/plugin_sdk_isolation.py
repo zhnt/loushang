@@ -14,6 +14,12 @@ from types import ModuleType
 
 ROOT = Path(__file__).resolve().parents[2] / "src/loushang/plugin"
 SDK = "loushang.plugin"
+ARTIFACTS = SDK + ".artifacts"
+ARTIFACT_DEPS = (ARTIFACTS, SDK + ".protocol")
+
+
+def within(name: str, root: str) -> bool:
+    return name == root or name.startswith(root + ".")
 
 
 def allowed(name: str) -> None:
@@ -26,15 +32,25 @@ def allowed(name: str) -> None:
 def check_source(source: str, package: str, *, facade: bool = False) -> None:
     """Reject dependencies outside the closed SDK and stdlib, even in dead code."""
     tree = ast.parse(source)
+
+    def check_import(name: str) -> None:
+        allowed(name)
+        if (
+            within(package, ARTIFACTS)
+            and within(name, SDK)
+            and not any(within(name, root) for root in ARTIFACT_DEPS)
+        ):
+            raise ValueError(name)
+
     loaders = {"__import__"}
     dynamic_export = False
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for item in node.names:
-                allowed(item.name)
+                check_import(item.name)
         if isinstance(node, ast.ImportFrom):
             name = resolve_name("." * node.level + (node.module or ""), package)
-            allowed(name)
+            check_import(name)
             for item in node.names:
                 if item.name in {"import_module", "__import__"}:
                     loaders.add(item.asname or item.name)
@@ -46,7 +62,7 @@ def check_source(source: str, package: str, *, facade: bool = False) -> None:
         ):
             dynamic_export = True
             for target in ast.literal_eval(node.value).values():
-                allowed(target)
+                check_import(target)
         if not isinstance(node, ast.Call):
             continue
         fn = node.func
@@ -61,12 +77,25 @@ def check_source(source: str, package: str, *, facade: bool = False) -> None:
                 or not isinstance(node.args[0].value, str)
             ):
                 raise ValueError(ast.unparse(node))
-            allowed(resolve_name(node.args[0].value, package))
+            check_import(resolve_name(node.args[0].value, package))
 
 
-class DenyHarness:
+class ImportBoundary:
+    def __init__(self, name: str) -> None:
+        self.artifacts_only = within(name, ARTIFACTS)
+
+    def forbidden(self, name: str) -> bool:
+        if within(name, "loushang.harness"):
+            return True
+        # Python loads the parent package before any leaf.
+        return (
+            self.artifacts_only
+            and name.startswith(SDK + ".")
+            and not any(within(name, root) for root in ARTIFACT_DEPS)
+        )
+
     def find_spec(self, fullname: str, *args: object) -> None:
-        if fullname.split(".")[:2] == ["loushang", "harness"]:
+        if self.forbidden(fullname):
             raise AssertionError(fullname)
 
 
@@ -113,7 +142,8 @@ def inspect_api(value: object, seen: set[int]) -> None:
 
 
 def probe(name: str) -> None:
-    sys.meta_path.insert(0, DenyHarness())
+    boundary = ImportBoundary(name)
+    sys.meta_path.insert(0, boundary)
     mod: ModuleType = import_module(name)
     assert Path(mod.__file__ or "").resolve().is_relative_to(ROOT)
     if name == SDK + ".__main__":
@@ -129,7 +159,7 @@ def probe(name: str) -> None:
     seen: set[int] = set()
     for key in getattr(mod, "__all__", ()):
         inspect_api(getattr(mod, key), seen)
-    assert not any(n.split(".")[:2] == ["loushang", "harness"] for n in sys.modules)
+    assert not any(boundary.forbidden(n) for n in sys.modules)
 
 
 def main() -> None:
@@ -157,7 +187,19 @@ def main() -> None:
         pass
     else:
         raise AssertionError("nested host type accepted")
+    for statement in (
+        "from loushang.plugin import package",
+        "from ...authoring import compiler",
+        "if False: import loushang.plugin.sdk as sdk",
+        "def f(): import loushang.plugin.runtime",
+    ):
+        try:
+            check_source(statement, ARTIFACTS + ".packages")
+        except ValueError:
+            continue
+        raise AssertionError(statement)
     files = sorted(ROOT.rglob("*.py"))
+    assert (ROOT / "artifacts/packages/spec.py") in files
     for path in files:
         mod = ".".join(path.relative_to(ROOT.parents[1]).with_suffix("").parts)
         package = mod.rpartition(".")[0]

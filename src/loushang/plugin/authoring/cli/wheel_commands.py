@@ -10,16 +10,16 @@ from hashlib import sha256
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
-from loushang.plugin.offline.input_capture import (
+from loushang.plugin.artifacts.files.input_capture import (
     OPENED_DOCUMENT,
     VISIBLE_FILE,
     capture_authoring_input,
 )
-from loushang.plugin.offline.wheels.archive import AuthoredWheel
-from loushang.plugin.offline.wheels.resources import (
+from loushang.plugin.artifacts.wheels.archive import AuthoredWheel
+from loushang.plugin.artifacts.wheels.resources import (
     AuthoredResourceWheelProfile,
-    author_resource_build_entry,
 )
+from loushang.plugin.authoring.scaffold import author_resource_build_entry
 
 # argparse exposes a generic only in type stubs on Python 3.11.
 if TYPE_CHECKING:

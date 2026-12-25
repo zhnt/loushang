@@ -6,31 +6,31 @@ import argparse
 import json
 from collections.abc import Sequence
 
-from loushang.plugin.offline.cli.wheel_commands import (
+from loushang.plugin.artifacts.packages.validation import validate_package
+from loushang.plugin.authoring.cli.wheel_commands import (
     DataWheelAuthorCli,
     DataWheelCommand,
     register_worker_wheel_command,
     run_worker_wheel_command,
 )
-from loushang.plugin.offline.coding.data import (
+from loushang.plugin.authoring.coding.data import (
     PROMPT,
     SKILL,
     THEME,
 )
-from loushang.plugin.offline.coding.local_worker import (
+from loushang.plugin.authoring.coding.local_worker import (
     DEFAULT_WORKER_TAGS,
     prepare_coding_local_worker_candidate_wheel,
 )
-from loushang.plugin.offline.coding.scaffold import create_coding_data_scaffold
-from loushang.plugin.offline.coding.validation import (
+from loushang.plugin.authoring.coding.scaffold import create_coding_data_scaffold
+from loushang.plugin.authoring.coding.validation import (
     coding_data_wheel_install_command,
     validate_coding_data_wheel,
 )
-from loushang.plugin.offline.conformance import (
+from loushang.plugin.authoring.conformance import (
     PluginExecutionConformanceError,
     run_execution_conformance,
 )
-from loushang.plugin.offline.validation import validate_package
 
 _DATA_AUTHOR_CLI = DataWheelAuthorCli(
     product_id="coding",

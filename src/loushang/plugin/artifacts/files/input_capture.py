@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from loushang.plugin.offline.streams import (
+from loushang.plugin.artifacts.files.streams import (
     borrowed_binary_stream,
     closing_descriptor,
 )

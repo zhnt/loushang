@@ -10,7 +10,7 @@ import re
 from functools import partial
 from pathlib import Path
 
-from loushang.plugin.offline.wheels.worker import (
+from loushang.plugin.artifacts.wheels.worker import (
     build_local_worker_candidate_wheel,
     prepare_worker_candidate_wheel,
 )

@@ -4,15 +4,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from loushang.plugin.offline.wheels.archive import (
+from loushang.plugin.artifacts.wheels.archive import (
     AUTHORED_DATA_WHEEL_FILENAME_LIMIT,
     AUTHORED_DATA_WHEEL_FILENAME_PATTERN,
     AUTHORED_DATA_WHEEL_MAX_BYTES,
 )
-from loushang.plugin.offline.wheels.inspection import (
+from loushang.plugin.artifacts.wheels.inspection import (
     InspectionLimits,
 )
-from loushang.plugin.offline.wheels.validation import (
+from loushang.plugin.authoring.wheel_report import (
     validate_author_data_wheel,
 )
 

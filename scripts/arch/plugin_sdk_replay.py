@@ -292,3 +292,69 @@ def test_public_reserved_provider(published_synthetic_plugin) -> None:
     submit(reservation.contribution.contribution_id)
     assert events == ["configuration", "describe"]
     assert internal.build()[0].to_dict()["payload"] == payload.to_dict()
+
+
+def test_wheel_report_uses_only_captured_facts(tmp_path: Path) -> None:
+    from loushang.harness.plugin_authoring.data_wheel_validation import (
+        validate_author_data_wheel,
+    )
+    from loushang.plugin import write_coding_data_skill_wheel
+    from loushang.plugin.artifacts.wheels import archive
+    from loushang.plugin.artifacts.wheels.inspection import InspectionLimits
+    from loushang.plugin.authoring import wheel_report
+
+    assert validate_author_data_wheel is wheel_report.validate_author_data_wheel
+    calls: list[str] = []
+
+    def profile(kind: str) -> str:
+        calls.append(kind)
+        return "test-skill"
+
+    def install(path: Path) -> list[str]:
+        calls.append(path.name)
+        return ["install", str(path)]
+
+    def report(path: Path) -> dict[str, object]:
+        return validate_author_data_wheel(
+            path,
+            wheel_name=archive.AUTHORED_DATA_WHEEL_FILENAME_PATTERN,
+            filename_limit=archive.AUTHORED_DATA_WHEEL_FILENAME_LIMIT,
+            maximum_bytes=archive.AUTHORED_DATA_WHEEL_MAX_BYTES,
+            supported_kinds=frozenset({"skill"}),
+            error_prefix="fixture",
+            profile_name=profile,
+            install_command=install,
+            inspection_budget=InspectionLimits(),
+        )
+
+    path = tmp_path / "reviewpack-1-py3-none-any.whl"
+    for source, code in (
+        (tmp_path / "invalid", "filename_unsupported"),
+        (path, "source_unsafe"),
+    ):
+        result = report(source)
+        assert result["diagnostics"] == [{"code": f"fixture_{code}"}]
+        assert {"pluginId", "version", "sha256", "targetInstallCommand"}.isdisjoint(
+            result
+        )
+    broken = tmp_path / "broken-1-py3-none-any.whl"
+    broken.write_bytes(b"not a wheel")
+    rejected = report(broken)
+    assert rejected["valid"] is False
+    assert rejected["pluginId"] == "broken" and rejected["version"] == "1"
+    assert rejected["sha256"] == hashlib.sha256(broken.read_bytes()).hexdigest()
+    assert "targetInstallCommand" not in rejected and calls == []
+    wheel = write_coding_data_skill_wheel(
+        tmp_path,
+        plugin_id="reviewpack",
+        version="1",
+        contribution_id="review-skill",
+        skill_name="review",
+        skill_document=b"# Review\n",
+    )
+    assert wheel == path
+    accepted = report(wheel)
+    assert calls == ["skill", wheel.name]
+    assert accepted["profile"] == "test-skill"
+    assert accepted["targetInstallCommand"] == ["install", str(wheel)]
+    assert accepted["productAdmission"] == "not_checked"

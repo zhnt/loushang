@@ -7,7 +7,7 @@ import re
 from collections.abc import Callable, Mapping
 from zipfile import ZIP_DEFLATED
 
-from loushang.plugin.offline.wheels.archive import (
+from loushang.plugin.artifacts.wheels.archive import (
     AuthoredWheel,
     distribution_wheel_headers,
     pack_distribution_wheel,

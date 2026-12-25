@@ -6,11 +6,11 @@ from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 
-from loushang.plugin.offline.capture import (
+from loushang.plugin.artifacts.files.capture import (
     ContainedFileCaptureError,
     capture_contained_regular_file,
 )
-from loushang.plugin.offline.manifest import (
+from loushang.plugin.artifacts.packages.manifest import (
     PluginManifestError,
     PluginManifestParser,
 )

@@ -1,6 +1,6 @@
 """Compatibility exports for existing callers."""
 
-from loushang.plugin.offline.validation import (
+from loushang.plugin.artifacts.packages.validation import (
     PLUGIN_ENGINE_API_VERSION,
     PLUGIN_ENGINE_FEATURES,
     PLUGIN_MANIFEST_VERSION,
