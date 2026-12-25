@@ -1,5 +1,7 @@
 # Loushang Harness Architecture
 
+[Local Session reload](../decisions/accepted/ARD-028-local-session-reload.md)
+
 [Local Plugin management](../decisions/accepted/ARD-027-plugin-management-center.md)
 
 [Optional Plugin revision isolation](../decisions/accepted/ARD-026-optional-revision-isolation.md)

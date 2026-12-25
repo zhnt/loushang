@@ -1,7 +1,7 @@
 # Explicit local Session reload components
 
 - Authority: component design for ARD-028
-- Design status: proposed
+- Design status: accepted
 - Implementation status: pending
 - Owners: Coding local UI, HarnessTUI conversation, Harness Session and runtime
 

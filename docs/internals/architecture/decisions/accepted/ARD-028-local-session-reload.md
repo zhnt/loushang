@@ -1,7 +1,7 @@
 # ARD-028 — Explicit reload of the current local Session
 
 - Authority: cross-scope decision for Phase 4B
-- Design status: proposed
+- Design status: accepted
 - Implementation status: pending
 - Owners: Coding, Harness Session and HarnessTUI
 
