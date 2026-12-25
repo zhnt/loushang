@@ -32,9 +32,9 @@ current, already materialized, owned persistent transcript in the local
 authority is eligible. Preserve conversation identity, branch and workspace.
 Refuse unsupported states including unsaved, busy or queued work. Reuse
 the normal switch veto, shutdown, cleanup and activation hooks. The old
-runtime is retired before a replacement acquires write access. A failure
-after release cannot promise rollback. Stop the affected terminal on loss
-of its active binding and direct recovery through explicit saved Resume.
+runtime is retired before a replacement acquires write access. Retirement starts before the first release hook. A failure or
+cancellation from that point cannot promise rollback even when the old
+object is still selected. Stop the affected terminal in that case and direct recovery through explicit saved Resume.
 Never create a blank fallback, replay an earlier action or print a path.
 
 One explicit reload pays one ordinary restore including transcript loading,
