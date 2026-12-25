@@ -1,5 +1,6 @@
 # Plugin artifact processing and authoring tools
 
+- Accepted on 2026-12-25 after [three independent reviews](phase1-progress.md#artifact-and-authoring-component-acceptance).
 - Authority: component refinement under [ARD-023](../../decisions/accepted/ARD-023-plugin-sdk-independence.md)
 - Baseline: f32ee14ff. Applies option C directly to [1D.1](phase1-offline-package-design.md)
   and [1D.2](phase1-wheel-design.md). The existing constraints on V2, PLC8,

@@ -359,3 +359,27 @@ boundary. compat1 confirmed filename, capture and callback ordering and
 distinguished standalone validation from the separate build report.
 All passed. Codex accepts this revision for implementation. The new mapping
 supersedes offline module locations in earlier 1D records.
+
+## Artifact and authoring implementation verification
+
+On 2026-12-25 implementation `eab3a566e` replaced the unpublished offline
+package in one move. Revert that commit as a unit to restore the previous
+paths and inventories. No workspace migration is required.
+
+- The package metrics scan of 8,963 Plugin lines sorted topologically both
+  at depth one and across all 11 package nodes including the root. Within
+  Plugin, artifacts (3,386 lines) has two incoming neighbors and depends
+  only on protocol. Authoring (1,355 lines) has one incoming neighbor and
+  depends on artifacts, protocol and sdk.
+- The manual isolation script passed for 62 modules and negative controls.
+  Both import orders preserved 56 alias identities in ten Harness modules.
+  The SDK snapshot matched f32ee14ff byte for byte. Separate comparisons
+  matched CLI help, Skill, Prompt and Theme scaffolds, a Skill Wheel and
+  validation reports after normalizing temporary directories.
+- 270 focused non-live cases passed across authoring, file and manifest
+  handling, host Wheels, worker recipes, architecture inventories and
+  manual SDK replay. Both workspace replay cases passed against 5d249b08a,
+  covering upgrade and rollback and sealed builtin declarations. Ruff
+  passed and mypy reported no issues in 74 files.
+- The extra probes remain manual. Existing source inventories follow the
+  moved implementations. No new PR gate was introduced.

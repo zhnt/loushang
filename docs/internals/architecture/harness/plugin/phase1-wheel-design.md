@@ -2,6 +2,7 @@
 
 - Design status: accepted ([review record](phase1-progress.md#1d2-review-and-acceptance))
 - Implementation status: implemented locally
+- See the [artifact and authoring refinement](phase1-artifacts-authoring-design.md) for current module locations. Names below describe the original extraction.
 
 Under ARD-023 and the [Phase 1 goal](phase1-goal.md), complete the offline
 surface for authors and retain the existing Product verifier for installers.
