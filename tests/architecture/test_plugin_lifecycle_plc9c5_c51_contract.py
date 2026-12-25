@@ -644,6 +644,7 @@ def test_c51_has_only_the_accepted_product_consumers() -> None:
         Path("src/loushang/harness/session/_worker_operator_query.py"),
         Path("src/loushang/harness/session/_worker_provider.py"),
         Path("src/loushang/harness/session/composition_evidence.py"),
+        Path("src/loushang/harness/session/_product_composition/worker.py"),
         Path("src/loushang/harness/session/product_composition_assembly.py"),
         *lifecycle_consumers,
     }

@@ -386,6 +386,13 @@ def test_plc9c1_through_c4_runtime_is_present_but_default_dark() -> None:
         f"{facts_module}.ProductWorkerOptInFacts",
     }:
         optional_consumers.add(candidate_cli)
+    # The extracted composition only uses the query profile and receipt types.
+    assert worker_consumers[HARNESS_ROOT / "session/_product_composition/worker.py"] == {
+        "loushang.harness.worker.facet_owner",
+        "loushang.harness.worker.facet_owner.WorkerSymbolQueryProfile",
+        "loushang.harness.worker.product_activation",
+        "loushang.harness.worker.product_activation.ProductWorkerActivationReceiptV1",
+    }
     assert worker_consumers.keys() - optional_consumers == {
         SANDBOX_RUNTIME,
         HARNESS_ROOT / "package_product/_linux_worker_history.py",
@@ -403,6 +410,7 @@ def test_plc9c1_through_c4_runtime_is_present_but_default_dark() -> None:
         HARNESS_ROOT / "session/_worker_operator_query.py",
         HARNESS_ROOT / "session/_worker_provider.py",
         HARNESS_ROOT / "session/composition_evidence.py",
+        HARNESS_ROOT / "session/_product_composition/worker.py",
         HARNESS_ROOT / "session/product_composition_assembly.py",
     }
 

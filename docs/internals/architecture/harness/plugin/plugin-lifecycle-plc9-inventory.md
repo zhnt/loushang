@@ -794,8 +794,10 @@ materializes packages.
 
 PLC9B.0 began with the pre-runtime-migration snapshot at parent `4bd71d63`; A2
 revised the original snapshot. The current accepted source-wide inventories have
-119 ingress/declaration rows with 172 occurrences and 139 effect/capability rows
-with 158 occurrences. The executable
+119 ingress/declaration rows with 172 occurrences and 140 effect/capability rows
+with 159 occurrences. The Session composition split moved the three existing
+`PackageMaterializer` annotations into two modules. Each module now has its
+own type-only import, accounting for the extra occurrence. The executable
 guard parses Python syntax across `src/loushang`, including module/class/function
 scope, imports/renamed imports, names, attributes, and exact dynamic strings.
 Any count or qualified-site change must update this canonical inventory and
@@ -1075,6 +1077,11 @@ src/loushang/harness/resources/plugins/revisions.py::PluginRevisionStore.publish
 src/loushang/harness/resources/plugins/revisions.py::PluginRevisionStore.publish_all::PluginRevisionStore.publish = 1
 src/loushang/harness/resources/plugins/revisions.py::PluginRevisionStore.publish_all::publish_all = 1
 src/loushang/harness/resources/plugins/revisions.py::PluginRevisionStore.reopen::PluginRevisionStore.reopen = 1
+src/loushang/harness/session/_product_composition/base_plugin.py::<module>::PackageMaterializer = 1
+src/loushang/harness/session/_product_composition/base_plugin.py::ProductBasePluginPolicy::PackageMaterializer = 1
+src/loushang/harness/session/_product_composition/base_plugin.py::_PreparedBasePluginComposition.prepare_managed_base::PackageMaterializer = 1
+src/loushang/harness/session/_product_composition/workspace.py::<module>::PackageMaterializer = 1
+src/loushang/harness/session/_product_composition/workspace.py::CapabilityWorkspacePlanPolicy.prepare_managed::PackageMaterializer = 1
 src/loushang/harness/session/agent_adapter.py::<module>::PackageMaterializer = 1
 src/loushang/harness/session/agent_adapter.py::AgentSessionAdapterMixin::PackageMaterializer = 1
 src/loushang/harness/session/agent_product.py::<module>::PackageMaterializer = 1
@@ -1099,10 +1106,6 @@ src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::
 src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::publish_continuity_runtime::PackageMaterializer = 1
 src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::resolve_installed_continuity_sources::PackageMaterializer = 1
 src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::resolve_installed_continuity_sources::reopen_plugin_package = 1
-src/loushang/harness/session/product_composition_assembly.py::<module>::PackageMaterializer = 1
-src/loushang/harness/session/product_composition_assembly.py::CapabilityWorkspacePlanPolicy.prepare_managed::PackageMaterializer = 1
-src/loushang/harness/session/product_composition_assembly.py::ProductBasePluginPolicy::PackageMaterializer = 1
-src/loushang/harness/session/product_composition_assembly.py::_PreparedBasePluginComposition.prepare_managed_base::PackageMaterializer = 1
 ```
 <!-- plc9b-effect-inventory:end -->
 

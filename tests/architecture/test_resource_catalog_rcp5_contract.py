@@ -26,6 +26,8 @@ CAPABILITY_CONTRACT_PATH = Path(
     "src/loushang/harness/capabilities/resources_contracts.py"
 )
 AGENT_PRODUCT_PATH = Path("src/loushang/harness/session/agent_product.py")
+SKILL_QUERIES_PATH = AGENT_PRODUCT_PATH.with_name("session_skill_queries.py")
+GRAPH_LIFECYCLE_PATH = AGENT_PRODUCT_PATH.with_name("session_graph_lifecycle.py")
 COMPOSITION_RUNTIME_PATH = Path(
     "src/loushang/harness/capabilities/composition_runtime.py"
 )
@@ -171,6 +173,7 @@ def test_rcp5_consumer_stays_private_and_product_uses_typed_catalog() -> None:
         CAPABILITY_PROVIDER_PATH,
         CAPABILITY_CONSUMER_PATH,
         AGENT_PRODUCT_PATH,
+        SKILL_QUERIES_PATH,
         REQUEST_EVIDENCE_PATH,
         RESOURCE_OWNER_AUTHORITY_PATH,
         Path("src/loushang/harness/resource_catalog/generation.py"),
@@ -197,11 +200,11 @@ def test_rcp5_consumer_stays_private_and_product_uses_typed_catalog() -> None:
     }
     assert v4_opt_in_mentions <= {CAPABILITY_PROVIDER_PATH, AGENT_PRODUCT_PATH}
     product_source = AGENT_PRODUCT_PATH.read_text(encoding="utf-8")
-    assert (
-        "RESOURCES_SKILL_STATUS_CATALOG_LOAD_REQUIREMENT" in product_source
-        or "RESOURCES_SKILL_DISCOVERY_CATALOG_LOAD_REQUIREMENT" in product_source
-    )
-    assert "RESOURCES_SKILL_CATALOG_LOAD_REQUIREMENT" not in product_source
+    graph_source = GRAPH_LIFECYCLE_PATH.read_text(encoding="utf-8")
+    assert "await self._graph_lifecycle.prepare_candidate_session_graph(" in product_source
+    assert "RESOURCES_SKILL_DISCOVERY_CATALOG_LOAD_REQUIREMENT" in graph_source
+    for source in (product_source, graph_source):
+        assert "RESOURCES_SKILL_CATALOG_LOAD_REQUIREMENT" not in source
 
 
 def test_rcp52_status_projection_stays_with_the_resource_owner() -> None:
@@ -221,6 +224,7 @@ def test_rcp52_status_projection_stays_with_the_resource_owner() -> None:
         Path("src/loushang/harness/resource_catalog/shadow.py"),
         Path("src/loushang/harness/resources/_skill_catalog_consumer.py"),
         AGENT_PRODUCT_PATH,
+        SKILL_QUERIES_PATH,
     }
     source = STATUS_PROJECTION_PATH.read_text(encoding="utf-8")
     assert ".content" not in source
@@ -243,12 +247,13 @@ def test_rcp53a_catalog_body_preflight_uses_only_the_typed_async_loader() -> Non
     prompt_source = PROMPT_PREFLIGHT_PATH.read_text(encoding="utf-8")
     command_source = COMMAND_SOURCE_PATH.read_text(encoding="utf-8")
     product_source = AGENT_PRODUCT_PATH.read_text(encoding="utf-8")
-    product_tree = ast.parse(product_source, filename=str(AGENT_PRODUCT_PATH))
+    queries = SKILL_QUERIES_PATH.read_text(encoding="utf-8")
+    query_tree = ast.parse(queries, filename=str(SKILL_QUERIES_PATH))
     loader = next(
         node
-        for node in ast.walk(product_tree)
+        for node in ast.walk(query_tree)
         if isinstance(node, ast.AsyncFunctionDef)
-        and node.name == "_load_effective_skill_body"
+        and node.name == "load_effective_skill_body"
     )
     loader_source = ast.unparse(loader)
 
@@ -257,6 +262,8 @@ def test_rcp53a_catalog_body_preflight_uses_only_the_typed_async_loader() -> Non
     assert "SkillBodyLoadRequiresAsyncError" in prompt_source
     assert "await preflight_user_input_async" in command_source
     assert "load_skill_body=self._skill_body_loader()" in command_source
+    assert "return self._skill_queries.skill_body_loader()" in product_source
+    assert "return self.load_effective_skill_body" in queries
     assert "consumer.get_effective_skill" in loader_source
     assert "consumer.load_handle" in loader_source
     assert "await consumer.load" in loader_source
