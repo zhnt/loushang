@@ -1,7 +1,7 @@
 # ARD-025 — Reuse of verified Plugin admission work
 
-- Authority: proposed cross-scope decision
-- Design status: proposed
+- Authority: normative target decision
+- Design status: accepted
 - Implementation status: pending
 - Owner: Harness Plugin management and Session, Coding Product
 - Basis: [G0 evidence](../../harness/plugin/lifecycle-upgrade.md), [ARD-008](../accepted/ARD-008-workspace-upgrade-compatibility.md)

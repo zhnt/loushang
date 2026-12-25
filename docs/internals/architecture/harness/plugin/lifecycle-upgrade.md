@@ -41,3 +41,17 @@ is not itself a rebuild. Count history reads, staged pages and committed
 projection writes separately. The instance journal is shared by plugins.
 Missing all proof for that journal cannot certify absence of a revocation
 by inspecting selected rows alone.
+
+## G1 acceptance
+
+Three independent read-only reviews of b72fcc054af4c7aeba99c2f9831fde6dd51b05c3
+found no blocker. Responsibility (upgrade_owner) required scope before
+construction, fence recheck and separation of continuation identity.
+Cohesion and dependencies (upgrade_edges) required exact ledger and gate,
+separate strict reads, both revision markers and no proxy at instance import.
+Compatibility and recovery (upgrade_compat) required source replacement,
+lease release, real CLI restore and late-change refusal checks. Carry those
+checks into detailed design and execution. Codex as delegated Harness and
+Coding maintainer accepts [ARD-025](../../decisions/accepted/ARD-025-plugin-upgrade-admission.md)
+for this pre-fence path. This adds a reuse constraint within ARD-008 and
+does not displace continuation, Product migration or GC contracts.
