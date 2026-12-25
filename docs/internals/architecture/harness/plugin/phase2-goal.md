@@ -115,3 +115,18 @@ revision 32d023ea9de55f061b7a1c05ad0ad430a183bcba against 6526701ad.
   must exercise the [same-workspace check](../../decisions/accepted/ARD-024-workflow-provider-boundary.md#inventory-scope).
 
 All passed with no open blockers. No test or gate changed.
+
+## Delivery evidence
+
+On 2026-12-25 [PR 1102](https://github.com/zhnt/loushang/pull/1102)
+merged Phase 1 into main at 3ac3b88fea7319f47474cf9f42d4a75c793182ad.
+The resulting tree matches the simulated tree above. The local main branch
+fast-forwarded to the same commit. The final PR rollup had 36 successes
+and seven skips after hosted macOS queue cancellations were retried.
+The PR excludes the Phase 2 proposal and acceptance records.
+
+The local Phase 2 branch passed 24 further non-live checks covering
+the existing capability ID budgets, architecture documentation and
+capability runtime convergence. Together with the 107 and 62 baseline
+cases these verify existing contracts. Implementation and verification
+of the new path remain outside 2A–2C.
