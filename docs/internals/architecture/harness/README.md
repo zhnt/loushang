@@ -1,5 +1,7 @@
 # Loushang Harness Architecture
 
+[Optional Plugin revision isolation](../decisions/accepted/ARD-026-optional-revision-isolation.md)
+
 [Legacy Plugin admission](../decisions/accepted/ARD-025-plugin-upgrade-admission.md) · [Review and delivery](plugin/lifecycle-upgrade.md)
 
 `loushang.harness` is the cross-product substrate that lets product adapters

@@ -1,7 +1,7 @@
 # ARD-026 — Independent admission after optional revision loss
 
-- Authority: proposed cross-scope decision
-- Design status: proposed
+- Authority: normative cross-scope decision
+- Design status: accepted
 - Implementation status: pending
 - Owner: Coding and Harness Plugin management and Session
 - Basis: [3B evidence](../../harness/plugin/scalability.md#phase-3b-baseline), [ARD-025](../accepted/ARD-025-plugin-upgrade-admission.md)

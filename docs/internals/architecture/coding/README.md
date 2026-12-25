@@ -11,6 +11,8 @@
 
 ## Accepted Resume Contract
 
+[ARD-026](../decisions/accepted/ARD-026-optional-revision-isolation.md) governs optional provider loss on ordinary interactive admission.
+
 For legacy Plugin recovery on ordinary open and direct restore, see
 [ARD-025](../decisions/accepted/ARD-025-plugin-upgrade-admission.md) and
 [review and delivery](../harness/plugin/lifecycle-upgrade.md).

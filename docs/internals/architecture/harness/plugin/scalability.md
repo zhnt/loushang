@@ -60,3 +60,15 @@ replay error. Restoring the package in place is preferable to recopying
 mutable checkout content. The required base revision and its admission
 evidence are distinct from this missing artifact. This is a provider-local
 fault, unlike loss of a shared revocation proof.
+
+## 3B architecture acceptance
+
+Three independent reviews at fe5e4f5718ea46dcc25e37909b079d3d412a4ec3
+passed. Responsibility (scale_resp) assigned missing artifact classification
+to Resources, with admission under management locks. Dependencies
+(scale_edges) required exact binding ID checks and an ID-only signal.
+Compatibility (scale_compat) required isolating only actual missing roots,
+rechecking selection, activation and both revocation channels, retaining
+cleanup and refusing uncertain evidence. Carry these checks into detail.
+Codex accepts [ARD-026](../../decisions/accepted/ARD-026-optional-revision-isolation.md)
+as delegated Coding and Harness maintainer including Resources.
