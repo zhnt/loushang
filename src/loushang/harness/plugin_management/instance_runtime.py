@@ -36,6 +36,12 @@ from loushang.harness.journal._lookup import (
     requires_prepared_journal,
     update_index,
 )
+from loushang.harness.plugin_management._instance_page import (
+    _MutableFamily,
+    _MutableInstance,
+    _PageRows,
+    _SourceRows,
+)
 from loushang.harness.plugin_management.gc_fence import (
     PluginPackageGcReferenceGatePort,
     gc_reference_guard,
@@ -297,22 +303,6 @@ class _HostCleanupSources:
     desired_snapshot: PluginDesiredStateSnapshotV1
     runtime_snapshot: _HostCleanupHistory
     retirement_sets: PluginRetirementSetInventorySnapshotV1
-
-
-@dataclass(slots=True)
-class _MutableInstance:
-    activation: PluginInstanceActivationV1
-    state: PluginInstanceRuntimeState
-    retirement_intent: PluginRetirementIntentV1 | None
-    revocation: PluginInstanceRevocationV1 | None
-    completion: PluginInstanceRetirementCompletionV1 | None
-    open_family_ids: set[str]
-
-
-@dataclass(slots=True)
-class _MutableFamily:
-    family: PluginInstanceLeaseFamilyV1
-    release: PluginInstanceLeaseFamilyReleaseV1 | None
 
 
 @dataclass(slots=True)
@@ -811,13 +801,17 @@ class PluginInstanceRuntimeLedger:
         if index is not None:
             index.resume_growth()
             replayed = self._controls(index) if index.offset else _empty_replay()
+            continued = False
             while not index.current:
                 update_index(
                     index,
-                    lambda target: self._stage_page(target, sources, replayed, 262144),
+                    lambda target, continued=continued: self._stage_page(
+                        target, sources, replayed, 262144, continued=continued
+                    ),
                 )
                 if not index.offset:
                     break
+                continued = True
             if index.current:
                 return None
         full = self._load_and_replay_unlocked()
@@ -922,6 +916,8 @@ class PluginInstanceRuntimeLedger:
         sources: _SourceEvidence,
         replayed: _ReplayedInstanceRuntime,
         budget: int,
+        *,
+        continued: bool = False,
     ) -> None:
         spans: list[bytes] | None = None
         page = index.source_page(
@@ -986,6 +982,7 @@ class PluginInstanceRuntimeLedger:
                 for event in records
                 if event.release is not None
             )
+        touched = _PageRows()
         for position, event in enumerate(records):
             revision += 1
             identity = _event_operation_identity(event)
@@ -1005,6 +1002,7 @@ class PluginInstanceRuntimeLedger:
             if index.offset and page is not None:
                 self._restore_page_dependencies(index, replayed, event)
             _apply_event(replayed, event, path=self._path, expected_revision=revision)
+            touched.include(replayed, event)
             _index_operation(
                 index,
                 event,
@@ -1014,13 +1012,14 @@ class PluginInstanceRuntimeLedger:
                 if event.release
                 else None,
             )
-        self._validate_sources(replayed, sources)
+        # Only a continuous, committed cursor proves the untouched controls.
+        self._validate_sources(touched if continued and page is not None else replayed, sources)
         if offset:
             # A blocking import reuses this view for the next page. Keep
             # controls only, just like reopening a committed page. The member
             # and child indexes guard completion and parent release, and
             # _restore_page_dependencies loads a referenced family on demand.
-            for key, row in tuple(replayed.families.items()):
+            for key, row in touched.families.items():
                 if row.family.lease_kind == "direct_host":
                     continue
                 for member in row.family.members:
@@ -2304,7 +2303,7 @@ class PluginInstanceRuntimeLedger:
 
     def _validate_sources(
         self,
-        replayed: _ReplayedInstanceRuntime,
+        replayed: _SourceRows,
         sources: _SourceEvidence,
     ) -> None:
         _validate_instance_sources(replayed, sources, path=self._path)
@@ -2467,7 +2466,7 @@ def _replay(
 
 
 def _validate_instance_sources(
-    replayed: _ReplayedInstanceRuntime,
+    replayed: _SourceRows,
     sources: _SourceEvidence,
     *,
     path: Path,

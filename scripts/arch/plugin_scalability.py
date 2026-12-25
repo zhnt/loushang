@@ -1,5 +1,6 @@
 """Manual admission work counts on a real legacy journal, outside PR routes."""
 
+import sqlite3
 from collections import Counter
 
 import pytest
@@ -18,7 +19,7 @@ from tests.coding.probe_session_lifecycle_cost import (
 
 @pytest.mark.parametrize("changes,history", [(0, 4), (0, 32), (4, 32)])
 def test_instance_pages(tmp_path, monkeypatch, changes, history):
-    home, _, layout = _workspace_admission_fixture(tmp_path, monkeypatch)
+    _, _, layout = _workspace_admission_fixture(tmp_path, monkeypatch)
     host = build_coding_plugin_lifecycle(layout)
     try:
         key = host.installation_key("coding.base")
@@ -48,6 +49,19 @@ def test_instance_pages(tmp_path, monkeypatch, changes, history):
         counts["selection"] += 1
         return lookup(*args, **kwargs)
 
+    class ObservedFamilies(dict):
+        def items(self):
+            counts["cleanup_walk"] += len(self)
+            return super().items()
+
+    empty = instance_runtime._empty_replay
+
+    def observed():
+        state = empty()
+        state.families = ObservedFamilies()
+        return state
+
+    monkeypatch.setattr(instance_runtime, "_empty_replay", observed)
     monkeypatch.setattr(_lookup.JournalIndex, "source_page", single)
     monkeypatch.setattr(instance_runtime, "_desired_selection_at", select)
     for run in range(2):
@@ -63,3 +77,53 @@ def test_instance_pages(tmp_path, monkeypatch, changes, history):
         print(changes, history, run, dict(counts))
         if run:
             assert not counts
+
+        else:
+            assert counts["pages"] == 3 + history * 2 + changes * 4
+            assert counts["selection"] <= counts["pages"] + changes + 1
+            assert counts["cleanup_walk"] == 0
+
+
+@pytest.mark.parametrize("failure", ["commit", "seal", "exception"])
+def test_failed_page_detaches_mutable_controls(tmp_path, monkeypatch, failure):
+    _, _, layout = _workspace_admission_fixture(tmp_path, monkeypatch)
+    host = build_coding_plugin_lifecycle(layout)
+    try:
+        ledger = host.instances
+        expected = ledger.snapshot()
+        with ledger._session_index() as index:
+            index.seal.unlink()
+        batch = instance_runtime._InstanceImport()
+        page = ledger._index_projection.prepare_index_page
+        assert page(1, batch) == (False, 1)
+        assert batch.controls is not None
+        commit = _lookup.JournalIndex._commit_and_seal
+        calls = []
+
+        def fail(index):
+            if index.paths[0] != ledger.path:
+                return commit(index)
+            calls.append(index.offset)
+            if failure == "exception":
+                raise RuntimeError("interrupted")
+            if failure == "seal":
+                index.db.commit()
+                raise OSError("seal not published")
+            raise sqlite3.OperationalError("commit failed")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(_lookup.JournalIndex, "_commit_and_seal", fail)
+            exception = (
+                RuntimeError if failure == "exception" else _lookup.JournalIndexRequired
+            )
+            with pytest.raises(exception):
+                page(1, batch)
+        assert len(calls) == 1 and calls[0] > 0
+        assert batch.controls is batch.position is None
+        done, revision = page(1, batch)
+        assert not done and revision == (1 if failure == "seal" else 2)
+        assert page(1024 * 1024, batch) == (True, expected.journal_revision)
+        assert ledger.snapshot() == expected
+        _local_base_lease(host, "after-retry").close()
+    finally:
+        host.release_owned_process_startup_lease()
