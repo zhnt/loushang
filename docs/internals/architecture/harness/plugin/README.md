@@ -2,7 +2,7 @@
 
 ## Status
 
-[Workflow pilot decision](../../decisions/accepted/ARD-024-workflow-provider-boundary.md) · [Phase 2 scope and evidence](phase2-goal.md)
+[Workflow pilot decision](../../decisions/accepted/ARD-024-workflow-provider-boundary.md) · [Workflow provider design](workflow-provider-design.md) · [Phase 2 scope and evidence](phase2-goal.md)
 
 [SDK component contracts](component-model.md) · [Current ownership and imports](current-owner-map.md) · [Consolidation record](../../plugin-consolidation.md)
 

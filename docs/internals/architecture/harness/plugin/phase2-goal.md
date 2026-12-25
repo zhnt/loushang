@@ -130,3 +130,20 @@ the existing capability ID budgets, architecture documentation and
 capability runtime convergence. Together with the 107 and 62 baseline
 cases these verify existing contracts. Implementation and verification
 of the new path remain outside 2A–2C.
+
+## 2D component review
+
+On 2026-12-25 three separate reviewers checked the
+[component design](workflow-provider-design.md) at
+`fdcebc47f1851462c2456eeefa0239e43e4149ae` against ARD-024 and the
+implementation, using method e3eee9793c5eb572191bbf88a777b464b7eeb649.
+
+| Reviewer | Finding | Disposition |
+| --- | --- | --- |
+| d2owner · responsibility | Pass. Session graph lifecycle currently supplies one Host for both calls. CLI also has outer disposal. | Pin both calls to one Host for the extra request only. Verify single successful retirement and storage lifetime. |
+| d2edges · cohesion and dependencies | Pass. Resolver creates new entries. Session checks identity. Some frozen scenarios contain mappings. | Rebind requests to exact returned entries and retain private sole custody of the parsed plan. |
+| d2compat · compatibility and recovery | Pass. Permissive parsing, held task completion, timeout suppression and cleanup errors need explicit coverage. | Check before conversion, retain settlement, reject adapter reuse without a second close, preserve failed results and verify retry and reversal. |
+
+No blocking findings or semantic revision. Codex accepts this revision on
+2026-12-25 for delegated Coding, Harness and Plugin architecture scope.
+Implementation evidence follows separately. This excludes any wider rollout.
