@@ -28,7 +28,7 @@ from loushang.harness.commands import (
 from loushang.harness.session import CommandExecutionResult
 from loushang.harness.session.commands.catalog import STANDARD_SESSION_COMMANDS
 from loushang.harness.session.commands.execution import language_server_command_mutates
-from loushang.harness.transcript.maintenance import CompactionAborted
+from loushang.harness.transcript.maintenance import CompactionAborted, NothingToCompact
 
 if TYPE_CHECKING:
     from loushang.harness.session.agent_product import AgentProductSession
@@ -311,6 +311,9 @@ class HostedSessionCommands(Generic[SessionT]):
                     ExecutionStatusV1.FAILED, error, command_result=data
                 )
             return ExecutionOutcomeV1(ExecutionStatusV1.SUCCEEDED, command_result=data)
+        except NothingToCompact:
+            # Share one safe reason with both clients, without exposing provider errors.
+            return ExecutionOutcomeV1(ExecutionStatusV1.FAILED, "nothing_to_compact")
         except CompactionAborted:
             return ExecutionOutcomeV1(ExecutionStatusV1.INTERRUPTED)
         finally:

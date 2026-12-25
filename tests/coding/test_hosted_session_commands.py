@@ -437,7 +437,7 @@ def test_hosted_compaction_survives_detach_and_same_id_never_replays(
     asyncio.run(asyncio.wait_for(scenario(), 10))
 
 
-@pytest.mark.parametrize("terminal", ["failed", "interrupted"])
+@pytest.mark.parametrize("terminal", ["failed", "interrupted", "short"])
 def test_hosted_tui_reports_compaction_failure_and_targeted_interrupt(
     tmp_path, monkeypatch, terminal
 ):
@@ -463,7 +463,7 @@ def test_hosted_tui_reports_compaction_failure_and_targeted_interrupt(
         )
         await manager.append_message(_message())
         settings = SettingsManager(
-            ControlConfig(compaction=CompactionSettings(keep_recent_tokens=1))
+            ControlConfig(compaction=CompactionSettings(keep_recent_tokens=10000 if terminal == "short" else 1))
         )
         binding, session = await _binding(
             tmp_path, manager=manager, settings_manager=settings
@@ -481,6 +481,12 @@ def test_hosted_tui_reports_compaction_failure_and_targeted_interrupt(
                 )
                 try:
                     await shell.start()
+                    if terminal == "short":
+                        await _submit(shell, "/compact")
+                        assert "nothing_to_compact" in shell.notice
+                        assert not started.is_set()
+                        assert len(manager.get_entries()) == record_count
+                        return
                     if terminal == "failed":
                         await _submit(shell, "/compact")
                     else:
