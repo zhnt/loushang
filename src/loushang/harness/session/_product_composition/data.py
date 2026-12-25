@@ -87,7 +87,7 @@ def assemble_agent_data_composition(
     incomplete: Callable[[], Exception] | None = None,
 ) -> tuple[ProductCompositionCompilation, tuple[ProductContributionOwnerBinding, ...]]:
     """Compile exact Store declarations and their owners against the Agent host."""
-    from loushang.harness.session import product_composition_assembly as assembly
+    import loushang.harness.session.product_composition_assembly as assembly
 
     selected_refs = set(plan.selected_contributions)
     candidates = tuple(
@@ -136,7 +136,7 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
         bindings: tuple[ProductContributionOwnerBinding, ...],
         trust_by_owner: Mapping[str, tuple[str, ...]],
     ) -> tuple[ProductContributionOwnerBinding, ...]:
-        from loushang.harness.session import product_composition_assembly as assembly
+        import loushang.harness.session.product_composition_assembly as assembly
 
         missing = trust_by_owner.keys() - {item.owner_key[0] for item in bindings}
         if missing:
@@ -161,7 +161,7 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
         base_id: str,
         evaluated_at: int,
     ) -> _FencedBaseT:
-        from loushang.harness.session import product_composition_assembly as assembly
+        import loushang.harness.session.product_composition_assembly as assembly
 
         if not external:
             return base
@@ -202,7 +202,7 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
             _DataCompilationT,
         ],
     ) -> _DataCompilationT:
-        from loushang.harness.session import product_composition_assembly as assembly
+        import loushang.harness.session.product_composition_assembly as assembly
 
         if not selected or tuple(
             sorted(item.manifest.name for item in selected)
@@ -249,11 +249,11 @@ class ProductDataResourcePolicy(Generic[_BodyT]):
         tuple[ProductContributionOwnerBinding, ...],
     ]:
         """Capture typed declarations before compiling or binding their owners."""
+        import loushang.harness.session.product_composition_assembly as assembly
         from loushang.harness.package_product._selected_plugin_revisions import (
             capture_external_data_declaration,
             fingerprint_external_data_selection,
         )
-        from loushang.harness.session import product_composition_assembly as assembly
 
         invalid = (
             "Product external data Resource selection changed"

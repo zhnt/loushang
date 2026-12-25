@@ -74,7 +74,7 @@ class CatalogPackageCompiler:
         plan_seed: ProductPluginPlanSeed | None = None,
         include_configured_resource_plugins: bool = True,
     ) -> ProductPluginPlanSeed | None:
-        from loushang.harness.session import product_composition_assembly as assembly
+        import loushang.harness.session.product_composition_assembly as assembly
 
         return assembly._prepare_catalog_plugin_plan_seed(
             receipt,
@@ -97,7 +97,7 @@ class CatalogPackageCompiler:
         *,
         resolve: Callable[[ProductPluginPlanSeed], PluginSelection] | None = None,
     ) -> ProductPluginSelectionSeed:
-        from loushang.harness.session import product_composition_assembly as assembly
+        import loushang.harness.session.product_composition_assembly as assembly
 
         return assembly._finalize_catalog_plugin_plan_seed(
             seed,
@@ -128,7 +128,7 @@ class CatalogPackageCompiler:
         evaluated_at: int,
         product_selection: PluginSelection | None,
     ) -> ProductCompositionCompilation | None:
-        from loushang.harness.session import product_composition_assembly as assembly
+        import loushang.harness.session.product_composition_assembly as assembly
 
         plan = self.prepare(
             receipt,
@@ -155,7 +155,7 @@ def _complete_catalog_plugin_selection_seed(
     product_label: str,
 ) -> ProductPluginSelectionSeed:
     """Attach exact contribution owners to one already-finalized Catalog selection."""
-    from loushang.harness.session import product_composition_assembly as assembly
+    import loushang.harness.session.product_composition_assembly as assembly
 
     if not isinstance(seed, assembly.ProductPluginPlanSeed):
         raise TypeError(f"{product_label} package Product plan seed is invalid")
@@ -250,7 +250,7 @@ def _prepare_catalog_plugin_plan_seed(
     product_label: str,
 ) -> ProductPluginPlanSeed | None:
     """Merge package facts into an inert plan without finalizing selection."""
-    from loushang.harness.session import product_composition_assembly as assembly
+    import loushang.harness.session.product_composition_assembly as assembly
 
     seed_plan: PluginSelectionPlanV2 | None
     if plan_seed is not None:
@@ -479,7 +479,7 @@ def _finalize_catalog_plugin_plan_seed(
     product_label: str,
 ) -> ProductPluginSelectionSeed:
     """Finalize a complete package plan exactly once, then bind its owners."""
-    from loushang.harness.session import product_composition_assembly as assembly
+    import loushang.harness.session.product_composition_assembly as assembly
 
     if not isinstance(seed, assembly.ProductPluginPlanSeed):
         raise TypeError(f"{product_label} package Product plan seed is invalid")

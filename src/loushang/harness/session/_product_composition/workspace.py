@@ -469,7 +469,7 @@ class CapabilityWorkspacePlanPolicy(
     ) -> _PreparationT:
         """Admit the published group before taking its lease and cleanup custody."""
 
-        from loushang.harness.session import product_composition_assembly as assembly
+        import loushang.harness.session.product_composition_assembly as assembly
 
         label = f"{self.product_label} Capability Plugin"
         if not isinstance(request, self.make_request):
@@ -595,7 +595,7 @@ class CapabilityWorkspacePlanPolicy(
         source_trust_policy_revision: str,
     ) -> _PreparationT:
         """Prepare the published selection while its original lease custodian holds it."""
-        from loushang.harness.session import product_composition_assembly as assembly
+        import loushang.harness.session.product_composition_assembly as assembly
 
         base = read_base()
         authority = self.make_tool_authority(frozenset(selected))
@@ -644,11 +644,11 @@ class CapabilityWorkspacePlanPolicy(
         policy_revision: str | None = None,
     ) -> tuple[_FencedBaseT | None, _PreparationT]:
         """Keep selected revisions in custody until the complete preparation can be delivered."""
+        import loushang.harness.session.product_composition_assembly as assembly
         from loushang.harness.package_product._selected_plugin_revisions import (
             SelectedProductPreparationScope,
             selected_runtime_recheck,
         )
-        from loushang.harness.session import product_composition_assembly as assembly
 
         label = f"{self.product_label} Product"
         if base_compilation is not None and not isinstance(base_compilation, base_type):
@@ -763,7 +763,7 @@ def prepare_selected_agent_capabilities(
 ]:
     """Join an approved selection to Catalog owners and declared primary Providers."""
     # An empty tuple is a fenced selection without pinned base or data owners.
-    from loushang.harness.session import product_composition_assembly as assembly
+    import loushang.harness.session.product_composition_assembly as assembly
 
     authorities = provider_authorities() if fenced_owner_manifests is not None else None
     selected_seed = assembly._complete_catalog_plugin_selection_seed(

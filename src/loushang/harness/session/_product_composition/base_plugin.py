@@ -334,7 +334,7 @@ class _PreparedBasePluginComposition(
         product_label: str,
     ) -> ProductPluginCompositionPreparation:
         """Compile the pinned base selection for one Agent Session."""
-        from loushang.harness.session import product_composition_assembly as assembly
+        import loushang.harness.session.product_composition_assembly as assembly
 
         if not isinstance(selection_seed, assembly.ProductPluginSelectionSeed):
             raise TypeError(f"{product_label} base Session selection seed is invalid")
@@ -549,7 +549,7 @@ class ProductBasePluginPolicy:
     def bind_owners(
         self, owner_ids: Collection[str]
     ) -> tuple[ProductContributionOwnerBinding, ...]:
-        from loushang.harness.session import product_composition_assembly as assembly
+        import loushang.harness.session.product_composition_assembly as assembly
 
         return tuple(
             assembly.ProductContributionOwnerBinding(
@@ -583,7 +583,7 @@ class ProductBasePluginPolicy:
         ],
     ) -> _RegistrationOwnersT:
         """Build both registration owners against the same verified admission gate."""
-        from loushang.harness.session import product_composition_assembly as assembly
+        import loushang.harness.session.product_composition_assembly as assembly
 
         if isinstance(base, assembly.StoreBaseSessionCompilation):
             plan = base.plan
@@ -677,7 +677,7 @@ class ProductBasePluginPolicy:
         tuple[_BodyT, ...],
     ]:
         """Recheck Store declarations, bind their owners and capture only admitted bodies."""
-        from loushang.harness.session import product_composition_assembly as assembly
+        import loushang.harness.session.product_composition_assembly as assembly
 
         compilation, owners = assembly.assemble_agent_data_composition(
             plan,
@@ -704,7 +704,7 @@ class ProductBasePluginPolicy:
         specialize_revision: Callable[[str], str] | None = None,
     ) -> tuple[ProductPluginPlanSeed, str | None, tuple[str, ...]]:
         """Use the exact published pair and managed revision."""
-        from loushang.harness.session import product_composition_assembly as assembly
+        import loushang.harness.session.product_composition_assembly as assembly
 
         [package] = runtime.packages
         [binding] = runtime.bindings

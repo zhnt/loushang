@@ -261,7 +261,7 @@ class ProductPluginPlanSeed:
         base: PluginSelectionPlanV2 | ProductPluginPlanSeed | None = None,
     ) -> ProductPluginPlanSeed:
         """Bind capability configuration, package evidence and Tool custody in one seed."""
-        from loushang.harness.session import product_composition_assembly as assembly
+        import loushang.harness.session.product_composition_assembly as assembly
 
         extend_seed = base if isinstance(base, ProductPluginPlanSeed) else None
         plan = build_product_plugin_selection_plan(
@@ -376,7 +376,7 @@ def _validate_product_plugin_seed_evidence(
 ]:
     """Validate lineage shared by inert and finalized Product seeds."""
 
-    from loushang.harness.session import product_composition_assembly as assembly
+    import loushang.harness.session.product_composition_assembly as assembly
 
     packages = tuple(packages)
     bindings = tuple(bindings)

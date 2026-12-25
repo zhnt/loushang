@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from loushang.harness.resources.packages.source import (
     is_python_package_source,
@@ -32,13 +32,36 @@ from loushang.harness.resources.plugins.types import (
 )
 
 if TYPE_CHECKING:
-    from loushang.harness.resources.packages.materializer import PackageMaterializer
+    from loushang.harness.resources.packages.materializer import (
+        PackageMaterializationRecord,
+    )
+    from loushang.harness.resources.plugins.dependency_grants import (
+        PluginDependencyGrantResolver,
+    )
+    from loushang.harness.resources.plugins.distribution_evidence import (
+        InstalledPythonDistributionEvidenceResolver,
+    )
+
+
+class _PluginBindingStore(Protocol):
+    """Binding state and lockfile operations borrowed from the package owner."""
+
+    lockfile_path: Path
+    _plugin_bindings: dict[str, PluginSourceBinding]
+    _plugin_binding_history: dict[str, PluginSourceBinding]
+    _plugin_binding_lock_error: str | None
+    _co_distributed_dependency_grant_resolver: PluginDependencyGrantResolver | None
+    _installed_distribution_evidence_resolver: InstalledPythonDistributionEvidenceResolver
+
+    def get_record(self, source: str) -> PackageMaterializationRecord | None: ...
+    def _refresh_lockfile(self) -> None: ...
+    def _save_lockfile(self, *, allow_invalid_repair: bool = False) -> None: ...
 
 
 class PluginBindingRegistry:
     """Own durable Plugin source bindings, revision history, and dependency locks."""
 
-    def __init__(self, materializer: PackageMaterializer) -> None:
+    def __init__(self, materializer: _PluginBindingStore) -> None:
         self._materializer = materializer
 
     def bind(
