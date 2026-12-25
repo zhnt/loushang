@@ -712,7 +712,7 @@ class _HostedApprovalPresentation:
             raise RuntimeError("hosted_approval_unavailable")
         text = "\n".join(
             (
-                str(request.get("action", self._approval_action)),
+                redact_text(str(request.get("action", self._approval_action))),
                 redact_text(str(request.get("risk", ""))),
                 json.dumps(
                     redact_json_value(request.get("arguments", {})), ensure_ascii=False, sort_keys=True
@@ -722,7 +722,7 @@ class _HostedApprovalPresentation:
         if len(text) > _TEXT_LIMIT:
             raise RuntimeError("hosted_approval_too_large")
         interaction_id = token_hex(16)
-        self._interactions[interaction_id] = PendingApproval.from_request(action_id, request)
+        self._interactions[interaction_id] = PendingApproval.from_request(action_id, request, text)
         rollback_on_failure = self._approval_publish_rollback
         try:
             await self._publish_approval_event(interaction_id, text=text)

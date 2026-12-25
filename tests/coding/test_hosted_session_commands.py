@@ -190,10 +190,16 @@ def test_permission_control_uses_current_session_without_submitting_a_turn(tmp_p
                 detail = (await permissions("inspect:" + alias)).data["approval"]
                 assert detail["actor"] == "worker" and detail["environment"] == "local"
                 assert detail["tool"] == "bash"
+                page = (await permissions(f"inspect:{alias}:0")).data
+                assert "git push origin main" in page["approvalText"]
+                assert "private-action" not in page["approvalText"]
+                assert page["more"] is False
                 assert await binding.respond_interaction(alias, "allow_session")
                 await task
                 updated = (await permissions("")).data["permissions"]
                 assert not updated["pending"]
+                with pytest.raises(AppServiceError):
+                    await permissions(f"inspect:{alias}:0")
                 grant, = updated["grants"]
                 assert grant["actor"] == "worker" and grant["capability"] == "git.push"
                 assert not session.messages

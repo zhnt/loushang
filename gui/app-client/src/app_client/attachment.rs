@@ -251,7 +251,7 @@ pub(crate) struct ReadSession {
     instance: String,
     next_id: u64,
     readers: Option<Vec<EventReader>>,
-    titles_changed: bool,
+    refresh_required: bool,
     closed: bool,
     default_template: Option<SessionTemplate>,
 }
@@ -350,7 +350,7 @@ impl ReadSession {
             instance: instance.to_owned(),
             next_id: 2,
             readers: None,
-            titles_changed: false,
+            refresh_required: false,
             closed: false,
             default_template: workspace_scope
                 .map(|workspace| {
@@ -440,7 +440,7 @@ impl ReadSession {
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             self.fill_approval_gaps(channel, &mut readers, &attached_cursors)?;
-            self.titles_changed = membership_barrier(
+            self.refresh_required = membership_barrier(
                 channel,
                 &mut self.attachment.mux_space,
                 &mut self.next_id,
@@ -566,7 +566,7 @@ impl ReadSession {
             }
             // Automatic titles can arrive after the last execution event.
             let refresh =
-                self.titles_changed || members.iter().any(|member| !member.events.is_empty());
+                self.refresh_required || members.iter().any(|member| !member.events.is_empty());
             let sessions = if refresh {
                 let snapshots = self.read_snapshots(channel, attempt)?;
                 if snapshots.len() != next.len() {
@@ -584,7 +584,7 @@ impl ReadSession {
             } else {
                 Vec::new()
             };
-            self.titles_changed = membership_barrier(
+            self.refresh_required = membership_barrier(
                 channel,
                 &mut self.attachment.mux_space,
                 &mut self.next_id,
@@ -660,6 +660,36 @@ impl ReadSession {
             }
             _ => Err(()),
         }
+    }
+
+    // Reconcile on the same serialized control channel used for decisions.
+    // Recovered presentations must pass the same has_approval guard as events.
+    pub(crate) fn reconcile_approvals<R: Read, W: Write>(
+        &mut self,
+        channel: &mut Channel<R, W>,
+        authority: &ControlAuthority,
+        session_id: &str,
+        pending: &[Value],
+    ) -> Result<(), ()> {
+        let reader = self
+            .readers
+            .as_mut()
+            .and_then(|readers| {
+                readers
+                    .iter_mut()
+                    .find(|reader| reader.session_id == session_id)
+            })
+            .ok_or(())?;
+        self.refresh_required |= reader.reconcile_approvals(pending, |command| {
+            authority.session_operation(
+                channel,
+                session_id,
+                SessionOperation::Permissions { command },
+                &take_request_id(&mut self.next_id)?,
+                || Err(()),
+            )
+        })?;
+        Ok(())
     }
 
     pub(crate) fn has_approval(&self, session_id: &str, interaction_id: &str) -> bool {
@@ -1755,6 +1785,49 @@ impl EventReader {
         Ok(())
     }
 
+    // A permissions snapshot is authoritative for this attachment. Never
+    // reissue an approval or expose partial text if it expires mid-read.
+    fn reconcile_approvals(
+        &mut self,
+        pending: &[Value],
+        mut inspect: impl FnMut(String) -> Result<Value, ()>,
+    ) -> Result<bool, ()> {
+        if pending.len() > 16 {
+            return Err(());
+        }
+        let mut next = Vec::new();
+        for item in pending {
+            let id = item["id"]
+                .as_str()
+                .filter(|id| identifier(id, 512) && !id.contains(':'))
+                .ok_or(())?;
+            if let Some(known) = self.approvals.iter().find(|(alias, _)| alias == id) {
+                next.push(known.clone());
+                continue;
+            }
+            let mut text = String::new();
+            for index in 0..8 {
+                let reply = inspect(format!("inspect:{id}:{index}"))?;
+                if reply.get("error").is_some() {
+                    break;
+                }
+                let data = &reply["data"];
+                let page = data["approvalText"]
+                    .as_str()
+                    .filter(|s| !s.is_empty() && s.chars().count() <= 2048)
+                    .ok_or(())?;
+                text.push_str(page);
+                if !data["more"].as_bool().ok_or(())? {
+                    next.push((id.to_owned(), text));
+                    break;
+                }
+            }
+        }
+        let changed = next != self.approvals;
+        self.approvals = next;
+        Ok(changed)
+    }
+
     fn apply_interaction(
         &mut self,
         kind: &str,
@@ -2060,6 +2133,45 @@ mod tests {
             .apply(&json!({"result":{"events":[event("5", "interaction_dismissed", "one", None)]}}))
             .unwrap();
         assert!(reader.approvals.is_empty());
+    }
+
+    #[test]
+    fn approval_recovery_keeps_order_and_drops_expired_or_partial_presentations() {
+        let mut reader = EventReader::new(&json!({"result": {
+            "source":{"source":{"identity":{"sessionId":"s"},"cursor":"0"}},
+            "executions":{"revision":0}
+        }}))
+        .unwrap();
+        reader.approvals = vec![
+            ("old".into(), "Expired".into()),
+            ("second".into(), "Known".into()),
+        ];
+        let pending = [
+            json!({"id":"first"}),
+            json!({"id":"second"}),
+            json!({"id":"gone"}),
+        ];
+        assert!(reader
+            .reconcile_approvals(&pending, |command| {
+                Ok(match command.as_str() {
+                    "inspect:first:0" => json!({"data":{"approvalText":"read ", "more":true}}),
+                    "inspect:first:1" => json!({"data":{"approvalText":"file", "more":false}}),
+                    "inspect:gone:0" => json!({"data":{"approvalText":"partial", "more":true}}),
+                    "inspect:gone:1" => json!({"error":"operation_unavailable"}),
+                    _ => panic!("unexpected inspection"),
+                })
+            })
+            .unwrap());
+        assert_eq!(
+            reader.approvals,
+            vec![
+                ("first".into(), "read file".into()),
+                ("second".into(), "Known".into())
+            ]
+        );
+        assert!(!reader
+            .reconcile_approvals(&pending[..2], |_| panic!())
+            .unwrap());
     }
 
     #[test]

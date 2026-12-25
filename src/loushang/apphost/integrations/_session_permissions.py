@@ -18,9 +18,12 @@ class PendingApproval:
     action_id: str
     details: dict[str, object]
     outcomes: frozenset[str]
+    text: str
 
     @classmethod
-    def from_request(cls, action_id: str, request: Mapping[str, object]) -> PendingApproval:
+    def from_request(
+        cls, action_id: str, request: Mapping[str, object], text: str,
+    ) -> PendingApproval:
         """Project only options offered by Policy, without exposing grant internals."""
         options = request.get("approval_options")
         choices = {
@@ -44,7 +47,7 @@ class PendingApproval:
                     if key in choices:
                         choices[key] = redact_text(amendment["summary"])
         details["choices"] = choices
-        return cls(action_id, details, frozenset(("allow_once", "deny", "abort", *choices)))
+        return cls(action_id, details, frozenset(("allow_once", "deny", "abort", *choices)), text)
 
 
 @dataclass(frozen=True)
@@ -60,7 +63,23 @@ class PermissionContext:
 async def permission_control(owner: PermissionContext, action: str) -> SessionCommandResultV1:
     """Inspect one pending alias or manage existing grants and profile defaults."""
     if action.startswith("inspect:"):
-        pending = owner.pending[action.removeprefix("inspect:")]
+        alias, separator, index = action.removeprefix("inspect:").partition(":")
+        pending = owner.pending[alias]
+        if not any(item.permission_id == pending.action_id
+                   for item in owner.resolver.permissions_snapshot().pending):
+            raise ValueError("approval is no longer pending")
+        if separator:
+            # Replay only the original public presentation. Even escaped control
+            # characters must fit the 16 KiB command result limit.
+            if len(index) != 1 or index not in "01234567":
+                raise ValueError("invalid approval page")
+            start = int(index) * 2048
+            if start >= len(pending.text):
+                raise ValueError("invalid approval page")
+            return SessionCommandResultV1.from_data({
+                "approvalText": pending.text[start:start + 2048],
+                "more": len(pending.text) > start + 2048,
+            })
         return SessionCommandResultV1.from_data({"approval": pending.details})
 
     scopes = ["session", *owner.resolver.policy_stores]

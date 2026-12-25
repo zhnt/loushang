@@ -811,6 +811,7 @@ fn process_controls<R: Read, W: Write>(
                 operation,
                 reply,
             } => {
+                let reconcile = matches!(&operation, SessionOperation::Permissions { command } if command.is_empty());
                 let result = authority.session_operation(
                     channel,
                     &session_id,
@@ -818,6 +819,11 @@ fn process_controls<R: Read, W: Write>(
                     &request_id,
                     || session.next_control_request_id(),
                 );
+                if let (true, Ok(value)) = (reconcile, &result) {
+                    if let Some(pending) = value["data"]["permissions"]["pending"].as_array() {
+                        session.reconcile_approvals(channel, authority, &session_id, pending)?;
+                    }
+                }
                 let failed = result.is_err();
                 let _ = reply.send(result);
                 failed
