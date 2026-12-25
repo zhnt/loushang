@@ -86,7 +86,7 @@ EXPECTED_PLUGIN_JSON_STATIC_SITES = {
     Path("src/loushang/plugin/offline/validation.py"),
 }
 PLUGIN_PACKAGE_BOUNDARY_ROOTS = (
-    Path("src/loushang/plugin/offline/cli.py"),
+    Path("src/loushang/plugin/offline/cli/wheel_commands.py"),
     Path("src/loushang/plugin/offline/input_capture.py"),
     Path("src/loushang/plugin/offline/streams.py"),
     Path("src/loushang/plugin/offline/wheels/archive.py"),

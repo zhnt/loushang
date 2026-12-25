@@ -6,7 +6,7 @@ import argparse
 import json
 from collections.abc import Sequence
 
-from loushang.plugin.offline.cli import (
+from loushang.plugin.offline.cli.wheel_commands import (
     DataWheelAuthorCli,
     DataWheelCommand,
     register_worker_wheel_command,

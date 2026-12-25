@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from loushang.plugin.offline.input_capture import (
     OPENED_DOCUMENT,
@@ -20,6 +20,12 @@ from loushang.plugin.offline.wheels.resources import (
     AuthoredResourceWheelProfile,
     author_resource_build_entry,
 )
+
+# argparse exposes a generic only in type stubs on Python 3.11.
+if TYPE_CHECKING:
+    _CommandParsers = _SubParsersAction[ArgumentParser]
+else:
+    _CommandParsers = _SubParsersAction
 
 
 class _SourceScaffold(Protocol):
@@ -59,13 +65,13 @@ class DataWheelAuthorCli:
 
     def register_validation(
         self,
-        commands: _SubParsersAction[ArgumentParser],
+        commands: _CommandParsers,
         *,
         help: str,
     ) -> None:
         commands.add_parser(self.validation_entry, help=help).add_argument("path")
 
-    def register(self, commands: _SubParsersAction[ArgumentParser]) -> None:
+    def register(self, commands: _CommandParsers) -> None:
         for profile in self.profiles:
             init = commands.add_parser(
                 f"init-{self.product_id}-{profile.kind}",
@@ -203,7 +209,7 @@ class DataWheelAuthorCli:
 
 
 def register_worker_wheel_command(
-    commands: _SubParsersAction[ArgumentParser],
+    commands: _CommandParsers,
     *,
     name: str,
     native_platforms: tuple[str, ...],

@@ -1484,7 +1484,7 @@ def test_plc9_tracks_implemented_local_worker_without_claiming_remote_topology()
         if "local_worker" in _source(path)
     } == {
         AUTHOR_SDK_ROOT / "__init__.py",
-        AUTHOR_SDK_ROOT / "offline/commands.py",
+        AUTHOR_SDK_ROOT / "offline/cli/commands.py",
         AUTHOR_SDK_ROOT / "offline/coding/local_worker.py",
         AUTHOR_SDK_ROOT / "offline/wheels/worker.py",
         AUTHOR_SDK_ROOT / "protocol/declarations.py",

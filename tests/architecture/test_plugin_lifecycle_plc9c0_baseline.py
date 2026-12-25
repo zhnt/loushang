@@ -435,7 +435,7 @@ def test_plc9c0_preserves_the_author_sdk_authority_firewall() -> None:
         AUTHOR_SDK_ROOT / "_coding_local_worker_wheel.py",
         # The public command and exports expose only the inert wheel builder.
         AUTHOR_SDK_ROOT / "__init__.py",
-        AUTHOR_SDK_ROOT / "offline/commands.py",
+        AUTHOR_SDK_ROOT / "offline/cli/commands.py",
         AUTHOR_SDK_ROOT / "offline/coding/local_worker.py",
         AUTHOR_SDK_ROOT / "offline/wheels/worker.py",
     }
