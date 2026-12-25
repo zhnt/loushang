@@ -3,7 +3,7 @@
 - Authority: cross-scope decision for Phase 4A
 - Design status: proposed
 - Implementation status: pending
-- Owners: Coding UI and Harness CLI, Plugin management and Package Product
+- Owners: Coding UI, HarnessTUI and Harness CLI, Plugin management and Package Product
 
 ## Decision
 
@@ -14,6 +14,13 @@ and follow its operation without leaving the conversation. Existing
 authoritative. Extend that reserved command, keeping the existing preview
 and adding local help. All operations require explicit local input and
 remain outside prompts, agent tools and RPC. No new GUI or hosted transport.
+
+Coding declares the reserved name. HarnessTUI recognizes that name at
+a whitespace boundary in the local controller, including running inputs
+and inactive history. Only a normal active command can reach management.
+Reject malformed separators, steer, follow-up and resume preparation for
+the reserved command locally. Never pass the operand to Session input,
+including its queues. This adds no Product vocabulary to shared UI code.
 
 Use one filtered workspace management projection for each detail or
 version query. Label Desired, observed instances and unknown evidence

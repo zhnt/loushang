@@ -3,7 +3,7 @@
 - Authority: component design for ARD-027
 - Design status: proposed
 - Implementation status: pending
-- Owners: Harness CLI and Coding UI
+- Owners: Harness CLI, HarnessTUI and Coding UI
 
 ## Dispatch and read path
 
@@ -14,6 +14,18 @@ the bound preview. Add /plugins help and preserve previous exact usage
 for unbound clients. All new invalid forms stay local. In a private CLI
 module group the terminal grammar, evidence formatting and request port,
 apart from Product capture and management. Keep root Plugin SDK unchanged.
+
+HarnessTUI carries the configured workspace command from the controller
+factory into its local dispatcher and text action guard. Match the first
+token after leading whitespace, using any whitespace boundary, with no
+prefix match for longer names. Reject control separators before dispatch.
+Both plain and Screen controllers refuse reserved steer and follow-up
+(including explicit follow-up) before invoking any Session operation.
+Local editor display is not a Session queue. Share the same configured
+predicate with inactive history before preparing its first prompt.
+Keep neutral defaults for unconfigured Products. Test normal, malformed,
+running and inactive paths for zero prompt, enqueue and package writes
+on refusal.
 
 For info ID and versions ID call the original management_snapshot once
 with plugin_ids=(ID,) and the captured settings. Keep injected inventory
