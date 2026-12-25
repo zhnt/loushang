@@ -1,7 +1,8 @@
 // Session permission controls use the controller-bound command port shared with tool settings.
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import type { PermissionMode, PermissionScope, PermissionState, SessionOperationPort, SessionOperationScope } from "./client/sessionOperations";
+import { randomId } from "./client/randomId";
+import type { PermissionGrantPage, PermissionMode, PermissionScope, PermissionState, SessionOperationPort, SessionOperationScope } from "./client/sessionOperations";
 import type { PendingApproval } from "./client/model";
 import { SettingsSelect } from "./SettingsSelect";
 
@@ -18,27 +19,59 @@ export function useSessionPermissions(port: PermissionPort | undefined, revision
   const identity = JSON.stringify([port?.sessionId, port?.serviceInstanceId, port?.connectionEpoch]);
   const state = snapshot?.identity === identity ? snapshot.state : undefined;
 
+  // Retain unresolved writes across attachment changes, without reusing a
+  // previous controller's response or submitting the command again.
+  const key = JSON.stringify([port?.serviceInstanceId, port?.sessionId]);
+  const changes = useRef(new Map<string, {
+    id: string; command: string; scope: PermissionScope; settled: Promise<PermissionState | undefined>;
+  }>());
+
   async function perform(command: string, scope: PermissionScope = "session") {
-    if (!port) return;
+    if (!port || (command && changes.current.has(key))) return;
     const { request, ...address } = port;
     const current = ++generation.current;
     setBusy(true);
     setFailed(false);
     setFeedback("");
+    async function query(value: string) {
+      try {
+        const reply = await request(address, { action: "permissions", command: value });
+        return reply?.data?.permissions;
+      } catch {
+        return undefined;
+      }
+    }
     try {
-      const reply = await request(address, { action: "permissions", command });
+      let result: PermissionState | undefined;
+      if (command) {
+        const id = randomId();
+        const response = query(`change:${id}:${command}`);
+        changes.current.set(key, { id, command, scope, settled: response });
+        result = await response;
+      }
+      const change = changes.current.get(key);
+      if (!command && change) await change.settled;
       if (current !== generation.current) return;
-      const result = reply?.data?.permissions;
-      if (!result || !Array.isArray(result.pending) || !Array.isArray(result.grants)
+      // A missing receipt is ambiguous, including when saving an already
+      // active mode as a default. Only a matching operation ID confirms it.
+      if (!result || result.changeId !== change?.id) result = await query("");
+      if (current !== generation.current) return;
+      if (!result || !Array.isArray(result.pending)
         || !result.profiles.some((item) => item.id === result.current && item.enabled)) {
         throw new Error("permission_control_unavailable");
       }
       setSnapshot({ identity, state: result });
-      if (command.startsWith("set-profile:")) {
-        setFeedback(t("permissions.applied", { scope: t(`permissions.${scope}`), mode: t(`permissions.${result.current}`) }));
-      } else if (command) {
+      if (!change) return;
+      changes.current.delete(key);
+      const profile = change.command.startsWith("set-profile:");
+      const confirmed = result.changeId === change.id && (profile
+        ? change.command.endsWith(":" + result.current) : typeof result.revoked === "boolean");
+      if (!confirmed) setFeedback(t("permissions.unconfirmed"));
+      else if (profile) {
+        setFeedback(t("permissions.applied", { scope: t(`permissions.${change.scope}`), mode: t(`permissions.${result.current}`) }));
+      } else {
         setFeedback(result.revoked === false ? t("permissions.inactive")
-          : t("permissions.revoked", { scope: t(`permissions.${scope}Grants`) }));
+          : t("permissions.revoked", { scope: t(`permissions.${change.scope}Grants`) }));
       }
     } catch {
       if (current === generation.current) {
@@ -55,7 +88,51 @@ export function useSessionPermissions(port: PermissionPort | undefined, revision
     return () => { generation.current++; };
   }, [revision, identity, port?.request]);
 
-  return { state, feedback, setFeedback, busy, failed, perform };
+  return { state, feedback, setFeedback, busy, failed, perform, port, writing: changes.current.has(key) };
+}
+
+/** Other sessions may change persistent grants. Refresh only the visible page. */
+function useGrantPage(port: PermissionPort | undefined, state: PermissionState | undefined) {
+  const [index, setIndex] = useState(0);
+  const [page, setPage] = useState<PermissionGrantPage>();
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    setPage(undefined);
+    setFailed(false);
+    if (!port || !state) return;
+    const { request, ...address } = port;
+    let active = true;
+    let loading = false;
+    async function refresh() {
+      if (!active || loading || document.hidden) return;
+      loading = true;
+      try {
+        const reply = await request(address, { action: "permissions", command: `inspect:grants:${index}` });
+        const data = reply?.data?.grantPage;
+        if (!active) return;
+        if (!data || !Array.isArray(data.items)) throw new Error("missing_grant_page");
+        setIndex(data.page);
+        setPage(data);
+        setFailed(false);
+      } catch {
+        if (active) { setPage(undefined); setFailed(true); }
+      } finally {
+        loading = false;
+      }
+    }
+    void refresh();
+    const interval = window.setInterval(refresh, 3000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [port?.request, port?.sessionId, port?.serviceInstanceId, port?.connectionEpoch, state, index, retry]);
+  return { page, setIndex, failed, reload: () => setRetry((n) => n + 1) };
 }
 
 /** Keep selections local until the controller confirms the requested change. */
@@ -66,6 +143,9 @@ export function SessionPermissions({ control, panelRef, canEdit, approvals, onRe
   const { t } = useTranslation("session");
   const id = useId();
   const { state, feedback, setFeedback, busy, failed, perform } = control;
+  const [open, setOpen] = useState(false);
+  const grants = useGrantPage(open && !busy ? control.port : undefined, state);
+  const { page } = grants;
   const [selection, setMode] = useState<PermissionMode>();
   const mode = selection ?? state?.current;
   const [scope, setScope] = useState<PermissionScope>("session");
@@ -75,7 +155,9 @@ export function SessionPermissions({ control, panelRef, canEdit, approvals, onRe
     setScope("session");
     setConfirm(false);
   }
-  useEffect(reset, [state, canEdit]);
+  // An identical snapshot can arrive after the disclosure opens. Do not
+  // discard an in-progress keyboard selection just because it was refreshed.
+  useEffect(reset, [state?.current, canEdit]);
 
   const locked = busy || !canEdit || failed;
   const pending = state?.pending.flatMap((item) => {
@@ -151,6 +233,7 @@ export function SessionPermissions({ control, panelRef, canEdit, approvals, onRe
       // React also delivers nested toggles here. Refreshing on grant expansion
       // would disable the freshly focused revoke button and discard focus.
       if (event.target !== event.currentTarget) return;
+      setOpen(event.currentTarget.open);
       if (!event.currentTarget.open) reset();
       else if (!busy) void perform("");
     }}>
@@ -187,11 +270,11 @@ export function SessionPermissions({ control, panelRef, canEdit, approvals, onRe
             <button type="button" className="secondary-button" disabled={busy} onClick={reset}>{t("permissions.cancel")}</button>
           </div>
         </>}
-        {pending.length + state.grants.length > 0 && (
-          <p>{t("permissions.counts", { pending: pending.length, retained: state.grants.length })}</p>
+        {page && pending.length + page.total > 0 && (
+          <p>{t("permissions.counts", { pending: pending.length, retained: page.total })}</p>
         )}
         {state.scopes.map((group) => {
-          const grants = state.grants.filter((grant) => grant.scope === group);
+          const grants = page?.items.filter((grant) => grant.scope === group) ?? [];
           if (!grants.length) return null;
           return <details key={group}>
             <summary>{t(`permissions.${group}Grants`)} · {grants.length}</summary>
@@ -208,7 +291,17 @@ export function SessionPermissions({ control, panelRef, canEdit, approvals, onRe
             </div>)}
           </details>;
         })}
-        {!pending.length && !state.grants.length && <p>{t("permissions.empty")}</p>}
+        {page && page.pages > 1 && <div className="execution-actions">
+          <button className="secondary-button" type="button" disabled={busy || page.page === 0}
+            onClick={() => grants.setIndex(page.page - 1)}>{t("permissions.previous")}</button>
+          <span>{page.page + 1} / {page.pages}</span>
+          <button className="secondary-button" type="button" disabled={busy || page.page + 1 === page.pages}
+            onClick={() => grants.setIndex(page.page + 1)}>{t("permissions.next")}</button>
+        </div>}
+        {open && !page && !busy && !grants.failed && <p role="status">{t("permissions.busy")}</p>}
+        {grants.failed && <div role="status">{t("permissions.grantsFailed")} <button type="button"
+          className="secondary-button" onClick={grants.reload}>{t("permissions.retry")}</button></div>}
+        {!pending.length && page?.total === 0 && <p>{t("permissions.empty")}</p>}
         {canEdit && <p>{t("permissions.shortcuts")}</p>}
       </>}
       {busy && <p role="status">{t("permissions.busy")}</p>}

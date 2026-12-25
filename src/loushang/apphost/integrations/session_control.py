@@ -66,7 +66,10 @@ from loushang.apphost.integrations._canonical_transcript_identity import (
     canonical_discovery_scope,
     session_identity_matches_open,
 )
-from loushang.apphost.integrations._session_permissions import PermissionContext
+from loushang.apphost.integrations._session_permissions import (
+    PermissionContext,
+    PermissionReceipt,
+)
 from loushang.apphost.integrations._session_projection import (
     CodingHostedEventProjectionV1,
     CodingHostedHistoryBindingV1,
@@ -969,6 +972,7 @@ class _ExecutionSessionServiceAdapter(
             _require_execution_close_owner(source, owner)
         self._product_binding = binding
         self._live_binding = live
+        self._permission_receipt = PermissionReceipt()
         if live is not None:
             live.claim_execution(self._idle_for_interactive_goal)
         try:
@@ -1085,14 +1089,19 @@ class _ExecutionSessionServiceAdapter(
         binding = self._product_binding
         if type(self)._session_commands_factory is None:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
-        if action and not action.startswith("inspect:"):
+        write = bool(action) and not action.startswith("inspect:")
+        if write:
             state = self._guard.state
             if (state is not None and not state.status.terminal) or self._model_lock.locked():
                 raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
             if self._live_binding is not None and self._live_binding.goal_command_running:
                 raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         try:
-            return await permission_control(binding.permission_context(), action)
+            if write:
+                # Share admission with model changes, submissions and interactive goals.
+                async with self._model_lock:
+                    return await permission_control(binding.permission_context(), action, self._permission_receipt)
+            return await permission_control(binding.permission_context(), action, self._permission_receipt)
         except (OSError, ValueError, RuntimeError, KeyError) as error:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE) from error
 

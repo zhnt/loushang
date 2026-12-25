@@ -1274,7 +1274,7 @@ it("keeps approvals in their own session and removes them on dismissal or discon
       }
       if (operation.command) return null;
       return { data: { permissions: {
-        current: "standard", profiles: [{ id: "standard", enabled: true }], scopes: ["session"], grants: [],
+        current: "standard", profiles: [{ id: "standard", enabled: true }], scopes: ["session"],
         pending: session.pendingApprovals.map(({ interactionId }) => ({ id: interactionId, actor: "root", capability: "read" })),
       } } };
     },

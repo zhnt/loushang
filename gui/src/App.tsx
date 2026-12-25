@@ -603,7 +603,22 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
     (state.remote.source.kind === "fixture" && state.remote.connection === "fixture-offline")
     || (state.remote.source.kind === "live" && connected)
   );
-  const mutationsAllowed = controlsAllowed && !awaitingPublication && !modelPending;
+  const approvals = selected?.pendingApprovals;
+  const permissionPort = selected && modelScope && state.remote.source.kind === "live" && client.sessionOperation ? {
+    request: client.sessionOperation, sessionId: selected.id,
+    serviceInstanceId: state.remote.source.serviceInstanceId,
+    connectionEpoch: state.remote.source.connectionEpoch,
+  } : undefined;
+  const permissionsVisible = rightVisible && dockTab === "tasks";
+  const permissionsPanel = useRef<HTMLDetailsElement>(null);
+  const [openPermissionsFor, setOpenPermissionsFor] = useState<string | null>(null);
+  // A live approval client also needs the current mode in the action menu.
+  // The same read reconciles pending requests after an event gap.
+  const permissionControl = useSessionPermissions(
+    permissionsVisible || client.respondInteraction || selected?.status === "running" ? permissionPort : undefined,
+    JSON.stringify([selected?.execution?.id, selected?.execution?.status, approvals?.map((item) => item.interactionId)]),
+  );
+  const mutationsAllowed = controlsAllowed && !awaitingPublication && !modelPending && !permissionControl.writing;
   const sessionControlSource = state.remote.source.kind === "live" && modelScope && controlsAllowed
     ? state.remote.source : null;
   const sessionControlKey = sessionControlSource && selected
@@ -654,7 +669,6 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
   const interactionId = useId();
   // Reopen an existing card by its public alias. Never re-present the broker request.
   const [review, setReview] = useState<{ scope: string; id: string }>();
-  const approvals = selected?.pendingApprovals;
   const reviewed = review && review.scope === modelScope
     ? approvals?.find((item) => item.interactionId === review.id) : undefined;
   // Keep a submitting card in place until dismissal so a second click cannot approve the next tool.
@@ -664,20 +678,6 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
     if (!reviewed) setReview(undefined);
     else showTranscriptTarget(`${interactionId}-${review.id}`);
   }, [review, reviewed?.interactionId]);
-  const permissionPort = selected && modelScope && state.remote.source.kind === "live" && client.sessionOperation ? {
-    request: client.sessionOperation, sessionId: selected.id,
-    serviceInstanceId: state.remote.source.serviceInstanceId,
-    connectionEpoch: state.remote.source.connectionEpoch,
-  } : undefined;
-  const permissionsVisible = rightVisible && dockTab === "tasks";
-  const permissionsPanel = useRef<HTMLDetailsElement>(null);
-  const [openPermissionsFor, setOpenPermissionsFor] = useState<string | null>(null);
-  // A live approval client also needs the current mode in the action menu.
-  // The same read reconciles pending requests after an event gap.
-  const permissionControl = useSessionPermissions(
-    permissionsVisible || client.respondInteraction || selected?.status === "running" ? permissionPort : undefined,
-    JSON.stringify([selected?.execution?.id, selected?.execution?.status, approvals?.map((item) => item.interactionId)]),
-  );
   useLayoutEffect(() => {
     if (!openPermissionsFor) return;
     const panel = permissionsPanel.current;
@@ -812,7 +812,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
   }
 
   async function selectModel(modelId: string, level?: ThinkingLevel): Promise<SessionModels | null> {
-    if (!selected || !modelScope || !client.selectModel || modelRunning || modelPending || awaitingPublication || controlPendingRef.current) return null;
+    if (!selected || !modelScope || !client.selectModel || modelRunning || modelPending || permissionControl.writing || awaitingPublication || controlPendingRef.current) return null;
     if (level === undefined && sessionModels?.currentId === modelId) return sessionModels;
     const request = ++modelRequest.current;
     setModelPending(true);
@@ -1315,7 +1315,7 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
                       ? draftPending || draft.status === "firstSubmissionUnknown"
                         || !draftModels.models?.models.some((model) => model.id !== draftModelId || model.supportsThinking)
                       : !canChangeModel || modelRunning || Boolean(awaitingPublication) || Boolean(controlPending)}
-                    busy={draft ? draftModelBusy : Boolean(selected) && modelPending}
+                    busy={draft ? draftModelBusy : Boolean(selected) && (modelPending || permissionControl.writing)}
                     onSelect={draft ? selectDraftModel : selectModel}
                   />}
                 />

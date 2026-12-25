@@ -498,8 +498,9 @@ class InteractiveApprovalResolver:
     def open_session(self) -> None:
         self._session_open = True
 
-    def permissions_snapshot(self) -> ApprovalPermissionsSnapshot:
-        pending = tuple(
+    def pending_permissions(self) -> tuple[ApprovalPermission, ...]:
+        """Expose broker requests without reading retained policy files."""
+        return tuple(
             ApprovalPermission(
                 kind="pending",
                 permission_id=request.action_id or "",
@@ -519,6 +520,9 @@ class InteractiveApprovalResolver:
             for request in self._broker.pending_requests()
             if request.action_id is not None
         )
+
+    def permissions_snapshot(self) -> ApprovalPermissionsSnapshot:
+        pending = self.pending_permissions()
         grants = tuple(
             ApprovalPermission(
                 kind="session",

@@ -70,15 +70,28 @@ test("opens live permissions locally and keeps scope, confirmation and stale rev
   const a = sample.sessions[0];
   let full = false;
   let revoked = false;
+  let changeId = "";
+  let release!: () => void;
+  const received = new Promise<void>((resolve) => { release = resolve; });
   const request = vi.fn<SessionOperationPort>(async (_, action) => {
     if (action.action !== "permissions") return null;
-    if (action.command === "set-profile:project:full_access") full = true;
-    if (action.command === "revoke-policy:old") revoked = true;
-    return { data: { permissions: {
+    if (action.command.startsWith("inspect:grants:")) return { data: { grantPage: {
+      page: 0, pages: 1, total: revoked ? 0 : 1,
+      items: revoked ? [] : [{ scope: "project", id: "old", capability: "git.push", actor: "policy", summary: "Push to origin" }],
+    } } };
+    if (action.command.startsWith("change:")) {
+      changeId = action.command.split(":")[1];
+      if (action.command.endsWith(":set-profile:project:full_access")) {
+        full = true;
+        await received;
+        throw new Error("reply lost after commit");
+      }
+      if (action.command.endsWith(":revoke-policy:old")) revoked = true;
+    }
+    return { data: { permissions: { changeId,
       current: full ? "full_access" : "standard", profiles: [
         { id: "standard", enabled: true }, { id: "cautious", enabled: true }, { id: "full_access", enabled: true },
       ], scopes: ["session", "project", "user"], pending: [], revoked: revoked ? false : undefined,
-      grants: revoked ? [] : [{ scope: "project", id: "old", capability: "git.push", actor: "policy", summary: "Push to origin" }],
     } } };
   });
   const submitText = vi.fn();
@@ -86,6 +99,9 @@ test("opens live permissions locally and keeps scope, confirmation and stale rev
     snapshot: async () => ({ ...sample, connection: "connected", selectedSessionId: a.id,
       sessions: [{ ...a, status: "idle", execution: null }],
       source: { kind: "live", serviceInstanceId: "host", connectionEpoch: "1", muxSpaceId: "mux" } }),
+    sessionModels: async () => ({ currentId: "test", models: [
+      { id: "test", provider: "test", endpointId: "test", modelId: "test", label: "Test", supportsThinking: false },
+    ] }),
     subscribe: () => () => {}, submitText, interrupt: vi.fn(), respondInteraction: vi.fn(), sessionOperation: request,
   };
   render(<HarnessGui client={client} />);
@@ -93,6 +109,7 @@ test("opens live permissions locally and keeps scope, confirmation and stale rev
   fireEvent.change(input, { target: { value: "/permissions" } });
   fireEvent.keyDown(input, { key: "Enter" });
   const summary = await screen.findByText("Permissions · Standard");
+  await screen.findByText("Project grants · 1");
   await waitFor(() => {
     expect(summary.closest("details")).toHaveAttribute("open");
     expect(screen.getByRole("combobox", { name: "Permission mode" })).toBeEnabled();
@@ -109,7 +126,15 @@ test("opens live permissions locally and keeps scope, confirmation and stale rev
   fireEvent.keyDown(summary, { key: "Enter" });
   fireEvent.keyDown(summary, { key: "y" });
   expect(full).toBe(true);
+  fireEvent.change(input, { target: { value: "wait" } });
+  expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(submitText).not.toHaveBeenCalled();
+  release();
+  await screen.findByText("Project default set to Full access. Active in this session.");
   await waitFor(() => expect(summary).toHaveTextContent("Permissions · Full access"));
+  await screen.findByText("Project grants · 1");
+  expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
   const beforeExpansion = request.mock.calls.length;
   fireEvent.keyDown(summary, { key: "Tab" });
   const revoke = screen.getByRole("button", { name: "Revoke" });
@@ -121,7 +146,8 @@ test("opens live permissions locally and keeps scope, confirmation and stale rev
   expect(screen.queryByText("Push to origin")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Session actions" }));
   expect(screen.getByRole("menuitem", { name: "Permissions · Full access" })).toBeVisible();
-  expect(request.mock.calls.flatMap(([, op]) => op.action === "permissions" && op.command ? [op.command] : []))
+  expect(request.mock.calls.flatMap(([, op]) => op.action === "permissions" && op.command.startsWith("change:")
+    ? [op.command.split(":").slice(2).join(":")] : []))
     .toEqual(["set-profile:project:full_access", "revoke-policy:old"]);
 });
 

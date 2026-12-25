@@ -166,7 +166,12 @@ def test_permission_control_uses_current_session_without_submitting_a_turn(tmp_p
                     )
 
                 assert (await permissions("")).data["permissions"]["current"] == "standard"
-                changed = await permissions("set-profile:session:cautious")
+                receipt = "12345678-1234-4321-8123-123456789abc"
+                change = f"change:{receipt}:set-profile:session:cautious"
+                changed = await permissions(change)
+                assert (await permissions("")).data["permissions"]["changeId"] == receipt
+                with pytest.raises(AppServiceError):
+                    await permissions(change.replace("cautious", "standard"))
                 assert changed.data["permissions"]["current"] == "cautious"
                 assert session.get_permission_profile_snapshot().effective_profile.profile_id == "cautious"
                 for invalid in ("inspect:stale", "set-profile:session:unknown", "reopen:unknown"):
@@ -182,7 +187,16 @@ def test_permission_control_uses_current_session_without_submitting_a_turn(tmp_p
                     while not context.pending:
                         await asyncio.sleep(0.01)
                 alias, = context.pending
+                # A full list would overflow the 16 KiB command and break approval recovery.
+                for n in range(100):
+                    context.resolver.grant_store.issue(ApprovalRequest(
+                        tool_name="bash", arguments={}, action_id=f"grant-{n}",
+                        session_grant=ApprovalGrantProposal("git.push", (("remote", str(n)),), "推送" * 200),
+                    ))
                 state = await permissions("")
+                assert "grants" not in state.data["permissions"]
+                first = (await permissions("inspect:grants:0")).data["grantPage"]
+                assert first["total"] == 100 and len(first["items"]) == 10
                 assert "private-action" not in state.data_json
                 assert state.data["permissions"]["pending"] == [
                     {"id": alias, "actor": "worker", "capability": "git.push"}
@@ -200,13 +214,18 @@ def test_permission_control_uses_current_session_without_submitting_a_turn(tmp_p
                 assert not updated["pending"]
                 with pytest.raises(AppServiceError):
                     await permissions(f"inspect:{alias}:0")
-                grant, = updated["grants"]
+                last = (await permissions("inspect:grants:10")).data["grantPage"]
+                grant, = last["items"]
                 assert grant["actor"] == "worker" and grant["capability"] == "git.push"
                 revoke = "revoke:" + grant["id"]
-                removed = (await permissions(revoke)).data["permissions"]
-                assert removed["revoked"] and not removed["grants"]
-                stale = (await permissions(revoke)).data["permissions"]
-                assert stale["revoked"] is False and not stale["grants"]
+                token = "22345678-1234-4321-8123-123456789abc"
+                command = f"change:{token}:{revoke}"
+                assert (await permissions(command)).data["permissions"]["revoked"]
+                assert (await permissions(command)).data["permissions"]["revoked"]
+                assert (await permissions("")).data["permissions"]["changeId"] == token
+                last = (await permissions("inspect:grants:10")).data["grantPage"]
+                assert last["page"] == 9 and last["total"] == 100
+                assert (await permissions(revoke)).data["permissions"]["revoked"] is False
                 assert not session.messages
 
     asyncio.run(scenario())

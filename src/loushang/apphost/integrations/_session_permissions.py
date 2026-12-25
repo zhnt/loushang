@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
+from uuid import UUID
 
 from loushang.appserver.execution.session_commands import SessionCommandResultV1
 from loushang.harness.approval import InteractiveApprovalResolver
@@ -60,13 +61,54 @@ class PermissionContext:
     apply: Callable[[str], Awaitable[bool]]
 
 
-async def permission_control(owner: PermissionContext, action: str) -> SessionCommandResultV1:
-    """Inspect one pending alias or manage existing grants and profile defaults."""
+@dataclass
+class PermissionReceipt:
+    """Remember the latest completed change on this live Session, even if delivery fails."""
+
+    change_id: str = ""
+    action: str = ""
+    revoked: bool | None = None
+
+
+def _label(value: str, limit: int = 48) -> str:
+    """Bound display fields even when JSON escaping expands each character to six bytes."""
+    text = redact_text(value)
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
+def _grant_page(owner: PermissionContext, index: str) -> SessionCommandResultV1:
+    """Page the same retained rows as the TUI, clamping after concurrent removal."""
+    if not index.isascii() or not index.isdecimal() or len(index) > 9:
+        raise ValueError("invalid grant page")
+    snapshot = owner.resolver.permissions_snapshot()
+    grants = (*snapshot.grants, *snapshot.project_rules, *snapshot.user_rules)
+    size = 10
+    last = max(0, (len(grants) - 1) // size)
+    page = min(int(index), last)
+    start = page * size
+    return SessionCommandResultV1.from_data({
+        "grantPage": {
+            "page": page, "pages": last + 1, "total": len(grants),
+            "items": [
+                {"scope": grant.kind, "id": grant.permission_id, "summary": _label(grant.summary, 128),
+                 "actor": _label(grant.actor_id), "capability": _label(grant.capability)}
+                for grant in grants[start:start + size]
+            ],
+        }
+    })
+
+
+async def permission_control(
+    owner: PermissionContext, action: str, receipt: PermissionReceipt,
+) -> SessionCommandResultV1:
+    """Resolve pending aliases independently of grant paging and mutation delivery."""
+    if action.startswith("inspect:grants:"):
+        return _grant_page(owner, action.removeprefix("inspect:grants:"))
     if action.startswith("inspect:"):
         alias, separator, index = action.removeprefix("inspect:").partition(":")
         pending = owner.pending[alias]
         if not any(item.permission_id == pending.action_id
-                   for item in owner.resolver.permissions_snapshot().pending):
+                   for item in owner.resolver.pending_permissions()):
             raise ValueError("approval is no longer pending")
         if separator:
             # Replay only the original public presentation. Even escaped control
@@ -83,7 +125,15 @@ async def permission_control(owner: PermissionContext, action: str) -> SessionCo
         return SessionCommandResultV1.from_data({"approval": pending.details})
 
     scopes = ["session", *owner.resolver.policy_stores]
-    revoked: bool | None = None
+    change_id = ""
+    if action.startswith("change:"):
+        change_id, _, action = action.removeprefix("change:").partition(":")
+        if not action or str(UUID(change_id)) != change_id:
+            raise ValueError("invalid permission change")
+        if change_id == receipt.change_id:
+            if action != receipt.action:
+                raise ValueError("permission change conflict")
+            action = ""  # Read back the completed change without applying it twice.
     if action:
         kind, _, value = action.partition(":")
         if kind == "set-profile":
@@ -95,24 +145,22 @@ async def permission_control(owner: PermissionContext, action: str) -> SessionCo
         elif kind not in {"revoke", "revoke-policy"} or not value:
             raise ValueError("unsupported permission action")
         accepted = await owner.apply(action)
-        if kind == "set-profile":
-            if not accepted:
-                raise ValueError("permission profile is no longer available")
-        else:
-            # Another session can revoke a persistent rule while this view is
-            # open. Return the current list without claiming a second removal.
-            revoked = accepted
+        if kind == "set-profile" and not accepted:
+            raise ValueError("permission profile is no longer available")
+        # Commit before serializing the reply. A stale revoke is a confirmed no-op.
+        receipt.change_id = change_id
+        receipt.action = action
+        receipt.revoked = None if kind == "set-profile" else accepted
 
     profile_state = owner.profile()
-    permissions = owner.resolver.permissions_snapshot()
     # Only expose aliases from this presentation that the broker still awaits.
     # The private action ID must never be accepted as a GUI decision target.
     aliases = {item.action_id: alias for alias, item in owner.pending.items()}
-    grants = (*permissions.grants, *permissions.project_rules, *permissions.user_rules)
     return SessionCommandResultV1.from_data({
         "permissions": {
             "current": profile_state.effective_profile.profile_id,
-            **({"revoked": revoked} if revoked is not None else {}),
+            **({"changeId": receipt.change_id} if receipt.change_id else {}),
+            **({"revoked": receipt.revoked} if receipt.revoked is not None else {}),
             "scopes": scopes,
             "profiles": [
                 {"id": item.profile.profile_id, "enabled": item.enabled,
@@ -120,14 +168,9 @@ async def permission_control(owner: PermissionContext, action: str) -> SessionCo
                 for item in profile_state.options
             ],
             "pending": [
-                {"id": aliases[item.permission_id], "actor": redact_text(item.actor_id),
-                 "capability": redact_text(item.capability)}
-                for item in permissions.pending if item.permission_id in aliases
-            ],
-            "grants": [
-                {"scope": grant.kind, "id": grant.permission_id, "summary": redact_text(grant.summary),
-                 "actor": redact_text(grant.actor_id), "capability": redact_text(grant.capability)}
-                for grant in grants
+                {"id": aliases[item.permission_id], "actor": _label(item.actor_id),
+                 "capability": _label(item.capability)}
+                for item in owner.resolver.pending_permissions() if item.permission_id in aliases
             ],
         }
     })
