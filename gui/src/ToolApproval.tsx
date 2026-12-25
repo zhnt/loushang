@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { InteractionOutcome, PendingApproval } from "./client/model";
-import type { ApprovalDetail } from "./client/sessionOperations";
+import { inspectPermission, type ApprovalDetail } from "./client/sessionOperations";
 import type { PermissionPort } from "./SessionPermissions";
 import { UiIcon } from "./UiIcon";
 
@@ -45,11 +45,10 @@ export function ToolApproval({ approval, enabled, scope, onRespond, anchorId, re
   useEffect(() => {
     if (disabled || !request || !sessionId || !serviceInstanceId || !connectionEpoch) return;
     let active = true;
-    void request({ sessionId, serviceInstanceId, connectionEpoch }, {
-      action: "permissions", command: "inspect:" + approval.interactionId,
-    }).then((reply) => {
+    void inspectPermission(request, { sessionId, serviceInstanceId, connectionEpoch },
+      approval.interactionId, () => active).then((data) => {
       if (!active) return;
-      const approvalDetail = reply?.data?.approval;
+      const approvalDetail = data?.approval;
       setDetail(approvalDetail ?? null);
       // An event can arrive after its dismissal. Refresh the authoritative
       // list before offering to retry a missing presentation.
@@ -141,7 +140,9 @@ export function ToolApproval({ approval, enabled, scope, onRespond, anchorId, re
       {context && <p className="approval-scope">{context}</p>}
       {detail?.action ? <>
         <pre tabIndex={0}>{detail.action}</pre>
-        {detail.risk && <p className="approval-scope">{detail.risk}</p>}
+        {detail.risk && (detail.risk.length > 2048
+          ? <pre tabIndex={0}>{detail.risk}</pre>
+          : <p className="approval-scope">{detail.risk}</p>)}
         <details open>
           <summary>{t(detail.action.length >= 2048 ? "approval.longAction" : "approval.details")}</summary>
           <pre tabIndex={0}>{args}</pre>

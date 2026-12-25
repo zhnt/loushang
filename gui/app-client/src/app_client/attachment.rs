@@ -1806,7 +1806,9 @@ impl EventReader {
                 continue;
             }
             let mut text = String::new();
-            for index in 0..8 {
+            // Match the event text limit even when the original event was missed.
+            const PAGE_CHARS: usize = 2048;
+            for index in 0..(262_144 / PAGE_CHARS) {
                 let reply = inspect(format!("inspect:{id}:{index}"))?;
                 if reply.get("error").is_some() {
                     break;
@@ -1814,7 +1816,7 @@ impl EventReader {
                 let data = &reply["data"];
                 let page = data["approvalText"]
                     .as_str()
-                    .filter(|s| !s.is_empty() && s.chars().count() <= 2048)
+                    .filter(|s| !s.is_empty() && s.chars().count() <= PAGE_CHARS)
                     .ok_or(())?;
                 text.push_str(page);
                 if !data["more"].as_bool().ok_or(())? {
@@ -2172,6 +2174,15 @@ mod tests {
         assert!(!reader
             .reconcile_approvals(&pending[..2], |_| panic!())
             .unwrap());
+        reader
+            .reconcile_approvals(&[json!({"id":"long"})], |command| {
+                Ok(json!({"data":{"approvalText":"长".repeat(2048), "more":command != "inspect:long:10"}}))
+            })
+            .unwrap();
+        assert_eq!(
+            reader.approvals,
+            vec![("long".into(), "长".repeat(11 * 2048))]
+        );
     }
 
     #[test]

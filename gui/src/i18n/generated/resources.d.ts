@@ -454,6 +454,7 @@ export default interface Resources {
       "counts": "{{pending}} pending · {{retained}} retained",
       "empty": "No retained grants. The current mode still applies.",
       "failed": "Permission state could not be confirmed. Reload to check.",
+      "fullGrant": "Full grant details",
       "full_access": "Full access",
       "full_accessHint": "Skip discretionary approvals. Enforced policies and sandbox limits still apply.",
       "grantsFailed": "Could not load grants.",

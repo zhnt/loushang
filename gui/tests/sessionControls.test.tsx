@@ -151,6 +151,51 @@ test("opens live permissions locally and keeps scope, confirmation and stale rev
     .toEqual(["set-profile:project:full_access", "revoke-policy:old"]);
 });
 
+test("navigates across retained pages and expands a grant by scope and ID", async () => {
+  const sample = await createMockAppClient().snapshot();
+  const session = { ...sample.sessions[0], status: "idle" as const, execution: null };
+  const entry = (n: number) => ({ id: String(n), actor: "policy", capability: "git.push",
+    scope: "project" as const, summary: "Repository " + n, truncated: n === 11 });
+  const request = vi.fn<SessionOperationPort>(async (_, op) => {
+    if (op.action !== "permissions") return null;
+    if (!op.command) return { data: { permissions: {
+      current: "standard", profiles: [{ id: "standard", enabled: true }], scopes: ["session", "project"], pending: [],
+    } } };
+    if (op.command === "inspect:grant:project:11") return { data: { grant: {
+      ...entry(11), truncated: false, summary: "Repository 11 with full target",
+    } } };
+    const page = op.command === "inspect:grants:1" ? 1 : 0;
+    return { data: { grantPage: { page, pages: 2, total: 11,
+      items: page ? [entry(11)] : Array.from({ length: 10 }, (_, i) => entry(i + 1)),
+    } } };
+  });
+  render(<HarnessGui client={{
+    snapshot: async () => ({ ...sample, connection: "connected", selectedSessionId: session.id, sessions: [session],
+      source: { kind: "live", serviceInstanceId: "host", connectionEpoch: "1", muxSpaceId: "mux" } }),
+    subscribe: () => () => {}, submitText: vi.fn(), interrupt: vi.fn(), sessionOperation: request,
+  }} />);
+  const input = await screen.findByRole("textbox");
+  fireEvent.change(input, { target: { value: "/permissions" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  await screen.findByText("Project grants · 10");
+  fireEvent.keyDown(screen.getByText("Permissions · Standard"), { key: "Tab" });
+  fireEvent.keyDown(document.activeElement!, { key: "End" });
+  const last = await screen.findByText("Project grants · 1");
+  expect(last.closest("details")).toHaveAttribute("open");
+  const revoke = screen.getByRole("button", { name: "Revoke" });
+  expect(revoke).toHaveFocus();
+  fireEvent.click(screen.getByText("Full grant details"));
+  expect(await screen.findByText("Repository 11 with full target")).toBeVisible();
+  fireEvent.keyDown(revoke, { key: "ArrowUp" });
+  await screen.findByText("Project grants · 10");
+  expect(screen.getAllByRole("button", { name: "Revoke" })[9]).toHaveFocus();
+  fireEvent.keyDown(document.activeElement!, { key: "Home" });
+  expect(screen.getAllByRole("button", { name: "Revoke" })[0]).toHaveFocus();
+  fireEvent.keyDown(document.activeElement!, { key: "PageDown" });
+  await screen.findByText("Project grants · 1");
+  expect(screen.getByRole("button", { name: "Revoke" })).toHaveFocus();
+});
+
 test("recovers compaction by the original ID after switching attachment and session", async () => {
   const pending = new Map();
   const request = vi.fn<SessionOperationPort>(async (address, operation) => {

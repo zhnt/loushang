@@ -1224,7 +1224,9 @@ it("requires contiguous review of long approval arguments before allowing", asyn
     render(<ToolApproval enabled remaining={1} onRespond={respond}
       approval={{ sessionId: "s", interactionId: "one", status: "pending", text: "long arguments" }}
       port={{ sessionId: "s", serviceInstanceId: "host", connectionEpoch: "1",
-        request: async () => ({ data: { approval: { action: "Read file", choices: {} } } }) }} />);
+        request: async (_, op) => ({ data: op.action === "permissions" && op.command === "inspect:one"
+          ? { part: '{"approval":{"action":"Read ', version: "one", more: true }
+          : { part: 'file","choices":{}}}', version: "one", more: false } }) }} />);
     await screen.findByText("Read file");
     const args = screen.getByText("long arguments");
     Object.defineProperty(args, "clientHeight", { value: 100 });

@@ -21,6 +21,7 @@ from loushang.apphost.integrations._coding_hosted_identity import (
     CodingHostedCatalogError,
 )
 from loushang.apphost.integrations._session_permissions import (
+    MAX_APPROVAL_CHARS,
     PendingApproval,
     PermissionContext,
 )
@@ -719,7 +720,9 @@ class _HostedApprovalPresentation:
                 ),
             )
         )
-        if len(text) > _TEXT_LIMIT:
+        # Approval events carry the entire review for Mux clients. Keep the
+        # SessionEvent limit and reserve 8 KiB of the wire frame for its envelope.
+        if len(text) > MAX_APPROVAL_CHARS or len(json.dumps(text, ensure_ascii=False).encode()) > 1016 * 1024:
             raise RuntimeError("hosted_approval_too_large")
         interaction_id = token_hex(16)
         self._interactions[interaction_id] = PendingApproval.from_request(action_id, request, text)

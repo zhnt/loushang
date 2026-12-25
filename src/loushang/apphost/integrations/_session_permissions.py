@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
+from hashlib import sha256
 from uuid import UUID
 
 from loushang.appserver.execution.session_commands import SessionCommandResultV1
-from loushang.harness.approval import InteractiveApprovalResolver
+from loushang.harness.approval import ApprovalPermission, InteractiveApprovalResolver
 from loushang.harness.diagnostics.export import redact_text
 from loushang.harness.permissions import PermissionProfileSnapshot
 
@@ -70,18 +72,64 @@ class PermissionReceipt:
     revoked: bool | None = None
 
 
+# Even six-byte JSON escapes fit in a 16 KiB command reply. The complete
+# presentation stays within the SessionEvent character budget.
+_PAGE_CHARS = 2048
+MAX_APPROVAL_CHARS = 262_144
+_MAX_PAGES = MAX_APPROVAL_CHARS // _PAGE_CHARS
+
+
 def _label(value: str, limit: int = 48) -> str:
-    """Bound display fields even when JSON escaping expands each character to six bytes."""
-    text = redact_text(value)
-    return text if len(text) <= limit else text[:limit - 1] + "…"
+    """Shorten a redacted display field without changing its underlying identity."""
+    return value if len(value) <= limit else value[:limit - 1] + "…"
+
+
+def _page_number(value: str) -> int:
+    if not value.isascii() or not value.isdecimal() or len(value) > 3 or int(value) >= _MAX_PAGES:
+        raise ValueError("invalid inspection page")
+    return int(value)
+
+
+def _detail(data: dict[str, object], page: int) -> SessionCommandResultV1:
+    """Send a complete short projection or independently bounded parts of the redacted JSON."""
+    text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    start = page * _PAGE_CHARS
+    if start >= len(text) or len(text) > MAX_APPROVAL_CHARS:
+        raise ValueError("invalid inspection length")
+    if len(text) <= _PAGE_CHARS:
+        return SessionCommandResultV1(text)
+    return SessionCommandResultV1.from_data({
+        "part": text[start:start + _PAGE_CHARS],
+        "more": start + _PAGE_CHARS < len(text),
+        "version": sha256(text.encode()).hexdigest(),
+    })
+
+
+def _retained(owner: PermissionContext) -> tuple[ApprovalPermission, ...]:
+    snapshot = owner.resolver.permissions_snapshot()
+    return (*snapshot.grants, *snapshot.project_rules, *snapshot.user_rules)
+
+
+def _grant_row(grant: ApprovalPermission, *, preview: bool) -> dict[str, object]:
+    """Preserve the exact revoke identity. Only display fields may be abbreviated."""
+    row: dict[str, object] = {"scope": grant.kind, "id": grant.permission_id}
+    for key, raw, limit in (
+        ("actor", grant.actor_id, 48), ("capability", grant.capability, 48),
+        ("summary", grant.summary, 128),
+    ):
+        value = redact_text(raw)
+        if preview and len(value) > limit:
+            row["truncated"] = True
+            value = _label(value, limit)
+        row[key] = value
+    return row
 
 
 def _grant_page(owner: PermissionContext, index: str) -> SessionCommandResultV1:
     """Page the same retained rows as the TUI, clamping after concurrent removal."""
     if not index.isascii() or not index.isdecimal() or len(index) > 9:
         raise ValueError("invalid grant page")
-    snapshot = owner.resolver.permissions_snapshot()
-    grants = (*snapshot.grants, *snapshot.project_rules, *snapshot.user_rules)
+    grants = _retained(owner)
     size = 10
     last = max(0, (len(grants) - 1) // size)
     page = min(int(index), last)
@@ -89,11 +137,7 @@ def _grant_page(owner: PermissionContext, index: str) -> SessionCommandResultV1:
     return SessionCommandResultV1.from_data({
         "grantPage": {
             "page": page, "pages": last + 1, "total": len(grants),
-            "items": [
-                {"scope": grant.kind, "id": grant.permission_id, "summary": _label(grant.summary, 128),
-                 "actor": _label(grant.actor_id), "capability": _label(grant.capability)}
-                for grant in grants[start:start + size]
-            ],
+            "items": [_grant_row(grant, preview=True) for grant in grants[start:start + size]],
         }
     })
 
@@ -105,7 +149,18 @@ async def permission_control(
     if action.startswith("inspect:grants:"):
         return _grant_page(owner, action.removeprefix("inspect:grants:"))
     if action.startswith("inspect:"):
-        alias, separator, index = action.removeprefix("inspect:").partition(":")
+        target = action.removeprefix("inspect:")
+        page = 0
+        if target.startswith("part:"):
+            number, _, target = target.removeprefix("part:").partition(":")
+            page = _page_number(number)
+        if target.startswith("grant:"):
+            scope, _, grant_id = target.removeprefix("grant:").partition(":")
+            for grant in _retained(owner):
+                if grant.kind == scope and grant.permission_id == grant_id:
+                    return _detail({"grant": _grant_row(grant, preview=False)}, page)
+            raise ValueError("grant is no longer active")
+        alias, separator, index = target.partition(":")
         pending = owner.pending[alias]
         if not any(item.permission_id == pending.action_id
                    for item in owner.resolver.pending_permissions()):
@@ -113,16 +168,14 @@ async def permission_control(
         if separator:
             # Replay only the original public presentation. Even escaped control
             # characters must fit the 16 KiB command result limit.
-            if len(index) != 1 or index not in "01234567":
-                raise ValueError("invalid approval page")
-            start = int(index) * 2048
+            start = _page_number(index) * _PAGE_CHARS
             if start >= len(pending.text):
                 raise ValueError("invalid approval page")
             return SessionCommandResultV1.from_data({
-                "approvalText": pending.text[start:start + 2048],
-                "more": len(pending.text) > start + 2048,
+                "approvalText": pending.text[start:start + _PAGE_CHARS],
+                "more": len(pending.text) > start + _PAGE_CHARS,
             })
-        return SessionCommandResultV1.from_data({"approval": pending.details})
+        return _detail({"approval": pending.details}, page)
 
     scopes = ["session", *owner.resolver.policy_stores]
     change_id = ""
@@ -168,8 +221,8 @@ async def permission_control(
                 for item in profile_state.options
             ],
             "pending": [
-                {"id": aliases[item.permission_id], "actor": _label(item.actor_id),
-                 "capability": _label(item.capability)}
+                {"id": aliases[item.permission_id], "actor": _label(redact_text(item.actor_id)),
+                 "capability": _label(redact_text(item.capability))}
                 for item in owner.resolver.pending_permissions() if item.permission_id in aliases
             ],
         }

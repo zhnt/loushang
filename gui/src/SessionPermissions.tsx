@@ -1,8 +1,9 @@
 // Session permission controls use the controller-bound command port shared with tool settings.
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { randomId } from "./client/randomId";
-import type { PermissionGrantPage, PermissionMode, PermissionScope, PermissionState, SessionOperationPort, SessionOperationScope } from "./client/sessionOperations";
+import { inspectPermission } from "./client/sessionOperations";
+import type { PermissionGrant, PermissionGrantPage, PermissionMode, PermissionScope, PermissionState, SessionOperationPort, SessionOperationScope } from "./client/sessionOperations";
 import type { PendingApproval } from "./client/model";
 import { SettingsSelect } from "./SettingsSelect";
 
@@ -135,6 +136,41 @@ function useGrantPage(port: PermissionPort | undefined, state: PermissionState |
   return { page, setIndex, failed, reload: () => setRetry((n) => n + 1) };
 }
 
+/** Read only a shortened row on demand, using the same identity as revocation. */
+function GrantDetails({ grant, port, actor }: {
+  grant: PermissionGrant; port: PermissionPort; actor: (value: string) => string;
+}) {
+  const { t } = useTranslation("session");
+  const [open, setOpen] = useState(false);
+  const [full, setFull] = useState<PermissionGrant | null>();
+  const { request, sessionId, serviceInstanceId, connectionEpoch } = port;
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    setFull(undefined);
+    void inspectPermission(request, { sessionId, serviceInstanceId, connectionEpoch },
+      `grant:${grant.scope}:${grant.id}`, () => active).then((data) => {
+      const row = data?.grant;
+      if (active) setFull(row && row.scope === grant.scope && row.id === grant.id && !row.truncated ? row : null);
+    }).catch(() => { if (active) setFull(null); });
+    return () => { active = false; };
+  }, [open, request, sessionId, serviceInstanceId, connectionEpoch, grant.scope, grant.id]);
+  return <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <summary>{t("permissions.fullGrant")}</summary>
+    {full ? <><p>{full.capability} · {actor(full.actor)}</p><p>{full.summary}</p></>
+      : <p role="status">{t(full === null ? "permissions.grantsFailed" : "permissions.busy")}</p>}
+  </details>;
+}
+
+/** Focus the row after opening its existing scope disclosure. */
+function focusRow(row: HTMLButtonElement | undefined) {
+  const group = row?.closest("details");
+  if (group) group.open = true;
+  row?.focus();
+}
+
+const rowSelector = ".permission-rule button:not(:disabled)";
+
 /** Keep selections local until the controller confirms the requested change. */
 export function SessionPermissions({ control, panelRef, canEdit, approvals, onReview }: {
   approvals?: readonly PendingApproval[]; onReview: (id: string) => void;
@@ -146,6 +182,7 @@ export function SessionPermissions({ control, panelRef, canEdit, approvals, onRe
   const [open, setOpen] = useState(false);
   const grants = useGrantPage(open && !busy ? control.port : undefined, state);
   const { page } = grants;
+  const focusAfterLoad = useRef<{ page: number; row: number } | null>(null);
   const [selection, setMode] = useState<PermissionMode>();
   const mode = selection ?? state?.current;
   const [scope, setScope] = useState<PermissionScope>("session");
@@ -167,6 +204,19 @@ export function SessionPermissions({ control, panelRef, canEdit, approvals, onRe
     const action = card.text.split("\n", 1)[0];
     return [{ ...item, action: action.length > 120 ? action.slice(0, 120) + "…" : action }];
   }) ?? [];
+  // Keep the heading focused while page rows are replaced. A user who
+  // moved elsewhere in the meantime must not lose focus to a late reply.
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    const target = focusAfterLoad.current;
+    if (!open || grants.failed || locked) focusAfterLoad.current = null;
+    else if (target && page && panel && page.page === target.page) {
+      focusAfterLoad.current = null;
+      if (document.activeElement !== panel.querySelector("summary")) return;
+      const rows = panel.querySelectorAll<HTMLButtonElement>(rowSelector);
+      focusRow(rows[Math.min(target.row, rows.length - 1)]);
+    }
+  }, [page, open, locked, grants.failed, panelRef]);
   const changed = state && (mode !== state.current || scope !== "session");
   function apply() {
     if (locked || !changed || !mode || !state?.scopes.includes(scope)
@@ -192,19 +242,32 @@ export function SessionPermissions({ control, panelRef, canEdit, approvals, onRe
       || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const key = event.key.toLowerCase();
     const target = event.target as HTMLElement;
-    const rows = Array.from(panel.querySelectorAll<HTMLButtonElement>(".permission-rule button:not(:disabled)"));
+    const rows = Array.from(panel.querySelectorAll<HTMLButtonElement>(rowSelector));
     const index = rows.findIndex((button) => button === target);
     if (key === "escape") {
       if (confirm) setConfirm(false);
       else { panel.open = false; reset(); }
       summary.focus();
     } else if ((key === "tab" && target === summary && rows.length)
-      || (index >= 0 && ["home", "end", "arrowup", "arrowdown"].includes(key))) {
-      const next = key === "home" || key === "tab" ? 0 : key === "end" ? rows.length - 1
-        : (index + (key === "arrowup" ? -1 : 1) + rows.length) % rows.length;
-      const group = rows[next].closest("details");
-      if (group) group.open = true;
-      rows[next].focus();
+      || (index >= 0 && ["home", "end", "arrowup", "arrowdown", "pageup", "pagedown"].includes(key))) {
+      // Pending requests stay local during a turn. Editable grants form a
+      // single logical list, just like the TUI's ten-row selection window.
+      const size = 10;
+      const paged = !pending.length && !locked && page;
+      const currentPage = paged ? paged.page : 0;
+      const total = paged ? paged.total : rows.length;
+      const position = currentPage * size + index;
+      const step = key === "pageup" ? -size : key === "pagedown" ? size : key === "arrowup" ? -1 : 1;
+      const next = key === "home" || key === "tab" ? 0 : key === "end" ? total - 1
+        : (position + step % total + total) % total;
+      const destination = Math.floor(next / size);
+      if (!paged) focusRow(rows[next]);
+      else if (destination === currentPage) focusRow(rows[next % size]);
+      else {
+        focusAfterLoad.current = { page: destination, row: next % size };
+        summary.focus({ preventScroll: true });
+        grants.setIndex(destination);
+      }
     } else if (locked || target !== summary) return;
     else if (confirm && key === "n") setConfirm(false);
     else if ((key === "enter" && changed) || (confirm && key === "y" && !event.repeat)) apply();
@@ -278,16 +341,19 @@ export function SessionPermissions({ control, panelRef, canEdit, approvals, onRe
           if (!grants.length) return null;
           return <details key={group}>
             <summary>{t(`permissions.${group}Grants`)} · {grants.length}</summary>
-            {grants.map((grant) => <div key={grant.id} className="permission-rule">
-              <span>{grant.capability} · {actor(grant.actor)}<br />{grant.summary}</span>
-              <button className="secondary-button" type="button" disabled={locked}
-                onClick={() => {
-                  // The focused row will disappear on revocation.
-                  panelRef.current?.querySelector("summary")?.focus({ preventScroll: true });
-                  void perform((group === "session" ? "revoke:" : "revoke-policy:") + grant.id, group);
-                }}>
-                {t("permissions.revoke")}
-              </button>
+            {grants.map((grant) => <div key={grant.id}>
+              <div className="permission-rule">
+                <span>{grant.capability} · {actor(grant.actor)}<br />{grant.summary}</span>
+                <button className="secondary-button" type="button" disabled={locked}
+                  onClick={() => {
+                    // The focused row will disappear on revocation.
+                    panelRef.current?.querySelector("summary")?.focus({ preventScroll: true });
+                    void perform((group === "session" ? "revoke:" : "revoke-policy:") + grant.id, group);
+                  }}>
+                  {t("permissions.revoke")}
+                </button>
+              </div>
+              {grant.truncated && control.port && <GrantDetails grant={grant} port={control.port} actor={actor} />}
             </div>)}
           </details>;
         })}

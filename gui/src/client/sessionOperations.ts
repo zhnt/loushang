@@ -18,11 +18,17 @@ export interface PermissionState {
   readonly pending: readonly PermissionEntry[];
 }
 
+export interface PermissionGrant extends PermissionEntry {
+  readonly scope: PermissionScope;
+  readonly summary: string;
+  readonly truncated?: boolean;
+}
+
 export interface PermissionGrantPage {
   readonly page: number;
   readonly pages: number;
   readonly total: number;
-  readonly items: readonly (PermissionEntry & { scope: PermissionScope; summary: string })[];
+  readonly items: readonly PermissionGrant[];
 }
 
 export interface ApprovalDetail {
@@ -64,6 +70,10 @@ interface Tool {
 export interface SessionCommandData {
   readonly permissions?: PermissionState;
   readonly grantPage?: PermissionGrantPage;
+  readonly grant?: PermissionGrant;
+  readonly part?: string;
+  readonly version?: string;
+  readonly more?: boolean;
   readonly approval?: ApprovalDetail;
   readonly status?: string;
   readonly message?: string;
@@ -103,6 +113,25 @@ export type SessionOperationReply = {
 export type SessionOperationPort = (
   scope: SessionOperationScope, operation: SessionOperation,
 ) => Promise<SessionOperationReply>;
+
+/** Reassemble one controller-bound inspection. Never publish partial or mixed projections. */
+export async function inspectPermission(
+  request: SessionOperationPort, address: SessionOperationScope, target: string, active: () => boolean,
+): Promise<SessionCommandData | undefined> {
+  const parts: string[] = [];
+  let version: string | undefined;
+  for (let page = 0; page < 128 && active(); page++) {
+    const command = page ? `inspect:part:${page}:${target}` : "inspect:" + target;
+    const data = (await request(address, { action: "permissions", command }))?.data;
+    if (!active()) return;
+    if (!page && data?.part === undefined) return data;
+    if (!data?.version || (page && version !== data.version) || typeof data.part !== "string"
+      || !data.part || data.part.length > 4096 || typeof data.more !== "boolean") return;
+    version = data.version;
+    parts.push(data.part);
+    if (!data.more) return JSON.parse(parts.join(""));
+  }
+}
 
 export interface PendingSessionMutation {
   readonly action: SessionMutation["action"];

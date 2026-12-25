@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import shlex
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -179,12 +180,16 @@ def test_permission_control_uses_current_session_without_submitting_a_turn(tmp_p
                         await permissions(invalid)
                 context = binding.permission_context()
                 task = asyncio.create_task(context.resolver.resolve(ApprovalRequest(
-                    tool_name="bash", arguments={"command": "git push origin main"},
+                    tool_name="bash", arguments={"command": "git push origin main", "note": "x" * 15000},
+                    reason="测试" * 3000,
                     action_id="private-action", actor_id="worker",
                     session_grant=ApprovalGrantProposal("git.push", (), "Push to origin"),
                 )))
                 async with asyncio.timeout(2):
                     while not context.pending:
+                        if task.done():
+                            await task
+                            pytest.fail("approval was not presented")
                         await asyncio.sleep(0.01)
                 alias, = context.pending
                 # A full list would overflow the 16 KiB command and break approval recovery.
@@ -201,13 +206,32 @@ def test_permission_control_uses_current_session_without_submitting_a_turn(tmp_p
                 assert state.data["permissions"]["pending"] == [
                     {"id": alias, "actor": "worker", "capability": "git.push"}
                 ]
-                detail = (await permissions("inspect:" + alias)).data["approval"]
+                async def inspect(target):
+                    reply = (await permissions("inspect:" + target)).data
+                    if "part" not in reply:
+                        return reply
+                    parts = [reply["part"]]
+                    while reply["more"]:
+                        reply = (await permissions(f"inspect:part:{len(parts)}:{target}")).data
+                        parts.append(reply["part"])
+                    return json.loads("".join(parts))
+
+                row = first["items"][0]
+                assert row["truncated"]
+                full = await inspect("grant:session:" + row["id"])
+                assert full["grant"]["summary"] == "推送" * 200
+                with pytest.raises(AppServiceError):
+                    await permissions("inspect:grant:project:" + row["id"])
+                detail = (await inspect(alias))["approval"]
+                assert detail["risk"] == "测试" * 3000
                 assert detail["actor"] == "worker" and detail["environment"] == "local"
                 assert detail["tool"] == "bash"
                 page = (await permissions(f"inspect:{alias}:0")).data
                 assert "git push origin main" in page["approvalText"]
                 assert "private-action" not in page["approvalText"]
-                assert page["more"] is False
+                assert page["more"] is True
+                end = (await permissions(f"inspect:{alias}:10")).data
+                assert end["approvalText"].endswith('"}') and not end["more"]
                 assert await binding.respond_interaction(alias, "allow_session")
                 await task
                 updated = (await permissions("")).data["permissions"]

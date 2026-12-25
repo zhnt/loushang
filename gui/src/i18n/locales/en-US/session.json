@@ -234,6 +234,7 @@
     "cancel": "Cancel",
     "previous": "Previous",
     "next": "Next",
+    "fullGrant": "Full grant details",
     "grantsFailed": "Could not load grants.",
     "unconfirmed": "Change unconfirmed. Check the current permissions before trying again.",
     "sessionGrants": "Session grants",
