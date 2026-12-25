@@ -1,0 +1,181 @@
+"""Manual offline CLI upgrade and rollback. Supply PLUGIN_BASELINE_SRC."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import subprocess
+import sys
+from collections import Counter
+from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+
+def test_upgrade_and_rollback():
+    old = Path(os.environ["PLUGIN_BASELINE_SRC"]).resolve(strict=True)
+    new = Path(__file__).resolve().parents[2] / "src"
+    assert old != new
+    with TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        home = root / "home"
+        home.mkdir(mode=0o700)
+        workspace = root / "workspace"
+        workspace.mkdir()
+        (workspace / "notes.txt").write_text("offline evidence")
+        for stage, src in (
+            ("install", old),
+            ("resume", new),
+            ("equals", new),
+            ("new", new),
+            ("warm", new),
+            ("rollback", old),
+            ("fresh", new),
+        ):
+            if stage in {"resume", "new"}:
+                (home / ".loushang/state/session-admission-v1").rename(root / stage)
+            if stage == "fresh":
+                workspace = root / "fresh"
+                workspace.mkdir()
+                (workspace / "notes.txt").write_text("offline evidence")
+            subprocess.run(
+                [sys.executable, __file__, stage],
+                check=True,
+                cwd=workspace,
+                env=dict(
+                    os.environ,
+                    HOME=str(home),
+                    LOUSHANG_HOME=str(home / ".loushang"),
+                    LOUSHANG_OFFLINE="1",
+                    PYTHONPATH=str(src),
+                ),
+            )
+
+
+class Tty(StringIO):
+    def isatty(self):
+        return True
+
+
+async def run(stage):
+    from loushang.ai.types import UserMessage
+    from loushang.coding.cli.application import run_cli
+    from loushang.coding.package.product_runtime import (
+        CodingFencedProductApplicationSelection,
+    )
+    from loushang.harness.journal import _lookup
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_coding_plugin_lifecycle_state_layout,
+    )
+    from loushang.harness.plugin_management.instance_runtime import (
+        PluginInstanceRuntimeLedger,
+    )
+    from loushang.harness.plugin_management.ledger import PluginDesiredStateLedger
+    from loushang.harness.plugin_management.service import PluginManagementService
+
+    assert (
+        Path(_lookup.__file__).resolve().is_relative_to(Path(os.environ["PYTHONPATH"]))
+    )
+    layout = resolve_coding_plugin_lifecycle_state_layout(Path.cwd())
+    fixture = Path("../original.json")
+    baseline = json.loads(fixture.read_text()) if fixture.exists() else None
+    counts = Counter()
+    revisions = []
+    ready = []
+
+    def track(cls, name, label, predicate=lambda _: True):
+        method = getattr(cls, name)
+
+        def record(owner, *args, **kwargs):
+            result = method(owner, *args, **kwargs)
+            if predicate(owner):
+                counts[label] += 1
+                if label == "write":
+                    revisions.append(owner.revision)
+            return result
+
+        setattr(cls, name, record)
+
+    track(PluginDesiredStateLedger, "_load_and_replay_unlocked", "desired")
+    track(
+        _lookup.JournalIndex,
+        "checkpoint",
+        "write",
+        lambda i: i.paths[0] == layout.desired_state,
+    )
+    track(PluginInstanceRuntimeLedger, "_stage_page", "page")
+    track(PluginInstanceRuntimeLedger, "_load_epoch_records_unlocked", "full")
+    track(PluginManagementService, "_load_and_replay_unlocked", "management")
+    argv = []
+    if stage in {"resume", "rollback", "equals"}:
+        argv = (
+            ["--resume", baseline["file"]]
+            if stage != "equals"
+            else ["--resume=" + baseline["file"]]
+        )
+    seen = []
+
+    async def use_tools(*, session, **kwargs):
+        manager = session.session_manager
+        if argv:
+            assert manager.get_header().conversation_id == baseline["id"]
+            assert any(
+                getattr(row.payload, "content", None) == "offline fixture"
+                for row in manager.get_entries()
+            )
+        ready.append(counts.copy())
+        print(stage, "visible", dict(counts), flush=True)
+        await session.prepare_model_call_runtime()
+        tools = {tool.name: tool for tool in session.agent.tools}
+        assert "read" in session.get_active_tool_names()
+        result = await tools["read"].execute("first", {"path": "notes.txt"})
+        assert result.content[0].text == "offline evidence"
+        seen.append(sorted(tools))
+        if stage == "install":
+            await manager.append_message(
+                UserMessage(role="user", content="offline fixture", timestamp=1)
+            )
+            fixture.write_text(
+                json.dumps(
+                    dict(
+                        file=str(manager.get_session_file()),
+                        id=manager.get_header().conversation_id,
+                        tools=seen[0],
+                    )
+                )
+            )
+        else:
+            assert seen[0] == baseline["tools"]
+        print(stage, "read", len(tools), dict(counts), flush=True)
+        return 0
+
+    stderr = StringIO()
+    with patch.object(
+        CodingFencedProductApplicationSelection,
+        "factory_for_session",
+        return_value=None,
+    ):
+        code = await run_cli(
+            argv,
+            stdin=Tty(),
+            stdout=Tty(),
+            stderr=stderr,
+            cwd=Path.cwd(),
+            tui_runner=use_tools,
+        )
+    print(stage, "close", dict(counts), revisions, flush=True)
+    assert code == 0 and len(seen) == 1, stderr.getvalue()
+    assert counts == ready[0], "deferred work at first use or close"
+    if stage in {"resume", "new"}:
+        assert counts == Counter(desired=1, management=1, write=1, page=1)
+    elif stage == "fresh":
+        assert len(revisions) == len(set(revisions))
+    elif stage != "install":
+        assert not counts
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    asyncio.run(run(sys.argv[1]))
