@@ -342,3 +342,20 @@ concrete argparse class at runtime. All 56 isolated modules and negative
 controls passed, as did Ruff and mypy (57 files). The 38 non-live tests
 covered SDK authoring, explicit conformance, purity, four existing source
 inventories and both offline Worker recipes. No PR gate changed.
+
+## Artifact and authoring component acceptance
+
+On 2026-12-25 the user selected direct evolution to C on f32ee14ff. The
+[component design](phase1-artifacts-authoring-design.md) follows the same
+method revision as 1D. Three independent reviewers checked 27e13dfcb.
+coupling1 confirmed the nominal spec boundary and compat1 confirmed V2
+aliases and rollback. ownership1 blocked on report callbacks during static
+inspection and scaffold command generation in the resource codec.
+
+All three independently reviewed 2b35808f4713ed9850432654d2fbce96e2727b7f.
+ownership1 closed both findings after moving report and scaffold workflows
+to authoring. coupling1 confirmed the inward dependencies and named helper
+boundary. compat1 confirmed filename, capture and callback ordering and
+distinguished standalone validation from the separate build report.
+All passed. Codex accepts this revision for implementation. The new mapping
+supersedes offline module locations in earlier 1D records.
