@@ -50,3 +50,13 @@ and no reverse ledger import. Compatibility (scale_compat) traced six
 event kinds and required cross-page, commit, seal and old reader tests.
 No blockers remained. Codex accepts [the page design](instance-page-design.md)
 as delegated Harness Plugin maintainer.
+
+## Phase 3B baseline
+
+A disposable CLI workspace enabled the optional Coding LSP provider at
+startup. With the pre-fence route selected and its published LSP revision
+directory removed, startup failed before tool publication with a revision
+replay error. Restoring the package in place is preferable to recopying
+mutable checkout content. The required base revision and its admission
+evidence are distinct from this missing artifact. This is a provider-local
+fault, unlike loss of a shared revocation proof.
