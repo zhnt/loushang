@@ -10,6 +10,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 #[path = "projection.rs"]
 mod projection;
+
+const MAILBOX_CAPACITY: usize = 256;
+
 fn identifier(value: &str, max: usize) -> bool {
     !value.is_empty()
         && value.len() <= max
@@ -338,7 +341,7 @@ impl ReadSession {
             channel,
             "mux/attach",
             "1",
-            json!({"selector":{"muxSpaceId":null,"name":mux_name},"mailboxCapacity":256}),
+            json!({"selector":{"muxSpaceId":null,"name":mux_name},"mailboxCapacity":MAILBOX_CAPACITY}),
         )?;
         if response.result_type != "attachment" {
             return Err(());
@@ -404,7 +407,7 @@ impl ReadSession {
             channel,
             "mux/attach",
             &request_id,
-            json!({"selector":{"muxSpaceId":null,"name":self.attachment.mux_space.name},"mailboxCapacity":256}),
+            json!({"selector":{"muxSpaceId":null,"name":self.attachment.mux_space.name},"mailboxCapacity":MAILBOX_CAPACITY}),
         )?;
         if response.result_type != "attachment" {
             return Err(());
@@ -527,6 +530,7 @@ impl ReadSession {
             attempt.apply(|| Ok(()))?;
             let mut next = self.readers.as_ref().ok_or(())?.clone();
             let mut members = Vec::with_capacity(next.len());
+            let mut refresh = self.refresh_required;
             for (session, reader) in self.attachment.sessions.iter().zip(&mut next) {
                 if stop.map(|s| s.requested()).transpose()?.unwrap_or(false) {
                     return Ok(None);
@@ -549,24 +553,29 @@ impl ReadSession {
                     .map_err(|_| ())?,
                 )?;
                 let bytes = channel.receive()?;
-                let events =
-                    projection::bridge("events", std::str::from_utf8(&bytes).map_err(|_| ())?)?;
-                if events["requestId"] != id {
-                    return Err(());
-                }
-                attempt.apply(|| reader.apply(&events))?;
+                let wire = std::str::from_utf8(&bytes).map_err(|_| ())?;
+                let events = match event_batch(wire, &id)? {
+                    Some(batch) => {
+                        attempt.apply(|| reader.apply(&batch))?;
+                        batch["result"]["events"].as_array().ok_or(())?.clone()
+                    }
+                    None => {
+                        // Keep the old cursor for approval recovery across the new cut.
+                        refresh = true;
+                        Vec::new()
+                    }
+                };
+                refresh |= !events.is_empty();
                 members.push(MemberEvents {
                     member_id: session.member.member_id.clone(),
                     session_id: reader.session_id.as_str().ok_or(())?.to_owned(),
-                    events: events["result"]["events"].as_array().ok_or(())?.clone(),
+                    events,
                 });
             }
             if stop.map(|s| s.requested()).transpose()?.unwrap_or(false) {
                 return Ok(None);
             }
             // Automatic titles can arrive after the last execution event.
-            let refresh =
-                self.refresh_required || members.iter().any(|member| !member.events.is_empty());
             let sessions = if refresh {
                 let snapshots = self.read_snapshots(channel, attempt)?;
                 if snapshots.len() != next.len() {
@@ -616,7 +625,9 @@ impl ReadSession {
         {
             return Ok(());
         }
-        for _ in 0..=256 {
+        // At most one mailbox of events predates the cut. New deltas may keep
+        // arriving throughout recovery, so an empty mailbox is not a barrier.
+        for _ in 0..MAILBOX_CAPACITY {
             let Some(entry) = self.read_attachment_event(channel)? else {
                 return Ok(());
             };
@@ -628,7 +639,7 @@ impl ReadSession {
                 .ok_or(())?;
             readers[index].apply_covered_interaction(entry.event, &previous[index])?;
         }
-        Err(())
+        Ok(())
     }
 
     fn read_attachment_event<R: Read, W: Write>(
@@ -1664,6 +1675,22 @@ struct SourceEvent {
     text: Option<String>,
 }
 
+// A full execution buffer invalidates the stream, not its controller. Only
+// the matching Host response may request an in-place snapshot refresh.
+fn event_batch(wire: &str, request_id: &str) -> Result<Option<Value>, ()> {
+    if let Ok(batch) = projection::bridge("events", wire) {
+        if batch["requestId"] != request_id {
+            return Err(());
+        }
+        return Ok(Some(batch));
+    }
+    let failure = projection::control_bridge("app_failure", wire)?;
+    if failure["requestId"] == request_id && failure["result"]["code"] == "snapshot_required" {
+        return Ok(None);
+    }
+    Err(())
+}
+
 fn cursor_order(left: &str, right: &str) -> std::cmp::Ordering {
     left.len().cmp(&right.len()).then_with(|| left.cmp(right))
 }
@@ -2072,6 +2099,17 @@ mod tests {
     }
     fn validate_events(snapshot: &Value, events: &Value) -> Result<(), ()> {
         EventReader::new(snapshot)?.apply(events)
+    }
+    #[test]
+    fn only_matching_snapshot_required_recovers_the_event_stream() {
+        let mut reply = json!({
+            "protocolVersion":"loushang.execution/v1", "requestId":"7",
+            "resultType":"app_failure", "result":{"code":"snapshot_required"}
+        });
+        assert_eq!(event_batch(&reply.to_string(), "7"), Ok(None));
+        assert!(event_batch(&reply.to_string(), "8").is_err());
+        reply["result"]["code"] = json!("stale_attachment");
+        assert!(event_batch(&reply.to_string(), "7").is_err());
     }
     #[test]
     fn batches_are_atomic_and_failures_fence_the_reader() {

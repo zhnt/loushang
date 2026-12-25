@@ -362,6 +362,9 @@ fn open_channel(
     client.1.set("connection_failed");
     let stream = TcpStream::connect_timeout(&address, deadline.remaining().map_err(|_| ())?)
         .map_err(|_| ())?;
+    // Frame length and payload are separate writes. Waiting for a delayed ACK
+    // between them stalls each request while draining the attachment mailbox.
+    stream.set_nodelay(true).map_err(|_| ())?;
     let (finish, receiver) = mpsc::channel();
     let worker = if let Some(delay) = cancel {
         let socket = stream.try_clone().map_err(|_| ())?;
