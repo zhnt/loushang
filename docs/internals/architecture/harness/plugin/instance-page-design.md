@@ -1,7 +1,7 @@
 # Validating a continuous instance import
 
 - Authority: component design under [admission scaling](admission-scaling.md)
-- Design status: proposed
+- Design status: accepted
 - Implementation status: pending
 - Owner: Harness Plugin management
 

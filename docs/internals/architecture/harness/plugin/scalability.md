@@ -40,3 +40,13 @@ separate failure injections for commit and seal, old reader and revocation
 checks. Codex accepts [the refinement](admission-scaling.md) as delegated
 Harness Plugin maintainer. The pending delta is repeated activation,
 direct host and cleanup work on continuous import.
+
+## 3A detailed acceptance
+
+Independent reviews at 46e8aa097d52d098a99d58c7bbd1dc362a54a913 passed.
+Responsibility (scale_resp) checked first-page validation on both paths.
+Dependencies (scale_edges) confirmed a two-property read-only Protocol
+and no reverse ledger import. Compatibility (scale_compat) traced six
+event kinds and required cross-page, commit, seal and old reader tests.
+No blockers remained. Codex accepts [the page design](instance-page-design.md)
+as delegated Harness Plugin maintainer.
