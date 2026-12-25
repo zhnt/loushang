@@ -375,6 +375,7 @@ details[open] > summary::after { transform: translateY(1px) rotate(225deg); }
 .composer-permissions .permission-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .attachment-label { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink-secondary); background: transparent; font-size: var(--font-size-small); font-weight: 500; line-height: 18px; white-space: nowrap; }
 .attachment-label .ui-icon { width: 15px; height: 15px; flex: none; }
+.composer-queue { max-height: 7rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .composer-goal-hint { margin: 0 0 8px; padding: 0 12px; color: var(--ink-secondary); font-size: var(--font-size-small); }
 .model-picker { justify-self: end; min-width: 0; max-width: 100%; }
 .model-trigger { display: flex; align-items: center; gap: 8px; min-height: 30px; max-width: 100%; padding: 4px 8px 4px 10px; border: 1px solid var(--line-strong); border-radius: 8px; color: var(--ink); background: var(--paper); font-size: 13px; line-height: 18px; font-weight: 600; }

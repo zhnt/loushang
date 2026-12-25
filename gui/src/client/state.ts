@@ -99,7 +99,7 @@ export type GuiAction =
   | { readonly type: "quick-look.opened"; readonly documentId: string }
   | { readonly type: "quick-look.closed" }
   | {
-      readonly type: "draft.changed";
+      readonly type: "draft.changed" | "draft.restored";
       readonly sessionId: string;
       readonly value: string;
     }
@@ -257,12 +257,15 @@ export function guiReducer(state: GuiState, action: GuiAction): GuiState {
       };
     case "quick-look.closed":
       return { ...state, local: { ...state.local, quickLookDocumentId: null } };
+    case "draft.restored":
     case "draft.changed":
       return {
         ...state,
         local: {
           ...state.local,
-          drafts: { ...state.local.drafts, [action.sessionId]: action.value },
+          drafts: { ...state.local.drafts, [action.sessionId]: action.type === "draft.restored"
+            ? [action.value, state.local.drafts[action.sessionId]].filter(Boolean).join("\n\n")
+            : action.value },
         },
       };
     case "draft.submitted":

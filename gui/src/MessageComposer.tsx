@@ -16,6 +16,9 @@ interface ComposerProps {
   readonly text: string;
   readonly onChange: (text: string) => void;
   readonly onSubmit: () => void;
+  readonly onRunningInput?: (mode: "steer" | "followUp") => void;
+  readonly onTakeQueue?: () => void;
+  readonly queue?: ReactNode;
   readonly onInterrupt?: () => void;
   readonly disabled?: boolean;
   readonly submitLabel?: string;
@@ -33,7 +36,7 @@ function resizeEditor(input: HTMLTextAreaElement) {
   input.style.height = `${input.scrollHeight}px`;
 }
 
-export function MessageComposer({ title, text, onChange, onSubmit, onInterrupt, disabled,
+export function MessageComposer({ title, text, onChange, onSubmit, onInterrupt, disabled, onRunningInput, onTakeQueue, queue,
   buttonDisabled, fixture, goalAction, permissionAction, toolActions, model, notice, submitLabel, images = [], onImagesChange, attachmentScope, pickClientDirectory, revokeClientDirectory }: ComposerProps) {
   const { t } = useTranslation("session");
   const editor = useRef<HTMLTextAreaElement>(null);
@@ -132,6 +135,7 @@ export function MessageComposer({ title, text, onChange, onSubmit, onInterrupt, 
         event.preventDefault();
         addImages([...event.dataTransfer.files]);
       }}>
+      {queue}
       {images.length ? <div className="attachment-list">
         {images.map((file, index) => {
           const image = !("grantId" in file) && supportedImage(file);
@@ -169,12 +173,21 @@ export function MessageComposer({ title, text, onChange, onSubmit, onInterrupt, 
         onCompositionEnd={() => { composing.current = false; }}
         onBlur={() => { composing.current = false; }}
         onKeyDown={(event) => {
-          if (event.key !== "Enter" || composing.current || event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (event.altKey && event.key === "ArrowUp" && onTakeQueue && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+            event.preventDefault();
+            if (!event.repeat) onTakeQueue();
+            return;
+          }
+          if (event.key !== "Enter") return;
           if (event.ctrlKey && !event.altKey && !event.metaKey) {
             event.preventDefault();
             const input = event.currentTarget;
             input.setRangeText("\n", input.selectionStart, input.selectionEnd, "end");
             onChange(input.value);
+          } else if (onInterrupt && !permissionsCommand && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
+            event.preventDefault();
+            if (!event.repeat && text.trim() && !images.length) onRunningInput?.(event.altKey ? "followUp" : "steer");
           } else if (!event.shiftKey && !event.altKey && !event.metaKey) {
             event.preventDefault();
             if (!event.repeat && (permissionsCommand || (!buttonDisabled && !onInterrupt))) send();
@@ -182,6 +195,12 @@ export function MessageComposer({ title, text, onChange, onSubmit, onInterrupt, 
         }} />
       <span id="message-keyboard-hint" className="visually-hidden">{t("composer.keyboardHint")}</span>
       {permissionsCommand && !permissionAction && <p className="composer-goal-hint" role="status">{t("permissions.noSession")}</p>}
+      {onRunningInput && !permissionsCommand && (images.length
+        ? <p className="composer-goal-hint">{t("turn.textOnly")}</p>
+        : text.trim() && <div className="execution-actions composer-goal-hint">
+          <button type="button" className="secondary-button" onClick={() => onRunningInput("steer")}>{t("turn.steer")}</button>
+          <button type="button" className="secondary-button" onClick={() => onRunningInput("followUp")}>{t("turn.followUp")}</button>
+        </div>)}
       <div className="composer-actions">
         <div className="composer-permissions">
           {onImagesChange ? <input hidden ref={chooser} type="file" accept={attachmentTypes.join(",")} multiple

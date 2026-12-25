@@ -7,6 +7,7 @@ interface Props {
   stale: boolean;
   goalControls: ReactNode;
   goalProgress: ReactNode;
+  jobs?: ReactNode;
   permissions?: ReactNode;
   hasInteractiveGoal: boolean;
   fixtureRun?: ReactNode;
@@ -19,7 +20,7 @@ interface Props {
 }
 
 export function ExecutionPanel({
-  session, stale, goalControls, goalProgress, permissions, hasInteractiveGoal, fixtureRun, onInterrupt, interruptDisabled,
+  session, stale, goalControls, goalProgress, jobs, permissions, hasInteractiveGoal, fixtureRun, onInterrupt, interruptDisabled,
   onApproval, onQuestion, onConversation, onReview,
 }: Props) {
   const { t } = useTranslation("panels");
@@ -51,6 +52,7 @@ export function ExecutionPanel({
         {onQuestion && <button type="button" className="secondary-button" onClick={onQuestion}>{t("execution.openQuestion")}</button>}
       </div>
     </section>}
+    {jobs}
     {permissions}
     {recent && <section className="execution-section" aria-label={t("execution.recent")}>
       <h2>{t("execution.recent")}</h2>

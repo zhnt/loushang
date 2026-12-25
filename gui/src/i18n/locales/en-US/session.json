@@ -1,4 +1,35 @@
 {
+  "turn": {
+    "steer": "Steer · Enter",
+    "followUp": "Follow up · Alt+Enter",
+    "textOnly": "Only text can be queued. Send attachments when this run finishes.",
+    "current": "This turn",
+    "next": "Next turn",
+    "take": "Edit queued text · Alt+↑",
+    "changed": "The queue changed and has been refreshed.",
+    "failed": "Could not confirm the operation. Check the queue and conversation.",
+    "unavailable": "Could not read queued messages.",
+    "jobs": "Workspace commands",
+    "output": "View output",
+    "stop": "Stop command",
+    "earlier": "Earlier output omitted",
+    "empty": "No output yet",
+    "jobError": "Could not check or control the command.",
+    "waiting": "Waiting for other tools in this batch",
+    "noOutput": "No output yet",
+    "quiet": "No output for {{seconds}}s",
+    "exit": "Exit {{code}}",
+    "retry": "Refresh",
+    "states": {
+      "running": "Running",
+      "stopping": "Stopping",
+      "succeeded": "Completed",
+      "failed": "Failed",
+      "timed_out": "Timed out",
+      "cancelled": "Cancelled",
+      "lost": "Lost"
+    }
+  },
   "sessionControls": {
     "group": "Tools",
     "tools": "Manage tools",

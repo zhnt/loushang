@@ -578,6 +578,37 @@ export default interface Resources {
       "waiting": "Waiting for output…",
       "you": "You"
     },
+    "turn": {
+      "changed": "The queue changed and has been refreshed.",
+      "current": "This turn",
+      "earlier": "Earlier output omitted",
+      "empty": "No output yet",
+      "exit": "Exit {{code}}",
+      "failed": "Could not confirm the operation. Check the queue and conversation.",
+      "followUp": "Follow up · Alt+Enter",
+      "jobError": "Could not check or control the command.",
+      "jobs": "Workspace commands",
+      "next": "Next turn",
+      "noOutput": "No output yet",
+      "output": "View output",
+      "quiet": "No output for {{seconds}}s",
+      "retry": "Refresh",
+      "states": {
+        "cancelled": "Cancelled",
+        "failed": "Failed",
+        "lost": "Lost",
+        "running": "Running",
+        "stopping": "Stopping",
+        "succeeded": "Completed",
+        "timed_out": "Timed out"
+      },
+      "steer": "Steer · Enter",
+      "stop": "Stop command",
+      "take": "Edit queued text · Alt+↑",
+      "textOnly": "Only text can be queued. Send attachments when this run finishes.",
+      "unavailable": "Could not read queued messages.",
+      "waiting": "Waiting for other tools in this batch"
+    },
     "welcome": "What would you like to work on?"
   },
   "shell": {

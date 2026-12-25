@@ -10,6 +10,7 @@ import { SettingsDialog } from "./SettingsDialog";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import "./App.css";
 import type { OfflineAccount } from "./client/offlineAccount";
+import { SessionJobs, useTurnQueue } from "./TurnControls";
 import { MessageComposer } from "./MessageComposer";
 import { SessionResources, StoredResource, useSessionResources } from "./SessionResources";
 import { uploadAttachments, type AttachmentDraft } from "./client/sessionResources";
@@ -604,11 +605,11 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
     || (state.remote.source.kind === "live" && connected)
   );
   const approvals = selected?.pendingApprovals;
-  const permissionPort = selected && modelScope && state.remote.source.kind === "live" && client.sessionOperation ? {
-    request: client.sessionOperation, sessionId: selected.id,
-    serviceInstanceId: state.remote.source.serviceInstanceId,
-    connectionEpoch: state.remote.source.connectionEpoch,
-  } : undefined;
+  const serviceInstanceId = state.remote.source.kind === "live" ? state.remote.source.serviceInstanceId : undefined;
+  const connectionEpoch = state.remote.source.kind === "live" ? state.remote.source.connectionEpoch : undefined;
+  const permissionPort = useMemo(() => selectedId && modelScope && serviceInstanceId && connectionEpoch && client.sessionOperation ? {
+    request: client.sessionOperation, sessionId: selectedId, serviceInstanceId, connectionEpoch,
+  } : undefined, [client.sessionOperation, selectedId, modelScope, serviceInstanceId, connectionEpoch]);
   const permissionsVisible = rightVisible && dockTab === "tasks";
   const permissionsPanel = useRef<HTMLDetailsElement>(null);
   const [openPermissionsFor, setOpenPermissionsFor] = useState<string | null>(null);
@@ -889,8 +890,6 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
     || (logicalWorkspace?.paths?.every((link) => link.status !== "available") ?? (logicalWorkspace?.path === null));
   const readPreview = client.previewWorkspace;
   const previewSource = state.remote.source.kind === "live" ? state.remote.source : null;
-  const serviceInstanceId = previewSource?.serviceInstanceId;
-  const connectionEpoch = previewSource?.connectionEpoch;
   const scopeSessionId = selected?.id;
   const workspaceScope = useMemo(() => connected && selectionReady && serviceInstanceId && connectionEpoch && scopeSessionId && workspaceFingerprint
     ? { sessionId: scopeSessionId, serviceInstanceId, connectionEpoch }
@@ -1051,6 +1050,12 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
   }
 
   const draftDirectories = projectNavigation?.clientDirectories ?? client;
+  const turn = useTurnQueue(draft ? undefined : permissionPort, selected?.status === "running",
+    mutationsAllowed && !goalBusy && !failure?.pending && !selected?.execution?.interruptRequested,
+    selected ? state.local.drafts[selected.id] ?? "" : "",
+    (sessionId, action, value) => dispatch(action === "sent"
+      ? { type: "draft.submitted", sessionId, expected: value }
+      : { type: "draft.restored", sessionId, value }));
   const composer = draft ? {
     text: draftPending ? "" : draft.text,
     onChange: draftCreation.change,
@@ -1072,10 +1077,13 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
     revokeClientDirectory: client.revokeClientDirectory,
     onImagesChange: client.sessionResource && !controlPending && !failure?.pending ? changeSelectedImages : undefined,
     onChange: (value: string) => dispatch({ type: "draft.changed", sessionId: selected.id, value }),
-    onSubmit: () => void submit(state.local.drafts[selected.id] ?? ""),
+    queue: turn.queue,
+    onRunningInput: turn.onRunningInput,
+    onTakeQueue: turn.onTakeQueue,
+    onSubmit: () => { if (!turn.busy) void submit(state.local.drafts[selected.id] ?? ""); },
     disabled: installedClient !== client || !selectionReady,
     onInterrupt: selected.status === "running" ? () => void interrupt() : undefined,
-    buttonDisabled: selected.status === "running" ? !interruptAllowed : !submitAllowed || (!(state.local.drafts[selected.id] ?? "").trim() && !selectedImages.length),
+    buttonDisabled: selected.status === "running" ? !interruptAllowed : turn.busy || !submitAllowed || (!(state.local.drafts[selected.id] ?? "").trim() && !selectedImages.length),
     notice: <p className="visually-hidden" role="status"><NoticeText notice={notice} /></p>,
   } : null;
 
@@ -1346,6 +1354,8 @@ export function HarnessGui({ client: attachedClient, account, hostSettings, webS
             inspectWorkspace={inspectWorkspace} openWorkspacePath={openWorkspacePath}
             resourceClient={connected && selectionReady && client.sessionResource ? client : undefined}
             executionPanel={{
+              jobs: permissionsVisible && permissionPort && <SessionJobs key={`jobs-${modelScope}`} port={permissionPort}
+                running={selected.status === "running"} enabled={controlsAllowed} />,
               permissions: permissionsVisible && permissionPort && <SessionPermissions key={modelScope}
                 control={permissionControl} panelRef={permissionsPanel}
                 approvals={approvals} onReview={(id) => { if (modelScope) setReview({ scope: modelScope, id }); }}

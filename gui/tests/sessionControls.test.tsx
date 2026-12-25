@@ -20,6 +20,7 @@ beforeEach(() => {
 test("projects allowed and active tools and waits for authoritative readback", async () => {
   let active = true;
   const request = vi.fn<SessionOperationPort>(async (_, operation) => {
+    if (operation.action === "queue") return { data: { version: "empty", steering: [], followUp: [] } };
     if (operation.action === "tools") return { data: { status: "ok", available_tools: [
       { name: "read", description: "Read project files", allowed: true, active },
       { name: "prohibited", allowed: false, active: false },
@@ -62,7 +63,7 @@ test("projects allowed and active tools and waits for authoritative readback", a
   expect(screen.getByRole("checkbox", { name: /prohibited/i })).toBeDisabled();
   fireEvent.click(allowed);
   await waitFor(() => expect(screen.getByRole("checkbox", { name: /read/i })).not.toBeChecked());
-  expect(request.mock.calls.map(([, action]) => action.action)).toEqual(["tools", "setTool", "lookup", "tools"]);
+  expect(request.mock.calls.map(([, action]) => action.action)).toEqual(["queue", "tools", "setTool", "lookup", "tools"]);
 });
 
 test("opens live permissions locally and keeps scope, confirmation and stale revocation authoritative", async () => {

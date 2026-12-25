@@ -1,4 +1,35 @@
 {
+  "turn": {
+    "steer": "追加到本轮 · Enter",
+    "followUp": "排到下一轮 · Alt+Enter",
+    "textOnly": "执行中仅可追加文字。附件可在本轮结束后发送。",
+    "current": "本轮",
+    "next": "下一轮",
+    "take": "取回编辑 · Alt+↑",
+    "changed": "队列已变化，已重新读取。",
+    "failed": "未能确认操作结果，请检查队列和会话记录。",
+    "unavailable": "无法读取排队消息。",
+    "jobs": "工作区命令",
+    "output": "查看输出",
+    "stop": "停止此命令",
+    "earlier": "已省略较早的输出",
+    "empty": "暂无输出",
+    "jobError": "无法获取命令状态或执行操作。",
+    "waiting": "等待同批工具完成",
+    "noOutput": "尚无输出",
+    "quiet": "已 {{seconds}} 秒无输出",
+    "exit": "退出码 {{code}}",
+    "retry": "刷新",
+    "states": {
+      "running": "运行中",
+      "stopping": "停止中",
+      "succeeded": "已完成",
+      "failed": "已失败",
+      "timed_out": "已超时",
+      "cancelled": "已取消",
+      "lost": "已失联"
+    }
+  },
   "sessionControls": {
     "group": "工具",
     "tools": "管理工具",

@@ -54,6 +54,11 @@ export type SessionMutation =
   | { readonly action: "compact" };
 
 export type SessionOperation =
+  | { readonly action: "steer" | "followUp"; readonly text: string }
+  | { readonly action: "queue"; readonly page: number }
+  | { readonly action: "takeQueue"; readonly version: string }
+  | { readonly action: "jobs" }
+  | { readonly action: "jobOutput" | "stopJob"; readonly id: string }
   | { readonly action: "permissions"; readonly command: string }
   | { readonly action: "info" | "tools" }
   | (SessionMutation & { readonly submissionId: string })
@@ -67,7 +72,25 @@ interface Tool {
   readonly active: boolean;
 }
 
+export interface SessionJob {
+  readonly id: string;
+  readonly origin: string;
+  readonly status: "running" | "stopping" | "succeeded" | "failed" | "timed_out" | "cancelled" | "lost";
+  readonly quiet: number | null;
+  readonly elapsed: number;
+  readonly timeout: number | null;
+  readonly exit_code: number | null;
+  readonly batch_pending: boolean;
+}
+
 export interface SessionCommandData {
+  readonly steering?: readonly string[];
+  readonly followUp?: readonly string[];
+  readonly taken?: boolean;
+  readonly changed?: boolean;
+  readonly commands?: readonly SessionJob[];
+  readonly gap?: boolean;
+  readonly tail?: string;
   readonly permissions?: PermissionState;
   readonly grantPage?: PermissionGrantPage;
   readonly grant?: PermissionGrant;
@@ -115,14 +138,26 @@ export type SessionOperationPort = (
 ) => Promise<SessionOperationReply>;
 
 /** Reassemble one controller-bound inspection. Never publish partial or mixed projections. */
-export async function inspectPermission(
+export function inspectPermission(
   request: SessionOperationPort, address: SessionOperationScope, target: string, active: () => boolean,
+): Promise<SessionCommandData | undefined> {
+  return inspectPages(request, address, active, (page) => ({
+    action: "permissions", command: page ? `inspect:part:${page}:${target}` : "inspect:" + target,
+  }), 128);
+}
+
+export function inspectQueue(request: SessionOperationPort, address: SessionOperationScope, active: () => boolean) {
+  return inspectPages(request, address, active, (page) => ({ action: "queue", page }), 1024);
+}
+
+async function inspectPages(
+  request: SessionOperationPort, address: SessionOperationScope, active: () => boolean,
+  operation: (page: number) => SessionOperation, limit: number,
 ): Promise<SessionCommandData | undefined> {
   const parts: string[] = [];
   let version: string | undefined;
-  for (let page = 0; page < 128 && active(); page++) {
-    const command = page ? `inspect:part:${page}:${target}` : "inspect:" + target;
-    const data = (await request(address, { action: "permissions", command }))?.data;
+  for (let page = 0; page < limit && active(); page++) {
+    const data = (await request(address, operation(page)))?.data;
     if (!active()) return;
     if (!page && data?.part === undefined) return data;
     if (!data?.version || (page && version !== data.version) || typeof data.part !== "string"

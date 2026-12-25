@@ -1009,19 +1009,64 @@ impl ControlAuthority {
         request_id: &str,
         next_request_id: impl FnOnce() -> Result<String, ()>,
     ) -> Result<Value, ()> {
+        // Controls share the current membership. They never submit another execution.
+        let mut control = |name: &str, args: &str| {
+            let mut payload = self.payload(session_id)?;
+            payload["command"] = json!({"name": name, "args": args});
+            let result =
+                execution_request(channel, "session/command_control", request_id, payload)?;
+            if let Some(code) = rejected_result(&result)? {
+                return Ok(json!({"error": code}));
+            }
+            Ok(json!({"data": session_command_data(&result)?}))
+        };
         let (name, args, submission_id) = match operation {
+            SessionOperation::Steer { ref text } | SessionOperation::FollowUp { ref text } => {
+                if text.trim().is_empty() || text.contains('\0') || text.chars().count() > 262_144 {
+                    return Ok(json!({"error": "invalid_request"}));
+                }
+                let route = if matches!(operation, SessionOperation::Steer { .. }) {
+                    "turn/steer"
+                } else {
+                    "turn/follow_up"
+                };
+                let mut payload = self.app_payload(session_id)?;
+                payload["text"] = json!(text);
+                let response = request(channel, route, request_id, payload)?;
+                if let Some(code) = decode_app_error(&response.result_type, &response.result)? {
+                    return Ok(json!({"error":code}));
+                }
+                if response.result_type != "ack" {
+                    return Err(());
+                }
+                serde_json::from_str::<Ack>(response.result.get()).map_err(|_| ())?;
+                return Ok(json!({"accepted":true}));
+            }
+            SessionOperation::Queue { page: 0 } => return control("queue", ""),
+            SessionOperation::Queue { page } => return control("queue", &format!("part:{page}")),
+            SessionOperation::TakeQueue { version } => {
+                if version.len() != 64 || !version.bytes().all(|c| c.is_ascii_hexdigit()) {
+                    return Ok(json!({"error": "invalid_request"}));
+                }
+                return control("queue", &format!("take {version}"));
+            }
+            SessionOperation::Jobs => return control("jobs", ""),
+            SessionOperation::JobOutput { ref id } | SessionOperation::StopJob { ref id } => {
+                if !identifier(id, 128) {
+                    return Ok(json!({"error": "invalid_request"}));
+                }
+                let verb = if matches!(operation, SessionOperation::StopJob { .. }) {
+                    "stop"
+                } else {
+                    "output"
+                };
+                return control("jobs", &format!("{verb} {id}"));
+            }
             SessionOperation::Permissions { command } => {
                 if command.len() > 8192 || command.chars().any(char::is_control) {
                     return Ok(json!({"error": "invalid_request"}));
                 }
-                let mut payload = self.payload(session_id)?;
-                payload["command"] = json!({"name": "permissions", "args": command});
-                let result =
-                    execution_request(channel, "session/command_control", request_id, payload)?;
-                if let Some(code) = rejected_result(&result)? {
-                    return Ok(json!({"error": code}));
-                }
-                return Ok(json!({"data": session_command_data(&result)?}));
+                return control("permissions", &command);
             }
             SessionOperation::Info => ("session", String::new(), None),
             SessionOperation::Tools => ("tools", String::new(), None),

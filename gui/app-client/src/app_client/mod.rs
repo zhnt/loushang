@@ -91,6 +91,25 @@ pub enum InteractiveGoalReviewDecision {
     deny_unknown_fields
 )]
 pub enum SessionOperation {
+    Steer {
+        text: String,
+    },
+    FollowUp {
+        text: String,
+    },
+    Queue {
+        page: u32,
+    },
+    TakeQueue {
+        version: String,
+    },
+    Jobs,
+    JobOutput {
+        id: String,
+    },
+    StopJob {
+        id: String,
+    },
     Permissions {
         command: String,
     },
