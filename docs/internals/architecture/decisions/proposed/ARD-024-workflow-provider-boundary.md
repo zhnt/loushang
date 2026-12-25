@@ -96,12 +96,12 @@ existing consumer boundary. Reject stale use, including during teardown.
    context with bounded configuration and no Session object. The factory
    serves one fresh adapter per requested workflow. No model preparation
    for plugin prompts. Built-in fake files in a mixed matrix remain local.
-   Keep the [Session closure](../../../../src/loushang/harness/session/capability_composition_inputs.py)
+   Keep the [Session closure](../../../../../src/loushang/harness/session/capability_composition_inputs.py)
    consistent by adding the requested root to both mandatory consumer roots
    and external provider roots. Pin the exact host consumer requirement
    in Session inputs before graph preparation. Preserve existing selections,
    requirements and prebound providers. After commit, use
-   [host consumer capture](../../../../src/loushang/harness/session/session_runtime_inspection.py)
+   [host consumer capture](../../../../../src/loushang/harness/session/session_runtime_inspection.py)
    and recheck the lease before use. Never derive authority from a cached
    Python object. Coding validates the factory and returned adapter before
    their respective uses. Facet name checks alone cannot validate callability.
@@ -164,7 +164,7 @@ its own three reviews before implementation.
   relevant stage. Check cleanup on malformed factory returns, timeout,
   cancellation, unsubscribe failure and graph retirement. Inject transient
   disposal failure, check immediate denial of use, retained pending work
-  and successful retry as in the [Component Host tests](../../../../tests/harness/capabilities/test_component_host.py).
+  and successful retry as in the [Component Host tests](../../../../../tests/harness/capabilities/test_component_host.py).
   Reject a prompt combined with abort or hidden event checks before plugin
   import, provider construction or prompt submission. Verify the same
   refusal for a missing plan or an invalid workflow definition. A changed
