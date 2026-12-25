@@ -1,5 +1,7 @@
 # Loushang Harness TUI
 
+[Local Plugin management](../decisions/accepted/ARD-027-plugin-management-center.md)
+
 `loushang.harnesstui` is the product-neutral composition layer between Harness
 conversation contracts and the generic terminal UI framework. Its dependency
 direction is:

@@ -1,7 +1,7 @@
 # Phase 4A local terminal components
 
 - Authority: component design for ARD-027
-- Design status: proposed
+- Design status: accepted
 - Implementation status: pending
 - Owners: Harness CLI, HarnessTUI and Coding UI
 

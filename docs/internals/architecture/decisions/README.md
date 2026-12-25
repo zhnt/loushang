@@ -91,6 +91,7 @@ draft/proposed and superseded groups only when they contain records.
 | [ARD-024: Workflow provider boundary](accepted/ARD-024-workflow-provider-boundary.md) | Accepted | Coding, Harness and Plugin | Opt-in, sealed workflow provider for prompt-only scenarios. Two trusted examples implemented. |
 | [ARD-025: Plugin upgrade admission](accepted/ARD-025-plugin-upgrade-admission.md) | Accepted | Harness and Coding | Reuse validated Desired reads during one legacy recovery. [Evidence](../harness/plugin/lifecycle-upgrade.md) |
 | [ARD-026: Optional revision isolation](accepted/ARD-026-optional-revision-isolation.md) | Accepted | Coding, Harness Session, Resources and Plugin management | Preserve verified peers on loss of an optional published artifact. [Review](../harness/plugin/scalability.md) |
+| [ARD-027: Local Plugin management](accepted/ARD-027-plugin-management-center.md) | Accepted | Coding, HarnessTUI and Harness | Local queries and explicit fenced data Wheel changes. [Review](../harness/plugin/management-center-evidence.md) |
 
 ### Draft
 

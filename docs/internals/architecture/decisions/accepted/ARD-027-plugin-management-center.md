@@ -1,7 +1,7 @@
 # ARD-027 — Plugin management in the local Coding terminal
 
 - Authority: cross-scope decision for Phase 4A
-- Design status: proposed
+- Design status: accepted
 - Implementation status: pending
 - Owners: Coding UI, HarnessTUI and Harness CLI, Plugin management and Package Product
 
