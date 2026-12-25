@@ -942,6 +942,12 @@ def test_hosted_agent_command_survives_observer_reconnect_and_can_be_stopped(tmp
                                 await client.submit_execution(control, "instance", "start", "different")
                             assert conflict.value.code is ExecutionErrorCodeV1.SUBMISSION_CONFLICT
                             assert len(session.command_jobs()["commands"]) == 1
+                            if mode == "steer":
+                                pending = await client.control_command(
+                                    control, "instance", SessionCommandInvocationV1("queue", ""),
+                                )
+                                assert pending.data["steering"] == []
+                                assert pending.data["followUp"] == ["after settlement"]
                             invocation = SessionCommandInvocationV1("jobs", f"output {key}")
                             output = await client.control_command(control, "instance", invocation)
                             assert output.data["execution_elapsed"] >= output.data["commands"][0]["elapsed"]
@@ -1027,3 +1033,41 @@ async def _observe_in_child(root, owner, identity, selector, member, key):
     finally:
         await server.close()
         directory.close()
+
+
+def test_hosted_queue_take_checks_pending_input_and_preserves_mailbox(tmp_path):
+    """Only withdraw the user messages the controller actually inspected."""
+    async def scenario():
+        binding, session = await _binding(tmp_path)
+        async with _service(binding) as (_, scope, selector, member):
+            async with _remote(scope) as remote:
+                attached = await remote.attach_mux(MuxAttachV1(selector))
+                control = SessionSnapshotRequestV1(
+                    attached.attachment_id, attached.controller_generation, member
+                )
+
+                async def queue(args=""):
+                    result = await remote.execution_client.control_command(
+                        control, "instance", SessionCommandInvocationV1("queue", args)
+                    )
+                    return result.data
+
+                session.steer("now")
+                first = await queue()
+                assert first["steering"] == ["now"]
+                session.follow_up("later")
+                assert (await queue("take " + first["version"]))["changed"]
+                current = await queue()
+                assert current["followUp"] == ["later"]
+                session.agent.enqueue_mailbox(UserMessage(role="user", content="system", timestamp=0))
+                assert (await queue("take " + current["version"]))["taken"]
+                assert (await queue())["steering"] == []
+                assert not session.agent.steering_queue.has_items()
+                assert not session.agent.follow_up_queue.has_items()
+                assert session.agent.mailbox_queue.has_items()
+                session.steer("already consumed")
+                stale = await queue()
+                session.agent.steering_queue.drain()
+                assert (await queue("take " + stale["version"]))["changed"]
+
+    asyncio.run(scenario())

@@ -1072,7 +1072,16 @@ class _ExecutionSessionServiceAdapter(
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         return make_commands(session)
 
+    def _queue_is_detached(self) -> bool:
+        """History-only bindings have no pending input. Reading must not activate them."""
+        self._require_open()
+        return type(self)._session_commands_factory is not None and self._product_binding._command_session() is None
+
     async def session_command_catalog(self, prefix: str) -> SessionCommandCatalogV1:
+        if prefix == "/queue" and self._queue_is_detached():
+            from ._session_commands import QUEUE_CONTROL
+
+            return SessionCommandCatalogV1((QUEUE_CONTROL,))
         if prefix == "/permissions" and type(self)._session_commands_factory is not None:
             self._require_open()
             return SessionCommandCatalogV1((SessionCommandChoiceV1(
@@ -1106,9 +1115,11 @@ class _ExecutionSessionServiceAdapter(
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE) from error
 
     def control_command(self, invocation: SessionCommandInvocationV1) -> SessionCommandResultV1:
+        if invocation.name == "queue" and not invocation.args and self._queue_is_detached():
+            return SessionCommandResultV1.from_data({"version": "detached", "steering": [], "followUp": []})
         result = self._require_session_commands().control(invocation)
         elapsed = self._guard.elapsed_seconds
-        if elapsed is None:
+        if elapsed is None or invocation.name != "jobs":
             return result
         return SessionCommandResultV1.from_data({**result.data, "execution_elapsed": round(elapsed, 1)})
 
@@ -1996,6 +2007,7 @@ class _HostedAgentExecutionWork:
         await session._run_published_resume_input(
             attempt_id=attempt_id,
             input_record_id=input_record_id,
+            interrupt_requested=self._cancel_requested,
         )
         return self._agent_outcome or ExecutionOutcomeV1(
             ExecutionStatusV1.FAILED, error_code="missing_agent_outcome"
@@ -2945,8 +2957,10 @@ class _HostedResumeInputExecutionWork(_HostedAgentExecutionWork):
         *,
         activate: Callable[[], Awaitable[_PublishedResumeInput[_ResumeContinuationSession[Any]]]],
         on_success: Callable[[], None],
+        on_interrupted: Callable[[], None] | None = None,
     ) -> None:
         super().__init__(cancel_requested)
+        self._on_interrupted = on_interrupted
         self._activate = activate
         self._on_success = on_success
         self._session: _ResumeContinuationSession[Any] | None = None
@@ -2959,6 +2973,7 @@ class _HostedResumeInputExecutionWork(_HostedAgentExecutionWork):
         *,
         activate: Callable[..., Awaitable[_PublishedResumeInput[_ResumeContinuationSession[Any]]]],
         on_success: Callable[[], None],
+        on_interrupted: Callable[[], None] | None = None,
         images: list[ImagePart] | None,
         input_metadata: Mapping[str, JSONValue] | None,
     ) -> Self:
@@ -2980,6 +2995,7 @@ class _HostedResumeInputExecutionWork(_HostedAgentExecutionWork):
                 input_metadata=input_metadata,
             ),
             on_success=on_success,
+            on_interrupted=on_interrupted,
         )
 
     async def run(self, control: ExecutionControlV1) -> ExecutionOutcomeV1:
@@ -3003,6 +3019,9 @@ class _HostedResumeInputExecutionWork(_HostedAgentExecutionWork):
         await self._settle_session(self._session)
         if self._agent_succeeded():
             self._on_success()
+        elif (self._on_interrupted is not None and self._cancel_requested()
+              and self._session is not None and self._session.execution_available):
+            self._on_interrupted()
 
 
 def _assistant_outcome(message: AssistantMessage) -> ExecutionOutcomeV1:
@@ -3288,7 +3307,7 @@ class _DeferredSessionControl(Generic[_HostedLiveBindingT, _HostedWriterT]):
             raise self._invalid_activation()
 
     def finish_resume_input(self) -> None:
-        """Release the activating controller only after successful first-turn settlement.
+        """Release the activating controller after the first reusable turn settles.
 
         Later submissions are admitted by AppService on the live binding. The
         publication guard must still fence Session close after a client reconnects.
@@ -3864,6 +3883,7 @@ class _HostedDeferredSession(
             cancel_requested,
             activate=self.activate,
             on_success=finish_activation,
+            on_interrupted=self._control.finish_resume_input,
             images=images,
             input_metadata=input_metadata,
         )

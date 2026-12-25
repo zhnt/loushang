@@ -90,7 +90,7 @@ class RemoteExecutionClientV1:
         command: SessionCommandInvocationV1,
     ) -> SessionCommandResultV1:
         # Probe through the original catalog before sending an unknown wire operation.
-        if command.name not in {"jobs", "permissions"}:
+        if command.name not in {"jobs", "permissions", "queue"}:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         catalog = await self.session_command_catalog(control, expected_instance_id, "/" + command.name)
         if not any(

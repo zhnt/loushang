@@ -201,6 +201,10 @@ class PendingMessageQueue:
             return []
         return [self._messages.pop(0)]
 
+    def matches(self, identities: tuple[int, ...]) -> bool:
+        """Check the exact pending objects, including repeated messages with equal text."""
+        return tuple(map(id, self._messages)) == identities
+
     def clear(self) -> None:
         self._messages.clear()
 
@@ -519,6 +523,14 @@ class Agent:
 
     def clear_follow_up_queue(self) -> None:
         self.follow_up_queue.clear()
+
+    def take_user_input(self, steering: tuple[int, ...], follow_up: tuple[int, ...]) -> bool:
+        """Withdraw only undelivered user input on the owning loop, preserving mailbox work."""
+        if not self.steering_queue.matches(steering) or not self.follow_up_queue.matches(follow_up):
+            return False
+        self.clear_steering_queue()
+        self.clear_follow_up_queue()
+        return True
 
     def clear_all_queues(self) -> None:
         self.clear_mailbox_queue()

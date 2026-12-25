@@ -41,6 +41,8 @@ class AgentQueuePort(Protocol):
     steering_mode: QueueMode
     follow_up_mode: QueueMode
 
+    def take_user_input(self, steering: tuple[int, ...], follow_up: tuple[int, ...]) -> bool: ...
+
     def clear_all_queues(self) -> None: ...
 
     def has_queued_messages(self) -> bool: ...
@@ -200,24 +202,32 @@ class QueueController:
             self.admission.input_arrived()
         self.agent.enqueue_mailbox(message)
 
+    def take_user_input(self, expected: QueueSnapshot) -> bool:
+        """Withdraw a matching visible queue without cancelling system or future input."""
+        if self.get_queue_snapshot() != expected or not self._queue.take_user_input(self.agent.take_user_input):
+            return False
+        self._discard_queued_evidence()
+        return True
+
     def clear_queue(self) -> dict[str, list[str]]:
         if self.admission is not None:
             self.admission.clear_inputs()
         steering = self.get_steering_messages()
         follow_up = self.get_follow_up_messages()
-        queued_owners = tuple(
-            owner for _message, owner in self._queued_evidence_owners.values()
-        )
         self._queue.clear()
-        if self.request_evidence is not None:
-            for owner in queued_owners:
-                self.request_evidence.discard_owner(owner)
-        self._queued_evidence_owners.clear()
-        self._pending_submission_evidence.clear()
+        self._discard_queued_evidence()
         log.debug_event(
             "agent", "queue.cleared", steering=len(steering), follow_up=len(follow_up)
         )
         return {"steering": steering, "followUp": follow_up, "follow_up": follow_up}
+
+    def _discard_queued_evidence(self) -> None:
+        """Release queued owners only. Delivered inputs retain their evidence until commit."""
+        if self.request_evidence is not None:
+            for _, owner in self._queued_evidence_owners.values():
+                self.request_evidence.discard_owner(owner)
+        self._queued_evidence_owners.clear()
+        self._pending_submission_evidence.clear()
 
     def mark_message_consumed(self, message: object) -> bool:
         consumed = self._queue.consume_visible(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from typing import TYPE_CHECKING, Any, Generic, Literal, TypeVar, cast
@@ -42,6 +43,12 @@ _HOSTED = {
     for definition in STANDARD_SESSION_COMMANDS
     if definition.hosted
 }
+
+
+QUEUE_CONTROL = SessionCommandChoiceV1(
+    "queue", "Inspect or withdraw pending user input", "command-control-v1",
+    (), "[take VERSION]", "requires_command_control_v1",
+)
 
 
 def _text(value: str, size: int) -> str:
@@ -99,6 +106,8 @@ class HostedSessionCommands(Generic[SessionT]):
                 "jobs", "Observe or stop a workspace command", "command-control-v1",
                 (), "[output ID | stop ID]", "requires_command_control_v1",
             ))
+        if prefix == "/queue" and catalog.lookup("queue") is None:
+            commands.append(QUEUE_CONTROL)
         for item in catalog.commands():
             name = item.effective_invocation_name
             try:
@@ -158,12 +167,47 @@ class HostedSessionCommands(Generic[SessionT]):
         )
 
     def control(self, invocation: SessionCommandInvocationV1) -> SessionCommandResultV1:
-        if invocation.name != "jobs" or self._catalog().lookup("jobs") is not None:
+        if invocation.name not in {"jobs", "queue"} or self._catalog().lookup(invocation.name) is not None:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         try:
+            if invocation.name == "queue":
+                return self._queue_control(invocation.args)
             return SessionCommandResultV1.from_data(self._session.command_jobs(invocation.args))
         except (KeyError, ValueError, RuntimeError) as error:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE) from error
+
+    def _queue_control(self, args: str) -> SessionCommandResultV1:
+        """Read one bounded page or withdraw exactly the queue inspected by the client."""
+        self._session.runtime.execution_admission.require_current()
+        queue = self._session.runtime.queue
+        snapshot = queue.get_queue_snapshot()
+        items = (*snapshot.steering, *snapshot.follow_up)
+        contents = json.dumps([(i.id, i.kind, i.text) for i in items], ensure_ascii=False)
+        version = hashlib.sha256(contents.encode()).hexdigest()
+        if args.startswith("take "):
+            if not items or args != "take " + version or not queue.take_user_input(snapshot):
+                return SessionCommandResultV1.from_data({"changed": True})
+            return SessionCommandResultV1.from_data({"taken": True})
+        data: dict[str, object] = {
+            "version": version, "steering": [i.text for i in snapshot.steering],
+            "followUp": [i.text for i in snapshot.follow_up],
+        }
+        # Large drafts use the same bounded inspection pattern as approval details.
+        if not args:
+            try:
+                return SessionCommandResultV1.from_data(data)
+            except ValueError:
+                offset = 0
+        elif args.startswith("part:") and args.removeprefix("part:").isdecimal():
+            offset = int(args.removeprefix("part:")) * 2048
+        else:
+            raise ValueError("invalid queue operation")
+        text = json.dumps(data, ensure_ascii=False)
+        if offset >= len(text):
+            raise ValueError("invalid queue page")
+        return SessionCommandResultV1.from_data({
+            "version": version, "part": text[offset:offset + 2048], "more": offset + 2048 < len(text),
+        })
 
     def require_ready(self, invocation: SessionCommandInvocationV1) -> str:
         descriptor = self._catalog().lookup(invocation.name)

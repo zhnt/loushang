@@ -32,7 +32,7 @@ from typing import (
 )
 
 from loushang.ai.options import CallOptions, RetryOptions
-from loushang.ai.types import ImagePart, UserMessage
+from loushang.ai.types import AssistantMessage, ImagePart, UserMessage
 from loushang.foundation.file_identity import is_file_status_fingerprint
 from loushang.foundation.json import JSONValue
 from loushang.harness.approval._plugin_resume_parents import (
@@ -2105,7 +2105,8 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
                     raise
 
     async def _run_published_resume_input(
-        self, *, attempt_id: str, input_record_id: str
+        self, *, attempt_id: str, input_record_id: str,
+        interrupt_requested: Callable[[], bool] | None = None,
     ) -> None:
         """Consume the published input once through the original Host/Agent loop.
 
@@ -2149,6 +2150,18 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
             )
             self._resume_dispatch_claimed = claimed_here = True
 
+        def confirmed_interrupt() -> bool:
+            # A user stop can end a live turn after publication. Never treat an
+            # unrelated task cancellation or unrecorded outcome as a clean stop.
+            if interrupt_requested is None or not interrupt_requested():
+                return False
+            leaf = self.session_manager.get_leaf_entry()
+            return (
+                leaf is not None and leaf.record_id != input_record_id
+                and isinstance(leaf.payload, AssistantMessage)
+                and leaf.payload.stop_reason == "aborted"
+            )
+
         try:
             await self._composition.session_runtime.run_committed_input(
                 prepare_current_input=prepare_current_input
@@ -2164,8 +2177,12 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
             if claimed_here and (
                 last_assistant is None
                 or getattr(last_assistant, "stop_reason", None) in {"error", "aborted"}
-            ):
+            ) and not confirmed_interrupt():
                 self._execution_preparation_failed = True
+        except asyncio.CancelledError:
+            if claimed_here and not confirmed_interrupt():
+                self._execution_preparation_failed = True
+            raise
         except BaseException:
             if claimed_here:
                 self._execution_preparation_failed = True

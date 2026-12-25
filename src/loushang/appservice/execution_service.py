@@ -165,7 +165,7 @@ class ScopedExecutionClientV1(_ScopedInteractiveGoal):
                 raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
             return result
         perform = getattr(binding.port, "control_command", None)
-        if type(command) is not SessionCommandInvocationV1 or command.name != "jobs" or perform is None:
+        if type(command) is not SessionCommandInvocationV1 or command.name not in {"jobs", "queue"} or perform is None:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         self._check(control, session)
         result = perform(command)
