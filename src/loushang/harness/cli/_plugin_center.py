@@ -8,6 +8,12 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
+from loushang.harness.cli._plugin_diagnostics import (
+    InspectWheel,
+    describe,
+    doctor,
+    inspect_report,
+)
 from loushang.harness.cli._plugin_selection import (
     RELOAD_HINT,
     compare_plugins,
@@ -33,6 +39,7 @@ if TYPE_CHECKING:
 
 PackageChange = Callable[[Path, Literal["install", "update"], Path, Callable[[], None]], HostActionResult]
 _HELP = (
+    "/plugins doctor [ID] | inspect PATH.whl (read-only Skill or Prompt check)\n"
     "/plugins manage · browse selections and prepare a command\n"
     "/plugins list | status | info ID | versions ID\n"
     "/plugins install PATH.whl | update PATH.whl (local data Wheel, quote spaces)\n"
@@ -134,19 +141,23 @@ async def dispatch_center(
     render_list: Callable[[dict[str, object]], str],
     change: PackageChange | None,
     present: PluginBrowser | None,
+    inspect_wheel: InspectWheel | None = None,
 ) -> HostActionResult:
     words = text.split(maxsplit=2)
     if words[1:] == ["help"]:
         return HostActionResult(status_message=_HELP)
     try:
-        if words[1:] in (["list"], ["manage"]):
+        if words[1:] in (["list"], ["manage"], ["doctor"]):
             action, operand = words[1], ""
         else:
             _, action, operand = words
-            if action not in ("install", "update", "info", "versions"):
+            if action not in ("install", "update", "info", "versions", "doctor", "inspect"):
                 raise ValueError("Unknown plugin action")
-        source = _source(operand) if action in ("install", "update") else None
-        if action in ("info", "versions"):
+        source = _source(operand) if action in ("install", "update", "inspect") else None
+        if action == "inspect":
+            if inspect_wheel is None:
+                return HostActionResult(error_message="Local Wheel inspection is unavailable.")
+        elif source is None and operand:
             terminal_token(operand)
         elif source is not None and change is None:
             return HostActionResult(error_message="Local Wheel changes are unavailable.")
@@ -163,13 +174,30 @@ async def dispatch_center(
             require_scope(session, workspace)
             assert_workspace_directory_identity(workspace, identity, changed=RuntimeError)
 
-        pins = read_pins(session) if action in {"list", "info", "manage"} else None
+        pins = None
+        if action in {"info", "doctor", "inspect"}:
+            pins = read_pins(session, diagnostics=True)
+        elif action in {"list", "manage"}:
+            pins = read_pins(session)
 
         def execute() -> HostActionResult | tuple[PluginComparison, ...]:
             check()
+            if action == "inspect":
+                assert source is not None and inspect_wheel is not None
+                candidate = inspect_wheel(workspace / source)
+                if candidate is None:
+                    return HostActionResult(error_message=(
+                        "Inspection refused. Provide a readable, valid Skill or Prompt data Wheel "
+                        "without dependencies or extras."
+                    ))
+                check()
+                snapshot = read(session, workspace, candidate.plugin_id)
+                return HostActionResult(status_message=inspect_report(candidate, snapshot, pins))
             if source is not None and change is not None:
                 return change(workspace, "install" if action == "install" else "update", workspace / source, check)
             projection = read(session, workspace, operand or None)
+            if action == "doctor":
+                return HostActionResult(status_message=doctor(projection, pins, operand or None))
             if action in {"list", "manage"}:
                 summary = render_list(projection)
                 rows = compare_plugins(projection, pins)
@@ -180,6 +208,7 @@ async def dispatch_center(
             details = _detail(projection, operand, versions=action == "versions")
             if action == "info":
                 details += _selection_text(compare_plugins(projection, pins, only=operand), detail=True)
+                details += "\n" + describe(pins, operand)
             return HostActionResult(status_message=details)
 
         result = await asyncio.to_thread(execute)
@@ -193,7 +222,7 @@ async def dispatch_center(
     except Exception:
         message = (
             "Package outcome unavailable. Check /plugins list in the original workspace before retrying."
-            if source is not None else "Plugin details are unavailable."
+            if action in {"install", "update"} else "Plugin details are unavailable."
         )
         return HostActionResult(error_message=message)
 

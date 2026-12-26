@@ -2,7 +2,7 @@
 
 - Authority: cross-scope decision for 5A and 5B
 - Design status: accepted
-- Implementation status: planned
+- Implementation status: implemented
 - Owners: Harness Session and CLI, Coding, Plugin artifacts and authoring
 
 Extend [ARD-029](../accepted/ARD-029-plugin-session-awareness.md) to explain

@@ -2,7 +2,7 @@
 
 - Authority: component design for ARD-030
 - Design status: accepted
-- Implementation status: planned
+- Implementation status: implemented
 - Owners: Harness, Coding and Plugin
 
 ## 5A — Facts and local explanation
