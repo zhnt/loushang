@@ -1,7 +1,7 @@
 # Composite document releases
 
 - Authority: Phase 5F architecture, components and detail under [ARD-032](../../decisions/accepted/ARD-032-plugin-distribution.md)
-- Design status: accepted
+- Design status: proposed revision 2
 - Implementation status: pending
 - Owners: Plugin artifacts and authoring, Harness Product, Session, CLI and Coding
 
@@ -87,9 +87,14 @@ author check callable and fixed module. Verify the returned digest, complete
 ordered identity coverage, stage consistency and exit. Missing, duplicated,
 partial or mismatched success refuses export. Install and enable once in one
 disposable POSIX workspace. Open one archive for all expected bodies.
-Use separate offline Sessions for individual invocation proofs to retain the
-one prepared input invariant. Require each invocation's selected external
-identity, logical and prepared body, and absence of the raw command.
+Use one fresh offline Session for the entire group, retaining the v1
+single-invocation proof for single releases. Check all required external
+identities in that Session. For each sequential invocation require exactly
+one appended prepared input and a fresh snapshot ID. Rebuild that snapshot
+and match the expected body in the latest user message only, on both
+logical and prepared surfaces. Reject the raw command in either message.
+Do not let a matching historical message count. Count one session construction
+and one selection per group, alongside individual proof counts.
 Stop at first failure and retain exact verified prefix with no release.
 Bound process lifetime and clean scratch as in 5C. No real model traffic.
 
