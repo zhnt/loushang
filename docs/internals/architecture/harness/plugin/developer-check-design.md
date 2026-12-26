@@ -10,7 +10,9 @@
 In authoring.cli, add init DIR --template skill|prompt and check DIR.
 Keep argument parsing and presentation in the CLI. The new init reuses
 create_coding_data_scaffold with optional --plugin-id, --resource-name
-and --version. Preserve exclusive directory creation. Store a new
+and --version. Before creating anything, validate the same identity,
+profile name and filename budgets and metadata read limit as check.
+Preserve exclusive directory creation. Store a new
 loushang-plugin.json exclusively in that new directory. Report any
 partial creation, leave authored files intact and require a fresh
 destination on retry. Never execute metadata. No changes to legacy layouts.
@@ -47,8 +49,10 @@ fresh Session costs remain necessary at that trust boundary.
 
 ## Disposable observation
 
-The CLI injects a small callable or Protocol into the recipe. Accept the
-private Wheel path and validated identity only. Run the current interpreter
+The CLI injects a Protocol into the recipe. Its adapter accepts only the
+private Wheel path and complete validated DataWheelFacts. The adapter owns
+process lifetime, exit/JSON/digest checks and returns only normalized
+observations. The recipe owns outer scratch, accumulated stages and export. Run the current interpreter
 in isolated mode (-I -B) with the fixed installed Coding author smoke
 module, explicit argument vector, no shell or stdin, private working
 directory and separate home for Product state. No PYTHONPATH or project
@@ -68,6 +72,23 @@ unavailable child, invalid or inconsistent responses and digest drift as
 failed verification with no unsupported Product claims. Never install in
 the destination workspace. Product use proves the offline prepared input
 only. No claim about live model behavior. No change to existing smoke JSON.
+
+## Failure order
+
+The recipe emits schemaVersion 1 with status, fixed stage states, optional
+identity, digest and output path, failedStage, errorCode, hint and
+cleanupFailed. Stage keys in order are source, build, validation,
+verification (trusted disposable report), productAdmission, productSelection,
+productUse and export. No usable observation (including pre-capture failure,
+setup failure, timeout, unavailable child or inconsistent report) fails
+verification with Product steps not_checked. A valid Product failure passes
+verification of the evidence and reports the exact failed Product step.
+Preserve all proven prefixes. Cleanup runs on every scratch exit. On
+cleanup error, set cleanupFailed and always prohibit export, report nonzero
+and advise checking temporary storage. Keep any earlier failedStage and
+errorCode as primary. Otherwise record cleanup as failedStage, keeping
+all proven statuses. Interrupted checks unwind scratch before propagating
+interruption. Exercise cleanup failure with and without an earlier failure.
 
 ## Feedback, tests and reversal
 

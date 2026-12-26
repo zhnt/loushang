@@ -14,9 +14,12 @@ on explicit request after success.
 
 Add init and check to the Plugin CLI. Keep the dependency directions of
 [ARD-023](../accepted/ARD-023-plugin-sdk-independence.md). Authoring owns
-editable identity, build and inert validation. Only an explicit check starts
-a separate installed Coding smoke process. It owns admission, selection
-and offline use via the current Harness disposable workspace. No host
+editable identity and build orchestration. Plugin artifacts owns inert
+inspection. Only an explicit check starts a separate installed Coding
+smoke process. The process invokes and observes existing owners. Coding
+Package Product decides admission, Resource Catalog selects, and Coding
+Session persists prepared model input. Harness manages disposable workspace
+lifetime and evidence. Authoring consumes that evidence only. No host
 imports, plugin code execution, command discovery from projects, persistent
 registration, remote calls or new startup work. Keep CLI and authoring
 separate from SDK and artifacts. The process call is a new CLI integration,
