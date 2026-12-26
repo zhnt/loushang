@@ -1,7 +1,7 @@
 # Retained data revisions and recovery
 
 - Authority: Phase 5E architecture, components and detailed design under [ARD-032](../../decisions/accepted/ARD-032-plugin-distribution.md)
-- Design status: accepted
+- Design status: proposed revision 2
 - Implementation status: pending
 - Owners: Harness Package Product and CLI, Coding UI binding
 
@@ -55,8 +55,15 @@ Support only self-contained external data releases under current local
 data policy with matching plugin ID, controlled source and archive digest.
 Exclude Worker, legacy acceptance and dependency closures. Require an
 installed current revision. List distinct historical revisions for that ID
-including same-label replacements if present. Collapse exact repeats to
-the latest occurrence. Show current Desired state, version and digest,
+including same-label replacements if present. For display and the 32-row window only, group self-contained releases by
+plugin ID, original version label, archive SHA-256 and controlled source
+identity. Exclude the current release by that same key. A re-admitted Wheel
+can receive a new dependency lock. Such a lock alone does not make a new
+release. Keep the latest historical transition per release, even if unavailable.
+Never search older occurrences for a usable grant. Preserve distinct content
+at the same version. All authority checks, including GC, committed closure
+and predecessor comparisons, continue to use exact revisions and bindings.
+Only the latest displayed binding can be submitted. Show current Desired state, version and digest,
 target version, digest, reason or selection token, effect on new versus
 held Sessions, fresh admission requirement and repair guidance. No implicit
 latest or sorting by semantic label. Cap display at 32 most recent choices
@@ -97,6 +104,6 @@ Removing this feature leaves ordinary update and repair histories readable.
 Opt-in Linux probes use real Skill and Prompt upgrades, delete the original
 author copies, reject stale choices, exercise bounded physical and policy
 refusals, cleaned or reserved roots, one-pass observations and exact
-rollback. Check held and fresh Session content. Reuse existing interrupted
+rollback. Check held and fresh Session content and repeated rollbacks with regenerated locks. Reuse existing interrupted
 retention handoff and stale predecessor cases and terminal repair tests.
 Check absent bindings, legacy refusal and old output routes. No new gate.
