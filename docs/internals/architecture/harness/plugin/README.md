@@ -1,5 +1,7 @@
 # Loushang Plugin Architecture
 
+[Session selection and browser](session-awareness-design.md) · [Review and delivery](session-awareness-evidence.md)
+
 [Local management design](management-center-design.md) · [Review and delivery](management-center-evidence.md)
 
 [Migration cost](migration-cost.md) · [Migration read design](migration-read-design.md)

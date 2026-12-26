@@ -1,7 +1,7 @@
 # ARD-029 — Compare workspace selection with the active Session
 
 - Authority: cross-scope decision for Phases 4C and 4D
-- Design status: proposed
+- Design status: accepted
 - Implementation status: planned
 - Owners: Coding, Harness Session and CLI, HarnessTUI
 

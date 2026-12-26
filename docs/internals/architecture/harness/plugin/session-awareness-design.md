@@ -1,7 +1,7 @@
 # Local Plugin selection and browser components
 
-- Authority: component design under [ARD-029](../../decisions/proposed/ARD-029-plugin-session-awareness.md)
-- Design status: proposed
+- Authority: component design under [ARD-029](../../decisions/accepted/ARD-029-plugin-session-awareness.md)
+- Design status: accepted
 - Implementation status: planned
 - Owners: Harness Session, Harness CLI and Coding UI
 
@@ -13,8 +13,7 @@ excluded IDs) or None for unavailable. Session owns the coverage decision.
 Only a verified fenced selection with known coverage can set complete.
 A missing ID means not selected only if complete and outside excluded IDs.
 Never derive coverage from the management projection or folder layout.
-The active Session
-reads ProductSessionSelection.manifests() from composition assembly and
+The active Session reads ProductSessionSelection.manifests() from composition assembly and
 already held management leases for the legacy base and capabilities.
 Use the pinned lease package, never its current replacement. No publication,
 tool preparation, lazy access, receipts from disk, model calls or lease changes.
