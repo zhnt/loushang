@@ -20,3 +20,14 @@ No blockers or semantic revisions. Accepted as delegated Plugin, Harness
 and Coding maintainer on 2026-12-26 before implementation. V1 contracts
 remain effective. The new group profile extends the developer check and
 local distribution only for multi-item releases.
+
+## Session lifetime revision
+
+Revision 06ae02cae8da82adb8411e686a3529bb9be51f45 replaces the per-item
+Session choice with one Session per release. No other sections displaced.
+All three reviewers independently passed all levels. composite_owner
+confirmed one selection lifetime, composite_edges traced the transcript
+rebuild and composite_compat confirmed the v1 proof remains. Recheck fresh
+snapshot IDs and appended user messages on both surfaces to exclude old
+matching text. Codex verified the old single-turn reader and accepted
+this change as delegated maintainer on 2026-12-26 before implementation.
