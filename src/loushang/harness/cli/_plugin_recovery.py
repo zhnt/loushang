@@ -31,6 +31,7 @@ def _render(report: RecoveryReport) -> str:
     lines = [
         f"{key} · {terminal_token(report.desired)} · current {terminal_token(current.plugin_version or 'unknown')} "
         f"· {current.package_content_digest}",
+        f"Current release trust · {report.current_trust}",
         "Provisional choices require a retained root and fresh Product admission.",
         "Running Sessions keep their selection. New Sessions use the effective enabled version.",
     ]

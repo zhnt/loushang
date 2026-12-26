@@ -74,6 +74,7 @@ from loushang.harness.plugin_management.private_data_deletion_journal import (
     PRIVATE_DATA_DELETION_JOURNAL_NAME,
     bind_private_data_journals,
 )
+from loushang.harness.plugin_management.records import PluginPackageRevisionRefV1
 from loushang.harness.plugin_management.service import PluginManagementService
 from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
     InstalledProductWheelInventory,
@@ -519,6 +520,7 @@ def open_fenced_product_management_state(
     before_recovery: Callable[[], None] | None,
     require_current_admission: Callable[[], None] | None,
     product_label: str,
+    admit_revision: Callable[[PluginPackageRevisionRefV1], None] | None = None,
 ) -> _ApplicationStateT:
     """Recover fenced management state and bind its private Product journals."""
     _require_product_open_inputs(lifecycle, epoch, layout_type=layout_type, product_label=product_label)
@@ -546,7 +548,7 @@ def open_fenced_product_management_state(
     )
     desired = PluginDesiredStateLedger(state_root / _DESIRED_NAME, gc_gate=gate)
     management = PluginManagementService(
-        desired_state=desired, operation_journal_path=state_root / _MANAGEMENT_NAME
+        desired_state=desired, operation_journal_path=state_root / _MANAGEMENT_NAME, admit_revision=admit_revision,
     )
     from loushang.harness.journal._lookup import interactive_session_start
 

@@ -1,7 +1,7 @@
 """Published bindings and read/write owners for the Coding Wheel Source catalogs.
 
-Package Product pins the bytes and retains the original data, Worker and
-dependency record formats. Product admission and native resource selection
+Package Product pins the bytes and preserves unsigned records. Signed
+data records also bind the detached proof. Product admission and native resource selection
 enter through their existing bindings.
 """
 
@@ -9,10 +9,19 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Mapping
-from typing import TYPE_CHECKING, ClassVar, Literal
+from dataclasses import replace
+from pathlib import Path
+from typing import TYPE_CHECKING, ClassVar, Literal, Self
 
 from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.journal import JournalCodecError, JournalFileError
+from loushang.harness.package_product import release_trust
+from loushang.harness.package_product.release_trust.files import read_proof
+from loushang.harness.package_product.release_trust.statement import (
+    MAX_PROOF,
+    TrustError,
+)
+from loushang.harness.plugin_management.records import PluginPackageRevisionRefV1
 from loushang.harness.resources.packages._wheel_archive import (
     AUTHORED_DATA_WHEEL_FILENAME_LIMIT,
     AUTHORED_DATA_WHEEL_FILENAME_PATTERN,
@@ -38,6 +47,7 @@ from loushang.harness.resources.packages.product_legacy_source_wheel import (
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     LEGACY_DATA_TRUST_CLASS_BY_RESOURCE_KIND,
     LOCAL_DATA_WHEEL_TRUST_CLASS,
+    PackageProductLocalWheelBindingV1,
 )
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     LEGACY_LOCAL_DATA_TRUST_CLASSES as LEGACY_LOCAL_DATA_TRUST_CLASSES,
@@ -63,6 +73,7 @@ from ._local_source_catalog import (
     _PosixWorkerSourceCatalog,
     _WindowsWorkerSourceCatalog,
     _WorkerWheelBindingMethods,
+    wheel_source_binding_digest,
 )
 
 if TYPE_CHECKING:
@@ -84,6 +95,29 @@ class CodingExternalDataWheelBindingV1(_DataWheelBindingMethods):
     _wheel_name: ClassVar[re.Pattern[str]] = AUTHORED_DATA_WHEEL_FILENAME_PATTERN
     _max_wheel_filename: ClassVar[int] = AUTHORED_DATA_WHEEL_FILENAME_LIMIT
     _data_trust_class = LOCAL_DATA_WHEEL_TRUST_CLASS
+    release_proof: str | None = None
+
+    def to_dict(self) -> dict[str, object]:
+        data = self._binding_schema.encode(self)
+        if self.release_proof is not None:
+            data["releaseProof"] = self.release_proof
+        return data
+
+    @classmethod
+    def from_dict(cls, value: object) -> Self:
+        schema = cls._binding_schema
+        if type(value) is dict and value.keys() == schema.keys:
+            return schema.decode(cls, value)
+        if type(value) is not dict or value.keys() != schema.keys | {"releaseProof"}:
+            raise ValueError("Invalid data binding")
+        proof = value["releaseProof"]
+        if not isinstance(proof, str) or not proof.isascii() or not 0 < len(proof) <= MAX_PROOF:
+            raise ValueError("Invalid release proof")
+        return schema.decode(lambda **kw: cls(**kw, release_proof=proof), value)
+
+    def policy_binding(self, source_root: Path) -> PackageProductLocalWheelBindingV1:
+        base = _DataWheelBindingMethods.policy_binding(self, source_root)
+        return replace(base, release_proof=self.release_proof) if self.release_proof else base
 
 
 class CodingExternalDataWheelCatalog(
@@ -100,6 +134,41 @@ class CodingExternalDataWheelCatalog(
 
     _record_type = CodingExternalDataWheelBindingV1
     _max_source_bytes = staticmethod(lambda: AUTHORED_DATA_WHEEL_MAX_BYTES)
+
+    def _authorize_capture(
+        self, record: CodingExternalDataWheelBindingV1, records: tuple[CodingExternalDataWheelBindingV1, ...],
+        *, existing: bool,
+    ) -> CodingExternalDataWheelBindingV1:
+        source = Path(record.original_source)
+        proof = read_proof(source)
+        required = source.is_relative_to(Path.home() / ".loushang-plugin-stage") or any(
+            row.plugin_id == record.plugin_id and row.release_proof is not None for row in records
+        )
+        release_trust.observe().require(record.plugin_id, record.version, record.artifact_digest, proof, required=required)
+        if existing and record.release_proof != proof:
+            raise TrustError("changed_release_proof")
+        if existing or proof is None:
+            return record
+        identity = wheel_source_binding_digest({**record.to_dict(), "releaseProof": proof})
+        return replace(record, release_proof=proof, record_id=identity)
+
+    def admit_revision(self, revision: PluginPackageRevisionRefV1) -> None:
+        path = Path(revision.package_source_identity)
+        if path.parent != self.source_root or not AUTHORED_DATA_WHEEL_FILENAME_PATTERN.fullmatch(path.name):
+            return
+        records = self.records()
+        for row in records:
+            if revision.package_source_identity != str(self.source_root / row.wheel_filename):
+                continue
+            if (row.artifact_digest != revision.package_content_digest or row.plugin_id != revision.plugin_id
+                    or row.version != revision.plugin_version):
+                raise TrustError("release_identity_mismatch")
+            release_trust.observe().require(
+                row.plugin_id, row.version, row.artifact_digest, row.release_proof,
+                required=any(other.plugin_id == row.plugin_id and other.release_proof is not None for other in records),
+            )
+            return
+        raise TrustError("missing_release_binding")
 
 
 _DIRECTORY = "dependencies"

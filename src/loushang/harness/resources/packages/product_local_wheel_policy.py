@@ -140,6 +140,7 @@ class PackageProductLocalWheelBindingV1:
     plugin_manifest_path: str | None = None
     source_trust_class: str | None = None
     worker_admission: PackageProductLocalWorkerAdmissionV1 | None = None
+    release_proof: str | None = None
 
     def __post_init__(self) -> None:
         _require_local_wheel_source(self.source_identity)
@@ -304,6 +305,7 @@ class PackageProductLocalWheelPolicy:
             "bindings": [
                 {
                     "artifactDigest": item.artifact_digest,
+                    **({"releaseProof": item.release_proof} if item.release_proof is not None else {}),
                     "pluginId": item.plugin_id,
                     "requestedPackage": item.requested_package,
                     "sourceIdentity": item.source_identity,

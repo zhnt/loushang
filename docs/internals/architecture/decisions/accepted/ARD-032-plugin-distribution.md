@@ -2,7 +2,7 @@
 
 - Authority: cross-scope Target for 5D through 6B
 - Design status: accepted
-- Implementation status: partial
+- Implementation status: implemented
 - Owners: Plugin artifacts and authoring, Harness CLI and Package Product, Coding
 
 A team needs to choose bytes before installation and return to an approved

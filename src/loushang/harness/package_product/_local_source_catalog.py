@@ -747,6 +747,11 @@ class _WheelSourceCatalog(_PosixSourceCatalog[RecordT], _StableWheelSource[Recor
     ) -> None:
         pass
 
+    def _authorize_capture(
+        self, record: RecordT, records: tuple[RecordT, ...], *, existing: bool,
+    ) -> RecordT:
+        return record
+
     def _capture_validated(
         self,
         source: Path,
@@ -764,11 +769,13 @@ class _WheelSourceCatalog(_PosixSourceCatalog[RecordT], _StableWheelSource[Recor
             records = self._load_unlocked()
             existing = self._existing_capture(records, source, digest, admission)
             if existing is not None:
+                self._authorize_capture(existing, records, existing=True)
                 self._verify_controlled(existing)
                 return existing
             record = self._new_record(
                 source, digest, len(records) + 1, admission=admission
             )
+            record = self._authorize_capture(record, records, existing=False)
             self._require_new_record(record, records)
             self._publish_controlled(record, body)
             append_jsonl_record(

@@ -13,6 +13,7 @@ dependencies = [
   "authlib>=1.6,<2",
   "cryptography<49; sys_platform == 'darwin' and platform_machine == 'x86_64'",
   "httpx>=0.28,<1",
+  "joserfc>=1.7.4,<2",
   "markdown-it-py>=4.2,<5",
   "openai>=2.30.0",
   "packaging>=24,<27",

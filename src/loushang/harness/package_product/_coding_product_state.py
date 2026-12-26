@@ -17,6 +17,7 @@ from loushang.harness.package_product._application_runtime import (
     FencedProductStateOwners,
     _SessionManagerT,
     bind_fenced_application_opening,
+    fenced_source_catalog_roots,
     open_fenced_product_management_state,
     open_fenced_product_worker_reader,
 )
@@ -36,6 +37,7 @@ from loushang.harness.package_product._coding_wheel_sources import (
     CodingExternalDataWheelCatalog,
 )
 from loushang.harness.package_product._plugin_bootstrap import _PluginBootstrapPolicy
+from loushang.harness.plugin_management.records import PluginPackageRevisionRefV1
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
@@ -88,9 +90,17 @@ def open_coding_package_product_state(
 ) -> CodingPackageProductStateOwners:
     """Open durable Product owners only for this workspace's fenced Store."""
 
+    def admit_revision(revision: PluginPackageRevisionRefV1) -> None:
+        roots = fenced_source_catalog_roots(
+            epoch_runtime, scope_id=lifecycle.scope_id, read_only=True,
+            no_namespace="Missing Coding source authority",
+        )
+        CodingExternalDataWheelCatalog.for_roots(roots, read_only=True).admit_revision(revision)
+
     return open_fenced_product_management_state(
         epoch_runtime,
         lifecycle,
+        admit_revision=admit_revision if isinstance(epoch_runtime, PackageProductPosixFencedRuntimeOwner) else None,
         layout_type=CodingPluginLifecycleStateLayout,
         resolve_layout=resolve_coding_package_epoch_layout,
         worker_opt_in_journal=CodingWorkerOptInJournal,

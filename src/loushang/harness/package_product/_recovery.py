@@ -6,9 +6,12 @@ from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
+from loushang.harness.package_product import release_trust
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
+from loushang.harness.package_product.release_trust.bindings import ReleaseBindings
+from loushang.harness.package_product.release_trust.statement import TrustError
 from loushang.harness.plugin_management.package_gc_binding import (
     PluginPackageGcBindingV1,
 )
@@ -72,6 +75,7 @@ class RecoveryReport:
     inventory_revision: int
     entries: tuple[RetainedRevision, ...]
     omitted: int
+    current_trust: str
 
 
 def _check_tree(
@@ -125,7 +129,17 @@ def observe(
                 removed.add(record.stable_ref_id)
             else:
                 roots[record.receipt.operation_id].append(record)
-        sources = {item.source_identity: item for item in policy.bindings}
+        bindings = ReleaseBindings(policy.bindings)
+        sources = bindings.sources
+        decisions = release_trust.observe()
+        current_binding = sources.get(current.package_source_identity)
+        current_trust = "unavailable"
+        if (current_binding and current_binding.plugin_id == plugin_id
+                and current_binding.artifact_digest == current.package_content_digest):
+            try:
+                current_trust = bindings.require(current_binding, decisions)
+            except TrustError as error:
+                current_trust = str(error)
         entries: list[RetainedRevision] = []
         seen = {_release(current)}
         for transition in reversed(history):
@@ -169,10 +183,15 @@ def observe(
             elif (source is None or source.plugin_id != plugin_id or source.artifact_digest != ref.package_content_digest
                   or source.source_trust_class != LOCAL_DATA_WHEEL_TRUST_CLASS or len(commit.closure_lock.nodes) != 1):
                 reason = "unsupported or unavailable under current policy"
+            else:
+                try:
+                    bindings.require(source, decisions)
+                except TrustError as error:
+                    reason = str(error)
             choice = f"{snapshot.inventory_revision}.{binding.binding_id}" if reason is None else None
             if token is not None and choice == token:
                 _check_tree(owner, journal, settled[0])
             entries.append(RetainedRevision(ref, choice, reason))
         owner.epoch_runtime.assert_current()
         return RecoveryReport(current, selection.desired_state, snapshot.inventory_revision,
-                              tuple(entries), len(seen) - 1 - len(entries))
+                              tuple(entries), len(seen) - 1 - len(entries), current_trust)
