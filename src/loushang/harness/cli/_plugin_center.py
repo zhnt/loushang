@@ -38,6 +38,7 @@ if TYPE_CHECKING:
         PackageProductLifecycleRecordV1,
     )
 
+Recovery = Callable[[Path, str, str | None, Callable[[], None]], HostActionResult]
 PackageChange = Callable[[Path, Literal["install", "update"], Path, Callable[[], None]], HostActionResult]
 _HELP = (
     "/plugins doctor [ID] | inspect PATH.whl (read-only Skill or Prompt check)\n"
@@ -144,12 +145,26 @@ async def dispatch_center(
     present: PluginBrowser | None,
     inspect_wheel: InspectWheel | None = None,
     pinned_change: _discovery.PinnedChange | None = None,
+    recovery: Recovery | None = None,
 ) -> HostActionResult:
     words = text.split(maxsplit=2)
     if words[1:] == ["help"]:
-        return HostActionResult(status_message=_HELP + ("\n" + _discovery.HELP if pinned_change else ""))
+        help_text = _HELP + ("\n" + _discovery.HELP if pinned_change else "")
+        if recovery:
+            help_text += "\n/plugins rollbacks ID | rollback ID TOKEN"
+        return HostActionResult(status_message=help_text)
     try:
-        if len(words) >= 2 and words[1] in _discovery.ACTIONS:
+        token = None
+        if len(words) >= 2 and words[1] in {"rollbacks", "rollback"}:
+            if recovery is None:
+                raise ValueError("No binding")
+            _, action, args = words
+            if action == "rollback":
+                operand, token = args.split()
+                terminal_token(token)
+            else:
+                operand = args
+        elif len(words) >= 2 and words[1] in _discovery.ACTIONS:
             action, operand = words[1], ""
         elif words[1:] in (["list"], ["manage"], ["doctor"]):
             action, operand = words[1], ""
@@ -186,6 +201,8 @@ async def dispatch_center(
 
         def execute() -> HostActionResult | tuple[PluginComparison, ...]:
             check()
+            if action in {"rollback", "rollbacks"} and recovery is not None:
+                return recovery(workspace, operand, token, check)
             if action in _discovery.ACTIONS:
                 return _discovery.execute(text, workspace, check, inspect_wheel, pinned_change,
                                           lambda: read(session, workspace, None))
@@ -229,7 +246,7 @@ async def dispatch_center(
     except Exception:
         message = (
             "Package outcome unavailable. Check /plugins list in the original workspace before retrying."
-            if action in {"install", "update", "apply"} else "Plugin details are unavailable."
+            if action in {"install", "update", "apply", "rollback"} else "Plugin details are unavailable."
         )
         if action in {"source-add", "source-remove"}:
             message = "Check /plugins sources in the original workspace before retrying."
