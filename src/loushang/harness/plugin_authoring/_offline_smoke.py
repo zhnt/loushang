@@ -34,11 +34,12 @@ if TYPE_CHECKING:
 
 
 _DataResourceKind = Literal["skill", "prompt", "theme"]
+_SmokeKind = Literal["skill", "prompt", "theme", "bundle"]
 
 
 class _DataWheelSmoke(Protocol):
     def __call__(
-        self, wheel_path: str, /, *, kind: _DataResourceKind, plugin_id: str,
+        self, wheel_path: str, /, *, kind: _SmokeKind, plugin_id: str,
         resource_name: str,
     ) -> dict[str, object]: ...
 
@@ -61,7 +62,7 @@ def run_authoring_wheel_smoke_cli(
     parser = argparse.ArgumentParser(prog=program, description=description)
     parser.add_argument("wheel_file")
     parser.add_argument(
-        "--kind", choices=("skill", "prompt", "theme", "worker"), required=True
+        "--kind", choices=("skill", "prompt", "theme", "worker", "bundle"), required=True
     )
     parser.add_argument("--plugin-id", required=True)
     parser.add_argument("--resource-name")
@@ -488,7 +489,7 @@ def smoke_data_plugin_use(
     wheel_path: str | Path,
     bind_product: Callable[[Path, Path], tuple[_ProductSettingsT, Callable[[], object]]],
     plugin_id: str,
-    kind: _DataResourceKind,
+    kind: _SmokeKind,
     resource_name: str,
     invocation_arguments: str,
     run_cli: Callable[..., Coroutine[object, object, int]],
@@ -513,18 +514,37 @@ def smoke_data_plugin_use(
     }
     if os.name != "posix":
         return record_product_smoke_failure(report, "artifact", "ordinary_posix_product_required")
-    if kind not in {"skill", "prompt", "theme"} or plugin_id_pattern.fullmatch(plugin_id) is None:
+    if kind not in {"skill", "prompt", "theme", "bundle"} or plugin_id_pattern.fullmatch(plugin_id) is None:
         return record_product_smoke_failure(report, "artifact", "invalid_profile_identity")
-    if resource_name_pattern.fullmatch(resource_name) is None:
+    group: list[tuple[Literal["skill", "prompt"], str]] = []
+    if kind == "bundle":
+        try:
+            members = json.loads(resource_name)
+            if not isinstance(members, list) or not 2 <= len(members) <= 8:
+                raise ValueError
+            for pair in members:
+                if not isinstance(pair, list) or len(pair) != 2:
+                    raise ValueError
+                category, name = pair
+                if (category not in ("skill", "prompt") or not isinstance(name, str) or len(name) > 64
+                        or not resource_name_pattern.fullmatch(name) or (category, name) in group):
+                    raise ValueError
+                group.append((category, name))
+        except (ValueError, RecursionError):
+            return record_product_smoke_failure(report, "artifact", "invalid_resource_name")
+    elif resource_name_pattern.fullmatch(resource_name) is None:
         return record_product_smoke_failure(report, "artifact", "invalid_resource_name")
 
     async def prove_resource_use(
-        body: str, workspace: Path, session_root: Path, settings: _ProductSettingsT,
+        body: str, workspace: Path, session_root: Path, settings: _ProductSettingsT, wheel: Path,
     ) -> None:
         async with offline_model.hold_session(
             transcript_type, lambda manager, model: build_session(manager, model, settings),
             workspace=workspace, session_dir=session_root,
         ) as (manager, session):
+            if kind == "bundle":
+                await _prove_group(session, manager, wheel, plugin_id, group, invocation_arguments, report)
+                return
             await prove_authoring_session_resource_use(
                 session, manager, kind=kind, resource_name=resource_name,
                 invocation_arguments=invocation_arguments, expected_body=body,
@@ -564,11 +584,11 @@ def smoke_data_plugin_use(
         if after_enable is not None:
             after_enable(settings)
         try:
-            body = _read_authoring_resource_body(
+            body = "" if kind == "bundle" else _read_authoring_resource_body(
                 wheel, kind=kind, plugin_id=plugin_id, resource_name=resource_name,
                 arguments=invocation_arguments,
             )
-            asyncio.run(prove_resource_use(body, workspace, root / "sessions", settings))
+            asyncio.run(prove_resource_use(body, workspace, root / "sessions", settings, wheel))
         except _SelectionRefusal as exc:
             stage, code, detail = "product_selection", "resource_not_selected", str(exc)
         except _UseRefusal as exc:
@@ -794,3 +814,51 @@ def smoke_worker_candidate_selection(
         report["selectedPluginVersion"] = selection["pluginVersion"]
         report["status"] = "passed"
         return report
+
+
+def _latest_message(surface: object, expected: str, invocation: str, count: int) -> None:
+    if not isinstance(surface, dict) or not isinstance(surface.get("messages"), list):
+        raise _UseRefusal("No model input messages")
+    users = [item for item in surface["messages"] if isinstance(item, dict) and item.get("role") == "user"]
+    if len(users) != count:
+        raise _UseRefusal("No unique new user message")
+    texts = tuple(_user_message_text({"messages": [users[-1]]}))
+    if not any(expected in text for text in texts) or any(invocation in text for text in texts):
+        raise _UseRefusal("New input does not contain the expanded resource")
+
+
+async def _prove_group(
+    session: _AuthoringResourceSessionPort, manager: ProductTranscriptSession, wheel: Path,
+    plugin_id: str, group: list[tuple[Literal["skill", "prompt"], str]], arguments: str, report: dict[str, object],
+) -> None:
+    proven: list[tuple[str, str]] = []
+    report["provenItems"] = proven
+    bundle = session.resource_bundle
+    bodies = []
+    with ZipFile(wheel) as archive:
+        for kind, name in group:
+            require_authoring_resource_selection(bundle, kind=kind, name=name)
+            relative = f"skills/{name}/SKILL.md" if kind == "skill" else f"prompts/{name}.md"
+            info = archive.getinfo(f"{plugin_id}/{relative}")
+            if not 0 < info.file_size <= 1024 * 1024:
+                raise _SelectionRefusal("Invalid selected member")
+            text = strip_frontmatter(archive.read(info).decode()).strip()
+            bodies.append(text if kind == "skill" else expand_prompt_template(text, arguments))
+    ids: list[str] = []
+    try:
+        for (kind, name), expected in zip(group, bodies, strict=True):
+            command = f"/skill:{name}" if kind == "skill" else f"/{name}"
+            invocation = f"{command} {arguments}"
+            await session.prompt(invocation)
+            snapshots = [getattr(entry.payload, "snapshot_id", None) for entry in manager.get_entries()
+                         if entry.kind == "model.input.prepared"]
+            if (not expected or len(snapshots) != len(ids) + 1 or snapshots[:-1] != ids
+                    or not isinstance(snapshots[-1], str) or not snapshots[-1] or snapshots[-1] in ids):
+                raise _UseRefusal("Unexpected prepared input history")
+            ids.append(snapshots[-1])
+            rebuilt = manager.rebuild_model_input(ids[-1])
+            for surface in (rebuilt.logical_input, rebuilt.prepared_payload):
+                _latest_message(surface, expected, invocation, len(ids))
+            proven.append((kind, name))
+    except Exception as exc:
+        raise _UseRefusal("Bundle invocation failed") from exc

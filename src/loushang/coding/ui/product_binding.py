@@ -59,6 +59,7 @@ def _inspect_wheel(source: Path) -> WheelCandidate | None:
     return WheelCandidate(
         identity.plugin_id, identity.version, identity.digest,
         result.kind, result.contribution_id, result.resource_name,
+        tuple((item.kind, item.contribution_id, item.name) for item in result.resources),
     )
 
 

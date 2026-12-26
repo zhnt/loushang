@@ -2,7 +2,7 @@
 
 - Authority: Phase 5F architecture, components and detail under [ARD-032](../../decisions/accepted/ARD-032-plugin-distribution.md)
 - Design status: accepted revision 2
-- Implementation status: pending
+- Implementation status: implemented on the Plugin lane, see [evidence](composite-evidence.md)
 - Owners: Plugin artifacts and authoring, Harness Product, Session, CLI and Coding
 
 ## Architecture and limits

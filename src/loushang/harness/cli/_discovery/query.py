@@ -113,8 +113,10 @@ def browse(sources: dict[str, Path], inspect: InspectWheel, read: Callable[[], d
             comparison += " · multiple sources"
         if len(variants[item.plugin_id, _version(item.version)]) > 1:
             comparison += " · CONFLICT: same version, different archives"
+        resources = item.resources or ((item.kind, item.contribution_id, item.label),)
+        names = ", ".join(f"{kind} {label} ({identity})" for kind, identity, label in resources)
         lines.append(f"{key} / {filename} · {item.plugin_id} {item.version} · {comparison}\n"
-                     f"{item.kind} {item.label} ({item.contribution_id}) · SHA256 {item.digest}")
+                     f"{names} · SHA256 {item.digest}")
     if not candidates:
         lines.append("No candidates observed")
     if incomplete:

@@ -117,6 +117,7 @@ class ArchiveEntry:
     local_offset: int
     data_offset: int
     data_end: int
+    executable: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -455,6 +456,7 @@ def _preflight_archive(
                 local_offset=local_offset,
                 data_offset=data_offset,
                 data_end=data_end,
+                executable=bool((external_attributes >> 16) & 0o111),
             )
         )
     if cursor != central_offset + central_size:

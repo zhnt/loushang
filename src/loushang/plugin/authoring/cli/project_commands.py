@@ -8,6 +8,7 @@ import shlex
 import sys
 from pathlib import Path
 
+from loushang.plugin.authoring.coding.bundle import DocumentGroup
 from loushang.plugin.authoring.coding.project import DataProject, ProjectError
 from loushang.plugin.authoring.coding.verification import (
     CLEANUP_HINT,
@@ -19,7 +20,7 @@ from loushang.plugin.authoring.coding.verification import (
 def register(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     init = commands.add_parser("init", help="create an editable Skill or Prompt project")
     init.add_argument("directory", type=Path)
-    init.add_argument("--template", choices=("skill", "prompt"), required=True)
+    init.add_argument("--template", choices=("skill", "prompt", "bundle"), required=True)
     init.add_argument("--plugin-id", help="defaults to the directory name")
     init.add_argument("--resource-name", help="defaults to the plugin ID")
     init.add_argument("--version", default="1")
@@ -35,7 +36,15 @@ def _init(args: argparse.Namespace) -> int:
         root = args.directory.expanduser().absolute()
         plugin_id = root.name if args.plugin_id is None else args.plugin_id
         name = plugin_id if args.resource_name is None else args.resource_name
-        project = DataProject(args.template, plugin_id, name, args.version)
+        project: DocumentGroup | DataProject
+        if args.template == "bundle":
+            project = DocumentGroup.parse({
+                "schemaVersion": 2, "pluginId": plugin_id, "version": args.version,
+                "resources": [{"kind": kind, "resourceName": f"{name}-{suffix}"}
+                              for kind in ("skill", "prompt") for suffix in ("review", "plan")],
+            })
+        else:
+            project = DataProject(args.template, plugin_id, name, args.version)
         source = project.create(root)
     except ProjectError as exc:
         print(str(exc), file=sys.stderr)
@@ -52,7 +61,11 @@ def _init(args: argparse.Namespace) -> int:
 
 
 def _present(report: CheckReport) -> None:
-    if project := report.project:
+    if isinstance(report.project, DocumentGroup):
+        print(f"{report.project.plugin_id} {report.project.version} · bundle")
+        for item in report.item_reports():
+            print(f"  {item['contributionId']} · {item['productUse']}")
+    elif project := report.project:
         print(f"{project.plugin_id} {project.version} · {project.kind} {project.resource_name}")
     for stage, state in report.stages.items():
         if stage != "export" or state != "not_checked":

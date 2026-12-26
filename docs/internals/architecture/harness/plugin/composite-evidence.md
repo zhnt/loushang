@@ -2,7 +2,7 @@
 
 - Authority: 5F review and verification evidence
 - Design status: not-applicable
-- Implementation status: pending
+- Implementation status: implemented and locally exercised on Linux
 - Method: e3eee9793c5eb572191bbf88a777b464b7eeb649
 
 Three isolated reviews of [architecture, components and detail](composite-design.md)
@@ -31,3 +31,27 @@ rebuild and composite_compat confirmed the v1 proof remains. Recheck fresh
 snapshot IDs and appended user messages on both surfaces to exclude old
 matching text. Codex verified the old single-turn reader and accepted
 this change as delegated maintainer on 2026-12-26 before implementation.
+
+## Current delivery and remaining limits
+
+[Project verification](../../../../../src/loushang/plugin/authoring/coding/verification.py)
+dispatches on a single metadata capture. DataProject.load still returns
+only a v1 project. Bundle depends on that single-item parser and the SDK.
+There is no reverse import. The Product retains the directory and executable
+attribute check from archive inspection through aggregate admission.
+These implement the accepted v2 dispatch and inert document constraints.
+
+All 29 opt-in cases across [composite](../../../../../tests/coding/probe_composite.py),
+developer check and diagnostics passed on Linux. Observations include one
+metadata read, build and inspection per release, worktree imports under
+isolated Python, one Session and selection for four invocations, failed
+fourth proof withholding export, refusal of an executable member and an
+invalid final document, a cross-package owner conflict, held and fresh
+content after updates and rollback. Independent verification reported
+four to eight to four commands against a 5C consumer, same-name Skill
+and Prompt pairs and matching latest logical and prepared user messages.
+An empty Prompt blocked export. Verified SDK isolation and negative controls.
+The 12 existing mypy findings in Session data composition remain. No new
+findings on the changed modules. Remote acquisition and publisher trust
+remain outside this stage. See the [guide](plugin-authoring-guide.md)
+and [matrix](plugin-support-matrix.md) for operational limits.

@@ -319,7 +319,7 @@ def open_selected_resolution(
                 runtime.capture_selected_plugin_manifest_for, plugin_id,
             )
             if plugin_id in external_data_plugin_ids:
-                capture_external_data_declaration(
+                capture_external_data_declarations(
                     selected,
                     trust_classes=policy.external_trust_classes,
                     resource_owners=policy.external_resource_owners,
@@ -512,7 +512,7 @@ def fingerprint_external_data_selection(
     ).hexdigest()
 
 
-def capture_external_data_declaration(
+def capture_external_data_declarations(
     selected: PackageProductSelectedPluginManifestV1,
     *,
     trust_classes: frozenset[str],
@@ -521,8 +521,12 @@ def capture_external_data_declaration(
     invalid: str,
     expected_selection: tuple[str, str] | None = None,
     standalone: bool = False,
-) -> tuple[PluginContributionReservation, PluginDeclaration]:
-    """Read the single declaration allowed by the Product's data Source policy."""
+) -> tuple[tuple[PluginContributionReservation, PluginDeclaration], ...]:
+    """Require all declarations under the same selected source authority."""
+    from loushang.harness.resources.packages.product_local_wheel_policy import (
+        LOCAL_DATA_WHEEL_TRUST_CLASS,
+    )
+
     manifest = selected.verified_manifest() if expected_selection is not None else None
     trust = selected.source_trust_snapshot
     pairs = selected.verified_data_only_declarations()
@@ -539,13 +543,15 @@ def capture_external_data_declaration(
         or (standalone and not isinstance(trust, PluginSourceTrustSnapshotV1))
         or not trust.trusted
         or (expected_selection is not None and trust.plugin_id != expected_selection[1])
-        or not admits_single_data_resource(
-            pairs,
-            trust.source_trust_class,
-            trust_classes=trust_classes,
-            resource_owners=resource_owners,
-            permits_owner=permits_owner,
-        )
+        or not 1 <= len(pairs) <= 8
+        or (len(pairs) > 1 and (
+            trust.source_trust_class != LOCAL_DATA_WHEEL_TRUST_CLASS
+            or any(item.owner not in {"resources.skill", "resources.prompt"} for item, _ in pairs)
+        ))
+        or not all(admits_single_data_resource(
+            (pair,), trust.source_trust_class, trust_classes=trust_classes,
+            resource_owners=resource_owners, permits_owner=permits_owner,
+        ) for pair in pairs)
         or (
             standalone
             and (
@@ -555,8 +561,7 @@ def capture_external_data_declaration(
         )
     ):
         raise ValueError(invalid)
-    (declaration,) = pairs
-    return declaration
+    return pairs
 
 
 def select_external_resource_owners(
