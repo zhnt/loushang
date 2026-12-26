@@ -1,7 +1,7 @@
 # Signed data releases and current trust
 
 - Authority: 6B under [ARD-032](../../decisions/accepted/ARD-032-plugin-distribution.md)
-- Design status: candidate
+- Design status: accepted revision 2
 - Implementation status: pending
 - Owners: POSIX Coding Package Product, Harness CLI, management and Session
 

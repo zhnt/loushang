@@ -1,5 +1,7 @@
 # Loushang Plugin Architecture
 
+[Signed releases](trust-design.md) · [Review and delivery](trust-evidence.md)
+
 [Team repositories](team-design.md) · [Review and delivery](team-evidence.md)
 
 [Composite releases](composite-design.md) · [Review and delivery](composite-evidence.md)
