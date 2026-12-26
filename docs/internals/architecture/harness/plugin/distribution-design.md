@@ -1,7 +1,7 @@
 # Local distribution components and detailed design
 
 - Authority: 5D Target under ARD-032
-- Design status: accepted
+- Design status: proposed revision 2
 - Implementation status: pending
 - Owners: Harness CLI and Coding local binding
 
@@ -78,20 +78,28 @@ bounded display ordering. No per-candidate management queries.
 
 ## Submission and verification
 
-Coding checks local supported fenced workspace before opening the selected
-file. Use existing bounded regular visible-revision capture and author filename
-limits. Compare SHA-256 on those bytes before any durable source or lifecycle
-write. On mismatch or capture failure require recheck. Pass only those bytes
-under the original basename in private temporary custody to the existing
-terminal change route. Never reopen the original path. Product revalidates
-independently. Close scratch after return, preserve known operation evidence
-on cleanup failure. Process loss may strand private scratch, never used for
-recovery. Preserve operation repair guidance, enablement and new Session
-rules of ARD-027. Old install/update remain direct unpinned operations.
+Coding passes the expected digest to the existing single-file
+FencedPackageCliRoutes.change_terminal. Keep its platform, fence and scope
+guards. Carry an optional expected SHA-256 only on this explicit data request
+through _change and the POSIX source capture boundary. Preserve existing
+call signatures for unpinned consumers via defaults. Never silently omit a
+requested pin. Use Product's existing _read_source regular-file, size,
+descriptor and visible identity checks, filename policy and SHA-256 on the
+actual bytes in _WheelSourceCatalog._capture_validated. Reject mismatch
+before source record lookup, publication, journal append or routing.
+No new scratch or alternate source identity. The same body goes through
+existing validation and controlled publication. A later external replacement
+cannot change that selection. Existing epoch setup and locks are unchanged.
+Return recheck guidance for pinned pre-routing refusals without claiming
+every refusal is a mismatch. Preserve operation evidence after routing.
+Keep original_source stable for exact replay and retain existing refusal of
+same filename with different path or content. Preserve operation repair
+guidance, enablement and new Session rules of ARD-027. Old install/update
+remain direct unpinned operations.
 
 Opt-in Linux probes cover real 5C Skill and Prompt discovery, installation,
 Session use and update, invalid entries, aliases, conflicts, partial reads,
 registry refusal and offline removal, source replacement before and after
-capture, call counts and access scope. Check old routes and zero automatic
+capture, original path replay, call counts and access scope. Check old routes and zero automatic
 discovery. No change to required checks. Revert by removing the new commands
 and binding. Existing workspaces need no conversion.
