@@ -29,12 +29,10 @@ from loushang.harnesstui.conversation.intents import (
     FollowUpIntent,
     PromptIntent,
     QuitIntent,
+    matches_session_reload,
     matches_workspace_command,
 )
-from loushang.harnesstui.conversation.session_reload import (
-    SessionReload,
-    matches_session_reload,
-)
+from loushang.harnesstui.conversation.session_reload import SessionReload
 
 ImageParts = tuple[object, ...] | list[object] | None
 SessionCommandDispatcher = Callable[
