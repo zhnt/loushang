@@ -93,6 +93,7 @@ draft/proposed and superseded groups only when they contain records.
 | [ARD-026: Optional revision isolation](accepted/ARD-026-optional-revision-isolation.md) | Accepted | Coding, Harness Session, Resources and Plugin management | Preserve verified peers on loss of an optional published artifact. [Review](../harness/plugin/scalability.md) |
 | [ARD-027: Local Plugin management](accepted/ARD-027-plugin-management-center.md) | Accepted | Coding, HarnessTUI and Harness | Local queries and explicit fenced data Wheel changes. [Review](../harness/plugin/management-center-evidence.md) |
 | [ARD-028: Explicit local Session reload](accepted/ARD-028-local-session-reload.md) | Accepted | Coding, HarnessTUI, Harness Session and runtime | Reopen the current saved conversation using the active selection. [Review](../harness/session-reload-evidence.md) |
+| [ARD-029: Plugin selection and local browser](accepted/ARD-029-plugin-session-awareness.md) | Accepted | Coding, Harness and HarnessTUI | Compare workspace and Session packages and prepare local commands. [Review](../harness/plugin/session-awareness-evidence.md) |
 
 ### Draft
 

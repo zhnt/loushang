@@ -72,6 +72,7 @@ if TYPE_CHECKING:
         _PackageRepairOperatorClient,
         _PackageRepairOperatorResult,
     )
+    from loushang.harness.cli.plugin_listing import PluginBrowser
     from loushang.harness.package_product._application_runtime import (
         FencedProductManagementApplication,
     )
@@ -816,6 +817,7 @@ def bind_workspace_plugin_terminal_dispatch(
     open_package_repair_client: Callable[[str | Path], _PackageRepairOperatorClient],
     package_repair_result: type[_PackageRepairOperatorResult],
     change_package: PackageChange | None = None,
+    present_plugins: PluginBrowser | None = None,
 ) -> Callable[[str, bool], Awaitable[HostActionResult]]:
     """Keep default terminal operations on the Session and workspace that admitted them."""
     from loushang.harness.cli.package_lifecycle import (
@@ -858,11 +860,7 @@ def bind_workspace_plugin_terminal_dispatch(
 
     def read_workspace(workspace: Path, *, route: str) -> dict[str, object]:
         if route == "/plugins list":
-            session = current_session()
-            return open_read_client(workspace).management_snapshot(
-                correlation_id=f"{correlation_prefix}:list",
-                settings_manager=getattr(session, "settings_manager", None),
-            )
+            return read_detail(current_session(), workspace, None)
         client = open_read_client(workspace)
         if route == "/plugins":
             return client.preview_current(correlation_id=correlation_prefix)
@@ -890,13 +888,14 @@ def bind_workspace_plugin_terminal_dispatch(
         ),
     )
 
-    def read_detail(session: object, workspace: Path, plugin_id: str) -> dict[str, object]:
+    def read_detail(session: object, workspace: Path, plugin_id: str | None) -> dict[str, object]:
         if inventory is not None:
             return inventory()
+        route = "detail" if plugin_id is not None else "list"
         return open_read_client(workspace).management_snapshot(
-            correlation_id=f"{correlation_prefix}:detail",
+            correlation_id=f"{correlation_prefix}:{route}",
             settings_manager=getattr(session, "settings_manager", None),
-            plugin_ids=(plugin_id,),
+            plugin_ids=(plugin_id,) if plugin_id is not None else (),
         )
 
     async def center(text: str) -> HostActionResult:
@@ -905,7 +904,8 @@ def bind_workspace_plugin_terminal_dispatch(
         return await dispatch_center(
             text, scope=partial(scope, absolute=True),
             require_scope=partial(require_scope, absolute=True),
-            read=read_detail, change=change_package,
+            read=read_detail, change=change_package, present=present_plugins,
+            render_list=queries["/plugins list"][1],
         )
 
     async def dispatch(text: str, has_attachments: bool) -> HostActionResult:
@@ -945,6 +945,8 @@ async def dispatch_plugin_terminal_command(
             error_message="/plugins conflicts with a selected Session command."
         )
 
+    if center is not None and text in {"/plugins list", "/plugins manage"}:
+        return await center(text)
     if text in queries:
         query, render = queries[text]
         result = await _run_terminal_query(query, render, "Plugin preview is unavailable.")

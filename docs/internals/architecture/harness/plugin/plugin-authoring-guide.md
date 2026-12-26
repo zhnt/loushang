@@ -777,6 +777,15 @@ Use `/plugins versions ID` for the same selection and up to eight observed
 instances with their lease counts. Missing instance evidence appears as
 unknown. The selected version can differ from what this Session is using.
 
+Use `/plugins list` or `/plugins info ID` to compare the workspace package
+with the current Session. The comparison includes content, dependency lock
+and source identity. A rebuild with the same version can show
+`Update pending`. `Still pinned` after disabling or removing a Plugin
+records the Session's selection only. Execution remains subject to policy.
+An incomplete legacy or deferred selection may show `Unknown`.
+Use `/plugins manage` for a searchable full-screen list or a plain summary.
+Choosing an action prepares an editable command. Review it before submitting.
+
 In an already fenced POSIX workspace, use a validated local data Wheel.
 Quote paths with spaces. Relative paths start at the Session workspace.
 For example, with two builds of a Plugin named `reviewpack`, run these

@@ -122,6 +122,20 @@ Reload requires a saved local conversation with an application-owned
 writer. If reopening fails after shutdown starts, the terminal exits.
 Use `loushang --resume <session-id-or-path>` to recover that conversation.
 
+Use `/plugins list` to compare the workspace selection with this Session.
+For one Plugin, try `/plugins info reviewpack`. A line such as
+`Workspace 2 · Session 1 · Update pending` means the Session still holds
+the earlier package. A rebuild can change the package even if both
+version labels match. `Unknown` means evidence is incomplete. Checking
+the selection never activates a deferred Plugin or grants permission.
+
+In full-screen mode, enter `/plugins manage`, type to filter, then use
+the arrow keys and Enter to inspect a Plugin and choose an action.
+Left returns to the list and Esc closes it. An action fills the input
+line. Add a local Wheel path for install or update, review the command
+and submit it to proceed. Reopen the browser to refresh the list.
+In plain mode the command prints the selections and available commands.
+
 While a command runs, use `/jobs` to inspect command IDs, origin, state, elapsed time, deadline and output activity in this session. Use `/jobs output ID [cursor]` to read bounded recent output or `/jobs stop ID` to stop one command. The state `stopping` acknowledges the request. Check `/jobs` again to verify the outcome. Quiet commands may still be computing. Hosted sessions require a server with command control support. After reconnecting, check the original command before running it again.
 
 ## Tools
