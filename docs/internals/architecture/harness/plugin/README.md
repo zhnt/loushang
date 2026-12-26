@@ -2,6 +2,10 @@
 
 [Signed releases](trust-design.md) · [Review and delivery](trust-evidence.md)
 
+Signed release policy supersedes unsigned remote submission and the
+publisher limitations in 5D through 6A. The earlier local commands,
+wire formats for unsigned projects and retained lifecycle still apply.
+
 [Team repositories](team-design.md) · [Review and delivery](team-evidence.md)
 
 [Composite releases](composite-design.md) · [Review and delivery](composite-evidence.md)

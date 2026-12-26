@@ -106,7 +106,7 @@ def browse(sources: dict[str, Path], inspect: InspectWheel, read: Callable[[], d
 
 def render(
     lines: list[str], candidates: list[tuple[str, str, WheelCandidate]], incomplete: bool,
-    read: Callable[[], dict[str, object]], guide: str,
+    read: Callable[[], dict[str, object]], guide: str, statuses: dict[str, str] | None = None,
 ) -> str:
     origins: dict[str, set[str]] = defaultdict(set)
     variants: dict[tuple[str, _Version], set[str]] = defaultdict(set)
@@ -121,6 +121,8 @@ def render(
             comparison += " · multiple sources"
         if len(variants[item.plugin_id, _version(item.version)]) > 1:
             comparison += " · CONFLICT: same version, different archives"
+        if statuses is not None:
+            comparison += " · " + statuses[item.digest]
         resources = item.resources or ((item.kind, item.contribution_id, item.label),)
         names = ", ".join(f"{kind} {label} ({identity})" for kind, identity, label in resources)
         lines.append(f"{key} / {filename} · {item.plugin_id} {item.version} · {comparison}\n"

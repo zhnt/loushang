@@ -18,9 +18,14 @@ from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
-from loushang.coding.ui.product_binding import build_coding_ui_controller
+from loushang.coding.ui.product_binding import (
+    _inspect_wheel,
+    build_coding_ui_controller,
+)
 from loushang.harness.cli._discovery import team
 from loushang.harness.cli._discovery.team import catalog, transport
+from loushang.harness.package_product.release_trust.files import sidecar
+from loushang.harness.package_product.release_trust.statement import sign
 from loushang.plugin.authoring.coding.verification import check_project
 from tests.coding.probe_composite import project, use_all
 from tests.coding.probe_distribution import release, send
@@ -114,6 +119,15 @@ def setup(tmp_path, monkeypatch, repo):
         project(author / version, version)
         files.append(check_project(author / version, lambda *_: None, author / "dist"))
     single, _ = release(author / "single", author / "dist", "skill", "1", "Sample", lambda *_: None)
+    key = ed25519.Ed25519PrivateKey.generate()
+    policy = tmp_path / ".loushang-plugin-trust.json"
+    policy.write_text(json.dumps(dict(schemaVersion=1, plugins={"reviewpack":"local", "toolkit":"local"},
+                                      unsignedLocal=[], keys=[dict(publisher="local", notBefore=0, expires=4000000000,
+                                      revoked=False, publicKey=key.public_key().public_bytes_raw().hex())])))
+    policy.chmod(0o600)
+    for wheel in [file.output for file in files] + [single]:
+        item = _inspect_wheel(wheel)
+        sidecar(wheel).write_text(sign(key, "local", item.plugin_id, item.version, item.digest))
     send(writer, f'publish "{repo.root}" "{files[0].output}" "{files[1].output}" "{single}"')
     assert not repo.calls
     world, _, settings = _p2_workspace(tmp_path, monkeypatch)
@@ -175,6 +189,16 @@ def test_faults(repo, tmp_path, monkeypatch):
     repo.mode = "ok"
     index = repo.root / "index.json"
     body = index.read_bytes()
+    old = json.loads(body)
+    old["schemaVersion"] = 1
+    for row in old["releases"]:
+        row.pop("proof")
+    index.write_text(json.dumps(old))
+    old_pin = send(controller, "remote team").split()[-2]
+    before = len(repo.calls)
+    assert "signature_required" in send(controller, command.replace(pin, old_pin), error=True)
+    assert len(repo.calls) == before + 1
+    count = len(repo.calls)
     index.write_bytes(body + b" ")
     count = len(repo.calls)
     assert "changed" in send(controller, command, error=True) and len(repo.calls) == count + 1
@@ -240,14 +264,13 @@ def test_staging(repo, tmp_path):
 
 
 def test_single_and_partial(tmp_path):
-    from loushang.coding.ui.product_binding import _inspect_wheel
 
     single, _ = release(tmp_path / "one", tmp_path / "dist", "prompt", "1", "Single", lambda *_: None)
     inspect = Mock(wraps=_inspect_wheel)
     target = tmp_path / "release"
     catalog.publish(target, [single], inspect, lambda: None)
     inspect.assert_called_once()
-    assert catalog.parse((target / "index.json").read_bytes()) == {single.name: _inspect_wheel(single)}
+    assert catalog.parse((target / "index.json").read_bytes()).rows == {single.name: _inspect_wheel(single)}
     partial = tmp_path / "partial"
     with pytest.raises(FileExistsError):
         catalog.publish(partial, [single, single], inspect, lambda: None)

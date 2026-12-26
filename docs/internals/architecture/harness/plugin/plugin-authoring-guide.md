@@ -52,17 +52,104 @@ same-process path. The old raw `--extension`/`-e` CLI arguments are removed;
 use native discovery. A declared executable Extension in a Wheel does not
 inherit this native route's Product admission.
 
+## Sign a release and choose trusted publishers
+
+Use the POSIX host installation with the locked dependencies. Keep the
+author key on a protected author machine. Generate it once in a private
+directory outside your workspace. The exclusive file is unencrypted
+PKCS8 PEM with mode 0600. Back it up securely and keep it out of the
+repository, snapshots, shell arguments that contain key text and logs.
+
+```sh
+python -m loushang.coding.authoring.plugin_sign keygen ~/.team-key.pem
+loushang-plugin init ./toolkit --template bundle --version 1.0
+# Edit the documents, then build once and keep the verified release.
+loushang-plugin check ./toolkit --output-dir ./dist --json
+python -m loushang.coding.authoring.plugin_sign sign ~/.team-key.pem team ./dist/toolkit-1.0-py3-none-any.whl
+```
+
+Distribute the public key through a separately authenticated channel.
+Confirm the printed kid (SHA256 of the raw public key). Signing writes
+a detached compact JWS at the Wheel path with `.jws` appended. Send
+both files together for local use. The Wheel bytes stay unchanged.
+Releases bind the publisher name, plugin ID, exact version and SHA256
+using [JWS](https://www.rfc-editor.org/rfc/rfc7515) and
+[Ed25519](https://www.rfc-editor.org/rfc/rfc9864).
+
+On publishing and consuming accounts, atomically install a private
+0600 regular file at `~/.loushang-plugin-trust.json`. Replace the example
+publicKey with the 64 lowercase hexadecimal characters from keygen. Set
+a real validity interval in UTC epoch seconds. This example permits
+unsigned local releases for one pre-existing Theme.
+
+```json
+{
+  "schemaVersion": 1,
+  "plugins": {"toolkit": "team"},
+  "unsignedLocal": ["oldtheme"],
+  "keys": [{
+    "publisher": "team",
+    "publicKey": "REPLACE_WITH_PUBLIC_KEY",
+    "notBefore": 1767225600,
+    "expires": 1798761600,
+    "revoked": false
+  }]
+}
+```
+
+Check the release from the terminal with
+`/plugins verify ./dist/toolkit-1.0-py3-none-any.whl`. This checks local
+bytes and user policy. Product checks workspace history separately on
+submission. Use the normal browse, apply and enable commands. Inspect
+`/plugins rollbacks toolkit` for current and historical eligibility.
+A key must be valid at the time of each decision. To rotate, distribute
+a second key for the same publisher before issuing a new version. Keep
+the first key valid for planned rollbacks or revoke it immediately if
+compromised. Set revoked to true on every account. Revocation, expiry
+or removal blocks new use of every release signed with that key. Running
+Sessions retain their pins. Close them to retire old content.
+
+### Migration and recovery
+
+- Back up host and state together before migration. Older hosts can
+  reject signed source records. Keep both at compatible versions.
+- Without policy, pre-existing local unsigned data and older captured
+  6A records remain usable. Install policy before first use to prevent
+  acceptance of unsigned copies. With policy, explicitly list allowed
+  unsigned local IDs, including Themes. Missing proof for a managed ID
+  gives signature_required. A supplied invalid proof always fails.
+- A signed capture permanently closes unsigned admission for that ID
+  in the Product catalog. Even if an update subsequently fails, an
+  earlier unsigned version can remain Desired while absent from a fresh
+  Session. Publish a new authorized signed version to recover. Preserve
+  an eligible signed rollback target. Avoid editing the catalog.
+- invalid_policy means check permissions, schema and key uniqueness.
+  For release_identity_mismatch or invalid_signature, reacquire the
+  complete release and verify the publisher. For untrusted_key,
+  revoked_key or expired_key, check current provisioning and obtain
+  another authorized release. A disabled plugin needs fresh permission
+  to enable. Removal and cleanup remain available.
+- An already accepted operation can finish after revocation. Check its
+  operation ID before retrying. Fresh selection still uses current policy.
+  Unaccepted repairs require authorization. Offline decisions rely on
+  the local clock and operator-provisioned keys. No transparency log,
+  freshness guarantee, content safety audit or remote revocation feed.
+
 ## Distribute through a team HTTPS repository
 
-Use two separate POSIX workspaces. In the author workspace, run check
-and keep the verified output, then create a new static snapshot.
+Use separate POSIX workspaces. In the author workspace, keep the signed
+output and adjacent .jws file from the preceding steps. Configure the
+trusted publisher on both accounts. Then create a new static snapshot.
 
 ```text
 /plugins publish ./release-1 ./dist/toolkit-1.0-py3-none-any.whl
 ```
 
 Supply up to 32 Wheel paths. Use a private staging parent you control.
-Each copied Wheel passes inert inspection. Only a complete directory
+Each copied Wheel passes inert inspection. The version 2 index embeds
+each verified proof. Mixed signed and unsigned files are refused.
+Unsigned snapshots are version 1 for legacy readers only. Current remote
+commands can list them but refuse installation before downloading bytes. Only a complete directory
 has `index.json`. Discard incomplete output and retry in a new directory.
 Deploy the complete snapshot with your existing HTTPS hosting tools,
 grant the service read access and switch the served route as a unit.
@@ -95,8 +182,9 @@ in place of install for an installed package. Requery if the index or
 base URL changes. Each request permits 15 seconds with 5 seconds of
 inactivity, 256 KiB for the index and 2 MiB for a Wheel. Only explicit
 remote queries and submissions connect. Local check-updates stays offline.
-TLS authenticates the server. Neither the index nor matching bytes establish
-publisher identity or freshness. Verify the release with your team.
+TLS authenticates the server. Signed statements bind release identity
+and bytes. The server can still withhold or replay valid releases.
+Resource names in listings are claims until the Wheel is inspected.
 
 If access fails, check endpoint settings and permissions. On interruption
 check /plugins list and the operation before retrying from the same base.

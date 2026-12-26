@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import re
 import stat
@@ -16,11 +17,17 @@ from loushang.harness.cli._discovery import query, registry
 from loushang.harness.cli._discovery.team import catalog, transport
 from loushang.harness.cli._plugin_diagnostics import InspectWheel
 from loushang.harness.host.types import HostActionResult
+from loushang.harness.package_product import release_trust
+from loushang.harness.package_product.release_trust.files import read_proof, sidecar
+from loushang.harness.package_product.release_trust.statement import (
+    MAX_PROOF,
+    TrustError,
+)
 
 if TYPE_CHECKING:
     from loushang.harness.cli._discovery.contracts import PinnedChange
 
-_NOTICE = "Publisher identity and freshness unverified."
+_NOTICE = "Repository freshness unverified."
 _UNCERTAIN = "Check /plugins list and operation status before retrying."
 
 
@@ -36,7 +43,24 @@ def _pin(base: str, body: bytes) -> str:
 
 
 @contextmanager
-def _stage(base: str, filename: str, data: bytes, check: Callable[[], None]) -> Iterator[Path]:
+def _temporary_member(path: Path, data: bytes, limit: int) -> Iterator[None]:
+    try:
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError:
+        if catalog.read_file(path, limit, private=True) != data:
+            raise ValueError("Unsafe leftover")
+        fd = None
+    try:
+        if fd is not None:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(data)
+        yield
+    finally:
+        path.unlink()
+
+
+@contextmanager
+def _stage(base: str, filename: str, data: bytes, check: Callable[[], None], proof: str | None = None) -> Iterator[Path]:
     import fcntl
 
     root = Path.home() / ".loushang-plugin-stage"
@@ -50,19 +74,18 @@ def _stage(base: str, filename: str, data: bytes, check: Callable[[], None]) -> 
         _private(directory)
         path = directory / filename
         try:
-            output = os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb")
-        except FileExistsError:
-            if catalog.read_file(path, catalog.WHEEL_LIMIT, private=True) != data:
-                raise ValueError("Unsafe leftover")
-            output = None
-        try:
-            if output is not None:
-                with output:
-                    output.write(data)
-            yield path
+            with _temporary_member(path, data, catalog.WHEEL_LIMIT):
+                if proof is None:
+                    yield path
+                else:
+                    with _temporary_member(sidecar(path), proof.encode("ascii"), MAX_PROOF):
+                        yield path
         finally:
-            path.unlink()
-            directory.rmdir()
+            try:
+                directory.rmdir()
+            except OSError as exc:
+                if exc.errno != errno.ENOTEMPTY:
+                    raise
     finally:
         os.close(fd)
 
@@ -77,9 +100,21 @@ def execute(
         match args:
             case ["publish", target, *files]:
                 failure = "Publication incomplete. Check inputs and use a new destination."
-                catalog.publish(workspace / registry.operand(target),
-                                [workspace / registry.operand(raw) for raw in files], inspect, check)
-                return HostActionResult(status_message="Published static snapshot. Deploy the complete directory. " + _NOTICE)
+                signed = catalog.publish(
+                    workspace / registry.operand(target),
+                    [workspace / registry.operand(raw) for raw in files], inspect, check,
+                )
+                label = "signed" if signed else "unsigned (legacy readers only)"
+                return HostActionResult(status_message=f"Published {label} static snapshot. Deploy the complete directory.")
+            case ["verify", raw]:
+                source = workspace / registry.operand(raw)
+                item = inspect(source)
+                if item is None:
+                    return HostActionResult(error_message="Invalid data Wheel.")
+                trust = release_trust.observe().require(item.plugin_id, item.version, item.digest, read_proof(source))
+                return HostActionResult(status_message=(
+                    f"{item.plugin_id} {item.version} SHA256 {item.digest} · {trust}. Preflight only. Product admission pending."
+                ))
             case ["remotes"]:
                 return HostActionResult(status_message="\n".join(sorted(transport.endpoints())) or "No remotes")
             case ["remote", key]:
@@ -94,32 +129,47 @@ def execute(
         check()
         body = transport.fetch(endpoint, "index.json", catalog.INDEX_LIMIT)
         failure = "Invalid repository index. Check the configured repository."
-        rows = catalog.parse(body)
+        snapshot = catalog.parse(body)
+        rows = snapshot.rows
+        policy = release_trust.observe()
         current = _pin(endpoint.url, body)
         if selected is None:
             lines = [f"{key} = {endpoint.url} · Repository claims only. " + _NOTICE]
             choices = [(key, name, item) for name, item in rows.items()]
+            statuses = {}
+            for item in rows.values():
+                try:
+                    status = policy.require(item.plugin_id, item.version, item.digest,
+                                            snapshot.proofs.get(item.digest), required=True)
+                except TrustError as exc:
+                    status = f"Refused · {exc}"
+                statuses[item.digest] = status
             check()
             guide = f"Select explicitly with /plugins remote-apply install|update {key} {current} SHA256"
-            return HostActionResult(status_message=query.render(lines, choices, False, read, guide))
+            return HostActionResult(status_message=query.render(lines, choices, False, read, guide, statuses))
         action, pin, digest = selected
         failure = "Selection or artifact changed. Repeat /plugins remote before retrying."
         if current != pin:
             raise ValueError
         filename, = [name for name, row in rows.items() if row.digest == digest]
+        item = rows[filename]
+        proof = snapshot.proofs.get(digest)
+        trust = policy.require(item.plugin_id, item.version, digest, proof, required=True)
         check()
         data = transport.fetch(endpoint, filename, catalog.WHEEL_LIMIT)
         if sha256(data).hexdigest() != digest:
             raise ValueError
-        with _stage(endpoint.url, filename, data, check) as source:
+        with _stage(endpoint.url, filename, data, check, proof) as source:
             if inspect(source) != rows[filename]:
                 raise ValueError
             check()
             failure = _UNCERTAIN
             result = change(workspace, action, source, check, digest)
         if result.status_message:
-            return replace(result, status_message=result.status_message + "\n" + _NOTICE)
+            return replace(result, status_message=result.status_message + "\n" + trust + ". " + _NOTICE)
         return result
+    except TrustError as exc:
+        failure = f"Release trust refused · {exc}"
     except transport.Denied:
         failure = "Repository access denied. Check authorization."
     except transport.Unavailable:

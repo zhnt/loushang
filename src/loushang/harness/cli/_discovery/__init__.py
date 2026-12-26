@@ -14,13 +14,13 @@ from loushang.harness.cli._discovery.query import browse
 from loushang.harness.cli._plugin_diagnostics import InspectWheel
 from loushang.harness.host.types import HostActionResult
 
-_TEAM = {"publish", "remote", "remotes", "remote-apply"}
+_TEAM = {"verify", "publish", "remote", "remotes", "remote-apply"}
 ACTIONS = _TEAM | {"browse", "browse-source", "sources", "source-add", "source-remove", "check-updates", "apply"}
 HELP = (
     "/plugins browse DIR | browse-source NAME | check-updates\n"
     "/plugins sources | source-add NAME DIR | source-remove NAME\n"
     "/plugins apply install|update PATH.whl SHA256\n"
-    "/plugins publish NEW_DIR WHEEL... | remotes | remote NAME\n"
+    "/plugins verify WHEEL | publish NEW_DIR WHEEL... | remotes | remote NAME\n"
     "/plugins remote-apply install|update NAME PIN SHA256"
 )
 

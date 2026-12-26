@@ -2,7 +2,7 @@
 
 - Authority: 6B under [ARD-032](../../decisions/accepted/ARD-032-plugin-distribution.md)
 - Design status: accepted revision 2
-- Implementation status: pending
+- Implementation status: implemented on the Plugin lane
 - Owners: POSIX Coding Package Product, Harness CLI, management and Session
 
 ## Architecture and boundaries

@@ -271,6 +271,11 @@ class TerminalPackageOutput:
         return HostActionResult(error_message=f"Package change incomplete ({stage}). Check {hint} before retrying.")
 
     def unstarted(self, error: BaseException) -> None:
+        from loushang.harness.package_product.release_trust.statement import TrustError
+
+        if isinstance(error, TrustError):
+            self.result = HostActionResult(error_message=f"Release trust refused · {error}")
+            return
         hint = "Recheck with /plugins browse and /plugins list." if self.pinned else "Check the data Wheel and /plugins list."
         self.result = HostActionResult(error_message=f"Package change refused before routing. {hint}")
 
