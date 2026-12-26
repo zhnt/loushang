@@ -1,7 +1,7 @@
 # Composite document releases
 
 - Authority: Phase 5F architecture, components and detail under [ARD-032](../../decisions/accepted/ARD-032-plugin-distribution.md)
-- Design status: proposed
+- Design status: accepted
 - Implementation status: pending
 - Owners: Plugin artifacts and authoring, Harness Product, Session, CLI and Coding
 

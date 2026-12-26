@@ -1,5 +1,7 @@
 # Loushang Plugin Architecture
 
+[Composite releases](composite-design.md) · [Review and delivery](composite-evidence.md)
+
 [Retained revisions and recovery](recovery-design.md) · [Review and delivery](recovery-evidence.md)
 
 [Distribution architecture](../../decisions/accepted/ARD-032-plugin-distribution.md) · [Local discovery](distribution-design.md) · [Review and delivery](distribution-evidence.md)
