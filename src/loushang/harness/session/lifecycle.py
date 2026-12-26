@@ -582,6 +582,80 @@ class SessionLifecycleRuntime(Generic[SessionT, PayloadT]):
             await debt.retry_cleanup()
             self._retained_preparation_debts.remove(debt)
 
+    _retiring_for_reload = False
+
+    @property
+    def retiring_for_reload(self) -> bool:
+        return self._retiring_for_reload
+
+    async def reload_current(
+        self, expected: SessionT, *, reference: str,
+        require_idle: Callable[[bool], None],
+        close_input: Callable[[], None],
+        reopen: Callable[[SessionLifecycleTransition], Awaitable[SessionT]],
+        validate: Callable[[SessionT], None],
+    ) -> SessionT | None:
+        """Retire one writer before opening its successor under the same transition."""
+        host = self._host
+        if host.has_pending_transitions or host.current is not expected:
+            return None
+        transition = SessionLifecycleTransition(reason="resume", target_session_ref=reference)
+        async with host.transition():
+            generation = host.transition_generation
+            opened: SessionT | None = None
+
+            def check_current(previous: SessionT, *, retiring: bool = False) -> None:
+                if (
+                    previous is not expected or host.current is not expected
+                    or generation != host.transition_generation
+                ):
+                    raise RuntimeError("Session selection changed")
+                require_idle(retiring)
+
+            async def release(previous: SessionT) -> None:
+                check_current(previous)
+                self._retiring_for_reload = True
+                close_input()
+                await self._before_release(previous, target_session=None, transition=transition)
+
+            def check_candidate(session: SessionT) -> None:
+                if host.current is not None or generation != host.transition_generation:
+                    raise RuntimeError("Session replacement interrupted")
+                validate(session)
+
+            async def prepare(current: SessionT | None) -> SessionOperationCandidate[SessionT, PayloadT | None]:
+                if current is not None:
+                    raise RuntimeError("Session slot already occupied")
+                nonlocal opened
+                session = await reopen(transition)
+                opened = session
+                return SessionOperationCandidate(
+                    session=session, payload=None, rollback=lambda: self._dispose_session(session),
+                )
+
+            try:
+                check_current(expected)
+                if await self._transition_cancelled(expected, transition):
+                    return None
+                check_current(expected)
+                await host.dispose_current(
+                    before_release=release,
+                    validate_release=lambda prior: check_current(prior, retiring=True),
+                )
+                result = await self._coordinate(transition, prepare, validate_prepared=check_candidate)
+                if (
+                    result.current is None or result.current is not opened or host.current is not opened
+                    or result.current is expected or generation != host.transition_generation
+                ):
+                    raise RuntimeError("Session reload was not delivered")
+                return result.current
+            except (Exception, asyncio.CancelledError):
+                if not self._retiring_for_reload and host.current is expected:
+                    return None
+                raise RuntimeError("Session reload interrupted during retirement") from None
+            finally:
+                self._retiring_for_reload = False
+
     async def prepare_restore(
         self,
         session_ref: str | Path,
@@ -892,6 +966,7 @@ class SessionLifecycleRuntime(Generic[SessionT, PayloadT]):
         ],
         *,
         on_delivered: Callable[[], None] | None = None,
+        validate_prepared: Callable[[SessionT], None] | None = None,
     ) -> SessionOperationResult[SessionT, PayloadT | None]:
         async def _after_commit(
             result: SessionOperationResult[SessionT, PayloadT | None],
@@ -917,15 +992,17 @@ class SessionLifecycleRuntime(Generic[SessionT, PayloadT]):
             if activate_session is not None:
                 await _maybe_await(activate_session(candidate.session, previous, transition))
 
+        async def prepare_owner(
+            candidate: SessionOperationCandidate[SessionT, PayloadT | None], previous: SessionT | None,
+        ) -> None:
+            if prepare_session is not None:
+                await _maybe_await(prepare_session(candidate.session, previous, transition))
+            if validate_prepared is not None:
+                validate_prepared(candidate.session)
+
         return await self._operations.run(
             prepare,
-            prepare_session=(
-                None
-                if prepare_session is None
-                else lambda candidate, previous: prepare_session(
-                    candidate.session, previous, transition
-                )
-            ),
+            prepare_session=prepare_owner if prepare_session is not None or validate_prepared is not None else None,
             before_release=lambda previous, candidate: self._before_release(
                 previous,
                 target_session=candidate.session,

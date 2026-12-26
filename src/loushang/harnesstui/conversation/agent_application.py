@@ -104,6 +104,8 @@ from loushang.harnesstui.conversation.input_policy import (
 from loushang.harnesstui.conversation.intents import (
     PromptIntent,
     QuitIntent,
+    matches_session_reload,
+    matches_workspace_command,
     parse_conversation_intent,
 )
 from loushang.harnesstui.conversation.plain_app import (
@@ -127,6 +129,7 @@ from loushang.harnesstui.conversation.runtime_view import (
     stable_string_queue_reader,
 )
 from loushang.harnesstui.conversation.screen_app import ScreenConversationApp
+from loushang.harnesstui.conversation.session_reload import RECOVERY
 from loushang.harnesstui.conversation.session_view import (
     git_branch,
     is_running,
@@ -447,6 +450,8 @@ class AgentScreenSessionBinding:
             try:
                 return await completion_provider(current, base_path=Path(cwd))
             except Exception as error:
+                if getattr(runtime, "session_reload_in_progress", False) is True:
+                    raise RuntimeError(RECOVERY) from None
                 report_rebind_problem("completion_provider_failed", error)
                 return CompletionProvider(())
 
@@ -732,6 +737,8 @@ class AgentScreenConversationApplicationBinding(Generic[SurfaceT]):
             summary: str,
             error: Exception,
         ) -> None:
+            if getattr(runtime, "session_reload_in_progress", False) is True:
+                raise RuntimeError(RECOVERY) from None
             self.app.add_error(summary, str(error) or error.__class__.__name__)
             if self.report_rebind_problem is not None:
                 self.report_rebind_problem(code, error)
@@ -1357,6 +1364,7 @@ class AgentTerminalApplication(Generic[_ScreenAppT, SurfaceT]):
     resume_command_prefix: tuple[str, ...]
     report_rebind_problem: _AgentScreenRebindProblemReporter
     error_prefix: str
+    allow_session_reload: bool = False
 
     async def run(
         self,
@@ -1391,13 +1399,31 @@ class AgentTerminalApplication(Generic[_ScreenAppT, SurfaceT]):
             )
 
         async def run_plain() -> int:
-            renderer, build_app = self.build_plain(
-                runtime=runtime, session=session, stdout=stdout, stderr=stderr, verbose=verbose,
-            )
-            return await AgentPlainConversationApplicationBinding.run_startup(
-                session=session, renderer=renderer, load_startup=load_startup,
-                build_app=build_app, trace=self.trace, stdin=stdin, stdout=stdout,
-            )
+            active = session
+            while True:
+                successor: list[object] = []
+                options = {"restart_plain": successor.append} if self.allow_session_reload else {}
+                try:
+                    renderer, build_app = self.build_plain(
+                        runtime=runtime, session=active, stdout=stdout, stderr=stderr, verbose=verbose,
+                        **options,
+                    )
+                    code = await AgentPlainConversationApplicationBinding.run_startup(
+                        session=active, renderer=renderer,
+                        load_startup=partial(self.load_startup, runtime=runtime, session=active),
+                        build_app=build_app, trace=self.trace, stdin=stdin, stdout=stdout,
+                    )
+                except (Exception, asyncio.CancelledError):
+                    if active is session and not successor:
+                        raise
+                    stderr.write(RECOVERY + "\n")
+                    return 1
+                if code or not successor:
+                    return code
+                active, = successor
+                if getattr(runtime, "get_current_session")() is not active:
+                    stderr.write(RECOVERY + "\n")
+                    return 1
 
         return await run_tui_launch_shell(
             stdin=stdin, stdout=stdout, stderr=stderr, verbose=verbose,
@@ -1493,6 +1519,8 @@ class ResumeHistoryActions(Generic[_PreparedT, _HistoryT, _QueryT]):
         stderr: TextIO,
         events: RebindableEventSource,
         build_live: Callable[[], ConversationActionHost],
+        workspace_command: str | None = None,
+        allow_session_reload: bool = False,
     ) -> None:
         self._runtime = runtime
         self._target = target
@@ -1517,6 +1545,8 @@ class ResumeHistoryActions(Generic[_PreparedT, _HistoryT, _QueryT]):
             stderr=stderr,
             traceback_policy=ConversationTracebackPolicy(False),
         )
+        self._workspace_command = workspace_command
+        self._allow_session_reload = allow_session_reload
         self._live = build_live()
 
     def _can_prepare_input(self) -> bool:
@@ -1607,7 +1637,10 @@ class ResumeHistoryActions(Generic[_PreparedT, _HistoryT, _QueryT]):
             return None
         if intent is None:
             return None
-        if not isinstance(intent, PromptIntent):
+        if (
+            not isinstance(intent, PromptIntent) or matches_workspace_command(action.text, self._workspace_command)
+            or (self._allow_session_reload and matches_session_reload(action.text))
+        ):
             self._error("This command needs an active session.")
             return None
         if not self._can_prepare_input():
@@ -1741,7 +1774,13 @@ def prepare_resume_history_screen(
         raise ValueError(selected_session_error)
     target = runtime.resolve_discovered_session_source(session_ref).path
     events = RebindableEventSource(None)
+    controller = bind_agent_screen_controller(
+        app, build_controller=build_controller, session=None,
+        runtime=runtime, cwd=app.state.cwd, verbose=False,
+    )
     actions = ResumeHistoryActions(
+        workspace_command=getattr(controller, "workspace_command", None),
+        allow_session_reload=getattr(controller, "session_reload", None) is not None,
         runtime=runtime,
         target=target,
         history=history if isinstance(history, history_type) else None,
@@ -1754,10 +1793,7 @@ def prepare_resume_history_screen(
         events=events,
         build_live=lambda: build_agent_screen_action_host(
             presenter=app,
-            controller=bind_agent_screen_controller(
-                app, build_controller=build_controller, session=None,
-                runtime=runtime, cwd=app.state.cwd, verbose=False,
-            ),
+            controller=controller,
             stderr=stderr,
             verbose=False,
         ),

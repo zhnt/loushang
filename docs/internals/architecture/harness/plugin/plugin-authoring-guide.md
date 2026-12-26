@@ -769,6 +769,40 @@ and Product handoff evidence by Package operation ID. It reports the joined
 status and missing owner evidence as a partial read; it does not repair A2 or
 claim that a new Session selected the result.
 
+### Inspect and change a local data Wheel
+
+In an idle local Coding Session, enter `/plugins help` to see the commands.
+Use `/plugins info ID` for the Desired selection, version and content digest.
+Use `/plugins versions ID` for the same selection and up to eight observed
+instances with their lease counts. Missing instance evidence appears as
+unknown. The selected version can differ from what this Session is using.
+
+In an already fenced POSIX workspace, use a validated local data Wheel.
+Quote paths with spaces. Relative paths start at the Session workspace.
+For example, with two builds of a Plugin named `reviewpack`, run these
+commands individually, checking each result before continuing.
+
+```text
+/plugins install "my wheels/reviewpack-1-py3-none-any.whl"
+/plugins info reviewpack
+/plugins enable reviewpack
+/plugins update "my wheels/reviewpack-2-py3-none-any.whl"
+/plugins versions reviewpack
+```
+
+The Wheel identifies the Plugin. Update requires the file and never
+searches a registry. The running Session stays pinned. In a saved local conversation,
+use `/reload session` when idle to reopen the same history. Alternatively,
+exit and use `loushang --resume <session-id-or-path>`
+on a compatible saved conversation. This opens a new runtime under
+current policy. Call the Skill again to use its newly selected content.
+You can also start a fresh conversation.
+
+If a command is interrupted or fails, inspect `/plugins list` and use
+`/plugins explain OPERATION_ID` when available before retrying.
+Source capture or a Desired
+change may have persisted. These commands never migrate an old workspace.
+
 ## Local Management SDK
 
 The local Coding management SDK is separate from the Plugin author SDK. It

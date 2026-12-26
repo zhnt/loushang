@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from functools import partial
 from typing import Any, TextIO
 
@@ -68,6 +69,7 @@ async def run_coding_tui(
         resume_command_prefix=("loushang", "--resume"),
         report_rebind_problem=_report_rebind_problem,
         error_prefix="■ Error: ",
+        allow_session_reload=True,
     )
     return await application.run(
         runtime=runtime, session=session, stdin=stdin, stdout=stdout, stderr=stderr,
@@ -125,6 +127,7 @@ def _report_rebind_problem(code: str, error: Exception) -> None:
 
 def _build_plain_presentation(
     *, runtime: Any, session: Any, stdout: TextIO, stderr: TextIO, verbose: bool,
+    restart_plain: Callable[[object], None] | None = None,
 ):
     from loushang.coding.presentation.tui.plain import PlainCodingUiRenderer
     from loushang.coding.ui.plain_app import build_plain_coding_tui_app
@@ -132,6 +135,7 @@ def _build_plain_presentation(
     renderer = PlainCodingUiRenderer(stdout=stdout, stderr=stderr, verbose=verbose)
     return renderer, partial(
         build_plain_coding_tui_app, runtime=runtime, session=session, renderer=renderer,
+        build_controller=partial(build_coding_ui_controller, restart_plain=restart_plain),
         stderr=stderr, verbose=verbose, enable_debug=observability_runtime.enable_session_debug,
         disable_debug=observability_runtime.disable_session_debug,
     )

@@ -29,7 +29,10 @@ from loushang.harnesstui.conversation.intents import (
     FollowUpIntent,
     PromptIntent,
     QuitIntent,
+    matches_session_reload,
+    matches_workspace_command,
 )
+from loushang.harnesstui.conversation.session_reload import SessionReload
 
 ImageParts = tuple[object, ...] | list[object] | None
 SessionCommandDispatcher = Callable[
@@ -89,8 +92,16 @@ def bind_local_session_command_dispatch(
                 get_session, command, text, has_attachments=has_attachments,
                 attachment_error=attachment_error, stale_result_error=stale_result_error,
             )
-        if text == workspace_command or text.startswith(workspace_command + " "):
-            return await dispatch_workspace(text, has_attachments)
+        if matches_workspace_command(text, workspace_command):
+            if not text.isprintable() or text.split(maxsplit=1)[0] != workspace_command:
+                return HostActionResult(error_message="Invalid local command separators.")
+            try:
+                result = await dispatch_workspace(text.strip(), has_attachments)
+                if result is not None:
+                    return result
+            except Exception:
+                pass
+            return HostActionResult(error_message="Local workspace command unavailable.")
         return None
 
     return dispatch
@@ -220,6 +231,8 @@ class ConversationUiController:
     quit_intent_type: type[object] | None = None
     problem_code_prefix: str = "conversation_ui"
     problem_logger: Any | None = None
+    workspace_command: str | None = None
+    session_reload: SessionReload | None = None
 
     async def dispatch(self, intent: object | None) -> HostActionResult:
         if intent is None:
@@ -229,6 +242,10 @@ class ConversationUiController:
                 intent, self.prompt_intent_type
             ):
                 prompt_intent = cast(_TextIntent, intent)
+                if self.session_reload is not None and matches_session_reload(prompt_intent.text):
+                    return await self.session_reload.submit(
+                        prompt_intent.text, attached=bool(getattr(intent, "images", None)),
+                    )
                 command_result = (
                     await self.dispatch_session_command(intent)
                     if self.dispatch_session_command is not None
@@ -333,6 +350,10 @@ class ConversationUiController:
         unavailable: str,
         failure_code: str,
     ) -> HostActionResult:
+        if matches_workspace_command(text, self.workspace_command) or (
+            self.session_reload is not None and matches_session_reload(text)
+        ):
+            return HostActionResult(error_message="Submit local commands when the Session is idle.")
         try:
             operations = self.get_operations()
             normalized_images = cast(tuple, tuple(images or ()))
@@ -394,6 +415,8 @@ def build_standard_conversation_ui_controller(
     verbose: bool = False,
     problem_code_prefix: str = "conversation_ui",
     problem_logger: Any | None = None,
+    workspace_command: str | None = None,
+    session_reload: SessionReload | None = None,
 ) -> ConversationUiController:
     """Bind the standard conversation intents to the shared controller."""
 
@@ -410,6 +433,8 @@ def build_standard_conversation_ui_controller(
         quit_intent_type=QuitIntent,
         problem_code_prefix=problem_code_prefix,
         problem_logger=problem_logger,
+        workspace_command=workspace_command,
+        session_reload=session_reload,
     )
 
 
@@ -427,6 +452,8 @@ def _build_session_conversation_ui_controller(
     verbose: bool,
     problem_code_prefix: str,
     problem_logger: Any,
+    allow_session_reload: bool = False,
+    restart_plain: Callable[[object], None] | None = None,
 ) -> ConversationUiController:
     """Attach Session command, shell and cancellation actions together."""
     current, operations = _bind_session_operations(session=session, runtime=runtime)
@@ -449,6 +476,10 @@ def _build_session_conversation_ui_controller(
         verbose=verbose,
         problem_code_prefix=problem_code_prefix,
         problem_logger=problem_logger,
+        workspace_command=workspace_command,
+        session_reload=SessionReload(
+            current, getattr(runtime, "reload_current_session", None), restart_plain,
+        ) if allow_session_reload else None,
     )
 
 

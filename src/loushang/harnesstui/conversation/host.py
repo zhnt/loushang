@@ -199,13 +199,17 @@ def build_standard_conversation_host_profile(
     session_running: Callable[[], bool],
     trace: TraceFn,
     now: Callable[[], float],
+    workspace_command: str | None = None,
+    allow_session_reload: bool = False,
 ) -> ConversationHostProfile[ConversationIntent, str]:
     """Bind standard Agent Product intents to the existing routed host."""
 
     routing: ConversationRoutingProfile[ConversationIntent, str] = (
         ConversationRoutingProfile(
             lifecycle=lifecycle,
-            parse_intent=parse_conversation_intent,
+            parse_intent=lambda text: parse_conversation_intent(
+                text, workspace_command=workspace_command, allow_session_reload=allow_session_reload,
+            ),
             is_exit=lambda intent: isinstance(intent, QuitIntent),
             local_action=local_actions.immediate_action,
             deferred_local_action=local_actions.deferred_action,
