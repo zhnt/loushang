@@ -2,7 +2,7 @@
 
 - Authority: cross-scope decision for Phase 5C
 - Design status: accepted
-- Implementation status: planned
+- Implementation status: implemented
 - Owners: Plugin authoring and Coding author smoke, with Harness evidence
 
 A Skill or Prompt author needs a repeatable answer about the precise Wheel

@@ -2,7 +2,7 @@
 
 - Authority: component design for ARD-031, under the [authoring boundary](phase1-artifacts-authoring-design.md)
 - Design status: accepted
-- Implementation status: planned
+- Implementation status: implemented
 - Owners: Plugin authoring, Coding and Harness smoke
 
 ## Project and build

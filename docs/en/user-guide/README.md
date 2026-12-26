@@ -301,7 +301,20 @@ An extension may include an adjacent `loushang-extension.toml` manifest to decla
 
 ## Packages And Plugins
 
-Packages and plugins can contribute reusable coding assets. Common lifecycle commands:
+To verify a reusable Skill, create a project and edit
+`reviewpack/skills/review/SKILL.md` before running the second command.
+
+```sh
+loushang-plugin init ./reviewpack --template skill --resource-name review
+loushang-plugin check ./reviewpack --output-dir ./dist
+```
+
+For a Prompt, use `--template prompt` and edit `prompts/review.md` in
+the new project. On POSIX, check builds once, validates the Wheel and
+confirms that the selected resource reached prepared model input in a
+disposable offline Coding workspace. It does not install the plugin in your workspace.
+Omit `--output-dir` for a temporary build. Existing Wheels are never
+replaced. Use `--json` for stage results and recovery hints.
 
 For a reusable document-only Skill or Prompt Wheel, `loushang-plugin
 init-coding-skill ./reviewpack --resource-name review` (or

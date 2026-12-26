@@ -247,7 +247,18 @@ trust 机制完成前，不能从仓库配置引入新的可执行文件或环�
 
 ## 包与插件
 
-包与插件可以提供可复用的 coding 资产。常见生命周期命令：
+创建 Skill 项目后，先编辑 `reviewpack/skills/review/SKILL.md`，再执行第二条命令。
+
+```sh
+loushang-plugin init ./reviewpack --template skill --resource-name review
+loushang-plugin check ./reviewpack --output-dir ./dist
+```
+
+创建 Prompt 时改用 `--template prompt`，编辑新项目中的 `prompts/review.md`。
+在 POSIX 系统上，`check` 构建一次并校验 Wheel，再用临时离线 Coding 工作区确认
+资源已选中且内容已进入准备好的模型输入。不会安装到当前工作区。省略
+`--output-dir` 时只做临时构建。导出不会覆盖已有文件。
+加上 `--json` 可查看各阶段结果和修复提示。
 
 文档型 Skill/Prompt Wheel 可用 `loushang-plugin init-coding-skill ./reviewpack --resource-name review`（Prompt 用 `init-coding-prompt`）创建源码；返回的 `buildCommand` 构建 Wheel，`smokeCommand` 在一次性离线 POSIX Product 工作区执行安装、选择和模型输入消费验证。结果分别报告三个阶段，不会安装到当前工作区。各类型和入口的开放状态见 [插件支持矩阵](../../internals/architecture/harness/plugin/plugin-support-matrix.md)。
 

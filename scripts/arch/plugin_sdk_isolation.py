@@ -151,7 +151,12 @@ def probe(name: str) -> None:
 
         from plugin_sdk_snapshot import artifacts, cli_options
 
-        assert len(cli_options()) == 10
+        assert set(cli_options()) == {
+            "init", "check", "validate", "validate-coding-wheel", "conformance",
+            "init-coding-skill", "init-coding-prompt", "init-coding-theme",
+            "build-coding-skill", "build-coding-prompt", "build-coding-theme",
+            "build-coding-worker-candidate",
+        }
         with TemporaryDirectory() as temp:
             artifacts(Path(temp) / "plugin")
     if name == SDK:

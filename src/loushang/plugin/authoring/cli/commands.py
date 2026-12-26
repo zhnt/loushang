@@ -7,6 +7,7 @@ import json
 from collections.abc import Sequence
 
 from loushang.plugin.artifacts.packages.validation import validate_package
+from loushang.plugin.authoring.cli import project_commands
 from loushang.plugin.authoring.cli.wheel_commands import (
     DataWheelAuthorCli,
     DataWheelCommand,
@@ -78,10 +79,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         prog="loushang-plugin",
         description=(
             "Build or validate inert Plugin artifacts, or explicitly run execution "
-            "conformance. Product admission and Session use require separate checks."
+            "conformance. Use check to verify a project in a disposable Product."
         ),
     )
     commands = parser.add_subparsers(dest="command", required=True)
+    project_commands.register(commands)
     validate_parser = commands.add_parser(
         "validate", help="validate a Plugin package without Product admission"
     )
@@ -103,6 +105,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         dependency_help="exact project==version candidate dependency (up to three)",
     )
     args = parser.parse_args(argv)
+    if args.command in {"init", "check"}:
+        return project_commands.run(args)
     author_status = _DATA_AUTHOR_CLI.dispatch(parser, args)
     if author_status is not None:
         return author_status
