@@ -1,7 +1,7 @@
 # Retained data revisions and recovery
 
 - Authority: Phase 5E architecture, components and detailed design under [ARD-032](../../decisions/accepted/ARD-032-plugin-distribution.md)
-- Design status: proposed
+- Design status: accepted
 - Implementation status: pending
 - Owners: Harness Package Product and CLI, Coding UI binding
 
