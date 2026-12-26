@@ -1,7 +1,7 @@
 # Local distribution components and detailed design
 
 - Authority: 5D Target under ARD-032
-- Design status: proposed
+- Design status: accepted
 - Implementation status: pending
 - Owners: Harness CLI and Coding local binding
 

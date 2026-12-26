@@ -1,7 +1,7 @@
 # ARD-032 — Plugin distribution, recovery and trust
 
 - Authority: cross-scope Target for 5D through 6B
-- Design status: proposed
+- Design status: accepted
 - Implementation status: pending
 - Owners: Plugin artifacts and authoring, Harness CLI and Package Product, Coding
 
