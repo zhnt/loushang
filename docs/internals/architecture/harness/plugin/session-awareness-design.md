@@ -2,7 +2,7 @@
 
 - Authority: component design under [ARD-029](../../decisions/accepted/ARD-029-plugin-session-awareness.md)
 - Design status: accepted
-- Implementation status: planned
+- Implementation status: implemented
 - Owners: Harness Session, Harness CLI and Coding UI
 
 ## 4C — Selection inputs

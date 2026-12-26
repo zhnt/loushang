@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from functools import partial
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from loushang.coding import _CODING_PRODUCT_ID
 from loushang.coding.diagnostics.debug_status import debug_status_text
@@ -35,6 +35,9 @@ from loushang.harnesstui.conversation.controller import (
 )
 from loushang.harnesstui.conversation.debug_action import ScreenDebugActions
 
+if TYPE_CHECKING:
+    from loushang.harness.cli.plugin_listing import PluginBrowser
+
 _LOG = get_log(__name__).bind(component="CodingUiController")
 execute_coding_plugin_management_ui_command = partial(
     execute_plugin_management_terminal_command,
@@ -62,6 +65,7 @@ def build_coding_ui_controller(
     verbose: bool = False,
     restart_plain: Callable[[object], None] | None = None,
     plugin_workspace: str | Path | None = None,
+    present_plugins: PluginBrowser | None = None,
     plugin_preview: Callable[[], dict[str, object]] | None = None,
     plugin_management_snapshot: Callable[[], dict[str, object]] | None = None,
     plugin_support_status: Callable[[], dict[str, object]] | None = None,
@@ -77,6 +81,7 @@ def build_coding_ui_controller(
     bind_plugins = partial(
         bind_workspace_plugin_terminal_dispatch,
         fallback_workspace=plugin_workspace,
+        present_plugins=present_plugins,
         open_read_client=open_coding_plugin_management_read_client,
         correlation_prefix="coding:tui:plugins",
         preview=plugin_preview,
