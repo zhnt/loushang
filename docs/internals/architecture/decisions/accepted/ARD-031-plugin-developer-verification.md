@@ -1,7 +1,7 @@
 # ARD-031 — Verify an authored data Plugin against a disposable Product
 
 - Authority: cross-scope decision for Phase 5C
-- Design status: proposed
+- Design status: accepted
 - Implementation status: planned
 - Owners: Plugin authoring and Coding author smoke, with Harness evidence
 

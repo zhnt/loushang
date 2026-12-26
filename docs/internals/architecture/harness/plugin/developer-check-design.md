@@ -1,7 +1,7 @@
 # Developer project verification components
 
 - Authority: component design for ARD-031, under the [authoring boundary](phase1-artifacts-authoring-design.md)
-- Design status: proposed
+- Design status: accepted
 - Implementation status: planned
 - Owners: Plugin authoring, Coding and Harness smoke
 

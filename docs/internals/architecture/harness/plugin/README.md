@@ -1,5 +1,7 @@
 # Loushang Plugin Architecture
 
+[Project verification](developer-check-design.md) · [Review and delivery](developer-check-evidence.md)
+
 [Diagnostics and Wheel inspection](diagnostics-design.md) · [Review and delivery](diagnostics-evidence.md)
 
 [Session selection and browser](session-awareness-design.md) · [Review and delivery](session-awareness-evidence.md)
