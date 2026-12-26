@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import asyncio
-import re
 import shlex
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
+from loushang.harness.cli._plugin_selection import (
+    RELOAD_HINT,
+    compare_plugins,
+    read_pins,
+    terminal_token,
+)
+from loushang.harness.cli.plugin_listing import PluginBrowser, PluginComparison
 from loushang.harness.host.types import HostActionResult
 from loushang.harness.plugin_management import PluginPackageRevisionRefV1
 from loushang.harness.workspace.paths import (
@@ -27,18 +33,13 @@ if TYPE_CHECKING:
 
 PackageChange = Callable[[Path, Literal["install", "update"], Path, Callable[[], None]], HostActionResult]
 _HELP = (
+    "/plugins manage · browse selections and prepare a command\n"
     "/plugins list | status | info ID | versions ID\n"
     "/plugins install PATH.whl | update PATH.whl (local data Wheel, quote spaces)\n"
     "/plugins enable ID | disable ID | remove ID\n"
     "/plugins explain OPERATION_ID | repair OPERATION_ID | repair-package ACTION OPERATION_ID"
 )
 _LIMIT = 8
-
-
-def _token(value: object) -> str:
-    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._+:-]{0,255}", value):
-        raise ValueError("Invalid terminal identifier")
-    return value
 
 
 def _count(value: object) -> int:
@@ -51,7 +52,7 @@ def _revision(value: object, plugin_id: str) -> str:
     ref = PluginPackageRevisionRefV1.from_dict(value)
     if ref.plugin_id != plugin_id:
         raise ValueError("Mismatched revision")
-    version = "unknown" if ref.plugin_version is None else _token(ref.plugin_version)
+    version = "unknown" if ref.plugin_version is None else terminal_token(ref.plugin_version)
     return f"{version} (sha256 {ref.package_content_digest})"
 
 
@@ -70,9 +71,9 @@ def _detail(document: dict[str, object], plugin_id: str, *, versions: bool) -> s
     if not isinstance(unknown, list):
         raise ValueError("Invalid dimensions")
     lines = [
-        f"{plugin_id} · Desired r{revision} {_token(row['desiredState'])} · {_token(row['convergence'])}",
+        f"{plugin_id} · Desired r{revision} {terminal_token(row['desiredState'])} · {terminal_token(row['convergence'])}",
         f"Selected version: {'none' if selected is None else _revision(selected, plugin_id)}",
-        "Unknown: " + (", ".join(map(_token, unknown)) or "none"),
+        "Unknown: " + (", ".join(map(terminal_token, unknown)) or "none"),
     ]
     if versions:
         instances = row["instances"]
@@ -87,7 +88,7 @@ def _detail(document: dict[str, object], plugin_id: str, *, versions: bool) -> s
                 raise ValueError("Mismatched instance")
             lines.append(
                 f"{_revision(instance['packageRevision'], plugin_id)} "
-                f"{_token(instance['state'])} · leases {_count(instance['openLeaseCount'])}"
+                f"{terminal_token(instance['state'])} · leases {_count(instance['openLeaseCount'])}"
             )
         if len(instances) > _LIMIT:
             lines.append(f"{len(instances) - _LIMIT} more instances omitted")
@@ -110,24 +111,44 @@ def _source(operand: str) -> Path:
     return path
 
 
+def _selection_text(
+    comparisons: tuple[PluginComparison, ...], *, detail: bool = False,
+) -> str:
+    if not comparisons:
+        return ""
+    lines = [
+        f"{item.plugin_id} · {item.summary}" for item in comparisons
+    ]
+    if detail:
+        lines.append(comparisons[0].explanation)
+    if any(item.needs_reload for item in comparisons):
+        lines.append(RELOAD_HINT)
+    return "\n" + "\n".join(lines)
+
+
 async def dispatch_center(
     text: str, *,
     scope: Callable[[], tuple[object, Path]],
     require_scope: Callable[[object, Path], None],
-    read: Callable[[object, Path, str], dict[str, object]],
+    read: Callable[[object, Path, str | None], dict[str, object]],
+    render_list: Callable[[dict[str, object]], str],
     change: PackageChange | None,
+    present: PluginBrowser | None,
 ) -> HostActionResult:
     words = text.split(maxsplit=2)
     if words[1:] == ["help"]:
         return HostActionResult(status_message=_HELP)
     try:
-        _, action, operand = words
-        if action not in ("install", "update", "info", "versions"):
-            raise ValueError("Unknown plugin action")
+        if words[1:] in (["list"], ["manage"]):
+            action, operand = words[1], ""
+        else:
+            _, action, operand = words
+            if action not in ("install", "update", "info", "versions"):
+                raise ValueError("Unknown plugin action")
         source = _source(operand) if action in ("install", "update") else None
-        if source is None:
-            _token(operand)
-        elif change is None:
+        if action in ("info", "versions"):
+            terminal_token(operand)
+        elif source is not None and change is None:
             return HostActionResult(error_message="Local Wheel changes are unavailable.")
     except ValueError:
         return HostActionResult(error_message=_HELP)
@@ -142,15 +163,32 @@ async def dispatch_center(
             require_scope(session, workspace)
             assert_workspace_directory_identity(workspace, identity, changed=RuntimeError)
 
-        def execute() -> HostActionResult:
+        pins = read_pins(session) if action in {"list", "info", "manage"} else None
+
+        def execute() -> HostActionResult | tuple[PluginComparison, ...]:
             check()
             if source is not None and change is not None:
                 return change(workspace, "install" if action == "install" else "update", workspace / source, check)
-            projection = read(session, workspace, operand)
-            return HostActionResult(status_message=_detail(projection, operand, versions=action == "versions"))
+            projection = read(session, workspace, operand or None)
+            if action in {"list", "manage"}:
+                summary = render_list(projection)
+                rows = compare_plugins(projection, pins)
+                if action == "manage" and present is not None:
+                    return rows
+                guide = "\n" + _HELP if action == "manage" else ""
+                return HostActionResult(status_message=summary + _selection_text(rows) + guide)
+            details = _detail(projection, operand, versions=action == "versions")
+            if action == "info":
+                details += _selection_text(compare_plugins(projection, pins, only=operand), detail=True)
+            return HostActionResult(status_message=details)
 
         result = await asyncio.to_thread(execute)
         check()
+        if isinstance(result, tuple):
+            if present is None:
+                raise RuntimeError("Missing Plugin browser")
+            present(result, check)
+            return HostActionResult()
         return result
     except Exception:
         message = (
@@ -167,7 +205,7 @@ class TerminalPackageOutput:
     result: HostActionResult | None = None
 
     def started(self, operation_id: str) -> None:
-        self.operation_id = _token(operation_id)
+        self.operation_id = terminal_token(operation_id)
 
     def incomplete(self, stage: str = "unknown") -> HostActionResult:
         hint = f"/plugins explain {self.operation_id}" if self.operation_id else "/plugins list"
@@ -185,11 +223,11 @@ class TerminalPackageOutput:
             or record.lifecycle != "installed"
         ):
             raise ValueError("Mismatched package outcome")
-        name = _token(wheel.plugin_id)
+        name = terminal_token(wheel.plugin_id)
         verb = "Installed" if action == "install" else "Updated"
         enable = f"/plugins enable {name}\n" if action == "install" else ""
         self.result = HostActionResult(status_message=(
-            f"{verb} {name} {_token(wheel.version)}.\n{enable}"
+            f"{verb} {name} {terminal_token(wheel.version)}.\n{enable}"
             "For a saved conversation use /reload session when idle or reopen with --resume.\n"
             f"/plugins explain {self.operation_id}"
         ))
@@ -197,4 +235,4 @@ class TerminalPackageOutput:
     def package_failure(
         self, operation_id: str, error_code: str, evidence: PackageChangeFailureEvidence,
     ) -> None:
-        self.result = self.incomplete(_token(evidence.stage))
+        self.result = self.incomplete(terminal_token(evidence.stage))

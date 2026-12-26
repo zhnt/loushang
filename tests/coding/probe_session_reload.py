@@ -71,7 +71,12 @@ def trial(tmp_path, monkeypatch, screen):
                 cli, "--update-package", wheel, "--package-scope", "project"
             )
             leaf = m.get_leaf_id()
-            controller = build_coding_ui_controller(session=first, runtime=runtime)
+            controller = build_coding_ui_controller(
+                session=first, runtime=runtime, plugin_workspace=workspace,
+            )
+            info = PromptIntent("/plugins info reviewpack")
+            before = (await controller.dispatch(info)).status_message
+            assert before and "Workspace 2 · Session 1 · Update pending" in before, before
             request = PromptIntent("/reload session")
             reservation = first.runtime.execution_admission.reserve_candidate()
             refused = await controller.dispatch(request)
@@ -81,9 +86,40 @@ def trial(tmp_path, monkeypatch, screen):
             from loushang.harnesstui.conversation.control import ConversationTextAction
             from tests.coding.test_ui_mode import _TTYStringIO
 
-            async def screen_input(*, action_host, **kwargs):
+            async def screen_input(*, action_host, app, handle_surface_intent, **kwargs):
+                from loushang.tui import InputEvent, RenderConstraints
+
+                async def browse():
+                    await action_host.submit(ConversationTextAction("/plugins manage"))
+                    view = app.active_surface
+                    assert view is not None, app.state.status_message
+                    view.handle_input(InputEvent(kind="text", text="reviewpack"))
+                    rendered = view.render(RenderConstraints(width=92, max_height=17))
+                    assert any("Update pending" in line.text for line in rendered.lines)
+                    view.handle_input(InputEvent(kind="key", key="enter"))
+                    assert "reviewpack" in view.title and "Update pending" in view.subtitle
+                    return view
+
+                enter = InputEvent(kind="key", key="enter")
+                view = await browse()
+                app.composer.set_text("new draft")
+                view.handle_input(enter)
+                assert app.composer.value == "new draft"
+                await handle_surface_intent(view.handle_input(InputEvent(kind="key", key="escape")))
+                app.composer.clear()
+                view.handle_input(enter)
+                assert not app.composer.value
+                view = await browse()
+                view.handle_input(InputEvent(kind="key", key="down"))
+                view.handle_input(InputEvent(kind="key", key="down"))
+                view.handle_input(enter)
+                assert app.active_surface is None
+                assert app.composer.value.strip() == "/reload session"
+                assert runtime.current_session is first and m.get_leaf_id() == leaf
+                command = app.composer.value
+                app.composer.clear()
                 assert (
-                    await action_host.submit(ConversationTextAction("/reload session"))
+                    await action_host.submit(ConversationTextAction(command))
                     is None
                 )
                 assert (
@@ -98,7 +134,7 @@ def trial(tmp_path, monkeypatch, screen):
                 prepared_screen_runner=screen_input if screen else None,
                 stdin=_TTYStringIO()
                 if screen
-                else StringIO("/reload session\n/session\n/quit\n"),
+                else StringIO("/plugins manage\n/reload session\n/session\n/quit\n"),
                 stdout=output,
                 stderr=errors,
             )
@@ -106,6 +142,10 @@ def trial(tmp_path, monkeypatch, screen):
                 output.getvalue(),
                 errors.getvalue(),
             )
+            if not screen:
+                assert "Update pending" in output.getvalue(), output.getvalue()
+            after = (await controller.dispatch(info)).status_message
+            assert after and "Workspace 2 · Session 2 · Matched" in after, after
             second = runtime.current_session
             assert second is not None and second is not first
             n = second.session_manager

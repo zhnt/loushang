@@ -138,6 +138,7 @@ if TYPE_CHECKING:
         SessionPluginRestartPolicy,
         _ManagedBaseRuntime,
     )
+    from loushang.harness.session.plugin_lifecycle.selection import SessionPluginPins
     from loushang.harness.session.product_composition_assembly import (
         _PreparedBaseSession,
     )
@@ -1614,6 +1615,24 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
         return (
             super().execution_available
             and not self._resume_transcript.resume_runtime_publication_pending
+        )
+
+    def observe_plugin_selection(self) -> SessionPluginPins | None:
+        """Observe the current binding without resolving or refreshing any owner."""
+        from .plugin_lifecycle.selection import observe_pins
+
+        selected = getattr(self, "_product_session_selection", None)
+        if selected is None or not self.execution_available or getattr(self, "_plugin_startup_notice", None):
+            return None
+        base = self._read_profile_base()
+        slot = self._deferred_tool_slot
+        return observe_pins(
+            selected, base_id=self._session_plugin_restart.base_plugin_id,
+            base_lease=base.management_lease if base is not None else None,
+            capabilities=self._read_profile_capabilities(),
+            deferred=slot is not None,
+            deferred_id=getattr(self, "_language_server_plugin_id", None),
+            active_generation=slot.active if slot is not None else None,
         )
 
     def _get_builtin_session_info(self) -> dict[str, object]:

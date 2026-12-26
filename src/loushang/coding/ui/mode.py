@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from functools import partial
-from typing import Any, TextIO
+from typing import TYPE_CHECKING, Any, TextIO
 
 from loushang.coding.composition.continuity import (
     bind_coding_configured_continuity,
@@ -33,6 +33,9 @@ from loushang.harnesstui.conversation.host import (
     ConversationScreenRunProfile,
     run_action_host_conversation_screen,
 )
+
+if TYPE_CHECKING:
+    from loushang.harness.cli.plugin_listing import PluginComparison
 
 log = get_log(__name__).bind(component="CodingUiMode")
 _sdk_log = get_log("loushang.coding.interaction.sdk_warmup").bind(component="CodingSdkWarmup")
@@ -90,9 +93,32 @@ def _bind_screen_controls(
     stderr: TextIO,
     verbose: bool,
 ) -> AgentScreenControls[ScreenSurfaceManager]:
+    surfaces: ScreenSurfaceManager | None = None
+
+    def bind_surfaces(manager: ScreenSurfaceManager) -> ScreenSurfaceManager:
+        nonlocal surfaces
+        surfaces = manager
+        return manager
+
+    def present(rows: tuple[PluginComparison, ...], check: Callable[[], None]) -> None:
+        from loushang.coding.interaction.plugin_browser import PluginBrowserContent
+
+        host = surfaces
+        if host is None or host.current is not None:
+            raise RuntimeError("Another surface is active")
+
+        def require_draft_target() -> None:
+            check()
+            if surfaces is not host or app.composer.value:
+                raise RuntimeError("The command target changed")
+
+        require_draft_target()
+        host.open(PluginBrowserContent(rows, host, require_draft_target).view)
+        app.request_render()
+
     return binding.bind_controls(
         app=app, stderr=stderr, verbose=verbose,
-        build_controller=build_coding_ui_controller, cwd=cwd,
+        build_controller=partial(build_coding_ui_controller, present_plugins=present), cwd=cwd,
         build_debug=lambda: bind_coding_screen_debug(
             current_session=binding.current_session,
             current_cwd=lambda: app.state.cwd,
@@ -103,7 +129,7 @@ def _bind_screen_controls(
         record_sdk_failure=lambda event, error: _sdk_log.debug_event(
             "tui", event, exceptionType=type(error).__name__,
         ),
-        build_surface=lambda status, goal_command, approval, approval_provider, model_changed: (
+        build_surface=lambda status, goal_command, approval, approval_provider, model_changed: bind_surfaces(
             ScreenSurfaceManager(
                 app=app, session=session, runtime=runtime,
                 continuity_reference=continuity_reference, status_provider=status,

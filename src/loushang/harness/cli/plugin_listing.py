@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 
 from loushang.harness.cli.plugin_management import (
     PluginManagementCliBinding,
@@ -13,6 +14,36 @@ from loushang.harness.plugin_management import (
     PluginManagementInstallationViewV1,
     PluginManagementProjectionV1,
 )
+
+
+@dataclass(frozen=True, slots=True)
+class PluginComparison:
+    plugin_id: str
+    desired: str
+    workspace: str
+    session: str
+    status: str
+
+    @property
+    def summary(self) -> str:
+        return f"Workspace {self.workspace} · Session {self.session} · {self.status}"
+
+    @property
+    def needs_reload(self) -> bool:
+        return self.status in {"Update pending", "Still pinned", "Not selected"}
+
+    @property
+    def explanation(self) -> str:
+        return {
+            "Matched": "Same package selected. Execution still depends on policy.",
+            "Update pending": "Different package revisions, even if the version labels match.",
+            "Still pinned": "The Session retains its selection. This does not grant access.",
+            "Not selected": "The workspace selection is outside the current Session.",
+            "Unknown": "Insufficient selection evidence for this comparison.",
+        }.get(self.status, "No package selected in this Session.")
+
+
+PluginBrowser = Callable[[tuple[PluginComparison, ...], Callable[[], None]], None]
 
 
 class PluginListingError(RuntimeError):
@@ -209,6 +240,8 @@ def render_plugin_management_list(
 
 __all__ = [
     "PluginListingError",
+    "PluginComparison",
+    "PluginBrowser",
     "format_plugin_records",
     "list_plugin_records",
     "render_plugin_management_list",
