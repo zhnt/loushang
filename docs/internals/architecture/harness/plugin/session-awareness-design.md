@@ -7,8 +7,13 @@
 
 ## 4C — Selection inputs
 
-Expose a synchronous optional Session Protocol returning an immutable tuple
-of existing package revision references, or unavailable. The active Session
+Expose a synchronous optional Session Protocol returning an immutable
+observation (tuple of existing package revision references, complete flag,
+excluded IDs) or None for unavailable. Session owns the coverage decision.
+Only a verified fenced selection with known coverage can set complete.
+A missing ID means not selected only if complete and outside excluded IDs.
+Never derive coverage from the management projection or folder layout.
+The active Session
 reads ProductSessionSelection.manifests() from composition assembly and
 already held management leases for the legacy base and capabilities.
 Use the pinned lease package, never its current replacement. No publication,
@@ -16,7 +21,12 @@ tool preparation, lazy access, receipts from disk, model calls or lease changes.
 Absent owner, pending admission or unverifiable coverage cannot establish
 negative selection. Fenced inventory with a known complete pin set can
 report not selected. Legacy partial coverage reports positive evidence only.
-Reject conflicting duplicate references or mismatched identities as unknown.
+When a deferred slot exists, exclude its plugin ID from negative inference
+even after activation. Include a positive pin only when the already active
+generation exposes an exact package reference through its held lease.
+Do not activate the slot or extrapolate from the declared capability.
+Unidentified gaps require partial coverage. Reject conflicting duplicate
+references or mismatched identities as unknown.
 Keep concrete selection internals within Session.
 
 The bound local command captures Session, canonical workspace and directory
@@ -68,7 +78,8 @@ for local data Wheels, with paths left for the operator. Handle empty lists.
 
 Restrict proposals to fixed command verbs and single validated terminal
 tokens. Never interpolate paths or descriptions. Check the originating
-Session and workspace again before selecting an action. Use the standard
+Session, workspace, active view and empty composer at the actual handoff.
+Do not overwrite intervening edits or deliver after surface replacement. Use the standard
 command selection mechanism to populate an empty composer only. Never
 execute from the view or enqueue model input. A selection is a draft,
 not approval of an inventory revision. Manual submission targets the then
@@ -88,7 +99,8 @@ and dependency diagrams remain applicable.
 
 Exercise real local data Wheel v1 to v2 before and after reload, absent,
 disabled, same-version, unknown and mismatched identities, stale scope,
-pending operations, one-read counts, Screen navigation, draft and conflict
+identical references with different coverage, deferred slots before and
+after activation, pending operations, one-read counts, navigation, draft and conflict
 guards, empty state, cancellation and plain fallback. Use existing checks
 and manually invoked probes. Roll back the optional UI first, then the
 comparison and observation. Existing workspaces need no repair.
