@@ -11,11 +11,6 @@ from loushang.harness.host.types import HostActionResult
 RECOVERY = "Session reload interrupted. Reopen the saved conversation with --resume."
 
 
-def matches_session_reload(text: str) -> bool:
-    words = text.split(maxsplit=3)
-    return words[:2] == ["/reload", "session"] or words[:3] == ["/follow", "/reload", "session"]
-
-
 @dataclass(frozen=True)
 class SessionReload:
     current: Callable[[], object]

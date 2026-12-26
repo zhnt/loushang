@@ -104,6 +104,7 @@ from loushang.harnesstui.conversation.input_policy import (
 from loushang.harnesstui.conversation.intents import (
     PromptIntent,
     QuitIntent,
+    matches_session_reload,
     matches_workspace_command,
     parse_conversation_intent,
 )
@@ -128,10 +129,7 @@ from loushang.harnesstui.conversation.runtime_view import (
     stable_string_queue_reader,
 )
 from loushang.harnesstui.conversation.screen_app import ScreenConversationApp
-from loushang.harnesstui.conversation.session_reload import (
-    RECOVERY,
-    matches_session_reload,
-)
+from loushang.harnesstui.conversation.session_reload import RECOVERY
 from loushang.harnesstui.conversation.session_view import (
     git_branch,
     is_running,

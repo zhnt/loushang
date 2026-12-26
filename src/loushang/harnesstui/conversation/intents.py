@@ -5,8 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TypeAlias
 
-from loushang.harnesstui.conversation.session_reload import matches_session_reload
-
 
 @dataclass(frozen=True)
 class PromptIntent:
@@ -98,6 +96,11 @@ def matches_workspace_command(text: str, name: str | None) -> bool:
         return False
     words = text.split(maxsplit=2)
     return words[:1] == [name] or words[:2] == ["/follow", name]
+
+
+def matches_session_reload(text: str) -> bool:
+    words = text.split(maxsplit=3)
+    return words[:2] == ["/reload", "session"] or words[:3] == ["/follow", "/reload", "session"]
 
 
 def parse_conversation_intent(
