@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from loushang.harness.cli import _discovery
+from loushang.harness.cli._discovery.contracts import PinnedChange
 from loushang.harness.cli._plugin_diagnostics import (
     InspectWheel,
     describe,
@@ -144,7 +145,7 @@ async def dispatch_center(
     change: PackageChange | None,
     present: PluginBrowser | None,
     inspect_wheel: InspectWheel | None = None,
-    pinned_change: _discovery.PinnedChange | None = None,
+    pinned_change: PinnedChange | None = None,
     recovery: Recovery | None = None,
 ) -> HostActionResult:
     words = text.split(maxsplit=2)
@@ -246,7 +247,7 @@ async def dispatch_center(
     except Exception:
         message = (
             "Package outcome unavailable. Check /plugins list in the original workspace before retrying."
-            if action in {"install", "update", "apply", "rollback"} else "Plugin details are unavailable."
+            if action in {"install", "update", "apply", "rollback", "remote-apply"} else "Plugin details are unavailable."
         )
         if action in {"source-add", "source-remove"}:
             message = "Check /plugins sources in the original workspace before retrying."

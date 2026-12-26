@@ -67,7 +67,7 @@ from loushang.harness.workspace.paths import (
 )
 
 if TYPE_CHECKING:
-    from loushang.harness.cli._discovery import PinnedChange
+    from loushang.harness.cli._discovery.contracts import PinnedChange
     from loushang.harness.cli._plugin_center import PackageChange, Recovery
     from loushang.harness.cli._plugin_diagnostics import InspectWheel
     from loushang.harness.cli.package_lifecycle import (
