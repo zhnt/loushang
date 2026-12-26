@@ -19,3 +19,17 @@ Codex rechecked anchor_update, existing commit guards and read-only Store
 access. No blockers or semantic revisions. Accepted on 2026-12-26 as delegated
 Harness Package Product, CLI and Coding maintainer before implementation.
 No earlier command or diagram is superseded.
+
+## Repeated releases
+
+Independent workspace testing exposed a second lock digest for the same
+1.0 Wheel after a 1.0 to 1.1 to 1.0 journey. Revision
+9b0a59c17332150049c20420c54c26fec3f9ca0c replaces the grouping rule and
+verification clause only. All three reviewers passed architecture, components
+and detail independently. recovery_owner confirmed request-local grouping
+and unchanged Session lifetime. recovery_edges checked exact lock and
+predecessor checks against package_product. recovery_compat confirmed
+latest-only binding selection and distinct same-version archives against
+package_gc_binding and committed_sets. No blockers. Codex rechecked the
+binding ID input and accepted as delegated maintainer on 2026-12-26 before
+the grouping fix.
