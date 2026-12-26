@@ -19,3 +19,20 @@ Codex rechecked these boundaries against the terminal route, management
 projection and source capture. No blockers or semantic changes. Accepted
 as delegated Plugin, Harness and Coding maintainer on 2026-12-26 before
 implementation. Later stage details remain open for separate review.
+
+## Replay correction
+
+After initial implementation, inspection of _existing_capture exposed a
+missed original_source equality requirement. A random temporary path would
+prevent replay. Revision 83ea60db6a839b33613ec3ff4851f629579e6ea1 replaces
+only the submission section and its verification in the same design.
+All other sections and ARD-032 remain effective. Three separate rechecks
+passed both documents before this correction was implemented.
+
+- distribution_owner confirmed Product owns one captured body and its publication.
+- distribution_edges traced the optional pin through existing POSIX capture.
+- distribution_recovery verified same-path retry and refusal on path or digest conflict.
+
+Codex checked the read, lookup and journal ordering and accepted revision 2
+as delegated Plugin, Harness and Coding maintainer on 2026-12-26. The
+scratch cleanup check is retired with temporary submission custody.
