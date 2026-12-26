@@ -2,7 +2,7 @@
 
 - Authority: 5D Target under ARD-032
 - Design status: accepted revision 2
-- Implementation status: pending
+- Implementation status: implemented
 - Owners: Harness CLI and Coding local binding
 
 ## Invocation and source lifetime

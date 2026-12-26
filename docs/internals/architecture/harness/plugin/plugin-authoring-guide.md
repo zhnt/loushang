@@ -94,6 +94,40 @@ selection failure inspect the resource name and frontmatter. For a use failure
 check the document body and Prompt expansion. If cleanup failed, inspect
 temporary storage before retrying. A failed export may leave a partial file.
 
+## Share a verified Wheel with a workspace
+
+Give the recipient the exported Wheel and its SHA-256 through a channel
+they can verify independently. A digest copied from an untrusted directory
+only detects subsequent changes. In a local Coding terminal on POSIX, use
+a trusted directory or mounted share. Quote paths containing spaces.
+
+```text
+/plugins browse "/mnt/team releases"
+/plugins source-add team "/mnt/team releases"
+/plugins sources
+/plugins browse-source team
+/plugins check-updates
+/plugins apply install "/mnt/team releases/reviewpack-1-py3-none-any.whl" SHA256
+/plugins enable reviewpack
+```
+
+Replace SHA256 with the full lowercase digest. Open a new Session and try
+`/skill:review` or `/review change` as appropriate. For an upgrade, check again
+and use `apply update` with the new file and digest. Old Sessions retain
+their selections. Check `/plugins info reviewpack` and the operation ID on
+failure before retrying. Existing install and update commands still take
+an unpinned path. Product writes require a fenced POSIX workspace.
+
+Discovery inspects direct children only. It stops after 512 entries per
+directory or 64 Wheels per request. An incomplete result can hide updates.
+Narrow the directory or reconnect a missing share and recheck. Resolve
+conflicting archives with the author before choosing. A changed file
+requires a new check. Use `/plugins source-remove team` even when offline.
+Removing the name leaves installed packages and shared files intact.
+The optional workspace file `.loushang/plugin-sources.json` holds up to
+eight named directories. Restore a damaged file from a known good copy.
+Explicit browse and existing commands remain independent of this file.
+
 ## Short Skill/Prompt Author Journey
 
 For a reusable document-only Resource, scaffold source, edit the Markdown,

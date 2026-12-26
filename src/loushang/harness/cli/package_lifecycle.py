@@ -1520,12 +1520,12 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
 
     def change_terminal(
         self, workspace: Path, action: Literal["install", "update"],
-        source: Path, check: Callable[[], None],
+        source: Path, check: Callable[[], None], *, expected_digest: str | None = None,
     ) -> HostActionResult:
         """Use only an existing fenced owner and return evidence after it closes."""
         from loushang.harness.cli._plugin_center import TerminalPackageOutput
 
-        output = TerminalPackageOutput()
+        output = TerminalPackageOutput(pinned=expected_digest is not None)
         try:
             check()
             layout = self.resolve_layout(workspace)
@@ -1540,6 +1540,7 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
             self._change(
                 layout, action=action, sources=(str(source),), workspace=workspace,
                 output=output, check=check, started=output.started, entrypoint="session",
+                expected_digest=expected_digest,
             )
         except Exception:
             return output.incomplete()
@@ -1551,12 +1552,16 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
         output: _PackageChangeOutput, check: Callable[[], None] | None = None,
         started: Callable[[str], None] | None = None,
         entrypoint: Literal["cli", "session"] = "cli",
+        expected_digest: str | None = None,
     ) -> int:
         catalogs = self.product_bootstrap.source_catalogs
         return run_fenced_package_changes(
             sources,
             action=action,
-            admit_source=partial(catalogs.capture_inert_posix, lifecycle=layout, catalog=catalogs.data.for_roots),
+            admit_source=partial(
+                catalogs.capture_inert_posix, lifecycle=layout, catalog=catalogs.data.for_roots,
+                expected_digest=expected_digest,
+            ),
             open_application=partial(self.product_bootstrap.open_installed_application, layout, workspace=workspace),
             management=self.management.bind_fenced_owner(layout, check),
             product_id=self.product_id,

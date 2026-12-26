@@ -725,11 +725,12 @@ class _WheelSourceCatalog(_PosixSourceCatalog[RecordT], _StableWheelSource[Recor
         source: Path,
         *,
         epoch_runtime: PackageProductPosixFencedRuntimeOwner,
+        expected_digest: str | None = None,
     ) -> RecordT:
         self._require_capture_epoch(epoch_runtime)
         if not self._admit_capture_source(source):
             raise self._error_factory(f"{self._source_label} Source is invalid")
-        return self._capture_validated(source, epoch_runtime=epoch_runtime)
+        return self._capture_validated(source, epoch_runtime=epoch_runtime, expected_digest=expected_digest)
 
     def _require_capture_epoch(
         self, epoch_runtime: PackageProductPosixFencedRuntimeOwner
@@ -752,8 +753,11 @@ class _WheelSourceCatalog(_PosixSourceCatalog[RecordT], _StableWheelSource[Recor
         *,
         epoch_runtime: PackageProductPosixFencedRuntimeOwner,
         admission: PackageProductLocalWorkerAdmissionV1 | None = None,
+        expected_digest: str | None = None,
     ) -> RecordT:
         body, digest = self._read_source(source)
+        if expected_digest is not None and digest != expected_digest:
+            raise self._error_factory("Selected Wheel digest changed")
         self._verify_source_body(source.name, body)
         with journal_file_lock(self.path, "exclusive"):
             self._assert_epoch(epoch_runtime)
@@ -914,8 +918,9 @@ class _DataWheelSourceCatalog(_PluginWheelSourceCatalog[PluginRecordT]):
         source: Path,
         *,
         epoch_runtime: PackageProductPosixFencedRuntimeOwner,
+        expected_digest: str | None = None,
     ) -> PluginRecordT:
-        return self._capture_external(source, epoch_runtime=epoch_runtime)
+        return self._capture_external(source, epoch_runtime=epoch_runtime, expected_digest=expected_digest)
 
     def verify_record(self, record: PluginRecordT) -> None:
         """Prove selection and controlled bytes of one already admitted binding."""
@@ -1100,8 +1105,9 @@ class _DependencyWheelSourceCatalog(_WheelSourceCatalog[DependencyRecordT]):
         source: Path,
         *,
         epoch_runtime: PackageProductPosixFencedRuntimeOwner,
+        expected_digest: str | None = None,
     ) -> DependencyRecordT:
-        return self._capture_external(source, epoch_runtime=epoch_runtime)
+        return self._capture_external(source, epoch_runtime=epoch_runtime, expected_digest=expected_digest)
 
     def _record_key(self, record: DependencyRecordT) -> tuple[str, Version]:
         return record.project_name, Version(record.version)
