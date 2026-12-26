@@ -62,8 +62,6 @@ def browse(sources: dict[str, Path], inspect: InspectWheel, read: Callable[[], d
     lines = ["Local candidates · publisher, admission and Session use unverified"]
     observed: dict[tuple[int, int], str] = {}
     candidates: list[tuple[str, str, WheelCandidate]] = []
-    origins: dict[str, set[str]] = defaultdict(set)
-    variants: dict[tuple[str, _Version], set[str]] = defaultdict(set)
     count = 0
     incomplete = not sources
     for key, root in sources.items():
@@ -94,8 +92,6 @@ def browse(sources: dict[str, Path], inspect: InspectWheel, read: Callable[[], d
                         incomplete = True
                         continue
                     candidates.append((key, entry.name, item))
-                    origins[item.plugin_id].add(key)
-                    variants[item.plugin_id, _version(item.version)].add(item.digest)
             after = directory(root)
             if (before.st_dev, before.st_ino, before.st_mtime_ns, before.st_ctime_ns) != (
                 after.st_dev, after.st_ino, after.st_mtime_ns, after.st_ctime_ns
@@ -105,6 +101,18 @@ def browse(sources: dict[str, Path], inspect: InspectWheel, read: Callable[[], d
         except (OSError, ValueError):
             lines.append("Source unavailable or invalid")
             incomplete = True
+    return render(lines, candidates, incomplete, read, "Select explicitly with /plugins apply install|update PATH.whl SHA256")
+
+
+def render(
+    lines: list[str], candidates: list[tuple[str, str, WheelCandidate]], incomplete: bool,
+    read: Callable[[], dict[str, object]], guide: str,
+) -> str:
+    origins: dict[str, set[str]] = defaultdict(set)
+    variants: dict[tuple[str, _Version], set[str]] = defaultdict(set)
+    for key, _, item in candidates:
+        origins[item.plugin_id].add(key)
+        variants[item.plugin_id, _version(item.version)].add(item.digest)
     installed = _index(read()) if candidates else {}
     for key, filename, item in sorted(candidates, key=lambda row: row[:2]):
         comparison = _compare(item, installed.get(item.plugin_id))
@@ -121,5 +129,5 @@ def browse(sources: dict[str, Path], inspect: InspectWheel, read: Callable[[], d
         lines.append("No candidates observed")
     if incomplete:
         lines.append("Incomplete results. Check sources and retry.")
-    lines.append("Select explicitly with /plugins apply install|update PATH.whl SHA256")
+    lines.append(guide)
     return "\n".join(lines)

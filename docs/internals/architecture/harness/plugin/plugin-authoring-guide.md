@@ -52,6 +52,60 @@ same-process path. The old raw `--extension`/`-e` CLI arguments are removed;
 use native discovery. A declared executable Extension in a Wheel does not
 inherit this native route's Product admission.
 
+## Distribute through a team HTTPS repository
+
+Use two separate POSIX workspaces. In the author workspace, run check
+and keep the verified output, then create a new static snapshot.
+
+```text
+/plugins publish ./release-1 ./dist/toolkit-1.0-py3-none-any.whl
+```
+
+Supply up to 32 Wheel paths. Use a private staging parent you control.
+Each copied Wheel passes inert inspection. Only a complete directory
+has `index.json`. Discard incomplete output and retry in a new directory.
+Deploy the complete snapshot with your existing HTTPS hosting tools,
+grant the service read access and switch the served route as a unit.
+Serve exact files with Content-Length and no redirects or compression.
+
+In each consumer account create `~/.loushang-plugin-repositories.json`
+outside source control with owner-only permissions (0600). Configure
+up to eight names. For example, a public read endpoint can use
+
+```json
+{"team":{"url":"https://plugins.example.org/releases"}}
+```
+
+Use a lowercase DNS hostname with no trailing slash on the base URL.
+For restricted access add a `token` string to that endpoint object
+in the private file. Use a scoped read-only bearer credential. Keep
+secrets out of the URL, commands, logs and repository. Environment
+proxies and redirects are disabled. Only configure servers you intend
+to contact. The command uses the standard HTTPX certificate authorities.
+
+```text
+/plugins remotes
+/plugins remote team
+/plugins remote-apply install team PIN SHA256
+/plugins enable toolkit
+```
+
+Copy the index pin and the chosen digest from the report. Use update
+in place of install for an installed package. Requery if the index or
+base URL changes. Each request permits 15 seconds with 5 seconds of
+inactivity, 256 KiB for the index and 2 MiB for a Wheel. Only explicit
+remote queries and submissions connect. Local check-updates stays offline.
+TLS authenticates the server. Neither the index nor matching bytes establish
+publisher identity or freshness. Verify the release with your team.
+
+If access fails, check endpoint settings and permissions. On interruption
+check /plugins list and the operation before retrying from the same base.
+A same-named file previously captured from another path may be refused
+even with the same digest. Removing an endpoint leaves installed releases
+and retained rollback intact. If interrupted staging blocks a retry, while
+idle check the private `~/.loushang-plugin-stage` directory and move
+aside only confirmed abandoned transfers. Product holds its own copies.
+
 ## Release several commands together
 
 On POSIX, create the editable project and review its four Markdown files.

@@ -7,19 +7,21 @@ import re
 import shlex
 from collections.abc import Callable
 from pathlib import Path
-from typing import Literal
 
 from loushang.harness.cli._discovery import registry
+from loushang.harness.cli._discovery.contracts import PinnedChange
 from loushang.harness.cli._discovery.query import browse
 from loushang.harness.cli._plugin_diagnostics import InspectWheel
 from loushang.harness.host.types import HostActionResult
 
-PinnedChange = Callable[[Path, Literal["install", "update"], Path, Callable[[], None], str], HostActionResult]
-ACTIONS = {"browse", "browse-source", "sources", "source-add", "source-remove", "check-updates", "apply"}
+_TEAM = {"publish", "remote", "remotes", "remote-apply"}
+ACTIONS = _TEAM | {"browse", "browse-source", "sources", "source-add", "source-remove", "check-updates", "apply"}
 HELP = (
     "/plugins browse DIR | browse-source NAME | check-updates\n"
     "/plugins sources | source-add NAME DIR | source-remove NAME\n"
-    "/plugins apply install|update PATH.whl SHA256"
+    "/plugins apply install|update PATH.whl SHA256\n"
+    "/plugins publish NEW_DIR WHEEL... | remotes | remote NAME\n"
+    "/plugins remote-apply install|update NAME PIN SHA256"
 )
 
 
@@ -32,7 +34,12 @@ def execute(
     try:
         if not text.isprintable() or "\\" in text:
             raise ValueError("Unsafe command")
-        match shlex.split(text)[1:]:
+        args = shlex.split(text)[1:]
+        if args and args[0] in _TEAM:
+            from loushang.harness.cli._discovery import team
+
+            return team.execute(args, workspace, check, inspect, change, read)
+        match args:
             case ["browse", path]:
                 sources = {"directory": registry.operand(str(workspace / registry.operand(path)))}
             case ["sources"]:
