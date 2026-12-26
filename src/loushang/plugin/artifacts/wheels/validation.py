@@ -50,6 +50,7 @@ class DataWheelFacts:
     identity: DataWheelIdentity
     kind: str
     contribution_id: str
+    resource_name: str
 
 
 def check_data_wheel(
@@ -100,7 +101,7 @@ def check_data_wheel(
     try:
         with zipfile.ZipFile(BytesIO(body)) as archive:
             files = {item.filename: archive.read(item) for item in archive.infolist()}
-        kind, contribution_id = _check_data_profile(
+        kind, contribution_id, resource_name = _check_data_profile(
             files,
             match["plugin"],
             match["version"],
@@ -109,7 +110,7 @@ def check_data_wheel(
         )
     except (ValueError, KeyError, TypeError, zipfile.BadZipFile, UnicodeError):
         return DataWheelRefusal(f"{error_prefix}_profile_unsupported", identity)
-    return DataWheelFacts(identity, kind, contribution_id)
+    return DataWheelFacts(identity, kind, contribution_id, resource_name)
 
 
 def _check_data_profile(
@@ -119,7 +120,7 @@ def _check_data_profile(
     *,
     supported_kinds: frozenset[str],
     error: str,
-) -> tuple[str, str]:
+) -> tuple[str, str, str]:
     root = plugin_id
     fixed = data_wheel_required_files(root, version)
     if not fixed <= files.keys() or len(files) != 6:
@@ -151,4 +152,5 @@ def _check_data_profile(
         root, files.keys() - fixed, reject=reject
     )
     files[expected_body].decode("utf-8")
-    return kind, reservation.contribution_id
+    path = payload.relative_path
+    return kind, reservation.contribution_id, path.name if kind == "skill" else path.stem

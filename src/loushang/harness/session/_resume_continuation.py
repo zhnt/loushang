@@ -1619,6 +1619,12 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
 
     def observe_plugin_selection(self) -> SessionPluginPins | None:
         """Observe the current binding without resolving or refreshing any owner."""
+        return self._observe_plugin_pins(diagnostics=False)
+
+    def observe_plugin_diagnostics(self) -> SessionPluginPins | None:
+        return self._observe_plugin_pins(diagnostics=True)
+
+    def _observe_plugin_pins(self, *, diagnostics: bool) -> SessionPluginPins | None:
         from .plugin_lifecycle.selection import observe_pins
 
         selected = getattr(self, "_product_session_selection", None)
@@ -1633,6 +1639,7 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
             deferred=slot is not None,
             deferred_id=getattr(self, "_language_server_plugin_id", None),
             active_generation=slot.active if slot is not None else None,
+            diagnostics=diagnostics,
         )
 
     def _get_builtin_session_info(self) -> dict[str, object]:

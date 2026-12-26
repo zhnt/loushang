@@ -68,6 +68,7 @@ from loushang.harness.workspace.paths import (
 
 if TYPE_CHECKING:
     from loushang.harness.cli._plugin_center import PackageChange
+    from loushang.harness.cli._plugin_diagnostics import InspectWheel
     from loushang.harness.cli.package_lifecycle import (
         _PackageRepairOperatorClient,
         _PackageRepairOperatorResult,
@@ -818,6 +819,7 @@ def bind_workspace_plugin_terminal_dispatch(
     package_repair_result: type[_PackageRepairOperatorResult],
     change_package: PackageChange | None = None,
     present_plugins: PluginBrowser | None = None,
+    inspect_wheel: InspectWheel | None = None,
 ) -> Callable[[str, bool], Awaitable[HostActionResult]]:
     """Keep default terminal operations on the Session and workspace that admitted them."""
     from loushang.harness.cli.package_lifecycle import (
@@ -905,7 +907,7 @@ def bind_workspace_plugin_terminal_dispatch(
             text, scope=partial(scope, absolute=True),
             require_scope=partial(require_scope, absolute=True),
             read=read_detail, change=change_package, present=present_plugins,
-            render_list=queries["/plugins list"][1],
+            render_list=queries["/plugins list"][1], inspect_wheel=inspect_wheel,
         )
 
     async def dispatch(text: str, has_attachments: bool) -> HostActionResult:
@@ -954,7 +956,7 @@ async def dispatch_plugin_terminal_command(
             return HostActionResult(status_message=result.status_message + "\nSee /plugins help.")
         return result
     words = text.split()
-    if center is not None and len(words) >= 2 and words[1] in {"help", "info", "versions", "install", "update"}:
+    if center is not None and len(words) >= 2 and words[1] in {"help", "info", "versions", "install", "update", "doctor", "inspect"}:
         return await center(text)
     if len(words) == 3 and words[1] == "explain":
         operation_id = words[2]

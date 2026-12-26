@@ -786,6 +786,20 @@ An incomplete legacy or deferred selection may show `Unknown`.
 Use `/plugins manage` for a searchable full-screen list or a plain summary.
 Choosing an action prepares an editable command. Review it before submitting.
 
+Use `/plugins doctor [ID]` to check the first eight rows or focus on one ID.
+Session declarations come from the held package, which may be older than
+the workspace selection. A lease alone cannot provide a declaration list.
+The report preserves this uncertainty and does not activate a deferred slot.
+
+For a local Skill or Prompt, use `/plugins inspect PATH.whl` before changing
+the workspace. The read-only author profile rejects extras and distribution
+dependencies. Compare the archive digest with your build output. The package
+content digest in info covers different data. The diff compares contribution
+IDs, kinds and resource labels against the Session. An unchanged label can
+hide a changed body. Potential name conflicts omit aliases, native resources
+and unobserved packages. Product policy and actual use remain unchecked.
+Other profiles, including Theme and Worker, are outside this inspection route.
+
 In an already fenced POSIX workspace, use a validated local data Wheel.
 Quote paths with spaces. Relative paths start at the Session workspace.
 For example, with two builds of a Plugin named `reviewpack`, run these
