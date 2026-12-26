@@ -292,7 +292,8 @@ _SourceLayoutT = TypeVar("_SourceLayoutT", bound=LegacyPluginLifecycleLayout)
 
 class _InertPosixSourceCatalog(Protocol[_SourceRecordT_co]):
     def capture(
-        self, source: Path, *, epoch_runtime: PackageProductPosixFencedRuntimeOwner
+        self, source: Path, *, epoch_runtime: PackageProductPosixFencedRuntimeOwner,
+        expected_digest: str | None = None,
     ) -> _SourceRecordT_co: ...
 
 
@@ -426,6 +427,7 @@ class FencedProductSourceCatalogs(Generic[_SourceLayoutT, WindowsRecordT, Legacy
         lifecycle: _SourceLayoutT,
         *,
         catalog: Callable[[FencedSourceCatalogRoots], _InertPosixSourceCatalog[_SourceRecordT]],
+        expected_digest: str | None = None,
     ) -> _SourceRecordT:
         """Pin one data or dependency Source in the current POSIX epoch."""
         epoch = self.resolve_epoch(lifecycle)
@@ -434,7 +436,7 @@ class FencedProductSourceCatalogs(Generic[_SourceLayoutT, WindowsRecordT, Legacy
         with fenced_source_catalog_scope(
             runtime, scope_id=scope_id, no_namespace=self._no_namespace
         ) as bound:
-            return catalog(bound).capture(source, epoch_runtime=runtime)
+            return catalog(bound).capture(source, epoch_runtime=runtime, expected_digest=expected_digest)
 
     def capture_worker(
         self,

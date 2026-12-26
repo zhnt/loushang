@@ -1,5 +1,7 @@
 # Loushang Plugin Architecture
 
+[Distribution architecture](../../decisions/accepted/ARD-032-plugin-distribution.md) · [Local discovery](distribution-design.md) · [Review and delivery](distribution-evidence.md)
+
 [Project verification](developer-check-design.md) · [Review and delivery](developer-check-evidence.md)
 
 [Diagnostics and Wheel inspection](diagnostics-design.md) · [Review and delivery](diagnostics-evidence.md)
