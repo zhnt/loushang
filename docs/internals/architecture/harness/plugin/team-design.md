@@ -1,7 +1,7 @@
 # Team distribution architecture, components and detail
 
 - Authority: 6A under [ARD-032](../../decisions/accepted/ARD-032-plugin-distribution.md)
-- Design status: candidate
+- Design status: accepted
 - Implementation status: pending
 - Owner: Harness CLI with the existing Coding binding
 

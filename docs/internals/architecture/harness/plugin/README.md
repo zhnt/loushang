@@ -1,5 +1,7 @@
 # Loushang Plugin Architecture
 
+[Team repositories](team-design.md) · [Review and delivery](team-evidence.md)
+
 [Composite releases](composite-design.md) · [Review and delivery](composite-evidence.md)
 
 [Retained revisions and recovery](recovery-design.md) · [Review and delivery](recovery-evidence.md)
