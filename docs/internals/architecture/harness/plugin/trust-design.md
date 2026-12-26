@@ -10,7 +10,12 @@
 6A proves bytes from an endpoint. Teams need a portable publisher binding
 under their own keys even after removing the endpoint. Preserve unchanged
 5C and 5F archive bytes, installed revisions and 5D selection pins.
-Limit to ordinary fenced POSIX Coding local-data Skill and Prompt releases.
+Limit signing, publication and preflight to Skill and Prompt releases.
+Apply Product enforcement uniformly to all ordinary fenced POSIX Coding
+local-data records. This includes single Theme records sharing the class
+and old records without kind. Preserve Theme under absent policy or explicit
+unsignedLocal listing. Do not extend the signer or team profile to Theme.
+Provision unsignedLocal before enabling policy for existing local IDs.
 No Worker, dependency, extension, native, legacy conversion or SDK changes.
 
     Author host -> inspect once -> detached compact JWS
@@ -108,7 +113,11 @@ Extend only the data binding codec with optional releaseProof covered by
 recordId, and project onto local policy binding and authority revision.
 Unsigned records keep the old wire keys, hash and policy representation.
 Signed proof cannot be absent or null in extended form. Reopen offline
-without the original file or sidecar. Older hosts may reject new records.
+without the original file or sidecar. The first signed source record establishes
+the unsigned exclusion even if later Product admission fails. Desired can
+still show a prior unsigned selection. Preserve held Sessions, show the
+exclusion on rollback listing and recover via a valid signed new version.
+Older hosts may reject new records.
 Back up before migration, retain matching host and state together. Never
 delete journal rows to downgrade.
 
@@ -116,7 +125,15 @@ Recheck Product candidate admission and fresh install, update and enable
 management acceptance, including repair and rollback. Inject a Coding
 catalog callback into fenced management via the existing application
 factory. Use exact controlled source, digest, plugin and version from the
-target revision under existing GC and management guards. Match only data
+target revision under existing GC and management guards. Management
+supplies the install mutation revision or staged update revision to the
+callback. Enable commands omit a revision. For a new enable, management
+must resolve the installed revision from Desired by exact installation
+key at the expected inventory revision inside those guards. Never skip
+the actual selected revision on account of the empty command field.
+Stale commands follow existing inventory conflict handling. Commands for
+installations without a package keep the existing management path. The
+callback takes a revision and never calls back into management. Match only data
 catalog records, leave other profiles alone. Read the scoped catalog once
 at this authority boundary without acquiring another GC or management
 guard. Disable, removal and cleanup stay possible. Admission linearizes
@@ -145,5 +162,7 @@ local and team signatures, independent users, one build each, digest
 and publisher mismatch, malformed and missing evidence, validity windows,
 key rotation, revocation, old workspaces and unsigned behavior, direct and
 pinned changes, interruption, offline rollback eligibility and fresh versus
-held Session input. Count policy and source reads per snapshot. Keep PR
+held Session input. Check Theme compatibility, revoked re-enable, stale
+enable, recovery around acceptance, failed signed migration and old replay.
+Count policy and source reads per snapshot. Keep PR
 gates unchanged and run applicable existing non-live regression.
