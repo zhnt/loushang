@@ -1,7 +1,7 @@
 # ARD-030 — Local Plugin diagnostics and Wheel inspection
 
 - Authority: cross-scope decision for 5A and 5B
-- Design status: proposed
+- Design status: accepted
 - Implementation status: planned
 - Owners: Harness Session and CLI, Coding, Plugin artifacts and authoring
 

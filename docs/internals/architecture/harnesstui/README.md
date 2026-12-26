@@ -1,5 +1,7 @@
 # Loushang Harness TUI
 
+[Local Plugin diagnostics](../decisions/accepted/ARD-030-plugin-diagnostics.md)
+
 [Plugin selection and browser](../decisions/accepted/ARD-029-plugin-session-awareness.md)
 
 [Local Session reload](../decisions/accepted/ARD-028-local-session-reload.md)

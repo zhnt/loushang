@@ -1,7 +1,7 @@
 # Local Plugin diagnostic components
 
 - Authority: component design for ARD-030
-- Design status: proposed
+- Design status: accepted
 - Implementation status: planned
 - Owners: Harness, Coding and Plugin
 
