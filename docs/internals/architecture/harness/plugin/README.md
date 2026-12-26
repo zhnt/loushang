@@ -1,5 +1,7 @@
 # Loushang Plugin Architecture
 
+[Diagnostics and Wheel inspection](diagnostics-design.md) · [Review and delivery](diagnostics-evidence.md)
+
 [Session selection and browser](session-awareness-design.md) · [Review and delivery](session-awareness-evidence.md)
 
 [Local management design](management-center-design.md) · [Review and delivery](management-center-evidence.md)

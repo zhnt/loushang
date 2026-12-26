@@ -36,6 +36,7 @@ from loushang.harnesstui.conversation.controller import (
 from loushang.harnesstui.conversation.debug_action import ScreenDebugActions
 
 if TYPE_CHECKING:
+    from loushang.harness.cli._plugin_diagnostics import WheelCandidate
     from loushang.harness.cli.plugin_listing import PluginBrowser
 
 _LOG = get_log(__name__).bind(component="CodingUiController")
@@ -44,6 +45,21 @@ execute_coding_plugin_management_ui_command = partial(
     open_client=open_coding_plugin_management_tui_command_client,
     product_id=_CODING_PRODUCT_ID,
 )
+
+
+def _inspect_wheel(source: Path) -> WheelCandidate | None:
+    from loushang.harness.cli._plugin_diagnostics import WheelCandidate
+    from loushang.plugin.artifacts.wheels.validation import DataWheelRefusal
+    from loushang.plugin.authoring.coding.validation import inspect_coding_data_wheel
+
+    result = inspect_coding_data_wheel(source)
+    if isinstance(result, DataWheelRefusal):
+        return None
+    identity = result.identity
+    return WheelCandidate(
+        identity.plugin_id, identity.version, identity.digest,
+        result.kind, result.contribution_id, result.resource_name,
+    )
 
 
 def _change_package(
@@ -78,6 +94,12 @@ def build_coding_ui_controller(
         cancel_foreground_goal_command,
     )
 
+    local = plugin_workspace is not None and all(
+        handler is None for handler in (
+            plugin_preview, plugin_management_snapshot, plugin_support_status,
+            plugin_operation_explanation, plugin_command, plugin_package_repair_command,
+        )
+    )
     bind_plugins = partial(
         bind_workspace_plugin_terminal_dispatch,
         fallback_workspace=plugin_workspace,
@@ -91,12 +113,8 @@ def build_coding_ui_controller(
         explain=plugin_operation_explanation,
         command=plugin_command,
         repair_package=plugin_package_repair_command,
-        change_package=_change_package if plugin_workspace is not None and all(
-            handler is None for handler in (
-                plugin_preview, plugin_management_snapshot, plugin_support_status,
-                plugin_operation_explanation, plugin_command, plugin_package_repair_command,
-            )
-        ) else None,
+        change_package=_change_package if local else None,
+        inspect_wheel=_inspect_wheel if local else None,
         execute_command=execute_coding_plugin_management_ui_command,
         open_package_repair_client=open_coding_package_repair_client,
         package_repair_result=CodingPackageRepairResultV1,

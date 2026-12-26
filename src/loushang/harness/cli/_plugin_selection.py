@@ -7,6 +7,7 @@ import re
 from loushang.harness.cli.plugin_listing import PluginComparison
 from loushang.harness.plugin_management import PluginPackageRevisionRefV1
 from loushang.harness.session.plugin_lifecycle.selection import (
+    SessionPluginDiagnostics,
     SessionPluginPins,
     SessionPluginSelection,
 )
@@ -18,12 +19,16 @@ def terminal_token(value: object) -> str:
     return value
 
 
-def read_pins(session: object) -> SessionPluginPins | None:
+def read_pins(session: object, *, diagnostics: bool = False) -> SessionPluginPins | None:
     try:
-        if isinstance(session, SessionPluginSelection):
+        if diagnostics and isinstance(session, SessionPluginDiagnostics):
+            observed = session.observe_plugin_diagnostics()
+        elif isinstance(session, SessionPluginSelection):
             observed = session.observe_plugin_selection()
-            if isinstance(observed, SessionPluginPins):
-                return observed
+        else:
+            return None
+        if isinstance(observed, SessionPluginPins):
+            return observed
     except Exception:
         # Workspace details are still useful when the Session cannot attest to its pins.
         pass

@@ -34,6 +34,7 @@ def _actions(row: PluginComparison) -> list[SelectItem]:
     ]
     if row.needs_reload:
         actions.append(SelectItem("Reload session", "/reload session", "Reopen the saved conversation"))
+    actions.append(SelectItem("Diagnose", f"/plugins doctor {name}", "Check selection and outstanding work"))
     if row.desired in {"installed_enabled", "installed_disabled"}:
         verb = "disable" if row.desired == "installed_enabled" else "enable"
         actions.extend((
@@ -58,6 +59,8 @@ class PluginBrowserContent:
             SelectItem("Install from Wheel", "/plugins install", "Enter a local .whl path"),
             SelectItem("Update from Wheel", "/plugins update", "The Wheel identifies the plugin"),
             SelectItem("Reload session", "/reload session", "Apply the current selection"),
+            SelectItem("Diagnose plugins", "/plugins doctor", "Check workspace and Session"),
+            SelectItem("Inspect Wheel", "/plugins inspect", "Check a local Skill or Prompt Wheel"),
         ], max_visible=10)
         self._list.show_search_when_empty = True
         self._list.search_placeholder = "Filter plugins or actions"

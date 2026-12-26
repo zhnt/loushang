@@ -136,6 +136,20 @@ line. Add a local Wheel path for install or update, review the command
 and submit it to proceed. Reopen the browser to refresh the list.
 In plain mode the command prints the selections and available commands.
 
+Use `/plugins doctor` for a short workspace report or `/plugins doctor reviewpack`
+to focus on one Plugin. Look for pending operations, cleanup debt and missing
+evidence. Both doctor and info show declarations held by the Session when
+available. A declared Skill may still be unavailable. Neither command
+checks invocation history.
+
+Before installing or updating, run `/plugins inspect ./reviewpack-2-py3-none-any.whl`.
+Quote paths containing spaces. This read-only check accepts local Skill
+and Prompt data Wheels without distribution dependencies or extras. It
+compares declarations with the current Session and warns about potential
+name conflicts within the observed set. It cannot establish source trust,
+workspace compatibility or permission to install. Installation checks
+the file again. The full-screen menu can draft both commands.
+
 While a command runs, use `/jobs` to inspect command IDs, origin, state, elapsed time, deadline and output activity in this session. Use `/jobs output ID [cursor]` to read bounded recent output or `/jobs stop ID` to stop one command. The state `stopping` acknowledges the request. Check `/jobs` again to verify the outcome. Quiet commands may still be computing. Hosted sessions require a server with command control support. After reconnecting, check the original command before running it again.
 
 ## Tools
