@@ -20,8 +20,10 @@ from loushang.plugin.artifacts.wheels.inspection import (
     inspect_package_wheel_bytes,
 )
 from loushang.plugin.artifacts.wheels.resources import (
+    WheelResource,
     data_wheel_required_files,
     read_data_wheel_resource_declaration,
+    read_document_group,
 )
 from loushang.plugin.protocol.resource_item import ResourceItemPayload
 
@@ -51,6 +53,7 @@ class DataWheelFacts:
     kind: str
     contribution_id: str
     resource_name: str
+    resources: tuple[WheelResource, ...] = ()
 
 
 def check_data_wheel(
@@ -101,6 +104,16 @@ def check_data_wheel(
     try:
         with zipfile.ZipFile(BytesIO(body)) as archive:
             files = {item.filename: archive.read(item) for item in archive.infolist()}
+            if len(files) > 6:
+                def reject() -> NoReturn:
+                    raise _ProfileRefusal(f"{error_prefix}_profile_unsupported")
+
+                if any((info.external_attr >> 16) & 0o111 for info in archive.infolist()):
+                    reject()
+                items = read_document_group(files, plugin_id=identity.plugin_id, version=identity.version, reject=reject)
+                if any(item.kind not in supported_kinds for item in items):
+                    reject()
+                return DataWheelFacts(identity, "bundle", "", "", items)
         kind, contribution_id, resource_name = _check_data_profile(
             files,
             match["plugin"],

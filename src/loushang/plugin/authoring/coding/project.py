@@ -89,24 +89,16 @@ class DataProject:
 
     @classmethod
     def load(cls, root: Path) -> DataProject:
-        try:
-            if root.is_symlink() or not root.is_dir():
-                raise ValueError
-            data = StrictPluginJsonCodec.decode_bytes(_capture(root / METADATA, _METADATA_LIMIT))
-            if (
-                not isinstance(data, dict) or data.keys() != _FIELDS
-                or type(data["schemaVersion"]) is not int or data["schemaVersion"] != 1
-                or not all(isinstance(data[k], str) for k in _FIELDS - {"schemaVersion"})
-            ):
-                raise ValueError
-        except FileNotFoundError as exc:
-            raise ProjectError("missing_metadata", f"Add {METADATA} or use init in a new directory.") from exc
-        except (OSError, ValueError) as exc:
-            raise ProjectError(
-                "invalid_metadata",
-                f"Check the project directory and {METADATA} (regular JSON file up to 16 KiB). "
-                "Use schemaVersion 1, kind, pluginId, resourceName and version.",
-            ) from exc
+        return cls.parse(read_metadata(root))
+
+    @classmethod
+    def parse(cls, data: dict) -> DataProject:
+        if (
+            data.keys() != _FIELDS
+            or type(data["schemaVersion"]) is not int or data["schemaVersion"] != 1
+            or not all(isinstance(data[k], str) for k in _FIELDS - {"schemaVersion"})
+        ):
+            raise ProjectError("invalid_metadata", "Use schemaVersion 1, kind, pluginId, resourceName and version.")
         return cls(data["kind"], data["pluginId"], data["resourceName"], data["version"])
 
     def read_source(self, root: Path) -> bytes:
@@ -123,3 +115,21 @@ class DataProject:
         if not document.strip():
             raise ProjectError("empty_source", f"Add Markdown content to {relative}.")
         return document
+
+
+def read_metadata(root: Path) -> dict:
+    try:
+        if root.is_symlink() or not root.is_dir():
+            raise ValueError
+        data = StrictPluginJsonCodec.decode_bytes(_capture(root / METADATA, _METADATA_LIMIT))
+        if not isinstance(data, dict) or type(data.get("schemaVersion")) is not int:
+            raise ValueError
+        return data
+    except FileNotFoundError as exc:
+        raise ProjectError("missing_metadata", f"Add {METADATA} or use init in a new directory.") from exc
+    except (OSError, ValueError) as exc:
+        raise ProjectError(
+            "invalid_metadata",
+            f"Check the project directory and {METADATA} (regular JSON file up to 16 KiB). "
+            "Use schemaVersion 1, kind, pluginId, resourceName and version.",
+        ) from exc

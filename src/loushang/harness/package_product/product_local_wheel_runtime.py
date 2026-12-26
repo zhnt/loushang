@@ -58,6 +58,7 @@ from loushang.harness.plugin_authoring.resource_item import (
     ResourceItemDeclarationPayload,
     data_wheel_required_files,
     read_data_wheel_resource_declaration,
+    read_document_group,
 )
 from loushang.harness.plugin_management.assembly import (
     PluginDesiredStateBindings,
@@ -343,7 +344,8 @@ class PackageProductSelectedPluginManifestV1:
     ) -> tuple[tuple[PluginContributionReservation, PluginDeclaration], ...]:
         root = manifest.root_relative_path.as_posix()
         prefix = "" if root == "." else f"{root}/"
-        documents = dict(self.declaration_documents)
+        documents = {path: {item.contribution_id: item for item in doc.declarations}
+                     for path, doc in self.declaration_documents}
         pairs: list[tuple[PluginContributionReservation, PluginDeclaration]] = []
         for reservation in manifest.contribution_index.items:
             if (
@@ -352,11 +354,7 @@ class PackageProductSelectedPluginManifestV1:
             ):
                 raise ValueError("Selected Plugin contribution is not data-only")
             path = f"{prefix}{reservation.declaration_source.relative_path.as_posix()}"
-            declaration = next(
-                item
-                for item in documents[path].declarations
-                if item.contribution_id == reservation.contribution_id
-            )
+            declaration = documents[path][reservation.contribution_id]
             pairs.append((reservation, declaration))
         return tuple(pairs)
 
@@ -441,6 +439,16 @@ def _admit_external_data_only_candidate(
     if not fixed_paths <= files.keys():
         reject()
     try:
+        if len(files) > len(fixed_paths) + 1:
+            if binding.source_trust_class != LOCAL_DATA_WHEEL_TRUST_CLASS or legacy or wheel.has_non_document_entries:
+                reject()
+            from loushang.harness.resources._descriptor_parsing import (
+                require_bundle_document,
+            )
+
+            for item in read_document_group(files, plugin_id=root, version=tree.version, reject=reject):
+                require_bundle_document(item.kind, item.name, Path(item.member), files[f"{root}/{item.member}"])
+            return
         _, document = read_data_wheel_resource_declaration(
             files, root=root, plugin_id=binding.plugin_id, version=tree.version,
             reject=reject,

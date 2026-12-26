@@ -43,6 +43,9 @@ from loushang.plugin.artifacts.wheels.resources import (
     read_data_wheel_resource_declaration as read_data_wheel_resource_declaration,
 )
 from loushang.plugin.artifacts.wheels.resources import (
+    read_document_group as read_document_group,
+)
+from loushang.plugin.artifacts.wheels.resources import (
     require_author_markdown_document as require_author_markdown_document,
 )
 from loushang.plugin.artifacts.wheels.resources import (

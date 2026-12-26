@@ -30,8 +30,18 @@ class WheelCandidate:
     kind: str
     contribution_id: str
     label: str
+    resources: tuple[tuple[str, str, str], ...] = ()
 
     def __post_init__(self) -> None:
+        if self.kind == "bundle" and 2 <= len(self.resources) <= 8:
+            for kind, identity, label in self.resources:
+                if kind not in {"skill", "prompt"}:
+                    raise ValueError("Invalid resource")
+                for token in (identity, label, self.plugin_id, self.version):
+                    terminal_token(token)
+            if not re.fullmatch("[a-f0-9]{64}", self.digest):
+                raise ValueError("Invalid digest")
+            return
         for token in (self.plugin_id, self.version, self.contribution_id, self.label):
             terminal_token(token)
         if self.kind not in {"skill", "prompt"} or not re.fullmatch("[a-f0-9]{64}", self.digest):
@@ -148,12 +158,15 @@ def inspect_report(
     key = wheel.plugin_id
     matches = compare_plugins(document, pins, only=key)
     groups = _groups(pins)
-    candidate = PluginDeclarationHint(wheel.kind, wheel.contribution_id, wheel.label)
+    candidates = tuple(PluginDeclarationHint(*item) for item in wheel.resources) or (
+        PluginDeclarationHint(wheel.kind, wheel.contribution_id, wheel.label),
+    )
+    labels = {(item.kind, item.label) for item in candidates}
     lines = [
         f"Local {wheel.kind} Wheel · {key} {wheel.version} · sha256 {wheel.digest}",
         "Inert profile passed · no distribution dependencies or extras.",
         "Source trust, workspace compatibility and Product admission: not checked.",
-        "Candidate declaration: " + _label(candidate),
+        "Candidate declaration: " + _summary(map(_label, candidates)),
     ]
     if matches:
         row, = matches
@@ -167,11 +180,11 @@ def inspect_report(
         lines.append("Declaration changes vs Session: unknown (no baseline).")
     else:
         lines.append("Compared with Session declarations only. Body changes unknown.")
-        lines.append("Added: " + ("none" if candidate in existing else _label(candidate)))
-        lines.append("Removed: " + _summary(_label(old) for old in existing if old != candidate))
+        lines.append("Added: " + _summary(_label(item) for item in candidates if item not in existing))
+        lines.append("Removed: " + _summary(_label(old) for old in existing if old not in candidates))
     collisions = (
         terminal_token(other) for other, group in groups.items() if other != key
-        and any((item.kind, item.label) == (wheel.kind, wheel.label) for item in group)
+        and any((item.kind, item.label) in labels for item in group)
     )
     lines.append("Possible resource name conflicts in observed Session declarations: " + _summary(collisions))
     lines.append("Partial check excludes native resources, aliases and unobserved packages.")

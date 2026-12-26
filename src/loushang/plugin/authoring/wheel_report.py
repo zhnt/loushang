@@ -52,6 +52,10 @@ def validate_author_data_wheel(
         )
     if isinstance(result, DataWheelRefusal):
         return _failure(base, result.code)
+    if result.resources:
+        return {**base, "profile": profile_name("bundle"), "resources": [item.report() for item in result.resources],
+                "diagnostics": [], "valid": True, "validationResult": "passed",
+                "targetInstallCommand": install_command(source)}
     kind = result.kind
     contribution_id = result.contribution_id
     return {

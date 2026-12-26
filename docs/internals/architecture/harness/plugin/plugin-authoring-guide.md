@@ -52,6 +52,34 @@ same-process path. The old raw `--extension`/`-e` CLI arguments are removed;
 use native discovery. A declared executable Extension in a Wheel does not
 inherit this native route's Product admission.
 
+## Release several commands together
+
+On POSIX, create the editable project and review its four Markdown files.
+
+```text
+loushang-plugin init ./toolkit --template bundle --version 1.0
+loushang-plugin check ./toolkit --output-dir ./dist --json
+```
+
+In `loushang-plugin.json`, schemaVersion 2 accepts 2 to 8 resources.
+Each entry has a kind (`skill` or `prompt`) and a unique name within
+that kind (`resourceName`, lowercase ASCII kebab case up to 64 characters).
+Keep each Skill at `skills/<name>/SKILL.md` and each Prompt at
+`prompts/<name>.md`. Match frontmatter names to the project. Only declared
+documents are packaged. The expanded tree must fit in 1 MiB. Check the
+per-item results in `resources` and correct the first failure before export.
+A failure withholds the entire Wheel. Leave single-resource projects on v1.
+
+Use `/plugins browse ./dist`, apply the displayed file and digest, then
+`/plugins enable toolkit`. Open a fresh Coding Session. Try both
+`/skill:toolkit-review` and `/toolkit-review example`, then the corresponding
+plan commands. If a command collides with another enabled package, disable
+the conflicting package or rename the item and release a new version.
+Recheck command availability alongside native resources. Changing version,
+disabling and rolling back affect every command in the package together.
+Running Sessions keep their selected release. Before returning to an older
+host, switch to a compatible single-resource version while still on this host.
+
 ## Verify a single resource project
 
 ```sh
