@@ -128,6 +128,30 @@ The optional workspace file `.loushang/plugin-sources.json` holds up to
 eight named directories. Restore a damaged file from a known good copy.
 Explicit browse and existing commands remain independent of this file.
 
+## Return to a retained release
+
+In a fenced POSIX workspace, run `/plugins rollbacks reviewpack`. Check
+the current selection, the target version and its full archive digest.
+Copy the printed `/plugins rollback reviewpack TOKEN` command for that
+release. Use `/plugins versions reviewpack` for instance and lease evidence.
+The original author directory can be offline.
+
+A listing shows the latest 32 distinct historical choices. It can include
+unavailable entries. The token binds the observed inventory revision and
+a specific committed release. After any change, list again. Only retained,
+self-contained data Wheels with current Product evidence qualify. The
+operation rechecks the physical root and runs normal update admission.
+Cleaned, reserved, unsupported or unverified versions cannot be restored
+this way. Running Sessions keep their choices. Verify the effective enabled
+version in a fresh Session and try the actual resource.
+
+If an update stops, check `/plugins doctor reviewpack` and
+`/plugins explain OPERATION_ID` in the original workspace. Follow the
+reported repair action before another change. Check the selection again
+after repair. A missing response alone does not establish whether the
+operation committed. If the failure occurred before an operation started,
+correct the source or selection and repeat the read before retrying.
+
 ## Short Skill/Prompt Author Journey
 
 For a reusable document-only Resource, scaffold source, edit the Markdown,

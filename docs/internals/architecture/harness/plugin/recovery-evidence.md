@@ -2,7 +2,7 @@
 
 - Authority: acceptance and delivery evidence for 5E
 - Design status: not-applicable
-- Implementation status: pending
+- Implementation status: implemented
 - Method: e3eee9793c5eb572191bbf88a777b464b7eeb649
 
 Three isolated reviews of [architecture, components and detail](recovery-design.md)
@@ -33,3 +33,26 @@ latest-only binding selection and distinct same-version archives against
 package_gc_binding and committed_sets. No blockers. Codex rechecked the
 binding ID input and accepted as delegated maintainer on 2026-12-26 before
 the grouping fix.
+
+## Current and verification
+
+[Product observation](../../../../../src/loushang/harness/package_product/_recovery.py)
+and the [terminal route](../../../../../src/loushang/harness/cli/_plugin_recovery.py)
+reuse the installed POSIX application. The [support matrix](plugin-support-matrix.md)
+and [operator instructions](plugin-authoring-guide.md) describe the 32-row
+limit and fresh eligibility check.
+
+The three manual [recovery cases](../../../../../tests/coding/probe_recovery.py)
+passed on Linux. Real Skill and Prompt archives traversed 1 to 2 to 1 to 2
+after deleting original files. Each listing exposed only the other release.
+Held and fresh Session preflight content, stale tokens, custom handler and
+legacy refusal passed. One observation read the binding history once. Injected
+reservation, committed-set tombstone, withdrawn policy and failed physical
+read prevented rollback. These injections do not exercise a concurrent
+physical deletion. Six existing interrupted handoff and stale update cases
+passed separately from the new observations. Independent workspace testing
+also reported a resumed 5D desired commit, held 1.1 content after returning
+to 1.0, and refusal of a token supplied for another plugin.
+
+Remaining scope belongs to the 5F aggregate and 6B trust owners. Current
+policy rejection is not evidence of signature or revocation handling.
