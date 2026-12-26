@@ -52,6 +52,48 @@ same-process path. The old raw `--extension`/`-e` CLI arguments are removed;
 use native discovery. A declared executable Extension in a Wheel does not
 inherit this native route's Product admission.
 
+## Verify a single resource project
+
+```sh
+loushang-plugin init ./reviewpack --template skill --resource-name review
+# Edit reviewpack/skills/review/SKILL.md
+loushang-plugin check ./reviewpack --output-dir ./dist
+loushang-plugin init ./rewritepack --template prompt --resource-name rewrite
+# Edit rewritepack/prompts/rewrite.md
+loushang-plugin check ./rewritepack --json
+```
+
+The optional `--plugin-id` defaults to the directory name, the resource name
+defaults to that ID and `--version` defaults to 1. Use a fresh directory.
+To opt an existing Skill scaffold into check, add `loushang-plugin.json`
+with exactly these fields and adjust them to match your resource.
+
+```json
+{"schemaVersion":1,"pluginId":"reviewpack","version":"1","kind":"skill","resourceName":"review"}
+```
+
+Only the matching `skills/NAME/SKILL.md` or `prompts/NAME.md` is packaged.
+Use regular UTF-8 files and real directories. Metadata is limited to 16 KiB.
+The 1 MiB extracted tree budget includes generated files as well as Markdown.
+The author owns the local source and destination directories. Avoid
+concurrent edits. The command never runs a project-supplied executable.
+
+Install Coding in the same Python environment. The disposable POSIX check
+uses isolated Python with a 180-second smoke timeout and an offline model.
+A passing result proves prepared input only in that workspace. Check the
+target separately. By default temporary bytes are discarded. Explicit export
+uses the exact verified bytes and refuses to overwrite. To keep a revised
+build, increment the version in the metadata or choose a fresh output directory.
+
+The version 1 JSON report contains `stages`, `artifactSha256`, `artifactPath`,
+`failedStage`, `errorCode`, `hint` and `cleanupFailed`. Exit zero indicates
+success. On failure start with the first reported stage. A verification failure
+means Product evidence was unavailable or inconsistent. A verification pass
+can accompany a Product refusal. Later stages stay `not_checked`. For a
+selection failure inspect the resource name and frontmatter. For a use failure
+check the document body and Prompt expansion. If cleanup failed, inspect
+temporary storage before retrying. A failed export may leave a partial file.
+
 ## Short Skill/Prompt Author Journey
 
 For a reusable document-only Resource, scaffold source, edit the Markdown,
