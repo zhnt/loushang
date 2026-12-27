@@ -62,6 +62,7 @@ from loushang.harness.plugin_authoring.resource_item import (
     data_wheel_required_files,
     read_data_wheel_resource_declaration,
     read_document_group,
+    require_data_wheel_body,
 )
 from loushang.harness.plugin_management.assembly import (
     PluginDesiredStateBindings,
@@ -464,7 +465,8 @@ def _admit_external_data_only_candidate(
         payload = ResourceItemDeclarationPayload.from_dict(dict(declaration.payload))
         if legacy and payload.resource_kind != legacy_kind:
             reject()
-        expected_body = payload.require_data_wheel_body(
+        expected_body = require_data_wheel_body(
+            payload,
             root, files.keys() - fixed_paths, reject=reject,
         )
         if payload.resource_kind == "theme":

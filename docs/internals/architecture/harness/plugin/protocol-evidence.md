@@ -109,3 +109,35 @@ bytes_digest back to the codec. Rechecked document and codec source and
 the Harness bridge. Share the bounded canonical encoding primitive below
 both to avoid a reverse edge. Retain named helpers and document the
 internal method migration. Verification pending.
+
+### D implementation
+
+[Current map and module counts](current-owner-map.md) records the new leaves,
+legacy re-exports, internal method migration and dependency graph. All four
+stage implementation gaps are closed locally. The comparison baseline is
+3b04b716d. Linux CPython 3.11 only. No native Windows or macOS execution,
+external publication or remote repository journey in these results.
+
+* The SDK snapshot matched exactly, including CLI options, exports, package
+  artifacts and invalid inputs. All 75 module isolation probes passed with
+  negative controls. Checked old, new and Harness class and helper identities,
+  canonical digests on four releases and oversize refusal on both digest and
+  byte encoding. Linux Worker fixtures with zero and one dependency produced
+  identical Wheels before and after. No executable was launched for that check.
+* Ten [SDK replay](../../../../../scripts/arch/plugin_sdk_replay.py) and
+  [workspace](../../../../../scripts/arch/plugin_sdk_workspace.py) cases
+  passed, including old installation, upgrade, restoration and sealed builtins.
+  [Single recovery](../../../../../tests/coding/probe_recovery.py),
+  [composites](../../../../../tests/coding/probe_composite.py) and
+  [trust](../../../../../tests/coding/probe_trust.py) passed including
+  retained Sessions, rollback, revocation, migration failure and replay.
+  Isolated subprocesses imported this candidate with local environment
+  libraries. No test artifact was published.
+* The combined architecture, authoring, Plugin resource and journey run
+  passed 482 of 488. Three instrumentation cases now patch matching at
+  its definition and the inventoried source union points to sources.
+  All four passed on recheck. The other two supplemental unified architecture
+  assertions failed identically on the untouched baseline. Coding workflow
+  policy constructs a resolver and the offline smoke helper parses a bundle
+  argument. Their owners need to reconcile those inventories separately.
+  This change leaves both assertions intact. No PR gate change.

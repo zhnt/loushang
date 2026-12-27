@@ -6,8 +6,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Final
 
+from loushang.plugin.protocol.contribution_types import PLUGIN_CONTRIBUTION_SCHEMAS
 from loushang.plugin.protocol.declarations import (
-    PLUGIN_CONTRIBUTION_INDEX_VERSION,
     PLUGIN_DECLARATION_IR_VERSION,
     PLUGIN_LOCAL_WORKER_CONTRIBUTION_INDEX_VERSION,
     PLUGIN_LOCAL_WORKER_DECLARATION_IR_VERSION,
@@ -167,11 +167,9 @@ def inspect_plugin_engine_contract(
                 )
             )
     if contribution_index is not None:
-        expected_declaration_version = (
-            PLUGIN_DECLARATION_IR_VERSION
-            if contribution_index.version == PLUGIN_CONTRIBUTION_INDEX_VERSION
-            else PLUGIN_LOCAL_WORKER_DECLARATION_IR_VERSION
-        )
+        expected_declaration_version = PLUGIN_CONTRIBUTION_SCHEMAS[
+            contribution_index.version
+        ].declaration_ir_version
         if declaration_version != expected_declaration_version:
             diagnostics.append(
                 PluginEngineDiagnostic(
@@ -230,6 +228,16 @@ def inspect_plugin_engine_contract(
         else None
     )
     return contract, tuple(diagnostics)
+
+
+def manifest_engine(index: PluginContributionIndex) -> dict[str, object]:
+    """Derive the stable engine contract from an already validated index."""
+    schema = PLUGIN_CONTRIBUTION_SCHEMAS[index.version]
+    return {
+        "apiVersion": PLUGIN_ENGINE_API_VERSION,
+        "declarationIrVersion": schema.declaration_ir_version,
+        "requiredFeatures": sorted(required_plugin_engine_features(index)),
+    }
 
 
 def required_plugin_engine_features(

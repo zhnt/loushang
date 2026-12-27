@@ -1413,7 +1413,10 @@ def test_c50_deletion_fences_retain_exact_owners_and_oracles() -> None:
     assert {
         path for path in AUTHOR_ROOT.rglob("*.py") if "local_worker" in _read(path)
     } == {
-        AUTHOR_ROOT / "protocol/declarations.py",
+        AUTHOR_ROOT / "protocol/declaration/sources.py",
+        AUTHOR_ROOT / "protocol/declaration/reservations.py",
+        AUTHOR_ROOT / "protocol/declaration/envelopes.py",
+        AUTHOR_ROOT / "protocol/declaration/documents.py",
         AUTHOR_ROOT / "protocol/contribution_types.py",
         AUTHOR_ROOT / "protocol/engine.py",
         AUTHOR_ROOT / "_coding_local_worker_wheel.py",

@@ -23,6 +23,7 @@ from loushang.plugin.protocol.declarations import (
     PluginContributionReservation,
     PluginDeclarationDocument,
 )
+from loushang.plugin.protocol.resource_item import ResourceItemPayload
 
 _AUTHOR_RESOURCE_NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*\Z")
 
@@ -204,6 +205,44 @@ def pack_authored_resource_wheel(
     )
 
 
+def require_data_wheel_body(
+    payload: ResourceItemPayload,
+    root: str,
+    members: set[str],
+    *,
+    reject: Callable[[], NoReturn],
+) -> str:
+    """Match the declared Resource to the wheel's sole content member."""
+    kind = payload.resource_kind
+    if (
+        payload.owner_namespace != f"resources.{kind}"
+        or payload.schema_id != f"loushang.resource.{kind}"
+    ):
+        reject()
+    if kind == "skill":
+        path = f"{root}/{payload.locator}/SKILL.md"
+        valid = (
+            payload.locator_kind == "directory"
+            and payload.media_type == "text/markdown"
+        )
+    elif kind in {"prompt", "theme"}:
+        suffix = ".md" if kind == "prompt" else ".json"
+        media_type = "text/markdown" if kind == "prompt" else "application/json"
+        path = f"{root}/{payload.locator}"
+        valid = (
+            payload.locator_kind == "file"
+            and payload.media_type == media_type
+            and payload.locator.startswith(f"{kind}s/")
+            and len(payload.locator.split("/")) == 2
+            and payload.locator.endswith(suffix)
+        )
+    else:
+        reject()
+    if not valid or members != {path}:
+        reject()
+    return path
+
+
 def data_wheel_required_files(root: str, version: str) -> set[str]:
     """Return the manifest, declarations, and distribution metadata paths."""
     dist_info = f"{root}-{version}.dist-info"
@@ -270,7 +309,6 @@ def read_document_group(
     """Match a complete, bounded group of inert documents to their reservations."""
     from loushang.plugin.artifacts.packages.manifest import PluginManifestParser
     from loushang.plugin.protocol.declarations import PluginDeclarationDocumentCodec
-    from loushang.plugin.protocol.resource_item import ResourceItemPayload
 
     manifest = PluginManifestParser().parse_file_set(files, manifest_logical_path=f"{plugin_id}/plugin.json")
     reservations = manifest.contribution_index.items
@@ -298,7 +336,7 @@ def read_document_group(
                 or item.contribution_id != f"{name}-{kind}"):
             reject()
         path = f"{plugin_id}/{item.member}"
-        payload.require_data_wheel_body(plugin_id, {path}, reject=reject)
+        require_data_wheel_body(payload, plugin_id, {path}, reject=reject)
         if path in expected or not files[path].decode("utf-8").strip():
             reject()
         expected.add(path)

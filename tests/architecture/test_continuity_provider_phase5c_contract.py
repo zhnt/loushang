@@ -8,7 +8,7 @@ CONTRACT_PATH = Path(
 )
 PLUGIN_README_PATH = Path("docs/internals/architecture/harness/plugin/README.md")
 DECLARATIONS_PATH = Path(
-    "src/loushang/plugin/protocol/declarations.py"
+    "src/loushang/plugin/protocol/declaration/reservations.py"
 )
 CONTRIBUTION_TYPES_PATH = Path(
     "src/loushang/plugin/protocol/contribution_types.py"
