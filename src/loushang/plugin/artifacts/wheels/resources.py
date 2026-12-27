@@ -23,6 +23,7 @@ from loushang.plugin.protocol.declarations import (
     PluginContributionReservation,
     PluginDeclarationDocument,
 )
+from loushang.plugin.protocol.resource_item import ResourceItemPayload
 
 _AUTHOR_RESOURCE_NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*\Z")
 
@@ -204,6 +205,44 @@ def pack_authored_resource_wheel(
     )
 
 
+def require_data_wheel_body(
+    payload: ResourceItemPayload,
+    root: str,
+    members: set[str],
+    *,
+    reject: Callable[[], NoReturn],
+) -> str:
+    """Match the declared Resource to the wheel's sole content member."""
+    kind = payload.resource_kind
+    if (
+        payload.owner_namespace != f"resources.{kind}"
+        or payload.schema_id != f"loushang.resource.{kind}"
+    ):
+        reject()
+    if kind == "skill":
+        path = f"{root}/{payload.locator}/SKILL.md"
+        valid = (
+            payload.locator_kind == "directory"
+            and payload.media_type == "text/markdown"
+        )
+    elif kind in {"prompt", "theme"}:
+        suffix = ".md" if kind == "prompt" else ".json"
+        media_type = "text/markdown" if kind == "prompt" else "application/json"
+        path = f"{root}/{payload.locator}"
+        valid = (
+            payload.locator_kind == "file"
+            and payload.media_type == media_type
+            and payload.locator.startswith(f"{kind}s/")
+            and len(payload.locator.split("/")) == 2
+            and payload.locator.endswith(suffix)
+        )
+    else:
+        reject()
+    if not valid or members != {path}:
+        reject()
+    return path
+
+
 def data_wheel_required_files(root: str, version: str) -> set[str]:
     """Return the manifest, declarations, and distribution metadata paths."""
     dist_info = f"{root}-{version}.dist-info"
@@ -248,3 +287,60 @@ def read_data_wheel_resource_declaration(
     if not document.matches_reservations(plugin_id, (reservation,)):
         reject()
     return reservation, document
+
+
+@dataclass(frozen=True, slots=True, order=True)
+class WheelResource:
+    contribution_id: str
+    kind: str
+    name: str
+
+    @property
+    def member(self) -> str:
+        return f"skills/{self.name}/SKILL.md" if self.kind == "skill" else f"prompts/{self.name}.md"
+
+    def report(self) -> dict[str, str]:
+        return {"contributionId": self.contribution_id, "kind": self.kind, "resourceName": self.name}
+
+
+def read_document_group(
+    files: dict[str, bytes], *, plugin_id: str, version: str, reject: Callable[[], NoReturn],
+) -> tuple[WheelResource, ...]:
+    """Match a complete, bounded group of inert documents to their reservations."""
+    from loushang.plugin.artifacts.packages.manifest import PluginManifestParser
+    from loushang.plugin.protocol.declarations import PluginDeclarationDocumentCodec
+
+    manifest = PluginManifestParser().parse_file_set(files, manifest_logical_path=f"{plugin_id}/plugin.json")
+    reservations = manifest.contribution_index.items
+    if (
+        manifest.name != plugin_id
+        or manifest.version != version
+        or not 2 <= len(reservations) <= 8
+        or "manifestVersion" not in manifest.metadata
+        or "engine" not in manifest.metadata
+        or not all(map(is_data_wheel_resource_reservation, reservations))
+    ):
+        reject()
+    document = PluginDeclarationDocumentCodec.decode_bytes(files[f"{plugin_id}/declarations/resources.json"])
+    if not document.matches_reservations(plugin_id, reservations):
+        reject()
+    expected = data_wheel_required_files(plugin_id, version)
+    resources = []
+    for declaration in document.declarations:
+        payload = ResourceItemPayload.from_dict(dict(declaration.payload))
+        kind = payload.resource_kind
+        name = payload.relative_path.name if kind == "skill" else payload.relative_path.stem
+        item = WheelResource(declaration.contribution_id, kind, name)
+        if (kind not in {"skill", "prompt"} or declaration.owner != f"resources.{kind}"
+                or payload.schema_version != 1 or not _AUTHOR_RESOURCE_NAME.fullmatch(name) or len(name) > 64
+                or item.contribution_id != f"{name}-{kind}"):
+            reject()
+        path = f"{plugin_id}/{item.member}"
+        require_data_wheel_body(payload, plugin_id, {path}, reject=reject)
+        if path in expected or not files[path].decode("utf-8").strip():
+            reject()
+        expected.add(path)
+        resources.append(item)
+    if files.keys() != expected:
+        reject()
+    return tuple(sorted(resources))

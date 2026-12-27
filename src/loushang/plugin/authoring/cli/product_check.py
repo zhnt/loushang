@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 from loushang.plugin.artifacts.wheels.validation import DataWheelFacts
@@ -31,7 +33,7 @@ _FAILURES = {
 }
 
 
-def _observation(result: subprocess.CompletedProcess[bytes], digest: str) -> ProductFailure | None:
+def _observation(result: subprocess.CompletedProcess[bytes], digest: str, expected_items: list[list[str]] | None = None) -> ProductFailure | None:
     invalid = ProjectError("invalid_evidence", "Check the installed Coding smoke command and its version.")
     try:
         data = StrictPluginJsonCodec.decode_bytes(result.stdout)
@@ -50,6 +52,17 @@ def _observation(result: subprocess.CompletedProcess[bytes], digest: str) -> Pro
     if data.get("artifactSha256") != digest:
         raise ProjectError("unverified_artifact", "The Product could not confirm the built Wheel digest.")
     states = tuple(data.get(step) for step in PRODUCT_STAGES)
+    proven = 0
+    if expected_items:
+        observed = data.get("provenItems", [])
+        if not isinstance(observed, list) or observed != expected_items[:len(observed)]:
+            raise invalid
+        proven = len(observed)
+        if result.returncode == 0:
+            if observed != expected_items:
+                raise invalid
+        elif proven == len(expected_items) or (proven and data.get("failedStage") != "product_use"):
+            raise invalid
     if result.returncode == 0 and data.get("status") == "passed":
         if states == ("passed",) * 3 and "failedStage" not in data and "errorCode" not in data:
             return None
@@ -69,6 +82,9 @@ def _observation(result: subprocess.CompletedProcess[bytes], digest: str) -> Pro
     expected = ("passed",) * index + ("failed",) + ("not_checked",) * (2 - index)
     if data.get("failedStage") != stage or states != expected:
         raise invalid
+    if expected_items and failure.stage == "productUse":
+        kind, name = expected_items[proven]
+        return replace(failure, proven=proven, hint=f"Check {kind} {name}. {failure.hint}")
     return failure
 
 
@@ -76,12 +92,13 @@ def check_disposable_product(wheel: Path, facts: DataWheelFacts) -> ProductFailu
     if os.name != "posix":
         raise ProjectError("posix_required", "Run the disposable Coding check on POSIX.")
     scratch = str(wheel.parent)
+    items = [[item.kind, item.name] for item in facts.resources]
     try:
         result = subprocess.run(
             [
                 sys.executable, "-I", "-B", "-m", "loushang.coding.authoring.plugin_smoke",
                 str(wheel), "--kind", facts.kind, "--plugin-id", facts.identity.plugin_id,
-                "--resource-name", facts.resource_name,
+                "--resource-name", json.dumps(items) if items else facts.resource_name,
             ],
             cwd=scratch, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             env={**os.environ, "TMPDIR": scratch, "HOME": scratch, "LOUSHANG_HOME": str(wheel.parent / "home")},
@@ -91,4 +108,4 @@ def check_disposable_product(wheel: Path, facts: DataWheelFacts) -> ProductFailu
         raise ProjectError("smoke_timeout", "Check local resources and retry the offline smoke.") from exc
     except OSError as exc:
         raise ProjectError("smoke_unavailable", "Install Coding in the same Python environment.") from exc
-    return _observation(result, facts.identity.digest)
+    return _observation(result, facts.identity.digest, items)

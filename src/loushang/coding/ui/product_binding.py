@@ -59,11 +59,13 @@ def _inspect_wheel(source: Path) -> WheelCandidate | None:
     return WheelCandidate(
         identity.plugin_id, identity.version, identity.digest,
         result.kind, result.contribution_id, result.resource_name,
+        tuple((item.kind, item.contribution_id, item.name) for item in result.resources),
     )
 
 
 def _change_package(
     workspace: Path, action: Literal["install", "update"], source: Path, check: Callable[[], None],
+    expected_digest: str | None = None,
 ) -> HostActionResult:
     from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
     from loushang.harness.cli.coding_plugin_management import (
@@ -71,7 +73,20 @@ def _change_package(
     )
 
     routes = bind_coding_fenced_package_cli_routes(product_bootstrap=_FRESH_BOOTSTRAP)
-    return routes.change_terminal(workspace, action, source, check)
+    return routes.change_terminal(workspace, action, source, check, expected_digest=expected_digest)
+
+
+def _recover_package(
+    workspace: Path, plugin_id: str, token: str | None, check: Callable[[], None],
+) -> HostActionResult:
+    from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
+    from loushang.harness.cli._plugin_recovery import recover
+    from loushang.harness.cli.coding_plugin_management import (
+        bind_coding_fenced_package_cli_routes,
+    )
+
+    routes = bind_coding_fenced_package_cli_routes(product_bootstrap=_FRESH_BOOTSTRAP)
+    return recover(routes, workspace, plugin_id, token, check)
 
 
 def build_coding_ui_controller(
@@ -115,6 +130,8 @@ def build_coding_ui_controller(
         repair_package=plugin_package_repair_command,
         change_package=_change_package if local else None,
         inspect_wheel=_inspect_wheel if local else None,
+        pinned_change=_change_package if local else None,
+        recovery=_recover_package if local else None,
         execute_command=execute_coding_plugin_management_ui_command,
         open_package_repair_client=open_coding_package_repair_client,
         package_repair_result=CodingPackageRepairResultV1,

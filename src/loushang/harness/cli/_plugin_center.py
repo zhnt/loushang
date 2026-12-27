@@ -8,6 +8,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
+from loushang.harness.cli import _discovery
+from loushang.harness.cli._discovery.contracts import PinnedChange
 from loushang.harness.cli._plugin_diagnostics import (
     InspectWheel,
     describe,
@@ -37,6 +39,7 @@ if TYPE_CHECKING:
         PackageProductLifecycleRecordV1,
     )
 
+Recovery = Callable[[Path, str, str | None, Callable[[], None]], HostActionResult]
 PackageChange = Callable[[Path, Literal["install", "update"], Path, Callable[[], None]], HostActionResult]
 _HELP = (
     "/plugins doctor [ID] | inspect PATH.whl (read-only Skill or Prompt check)\n"
@@ -142,12 +145,29 @@ async def dispatch_center(
     change: PackageChange | None,
     present: PluginBrowser | None,
     inspect_wheel: InspectWheel | None = None,
+    pinned_change: PinnedChange | None = None,
+    recovery: Recovery | None = None,
 ) -> HostActionResult:
     words = text.split(maxsplit=2)
     if words[1:] == ["help"]:
-        return HostActionResult(status_message=_HELP)
+        help_text = _HELP + ("\n" + _discovery.HELP if pinned_change else "")
+        if recovery:
+            help_text += "\n/plugins rollbacks ID | rollback ID TOKEN"
+        return HostActionResult(status_message=help_text)
     try:
-        if words[1:] in (["list"], ["manage"], ["doctor"]):
+        token = None
+        if len(words) >= 2 and words[1] in {"rollbacks", "rollback"}:
+            if recovery is None:
+                raise ValueError("No binding")
+            _, action, args = words
+            if action == "rollback":
+                operand, token = args.split()
+                terminal_token(token)
+            else:
+                operand = args
+        elif len(words) >= 2 and words[1] in _discovery.ACTIONS:
+            action, operand = words[1], ""
+        elif words[1:] in (["list"], ["manage"], ["doctor"]):
             action, operand = words[1], ""
         else:
             _, action, operand = words
@@ -182,6 +202,11 @@ async def dispatch_center(
 
         def execute() -> HostActionResult | tuple[PluginComparison, ...]:
             check()
+            if action in {"rollback", "rollbacks"} and recovery is not None:
+                return recovery(workspace, operand, token, check)
+            if action in _discovery.ACTIONS:
+                return _discovery.execute(text, workspace, check, inspect_wheel, pinned_change,
+                                          lambda: read(session, workspace, None))
             if action == "inspect":
                 assert source is not None and inspect_wheel is not None
                 candidate = inspect_wheel(workspace / source)
@@ -222,13 +247,18 @@ async def dispatch_center(
     except Exception:
         message = (
             "Package outcome unavailable. Check /plugins list in the original workspace before retrying."
-            if action in {"install", "update"} else "Plugin details are unavailable."
+            if action in {"install", "update", "apply", "rollback", "remote-apply"} else "Plugin details are unavailable."
         )
+        if action in {"source-add", "source-remove"}:
+            message = "Check /plugins sources in the original workspace before retrying."
         return HostActionResult(error_message=message)
 
 
 class TerminalPackageOutput:
     """Buffer one A2 result until the original Product has finished closing."""
+
+    def __init__(self, *, pinned: bool = False) -> None:
+        self.pinned = pinned
 
     operation_id: str | None = None
     result: HostActionResult | None = None
@@ -241,7 +271,13 @@ class TerminalPackageOutput:
         return HostActionResult(error_message=f"Package change incomplete ({stage}). Check {hint} before retrying.")
 
     def unstarted(self, error: BaseException) -> None:
-        self.result = HostActionResult(error_message="Package change refused before routing. Check the data Wheel and /plugins list.")
+        from loushang.harness.package_product.release_trust.statement import TrustError
+
+        if isinstance(error, TrustError):
+            self.result = HostActionResult(error_message=f"Release trust refused · {error}")
+            return
+        hint = "Recheck with /plugins browse and /plugins list." if self.pinned else "Check the data Wheel and /plugins list."
+        self.result = HostActionResult(error_message=f"Package change refused before routing. {hint}")
 
     def package_success(
         self, action: Literal["install", "update"], wheel: _AdmittedPackageWheel,

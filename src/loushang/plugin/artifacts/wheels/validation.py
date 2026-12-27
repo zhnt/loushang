@@ -17,11 +17,14 @@ from loushang.plugin.artifacts.files.input_capture import (
 from loushang.plugin.artifacts.wheels.inspection import (
     InspectionLimits,
     PackageWheelVerificationError,
-    inspect_package_wheel_bytes,
+    _inspect_bytes,
 )
 from loushang.plugin.artifacts.wheels.resources import (
+    WheelResource,
     data_wheel_required_files,
     read_data_wheel_resource_declaration,
+    read_document_group,
+    require_data_wheel_body,
 )
 from loushang.plugin.protocol.resource_item import ResourceItemPayload
 
@@ -51,6 +54,7 @@ class DataWheelFacts:
     kind: str
     contribution_id: str
     resource_name: str
+    resources: tuple[WheelResource, ...] = ()
 
 
 def check_data_wheel(
@@ -83,24 +87,41 @@ def check_data_wheel(
     digest = sha256(body).hexdigest()
     identity = DataWheelIdentity(match["plugin"], match["version"], digest)
     try:
-        inspected = inspect_package_wheel_bytes(
+        inspected = _inspect_bytes(
             body,
             wheel_filename=source.name,
             budgets=inspection_budget,
+            collect=True,
             max_artifact_bytes=maximum_bytes,
         )
     except PackageWheelVerificationError as error:
         return DataWheelRefusal(error.code, identity)
     if (
-        inspected.distribution != match["plugin"]
-        or inspected.version != match["version"]
-        or inspected.requires_dist
-        or inspected.provides_extra
+        inspected.identity.distribution != match["plugin"]
+        or inspected.identity.version != match["version"]
+        or inspected.claims.requires_dist
+        or inspected.claims.provides_extra
     ):
         return DataWheelRefusal(f"{error_prefix}_profile_unsupported", identity)
     try:
-        with zipfile.ZipFile(BytesIO(body)) as archive:
-            files = {item.filename: archive.read(item) for item in archive.infolist()}
+        def reject() -> NoReturn:
+            raise _ProfileRefusal(f"{error_prefix}_profile_unsupported")
+
+        if any(entry.is_directory for entry in inspected.entries):
+            reject()
+        files = inspected.members
+        if files is None:
+            with BytesIO(body) as stream, zipfile.ZipFile(stream) as archive:
+                files = {item.filename: archive.read(item) for item in archive.infolist()}
+        if len(files) > 6:
+            if any(entry.executable for entry in inspected.entries):
+                reject()
+            items = read_document_group(
+                files, plugin_id=identity.plugin_id, version=identity.version, reject=reject
+            )
+            if any(item.kind not in supported_kinds for item in items):
+                reject()
+            return DataWheelFacts(identity, "bundle", "", "", items)
         kind, contribution_id, resource_name = _check_data_profile(
             files,
             match["plugin"],
@@ -148,7 +169,8 @@ def _check_data_profile(
         or len(payload.locator.split("/")) != 2
     ):
         reject()
-    expected_body = payload.require_data_wheel_body(
+    expected_body = require_data_wheel_body(
+        payload,
         root, files.keys() - fixed, reject=reject
     )
     files[expected_body].decode("utf-8")

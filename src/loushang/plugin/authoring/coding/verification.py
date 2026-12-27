@@ -10,7 +10,12 @@ from typing import Literal, Protocol
 
 from loushang.plugin.artifacts.wheels.archive import AuthoredWheel
 from loushang.plugin.artifacts.wheels.validation import DataWheelFacts
-from loushang.plugin.authoring.coding.project import DataProject, ProjectError
+from loushang.plugin.authoring.coding.bundle import DocumentGroup
+from loushang.plugin.authoring.coding.project import (
+    DataProject,
+    ProjectError,
+    read_metadata,
+)
 from loushang.plugin.authoring.coding.validation import inspect_coding_data_wheel
 
 PRODUCT_STAGES = ("productAdmission", "productSelection", "productUse")
@@ -23,6 +28,7 @@ class ProductFailure:
     stage: Literal["productAdmission", "productSelection", "productUse"]
     code: str
     hint: str
+    proven: int = 0
 
 
 class ProductCheck(Protocol):
@@ -33,7 +39,8 @@ class ProductCheck(Protocol):
 
 @dataclass(slots=True)
 class CheckReport:
-    project: DataProject | None = None
+    project: DataProject | DocumentGroup | None = None
+    proven: int = 0
     digest: str | None = None
     output: Path | None = None
     stages: dict[str, str] = field(default_factory=lambda: dict.fromkeys(_STAGES, "not_checked"))
@@ -48,9 +55,20 @@ class CheckReport:
             if stage in self.stages:
                 self.stages[stage] = "failed"
 
+    def item_reports(self) -> list[dict[str, str]]:
+        if not isinstance(self.project, DocumentGroup):
+            return []
+        return [
+            {**item.report(), "productUse": "passed" if i < self.proven else
+             "failed" if i == self.proven and self.failed_stage == "productUse" else "not_checked",
+             "productSelection": "passed" if self.stages["productSelection"] == "passed" else "not_checked"}
+            for i, item in enumerate(self.project.resources)
+        ]
+
     def to_dict(self) -> dict[str, object]:
         return {
-            "schemaVersion": 1, "status": "failed" if self.failed_stage else "passed",
+            **({"schemaVersion": 2, "resources": self.item_reports()} if isinstance(self.project, DocumentGroup) else {"schemaVersion": 1}),
+            "status": "failed" if self.failed_stage else "passed",
             "project": self.project.metadata() if self.project else None,
             "artifactSha256": self.digest, "artifactPath": str(self.output) if self.output else None,
             "stages": self.stages, "failedStage": self.failed_stage,
@@ -60,14 +78,19 @@ class CheckReport:
 
 
 def _verify(
-    project: DataProject, source: bytes, directory: Path, check: ProductCheck, report: CheckReport,
+    project: DataProject | DocumentGroup, source: bytes | tuple[bytes, ...], directory: Path, check: ProductCheck, report: CheckReport,
 ) -> AuthoredWheel | None:
     stage = "build"
     try:
-        wheel, body = project.profile.publish(
-            directory, project.plugin_id, project.version, project.contribution_id,
-            project.resource_name, source,
-        )
+        if isinstance(project, DocumentGroup):
+            assert isinstance(source, tuple)
+            wheel, body = project.publish(directory, source)
+        else:
+            assert isinstance(source, bytes)
+            wheel, body = project.profile.publish(
+                directory, project.plugin_id, project.version, project.contribution_id,
+                project.resource_name, source,
+            )
         report.digest = sha256(body).hexdigest()
         report.stages[stage] = "passed"
         stage = "validation"
@@ -77,12 +100,14 @@ def _verify(
         if (
             facts.identity.digest != report.digest or facts.identity.plugin_id != project.plugin_id
             or facts.identity.version != project.version or facts.kind != project.kind
-            or facts.resource_name != project.resource_name or facts.contribution_id != project.contribution_id
+            or (facts.resources != project.resources if isinstance(project, DocumentGroup) else
+                facts.resource_name != project.resource_name or facts.contribution_id != project.contribution_id)
         ):
             raise ProjectError("artifact_mismatch", "Check temporary storage and rebuild from the source.")
         report.stages[stage] = "passed"
         stage = "verification"
         failure = check(wheel, facts)
+        report.proven = failure.proven if failure else len(facts.resources)
         report.stages[stage] = "passed"
         for step in PRODUCT_STAGES:
             if failure and failure.stage == step:
@@ -103,7 +128,8 @@ def _verify(
 def check_project(root: Path, check: ProductCheck, output: Path | None = None) -> CheckReport:
     report = CheckReport()
     try:
-        project = report.project = DataProject.load(root)
+        data = read_metadata(root)
+        project = report.project = DocumentGroup.parse(data) if data["schemaVersion"] == 2 else DataProject.parse(data)
         source = project.read_source(root)
     except ProjectError as exc:
         report.fail("source", exc.code, str(exc))

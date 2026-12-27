@@ -1,5 +1,11 @@
 # Phase 1D.1 — Offline package authoring and validation
 
+[Directory reuse](protocol-b.md) refines only within-call handoff and document reuse.
+
+[Stage A](protocol-a.md) refines matching and explicit validation. Other clauses survive.
+
+[Protocol and artifact refinement](protocol-artifacts.md) retains the existing external boundaries.
+
 - Authority: component design under [ARD-023](../../decisions/accepted/ARD-023-plugin-sdk-independence.md)
 - Design status: accepted ([review record](phase1-progress.md#1d1-review-and-acceptance))
 

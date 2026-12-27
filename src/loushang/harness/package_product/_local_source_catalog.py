@@ -725,11 +725,12 @@ class _WheelSourceCatalog(_PosixSourceCatalog[RecordT], _StableWheelSource[Recor
         source: Path,
         *,
         epoch_runtime: PackageProductPosixFencedRuntimeOwner,
+        expected_digest: str | None = None,
     ) -> RecordT:
         self._require_capture_epoch(epoch_runtime)
         if not self._admit_capture_source(source):
             raise self._error_factory(f"{self._source_label} Source is invalid")
-        return self._capture_validated(source, epoch_runtime=epoch_runtime)
+        return self._capture_validated(source, epoch_runtime=epoch_runtime, expected_digest=expected_digest)
 
     def _require_capture_epoch(
         self, epoch_runtime: PackageProductPosixFencedRuntimeOwner
@@ -746,25 +747,35 @@ class _WheelSourceCatalog(_PosixSourceCatalog[RecordT], _StableWheelSource[Recor
     ) -> None:
         pass
 
+    def _authorize_capture(
+        self, record: RecordT, records: tuple[RecordT, ...], *, existing: bool,
+    ) -> RecordT:
+        return record
+
     def _capture_validated(
         self,
         source: Path,
         *,
         epoch_runtime: PackageProductPosixFencedRuntimeOwner,
         admission: PackageProductLocalWorkerAdmissionV1 | None = None,
+        expected_digest: str | None = None,
     ) -> RecordT:
         body, digest = self._read_source(source)
+        if expected_digest is not None and digest != expected_digest:
+            raise self._error_factory("Selected Wheel digest changed")
         self._verify_source_body(source.name, body)
         with journal_file_lock(self.path, "exclusive"):
             self._assert_epoch(epoch_runtime)
             records = self._load_unlocked()
             existing = self._existing_capture(records, source, digest, admission)
             if existing is not None:
+                self._authorize_capture(existing, records, existing=True)
                 self._verify_controlled(existing)
                 return existing
             record = self._new_record(
                 source, digest, len(records) + 1, admission=admission
             )
+            record = self._authorize_capture(record, records, existing=False)
             self._require_new_record(record, records)
             self._publish_controlled(record, body)
             append_jsonl_record(
@@ -914,8 +925,9 @@ class _DataWheelSourceCatalog(_PluginWheelSourceCatalog[PluginRecordT]):
         source: Path,
         *,
         epoch_runtime: PackageProductPosixFencedRuntimeOwner,
+        expected_digest: str | None = None,
     ) -> PluginRecordT:
-        return self._capture_external(source, epoch_runtime=epoch_runtime)
+        return self._capture_external(source, epoch_runtime=epoch_runtime, expected_digest=expected_digest)
 
     def verify_record(self, record: PluginRecordT) -> None:
         """Prove selection and controlled bytes of one already admitted binding."""
@@ -1100,8 +1112,9 @@ class _DependencyWheelSourceCatalog(_WheelSourceCatalog[DependencyRecordT]):
         source: Path,
         *,
         epoch_runtime: PackageProductPosixFencedRuntimeOwner,
+        expected_digest: str | None = None,
     ) -> DependencyRecordT:
-        return self._capture_external(source, epoch_runtime=epoch_runtime)
+        return self._capture_external(source, epoch_runtime=epoch_runtime, expected_digest=expected_digest)
 
     def _record_key(self, record: DependencyRecordT) -> tuple[str, Version]:
         return record.project_name, Version(record.version)

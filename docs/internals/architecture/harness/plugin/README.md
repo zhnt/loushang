@@ -1,5 +1,29 @@
 # Loushang Plugin Architecture
 
+[Declaration internals and layout](protocol-d.md) · [Acceptance](protocol-evidence.md#d)
+
+[Static Wheel reuse](protocol-c.md) · [Acceptance](protocol-evidence.md#c)
+
+[Directory reuse](protocol-b.md) · [Acceptance](protocol-evidence.md#b)
+
+[Declaration agreement and explicit input](protocol-a.md) · [Acceptance](protocol-evidence.md#a)
+
+[Protocol and artifact architecture](protocol-artifacts.md) · [Acceptance and gaps](protocol-evidence.md)
+
+[Signed releases](trust-design.md) · [Review and delivery](trust-evidence.md)
+
+Signed release policy supersedes unsigned remote submission and the
+publisher limitations in 5D through 6A. The earlier local commands,
+wire formats for unsigned projects and retained lifecycle still apply.
+
+[Team repositories](team-design.md) · [Review and delivery](team-evidence.md)
+
+[Composite releases](composite-design.md) · [Review and delivery](composite-evidence.md)
+
+[Retained revisions and recovery](recovery-design.md) · [Review and delivery](recovery-evidence.md)
+
+[Distribution architecture](../../decisions/accepted/ARD-032-plugin-distribution.md) · [Local discovery](distribution-design.md) · [Review and delivery](distribution-evidence.md)
+
 [Project verification](developer-check-design.md) · [Review and delivery](developer-check-evidence.md)
 
 [Diagnostics and Wheel inspection](diagnostics-design.md) · [Review and delivery](diagnostics-evidence.md)

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path, PurePosixPath
 
@@ -11,6 +12,10 @@ from loushang.plugin.artifacts.files.capture import (
 )
 from loushang.plugin.protocol.declarations import (
     PluginContributionIndex,
+)
+from loushang.plugin.protocol.engine import (
+    PluginEngineDiagnostic,
+    inspect_plugin_engine_contract,
 )
 from loushang.plugin.protocol.locators import canonical_plugin_relative_path
 from loushang.plugin.protocol.manifest import (
@@ -32,6 +37,26 @@ from loushang.plugin.protocol.strict_json import (
 )
 
 
+@dataclass(frozen=True, slots=True, init=False)
+class _ManifestSnapshot:
+    """Private handoff from explicit validation, bound to one capture."""
+
+    capture: CapturedRegularFile
+    payload: object
+    diagnostics: tuple[PluginEngineDiagnostic, ...]
+
+    def __init__(self, capture: CapturedRegularFile) -> None:
+        payload = StrictPluginJsonCodec.decode_bytes(capture.body)
+        diagnostics = (
+            inspect_plugin_engine_contract(payload)[1]
+            if isinstance(payload, dict)
+            else ()
+        )
+        object.__setattr__(self, "capture", capture)
+        object.__setattr__(self, "payload", payload)
+        object.__setattr__(self, "diagnostics", diagnostics)
+
+
 class PluginManifestParser:
     """Parse one local ``plugin.json`` into an inert resolved descriptor."""
 
@@ -40,7 +65,19 @@ class PluginManifestParser:
         root: str | Path,
         *,
         source: PluginSource | None = None,
-        _manifest_capture: CapturedRegularFile | None = None,
+        require_manifest: bool = False,
+    ) -> ResolvedPluginPackage:
+        return self._resolve_directory(
+            root, source=source, require_manifest=require_manifest
+        )
+
+    def _resolve_directory(
+        self,
+        root: str | Path,
+        *,
+        source: PluginSource | None = None,
+        require_manifest: bool = False,
+        snapshot: _ManifestSnapshot | None = None,
     ) -> ResolvedPluginPackage:
         unresolved_root = Path(root).expanduser()
         try:
@@ -59,13 +96,21 @@ class PluginManifestParser:
         resolved_source = _resolved_source(resolved_root, source)
         root_identity = _path_identity(resolved_root)
         manifest_path = resolved_root / "plugin.json"
+        if snapshot is not None and (
+            snapshot.diagnostics
+            or snapshot.capture.relative_path != "plugin.json"
+            or not snapshot.capture.is_current(manifest_path)
+        ):
+            _raise_changed(manifest_path, "Plugin manifest changed after capture.")
         if manifest_path.is_symlink():
             raise PluginManifestError(
                 f"Plugin manifest must not be a symbolic link: {manifest_path}",
                 code="invalid_plugin_manifest",
                 path=manifest_path,
             )
-        if not manifest_path.is_file():
+        if snapshot is None and not manifest_path.is_file():
+            if require_manifest:
+                _raise_changed(manifest_path, "Required Plugin manifest is missing.")
             manifest = PluginManifest(
                 name=resolved_root.name,
                 root=resolved_root,
@@ -81,10 +126,14 @@ class PluginManifestParser:
             )
 
         try:
-            capture = _manifest_capture or capture_contained_regular_file(
-                resolved_root,
-                "plugin.json",
-                max_bytes=1_048_576,
+            capture = (
+                snapshot.capture
+                if snapshot is not None
+                else capture_contained_regular_file(
+                    resolved_root,
+                    "plugin.json",
+                    max_bytes=1_048_576,
+                )
             )
             if capture.path != manifest_path or capture.relative_path != "plugin.json":
                 raise ContainedFileCaptureError(
@@ -101,7 +150,11 @@ class PluginManifestParser:
                 path=manifest_path,
             ) from exc
         try:
-            payload = StrictPluginJsonCodec.decode_bytes(encoded)
+            payload = (
+                snapshot.payload
+                if snapshot is not None
+                else StrictPluginJsonCodec.decode_bytes(encoded)
+            )
         except PluginJsonCodecError as exc:
             raise PluginManifestError(
                 f"Invalid plugin manifest JSON: {resolved_manifest_path}: {exc}",
@@ -115,7 +168,8 @@ class PluginManifestParser:
                 path=resolved_manifest_path,
             )
 
-        require_engine_contract(payload, path=resolved_manifest_path)
+        if snapshot is None:
+            require_engine_contract(payload, path=resolved_manifest_path)
 
         package_root, package_root_relative = _package_root(
             resolved_root,

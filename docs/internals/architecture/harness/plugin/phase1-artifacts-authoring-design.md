@@ -1,5 +1,7 @@
 # Plugin artifact processing and authoring tools
 
+[Static Wheel reuse](protocol-c.md) refines the internal data inspection pass only.
+
 - Accepted on 2026-12-25 after [three independent reviews](phase1-progress.md#artifact-and-authoring-component-acceptance).
 - Authority: component refinement under [ARD-023](../../decisions/accepted/ARD-023-plugin-sdk-independence.md)
 - Implemented locally in `eab3a566e` with [verification and rollback evidence](phase1-progress.md#artifact-and-authoring-implementation-verification).

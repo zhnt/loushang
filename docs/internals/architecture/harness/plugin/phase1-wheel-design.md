@@ -1,5 +1,7 @@
 # 1D.2 Wheel inspection and offline commands
 
+[Internal organization](protocol-d.md) replaces declaration and layout placement only.
+
 - Design status: accepted ([review record](phase1-progress.md#1d2-review-and-acceptance))
 
 > **Partially superseded on 2026-12-25.** The [current component design](phase1-artifacts-authoring-design.md#allowed-dependencies-and-interfaces) replaces the module ownership and import graph below.

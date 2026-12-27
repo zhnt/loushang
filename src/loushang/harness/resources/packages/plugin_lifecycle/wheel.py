@@ -247,6 +247,7 @@ class VerifiedWheelCandidate:
         requires_dist: tuple[str, ...],
         requires_python: str | None,
         provides_extra: tuple[str, ...],
+        has_non_document_entries: bool = False,
     ) -> None:
         if not isinstance(transfer_manifest, PackageVerifiedTreeManifestV1):
             raise TypeError("Verified-tree transfer manifest is required")
@@ -257,6 +258,7 @@ class VerifiedWheelCandidate:
         self.requires_dist = requires_dist
         self.requires_python = requires_python
         self.provides_extra = provides_extra
+        self.has_non_document_entries = has_non_document_entries
         self._closed = False
 
     def __repr__(self) -> str:
@@ -438,6 +440,7 @@ class PackageWheelVerifier:
                 requires_dist=metadata_claims.requires_dist,
                 requires_python=metadata_claims.requires_python,
                 provides_extra=metadata_claims.provides_extra,
+                has_non_document_entries=any(entry.executable or entry.is_directory for entry in entries),
             )
         except PackageWheelVerificationError as rejection:
             _cleanup_rejected(candidate, rejection=rejection)

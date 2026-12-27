@@ -26,15 +26,14 @@ from loushang.harness.resources.plugins.types import (
     PluginSourceBinding,
     PublishedPluginPackage,
 )
-from loushang.harness.session._product_composition.workspace import (
-    _assembly,
-)
 
 if TYPE_CHECKING:
-    from loushang.harness.session.product_composition_assembly import (
-        ProductContributionOwnerBinding,
+    from loushang.harness.session._product_composition.data import (
         ProductDataBaseSelection,
         ProductDataResourcePolicy,
+    )
+    from loushang.harness.session.product_composition_assembly import (
+        ProductContributionOwnerBinding,
         _PluginSessionLease,
     )
 
@@ -264,6 +263,8 @@ class ProductPluginPlanSeed:
         base: PluginSelectionPlanV2 | ProductPluginPlanSeed | None = None,
     ) -> ProductPluginPlanSeed:
         """Bind capability configuration, package evidence and Tool custody in one seed."""
+        import loushang.harness.session.product_composition_assembly as assembly
+
         extend_seed = base if isinstance(base, ProductPluginPlanSeed) else None
         plan = build_product_plugin_selection_plan(
             product_id=product_id,
@@ -294,7 +295,7 @@ class ProductPluginPlanSeed:
             package_bindings,
             owner_bindings=(
                 *owner_bindings,
-                _assembly().ProductContributionOwnerBinding(authority=tool_authority),
+                assembly.ProductContributionOwnerBinding(authority=tool_authority),
             ),
             extend_seed=extend_seed,
         )
@@ -377,6 +378,8 @@ def _validate_product_plugin_seed_evidence(
 ]:
     """Validate lineage shared by inert and finalized Product seeds."""
 
+    import loushang.harness.session.product_composition_assembly as assembly
+
     packages = tuple(packages)
     bindings = tuple(bindings)
     owners = tuple(owner_bindings)
@@ -400,7 +403,7 @@ def _validate_product_plugin_seed_evidence(
         ):
             raise ValueError("Product Plugin seed binding lineage is invalid")
     if any(
-        not isinstance(item, _assembly().ProductContributionOwnerBinding)
+        not isinstance(item, assembly.ProductContributionOwnerBinding)
         for item in owners
     ):
         raise TypeError("Product Plugin seed contribution owners are invalid")

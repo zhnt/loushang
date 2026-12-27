@@ -794,8 +794,8 @@ materializes packages.
 
 PLC9B.0 began with the pre-runtime-migration snapshot at parent `4bd71d63`; A2
 revised the original snapshot. The current accepted source-wide inventories have
-119 ingress/declaration rows with 172 occurrences and 139 effect/capability rows
-with 158 occurrences. The executable
+119 ingress/declaration rows with 172 occurrences and 144 effect/capability rows
+with 163 occurrences. The executable
 guard parses Python syntax across `src/loushang`, including module/class/function
 scope, imports/renamed imports, names, attributes, and exact dynamic strings.
 Any count or qualified-site change must update this canonical inventory and
@@ -972,6 +972,8 @@ src/loushang/coding/composition/capability_plugins.py::<module>::CodingPackageMa
 src/loushang/coding/composition/continuity.py::<module>::CodingPackageMaterializer = 2
 src/loushang/coding/resources/runtime.py::<module>::CodingPackageMaterializer = 1
 src/loushang/coding/resources/runtime.py::CodingPackageMaterializer::CodingPackageMaterializer = 1
+src/loushang/coding/workflow/policy.py::<module>::PackageMaterializer = 1
+src/loushang/coding/workflow/policy.py::_publish::PackageMaterializer = 1
 src/loushang/harness/package_product/_legacy_runtime.py::<module>::PackageMaterializer = 2
 src/loushang/harness/package_product/_legacy_runtime.py::LegacyPluginLifecycleLayout.matches_package_materializer::PackageMaterializer = 1
 src/loushang/harness/package_product/_legacy_runtime.py::LegacyPluginLifecycleLayout.open_package_materializer::GitPackageMaterializerBackend = 2
@@ -1047,6 +1049,8 @@ src/loushang/harness/resources/packages/operations.py::PackageOperationsRuntime.
 src/loushang/harness/resources/packages/operations.py::PackageOperationsRuntime._remove_legacy::remove_remote_source = 1
 src/loushang/harness/resources/packages/operations.py::PackageOperationsRuntime.update::update_remote_source = 1
 src/loushang/harness/resources/packages/operations.py::PackageOperationsRuntime.update_all::update_all_remote_sources = 1
+src/loushang/harness/resources/packages/plugin_bindings.py::<module>::PackageMaterializer = 1
+src/loushang/harness/resources/packages/plugin_bindings.py::PluginBindingRegistry.__init__::PackageMaterializer = 1
 src/loushang/harness/resources/packages/product_legacy_source_wheel.py::_reacquire_legacy_local_plugin_wheel::PluginRevisionStore = 2
 src/loushang/harness/resources/packages/projection.py::<module>::PackageMaterializer = 1
 src/loushang/harness/resources/packages/projection.py::collect_projected_package_entries::PackageMaterializer = 1
@@ -1075,6 +1079,11 @@ src/loushang/harness/resources/plugins/revisions.py::PluginRevisionStore.publish
 src/loushang/harness/resources/plugins/revisions.py::PluginRevisionStore.publish_all::PluginRevisionStore.publish = 1
 src/loushang/harness/resources/plugins/revisions.py::PluginRevisionStore.publish_all::publish_all = 1
 src/loushang/harness/resources/plugins/revisions.py::PluginRevisionStore.reopen::PluginRevisionStore.reopen = 1
+src/loushang/harness/session/_product_composition/base_plugin.py::<module>::PackageMaterializer = 1
+src/loushang/harness/session/_product_composition/base_plugin.py::ProductBasePluginPolicy::PackageMaterializer = 1
+src/loushang/harness/session/_product_composition/base_plugin.py::_PreparedBasePluginComposition.prepare_managed_base::PackageMaterializer = 1
+src/loushang/harness/session/_product_composition/workspace.py::<module>::PackageMaterializer = 1
+src/loushang/harness/session/_product_composition/workspace.py::CapabilityWorkspacePlanPolicy.prepare_managed::PackageMaterializer = 1
 src/loushang/harness/session/agent_adapter.py::<module>::PackageMaterializer = 1
 src/loushang/harness/session/agent_adapter.py::AgentSessionAdapterMixin::PackageMaterializer = 1
 src/loushang/harness/session/agent_product.py::<module>::PackageMaterializer = 1
@@ -1099,10 +1108,6 @@ src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::
 src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::publish_continuity_runtime::PackageMaterializer = 1
 src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::resolve_installed_continuity_sources::PackageMaterializer = 1
 src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::resolve_installed_continuity_sources::reopen_plugin_package = 1
-src/loushang/harness/session/product_composition_assembly.py::<module>::PackageMaterializer = 1
-src/loushang/harness/session/product_composition_assembly.py::CapabilityWorkspacePlanPolicy.prepare_managed::PackageMaterializer = 1
-src/loushang/harness/session/product_composition_assembly.py::ProductBasePluginPolicy::PackageMaterializer = 1
-src/loushang/harness/session/product_composition_assembly.py::_PreparedBasePluginComposition.prepare_managed_base::PackageMaterializer = 1
 ```
 <!-- plc9b-effect-inventory:end -->
 
@@ -1114,10 +1119,12 @@ capability in a new scope cannot pass silently.
 
 ## Execution And Containment Seams
 
+The compatibility module `src/loushang/plugin/protocol/declarations.py` re-exports the source, reservation and document types. See [declaration internals](protocol-d.md).
+
 | Current seam | Exact source owner or symbol | Current fact | PLC9 disposition and gate |
 | --- | --- | --- | --- |
-| Declaration source union | `src/loushang/plugin/protocol/declarations.py::PluginDeclarationSourceKind` | Exactly `document` or `in_process`; this describes how the inert declaration is acquired | Retain as an independent axis; a document may declare Worker execution, so PLC9 does not invent a Worker source kind |
-| Contribution execution model | `src/loushang/plugin/protocol/contribution_types.py::PluginContributionExecutionModel`; `src/loushang/plugin/protocol/declarations.py::PluginLocalWorkerConfiguration`, `PluginContributionIndex`, and `PluginDeclarationDocument`; `src/loushang/harness/resources/plugins/selection.py::PluginSelectionResolver._finalize` | Exactly `data_only`, `in_process`, or `local_worker`; legacy index v2/IR v2/document v1 retain exact meaning, while v3/v3/v2 carry an explicit versioned Worker configuration and reject downgrade/partial records; final selection rejoins the IR version/topology/configuration to its indexed reservation | Retain as the inert execution-topology axis; `remote_service` remains separately deferred and decoding/selection mint no runtime authority |
+| Declaration source union | `src/loushang/plugin/protocol/declaration/sources.py::PluginDeclarationSourceKind` | Exactly `document` or `in_process`; this describes how the inert declaration is acquired | Retain as an independent axis; a document may declare Worker execution, so PLC9 does not invent a Worker source kind |
+| Contribution execution model | `src/loushang/plugin/protocol/contribution_types.py::PluginContributionExecutionModel`; `src/loushang/plugin/protocol/declaration/sources.py::PluginLocalWorkerConfiguration`, `PluginContributionIndex`, and `PluginDeclarationDocument`; `src/loushang/harness/resources/plugins/selection.py::PluginSelectionResolver._finalize` | Exactly `data_only`, `in_process`, or `local_worker`; legacy index v2/IR v2/document v1 retain exact meaning, while v3/v3/v2 carry an explicit versioned Worker configuration and reject downgrade/partial records; final selection rejoins the IR version/topology/configuration to its indexed reservation | Retain as the inert execution-topology axis; `remote_service` remains separately deferred and decoding/selection mint no runtime authority |
 | Author SDK | `src/loushang/plugin/__init__.py` | Exposes declarative authoring/validation and the narrow Provider runtime ABI; no management, Worker, Process Host, or Sandbox owner objects | Preserve the authority firewall; any future Worker authoring surface is data-only and versioned |
 | Raw process owner | `src/loushang/harness/workspace/process/host.py::ProcessHost` | Owns bounded child count, I/O limits, process lifetime, termination, and an optional containment-planner hook | Reuse only behind the authorized launcher; raw construction/start is not Worker admission |
 | Generic authorized process launcher | `src/loushang/harness/tools/process_hosting.py::ScopeBoundProcessLauncher.start` | Runs Policy/Approval/Authorization and permits the configured best-effort or required containment mode; it rejects private managed requests | Retain for general process Tools, but explicitly forbid this generic public method for managed Worker admission |

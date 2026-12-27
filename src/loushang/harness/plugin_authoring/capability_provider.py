@@ -41,6 +41,7 @@ from loushang.harness.resources.plugins.symbol_reference import (
     PLUGIN_SYMBOL_REFERENCE_VERSION,
     PluginSymbolReference,
 )
+from loushang.plugin.protocol.declarations import matches_reservation
 
 CAPABILITY_PROVIDER_PAYLOAD_VERSION = 2
 PLUGIN_PROVIDER_SELECTION_RULE = "Plugin declaration candidate"
@@ -332,15 +333,7 @@ def _validate_capability_provider_declaration_reservation(
         raise ValueError(
             "Capability Provider declaration must match its package identity"
         )
-    if (
-        declaration.contribution_id != contribution.contribution_id
-        or declaration.kind != contribution.kind
-        or declaration.owner != contribution.owner
-        or declaration.reservation_fingerprint != contribution.fingerprint
-        or declaration.source_descriptor_fingerprint
-        != contribution.source_descriptor_fingerprint
-        or declaration.source_kind != contribution.declaration_source.kind
-    ):
+    if not matches_reservation(declaration, plugin_id, contribution):
         raise ValueError(
             "Capability Provider declaration must match its reservation envelope"
         )

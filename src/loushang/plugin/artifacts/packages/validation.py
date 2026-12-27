@@ -13,17 +13,21 @@ from loushang.plugin.artifacts.files.capture import (
 from loushang.plugin.artifacts.packages.manifest import (
     PluginManifestError,
     PluginManifestParser,
+    _ManifestSnapshot,
 )
 from loushang.plugin.protocol.declarations import (
     MAX_PLUGIN_DECLARATION_DOCUMENT_BYTES,
+    DeclarationComparison,
+    PluginContributionReservation,
     PluginDeclarationCodecError,
     PluginDeclarationDocumentCodec,
+    compare_declarations,
 )
 from loushang.plugin.protocol.engine import (
+    MANAGED_SKILL_ACTION_CONFIGURATION_KEY,
     PLUGIN_ENGINE_API_VERSION,
     PLUGIN_ENGINE_FEATURES,
     PLUGIN_MANIFEST_VERSION,
-    inspect_plugin_engine_contract,
 )
 from loushang.plugin.protocol.resource_item import (
     ResourceItemPayload,
@@ -36,7 +40,6 @@ from loushang.plugin.protocol.skill_actions import (
 )
 from loushang.plugin.protocol.strict_json import (
     PluginJsonCodecError,
-    StrictPluginJsonCodec,
 )
 
 _MAX_PUBLIC_MANIFEST_BYTES = 1_048_576
@@ -69,6 +72,36 @@ class PluginValidationResult:
     @property
     def valid(self) -> bool:
         return not self.diagnostics
+
+
+@dataclass(frozen=True, slots=True)
+class _DocumentFailure:
+    code: str
+    message: str
+
+
+def _check_document(
+    root: Path,
+    path: Path,
+    plugin_id: str,
+    reservations: list[PluginContributionReservation],
+) -> DeclarationComparison | _DocumentFailure:
+    try:
+        document = PluginDeclarationDocumentCodec.decode_bytes(
+            _capture_package_file(
+                root, path, max_bytes=MAX_PLUGIN_DECLARATION_DOCUMENT_BYTES
+            )
+        )
+    except PluginDeclarationCodecError as exc:
+        return _DocumentFailure(exc.code, str(exc))
+    except OSError:
+        return _DocumentFailure(
+            "plugin_declaration_document_unreadable",
+            "Plugin declaration document could not be read",
+        )
+    return compare_declarations(
+        document.declarations, ((plugin_id, item) for item in reservations)
+    )
 
 
 def validate_package(path: str | Path) -> PluginValidationResult:
@@ -116,7 +149,6 @@ def validate_package(path: str | Path) -> PluginValidationResult:
             "plugin.json",
             max_bytes=_MAX_PUBLIC_MANIFEST_BYTES,
         )
-        encoded = manifest_capture.body
     except ContainedFileCaptureError as exc:
         return _result(
             root,
@@ -134,7 +166,8 @@ def validate_package(path: str | Path) -> PluginValidationResult:
             ),
         )
     try:
-        payload = StrictPluginJsonCodec.decode_bytes(encoded)
+        snapshot = _ManifestSnapshot(manifest_capture)
+        payload = snapshot.payload
     except PluginJsonCodecError as exc:
         return _result(
             root,
@@ -169,7 +202,7 @@ def validate_package(path: str | Path) -> PluginValidationResult:
             isinstance(item, str) for item in raw_features
         ):
             features = tuple(raw_features)
-    _contract, engine_diagnostics = inspect_plugin_engine_contract(payload)
+    engine_diagnostics = snapshot.diagnostics
     diagnostics.extend(
         _diagnostic(item.code, item.message, manifest_path)
         for item in engine_diagnostics
@@ -187,9 +220,9 @@ def validate_package(path: str | Path) -> PluginValidationResult:
         )
 
     try:
-        package = PluginManifestParser().parse(
+        package = PluginManifestParser()._resolve_directory(
             root,
-            _manifest_capture=manifest_capture,
+            snapshot=snapshot,
         )
     except (FileNotFoundError, PluginManifestError) as exc:
         diagnostics.append(
@@ -210,15 +243,21 @@ def validate_package(path: str | Path) -> PluginValidationResult:
             diagnostics=diagnostics,
         )
 
-    decoded_documents: dict[Path, object] = {}
+    groups: dict[Path, list[PluginContributionReservation]] = {}
+    for item in package.contribution_index.items:
+        if item.declaration_source.kind == "document":
+            groups.setdefault(
+                package.root / item.declaration_source.relative_path, []
+            ).append(item)
+    comparisons: dict[Path, DeclarationComparison | _DocumentFailure] = {}
     action_documents_found = False
     for reservation in package.contribution_index.items:
         source = reservation.declaration_source
         if source.kind == "in_process":
-            source_path = package.package_root / source.relative_path
+            source_path = package.root / source.relative_path
             try:
                 _capture_package_file(
-                    package.package_root,
+                    package.root,
                     source_path,
                     max_bytes=MAX_PLUGIN_DECLARATION_DOCUMENT_BYTES,
                 )
@@ -234,107 +273,82 @@ def validate_package(path: str | Path) -> PluginValidationResult:
                 )
             continue
         assert source.locator is not None
-        document_path = package.package_root / source.locator
-        try:
-            document = decoded_documents.get(document_path)
-            if document is None:
-                document = PluginDeclarationDocumentCodec.decode_bytes(
-                    _capture_package_file(
-                        package.package_root,
-                        document_path,
-                        max_bytes=MAX_PLUGIN_DECLARATION_DOCUMENT_BYTES,
-                    )
-                )
-                decoded_documents[document_path] = document
-            assert hasattr(document, "declarations")
-            matching = tuple(
-                declaration
-                for declaration in document.declarations
-                if declaration.contribution_id == reservation.contribution_id
+        document_path = package.root / source.locator
+        comparison = comparisons.get(document_path)
+        if comparison is None:
+            comparison = _check_document(
+                package.root,
+                document_path,
+                package.manifest.name,
+                groups[document_path],
             )
-            if len(matching) != 1:
-                diagnostics.append(
-                    _diagnostic(
-                        "plugin_declaration_reservation_mismatch",
-                        "Declaration document must contain the reserved contribution",
-                        document_path,
-                        contribution_id=reservation.contribution_id,
-                        owner=reservation.owner,
-                    )
+            comparisons[document_path] = comparison
+        if isinstance(comparison, _DocumentFailure):
+            diagnostics.append(
+                _diagnostic(
+                    comparison.code,
+                    comparison.message,
+                    document_path,
+                    contribution_id=reservation.contribution_id,
+                    owner=reservation.owner,
                 )
-                continue
-            declaration = matching[0]
-            if (
-                declaration.plugin_id != package.manifest.name
-                or declaration.kind != reservation.kind
-                or declaration.owner != reservation.owner
-                or declaration.reservation_fingerprint != reservation.fingerprint
-                or declaration.source_descriptor_fingerprint
-                != reservation.source_descriptor_fingerprint
-                or declaration.source_kind != source.kind
-            ):
-                diagnostics.append(
-                    _diagnostic(
-                        "plugin_declaration_reservation_mismatch",
-                        "Declaration envelope does not match its manifest reservation",
-                        document_path,
-                        contribution_id=reservation.contribution_id,
-                        owner=reservation.owner,
-                    )
+            )
+            continue
+        key = (package.manifest.name, reservation.contribution_id)
+        if comparison.local_counts.get(reservation.contribution_id) != 1:
+            diagnostics.append(
+                _diagnostic(
+                    "plugin_declaration_reservation_mismatch",
+                    "Declaration document must contain the reserved contribution",
+                    document_path,
+                    contribution_id=reservation.contribution_id,
+                    owner=reservation.owner,
                 )
-                continue
-            if reservation.kind == "resource_item":
+            )
+            continue
+        declaration = comparison.declarations.get(key)
+        if declaration is None or key in comparison.mismatches:
+            diagnostics.append(
+                _diagnostic(
+                    "plugin_declaration_reservation_mismatch",
+                    "Declaration envelope does not match its manifest reservation",
+                    document_path,
+                    contribution_id=reservation.contribution_id,
+                    owner=reservation.owner,
+                )
+            )
+            continue
+        if reservation.kind == "resource_item":
+            try:
                 action_documents_found = (
                     _validate_resource_locator(
                         declaration.to_dict()["payload"],
-                        package_root=package.package_root,
+                        package_root=package.root,
                         document_path=document_path,
                         contribution_id=reservation.contribution_id,
                         owner=reservation.owner,
                         diagnostics=diagnostics,
+                        actions_declared=reservation.configuration.get(
+                            MANAGED_SKILL_ACTION_CONFIGURATION_KEY
+                        )
+                        is True,
                         action_feature_declared=("managed-skill-action-v1" in features),
                     )
                     or action_documents_found
                 )
-        except PluginDeclarationCodecError as exc:
-            diagnostics.append(
-                _diagnostic(
-                    exc.code,
-                    str(exc),
-                    document_path,
-                    contribution_id=reservation.contribution_id,
-                    owner=reservation.owner,
+            except OSError:
+                diagnostics.append(
+                    _diagnostic(
+                        "plugin_declaration_document_unreadable",
+                        "Plugin declaration document could not be read",
+                        document_path,
+                        contribution_id=reservation.contribution_id,
+                        owner=reservation.owner,
+                    )
                 )
-            )
-        except (ContainedFileCaptureError, OSError):
-            diagnostics.append(
-                _diagnostic(
-                    "plugin_declaration_document_unreadable",
-                    "Plugin declaration document could not be read",
-                    document_path,
-                    contribution_id=reservation.contribution_id,
-                    owner=reservation.owner,
-                )
-            )
 
-    reservations_by_document: dict[Path, set[tuple[str, str]]] = {}
-    for reservation in package.contribution_index.items:
-        source = reservation.declaration_source
-        if source.kind != "document":
-            continue
-        assert source.locator is not None
-        reservations_by_document.setdefault(
-            package.package_root / source.locator,
-            set(),
-        ).add((package.manifest.name, reservation.contribution_id))
-    for document_path, document in decoded_documents.items():
-        assert hasattr(document, "declarations")
-        actual = tuple(
-            (declaration.plugin_id, declaration.contribution_id)
-            for declaration in document.declarations
-        )
-        expected = reservations_by_document.get(document_path, set())
-        if len(actual) != len(set(actual)) or set(actual) != expected:
+    for document_path, comparison in comparisons.items():
+        if isinstance(comparison, DeclarationComparison) and not comparison.exact_keys:
             diagnostics.append(
                 _diagnostic(
                     "plugin_declaration_reservation_mismatch",
@@ -371,6 +385,7 @@ def _validate_resource_locator(
     contribution_id: str,
     owner: str,
     diagnostics: list[PluginValidationDiagnostic],
+    actions_declared: bool,
     action_feature_declared: bool,
 ) -> bool:
     try:
@@ -405,6 +420,16 @@ def _validate_resource_locator(
             )
         )
         return False
+    if actions_declared and resource.resource_kind != "skill":
+        diagnostics.append(
+            _diagnostic(
+                "plugin_skill_action_configuration_invalid",
+                "Only a Skill may declare managed actions",
+                document_path,
+                contribution_id=contribution_id,
+                owner=owner,
+            )
+        )
     if resource.resource_kind == "skill":
         skill_file = target if resource.locator_kind == "file" else target / "SKILL.md"
         try:
@@ -426,7 +451,20 @@ def _validate_resource_locator(
             return False
         skill_root = target if resource.locator_kind == "directory" else target.parent
         action_path = skill_root / "actions.json"
-        if action_path.exists() or action_path.is_symlink():
+        present = action_path.exists() or action_path.is_symlink()
+        if actions_declared != present:
+            diagnostics.append(
+                _diagnostic(
+                    "plugin_skill_action_document_missing"
+                    if actions_declared
+                    else "plugin_skill_action_document_undeclared",
+                    "Skill action document presence must match managedSkillActions",
+                    action_path,
+                    contribution_id=contribution_id,
+                    owner=owner,
+                )
+            )
+        if present:
             _validate_skill_actions(
                 action_path,
                 skill_root=skill_root,

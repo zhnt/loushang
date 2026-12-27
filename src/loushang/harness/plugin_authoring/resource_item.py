@@ -43,10 +43,16 @@ from loushang.plugin.artifacts.wheels.resources import (
     read_data_wheel_resource_declaration as read_data_wheel_resource_declaration,
 )
 from loushang.plugin.artifacts.wheels.resources import (
+    read_document_group as read_document_group,
+)
+from loushang.plugin.artifacts.wheels.resources import (
     require_author_markdown_document as require_author_markdown_document,
 )
 from loushang.plugin.artifacts.wheels.resources import (
     require_authored_resource_wheel as require_authored_resource_wheel,
+)
+from loushang.plugin.artifacts.wheels.resources import (
+    require_data_wheel_body as require_data_wheel_body,
 )
 from loushang.plugin.authoring.scaffold import (
     AuthoredResourceScaffold as AuthoredResourceScaffold,
@@ -57,6 +63,7 @@ from loushang.plugin.authoring.scaffold import (
 from loushang.plugin.authoring.scaffold import (
     create_author_resource_source as create_author_resource_source,
 )
+from loushang.plugin.protocol.declarations import matches_reservation
 from loushang.plugin.protocol.resource_item import (
     RESOURCE_ITEM_DECLARATION_PAYLOAD_VERSION,
     ResourceItemKind,
@@ -88,14 +95,8 @@ class ResourceItemDeclarationPayload(ResourceItemPayload):
         contribution = contributions.get(declaration.contribution_id)
         if contribution is None:
             _raise_cross_field("Resource Item Candidate has no package reservation")
-        if (
-            declaration.plugin_id != candidate.package.manifest.name
-            or declaration.kind != contribution.kind
-            or declaration.owner != contribution.owner
-            or declaration.reservation_fingerprint != contribution.fingerprint
-            or declaration.source_descriptor_fingerprint
-            != contribution.source_descriptor_fingerprint
-            or declaration.source_kind != contribution.declaration_source.kind
+        if not matches_reservation(
+            declaration, candidate.package.manifest.name, contribution
         ):
             _raise_cross_field(
                 "Resource Item Candidate does not match its package reservation"
@@ -141,14 +142,8 @@ class ResourceItemDeclarationPayload(ResourceItemPayload):
             )
         reservation_view = _authoring_reservation_view(source_group, reservation)
         contribution = reservation_view.contribution
-        if (
-            declaration.plugin_id != reservation_view.plugin_id
-            or declaration.kind != contribution.kind
-            or declaration.owner != contribution.owner
-            or declaration.reservation_fingerprint != contribution.fingerprint
-            or declaration.source_descriptor_fingerprint
-            != contribution.source_descriptor_fingerprint
-            or declaration.source_kind != contribution.declaration_source.kind
+        if not matches_reservation(
+            declaration, reservation_view.plugin_id, contribution
         ):
             _raise_cross_field(
                 "Resource Item declaration does not match its SourceGroup reservation"
@@ -338,7 +333,7 @@ def _inspect_legacy_local_data_wheel(
         or payload.schema_version != 1
     ):
         reject_payload()
-    payload.require_data_wheel_body(root, {body_path}, reject=reject_payload)
+    require_data_wheel_body(payload, root, {body_path}, reject=reject_payload)
     logical_path = Path(body_path.removeprefix(f"{root}/"))
     content = files[body_path].decode("utf-8").strip()
     if not content:

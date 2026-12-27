@@ -20,8 +20,7 @@ HOSTING_ROOT = Path("src/loushang/hosting")
 PRODUCT_WORKER_BOUNDED_IMPORTS = {
     # Retained Product inputs use bounded history types at their existing entry points.
     CODING_ROOT / "package/product_preview.py": {
-        "loushang.harness.worker.history._opt_in",
-        "loushang.harness.worker.history._opt_in_store",
+        "loushang.harness.worker.history.opt_in_contracts",
     },
     CODING_ROOT / 'resume/continuation.py': {
         "loushang.harness.worker.activation_state_journal"
