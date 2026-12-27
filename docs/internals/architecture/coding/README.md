@@ -1,5 +1,7 @@
 # Loushang Coding Architecture
 
+[Team Plugin environments and release tools](../decisions/accepted/ARD-033-plugin-team-adoption.md)
+
 [Plugin developer verification](../decisions/accepted/ARD-031-plugin-developer-verification.md)
 
 [Local Plugin diagnostics](../decisions/accepted/ARD-030-plugin-diagnostics.md)

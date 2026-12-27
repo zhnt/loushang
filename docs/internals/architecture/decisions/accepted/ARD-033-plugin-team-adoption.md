@@ -1,7 +1,7 @@
 # ARD-033 — Team environments, release tools and the Plugin center
 
-- Authority: cross-scope candidate for 6C–6E, effective only upon recorded acceptance
-- Design status: proposed
+- Authority: cross-scope Target for 6C–6E
+- Design status: accepted
 - Implementation status: pending
 - Owners: Plugin authoring, Coding authoring and UI, Harness CLI, management and Package Product
 
