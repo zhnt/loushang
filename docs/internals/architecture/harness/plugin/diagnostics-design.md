@@ -1,5 +1,7 @@
 # Local Plugin diagnostic components
 
+[Static Wheel reuse](protocol-c.md) refines the internal data inspection pass only.
+
 - Authority: component design for ARD-030
 - Design status: accepted
 - Implementation status: implemented

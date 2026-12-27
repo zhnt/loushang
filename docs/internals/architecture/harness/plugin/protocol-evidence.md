@@ -71,3 +71,14 @@ and decode even on failure replaced 1/4/8 attempts. Errors remained 1/4/8.
 One successful comparison per document performed 1/4/8 envelope checks
 versus the original 1/16/64 local-ID comparisons. These count different
 operations and measure growth, not wall time. No unrelated captures observed.
+
+## C
+
+[Static Wheel reuse](protocol-c.md) dc0004d72a320af40b1bcd77e2075a7e44a3b64e
+accepted 2026-12-27 by Codex as delegated Plugin owner with Harness
+verification boundary retained. All three independent reviews passed.
+owner traced borrowed and owned handles, edges verified preflight permissions
+and metadata budgets, compat checked dependency, profile and rejection order.
+Rechecked inspection, validation and Harness plugin_lifecycle/wheel.py.
+Verify threshold fallback and combined faults in addition to real counts.
+Implementation pending.
