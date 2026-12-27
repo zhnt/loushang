@@ -1,5 +1,13 @@
 # Loushang Plugin Architecture
 
+[Team center](team-center.md) · [Acceptance](adoption-evidence.md#6e)
+
+[Project environment](project-environment.md) · [Acceptance](adoption-evidence.md#6c)
+
+[Team adoption](../../decisions/accepted/ARD-033-plugin-team-adoption.md) · [Review and delivery](adoption-evidence.md)
+
+[Author release](author-release.md) · [Acceptance](adoption-evidence.md#6d)
+
 [Declaration internals and layout](protocol-d.md) · [Acceptance](protocol-evidence.md#d)
 
 [Static Wheel reuse](protocol-c.md) · [Acceptance](protocol-evidence.md#c)

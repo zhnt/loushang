@@ -54,3 +54,5 @@ including migration, recovery, cost and fault tests. No expansion of Worker,
 platform, network startup or PR gates. Rolling back additive discovery leaves
 ordinary installs intact. Later format changes require compatible readers or
 recoverable migration before rollout. See [5D design](../../harness/plugin/distribution-design.md).
+
+[ARD-033](ARD-033-plugin-team-adoption.md) extends these routes with project intent, release tooling and center observations. Existing contracts remain effective.

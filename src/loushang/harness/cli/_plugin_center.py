@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from loushang.harness.cli import _discovery
-from loushang.harness.cli._discovery.contracts import PinnedChange
+from loushang.harness.cli._discovery.contracts import BindProject, PinnedChange
 from loushang.harness.cli._plugin_diagnostics import (
     InspectWheel,
     describe,
@@ -147,16 +147,28 @@ async def dispatch_center(
     inspect_wheel: InspectWheel | None = None,
     pinned_change: PinnedChange | None = None,
     recovery: Recovery | None = None,
+    bind_project: BindProject | None = None,
 ) -> HostActionResult:
     words = text.split(maxsplit=2)
     if words[1:] == ["help"]:
         help_text = _HELP + ("\n" + _discovery.HELP if pinned_change else "")
+        if bind_project:
+            help_text += "\n/plugins manage overview | manage detail ID (offline)"
+            help_text += "\n/plugins project export local|remote NAME WHEEL... | project status | project plan | project sync SHA256"
         if recovery:
             help_text += "\n/plugins rollbacks ID | rollback ID TOKEN"
         return HostActionResult(status_message=help_text)
     try:
         token = None
-        if len(words) >= 2 and words[1] in {"rollbacks", "rollback"}:
+        if len(words) == 3 and words[1] == "manage" and bind_project:
+            match words[2].split():
+                case ["overview"]:
+                    action, operand = "team-view", ""
+                case ["detail", key]:
+                    action, operand = "team-view", terminal_token(key)
+                case _:
+                    raise ValueError("Invalid team view")
+        elif len(words) >= 2 and words[1] in {"rollbacks", "rollback"}:
             if recovery is None:
                 raise ValueError("No binding")
             _, action, args = words
@@ -195,18 +207,27 @@ async def dispatch_center(
             assert_workspace_directory_identity(workspace, identity, changed=RuntimeError)
 
         pins = None
-        if action in {"info", "doctor", "inspect"}:
+        if action in {"info", "doctor", "inspect", "team-view"}:
             pins = read_pins(session, diagnostics=True)
         elif action in {"list", "manage"}:
             pins = read_pins(session)
 
         def execute() -> HostActionResult | tuple[PluginComparison, ...]:
             check()
+            if action == "team-view" and bind_project and inspect_wheel:
+                from loushang.harness.cli._discovery.center import render
+
+                return HostActionResult(status_message=render(
+                    workspace, operand or None, pins,
+                    lambda keys, policy: bind_project(workspace).read(
+                        keys, policy, inspect=inspect_wheel if operand else None,
+                    ),
+                ))
             if action in {"rollback", "rollbacks"} and recovery is not None:
                 return recovery(workspace, operand, token, check)
             if action in _discovery.ACTIONS:
                 return _discovery.execute(text, workspace, check, inspect_wheel, pinned_change,
-                                          lambda: read(session, workspace, None))
+                                          lambda: read(session, workspace, None), bind_project)
             if action == "inspect":
                 assert source is not None and inspect_wheel is not None
                 candidate = inspect_wheel(workspace / source)
@@ -229,6 +250,8 @@ async def dispatch_center(
                 if action == "manage" and present is not None:
                     return rows
                 guide = "\n" + _HELP if action == "manage" else ""
+                if action == "manage" and bind_project:
+                    guide += "\n/plugins manage overview | manage detail ID"
                 return HostActionResult(status_message=summary + _selection_text(rows) + guide)
             details = _detail(projection, operand, versions=action == "versions")
             if action == "info":
@@ -249,6 +272,8 @@ async def dispatch_center(
             "Package outcome unavailable. Check /plugins list in the original workspace before retrying."
             if action in {"install", "update", "apply", "rollback", "remote-apply"} else "Plugin details are unavailable."
         )
+        if action == "project":
+            message = "Project outcome unavailable. Check /plugins project status in the original workspace before retrying."
         if action in {"source-add", "source-remove"}:
             message = "Check /plugins sources in the original workspace before retrying."
         return HostActionResult(error_message=message)

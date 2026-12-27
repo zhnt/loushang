@@ -14,7 +14,7 @@ from loushang.harness.cli._plugin_diagnostics import InspectWheel, WheelCandidat
 from loushang.harness.cli._plugin_selection import terminal_token
 from loushang.harness.package_product import release_trust
 from loushang.harness.package_product.release_trust.files import read_file as read_file
-from loushang.harness.package_product.release_trust.files import read_proof
+from loushang.harness.package_product.release_trust.files import read_proof, sidecar
 from loushang.harness.package_product.release_trust.statement import MAX_PROOF
 from loushang.plugin.artifacts.wheels.archive import (
     AUTHORED_DATA_WHEEL_FILENAME_LIMIT,
@@ -42,7 +42,7 @@ def _token(value: object) -> str:
     return token
 
 
-def _candidate(row: object) -> WheelCandidate:
+def candidate(row: object) -> WheelCandidate:
     if not isinstance(row, dict) or row.keys() != {"pluginId", "version", "sha256", "resources"}:
         raise ValueError("Invalid release")
     key, version, digest = map(_token, (row["pluginId"], row["version"], row["sha256"]))
@@ -86,7 +86,7 @@ def parse(body: bytes) -> Snapshot:
             proof = row.pop("proof", None)
             if not isinstance(proof, str) or not proof.isascii() or not 0 < len(proof) <= MAX_PROOF:
                 raise ValueError("Missing proof")
-        item = _candidate(row)
+        item = candidate(row)
         if doc["schemaVersion"] == 2:
             proofs[item.digest] = proof
         filename = authored_resource_wheel_filename(item.plugin_id, item.version)
@@ -97,7 +97,9 @@ def parse(body: bytes) -> Snapshot:
     return Snapshot(result, proofs)
 
 
-def publish(target: Path, sources: list[Path], inspect: InspectWheel, check: Callable[[], None]) -> bool:
+def publish(
+    target: Path, sources: list[Path], inspect: InspectWheel, check: Callable[[], None], *, signed_author: bool = False,
+) -> bool:
     if not 1 <= len(sources) <= 32:
         raise ValueError("Invalid snapshot size")
     check()
@@ -117,8 +119,13 @@ def publish(target: Path, sources: list[Path], inspect: InspectWheel, check: Cal
         rows.append(dict(pluginId=item.plugin_id, version=item.version, sha256=item.digest,
                          resources=item.resources or ((item.kind, item.contribution_id, item.label),)))
         proof = read_proof(source)
+        if proof is None and signed_author:
+            raise ValueError("Signed publication requires proof")
         if proof is not None:
             policy.require(item.plugin_id, item.version, item.digest, proof)
+            if signed_author:
+                with sidecar(copy).open("xb") as out:
+                    out.write(proof.encode("ascii"))
             rows[-1]["proof"] = proof
     signed = "proof" in rows[0]
     if any(("proof" in row) != signed for row in rows):

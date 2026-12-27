@@ -67,7 +67,7 @@ from loushang.harness.workspace.paths import (
 )
 
 if TYPE_CHECKING:
-    from loushang.harness.cli._discovery.contracts import PinnedChange
+    from loushang.harness.cli._discovery.contracts import BindProject, PinnedChange
     from loushang.harness.cli._plugin_center import PackageChange, Recovery
     from loushang.harness.cli._plugin_diagnostics import InspectWheel
     from loushang.harness.cli.package_lifecycle import (
@@ -823,6 +823,7 @@ def bind_workspace_plugin_terminal_dispatch(
     inspect_wheel: InspectWheel | None = None,
     pinned_change: PinnedChange | None = None,
     recovery: Recovery | None = None,
+    bind_project: BindProject | None = None,
 ) -> Callable[[str, bool], Awaitable[HostActionResult]]:
     """Keep default terminal operations on the Session and workspace that admitted them."""
     from loushang.harness.cli.package_lifecycle import (
@@ -911,6 +912,7 @@ def bind_workspace_plugin_terminal_dispatch(
             require_scope=partial(require_scope, absolute=True),
             read=read_detail, change=change_package, present=present_plugins,
             render_list=queries["/plugins list"][1], inspect_wheel=inspect_wheel, pinned_change=pinned_change, recovery=recovery,
+            bind_project=bind_project,
         )
 
     async def dispatch(text: str, has_attachments: bool) -> HostActionResult:
@@ -961,7 +963,7 @@ async def dispatch_plugin_terminal_command(
     words = text.split()
     from loushang.harness.cli._discovery import ACTIONS
 
-    if center is not None and len(words) >= 2 and words[1] in ACTIONS | {"rollbacks", "rollback", "help", "info", "versions", "install", "update", "doctor", "inspect"}:
+    if center is not None and len(words) >= 2 and words[1] in ACTIONS | {"manage", "rollbacks", "rollback", "help", "info", "versions", "install", "update", "doctor", "inspect"}:
         return await center(text)
     if len(words) == 3 and words[1] == "explain":
         operation_id = words[2]
@@ -1087,6 +1089,13 @@ def _submit_terminal_operation(
         return HostActionResult(status_message=f"Plugin already {current}: {plugin_id}")
     if current not in {"installed_enabled", "installed_disabled"}:
         return HostActionResult(error_message=f"Plugin is not installed: {plugin_id}")
+    return submit_observed_desired(client, action, plugin_id, revision, product_id=product_id)
+
+
+def submit_observed_desired(
+    client: PluginTerminalCommandClient, action: str, plugin_id: str, revision: int, *, product_id: str,
+    started: Callable[[str], None] | None = None, require_terminal: bool = False,
+) -> HostActionResult:
     scope_id = getattr(client.layout, "scope_id", None)
     if not isinstance(scope_id, str) or not scope_id:
         raise ValueError("Plugin management scope is invalid")
@@ -1104,6 +1113,8 @@ def _submit_terminal_operation(
         ).encode("utf-8")
     ).hexdigest()
     operation_id = f"tui-plugin-desired:{identity}"
+    if started is not None:
+        started(operation_id)
     document = client.submit_desired(
         plugin_id=plugin_id,
         action=cast(PluginDesiredActionV1, action),
@@ -1111,7 +1122,9 @@ def _submit_terminal_operation(
         operation_id=operation_id,
         correlation_id=f"{product_id}:tui:plugins:{action}:submit",
     )
-    return _format_terminal_operation(document, operation_id=operation_id, action=action)
+    return _format_terminal_operation(
+        document, operation_id=operation_id, action=action, require_terminal=require_terminal,
+    )
 
 
 def _repair_terminal_operation(
@@ -1138,7 +1151,7 @@ def _repair_terminal_operation(
 
 
 def _format_terminal_operation(
-    document: dict[str, object], *, operation_id: str, action: str
+    document: dict[str, object], *, operation_id: str, action: str, require_terminal: bool = False,
 ) -> HostActionResult:
     event = document.get("operation")
     if not isinstance(event, dict):
@@ -1149,6 +1162,8 @@ def _format_terminal_operation(
         raise ValueError("Plugin operation changed identity")
     status = event.get("status")
     if status in {"accepted", "running"}:
+        if require_terminal:
+            return HostActionResult(error_message=f"Pending operation. Check /plugins explain {operation_id}.")
         return HostActionResult(
             status_message=f"Plugin {action} pending: {operation_id}; "
             f"use /plugins repair {operation_id}."

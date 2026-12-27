@@ -9,13 +9,13 @@ from collections.abc import Callable
 from pathlib import Path
 
 from loushang.harness.cli._discovery import registry
-from loushang.harness.cli._discovery.contracts import PinnedChange
+from loushang.harness.cli._discovery.contracts import BindProject, PinnedChange
 from loushang.harness.cli._discovery.query import browse
 from loushang.harness.cli._plugin_diagnostics import InspectWheel
 from loushang.harness.host.types import HostActionResult
 
 _TEAM = {"verify", "publish", "remote", "remotes", "remote-apply"}
-ACTIONS = _TEAM | {"browse", "browse-source", "sources", "source-add", "source-remove", "check-updates", "apply"}
+ACTIONS = _TEAM | {"project", "browse", "browse-source", "sources", "source-add", "source-remove", "check-updates", "apply"}
 HELP = (
     "/plugins browse DIR | browse-source NAME | check-updates\n"
     "/plugins sources | source-add NAME DIR | source-remove NAME\n"
@@ -28,6 +28,7 @@ HELP = (
 def execute(
     text: str, workspace: Path, check: Callable[[], None],
     inspect: InspectWheel | None, change: PinnedChange | None, read: Callable[[], dict[str, object]],
+    bind_project: BindProject | None = None,
 ) -> HostActionResult:
     if os.name != "posix" or inspect is None or change is None:
         return HostActionResult(error_message="Local distribution unavailable.")
@@ -35,6 +36,10 @@ def execute(
         if not text.isprintable() or "\\" in text:
             raise ValueError("Unsafe command")
         args = shlex.split(text)[1:]
+        if args and args[0] == "project" and bind_project:
+            from loushang.harness.cli._discovery import project
+
+            return project.execute(args[1:], workspace, check, inspect, bind_project)
         if args and args[0] in _TEAM:
             from loushang.harness.cli._discovery import team
 
