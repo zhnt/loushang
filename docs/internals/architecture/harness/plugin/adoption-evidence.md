@@ -1,0 +1,65 @@
+# Team adoption reviews and delivery
+
+Local method e3eee9793c5eb572191bbf88a777b464b7eeb649 on clean master,
+matching the project profile. Codex is integration author and delegated
+Plugin, Harness and Coding owner. Three isolated reviewers returned findings
+separately before disposition. Baseline 7e4a5b501, after main PR #1129.
+
+## Architecture and components
+
+[ARD-033](../../decisions/accepted/ARD-033-plugin-team-adoption.md)
+accepted by that role on 2026-12-27. All three passed candidate
+638fcf58687110027fbda0dc5ba675b1a1387a48. No changes to meaning.
+
+- team_owner verified Package and Desired lifetimes and identified first
+  signed capture as a durable boundary even when admission later fails.
+- team_edges verified SDK isolation, existing CLI bindings and identified
+  missing predecessor checks and structured results in PinnedChange.
+- team_compat verified old workspace and recovery constraints including
+  partial changes, stale views and Session comparisons.
+
+Rechecked _coding_wheel_sources, package_lifecycle, _plugin_center,
+plugin_management, the author entry point and project support matrix.
+Carry predecessor checks and partial outcomes into 6C, offline import and
+G9 evidence into 6D and scope, read-only behavior and missing evidence into
+6E. The acceptance covers Target, with implementation and verification
+pending at each stage. No previous rule or gate is retired.
+
+## 6C
+
+Detailed design and components accepted by the same delegated owner on
+2026-12-27 before implementation. Same method revision and isolation.
+All three passed f77c09aaadd6102fdc60801cef1017ead1e9762f unchanged.
+
+- env_owner verified capture order, vacancy and update anchor lifetimes.
+- env_edges verified the caller port, non-data refusal, Desired comparison
+  and separate staging for unsigned local releases.
+- env_compat checked ARD-008, signed history, retry, old workspace and
+  confirmed prefix reporting.
+
+Rechecked team staging, ReleaseBindings, package_lifecycle,
+_plugin_recovery and Desired submission. Use serial staging for multiple
+members, reject leftover unsigned sidecars and retained source collisions,
+carry exact predecessor into the anchor and verify the resulting state.
+No design blockers or semantic amendments. Evidence below tracks delivery.
+
+### Environment evidence
+
+[Opt-in Linux journeys](../../../../../tests/coding/probe_project.py)
+passed both local document kinds and both the signed team set and
+invalid-file cases. Separate author and consumer homes shared only the
+file pair and public trust input. The controlled HTTPS fixture observed
+one index and two Wheel GETs for a two-package sync, one catalog parse
+and two binding indexes for the empty and first captured catalog even
+through enablement and rechecks. After interruption the next sync fetched
+only the remaining Wheel. A matching plan needed no source. Each local
+plan decoded the file pair once. Revalidation still reads project bytes
+and Product state, updates policy time and verifies trust.
+
+Observed stale confirmation after configuration, index and Desired drift,
+refusal before installation for a corrupt second Wheel, revoked keys,
+malformed and incomplete pairs, downgrade refusal, disable before update,
+held and fresh Session contents, and a lost update acknowledgement after
+Desired commit followed by normal Session recovery. No live repository
+or provider. No cross-package atomicity, automated rollback, trust grants,
+unfenced writes or Windows enablement. Author and center work remains.

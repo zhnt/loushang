@@ -59,23 +59,33 @@ def _temporary_member(path: Path, data: bytes, limit: int) -> Iterator[None]:
         path.unlink()
 
 
+def staging_directory(base: str, data: bytes, *, local: bool) -> Path:
+    root = ".loushang-plugin-local-stage" if local else ".loushang-plugin-stage"
+    return Path.home() / root / _pin(base, data)
+
+
 @contextmanager
-def _stage(base: str, filename: str, data: bytes, check: Callable[[], None], proof: str | None = None) -> Iterator[Path]:
+def _stage(
+    base: str, filename: str, data: bytes, check: Callable[[], None], proof: str | None = None,
+    *, local: bool = False,
+) -> Iterator[Path]:
     import fcntl
 
-    root = Path.home() / ".loushang-plugin-stage"
+    directory = staging_directory(base, data, local=local)
+    root = directory.parent
     check()
     _private(root)
     fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         check()
-        directory = root / _pin(base, data)
         _private(directory)
         path = directory / filename
         try:
             with _temporary_member(path, data, catalog.WHEEL_LIMIT):
                 if proof is None:
+                    if read_proof(path) is not None:
+                        raise ValueError("Unexpected proof")
                     yield path
                 else:
                     with _temporary_member(sidecar(path), proof.encode("ascii"), MAX_PROOF):

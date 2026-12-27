@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from loushang.harness.cli import _discovery
-from loushang.harness.cli._discovery.contracts import PinnedChange
+from loushang.harness.cli._discovery.contracts import BindProject, PinnedChange
 from loushang.harness.cli._plugin_diagnostics import (
     InspectWheel,
     describe,
@@ -147,10 +147,13 @@ async def dispatch_center(
     inspect_wheel: InspectWheel | None = None,
     pinned_change: PinnedChange | None = None,
     recovery: Recovery | None = None,
+    bind_project: BindProject | None = None,
 ) -> HostActionResult:
     words = text.split(maxsplit=2)
     if words[1:] == ["help"]:
         help_text = _HELP + ("\n" + _discovery.HELP if pinned_change else "")
+        if bind_project:
+            help_text += "\n/plugins project export local|remote NAME WHEEL... | project status | project plan | project sync SHA256"
         if recovery:
             help_text += "\n/plugins rollbacks ID | rollback ID TOKEN"
         return HostActionResult(status_message=help_text)
@@ -206,7 +209,7 @@ async def dispatch_center(
                 return recovery(workspace, operand, token, check)
             if action in _discovery.ACTIONS:
                 return _discovery.execute(text, workspace, check, inspect_wheel, pinned_change,
-                                          lambda: read(session, workspace, None))
+                                          lambda: read(session, workspace, None), bind_project)
             if action == "inspect":
                 assert source is not None and inspect_wheel is not None
                 candidate = inspect_wheel(workspace / source)
@@ -249,6 +252,8 @@ async def dispatch_center(
             "Package outcome unavailable. Check /plugins list in the original workspace before retrying."
             if action in {"install", "update", "apply", "rollback", "remote-apply"} else "Plugin details are unavailable."
         )
+        if action == "project":
+            message = "Project outcome unavailable. Check /plugins project status in the original workspace before retrying."
         if action in {"source-add", "source-remove"}:
             message = "Check /plugins sources in the original workspace before retrying."
         return HostActionResult(error_message=message)

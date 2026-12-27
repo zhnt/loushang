@@ -36,6 +36,7 @@ from loushang.harnesstui.conversation.controller import (
 from loushang.harnesstui.conversation.debug_action import ScreenDebugActions
 
 if TYPE_CHECKING:
+    from loushang.harness.cli._discovery.project import Product
     from loushang.harness.cli._plugin_diagnostics import WheelCandidate
     from loushang.harness.cli.plugin_listing import PluginBrowser
 
@@ -74,6 +75,17 @@ def _change_package(
 
     routes = bind_coding_fenced_package_cli_routes(product_bootstrap=_FRESH_BOOTSTRAP)
     return routes.change_terminal(workspace, action, source, check, expected_digest=expected_digest)
+
+
+def _bind_project(workspace: Path) -> Product:
+    from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
+    from loushang.harness.cli._discovery.project.product import FencedProduct
+    from loushang.harness.cli.coding_plugin_management import (
+        bind_coding_fenced_package_cli_routes,
+    )
+
+    routes = bind_coding_fenced_package_cli_routes(product_bootstrap=_FRESH_BOOTSTRAP)
+    return FencedProduct(workspace, routes, open_coding_plugin_management_tui_command_client)
 
 
 def _recover_package(
@@ -132,6 +144,7 @@ def build_coding_ui_controller(
         inspect_wheel=_inspect_wheel if local else None,
         pinned_change=_change_package if local else None,
         recovery=_recover_package if local else None,
+        bind_project=_bind_project if local else None,
         execute_command=execute_coding_plugin_management_ui_command,
         open_package_repair_client=open_coding_package_repair_client,
         package_repair_result=CodingPackageRepairResultV1,
